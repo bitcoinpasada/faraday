@@ -309,6 +309,9 @@ impl StepFlow for Spend {
                     .and(self.files_out(cx))
                     .and(self.others_sync(cx));
             }
+            // The move's lock stopped: the session stays on its network, and a plain lock later
+            // carries no PSBT across.
+            Notice::LockStopped => self.moved = None,
             // Nothing else: leaving the page keeps the spend, a flow in progress, with its round
             // (A13), as the default `notice` does.
             _ => {}
@@ -1165,6 +1168,7 @@ fn refusal_problem(why: SignRefusal) -> (Problem, Option<Step>) {
         SignRefusal::Psbt(e) => (Problem::Refused(Cause::Sign(e)), None),
         // The session's refusal, with no step to open (03 §7.7): `main`'s words.
         SignRefusal::OtherAmounts => (Problem::OtherAmounts, None),
+        SignRefusal::Stopped => (Problem::LockStopped, None),
     }
 }
 

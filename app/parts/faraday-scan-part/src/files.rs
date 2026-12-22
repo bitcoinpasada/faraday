@@ -227,31 +227,15 @@ pub fn text_holds_secret(c: &Compute, text: &str) -> bool {
     lines_hold_secret(c, &text.lines().collect::<Vec<_>>())
 }
 
-/// Costs a `lines_hold_secret` over the sheet's lines, and over a share field's own skipped
-/// lines. Whether a printed sheet's text (`faraday-sheet 1` and its `key: value` lines) holds a
-/// secret anywhere: a seed's words, a key, a share of a seed, on a line or across lines. A
-/// `share:` field that reads as a wallet's share is read as `classify` reads a share file, its
-/// policy and keys skipped and its other lines checked; every other line is checked as it is.
-/// Text that is not a sheet holds one, so nothing else is made into a sheet's PDF.
+/// Costs a `lines_hold_secret` over the sheet's lines. Whether a printed sheet's text
+/// (`faraday-sheet 1` and its `key: value` lines, a split sheet's share among them) holds a secret
+/// anywhere: a seed's words, a key, a share of a seed, on a line or across lines. Text that is not
+/// a sheet holds one, so nothing else is made into a sheet's PDF.
 pub fn sheet_holds_secret(c: &Compute, text: &str) -> bool {
-    if !text.starts_with("faraday-sheet 1") {
-        return true;
-    }
-    let mut plain = Vec::new();
-    for line in text.lines() {
-        match line.split_once(':') {
-            Some((k, v)) if k.trim() == "share" && is_share(v.trim()) => {
-                if lines_hold_secret(c, &share_skipped_lines(v.trim())) {
-                    return true;
-                }
-            }
-            _ => plain.push(line),
-        }
-    }
-    lines_hold_secret(c, &plain)
+    !text.starts_with("faraday-sheet 1") || text_holds_secret(c, text)
 }
 
-/// The lines of a multisig share that `restore::parts` does not read as a
+/// The lines of a multisig share that [`is_share`] does not read as a
 /// quorum, a path or a key: comments, a name, a format and any other key.
 fn share_skipped_lines(text: &str) -> Vec<&str> {
     text.lines()

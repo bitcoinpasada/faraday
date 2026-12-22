@@ -22,6 +22,8 @@ pub(crate) enum Said {
     Gone,
     /// The keys refused it.
     Keys(faraday_keys::Refusal),
+    /// A lock dropped the check of the chart's passphrase and then stopped.
+    CheckStopped,
 }
 
 /// The way in a key node of the chart offers for key `fp` of wallet `wallet`: Load from vault

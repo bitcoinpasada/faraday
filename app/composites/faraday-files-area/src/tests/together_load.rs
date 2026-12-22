@@ -19,7 +19,8 @@ fn found(label: &str, files: Vec<FileId>, loaded: bool) -> Found {
         seeds: vec![FoundSeed {
             fingerprint: Fingerprint([10, 11, 12, 13]),
             label: faraday_text::Text::of(label),
-            files,
+            sets: vec![files],
+            beside: Vec::new(),
             loaded,
         }],
         xpubs: Vec::new(),
@@ -241,4 +242,116 @@ fn a_seeds_load_waits_for_keys_and_a_stale_read_is_dropped() {
     let (_, msg) = read_as(fx, "correct horse");
     assert!(sent(&mut state, &cx, msg).changes.is_empty());
     assert!(!state.together.holds().typed);
+}
+
+/// What the effects ask the session for: a file read (its handle), or a key added (its shares).
+enum Asked {
+    Read(FileId),
+    Add(Vec<String>),
+}
+
+/// The one change the effects ask of the session, with its reply.
+fn asked(mut fx: Fx) -> (Asked, impl FnOnce(session::Done) -> Msg) {
+    assert_eq!(fx.changes.len(), 1, "one thing is asked at a time");
+    let (any, reply) = changed(fx.changes.remove(0));
+    let asked = match any {
+        AnyChange::Session(session::Change::ReadFile(read)) => Asked::Read(read.0),
+        AnyChange::Session(session::Change::AddKey(add)) => match &add.key {
+            session::KeyInput::Shares(s) => {
+                Asked::Add(s.iter().map(|s| s.as_str().to_string()).collect())
+            }
+            _ => panic!("the shares are the key"),
+        },
+        _ => panic!("a file is read or a key added"),
+    };
+    (asked, move |done| reply(Done::Session(done)).0)
+}
+
+/// Runs the load `msg` begins. Every file reads as its place in `ids`, but `gone`, whose read is
+/// refused; the first `refuse` keys are refused. The shares of each key asked for, and what is said.
+fn loaded(
+    view: &TestView,
+    found: Found,
+    (msg, ids): (Msg, &[FileId]),
+    gone: Option<FileId>,
+    refuse: usize,
+) -> (Vec<Vec<String>>, Vec<String>) {
+    let giving = Giving {
+        inner: view.ctx().view.session,
+        found,
+    };
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let mut fx = sent(&mut state, &cx, msg);
+    let mut keys = Vec::new();
+    let mut told = said(view, &fx);
+    while !fx.changes.is_empty() {
+        let (what, reply) = asked(fx);
+        let done = match what {
+            Asked::Read(id) if Some(id) == gone => {
+                session::Done::ReadFile(Err(faraday_keys::Refusal::NoSuchFile))
+            }
+            Asked::Read(id) => {
+                let at = ids.iter().position(|i| *i == id).expect("a file listed");
+                session::Done::ReadFile(Ok(Bytes::new(format!("share {at}").into_bytes())))
+            }
+            Asked::Add(shares) => {
+                keys.push(shares);
+                session::Done::AddKey(if keys.len() > refuse {
+                    Ok(faraday_kernel::KeyId::minted(1))
+                } else {
+                    Err(faraday_keys::Refusal::NotAllowed(faraday_text::Text::of(
+                        "no",
+                    )))
+                })
+            }
+        };
+        fx = sent(&mut state, &cx, reply(done));
+        told.extend(said(view, &fx));
+    }
+    assert!(!state.together.holds().typed, "nothing read is kept");
+    (keys, told)
+}
+
+/// Invariant: A seed's Load takes one whole set at a time, from the panel and at the stick's pull: a set that is refused, or whose file cannot be read, gives its place to the seed's next, with nothing said while one is left, and once one has loaded no other is tried. At the pull a copy that came in is enough, and is not itself loaded.
+/// Regression: The files of a seed's old and new shares were sent as one key, which is always refused, so neither set could be loaded; and a stick that brought only copies loaded nothing and said nothing.
+/// Owner: app
+#[test]
+fn a_seeds_sets_load_one_by_one_until_one_does() {
+    let mut view = TestView::device().with_selftest_passed();
+    for n in 0..5 {
+        view = view.with_inbox_file(&format!("{n}.txt"), FileKind::SeedPart);
+    }
+    let ids = inbox(&view);
+    let copy = ids[4];
+    let two_sets = || {
+        let mut found = found("SLIP-39 seed", vec![ids[0], ids[1]], false);
+        found.seeds[0].sets.push(vec![ids[2], ids[3]]);
+        found.seeds[0].beside.push(copy);
+        found
+    };
+    let (old, new) = (
+        vec!["share 0".to_string(), "share 1".to_string()],
+        vec!["share 2".to_string(), "share 3".to_string()],
+    );
+    let panel = || Msg::LoadTogether(ids[0]);
+    let pull = || Msg::VisitPulled {
+        load: vec![copy],
+        for_key: false,
+    };
+    let not_loaded = |said: &str| said.to_lowercase().contains("not loaded");
+    for by_pull in [false, true] {
+        let msg = || if by_pull { pull() } else { panel() };
+        let run = |gone, refuse| loaded(&view, two_sets(), (msg(), &ids), gone, refuse);
+        assert_eq!(run(None, 0).0, std::slice::from_ref(&old));
+        let (keys, told) = run(None, 1);
+        assert_eq!(keys, [old.clone(), new.clone()]);
+        assert!(!told.iter().any(|t| not_loaded(t)));
+        assert_eq!(run(Some(ids[1]), 0).0, std::slice::from_ref(&new));
+        let (keys, told) = run(None, 2);
+        assert_eq!(keys.len(), 2);
+        let refusals = told.iter().filter(|t| not_loaded(t)).count();
+        assert_eq!(refusals, 1, "said once, at the last: {told:?}");
+    }
 }

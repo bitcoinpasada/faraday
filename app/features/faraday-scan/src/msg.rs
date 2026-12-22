@@ -53,6 +53,10 @@ pub enum Msg {
     /// goes off.
     #[withheld]
     Read(Kind, SecretText),
+    /// The camera's answer to the ask of this ticket: the stream it started, or why it gives none.
+    /// One to an ask the scan has made again since, or ended, is dropped.
+    #[withheld]
+    Answered(Ticket, Result<AskId, camera::Failure>),
     /// The camera answered the scan's `camera::On`: the stream the scan reads from here on. One
     /// that answers after the scan ended is turned off.
     #[withheld]

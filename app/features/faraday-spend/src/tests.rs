@@ -399,6 +399,27 @@ fn a_psbt_of_another_network_follows_it_and_is_carried_after_a_move() {
     assert!(own_kind.open().is_some());
 }
 
+/// Invariant: A PSBT kept for a move to its network goes when the move's lock stops: the session stays where it was, and a lock that comes later carries nothing of it.
+/// Regression: A plain lock long after changes the network by itself and opens Spend again on a PSBT the person had left.
+/// Owner: app
+#[test]
+fn a_move_that_stopped_leaves_no_psbt_for_the_next_lock() {
+    use faraday_bip::keys::Network;
+    use faraday_kernel::session::Followed;
+    let bytes = unsigned(&kits()[0]).expect("a testnet spend");
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let mut s = Spend::new();
+    let offer = Own::Offer {
+        name: faraday_port::Text::of("spend.psbt"),
+        bytes: Bytes::new(bytes),
+    };
+    let fx = s.own(offer, &cx);
+    let _ = follow_answered(&mut s, &cx, fx, Followed::Moves(Network::Testnet));
+    let _ = StepFlow::notice(&mut s, &faraday_kernel::Notice::LockStopped, &cx);
+    assert!(carried_psbt(&mut s).is_none());
+}
+
 /// Invariant: A build that takes the carried PSBT shows Spend's page with the PSBT open under the name it came with; an entry whose PSBT does not read opens nothing and shows nothing.
 /// Regression: The carried PSBT is taken in but the page is never shown, so the person ends on Home in the new mode with their transaction gone; or a torn entry opens half a transaction.
 /// Owner: app

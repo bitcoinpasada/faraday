@@ -1,5 +1,5 @@
-//! The scans that file nothing, each asked by one feature (`docs/SCANNING.md` §1): what each
-//! takes up to its asker, what it names on the scanner, and that none waits for the stick.
+//! The scans that file nothing, each asked by one feature (`docs/SCANNING.md` §1): what
+//! goes up to its asker as read, what it names, and that none waits for the stick.
 
 use faraday_app_test::{TestView, seen};
 use faraday_kernel::{Carried, Feature, ScanFor, route};
@@ -11,12 +11,8 @@ use crate::{Msg, Out, Scan, State};
 const WORDS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon \
                      abandon abandon about";
 const XPUB: &str = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
-/// The SHA-256 of a file: 64 hex characters.
-const HASH: &str = "abababababababababababababababababababababababababababababababab";
 /// Bitcoin's genesis block header, as its 80 bytes in hex (Bitcoin Core's chainparams).
 const GENESIS: &str = "0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d1dac2b7c";
-/// BOLT 11's first example invoice.
-const INVOICE: &str = "lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq8rkx3yf5tcsyz3d73gafnh3cax9rn449d9p5uxz9ezhhypd0elx87sjle52x86fux2ypatgddc6k63n7erqz25le42c4u4ecky03ylcqca784w";
 
 fn unhex(hex: &str) -> Vec<u8> {
     (0..hex.len())
@@ -67,20 +63,6 @@ fn the_header_scan_takes_the_80_bytes_as_read() {
     assert_eq!(up(&read(&view, ScanFor::OtsHeader, WORDS.as_bytes())), None);
 }
 
-/// Invariant: Check a timestamp's hash scan takes 64 hex characters; a seed's words go nowhere.
-/// Regression: The hash scan handed every kind up, a seed included.
-/// Owner: app
-#[test]
-fn the_hash_scan_takes_hex_and_names_a_seed() {
-    let view = TestView::device().with_selftest_passed();
-    let hash = HASH.as_bytes().to_vec();
-    assert_eq!(up(&read(&view, ScanFor::OtsFileHash, &hash)), Some(hash));
-    assert_eq!(
-        up(&read(&view, ScanFor::OtsFileHash, WORDS.as_bytes())),
-        None
-    );
-}
-
 /// Invariant: My seed's Compare takes a key with a stick in, as nothing it reads is loaded; a seed's words read there go nowhere.
 /// Regression: Compare asked Home's scan, which waits for the stick to be out and hands a seed up.
 /// Owner: app
@@ -95,16 +77,4 @@ fn the_compare_scan_takes_a_key_with_a_stick_in_and_names_a_seed() {
         up(&read(&view, ScanFor::SeedCompare, WORDS.as_bytes())),
         None
     );
-}
-
-/// Invariant: Decode a Lightning invoice's scan takes an invoice; a key read there is carded, not handed to Lightning, and a seed goes nowhere.
-/// Regression: The invoice scan handed every kind up to Lightning, a seed included.
-/// Owner: app
-#[test]
-fn the_invoice_scan_takes_an_invoice_alone() {
-    let view = TestView::device().with_selftest_passed();
-    let invoice = INVOICE.as_bytes().to_vec();
-    assert_eq!(up(&read(&view, ScanFor::Invoice, &invoice)), Some(invoice));
-    assert_eq!(up(&read(&view, ScanFor::Invoice, XPUB.as_bytes())), None);
-    assert_eq!(up(&read(&view, ScanFor::Invoice, WORDS.as_bytes())), None);
 }

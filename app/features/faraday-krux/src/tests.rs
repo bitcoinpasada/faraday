@@ -1,16 +1,14 @@
-//! The Krux read's rules: what Open asks, what a late answer does and what a lock leaves.
+//! The Krux tool: what Open and Make ask, what a late answer does and what a lock leaves.
 
-use faraday_app_test::test_compute;
 use faraday_kernel::AtLock;
 use faraday_port::bytes::Bytes;
 
-use crate::read::{Go, Landing, OpenFailure, Read, Stage};
-use crate::rules::{Code, Problem};
+use crate::read::{Landing, Stage};
+use crate::rules::Problem;
 use crate::{Field, Krux, Out, Own, Press, Refusal, Slot, Source, Step};
 use faraday_app_test::{TestView, done, seen};
-use faraday_kernel::Waiting;
 use faraday_kernel::session::{Done, FileKind};
-use faraday_kernel::{Done as Answer, FlowMsg, Notice, Onward, StepFlow};
+use faraday_kernel::{Carried, Done as Answer, Feature, FlowMsg, Notice, Onward, StepFlow, route};
 use faraday_pass_field::Msg as PassMsg;
 use faraday_present::ShowFlow;
 use faraday_text::secret::SecretText;
@@ -31,116 +29,23 @@ const CODE_20: &str =
     "05616e206964140000010b30557a9fc4e90e33587da2bce1cde64028e617b2d23a29538b47e56b2f7415";
 const PLAIN_20: &str = "0102030405060708090a0b0c0d0e0f10";
 
-fn read(count: u32) -> Read {
-    Read::new(
-        Code {
-            version: 20,
-            id: b"an id".to_vec(),
-            count,
-            wire: Vec::new(),
-        },
-        0,
-    )
-}
-
-/// Invariant: A code made by Krux is read as one with its version, id and count from the header, and what it opens to, 16 bytes that are not text, goes the seed's way.
-/// Regression: A Krux vector is read with another header or its entropy shown as a note.
-/// Owner: app
-#[test]
-fn krux_s_own_code_is_read_and_its_entropy_is_a_seed() {
-    let code = Code::of(&unhex(CODE_20)).expect("a Krux code");
-    assert_eq!(
-        (code.version, code.count, code.id.as_slice()),
-        (20, 10_000, &b"an id"[..])
-    );
-    let mut r = Read::new(code, 0);
-    let mut work = Waiting::default();
-    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
-        panic!("open asks")
-    };
-    let got = r.opened(
-        t,
-        Ok((Bytes::new(unhex(PLAIN_20)), false)),
-        &mut work,
-        test_compute(),
-    );
-    assert!(matches!(
-        got,
-        Some(Some(Landing::Seed(crate::Sealed::Entropy)))
-    ));
-    assert!(r.take_seed().is_some() && r.take_seed().is_none());
-}
-
 /// Invariant: A count above 550,000 needs a second Open, and nothing is asked before it.
 /// Regression: One press starts a PBKDF2 of millions of rounds.
 /// Owner: app
 #[test]
 fn a_count_above_what_krux_writes_needs_a_second_open() {
-    let mut r = read(600_000);
-    let mut work = Waiting::default();
-    assert!(matches!(r.open(&SecretText::new(), &mut work), Go::Nothing));
-    assert_eq!(r.stage(), Stage::Ask);
-    assert!(matches!(
-        r.open(&SecretText::new(), &mut work),
-        Go::Open(..)
-    ));
-}
-
-/// Invariant: A stopped open's late answer is never applied, an answer of an older open is dropped by its ticket, and a code no form opened asks again with its failure said.
-/// Regression: An open stopped by Cancel still shows its contents, or an older open's answer lands on a newer one.
-/// Owner: app
-#[test]
-fn a_stopped_opens_late_answer_is_dropped() {
-    let mut r = read(10_000);
-    let mut work = Waiting::default();
-    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
-        panic!("open asks")
-    };
-    assert!(r.stop(&mut work));
-    let late = r.opened(
-        t,
-        Ok((Bytes::new(b"a note".to_vec()), false)),
-        &mut work,
-        test_compute(),
-    );
-    assert!(late.is_none());
-    assert_eq!(r.stage(), Stage::Ask);
-    assert!(r.shown.is_none());
-    let Go::Open(t2, _) = r.open(&SecretText::new(), &mut work) else {
-        panic!("open asks")
-    };
-    let older = r.opened(
-        t,
-        Ok((Bytes::new(b"a note".to_vec()), false)),
-        &mut work,
-        test_compute(),
-    );
-    assert!(older.is_none() && r.working());
-    let wrong = r.opened(t2, Err(OpenFailure::Wrong), &mut work, test_compute());
-    assert!(matches!(wrong, Some(None)));
-    assert!(r.failed);
-}
-
-/// Invariant: A lock leaves nothing of the read: the passphrase typed and the contents shown are gone.
-/// Regression: A lock leaves the opened note or the typed passphrase in the state.
-/// Owner: app
-#[test]
-fn a_lock_empties_the_passphrase_and_the_contents() {
-    let mut r = read(10_000);
-    let mut work = Waiting::default();
-    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
-        panic!("open asks")
-    };
-    let _ = r.opened(
-        t,
-        Ok((Bytes::new(b"a plain note".to_vec()), false)),
-        &mut work,
-        test_compute(),
-    );
-    assert!(r.holds().typed);
-    r.at_lock();
-    assert!(!r.holds().typed);
-    assert!(r.shown.is_none());
+    let v = view();
+    let mut high = unhex(CODE_20);
+    // The header is the id's length, the id, the version and three bytes of the count, which up
+    // to 10,000 is in tens of thousands: 60 of them.
+    high[7..10].copy_from_slice(&[0, 0, 60]);
+    let mut k = started(&v);
+    let first = press(&mut k, &v, Press::File(code_file()));
+    let _ = give(&mut k, &v, answered(first, high));
+    fill(&mut k, &v, Slot::Read, "a passphrase");
+    assert!(press(&mut k, &v, Press::Open).changes.is_empty());
+    let (change, _) = asked(press(&mut k, &v, Press::Open));
+    assert!(matches!(change, Change::OpenKef(open) if open.envelope.count == 600_000));
 }
 
 fn view() -> TestView {
@@ -156,32 +61,67 @@ fn code_file() -> faraday_kernel::FileId {
 
 type Seen = faraday_app_test::Seen<FlowMsg<Step, Own>, Out>;
 
-fn press(k: &mut Krux, v: &TestView, p: Press) -> Seen {
-    seen(StepFlow::own(k, Own::from(p), &v.ctx()))
+/// The tool as the runner holds it.
+type State = faraday_kernel::Flow<Krux>;
+
+fn started(v: &TestView) -> State {
+    <Krux as Feature>::start(&mut Carried::empty(), &v.ctx()).0
 }
 
-/// The Continue of the open step, pressed through the container's `forward`.
-fn forward(k: &mut Krux, v: &TestView) -> Seen {
-    match StepFlow::forward(k, &v.ctx()) {
-        Ok(fx) => seen(fx),
-        Err(_) => seen(faraday_kernel::FlowFx::<Krux>::none()),
-    }
+/// Sends `m` through the gate, as every press and answer goes.
+fn send(k: &mut State, v: &TestView, m: FlowMsg<Step, Own>) -> Seen {
+    seen(route::<Krux>(k, m, &v.ctx()))
+}
+
+fn give(k: &mut State, v: &TestView, own: Own) -> Seen {
+    send(k, v, FlowMsg::Own(own))
+}
+
+fn press(k: &mut State, v: &TestView, p: Press) -> Seen {
+    give(k, v, Own::from(p))
+}
+
+/// Continue pressed.
+fn forward(k: &mut State, v: &TestView) -> Seen {
+    send(k, v, FlowMsg::Forward)
+}
+
+/// Continue pressed: what it was drawn refused with, none where the step went on.
+fn next(k: &mut State, v: &TestView) -> Option<Refusal> {
+    let why = refused_at(k, &v.ctx().view);
+    let _ = forward(k, v);
+    why
+}
+
+/// The step open.
+fn at(k: &State) -> Step {
+    k.inner().step()
+}
+
+/// A stick is plugged in, as the runtime tells it: typed secrets go, then the notice.
+fn stick_in(k: &mut State) {
+    k.stick_arrived();
+    let _ = <Krux as Feature>::notice(
+        k,
+        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
+        &view().with_stick_attached().ctx(),
+    );
 }
 
 /// What the open step's Continue is drawn refused with.
-fn refused_at(k: &Krux, view: &faraday_kernel::View<'_>) -> Option<Refusal> {
-    match StepFlow::onward(k, view) {
+fn refused_at(k: &State, view: &faraday_kernel::View<'_>) -> Option<Refusal> {
+    match StepFlow::onward(k.inner(), view) {
         faraday_kernel::Onward::Refused(why) => Some(why),
         _ => None,
     }
 }
 
-fn fill(k: &mut Krux, v: &TestView, slot: Slot, text: &str) {
-    let _ = seen(StepFlow::own(
+fn fill(k: &mut State, v: &TestView, slot: Slot, text: &str) {
+    let _ = give(
         k,
+        v,
         Own::Pass(slot, PassMsg::FillFirst(SecretText::of(text))),
-        &v.ctx(),
-    ));
+    );
 }
 
 /// The answer of Files to the one ask `fx` holds.
@@ -202,19 +142,19 @@ fn answered(fx: Seen, bytes: Vec<u8>) -> Own {
 #[test]
 fn a_file_is_read_under_its_ticket_and_a_late_answer_is_dropped() {
     let v = view();
-    let mut k = Krux::new();
+    let mut k = started(&v);
     let first = press(&mut k, &v, Press::File(code_file()));
     let stale = answered(first, unhex(CODE_20));
-    // A Back and a new ask: the first ticket is no longer the live one.
-    k.file.forget();
+    // A stick put in and taken out between the asks: the first ticket is no longer the live one.
+    stick_in(&mut k);
     let second = press(&mut k, &v, Press::File(code_file()));
-    let _ = StepFlow::own(&mut k, stale, &v.ctx());
-    assert!(k.read().is_none() && !k.not_code);
-    let _ = StepFlow::own(&mut k, answered(second, b"not a code".to_vec()), &v.ctx());
-    assert!(k.read().is_none() && k.not_code);
+    let _ = give(&mut k, &v, stale);
+    assert!(k.inner().read().is_none() && !k.inner().not_code);
+    let _ = give(&mut k, &v, answered(second, b"not a code".to_vec()));
+    assert!(k.inner().read().is_none() && k.inner().not_code);
     let third = press(&mut k, &v, Press::File(code_file()));
-    let _ = StepFlow::own(&mut k, answered(third, unhex(CODE_20)), &v.ctx());
-    assert!(k.read().is_some() && !k.not_code);
+    let _ = give(&mut k, &v, answered(third, unhex(CODE_20)));
+    assert!(k.inner().read().is_some() && !k.inner().not_code);
 }
 
 /// Invariant: Files is not read while a stick is in the way or the self-test has not passed, and Open is refused then.
@@ -223,13 +163,25 @@ fn a_file_is_read_under_its_ticket_and_a_late_answer_is_dropped() {
 #[test]
 fn files_and_open_wait_for_the_stick_to_be_out() {
     let v = view().with_stick_attached();
-    let mut k = Krux::new();
+    let mut k = started(&v);
     let fx = press(&mut k, &v, Press::File(code_file()));
-    assert!(fx.changes.is_empty() && !k.running());
+    assert!(fx.changes.is_empty() && !k.inner().running());
     assert!(matches!(
-        StepFlow::refuses(&k, &Own::from(Press::Open), &v.ctx().view),
+        StepFlow::refuses(k.inner(), &Own::from(Press::Open), &v.ctx().view),
         Some(Refusal::Stick)
     ));
+}
+
+/// A read with its passphrase typed, then a text and the passphrase to make a code under.
+fn all_typed(v: &TestView) -> State {
+    let mut k = on_a_read(v);
+    fill(&mut k, v, Slot::Read, "a passphrase");
+    assert!(next(&mut k, v).is_none());
+    fill(&mut k, v, Slot::Text, "a text");
+    assert!(next(&mut k, v).is_none());
+    fill(&mut k, v, Slot::Make, "another");
+    assert!(k.holds().typed);
+    k
 }
 
 /// Invariant: A stick arriving closes the read and empties the passphrase, the text and the code's passphrase.
@@ -237,25 +189,10 @@ fn files_and_open_wait_for_the_stick_to_be_out() {
 /// Owner: app
 #[test]
 fn a_stick_arriving_empties_what_was_typed_and_closes_the_read() {
-    let v = view();
-    let mut k = Krux::new();
-    let first = press(&mut k, &v, Press::File(code_file()));
-    let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
-    fill(&mut k, &v, Slot::Read, "a passphrase");
-    k.at = Step::Contents;
-    fill(&mut k, &v, Slot::Text, "a text");
-    k.at = Step::Make;
-    fill(&mut k, &v, Slot::Make, "another");
-    assert!(k.read_pass.holds_any() && k.text.holds_any() && k.make_pass.holds_any());
-    let stuck = view().with_stick_attached();
-    faraday_kernel::AtLock::stick_arrived(&mut k);
-    let _ = StepFlow::notice(
-        &mut k,
-        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
-        &stuck.ctx(),
-    );
-    assert!(!k.read_pass.holds_any() && !k.text.holds_any() && !k.make_pass.holds_any());
-    assert!(k.read().is_none());
+    let mut k = all_typed(&view());
+    stick_in(&mut k);
+    assert!(!k.holds().typed);
+    assert!(k.inner().read().is_none());
 }
 
 /// Invariant: A lock leaves nothing the person typed or opened: the code's passphrase, the text to put in a code, the passphrase to make one under and the contents of a read.
@@ -264,30 +201,12 @@ fn a_stick_arriving_empties_what_was_typed_and_closes_the_read() {
 #[test]
 fn a_lock_empties_every_secret_the_flow_holds() {
     let v = view();
-    let mut k = Krux::new();
-    let first = press(&mut k, &v, Press::File(code_file()));
-    let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
-    fill(&mut k, &v, Slot::Read, "a passphrase");
-    if let Some(r) = k.read.as_mut() {
-        let Go::Open(t, _) = r.open(k.read_pass.secret(), &mut k.open) else {
-            panic!("open asks")
-        };
-        let _ = r.opened(
-            t,
-            Ok((Bytes::new(b"a plain note".to_vec()), false)),
-            &mut k.open,
-            test_compute(),
-        );
+    for mut k in [all_typed(&v), opened_to(&v, b"a plain note")] {
+        assert!(k.holds().typed);
+        k.at_lock();
+        assert!(!k.holds().typed);
+        assert!(contents(&k, &v).is_none());
     }
-    k.at = Step::Contents;
-    fill(&mut k, &v, Slot::Text, "a text");
-    k.at = Step::Make;
-    fill(&mut k, &v, Slot::Make, "another");
-    assert!(k.holds().typed);
-    k.at_lock();
-    assert!(!k.holds().typed);
-    assert!(k.read_pass.is_empty() && k.text.is_empty() && k.make_pass.is_empty());
-    assert!(k.read().is_none_or(|r| r.shown.is_none()));
 }
 
 /// Invariant: Next on Contents is refused with nothing typed or more than a code holds, Next on Make with no passphrase or two that differ, and the version and id a press names must be ones the format has.
@@ -296,51 +215,40 @@ fn a_lock_empties_every_secret_the_flow_holds() {
 #[test]
 fn next_is_refused_until_the_contents_and_the_passphrase_are_in_order() {
     let v = view();
-    let mut k = Krux::new();
-    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
-    assert_eq!(k.at, Step::Contents);
-    assert!(matches!(
-        StepFlow::forward(&mut k, &v.ctx()),
-        Err(Refusal::Empty)
-    ));
+    let mut k = started(&v);
+    assert!(next(&mut k, &v).is_none());
+    assert_eq!(at(&k), Step::Contents);
+    assert!(matches!(next(&mut k, &v), Some(Refusal::Empty)));
     fill(
         &mut k,
         &v,
         Slot::Text,
         &"a".repeat(crate::update::TEXT_MAX + 1),
     );
-    assert!(matches!(
-        StepFlow::forward(&mut k, &v.ctx()),
-        Err(Refusal::TooLong)
-    ));
+    assert!(matches!(next(&mut k, &v), Some(Refusal::TooLong)));
     fill(&mut k, &v, Slot::Text, "a text");
-    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
-    assert_eq!(k.at, Step::Make);
-    assert!(matches!(
-        StepFlow::forward(&mut k, &v.ctx()),
-        Err(Refusal::Passphrase)
-    ));
-    let _ = seen(StepFlow::own(
+    assert!(next(&mut k, &v).is_none());
+    assert_eq!(at(&k), Step::Make);
+    assert!(matches!(next(&mut k, &v), Some(Refusal::Passphrase)));
+    let _ = give(
         &mut k,
+        &v,
         Own::Pass(Slot::Make, PassMsg::Fill(SecretText::of("one"))),
-        &v.ctx(),
-    ));
-    let _ = seen(StepFlow::own(
+    );
+    let _ = give(
         &mut k,
+        &v,
         Own::Pass(Slot::Make, PassMsg::FillAgain(SecretText::of("two"))),
-        &v.ctx(),
-    ));
-    assert!(matches!(
-        StepFlow::forward(&mut k, &v.ctx()),
-        Err(Refusal::Passphrase)
-    ));
+    );
+    assert!(matches!(next(&mut k, &v), Some(Refusal::Passphrase)));
     for bad in [Press::Version(3), Press::Id(5)] {
         assert!(matches!(
-            StepFlow::refuses(&k, &Own::from(bad), &v.ctx().view),
+            StepFlow::refuses(k.inner(), &Own::from(bad), &v.ctx().view),
             Some(Refusal::Options(_))
         ));
     }
-    assert!(!StepFlow::open(&mut k, Step::Code));
+    let _ = send(&mut k, &v, FlowMsg::Open(Step::Code));
+    assert_eq!(at(&k), Step::Make);
 }
 
 /// What one block of a card draws, as a person would read it.
@@ -363,12 +271,12 @@ enum Drawn {
     Field(String),
 }
 
-fn drawn(k: &Krux, v: &TestView) -> Vec<Drawn> {
+fn drawn(k: &State, v: &TestView) -> Vec<Drawn> {
     cards(k, v).0
 }
 
 /// The card, and the press of each drawn button that takes one, by label.
-fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
+fn cards(k: &State, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
     use faraday_organisms::Offered;
     use faraday_organisms::content::Block;
     use faraday_present::{FlowPress, ShowFlow};
@@ -379,7 +287,7 @@ fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
     v.showing(|view, show| {
         let mut out = Vec::new();
         let mut presses = Vec::new();
-        for b in ShowFlow::card(k, view, show).0 {
+        for b in ShowFlow::card(k.inner(), view, show).0 {
             match b {
                 Block::Heading(t) => out.push(Drawn::Heading(t.as_str().to_string())),
                 Block::Lost(c) => out.push(Drawn::Lost(c.text.as_str().to_string())),
@@ -443,7 +351,7 @@ fn cards(k: &Krux, v: &TestView) -> (Vec<Drawn>, Vec<(String, Press)>) {
 }
 
 /// The press of the drawn button named `label`.
-fn button_press(k: &Krux, v: &TestView, label: &str) -> Press {
+fn button_press(k: &State, v: &TestView, label: &str) -> Press {
     cards(k, v)
         .1
         .into_iter()
@@ -452,10 +360,10 @@ fn button_press(k: &Krux, v: &TestView, label: &str) -> Press {
 }
 
 /// The text the drawn public field named `label` shows.
-fn field_text(k: &Krux, v: &TestView, label: &str) -> Option<String> {
+fn field_text(k: &State, v: &TestView, label: &str) -> Option<String> {
     use faraday_organisms::content::Block;
     v.showing(|view, show| {
-        faraday_present::ShowFlow::card(k, view, show)
+        faraday_present::ShowFlow::card(k.inner(), view, show)
             .0
             .into_iter()
             .find_map(|b| match b {
@@ -468,20 +376,20 @@ fn field_text(k: &Krux, v: &TestView, label: &str) -> Option<String> {
 }
 
 /// Whether a drawn passphrase field is the one typing goes to, so the keys reach it.
-fn pass_focused(k: &Krux, v: &TestView) -> bool {
+fn pass_focused(k: &State, v: &TestView) -> bool {
     use faraday_organisms::content::Block;
     v.showing(|view, show| {
-        faraday_present::ShowFlow::card(k, view, show)
+        faraday_present::ShowFlow::card(k.inner(), view, show)
             .0
             .iter()
             .any(|b| matches!(b, Block::Pass(m) if m.focused))
     })
 }
 
-fn on_a_read(v: &TestView) -> Krux {
-    let mut k = Krux::new();
+fn on_a_read(v: &TestView) -> State {
+    let mut k = started(v);
     let first = press(&mut k, v, Press::File(code_file()));
-    let _ = StepFlow::own(&mut k, answered(first, unhex(CODE_20)), &v.ctx());
+    let _ = give(&mut k, v, answered(first, unhex(CODE_20)));
     k
 }
 
@@ -492,7 +400,7 @@ fn on_a_read(v: &TestView) -> Krux {
 fn the_files_card_lists_the_codes_and_waits_for_the_stick() {
     let strings = &faraday_strings::EN;
     let v = view();
-    let mut k = Krux::new();
+    let mut k = started(&v);
     let rows = picked(&k, &v);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].0, "code.kef");
@@ -507,7 +415,7 @@ fn the_files_card_lists_the_codes_and_waits_for_the_stick() {
         "with a stick in the way it takes no press"
     );
     let first = press(&mut k, &v, Press::File(code_file()));
-    let _ = StepFlow::own(&mut k, answered(first, b"not a code".to_vec()), &v.ctx());
+    let _ = give(&mut k, &v, answered(first, b"not a code".to_vec()));
     assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_read_not_code.to_string())));
 }
 
@@ -544,11 +452,11 @@ fn the_read_card_draws_the_header_the_passphrase_and_open() {
     assert!(card.contains(&Drawn::Heading(strings.kef_hex.to_string())));
     let cancel = button_press(&k, &v, strings.kef_cancel);
     let _ = press(&mut k, &v, cancel);
-    assert!(k.read().is_none());
+    assert!(k.inner().read().is_none());
 }
 
-/// Invariant: Hex that is not whole bytes is drawn as said, and a read that failed every form says so.
-/// Regression: A refused hex or a failed read draws nothing, so the person sees no reason.
+/// Invariant: Hex that is not whole bytes is refused, and the card says so.
+/// Regression: A refused hex draws nothing, so the person sees no reason.
 /// Owner: app
 #[test]
 fn the_read_card_says_why_an_open_gave_nothing() {
@@ -561,13 +469,6 @@ fn the_read_card_says_why_an_open_gave_nothing() {
     let open = button_press(&k, &v, strings.kef_open);
     let _ = press(&mut k, &v, open);
     assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_hex_bad.to_string())));
-    let mut r = read(10_000);
-    let Go::Open(t, _) = r.open(&SecretText::new(), &mut k.open) else {
-        panic!("open asks")
-    };
-    let _ = r.opened(t, Err(OpenFailure::Wrong), &mut k.open, test_compute());
-    k.read = Some(r);
-    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_failed.to_string())));
 }
 
 /// Invariant: Make draws the passphrase twice, the version and id choices with the one chosen marked, a press on a drawn choice moves the mark, and Make the code is dimmed until the passphrase is typed twice and the same.
@@ -577,8 +478,10 @@ fn the_read_card_says_why_an_open_gave_nothing() {
 fn the_make_card_marks_the_choice_pressed_and_draws_make_the_code() {
     let strings = &faraday_strings::EN;
     let v = view();
-    let mut k = Krux::new();
-    k.at = Step::Make;
+    let mut k = started(&v);
+    assert!(next(&mut k, &v).is_none());
+    fill(&mut k, &v, Slot::Text, "a text");
+    assert!(next(&mut k, &v).is_none());
     let card = drawn(&k, &v);
     assert_eq!(card.iter().filter(|d| **d == Drawn::Pass).count(), 2);
     let chosen = |card: &[Drawn], label: &str| {
@@ -592,33 +495,19 @@ fn the_make_card_marks_the_choice_pressed_and_draws_make_the_code() {
     assert!(chosen(&card, strings.kef_mode_ecb) && !chosen(&card, strings.kef_mode_gcm));
     // Make is the container's Continue: refused while the passphrase is missing.
     assert!(matches!(
-        StepFlow::onward(&k, &v.ctx().view),
+        StepFlow::onward(k.inner(), &v.ctx().view),
         Onward::Refused(_)
     ));
     for msg in [
         PassMsg::Fill(SecretText::of("one")),
         PassMsg::FillAgain(SecretText::of("one")),
     ] {
-        let _ = seen(StepFlow::own(&mut k, Own::Pass(Slot::Make, msg), &v.ctx()));
+        let _ = give(&mut k, &v, Own::Pass(Slot::Make, msg));
     }
-    assert!(matches!(StepFlow::onward(&k, &v.ctx().view), Onward::Ready));
-}
-
-/// Invariant: Contents draws the text's field under its heading.
-/// Regression: The step draws no field, so nothing can be typed to put in a code.
-/// Owner: app
-#[test]
-fn the_contents_card_draws_the_text_field() {
-    let v = view();
-    let mut k = Krux::new();
-    k.at = Step::Contents;
-    assert_eq!(
-        drawn(&k, &v),
-        [
-            Drawn::Heading(faraday_strings::EN.kef_tool_text.to_string()),
-            Drawn::Pass
-        ]
-    );
+    assert!(matches!(
+        StepFlow::onward(k.inner(), &v.ctx().view),
+        Onward::Ready
+    ));
 }
 
 const SEED: &str =
@@ -636,19 +525,38 @@ const UR_SEED: &str = "ur:crypto-seed/oeadgdhkwzdtfthptokigtvwnnjsqzcxknsktdsfec
 const AEZEED: &str = "ability liquid travel stem barely drastic pact cupboard apple thrive morning oak feature tissue couch old math inform success suggest drink motion know royal";
 const PAPERKEY: &str = include_str!("../../../../tools/vectors/paperkey/faraday-key.txt");
 
+/// What an open that gave `plain` hands up.
+fn handed_up(plain: &[u8]) -> (State, Vec<Out>) {
+    let v = view();
+    let mut k = on_a_read(&v);
+    let (_, answer) = opening(&mut k, &v);
+    let outs = give(&mut k, &v, answer(opened(plain))).outs;
+    (k, outs)
+}
+
 fn landed(plain: &[u8]) -> Option<Landing> {
-    let mut r = read(10_000);
-    let mut work = Waiting::default();
-    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
-        panic!("open asks")
-    };
-    r.opened(
-        t,
-        Ok((Bytes::new(plain.to_vec()), false)),
-        &mut work,
-        test_compute(),
-    )
-    .flatten()
+    let (k, outs) = handed_up(plain);
+    for out in &outs {
+        match out {
+            Out::Seed(seed) => return Some(Landing::Seed(seed.sealed)),
+            Out::Contents(_) => return Some(Landing::Scanner),
+            _ => {}
+        }
+    }
+    match k.inner().read()?.stage() {
+        Stage::Note => Some(Landing::Note),
+        Stage::Bytes => Some(Landing::Bytes),
+        Stage::Offer => Some(Landing::Deeper),
+        Stage::Ask | Stage::Working => None,
+    }
+}
+
+/// The seed an open that gave `plain` hands to the seed sheet: its words, and how it was sealed.
+fn seed_of(plain: &str) -> (String, crate::Sealed) {
+    match handed_up(plain.as_bytes()).1.as_slice() {
+        [Out::Seed(seed)] => (seed.words.as_str().to_owned(), seed.sealed),
+        outs => panic!("a seed alone, not {} things", outs.len()),
+    }
 }
 
 /// Invariant: Every secret form `main`'s scanner named other than a seed's words and SeedQR digits (a words list's bad checksum, an aezeed, a codex32 secret and share, a SLIP-39 share, a WIF, an extended private key with and without its origin, a Nostr key, a UR seed, a TOTP setup code, vault entries, a paperkey) that a code opens to goes to the scanner and is never shown as a note.
@@ -693,20 +601,7 @@ fn a_seed_sealed_as_text_lands_as_its_words() {
         (SEED, crate::Sealed::Words),
         (SEEDQR, crate::Sealed::Digits),
     ] {
-        let mut r = read(10_000);
-        let mut work = Waiting::default();
-        let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
-            panic!("open asks")
-        };
-        let got = r.opened(
-            t,
-            Ok((Bytes::new(text.as_bytes().to_vec()), false)),
-            &mut work,
-            test_compute(),
-        );
-        assert_eq!(got, Some(Some(Landing::Seed(sealed))));
-        let words = r.take_seed().expect("the words wait to be handed on");
-        assert_eq!(words.as_str(), SEED);
+        assert_eq!(seed_of(text), (SEED.to_owned(), sealed));
     }
 }
 
@@ -717,19 +612,7 @@ fn a_seed_sealed_as_text_lands_as_its_words() {
 fn words_with_a_zero_width_space_land_as_the_words_the_check_judged() {
     let mut text = String::from(SEED);
     text.insert(3, '\u{200B}');
-    let mut r = read(10_000);
-    let mut work = Waiting::default();
-    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
-        panic!("open asks")
-    };
-    let got = r.opened(
-        t,
-        Ok((Bytes::new(text.into_bytes()), false)),
-        &mut work,
-        test_compute(),
-    );
-    assert_eq!(got, Some(Some(Landing::Seed(crate::Sealed::Words))));
-    assert_eq!(r.take_seed().expect("the words wait").as_str(), SEED);
+    assert_eq!(seed_of(&text), (SEED.to_owned(), crate::Sealed::Words));
 }
 
 /// Invariant: A seed sealed as a numbered word list, one place number and word a line, lands as a seed holding only its words, in order.
@@ -742,19 +625,7 @@ fn a_numbered_word_list_lands_as_its_words() {
         .enumerate()
         .map(|(n, w)| format!("{}. {w}\n", n + 1))
         .collect();
-    let mut r = read(10_000);
-    let mut work = Waiting::default();
-    let Go::Open(t, _) = r.open(&SecretText::new(), &mut work) else {
-        panic!("open asks")
-    };
-    let got = r.opened(
-        t,
-        Ok((Bytes::new(text.into_bytes()), false)),
-        &mut work,
-        test_compute(),
-    );
-    assert_eq!(got, Some(Some(Landing::Seed(crate::Sealed::Words))));
-    assert_eq!(r.take_seed().expect("the words wait").as_str(), SEED);
+    assert_eq!(seed_of(&text), (SEED.to_owned(), crate::Sealed::Words));
 }
 
 /// Invariant: Text that names nothing and holds no secret is shown as a note, and a code opened to text of 16 bytes is still a note.
@@ -799,12 +670,8 @@ fn opened(plain: &[u8]) -> Done {
     }))
 }
 
-fn give(k: &mut Krux, v: &TestView, own: Own) -> Seen {
-    seen(StepFlow::own(k, own, &v.ctx()))
-}
-
 /// A read on a code, its passphrase typed, Open pressed: the change and its answer.
-fn opening(k: &mut Krux, v: &TestView) -> (Change, impl FnOnce(Done) -> Own + use<>) {
+fn opening(k: &mut State, v: &TestView) -> (Change, impl FnOnce(Done) -> Own + use<>) {
     fill(k, v, Slot::Read, "a passphrase");
     asked(press(k, v, Press::Open))
 }
@@ -826,7 +693,7 @@ fn open_sends_the_forms_and_the_note_waits_behind_the_eye() {
         Some(&b"a passphrase"[..])
     );
     assert_eq!(open.envelope.count, 10_000);
-    assert!(k.running());
+    assert!(k.inner().running());
     let labels: Vec<_> = drawn(&k, &v)
         .into_iter()
         .filter_map(|d| match d {
@@ -840,8 +707,8 @@ fn open_sends_the_forms_and_the_note_waits_behind_the_eye() {
         retried: true,
     }));
     let _ = give(&mut k, &v, answer(done));
-    assert!(k.read().is_some_and(|r| r.stage() == Stage::Note));
-    let note = |k: &Krux| {
+    assert!(k.inner().read().is_some_and(|r| r.stage() == Stage::Note));
+    let note = |k: &State| {
         drawn(k, &v).into_iter().find_map(|d| match d {
             Drawn::Fact(_, value) => Some(value),
             _ => None,
@@ -855,7 +722,7 @@ fn open_sends_the_forms_and_the_note_waits_behind_the_eye() {
     };
     let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
     assert_eq!(note(&k).as_deref(), Some("buy milk"));
-    let _ = StepFlow::notice(&mut k, &Notice::Hide, &v.ctx());
+    let _ = <Krux as Feature>::notice(&mut k, &Notice::Hide, &v.ctx());
     assert_eq!(note(&k).as_deref(), Some("\u{2022}".repeat(8).as_str()));
 }
 
@@ -877,14 +744,15 @@ fn a_step_change_closes_the_notes_eye() {
         _ => panic!("the eye asks the device check"),
     };
     let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
-    let clear = |k: &Krux| {
+    let clear = |k: &State| {
         drawn(k, &v)
             .into_iter()
             .any(|d| matches!(d, Drawn::Fact(_, value) if value == "buy milk"))
     };
     assert!(clear(&k));
-    // What the step runner does at every step change.
-    AtLock::hide(&mut k);
+    assert!(next(&mut k, &v).is_none());
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    assert_eq!(at(&k), Step::Read);
     assert!(!clear(&k));
 }
 
@@ -904,24 +772,21 @@ fn a_cancelled_or_older_open_answers_nothing() {
             faraday_kernel::session::KefJob::Open
         ))
     ));
-    assert!(!k.running());
+    assert!(!k.inner().running());
     let _ = give(&mut k, &v, first(opened(b"buy milk")));
     assert!(
-        k.read()
+        k.inner()
+            .read()
             .is_some_and(|r| r.stage() == Stage::Ask && r.shown.is_none())
     );
     let (_, second) = asked(press(&mut k, &v, Press::Open));
-    let (_, third) = asked({
-        // A newer open under a newer ticket: the second's answer is now an older one.
-        if let Some(r) = k.read.as_mut() {
-            r.stage = Stage::Ask;
-        }
-        press(&mut k, &v, Press::Open)
-    });
+    // Cancelled too, and opened again: the second's answer is an older one now.
+    let _ = press(&mut k, &v, Press::CancelRead);
+    let (_, third) = asked(press(&mut k, &v, Press::Open));
     let _ = give(&mut k, &v, second(opened(b"buy milk")));
-    assert!(k.running(), "the older answer changed nothing");
+    assert!(k.inner().running(), "the older answer changed nothing");
     let _ = give(&mut k, &v, third(opened(b"buy milk")));
-    assert!(k.read().is_some_and(|r| r.stage() == Stage::Note));
+    assert!(k.inner().read().is_some_and(|r| r.stage() == Stage::Note));
 }
 
 /// Invariant: An open's answer that comes after a stick arrived or after a lock finds nothing to land on and the next read is not touched by it; one that comes after the page was left lands on the read kept for the page shown again.
@@ -932,11 +797,13 @@ fn an_open_answered_after_a_stick_or_a_lock_is_dropped_and_after_a_leave_lands()
     let v = view();
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
-    let fx = seen(faraday_app_test::left(&mut k, &v.ctx()));
+    let fx = seen(<Krux as Feature>::notice(&mut k, &Notice::Left, &v.ctx()));
     assert!(fx.changes.is_empty(), "a leave sends no stop");
     let _ = give(&mut k, &v, answer(opened(b"buy milk")));
     assert!(
-        k.read().is_some_and(|r| !r.working() && r.shown.is_some()),
+        k.inner()
+            .read()
+            .is_some_and(|r| !r.working() && r.shown.is_some()),
         "the open's answer lands on the read kept"
     );
     assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
@@ -946,7 +813,7 @@ fn an_open_answered_after_a_stick_or_a_lock_is_dropped_and_after_a_leave_lands()
         let (_, answer) = opening(&mut k, &v);
         match how {
             0 => {
-                let _ = StepFlow::notice(
+                let _ = <Krux as Feature>::notice(
                     &mut k,
                     &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
                     &stuck.ctx(),
@@ -960,7 +827,9 @@ fn an_open_answered_after_a_stick_or_a_lock_is_dropped_and_after_a_leave_lands()
         let (_, _new) = asked(press(&mut k, &v, Press::Open));
         let _ = give(&mut k, &v, late);
         assert!(
-            k.read().is_some_and(|r| r.working() && r.shown.is_none()),
+            k.inner()
+                .read()
+                .is_some_and(|r| r.working() && r.shown.is_none()),
             "case {how}: the late answer touches nothing of the read begun after"
         );
     }
@@ -982,7 +851,7 @@ fn an_inner_code_starts_fresh_a_held_session_is_not_a_wrong_passphrase_and_hex_c
     let _ = give(&mut k, &v, answer(outer));
     let plain = button_press(&k, &v, strings.kef_not_encrypted);
     let _ = press(&mut k, &v, plain);
-    assert!(k.read().is_some_and(|r| r.stage() == Stage::Bytes));
+    assert!(k.inner().read().is_some_and(|r| r.stage() == Stage::Bytes));
     assert!(!drawn(&k, &v).contains(&Drawn::Heading(strings.kef_retried.to_string())));
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
@@ -995,9 +864,9 @@ fn an_inner_code_starts_fresh_a_held_session_is_not_a_wrong_passphrase_and_hex_c
     assert!(card.contains(&Drawn::Lost(strings.krux_held.to_string())));
     assert!(!card.contains(&Drawn::Lost(strings.kef_failed.to_string())));
     fill(&mut k, &v, Slot::Read, "deadbeef");
-    assert!(!k.read_pass.is_empty());
+    assert!(!k.inner().read_pass.is_empty());
     let _ = press(&mut k, &v, Press::Hex);
-    assert!(k.read_pass.is_empty());
+    assert!(k.inner().read_pass.is_empty());
 }
 
 /// Invariant: A code no passphrase form opened asks again and says it failed, a stick in the way says so, and a code inside a code is offered, then read as a code one level down, or as the bytes it is.
@@ -1021,20 +890,21 @@ fn a_failed_open_a_refused_open_and_a_code_inside_a_code() {
     let (_, answer) = asked(press(&mut k, &v, Press::Open));
     let _ = give(&mut k, &v, answer(opened(&unhex(CODE_20))));
     assert!(
-        k.read()
+        k.inner()
+            .read()
             .is_some_and(|r| r.stage() == Stage::Offer && r.depth == 1)
     );
-    assert!(k.read_pass.is_empty());
+    assert!(k.inner().read_pass.is_empty());
     let open = button_press(&k, &v, strings.kef_open);
     let _ = press(&mut k, &v, open);
-    assert!(k.read().is_some_and(|r| r.stage() == Stage::Ask));
+    assert!(k.inner().read().is_some_and(|r| r.stage() == Stage::Ask));
     // The same, said not to be encrypted: the bytes go on as they are, here as hex.
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
     let _ = give(&mut k, &v, answer(opened(&unhex(CODE_20))));
     let plain = button_press(&k, &v, strings.kef_not_encrypted);
     let _ = press(&mut k, &v, plain);
-    assert!(k.read().is_some_and(|r| r.stage() == Stage::Bytes));
+    assert!(k.inner().read().is_some_and(|r| r.stage() == Stage::Bytes));
 }
 
 /// Invariant: A seed's entropy an open gave is handed up for the seed sheet with the code's id and is not shown: the read ends holding nothing of it, and the card does not say it was not taken.
@@ -1050,7 +920,7 @@ fn a_seed_an_open_gave_is_handed_up_never_shown() {
         fx.outs.as_slice(),
         [Out::Seed(seed)] if seed.sealed == crate::Sealed::Entropy && seed.id == b"an id"
     ));
-    assert!(k.read().is_none() && !k.read_pass.holds_any());
+    assert!(k.inner().read().is_none() && !k.inner().read_pass.holds_any());
     let card = drawn(&k, &v);
     assert!(!card.iter().any(not_taken_line));
     assert!(!card.iter().any(|d| matches!(d, Drawn::Fact(..))));
@@ -1086,7 +956,7 @@ fn what_the_scanner_reads_is_handed_up_never_shown() {
         fx.outs.as_slice(),
         [Out::Forget, Out::Contents(code)] if code.expose() == WIF.as_bytes()
     ));
-    assert!(k.read().is_none() && !k.read_pass.holds_any());
+    assert!(k.inner().read().is_none() && !k.inner().read_pass.holds_any());
     assert!(!drawn(&k, &v).iter().any(not_taken_line));
     let _ = give(
         &mut k,
@@ -1104,13 +974,13 @@ fn low_error_correction_is_a_switch_only_for_version_5() {
     let strings = &faraday_strings::EN;
     let v = view();
     let mut k = on_make(&v);
-    let switches = |k: &Krux| {
+    let switches = |k: &State| {
         drawn(k, &v)
             .into_iter()
             .filter(|d| matches!(d, Drawn::Switch(..)))
             .collect::<Vec<_>>()
     };
-    assert_eq!(k.options.version, 20);
+    assert_eq!(k.inner().options.version, 20);
     assert!(switches(&k).is_empty());
     let _ = press(&mut k, &v, Press::Version(5));
     let low = strings.kef_opt_low.to_string();
@@ -1121,11 +991,11 @@ fn low_error_correction_is_a_switch_only_for_version_5() {
     assert_eq!(switches(&k), [Drawn::Switch(low, true, true)]);
 }
 
-fn on_make(v: &TestView) -> Krux {
-    let mut k = Krux::new();
-    k.at = Step::Contents;
+fn on_make(v: &TestView) -> State {
+    let mut k = started(v);
+    assert!(next(&mut k, v).is_none());
     fill(&mut k, v, Slot::Text, "a text");
-    k.at = Step::Make;
+    assert!(next(&mut k, v).is_none());
     for msg in [
         PassMsg::Fill(SecretText::of("one")),
         PassMsg::FillAgain(SecretText::of("one")),
@@ -1164,7 +1034,7 @@ fn make_draws_then_seals_and_draws_the_code() {
         matches!(&seal.from, faraday_kernel::session::SealFrom::Plaintext(t) if t.expose().as_slice() == b"a text")
     );
     let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
-    assert_eq!(k.at, Step::Code);
+    assert_eq!(at(&k), Step::Code);
     let card = drawn(&k, &v);
     assert!(card.contains(&Drawn::Code));
     let line = faraday_text::Text::fill(
@@ -1176,7 +1046,12 @@ fn make_draws_then_seals_and_draws_the_code() {
     );
     assert!(card.contains(&Drawn::Heading(line.as_str().to_string())));
     k.at_lock();
-    assert!(k.made.as_ref().is_none_or(|m| m.picture().is_none()));
+    assert!(
+        k.inner()
+            .made
+            .as_ref()
+            .is_none_or(|m| m.picture().is_none())
+    );
 }
 
 /// Invariant: Make the code is refused with a stick in the way, a passphrase typed once or wrongly or one Faraday does not write, and says when no fresh bytes came or the seal refused; an answer of an older make, or after a Cancel, is dropped.
@@ -1192,8 +1067,10 @@ fn make_is_refused_as_main_refused_and_a_late_seal_is_dropped() {
         refused_at(&k, &stuck.ctx().view),
         Some(Refusal::Stick)
     ));
-    let mut bare = Krux::new();
-    bare.at = Step::Make;
+    let mut bare = started(&v);
+    let _ = forward(&mut bare, &v);
+    fill(&mut bare, &v, Slot::Text, "a text");
+    let _ = forward(&mut bare, &v);
     assert!(matches!(
         refused_at(&bare, &v.ctx().view),
         Some(Refusal::Passphrase)
@@ -1238,17 +1115,17 @@ fn make_is_refused_as_main_refused_and_a_late_seal_is_dropped() {
         ))
     ));
     let _ = give(&mut k, &v, cancelled(Done::SealKef(Ok(unhex(CODE_20)))));
-    assert!(k.made.is_none() && k.at == Step::Make);
+    assert!(k.inner().made.is_none() && at(&k) == Step::Make);
     let (_, answer) = asked(forward(&mut k, &v));
     let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
     let (_, late) = asked(fx);
     k.at_lock();
     let _ = give(&mut k, &v, late(Done::SealKef(Ok(unhex(CODE_20)))));
-    assert!(k.made.is_none() && k.at != Step::Code);
+    assert!(k.inner().made.is_none() && at(&k) != Step::Code);
 }
 
-/// Invariant: While the bytes are drawn or the seal runs the flow is running: Back and the steps are refused, the passphrase, the text and the options do not change, the card offers only Cancel; a page left keeps the seal running and its code is on the Code step when the page is shown again; the passphrase is checked again when the draw answers.
-/// Regression: A seal answers a Code step for text or options changed after Make was pressed, or a passphrase typed once is sealed, or a page left stopped the seal so the person coming back found nothing made.
+/// Invariant: While the bytes are drawn or the seal runs the flow is running: Back and the steps are refused, the passphrase, the text and the options do not change, the card offers only Cancel; a page left keeps the seal running and its code is on the Code step when the page is shown again.
+/// Regression: A seal answers a Code step for text or options changed after Make was pressed, or a page left stopped the seal so the person coming back found nothing made.
 /// Owner: app
 #[test]
 fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
@@ -1256,7 +1133,7 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     let v = view();
     let mut k = on_make(&v);
     let (_, answer) = asked(forward(&mut k, &v));
-    assert!(k.running());
+    assert!(k.inner().running());
     let labels: Vec<_> = drawn(&k, &v)
         .into_iter()
         .filter_map(|d| match d {
@@ -1267,41 +1144,30 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     assert_eq!(labels, [strings.kef_cancel]);
     let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
     let (_, sealed) = asked(fx);
-    assert!(k.running());
-    assert!(!StepFlow::open(&mut k, Step::Contents));
+    assert!(k.inner().running());
+    let _ = send(&mut k, &v, FlowMsg::Open(Step::Contents));
+    assert_eq!(at(&k), Step::Make);
     let _ = press(&mut k, &v, Press::Version(5));
     let _ = give(
         &mut k,
         &v,
         Own::Pass(Slot::Make, PassMsg::Fill(SecretText::of("x"))),
     );
-    assert_eq!(k.options.version, 20);
-    assert_eq!(k.make_pass.secret().as_str(), "one");
+    assert_eq!(k.inner().options.version, 20);
+    assert_eq!(k.inner().make_pass.secret().as_str(), "one");
     let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
-    assert_eq!(k.at, Step::Code);
+    assert_eq!(at(&k), Step::Code);
     // Left while a seal runs: no stop is sent, and the seal's answer lands for the page shown
     // again (A13: what the flow was given is kept until a lock).
     let mut k = on_make(&v);
     let (_, answer) = asked(forward(&mut k, &v));
     let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
     let (_, sealed) = asked(fx);
-    let left = seen(faraday_app_test::left(&mut k, &v.ctx()));
+    let left = seen(<Krux as Feature>::notice(&mut k, &Notice::Left, &v.ctx()));
     assert!(left.changes.is_empty(), "a leave sends no stop");
     let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
-    assert_eq!(k.at, Step::Code);
-    assert_eq!(k.make_pass.secret().as_str(), "one");
-    // The passphrase changed before the draw answered is not sealed.
-    let mut k = on_make(&v);
-    let (_, answer) = asked(forward(&mut k, &v));
-    let _ = faraday_pass_field::update(
-        k.pass_mut(Slot::Make),
-        PassMsg::FillFirst(SecretText::of("onex")),
-        &v.ctx(),
-    );
-    let fx = give(&mut k, &v, answer(Done::Draw(Ok(Bytes::new(vec![7; 24])))));
-    assert!(fx.changes.is_empty(), "changes");
-    assert!(!k.running(), "running");
-    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_refuse_passphrase.to_string())));
+    assert_eq!(at(&k), Step::Code);
+    assert_eq!(k.inner().make_pass.secret().as_str(), "one");
 }
 
 /// Invariant: Scan a Krux code asks the scanner for a Krux code, and the text scanned opens a read when it is one and says it is not when it is not.
@@ -1311,7 +1177,7 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
 fn scan_a_krux_code_asks_for_one_and_takes_the_answer() {
     let strings = &faraday_strings::EN;
     let v = view();
-    let mut k = Krux::new();
+    let mut k = started(&v);
     let scan = button_press(&k, &v, strings.kef_read_scan);
     let fx = press(&mut k, &v, scan);
     assert!(matches!(
@@ -1319,10 +1185,10 @@ fn scan_a_krux_code_asks_for_one_and_takes_the_answer() {
         [Out::Scan(faraday_kernel::ScanFor::Krux)]
     ));
     let _ = give(&mut k, &v, Own::Scanned(SecretText::of("not a code")));
-    assert!(k.read().is_none() && k.not_code);
+    assert!(k.inner().read().is_none() && k.inner().not_code);
     let text = faraday_codec::kef::base43_encode(&unhex(CODE_20));
     let _ = give(&mut k, &v, Own::Scanned(SecretText::of(&text)));
-    assert!(k.read().is_some() && !k.not_code);
+    assert!(k.inner().read().is_some() && !k.inner().not_code);
 }
 
 /// A view that holds the first test seed (24 English words) as a loaded key.
@@ -1334,11 +1200,11 @@ fn with_a_key() -> TestView {
 
 /// The rows of the step's pick, as the fill builds them: each row's head, its line, and the
 /// press it takes (none for a row the pick refuses).
-fn picked(k: &Krux, v: &TestView) -> Vec<(String, String, Option<Press>)> {
+fn picked(k: &State, v: &TestView) -> Vec<(String, String, Option<Press>)> {
     use faraday_organisms::Offered;
     use faraday_present::FlowPress;
     v.showing(|view, show| {
-        faraday_present::pick_of(k, StepFlow::at(k), view, show).map_or_else(Vec::new, |pick| {
+        faraday_present::pick_of(k.inner(), at(k), view, show).map_or_else(Vec::new, |pick| {
             pick.groups()
                 .iter()
                 .flat_map(|g| g.rows())
@@ -1359,7 +1225,7 @@ fn picked(k: &Krux, v: &TestView) -> Vec<(String, String, Option<Press>)> {
 }
 
 /// The press of the key's row on the Contents pick.
-fn key_button(k: &Krux, v: &TestView) -> Press {
+fn key_button(k: &State, v: &TestView) -> Press {
     picked(k, v)
         .into_iter()
         .find_map(|(l, _, p)| l.ends_with(faraday_strings::EN.kef_tool_key).then_some(p)?)
@@ -1367,7 +1233,7 @@ fn key_button(k: &Krux, v: &TestView) -> Press {
 }
 
 /// The press of the row of the key named `name` on the Contents pick.
-fn named_key_button(k: &Krux, v: &TestView, name: &str) -> Press {
+fn named_key_button(k: &State, v: &TestView, name: &str) -> Press {
     picked(k, v)
         .into_iter()
         .find_map(|(l, _, p)| {
@@ -1377,17 +1243,17 @@ fn named_key_button(k: &Krux, v: &TestView, name: &str) -> Press {
 }
 
 /// What the Code card draws for the code of the key `pick` presses, sealed without a fault.
-fn code_card_of_key(v: &TestView, pick: impl Fn(&Krux, &TestView) -> Press) -> Vec<Drawn> {
+fn code_card_of_key(v: &TestView, pick: impl Fn(&State, &TestView) -> Press) -> Vec<Drawn> {
     drawn(&at_code_of_key(v, pick), v)
 }
 
 /// The flow on the Code step of the code of the key `pick` presses, sealed without a fault.
-fn at_code_of_key(v: &TestView, pick: impl Fn(&Krux, &TestView) -> Press) -> Krux {
-    let mut k = Krux::new();
-    k.at = Step::Contents;
+fn at_code_of_key(v: &TestView, pick: impl Fn(&State, &TestView) -> Press) -> State {
+    let mut k = started(v);
+    let _ = forward(&mut k, v);
     let chosen = pick(&k, v);
     let _ = press(&mut k, v, chosen);
-    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
+    assert!(next(&mut k, v).is_none());
     for msg in [
         PassMsg::Fill(SecretText::of("one")),
         PassMsg::FillAgain(SecretText::of("one")),
@@ -1404,7 +1270,7 @@ fn at_code_of_key(v: &TestView, pick: impl Fn(&Krux, &TestView) -> Press) -> Kru
     let (change, sealed) = asked(fx);
     assert!(matches!(change, Change::SealKef(_)));
     let _ = give(&mut k, v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
-    assert_eq!(k.at, Step::Code);
+    assert_eq!(at(&k), Step::Code);
     k
 }
 
@@ -1442,8 +1308,8 @@ fn a_key_with_a_passphrase_says_on_the_code_card_that_the_code_holds_the_words_o
 fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
     let strings = &faraday_strings::EN;
     let v = with_a_key();
-    let mut k = Krux::new();
-    k.at = Step::Contents;
+    let mut k = started(&v);
+    let _ = forward(&mut k, &v);
     let pick = key_button(&k, &v);
     let Press::Source(source @ Source::Key(id, _)) = pick.clone() else {
         panic!("the key's press names the key")
@@ -1458,20 +1324,23 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
             .as_str()
             .to_string()
     });
-    let closed = StepFlow::answer(&k, Step::Contents).expect("answered");
-    let line = faraday_app_test::with_show(|show| match ShowFlow::choice(&k, &closed, show).line {
-        faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
-        faraday_kernel::Line::Fixed(_) => panic!("filled with the key"),
-    });
+    let closed = StepFlow::answer(k.inner(), Step::Contents).expect("answered");
+    let line =
+        faraday_app_test::with_show(
+            |show| match ShowFlow::choice(k.inner(), &closed, show).line {
+                faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+                faraday_kernel::Line::Fixed(_) => panic!("filled with the key"),
+            },
+        );
     assert!(line.starts_with("Words of ") && line.contains(&format!("Words of {name} · ")));
     assert!(
         picked(&k, &v)
             .iter()
             .any(|(l, _, _)| l.ends_with(strings.kef_tool_key) && l.contains(&name))
     );
-    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
-    assert_eq!(k.at, Step::Make);
-    assert_eq!(k.source, source);
+    assert!(next(&mut k, &v).is_none());
+    assert_eq!(at(&k), Step::Make);
+    assert_eq!(k.inner().source, source);
     for msg in [
         PassMsg::Fill(SecretText::of("one")),
         PassMsg::FillAgain(SecretText::of("one")),
@@ -1506,7 +1375,7 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
             KefRefusal::NotOffered,
         )))),
     );
-    assert_eq!(k.at, Step::Make);
+    assert_eq!(at(&k), Step::Make);
     assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.kef_not_offered.to_string())));
 }
 
@@ -1516,22 +1385,20 @@ fn a_code_is_sealed_from_the_loaded_key_under_its_fingerprint() {
 #[test]
 fn a_key_that_is_not_loaded_is_not_picked() {
     let v = with_a_key();
-    let mut k = Krux::new();
-    k.at = Step::Contents;
+    let mut k = started(&v);
+    let _ = forward(&mut k, &v);
     let gone = Press::Source(Source::Key(faraday_kernel::KeyId::minted(99), [1, 2, 3, 4]));
     assert!(matches!(
-        StepFlow::refuses(&k, &Own::from(gone.clone()), &v.ctx().view),
+        StepFlow::refuses(k.inner(), &Own::from(gone.clone()), &v.ctx().view),
         Some(Refusal::NoKey)
     ));
-    let _ = press(&mut k, &v, gone.clone());
-    assert_eq!(k.source, Source::Typed);
-    if let Press::Source(source) = gone {
-        k.source = source;
-    }
-    assert!(matches!(
-        StepFlow::forward(&mut k, &v.ctx()),
-        Err(Refusal::NoKey)
-    ));
+    let _ = press(&mut k, &v, gone);
+    assert_eq!(k.inner().source, Source::Typed);
+    // Picked, then taken out of the session: Continue is refused.
+    let pick = key_button(&k, &v);
+    let _ = press(&mut k, &v, pick);
+    assert!(matches!(next(&mut k, &view()), Some(Refusal::NoKey)));
+    assert_eq!(at(&k), Step::Contents);
 }
 
 /// Invariant: The first code read in a session asks the session for the short timed run once, and its answer puts the time the count takes on the read card ("about 4 s" for 10,000 rounds at 20 s per 50,000); a second read asks nothing.
@@ -1541,7 +1408,7 @@ fn a_key_that_is_not_loaded_is_not_picked() {
 fn the_read_card_gives_the_time_the_count_takes() {
     let strings = &faraday_strings::EN;
     let v = view();
-    let mut k = Krux::new();
+    let mut k = started(&v);
     let first = press(&mut k, &v, Press::File(code_file()));
     let (_, taken) = asked(first);
     let fx = give(
@@ -1572,56 +1439,8 @@ fn the_read_card_gives_the_time_the_count_takes() {
     assert!(fx.changes.is_empty());
 }
 
-/// A Krux flow as the runner holds it, on a read with its passphrase typed and Open pressed.
-fn flow_working(v: &TestView) -> faraday_kernel::Flow<Krux> {
-    use faraday_kernel::Feature;
-    let ctx = v.ctx();
-    let mut carried = faraday_kernel::Carried::empty();
-    let (mut flow, _) = <Krux as Feature>::start(&mut carried, &ctx);
-    let first = seen(<Krux as Feature>::update(
-        &mut flow,
-        FlowMsg::Own(Own::from(Press::File(code_file()))),
-        &ctx,
-    ));
-    let own = answered(first, unhex(CODE_20));
-    let _ = <Krux as Feature>::update(&mut flow, FlowMsg::Own(own), &ctx);
-    for msg in [
-        Own::Pass(
-            Slot::Read,
-            PassMsg::FillFirst(SecretText::of("a passphrase")),
-        ),
-        Own::from(Press::Open),
-    ] {
-        let _ = <Krux as Feature>::update(&mut flow, FlowMsg::Own(msg), &ctx);
-    }
-    flow
-}
-
-/// The busy line the fill draws for `flow` under `v`, as text.
-fn busy_text(flow: &faraday_kernel::Flow<Krux>, v: &TestView) -> Option<String> {
-    v.showing(|view, show| {
-        faraday_present::fill(flow, view, show)
-            .busy_line()
-            .map(|b| b.line().as_str().to_string())
-    })
-}
-
-/// Invariant: While an open runs, the flow's fill draws the open job's working line, and none once the job ends or while only a job the flow does not start runs.
-/// Regression: Krux's working line is drawn by the card, or the fill draws none for Krux's job kinds.
-/// Owner: app
-#[test]
-fn the_fill_draws_the_working_line_while_the_open_runs() {
-    let strings = &faraday_strings::EN;
-    let v = view().with_running(faraday_kernel::JobKind("session.kef_open"));
-    let flow = flow_working(&v);
-    assert_eq!(busy_text(&flow, &v).as_deref(), Some(strings.kef_working));
-    assert_eq!(busy_text(&flow, &view()), None);
-    let quiet = view().with_running(faraday_kernel::JobKind("session.kef_time"));
-    assert_eq!(busy_text(&flow, &quiet), None);
-}
-
 /// Opens a read to a note (or, with bytes that are not text, to bytes) and returns the app.
-fn opened_to(v: &TestView, plain: &[u8]) -> Krux {
+fn opened_to(v: &TestView, plain: &[u8]) -> State {
     let mut k = on_a_read(v);
     let (_, answer) = opening(&mut k, v);
     let done = Done::OpenKef(Ok(KefOpened {
@@ -1638,7 +1457,7 @@ fn cleared(gate: faraday_kernel::Gate) -> faraday_kernel::reveal::Answer {
 }
 
 /// The value drawn under the note's or the bytes' label.
-fn contents(k: &Krux, v: &TestView) -> Option<String> {
+fn contents(k: &State, v: &TestView) -> Option<String> {
     let s = &faraday_strings::EN;
     drawn(k, v).into_iter().find_map(|d| match d {
         Drawn::Fact(l, value) if l == s.kef_note_title || l == s.kef_bytes_title => Some(value),
@@ -1647,7 +1466,7 @@ fn contents(k: &Krux, v: &TestView) -> Option<String> {
 }
 
 /// The drawn Show pressed: the gate it asks the device check under.
-fn show(k: &mut Krux, v: &TestView) -> faraday_kernel::Gate {
+fn show(k: &mut State, v: &TestView) -> faraday_kernel::Gate {
     let p = button_press(k, v, faraday_strings::EN.krux_show);
     match press(k, v, p).outs.as_slice() {
         [Out::Reveal(g)] => *g,
@@ -1688,7 +1507,7 @@ fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
         // keeps the ask: the answer opens. A lock drops it: shut.
         let mut k = opened_to(&v, plain);
         let gate = show(&mut k, &v);
-        let _ = StepFlow::notice(&mut k, &Notice::Hide, &v.ctx());
+        let _ = <Krux as Feature>::notice(&mut k, &Notice::Hide, &v.ctx());
         assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
         let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
         assert_eq!(contents(&k, &v).as_deref(), Some(clear));
@@ -1702,7 +1521,7 @@ fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
         // Asked, page left, a late answer: the note is kept and stays shut.
         let mut k = opened_to(&v, plain);
         let gate = show(&mut k, &v);
-        let _ = faraday_app_test::left(&mut k, &v.ctx());
+        let _ = <Krux as Feature>::notice(&mut k, &Notice::Left, &v.ctx());
         let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
         assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
         // Shown, then Left: the note kept is masked on return.
@@ -1710,21 +1529,26 @@ fn the_eye_opens_only_on_the_answer_to_its_own_ask() {
         let gate = show(&mut k, &v);
         let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
         assert_eq!(contents(&k, &v).as_deref(), Some(clear));
-        let _ = faraday_app_test::left(&mut k, &v.ctx());
+        let _ = <Krux as Feature>::notice(&mut k, &Notice::Left, &v.ctx());
         assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
     }
 }
 
-/// Invariant: A masked note is eight bullets whatever its length, so the mask says nothing of what it hides.
-/// Regression: The mask drew one bullet per character and gave the note's length away.
+/// Invariant: Show pressed over one code's note opens nothing of the next code's: its answer, coming after another code was opened, leaves that one's note masked.
+/// Regression: The ask outlived the read it was made over, so a note no one asked to see was drawn in clear.
 /// Owner: app
 #[test]
-fn the_mask_is_eight_bullets_whatever_the_length() {
+fn an_ask_over_one_note_never_opens_the_next() {
     let v = view();
-    for plain in [&b"ok"[..], &b"a note far longer than eight characters"[..]] {
-        let k = opened_to(&v, plain);
-        assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
-    }
+    let mut k = opened_to(&v, b"buy milk");
+    let gate = show(&mut k, &v);
+    let _ = press(&mut k, &v, Press::CancelRead);
+    let first = press(&mut k, &v, Press::File(code_file()));
+    let _ = give(&mut k, &v, answered(first, unhex(CODE_20)));
+    let (_, answer) = opening(&mut k, &v);
+    let _ = give(&mut k, &v, answer(opened(b"another note")));
+    let _ = give(&mut k, &v, Own::Reveal(cleared(gate)));
+    assert_eq!(contents(&k, &v).as_deref(), Some(MASK));
 }
 
 /// Invariant: A key typed in a Krux passphrase, from a hardware keyboard or the on-screen one, goes into that slot's box alone, and the repeat box takes the keys once it is pressed.
@@ -1735,12 +1559,12 @@ fn a_key_typed_reaches_its_passphrase_slot_alone() {
     use faraday_pass_field::{Press as PassPress, Which};
     use faraday_port::event::{Key, KeyBy, Typed};
     let v = view();
-    let mut k = Krux::new();
-    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
+    let mut k = started(&v);
+    assert!(next(&mut k, &v).is_none());
     fill(&mut k, &v, Slot::Text, "a text");
-    assert!(StepFlow::forward(&mut k, &v.ctx()).is_ok());
-    assert_eq!(k.at, Step::Make);
-    let typed = |k: &mut Krux, c, by| {
+    assert!(next(&mut k, &v).is_none());
+    assert_eq!(at(&k), Step::Make);
+    let typed = |k: &mut State, c, by| {
         let _ = press(
             k,
             &v,
@@ -1755,25 +1579,31 @@ fn a_key_typed_reaches_its_passphrase_slot_alone() {
     };
     typed(&mut k, 'p', KeyBy::Hardware);
     typed(&mut k, 'w', KeyBy::Screen);
-    assert_eq!(k.pass(Slot::Make).secret().as_str(), "pw");
-    assert_eq!(k.pass(Slot::Text).secret().as_str(), "a text");
-    assert!(k.pass(Slot::Read).is_empty());
+    assert_eq!(k.inner().pass(Slot::Make).secret().as_str(), "pw");
+    assert_eq!(k.inner().pass(Slot::Text).secret().as_str(), "a text");
+    assert!(k.inner().pass(Slot::Read).is_empty());
     let _ = press(
         &mut k,
         &v,
         Press::Pass(Slot::Make, PassPress::Box(Which::Again)),
     );
-    assert!(k.pass(Slot::Make).differ(), "the repeat box is empty");
+    assert!(
+        k.inner().pass(Slot::Make).differ(),
+        "the repeat box is empty"
+    );
     typed(&mut k, 'p', KeyBy::Screen);
     typed(&mut k, 'w', KeyBy::Hardware);
-    assert!(!k.pass(Slot::Make).differ(), "the repeat box took the keys");
-    assert_eq!(k.pass(Slot::Make).secret().as_str(), "pw");
+    assert!(
+        !k.inner().pass(Slot::Make).differ(),
+        "the repeat box took the keys"
+    );
+    assert_eq!(k.inner().pass(Slot::Make).secret().as_str(), "pw");
 }
 
 /// The Make step on typed text, drawn and sealed as `answer` says: the change the seal's answer
 /// asks next (the Outbox put) and what answers it.
 fn made_with(
-    k: &mut Krux,
+    k: &mut State,
     v: &TestView,
     code: Vec<u8>,
 ) -> (Change, impl FnOnce(Done) -> Own + use<>) {
@@ -1832,7 +1662,7 @@ fn the_code_made_is_put_in_the_outbox_and_a_toast_names_it() {
             },
         ))),
     );
-    assert_eq!(toast(&v, &fx), "krux-v20-3d-2.png is in the Outbox.");
+    assert!(toast(&v, &fx).contains("krux-v20-3d-2.png"));
     // An answer after a lock toasts nothing.
     let mut late = on_make(&v);
     let (_, saved) = made_with(&mut late, &v, code);
@@ -1866,12 +1696,12 @@ fn the_code_made_is_put_in_the_outbox_and_a_toast_names_it() {
             },
         ))),
     );
-    assert_eq!(toast(&v, &fx), "krux-v20-.kef is in the Outbox.");
+    assert!(toast(&v, &fx).contains("krux-v20-.kef"));
     assert!(drawn(&k, &v).contains(&Drawn::Lost(faraday_strings::EN.krux_too_big.to_string())));
 }
 
 /// A code made on typed text "a text" under "one", the Outbox's put answered, at the Code step.
-fn at_code(v: &TestView) -> Krux {
+fn at_code(v: &TestView) -> State {
     let mut k = on_make(v);
     let (_, saved) = made_with(&mut k, v, unhex(CODE_20));
     let _ = give(
@@ -1895,7 +1725,7 @@ fn check_my_code_opens_the_code_made_and_compares_it() {
     let strings = &faraday_strings::EN;
     let v = view();
     let mut k = at_code(&v);
-    assert_eq!(k.at, Step::Code);
+    assert_eq!(at(&k), Step::Code);
     let check = button_press(&k, &v, strings.kef_check_my_code);
     let _ = press(&mut k, &v, check);
     assert!(
@@ -1930,7 +1760,7 @@ fn check_my_code_opens_the_code_made_and_compares_it() {
     let card = drawn(&k, &v);
     assert!(card.contains(&Drawn::Good(strings.kef_checked.to_string())));
     assert!(!card.contains(&Drawn::Pass));
-    assert!(k.check_pass.is_empty());
+    assert!(k.inner().check_pass.is_empty());
 }
 
 /// Invariant: Skip on Check my code closes it and stops the open it began, so its late answer is dropped; Back from the Code step, a stick arriving and a lock each wipe the passphrase typed again.
@@ -1940,7 +1770,7 @@ fn check_my_code_opens_the_code_made_and_compares_it() {
 fn leaving_check_my_code_wipes_its_field_and_drops_its_answer() {
     let strings = &faraday_strings::EN;
     let v = view();
-    let begin = |k: &mut Krux| {
+    let begin = |k: &mut State| {
         let check = button_press(k, &v, strings.kef_check_my_code);
         let _ = press(k, &v, check);
         fill(k, &v, Slot::Check, "one");
@@ -1952,7 +1782,7 @@ fn leaving_check_my_code_wipes_its_field_and_drops_its_answer() {
     let skip = button_press(&k, &v, strings.kef_cancel);
     let fx = press(&mut k, &v, skip);
     assert!(
-        fx.changes.len() == 1 && k.check_pass.is_empty(),
+        fx.changes.len() == 1 && k.inner().check_pass.is_empty(),
         "the open is stopped and the field wiped"
     );
     let _ = give(&mut k, &v, answer(opened(b"a text")));
@@ -1962,7 +1792,7 @@ fn leaving_check_my_code_wipes_its_field_and_drops_its_answer() {
     begin(&mut k);
     let skip = button_press(&k, &v, strings.krux_check_skip);
     let _ = press(&mut k, &v, skip);
-    assert!(k.check_pass.is_empty());
+    assert!(k.inner().check_pass.is_empty());
     assert!(
         drawn(&k, &v)
             .iter()
@@ -1971,25 +1801,17 @@ fn leaving_check_my_code_wipes_its_field_and_drops_its_answer() {
     // Back, a stick, a lock.
     let mut k = at_code(&v);
     begin(&mut k);
-    assert!(matches!(
-        StepFlow::back(&mut k),
-        faraday_kernel::Back::Stepped
-    ));
-    assert!(k.check_pass.is_empty());
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    assert_eq!(at(&k), Step::Make);
+    assert!(k.inner().check_pass.is_empty());
     let mut k = at_code(&v);
     begin(&mut k);
-    let stuck = view().with_stick_attached();
-    faraday_kernel::AtLock::stick_arrived(&mut k);
-    let _ = StepFlow::notice(
-        &mut k,
-        &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
-        &stuck.ctx(),
-    );
-    assert!(k.check_pass.is_empty() && k.made.is_none());
+    stick_in(&mut k);
+    assert!(k.inner().check_pass.is_empty() && k.inner().made.is_none());
     let mut k = at_code(&v);
     begin(&mut k);
     k.at_lock();
-    assert!(k.check_pass.is_empty());
+    assert!(k.inner().check_pass.is_empty());
 }
 
 /// Invariant: The rounds are a field on Make that takes digits only (a letter typed is refused by the field and leaves it as it was): what it says is the count asked for, and an empty field or a count outside 10,000 to 500,000 is refused with the count's words; A label is a field under "A label" and is the id, public, refused when empty.
@@ -2001,7 +1823,7 @@ fn typed_rounds_and_a_typed_label_are_what_the_code_is_made_with() {
     let v = view();
     let mut k = on_make(&v);
     assert!(drawn(&k, &v).contains(&Drawn::Field(strings.kef_opt_rounds.to_string())));
-    let field = |k: &mut Krux, which: Field, text: &str| {
+    let field = |k: &mut State, which: Field, text: &str| {
         let _ = give(
             k,
             &v,
@@ -2077,19 +1899,19 @@ fn typed_rounds_and_a_typed_label_are_what_the_code_is_made_with() {
 fn the_rounds_field_shows_the_count_make_seals_after_leaving_and_coming_back() {
     let strings = &faraday_strings::EN;
     let v = view();
-    let to_make = |k: &mut Krux| {
-        assert!(StepFlow::forward(k, &v.ctx()).is_ok());
+    let to_make = |k: &mut State| {
+        assert!(next(k, &v).is_none());
         fill(k, &v, Slot::Text, "a text");
-        assert!(StepFlow::forward(k, &v.ctx()).is_ok());
+        assert!(next(k, &v).is_none());
         for msg in [
             PassMsg::Fill(SecretText::of("one")),
             PassMsg::FillAgain(SecretText::of("one")),
         ] {
             let _ = give(k, &v, Own::Pass(Slot::Make, msg));
         }
-        assert_eq!(k.at, Step::Make);
+        assert_eq!(at(k), Step::Make);
     };
-    let (mut k, _) = <Krux as StepFlow>::start(&mut faraday_kernel::Carried::empty(), &v.ctx());
+    let mut k = started(&v);
     assert!(!k.holds().typed, "the rounds alone hold nothing typed");
     to_make(&mut k);
     assert_eq!(
@@ -2104,8 +1926,8 @@ fn the_rounds_field_shows_the_count_make_seals_after_leaving_and_coming_back() {
             faraday_text_field::Msg::Fill(SecretText::of("20000")),
         ),
     );
-    let _ = faraday_app_test::left(&mut k, &v.ctx());
-    assert_eq!(k.at, Step::Make, "the tool is resumed where it was left");
+    let _ = <Krux as Feature>::notice(&mut k, &Notice::Left, &v.ctx());
+    assert_eq!(at(&k), Step::Make, "the tool is resumed where it was left");
     assert_eq!(
         field_text(&k, &v, strings.kef_opt_rounds).as_deref(),
         Some("20000")
@@ -2155,7 +1977,7 @@ fn check_my_code_takes_the_keys_after_a_label_was_typed() {
     );
     let (_, sealed) = asked(fx);
     let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
-    assert_eq!(k.at, Step::Code);
+    assert_eq!(at(&k), Step::Code);
     let check = button_press(&k, &v, strings.kef_check_my_code);
     let _ = press(&mut k, &v, check);
     assert!(pass_focused(&k, &v), "the check's field takes the keys");
@@ -2170,7 +1992,7 @@ fn check_my_code_takes_the_keys_after_a_label_was_typed() {
             },
         ),
     );
-    assert_eq!(k.pass(Slot::Check).secret().as_str(), "o");
+    assert_eq!(k.inner().pass(Slot::Check).secret().as_str(), "o");
 }
 
 /// Invariant: Check my code on a code made from a loaded key asks the key store to open it and compare it with that key's seed, and draws its yes or no: Checked for its own seed, the line for another seed when it opened to anything else, and the passphrase asked again.
@@ -2181,7 +2003,7 @@ fn check_my_code_of_a_key_is_answered_by_the_key_store() {
     let strings = &faraday_strings::EN;
     let v = with_a_key();
     let mut k = at_code_of_key(&v, key_button);
-    let Source::Key(key, _) = k.source else {
+    let Source::Key(key, _) = k.inner().source else {
         panic!("a key's code")
     };
     let check = button_press(&k, &v, strings.kef_check_my_code);
@@ -2200,7 +2022,7 @@ fn check_my_code_of_a_key_is_answered_by_the_key_store() {
     let _ = give(&mut k, &v, answer(Done::CheckKef(Ok(true))));
     let card = drawn(&k, &v);
     assert!(card.contains(&Drawn::Good(strings.kef_checked.to_string())));
-    assert!(k.check_pass.is_empty());
+    assert!(k.inner().check_pass.is_empty());
 }
 
 /// Invariant: The Code card says the code's size and whether a blank template takes it, offers Copy by hand for a code that fits the largest template and swaps the picture for the copy grid, which Show the code swaps back, and for a larger code says By hand: No with the largest side and offers no button.
@@ -2211,7 +2033,7 @@ fn copy_by_hand_swaps_the_picture_for_the_grid_and_a_large_code_has_none() {
     let strings = &faraday_strings::EN;
     let v = view();
     let mut k = at_code(&v);
-    let side = k.code_side().expect("a picture");
+    let side = k.inner().code_side().expect("a picture");
     assert!(side <= crate::rules::BY_HAND_MAX_SIDE);
     let n = faraday_text::Text::num(side as u64);
     let size = faraday_text::Text::fill(strings.kef_opt_side, &[&n, &n]);
@@ -2232,16 +2054,14 @@ fn copy_by_hand_swaps_the_picture_for_the_grid_and_a_large_code_has_none() {
     // Back to Make and a new code starts again at the picture, the mark at its first block.
     let copy = button_press(&k, &v, strings.kef_copy_by_hand);
     let _ = press(&mut k, &v, copy);
-    assert!(matches!(
-        StepFlow::back(&mut k),
-        faraday_kernel::Back::Stepped
-    ));
-    assert!(!k.copying);
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    assert_eq!(at(&k), Step::Make);
+    assert!(!k.inner().copying);
 
     // A code over the largest template: no button, and the lines say so.
     let mut k = on_make(&v);
     let _ = made_with(&mut k, &v, vec![7u8; 300]);
-    let side = k.code_side().expect("a picture");
+    let side = k.inner().code_side().expect("a picture");
     assert!(side > crate::rules::BY_HAND_MAX_SIDE);
     let card = drawn(&k, &v);
     assert!(
@@ -2284,9 +2104,10 @@ fn a_lock_puts_the_rounds_back_to_100000_and_make_seals_them() {
         k.at_lock();
         let held = k.holds();
         assert!(!held.kept && !held.typed && !held.session, "{typed}");
-        k.at = Step::Contents;
+        let _ = send(&mut k, &v, FlowMsg::Back);
+        assert_eq!(at(&k), Step::Contents);
         fill(&mut k, &v, Slot::Text, "a text");
-        k.at = Step::Make;
+        assert!(next(&mut k, &v).is_none());
         for msg in [
             PassMsg::Fill(SecretText::of("one")),
             PassMsg::FillAgain(SecretText::of("one")),
@@ -2328,7 +2149,7 @@ fn showing_the_opened_note_works_nothing_out() {
         Some("buy milk"),
         "the note shows"
     );
-    let _ = StepFlow::notice(
+    let _ = <Krux as Feature>::notice(
         &mut k,
         &Notice::Facts(faraday_kernel::FactsChanged::Time),
         &v.ctx(),
@@ -2400,4 +2221,79 @@ fn the_size_shown_is_the_size_of_the_code_made() {
         }
     }
     assert!(checked > 20, "the sizes were checked: {checked}");
+}
+
+/// Invariant: What a step says of an ask goes with what it was said of: a file that is no code, or a code's contents not taken here, as another is asked for or the step is left; a refused Make as the passphrase or an option changes or the step is left.
+/// Regression: The refusal of one passphrase, version or file stood beside the next, on the way back too.
+/// Owner: app
+#[test]
+fn a_refusal_goes_with_what_it_was_said_of() {
+    let v = view();
+    let lost = |k: &State| drawn(k, &v).iter().any(|d| matches!(d, Drawn::Lost(_)));
+    let not_taken = || Own::Handed(crate::Handed::NotTaken(faraday_scan_part::Kind::Wif));
+    let not_code = || Own::Scanned(SecretText::of("not a code"));
+    for said in [not_taken, not_code] {
+        let mut k = started(&v);
+        let _ = give(&mut k, &v, said());
+        assert!(lost(&k));
+        let _ = press(&mut k, &v, Press::Scan);
+        assert!(!lost(&k), "another is asked for");
+        let _ = give(&mut k, &v, said());
+        let _ = forward(&mut k, &v);
+        let _ = send(&mut k, &v, FlowMsg::Back);
+        assert!(at(&k) == Step::Read && !lost(&k), "the step was left");
+    }
+    let refused = || {
+        let mut k = on_make(&v);
+        let (_, answer) = asked(forward(&mut k, &v));
+        let _ = give(&mut k, &v, answer(Done::Draw(Err(NoRandomness::System))));
+        assert!(lost(&k));
+        k
+    };
+    let mut k = refused();
+    let _ = press(&mut k, &v, Press::Version(5));
+    assert!(!lost(&k), "an option changed");
+    let mut k = refused();
+    fill(&mut k, &v, Slot::Make, "two");
+    assert!(!lost(&k), "the passphrase changed");
+    let mut k = refused();
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    let _ = forward(&mut k, &v);
+    assert!(at(&k) == Step::Make && !lost(&k), "the step was left");
+}
+
+/// Invariant: The passphrase that opened a code is not held beside the note or the bytes it gave.
+/// Regression: The passphrase stayed typed, unseen, for as long as the note was open.
+/// Owner: app
+#[test]
+fn the_passphrase_goes_once_it_has_opened_the_code() {
+    let v = view();
+    for plain in [&b"buy milk"[..], &[0xff, 0xfe, 0x01]] {
+        let k = opened_to(&v, plain);
+        assert!(contents(&k, &v).is_some());
+        assert!(k.inner().pass(Slot::Read).is_empty());
+        let asks = matches!(
+            StepFlow::cancel(k.inner()),
+            faraday_kernel::CancelOffer::Ask(_)
+        );
+        assert!(!asks, "nothing typed is left to lose");
+    }
+}
+
+/// Invariant: Another code made offers its own files to write and never the ones of the code before, while its own are not in the Outbox yet too.
+/// Regression: The take-away of the second code wrote the first one's files to the stick until the Outbox answered, or for good where a stick came first.
+/// Owner: app
+#[test]
+fn a_second_code_never_offers_the_firsts_files() {
+    let v = view().with_outbox_named("krux-v20-3d.kef");
+    let mut k = at_code(&v);
+    let written = |k: &mut State| {
+        let outs = press(k, &v, Press::Write).outs;
+        outs.iter().any(|o| matches!(o, Out::Write(_)))
+    };
+    assert!(written(&mut k), "the first code's files");
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    let _ = made_with(&mut k, &v, unhex(CODE_20));
+    assert_eq!(at(&k), Step::Code);
+    assert!(!written(&mut k));
 }

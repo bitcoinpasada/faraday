@@ -19,11 +19,17 @@ use crate::{Msg, Out, Press, State, Wallets};
 /// seed kept with no passphrase that no wallet is known to use. The view, its vault, the
 /// fingerprint and the wallet.
 fn shelved(own: bool) -> (TestView, VaultId, Fingerprint, WalletId) {
+    shelved_beside(own, &[0])
+}
+
+/// As [`shelved`], with the keys of these test seeds loaded.
+fn shelved_beside(own: bool, loaded: &[usize]) -> (TestView, VaultId, Fingerprint, WalletId) {
     let tv = || {
-        TestView::demo()
-            .with_selftest_passed()
-            .with_key(test_seeds()[0])
-            .with_loaded_wallet(kits()[0].clone())
+        let tv = TestView::demo().with_selftest_passed();
+        let tv = loaded
+            .iter()
+            .fold(tv, |tv, i| tv.with_key(test_seeds()[*i]));
+        tv.with_loaded_wallet(kits()[0].clone())
     };
     let (wallet, fp) = {
         let tv = tv();
@@ -121,27 +127,32 @@ fn a_short_wallets_key_kept_in_a_vault_loads_from_its_node() {
     assert_eq!((from, fingerprint, of), (vault, fp, Some(wallet)));
 }
 
-/// Invariant: A key not held, where an open vault keeps a seed with no passphrase that is not the wallet's own key, offers Load with a passphrase, whose press opens the vaults' sheet of those seeds for the wallet.
-/// Regression: The sheet of seeds kept with no passphrase opened only from Spend's keys, never from the wallet's chart.
+/// Invariant: A key not held, where an open vault keeps a seed with no passphrase that is not the wallet's own key, offers Load with a passphrase, whether or not the keys here are enough to sign (F362); its press opens the vaults' sheet of those seeds for the wallet.
+/// Regression: The sheet of seeds kept with no passphrase opened only from Spend's keys, never from the wallet's chart, or only from the chart of a wallet short of a key.
 /// Owner: app
 #[test]
 fn a_seed_kept_with_no_passphrase_is_offered_on_the_chart() {
-    let (tv, _, _, wallet) = shelved(false);
-    let mut state = shown(&tv, wallet);
-    let lines = offered(&state, &tv, 1);
-    assert!(
-        lines.iter().any(|(_, p)| *p == Press::VaultSeeds(wallet)),
-        "Load with a passphrase is offered"
-    );
-    assert!(
-        !lines
-            .iter()
-            .any(|(_, p)| matches!(p, Press::LoadFromVault { .. }))
-    );
-    let fx = seen(Wallets::update(
-        &mut state,
-        Msg::Press(Press::VaultSeeds(wallet)),
-        &tv.ctx(),
-    ));
-    assert!(matches!(fx.outs.as_slice(), [Out::VaultSeeds(w)] if *w == wallet));
+    for loaded in [&[0][..], &[0, 2]] {
+        let (tv, _, _, wallet) = shelved_beside(false, loaded);
+        let session = &tv.ctx().view.session;
+        assert_eq!(session.keys().all().count(), loaded.len());
+        let mut state = shown(&tv, wallet);
+        let lines = offered(&state, &tv, 1);
+        assert!(
+            lines.iter().any(|(_, p)| *p == Press::VaultSeeds(wallet)),
+            "Load with a passphrase is offered beside {} keys",
+            loaded.len()
+        );
+        assert!(
+            !lines
+                .iter()
+                .any(|(_, p)| matches!(p, Press::LoadFromVault { .. }))
+        );
+        let fx = seen(Wallets::update(
+            &mut state,
+            Msg::Press(Press::VaultSeeds(wallet)),
+            &tv.ctx(),
+        ));
+        assert!(matches!(fx.outs.as_slice(), [Out::VaultSeeds(w)] if *w == wallet));
+    }
 }

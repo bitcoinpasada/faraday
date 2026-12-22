@@ -13,6 +13,7 @@ use faraday_keys::Refusal;
 use faraday_keys::job::{KeysLoaded, PassphraseJob};
 use faraday_text::Text;
 
+use crate::state::JobOut;
 use crate::{Msg, Out, State};
 
 /// The job that works out the key a held key's words and a typed passphrase make.
@@ -52,27 +53,15 @@ pub(crate) fn start(state: &mut State, id: ChangeId, change: WithPassphrase) -> 
             session::Done::WithPassphrase(Err(Refusal::Words(Text::of("")))),
         ),
         Some(job) => {
-            state.pass_job_out(id);
+            state.job_out(JobOut::WithPassphrase(id));
             Effects::none().job(Job::new(WITH_PASSPHRASE, Work { id, then, job }, run))
         }
     }
 }
 
-/// A lock stopped at the seal: the jobs it dropped never answer (05 §7.2), so each is answered
-/// with a refusal and the part that asked ends its wait.
-pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
-    let mut fx = Effects::none();
-    for id in state.pass_jobs_stopped() {
-        fx = fx.and(crate::update::answer(
-            id,
-            session::Done::WithPassphrase(Err(Refusal::Moving)),
-        ));
-    }
-    fx
-}
-
 /// The job ended. `Fingerprint` answers the key's fingerprint; `Add` adds the key beside the
-/// loaded one, and a key already held answers its own handle.
+/// loaded one, and a key already held answers its own handle. Nothing where a lock answered it
+/// already.
 pub(crate) fn made(
     state: &mut State,
     id: ChangeId,
@@ -80,7 +69,9 @@ pub(crate) fn made(
     loaded: KeysLoaded,
     cx: &faraday_kernel::Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    state.pass_job_done(id);
+    if !state.job_done(JobOut::WithPassphrase(id)) {
+        return Effects::none();
+    }
     let done = |made| crate::update::answer(id, session::Done::WithPassphrase(made));
     let Some(fingerprint) = loaded.fingerprints().first().copied() else {
         let why = loaded
@@ -93,6 +84,7 @@ pub(crate) fn made(
         PassphraseThen::Fingerprint => done(Ok(PassphrasedKey {
             fingerprint,
             key: None,
+            new: false,
         })),
         PassphraseThen::Add => {
             if state.moving() {
@@ -104,6 +96,7 @@ pub(crate) fn made(
                 let fx = done(Ok(PassphrasedKey {
                     fingerprint,
                     key: Some(key),
+                    new: true,
                 }));
                 return fx
                     .out(crate::update::said(session::Changed::KeyCame(key)))
@@ -114,6 +107,7 @@ pub(crate) fn made(
                 (Some(key), Some(Refusal::Duplicate(_))) => done(Ok(PassphrasedKey {
                     fingerprint,
                     key: Some(key),
+                    new: false,
                 })),
                 (_, Some(why)) => done(Err(why.clone())),
                 (_, None) => done(Err(Refusal::Words(Text::of("")))),
