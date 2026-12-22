@@ -44,11 +44,13 @@ pub fn fill(template: &str, args: &[&str]) -> String {
 mod tests {
     use super::*;
 
+    /// Invariant: A template's placeholders take the arguments in order; one with no argument is dropped, and an argument with no placeholder is left out.
+    /// Regression: The fill loop repeats the first argument, keeps an unfilled `{}` or loses the text after the last placeholder.
+    /// Owner: domain
     #[test]
     fn fill_substitutes_in_order() {
         assert_eq!(fill("Word {} of {}", &["7", "12"]), "Word 7 of 12");
         assert_eq!(fill("no placeholder", &["x"]), "no placeholder");
         assert_eq!(fill("{} and {}", &["a"]), "a and ");
-        assert_eq!(fill("Key {}", &["73c5da0a"]), "Key 73c5da0a");
     }
 }

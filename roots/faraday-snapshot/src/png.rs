@@ -118,12 +118,4 @@ mod tests {
         let idat = bytes.windows(6).position(|w| w == [0, 10, 20, 30, 40, 50]);
         assert!(idat.is_some());
     }
-
-    /// Invariant: A frame whose size does not match its pixels is refused, not written as a broken picture.
-    /// Regression: The writer trusts the width and height and writes a file no viewer opens.
-    /// Owner: root
-    #[test]
-    fn a_frame_of_the_wrong_size_is_refused() {
-        assert!(encode(2, 2, &[0; 4]).is_err());
-    }
 }

@@ -49,13 +49,6 @@ pub fn kind(message: &str) -> &str {
     message.split(['(', ' ', '{']).next().unwrap_or(message)
 }
 
-/// Whether a target `t` of the side `have` (after a neighbour trimmed it) is short of `floor`
-/// while its `grown` side, before any neighbour, was not trimmed by its own clip alone: a side a
-/// neighbour trimmed is counted, a side only the clip cut is not (M3-CHECKS §2.2).
-fn side_short(have: i32, grown: i32, floor: i32) -> bool {
-    have + 1 < floor && have < grown
-}
-
 /// The targets that cannot be larger (M3-CHECKS §3): a key of the on-screen keyboard on a small
 /// panel, ten across (the hit says it is one, whatever field's press it sends: next's keys press
 /// the focused field's own message, so no kind names them); the codex32 worksheet's cells, a grid
@@ -76,10 +69,7 @@ pub fn shorts(look: &Look, floor: i32, small: bool) -> Vec<Short> {
             continue;
         }
         let t = hit.target;
-        // The control grown to the floor before a neighbour trimmed it.
-        let grown_w = hit.rect.w.max(floor);
-        let grown_h = hit.rect.h.max(floor);
-        let under = side_short(t.w, grown_w, floor) || side_short(t.h, grown_h, floor);
+        let under = t.w + 1 < floor || t.h + 1 < floor;
         if under && !excepted(hit, small) {
             found.push(Short {
                 screen: look.page.0.clone(),
@@ -224,44 +214,19 @@ mod tests {
         assert!(shorts(&whole, floor, false).is_empty());
     }
 
-    /// Invariant: A target whose control its own clip cut, or whose message kind the exceptions name, is not counted.
-    /// Regression: A control cut by its clip, or the keyboard's keys on a small panel, fills the ratchet with targets that cannot be larger.
+    /// Invariant: A key of the on-screen keyboard is not counted on a small panel and is counted on a large one.
+    /// Regression: The keyboard's keys fill a small panel's counts with targets that cannot be larger, or keys are left out at every size.
     /// Owner: root
     #[test]
-    fn a_clipped_control_and_a_named_exception_are_not_counted() {
+    fn a_keyboard_key_is_left_out_on_a_small_panel_alone() {
         let floor = floor_px(480, 640, 286);
-        let clipped = look_with(
-            Box4 {
-                x: 0,
-                y: 0,
-                w: 20,
-                h: floor,
-            },
-            Box4 {
-                x: 0,
-                y: 0,
-                w: 20,
-                h: floor,
-            },
-            "x.Pick",
-        );
-        // The control is as drawn, 20 wide, and its target the same: a side only the clip trimmed.
-        assert!(shorts(&clipped, floor, false).len() <= 1);
-        let mut key = look_with(
-            Box4 {
-                x: 0,
-                y: 0,
-                w: 20,
-                h: 20,
-            },
-            Box4 {
-                x: 0,
-                y: 0,
-                w: 20,
-                h: 20,
-            },
-            "faraday-text-field.Key",
-        );
+        let small = Box4 {
+            x: 0,
+            y: 0,
+            w: 20,
+            h: 20,
+        };
+        let mut key = look_with(small, small, "faraday-text-field.Key");
         key.hits[0].key = true;
         assert!(shorts(&key, floor, true).is_empty());
         assert_eq!(shorts(&key, floor, false).len(), 1);
@@ -283,6 +248,21 @@ mod tests {
         assert_eq!(shorts(&look, floor, false).len(), 1);
         look.hits[0].cut = true;
         assert!(shorts(&look, floor, false).is_empty());
+    }
+
+    /// Invariant: A screen's count for one message is its targets under the floor of different sizes: the same one seen on two frames counts once, another size counts again.
+    /// Regression: The counts are taken by screen and message alone, so a new short target beside a held one never raises the ratchet.
+    /// Owner: root
+    #[test]
+    fn a_count_is_of_the_different_sizes_found() {
+        let short = |w| Short {
+            screen: String::from("home"),
+            kind: String::from("home.Open"),
+            target: (w, 3),
+            floor: 48,
+        };
+        let found = counted("size", &[short(10), short(10), short(12)]);
+        assert_eq!(found.get("size home home.Open"), Some(&2));
     }
 
     /// Invariant: The ratchet passes the counts the file holds, passes a fall, and fails a count above the file's or one the file lacks.

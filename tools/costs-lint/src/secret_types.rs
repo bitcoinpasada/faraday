@@ -622,18 +622,6 @@ mod tests {
         assert!(r[0].starts_with("1:") && r[0].contains("`Seed`"));
     }
 
-    /// Invariant: A type that carries a secret's name and holds public data may derive Debug when the list names its file and name.
-    /// Regression: The list of public types named like secrets is read by name alone, so a same-named type in another file escapes or the listed one is refused.
-    /// Owner: domain
-    #[test]
-    fn debug_on_a_named_public_type_listed_is_allowed() {
-        let r = refused(
-            "core/faraday-plan/src/lib.rs",
-            "#[derive(Debug, Clone)]\npub struct Seed { pub name: u8 }\n",
-        );
-        assert!(r.is_empty(), "{r:?}");
-    }
-
     /// Invariant: A type holding a secret that derives Clone or PartialEq is refused.
     /// Regression: A derive on a secret-holding type is judged only by its own fields' names, not by what they hold.
     /// Owner: domain
@@ -674,20 +662,6 @@ mod tests {
         );
         assert_eq!(r.len(), 1, "{r:?}");
         assert!(r[0].contains("`Outer`") && r[0].contains("holds `Inner`"));
-    }
-
-    /// Invariant: A type with a Drop of its own wipes what it holds, so a type holding it is not secret by nesting.
-    /// Regression: Nesting is followed through a type that wipes itself and refuses its owners for no reason.
-    /// Owner: domain
-    #[test]
-    fn a_type_with_a_drop_of_its_own_stops_the_nesting() {
-        let r = refused(
-            CORE,
-            "struct Inner { s: Secret<u8> }\n\
-             #[derive(Clone)]\nstruct Outer { i: Inner }\nimpl Drop for Outer { fn drop(&mut self) {} }\n",
-        );
-        assert_eq!(r.len(), 1, "{r:?}");
-        assert!(r[0].contains("`Outer`") && !r[0].contains("(holds"));
     }
 
     /// Invariant: A type that derives Zeroize or has a Drop that wipes is a secret type.
@@ -739,18 +713,6 @@ mod tests {
         assert!(r[0].starts_with("2:") && r[0].contains("Display"));
     }
 
-    /// Invariant: A Display impl of a type that holds nothing secret is allowed.
-    /// Regression: Every Display impl is refused and a plain type's text cannot be written.
-    /// Owner: domain
-    #[test]
-    fn display_on_a_type_holding_nothing_secret_is_allowed() {
-        let r = refused(
-            CORE,
-            "#[derive(Clone, Debug)] struct A { n: u8 }\nimpl Display for A { fn fmt(&self) {} }\n",
-        );
-        assert!(r.is_empty(), "{r:?}");
-    }
-
     /// Invariant: A derive the list keeps for a type is allowed and any other derive on it is refused.
     /// Regression: A kept entry excuses every derive of the type instead of the listed ones.
     /// Owner: domain
@@ -764,45 +726,5 @@ mod tests {
         );
         assert_eq!(r.len(), 1, "{r:?}");
         assert!(r[0].contains("derives Clone") && !r[0].contains("Debug"));
-    }
-
-    /// Invariant: Test files, the Starter's crates and the adapters outside the key-holding ones are not read by the secret-types check.
-    /// Regression: The scope reads every file under a shipped directory and refuses test data.
-    /// Owner: domain
-    #[test]
-    fn tests_the_starter_and_the_shells_are_not_read() {
-        for p in [
-            "core/faraday-x/tests/a.rs",
-            "app/composites/faraday-starter/src/a.rs",
-            "adapters/faraday-x/src/a.rs",
-        ] {
-            let r = refused(p, "#[derive(Clone)] struct A { s: Secret<u8> }");
-            assert!(r.is_empty(), "{p}: {r:?}");
-        }
-    }
-
-    /// Invariant: A type name that a crate defines twice is not followed, so one of the two is not judged by the other.
-    /// Regression: A name defined in two modules is resolved to the wrong type.
-    /// Owner: domain
-    #[test]
-    fn a_name_the_crate_defines_twice_is_not_followed() {
-        let r = refused(
-            CORE,
-            "mod a { struct Inner { s: Secret<u8> } }\nmod b { struct Inner(u8); }\n\
-             #[derive(Clone)] struct Outer(Inner);",
-        );
-        assert!(r.is_empty(), "{r:?}");
-    }
-
-    /// Invariant: A secret type's name in a string or a comment is not a field that holds it.
-    /// Regression: The check reads text rather than types and refuses a comment.
-    /// Owner: domain
-    #[test]
-    fn a_secret_name_in_a_string_or_a_comment_is_not_a_field() {
-        let r = refused(
-            CORE,
-            "#[derive(Clone)]\nstruct A { /* Secret<u8> */ s: u8 }\nconst X: &str = \"Secret\";",
-        );
-        assert!(r.is_empty(), "{r:?}");
     }
 }

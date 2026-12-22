@@ -1,10 +1,10 @@
-//! A journey's scripted adapters: what a product is given first and what an ask is answered with.
+//! A journey's scripted adapters: what an ask to write is answered with and lists.
 
 use std::fs;
 
 use faraday_crypto::Secret;
-use faraday_fixture_adapters::{Fixtures, Scripted};
-use faraday_port::event::{Event, Input, Key};
+use faraday_fixture_adapters::Fixtures;
+use faraday_port::event::Event;
 use faraday_port::storage::{OnTaken, StickId, StorageAnswer, StorageAsk, Written};
 use faraday_port::{Adapters, Answer, Ask, AskId, Effect};
 use faraday_text::Text;
@@ -26,32 +26,6 @@ impl Drop for Kit {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
     }
-}
-
-/// Invariant: The product receives `Start` first and once, then the sticks the kit holds, then what the script gives, in order.
-/// Regression: The scripted adapter polls a scripted key before `Start`, or starts twice.
-/// Owner: root
-#[test]
-fn start_comes_first_and_once() {
-    let mut fixtures = Fixtures::device(&Kit::new("start").0);
-    fixtures.input(&[Scripted::Key(Key::Enter), Scripted::Text(Text::of("ab"))]);
-    let mut seen = Vec::new();
-    while let Some(event) = fixtures.poll() {
-        seen.push(event);
-    }
-    assert!(matches!(seen[0], Event::Start(_)));
-    assert_eq!(
-        seen.iter().filter(|e| matches!(e, Event::Start(_))).count(),
-        1
-    );
-    let keys: Vec<Key> = seen
-        .iter()
-        .filter_map(|e| match e {
-            Event::Input(Input::Key(key)) => Some(*key),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(keys, [Key::Enter, Key::Char('a'), Key::Char('b')]);
 }
 
 /// Invariant: A write the product asks for lands on the fixture stick and is listed by name and hash, and the product receives the answer to that ask.

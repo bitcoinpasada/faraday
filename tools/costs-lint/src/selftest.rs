@@ -585,8 +585,8 @@ fn callee_named(c: &mut Checks, root: &Path) {
 
 // ---------------------------------------------------------------------- run
 
-/// Runs every check; the exit status is 1 when one failed.
-pub fn run() -> ExitCode {
+/// Every check, over the fixture written to a folder of this process's own.
+fn checks() -> Checks {
     let root: PathBuf =
         std::env::temp_dir().join(format!("crypto-inventory-selftest-{}", std::process::id()));
     let _ = fs::remove_dir_all(&root);
@@ -598,6 +598,12 @@ pub fn run() -> ExitCode {
     site_checks(&mut c, &fixture);
     callee_named(&mut c, &root);
     let _ = fs::remove_dir_all(&root);
+    c
+}
+
+/// Runs every check; the exit status is 1 when one failed.
+pub fn run() -> ExitCode {
+    let c = checks();
     if c.failed.is_empty() {
         println!("crypto-inventory self-test: ok ({} checks)", c.run);
         ExitCode::SUCCESS
@@ -611,5 +617,20 @@ pub fn run() -> ExitCode {
             c.run
         );
         ExitCode::FAILURE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Invariant: The crypto inventory, over a fixture crate, names every cryptographic function, test function and call site the fixture plants and nothing else.
+    /// Regression: A change to the walker or to a rule of the inventory drops a cryptographic function from it, so the standards lint passes over code no row names.
+    /// Owner: domain
+    #[test]
+    fn the_inventory_finds_what_its_fixture_plants() {
+        let c = checks();
+        assert!(c.run > 0);
+        assert_eq!(c.failed, Vec::<String>::new());
     }
 }
