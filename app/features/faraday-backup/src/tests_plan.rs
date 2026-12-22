@@ -116,7 +116,7 @@ pub(crate) fn another_shelf() -> Shelf {
 pub(crate) fn shelf_twice(
     policy: &WalletPolicy,
     a: &faraday_plan::Answers,
-    b: &faraday_plan::Answers,
+    b: &str,
 ) -> Shelf {
     let Shelf(mut store, id) = shelf(policy, a);
     let record = Record::new(kind::PLAN)
@@ -124,7 +124,7 @@ pub(crate) fn shelf_twice(
             field::PLAN_WALLET,
             policy.to_descriptor_checksummed().as_bytes(),
         )
-        .with(field::PLAN_ANSWERS, b.to_text().as_bytes());
+        .with(field::PLAN_ANSWERS, b.as_bytes());
     assert!(store.insert(id, record).is_some());
     Shelf(store, id)
 }

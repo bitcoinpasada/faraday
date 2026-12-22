@@ -20,7 +20,9 @@ use super::backup_seed_files::{begin_back_up, the_card_past_the_flow};
 use super::backup_sticks_read_back::{a_stick_put_in, vault_files};
 use super::backup_vault_save::vault_unlocked;
 use super::vault_rekey::{changed, lead, unlock};
-use super::{ORDINARY, back_up, AppPress, Contents, Run, back_up_continue, contents, go_to, open_the_vault};
+use super::{
+    AppPress, Contents, ORDINARY, Run, back_up, back_up_continue, contents, go_to, open_the_vault,
+};
 use crate::Press;
 
 /// The open vault's page, from the vault list.
@@ -51,7 +53,10 @@ fn second_unlocked(run: &mut Run) {
         .collect()
     };
     let all = listed(run);
-    let open = |f: &List| all.iter().any(|o| matches!((o, f), (List::Lock(g), List::Open(f)) if g == f));
+    let open = |f: &List| {
+        all.iter()
+            .any(|o| matches!((o, f), (List::Lock(g), List::Open(f)) if g == f))
+    };
     let locked = all
         .iter()
         .find(|l| matches!(l, List::Open(_)) && !open(l))
@@ -204,8 +209,13 @@ fn one_open_vault_is_not_taken_for_two_of_the_plans() {
     let second = faraday_testkit::empty_vault("Second", 0x42).unwrap_or_default();
     let vaults = vec![("test.kdbx", first), ("second.kdbx", second)];
     let mut run = at_save_into(vaults, Ready::TwoVaults);
+    // Save into the first; Next, on to the second.
     forward(&mut run);
-    open(&mut run, Item::Vault(1));
+    forward(&mut run);
+    assert!(
+        !run.shows_text(lead(EN.backup_vault_taken)),
+        "nothing is refused before a press"
+    );
     assert!(refused_with(&mut run, EN.backup_vault_taken));
     second_unlocked(&mut run);
     back_at_back_up(&mut run);

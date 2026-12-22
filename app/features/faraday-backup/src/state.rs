@@ -955,11 +955,6 @@ impl BackUp {
         &mut self.keeps
     }
 
-    /// The checklist's item that is open.
-    pub(crate) fn item_open(&self) -> Option<Item> {
-        *self.open
-    }
-
     /// How many vaults the plan has, by the highest number.
     pub(crate) fn vaults_planned(&self) -> usize {
         self.wants.len()

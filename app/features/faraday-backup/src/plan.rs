@@ -8,6 +8,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::View;
 use faraday_kernel::medium::Words;
 use faraday_plan::kept::{Described, answers_in_order, reads_for};
+use faraday_plan::text::same_plan;
 use faraday_plan::{Answers, Shape};
 use faraday_vault::records::{field, kind};
 
@@ -53,7 +54,9 @@ pub(crate) fn kept(c: &Compute, view: &View<'_>, wallet: &WalletPolicy, shape: &
             let in_order = text.and_then(|t| answers_in_order(&d, t, wallet));
             match &first {
                 None => first = Some(in_order.clone()),
-                Some(f) => out.differ |= *f != in_order,
+                Some(f) => {
+                    out.differ |= !matches!((f, &in_order), (Some(a), Some(b)) if same_plan(a, b));
+                }
             }
             if out.answers.is_none() {
                 out.names = r

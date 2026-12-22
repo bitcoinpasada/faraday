@@ -307,6 +307,17 @@ pub fn with_seals(text: &str, lines: &[SealLine]) -> Text {
     out
 }
 
+/// Whether two copies of a plan's text say the same plan. What each vault's
+/// copy says of its own does not count: the `seals` lines, which name the
+/// other vaults, and the `held` lines of the keys that wait for a backup.
+pub fn same_plan(a: &str, b: &str) -> bool {
+    fn said(t: &str) -> impl Iterator<Item = &str> {
+        t.lines()
+            .filter(|l| !l.starts_with("seals ") && !l.starts_with("held "))
+    }
+    said(a).eq(said(b))
+}
+
 /// The fingerprints a plan's text lists as made here with their backup
 /// pending, one `held` line each.
 pub fn held_in(text: &str) -> Vec<Text> {
