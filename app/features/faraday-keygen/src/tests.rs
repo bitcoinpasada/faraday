@@ -558,6 +558,7 @@ fn a_sample_is_said_added_only_once_it_is() {
         .with_selftest_passed();
     let before = strip(&w);
     let sent = w.press(Press::Lock);
+    assert_eq!(strip(&w), before);
     let _ = w.session(sent, Done::AddKey(Err(KeyRefusal::Moving)));
     assert!(failure(&w) && before.len() == 1);
     assert_eq!(strip(&w), before);

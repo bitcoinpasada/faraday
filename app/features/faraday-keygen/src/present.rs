@@ -472,7 +472,7 @@ impl ShowFlow for KeyGen {
     fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
         let s = show.strings();
         let mut aids = Aids::new(view);
-        if let Some(h) = &self.handed {
+        if let Some(h) = self.handed.as_ref().filter(|_| !self.adding) {
             let (name, fp) = Self::handout_names(h, s);
             aids.line(Shown::made(Text::fill(
                 s.keygen_added_sample,

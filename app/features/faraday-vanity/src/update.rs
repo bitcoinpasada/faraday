@@ -687,10 +687,18 @@ impl StepFlow for Vanity {
                 self.reveal.forget();
                 return self.let_go();
             }
-            // Why a Use was refused was said beside the keys loaded then.
-            Notice::Shared(Changed::Session(
-                session::Changed::KeyCame(_) | session::Changed::KeyGone(_),
-            )) => self.failed = None,
+            // Why a Use was refused was said beside the keys loaded then. A key that comes takes
+            // nothing back: it may be the one this Use added, whose wallet was just refused.
+            Notice::Shared(Changed::Session(session::Changed::KeyGone(_))) => {
+                self.failed = None;
+                let keys = cx.view.session.keys();
+                if self.key.is_some_and(|fp| keys.position(fp).is_none()) {
+                    // The key searched for left, and the find was an address of it.
+                    self.key = None;
+                    self.at = Step::Key;
+                    return self.drop_find();
+                }
+            }
             Notice::Hide
             | Notice::Shared(_)
             | Notice::LockStopped

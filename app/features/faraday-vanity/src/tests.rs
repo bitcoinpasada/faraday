@@ -510,6 +510,39 @@ fn a_use_gone_on_from_ends_nothing() {
     }
 }
 
+fn key_gone(state: &mut State, cx: &Ctx<'_>, id: KeyId) -> Seen<Msg, Out> {
+    let gone = Changed::Session(session::Changed::KeyGone(id));
+    seen(<Vanity as Feature>::notice(
+        state,
+        &Notice::Shared(&gone),
+        cx,
+    ))
+}
+
+/// Invariant: A find, and a search under way, go with the key they are of: once it left, the flow asks which key, and names neither the key nor the address.
+/// Regression: The address found went on being shown, with its Use, for a key no longer loaded.
+/// Owner: app
+#[test]
+fn a_find_goes_with_its_key() {
+    let view = view();
+    let cx = view.ctx();
+    let none = TestView::device().with_selftest_passed();
+    for found in [true, false] {
+        let mut state = ready(&view, 'q');
+        if found {
+            searched(&mut state, &cx, 0, "");
+        } else {
+            let _ = enter(&mut state, &cx);
+        }
+        let fx = key_gone(&mut state, &none.ctx(), handle(&view));
+        // The session's search is told to stop.
+        assert_eq!(fx.changes.len(), usize::from(!found));
+        assert!(state.inner().at_step() == Step::Key);
+        let answers = |step| StepFlow::answer(state.inner(), step).is_some();
+        assert!(!answers(Step::Key) && !answers(Step::Search));
+    }
+}
+
 /// The session refuses a wallet while its files move.
 fn moving() -> session::AddRefusal {
     session::AddRefusal::Refused(KeysRefusal::Moving)
@@ -532,7 +565,7 @@ fn says_refused(state: &State, cx: &Ctx<'_>) -> bool {
     })
 }
 
-/// Invariant: Why a Use was refused is said of its own find, beside the keys loaded then: neither a new find's card nor the same card once a key comes or goes says it.
+/// Invariant: Why a Use was refused is said of its own find, beside the keys loaded then: neither a new find's card nor the same card once another key left says it.
 /// Regression: The refusal of the first find's wallet stood under the next find, whose Use had not been pressed.
 /// Owner: app
 #[test]
@@ -550,8 +583,7 @@ fn a_refusal_goes_with_its_find() {
             searched(s, cx, 9, "");
         },
         |s, cx| {
-            let came = Changed::Session(session::Changed::KeyCame(KeyId::minted(7)));
-            let _ = <Vanity as Feature>::notice(s, &Notice::Shared(&came), cx);
+            let _ = key_gone(s, cx, KeyId::minted(7));
         },
     ];
     for go_on in on {
