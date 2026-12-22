@@ -924,6 +924,32 @@ fn for_a_slot() -> Msg {
     )
 }
 
+/// Invariant: A key a stick brought for Add a key begun on a wallet's row leaves the person on the page the pull showed again, the one the row was pressed on, and the slot is asked for no more.
+/// Regression: The key brought opened Wallets, or ended the page the person is on.
+/// Owner: app
+#[test]
+fn a_key_a_stick_brings_for_a_wallets_row_opens_no_other_page() {
+    let view = TestView::demo().with_loaded_wallet(faraday_testkit::kits()[0].clone());
+    let cx = view.ctx();
+    let wallet = &cx.view.session.wallets()[0];
+    let slot = faraday_kernel::session::one_empty_slot(&wallet.policy, |_| false);
+    let slot = slot.or_else(|| wallet.policy.keys().first().and_then(|k| k.stated()));
+    let slot = slot.expect("a key with its origin");
+    let fingerprint = slot.0;
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let begun = faraday_add_key::Begin::for_empty_slot(wallet.id, slot);
+    let outs = settle(&mut state, Msg::ForSlot(begun, None), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Entry)]));
+    assert!(state.add_key.for_empty_slot(), "begun for the slot");
+    let brought = faraday_add_key::Added {
+        fingerprint,
+        key: None,
+    };
+    let outs = settle(&mut state, Msg::Brought(Some(brought)), &cx);
+    assert!(outs.is_empty());
+    assert!(state.add_key.for_itself());
+}
+
 /// The words typed and Enter pressed on Add a key, and the session's answer that the seed is
 /// loaded already: what goes up.
 fn added_again(

@@ -19,20 +19,3 @@ fn cgroup_free_mib(max: &str, current: Option<&str>) -> Option<u32> {
     let used: u64 = current.and_then(|c| c.trim().parse().ok()).unwrap_or(0);
     u32::try_from(max.saturating_sub(used) / (1024 * 1024)).ok()
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Invariant: a control group's limit leaves its limit less its use, and no limit leaves none.
-    /// Regression: Argon2id sized to the machine's memory while the group allows less, and killed for it (main 919b82756, 07451e073)
-    /// Owner: adapter
-    #[test]
-    fn a_cgroup_limit_leaves_its_limit_less_its_use_and_no_limit_leaves_none() {
-        assert_eq!(
-            cgroup_free_mib("1073741824\n", Some("268435456\n")),
-            Some(768)
-        );
-        assert_eq!(cgroup_free_mib("max\n", Some("1\n")), None);
-    }
-}

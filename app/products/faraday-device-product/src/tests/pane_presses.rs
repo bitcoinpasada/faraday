@@ -27,17 +27,18 @@ fn homes_pane_opens_add_a_key_and_files() {
     on_the_descriptions_slots(&mut run);
     onward(&mut run);
     run.hold(&restore(faraday_restore::Press::Confirm));
-    let pages = [
+    type Is = fn(&S) -> bool;
+    let pages: [(Is, faraday_device::Page); 2] = [
         (
-            S::AddKey,
+            |s| matches!(s, S::AddKey(_)),
             faraday_device::Page::Keys(faraday_keys_area::Page::Entry),
         ),
-        (S::Files, faraday_device::Page::FILES),
+        (|s| *s == S::Files, faraday_device::Page::FILES),
     ];
     for (press, page) in pages {
         home(&mut run);
         run.rest();
-        run.touch_where(|p| session_press(p) == Some(&press));
+        run.touch_where(|p| session_press(p).is_some_and(press));
         run.rest();
         let at = faraday_device::anchor(page);
         assert_eq!(run.page(), (at.scope, at.n), "{:?}", run.texts());

@@ -67,6 +67,12 @@ impl Waiting {
         }
     }
 
+    /// Whether this ticket is the live one; it stays so.
+    #[must_use]
+    pub fn awaits(&self, t: Ticket) -> bool {
+        self.live == Some(t)
+    }
+
     /// Back, Cancel, a stick that moves the screen.
     pub fn forget(&mut self) {
         self.live = None;

@@ -1,6 +1,6 @@
 use faraday_kernel::session::{self, Jobs, Landed, Landing, SpendUnder, WalletView};
 use faraday_kernel::vaults::KeptOf;
-use faraday_kernel::{KeyId, Show, Tool, View};
+use faraday_kernel::{KeyId, Show, Tool, View, WalletId};
 use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
 use faraday_organisms::session_pane::{Group, Kind, SessionPaneModel, SessionRow};
 use faraday_organisms::{Icon, Offered, Shown};
@@ -558,7 +558,7 @@ fn wallet_rows<'s>(
             };
             let mut r = row(icon, Shown::made(named(w, show)), line, Press::Wallet(w.id));
             if short_of_keys(w, &here) {
-                r.button = Some((Shown::plain(s.catalog_add_a_key), offer_add_key(view)));
+                r.button = Some((Shown::plain(s.catalog_add_a_key), offer_add_key(view, w.id)));
                 // On the phone and the Pi the button is the row's only press.
                 if !compact_window(view) {
                     r.open = Some(Press::Wallet(w.id));
@@ -594,10 +594,11 @@ fn short_of_keys(w: &WalletView, here: &[faraday_bip::keys::Fingerprint]) -> boo
 }
 
 /// Add a key's offer, from the one gate: dimmed while keys cannot be loaded.
-fn offer_add_key(view: &View<'_>) -> Offered<Press> {
-    match Press::AddKey.refuses(view) {
-        None => Offered::Yes(Press::AddKey),
-        Some(why) => Offered::Refused(Press::AddKey, refused(&why)),
+fn offer_add_key(view: &View<'_>, wallet: WalletId) -> Offered<Press> {
+    let press = Press::AddKey(wallet);
+    match press.refuses(view) {
+        None => Offered::Yes(press),
+        Some(why) => Offered::Refused(press, refused(&why)),
     }
 }
 

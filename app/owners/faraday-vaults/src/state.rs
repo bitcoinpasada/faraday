@@ -975,6 +975,9 @@ pub struct State {
     /// (`VaultAsk::UnlockAndBack`), until that or until the vault pages are left.
     #[lock(public)]
     pub(crate) unlock_back: bool,
+    /// A setup code carried through the unlock of the vault it goes into.
+    #[lock(kept)]
+    pub(crate) setup: crate::setup::Carried,
     /// The nonce history (03 §7.5): not secret, carried by no entry, emptied after the seal.
     #[lock(session)]
     pub(crate) nonces: Nonces,
@@ -1031,6 +1034,7 @@ impl State {
             files_kept: Vec::new(),
             gates: Gates::default(),
             unlock_back: false,
+            setup: crate::setup::Carried::default(),
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
             flow_unlock: None,

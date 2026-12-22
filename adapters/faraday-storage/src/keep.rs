@@ -166,6 +166,7 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn a_failed_keep_leaves_nothing_and_hands_the_carry_back() {
+        // Over a tenth of a second: each file is made durable.
         let root = scratch("failed");
         // A folder where the second file belongs: its rename fails after the first was kept.
         fs::create_dir_all(root.join("kept").join("b")).unwrap();
@@ -207,6 +208,7 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn forgetting_the_carry_zeros_each_file_before_it_removes_it() {
+        // Over a tenth of a second: each file is made durable.
         let root = scratch("forget");
         let mut keeping = Keeping::Dir(root.clone());
         let carry = Carry {

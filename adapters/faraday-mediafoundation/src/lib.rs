@@ -9,8 +9,7 @@
 //! editions) still starts and simply has no camera.
 //!
 //! What the answers mean (which failure an `HRESULT` or `camera.c`'s status stands for, and which
-//! planes make a [`Frame`]) is read here with no Windows call in it, and tested on every
-//! platform. Off Windows there is no Media Foundation: [`devices`] lists none and a [`Camera`]
+//! planes make a [`Frame`]) is read here with no Windows call in it. Off Windows there is no Media Foundation: [`devices`] lists none and a [`Camera`]
 //! says at once that the camera is not found.
 
 use std::sync::Arc;

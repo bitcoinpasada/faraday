@@ -79,9 +79,15 @@ impl SpendBackup {
         } else {
             EN.decode_scanned_source
         });
-        Fx::none().change(PutInbox { name, bytes }, (), |(), done| {
-            FlowMsg::Own(Own::Filed(done.ok().map(|a: Arrived| a.file)))
-        })
+        Fx::none().change(
+            PutInbox {
+                name,
+                bytes,
+                scanned: true,
+            },
+            (),
+            |(), done| FlowMsg::Own(Own::Filed(done.ok().map(|a: Arrived| a.file))),
+        )
     }
 
     /// A file the scanner filed came in: a wallet opens from it, a sheet is put together with the

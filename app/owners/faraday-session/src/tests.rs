@@ -40,6 +40,7 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
 }
 
 mod device_own;
+mod empty_slot;
 mod hostile;
 mod key_offers;
 mod node;
@@ -1082,11 +1083,11 @@ fn a_wallet_short_of_keys_carries_add_a_key() {
     let hits = pane_hits(&state, &wide);
     assert_eq!(
         hits.iter()
-            .filter(|h| h.press == crate::Press::AddKey)
+            .filter(|h| h.press == crate::Press::AddKey(short))
             .count(),
         1
     );
-    assert!(pressing(&hits, &crate::Press::AddKey) == Some(crate::Press::AddKey));
+    assert!(pressing(&hits, &crate::Press::AddKey(short)) == Some(crate::Press::AddKey(short)));
     assert!(hits.iter().any(|h| h.press == crate::Press::Wallet(short)));
     let phone = TestView::device_on(Network::Regtest)
         .with_selftest_passed()
@@ -1096,7 +1097,7 @@ fn a_wallet_short_of_keys_carries_add_a_key() {
     assert_eq!(
         on_phone
             .iter()
-            .filter(|h| h.press == crate::Press::AddKey)
+            .filter(|h| h.press == crate::Press::AddKey(short))
             .count(),
         1
     );
@@ -1124,7 +1125,11 @@ fn a_wallet_that_can_sign_and_a_silent_wallet_carry_none() {
     assert!(wallet_answer(add_wallet(&mut state, &cx, 3, silent_wallet(0))).is_ok());
     assert_eq!(state.wallets.views().len(), 2);
     let hits = pane_hits(&state, &view);
-    assert!(!hits.iter().any(|h| h.press == crate::Press::AddKey));
+    assert!(
+        !hits
+            .iter()
+            .any(|h| matches!(h.press, crate::Press::AddKey(_)))
+    );
 }
 
 /// Invariant: Add a key on a wallet's row is drawn from the one gate: with a stick in the way it is still drawn and still sends its press, so the frame can answer it.
@@ -1135,7 +1140,7 @@ fn add_a_key_stays_pressable_while_keys_cannot_be_loaded() {
     let view = TestView::device_on(Network::Regtest)
         .with_selftest_passed()
         .with_display(1366, 768);
-    let (state, _) = short_session(&view);
+    let (state, short) = short_session(&view);
     let offer = |view: &TestView| {
         view.showing(|v, show| {
             let pane = <Session as faraday_present::Present>::present(&state, v, show).into_pane();
@@ -1143,17 +1148,17 @@ fn add_a_key_stays_pressable_while_keys_cannot_be_loaded() {
                 .find_map(|r| r.button.as_ref().map(|(_, offered)| offered.clone()))
         })
     };
-    assert!(offer(&view) == Some(faraday_organisms::Offered::Yes(crate::Press::AddKey)));
+    assert!(offer(&view) == Some(faraday_organisms::Offered::Yes(crate::Press::AddKey(short))));
     let blocked = view.with_stick_attached();
     assert!(
         offer(&blocked)
             == Some(faraday_organisms::Offered::Refused(
-                crate::Press::AddKey,
+                crate::Press::AddKey(short),
                 faraday_organisms::Drawn::Dimmed
             ))
     );
     let hits = pane_hits(&state, &blocked);
-    assert!(pressing(&hits, &crate::Press::AddKey) == Some(crate::Press::AddKey));
+    assert!(pressing(&hits, &crate::Press::AddKey(short)) == Some(crate::Press::AddKey(short)));
 }
 
 /// Invariant: A wallet whose script states no quorum is short of keys by seeds, each counted once: a seed used in two of its keys does not make it enough.
@@ -1229,7 +1234,7 @@ fn a_miniscript_wallet_counts_each_seed_once() {
     let adds = |state: &State| {
         pane_hits(state, &view)
             .iter()
-            .filter(|h| h.press == crate::Press::AddKey)
+            .filter(|h| matches!(h.press, crate::Press::AddKey(_)))
             .count()
     };
     assert_eq!(adds(&only_a), 1);
@@ -1863,6 +1868,7 @@ fn the_vault_files_read_follows_the_files() {
         Change::PutInbox(session::PutInbox {
             name: Text::of("other.kdbx"),
             bytes: vault_bytes(),
+            scanned: false,
         }),
     );
     assert_eq!(*state.vault_files(), session::VaultFiles::Several);
@@ -2060,6 +2066,7 @@ fn a_file_put_over_replaces_its_own_earlier_copy_and_nothing_else() {
         Change::PutInbox(session::PutInbox {
             name: Text::of("b.txt"),
             bytes: picture("inbox"),
+            scanned: false,
         }),
     );
     let (four, _) = over(&mut state, "b.txt", picture("four"), vec![sha("inbox")]);
@@ -2165,6 +2172,7 @@ fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
         Change::PutInbox(session::PutInbox {
             name: Text::of("c.png"),
             bytes: bytes("inbox"),
+            scanned: false,
         }),
     );
     let four = pair(&mut state, "c.png", "c.kef", "four");
@@ -5033,6 +5041,7 @@ fn arrive(state: &mut State, cx: &Ctx<'_>, n: u32, name: &str, bytes: &[u8]) -> 
         Change::PutInbox(session::PutInbox {
             name: Text::of(name),
             bytes: faraday_port::bytes::Bytes::new(bytes.to_vec()),
+            scanned: false,
         }),
     );
     match only_done(fx) {
@@ -8650,6 +8659,31 @@ mod set_records {
     }
 }
 
+/// Invariant: Hex digits a scan read are plain text in Files, dropped at a lock as any text is, and the same digits a stick brought are a key's line, to be loaded or not.
+/// Regression: A transaction id or a file's hash read by a scan was listed as a key with Load, and could not be kept as a note.
+/// Owner: app
+#[test]
+fn scanned_hex_digits_are_text_and_no_key() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let txid = "f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16";
+    for (scanned, kind) in [
+        (true, session::FileKind::Text),
+        (false, session::FileKind::KeyLine),
+    ] {
+        let mut state = start(&mut Lockbox::empty(), &cx).0;
+        let put = session::PutInbox {
+            name: Text::of("scanned.txt"),
+            bytes: faraday_port::bytes::Bytes::new(txid.as_bytes().to_vec()),
+            scanned,
+        };
+        let _ = give(&mut state, &cx, 1, Change::PutInbox(put));
+        assert_eq!(state.inbox()[0].kind, kind);
+        state.at_lock();
+        assert!(state.inbox().is_empty());
+    }
+}
+
 /// A PSBT of the test vectors, read from its base64 and put in the Inbox: its handle.
 fn psbt_in_inbox(state: &mut State, name: &str, text: &str) -> faraday_kernel::FileId {
     let c = faraday_app_test::test_compute();
@@ -8657,7 +8691,7 @@ fn psbt_in_inbox(state: &mut State, name: &str, text: &str) -> faraday_kernel::F
         panic!("the fixture does not read");
     };
     let bytes = faraday_port::bytes::Bytes::new(psbt.to_bytes());
-    state.files.put_inbox(c, &Text::of(name), bytes).file
+    state.files.put_inbox(c, &Text::of(name), bytes, false).file
 }
 
 /// Invariant: Each PSBT the session holds is one row of Waiting, fewest signatures first and a finished one's signatures counted, with Sign pressed on its own; a file waiting for the stick is a row of Home's band and not of a page's.

@@ -44,6 +44,8 @@ mod finish_tests;
 #[cfg(test)]
 mod nonce_tests;
 #[cfg(test)]
+mod others_tests;
+#[cfg(test)]
 mod outbox_tests;
 #[cfg(test)]
 mod path_tests;
@@ -67,6 +69,7 @@ mod tests;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use held::spends_from;
 pub use kind::{Kind, Step, needed, opens_round};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};

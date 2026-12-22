@@ -14,7 +14,7 @@ use super::{AppPress, Kit, Press, Run, with_the_key_loaded};
 const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-original.psbt");
 
 /// The scan sheet's own control `p`.
-fn scan(p: faraday_scan::Press) -> Press {
+pub(super) fn scan(p: faraday_scan::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Scan(p)))
 }
 
@@ -32,7 +32,7 @@ fn decode_page() -> (&'static str, u32) {
 }
 
 /// Decode, reached from Home's Check place, with its Scan pressed where its page draws it.
-fn decode_scanning(run: &mut Run) {
+pub(super) fn decode_scanning(run: &mut Run) {
     open_decode(run);
     run.touch(&decode(DecodePress::Scan));
     run.rest();

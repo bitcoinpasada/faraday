@@ -32,7 +32,7 @@ fn press_drawn(state: &mut State, press: Sweep, cx: &Ctx<'_>) -> Vec<Out> {
 /// The camera names stream `n` and reads `code` in it.
 fn camera_reads(state: &mut State, n: u32, code: Vec<u8>, cx: &Ctx<'_>) -> Vec<Out> {
     let stream = AskId { generation: 1, n };
-    let _ = settle(state, Msg::Scan(faraday_scan::Msg::Streaming(stream)), cx);
+    let _ = settle(state, super::camera_on(n, stream), cx);
     let bytes = Bytes::new(code);
     let fact = faraday_port::event::CameraFact::Code { stream, bytes };
     settle(state, Msg::CameraFact(fact), cx)

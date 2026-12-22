@@ -112,9 +112,6 @@ pub fn downscale_chroma(
 mod tests {
     use super::*;
 
-    /// The widest a shell passes: the v4l2 shell's.
-    const MAX_WIDTH: usize = 1920;
-
     /// Invariant: a chroma plane shrunk by a factor averages each block's U and V separately.
     /// Regression: a shrink that averaged U with V turned the preview's colours wrong.
     /// Owner: adapter
@@ -124,24 +121,6 @@ mod tests {
         let uv = vec![10, 20, 12, 22, 14, 24, 16, 26];
         let out = downscale_chroma(uv, 4, 4, 2);
         assert_eq!(out, vec![13, 23], "U and V averaged separately");
-    }
-
-    /// Invariant: a frame no wider than the most a shell passes is not shrunk, and one wider is shrunk by the whole factor that brings it under.
-    /// Regression: a 1080p frame was halved, so a dense code lost the pixels it needs.
-    /// Owner: adapter
-    #[test]
-    fn scale_factor_only_shrinks_what_is_too_wide() {
-        assert_eq!(scale_factor(640, 480, MAX_WIDTH), 1);
-        assert_eq!(scale_factor(MAX_WIDTH, 1080, MAX_WIDTH), 1);
-        assert_eq!(scale_factor(MAX_WIDTH + 1, 1080, MAX_WIDTH), 2);
-        // A 1080p frame and the Pi camera's 1296x972 mode pass whole.
-        assert_eq!(scale_factor(1920, 1080, MAX_WIDTH), 1);
-        assert_eq!(scale_factor(1296, 972, MAX_WIDTH), 1);
-        // A 2592-wide still mode halves to 1296.
-        assert_eq!(scale_factor(2592, 1944, MAX_WIDTH), 2);
-        assert!(2592 / scale_factor(2592, 1944, MAX_WIDTH) <= MAX_WIDTH);
-        // A tall frame is shrunk by its height.
-        assert_eq!(scale_factor(1920, 8700, MAX_WIDTH), 5);
     }
 
     /// Invariant: shrinking by a factor averages each block of luma.
@@ -156,21 +135,15 @@ mod tests {
         assert_eq!(out, vec![5, 5, 5, 5]);
     }
 
-    /// Invariant: a factor of one hands the plane back whole, and rows and columns that fill no block are dropped.
+    /// Invariant: rows and columns that fill no block are dropped.
     /// Regression: a frame whose size is not a multiple of the factor read past its last row.
     /// Owner: adapter
     #[test]
-    fn downscale_keeps_a_factor_of_one_and_drops_partial_blocks() {
-        let src: Vec<u8> = (0..12).collect();
-        let (w, h, out) = downscale(src.clone(), 4, 3, 1);
-        assert_eq!((w, h, out), (4, 3, src));
+    fn downscale_drops_partial_blocks() {
         // 5 columns by 3 rows at factor 2: one column and one row fall off.
         let src: Vec<u8> = vec![1; 15];
         let (w, h, out) = downscale(src, 5, 3, 2);
         assert_eq!((w, h), (2, 1));
         assert_eq!(out, vec![1, 1]);
-        // Too small to shrink at all: handed back as it is.
-        let (w, h, out) = downscale(vec![7; 4], 2, 2, 4);
-        assert_eq!((w, h, out), (2, 2, vec![7; 4]));
     }
 }

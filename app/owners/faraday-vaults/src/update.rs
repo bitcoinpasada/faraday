@@ -109,6 +109,9 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// Unlock, asked for by a page that waits for the vault (`unlock_back`), ended with the vault
 /// locked, by Back, Escape or Keep locked: that page is shown again.
 fn unlock_left(state: &mut State) -> Effects<Msg, Out> {
+    if state.unlock.picked().is_none() {
+        state.setup.drop_code();
+    }
     if state.unlock_back && state.unlock.picked().is_none() {
         state.unlock_back = false;
         return Effects::none().out(Out::UnlockLeft);
@@ -279,6 +282,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 made_vault(state, *made, cx)
             }
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
+            Msg::SetupCode(ticket, text, into) => {
+                crate::setup::asked(state, ticket, text, into, cx)
+            }
             Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
             Msg::FileRead(file, name, done) => crate::add_file::read(state, file, name, done, cx),
             Msg::FileHashed(file, done) => {
@@ -402,6 +408,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         // The pages are left: the camera ask of the GPG page ends, and its late answer is dropped.
         if matches!(notice, Notice::Left) {
             state.unlock_back = false;
+            state.setup.drop_code();
             state.scan.forget();
             // A tile waiting for a vault to open is not wanted once the pages are left.
             state.tile = None;
@@ -1615,6 +1622,7 @@ fn opened_vault(
     }
     // The vault is open: Unlock ends here, and is not left.
     let back = core::mem::take(&mut state.unlock_back);
+    let setup = state.setup.take_for(from);
     // Nothing of the passphrase or the key file is remembered, and the key file's copy
     // in Files is gone.
     let fx = fx.and(Vaults::update(
@@ -1629,6 +1637,16 @@ fn opened_vault(
         fx.and(keep_tab(state, cx))
     } else {
         fx.and(show_contents(state, cx))
+    };
+    // A setup code carried through this vault's unlock goes in now.
+    let fx = match (setup, state.contents.current()) {
+        (Some(text), Some(id)) => match crate::setup::into(state, id, text, cx) {
+            Ok(put) => fx.and(put),
+            // Read-only or full, which only the open vault could say: the card is gone by now, so
+            // the code is dropped, and the note says why.
+            Err(why) => fx.note(why),
+        },
+        _ => fx,
     };
     // A Tools tile pressed with no vault open opens now.
     let fx = match state.tile.take() {
@@ -1759,7 +1777,7 @@ fn show_contents(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// A vault file of the list is opened: the contents of the open vault it is a copy of, else
 /// Unlock.
-fn open_file(
+pub(crate) fn open_file(
     state: &mut State,
     file: faraday_kernel::FileId,
     name: faraday_text::Text,
@@ -2031,7 +2049,7 @@ fn open_entry(
 
 /// Whether the entry form of the vault last shown is refused: a read-only vault, or a stick in
 /// the way (Inside a vault's form).
-fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
+pub(crate) fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
     use faraday_vault_contents::{Msg as C, Press as P};
     let Some(id) = state.contents.current() else {
         return true;
@@ -2054,15 +2072,20 @@ fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
 
 /// What the camera read for the codes screen's Scan a setup code: one `otpauth://` URI opens the
 /// new entry's form, filled, and the screen is the codes screen again once it is saved or
-/// cancelled. Anything else (several entries, no URI) opens nothing and is wiped.
+/// cancelled. Several entries are added at once; text with none says so and is wiped.
 fn scanned_setup(
     state: &mut State,
     text: faraday_text::secret::SecretText,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     use faraday_vault_contents::Msg as C;
+    // Several entries go into the vault last shown at once, the codes screen staying (`main`'s
+    // `vault_scanned_entry`).
     if faraday_vault::entries::otpauth_names(text.as_str()).is_none() {
-        return Effects::none();
+        return match state.contents.current() {
+            Some(id) => crate::setup::add_entries(state, id, &text, cx),
+            None => Effects::none(),
+        };
     }
     let fx = add_entry(state, cx);
     if !state.contents.form_is_up() {
@@ -2096,6 +2119,6 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// The contents page's kind of entries.
-const ENTRIES: usize = 2;
+pub(crate) const ENTRIES: usize = 2;
 /// The contents' GPG keys kind.
 const GPG_KEYS: usize = 4;

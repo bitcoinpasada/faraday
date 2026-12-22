@@ -15,11 +15,13 @@ pub struct State {
     /// The camera stream the scan reads, once the camera's answer named it: a code of another
     /// stream, or one after the scan ended, is a late answer and is dropped.
     pub(crate) stream: Option<AskId>,
-    /// The scan asked `camera::On` and the camera has not answered.
-    pub(crate) starting: bool,
     /// The camera's answer to the scan's last `camera::On`, awaited: one to an ask before it is
     /// late.
     pub(crate) asking: Waiting,
+    /// What the parent knows around the code that is to stand on the card, awaited (`Out::Card`).
+    pub(crate) carding: Waiting,
+    /// Whether the flow a way over leads to takes the code, awaited (`Out::Way`).
+    pub(crate) offering: Waiting,
     /// The camera did not start, or its stream ended, or another holder took it, and why: the
     /// scan goes on with Paste and Cancel and its line says why there is no picture.
     pub(crate) failed: Option<Failure>,
@@ -65,8 +67,9 @@ impl State {
             part: faraday_scan_part::State::new(),
             ask: None,
             stream: None,
-            starting: false,
             asking: Waiting::default(),
+            carding: Waiting::default(),
+            offering: Waiting::default(),
             failed: None,
             asked_ms: 0,
             silent: false,
@@ -132,6 +135,12 @@ impl State {
         self.pane && self.open()
     }
 
+    /// Whether the way over asked by this ticket still waits for its flow's answer.
+    #[must_use]
+    pub fn offers(&self, ticket: faraday_kernel::Ticket) -> bool {
+        self.offering.awaits(ticket)
+    }
+
     /// Whether a scan is open.
     pub fn open(&self) -> bool {
         self.ask.is_some()
@@ -139,7 +148,7 @@ impl State {
 
     /// Whether the scan's camera runs or was asked to start.
     pub(crate) fn camera_on(&self) -> bool {
-        self.stream.is_some() || self.starting
+        self.stream.is_some() || self.asking.live()
     }
 
     /// The scan ends: the part's parts, code and card are wiped and the stream forgotten.
@@ -147,8 +156,9 @@ impl State {
         self.part.at_lock();
         self.ask = None;
         self.stream = None;
-        self.starting = false;
         self.asking.forget();
+        self.carding.forget();
+        self.offering.forget();
         self.failed = None;
         self.silent = false;
         self.enlarged = false;

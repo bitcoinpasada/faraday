@@ -46,7 +46,7 @@ fn scanned_on_decode(view: &TestView, state: &mut State, codes: &[Vec<u8>]) -> b
         generation: 1,
         n: 1,
     };
-    let mut notes = noted(state, Msg::Scan(faraday_scan::Msg::Streaming(stream)), &cx);
+    let mut notes = noted(state, super::camera_on(1, stream), &cx);
     for code in codes {
         let code = Bytes::new(code.clone());
         let fact = faraday_port::event::CameraFact::Code {

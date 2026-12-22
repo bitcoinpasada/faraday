@@ -103,7 +103,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
                 state.card = state.card.take().map(|card| card.not_encrypted(cx.compute));
                 return Effects::none();
             }
-            state.gone = state.card.take().and_then(|card| card.take_way(i));
+            state.gone = card.offer(i);
         }
         Msg::Press(Press::Again) => {
             // It turns the camera on, which a stick in forbids.
