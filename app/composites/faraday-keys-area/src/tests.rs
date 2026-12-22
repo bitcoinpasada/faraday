@@ -927,6 +927,7 @@ fn for_a_slot() -> Msg {
 /// Invariant: A key a stick brought for Add a key begun on a wallet's row leaves the person on the page the pull showed again, the one the row was pressed on, and the slot is asked for no more.
 /// Regression: The key brought opened Wallets, or ended the page the person is on.
 /// Owner: app
+/// Slow (over 0.1 s): the loaded wallet derives its keys.
 #[test]
 fn a_key_a_stick_brings_for_a_wallets_row_opens_no_other_page() {
     let view = TestView::demo().with_loaded_wallet(faraday_testkit::kits()[0].clone());
