@@ -1455,7 +1455,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     }
 }
 
-/// Invariant: With a stick in, a file's offer that takes its seed or key (Load, Restore, Check a backup, Open code, Spend from the words) waits under the Pull sheet and goes on once the stick is out; one that takes no secret goes on at once.
+/// Invariant: With a stick in, a file's offer that takes its seed or key (Load, Restore, Check a backup, Open code, Spend from the words, a seed made a wallet) waits under the Pull sheet and goes on once the stick is out; one that takes no secret goes on at once.
 /// Regression: The offer opened its page with the stick in and was refused there, so the press had to be made again.
 /// Owner: app
 #[test]
@@ -1480,6 +1480,7 @@ fn an_offer_that_takes_a_secret_waits_for_the_stick_to_be_pulled() {
         Offer::CheckBackup(id),
         Offer::OpenCode(id),
         Offer::SpendFromWords(id),
+        Offer::MakeWallet(id),
     ] {
         let fx = seen(Device::update(&mut state, Msg::Offered(offer), &with.ctx()));
         assert!(fx.outs.is_empty(), "no page opens yet");

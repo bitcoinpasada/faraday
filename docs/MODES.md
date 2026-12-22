@@ -486,7 +486,7 @@ no typing is swallowed.
 | `Entry`: Add a key's passphrase | `faraday/faraday-core/src/screens/entry.rs`, `compact/screen.rs` |
 | `SeedCheck(0 or 1)`: My seed makes my wallet's passphrase and its repeat | `faraday/faraday-core/src/seed_check/screen.rs`, `act.rs` (`fill_demo_pass`) |
 | `SeedRead(0 or 1)`: a seed read's passphrase and repeat | `faraday/faraday-core/src/seeds/read.rs` (`Sheet::SeedRead`) |
-| `Potential`: the potential wallet's | `Sheet::Potential` (`screens/sheets.rs`) |
+| `InboxWallet`: the passphrase of a seed in Files made a wallet, and its repeat | `app/composites/faraday-files-area/src/potential.rs` |
 | `Slot(0 or 1)`: Make a new wallet's passphrase slot | `faraday/faraday-core/src/create.rs` (`pass_slot`, `pass_focus`) |
 | `Phrase(i, again)`: Create a vault's passphrases (every slot) and their repeats | `faraday/faraday-core/src/vault/mod.rs` (`CreateForm::phrases`), `vault/screen.rs` |
 | `Unlock`: unlock, the boot import's passphrase | `vault/mod.rs` `Focus::Passphrase` (`Sheet::Import`, the passphrase step only; the list step is a card on Files, F328) |
