@@ -7,14 +7,8 @@ core_text
 core_wallet_records
 edid
 inbox_found
-kef
 key_file
 message_verify
-pgp_armor
-pgp_paperkey
-pgp_restore
-pgp_secret
-pgp_verify
 png_qr
 transaction
 vault_parts

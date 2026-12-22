@@ -41,8 +41,8 @@ Where another program does the same job, Faraday's output goes through
 it: Bitcoin Core 31.1 for wallets and PSBTs
 (`faraday/tools/core-check.py` on `main` and the cross-check's `addr`, `psbt`,
 `sign` and `miniscript` areas), GnuPG 2.4 and paperkey 1.6 for GPG keys
-(`core/faraday-pgp/tests/gnupg.rs`,
-`core/faraday-pgp/tests/paperkey.rs`), OpenSSL and sbverify for
+(`core/faraday-pgp/tests/it/gnupg.rs`,
+`core/faraday-pgp/tests/it/paperkey.rs`), OpenSSL and sbverify for
 Secure Boot keys (`core/faraday-sb/tests/it/judged.rs`), pykeepass for
 KeePass files (the cross-check's `vault` area), and other wallets' own
 files (`faraday/faraday-core/tests/all/interop.rs`). The GnuPG,

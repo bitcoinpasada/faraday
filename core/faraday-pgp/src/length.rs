@@ -9,8 +9,6 @@
 //! body is within the data (the length is a `usize`, up to what four
 //! octets hold).
 
-use core::fmt;
-
 /// Which lengths of a new-format packet header a reader takes
 /// (RFC 9580 §4.2.1).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -21,18 +19,6 @@ pub enum NewFormat {
     /// Those and the five-octet form (first octet 255). The partial
     /// lengths (224 to 254) are refused.
     Whole,
-    /// Those and the partial lengths, for the data packets of a message.
-    WholeOrPartial,
-}
-
-/// A new-format length: the body's length, or the length of one piece of
-/// a body in partial pieces.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Length {
-    /// The body's length.
-    Fixed(usize),
-    /// A partial body length: the piece's length, and more follow.
-    Partial(usize),
 }
 
 /// The length of an old-format packet (RFC 9580 §4.2.2).
@@ -53,34 +39,17 @@ fn four_octets(bytes: &[u8], at: usize) -> Option<usize> {
     usize::try_from(u32::from_be_bytes([s[0], s[1], s[2], s[3]])).ok()
 }
 
-/// The length that starts at `bytes[at]`, just after a new-format header's
-/// tag octet, and the number of octets it takes. `None` when it is cut
-/// short or is a form `accept` does not take.
-pub fn new_format(bytes: &[u8], at: usize, accept: NewFormat) -> Option<(Length, usize)> {
+/// The body length that starts at `bytes[at]`, just after a new-format
+/// header's tag octet, and the number of octets it takes. `None` when it is
+/// cut short or is a form `accept` does not take.
+pub fn new_format_whole(bytes: &[u8], at: usize, accept: NewFormat) -> Option<(usize, usize)> {
     let first = octet(bytes, at, 0)?;
     Some(match first {
-        0..=191 => (Length::Fixed(first), 1),
-        192..=223 => (
-            Length::Fixed(((first - 192) << 8) + octet(bytes, at, 1)? + 192),
-            2,
-        ),
-        224..=254 if accept == NewFormat::WholeOrPartial => {
-            (Length::Partial(1 << (first & 0x1f)), 1)
-        }
-        255 if accept != NewFormat::OneOrTwoOctets => {
-            (Length::Fixed(four_octets(bytes, at.checked_add(1)?)?), 5)
-        }
+        0..=191 => (first, 1),
+        192..=223 => (((first - 192) << 8) + octet(bytes, at, 1)? + 192, 2),
+        255 if accept == NewFormat::Whole => (four_octets(bytes, at.checked_add(1)?)?, 5),
         _ => return None,
     })
-}
-
-/// A body length alone: [`new_format`] for a reader that takes no partial
-/// lengths.
-pub fn new_format_whole(bytes: &[u8], at: usize, accept: NewFormat) -> Option<(usize, usize)> {
-    match new_format(bytes, at, accept)? {
-        (Length::Fixed(n), octets) => Some((n, octets)),
-        (Length::Partial(_), _) => None,
-    }
 }
 
 /// The length of the old-format packet whose header octet is `bytes[at]`
@@ -116,12 +85,6 @@ pub fn subpacket_length(bytes: &[u8], at: usize) -> Option<(usize, usize)> {
 /// A subpacket area that does not hold whole subpackets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct BadArea;
-
-impl fmt::Display for BadArea {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str("a subpacket area is cut short")
-    }
-}
 
 /// One subpacket of a signature's area.
 #[derive(Clone, Copy, Debug)]

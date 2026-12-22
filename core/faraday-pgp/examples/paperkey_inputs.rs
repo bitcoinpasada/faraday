@@ -6,7 +6,7 @@
 //! cargo run -p faraday-pgp --example paperkey_inputs -- DIR
 //! ```
 //!
-//! The key is `tests/paperkey.rs`'s: fixed seeds with leading zero bytes
+//! The key is `tests/it/paperkey.rs`'s: fixed seeds with leading zero bytes
 //! (a shorter secret MPI), made at 1,780,000,000 with one user ID and a
 //! two-year term. It guards nothing.
 #![allow(
