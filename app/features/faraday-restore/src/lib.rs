@@ -21,6 +21,7 @@ mod tests_follow;
 mod tests_path;
 mod typed;
 mod update;
+mod vault_sheets;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;

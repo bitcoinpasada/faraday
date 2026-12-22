@@ -13,6 +13,7 @@ use faraday_port::bytes::Bytes;
 use faraday_text::{Text, text};
 
 use crate::config::Unread;
+use crate::vault_sheets::Added;
 use crate::{NotRead, Out, Own, Restore, Step};
 
 /// What a move carries of Restore: put only in the build that answered `Moves`.
@@ -142,7 +143,7 @@ impl Restore {
     /// Files' Restore from the share files (`main`'s `restore_open_on_shares`): a restore still
     /// without its description keeps the pieces it has, any other begins again; Description opens
     /// and each file is read in turn.
-    pub(crate) fn sheets(&mut self, ids: Vec<FileId>) -> FlowFx<Restore> {
+    pub(crate) fn sheets(&mut self, ids: Vec<FileId>, cx: &Ctx<'_>) -> FlowFx<Restore> {
         if self.made.is_some() || self.described.is_some() || self.done[Step::Seeds.index()] {
             self.begin_again();
         }
@@ -154,14 +155,22 @@ impl Restore {
         }
         self.sheets = ids;
         self.sheet_unread = None;
-        self.next_sheet()
+        self.next_sheet(cx)
     }
 
     /// The next share file's bytes asked for; none once every one was read, or the pieces say the
-    /// whole wallet. Where they do not, why the first file that gave nothing did not is said then.
-    fn next_sheet(&mut self) -> FlowFx<Restore> {
+    /// whole wallet. Where they do not, the sheets the open vaults keep of the same wallet are put
+    /// with them, and, where that leaves it short still, why the first file that gave nothing did
+    /// not is said.
+    fn next_sheet(&mut self, cx: &Ctx<'_>) -> FlowFx<Restore> {
         if self.sheets.is_empty() || self.described.is_some() {
             self.sheets.clear();
+            if self.described.is_none()
+                && let Some(two) = self.vaults_sheets(cx)
+            {
+                self.sheet_unread = None;
+                return FlowFx::<Restore>::none().note(two);
+            }
             let fx = FlowFx::<Restore>::none();
             return match self.sheet_unread.take() {
                 Some(why) if self.described.is_none() => fx.note(why),
@@ -176,6 +185,26 @@ impl Restore {
                 got: done.ok(),
             })
         })
+    }
+
+    /// Costs what `vault_sheets::of_vaults` costs, and a read of each sheet taken. The sheets the
+    /// open vaults keep of the wallet the pieces in hand are of, put with them; two wallets that
+    /// both come out whole are said, and neither is taken.
+    fn vaults_sheets(&mut self, cx: &Ctx<'_>) -> Option<NotRead> {
+        if self.pieces.keys().is_empty() {
+            return None;
+        }
+        let open = cx.view.vaults.open();
+        match crate::vault_sheets::of_vaults(cx.compute, open, &self.pieces) {
+            Added::Two(one, other) => Some(NotRead::TwoWallets(one, other)),
+            Added::Sheets(texts) => {
+                for text in texts {
+                    // quiet: each was put with the pieces in hand already, to be told of them.
+                    let _ = self.read_description(&text, cx);
+                }
+                None
+            }
+        }
     }
 
     /// Costs a read of the text as a piece, and a parse of the wallet once the pieces say all of
@@ -205,7 +234,7 @@ impl Restore {
             Ok(Read::Elsewhere(net, kept)) => return self.follow(net, kept),
             Ok(Read::Taken) => {}
         }
-        self.next_sheet()
+        self.next_sheet(cx)
     }
 
     /// Everything in hand goes: the flow stands on Kind as new, past the Vault question if it was

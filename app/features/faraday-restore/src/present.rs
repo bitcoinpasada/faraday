@@ -74,6 +74,9 @@ fn not_read_line(why: &NotRead, s: &'static Strings) -> Line {
         NotRead::Ambiguous => Line::Fixed(s.restore_scan_ambiguous),
         NotRead::TooManyKeys => Line::Fixed(s.restore_scan_too_many),
         NotRead::Kind => Line::Fixed(s.restore_scan_kind),
+        NotRead::TwoWallets(one, other) => {
+            Line::Filled(Text::fill(s.restore_two_wallets, &[one, other]))
+        }
         NotRead::NotAKey => Line::Fixed(s.restore_xpub_not_a_key),
         NotRead::OtherPath(its, kinds) => {
             Line::Filled(Text::fill(s.restore_xpub_other_path, &[its, kinds]))

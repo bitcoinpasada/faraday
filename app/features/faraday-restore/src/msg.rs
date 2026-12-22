@@ -300,6 +300,9 @@ pub enum NotRead {
     TooManyKeys,
     /// A wallet of a kind Restore does not make.
     Kind,
+    /// The sheets in hand, with those the open vaults keep, make both of these wallets, by their
+    /// names: neither is taken.
+    TwoWallets(Text, Text),
     /// Its xpub's text is no extended public key.
     NotAKey,
     /// Its xpub is at another path than the kind's at the account: its path, the kind's.

@@ -1270,7 +1270,7 @@ impl Restore {
             Own::Scanned(text) => return self.scanned(text.as_str(), cx),
             Own::File(id) => return self.file(id, cx),
             Own::SeedFile(id) => return self.seed_file(id),
-            Own::Sheets(ids) => return self.sheets(ids),
+            Own::Sheets(ids) => return self.sheets(ids, cx),
             Own::SheetRead { ticket, got } => return self.sheet_read(ticket, got, cx),
             Own::Described(text) => return self.described(text.as_str(), cx),
             Own::FileRead { ticket, got } => return self.file_read(ticket, got, cx),
