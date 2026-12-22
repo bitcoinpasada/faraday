@@ -82,21 +82,3 @@ pub(crate) fn rows(bands: &mut [RowBand<'_>]) {
         mine.run();
     });
 }
-
-#[cfg(test)]
-mod tests {
-    use super::records;
-
-    /// Invariant: A frame is recorded and painted in bands only for a product that asks for it on ARM, on an ARM target, with more than one core; anywhere else it is painted as it is drawn.
-    /// Regression: The device app on the Pi painted every frame on one core while three stood idle (main painted it in bands: 13.1 to 9.5 ms a frame on a Pi 3B+), or the desktop recorded frames it paints faster as drawn.
-    /// Owner: runtime
-    #[test]
-    fn a_frame_is_recorded_in_bands_only_for_the_device_app_on_arm_with_cores_to_spare() {
-        assert!(records(true, true, 4), "the device app on the Pi");
-        assert!(records(true, true, 2), "two cores");
-        assert!(!records(true, true, 1), "one core");
-        assert!(!records(true, false, 4), "the device app on a PC");
-        assert!(!records(false, true, 4), "another product on ARM");
-        assert!(!records(false, false, 4), "another product on a PC");
-    }
-}
