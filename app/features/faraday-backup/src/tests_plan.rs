@@ -113,11 +113,7 @@ pub(crate) fn another_shelf() -> Shelf {
 
 /// An open vault holding two copies of `policy`'s plan, with these answers each: copies that
 /// differ where `a` and `b` do.
-pub(crate) fn shelf_twice(
-    policy: &WalletPolicy,
-    a: &faraday_plan::Answers,
-    b: &str,
-) -> Shelf {
+pub(crate) fn shelf_twice(policy: &WalletPolicy, a: &faraday_plan::Answers, b: &str) -> Shelf {
     let Shelf(mut store, id) = shelf(policy, a);
     let record = Record::new(kind::PLAN)
         .with(

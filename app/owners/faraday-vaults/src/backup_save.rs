@@ -239,13 +239,7 @@ fn drop_share(state: &mut State, v: VaultId, wallet: WalletId, n: u8, cx: &Ctx<'
 /// Costs what `read_vault` costs. What this backup itself wrote into the vault and the plan no
 /// longer puts there, taken out: never a record the vault held before, never a key while the vault
 /// holds a record of another wallet, never the plan, which its own save sees to.
-fn take_out(
-    state: &mut State,
-    v: VaultId,
-    wallet: WalletId,
-    gone: &[Text],
-    cx: &Ctx<'_>,
-) -> bool {
+fn take_out(state: &mut State, v: VaultId, wallet: WalletId, gone: &[Text], cx: &Ctx<'_>) -> bool {
     if gone.is_empty() {
         return false;
     }
