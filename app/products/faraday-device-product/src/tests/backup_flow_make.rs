@@ -169,8 +169,8 @@ fn make_waits_for_a_name_or_an_email() {
     );
 }
 
-/// Invariant: a GPG key named on the Make card is not made until the time is checked this power-on: Make shows Set the time, and nothing is made by it.
-/// Regression: The key would carry the clock's unchecked reading as its creation date, so a clock a day off made a key dated wrong for good.
+/// Invariant: a GPG key named on the Make card is not made until the time is checked this power-on: Make shows Set the time, nothing is made by it, and Back finds the name as typed.
+/// Regression: The key carried the clock's unchecked reading as its creation date, or the form was emptied by the visit to Set the time (main be45dd563)
 /// Owner: app
 #[test]
 fn make_asks_for_the_time_first() {
@@ -188,6 +188,11 @@ fn make_asks_for_the_time_first() {
     run.touch(&Press::Settings(faraday_settings::Press::SetTimeBack));
     run.rest();
     assert_eq!(run.page(), backup_flow_page(), "Back shows the flow again");
+    assert!(
+        drawn(&run, "Make Test"),
+        "the name stands: {:?}",
+        run.texts()
+    );
     assert!(
         drawn(&run, EN.backup_flow_not_made),
         "nothing was made: {:?}",

@@ -2,6 +2,7 @@
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
 mod add_key_entry;
+mod add_randomness_menu;
 mod address_field;
 mod at_rest;
 mod backup_copy_gone;
@@ -154,6 +155,10 @@ mod key_details;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
+#[cfg(test)]
+mod keyboard_hide;
+#[cfg(test)]
+mod keyboard_shift;
 #[cfg(test)]
 mod keys_as_us;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
@@ -4262,9 +4267,9 @@ fn the_on_screen_keyboard_types_into_the_focused_field() {
         run.draws_where(key('Q')) && !run.draws_where(key('q')),
         "Shift gives capitals"
     );
-    // The node's words are kept in small letters: the two keys typed are in the field.
+    // The node's words are kept in small letters: the two keys typed are in the field. The
+    // capital was the one letter Shift made.
     run.touch_where(key('Q'));
-    run.touch(&Press::App(AppPress::Shift));
     run.touch_where(key('w'));
     run.rest();
     assert!(shows(&run, "qw"), "{:?}", run.texts());
@@ -6371,9 +6376,17 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, (None, None), false, (0, None, false), v, show)
-                .busy
-                .map(|b| b.line().as_str().to_string())
+            crate::present::frame_model(
+                &app,
+                None,
+                (None, None),
+                false,
+                (0, None, false, false),
+                v,
+                show,
+            )
+            .busy
+            .map(|b| b.line().as_str().to_string())
         })
     };
     let making = TestView::device().with_running(faraday_vault_list::MAKE);
@@ -6399,10 +6412,18 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, (None, None), false, (0, None, false), v, show)
-                .top
-                .back
-                .map(|b| b.phrase.as_str().to_string())
+            crate::present::frame_model(
+                app,
+                None,
+                (None, None),
+                false,
+                (0, None, false, false),
+                v,
+                show,
+            )
+            .top
+            .back
+            .map(|b| b.phrase.as_str().to_string())
         })
     };
     assert_eq!(words(&app), None, "Home has no way back");
@@ -6547,11 +6568,11 @@ fn the_wide_keyboard_button_brings_the_keyboard_up_and_puts_it_away() {
     assert!(words_letter(&run).is_none(), "leaving the page put it away");
 }
 
-/// Invariant: The small panel's bar and its ⋮ menu have no keyboard button; its keyboard rises by itself.
+/// Invariant: The small panel's keyboard rises by itself, and neither its bar nor its ⋮ menu presses the wide window's keyboard button: theirs shows or hides it.
 /// Regression: The wide window's keyboard tool leaked onto the small panel's bar.
 /// Owner: app
 #[test]
-fn the_small_panel_has_no_keyboard_button() {
+fn the_small_panel_never_presses_the_wide_keyboard_button() {
     let mut run = at_seed_type();
     assert!(words_letter(&run).is_some(), "the keyboard rises by itself");
     assert!(!has(&run, &Press::App(AppPress::Keyboard)));

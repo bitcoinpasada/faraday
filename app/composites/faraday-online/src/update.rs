@@ -462,7 +462,9 @@ fn back(state: &mut OnlineApp, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// `page`, left for another owner's page, shown again by the way back it was left by.
 fn shown_again(state: &mut OnlineApp, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let left = state.parts().2.nav_mut().back();
+    // What was gone to on the way comes off the trail, with what was opened from it.
+    let nav = state.parts().2.nav_mut();
+    let left = nav.return_to(page).or_else(|| nav.back());
     let fx = left_settings(left, state);
     if state.frame().nav().shown() == page {
         fx

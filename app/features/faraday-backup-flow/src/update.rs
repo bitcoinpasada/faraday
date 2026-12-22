@@ -82,6 +82,19 @@ impl BackupFlow {
         self.live.open.unwrap_or(self.step)
     }
 
+    /// Whether the card's press draws the system's randomness: the Make card of a key the flow
+    /// draws for (`docs/OWN-RANDOMNESS.md` §8.1 rows 7 and 8). Not while one is being made, in
+    /// the round that copies a made key, or for a restore, which draws nothing.
+    #[must_use]
+    pub fn draws_at_press(&self) -> bool {
+        self.shown() == Step::Make
+            && !self.kind.is_wallet()
+            && !self.made
+            && !self.adding
+            && !self.restoring()
+            && !self.live.wait.live()
+    }
+
     /// Opens the card for `step`, as the step itself.
     fn open_card(&mut self, step: Step) {
         self.live.open = Some(step);

@@ -66,6 +66,9 @@ pub struct FrameOut<R: Pressed> {
     /// The field the on-screen keyboard types into and its keys' indices in `hits`: a tap on
     /// one of them goes to that field, wherever the page draws its focus (04 §12.6.7).
     pub keyboard: Option<(R, core::ops::Range<usize>)>,
+    /// Keys of the on-screen keyboard that send a second press after their own, and that press
+    /// (Shift going off after a letter).
+    pub keyboard_follows: Vec<(R, R)>,
     /// Where the keyboard's top is, pixels, when it stands over the page (the wide window's):
     /// what the field it types into is kept above (04 §12.6.7).
     pub keyboard_top: Option<i32>,

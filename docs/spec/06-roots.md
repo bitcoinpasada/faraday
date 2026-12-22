@@ -493,7 +493,7 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
 
 **Built:** a step flow's Cancel is the ⋮'s first row on the compact layouts, so the bar has one way out (`faraday_templates::screen::flow_bar`, `more.first`), and the bar's tools that do not fit go into the ⋮ as rows (`BarTool::row` and `goes`): Your choices (where no pane holds it, an icon tool on the small panel), Guide and the wireless receiver's mark.
 
-**Open:** the ⋮'s Add randomness row on the small panel, on a step whose press draws the system's randomness (`main`'s `overflow_sheet`, `compact/mod.rs:431`, `held.own`; the Add randomness feature is built, `faraday-randomness`, and reaches the step through its Randomness row), Show keyboard and Hide keyboard (`:440`; `keyboard_tool` draws the keyboard's button on the wide layout only) and Show sheets and Hide sheets (`:448`; the strings `bar_menu_show_sheets` and `bar_menu_hide_sheets` stand unused): a person on the small panel misses each.
+**Built:** on the small panel the keyboard's button is a bar tool while typing goes somewhere and a ⋮ row, Show keyboard or Hide keyboard, where the bar has no room (`keyboard_tool`). `main`'s Show sheets and Hide sheets rows have no place on `next`: Make codex32 shares is a sheet, whose eye stands in its own head row and which has no ⋮.
 
 ## 5. Each product
 

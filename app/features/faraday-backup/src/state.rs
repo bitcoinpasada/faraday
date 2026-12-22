@@ -7,6 +7,7 @@ use faraday_present::board::Naming;
 use crate::board::{BoardState, BoardView};
 use crate::checklist::{self, Marks, Row};
 use crate::codex32::Codex;
+use crate::codex32::set::SetStep;
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
 use crate::{From, Out, Press, Step};
 
@@ -1013,6 +1014,15 @@ impl BackUp {
 
     pub(crate) fn codex(&self) -> &Codex {
         &self.codex
+    }
+
+    /// Whether the page's press draws the system's randomness: a codex32 set being rotated, at
+    /// **Make the new set** (`docs/OWN-RANDOMNESS.md` §8.1 row 12).
+    #[must_use]
+    pub fn draws_at_press(&self) -> bool {
+        self.open_codex()
+            .and_then(|i| self.codex.item(i))
+            .is_some_and(|s| matches!(s.set(), SetStep::Scheme(..)))
     }
 
     pub(crate) fn codex_mut(&mut self) -> &mut Codex {

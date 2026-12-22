@@ -59,16 +59,42 @@ impl Up {
 
 /// What the product's frame takes from the area: the flows in progress under Vaults
 /// (`flows_in_progress`); while one of the area's pages is the page shown (`here`) or its sheet of
-/// seeds is up over another's, what a key typed on it may be; and whether the page shown is Make a
-/// new vault opened by itself. The frame's notice of a stick in the way stands on a page that may
+/// seeds is up over another's, what a key typed on it may be; whether the page shown is Make a
+/// new vault opened by itself; and whether its step has a press that draws the system's
+/// randomness: Make a new vault at its passphrases, whose **Create vault** draws the vault's keys,
+/// and an open vault holding changes not yet sealed, whose seal draws its nonce
+/// (`docs/OWN-RANDOMNESS.md` §8.1 rows 5 and 15). The frame's notice of a stick in the way stands on a page that may
 /// take a secret with nothing held too.
 #[must_use]
-pub fn to_the_frame(state: Option<&State>, here: bool) -> (usize, Option<Typing>, bool) {
+pub fn to_the_frame(state: Option<&State>, here: bool) -> (usize, Option<Typing>, bool, bool) {
     (
         state.map_or(0, crate::flows_in_progress),
         state
             .filter(|s| here || s.contents.seeds_asked())
             .map(|s| Up::of(s).typing()),
         state.is_some_and(|s| here && s.alone && s.list.inner().creating()),
+        state.is_some_and(|s| here && draws_at_press(s)),
     )
+}
+
+/// Whether the step of the page up has a press that draws the system's randomness.
+fn draws_at_press(state: &State) -> bool {
+    match Up::of(state) {
+        Up::NewVault => {
+            let list = state.list.inner();
+            list.form().is_some()
+                && !list.busy()
+                && faraday_kernel::StepFlow::at(list) == faraday_vault_list::Step::Phrases
+        }
+        // Not while a form, a saving panel, signing or a sheet stands over the item.
+        Up::Contents => {
+            !state.contents.aside()
+                && !state.contents.sheet_is_up()
+                && state
+                    .contents
+                    .current()
+                    .is_some_and(|vault| state.open.changed(vault))
+        }
+        _ => false,
+    }
 }

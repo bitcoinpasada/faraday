@@ -1220,7 +1220,7 @@ held = "read: core/faraday-plan/src/text.rs, `Answers::from_text`: its first com
 # A new app's talk with the disk process did not start clean after a lock; a failed answer thread left requests waiting.
 [[fix]]
 commit = "3dc2acf7c"
-held = "read: adapters/faraday-storage/src/disk.rs, `DiskSticks::open`: the reader drops every frame until `Response::Opened` carries this app's random token (one comparison), and `ask`'s `Err` arm sets `dead` on `Disconnected` and fails at once; the disk process forgets held pieces at `Request::Open` (adapters/faraday-disk/tests/disks.rs, a_write_cut_off_part_way_never_joins_the_next_one)"
+held = "read: adapters/faraday-storage/src/disk.rs, `DiskSticks::open`: the reader drops every frame until `Response::Opened` carries this app's random token (one comparison), and `ask`'s `Err` arm sets `dead` on `Disconnected` and fails at once; the disk process forgets held pieces at `Request::Open` (adapters/faraday-disk/tests/it/writes.rs, a_write_cut_off_part_way_never_joins_the_next_one)"
 
 # A 16 MiB piece read from a slow USB 2 stick got 15 s, so it failed with "the disk is silent" while a write had 120 s.
 [[fix]]
@@ -1386,3 +1386,8 @@ held = "device: a Pi on the 2.8-inch panel and on HDMI shows red as red and blue
 [[fix]]
 commit = "a263c8523"
 held = "compiler: a file read reaches the app only as faraday_port's `Bytes`, a `Secret<Vec<u8>>` that wipes when it is dropped (adapters/faraday-storage/src/disk.rs, `DiskSticks::read`, whose `accept_part` reserves the whole size at the first piece)"
+
+# A loaded key's passphrase sheet was titled as if a SeedQR had been read.
+[[fix]]
+commit = "9e43e0584"
+held = "read: app/features/faraday-seeds/src/present.rs, `read`: a sheet whose source is `Source::Loaded` takes the passphrase's own title, and a source read takes how it was read (`read_as`: a SeedQR, a CompactSeedQR or words)"

@@ -1304,6 +1304,7 @@ pub struct More<'s, A> {
   rightmost of them), then the mode pill at the end of the first line. It is drawn where `first`
   or `last` has a row or a tool went in, and not otherwise. A tool goes in, in the order of
   `goes`, while the bar's tools would reach the way back's target, the mode pill keeping its room;
+  a tool marked `folds` is in the menu even where it fits;
   in the menu the tools that went in stand between `first` and `last`, in their order in `tools`.
   Its press and its rows are the model's; only which tools went in is the kit's. Held by the
   model's types and kit tests of the top app bar (a tool that does not fit is a row of the menu
@@ -1670,7 +1671,7 @@ on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like ever
 or a message), with no constructor and no default without it; the frame lists the secret ones
 drawn (`FrameOut::secret_typed`), and with a stick in the runtime gives them no key (06's gate
 row). It also
-names the field's `KeyKind` (text, words, hex, path, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
+names the field's `KeyKind` (text, words, hex, path, address, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
 so Tab finishes a word on a Latin list alone). `KeyFn::root(typing)` declares
@@ -1730,12 +1731,18 @@ A key goes, in order:
   in an app crate and each call of `pass_model(` (the passphrase wrapper that declares no route)
   is a field off the route.
   **Open:** the pages still on `KeyFn::root()` or `pass_model(` route by page through
-  `Root::input`; the on-screen keyboard's Shift stays on until pressed again, not for one letter
-  (the product learns of no letter typed without carrying it).
+  `Root::input`.
 - **Rule K20.** The on-screen keyboard is drawn by the screen template alone. On the one-column
   layouts it rises while the focus is on a field that takes typing, and on a press on a bar that
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
-  whose state the frame keeps. It is put away by its button or by leaving the page. Its keys are
+  whose state the frame keeps. It is put away by its button or by leaving the page, and a page left
+  puts Shift off and the letters back. The one-column layouts carry the button too, as a bar tool
+  while typing goes somewhere, a ⋮ row (Show keyboard, Hide keyboard) where the bar has no room:
+  hidden there, it stays down until a field is pressed, Show keyboard is, or the page is left. A
+  path's keyboard that is never asked for (`KeyKind::PathByHand`, Explore's path box) comes up by
+  the button alone. A letter typed with Shift on turns it off
+  (`Keys::press`): the keyboard sends its own press after the field's (`Ui::keyboard_follows`);
+  the address keyboard's Shift, which is base58, stays on. Its keys are
   the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
   kind (path, address, passphrase, the words of each list) that field's, dimmed by the field's live keys, and the page has the room that kind leaves
   (the runtime lends the last frame's `KeyKind`). While it is drawn, the field it types into is
@@ -1747,9 +1754,11 @@ A key goes, in order:
   whose view runs under it scrolls that much further; a scroll the person makes after is not
   undone (DESIGN §4's keyboard). It is not drawn over a sheet with no field of
   its own; under a dialog with a field of its own (on the small panel too, where it takes the foot)
-  the dialog stands in the room above it (`Ui::above_keyboard`), its actions within reach. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
-  product's. Built for the device product's wide layout: the screen template adds the bar's keyboard button
-  to the tools on the wide layout while typing goes somewhere, and draws it again in the top row over a
+  the dialog stands in the room above it (`Ui::above_keyboard`), its actions within reach. No key of a field's keyboard shows or hides it; Shift, the symbol layer
+  and the small panel's Show and Hide are the product's. Built for the device product: the screen
+  template adds the bar's keyboard button to the tools while typing goes somewhere (on the small
+  panel its press is Show or Hide, and its ⋮ row says which), and on the wide layout draws it again
+  in the top row over a
   sheet with a field of its own, left of the window's close, where the scrim covers the bar (Change
   passphrase's dialog); a lock puts the keyboard away too, and the field typing goes to is kept above it as on the small panel; not built: Faraday Demo's
   keyboard. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that

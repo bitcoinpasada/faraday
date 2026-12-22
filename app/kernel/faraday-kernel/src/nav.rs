@@ -119,6 +119,18 @@ impl<P: Copy + Eq + Public> Nav<P> {
         Some(shown)
     }
 
+    /// Goes back to `p` where it is behind, done with what was opened after it for something `p`
+    /// needed (an Unlock, Set the time): none of it stays on the way back or is Forward's to
+    /// reopen. The page left; none where `p` is not behind.
+    pub fn return_to(&mut self, p: P) -> Option<P> {
+        let at = self.back.iter().rposition(|b| *b == p)?;
+        let left = self.shown;
+        self.back.truncate(at);
+        self.forward.clear();
+        self.came_to(p);
+        Some(left)
+    }
+
     /// Goes back one page; the page left, or none at the first page.
     pub fn back(&mut self) -> Option<P> {
         let to = self.back.pop()?;
@@ -382,5 +394,21 @@ mod tests {
         nav.open(home);
         nav.open(sign);
         assert_eq!(nav.leave_to(), Some(home), "begun afresh from Home");
+    }
+
+    /// Invariant: Going back to a page behind for good drops what was opened after it: the way back stands as it did when that page was shown, and Forward reopens nothing.
+    /// Regression: An Unlock or a vault made on the way stayed on the trail, so Back from the page that asked opened Vaults again (main 3f3b64116)
+    /// Owner: app
+    #[test]
+    fn returning_to_a_page_drops_what_was_gone_to_on_the_way() {
+        let (home, tool, vaults, create) = (0u8, 1, 2, 3);
+        let mut nav = Nav::new(home);
+        nav.open(tool);
+        nav.open(vaults);
+        nav.open(create);
+        assert_eq!(nav.return_to(tool), Some(create));
+        assert_eq!((nav.shown(), nav.behind()), (tool, Some(home)));
+        assert!(!nav.can_forward());
+        assert_eq!(nav.return_to(create), None, "not behind");
     }
 }

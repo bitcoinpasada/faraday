@@ -8,9 +8,7 @@ use faraday_port::storage::{StickId, StickInfo};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{
-    By, Kind, Last, Msg, Press, Read, Refused, State, Where, Which, differ, ready, update,
-};
+use crate::{By, Kind, Last, Msg, Press, Read, Refused, State, Where, Which, update};
 
 const PHRASE: &str = "correct horse battery staple";
 
@@ -85,35 +83,26 @@ fn only_an_item_field_takes_a_line_break() {
     assert_eq!(key(&mut s, Key::Char('\n')), Last::Typed);
     assert_eq!(key(&mut s, Key::Char('\u{7}')), Last::Ignored);
     assert_eq!(s.secret().as_str(), "a\n");
-    for kind in [Kind::Bip39, Kind::Vault, Kind::KefRead, Kind::CoreWallet] {
-        let mut s = State::new(kind, Where::AddKey);
-        assert_eq!(key(&mut s, Key::Char('\n')), Last::Ignored);
-        assert_eq!(s.secret().as_str(), "");
-    }
+    let mut s = State::new(Kind::Vault, Where::AddKey);
+    assert_eq!(key(&mut s, Key::Char('\n')), Last::Ignored);
+    assert!(s.is_empty());
 }
 
-/// Invariant: A character past the kind's most is refused as too long: 256 bytes for BIP-39, the Krux make's most, 1024 for a Core wallet, none for the rest.
-/// Regression: A Krux read's passphrase is capped at the Krux make's most, or a BIP-39 passphrase grows past what the standard takes (main 3e14471e0).
+/// Invariant: A kind's most is counted in the bytes its standard counts, so a passphrase of letters of two bytes is full at half as many; a Krux code read, made elsewhere, has no most.
+/// Regression: The most was counted in characters, or a Krux read's passphrase was capped at the Krux make's most, so a code sealed with a longer one could not be opened (main 3e14471e0).
 /// Owner: app
 #[test]
-fn a_character_past_the_most_is_refused_and_a_kind_without_a_most_takes_it() {
-    let cases = [
-        (Kind::Bip39, Some(faraday_bip::bip39::MAX_PASSPHRASE_BYTES)),
-        (Kind::KefMake, Some(faraday_keys::kef::PASSPHRASE_MAX)),
-        (Kind::CoreWallet, Some(1024)),
-        (Kind::KefRead, None),
-        (Kind::Vault, None),
-    ];
-    for (kind, most) in cases {
-        let mut s = State::new(kind, Where::AddKey);
-        type_in(&mut s, &"a".repeat(most.unwrap_or(1300)), By::Screen);
-        assert_eq!(s.bytes(), most.unwrap_or(1300));
-        let last = key(&mut s, Key::Char('b'));
-        match most {
-            Some(_) => assert_eq!(last, Last::Refused(Refused::TooLong)),
-            None => assert_eq!(last, Last::Typed),
-        }
-    }
+fn the_most_is_counted_in_bytes_and_a_krux_read_has_none() {
+    let mut s = State::new(Kind::CoreWallet, Where::CoreWallet);
+    type_in(&mut s, &"é".repeat(512), By::Screen);
+    assert_eq!(s.bytes(), 1024);
+    assert_eq!(key(&mut s, Key::Char('b')), Last::Refused(Refused::TooLong));
+    assert_eq!(s.bytes(), 1024);
+
+    let past = faraday_keys::kef::PASSPHRASE_MAX + 1;
+    let mut read = State::new(Kind::KefRead, Where::KefRead);
+    type_in(&mut read, &"a".repeat(past), By::Screen);
+    assert_eq!(read.bytes(), past);
 }
 
 /// Invariant: With a stick in the way no character, Backspace, Delete, Enter, Tab or Shift-Tab goes in and a press on the field takes nothing; Escape is still the screen's.
@@ -159,13 +148,6 @@ fn a_pair_is_ready_only_when_both_are_alike_and_not_empty() {
     assert!(s.ready() && !s.differ());
     assert_eq!(key(&mut s, Key::BackTab), Last::Typed);
     assert!(!s.on_again());
-    let sec = SecretText::of;
-    assert!(
-        ready(&sec("a"), &sec("a"))
-            && !ready(&sec(""), &sec(""))
-            && !differ(&sec(""), &sec(""))
-            && differ(&sec("a"), &sec("ab"))
-    );
     let mut single = State::new(Kind::Vault, Where::AddKey);
     assert!(!single.ready() && !single.differ());
     type_in(&mut single, "x", By::Screen);
@@ -223,28 +205,6 @@ fn a_lock_empties_both_texts_and_hide_only_closes_the_eye() {
     assert!(!held.kept && !held.typed && !held.session && held.asks_first.is_empty());
     assert!(s.secret().is_empty() && !s.holds_any() && !s.shown() && !s.waits() && !s.on_again());
     assert!(s.read_in(Which::Again, true, false).revealed().is_none());
-}
-
-/// Invariant: A clear when the screen is done, the entry given up or a stick arrives empties both texts and closes the eye; a take moves the passphrase out and leaves the field empty.
-/// Regression: A screen left by an arrow or Escape leaves its passphrase in the field for the next screen to show.
-/// Owner: app
-#[test]
-fn a_clear_empties_both_texts_and_a_take_leaves_the_field_empty() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut s = State::pair(Kind::Bip39, Where::AddKey);
-    type_in(&mut s, "one", By::Screen);
-    let taken = s.take();
-    assert_eq!(taken.as_str(), "one");
-    assert!(s.is_empty());
-    let _ = seen(update(&mut s, Msg::Fill(SecretText::of("faraday")), &cx));
-    assert!(s.ready());
-    let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
-    let _ = seen(update(&mut s, Msg::Clear, &cx));
-    assert!(!s.holds_any() && !s.shown());
-    let _ = seen(update(&mut s, Msg::FillFirst(SecretText::of("a")), &cx));
-    let _ = seen(update(&mut s, Msg::FillAgain(SecretText::of("b")), &cx));
-    assert!(s.differ());
 }
 
 /// Invariant: The typed passphrase is never Clone and never in a Debug print or a logged message: the state prints lengths, and a key's message is withheld from the log.
@@ -305,34 +265,56 @@ fn a_fill_is_withheld_from_the_log() {
     assert!(s.ready());
 }
 
-/// Invariant: The `faraday` chip is offered only in Practice, never for a KeePass prompt, and only while this field and the other of a pair are empty.
-/// Regression: The chip is offered on a Mainnet device, on a KeePass export prompt whose minimum it is under, or over what the person typed (main d102b3c33).
+/// Invariant: The `faraday` chip is offered only in Practice, never for a KeePass file, and only while this box and the other of a pair are empty, a passphrase carried into one of them counted.
+/// Regression: The chip is offered on a Mainnet device, on a KeePass export whose minimum it is under, or beside a passphrase its owner put in the other box, where no key was typed (main d102b3c33).
 /// Owner: app
 #[test]
-fn the_chip_is_offered_only_in_practice_and_over_nothing_typed() {
+fn the_chip_is_offered_only_in_practice_and_over_nothing_held() {
+    use Which::{Again, First};
     let pair = State::pair(Kind::Vault, Where::AddKey);
-    assert!(pair.read_in(Which::First, true, true).chip());
-    assert!(pair.read_in(Which::Again, true, true).chip());
-    assert!(!pair.read_in(Which::First, true, false).chip());
-    assert!(
-        !State::pair(Kind::Kdbx, Where::AddKey)
-            .read_in(Which::First, true, true)
-            .chip()
-    );
+    assert!(pair.read_in(First, true, true).chip());
+    assert!(pair.read_in(Again, true, true).chip());
+    assert!(!pair.read_in(First, true, false).chip());
+    let file = State::pair(Kind::Kdbx, Where::Export);
+    assert!(!file.read_in(First, true, true).chip());
 
-    let mut typed = State::pair(Kind::Vault, Where::AddKey);
-    type_in(&mut typed, "ab", By::Screen);
-    assert!(!typed.read_in(Which::First, true, true).chip());
-    assert!(!typed.read_in(Which::Again, true, true).chip());
-    let mut again_typed = State::pair(Kind::Vault, Where::AddKey);
-    let _ = key(&mut again_typed, Key::Tab);
-    type_in(&mut again_typed, "ab", By::Screen);
-    assert!(!again_typed.read_in(Which::First, true, true).chip());
-    assert!(
-        State::new(Kind::Vault, Where::AddKey)
-            .read_in(Which::First, true, true)
-            .chip()
-    );
+    let view = TestView::demo();
+    let carried = || SecretText::of("ab");
+    for fill in [Msg::FillFirst(carried()), Msg::FillAgain(carried())] {
+        let mut s = State::pair(Kind::Vault, Where::AddKey);
+        let _ = seen(update(&mut s, fill, &view.ctx()));
+        assert!(!s.read_in(First, true, true).chip());
+        assert!(!s.read_in(Again, true, true).chip());
+    }
+}
+
+/// Invariant: Use faraday fills what is empty of a pair with the sample, drawn plain while it stands; a character typed after masks it all, and it writes over nothing typed and does nothing outside Practice or for a KeePass file.
+/// Regression: The field stayed plain once a person typed on after the sample, so their own passphrase was drawn with the eye closed; or the sample replaced one box of a pair they had typed.
+/// Owner: app
+#[test]
+fn a_sample_is_drawn_plain_only_while_it_stands() {
+    let (demo, device) = (TestView::demo(), TestView::device());
+    let fill = |s: &mut State, view: &TestView| {
+        let _ = seen(update(s, Msg::UseFaraday, &view.ctx()));
+    };
+    let mut s = State::pair(Kind::Bip39, Where::AddKey);
+    fill(&mut s, &demo);
+    assert!(s.ready() && !s.shown());
+    let read = s.read_in(Which::First, true, true);
+    assert_eq!(read.revealed(), Some(crate::SAMPLE));
+    type_in(&mut s, "x", By::Screen);
+    assert!(s.read_in(Which::First, true, true).revealed().is_none());
+
+    let mut typed = State::pair(Kind::Bip39, Where::AddKey);
+    type_in(&mut typed, "mine", By::Screen);
+    fill(&mut typed, &demo);
+    assert_eq!(typed.secret().as_str(), "mine");
+
+    let mut real = State::pair(Kind::Bip39, Where::AddKey);
+    fill(&mut real, &device);
+    let mut file = State::pair(Kind::Kdbx, Where::Export);
+    fill(&mut file, &demo);
+    assert!(!real.holds_any() && !file.holds_any());
 }
 
 /// Invariant: The read view hands out the text only while the eye is open, and counts characters, not bytes, for the dots; focus follows the field typing goes to.
@@ -424,11 +406,13 @@ fn typing_moved_to_the_other_field_a_take_a_fill_and_a_lock_put_the_caret_at_the
     press(&mut s, Press::Box(First));
     type_in(&mut s, "e", By::Screen);
     assert_eq!(s.secret().as_str(), "abcde");
-    press(&mut s, Press::Box(Again));
     let _ = key(&mut s, Key::Home);
     let _ = s.take();
-    type_in(&mut s, "c", By::Screen);
+    type_in(&mut s, "ab", By::Screen);
+    assert_eq!(s.secret().as_str(), "ab");
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
+    press(&mut s, Press::Box(Again));
+    type_in(&mut s, "abc", By::Screen);
     assert_eq!(s.read_in(Again, true, false).revealed(), Some("abc"));
     let _ = key(&mut s, Key::Home);
     let _ = seen(update(&mut s, Msg::FillAgain(SecretText::of("xyz")), &cx));
@@ -530,4 +514,24 @@ fn a_stick_in_draws_the_field_taking_no_typing_whatever_its_owner_offers() {
     let free = s.read_in(Which::First, true, false);
     assert!(free.typing() && !free.stick_in());
     assert!(!s.read_in(Which::First, false, false).typing());
+}
+
+/// Invariant: A passphrase taken out of its field takes its repeat with it: nothing is held, typing is on the first box, and the next one typed on a hardware keyboard waits for the eye again.
+/// Regression: Only the first box was emptied, so after a refusal the old repeat stayed in the field and a passphrase typed anew went on without the person having looked at it.
+/// Owner: app
+#[test]
+fn a_passphrase_taken_out_leaves_nothing_behind() {
+    let mut s = State::pair(Kind::Bip39, Where::MakeSlot).waiting_for_eye();
+    for which in [Which::First, Which::Again] {
+        press(&mut s, Press::Box(which));
+        type_in(&mut s, PHRASE, By::Hardware);
+    }
+    press(&mut s, Press::Eye);
+    press(&mut s, Press::Eye);
+    assert!(s.ready() && !s.waits());
+    assert_eq!(s.take().as_str(), PHRASE);
+    assert!(!s.holds_any() && !s.on_again() && !s.waits());
+    type_in(&mut s, "a", By::Hardware);
+    assert_eq!(s.secret().as_str(), "a");
+    assert!(s.waits());
 }

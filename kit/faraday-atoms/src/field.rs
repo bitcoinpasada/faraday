@@ -117,6 +117,19 @@ pub enum KeyKind {
     Hex,
     /// A derivation path.
     Path,
+    /// A derivation path whose keyboard never rises by itself on the small panel: the bar's
+    /// button brings it up.
+    PathByHand,
+    /// A Bitcoin address: its keyboard's Shift is base58's other case, and stays on.
+    Address,
+}
+
+impl KeyKind {
+    /// Whether the small panel's keyboard comes up as soon as a field of this kind takes typing.
+    #[must_use]
+    pub fn rises_by_itself(self) -> bool {
+        self != KeyKind::PathByHand
+    }
 }
 
 impl<A> Clone for KeyFn<A> {

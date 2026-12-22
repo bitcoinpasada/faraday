@@ -22,6 +22,32 @@ fn a_dropped_text_wipes_its_characters() {
     }));
 }
 
+/// Invariant: a text that grows, or is cut short, wipes the buffer it moves out of.
+/// Regression: The larger or shorter copy takes the buffer's place and the old one is freed as it is, so a passphrase stays in freed memory while it is typed.
+/// Owner: domain
+///
+/// The change is made as the value drops, where the allocator looks at every block freed.
+#[test]
+fn a_text_wipes_the_buffer_it_moves_out_of() {
+    struct Moves(Text, fn(&mut Text));
+    impl Drop for Moves {
+        fn drop(&mut self) {
+            (self.1)(&mut self.0);
+        }
+    }
+    let grows: fn(&mut Text) = |t| t.push_str(" and one word more");
+    let shrinks: fn(&mut Text) = |t| t.truncate(7);
+    for (held, moves) in [
+        ("zoological abandon vibrant", grows),
+        ("marginal umbrella tortoise", shrinks),
+    ] {
+        assert!(
+            Leak::wiped(held.as_bytes(), || Moves(Text::of(held), moves)),
+            "{held}"
+        );
+    }
+}
+
 /// Invariant: a `Num` wipes the digits it held when it drops.
 /// Regression: `Num`'s `Drop` stopped zeroizing its digits, so a dropped amount or index stayed in its block.
 /// Owner: domain

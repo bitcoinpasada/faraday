@@ -1,7 +1,7 @@
 # Your own randomness, and the kernel's at boot
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features except §8.1's rows 8 to 10 and §8.2's row as the Secure Boot keys sheet draws it: the row stands above that sheet's two holds (rows 9 and 10) and at no other press of §8.1 yet; the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features except §8.1's rows 8 to 10 and §8.2's row as the Secure Boot keys sheet draws it: the row stands above that sheet's two holds (rows 9 and 10) and at no other press of §8.1 yet, and the status line beside a press is not built; the small panel's ⋮ offers Add randomness on the steps that draw, except on the codex32 shares sheet (row 3), which has no ⋮, and for KeePass export and the Seed XOR split (rows 6 and 11), which are not built; the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Two things. (a) A person may add randomness of their own, camera noise,
 dice rolls, coin flips or cards on every shell and pointer moves and

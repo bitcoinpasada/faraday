@@ -171,14 +171,17 @@ fn osk_keys(app: &DeviceApp) -> faraday_organisms::keyboard::Keys {
     }
 }
 
-/// The press of a keyboard key that is not typing: Shift and the symbol layer each their own.
-/// The keyboard sends this only for those two (Show and Hide press nothing on a field's
-/// keyboard, and the typing keys are the field's route), so any other is Shift's.
+/// The press the keyboard sends through the product: Shift, the symbol layer, the small panel's
+/// Show and Hide each their own, and for a letter that turns Shift off, after the field's own
+/// press, that (the letter itself is dropped here). Backspace and Done are the field's route.
 fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
     use faraday_organisms::keyboard::OskPress;
     Press::App(match press {
         OskPress::Symbols => AppPress::Symbols,
-        _ => AppPress::Shift,
+        OskPress::Shift => AppPress::Shift,
+        OskPress::Show => AppPress::KeyboardShow,
+        OskPress::Hide => AppPress::KeyboardHide,
+        OskPress::Char(_) | OskPress::Back | OskPress::Done => AppPress::ShiftOff,
     })
 }
 
@@ -254,13 +257,19 @@ fn app_press(press: FramePress) -> Press {
 /// The frame of the page shown: the navigation, the top app bar, the search, the notices that
 /// stay and the busy line are the device composite's one fill (`faraday_device::nav`); this
 /// declares how a press of the frame reaches the app, and adds the on-screen keyboard. `vault_flows`,
-/// `owner_typing` and `owner_alone` are the vault owner's (`faraday_vaults::to_the_frame`).
+/// `owner_typing`, `owner_alone` and `owner_draws` are the vault owner's
+/// (`faraday_vaults::to_the_frame`).
 pub(crate) fn frame_model<'s>(
     app: &'s DeviceApp,
     find: Option<&FindModel<'s, SearchPress>>,
     owner: (Option<BackLink<'s, Press>>, Option<Shown<'s>>),
     sheet_up: bool,
-    (vault_flows, owner_typing, owner_alone): (usize, Option<faraday_organisms::Typing>, bool),
+    (vault_flows, owner_typing, owner_alone, owner_draws): (
+        usize,
+        Option<faraday_organisms::Typing>,
+        bool,
+        bool,
+    ),
     view: &View<'s>,
     show: &Show<'s>,
 ) -> FrameModel<'s, Press> {
@@ -293,6 +302,7 @@ pub(crate) fn frame_model<'s>(
             vault_flows,
             owner_typing,
             owner_alone,
+            owner_draws,
         },
         view,
         show,
@@ -300,7 +310,12 @@ pub(crate) fn frame_model<'s>(
     let s = show.strings();
     frame.keyboard = Some(Keyboard {
         up: app.keyboard_up(),
+        down: app.keyboard_down(),
         button: Some((Press::App(AppPress::Keyboard), Shown::plain(s.tip_keyboard))),
+        rows: Some((
+            Shown::plain(s.bar_menu_show_keyboard),
+            Shown::plain(s.bar_menu_hide_keyboard),
+        )),
         ..Keyboard::for_fields(Shown::plain(s.app_done), osk_keys(app), osk_press)
     });
     frame
@@ -348,7 +363,7 @@ mod tests {
                 None,
                 (None, None),
                 false,
-                (0, None, false),
+                (0, None, false, false),
                 view,
                 show,
             );

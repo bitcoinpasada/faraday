@@ -148,6 +148,16 @@ impl State {
             .resumable(faraday_backup_flow::Kind::Gpg)
     }
 
+    /// Whether `page`'s step has a press that draws the system's randomness.
+    #[must_use]
+    pub fn draws_at_press(&self, page: crate::Page) -> bool {
+        match page {
+            crate::Page::Backup => self.backup.inner().draws_at_press(),
+            crate::Page::BackupFlow => self.backup_flow.inner().draws_at_press(),
+            _ => false,
+        }
+    }
+
     /// The guide's section of the step the page on show stands at: a flow's step, none where the
     /// page is no flow or the flow's guide page has no section for the step.
     #[must_use]

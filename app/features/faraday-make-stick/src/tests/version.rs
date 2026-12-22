@@ -1,7 +1,7 @@
 //! A Faraday stick whose version was not read (Windows reads it through the elevated copy):
 //! ticking Keep data asks for it, Continue waits, and a read that fails unticks Keep data.
 
-use faraday_kernel::StepFlow;
+use faraday_kernel::{FactsChanged, Notice, StepFlow};
 use faraday_port::Text;
 use faraday_port::system::{FaradayStick, Reason};
 
@@ -68,11 +68,11 @@ fn keep_data_waits_for_a_version_read_and_a_failed_read_unticks_it() {
     });
 }
 
-/// Invariant: A version read that arrives for a stick no longer attached is not kept.
+/// Invariant: A version read is kept only while its stick stays attached: one for a stick not attached is dropped, and one read earlier is forgotten once the stick is pulled out.
 /// Regression: The Starter kept a version read for a stick rewritten elsewhere and plugged back, so Keep data judged it by what it held before.
 /// Owner: app
 #[test]
-fn a_version_read_for_a_stick_no_longer_attached_is_not_kept() {
+fn a_version_read_is_forgotten_with_its_stick() {
     with_cx(|cx| {
         let mut f = flow(Making::Stick, vec![unread("old")], vec![fixture(BUILD)], cx);
         press(&mut f, Press::Disk(Text::of("old")), cx);
@@ -80,6 +80,21 @@ fn a_version_read_for_a_stick_no_longer_attached_is_not_kept() {
         answer(&mut f, "gone", Ok((Some(Text::of("x")), None)), cx);
         assert!(f.versions.0.is_empty());
         assert_eq!(f.write, Write::Keep);
+        answer(&mut f, "old", Ok((Some(Text::of("x")), None)), cx);
+        assert_eq!(f.versions.0.len(), 1);
+    });
+    // Pulled out, then plugged back: the version is read afresh.
+    with_cx(|cx| {
+        let mut f = flow(Making::Stick, vec![unread("old")], vec![fixture(BUILD)], cx);
+        press(&mut f, Press::Disk(Text::of("old")), cx);
+        press(&mut f, Press::Write(Write::Keep), cx);
+        answer(&mut f, "old", Ok((Some(Text::of("x")), None)), cx);
+        let _ = f.notice(&Notice::Facts(FactsChanged::System), cx);
+        with_listed(vec![unread("old")], |cx| {
+            let _ = f.notice(&Notice::Facts(FactsChanged::System), cx);
+            press(&mut f, Press::Disk(Text::of("old")), cx);
+            assert_eq!(shown_read(&f), Some(false));
+        });
     });
 }
 

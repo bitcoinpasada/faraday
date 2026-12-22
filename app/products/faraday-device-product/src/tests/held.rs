@@ -8,7 +8,7 @@ use faraday_port::event::{DevicesFact as F, Input, Key};
 use faraday_port::values::Point;
 use faraday_strings::{EN, fill};
 
-use super::{Run, device_fact};
+use super::{Run, at_seed_type, device_fact, keys_of, shows};
 use crate::{AppPress, Press};
 
 /// The session's fixed randomness in these runs.
@@ -817,5 +817,30 @@ fn wrong_letters_of_keyboards_unplugged_before_their_last_try_still_count() {
         run.decided(next),
         Some(false),
         "a keyboard arriving after is kept out at once"
+    );
+}
+
+/// Invariant: While a device's sheet is up over a form, a trusted keyboard's keys stay on the sheet: a character, Backspace and Escape reach no field under it and leave the sheet up, and Tab then Enter press the sheet's Ignore.
+/// Regression: The keys went into the form under the sheet and acted on it, so the keyboard could not reach Ignore (main 1e283e222)
+/// Owner: app
+#[test]
+fn a_devices_sheet_over_a_form_keeps_the_keys() {
+    let mut run = at_seed_type();
+    keys_of(&mut run, "ab");
+    typist_and_lone_pointer(&mut run, 7);
+    for key in [Key::Char('x'), Key::Backspace, Key::Escape] {
+        run.key(key);
+        run.rest();
+        assert_eq!(run.sheets(), 1, "the sheet stays");
+    }
+    run.key(Key::Tab);
+    run.key(Key::Enter);
+    run.rest();
+    assert_eq!(run.decided(7), Some(false), "Ignore, by the keyboard");
+    assert_eq!(run.sheets(), 0);
+    assert!(
+        shows(&run, "ab") && !run.texts().iter().any(|t| t.contains("abx")),
+        "the field as it was: {:?}",
+        run.texts()
     );
 }

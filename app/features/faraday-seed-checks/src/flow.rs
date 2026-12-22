@@ -26,7 +26,6 @@ pub mod step {
     pub const PASSPHRASE: u8 = 2;
     pub const ACCOUNT: u8 = 3;
     pub const RESULT: u8 = 4;
-    pub const COUNT: usize = 5;
 }
 
 /// The cards of the flow as the runner names them (03 §9): `step::` holds the same cards as
@@ -351,11 +350,6 @@ impl Flow {
         }
     }
 
-    /// The flow's last card: the Result.
-    pub(crate) fn last(&self) -> u8 {
-        step::RESULT
-    }
-
     /// Whether card `k` has its answer.
     pub(crate) fn answered(&self, k: u8) -> bool {
         match k {
@@ -427,14 +421,6 @@ impl Flow {
     pub(crate) fn language(&self) -> Language {
         self.ways.grid().language()
     }
-
-    /// Whether the flow holds a secret: words, a passphrase or a word typed, or the key.
-    pub(crate) fn holds_secret(&self) -> bool {
-        !self.words.is_empty()
-            || self.pass.holds_any()
-            || self.ways.grid().holds_any()
-            || self.keys.check_facts().is_some()
-    }
 }
 
 /// Words typed into the Seed card, the passphrase pair and the key the check holds.
@@ -472,6 +458,8 @@ impl AtLock for Flow {
         self.comparing.forget();
         self.taking.forget();
         self.filing.forget();
+        self.setup_taking.forget();
+        self.setup_name = None;
         self.compare = None;
         self.words.clear();
         AtLock::at_lock(&mut self.pass);

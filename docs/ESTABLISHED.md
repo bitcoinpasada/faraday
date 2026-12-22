@@ -589,7 +589,7 @@ vault): 66 of 97 name an area, 31 none.
    `just`, the tests that run an outside program and skip without it
    (mtools and dosfstools in `core/faraday-fat/tests/it/judged.rs` and `formatted.rs`,
    `sfdisk` and dosfstools in the Starter's `tests/all/ids.rs`, `sgdisk`,
-   `sfdisk`, `blkid` and dosfstools in `core/faraday-boot/tests/table.rs`,
+   `sfdisk`, `blkid` and dosfstools in `core/faraday-boot/tests/it/table.rs`,
    mtools and dosfstools in `core/faraday-files/tests/it/foreign.rs`, pykeepass and KeePassXC in
    `core/faraday-vault/tests/`, and the ones this section adds) still skip with a note; `just crosscheck`
    runs those test files with `FARADAY_JUDGES_REQUIRED=1`, under which

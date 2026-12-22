@@ -28,20 +28,17 @@ pub fn documents_counted() -> u64 {
 }
 
 /// The squares fixed for every SeedQR of side `n`: finders and their
-/// separators, timing and the alignment square. The format areas are left
-/// out: they depend on the mask the seed's code was given.
+/// separators, timing and the alignment square. The format areas, in the
+/// ninth row and column, are left out: they depend on the mask the seed's
+/// code was given.
 pub fn structural_fixed(x: usize, y: usize, n: usize) -> bool {
     let finder = (x < 8 && y < 8) || (x >= n - 8 && y < 8) || (x < 8 && y >= n - 8);
-    // The format bits go round the sixth row and column, which stay timing.
-    let format = ((y == 8 && (x < 9 || x >= n - 8)) || (x == 8 && (y < 9 || y >= n - 8)))
-        && x != 6
-        && y != 6;
     let version = (n - 17) / 4;
     let align = version >= 2 && {
         let c = n - 7;
         x.abs_diff(c) <= 2 && y.abs_diff(c) <= 2
     };
-    (finder && !format) || ((x == 6 || y == 6) && !format) || align
+    finder || x == 6 || y == 6 || align
 }
 
 /// Whether a fixed square of a code of side `n` ([`structural_fixed`]) is

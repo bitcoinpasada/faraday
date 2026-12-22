@@ -47,7 +47,7 @@ fn the_name_is_drawn_on_confirm_for_a_new_stick_only() {
     });
 }
 
-/// Invariant: Confirm's Write is a hold where it erases a Faraday stick's data partition, writes over a disk that looks unlike a stick (fixed, over 128 GB, or holding a file system a stick does not use, the hold then naming its size), or puts an older release over a newer one; a new stick's plain write is a press.
+/// Invariant: Confirm's Write is a hold where it erases a Faraday stick's data partition, writes over a disk that looks unlike a stick (fixed, over 128 GB, or holding an encrypted volume or a file system a stick does not use, the hold then naming its size), or puts an older release over a newer one; a new stick's plain write is a press.
 /// Regression: One tap erases a stick's data partition or a disk that is likely not a stick, or the older-release write goes through without the hold that marks it. (main eca68fbed)
 /// Owner: app
 #[test]
@@ -67,8 +67,18 @@ fn confirm_holds_the_write_that_erases_data_or_an_unlike_disk() {
         }],
         ..usb("foreign", 32 * GB)
     };
+    let locked = Disk {
+        volumes: vec![Volume {
+            label: None,
+            files: false,
+            fs: Text::of(""),
+            encrypted: true,
+        }],
+        ..usb("locked", 32 * GB)
+    };
     let disks = vec![
         usb("stick", 32 * GB),
+        locked,
         faraday_stick("faraday", newer),
         fixed,
         large,
@@ -98,6 +108,7 @@ fn confirm_holds_the_write_that_erases_data_or_an_unlike_disk() {
             ("fixed", "32 GB"),
             ("large", "256 GB"),
             ("foreign", "32 GB"),
+            ("locked", "32 GB"),
         ] {
             let (held, text) = confirm(id, Write::Whole);
             assert!(held, "{id}");

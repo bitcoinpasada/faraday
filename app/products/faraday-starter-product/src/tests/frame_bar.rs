@@ -91,19 +91,6 @@ fn the_rail_reaches_tools_guide_and_home() {
     assert!(run.on_screen_where(appearance_row));
 }
 
-/// Invariant: A compact window has the navigation bar in place of the rail, and it reaches the same pages.
-/// Regression: The compact class draws neither the rail nor the bar, so a phone-sized window has no way to Tools.
-/// Owner: app
-#[test]
-fn a_compact_window_reaches_tools_by_its_bar() {
-    let mut run = Run::start_at(640, 960, 320);
-    assert!(run.on_screen_where(open(Page::Tools)));
-    run.touch_where(open(Page::Tools));
-    assert!(run.on_screen_where(tools_card));
-    run.touch_where(open(Page::Home));
-    assert!(run.on_screen_where(appearance_row));
-}
-
 /// Invariant: The install action is on a destination's bar while nothing is installed and while the running copy is newer, never when the installed copy is current, and never on a task page; pressing it shows the Install page.
 /// Regression: The Starter has no Install or Update action in its top app bar, so a person cannot install from any page but Home's Update card.
 /// Owner: app

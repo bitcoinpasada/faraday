@@ -317,6 +317,16 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.toggle_shift();
             Effects::none()
         }
+        Msg::Press(AppPress::ShiftOff) => {
+            state.shift_off();
+            Effects::none()
+        }
+        // Show and Hide are rows of the ⋮ too, which they put away (S17).
+        Msg::Press(press @ (AppPress::KeyboardShow | AppPress::KeyboardHide)) => {
+            state.parts().1.take_menus();
+            state.hide_keyboard(press == AppPress::KeyboardHide);
+            Effects::none()
+        }
         Msg::Press(AppPress::Keyboard) => {
             state.toggle_keyboard();
             Effects::none()
@@ -492,7 +502,9 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
 
 /// `page`, left for another owner's page, shown again by the way back it was left by.
 fn shown_again(state: &mut DeviceApp, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Top> {
-    let left = state.parts().1.nav_mut().back();
+    // What was gone to on the way comes off the trail, with what was opened from it.
+    let nav = state.parts().1.nav_mut();
+    let left = nav.return_to(page).or_else(|| nav.back());
     let fx = left_settings(left, state);
     if state.frame().nav().shown() == page {
         fx

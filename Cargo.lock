@@ -2194,6 +2194,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-leak-scan",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-tokens",
  "zeroize",
 ]
@@ -2591,7 +2592,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
- "faraday-copy-check",
  "faraday-crypto",
  "faraday-forms",
  "faraday-intake",

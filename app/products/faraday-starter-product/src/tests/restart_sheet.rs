@@ -64,10 +64,15 @@ fn the_cards_restart_asks_once_on_a_sheet() {
     run.touch_where(home(faraday_starter_home::Press::Card));
     run.key(Key::Escape);
     assert!(!run.on_screen_where(start(faraday_starter_start::Press::RestartNow)));
+    assert!(
+        run.restarts.is_empty(),
+        "nothing restarts on Cancel or Back"
+    );
     // Restart now asks; the fixture's computer does not restart, so the sheet is gone and the
     // card can be pressed again.
     run.touch_where(home(faraday_starter_home::Press::Card));
     run.touch_where(start(faraday_starter_start::Press::RestartNow));
+    assert_eq!(run.restarts, ["stick"]);
     assert!(!run.on_screen_where(start(faraday_starter_start::Press::RestartNow)));
     run.touch_where(home(faraday_starter_home::Press::Card));
     assert!(run.on_screen_where(start(faraday_starter_start::Press::RestartNow)));

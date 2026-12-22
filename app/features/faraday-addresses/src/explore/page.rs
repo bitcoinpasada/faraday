@@ -60,22 +60,30 @@ impl Addresses {
                     error,
                     press,
                 } => {
-                    let model = FieldModel {
-                        keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
-                            faraday_organisms::PublicField::Address,
-                        ))
-                        .placed(match press {
-                            ExplorePress::QueryBox(_) => |p: faraday_organisms::Place| {
-                                Press::Explore(ExplorePress::QueryBox(
-                                    faraday_text_field::Press::placed(p.to, p.double, p.drag),
-                                ))
-                            },
-                            _ => |p: faraday_organisms::Place| {
-                                Press::Explore(ExplorePress::PathBox(
-                                    faraday_text_field::Press::placed(p.to, p.double, p.drag),
-                                ))
-                            },
+                    let typing =
+                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Address);
+                    let keys = match press {
+                        ExplorePress::QueryBox(_) => faraday_organisms::KeyFn::new(typing, |t| {
+                            Press::Explore(ExplorePress::QueryKey(t))
+                        })
+                        .of(faraday_organisms::KeyKind::Address)
+                        .placed(|p| {
+                            Press::Explore(ExplorePress::QueryBox(
+                                faraday_text_field::Press::placed(p.to, p.double, p.drag),
+                            ))
                         }),
+                        _ => faraday_organisms::KeyFn::new(typing, |t| {
+                            Press::Explore(ExplorePress::PathKey(t))
+                        })
+                        .of(faraday_organisms::KeyKind::PathByHand)
+                        .placed(|p| {
+                            Press::Explore(ExplorePress::PathBox(
+                                faraday_text_field::Press::placed(p.to, p.double, p.drag),
+                            ))
+                        }),
+                    };
+                    let model = FieldModel {
+                        keys,
                         edit: Some(*edit),
                         label: Some(Shown::plain(*label)),
                         text: Shown::secret(typed),

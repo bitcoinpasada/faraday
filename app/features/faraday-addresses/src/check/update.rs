@@ -386,6 +386,7 @@ fn press_of(state: &mut Check, press: CheckPress, cx: &Ctx<'_>) -> Fx {
         }
         CheckPress::Another => emptied(state),
         CheckPress::Field(p) => field(state, FieldMsg::from(p), cx),
+        CheckPress::Key(t) => field(state, FieldMsg::Key(t.key), cx),
     }
 }
 

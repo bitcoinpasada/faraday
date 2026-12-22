@@ -11,6 +11,7 @@ use faraday_strings::EN;
 use faraday_vault_list::{CreatePress, Press as ListPress};
 
 use super::Run;
+use super::add_randomness_menu::there_and_back;
 use crate::{AppPress, Press};
 
 /// The session's fixed randomness in these runs.
@@ -105,6 +106,21 @@ fn a_vault_is_made_by_drawn_presses_on_the_small_panel() {
 #[test]
 fn a_vault_is_made_by_drawn_presses_on_a_wide_window() {
     made_by_presses(1366, 768, 96);
+}
+
+/// Invariant: On the Pi's panel Make a new vault's passphrases offer Add randomness in the ⋮, and Back from it returns to the form with the passphrase typed.
+/// Regression: The row was missing, so a person on the small panel could not add their own randomness to what Create vault was about to draw.
+/// Owner: app
+#[test]
+fn a_new_vaults_menu_adds_randomness_and_keeps_the_passphrase() {
+    let mut run = Run::at_new_vault(480, 640, 286);
+    run.type_into(Which::First, "correct horse");
+    there_and_back(&mut run);
+    run.type_into(Which::Again, "correct horse");
+    run.touch(&flow(FlowPress::continue_hit()));
+    run.rest();
+    let unlock = faraday_vaults::ANCHORS[1];
+    assert_eq!(run.page(), (unlock.scope, unlock.n), "{:?}", run.texts());
 }
 
 /// Invariant: Create vault refuses in `main`'s order, by its drawn press: an empty passphrase first, then one not typed twice alike, and nothing is made while it refuses.
