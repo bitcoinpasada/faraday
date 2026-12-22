@@ -1,8 +1,6 @@
 //! A key a stick's files make, against the slot Add a key was begun for: every kind of key.
 
 use faraday_app_test::TestView;
-use faraday_bip::codex32::Codex32;
-use faraday_bip::slip39::Share;
 use faraday_kernel::session::KeyInput;
 use faraday_keys::identity::{self, Material};
 use faraday_keys::operations::{codex32_seed, slip39_seed};
@@ -38,51 +36,41 @@ fn a_key_of_every_kind_is_taken_only_as_the_slots() {
     let cx = view.ctx();
     let c = cx.compute;
     let words = faraday_keys::words::parse_in_any_list(c, WORDS.trim()).expect("the words");
-    let slip = SLIP.map(|s| Share::parse(s).expect("a share"));
+    let slip = SLIP.map(|s| faraday_intake::slip39_share(s).expect("a share"));
     let slip = slip39_seed(c, &slip, b"").expect("the set's seed");
-    let codex = CODEX.map(|s| Codex32::parse(s).expect("a string"));
+    let codex = CODEX.map(|s| faraday_intake::codex32::share(s).expect("a string"));
     let codex = codex32_seed(&codex).expect("the set's seed");
-    let kinds = [
-        (
-            KeyInput::Words(SecretText::of(WORDS.trim())),
-            Material::Words(&words),
-        ),
-        (KeyInput::Xprv(SecretText::of(XPRV)), Material::Xprv(XPRV)),
-        (
-            KeyInput::Seed(Bytes::new(SEED.to_vec())),
-            Material::Seed(&SEED),
-        ),
-        (shares(&SLIP), Material::Seed(&slip)),
-        (shares(&CODEX), Material::Seed(&codex)),
-    ];
     let network = cx.view.session.keys().network();
-    let fps = kinds
-        .iter()
-        .map(|(_, m)| identity::fingerprint(c, again(m), "", network).expect("a key"))
-        .collect::<Vec<_>>();
+    let fp = |of: Material<'_>| identity::fingerprint(c, of, "", network).expect("a key");
+    let by_words = (
+        KeyInput::Words(SecretText::of(WORDS.trim())),
+        fp(Material::Words(&words)),
+    );
+    let by_line = (
+        KeyInput::Xprv(SecretText::of(XPRV)),
+        fp(Material::Xprv(XPRV)),
+    );
+    let by_seed = (
+        KeyInput::Seed(Bytes::new(SEED.to_vec())),
+        fp(Material::Seed(&SEED)),
+    );
+    let by_slip39 = (shares(&SLIP), fp(Material::Seed(&slip)));
+    let by_codex32 = (shares(&CODEX), fp(Material::Seed(&codex)));
+    let set = by_codex32.1;
+    let keys = [by_words, by_line, by_seed, by_slip39, by_codex32];
     let wants = |fingerprint| {
         Wants::Described(vec![SlotKey {
             fingerprint,
             key: None,
         }])
     };
-    for (i, (key, _)) in kinds.iter().enumerate() {
-        for (j, fp) in fps.iter().enumerate() {
+    for (i, (key, _)) in keys.iter().enumerate() {
+        for (j, (_, fp)) in keys.iter().enumerate() {
             let why = not_the_slots(&wants(*fp), key, "", &cx);
             assert_eq!(why.is_none(), i == j, "key {i} for the slot of key {j}");
         }
         assert!(not_the_slots(&Wants::Any, key, "", &cx).is_none());
     }
-    let short = not_the_slots(&wants(fps[4]), &shares(&CODEX[..1]), "", &cx);
+    let short = not_the_slots(&wants(set), &shares(&CODEX[..1]), "", &cx);
     assert!(short.is_some_and(|t| t.as_str() != EN.app_not_wallet_key));
-}
-
-fn again<'a>(m: &Material<'a>) -> Material<'a> {
-    match m {
-        Material::Words(w) => Material::Words(w),
-        Material::Slip39(s) => Material::Slip39(s),
-        Material::Seed(s) => Material::Seed(s),
-        Material::Xprv(x) => Material::Xprv(x),
-        Material::Electrum(w) => Material::Electrum(w),
-    }
 }

@@ -2,8 +2,6 @@
 //! (`main`'s `load_key_for`): a seed that is none of the wallet Restore's open slot is of, or not
 //! the key of a wallet's one empty slot, is refused before it loads, as one typed is.
 
-use faraday_bip::codex32::Codex32;
-use faraday_bip::slip39::Share;
 use faraday_kernel::Ctx;
 use faraday_kernel::shared::session::KeyInput;
 use faraday_keys::identity::{self, Material};
@@ -41,7 +39,7 @@ pub(crate) fn not_the_slots(
         KeyInput::Shares(shares) if codex32(shares) => {
             let mut set = Vec::with_capacity(shares.len());
             for share in shares {
-                set.push(Codex32::parse(share.as_str().trim()).ok()?);
+                set.push(faraday_intake::codex32::share(share.as_str()).ok()?);
             }
             match faraday_keys::operations::codex32_seed(&set) {
                 Ok(seed) => refusal(wants, || Material::Seed(&seed), "", cx),
@@ -54,7 +52,7 @@ pub(crate) fn not_the_slots(
         KeyInput::Shares(shares) => {
             let mut set = Vec::with_capacity(shares.len());
             for share in shares {
-                set.push(Share::parse(share.as_str()).ok()?);
+                set.push(faraday_intake::slip39_share(share.as_str()).ok()?);
             }
             let seed = faraday_keys::operations::slip39_seed(c, &set, pass.as_bytes()).ok()?;
             refusal(wants, || Material::Seed(&seed), "", cx)
