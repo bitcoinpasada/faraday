@@ -96,20 +96,31 @@ fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[
     Shelf(store, id)
 }
 
+/// The same vault holding `records`: every call opens the one vault, by its identifier.
+pub(crate) fn shelf_with(records: Vec<Record>) -> Shelf {
+    let Shelf(mut store, id) = empty_shelf();
+    for r in records {
+        assert!(store.insert(id, r).is_some());
+    }
+    Shelf(store, id)
+}
+
+/// Another empty vault open, the current one.
+pub(crate) fn another_shelf() -> Shelf {
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    Shelf(store, id)
+}
+
 /// An open vault holding two copies of `policy`'s plan, with these answers each: copies that
 /// differ where `a` and `b` do.
-pub(crate) fn shelf_twice(
-    policy: &WalletPolicy,
-    a: &faraday_plan::Answers,
-    b: &faraday_plan::Answers,
-) -> Shelf {
+pub(crate) fn shelf_twice(policy: &WalletPolicy, a: &faraday_plan::Answers, b: &str) -> Shelf {
     let Shelf(mut store, id) = shelf(policy, a);
     let record = Record::new(kind::PLAN)
         .with(
             field::PLAN_WALLET,
             policy.to_descriptor_checksummed().as_bytes(),
         )
-        .with(field::PLAN_ANSWERS, b.to_text().as_bytes());
+        .with(field::PLAN_ANSWERS, b.as_bytes());
     assert!(store.insert(id, record).is_some());
     Shelf(store, id)
 }

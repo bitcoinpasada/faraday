@@ -45,6 +45,21 @@ fn kdbx_vault(
     id: u8,
     records: Vec<impl IntoRecord>,
 ) -> Result<Vec<u8>, Text> {
+    let some = !records.is_empty();
+    let fill = |store: &mut OpenVaults, vid: VaultId| {
+        records.into_iter().all(|r| store.insert(vid, r).is_some())
+    };
+    filled_vault(label, passphrase, id, some.then_some(fill))
+}
+
+/// [`kdbx_vault`] with whatever `fill` puts in the open vault, which answers whether all of it went
+/// in; empty for `None`.
+pub(crate) fn filled_vault(
+    label: &str,
+    passphrase: &str,
+    id: u8,
+    fill: Option<impl FnOnce(&mut OpenVaults, VaultId) -> bool>,
+) -> Result<Vec<u8>, Text> {
     let c = compute();
     let cost = faraday_vault::Cost {
         memory_kib: *faraday_vault::kdbx::MEMORY_KIB.start(),
@@ -61,16 +76,16 @@ fn kdbx_vault(
         None,
     )
     .map_err(|e| text!("{e:?}"))?;
-    if records.is_empty() {
+    let Some(fill) = fill else {
         return Ok(file);
-    }
+    };
     let mut store = OpenVaults::default();
     store.set_names(names());
     let (vid, _) = store
         .unlock(&c, file, passphrase)
         .map_err(|e| text!("{e:?}"))?;
-    for r in records {
-        store.insert(vid, r).ok_or_else(|| Text::of("not kept"))?;
+    if !fill(&mut store, vid) {
+        return Err(Text::of("not kept"));
     }
     let n = store.uuid_bytes(vid).ok_or_else(|| Text::of("not held"))?;
     let uuids: Vec<u8> = (0..n).map(|i| id.wrapping_add((i / 16) as u8)).collect();
@@ -118,6 +133,14 @@ pub(crate) fn wallet_text_vault(
         .push_entry(entry)
         .map_err(|e| text!("{e:?}"))?;
     sealed_document(&doc, passphrase)
+}
+
+/// The vault in `file`, sealed by Faraday's own seal at its own cost, written again at the test cost,
+/// for tests that unlock many.
+pub(crate) fn at_test_cost(file: &[u8]) -> Result<Vec<u8>, Text> {
+    let opened = faraday_vault::file::open(&compute(), file, VAULT_PASSPHRASE)
+        .map_err(|e| text!("{e:?}"))?;
+    sealed_document(opened.document(), VAULT_PASSPHRASE)
 }
 
 /// `doc` sealed under `passphrase` as a vault file, at the test cost.
@@ -526,4 +549,54 @@ pub(crate) fn vault_of_gpg() -> Result<Vec<u8>, Text> {
         .with(gpg_field::SUBKEY_CREATED, &at)
         .with(gpg_field::USER_ID, b"Faraday test");
     kdbx_vault("GPG vault", VAULT_PASSPHRASE, 0x7d, vec![key])
+}
+
+/// An empty vault labelled `label` under the test passphrase, its identifier made of `id`.
+pub(crate) fn empty_vault(label: &str, id: u8) -> Result<Vec<u8>, Text> {
+    kdbx_vault(label, VAULT_PASSPHRASE, id, Vec::<Record>::new())
+}
+
+/// What vault file `file` under the test passphrase keeps of a backup, a line for each record as
+/// the file holds it, sorted: the secrets themselves, so that a test compares them with what a
+/// person typed and never with what Faraday says a vault holds.
+pub(crate) fn backup_lines(file: &[u8]) -> Result<Vec<String>, Text> {
+    let opened = faraday_vault::file::open(&compute(), file, VAULT_PASSPHRASE)
+        .map_err(|e| text!("{e:?}"))?;
+    let read = opened.read();
+    let items = read.items.iter().filter_map(|i| match &i.body {
+        kdbx::items::Body::Record(r) => Some(r),
+        _ => None,
+    });
+    let mut lines: Vec<String> = items
+        .chain(read.custom.iter().map(|c| &c.record))
+        .filter_map(backup_line)
+        .collect();
+    lines.sort_unstable();
+    Ok(lines)
+}
+
+/// Record `r` as [`backup_lines`] says it; none for one no backup writes.
+fn backup_line(r: &Record) -> Option<String> {
+    let of = |n: u8| r.text(n).unwrap_or_default();
+    Some(match r.kind {
+        kind::KEY => {
+            let words = records::words_of(r).map(|m| {
+                let word = |&i: &u16| m.language().word(i);
+                m.indices().iter().map(word).collect::<Vec<_>>().join(" ")
+            });
+            let words = words.unwrap_or_else(|| of(field::KEY_ELECTRUM).to_string());
+            let kept = [of(field::KEY_PASSPHRASE), of(field::KEY_EXTENSION)].concat();
+            match (words.is_empty(), kept.is_empty()) {
+                (true, _) => String::from("master seed"),
+                (false, true) => format!("words {words}"),
+                (false, false) => format!("words {words} + {kept}"),
+            }
+        }
+        kind::PASSPHRASE => format!("passphrase {}", of(field::PASSPHRASE)),
+        kind::CODEX32_SHARE => format!("string {}", of(field::CODEX32_STRING)),
+        kind::WALLET => format!("wallet {}", of(field::WALLET)),
+        kind::WALLET_SHARE => format!("share {}", of(field::SHARE)),
+        kind::PLAN => format!("plan {}", of(field::PLAN_ANSWERS).replace('\n', "; ")),
+        _ => return None,
+    })
 }

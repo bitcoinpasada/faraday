@@ -265,7 +265,19 @@ pub fn apply(
 /// not take `record`, or `None` where it does: not writable, memory short, past the ceiling by an
 /// exact count, or a record the seal refuses (`vault_refuses`).
 pub fn room(store: &OpenVaults, c: &Compute, id: VaultId, record: &Staged) -> Option<Refused> {
-    match store.fit(c, id, &[], &[record]) {
+    room_after(store, c, id, &[], &[record])
+}
+
+/// Costs what [`room`] costs. Why open vault `id` does not take the records `add` once those at
+/// the places `remove` are out, or `None` where it does.
+pub fn room_after(
+    store: &OpenVaults,
+    c: &Compute,
+    id: VaultId,
+    remove: &[usize],
+    add: &[&Staged],
+) -> Option<Refused> {
+    match store.fit(c, id, remove, add) {
         Room::Fits => None,
         Room::Short(len) => Some(Refused::Short(len)),
         Room::Full if store.read_only(id).is_some() => Some(Refused::Unwritable),

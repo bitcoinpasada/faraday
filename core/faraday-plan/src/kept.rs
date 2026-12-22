@@ -42,21 +42,23 @@ impl Described {
     }
 }
 
-/// Where each seed of a plan kept for the wallet `from` is in the wallet `to`, which has the
-/// same keys in another order: seeds are numbered by first appearance of a key's fingerprint, so
-/// the number of the seed of `from` that comes `i`th is the `i`th entry. `None` when the
-/// fingerprints do not map one-to-one.
-pub fn seed_map(from: &WalletPolicy, to: &WalletPolicy) -> Option<Vec<usize>> {
-    let fps = |p: &WalletPolicy| {
-        let mut v: Vec<Fingerprint> = Vec::new();
-        for f in p.keys().iter().filter_map(|k| k.fingerprint()) {
-            if !v.contains(&f) {
-                v.push(f);
-            }
+/// The seeds of the wallet `p` by fingerprint, in the order a plan of it numbers them: by the first
+/// key of each.
+pub fn seeds_of(p: &WalletPolicy) -> Vec<Fingerprint> {
+    let mut v: Vec<Fingerprint> = Vec::new();
+    for f in p.keys().iter().filter_map(|k| k.fingerprint()) {
+        if !v.contains(&f) {
+            v.push(f);
         }
-        v
-    };
-    let (a, b) = (fps(from), fps(to));
+    }
+    v
+}
+
+/// Where each seed of a plan kept for the wallet `from` is in the wallet `to`, which has the
+/// same keys in another order: the number of the seed of `from` that comes `i`th is the `i`th
+/// entry. `None` when the fingerprints do not map one-to-one.
+pub fn seed_map(from: &WalletPolicy, to: &WalletPolicy) -> Option<Vec<usize>> {
+    let (a, b) = (seeds_of(from), seeds_of(to));
     if a.len() != b.len() {
         return None;
     }

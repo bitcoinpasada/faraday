@@ -558,3 +558,138 @@ fn a_seed_of_several_files_is_made_a_wallet_as_one_file_is() {
     assert!(matches!(fx.thens.as_slice(), [Msg::LoadTogether(f)] if *f == split));
     assert!(sheet(&state, &view, &cx).is_none());
 }
+
+/// Invariant: The answer a cancelled sheet still had coming is not taken by the sheet opened after it, whose own job stands for its own key.
+/// Regression: Each sheet counted its waits from one again, so the next seed's sheet showed the key of the seed before it and Make added another.
+/// Owner: app
+#[test]
+fn a_late_answer_of_a_closed_sheet_is_not_the_next_ones() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("one.txt", FileKind::Words)
+        .with_inbox_file("two.txt", FileKind::Words);
+    let files = inbox(&view);
+    let giving = giving(
+        &view,
+        Found {
+            seeds: vec![
+                seed(vec![files[0]], plain()),
+                seed(vec![files[1]], Fingerprint([2; 4])),
+            ],
+            ..Found::default()
+        },
+    );
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let begun = |state: &mut State, file, pass: &str| {
+        on_seed(state, &cx, file, WORDS);
+        let _ = pressed(state, &cx, FilesPress::Pass(Pass::Box(Which::First)));
+        typed(state, &cx, pass).jobs.remove(0)
+    };
+    let shown = |state: &State, pass| {
+        lines(state, &view, &cx).contains(&faraday_keys::fp_text(with(pass)).to_string())
+    };
+    let first = begun(&mut state, files[0], "a");
+    let _ = pressed(&mut state, &cx, FilesPress::Close);
+    let second = begun(&mut state, files[1], "b");
+    let _ = sent(&mut state, &cx, work(first).1);
+    assert!(!shown(&state, "a"));
+    let _ = sent(&mut state, &cx, work(second).1);
+    assert!(shown(&state, "b"));
+}
+
+/// Invariant: Load on the sheet of a seed held only as key lines reads one of them and asks for its key.
+/// Regression: Load was offered for such a seed and then refused as a file that is not there, though Make beside it worked.
+/// Owner: app
+#[test]
+fn load_reads_a_seed_held_as_key_lines() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("xprv.txt", FileKind::KeyLine)
+        .with_inbox_file("hex.txt", FileKind::KeyLine);
+    let files = inbox(&view);
+    let of = Fingerprint([3; 4]);
+    let giving = giving(
+        &view,
+        Found {
+            seeds: vec![seed(files.clone(), of)],
+            ..Found::default()
+        },
+    );
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let line = "000102030405060708090a0b0c0d0e0f";
+    let fx = sent(&mut state, &cx, Msg::MakeWallet(files[0], of));
+    read(&mut state, &cx, fx, line);
+    let mut fx = pressed(&mut state, &cx, FilesPress::LoadAlone);
+    let mut fx = sent(&mut state, &cx, fx.thens.remove(0));
+    assert!(!refused(&fx));
+    let (any, reply) = changed(fx.changes.remove(0));
+    assert!(matches!(
+        any,
+        AnyChange::Session(session::Change::ReadFile(f)) if f.0 == files[0]
+    ));
+    let bytes = Bytes::new(line.as_bytes().to_vec());
+    let msg = reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0;
+    let mut fx = sent(&mut state, &cx, msg);
+    let (any, _) = changed(fx.changes.remove(0));
+    assert!(matches!(
+        any,
+        AnyChange::Session(session::Change::AddKey(add)) if matches!(add.key, session::KeyInput::Seed(_))
+    ));
+}
+
+/// Invariant: The wallet made of a seed is the standard one of the kind on the sheet: its first address is BIP 84's published one for the kind it opens with, and BIP 86's once Taproot is pressed.
+/// Regression: A kind took another kind's account path, so the wallet had the right name and addresses no other wallet finds for the seed.
+/// Owner: app
+#[test]
+fn a_seeds_wallet_has_the_published_addresses_of_its_kind() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("seed.txt", FileKind::Words)
+        .with_key(faraday_testkit::TestSeed {
+            name: "BIP 84",
+            words: WORDS,
+        });
+    let file = inbox(&view)[0];
+    let giving = giving(
+        &view,
+        Found {
+            seeds: vec![seed(vec![file], plain())],
+            ..Found::default()
+        },
+    );
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let first = |press: Option<Kind>| {
+        let mut state = Files::start(&mut Carried::empty(), &cx).0;
+        on_seed(&mut state, &cx, file, WORDS);
+        if let Some(kind) = press {
+            let kind = FilesPress::Kind(kind);
+            let (_, offered) = sheet(&state, &view, &cx).expect("the sheet is up");
+            assert!(offered.contains(&kind));
+            let _ = pressed(&mut state, &cx, kind);
+        }
+        let mut fx = pressed(&mut state, &cx, FilesPress::Make);
+        let (_, reply) = changed(fx.changes.remove(0));
+        // The key is held already: it is the one the wallet is made of.
+        let held = Err(faraday_keys::Refusal::Duplicate(plain()));
+        let msg = reply(Done::Session(session::Done::AddKey(held))).0;
+        let mut fx = sent(&mut state, &cx, msg);
+        let (any, _) = changed(fx.changes.remove(0));
+        let AnyChange::Session(session::Change::AddWallet(add)) = any else {
+            panic!("a wallet is asked for");
+        };
+        let c = faraday_app_test::test_compute();
+        let network = faraday_bip::keys::Network::Mainnet;
+        let address = add.policy.address_at(c, network, false, 0);
+        address.expect("an address").to_string()
+    };
+    assert_eq!(first(None), "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu");
+    assert_eq!(
+        first(Some(Kind::Taproot)),
+        "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"
+    );
+}

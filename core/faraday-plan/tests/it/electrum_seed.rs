@@ -8,7 +8,7 @@ use faraday_plan::{
 use faraday_text::Text;
 
 #[expect(clippy::disallowed_methods, reason = "a mint: the plan's tests")]
-fn c() -> Compute {
+pub(crate) fn c() -> Compute {
     Compute::new(faraday_crypto::work::Hooks {
         count: |_| {},
         stop: || false,

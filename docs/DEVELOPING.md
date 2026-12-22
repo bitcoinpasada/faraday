@@ -247,6 +247,20 @@ that a 64-bit run does not show. `test-i686` needs the `i686-unknown-linux-gnu`
 target (`rust-toolchain.toml` installs it) and, on Debian or Ubuntu,
 `gcc-multilib`. Both run in `just` and on GitHub.
 
+**The backup model.** `tools/faraday-backup-model` drives Back up, its
+flow, the vault owner and the session together, with no screen, through
+orders of ordinary steps drawn from a seed (a key removed, a vault locked
+or opened as an older copy, the plan changed, a stick swapped), and holds
+what they say against what the vaults and the sticks hold, read by the
+test itself. The check runs a few fixed seeds; a change to any of those
+crates runs it longer by hand:
+
+```
+just backup-model               60 seconds, a thread per processor
+just backup-model 1800          half an hour, as before a release
+BACKUP_MODEL_TRACE=21 just backup-model      one seed, each step and what stood after it
+```
+
 ## The generators
 
 ```

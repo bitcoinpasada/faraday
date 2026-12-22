@@ -14,7 +14,8 @@ use faraday_text::{Text, text};
 use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::plan::{Plan, PublicOn, Target, VaultPlan, stick_target};
-use crate::wallet::{SeedKept, ShapeKept, WalletPart};
+use crate::wallet::{SeedKept, ShapeKept, WalletPart, sealed_marks};
+use crate::wallet_edit::has_pieces;
 
 /// The wallet's checklist as Back up hands it over at its Lock and write.
 pub struct Handed {
@@ -26,12 +27,36 @@ pub struct Handed {
     pub checksum: Text,
     /// The wallet's id.
     pub id: WalletId,
+    /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+    pub same: Text,
     /// The wallet's name.
     pub name: Text,
     /// The keys the session holds for their backup, of this wallet's seeds kept on a stick.
     pub held: Vec<Fingerprint>,
+    /// Each seed of the shape without its passphrase, by its number: the fingerprint of its words
+    /// alone, else the seed's name.
+    pub base: Vec<Text>,
+    /// The digest of each share of the description, by its number, where a vault keeps one
+    /// (`faraday_kernel::vaults::share_digest`).
+    pub shares: Vec<Option<Text>>,
+    /// The open vault each vault of the plan is.
+    pub opens: Vec<HandedVault>,
     /// What the person marked done on the checklist.
     pub marks: Marked,
+}
+
+/// The open vault that is one of the plan's, which the lock seals: public facts only.
+pub struct HandedVault {
+    /// The plan's vault.
+    pub number: usize,
+    /// Its identifier.
+    pub id: [u8; 32],
+    /// The file it was opened from.
+    pub file: Text,
+    /// What it held before the backup first saved into it.
+    pub before: Vec<Text>,
+    /// The keys, by fingerprint, another wallet's record in it names.
+    pub others: Vec<Text>,
 }
 
 impl core::fmt::Debug for Handed {
@@ -273,20 +298,27 @@ impl BackupFlow {
                 .is_some_and(|c| c.as_str() == checksum)
     }
 
-    /// A backup of this wallet is past its lock and not done.
+    /// A backup of this wallet is past its lock and not done (`main`'s `backup_locked_flow`): every
+    /// stick written included, until Done is pressed, and a change of its plan under way. One still
+    /// on Lock was never locked, or its lock was stopped, and takes a new Lock and write.
     fn past_lock(&self) -> bool {
-        self.made && matches!(self.step, Step::Write) && !self.all_written()
+        self.made && !matches!(self.step, Step::Lock | Step::Done)
     }
 
     /// What the person marked done on the checklist of the wallet with this checksum, where its
     /// flow (this one or one beside it) is past its lock: Back up begun on the wallet again leaves
-    /// those items done (§10.2).
+    /// those items done (§10.2). A vault sealed without something the plan puts in it is not among
+    /// them: its item is to do, and its Save into puts back what it lacks.
     pub(crate) fn carried_marks(&self, checksum: &str) -> Option<Marked> {
         core::iter::once(self)
             .chain(self.beside.iter())
             .find(|f| f.of_wallet(checksum) && f.past_lock())
-            .and_then(|f| f.wallet.as_ref())
-            .map(|w| w.marks.clone())
+            .and_then(|f| {
+                let mut marks = f.wallet.as_ref()?.marks.clone();
+                let sealed = |v: &usize| f.sealing.iter().any(|s| s.vault == *v);
+                marks.vaults.retain(sealed);
+                Some(marks)
+            })
     }
 
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in
@@ -334,6 +366,15 @@ impl BackupFlow {
                 *vp = old.clone();
             }
         }
+        for o in &h.opens {
+            if let Some(vp) = plan.vaults.get_mut(o.number)
+                && vp.salt != Some(o.id)
+            {
+                vp.existing = vp.salt.is_none();
+                vp.salt = Some(o.id);
+                vp.file = Some(o.file.clone());
+            }
+        }
         self.plan = plan;
         self.sync_slots();
         let used = h.answers.vaults_made(&h.shape);
@@ -362,6 +403,7 @@ impl BackupFlow {
         part.answers = h.answers.to_text();
         part.checksum = Some(checksum.clone());
         part.id = Some(h.id.to_hex());
+        part.same = Some(h.same);
         part.name = h.name.clone();
         for fp in &h.held {
             let t = Text::of(&fp.to_string());
@@ -369,9 +411,20 @@ impl BackupFlow {
                 part.held.push(t);
             }
         }
+        part.base = h.base;
+        part.shares = h.shares;
+        part.lacks.clear();
+        for o in h.opens {
+            if !part.before.iter().any(|(id, _)| *id == o.id) {
+                part.before.push((o.id, o.before));
+            }
+            part.others.retain(|(id, _)| *id != o.id);
+            part.others.push((o.id, o.others));
+        }
+        part.pieces = has_pieces(&m);
         part.sealed = used
             .iter()
-            .map(|&v| (v, h.answers.vault_seeds(&h.shape, v)))
+            .map(|&v| (v, sealed_marks(&m, &h.shape, &h.answers, v)))
             .collect();
         part.marks = h.marks;
         self.subject = Some(crate::sticks::Subject {

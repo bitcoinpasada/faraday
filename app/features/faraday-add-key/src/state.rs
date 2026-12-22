@@ -186,6 +186,9 @@ pub struct State {
     /// The bytes of the file Files gave, while they are asked for.
     #[lock(session)]
     pub(crate) filing: Waiting,
+    /// The seed asked of an open vault for Check a signer, while its answer has not come.
+    #[lock(public)]
+    pub(crate) from_vault: Waiting,
     /// A key is on its way to the session and its answer has not come.
     #[lock(session)]
     pub(crate) adding: bool,
@@ -222,6 +225,7 @@ impl State {
             sample: Sample::default(),
             paste: Waiting::default(),
             filing: Waiting::default(),
+            from_vault: Waiting::default(),
             adding: false,
             as_given: false,
         }
@@ -380,9 +384,17 @@ impl State {
         self.adding
     }
 
-    /// Forgets everything typed and chosen, and begins again as `begun` says.
+    /// Forgets everything typed and chosen, and begins again as `begun` says. No answer asked for
+    /// before is taken after it: the waits' counts go on, so none is given a number twice.
     pub(crate) fn reset(&mut self, begun: Begin) {
-        *self = State::begin(begun);
+        let (paste, filing) = (self.paste.carry(), self.filing.carry());
+        let from_vault = self.from_vault.carry();
+        *self = State {
+            paste,
+            filing,
+            from_vault,
+            ..State::begin(begun)
+        };
     }
 
     /// Shows `form`, held empty: the ways in's grid for it, and a passphrase field of the kind its

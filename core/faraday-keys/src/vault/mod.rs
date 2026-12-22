@@ -42,6 +42,7 @@ use faraday_vault::layouts;
 use faraday_vault::records::{self, field, kind};
 use faraday_vault::{self as fv, Record};
 pub use items::Related;
+pub use reveals::SecretIs;
 use zeroize::Zeroizing;
 
 use crate::identity::{Material, fingerprint};
@@ -1100,6 +1101,10 @@ struct Slot {
     /// beside `records`; dropped for a record when it is changed, so an
     /// edit of one record leaves the others read.
     facts: Vec<OnceCell<Option<Fact>>>,
+    /// Whether each record's secret was found to be the one its key has, by record place, as it was
+    /// last compared or proved ([`OpenVaults::secret_is`]): what a read once the key is gone still
+    /// knows of that very record. Dropped for a record when it is changed.
+    compared: Vec<Cell<Option<bool>>>,
     /// The plaintext the next seal takes, when it is an exact count or a
     /// bound under the ceiling (never one cut short by memory); dropped by
     /// every edit.
@@ -1155,6 +1160,9 @@ impl Slot {
         }
         if let Some(f) = self.facts.get_mut(i) {
             *f = OnceCell::new();
+        }
+        if let Some(k) = self.compared.get(i) {
+            k.set(None);
         }
         if let Some(u) = self.unchecked.get(i) {
             u.set(true);

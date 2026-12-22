@@ -199,6 +199,37 @@ fn a_description_scanned_on_home_loads_the_wallet_and_marks_its_row() {
     }
 }
 
+/// Invariant: A wallet description read by the sidebar's Scan while another page is on show (Add a key, opened from Tools) comes up as the confirmation sheet over that page, and its hold lands on Home with the wallet's row marked Just scanned.
+/// Regression: On a window wide enough for the session pane the hold panicked with "layout settles in one frame": the frame the held press led to was drawn as the settling one, so Home could not report that it stands the pane.
+/// Owner: app
+#[test]
+fn a_description_confirmed_over_another_page_lands_on_its_marked_row() {
+    for size in PANE {
+        let mut run = Run::start_cameras(size.0, size.1, size.2, &["Camera"]);
+        run.watch_text();
+        super::open_keys_page(&mut run, faraday_kernel::Tool::AddKey);
+        run.rest();
+        run.touch(&open_scan());
+        run.fixtures.camera_sees_qr(DESCRIPTION.as_bytes());
+        run.rest();
+        assert_ne!(
+            run.page(),
+            home_page(),
+            "{size:?}: the sheet is over the page"
+        );
+        run.hold(&Press::App(AppPress::Device(faraday_device::Press::Files(
+            faraday_files_area::Press::Files(faraday_files_area::FilesPress::WalletHold),
+        ))));
+        run.rest();
+        assert_eq!(run.page(), home_page(), "{size:?}: Home");
+        assert_eq!(
+            marked(&run),
+            vec![EN.wallet_default_name.to_string()],
+            "{size:?}"
+        );
+    }
+}
+
 /// The wallet rows Home's pane draws: each opens its wallet.
 fn wallet_rows(run: &Run) -> usize {
     use faraday_present::SessionPress as S;

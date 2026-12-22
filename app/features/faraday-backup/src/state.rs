@@ -1,13 +1,15 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::{AtLock, Ctx, Flow, Holds, View, WalletId};
 use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
+use faraday_present::FlowPress;
+use faraday_present::board::Naming;
 
 use crate::board::{BoardState, BoardView};
 use crate::checklist::{self, Marks, Row};
 use crate::codex32::Codex;
 use crate::codex32::set::SetStep;
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
-use crate::{From, Out};
+use crate::{From, Out, Press, Step};
 
 /// The longest place name, in bytes.
 const NAME_MOST: usize = 40;
@@ -112,9 +114,16 @@ pub struct BackUp {
     /// What the plan is for, as the session's keys leave it.
     #[lock(session)]
     shape: Lost<Shape>,
+    /// [`BackUp::shape`] with each seed whose key was here in this backup, removed since or not: what
+    /// the vaults of the plan are to hold does not change because a key is gone.
+    #[lock(session)]
+    kept: Lost<Shape>,
     /// The plan mapped: worked out when the answers or the shape change, read by `present`.
     #[lock(session)]
     mapped: Lost<Option<Mapped>>,
+    /// The same for every key that was here in this backup, whether or not it is now.
+    #[lock(session)]
+    kept_mapped: Lost<Option<Mapped>>,
     /// The fingerprint of each seed of the wallet.
     #[lock(session)]
     fps: Lost<Vec<Fingerprint>>,
@@ -189,13 +198,23 @@ pub struct BackUp {
     /// What the plan puts in each of its vaults, by vault: what a vault item's done mark is read
     /// against and what its Save into writes.
     #[lock(session)]
-    wants: Lost<Vec<checklist::Want>>,
+    wants: Lost<Vec<crate::vault::Planned>>,
+    /// Each seed without its passphrase, by its number: the fingerprint of its words alone, the
+    /// seed's name where it is not known. Kept once known, whatever becomes of the key.
+    #[lock(session)]
+    bases: Lost<Vec<faraday_text::Text>>,
     /// The vault item whose Save into waits for the vault owner's answer, with what it sent.
     #[lock(session)]
-    saving_vault: Lost<Option<(usize, checklist::Want)>>,
+    saving_vault: Lost<Option<crate::vault::Saving>>,
+    /// The open vaults Save into was pressed for in this backup, each with what it held before.
+    #[lock(session)]
+    saved_into: Lost<Vec<crate::vault::SavedInto>>,
     /// The sheet over a vault item whose Save into waits for what the seeds' records keep.
     #[lock(session)]
     keeping: Lost<Option<crate::vault::Keeping>>,
+    /// The question whether to replace the strings a vault holds under the names of the plan's.
+    #[lock(session)]
+    replacing: Lost<Option<crate::vault::Replacing>>,
     /// What the person left out of the seeds' records in this backup, and the seeds asked about.
     #[lock(session)]
     keeps: Lost<faraday_present::keep::KeepLeft>,
@@ -269,7 +288,9 @@ impl BackUp {
             stage: Lost::new(Stage::default),
             answers: Lost::new(Answers::default),
             shape: Lost::new(empty_shape),
+            kept: Lost::new(empty_shape),
             mapped: Lost::new(|| None),
+            kept_mapped: Lost::new(|| None),
             fps: Lost::new(Vec::new),
             parts: Lost::new(Vec::new),
             marks: Lost::new(Marks::default),
@@ -291,8 +312,11 @@ impl BackUp {
             paper: Lost::new(Vec::new),
             copies: Lost::new(Vec::new),
             wants: Lost::new(Vec::new),
+            bases: Lost::new(Vec::new),
             saving_vault: Lost::new(|| None),
+            saved_into: Lost::new(Vec::new),
             keeping: Lost::new(|| None),
+            replacing: Lost::new(|| None),
             keeps: Lost::new(faraday_present::keep::KeepLeft::default),
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
@@ -360,10 +384,13 @@ impl BackUp {
     }
 
     /// Where the places' names can be typed, and the field of the one being typed.
-    pub(crate) fn naming<'s>(&'s self, view: &View<'_>) -> crate::board::screen::Naming<'s> {
-        crate::board::screen::Naming {
+    pub(crate) fn naming<'s>(&'s self, view: &View<'_>) -> Naming<'s, FlowPress<Step, Press>> {
+        Naming {
             open: vault_open(view),
             field: self.naming.as_ref().map(|(p, f)| (*p, f)),
+            rename: |p| FlowPress::Own(Press::Rename(p)),
+            at: |p| FlowPress::Own(Press::NameBox(p)),
+            key: |t| FlowPress::Own(Press::NameKey(t)),
         }
     }
 
@@ -586,6 +613,11 @@ impl BackUp {
         &self.shape
     }
 
+    /// What the plan is for, each seed whose key was here in this backup counted as here.
+    pub(crate) fn kept_shape(&self) -> &Shape {
+        &self.kept
+    }
+
     pub(crate) fn mapped(&self) -> Option<&Mapped> {
         (*self.mapped).as_ref()
     }
@@ -631,6 +663,7 @@ impl BackUp {
             self.codex.put_away();
             self.copy.put_away();
             self.keeping.put(None);
+            self.replacing.put(None);
         }
         self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
@@ -648,9 +681,15 @@ impl BackUp {
         checklist::reachable(&self.rows, n) || self.quick_reaches(n)
     }
 
-    /// Whether every item is done: a checklist with no items is no backup, so it is not done.
+    /// Whether every item is done and the plan keeps every seed and passphrase somewhere: a
+    /// checklist with no items is no backup, so it is not done.
     pub(crate) fn all_done(&self) -> bool {
-        !self.rows.is_empty() && self.waiting().is_none()
+        !self.rows.is_empty() && self.waiting().is_none() && self.kept_nowhere().is_none()
+    }
+
+    /// The map of the plan for every key that was here in this backup.
+    pub(crate) fn kept_mapped(&self) -> Option<&Mapped> {
+        self.kept_mapped.as_ref()
     }
 
     /// Takes up wallet `id`: its shape, the plan's answers it starts from and its checklist.
@@ -678,6 +717,12 @@ impl BackUp {
         self.names
             .set(saved.as_ref().map(|k| k.names.clone()).unwrap_or_default());
         let had_plan = saved.as_ref().is_some_and(|k| k.answers.is_some());
+        if let Some(k) = &saved {
+            let mut shape = self.shape.clone();
+            crate::plan::with_passphrases(&mut shape, &k.pass);
+            self.kept.set(shape.clone());
+            self.shape.set(shape);
+        }
         let mut answers = match saved.and_then(|k| k.answers) {
             Some(mut a) => {
                 self.kef_dropped(&cx.view, &mut a);
@@ -701,6 +746,15 @@ impl BackUp {
         };
         let (xor, slip39) = self.set_facts(&cx.view);
         sets::sync_placed(&mut answers, &self.shape, &xor, &slip39);
+        if had_plan {
+            // A stored plan puts in its vaults only seeds whose keys were here when it was made: a
+            // vault is to hold each of them whether or not its key is loaded now.
+            let mut kept = self.kept.clone();
+            for (i, seed) in kept.seeds.iter_mut().enumerate() {
+                seed.here |= answers.vaults.iter().any(|row| row.get(i) == Some(&true));
+            }
+            self.kept.set(kept);
+        }
         self.answers.set(answers);
         self.rebuild(cx);
         // Make a new wallet's and Restore's single key backed up as words opens on the quick
@@ -737,7 +791,22 @@ impl BackUp {
         let Some(wallet) = (*self.wallet).and_then(|id| view.session.wallet(id)) else {
             return false;
         };
-        self.shape.set(shape_of(view, wallet));
+        let mut shape = shape_of(view, wallet);
+        // A seed whose key was removed since keeps what it has: its passphrase and its kind are
+        // still what the plan keeps of it.
+        for (seed, was) in shape.seeds.iter_mut().zip(&self.shape.seeds) {
+            if !seed.here && seed.name == was.name {
+                seed.passphrase |= was.passphrase;
+                seed.electrum |= was.electrum;
+            }
+        }
+        // Its copies are no longer asked for, and the vaults of the plan are to hold it all the same.
+        let mut kept = shape.clone();
+        for (seed, was) in kept.seeds.iter_mut().zip(&self.kept.seeds) {
+            seed.here |= was.here && seed.name == was.name;
+        }
+        self.kept.set(kept);
+        self.shape.set(shape);
         self.fps.set(seed_fingerprints(&wallet.policy));
         let parts = self
             .fps
@@ -789,17 +858,29 @@ impl BackUp {
     /// An open row that is no longer the next to do closes.
     pub(crate) fn rebuild(&mut self, cx: &Ctx<'_>) {
         let mapped = Mapped::of(cx.compute, &self.shape, &self.answers);
-        let paper: Vec<Vec<usize>> = (0..self.shape.seeds.len())
+        let mut paper: Vec<Vec<usize>> = (0..self.shape.seeds.len())
             .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
             .collect();
         let copies = self.copy_asks(&mapped, &cx.view);
-        let wants = checklist::wants(&self.shape, &self.answers);
+        self.bases.set(self.bases_now(cx));
+        let kept = Mapped::of(cx.compute, &self.kept, &self.answers);
+        let wants = self.vault_plans(&kept, cx);
+        self.wants.set(wants);
+        // A string a vault lacks that is not here either is typed in its set's item too, whether or
+        // not the plan has the set on paper.
+        let typed = self.strings_to_type(&cx.view);
+        for &(i, j) in &typed {
+            if let Some(of) = paper.get_mut(i).filter(|of| !of.contains(&j)) {
+                of.push(j);
+            }
+        }
+        let whole = self.vaults_whole();
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
         let asks = checklist::Asks {
             parts: &self.parts,
             paper: &paper,
             copies: &copies,
-            vaults: &wants,
+            vaults: &whole,
         };
         let rows = checklist::rows(
             &self.shape,
@@ -809,9 +890,37 @@ impl BackUp {
             asks,
             cards,
         );
+        let rows = if *self.kept == *self.shape {
+            rows
+        } else {
+            // The vaults and their sticks as the plan has them with every key it had here.
+            let asks = checklist::Asks {
+                parts: &self.parts,
+                paper: &paper,
+                copies: &copies,
+                vaults: &whole,
+            };
+            let all = checklist::rows(&self.kept, &self.answers, &kept, &self.marks, asks, cards);
+            let listed = |i: Item| rows.iter().any(|r| r.item == i);
+            let of = |r: &Row| matches!(r.item, Item::Vault(_) | Item::Sticks) || listed(r.item);
+            all.into_iter().filter(of).collect()
+        };
+        let mut rows = rows;
+        for &(i, _) in &typed {
+            let item = Item::Codex32(i);
+            if !rows.iter().any(|r| r.item == item) {
+                let at = rows.iter().position(|r| matches!(r.item, Item::Vault(_)));
+                let row = Row {
+                    item,
+                    done: checklist::done(item, &self.marks, asks),
+                    title: checklist::title(item, &self.shape, &self.answers, &mapped, cards),
+                };
+                rows.insert(at.unwrap_or(rows.len()), row);
+            }
+        }
+        self.kept_mapped.set(Some(kept));
         self.paper.set(paper);
         self.copies.set(copies);
-        self.wants.set(wants);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
         // The files the plan now asks for, read against the Outbox as it stands.
@@ -854,12 +963,16 @@ impl BackUp {
         }
     }
 
-    /// A key came or went: the shape is read again and the rows with it. False where the wallet
+    /// Costs what `vaults_reread` costs. A key came or went: the shape is read again, what the vaults
+    /// saved into hold and the rows with it. False where the wallet
     /// is gone.
     pub(crate) fn keys_changed(&mut self, cx: &Ctx<'_>) -> bool {
         if !self.read_shape(&cx.view) {
             return false;
         }
+        // What a vault holds is read against the keys: which of its secrets are held here too, and
+        // which are others than the ones here.
+        self.vaults_reread(cx);
         self.rebuild(cx);
         true
     }
@@ -884,12 +997,13 @@ impl BackUp {
 
     /// Recomputes the rows' done marks from what was done, without working the map out again.
     pub(crate) fn remark(&mut self) {
+        let whole = self.vaults_whole();
         for r in self.rows.iter_mut() {
             let asks = checklist::Asks {
                 parts: &self.parts,
                 paper: &self.paper,
                 copies: &self.copies,
-                vaults: &self.wants,
+                vaults: &whole,
             };
             r.done = checklist::done(r.item, &self.marks, asks);
         }
@@ -902,12 +1016,21 @@ impl BackUp {
     }
 
     /// The vault item whose Save into waits for its answer, with what it sent.
-    pub(crate) fn saving_vault(&self) -> Option<&(usize, checklist::Want)> {
+    pub(crate) fn saving_vault(&self) -> Option<&crate::vault::Saving> {
         self.saving_vault.as_ref()
     }
 
-    pub(crate) fn set_saving_vault(&mut self, to: Option<(usize, checklist::Want)>) {
+    pub(crate) fn set_saving_vault(&mut self, to: Option<crate::vault::Saving>) {
         self.saving_vault.set(to);
+    }
+
+    /// The open vaults Save into was pressed for in this backup.
+    pub(crate) fn saved_into(&self) -> &[crate::vault::SavedInto] {
+        &self.saved_into
+    }
+
+    pub(crate) fn saved_into_mut(&mut self) -> &mut Lost<Vec<crate::vault::SavedInto>> {
+        &mut self.saved_into
     }
 
     /// The sheet that asks what the seeds' records keep, while the vault item it is over is open.
@@ -915,6 +1038,17 @@ impl BackUp {
         self.keeping
             .as_ref()
             .filter(|k| *self.open == Some(Item::Vault(k.vault)))
+    }
+
+    /// The question whether to replace strings, while the vault item it is over is open.
+    pub(crate) fn replacing(&self) -> Option<&crate::vault::Replacing> {
+        self.replacing
+            .as_ref()
+            .filter(|r| *self.open == Some(Item::Vault(r.vault)))
+    }
+
+    pub(crate) fn set_replacing(&mut self, asked: Option<crate::vault::Replacing>) {
+        self.replacing.put(asked);
     }
 
     pub(crate) fn keeping_mut(&mut self) -> &mut Lost<Option<crate::vault::Keeping>> {
@@ -930,9 +1064,24 @@ impl BackUp {
         &mut self.keeps
     }
 
+    /// How many vaults the plan has, by the highest number.
+    pub(crate) fn vaults_planned(&self) -> usize {
+        self.wants.len()
+    }
+
     /// What the plan puts in its vault `v`.
-    pub(crate) fn want(&self, v: usize) -> Option<&checklist::Want> {
-        self.wants.get(v)
+    pub(crate) fn want(&self, v: usize) -> &[faraday_kernel::vaults::Need] {
+        self.wants.get(v).map_or(&[], |p| p.needs.as_slice())
+    }
+
+    /// What the plan keeps out of its vault `v`.
+    pub(crate) fn barred(&self, v: usize) -> Option<&faraday_kernel::vaults::Bars> {
+        self.wants.get(v).map(|p| &p.bars)
+    }
+
+    /// Each seed without its passphrase, by its number.
+    pub(crate) fn bases(&self) -> &[faraday_text::Text] {
+        &self.bases
     }
 
     /// The fingerprint of seed `i`.

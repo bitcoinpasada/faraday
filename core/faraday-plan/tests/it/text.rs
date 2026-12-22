@@ -584,3 +584,65 @@ mod written {
         assert!(marked(&back, At::Software));
     }
 }
+
+/// Invariant: One plan is told the same whatever order the wallet's keys are in, whatever keys a save says wait for their backup and however many rows with no vault it was written with, and another plan of the wallet is told apart.
+/// Regression: A vault's plan was told by its wallet alone, so one that named places since changed passed for the plan; compared as text, the same plan kept for the other key order would never pass, and one written with a key more had another row and its vault's sticks were never written.
+/// Owner: domain
+#[test]
+fn a_plan_is_told_by_what_it_says() {
+    use faraday_plan::renumber_seeds;
+    use faraday_plan::text::{plan_digest, same_plan};
+    let mut shape = shape();
+    shape.keys = 2;
+    shape.seeds.push(Seed {
+        name: Text::of("b"),
+        here: true,
+        shares: false,
+        passphrase: true,
+        electrum: false,
+    });
+    let mut answers = Answers::defaults(&shape);
+    answers.map = Some(vec![faraday_plan::Spot {
+        at: faraday_plan::At::Vault(0),
+        holds: vec![
+            (faraday_plan::What::Seed(0), faraday_plan::Tag::Sealed),
+            (faraday_plan::What::Seed(1), faraday_plan::Tag::Sealed),
+        ],
+    }]);
+    let text = answers.to_text();
+    let moved = renumber_seeds(&text, &[1, 0]).expect("renumbers");
+    let (ab, ba) = (
+        [Text::of("a"), Text::of("b")],
+        [Text::of("b"), Text::of("a")],
+    );
+    let told = plan_digest(&text, &ab);
+    assert_eq!(plan_digest(&moved, &ba), told);
+    assert_eq!(plan_digest(&format!("{}held b\n", &*text), &ab), told);
+    let back = renumber_seeds(&moved, &[1, 0]).expect("renumbers");
+    assert!(same_plan(&back, &text));
+    let more = format!("{}vault 2 00\nsticks 2 000\n", &*text);
+    assert_eq!(plan_digest(&more, &ab), told, "a row with no vault");
+    assert_ne!(plan_digest(&format!("{}vault 2 01\n", &*text), &ab), told);
+    assert_ne!(plan_digest(&text, &ba), told, "another seed's places");
+    answers.places += 1;
+    assert_ne!(plan_digest(&answers.to_text(), &ab), told);
+}
+
+/// Invariant: A plan made while its key was not loaded reads back as it was once the key is: no vault and no place of the passphrase that nobody ticked, and it is told as the plan the vault keeps.
+/// Regression: The rows it had not were read as a new plan's, so after the lock the backup held another plan than its vaults and their sticks were refused for good; a passphrase's row had a new plan's length, and the plan did not read at all.
+/// Owner: domain
+#[test]
+fn a_plan_with_no_row_of_a_key_reads_back_as_it_was() {
+    use faraday_plan::text::plan_digest;
+    let without = shape();
+    let mut with = shape();
+    with.seeds[0].passphrase = true;
+    let mut answers = Answers::defaults(&without);
+    answers.vaults.clear();
+    let text = answers.to_text();
+    let back = Answers::from_text(&with, &text).expect("reads");
+    assert!(back.vaults.iter().chain(&back.pass).flatten().all(|t| !t));
+    let seeds = [Text::of("a")];
+    let told = plan_digest(&text, &seeds);
+    assert_eq!(plan_digest(&back.to_text(), &seeds), told);
+}

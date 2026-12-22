@@ -48,8 +48,12 @@ fn handed(files: Vec<(What, Tag)>) -> Handed {
         answers,
         checksum: t("qwer1234"),
         id: WalletId::from_hex(&"ab".repeat(32)).expect("hex"),
+        same: t(&"ab".repeat(16)),
         name: t("Savings"),
         held: Vec::new(),
+        base: Vec::new(),
+        shares: Vec::new(),
+        opens: Vec::new(),
         marks: Marked::default(),
     }
 }
