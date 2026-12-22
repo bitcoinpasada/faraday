@@ -219,10 +219,17 @@ impl AtLock for MakeWallet {
         self.reveal.hide();
     }
 
+    /// Every passphrase box empties, and the words' ask is dropped: an answer that
+    /// comes with the stick in, or after it, shows nothing. A cosigner's xpub is public and stays.
     fn stick_arrived(&mut self) {
         if let Some(card) = self.card.as_mut() {
             AtLock::stick_arrived(&mut card.making);
         }
+        if let Some(p) = self.slot_pass.as_mut() {
+            AtLock::stick_arrived(&mut p.field);
+        }
+        AtLock::stick_arrived(&mut self.xpub);
+        AtLock::stick_arrived(&mut self.reveal);
     }
 
     /// Every entry, the words, the passphrase and the typed xpub are wiped; the whole state goes

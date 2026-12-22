@@ -137,3 +137,37 @@ fn the_wallet_waits_for_the_key_with_its_passphrase() {
     let of: Vec<_> = add.policy.keys().iter().map(|k| k.fingerprint()).collect();
     assert_eq!(of, [Some(s.fp(1))]);
 }
+
+/// Invariant: A stick put in empties the passphrase boxes of the key in the slot, which stay open for it to be typed again, and drops the Show asked of a key's words being made, so the device check's answer shows none once the stick is out; a cosigner's xpub being typed, which is public, stays.
+/// Regression: The arrival is told to the key being made alone, so a passphrase typed for the key in the slot stays in memory while a stick is read, or a Show asked before the stick opens the words after it.
+/// Owner: app
+#[test]
+fn a_stick_put_in_empties_the_boxes_and_drops_the_show_asked() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = begun(&c);
+    opened(&mut f, &c, &s, 0);
+    typed(&mut f, &tv, &s);
+    assert!(AtLock::holds(&f).typed);
+    AtLock::stick_arrived(&mut f);
+    assert!(!AtLock::holds(&f).typed, "nothing typed is held");
+    assert_eq!(shown(&f, &tv, &s).1, 2, "the boxes stay open");
+
+    let mut g = card_with_words(&c, 7);
+    let gate = show_asked(&mut g, &c);
+    AtLock::stick_arrived(&mut g);
+    cleared(&mut g, &c, gate);
+    assert!(g.word(0, &tv.ctx().view).is_none(), "no word shows");
+
+    let mut x = begun(&c);
+    let _ = card(&mut x, &tv, &s, Press::Kind(NewKind::Multi.index()));
+    let _ = run::onward(&mut x, &tv, &s);
+    let _ = card(&mut x, &tv, &s, Press::XpubOpen(0));
+    let _ = seen(route::<MakeWallet>(
+        &mut x,
+        FlowMsg::Own(Own::Key(Key::Char('x'))),
+        &c,
+    ));
+    AtLock::stick_arrived(&mut x);
+    assert!(AtLock::holds(&x).typed, "the xpub typed stays");
+}
