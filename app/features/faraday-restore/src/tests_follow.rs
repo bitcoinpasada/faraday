@@ -154,6 +154,7 @@ fn a_carried_description_reopens_restore_on_its_slots() {
         &Kept {
             descriptor,
             name: Some(Text::of("Spending")),
+            given: None,
         },
     );
     let (flow, fx) = <crate::Restore as Feature>::start(&mut carried, &tv.ctx());
@@ -185,6 +186,7 @@ fn a_carried_description_reopens_restore_on_its_slots() {
         &Kept {
             descriptor: Text::of("wpkh(\tx)"),
             name: None,
+            given: None,
         },
     );
     let (flow, fx) = <crate::Restore as Feature>::start(&mut torn, &tv.ctx());

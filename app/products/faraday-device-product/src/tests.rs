@@ -217,6 +217,8 @@ mod remove_keys;
 mod restore_account;
 mod restore_load_wallet;
 #[cfg(test)]
+mod restore_sheet;
+#[cfg(test)]
 mod restore_slot;
 #[cfg(test)]
 mod restore_vault_first;

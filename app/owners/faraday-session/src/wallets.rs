@@ -110,6 +110,8 @@ impl Wallets {
             return Ok((self.views[i].id, came));
         }
         if confirm && self.held_for_sheet(keys, &policy, &same) {
+            // The sheet shows the name the wallet will be held under, or none.
+            let name = Some(named(c, name.as_ref())).filter(|n| !n.is_empty());
             let asked = Confirm {
                 policy,
                 name,
