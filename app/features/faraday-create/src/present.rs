@@ -586,19 +586,34 @@ impl MakeWallet {
             blocks.push(self.buttons(view, list));
         }
         if d.xpub_slot == Some(slot_n) {
+            let read = self.xpub.read(0);
+            let edit = read.window_edit();
             blocks.push(Block::Field(faraday_organisms::FieldModel {
-                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
-                    faraday_organisms::PublicField::Address,
-                )),
-                edit: None,
+                keys: faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Public(faraday_organisms::PublicField::Address),
+                    |t| FlowPress::Own(Press::XpubKey(t)),
+                )
+                .of(faraday_organisms::KeyKind::Text)
+                .placed(|p| {
+                    FlowPress::Own(Press::XpubField(faraday_text_field::Press::placed(
+                        p.to, p.double, p.drag,
+                    )))
+                }),
+                edit: Some(faraday_organisms::FieldEdit {
+                    first: read.first(),
+                    caret: edit.caret,
+                    anchor: edit.anchor,
+                }),
                 label: Some(Shown::plain(s.create_type_xpub)),
-                text: Shown::made(Text::of(&self.xpub.read(0).shown())),
+                text: Shown::made(Text::of(&read.shown_window())),
                 focused: true,
                 error: self
                     .xpub_note
                     .as_ref()
                     .map(|r| Shown::made(cosigner_words(&r.why, s))),
-                offered: Offered::No,
+                offered: Offered::Yes(FlowPress::Own(Press::XpubField(
+                    faraday_text_field::Press::Field,
+                ))),
             }));
             blocks.push(self.buttons(
                 view,

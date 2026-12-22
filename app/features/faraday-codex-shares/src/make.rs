@@ -792,7 +792,9 @@ impl Make {
             // The parent's: Suggest draws through `suggest`, Lock in is `ready_to_lock`.
             Press::Suggest | Press::Lock | Press::Cancel => {}
             // The pad's and the keyboard's: the host sends them as entries.
-            Press::Face(_) | Press::Key(_) => {}
+            Press::Face(_) | Press::Key(_) | Press::IdentifierKey(_) => {}
+            // Pressing the identifier's box keeps the typing in it.
+            Press::Identifier => {}
         }
     }
 
@@ -802,6 +804,11 @@ impl Make {
     #[must_use]
     pub fn suggest_draws(&self) -> bool {
         !self.locked && self.work.is_none()
+    }
+
+    /// Whether the card on show is the identifier's, its box taking the typing.
+    pub fn identifying(&self) -> bool {
+        self.open == Some(Card::Identifier) && self.work.is_none()
     }
 
     /// Four characters from the system's randomness for the identifier. Nothing where
@@ -851,6 +858,8 @@ impl Make {
             | Press::K(_)
             | Press::N(_)
             | Press::Suggest
+            | Press::Identifier
+            | Press::IdentifierKey(_)
             | Press::Way(_)
             | Press::Qr
             | Press::Skip

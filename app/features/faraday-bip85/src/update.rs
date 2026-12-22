@@ -310,6 +310,9 @@ impl Bip85 {
             Press::Vault if cx.view.vaults.current().is_none() => {
                 return FlowFx::<Bip85>::none().out(Out::Go(Tool::Vaults));
             }
+            // Pressing the index's box keeps the typing in it.
+            Press::Field => {}
+            Press::FieldKey(t) => self.type_key(t.key, cx),
             Press::AddKey => return FlowFx::<Bip85>::none().out(Out::AddKey),
             Press::Vault => {}
         }

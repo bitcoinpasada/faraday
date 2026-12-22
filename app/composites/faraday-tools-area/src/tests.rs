@@ -3,7 +3,7 @@
 use faraday_app_test::{TestView, hits_of, seen, with_show};
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Gate, ScanFor, Tool};
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_testkit::{kits, test_seeds};
 use faraday_text::secret::SecretText;
 
@@ -360,16 +360,18 @@ fn a_tile_opens_its_childs_page_or_sends_its_tool_up() {
     assert!(goes(&press(&mut state, &cx, Tool::Check).1, Tool::Check));
 }
 
-/// Invariant: A key typed on the calculators page reaches the calculator's field and one typed on the OTS check page reaches its hash field, and one typed on Lightning reaches the words' field on its words card and none on its source card.
-/// Regression: The area had no arm for a typed key, then none for Lightning, so no calculator's field and no Core Lightning words could be typed in on the device.
+/// Invariant: A key typed in a calculator's field, in the OTS check's hash field or in the words' field of Lightning's words card is held by that field's feature, and the area says so.
+/// Regression: The area had no way for a typed key, then none for Lightning, so no calculator's field and no Core Lightning words could be typed in on the device.
 /// Owner: app
 #[test]
 fn a_key_typed_on_a_tools_page_reaches_its_field() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = started(&cx);
-    let _ = Tools::update(&mut state, Msg::Key(Page::Lightning, Key::Char('q')), &cx);
-    assert!(!state.holds().typed, "the source card has no field");
+    let q = || Typed {
+        key: Key::Char('q'),
+        by: KeyBy::Hardware,
+    };
     let lightning = |own| Msg::Lightning(faraday_lightning::Msg::Lightning(FlowMsg::Own(own)));
     let _ = Tools::update(
         &mut state,
@@ -378,10 +380,15 @@ fn a_key_typed_on_a_tools_page_reaches_its_field() {
         )),
         &cx,
     );
-    let _ = Tools::update(&mut state, Msg::Key(Page::Lightning, Key::Char('q')), &cx);
+    let _ = Tools::update(
+        &mut state,
+        lightning(faraday_lightning::LightningPress::WordsKey(q()).into()),
+        &cx,
+    );
     assert!(state.holds().typed, "the words card's field takes it");
     state.at_lock();
-    let _ = Tools::update(&mut state, Msg::Key(Page::Tools, Key::Char('q')), &cx);
+    let key = faraday_calculators::Press::FieldKey(q()).into();
+    let _ = Tools::update(&mut state, Msg::Calculators(FlowMsg::Own(key)), &cx);
     assert_eq!(calculator_field(&state, &cx).1, "q");
     state.at_lock();
     let ots = |own| Msg::OtsCheck(FlowMsg::Own(own));
@@ -392,6 +399,7 @@ fn a_key_typed_on_a_tools_page_reaches_its_field() {
         )),
         &cx,
     );
-    let _ = Tools::update(&mut state, Msg::Key(Page::OtsCheck, Key::Char('q')), &cx);
+    let key = faraday_ots_check::Press::FieldKey(q()).into();
+    let _ = Tools::update(&mut state, ots(key), &cx);
     assert!(state.holds().typed);
 }

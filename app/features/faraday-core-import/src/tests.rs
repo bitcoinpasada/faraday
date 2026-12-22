@@ -12,11 +12,19 @@ use faraday_kernel::{
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_strings::EN;
 
 use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Verdict, WhyNotWhole};
+
+/// A key of the computer's keyboard, as the field's route brings it.
+fn hardware(key: Key) -> Typed {
+    Typed {
+        key,
+        by: KeyBy::Hardware,
+    }
+}
 
 mod file;
 mod sheet_checksum;
@@ -55,7 +63,7 @@ fn press(state: &mut State, cx: &Ctx<'_>, p: Press) -> Seen<Msg, Out> {
 
 fn type_in(state: &mut State, cx: &Ctx<'_>, text: &str) {
     for c in text.chars() {
-        let _ = send(state, cx, FlowMsg::Own(Own::Key(Key::Char(c))));
+        let _ = send(state, cx, FlowMsg::Own(Own::Key(hardware(Key::Char(c)))));
     }
 }
 
@@ -391,13 +399,21 @@ fn enter_in_the_passphrase_field_reads() {
     let view = view();
     let cx = ctx(&view);
     let mut state = chosen(&cx);
-    let fx = send(&mut state, &cx, FlowMsg::Own(Own::Key(Key::Enter)));
+    let fx = send(
+        &mut state,
+        &cx,
+        FlowMsg::Own(Own::Key(hardware(Key::Enter))),
+    );
     assert_eq!(fx.changes.len(), 1);
     assert!(state.inner().running());
     // A second Enter while it is read asks for nothing, and no key goes into the field.
     type_in(&mut state, &cx, "faraday");
     assert!(state.inner().pass.is_empty());
-    let fx = send(&mut state, &cx, FlowMsg::Own(Own::Key(Key::Enter)));
+    let fx = send(
+        &mut state,
+        &cx,
+        FlowMsg::Own(Own::Key(hardware(Key::Enter))),
+    );
     assert!(fx.changes.is_empty() && state.inner().running());
 }
 

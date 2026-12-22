@@ -69,6 +69,11 @@ fn krux_dice<'s>(
         &faraday_randomness::Ask {
             wrap: |pad| faraday_present::FlowPress::Own(faraday_krux::Press::Pad(pad)),
             on_rolls: faraday_present::FlowPress::Own(faraday_krux::Press::Dice),
+            keys: faraday_randomness::rolls_keys(|t| {
+                faraday_present::FlowPress::Own(faraday_krux::Press::Pad(
+                    faraday_randomness::Pad::Key(t),
+                ))
+            }),
             roller: state.krux_dice.roller_offered(view),
             cost_bits: krux.cost_bits(),
         },

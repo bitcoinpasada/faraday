@@ -667,9 +667,12 @@ fn set_time_page<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Cont
         (s.set_time_time, form.time(), Focus::Time),
     ] {
         blocks.push(Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
-                faraday_organisms::PublicField::Number,
-            )),
+            keys: faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Number),
+                Press::TimeKey,
+            )
+            .of(faraday_organisms::KeyKind::TextOnPress)
+            .tab(state.takes_tab()),
             edit: None,
             label: Some(Shown::plain(label)),
             text: Shown::plain(text),

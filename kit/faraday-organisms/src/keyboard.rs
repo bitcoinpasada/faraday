@@ -1005,7 +1005,7 @@ pub fn kind_for(own: KeyboardKind, typing: Option<faraday_atoms::KeyKind>) -> Ke
     use faraday_atoms::KeyKind;
     match typing {
         None => own,
-        Some(KeyKind::Text) => KeyboardKind::Passphrase,
+        Some(KeyKind::Text | KeyKind::TextOnPress) => KeyboardKind::Passphrase,
         Some(KeyKind::Words) => KeyboardKind::Bip39,
         Some(KeyKind::Kana) => KeyboardKind::Kana,
         Some(KeyKind::Jamo) => KeyboardKind::Jamo,

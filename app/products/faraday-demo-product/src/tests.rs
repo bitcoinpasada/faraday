@@ -45,6 +45,7 @@ mod idle_locked;
 mod idle_warning;
 mod invoice_paste;
 mod key_details;
+mod keyboard_button;
 mod medium_words;
 mod messages_samples;
 mod motion_setting;

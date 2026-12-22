@@ -1120,7 +1120,7 @@ held = "gone: the runtime keeps the field typed in above the keyboard for every 
 # On a one-column layout a press on the guide contents' Find did not focus it or bring the keyboard up.
 [[fix]]
 commit = "bd3def143"
-held = "gone: the guide's Find is a field of the guide sheet whose press the runtime treats as any field's press, focus and keyboard rising together (faraday-runtime frame.rs `osk_follow`; device-product test field_keyboard.rs `a_press_on_a_field_brings_the_keyboard_up_on_the_pi`)"
+held = "gone: the guide's Find is a field of the guide sheet on the key route, so a press on it brings the keyboard up as any field's does (device-product test typed_pages.rs `the_frames_own_fields_raise_the_keyboard_and_take_its_keys`)"
 
 # At 1280 x 800 a GPG key's page drew Backup over its Renew row's second line, and Files' line ran past the For the stick column.
 [[fix]]

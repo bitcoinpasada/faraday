@@ -772,24 +772,10 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         // field took, the line left by Escape, and is not typed in it.
         Page::Entry if state.add_key.line_has_the_keys() => Effects::none(),
         Page::Entry => Keys::update(state, Msg::AddKey(faraday_add_key::Msg::Key(key)), cx),
-        Page::Bip85 => Keys::update(
-            state,
-            Msg::Bip85(FlowMsg::Own(faraday_bip85::Own::Key(key))),
-            cx,
-        ),
-        Page::Convert => Keys::update(
-            state,
-            Msg::Convert(FlowMsg::Own(faraday_convert::Own::Typed(key))),
-            cx,
-        ),
-        Page::Vanity => Keys::update(
-            state,
-            Msg::Vanity(FlowMsg::Own(faraday_vanity::Own::Field(
-                faraday_vanity::FieldMsg::Key(key),
-            ))),
-            cx,
-        ),
-        // The worksheet is the only field on New key, and only while it is open.
+        // Each one's field takes its keys by its own route.
+        Page::Bip85 | Page::Convert | Page::Vanity => Effects::none(),
+        // The worksheet's identifier has its own route; the rest of it is typed by the page.
+        Page::KeyGen if state.codex_shares.identifying() => Effects::none(),
         Page::KeyGen if state.codex_shares.open() => Keys::update(
             state,
             Msg::CodexShares(faraday_codex_shares::Msg::Key(key)),
@@ -802,8 +788,8 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             Msg::KeyGen(FlowMsg::Own(faraday_keygen::Own::Key(key))),
             cx,
         ),
-        // The dice entry is the tool's one field with no route of its own; Escape is not its key.
-        Page::KefTool if state.krux.inner().rolling() && key != Key::Escape => {
+        // The dice entry's number of rolls has no route of its own; Escape is not its key.
+        Page::KefTool if state.krux_rolling() && key != Key::Escape => {
             Keys::update(state, Msg::KruxDice(faraday_randomness::Msg::Key(key)), cx)
         }
         Page::KefTool => Effects::none(),

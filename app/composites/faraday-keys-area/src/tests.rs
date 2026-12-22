@@ -964,6 +964,10 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
         let _ = Keys::update(state, Msg::Key(page, Key::Char(c)), &cx);
     };
 
+    let on_field = |c| faraday_port::event::Typed {
+        key: Key::Char(c),
+        by: faraday_port::event::KeyBy::Hardware,
+    };
     typed(&mut state, Page::KefTool, 'a');
     typed(&mut state, Page::KeyGen, 'a');
     assert!(!state.add_key.typed());
@@ -975,14 +979,16 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
     // Picking the key goes on by itself (one choice); one Forward then reaches the index.
     let _ = Keys::update(&mut state, own(BipPress::Pick(fp.unwrap_or_default())), &cx);
     let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Forward), &cx);
-    typed(&mut state, Page::Bip85, '7');
+    let seven = BipPress::FieldKey(on_field('7')).into();
+    let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Own(seven)), &cx);
     assert_eq!(state.bip85.inner().index(), Some(7));
 
     let vanity = |own| Msg::Vanity(FlowMsg::Own(own));
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Dial(0))), &cx);
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Script(2))), &cx);
     let fixed = state.vanity.inner().prefix_text().to_owned();
-    typed(&mut state, Page::Vanity, 'x');
+    let x = VPress::FieldKey(on_field('x')).into();
+    let _ = Keys::update(&mut state, vanity(x), &cx);
     assert_eq!(state.vanity.inner().prefix_text(), format!("{fixed}x"));
 }
 
