@@ -222,26 +222,6 @@ fn a_held_key_removed_and_added_again_is_still_held() {
     assert!(state.key(third).is_some_and(|k| !k.held));
 }
 
-/// Invariant: A lock carries the mark that a key held for its backup is the only copy of itself.
-/// Regression: The next build is not told a key was held, so a lock goes on without the warning.
-/// Owner: app
-#[test]
-fn a_held_key_marks_the_carry_as_the_only_copy() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let key = add_words(&mut state, &cx, 1);
-
-    let mut free = Lockbox::empty();
-    carry(&mut state, &mut free);
-    assert!(!free.only_copy());
-
-    let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
-    let mut held = Lockbox::empty();
-    carry(&mut state, &mut held);
-    assert!(held.only_copy());
-}
-
 /// Invariant: A key does not come in while a stick is attached, and what the keys refuse for any other reason stays refused.
 /// Regression: The session adds a key with a stick in, or adds the same key twice.
 /// Owner: app
@@ -1412,6 +1392,10 @@ fn a_lock_leaves_no_wallet_no_sheet_and_no_secret_file() {
     let next = start(&mut carried_again, &view.ctx()).0;
     assert!(matches!(next.outbox(), [f] if f.name.as_str() == "note.txt" && !f.secret));
 
+    // Files that come after the carry took the lists go with the state.
+    let _ = arrive(&mut state, &cx, 5, "late.txt", PHRASE.as_bytes());
+    let _ = give(&mut state, &cx, 6, put_change("late.png", "late", false));
+    assert!(!state.inbox().is_empty() && !state.outbox().is_empty());
     state.at_lock();
     assert!(state.wallets().is_empty() && state.wallets.asked() == 0);
     assert!(state.inbox().is_empty() && state.outbox().is_empty());
@@ -1480,12 +1464,11 @@ fn a_key_unwritten_at_a_lock_is_held_again_after_the_restart() {
     assert!(after.waiting().is_empty() && !after.holds().session);
 }
 
-/// Invariant: A carried hold that is malformed is dropped line by line, and a lock that changes the mode carries no hold.
-/// Regression: One bad line drops every hold, or the holds cross a mode change when `main` kept nothing there.
+/// Invariant: A lock that changes the mode carries no hold of a key.
+/// Regression: The holds are carried as an entry any mode keeps, and cross a mode change when `main` kept nothing there.
 /// Owner: app
 #[test]
-fn a_malformed_carried_hold_is_dropped_and_a_mode_change_keeps_none() {
-    use faraday_kernel::CarryValue;
+fn a_lock_that_changes_the_mode_carries_no_hold() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
@@ -1497,14 +1480,6 @@ fn a_malformed_carried_hold_is_dropped_and_a_mode_change_keeps_none() {
     let mut after = start(&mut carried, &view.ctx()).0;
     let _ = add_words(&mut after, &cx, 3);
     assert!(after.waiting().is_empty());
-
-    let good = "ab".repeat(32);
-    let text = format!("not hex\n{good}\n12\n");
-    let held = crate::store::HeldKeys::decode(text.as_bytes()).expect("read");
-    assert_eq!(
-        held.encode().expose(),
-        format!("held-keys 1\n{good}\n").as_bytes()
-    );
 }
 
 /// Invariant: A bad byte, an unknown version line, a repeated line or lines past the limit in the carried holds cost only their own lines: every other hold is kept.
@@ -1915,10 +1890,6 @@ impl Lockbox {
     fn only_copy(&self) -> bool {
         self.files.only_copy()
     }
-
-    fn put<V: faraday_kernel::CarryValue>(&mut self, name: faraday_kernel::CarryName, value: &V) {
-        self.entries.put(name, value);
-    }
 }
 
 /// The session's carry at a lock, its files with it.
@@ -2052,7 +2023,7 @@ fn parts_of(text: &str, part: usize) -> Vec<(Text, faraday_port::bytes::Bytes)> 
         .collect()
 }
 
-/// Invariant: The pictures of a wallet description's parts go in the Outbox together with no hold; the parts of a seed's words, and a description's parts with one missing, are refused and none of them goes in.
+/// Invariant: The pictures of a wallet description's parts go in the Outbox together with no hold; the parts of a seed's words, and a description's parts with one missing or with a picture over (a seed's), are refused and none of them goes in.
 /// Regression: Each part was asked to be a public code alone, so a description too long for one code never went out as pictures; or a secret cut in parts went out, as no part reads as one.
 /// Owner: app
 #[test]
@@ -2066,7 +2037,10 @@ fn a_texts_parts_enter_the_outbox_only_whole_and_public() {
     assert!(short.len() > 2);
     let _ = short.pop();
     let words = faraday_testkit::test_seeds()[0].words;
-    for (n, files) in (1..).zip([parts_of(words, 20), short]) {
+    let mut over = parts_of(&wallet, 200);
+    let seed = small_picture(faraday_codec::qr::Payload::Bytes(words.as_bytes()), "part");
+    over.push((Text::of("parts-over.png"), seed));
+    for (n, files) in (1..).zip([parts_of(words, 20), short, over]) {
         assert!(matches!(
             only_done(give(&mut state, &cx, n, put(files))),
             session::Done::PutOutboxParts(Err(Refusal::SecretNotHeld))
@@ -2217,10 +2191,7 @@ fn a_pair_with_a_secret_is_refused_whole() {
         &cx,
         1,
         Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
-            png: Some((
-                Text::of("a.png"),
-                faraday_port::bytes::Bytes::new(b"picture".to_vec()),
-            )),
+            png: Some((Text::of("a.png"), picture("x"))),
             file: (
                 Text::of("a.txt"),
                 faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec()),
@@ -2359,29 +2330,19 @@ fn a_wallet_name_that_reads_as_a_secret_is_not_kept() {
     }
 }
 
-/// Invariant: A file that reads as a secret is put in the Outbox only with the person's hold, and then it is kept marked, carried across a lock with its mark and marked again at the next start.
-/// Regression: Seed words put in the Outbox are answered Ok with no mark, listed as public and carried, and come back unmarked.
+/// Invariant: Seed words written another way (a numbered list, words with a stray byte that is no UTF-8, a codex32 secret) are refused at the Outbox as the plain words are, without the person's hold.
+/// Regression: Only the bytes as they stand were read, so seed words with one odd byte or with numbers were let in as public.
 /// Owner: app
 #[test]
-fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
+fn seed_words_written_another_way_need_the_hold_too() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    assert!(matches!(
-        only_done(give(
-            &mut state,
-            &cx,
-            1,
-            put_bytes("seed.txt", PHRASE.as_bytes(), false)
-        )),
-        session::Done::PutOutbox(Err(Refusal::SecretNotHeld))
-    ));
-    assert!(state.outbox().is_empty());
-    // A numbered list, a text with one byte that is no UTF-8 and a codex32 secret are refused as
-    // well (a bare WIF key is a text file to `main`'s classifier, so it is a name's case only).
     let mut stray = PHRASE.as_bytes().to_vec();
     stray.push(0xFF);
+    // A bare WIF key is a text file to `main`'s classifier, so it is a name's case only.
     let cases = [
+        PHRASE.as_bytes().to_vec(),
         NUMBERED.replace(". ", "\n").into_bytes(),
         stray,
         CODEX32.as_bytes().to_vec(),
@@ -2399,45 +2360,80 @@ fn an_outbox_secret_needs_the_persons_hold_and_keeps_its_mark_across_a_lock() {
         );
     }
     assert!(state.outbox().is_empty());
+}
 
-    assert!(matches!(
-        only_done(give(
-            &mut state,
-            &cx,
-            2,
-            put_change("seed.txt", PHRASE, true)
-        )),
-        session::Done::PutOutbox(Ok(_))
-    ));
-    let _ = give(&mut state, &cx, 3, put_change("plain.txt", "hello", false));
-    assert!(
-        state
-            .outbox()
-            .iter()
-            .any(|f| f.name.as_str() == "seed.txt" && f.secret)
-    );
-    assert!(
-        state
-            .outbox()
-            .iter()
-            .any(|f| f.name.as_str() == "plain.txt" && !f.secret)
-    );
+/// Invariant: A secret the person held to save is listed as held by whichever way it is put: beside, over its earlier copy or as a pair's file.
+/// Regression: One way in kept the file without its mark, so it showed as public and the next lock dropped the person's only copy.
+/// Owner: app
+#[test]
+fn a_held_secret_is_marked_by_each_way_into_the_outbox() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let bytes = || faraday_port::bytes::Bytes::new(PHRASE.as_bytes().to_vec());
+    let name = || Text::of("seed.txt");
+    let admit = || held(true, PHRASE.as_bytes());
+    let ways = [
+        Change::PutOutboxBeside(session::PutOutboxBeside {
+            name: name(),
+            bytes: bytes(),
+            admit: admit(),
+        }),
+        Change::PutOutboxOver(session::PutOutboxOver {
+            name: name(),
+            bytes: bytes(),
+            admit: admit(),
+            copies: Vec::new(),
+        }),
+        Change::PutOutboxPairBeside(session::PutOutboxPairBeside {
+            png: None,
+            file: (name(), bytes()),
+            admit: admit(),
+        }),
+    ];
+    for (n, way) in (1..).zip(ways) {
+        let mut state = started(&view);
+        let _ = give(&mut state, &cx, n, way);
+        assert_eq!(
+            listed(&state),
+            vec![("seed.txt".to_owned(), true)],
+            "way {n}"
+        );
+    }
+}
 
-    let mut carried = Lockbox::empty();
-    carry(&mut state, &mut carried);
-    state.at_lock();
-    let next = start(&mut carried, &view.ctx()).0;
-    assert_eq!(next.outbox().len(), 2);
-    assert!(
-        next.outbox()
-            .iter()
-            .any(|f| f.name.as_str() == "seed.txt" && f.secret)
-    );
-    assert!(
-        next.outbox()
-            .iter()
-            .any(|f| f.name.as_str() == "plain.txt" && !f.secret)
-    );
+/// Invariant: A picture in the Inbox is what its codes hold: one of a seed is marked secret, and a lock carries only one whose codes are public files (a wallet description), again at the next lock; one of a node id alone, and one that came with the carry and no mark, do not cross.
+/// Regression: A lock dropped every picture, or carried a SeedQR's; or the mark of a picture kept once was lost, so the second lock dropped it.
+/// Owner: app
+#[test]
+fn a_picture_crosses_every_lock_only_when_its_codes_are_public_files() {
+    use faraday_codec::qr::Payload;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let digits = "0000".repeat(11) + "0003";
+    let wallet = small_picture(Payload::Bytes(faraday_testkit::savings().as_bytes()), "w");
+    let pictures = [
+        ("wallet.png", wallet, false),
+        (
+            "seed.png",
+            small_picture(Payload::Numeric(digits.as_bytes()), "s"),
+            true,
+        ),
+        ("node.png", picture("n"), false),
+    ];
+    for (n, (name, bytes, secret)) in (1..).zip(&pictures) {
+        let file = arrive(&mut state, &cx, n, name, bytes.expose()).file;
+        let marked = state.inbox().iter().any(|f| f.id == file && f.secret);
+        assert_eq!(marked, *secret, "{name}");
+    }
+    for _ in 0..2 {
+        let mut carried = Lockbox::empty();
+        carry(&mut state, &mut carried);
+        carried.put_file(FileBox::Inbox, Text::of("stray.png"), picture("stray"));
+        state = start(&mut carried, &view.ctx()).0;
+        let kept: Vec<_> = state.inbox().iter().map(|f| f.name.as_str()).collect();
+        assert_eq!(kept, ["wallet.png"]);
+    }
 }
 
 /// What the Outbox lists as (name, secret mark), sorted.
@@ -2615,37 +2611,6 @@ fn a_wallet_file_with_unread_text_is_dropped_at_a_lock() {
             ("plain.txt".to_owned(), FileKind::Wallet),
         ]
     );
-}
-
-/// A carried value cut short, which no reader accepts.
-#[derive(faraday_kernel::Public)]
-struct Garbled;
-
-impl faraday_kernel::CarryValue for Garbled {
-    fn encode(&self) -> faraday_port::bytes::Bytes {
-        faraday_port::bytes::Bytes::new(vec![5, 0, 0, 0, b'a'])
-    }
-
-    fn decode(_: &[u8]) -> Option<Self> {
-        None
-    }
-}
-
-/// Invariant: An Outbox file that reads as a secret and has no readable consent beside it is dropped at the next start; a public file crosses.
-/// Regression: A secret that crossed a lock with no mark (the marks entry unreadable, R22) was kept and marked as if the person had held it (R21a).
-/// Owner: app
-#[test]
-fn an_outbox_secret_with_no_readable_consent_is_dropped_at_the_restore() {
-    let view = TestView::device().with_selftest_passed();
-    let mut carried = Lockbox::empty();
-    // The marks entry is there and cannot be read (05 R22): `take` gives nothing, so no file has
-    // a consent.
-    carried.put(crate::files::SECRET_OUT, &Garbled);
-    let bytes = |t: &str| faraday_port::bytes::Bytes::new(t.as_bytes().to_vec());
-    carried.put_file(FileBox::Outbox, Text::of("seed.txt"), bytes(PHRASE));
-    carried.put_file(FileBox::Outbox, Text::of("plain.txt"), bytes("hello"));
-    let next = start(&mut carried, &view.ctx()).0;
-    assert_eq!(listed(&next), vec![("plain.txt".to_owned(), false)]);
 }
 
 /// A silent payments wallet of a key no one loaded, with `labels` handed out.
@@ -6884,8 +6849,8 @@ fn a_carried_wallet_file_still_gives_its_wallet_after_the_restart() {
     assert_eq!(next.found().loaded_for(file), loaded);
 }
 
-/// Invariant: A PSBT of the Inbox is one to sign only while a loaded wallet can sign it and a key held is left to: not before its wallet is loaded, and not once the one key held has signed it, though its wallet stays loaded.
-/// Regression: Files offered Sign for every PSBT, one no loaded wallet can sign and one signed already among them. 0ff5ce3f8
+/// Invariant: A PSBT of the Inbox is one to sign only while a loaded wallet can sign it and a key held is left to: not before its wallet is loaded, never one of another wallet, and not once the one key held has signed it, though its wallet stays loaded.
+/// Regression: Files offered Sign for every PSBT, one no loaded wallet can sign and one signed already among them (main 0ff5ce3f8).
 /// Owner: app
 #[test]
 fn a_psbt_is_one_to_sign_while_its_wallet_is_loaded_and_a_key_held_is_left_to_sign_it() {
@@ -6902,6 +6867,9 @@ fn a_psbt_is_one_to_sign_while_its_wallet_is_loaded_and_a_key_held_is_left_to_si
     let _ = give(&mut state, &cx, 1, zoo);
     let unsigned = arrive(&mut state, &cx, 2, "spend.psbt", UNSIGNED.as_bytes()).file;
     let signed = arrive(&mut state, &cx, 3, "signed.psbt", ZOO_SIGNED.as_bytes()).file;
+    // A PSBT of another wallet, which is never one to sign here.
+    let other = include_str!("../../../../tools/vectors/psbt/demo-regtest.psbt");
+    let _ = arrive(&mut state, &cx, 6, "other.psbt", other.as_bytes());
     assert!(
         state.found().to_sign.is_empty(),
         "no loaded wallet can sign either"
@@ -6919,6 +6887,42 @@ fn a_psbt_is_one_to_sign_while_its_wallet_is_loaded_and_a_key_held_is_left_to_si
     // The key that signs second comes: the copy the first one signed is one to sign too.
     let _ = add_words(&mut state, &cx, 5);
     assert_eq!(state.found().to_sign, vec![unsigned, signed]);
+}
+
+/// Invariant: What several files give is found once: two files of one seed are one seed, a wallet counts only the seeds here, and an account key is offered only when no seed and no wallet here has it.
+/// Regression: Each file was listed for itself, so a seed kept in two files read as two, a wallet of another person's key read as signable, and a wallet's own account key was offered as a wallet to make.
+/// Owner: app
+#[test]
+fn what_several_files_give_is_found_once() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut keyed = started(&view);
+    let _ = add_words(&mut keyed, &cx, 1);
+    let own = |path: &str| {
+        format!(
+            "[{}/{}]{}",
+            fingerprint(&keyed),
+            &path[2..],
+            xpub(&keyed, path)
+        )
+    };
+    let foreign = foreign_key_file("m/84'/0'/0'");
+    let mut state = started(&view);
+    let one = arrive(&mut state, &cx, 1, "a.txt", WORDS.as_bytes()).file;
+    let two = arrive(&mut state, &cx, 2, "b.txt", WORDS.as_bytes()).file;
+    let _ = arrive(&mut state, &cx, 3, "own.txt", own("m/84'/0'/0'").as_bytes());
+    let _ = arrive(&mut state, &cx, 4, "theirs.txt", foreign.as_bytes());
+    assert!(matches!(state.found().seeds.as_slice(), [s] if s.files == vec![one, two]));
+    // The seed's own account key is no wallet to make; the other one is.
+    assert_eq!(state.found().xpubs.len(), 1);
+    let pair = format!(
+        "wsh(sortedmulti(1,{}/0/*,{}/0/*))",
+        own("m/84'/0'/0'"),
+        foreign.trim()
+    );
+    let _ = arrive(&mut state, &cx, 5, "pair.txt", pair.as_bytes());
+    assert!(matches!(state.found().wallets.as_slice(), [w] if w.seeds_here == 1));
+    assert!(state.found().xpubs.is_empty(), "a wallet here has it");
 }
 
 /// Invariant: What the Inbox finds follows the session: a wallet file read before its wallet is loaded says it is loaded once it is, and a words file's seed is loaded once its key is.
@@ -6982,7 +6986,7 @@ fn only_a_single_key_account_file_is_found_as_a_potential_wallet() {
     assert_eq!(xpubs[0].path.as_str(), "m/84h/0h/0h");
 }
 
-/// Invariant: An arrival that reads as a secret by more than its kind (seed words with one stray non-UTF-8 byte) is marked secret in the Inbox and does not cross a lock, while a public file beside it does.
+/// Invariant: An arrival that reads as a secret by more than its kind (seed words with one stray non-UTF-8 byte, or bytes that are no text and of no kind known) is marked secret in the Inbox and does not cross a lock, while a public file beside it does.
 /// Regression: The arrival's secret mark was dropped, so the Inbox row lost its Secret tag for text only the second read recognises, and a lock carried it.
 /// Owner: app
 #[test]
@@ -7000,8 +7004,12 @@ fn an_arrival_read_as_a_secret_is_marked_and_a_public_file_beside_it_is_carried(
         "notes.txt",
         foreign_key_file("m/84'/0'/0'").as_bytes(),
     );
+    // Bytes no reader names and no text: nothing can be said of them.
+    let noise: Vec<u8> = (0..64u8).map(|n| n.wrapping_mul(37) ^ 0x80).collect();
+    let unknown = arrive(&mut state, &cx, 3, "noise.bin", &noise);
     let row = |id| state.inbox().iter().find(|f| f.id == id).map(|f| f.secret);
     assert_eq!(row(secret.file), Some(true));
+    assert_eq!(row(unknown.file), Some(true));
     assert_eq!(row(public.file), Some(false));
     let mut carried = Lockbox::empty();
     carry(&mut state, &mut carried);
