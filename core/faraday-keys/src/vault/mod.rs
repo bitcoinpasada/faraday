@@ -26,14 +26,15 @@
 
 use std::cell::{Cell, OnceCell};
 use std::collections::BTreeSet;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::Refusal;
 use faraday_bip::bip39::Mnemonic;
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::{Compute, Work};
+use faraday_strings::Strings;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::file::Change;
@@ -642,44 +643,64 @@ impl<'a> Records<'a> {
 /// (`docs/VAULT.md` §7): one group per kind, and the titles of the items
 /// that have none of their own. `{fingerprint}` and `{for}` in a title
 /// stand for the key's fingerprint and the fingerprint a secret is for.
-/// The caller sets them once ([`OpenVaults::set_names`]).
-#[derive(Debug, Clone, Default)]
+/// Every store has them from the start ([`OpenVaults::default`]): none is made without.
+#[derive(Debug, Clone)]
 #[allow(
     clippy::disallowed_methods,
     reason = "a derived Clone: no secret type derives it"
 )]
-pub struct Names {
+pub(crate) struct Names {
     /// Group of seeds.
-    pub group_keys: &'static str,
+    group_keys: &'static str,
     /// Group of wallets.
-    pub group_wallets: &'static str,
+    group_wallets: &'static str,
     /// Group of notes.
-    pub group_notes: &'static str,
+    group_notes: &'static str,
     /// Group of recovery sheets.
-    pub group_sheets: &'static str,
+    group_sheets: &'static str,
     /// Group of GPG keys.
-    pub group_gpg: &'static str,
+    group_gpg: &'static str,
     /// Group of Secure Boot keys.
-    pub group_secure_boot: &'static str,
+    group_secure_boot: &'static str,
     /// Group of wallet shares.
-    pub group_wallet_shares: &'static str,
+    group_wallet_shares: &'static str,
     /// Group of passphrases.
-    pub group_passphrases: &'static str,
+    group_passphrases: &'static str,
     /// Group of codex32 shares.
-    pub group_shares: &'static str,
+    group_shares: &'static str,
     /// A key with no label: "Key {fingerprint}".
-    pub title_key: &'static str,
+    title_key: &'static str,
     /// A note.
-    pub title_note: &'static str,
+    title_note: &'static str,
     /// A passphrase: "Passphrase for {for}".
-    pub title_passphrase: &'static str,
+    title_passphrase: &'static str,
     /// A codex32 share: "Codex32 share for {for}".
-    pub title_share: &'static str,
+    title_share: &'static str,
     /// Secure Boot keys.
-    pub title_secure_boot: &'static str,
+    title_secure_boot: &'static str,
 }
 
 impl Names {
+    /// The names as `s` words them.
+    fn of(s: &'static Strings) -> Names {
+        Names {
+            group_keys: s.vault_group_keys,
+            group_wallets: s.vault_group_wallets,
+            group_notes: s.vault_group_notes,
+            group_sheets: s.vault_group_sheets,
+            group_gpg: s.vault_group_gpg,
+            group_secure_boot: s.vault_group_secure_boot,
+            group_wallet_shares: s.vault_group_wallet_shares,
+            group_passphrases: s.vault_group_passphrases,
+            group_shares: s.vault_group_shares,
+            title_key: s.vault_title_key,
+            title_note: s.vault_title_note,
+            title_passphrase: s.vault_title_passphrase,
+            title_share: s.vault_title_share,
+            title_secure_boot: s.vault_title_secure_boot,
+        }
+    }
+
     /// What the longest group name and the longest title take as markup,
     /// with the hex of a fingerprint among them: the bound of the
     /// names one record's entry may carry.
@@ -1405,14 +1426,14 @@ impl Slot {
         }
     }
 
-    /// Costs a read of the free memory, a copy of the document, a count of
+    /// Costs a copy of the document, a count of
     /// it and a read of each item put. The plaintext a seal would take with
-    /// `ov` applied, as an exact count, made only where the memory free at
-    /// this moment holds the copy; else [`NoRoom::Short`], and no bound
+    /// `ov` applied, as an exact count, made only where the room last told
+    /// ([`OpenVaults::set_copy_room`]) holds the copy; else [`NoRoom::Short`], and no bound
     /// stands in for it.
     fn used_with(&self, c: &Compute, names: &Names, ov: &Overlay<'_>) -> Result<usize, NoRoom> {
         let len = self.copy_len(names, ov);
-        if self.copy_room.fresh().is_some_and(|room| len > room) {
+        if !self.copy_room.holds(len) {
             return Err(NoRoom::Short(len));
         }
         // Each new entry and group gets a UUID of its own, as the seal's:
@@ -1498,25 +1519,21 @@ pub enum Room {
     Short(usize),
 }
 
-/// The longest document a copy may be made of, as this computer has free
-/// memory, shared by the store and its slots. Where a reader is set, a
-/// count that copies the document reads it first, so the room is the
-/// memory free at that moment.
+/// The room a copy of a document may take, from what is free: one figure for the store and its
+/// slots.
 struct CopyRoom {
-    /// The last room, in bytes; [`CopyRoom::NONE`] for none known.
+    /// The last room told, in bytes; [`CopyRoom::NONE`] for none known.
     last: AtomicUsize,
-    reader: Mutex<Option<CopyReader>>,
+    /// A count was not made for want of room since this was last taken.
+    short: AtomicBool,
 }
-
-/// What reads the room a copy may take now.
-type CopyReader = Box<dyn Fn() -> Option<usize> + Send + Sync>;
 
 impl Default for CopyRoom {
     /// No room known, so no copy is refused.
     fn default() -> Self {
         Self {
             last: AtomicUsize::new(Self::NONE),
-            reader: Mutex::new(None),
+            short: AtomicBool::new(false),
         }
     }
 }
@@ -1524,24 +1541,19 @@ impl Default for CopyRoom {
 impl CopyRoom {
     const NONE: usize = usize::MAX;
 
-    fn get(&self) -> Option<usize> {
-        match self.last.load(Ordering::Relaxed) {
-            Self::NONE => None,
-            n => Some(n),
-        }
-    }
-
     fn set(&self, room: Option<usize>) {
         self.last
             .store(room.unwrap_or(Self::NONE), Ordering::Relaxed);
     }
 
-    /// Costs a read of the free memory when a reader is set. The room now.
-    fn fresh(&self) -> Option<usize> {
-        if let Some(read) = self.reader.lock().ok().as_deref().and_then(Option::as_ref) {
-            self.set(read());
+    /// Whether a copy of `len` bytes may be made; one that may not is remembered.
+    fn holds(&self, len: usize) -> bool {
+        let room = self.last.load(Ordering::Relaxed);
+        let holds = room == Self::NONE || len <= room;
+        if !holds {
+            self.short.store(true, Ordering::Relaxed);
         }
-        self.get()
+        holds
     }
 }
 
@@ -1556,7 +1568,6 @@ impl CopyRoom {
 /// [`OpenVaults::version`] moves with every edit of its records, and only
 /// then; the facts worked out of the key records' words are dropped with
 /// it.
-#[derive(Default)]
 pub struct OpenVaults {
     slots: Vec<Slot>,
     next: u32,
@@ -1574,6 +1585,22 @@ pub struct OpenVaults {
     epoch: u64,
     /// The `epoch` a job of those fingerprints was started for.
     marked_done: Cell<Option<u64>>,
+}
+
+impl Default for OpenVaults {
+    /// A store holding no vault, with the names it writes into each (`docs/VAULT.md` §7).
+    fn default() -> OpenVaults {
+        OpenVaults {
+            slots: Vec::new(),
+            next: 0,
+            names: Names::of(&faraday_strings::EN),
+            limit: None,
+            copy_room: Arc::default(),
+            made_parts: None,
+            epoch: 0,
+            marked_done: Cell::default(),
+        }
+    }
 }
 
 type Codex32 = faraday_bip::codex32::Codex32;

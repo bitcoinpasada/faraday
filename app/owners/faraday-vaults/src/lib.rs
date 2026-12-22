@@ -34,6 +34,7 @@ mod page;
 mod present;
 mod put_every;
 mod rekey;
+mod room;
 mod save;
 #[cfg(test)]
 mod save_tests;

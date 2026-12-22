@@ -17,7 +17,9 @@ mod file_asked;
 mod flow_unlock;
 mod hand_tick;
 mod let_go;
+mod memory_free;
 mod moved_first;
+mod names_written;
 mod plan_seals;
 mod put_every;
 mod save_panel;
@@ -1287,7 +1289,15 @@ fn a_lock_without_saving_still_seals_the_vaults_the_sheet_named() {
     ));
     assert!(state.open.store.vault_id(a).is_some());
     assert!(state.open.store.vault_id(b).is_some());
-    assert!(fx.dones.is_empty() && fx.changes.len() == 1);
+    assert!(fx.dones.is_empty() && fx.changes.is_empty());
+    // What is free is read first, and holds the seal: the first is drawn for.
+    let draws = fx.asks.into_iter().map(|ask| {
+        let told = faraday_app_test::answer(ask, faraday_port::Answer::Memory(Some(4000)));
+        let fx = seen(Vaults::update(&mut state, told, &cx));
+        assert!(fx.dones.is_empty());
+        fx.changes.len()
+    });
+    assert_eq!(draws.sum::<usize>(), 1);
 }
 
 /// Runs `msg` and every message it sends the composite, as the runtime does.

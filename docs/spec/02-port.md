@@ -642,7 +642,9 @@ from the adapter's best source (the kernel's random device on the device, the op
 and which one (`DevRandom`, `Os`), which New key words. The app asks at start and whenever it
 rotates its session key (`features/randomness.md`). `Ask::Memory` is answered with the MiB free
 now, which a vault's unlock reads before it asks Argon2id for memory
-(`features/vault-unlock.md`). It replaces `main`'s `set_memory_reader`, a function the app called.
+(`features/vault-unlock.md`), a seal before it starts, and the vault owner as a vault opens and
+after each change, for the counts of room that copy the document (`docs/VAULT.md` §2). It replaces
+`main`'s `set_memory_reader`, a function the app called.
 
 ### 4.8 Settings
 

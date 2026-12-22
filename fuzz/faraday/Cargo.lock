@@ -1171,7 +1171,6 @@ dependencies = [
  "faraday-psbt",
  "faraday-qr",
  "faraday-sb",
- "faraday-strings",
  "faraday-text",
  "faraday-vault",
  "zeroize",

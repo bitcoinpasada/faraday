@@ -73,16 +73,18 @@ impl OpenVaults {
         self.copy_room.set(bytes);
     }
 
-    /// Tells the store how to read the room a copy may be made of now, so
-    /// that a count that copies a document reads it first, never takes it
-    /// from an earlier reading.
-    pub fn set_copy_reader(&self, read: impl Fn() -> Option<usize> + Send + Sync + 'static) {
-        if let Ok(mut r) = self.copy_room.reader.lock() {
-            *r = Some(Box::new(read));
-        }
+    /// A lookup. What [`OpenVaults::take_copy_short`] would answer, left as it is.
+    pub fn copy_was_short(&self) -> bool {
+        self.copy_room.short.load(Ordering::Relaxed)
     }
 
-    /// Costs what [`Slot::used_with`] costs: a read of the free memory, a
+    /// Whether a count was not made for want of room since this was last asked: what is free is
+    /// then worth reading again. The answer is given once.
+    pub fn take_copy_short(&self) -> bool {
+        self.copy_room.short.swap(false, Ordering::Relaxed)
+    }
+
+    /// Costs what [`Slot::used_with`] costs: a
     /// copy of the document, a count of it and a read of each item put.
     /// [`OpenVaults::held`] with the document counted exactly rather than
     /// bounded, for the seal's last word when the bound's figure is more
@@ -137,7 +139,7 @@ impl OpenVaults {
     }
 
     /// Costs what [`Slot::room`] costs: a check of each record put, and
-    /// a read of the free memory and a count of the document only where the
+    /// a count of the document only where the
     /// vault may be near its ceiling. Whether open vault `id` still has room after records
     /// `remove` (by place) are taken out and the records `add` are put
     /// in: the plaintext the seal would take, against the ceiling. False

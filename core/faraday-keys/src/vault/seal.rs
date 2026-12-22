@@ -16,16 +16,6 @@ impl OpenVaults {
             .filter(|s| !s.locked())
     }
 
-    /// Sets the names new groups and titles take, for every vault. Set
-    /// once, before the first edit.
-    pub fn set_names(&mut self, names: Names) {
-        self.names = names;
-        for s in &mut self.slots {
-            s.used = OnceCell::new();
-            s.uuids = OnceCell::new();
-        }
-    }
-
     /// Costs an Argon2id run over the vault's memory, as
     /// `faraday_vault::file::open` does, and the reading of each GPG key.
     /// Opens `file` under `passphrase` and keeps it, with its records.
@@ -440,6 +430,12 @@ impl OpenVaults {
     pub fn next_cost(&self, id: VaultId) -> Option<fv::Cost> {
         let s = self.slot(id)?;
         Some(s.opened.next_cost_at(s.new_step))
+    }
+
+    /// A lookup. [`OpenVaults::next_cost`] without the step waiting: what the
+    /// next seal writes once that is dropped ([`OpenVaults::clear_step`]).
+    pub fn own_cost(&self, id: VaultId) -> Option<fv::Cost> {
+        Some(self.slot(id)?.opened.next_cost_at(None))
     }
 
     /// A lookup. Whether open vault `id` has a memory step waiting for its

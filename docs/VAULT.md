@@ -135,7 +135,12 @@ checked, against one function, before the work and with no memory taken:
   the bound only says "certainly fits" when it is under the ceiling. The reader of a file is held to what the parse check counted as
   well as to what is free. What is free is read at each check (before a
   file is read, an unlock, the parse check and each seal, each vault of a
-  lock included), not taken from an earlier reading. A seal that does not
+  lock included), not taken from an earlier reading. A count of room for a
+  change, and a lock's first look at which vaults are past the ceiling, go by
+  the reading made as the vault opened or last changed: where less is free
+  since, the count is still made. A count in the very step that opens a vault
+  comes before that vault's first reading, and goes by the one before it, if any. One refused for memory has it read again, so
+  the next try goes by what is free by then. A seal that does not
   fit stops a lock as §5 says.
 - **A compressed file** states its plaintext only inside the encryption:
   once decrypted, that stated length, at most 128 MiB, takes the file's place
@@ -797,7 +802,7 @@ standard fields it leaves empty, must be absent or empty:
 | not carried | 9, 12 | the pending signing round is compiled out of the app (F234), and 12 is no build's | |
 
 The group names are Faraday's strings, written in the language the app
-is in; a kind is known by its custom data, never by its group's name, so
+is in, as are the titles above for an item with no name of its own; a kind is known by its custom data, never by its group's name, so
 a group renamed or an entry moved in a KeePass app changes nothing.
 
 A wallet's `faraday.checked` holds the places of the keys of its policy or
@@ -1218,9 +1223,10 @@ pressing it with another pending takes that one back. Neither button is
 offered, or taken,
 while an entry or anything else is being written. Escape and the mouse
 back close either dialog as Cancel does, dropping what was typed. An idle
-lock whose seal cannot allocate the new step seals again at the file's own,
-so its changes are kept, and the Locked sheet says the vault was sealed at
-its earlier memory setting.
+lock that has too little memory for the new step seals at the file's own where
+that fits what is free, a new step alone included, so its changes are kept,
+and the Locked sheet says the vault was sealed at its earlier memory setting.
+Where neither fits the lock stops, the vault open and the step still waiting.
 
 **A key file is optional** (F208). Create a vault offers **Add a key file**,
 and the vault's ⋮ offers **Key file**: add, replace or remove, taking
