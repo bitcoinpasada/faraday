@@ -8,7 +8,7 @@ use faraday_kernel::vaults::{
 use faraday_kernel::{
     AnyChange, Carried, ChangeId, Ctx, Done, FactsChanged, Feature, FileId, Notice, route, session,
 };
-use faraday_keys::vault::SEAL_RANDOM_LEN;
+use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN};
 use faraday_port::Answer;
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
@@ -254,8 +254,11 @@ fn an_idle_lock_short_of_memory_for_a_new_step_seals_at_the_files_own_and_says_s
 
         let (files, stopped) = lock(&mut state, true, &|_| Some(300), &cx);
         assert!(!stopped && files.len() == 1);
-        let file = faraday_vault::file::open(cx.compute, &files[0], "abc").expect("opens");
-        assert_eq!(file.next_cost().memory_kib, 64 * 1024);
+        let mut again = OpenVaults::default();
+        let read = again.unlock(cx.compute, files[0].clone(), "abc");
+        let (sealed, _) = read.expect("the file opens");
+        let step = again.own_cost(sealed).map(|c| c.memory_kib);
+        assert_eq!(step, Some(64 * 1024));
         let mut carried = Carried::empty();
         Vaults::carry(&mut state, &mut carried);
         assert!(Vaults::start(&mut carried, &cx).0.last_seal().step_dropped);
