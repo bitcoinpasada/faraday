@@ -2,8 +2,10 @@ use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::vanity::Kind;
 use faraday_kernel::session::{
-    AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
+    self, AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch,
+    WalletSource,
 };
+use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Allow, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
     Onward, Public, StepFlow, Steps, View,
@@ -154,9 +156,12 @@ impl Vanity {
         let before = self.prefix().to_string(); // public text: the typed vanity prefix, before the edit
         let _ = faraday_text_field::update(&mut self.field, m, cx);
         let now = self.prefix().to_string(); // public text: the typed vanity prefix, after the edit
+        let mut dropped = Fx::none();
         if now != before {
             if self.accepts(&now, net) {
                 self.error = None;
+                // The find was made for the characters before.
+                dropped = self.drop_find();
             } else {
                 // Only a character typed can be named as one that cannot stand; an erase into the
                 // fixed part is put back with nothing said of it.
@@ -180,14 +185,14 @@ impl Vanity {
         }
         if enter && self.field.last() == Last::Enter {
             return match self.start_search(cx) {
-                Ok(fx) => fx,
+                Ok(fx) => dropped.and(fx),
                 Err(r) => {
                     self.error = Some(r);
-                    Fx::none()
+                    dropped
                 }
             };
         }
-        Fx::none()
+        dropped
     }
 
     /// Why Start is refused: no words for the passphrase dial, or nothing typed after the fixed part.
@@ -682,6 +687,10 @@ impl StepFlow for Vanity {
                 self.reveal.forget();
                 return self.let_go();
             }
+            // Why a Use was refused was said beside the keys loaded then.
+            Notice::Shared(Changed::Session(
+                session::Changed::KeyCame(_) | session::Changed::KeyGone(_),
+            )) => self.failed = None,
             Notice::Hide
             | Notice::Shared(_)
             | Notice::LockStopped

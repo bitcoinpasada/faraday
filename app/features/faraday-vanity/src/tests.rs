@@ -3,7 +3,7 @@
 use faraday_app_test::{Seen, TestView, changed, seen};
 use faraday_kernel::reveal::Answer as Cleared;
 use faraday_kernel::session::{self, Change, Hold, SearchFound, Searched};
-use faraday_kernel::shared::{AnyChange, Done};
+use faraday_kernel::shared::{AnyChange, Changed, Done};
 use faraday_kernel::{
     AtLock, Carried, ChangeReply, Ctx, Ending, Feature, FlowMsg, FlowRefusal, Gate, KeyId, Notice,
     Onward, StepFlow, route,
@@ -394,7 +394,7 @@ fn cleared(state: &mut State, cx: &Ctx<'_>, gate: Gate) {
     own(state, cx, Own::Reveal(Cleared::cleared(gate)));
 }
 
-/// Invariant: A find on the Passphrase dial draws its suffix masked until the device check answers the drawn Show; Show while it shows hides it; an answer after Another or after the page was left shows nothing; a page left keeps the find, masked, and a lock leaves nothing of it.
+/// Invariant: A find on the Passphrase dial draws its suffix masked until the device check answers the drawn Show; Show while it shows hides it; an answer after Another, after the page was left or after a stick was put in shows nothing; a page left keeps the find, masked, and a lock leaves nothing of it.
 /// Regression: The suffix of a find showed at once, for a new find or on a page left, or it survived a lock for the next person.
 /// Owner: app
 #[test]
@@ -426,6 +426,11 @@ fn the_passphrase_suffix_shows_after_the_check_and_a_lock_wipes_it() {
     left(&mut state, &cx);
     cleared(&mut state, &cx, late);
     assert!(state.inner().suffix_held() && state.holds().typed);
+    assert_ne!(suffix(&state), "YY");
+    // Asked, then a stick put in: the late answer opens nothing.
+    let late = show_asked(&mut state, &cx);
+    state.stick_arrived();
+    cleared(&mut state, &cx, late);
     assert_ne!(suffix(&state), "YY");
     let gate = show_asked(&mut state, &cx);
     cleared(&mut state, &cx, gate);
@@ -505,37 +510,91 @@ fn a_use_gone_on_from_ends_nothing() {
     }
 }
 
-/// Invariant: Why a Use was refused is said of its own find: a new find's card does not say it.
+/// The session refuses a wallet while its files move.
+fn moving() -> session::AddRefusal {
+    session::AddRefusal::Refused(KeysRefusal::Moving)
+}
+
+/// Whether the find's card says why its Use was refused.
+fn says_refused(state: &State, cx: &Ctx<'_>) -> bool {
+    use faraday_kernel::{Line, Worded};
+    use faraday_organisms::content::Block;
+    use faraday_present::ShowFlow;
+    faraday_app_test::with_show(|show| {
+        let why = match Refusal::Wallet(Box::new(moving())).words(show) {
+            Line::Fixed(t) => t.to_owned(),
+            Line::Filled(t) => t.as_str().to_owned(),
+        };
+        let card = ShowFlow::card(state.inner(), &cx.view, show);
+        card.0
+            .iter()
+            .any(|b| matches!(b, Block::Fact { label, .. } if label.as_str() == why))
+    })
+}
+
+/// Invariant: Why a Use was refused is said of its own find, beside the keys loaded then: neither a new find's card nor the same card once a key comes or goes says it.
 /// Regression: The refusal of the first find's wallet stood under the next find, whose Use had not been pressed.
 /// Owner: app
 #[test]
 fn a_refusal_goes_with_its_find() {
     let view = view();
     let cx = view.ctx();
-    for change in [None, Some(Press::Script(2))] {
+    let on: [fn(&mut State, &Ctx<'_>); 3] = [
+        |s, cx| {
+            press(s, cx, Press::Script(2));
+            key(s, cx, Key::Char('q'));
+            searched(s, cx, 9, "");
+        },
+        |s, cx| {
+            let _ = seen(route::<Vanity>(s, FlowMsg::Open(Step::Prefix), cx));
+            searched(s, cx, 9, "");
+        },
+        |s, cx| {
+            let came = Changed::Session(session::Changed::KeyCame(KeyId::minted(7)));
+            let _ = <Vanity as Feature>::notice(s, &Notice::Shared(&came), cx);
+        },
+    ];
+    for go_on in on {
         let mut state = ready(&view, 'q');
         searched(&mut state, &cx, 0, "");
         let (_, reply) = used(&mut state, &cx);
-        let refused = session::AddRefusal::Refused(KeysRefusal::Moving);
-        let done = Done::Session(session::Done::AddWallet(Err(refused)));
+        let done = Done::Session(session::Done::AddWallet(Err(moving())));
         answer(&mut state, &cx, reply, done);
-        assert!(state.inner().failed.is_some());
-        match change {
-            Some(p) => {
-                press(&mut state, &cx, p);
-                assert!(state.inner().failed.is_none());
-            }
-            None => {
-                let _ = seen(route::<Vanity>(
-                    &mut state,
-                    FlowMsg::Open(Step::Prefix),
-                    &cx,
-                ));
-                searched(&mut state, &cx, 9, "");
-                assert!(state.inner().failed.is_none());
-            }
-        }
+        assert!(says_refused(&state, &cx));
+        go_on(&mut state, &cx);
+        assert!(state.inner().found_address().is_some());
+        assert!(!says_refused(&state, &cx));
     }
+}
+
+/// Invariant: A find is shown beside the characters it was found for alone: another character typed drops it, with a Use not answered yet, while a press that changes nothing keeps it.
+/// Regression: One more character typed after a find left Your choices showing the new characters beside the old address.
+/// Owner: app
+#[test]
+fn a_find_goes_with_the_characters_it_was_found_for() {
+    let view = view();
+    let cx = view.ctx();
+    let named = |state: &State| {
+        matches!(
+            StepFlow::answer(state.inner(), Step::Search),
+            Some(Answer::Address(_))
+        )
+    };
+    let mut state = ready(&view, 'q');
+    searched(&mut state, &cx, 0, "");
+    let (_, late) = used(&mut state, &cx);
+    let _ = seen(route::<Vanity>(
+        &mut state,
+        FlowMsg::Open(Step::Prefix),
+        &cx,
+    ));
+    // Not a character of an address.
+    key(&mut state, &cx, Key::Char('b'));
+    assert!(named(&state));
+    key(&mut state, &cx, Key::Char('p'));
+    assert!(!named(&state));
+    let ended = answer(&mut state, &cx, late, wallet_added());
+    assert!(ended.outs.is_empty());
 }
 
 /// Invariant: Use on the Passphrase dial adds the key the found suffix makes, holds it for its backup and asks for the wallet of that new key; answered after the page was left, the key is held all the same and nothing else is asked or ended.
