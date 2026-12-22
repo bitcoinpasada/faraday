@@ -181,7 +181,7 @@ fn a_stick_put_in_empties_the_boxes_and_drops_the_show_asked() {
     assert!(AtLock::holds(&x).typed, "the xpub typed stays");
 }
 
-/// Invariant: A key made here by adding a passphrase is held until its backup is written from the moment the session has it, also where its answer comes to boxes that have closed or to a creation since cancelled; a key the session held before is not.
+/// Invariant: A key made here by adding a passphrase is held until its backup is written from the moment the session has it, also where its answer comes to boxes that have closed or to a creation begun since on another key; a key the session held before is not.
 /// Regression: The passphrase is written nowhere and nothing says so: the wallet shows addresses and the key signs with no backup, and the money is lost with the passphrase.
 /// Owner: app
 #[test]
@@ -203,10 +203,6 @@ fn a_key_made_with_a_passphrase_is_held_for_its_backup() {
         let _ = card(f, &tv, &s, Press::SlotHere(0, s.fp(2)));
     };
     assert_eq!(asked(true, &closed), [s.id(1)], "the boxes closed");
-    let cancelled = |f: &mut Run| {
-        for msg in [FlowMsg::Cancel, FlowMsg::CancelSure] {
-            let _ = seen(route::<MakeWallet>(f, msg, &c));
-        }
-    };
-    assert_eq!(asked(true, &cancelled), [s.id(1)], "cancelled");
+    let begun_again = |f: &mut Run| opened(f, &c, &s, 2);
+    assert_eq!(asked(true, &begun_again), [s.id(1)], "begun again");
 }

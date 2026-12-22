@@ -154,3 +154,24 @@ fn a_key_made_over_a_typed_passphrase_waits_for_it() {
     assert_eq!(shown(&f, &tv, &s), (fp_shown(s.fp(0)), 2));
     assert!(drawn_presses(f.inner(), &tv, &s).contains(&Press::MakeAgain));
 }
+
+/// Invariant: With a passphrase typed for the key in the slot, New key on a single key backed up as codex32 shares opens no worksheet, whose key would take the slot, and says why; the passphrase stays typed.
+/// Regression: The shares made there make the wallet at once, and the passphrase typed goes with nothing said.
+/// Owner: app
+#[test]
+fn codex32_shares_wait_for_a_passphrase_typed() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let mut f = begun(&c);
+    opened(&mut f, &c, &s, 0);
+    let _ = send(&mut f, &c, FlowPress::Open(Step::BackupForm));
+    let _ = card(&mut f, &tv, &s, Press::Backup(Form::Codex32.code()));
+    typed(&mut f, &tv, &s);
+    change(&mut f, &tv, &s, 0);
+    let own = FlowMsg::Own(Own::Press(Press::KeyOnCard(0)));
+    let fx = seen(route::<MakeWallet>(&mut f, own, &c));
+    assert!(fx.outs.is_empty(), "no worksheet opens");
+    assert_eq!(fx.refused.len(), 1, "and why is said");
+    assert!(AtLock::holds(f.inner()).typed);
+    assert_eq!(shown(&f, &tv, &s), (fp_shown(s.fp(0)), 2));
+}
