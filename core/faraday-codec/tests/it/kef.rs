@@ -54,3 +54,20 @@ fn base43_text_past_its_bound_is_not_a_code() {
     let base64 = encode(Form::Base64, &envelope).unwrap();
     assert!(recognize(base64.as_bytes()).is_some());
 }
+
+/// Invariant: Hex in mixed case, which Krux does not write or read, is not taken for a code.
+/// Regression: Hex is read without its case being looked at.
+/// Owner: domain
+#[test]
+fn hex_in_mixed_case_is_not_a_code() {
+    let envelope = wrap(b"id", 20, 100_000, &[0xab; 48]).unwrap();
+    let hex = encode(Form::Hex, &envelope).unwrap();
+    for one_case in [hex.to_ascii_lowercase(), hex.to_ascii_uppercase()] {
+        assert!(recognize(one_case.as_bytes()).is_some());
+    }
+    // One letter of the case the rest is not in.
+    let letter = hex.find(|c: char| c.is_ascii_alphabetic()).unwrap();
+    let mut mixed = hex.into_bytes();
+    mixed[letter] ^= 0x20;
+    assert!(recognize(&mixed).is_none());
+}

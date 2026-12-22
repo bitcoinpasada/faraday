@@ -29,6 +29,8 @@ rqrr = { workspace = true, optional = true }
 faraday-test-support = { path = "../../tools/faraday-test-support" }
 # The leak allocator for tests/leak.rs (07 §6.2).
 faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
+# The memory a hostile CBOR message or animated code makes the decoders hold (tests/memory.rs).
+faraday-alloc-count = { path = "../../tools/faraday-alloc-count" }
 # A token that counts nothing, for the tests (docs/COMPUTE.md §3).
 faraday-crypto = { path = "../faraday-crypto", features = ["unchecked"] }
 # Tests only: the PNG decoder the shells and the disk process read

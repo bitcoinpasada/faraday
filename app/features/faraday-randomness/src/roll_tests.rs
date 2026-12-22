@@ -2,7 +2,7 @@
 
 use faraday_app_test::{Seen, TestView, changed, seen};
 use faraday_kernel::session::{self, NoRandomness};
-use faraday_kernel::{AnyChange, AtLock, Done, Message, route};
+use faraday_kernel::{AnyChange, AtLock, Done, FactsChanged, Feature, Message, Notice, route};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 
@@ -98,7 +98,9 @@ fn the_roller_is_refused_where_it_is_not_offered() {
     let view = TestView::demo();
     let mut state = offered();
     open(&mut state, &view, 0);
-    assert!(pad(&mut state, &view, roll).changes.is_empty());
+    let s = pad(&mut state, &view, roll);
+    assert!(s.changes.is_empty());
+    assert_eq!(s.refused.len(), 1);
     // Offered: it draws.
     let view = demo();
     let mut state = offered();
@@ -122,8 +124,86 @@ fn a_draw_with_no_answer_ends_the_roll() {
     assert_eq!(rolls(&state), "");
 }
 
-/// Invariant: Use gives the host the words the rolls spell, their bits and which rolls this computer made, and puts the entry away with its rolls wiped; rolls short of a word make an empty phrase.
-/// Regression: Use handed back the rolls as typed, or called all rolls typed when some were rolled.
+/// Invariant: Rolled to the end, the dice stop with the word that brings the passphrase to 77 bits, the rolls typed before counted in.
+/// Regression: The room left forgets the rolls typed or rounds the words down, so the passphrase ends short of the strength it says or with rolls that make no word.
+/// Owner: app
+#[test]
+fn rolling_to_the_end_stops_at_the_strong_passphrase() {
+    let mut state = offered();
+    open(&mut state, &demo(), 0);
+    for _ in 0..3 {
+        let _ = pad(&mut state, &demo(), Pad::Face(2));
+    }
+    let _ = pad(&mut state, &demo(), Pad::Roller(Act::Per(PerClick::ToEnd)));
+    let mut s = pad(&mut state, &demo(), Pad::Roller(Act::Roll));
+    for now in 1..100u64 {
+        if !s.changes.is_empty() {
+            let msg = answered(s, Ok(vec![0; 32]));
+            s = run(&mut state, &demo(), msg);
+        } else if state.dice.roller().active() {
+            let later = demo().with_now(now * 60_000);
+            let tick = Notice::Facts(FactsChanged::Time);
+            s = seen(<Randomness as Feature>::notice(
+                &mut state,
+                &tick,
+                &later.ctx(),
+            ));
+        }
+    }
+    assert!(!state.dice.roller().active(), "it stops by itself");
+    // Six words of five dice: the first count of words past 77 bits.
+    assert_eq!(rolls(&state), format!("222{}", "1".repeat(27)));
+}
+
+/// Invariant: Rolls this computer made and the person took back are not counted as its own: ten typed in their place are all typed.
+/// Regression: Backspace leaves the roller's marks, so a passphrase of the person's own dice is called simulated.
+/// Owner: app
+#[test]
+fn rolls_taken_back_are_no_longer_this_computers() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    let _ = pad(&mut state, &view, Pad::Roller(Act::Per(PerClick::Five)));
+    let s = pad(&mut state, &view, Pad::Roller(Act::Roll));
+    let msg = answered(s, Ok(vec![0u8; 32]));
+    let _ = run(&mut state, &view, msg);
+    assert_eq!(rolls(&state), "11111");
+    // By the pad's Backspace and by the keyboard's.
+    for _ in 0..3 {
+        let _ = pad(&mut state, &view, Pad::Face(0));
+    }
+    for _ in 0..2 {
+        let _ = run(&mut state, &view, Msg::Key(Key::Backspace));
+    }
+    for _ in 0..5 {
+        let _ = pad(&mut state, &view, Pad::Face(6));
+    }
+    let s = pad(&mut state, &view, Pad::Use);
+    assert!(matches!(
+        s.outs.as_slice(),
+        [Out::Used { sim: Sim::No, .. }]
+    ));
+}
+
+/// Invariant: Digits typed for the number of rolls are no rolls; Enter there gives the keys back to the rolls.
+/// Regression: The keys go to the rolls whatever is focused, so a number typed for the roller becomes rolls of the passphrase.
+/// Owner: app
+#[test]
+fn digits_typed_for_the_number_of_rolls_are_no_rolls() {
+    let view = demo();
+    let mut state = offered();
+    open(&mut state, &view, 0);
+    let _ = pad(&mut state, &view, Pad::Roller(Act::Count));
+    let _ = run(&mut state, &view, Msg::Key(Key::Char('2')));
+    assert_eq!(rolls(&state), "");
+    assert_eq!(state.dice.roller().typed(), "2");
+    let _ = run(&mut state, &view, Msg::Key(Key::Enter));
+    let _ = run(&mut state, &view, Msg::Key(Key::Char('5')));
+    assert_eq!(rolls(&state), "5");
+}
+
+/// Invariant: Use gives the host the words the rolls spell with nothing between them, their bits and which rolls this computer made, and puts the entry away with its rolls wiped; rolls short of a word make an empty phrase.
+/// Regression: The words were joined with a space, so the same rolls make another passphrase than before, or Use called all rolls typed when some were rolled.
 /// Owner: app
 #[test]
 fn use_hands_over_the_words_and_the_entry_is_gone() {
@@ -150,10 +230,7 @@ fn use_hands_over_the_words_and_the_entry_is_gone() {
             },
         ] => {
             assert_eq!(*tag, 7);
-            let words = dice_words("1111166666", faraday_bip::diceware::List::Large);
-            assert_eq!(phrase.as_str(), words.concat());
             assert_eq!(phrase.as_str(), "abacuszoom");
-            assert_eq!(words.len(), 2);
             assert!(
                 (*bits - 2.0 * faraday_bip::diceware::List::Large.bits_per_word()).abs() < 0.01
             );
@@ -185,8 +262,6 @@ fn rolls_are_read_in_the_lists_order() {
     );
     assert_eq!(dice_words("11111", list), vec!["abacus"]);
     assert_eq!(dice_words("66666", list), vec!["zoom"]);
-    // A word's dice that are not all in: no word.
-    assert!(dice_words("1111", list).is_empty());
 }
 
 /// Invariant: A lock wipes the dice rolls and the roller's answer, and the entry is closed; nothing is handed to a host. The answer is gone when a roller opened after the lock has to ask the session for bytes again.
@@ -232,23 +307,6 @@ fn a_late_answer_after_close_is_dropped() {
     let _ = run(&mut state, &view, msg);
     assert!(!state.dice.is_open());
     assert!(!state.holds().typed);
-}
-
-/// Invariant: The words the rolls make go into the passphrase with nothing between them, so the same rolls make the passphrase `main` made.
-/// Regression: The words were joined with a space and a vault's passphrase from the same rolls differed.
-/// Owner: app
-#[test]
-fn dice_words_land_in_the_passphrase_field_with_no_spaces() {
-    let view = demo();
-    let mut state = offered();
-    open(&mut state, &view, 3);
-    for face in [1, 1, 1, 1, 1, 6, 6, 6, 6, 6] {
-        let _ = pad(&mut state, &view, Pad::Face(face));
-    }
-    match pad(&mut state, &view, Pad::Use).outs.as_slice() {
-        [Out::Used { phrase, .. }] => assert_eq!(phrase.as_str(), "abacuszoom"),
-        _ => panic!("Use gave the host no words"),
-    }
 }
 
 /// Invariant: A die's face, a coin, a card and a pad face reach the feature only as withheld messages, never the public `Msg::Press`, and a roll sent by the public variant is not taken.

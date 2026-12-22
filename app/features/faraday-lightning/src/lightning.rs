@@ -300,13 +300,15 @@ impl LightningFlow {
 
     /// Everything the page held is dropped, as a fresh page: the node, the words, the
     /// passphrase, the error and the source chosen (`main` drops its whole state on leaving).
-    /// The reveal's count of asks goes on, so a late answer to an ask made before is never
-    /// taken for a later one's.
+    /// The counts of asks (the reveal's, the read's and the save's) go on, so a late answer to
+    /// an ask made before is never taken for a later one's.
     fn reset(&mut self) {
         self.forget_private();
         let reveal = core::mem::replace(&mut self.reveal, RevealPart::new(0));
         *self = LightningFlow {
             reveal,
+            reading: self.reading.carry(),
+            saving: self.saving.carry(),
             ..LightningFlow::new()
         };
     }
@@ -318,15 +320,30 @@ impl LightningFlow {
         *self.node = node;
     }
 
-    /// The words, the passphrase, the file chosen and the node dropped, and a read out no longer
-    /// counts: its answer is dropped, wiped.
+    /// The words, the passphrase, the file chosen and the node dropped, typing goes to the words
+    /// again, and a read out no longer counts: its answer is dropped, wiped.
     fn forget(&mut self, cx: &Ctx<'_>) {
         let _ = faraday_text_field::update(&mut self.words, faraday_text_field::Msg::Clear, cx);
         let _ = faraday_pass_field::update(&mut self.pass, faraday_pass_field::Msg::Clear, cx);
         self.file = None;
         self.file_name = None;
         self.file_asks = false;
+        self.pass_focus = false;
         self.reading.forget();
+        self.set_node(None);
+        self.error = None;
+    }
+
+    /// A key or a press on the words or the passphrase. The node found and the refusal go, and
+    /// where the text changed a read still out no longer counts: its node would be of what was
+    /// typed before.
+    fn typed(&mut self, typing: impl FnOnce(&mut Self)) {
+        let words = self.words.secret().clone();
+        let pass = self.pass.secret().clone();
+        typing(self);
+        if !words.ct_eq(self.words.secret()) || !pass.ct_eq(self.pass.secret()) {
+            self.reading.forget();
+        }
         self.set_node(None);
         self.error = None;
     }
@@ -667,9 +684,9 @@ impl StepFlow for LightningFlow {
                 if matches!(m, faraday_text_field::Msg::Press(_)) {
                     self.pass_focus = false;
                 }
-                let _ = faraday_text_field::update(&mut self.words, m, cx);
-                self.set_node(None);
-                self.error = None;
+                self.typed(|flow| {
+                    let _ = faraday_text_field::update(&mut flow.words, m, cx);
+                });
             }
             LightningOwn::Pass(m) => {
                 if matches!(
@@ -678,9 +695,9 @@ impl StepFlow for LightningFlow {
                 ) {
                     self.pass_focus = true;
                 }
-                let _ = faraday_pass_field::update(&mut self.pass, m, cx);
-                self.set_node(None);
-                self.error = None;
+                self.typed(|flow| {
+                    let _ = faraday_pass_field::update(&mut flow.pass, m, cx);
+                });
             }
             LightningOwn::Read => return self.read_typed(cx),
             LightningOwn::File(id) => {
