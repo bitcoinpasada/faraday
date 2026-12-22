@@ -1,11 +1,15 @@
 //! Send text: what a lock leaves of the text typed and of its code. Receive: a secret that waits
 //! for its hold.
 
-use faraday_app_test::TestView;
+use faraday_app_test::{Seen, TestView, answer, seen};
 use faraday_kernel::{AtLock, Carried, Feature, Notice, ScanFor, route};
+use faraday_port::Answer;
+use faraday_port::host::HostAnswer;
+use faraday_scan_part::Receive;
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::{Msg, Press, Transfer};
+use crate::{Msg, Out, Press, State, Transfer};
 use faraday_organisms::content::Block;
 use faraday_present::Present;
 use faraday_strings::EN;
@@ -92,4 +96,66 @@ fn a_received_secret_is_dropped_at_a_refusal_and_when_the_page_is_left() {
         let _ = route::<Transfer>(&mut state, Msg::Held, &cx);
         assert!(!state.holds().typed);
     }
+}
+
+fn started(view: &TestView) -> State {
+    <Transfer as Feature>::start(&mut Carried::empty(), &view.ctx()).0
+}
+
+fn run(state: &mut State, msg: Msg, view: &TestView) -> Seen<Msg, Out> {
+    seen(route::<Transfer>(state, msg, &view.ctx()))
+}
+
+/// The whole file one code reads as, on a scan of its own.
+fn whole(code: &[u8], view: &TestView) -> Msg {
+    let mut scan = faraday_scan_part::State::new();
+    match scan.feed(view.ctx().compute, ScanFor::Transfer, code) {
+        faraday_scan_part::Fed::Whole(whole) => Msg::Received(whole),
+        _ => panic!("one whole code"),
+    }
+}
+
+/// What Receive says, if anything.
+fn said(r: &Seen<Msg, Out>) -> Option<&Receive> {
+    r.outs.iter().find_map(|o| match o {
+        Out::Said(line) => Some(line),
+        _ => None,
+    })
+}
+
+/// Invariant: What Receive says when a code comes round again is of that code's file: a save that ends after another file was taken is said, and is not taken for the other's.
+/// Regression: The computer finished saving one file while the next, a key, waited for its hold; the key declined and its code still before the camera, Receive answered it with Saved.
+/// Owner: app
+#[test]
+fn a_save_that_ends_late_is_not_said_of_the_file_taken_after_it() {
+    let view = TestView::demo();
+    let mut state = started(&view);
+    let mut first = run(&mut state, whole(b"lunch at noon", &view), &view);
+    let save = first.asks.pop().expect("the first file saved");
+    let r = run(&mut state, whole(WIF.as_bytes(), &view), &view);
+    assert!(r.asks.is_empty() && state.holding());
+    let path = Ok(Text::of("/downloads/received-1.txt"));
+    let done = answer(save, Answer::Host(HostAnswer::Saved(path)));
+    let r = run(&mut state, done, &view);
+    assert!(matches!(said(&r), Some(Receive::Saved(_))));
+    let _ = run(&mut state, Msg::Declined, &view);
+    let r = run(&mut state, whole(WIF.as_bytes(), &view), &view);
+    assert!(said(&r).is_none() && r.asks.is_empty());
+}
+
+/// Invariant: Clear leaves the field empty, though the clipboard answers a Paste pressed before it.
+/// Regression: The text cleared came back by itself when a slow clipboard answered.
+/// Owner: app
+#[test]
+fn a_paste_answered_after_clear_changes_nothing() {
+    let view = TestView::demo();
+    let mut state = started(&view);
+    let fill = faraday_text_field::Msg::Fill(SecretText::of("typed"));
+    let _ = run(&mut state, Msg::Field(fill), &view);
+    let mut r = run(&mut state, Msg::Press(Press::Paste), &view);
+    let paste = r.asks.pop().expect("the clipboard asked");
+    let _ = run(&mut state, Msg::Press(Press::Clear), &view);
+    let text = Ok(SecretText::of("pasted"));
+    let _ = run(&mut state, answer(paste, Answer::Clipboard(text)), &view);
+    assert!(state.text().is_empty());
 }
