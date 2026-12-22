@@ -135,7 +135,11 @@ checked, against one function, before the work and with no memory taken:
   the bound only says "certainly fits" when it is under the ceiling. The reader of a file is held to what the parse check counted as
   well as to what is free. What is free is read at each check (before a
   file is read, an unlock, the parse check and each seal, each vault of a
-  lock included), not taken from an earlier reading. A seal that does not
+  lock included), not taken from an earlier reading. A count of room for a
+  change, and a lock's first look at which vaults are past the ceiling, go by
+  the reading made as the vault opened or last changed: where less is free
+  since, the count is still made. One refused for memory has it read again, so
+  the next try goes by what is free by then. A seal that does not
   fit stops a lock as §5 says.
 - **A compressed file** states its plaintext only inside the encryption:
   once decrypted, that stated length, at most 128 MiB, takes the file's place
@@ -797,7 +801,7 @@ standard fields it leaves empty, must be absent or empty:
 | not carried | 9, 12 | the pending signing round is compiled out of the app (F234), and 12 is no build's | |
 
 The group names are Faraday's strings, written in the language the app
-is in; a kind is known by its custom data, never by its group's name, so
+is in, as are the titles above for an item with no name of its own; a kind is known by its custom data, never by its group's name, so
 a group renamed or an entry moved in a KeePass app changes nothing.
 
 A wallet's `faraday.checked` holds the places of the keys of its policy or

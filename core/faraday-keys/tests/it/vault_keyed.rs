@@ -9,7 +9,7 @@
 
 use faraday_crypto::work::Compute;
 use faraday_keys::job::StretchJob;
-use faraday_keys::vault::{self, Names, OpenVaults, SEAL_RANDOM_LEN};
+use faraday_keys::vault::{self, OpenVaults, SEAL_RANDOM_LEN};
 use faraday_keys::{Part, Reveal};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -36,28 +36,6 @@ fn compute() -> Compute {
         stop: || false,
         progress: |_, _| {},
     })
-}
-
-fn store() -> OpenVaults {
-    let mut s = OpenVaults::default();
-    let t = |x: &'static str| x;
-    s.set_names(Names {
-        group_keys: t("Seeds"),
-        group_wallets: t("Wallets"),
-        group_notes: t("Notes"),
-        group_sheets: t("Sheets"),
-        group_gpg: t("GPG keys"),
-        group_secure_boot: t("Secure Boot"),
-        group_wallet_shares: t("Wallet shares"),
-        group_passphrases: t("Passphrases"),
-        group_shares: t("Codex32 shares"),
-        title_key: t("Key {fingerprint}"),
-        title_note: t("Note"),
-        title_passphrase: t("Passphrase for {for}"),
-        title_share: t("Codex32 share for {for}"),
-        title_secure_boot: t("Secure Boot keys"),
-    });
-    s
 }
 
 fn key(n: u8) -> Zeroizing<[u8; 32]> {
@@ -116,7 +94,7 @@ fn seal(store: &mut OpenVaults, c: &Compute, id: vault::VaultId) -> Vec<u8> {
 #[test]
 fn a_vault_opened_with_a_key_file_seals_with_it() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let file = made(&c, with_key());
     assert!(
         open(&mut store, &c, &file, Components::none()).is_none(),
@@ -136,7 +114,7 @@ fn a_vault_opened_with_a_key_file_seals_with_it() {
 #[test]
 fn taking_the_key_file_out_is_written_at_the_next_seal() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
     assert!(store.set_key_file(id, None));
     assert!(store.rekeyed(id));
@@ -154,7 +132,7 @@ const OUTBOX: Reveal = Reveal::OutboxFile(Part::KeyFile);
 #[test]
 fn a_made_key_file_document_is_handed_out_once() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(
         &mut store,
         &c,
@@ -175,7 +153,7 @@ fn a_made_key_file_document_is_handed_out_once() {
 #[test]
 fn a_made_key_file_that_could_not_be_kept_is_taken_back() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
     assert!(store.set_key_file(id, Some(key(2))));
     assert!(!store.unmake_key_file(id), "a chosen key is not a made one");
@@ -201,7 +179,7 @@ fn a_made_key_file_through_a_failed_seal_is_not_handed_out_twice_and_a_later_sea
     use faraday_vault::Record;
     use faraday_vault::records::kind;
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
     assert!(store.make_key_file(id, &key(9)));
     let document = store.key_file_document(id, OUTBOX).expect("the document");
@@ -231,7 +209,7 @@ fn a_made_key_file_through_a_failed_seal_is_not_handed_out_twice_and_a_later_sea
 #[test]
 fn a_key_file_made_gives_its_document_for_the_outbox_alone() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(
         &mut store,
         &c,
@@ -257,7 +235,7 @@ fn a_key_file_made_gives_its_document_for_the_outbox_alone() {
 #[test]
 fn a_key_file_chosen_or_opened_with_gives_no_document() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
     assert!(store.key_file_document(id, OUTBOX).is_none(), "opened with");
     assert!(store.set_key_file(id, Some(key(2))));
@@ -289,7 +267,7 @@ fn a_make_draws_a_key_file_and_gives_its_document() {
     assert!(stretched.key_file_document(Reveal::Words).is_none());
     let read = keyfile::read(&document).expect("reads back");
     let file = stretched.into_made().expect("a vault");
-    let mut store = store();
+    let mut store = OpenVaults::default();
     assert!(open(&mut store, &c, &file, Components::none()).is_none());
     assert!(open(&mut store, &c, &file, Components::with_key_file(read)).is_some());
 }
@@ -316,7 +294,7 @@ fn read_only_file(c: &Compute) -> Vec<u8> {
 #[test]
 fn a_read_only_vault_refuses_a_change_of_its_components() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(&mut store, &c, &read_only_file(&c), with_key()).expect("opens");
     assert!(store.read_only(id).is_some());
     assert!(!store.set_key_file(id, Some(key(2))));
@@ -330,7 +308,7 @@ fn a_read_only_vault_refuses_a_change_of_its_components() {
 #[test]
 fn a_vault_without_a_key_file_cannot_lose_one() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(
         &mut store,
         &c,
@@ -350,7 +328,7 @@ fn a_seal_that_fails_keeps_the_components_and_the_change() {
     use faraday_vault::Record;
     use faraday_vault::records::kind;
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
     assert!(store.set_key_file(id, Some(key(2))));
     // A record the seal cannot write makes the seal fail.
@@ -378,7 +356,7 @@ fn a_seal_that_fails_keeps_the_components_and_the_change() {
 #[test]
 fn a_vault_being_sealed_refuses_a_change_of_its_components() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
     let n = store.uuid_bytes(id).expect("held");
     assert!(store.make_key_file(id, &key(5)));
@@ -394,7 +372,7 @@ fn a_vault_being_sealed_refuses_a_change_of_its_components() {
 #[test]
 fn a_key_drawn_is_written_only_after_its_document_is_taken() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(
         &mut store,
         &c,
@@ -423,7 +401,7 @@ fn a_key_drawn_is_written_only_after_its_document_is_taken() {
 #[test]
 fn a_second_draw_before_its_document_leaves_the_file_under_the_key_it_had() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let id = open(&mut store, &c, &made(&c, with_key()), with_key()).expect("opens");
     assert!(store.make_key_file(id, &key(8)));
     assert!(store.key_file_document(id, OUTBOX).is_some());

@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Zeroizing, sha256};
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::vaults::{read_vault, vault_holds};
+use faraday_kernel::vaults::{copy_need_mib, copy_room_of, read_vault, seal_need_mib, vault_holds};
 use faraday_kernel::{ChangeId, Ctx};
 use faraday_keys::vault::{OpenVaults, Room, SEAL_RANDOM_LEN, VaultId};
 use faraday_port::bytes::Bytes;
@@ -33,8 +33,10 @@ pub(crate) fn draw_len(uuids: usize) -> usize {
 pub(crate) enum Next {
     /// Nothing is waiting on this event.
     Nothing,
-    /// Ask the session for this many random bytes.
+    /// Read what this computer has free, then draw this many random bytes ([`free`]).
     Draw(usize),
+    /// Ask the session for this many random bytes.
+    Take(usize),
     /// Seal on the worker.
     Job(Box<SealWork>),
     /// Put the sealed file in the Outbox, over the copy it was opened from (`copies`, that
@@ -87,6 +89,76 @@ pub fn cannot_seal(store: &OpenVaults, c: &Compute, id: VaultId) -> Option<Canno
     }
 }
 
+/// Costs a walk of the records changed and no more where the bound's figure fits what is free or
+/// Argon2id's memory alone is over it; else a copy of the document and a count of it. The memory
+/// the next seal of open vault `id` needs, MiB, where `free` MiB is less (`main`'s
+/// `seal_refusal`, F206 point 4). The bound only says "certainly fits": where the exact count
+/// cannot be made for want of memory, the bound's figure stands and the seal is refused.
+fn short_for(store: &OpenVaults, c: &Compute, id: VaultId, free: u32) -> Option<u32> {
+    let memory = store.next_cost(id)?.memory_kib;
+    let held = store.held(id)?;
+    let mut need = seal_need_mib(memory, held);
+    // No count of the document changes an answer Argon2id's memory alone gives.
+    if need > free
+        && seal_need_mib(memory, (0, 0)) <= free
+        && copy_need_mib(held.0) <= free
+        && let Some(exact) = store.held_exact(c, id)
+    {
+        need = seal_need_mib(memory, exact);
+    }
+    (need > free).then_some(need)
+}
+
+/// Costs what [`cannot_seal`] and [`short_for`] cost. What is free as the seal of the vault being
+/// met starts, each vault of a lock read for itself: short of what the seal takes, nothing is drawn
+/// or made, and it goes as a seal that ran out of memory ([`job_failed`]). A computer that
+/// does not say what it has free seals: that is no ground to keep a vault from being saved.
+pub(crate) fn free(
+    state: &mut State,
+    store: &mut OpenVaults,
+    n: usize,
+    free: Option<u32>,
+    cx: &Ctx<'_>,
+) -> Next {
+    store.set_copy_room(free.map(copy_room_of));
+    let Some(run) = state.run.as_mut() else {
+        return Next::Nothing;
+    };
+    let Some(id) = run.running.as_ref().map(|t| t.id) else {
+        return Next::Nothing;
+    };
+    // Its lines and the vaults sealed before it may have changed what it holds since the lock
+    // began, and what is free may allow a count that could not be made then.
+    let cannot = match cannot_seal(store, cx.compute, id) {
+        Some(cannot) if run.close.is_some() => Some(why_not(cannot)),
+        _ => None,
+    };
+    if let Some(why) = cannot {
+        let Some(target) = run.running.take() else {
+            return Next::Nothing;
+        };
+        return match fail(state, target, why) {
+            Some(next) => next,
+            None => advance(state, store, cx),
+        };
+    }
+    let Some(need) = free.and_then(|free| short_for(store, cx.compute, id, free)) else {
+        return Next::Take(n);
+    };
+    match run.running.take() {
+        Some(target) => job_failed(state, store, target, Error::Memory(need), cx),
+        None => Next::Nothing,
+    }
+}
+
+/// Why a vault that [`cannot_seal`] is not sealed, as the lock says it.
+fn why_not(cannot: Cannot) -> Why {
+    match cannot {
+        Cannot::Over(n) => Why::Full(n),
+        Cannot::Unwritable => Why::CannotWrite,
+    }
+}
+
 /// A lock of every open vault, `close` the runtime's change to answer when the last is met. A
 /// run already under way (a vault sealing for its passphrase change, or the card's Lock) goes on
 /// to its end first; the rest of the vaults then follow it and the change is answered at the end
@@ -128,11 +200,7 @@ pub(crate) fn begin_lock(
                         continue;
                     }
                     if let Some(cannot) = cannot_seal(store, cx.compute, t.id) {
-                        let why = match cannot {
-                            Cannot::Over(n) => Why::Full(n),
-                            Cannot::Unwritable => Why::CannotWrite,
-                        };
-                        return stop(state, close, t.id, t.name.clone(), why);
+                        return stop(state, close, t.id, t.name.clone(), why_not(cannot));
                     }
                 }
             }

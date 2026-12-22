@@ -103,7 +103,9 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     } else {
         Effects::none()
     };
-    fx.and(covered(state, cx)).and(unlock_left(state))
+    fx.and(covered(state, cx))
+        .and(unlock_left(state))
+        .and(crate::room::ask(state))
 }
 
 /// Unlock, asked for by a page that waits for the vault (`unlock_back`), ended with the vault
@@ -216,6 +218,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
             Msg::Pressed => pressed(state, cx),
+            Msg::Free(free) => {
+                crate::room::told(state, free);
+                Effects::none()
+            }
             Msg::CreateLeft => {
                 let alone = core::mem::take(&mut state.alone);
                 Effects::none().then(ended()).out(Out::VaultsBack(alone))
@@ -1162,6 +1168,25 @@ pub(crate) fn put_refusal(
     }
 }
 
+/// Why open vault `v` does not take a plan, as the asker is told.
+fn plan_refusal(
+    state: &State,
+    v: VaultId,
+    e: faraday_vault_seal::plan::NotSaved,
+) -> vaults::PlanRefusal {
+    use faraday_vault_seal::plan::NotSaved;
+    use vaults::PlanRefusal;
+    match e {
+        NotSaved::OtherOrder => PlanRefusal::OtherOrder,
+        NotSaved::NoRoom => PlanRefusal::NoRoom,
+        NotSaved::Short(len) => {
+            PlanRefusal::Short(vaults::short_need_mib(&state.open.store, v, len))
+        }
+        NotSaved::Locked => PlanRefusal::Unwritable,
+        NotSaved::NoPlan => PlanRefusal::NoVault,
+    }
+}
+
 /// A plan change made on the store. Every vault it would write is checked first (open, writable,
 /// not keeping the plan for the other key order, room for the record): one refusal writes
 /// nothing anywhere (`main`'s `plan_save_with`). The first vault it changed, if any.
@@ -1170,16 +1195,10 @@ fn plan_change(
     change: vaults::PlanChange,
     cx: &Ctx<'_>,
 ) -> Result<Option<VaultId>, vaults::PlanRefusal> {
-    use faraday_vault_seal::plan::{self, NotSaved};
+    use faraday_vault_seal::plan;
     use vaults::{PlanChange, PlanRefusal};
     let c = cx.compute;
     let ids: Vec<_> = state.open.store.ids().collect();
-    let why = |e: NotSaved| match e {
-        NotSaved::OtherOrder => PlanRefusal::OtherOrder,
-        NotSaved::NoRoom => PlanRefusal::NoRoom,
-        NotSaved::Locked => PlanRefusal::Unwritable,
-        NotSaved::NoPlan => PlanRefusal::NoVault,
-    };
     let keeps = |state: &State, w: &faraday_bip::policy::WalletPolicy| -> Vec<_> {
         ids.iter()
             .copied()
@@ -1203,7 +1222,7 @@ fn plan_change(
                 match plan::prepare_notes(&state.open.store, c, v, &n.policy, &n.edit) {
                     Ok(Some(p)) => made.push((v, p)),
                     Ok(None) => {}
-                    Err(e) => return Err(why(e)),
+                    Err(e) => return Err(plan_refusal(state, v, e)),
                 }
             }
             let mut first = None;
@@ -1299,9 +1318,7 @@ pub(crate) fn save_plan(
             Ok(Some(p)) => made.push((v, p)),
             Ok(None) => {}
             Err(NotSaved::NoPlan) => {}
-            Err(NotSaved::OtherOrder) => return Err(PlanRefusal::OtherOrder),
-            Err(NotSaved::NoRoom) => return Err(PlanRefusal::NoRoom),
-            Err(NotSaved::Locked) => return Err(PlanRefusal::Unwritable),
+            Err(e) => return Err(plan_refusal(state, v, e)),
         }
     }
     let mut first = None;

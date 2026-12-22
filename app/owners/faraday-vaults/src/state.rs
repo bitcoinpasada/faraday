@@ -102,6 +102,8 @@ pub struct Open {
     blocks: Vec<LockBlock>,
     /// The vaults `blocks` names, by handle.
     blocked: Vec<VaultId>,
+    /// A count of that read was not made for want of memory: read again as more is free.
+    short_read: bool,
     /// The session's random answers the seals of the changed vaults take.
     answers: usize,
     /// Each open vault holding changes a seal would write, by the name it shows, as read.
@@ -358,6 +360,13 @@ impl Open {
             .collect();
     }
 
+    /// The figure of what is free moved: a read that lacked memory for a count is made again.
+    pub(crate) fn forget_short_read(&mut self) {
+        if core::mem::take(&mut self.short_read) {
+            self.read.clear();
+        }
+    }
+
     /// A record of vault `id` was put in, changed or taken out.
     pub fn edited(&mut self, id: VaultId) {
         if let Some(o) = self.each.iter_mut().find(|o| o.id == id) {
@@ -389,6 +398,7 @@ impl Open {
         }
         self.blocks.clear();
         self.blocked.clear();
+        self.short_read = false;
         self.answers = 0;
         // A memory shortfall is kept only while the vault is as it was.
         let each = &self.each;
@@ -422,7 +432,9 @@ impl Open {
             if edits == 0 {
                 continue;
             }
-            let over = match faraday_vault_seal::cannot_seal(&self.store, c, id) {
+            let cannot = faraday_vault_seal::cannot_seal(&self.store, c, id);
+            self.short_read |= self.store.copy_was_short();
+            let over = match cannot {
                 Some(Cannot::Over(n)) => Some(n),
                 Some(Cannot::Unwritable) => None,
                 None => continue,
@@ -934,6 +946,9 @@ pub struct State {
     /// The vaults open now, wiped at a lock.
     #[lock(kept)]
     pub(crate) open: Open,
+    /// What was free when the store was last told.
+    #[lock(public)]
+    pub(crate) told: crate::room::Told,
     /// What is remembered of the vaults seen: public facts.
     #[lock(public)]
     pub(crate) summaries: Summaries,
@@ -1023,6 +1038,7 @@ impl State {
                 roller: cx.view.mode.online,
             }),
             open: Open::default(),
+            told: crate::room::Told::default(),
             summaries: carried
                 .take::<Summaries>(crate::summaries::SUMMARIES)
                 .unwrap_or_default(),

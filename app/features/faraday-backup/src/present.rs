@@ -83,7 +83,7 @@ impl Worded for Refusal {
             Refusal::VaultHolds(v) => {
                 Line::Filled(Text::fill(EN.backup_vault_holds, &[&*text!("{}", v + 1)]))
             }
-            Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
+            Refusal::PlanNotSaved(why) => Line::Filled(plan_refusal_words(*why)),
             Refusal::NoVaultOpen => Line::Fixed(EN.vault_no_vault_is_open),
             Refusal::VaultNotSaved(r) => Line::Filled(Text::fill(
                 EN.backup_vault_not_saved,
@@ -507,7 +507,7 @@ fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_
     use faraday_kernel::vaults::BackupRefusal;
     match why {
         BackupRefusal::Put(put) => faraday_present::vault_put::put_words(show.strings(), put, None),
-        BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
+        BackupRefusal::Plan(p) => plan_refusal_words(p),
         BackupRefusal::Lacks(gap) => gap_words(gap),
         BackupRefusal::Holds => Text::of(EN.backup_vault_still_holds),
     }
@@ -538,13 +538,14 @@ fn gap_words(gap: Gap) -> Text {
 }
 
 /// Why the open vaults did not take the plan, as the toast says it.
-fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> &'static str {
+fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> Text {
     use faraday_kernel::vaults::PlanRefusal;
-    match why {
+    Text::of(match why {
         PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
         PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
         PlanRefusal::NoRoom => EN.vaults_slot_too_small,
-    }
+        PlanRefusal::Short(need) => return faraday_present::memory_short(&EN, need, None),
+    })
 }
 
 impl crate::BackUp {

@@ -14,6 +14,8 @@ pub enum Msg {
     Pressed,
     /// Make a new vault was left, by Back, Cancel or its chip.
     CreateLeft,
+    /// What this computer has free, MiB (`room`).
+    Free(Option<u32>),
     /// A message for the vault list.
     List(faraday_vault_list::Msg),
     /// A message for the unlock page.

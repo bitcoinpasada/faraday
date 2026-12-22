@@ -16,16 +16,6 @@ impl OpenVaults {
             .filter(|s| !s.locked())
     }
 
-    /// Sets the names new groups and titles take, for every vault. Set
-    /// once, before the first edit.
-    pub fn set_names(&mut self, names: Names) {
-        self.names = names;
-        for s in &mut self.slots {
-            s.used = OnceCell::new();
-            s.uuids = OnceCell::new();
-        }
-    }
-
     /// Costs an Argon2id run over the vault's memory, as
     /// `faraday_vault::file::open` does, and the reading of each GPG key.
     /// Opens `file` under `passphrase` and keeps it, with its records.

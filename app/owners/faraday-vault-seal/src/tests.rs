@@ -505,7 +505,7 @@ fn five_changed_vaults_are_sealed_in_turn_and_close_answered_once() {
 fn the_draw_and_the_put_are_asked_through_the_kernel() {
     use faraday_kernel::session::Change;
     use faraday_kernel::shared::AnyChange;
-    let fx = faraday_app_test::seen(crate::update::effects(Next::Draw(SEAL_RANDOM_LEN + 32)));
+    let fx = faraday_app_test::seen(crate::update::effects(Next::Take(SEAL_RANDOM_LEN + 32)));
     assert_eq!(fx.changes.len(), 1);
     let (change, _) = faraday_app_test::changed(
         fx.changes
