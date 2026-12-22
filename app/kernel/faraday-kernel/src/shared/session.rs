@@ -1459,6 +1459,8 @@ pub struct PassphrasedKey {
     pub fingerprint: Fingerprint,
     /// Its handle, if it was kept.
     pub key: Option<KeyId>,
+    /// The session did not hold it before: this change added it.
+    pub new: bool,
 }
 
 /// Follows another network. The losses are the asker's own, which it carries across a move (03

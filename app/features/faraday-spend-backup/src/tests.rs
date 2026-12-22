@@ -458,6 +458,7 @@ fn a_passphrase_typed_for_a_loaded_seed_is_sent_to_the_session_and_its_key_is_th
     let key = PassphrasedKey {
         fingerprint: made,
         key: None,
+        new: false,
     };
     let answered = ask_session(&mut fx, Ok(key));
     let fx = send_in(&mut flow, &cx, answered);

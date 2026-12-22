@@ -42,6 +42,7 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
 mod device_own;
 mod key_offers;
 mod node;
+mod passphrase_new;
 
 mod seen_type {
     pub(super) type Seen = faraday_app_test::Seen<crate::Msg, crate::Out>;
@@ -3572,7 +3573,10 @@ fn a_passphrase_makes_the_published_key_beside_the_loaded_one() {
 
     // Again: the key already held is the answer, not a refusal.
     let again = with_passphrase(&mut state, &cx, 5, plain, "TREZOR", Add).expect("the key");
-    assert_eq!(again, added);
+    assert_eq!(
+        (again.fingerprint, again.key),
+        (added.fingerprint, added.key)
+    );
     assert_eq!(state.store.keys().len(), 2);
 }
 
