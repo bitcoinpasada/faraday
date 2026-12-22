@@ -44,7 +44,7 @@ fn reply(
 
 /// Make the wallet, answered with a wallet held back for the person's confirmation.
 #[track_caller]
-fn held_back(flow: &mut State, tv: &TestView) {
+pub(super) fn held_back(flow: &mut State, tv: &TestView) {
     let mut asked = seen(route::<Restore>(flow, FlowMsg::Forward, &tv.ctx()));
     let _ = reply(flow, tv, &mut asked, |change| {
         let AnyChange::Session(session::Change::AddWallet(add)) = change else {
@@ -68,10 +68,10 @@ fn refused(flow: &mut State, tv: &TestView) {
     });
 }
 
-/// The fingerprints of the wallet the open step's Continue asks the session for, added or
-/// confirmed.
-fn asked_for(flow: &mut State, tv: &TestView) -> Vec<Fingerprint> {
-    let mut asked = seen(route::<Restore>(flow, FlowMsg::Forward, &tv.ctx()));
+/// The fingerprints of the wallet `by`, Continue or the confirmation sheet's hold, asks the
+/// session for.
+fn asked_for(flow: &mut State, tv: &TestView, by: Msg) -> Vec<Fingerprint> {
+    let mut asked = seen(route::<Restore>(flow, by, &tv.ctx()));
     let policy = match changed(asked.changes.remove(0)).0 {
         AnyChange::Session(session::Change::AddWallet(add)) => add.policy,
         AnyChange::Session(session::Change::ConfirmWallet(c)) => c.0.policy,
@@ -89,8 +89,8 @@ fn key_gone(flow: &mut State, now: &TestView) {
     let _ = <Restore as Feature>::notice(flow, &Notice::Shared(&gone), &now.ctx());
 }
 
-/// Invariant: The wallet Continue confirms is the one Seeds shows: a wallet held back for the person's confirmation goes when a key of it leaves the session and another fills its slot, and when share files bring another wallet's description, so the session is asked for the wallet of the slots as they stand.
-/// Regression: Continue confirms the wallet made of the old keys, so the wallet in the session holds a key the person removed and not the one shown in its slot.
+/// Invariant: The wallet the hold confirms is the one Seeds shows: a wallet held back for the person's confirmation goes when a key of it leaves the session and another fills its slot, and when share files bring another wallet's description, so the session is asked for the wallet of the slots as they stand.
+/// Regression: The hold confirms the wallet made of the old keys, so the wallet in the session holds a key the person removed and not the one shown in its slot.
 /// Owner: app
 #[test]
 fn a_wallet_held_back_goes_with_the_keys_it_was_made_of() {
@@ -116,14 +116,17 @@ fn a_wallet_held_back_goes_with_the_keys_it_was_made_of() {
     };
     let third = Fingerprint([0x35, 0x96, 0xbe, 0x95]);
     assert_eq!(
-        asked_for(&mut waiting(), &tv),
+        asked_for(&mut waiting(), &tv, FlowMsg::Own(Own::Confirm)),
         [fps[0], fps[1], third],
         "nothing changed: the wallet held back is confirmed"
     );
     let mut flow = waiting();
     key_gone(&mut flow, &now);
     let _ = say(&mut flow, &now, Own::Took(fps[2]));
-    assert_eq!(asked_for(&mut flow, &now), [fps[0], fps[2], third]);
+    assert_eq!(
+        asked_for(&mut flow, &now, FlowMsg::Forward),
+        [fps[0], fps[2], third]
+    );
     let mut flow = waiting();
     let mut read = say(&mut flow, &tv, Own::Sheets(vec![FileId::minted(100)]));
     let _ = reply(&mut flow, &tv, &mut read, |_| {
@@ -134,7 +137,7 @@ fn a_wallet_held_back_goes_with_the_keys_it_was_made_of() {
         let _ = press(&mut flow, &tv, "Not here", 0);
     }
     assert_eq!(
-        asked_for(&mut flow, &tv),
+        asked_for(&mut flow, &tv, FlowMsg::Forward),
         [
             Fingerprint([0xbf, 0x45, 0x9b, 0x98]),
             Fingerprint([0xc0, 0x34, 0x4c, 0x97]),

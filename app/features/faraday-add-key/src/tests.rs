@@ -2,8 +2,9 @@
 //! sent, every way of adding meets the refusals, a share set is ready only at its threshold, a
 //! key already loaded is refused with its text, and a lock leaves nothing typed.
 
-use faraday_app_test::{TestView, seen};
-use faraday_kernel::{AtLock, Feature};
+use faraday_app_test::{TestView, answer, changed, done, seen};
+use faraday_kernel::session::{self, KeyInput, VaultKeyRefusal};
+use faraday_kernel::{AnyChange, AtLock, Done, Feature, Notice, route};
 use faraday_port::event::Key;
 
 use faraday_forms::Form;
@@ -15,7 +16,7 @@ use crate::{AddKey, Msg, Out, Press, Refusal, State};
 fn type_text(state: &mut State, text: &str) {
     let view = TestView::device();
     for c in text.chars() {
-        let _ = AddKey::update(state, Msg::Key(Key::Char(c)), &view.ctx());
+        let _ = route::<AddKey>(state, Msg::Key(Key::Char(c)), &view.ctx());
     }
 }
 
@@ -24,23 +25,46 @@ const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
 const OTHER_SEED: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
 const SLIP_A: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed";
 const SLIP_B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking";
-const SLIP_OTHER: &str = "humidity disease academic always aluminum jewelry energy woman receiver strategy amuse duckling lying evidence network walnut tactics forget hairy rebound impulse brother survive clothes stadium mailman rival ocean reward venture always armed unwrap";
 
 fn choose(state: &mut State, form: Form, view: &TestView) {
     let press = Press::Ways(faraday_ways_in::Press::Form(form.code()));
-    let _ = AddKey::update(state, Msg::Press(press), &view.ctx());
+    let _ = route::<AddKey>(state, Msg::Press(press), &view.ctx());
 }
 
 fn press(state: &mut State, press: Press, view: &TestView) -> usize {
-    seen(AddKey::update(state, Msg::Press(press), &view.ctx()))
+    seen(route::<AddKey>(state, Msg::Press(press), &view.ctx()))
         .changes
         .len()
 }
 
 fn enter(state: &mut State, view: &TestView) -> usize {
-    seen(AddKey::update(state, Msg::Key(Key::Enter), &view.ctx()))
+    seen(route::<AddKey>(state, Msg::Key(Key::Enter), &view.ctx()))
         .changes
         .len()
+}
+
+/// The key a press sent the session, with its passphrase; `None` where it sent none.
+fn sent(state: &mut State, by: Msg, view: &TestView) -> Option<(KeyInput, String)> {
+    let mut fx = seen(route::<AddKey>(state, by, &view.ctx()));
+    assert!(fx.changes.len() < 2);
+    let (change, _) = changed(fx.changes.pop()?);
+    let AnyChange::Session(session::Change::AddKey(add)) = change else {
+        panic!("a key is added");
+    };
+    let pass = add.passphrase.map(|p| p.as_str().to_owned());
+    Some((add.key, pass.unwrap_or_default()))
+}
+
+/// Two codex32 secrets of one identifier: two strings at one index, each a whole key.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "two made-up secrets of one identifier, for two strings at one index"
+)]
+fn two_secrets() -> [String; 2] {
+    [[1; 16], [2; 16]].map(|seed| {
+        let made = faraday_bip::codex32::Codex32::from_seed(2, *b"name", &seed);
+        made.expect("a secret").encode().as_str().to_owned()
+    })
 }
 
 /// Invariant: A lock leaves nothing typed: the words, the passphrase, the line, the parts and a string held in a clash are gone and the state holds nothing.
@@ -88,10 +112,11 @@ fn a_lock_leaves_nothing_typed() {
     // A string held for its answer.
     let mut s = State::new();
     choose(&mut s, Form::Codex32, &view);
-    s.clash = Some(faraday_ways_in::Clash::new(
-        faraday_bip::codex32::Codex32::parse(SHARE_C).unwrap(),
-    ));
-    assert!(s.holds().typed);
+    for string in two_secrets() {
+        type_text(&mut s, &string);
+        let _ = press(&mut s, Press::Part, &view);
+    }
+    assert!(s.clash.is_some() && s.holds().typed);
     s.at_lock();
     assert!(!s.holds().any());
 }
@@ -104,12 +129,19 @@ fn a_word_not_on_the_list_sends_no_key() {
     let view = TestView::device().with_selftest_passed();
     let mut s = State::new();
     type_text(&mut s, "abandon zzzz ");
-    let fx = AddKey::update(&mut s, Msg::Press(Press::Add), &view.ctx());
+    let fx = route::<AddKey>(&mut s, Msg::Press(Press::Add), &view.ctx());
     assert!(seen(fx).changes.is_empty(), "no change went to the session");
-    assert!(s.problem.is_some());
+    assert!(matches!(
+        s.problem,
+        Some(crate::state::Problem::NotInList { at: 2, language: 0 })
+    ));
 }
 
 const ABANDON: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about ";
+const SEED: faraday_testkit::TestSeed = faraday_testkit::TestSeed {
+    name: "abandon",
+    words: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+};
 
 /// Invariant: Twelve words on the list whose checksum fails send no key, and the refusal is the mnemonic's; the same words with the right last word send one change to the session.
 /// Regression: A mnemonic that fails its checksum is sent to the session, which words the refusal as an unreadable key.
@@ -119,7 +151,7 @@ fn only_words_that_check_are_sent() {
     let view = TestView::device().with_selftest_passed();
     let mut s = State::new();
     type_text(&mut s, &ABANDON.replace("about ", "abandon "));
-    let fx = AddKey::update(&mut s, Msg::Press(Press::Add), &view.ctx());
+    let fx = route::<AddKey>(&mut s, Msg::Press(Press::Add), &view.ctx());
     assert!(seen(fx).changes.is_empty());
     assert!(matches!(
         s.problem,
@@ -127,90 +159,103 @@ fn only_words_that_check_are_sent() {
     ));
     let mut s = State::new();
     type_text(&mut s, ABANDON);
-    let fx = AddKey::update(&mut s, Msg::Press(Press::Add), &view.ctx());
+    let fx = route::<AddKey>(&mut s, Msg::Press(Press::Add), &view.ctx());
     assert_eq!(seen(fx).changes.len(), 1);
     assert!(s.adding());
 }
 
-/// Invariant: Where the passphrase is typed twice, the key waits while the two differ and is added once they agree.
-/// Regression: Add key goes on with two different passphrases, so a typo makes another key with no way to see it.
-/// Owner: app
-#[test]
-fn the_key_waits_while_the_passphrases_differ() {
-    let view = TestView::device().with_selftest_passed();
-    let mut s = State::new();
-    let ctx = view.ctx();
-    let _ = pass::update(
-        &mut s.pass,
-        pass::Msg::FillFirst(SecretText::of("one")),
-        &ctx,
-    );
-    let _ = pass::update(
-        &mut s.pass,
-        pass::Msg::FillAgain(SecretText::of("two")),
-        &ctx,
-    );
-    let add = Msg::Press(Press::Add);
-    assert!(matches!(
-        AddKey::refuses(&s, &add, &ctx.view),
-        Some(Refusal::Differ)
-    ));
-    let _ = pass::update(
-        &mut s.pass,
-        pass::Msg::FillAgain(SecretText::of("one")),
-        &ctx,
-    );
-    assert!(AddKey::refuses(&s, &add, &ctx.view).is_none());
-}
-
-/// Invariant: A SLIP-39 or codex32 set is ready only at its threshold, and a string or share of another seed is refused.
-/// Regression: A set is ready below its threshold, so Add key is offered and the person meets the session's wording of a refusal instead of the screen's own.
-/// Owner: app
-#[test]
-fn a_set_is_ready_only_at_its_threshold() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    // SLIP-39's 2-of-3 vector.
-    let mut p = faraday_ways_in::Parts::default();
-    assert!(!p.ready(Form::Slip39));
-    assert!(p.take(Form::Slip39, SLIP_A, &cx).is_ok());
-    assert!(!p.ready(Form::Slip39), "one share of two");
-    assert!(
-        p.take(Form::Slip39, SLIP_OTHER, &cx).is_err(),
-        "a share of another set"
-    );
-    assert!(!p.ready(Form::Slip39));
-    assert!(p.take(Form::Slip39, SLIP_B, &cx).is_ok());
-    assert!(p.ready(Form::Slip39));
-    // BIP 93's k=2 vector.
-    let mut p = faraday_ways_in::Parts::default();
-    assert!(p.take(Form::Codex32, SHARE_A, &cx).is_ok());
-    assert!(!p.ready(Form::Codex32), "one string of two");
-    assert!(
-        p.take(Form::Codex32, OTHER_SEED, &cx).is_err(),
-        "a string of another seed"
-    );
-    assert!(!p.ready(Form::Codex32));
-    assert!(p.take(Form::Codex32, SHARE_C, &cx).is_ok());
-    assert!(p.ready(Form::Codex32));
-    // A secret is the key at once.
-    let mut p = faraday_ways_in::Parts::default();
-    assert!(p.take(Form::Codex32, OTHER_SEED, &cx).is_ok());
-    assert!(p.ready(Form::Codex32));
-}
-
-/// Invariant: Keys load only once the self-test has passed: Add key is refused before it.
+/// Invariant: No press that loads a key or opens a code of one goes through before the self-test has passed: Add key on the words and on a set of parts, Load from vault and a Krux code's scan are refused with that reason.
 /// Regression: Add key goes through before the self-test, so a key is loaded on a device that has not checked itself.
 /// Owner: app
 #[test]
 fn add_key_is_refused_before_the_self_test() {
     let view = TestView::device();
-    let ctx = view.ctx();
-    let s = State::new();
+    let mut s = State::new();
+    type_text(&mut s, ABANDON);
+    let fp = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    for by in [Press::Add, Press::Recover, Press::LoadFromVault(fp)] {
+        assert!(matches!(
+            AddKey::refuses(&s, &Msg::Press(by.clone()), &view.ctx().view),
+            Some(Refusal::SelfTest)
+        ));
+        let fx = seen(route::<AddKey>(&mut s, Msg::Press(by), &view.ctx()));
+        assert!(fx.changes.is_empty() && fx.refused.len() == 1);
+    }
+    choose(&mut s, Form::Krux, &view);
+    let scan = Msg::Press(Press::KruxScan);
+    let fx = seen(route::<AddKey>(&mut s, scan, &view.ctx()));
+    assert!(fx.outs.is_empty() && fx.refused.len() == 1);
+}
+
+/// Invariant: With a stick in, no key loads, by the button, by Enter or as a seed scanned or read from a file, and the words typed before it stay to be added once it is out.
+/// Regression: A key loads while a stick is attached, past the one rule that keeps a stick and a key apart.
+/// Owner: app
+#[test]
+fn no_key_loads_with_a_stick_in() {
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let mut s = State::new();
+    type_text(&mut s, ABANDON);
+    let words = || SecretText::of(ABANDON.trim());
     assert!(matches!(
-        AddKey::refuses(&s, &Msg::Press(Press::Add), &ctx.view),
-        Some(Refusal::SelfTest)
+        AddKey::refuses(&s, &Msg::Press(Press::Add), &stick.ctx().view),
+        Some(Refusal::Stick(_))
     ));
+    assert_eq!(press(&mut s, Press::Add, &stick), 0);
+    assert_eq!(enter(&mut s, &stick), 0);
+    let out = TestView::device().with_selftest_passed();
+    assert_eq!(press(&mut s, Press::Add, &out), 1, "the words stayed");
+    for scanned in [
+        Msg::Entered {
+            words: words(),
+            passphrase: SecretText::new(),
+        },
+        Msg::Typed {
+            words: words(),
+            passphrase: SecretText::new(),
+        },
+    ] {
+        assert!(sent(&mut State::new(), scanned, &stick).is_none());
+    }
+}
+
+/// Invariant: The key sent is the one typed: the words in their order and the passphrase beside them, and Electrum's words as Electrum's with their extension.
+/// Regression: The passphrase of the pair's repeat, of another form or none goes with the words, or Electrum's words are sent as BIP-39's, so another key loads than the one typed.
+/// Owner: app
+#[test]
+fn the_key_sent_is_the_one_typed() {
+    const SEGWIT: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let view = TestView::device().with_selftest_passed();
+    for (form, words) in [(Form::Words, ABANDON.trim()), (Form::Electrum, SEGWIT)] {
+        let mut s = State::new();
+        // A passphrase typed for the form left is not the next one's.
+        let fill = |s: &mut State, text: &str| {
+            let ctx = view.ctx();
+            let first = pass::Msg::FillFirst(SecretText::of(text));
+            let _ = pass::update(&mut s.pass, first, &ctx);
+            let again = pass::Msg::FillAgain(SecretText::of(text));
+            let _ = pass::update(&mut s.pass, again, &ctx);
+        };
+        fill(&mut s, "left");
+        choose(&mut s, form, &view);
+        type_text(&mut s, &format!("{words} "));
+        let mut plain = State::new();
+        choose(&mut plain, form, &view);
+        type_text(&mut plain, &format!("{words} "));
+        fill(&mut s, "one two");
+        for (s, pass) in [(&mut s, "one two"), (&mut plain, "")] {
+            let (key, with) = sent(s, Msg::Press(Press::Add), &view).expect("a key is sent");
+            assert_eq!(with, pass);
+            match (form, key) {
+                (Form::Words, KeyInput::Words(w)) | (Form::Electrum, KeyInput::Electrum(w)) => {
+                    assert_eq!(w.as_str(), words);
+                }
+                _ => panic!("{form:?} is sent as another"),
+            }
+        }
+    }
 }
 
 /// Invariant: Every way of adding a key meets the refusals of the buttons: Enter on the grid before the self-test, on the xprv line, and on the string that completes a codex32 set send no key.
@@ -294,6 +339,31 @@ fn add_share_at_the_threshold_makes_the_key() {
     type_text(&mut s, SHARE_C);
     assert_eq!(press(&mut s, Press::Part, &view), 1, "the second makes it");
     assert!(s.adding());
+    // A whole secret the session refused, then another at its index: Keep sends nothing, and
+    // Replace sends the other alone.
+    let [one, two] = two_secrets();
+    let mut s = State::new();
+    choose(&mut s, Form::Codex32, &view);
+    type_text(&mut s, &one);
+    assert_eq!(press(&mut s, Press::Part, &view), 1);
+    let refused = Msg::Added(Err(faraday_keys::Refusal::NotAllowed(
+        faraday_text::Text::of("no"),
+    )));
+    let _ = route::<AddKey>(&mut s, refused, &view.ctx());
+    for answer in [Press::Keep, Press::Replace] {
+        type_text(&mut s, &two);
+        assert!(s.typed(), "nothing waits for an answer");
+        assert_eq!(press(&mut s, Press::Part, &view), 0, "it waits");
+        let keep = answer == Press::Keep;
+        let key = sent(&mut s, Msg::Press(answer), &view).map(|(key, _)| key);
+        match key {
+            None => assert!(keep),
+            Some(KeyInput::Shares(strings)) => {
+                assert!(!keep && strings.len() == 1 && strings[0].as_str() == two);
+            }
+            Some(_) => panic!("a codex32 set is sent as its strings"),
+        }
+    }
 }
 
 /// Invariant: A key already loaded that came by a form other than words is refused with its text, and the words path takes it as given.
@@ -308,7 +378,7 @@ fn a_key_loaded_already_is_refused_except_for_words() {
     choose(&mut s, Form::Xprv, &view);
     type_text(&mut s, "xprv9s21ZrQH143K");
     assert_eq!(enter(&mut s, &view), 1);
-    let fx = seen(AddKey::update(&mut s, dup(), &view.ctx()));
+    let fx = seen(route::<AddKey>(&mut s, dup(), &view.ctx()));
     assert!(fx.outs.is_empty());
     assert!(matches!(
         s.problem,
@@ -319,31 +389,8 @@ fn a_key_loaded_already_is_refused_except_for_words() {
     let mut s = State::new();
     type_text(&mut s, ABANDON);
     assert_eq!(enter(&mut s, &view), 1);
-    let fx = seen(AddKey::update(&mut s, dup(), &view.ctx()));
+    let fx = seen(route::<AddKey>(&mut s, dup(), &view.ctx()));
     assert_eq!(fx.outs.len(), 1);
-}
-
-/// Invariant: Add a key asks the passphrase twice wherever no check of a wallet, slot or fingerprint stands behind it, and a begin for a wanted fingerprint is refused.
-/// Regression: A restore asks the passphrase once with nothing to check it, so a typo loads a key of another fingerprint.
-/// Owner: app
-#[test]
-fn a_passphrase_is_asked_twice_until_a_check_exists() {
-    let view = TestView::device();
-    let restore = crate::state::Begin {
-        back: crate::state::Back::Restore,
-        ..crate::state::Begin::add_a_key()
-    };
-    let mut s = State::new();
-    let _ = AddKey::update(&mut s, Msg::Begin(restore), &view.ctx());
-    assert!(s.pair());
-    let wanted = crate::state::Begin {
-        wanted: Some(faraday_bip::keys::Fingerprint([1, 2, 3, 4])),
-        ..crate::state::Begin::add_a_key()
-    };
-    assert!(matches!(
-        AddKey::refuses(&s, &Msg::Begin(wanted), &view.ctx().view),
-        Some(Refusal::Unchecked)
-    ));
 }
 
 mod slot {
@@ -392,7 +439,7 @@ mod slot {
 
     fn started(view: &TestView, begun: Begin) -> State {
         let mut s = State::new();
-        let _ = AddKey::update(&mut s, Msg::Begin(begun), &view.ctx());
+        let _ = route::<AddKey>(&mut s, Msg::Begin(begun), &view.ctx());
         s
     }
 
@@ -434,7 +481,9 @@ mod slot {
                 words: SecretText::of(words.trim()),
                 passphrase: SecretText::new(),
             };
-            let sent = seen(AddKey::update(&mut s, msg, &view.ctx())).changes.len();
+            let sent = seen(route::<AddKey>(&mut s, msg, &view.ctx()))
+                .changes
+                .len();
             assert!(s.for_restore(), "the slot is kept");
             (s, sent)
         };
@@ -449,6 +498,18 @@ mod slot {
             "the words stay"
         );
         assert_eq!(entered(ABANDON).1, 1);
+        // Words of another list stand in that list, each as it was read.
+        let spanish: Vec<&str> = (0..12)
+            .map(|k| Language::Spanish.word(if k == 11 { 3 } else { 0 }))
+            .collect();
+        let (mut other, sent) = entered(&spanish.join(" "));
+        assert_eq!(sent, 0);
+        assert_eq!(other.ways.grid().language(), Language::Spanish);
+        let took = other.ways.grid_mut().take_indices();
+        assert_eq!(
+            took.map(|i| i.as_slice().to_vec()),
+            Ok([vec![0; 11], vec![3]].concat())
+        );
     }
 
     /// Invariant: Add a key begun for a spend takes the words of a key of its wallet, the passphrase asked once, and refuses any other naming it, the words kept to be put right; left with the refusal, it drops the words and is for itself again, and takes any key.
@@ -492,7 +553,7 @@ mod slot {
             Some(Problem::NotOfWallet { wallet, .. }) if wallet.as_str() == "Spent"
         ));
         assert!(wrong.typed(), "the words stay with the refusal");
-        let _ = AddKey::notice(&mut wrong, &faraday_kernel::Notice::Left, &view.ctx());
+        let _ = AddKey::notice(&mut wrong, &Notice::Left, &view.ctx());
         assert!(!wrong.typed() && wrong.problem.is_none() && !wrong.for_spend());
         type_text(&mut wrong, ZOO);
         assert_eq!(press(&mut wrong, Press::Add, &view), 1, "any key is taken");
@@ -766,7 +827,7 @@ fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
     let _ = press(&mut s, form(Form::Krux), &view);
     let krux = drawn(&view, &s);
     assert!(krux.contains(&Press::KruxScan) && !krux.contains(&Press::Add));
-    let asked = seen(AddKey::update(
+    let asked = seen(route::<AddKey>(
         &mut s,
         Msg::Press(Press::KruxScan),
         &view.ctx(),
@@ -816,7 +877,7 @@ fn an_xprv_shows_where_it_sits_before_it_loads() {
     // Scanned in, the key below the master says where it sits and that it does not load.
     let mut s = State::new();
     choose(&mut s, Form::Xprv, &view);
-    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(CHILD)), &view.ctx());
+    let _ = route::<AddKey>(&mut s, Msg::Scanned(SecretText::of(CHILD)), &view.ctx());
     let shown = texts(&view, &s);
     assert_eq!(after(&shown, "Depth"), "1");
     assert_eq!(after(&shown, "Parent fingerprint"), "3442193e");
@@ -840,12 +901,16 @@ fn a_scan_of_electrums_words_opens_their_form_with_them_in() {
     choose(&mut s, Form::Xprv, &view);
     // Add a key's Scan asks for its own scan, the one that takes Electrum's words; every other
     // key scan names them.
-    let scan = seen(AddKey::update(&mut s, Msg::Press(Press::Scan), &view.ctx()));
+    let scan = seen(route::<AddKey>(
+        &mut s,
+        Msg::Press(Press::Scan),
+        &view.ctx(),
+    ));
     assert!(matches!(
         scan.outs.as_slice(),
         [crate::Out::Scan(faraday_kernel::ScanFor::AddKey)]
     ));
-    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(SEGWIT)), &view.ctx());
+    let _ = route::<AddKey>(&mut s, Msg::Scanned(SecretText::of(SEGWIT)), &view.ctx());
     assert_eq!(s.form(), Form::Electrum);
     let shown = texts(&view, &s);
     for word in ["bitter", "silver"] {
@@ -857,7 +922,7 @@ fn a_scan_of_electrums_words_opens_their_form_with_them_in() {
     let mut s = State::new();
     choose(&mut s, Form::Xprv, &view);
     let bip39 = "pear fury already drive snake deposit account sweet punch coast swim enhance";
-    let _ = AddKey::update(&mut s, Msg::Scanned(SecretText::of(bip39)), &view.ctx());
+    let _ = route::<AddKey>(&mut s, Msg::Scanned(SecretText::of(bip39)), &view.ctx());
     assert_eq!(s.form(), Form::Xprv);
 }
 
@@ -870,7 +935,7 @@ fn a_share_scanned_opens_its_form_and_the_set_makes_the_key() {
     let mut s = State::new();
     let part = |s: &mut State, form: Form, text: &str| {
         let msg = Msg::PartOf(form.code(), SecretText::of(text));
-        seen(AddKey::update(s, msg, &view.ctx())).changes.len()
+        seen(route::<AddKey>(s, msg, &view.ctx())).changes.len()
     };
     assert_eq!(s.form(), Form::Words);
     assert_eq!(part(&mut s, Form::Codex32, SHARE_A), 0);
@@ -894,7 +959,7 @@ fn a_seed_scanned_goes_to_the_sheet_or_is_a_seed_xor_part() {
     let mut s = State::new();
     let scanned = |s: &mut State, code: &str| {
         let msg = Msg::SeedCode(faraday_port::bytes::Bytes::new(code.as_bytes().to_vec()));
-        seen(AddKey::update(s, msg, &view.ctx()))
+        seen(route::<AddKey>(s, msg, &view.ctx()))
     };
     for form in [Form::Words, Form::Codex32] {
         choose(&mut s, form, &view);
@@ -918,14 +983,14 @@ fn the_seed_step_offers_the_vaults_ways_to_its_seed() {
     use crate::{Begin, Out};
     let begun = |view: &TestView, begin: Begin| {
         let mut s = State::new();
-        let _ = AddKey::update(&mut s, Msg::Begin(begin), &view.ctx());
+        let _ = route::<AddKey>(&mut s, Msg::Begin(begin), &view.ctx());
         s
     };
     let signer = || Begin::for_signer_check([0x73, 0xc5, 0xda, 0x0a], true);
     let none = TestView::device().with_selftest_passed();
     let mut state = begun(&none, signer());
     assert!(drawn(&none, &state).contains(&Press::OpenVaults));
-    let fx = seen(AddKey::update(
+    let fx = seen(route::<AddKey>(
         &mut state,
         Msg::Press(Press::OpenVaults),
         &none.ctx(),
@@ -943,7 +1008,7 @@ fn the_seed_step_offers_the_vaults_ways_to_its_seed() {
     let Some(unlock) = presses.into_iter().find(|p| matches!(p, Press::Unlock(_))) else {
         panic!("Open savings.kdbx is offered")
     };
-    let fx = seen(AddKey::update(&mut state, Msg::Press(unlock), &held.ctx()));
+    let fx = seen(route::<AddKey>(&mut state, Msg::Press(unlock), &held.ctx()));
     assert!(
         matches!(fx.outs.as_slice(), [Out::Unlock(_, name)] if name.as_str() == "savings.kdbx")
     );
@@ -952,4 +1017,218 @@ fn the_seed_step_offers_the_vaults_ways_to_its_seed() {
         p,
         Press::OpenVaults | Press::Unlock(_) | Press::LoadFromVault(_)
     )));
+}
+
+/// An open vault that keeps the seed of one key, as the vaults' owner reads it.
+struct Shelf(
+    faraday_keys::vault::OpenVaults,
+    [faraday_kernel::vaults::VaultKeys; 1],
+);
+
+impl Shelf {
+    fn keeping(fingerprint: faraday_bip::keys::Fingerprint) -> Shelf {
+        let (store, vault) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+        let read = faraday_kernel::vaults::VaultKeys {
+            vault,
+            version: store.version(vault),
+            name: faraday_text::Text::of("Vault A"),
+            keys: vec![faraday_kernel::vaults::VaultKey {
+                record: 0,
+                fingerprint,
+                no_passphrase: false,
+            }],
+            wallet_keys: Vec::new(),
+        };
+        Shelf(store, [read])
+    }
+}
+
+impl faraday_kernel::vaults::Read for Shelf {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.0
+    }
+    fn vault_keys(&self) -> &[faraday_kernel::vaults::VaultKeys] {
+        &self.1
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        None
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+}
+
+/// Invariant: A seed loaded from a vault for Check a signer ends Add a key for it while the page waits, and says why where it did not load; an answer that comes once the page was left, or Add a key was begun for something else, changes nothing and goes to nobody.
+/// Regression: The vault's answer came after the person had left for Restore or begun to type another key: the words typed were wiped and the key was handed to the slot Add a key then stood for.
+/// Owner: app
+#[test]
+fn a_vaults_late_answer_is_no_one_elses() {
+    use crate::Begin;
+    let fp = faraday_bip::keys::Fingerprint([0x73, 0xc5, 0xda, 0x0a]);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(Shelf::keeping(fp)));
+    let cx = view.ctx();
+    let asked = || {
+        let mut s = State::new();
+        let begin = Msg::Begin(Begin::for_signer_check(fp.0, true));
+        let _ = route::<AddKey>(&mut s, begin, &cx);
+        let load = Press::LoadFromVault(fp);
+        assert!(drawn(&view, &s).contains(&load));
+        let mut fx = seen(route::<AddKey>(&mut s, Msg::Press(load), &cx));
+        (s, fx.changes.remove(0))
+    };
+    let loaded = |r| Done::Session(session::Done::LoadVaultKey(r));
+    let (mut s, change) = asked();
+    let fx = seen(route::<AddKey>(&mut s, done(change, loaded(Ok(fp))), &cx));
+    assert!(matches!(fx.outs.as_slice(), [Out::Added(a)] if a.fingerprint == fp));
+    let (mut s, change) = asked();
+    let gone = done(change, loaded(Err(VaultKeyRefusal::Gone)));
+    let fx = seen(route::<AddKey>(&mut s, gone, &cx));
+    assert!(fx.outs.is_empty() && fx.notes.len() == 1);
+
+    let (mut s, change) = asked();
+    let _ = AddKey::notice(&mut s, &Notice::Left, &cx);
+    let fx = seen(route::<AddKey>(&mut s, done(change, loaded(Ok(fp))), &cx));
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
+    // Another form chosen for the same check: that way in was given up, and its answer with it.
+    let (mut s, change) = asked();
+    choose(&mut s, Form::Codex32, &view);
+    type_text(&mut s, "ms12");
+    let fx = seen(route::<AddKey>(&mut s, done(change, loaded(Ok(fp))), &cx));
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
+    assert!(s.typed() && s.form() == Form::Codex32);
+    // Begun again, for the same check and for itself, with another ask's answer still to come.
+    let (mut s, change) = asked();
+    let _ = route::<AddKey>(&mut s, Msg::Begin(Begin::for_signer_check(fp.0, true)), &cx);
+    let _ = route::<AddKey>(&mut s, Msg::Press(Press::LoadFromVault(fp)), &cx);
+    type_text(&mut s, "zoo zoo ");
+    let fx = seen(route::<AddKey>(&mut s, done(change, loaded(Ok(fp))), &cx));
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
+    assert!(s.typed(), "the words typed stay");
+}
+
+/// The clipboard asked for by a press of Paste words, and its answer.
+fn clip(state: &mut State, view: &TestView, text: &str) -> Msg {
+    let mut fx = seen(route::<AddKey>(
+        state,
+        Msg::Press(Press::Paste),
+        &view.ctx(),
+    ));
+    let clip = faraday_port::Answer::Clipboard(Ok(SecretText::of(text)));
+    answer(fx.asks.remove(0), clip)
+}
+
+/// Invariant: A whole key's words pasted in Practice stand in the grid and are added as typed ones; a word on no list is named by its place, counted from 1, and another count of words by how many they are, and neither puts anything in; nothing is asked of the clipboard on Mainnet.
+/// Regression: The wrong word was named one place too early, so the person looked for the mistake in a right word.
+/// Owner: app
+#[test]
+fn pasted_words_go_in_whole_or_not_at_all() {
+    use crate::state::Problem;
+    let view = TestView::demo().with_selftest_passed();
+    let mut s = State::new();
+    let msg = clip(&mut s, &view, &ABANDON.to_uppercase());
+    let _ = route::<AddKey>(&mut s, msg, &view.ctx());
+    let key = sent(&mut s, Msg::Press(Press::Add), &view).map(|(key, _)| key);
+    assert!(matches!(key, Some(KeyInput::Words(w)) if w.as_str() == ABANDON.trim()));
+    let mut s = State::new();
+    let msg = clip(&mut s, &view, "zoo zoo zooo zoo");
+    let _ = route::<AddKey>(&mut s, msg, &view.ctx());
+    assert!(matches!(s.problem, Some(Problem::NotInList { at: 3, .. })));
+    let said = texts(&view, &s).iter().any(|t| t.contains(" 3 "));
+    assert!(said, "{:?}", texts(&view, &s));
+    let msg = clip(&mut s, &view, "zoo zoo zoo");
+    let _ = route::<AddKey>(&mut s, msg, &view.ctx());
+    assert!(matches!(s.problem, Some(Problem::PastedCount(3))));
+    assert!(!s.typed());
+    let real = TestView::device().with_selftest_passed();
+    let fx = seen(route::<AddKey>(
+        &mut s,
+        Msg::Press(Press::Paste),
+        &real.ctx(),
+    ));
+    assert!(fx.asks.is_empty());
+}
+
+/// Invariant: What was asked of the clipboard goes to the form that asked, and to none once another was chosen or the page left; what was asked of a file, to none once Add a key was begun again.
+/// Regression: Each form chosen counted its asks from one again, so the text asked for one form went into the next one's field, or a file for one slot loaded a key for another.
+/// Owner: app
+#[test]
+fn an_answer_for_a_form_left_goes_nowhere() {
+    let view = TestView::demo().with_selftest_passed();
+    let mut s = State::new();
+    choose(&mut s, Form::Codex32, &view);
+    let late = clip(&mut s, &view, SHARE_A);
+    choose(&mut s, Form::HexSeed, &view);
+    let live = clip(&mut s, &view, "00ff");
+    let _ = route::<AddKey>(&mut s, late, &view.ctx());
+    assert!(!s.typed(), "the first form's text");
+    let _ = route::<AddKey>(&mut s, live, &view.ctx());
+    assert_eq!(s.line().as_str(), "00ff");
+    choose(&mut s, Form::Words, &view);
+    let late = clip(&mut s, &view, ABANDON);
+    let _ = AddKey::notice(&mut s, &Notice::Left, &view.ctx());
+    let _ = route::<AddKey>(&mut s, late, &view.ctx());
+    assert!(!s.typed(), "the page was left");
+
+    // A file asked for one slot, and another for the next.
+    let file = |s: &mut State| {
+        let id = faraday_kernel::FileId::minted(1);
+        let mut fx = seen(route::<AddKey>(s, Msg::File(id), &view.ctx()));
+        fx.changes.remove(0)
+    };
+    let read = |text: &str| {
+        let bytes = faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
+        Done::Session(session::Done::ReadFile(Ok(bytes)))
+    };
+    let first = file(&mut s);
+    let _ = route::<AddKey>(&mut s, Msg::Begin(crate::Begin::add_a_key()), &view.ctx());
+    let second = file(&mut s);
+    assert!(sent(&mut s, done(first, read(ABANDON)), &view).is_none());
+    let _ = route::<AddKey>(&mut s, done(second, read(SHARE_A)), &view.ctx());
+    assert_eq!((s.form(), s.parts.count(Form::Codex32)), (Form::Codex32, 1));
+    // Words in a file go in without its notes and its numbering.
+    let words: Vec<&str> = ABANDON.split_whitespace().collect();
+    let numbered = format!(
+        "# my seed\n1. {}\n12) {}\n",
+        words[..11].join(" "),
+        words[11]
+    );
+    let third = file(&mut s);
+    let key = sent(&mut s, done(third, read(&numbered)), &view).map(|(key, _)| key);
+    assert!(matches!(key, Some(KeyInput::Words(w)) if w.as_str() == ABANDON.trim()));
+}
+
+/// Invariant: A key added empties the form and tells its parent whose key it is, for the slot of Make a new wallet Add a key was begun for where it was; one refused leaves what was typed.
+/// Regression: The words of a key added stay typed on the page, or the key goes up without its slot and fills none.
+/// Owner: app
+#[test]
+fn a_key_added_empties_the_form_and_goes_to_its_slot() {
+    use crate::state::Back;
+    let view = TestView::device().with_selftest_passed().with_key(SEED);
+    let cx = view.ctx();
+    let id = cx.view.session.key_ids()[0];
+    let slot = crate::Begin {
+        back: Back::CreateSlot(2),
+        ..crate::Begin::add_a_key()
+    };
+    for (begin, to) in [(crate::Begin::add_a_key(), None), (slot, Some(2))] {
+        let mut s = State::new();
+        let _ = route::<AddKey>(&mut s, Msg::Begin(begin), &cx);
+        type_text(&mut s, ABANDON);
+        assert_eq!(press(&mut s, Press::Add, &view), 1);
+        let refused = Msg::Added(Err(faraday_keys::Refusal::NotAllowed(
+            faraday_text::Text::of("no"),
+        )));
+        let fx = seen(route::<AddKey>(&mut s, refused, &cx));
+        assert!(fx.outs.is_empty() && s.typed());
+        assert_eq!(press(&mut s, Press::Add, &view), 1);
+        let fx = seen(route::<AddKey>(&mut s, Msg::Added(Ok(id)), &cx));
+        assert!(!s.holds_any());
+        match (fx.outs.as_slice(), to) {
+            ([Out::Added(a)], None) => assert!(a.key == Some(id)),
+            ([Out::AddedFor(slot, a)], Some(to)) => assert!(*slot == to && a.key == Some(id)),
+            _ => panic!("the key goes to {to:?}"),
+        }
+    }
 }

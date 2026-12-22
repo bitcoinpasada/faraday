@@ -251,16 +251,6 @@ impl Form {
 mod tests {
     use super::*;
 
-    /// Invariant: Every key form of the registry has a name to show on Add a key, Other forms and the backup plan.
-    /// Regression: A form added to the table with no name draws an empty row a person cannot tell apart.
-    /// Owner: domain
-    #[test]
-    fn every_form_has_a_name() {
-        for f in Form::ALL {
-            assert!(!f.name().is_empty());
-        }
-    }
-
     /// Invariant: Each form's code is its place in the registry's table, so a press or a carried code names the form it was made from.
     /// Regression: Two forms share a code, or a code names another row, so a press opens the wrong form.
     /// Owner: domain

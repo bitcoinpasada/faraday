@@ -20,6 +20,10 @@ impl Drawn<Press> for Over<'_> {
                 let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
                 sheet::dialog(dialog, ui, (0.0, w, h));
             }
+            Over::Potential(dialog, _) => {
+                let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
+                sheet::dialog(dialog, ui, (0.0, w, h));
+            }
             Over::Visit(dialog) => ui.within(Press::StickVisit, |ui| {
                 let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
                 sheet::dialog(dialog, ui, (0.0, w, h));

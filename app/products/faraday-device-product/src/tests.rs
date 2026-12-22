@@ -117,6 +117,7 @@ mod files_check_setup;
 mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
+mod files_make_wallet;
 mod files_menu_offers;
 mod files_pane;
 mod files_stick;
@@ -215,6 +216,8 @@ mod remove_keys;
 #[cfg(test)]
 mod restore_account;
 mod restore_load_wallet;
+#[cfg(test)]
+mod restore_sheet;
 #[cfg(test)]
 mod restore_slot;
 #[cfg(test)]

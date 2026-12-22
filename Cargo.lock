@@ -1610,6 +1610,7 @@ dependencies = [
  "faraday-keys",
  "faraday-organisms",
  "faraday-paperkey",
+ "faraday-pass-field",
  "faraday-port",
  "faraday-present",
  "faraday-public-files",
@@ -1820,7 +1821,6 @@ dependencies = [
  "faraday-pass-field",
  "faraday-port",
  "faraday-text",
- "faraday-word-grid",
 ]
 
 [[package]]
@@ -1952,6 +1952,7 @@ dependencies = [
  "faraday-device",
  "faraday-device-product",
  "faraday-devices",
+ "faraday-files-area",
  "faraday-fixture-adapters",
  "faraday-forms",
  "faraday-gpg",
@@ -1971,6 +1972,7 @@ dependencies = [
  "faraday-session",
  "faraday-settings",
  "faraday-starter-product",
+ "faraday-stick-visit",
  "faraday-strings",
  "faraday-testkit",
  "faraday-text",
@@ -3107,7 +3109,6 @@ name = "faraday-text-field"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
- "faraday-forms",
  "faraday-kernel",
  "faraday-port",
  "faraday-text",
@@ -3446,9 +3447,12 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-leak-scan",
  "faraday-port",
+ "faraday-test-support",
  "faraday-text",
  "zeroize",
 ]

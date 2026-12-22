@@ -22,22 +22,27 @@ const CODEX_C: &str = "MS12NAMECACDEFGHJKLMNPQRSTUVWXYZ023FTR2GDZMPY6PN";
 const ALONE: &str = "bf459b98";
 const WITH_HORSE: &str = "219ae2e6";
 
-/// A kit whose one stick, the boot stick, holds `files`; `tag` keeps each test's folder its own.
+/// A kit whose one stick, named `stick`, holds `files`; `tag` keeps each test's folder its own.
 #[expect(
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-pub(super) fn kit(tag: &str, files: &[(&str, &[u8])]) -> Kit {
+pub(super) fn kit_of(tag: &str, stick: &str, files: &[(&str, &[u8])]) -> Kit {
     let dir = std::env::temp_dir().join(format!(
         "device-product-inbox-loader-{tag}-{}",
         std::process::id()
     ));
-    let at = dir.join("boot");
+    let at = dir.join(stick);
     std::fs::create_dir_all(&at).expect("the kit folder");
     for (name, body) in files {
         std::fs::write(at.join(name), body).expect("the file");
     }
     Kit(dir)
+}
+
+/// [`kit_of`], its stick the boot stick.
+pub(super) fn kit(tag: &str, files: &[(&str, &[u8])]) -> Kit {
+    kit_of(tag, "boot", files)
 }
 
 fn import(kind: &'static str) -> impl Fn(&Press) -> bool {

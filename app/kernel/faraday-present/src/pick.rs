@@ -226,10 +226,15 @@ impl<P> PickTake<P> {
 /// A wallet's name as the pane shows it: its own, or the default where it has none.
 #[must_use]
 pub fn wallet_name(w: &WalletView, s: &Strings) -> Text {
-    if w.name.is_empty() {
-        Text::of(s.wallet_default_name)
+    Text::of(name_or_default(w.name.as_str(), s))
+}
+
+/// `name`, or the default a wallet with none is shown under.
+pub(crate) fn name_or_default<'a>(name: &'a str, s: &Strings) -> &'a str {
+    if name.is_empty() {
+        s.wallet_default_name
     } else {
-        Text::of(w.name.as_str())
+        name
     }
 }
 

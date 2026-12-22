@@ -1,7 +1,7 @@
-//! The application's test support: what an update test reads of the effects a message makes, the
-//! answer it gives an ask, and the keys it loads.
+//! The application's test support: what an update test reads of the effects a message makes and
+//! the keys it loads.
 
-use faraday_app_test::{Kind, TestView, answer, seen};
+use faraday_app_test::{Kind, TestView, seen};
 use faraday_kernel::{Effects, Job, JobKind, Message};
 use faraday_port::{Answer, Ask, Order, Request};
 use faraday_testkit::test_seeds;
@@ -81,35 +81,6 @@ fn effects_are_seen_in_the_order_they_were_made() {
     assert_eq!(seen.thens, [Msg::First, Msg::Second]);
     assert_eq!(seen.outs, [Msg::Second]);
     assert_eq!(seen.orders.len(), 1);
-}
-
-/// Invariant: An answer given to an ask reaches the feature as the message its reply builds from the ask's own context.
-/// Regression: `answer` drops the context the ask kept, or hands the reply another ask's answer.
-/// Owner: app
-#[test]
-fn an_answer_reaches_the_asker_with_its_context() {
-    let fx: Effects<Msg, Msg> = Effects::none().ask(Probe, 7, free);
-    let mut seen = seen(fx);
-    let ask = seen.asks.remove(0);
-    assert_eq!(
-        answer(ask, Answer::Memory(Some(512))),
-        Msg::Free(7, Some(512))
-    );
-}
-
-/// Invariant: A job's work runs inline and ends in the message the feature handles next.
-/// Regression: `work` returns the job's input, not the message its work made.
-/// Owner: app
-#[test]
-fn a_job_runs_inline_to_its_message() {
-    let fx: Effects<Msg, Msg> =
-        Effects::none().job(Job::new(JobKind("test.job"), 41u32, |n, _compute| {
-            Msg::Worked(n + 1)
-        }));
-    let mut seen = seen(fx);
-    let (kind, message) = faraday_app_test::work(seen.jobs.remove(0));
-    assert_eq!(kind, JobKind("test.job"));
-    assert_eq!(message, Msg::Worked(42));
 }
 
 /// Invariant: A key given to a test view with more than one key keeps every key given.

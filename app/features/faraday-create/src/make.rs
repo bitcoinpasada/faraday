@@ -8,7 +8,7 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, View, WalletId};
 use faraday_keys::Spec;
-use faraday_present::confirm::WalletConfirm;
+use faraday_present::confirm;
 use faraday_text::Text;
 
 use crate::draft::{Made, Paths, Source};
@@ -190,12 +190,10 @@ impl MakeWallet {
             // Held for its sheet: the hold there runs the make again. Its rows are worked out
             // once, here; the sheet stands only while the slots hold what it lists. No reason is
             // shown beside the sheet while the wallet waits for the hold.
-            Err(AddRefusal::Unconfirmed(confirm)) => {
+            Err(AddRefusal::Unconfirmed(held)) => {
                 self.failed = None;
-                let sheet = WalletConfirm::of(cx, confirm);
                 self.confirm = Some(Standing {
-                    ticks: vec![false; sheet.keys().len()],
-                    sheet,
+                    sheet: confirm::Standing::of(confirm::WalletConfirm::of(cx, held)),
                     slots: self.draft.slots.clone(),
                 });
             }
@@ -210,12 +208,8 @@ impl MakeWallet {
             return FlowFx::<MakeWallet>::none();
         };
         self.flight.adding = true;
-        self.flight.unchecked = standing.sheet.unchecked(&standing.ticks);
-        let confirm = standing.sheet.into_confirm();
-        self.flight.ticked = standing
-            .ticks
-            .contains(&true)
-            .then(|| (Box::new(confirm.policy.clone()), standing.ticks));
+        let (confirm, vouched) = standing.sheet.held();
+        self.flight.vouched = vouched;
         FlowFx::<MakeWallet>::none().change(ConfirmWallet(confirm), false, |_, done| {
             FlowMsg::Own(Own::Confirmed(done))
         })
@@ -227,8 +221,7 @@ impl MakeWallet {
         cx: &Ctx<'_>,
     ) -> FlowFx<MakeWallet> {
         self.flight.adding = false;
-        let ticked = self.flight.ticked.take();
-        let unchecked = core::mem::take(&mut self.flight.unchecked);
+        let confirm::Vouched { unchecked, ticked } = core::mem::take(&mut self.flight.vouched);
         match done {
             Ok(id) => {
                 let name = cx

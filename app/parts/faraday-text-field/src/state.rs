@@ -45,8 +45,6 @@ pub struct State {
     pub(crate) shift: bool,
     /// Where the last frame drew each line of the field's characters.
     pub(crate) lines: Vec<Line>,
-    /// The last press was a drag.
-    pub(crate) dragged: bool,
     pub(crate) last: Last,
 }
 
@@ -61,7 +59,6 @@ impl State {
             window: Window::default(),
             shift: false,
             lines: Vec::new(),
-            dragged: false,
             last: Last::Nothing,
         }
     }
@@ -108,11 +105,6 @@ impl State {
         self.shift
     }
 
-    /// Whether the last press was a drag (`main`'s `field_press` answer).
-    pub fn dragged(&self) -> bool {
-        self.dragged
-    }
-
     /// Wipes the text and puts the caret at the end.
     pub(crate) fn clear(&mut self) {
         self.text.clear();
@@ -120,7 +112,6 @@ impl State {
         self.window = Window::default();
         self.shift = false;
         self.lines.clear();
-        self.dragged = false;
         self.last = Last::Nothing;
     }
 }

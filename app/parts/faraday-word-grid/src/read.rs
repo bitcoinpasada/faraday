@@ -114,18 +114,6 @@ impl<'s> Read<'s> {
         ))
     }
 
-    /// The on-screen keyboard's shift is on.
-    #[must_use]
-    pub fn shift(&self) -> bool {
-        self.state.shift()
-    }
-
-    /// The list of lists is open.
-    #[must_use]
-    pub fn languages(&self) -> bool {
-        self.state.languages()
-    }
-
     /// Nothing is typed.
     #[must_use]
     pub fn is_empty(&self) -> bool {

@@ -783,7 +783,6 @@ dependencies = [
  "faraday-pass-field",
  "faraday-port",
  "faraday-text",
- "faraday-word-grid",
 ]
 
 [[package]]
@@ -1185,7 +1184,6 @@ dependencies = [
 name = "faraday-text-field"
 version = "0.0.0"
 dependencies = [
- "faraday-forms",
  "faraday-kernel",
  "faraday-port",
  "faraday-text",
