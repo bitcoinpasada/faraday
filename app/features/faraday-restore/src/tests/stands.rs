@@ -168,3 +168,67 @@ fn a_refusal_goes_with_the_slots_and_the_account_it_was_given_for() {
     key_gone(&mut full, &now);
     assert!(refusals(&full, &now).is_empty(), "its slot is empty");
 }
+
+/// Invariant: A description kept for a move to its network goes when the move's lock stops: a lock that comes later carries nothing of it.
+/// Regression: A plain lock long after opens Restore by itself on a wallet the person had left.
+/// Owner: app
+#[test]
+fn a_move_that_stopped_leaves_no_description_for_the_next_lock() {
+    let tv = TestView::device();
+    for stopped in [false, true] {
+        let mut flow = started(&tv);
+        let mut asked = scanned(&mut flow, &tv, crate::tests_follow::TESTNET);
+        let _ = reply(&mut flow, &tv, &mut asked, |_| {
+            session::Done::Follow(Ok(session::Followed::Moves(
+                faraday_bip::keys::Network::Testnet,
+            )))
+        });
+        if stopped {
+            let _ = <Restore as Feature>::notice(&mut flow, &Notice::LockStopped, &tv.ctx());
+        }
+        let mut carried = faraday_kernel::Carried::empty();
+        <Restore as Feature>::carry(&mut flow, &mut carried);
+        let kept = carried.take::<crate::follow::Kept>(crate::follow::WALLET);
+        assert_eq!(kept.is_none(), stopped);
+    }
+}
+
+/// Invariant: A restore ends whole: after Cancel, and once the wallet it made has left the session, nothing of it is in progress and Restore begins at the Vault question again; another wallet that leaves changes nothing.
+/// Regression: A cancelled restore is still listed as in progress and opens on its old keys, or Check goes on showing the addresses of a wallet the session no longer has.
+/// Owner: app
+#[test]
+fn a_restore_ends_whole_at_cancel_and_with_its_wallet() {
+    let [a, ..] = test_seeds();
+    let tv = holding(&[a]);
+    let fp = fingerprints(&tv)[0];
+    let filled = || {
+        let mut flow = at_seeds(&tv);
+        let _ = say(&mut flow, &tv, Own::Took(fp));
+        flow
+    };
+    let over = |flow: &State| {
+        assert!(!flow.begun());
+        assert_eq!(flow.inner().at, Step::Vault);
+        assert!(faraday_kernel::StepFlow::answer(flow.inner(), Step::Kind).is_none());
+        assert!(super::row_heads(flow, &tv).is_empty());
+    };
+    let mut flow = filled();
+    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Cancel, &tv.ctx()));
+    over(&flow);
+    let mut flow = filled();
+    let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    let made = faraday_kernel::WalletId::minted(7);
+    let _ = reply(&mut flow, &tv, &mut asked, |_| {
+        session::Done::AddWallet(Ok(made))
+    });
+    for (gone, at) in [
+        (faraday_kernel::WalletId::minted(8), Step::Check),
+        (made, Step::Vault),
+    ] {
+        assert_ne!(flow.inner().at, Step::Vault);
+        let gone = Changed::Session(session::Changed::WalletGone(gone));
+        let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&gone), &tv.ctx());
+        assert_eq!(flow.inner().at, at);
+    }
+    over(&flow);
+}

@@ -214,6 +214,15 @@ impl Restore {
         self.past_vault();
     }
 
+    /// The restore is over: Keys' field is wiped and everything in hand goes, the Vault question's
+    /// answer too. The file's tickets stay, so an earlier ask's answer is still known as late.
+    pub(crate) fn end(&mut self) {
+        let reading = core::mem::take(&mut self.reading);
+        self.close_field();
+        *self = Restore::new();
+        self.reading = reading;
+    }
+
     /// A whole description of another network: the session follows its network first. Restore
     /// holds nothing a move loses (its seeds are the session's keys, and the session moves only
     /// when it holds none).

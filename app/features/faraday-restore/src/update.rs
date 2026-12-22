@@ -1166,15 +1166,27 @@ impl StepFlow for Restore {
                 }
             }
         }
+        match n {
+            // The wallet made left the session: the restore of it is over.
+            Notice::Shared(Changed::Session(session::Changed::WalletGone(id)))
+                if self.made.as_ref().is_some_and(|m| m.wallet == *id) =>
+            {
+                self.end();
+            }
+            // The move's lock stopped: the session stays on its network, and a plain lock later
+            // carries no description across.
+            Notice::LockStopped => self.moved = None,
+            _ => {}
+        }
         // A vault chosen that closed takes its answer with it.
         self.vault.settle(&cx.view);
         FlowFx::<Restore>::none()
     }
 
-    /// The person ended the flow: it holds nothing secret (the words go to the keys area at
-    /// once), and Keys' field is closed and wiped.
+    /// The person ended the flow: nothing of it is left, as `main`'s was taken away whole, so
+    /// Restore opened again begins at its first question. The keys and the wallet are the session's.
     fn discard(&mut self) {
-        self.close_field();
+        self.end();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {

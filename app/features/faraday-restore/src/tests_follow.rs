@@ -17,7 +17,7 @@ use crate::{Msg, Out, Own, State, Step};
 
 /// ORDINARY's Testnet account key at m/84'/1'/0', as Python's reference reads it: a whole
 /// description of a single key on Testnet.
-const TESTNET: &str = "wpkh([bf459b98/84h/1h/0h]tpubDDXYaqVmTf6pEsoqkMQyjfRnSYBmzVygJYH8afkmtFV8kvDJmbWoxL48csRzrgJQv9swyex22HBiDLiREA3xkFGLwx6C2pzQScTQRQn9Tmp/<0;1>/*)";
+pub(crate) const TESTNET: &str = "wpkh([bf459b98/84h/1h/0h]tpubDDXYaqVmTf6pEsoqkMQyjfRnSYBmzVygJYH8afkmtFV8kvDJmbWoxL48csRzrgJQv9swyex22HBiDLiREA3xkFGLwx6C2pzQScTQRQn9Tmp/<0;1>/*)";
 
 /// The session's answer to the first change `fx` asks, given to the flow: what was asked, and
 /// what the flow did with the answer.
