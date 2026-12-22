@@ -63,7 +63,7 @@ impl Mark {
 }
 
 /// What plan `a`, mapped as `m`, puts in its vault `v`, a mark for each thing: a vault whose marks
-/// are not those it was sealed with is filled again (§15.8).
+/// are not those it was sealed with is filled again (`docs/BACKUP-FLOW.md` §15.8).
 pub(crate) fn sealed_marks(m: &Mapped, shape: &Shape, a: &Answers, v: usize) -> Vec<usize> {
     let mut marks = a.vault_seeds(shape, v);
     if a.wallet_in_vault(v) {

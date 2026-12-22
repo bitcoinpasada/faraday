@@ -22,7 +22,7 @@ pub enum Stays {
     /// It takes away a stick already written, or a vault from it.
     Written,
     /// A key not yet written would be kept on no stick, or a vault that exists would have none.
-    Held,
+    KeyWaits,
     /// It takes out of this vault of the plan what the vault held before the backup.
     HeldBefore(usize),
     /// It takes out of this vault of the plan a key another wallet there uses.
@@ -225,7 +225,7 @@ impl BackupFlow {
             || waiting.iter().any(|&s| !self.on_a_stick(s, shape, a))
             || faraday_plan::kept_nowhere_on(shape, m, &waiting).is_some()
         {
-            return Err(Stays::Held);
+            return Err(Stays::KeyWaits);
         }
         for (v, had) in &part.sealed {
             let Some(id) = self.plan.vaults.get(*v).and_then(|vp| vp.salt) else {

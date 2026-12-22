@@ -123,7 +123,7 @@ pub enum Own {
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
     /// The wallet's plan changed after its lock, on the board that shows it: the answers as the
-    /// change leaves them (§15.8).
+    /// change leaves them (`docs/BACKUP-FLOW.md` §15.8).
     Plan(Box<faraday_plan::Answers>),
     /// Back up begun on a wallet: where this wallet's flow is past its lock, the marks it carried
     /// go back to Back up (`Out::MarksKept`).

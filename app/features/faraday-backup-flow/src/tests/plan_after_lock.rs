@@ -190,7 +190,7 @@ fn a_written_stick_stays_on_the_plan() {
 #[test]
 fn a_key_not_yet_written_stays_on_a_stick() {
     let f = past_the_lock(|h| h.held = vec!["b2e35a7d".parse().expect("a fingerprint")]);
-    stays(f, vault_holding(vec![What::Wallet]), Stays::Held);
+    stays(f, vault_holding(vec![What::Wallet]), Stays::KeyWaits);
 }
 
 /// Invariant: A key its vault held before the backup is not taken out by a change of the plan.

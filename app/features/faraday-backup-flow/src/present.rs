@@ -64,7 +64,7 @@ impl Worded for Said {
                 match *why {
                     Stays::Files => Line::Fixed(s.backup_flow_files_after_lock),
                     Stays::Written => Line::Fixed(s.backup_flow_written_stays),
-                    Stays::Held => Line::Fixed(s.backup_flow_held_stays),
+                    Stays::KeyWaits => Line::Fixed(s.backup_flow_held_stays),
                     Stays::HeldBefore(v) => of(s.backup_flow_held_before, v),
                     Stays::OtherWallet(v) => of(s.backup_flow_other_wallet_key, v),
                 }

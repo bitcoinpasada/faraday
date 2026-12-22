@@ -37,7 +37,8 @@ pub(crate) struct SavedInto {
     /// The plan's vault it is, once the vault owner took the save.
     pub(crate) number: Option<usize>,
     /// What it held before this backup first sent a save to it (`faraday_secrets::vault_tokens`),
-    /// so that a change of the plan after the lock never takes it out (§15.8).
+    /// so that a change of the plan after the lock never takes it out
+    /// (`docs/BACKUP-FLOW.md` §15.8).
     pub(crate) before: Vec<Text>,
 }
 
