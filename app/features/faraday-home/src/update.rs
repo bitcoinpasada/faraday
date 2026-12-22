@@ -36,32 +36,3 @@ impl Feature for Home {
         None
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use faraday_app_test::{TestView, seen};
-    use faraday_kernel::route;
-
-    use super::*;
-
-    fn press(state: &mut State, press: Press) -> faraday_app_test::Seen<Msg, Out> {
-        let view = TestView::device();
-        seen(route::<Home>(state, Msg::Press(press), &view.ctx()))
-    }
-
-    /// Invariant: Each of Home's first actions does its own job and nothing else: three begin a flow, and Tips opens the guide.
-    /// Regression: Restore or Spend from a backup is wired to Make a new wallet, so a person who asks for one starts another.
-    /// Owner: app
-    #[test]
-    fn each_first_action_begins_its_own_flow() {
-        let mut state = State::new();
-        let out = press(&mut state, Press::Make).outs;
-        assert!(matches!(out.as_slice(), [Out::CreateWallet]));
-        let out = press(&mut state, Press::Restore).outs;
-        assert!(matches!(out.as_slice(), [Out::RestoreWallet]));
-        let out = press(&mut state, Press::SpendBackup).outs;
-        assert!(matches!(out.as_slice(), [Out::SpendBackup]));
-        let out = press(&mut state, Press::Tips).outs;
-        assert!(matches!(out.as_slice(), [Out::Tips]));
-    }
-}

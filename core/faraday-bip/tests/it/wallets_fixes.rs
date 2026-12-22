@@ -36,6 +36,48 @@ fn a_sortedmulti_wallet_is_one_wallet_in_either_key_order() {
     );
 }
 
+/// Invariant: A Taproot sortedmulti_a wallet is one wallet whichever order its keys are written in, as Bitcoin Core gives both one first address, and a multi_a wallet with its keys in another order is another.
+/// Regression: Only sortedmulti( was put in order, so one Taproot multisig read from two sheets counted as two wallets.
+/// Owner: domain
+#[test]
+fn a_taproot_sortedmulti_wallet_is_one_wallet_in_either_key_order() {
+    // Bitcoin Core 31.1's descriptor and first address (`tools/vectors/multisig-check`).
+    let file = include_str!("../../../../tools/vectors/multisig-check/vectors.json");
+    let line = |name: &str, field: &str| {
+        let from = file.split(name).nth(1).expect("the vector");
+        let value = from.split(&format!("\"{field}\": \"")).nth(1);
+        value
+            .and_then(|v| v.split('"').next())
+            .expect("the field")
+            .to_owned()
+    };
+    let c = Compute::unchecked();
+    let read = |text: &str| WalletPolicy::parse_any(&c, text).expect("the wallet reads");
+    let first = |p: &WalletPolicy| {
+        let network = faraday_bip::keys::Network::Testnet;
+        p.address_at(&c, network, false, 0)
+            .expect("an address")
+            .to_string()
+    };
+    for (name, one) in [
+        ("tr sortedmulti_a 2 of 3", true),
+        ("tr multi_a 2 of 3", false),
+    ] {
+        let core = line(name, "descriptor");
+        // Core's is of the receive chain alone; a wallet's has both, with one first address.
+        let core = core.split('#').next().expect("a descriptor");
+        let bare = core.replace("/0/*", "/<0;1>/*");
+        let (head, keys) = bare.split_once("(2,").expect("a 2 of 3");
+        let mut keys: Vec<&str> = keys.trim_end_matches(')').split(',').collect();
+        keys.reverse();
+        let other = format!("{head}(2,{}))", keys.join(","));
+        let (written, turned) = (read(&bare), read(&other));
+        assert_eq!(first(&written), line(name, "address"));
+        assert_eq!(first(&turned) == first(&written), one, "{name}");
+        assert_eq!(turned.same_text() == written.same_text(), one, "{name}");
+    }
+}
+
 /// Invariant: A MuSig2 wallet two of whose keys come from one seed is marked as one this device cannot sign for, and the same wallet over two seeds is not.
 /// Regression: The one-seed check compares the keys themselves rather than their master fingerprints, so a MuSig2 wallet over two accounts of one seed is added and can never sign (main 7fcae04a9)
 /// Owner: domain

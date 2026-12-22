@@ -751,8 +751,8 @@ impl WalletPolicy {
     }
 
     /// The descriptor in the form the same wallet read from a descriptor, a wallet file or a
-    /// multisig config compares equal in: every hardened step written `h`, and a `sortedmulti`'s
-    /// keys in text order (F66). A silent payments wallet is its address with the key and account
+    /// multisig config compares equal in: every hardened step written `h`, and the keys of a
+    /// `sortedmulti` or a `sortedmulti_a` in text order (F66). A silent payments wallet is its address with the key and account
     /// its record states: a record of another fingerprint or account over the same address is
     /// another wallet.
     pub fn same_text(&self) -> Text {
@@ -762,18 +762,24 @@ impl WalletPolicy {
             out.push_str(&w.origin());
             return out;
         }
-        const OPEN: &str = "sortedmulti(";
         let mut out = Text::new();
         let mut rest: &str = &descriptor;
-        while let Some(at) = rest.find(OPEN) {
-            let args = &rest[at + OPEN.len()..];
+        // BIP 383's `sortedmulti(` and BIP 387's `sortedmulti_a(`: the script sorts the keys.
+        while let Some(at) = rest.find("sortedmulti") {
+            let from = at + "sortedmulti".len();
+            let tail = &rest[from..];
+            let Some(args) = tail.strip_prefix("_a(").or_else(|| tail.strip_prefix('(')) else {
+                out.push_str(&rest[..from]);
+                rest = tail;
+                continue;
+            };
             let Some(end) = args.find(')') else { break };
             let mut parts: Vec<&str> = args[..end].split(',').collect();
             // The threshold stays first; only the keys after it are sorted.
             if parts.len() > 1 {
                 parts[1..].sort_unstable();
             }
-            out.push_str(&rest[..at + OPEN.len()]);
+            out.push_str(&rest[..rest.len() - args.len()]);
             for (i, part) in parts.iter().enumerate() {
                 if i > 0 {
                     out.push(',');

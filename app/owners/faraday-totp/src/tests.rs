@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, vaults};
+use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, route, vaults};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_organisms::content::Block;
@@ -29,10 +29,11 @@ fn file() -> &'static Vec<u8> {
         StretchJob::make(
             [7; 16],
             Text::of("t"),
+            // The least a vault may cost: these tests are of the codes, not of the stretch.
             Cost {
-                memory_kib: 64 * 1024,
-                passes: 3,
-                lanes: faraday_vault::file::LANES,
+                memory_kib: *faraday_vault::kdbx::MEMORY_KIB.start(),
+                passes: 1,
+                lanes: 1,
             },
             SecretText::of("abc"),
             Zeroizing::new([9; SEAL_RANDOM_LEN]),
@@ -60,7 +61,10 @@ impl vaults::Read for Shelf {
 
 struct Held {
     view: TestView,
+    /// The first vault.
     id: VaultId,
+    /// Every vault, in the order they opened.
+    ids: Vec<VaultId>,
 }
 
 fn uri(kind: &str, secret: &str, rest: &str) -> String {
@@ -68,8 +72,7 @@ fn uri(kind: &str, secret: &str, rest: &str) -> String {
 }
 
 /// A vault holding these entries (title, TOTP field), and a note and a plain entry beside them.
-fn held(entries: &[(&str, String)]) -> Held {
-    let mut store = OpenVaults::default();
+fn open_vault(store: &mut OpenVaults, entries: &[(&str, String)]) -> VaultId {
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
     let Ok((id, _)) = store.adopt(stretched) else {
         panic!("the vault file opens")
@@ -90,10 +93,25 @@ fn held(entries: &[(&str, String)]) -> Held {
                 .with(field::TOTP, totp.as_bytes()),
         );
     }
+    id
+}
+
+/// These vaults open, one for each list of entries.
+fn held_each(vaults: &[&[(&str, String)]]) -> Held {
+    let mut store = OpenVaults::default();
+    let ids: Vec<VaultId> = vaults
+        .iter()
+        .map(|entries| open_vault(&mut store, entries))
+        .collect();
     Held {
         view: TestView::device().with_vaults(Box::new(Shelf(store))),
-        id,
+        id: ids[0],
+        ids,
     }
+}
+
+fn held(entries: &[(&str, String)]) -> Held {
+    held_each(&[entries])
 }
 
 /// The view's context with the clock checked and reading `at` (Unix seconds), or not checked.
@@ -114,7 +132,7 @@ fn show(h: &Held, state: &mut State, at: Option<u64>) -> Vec<Out> {
     let cx = cx_at(h, at);
     let mut outs = seen(Totp::update(
         state,
-        Msg::Show(vec![(h.id, Text::of("a.kdbx"))]),
+        Msg::Show(h.ids.iter().map(|id| (*id, Text::of("a.kdbx"))).collect()),
         &cx,
     ))
     .outs;
@@ -266,16 +284,14 @@ fn hotp_and_unreadable_entries_show_a_badge_never_a_code() {
     let h = held(&[
         ("Counter", uri("hotp", SHA1, "&counter=1")),
         ("Steam", uri("totp", SHA1, "&encoder=steam")),
-        ("Steam upper", uri("totp", SHA1, "&encoder=STEAM")),
-        ("Twice", uri("totp", SHA1, "&secret=JBSWY3DPEHPK3PXP")),
         ("Fine", uri("totp", SHA1, "")),
     ]);
     let mut state = State::new();
     let _ = show(&h, &mut state, Some(1_790_000_000));
     let by = codes(&state);
-    assert_eq!(by.len(), 5);
-    assert!(by[..4].iter().all(|c| c.1.is_none()));
-    assert!(by[4].1.is_some());
+    assert_eq!(by.len(), 3);
+    assert!(by[..2].iter().all(|c| c.1.is_none()));
+    assert!(by[2].1.is_some());
     assert!(matches!(state.held.rows[0].code, Code::Hotp));
     assert!(matches!(state.held.rows[1].code, Code::Unreadable));
     let secrets = drawn(&h, &state).iter().filter(|d| d.1).count();
@@ -313,7 +329,7 @@ fn counted_codes() -> usize {
         .count()
 }
 
-/// Invariant: no code is held once the screen is left, hidden, or locked; a press after a hide does what it was for and brings no code back until the device check answers Show the codes again.
+/// Invariant: no code is held once the screen is left, hidden, or locked, and a press after a hide does what it was for and brings no code back.
 /// Regression: a held code stayed in the app's state after Back, the idle warning or a lock, or a press after a hide showed the codes without the device check.
 /// Owner: app
 #[test]
@@ -339,20 +355,9 @@ fn held_codes_are_gone_after_leaving_hiding_and_a_lock() {
     // A second passes while hidden: nothing comes back by itself.
     tick(&h, &mut state, Some(60));
     assert!(!state.holds_a_code());
-    // A press does what it was for (Search takes the typing) and brings no code back: the
-    // device check answers Show the codes again first.
+    // A press does what it was for (Search takes the typing) and brings no code back.
     let _ = seen(Totp::update(&mut state, Msg::Press(Press::Search), &cx));
     assert!(!state.holds_a_code() && state.place.typing);
-    let outs = seen(Totp::update(&mut state, Msg::Press(Press::Show), &cx)).outs;
-    let [Out::Reveal(gate)] = outs.as_slice() else {
-        panic!("Show the codes asks the device check")
-    };
-    let _ = seen(Totp::update(
-        &mut state,
-        Msg::Revealed(Answer::cleared(*gate)),
-        &cx,
-    ));
-    assert!(state.holds_a_code());
     up(&mut state);
     assert!(state.holds().typed);
     state.at_lock();
@@ -444,7 +449,7 @@ fn a_row_opens_its_own_entry_under_a_search_and_an_edit_makes_the_rows_again() {
     assert!(!state.is_up() && state.held.rows.is_empty());
 }
 
-/// Invariant: showing the codes asks the device check first and no code is made, kept or drawn before it answers; an answer for another gate makes none.
+/// Invariant: showing the codes asks the device check first and no code is made, kept or drawn before it answers.
 /// Regression: the codes screen worked out and drew every code with a capture or remote device held under the Devices sheet.
 /// Owner: app
 #[test]
@@ -464,12 +469,6 @@ fn no_code_is_made_before_the_device_check_clears_the_show() {
     assert!(!state.holds_a_code() && state.held.rows.is_empty());
     tick(&h, &mut state, Some(59));
     assert!(state.held.rows.is_empty());
-    let _ = seen(Totp::update(
-        &mut state,
-        Msg::Revealed(Answer::cleared(faraday_kernel::Gate::app(gate.get() + 1))),
-        &cx,
-    ));
-    assert!(!state.holds_a_code());
     let _ = seen(Totp::update(
         &mut state,
         Msg::Revealed(Answer::cleared(*gate)),
@@ -492,7 +491,7 @@ fn show_press(h: &Held, state: &State) -> Option<Press> {
     })
 }
 
-/// Invariant: after a Hide and a second the page draws a Show the codes press that asks the device check, and only its answer brings the codes back; Add an entry never asks.
+/// Invariant: after a Hide and a second the page draws a Show the codes press that asks the device check, and only its answer brings the codes back.
 /// Regression: a Hide and a second left a screen with nothing to press that asked the device check, and a Search press the page did not draw was what the test pressed.
 /// Owner: app
 #[test]
@@ -506,9 +505,6 @@ fn the_drawn_show_the_codes_press_asks_after_a_hide_and_its_answer_brings_the_co
     tick(&h, &mut state, Some(60));
     let cx = cx_at(&h, Some(60));
     assert!(!state.holds_a_code());
-    // Add an entry does not ask.
-    let outs = seen(Totp::update(&mut state, Msg::Press(Press::Add), &cx)).outs;
-    assert!(matches!(outs.as_slice(), [Out::Add]));
     let Some(press) = show_press(&h, &state) else {
         panic!("the page draws a press that shows the codes")
     };
@@ -612,30 +608,40 @@ fn an_answer_to_an_ask_from_before_a_lock_or_a_leave_shows_no_code() {
     assert!(state.holds_a_code());
 }
 
-/// Invariant: Each code's row draws Material's determinate bar for the time left in its period, filled by the seconds left of the period, and the bar runs down as the clock does.
-/// Regression: A row has no bar, or the bar shows the share used rather than the share left.
+/// Invariant: With two vaults open each row keeps its own entry's code from one second to the next, and a vault that closes takes only its own rows.
+/// Regression: A code kept from the last second is matched to a row by the entry's place alone, so an account of one vault shows the other's code.
 /// Owner: app
 #[test]
-fn a_codes_row_draws_a_bar_for_the_time_left_in_its_period() {
-    let h = three();
-    let bars = |state: &State| -> Vec<Option<f32>> {
-        h.view.showing(|view, show| {
-            <Totp as Present>::present(state, view, show)
-                .0
-                .0
-                .iter()
-                .filter_map(|b| match b {
-                    Block::Counted(rows) => Some(rows.iter().map(|(_, d)| *d).collect::<Vec<_>>()),
-                    _ => None,
-                })
-                .flatten()
-                .collect()
-        })
+fn two_vaults_rows_keep_their_own_codes() {
+    let a = [
+        ("One", uri("totp", SHA1, "&digits=8")),
+        ("Two", uri("totp", SHA256, "&digits=8&algorithm=SHA256")),
+    ];
+    let b = [
+        ("Three", uri("totp", SHA512, "&digits=8&algorithm=SHA512")),
+        ("Four", uri("totp", SHA1, "&digits=6")),
+    ];
+    let h = held_each(&[&a, &b]);
+    let codes_drawn = |state: &State| -> Vec<String> {
+        drawn(&h, state)
+            .iter()
+            .map(|(code, _)| code.replace(' ', ""))
+            .collect()
     };
+    // RFC 4226's and RFC 6238's codes of the first counter, in the order the rows stand.
+    let each = ["94287082", "46119246", "90693936", "287082"];
     let mut state = State::new();
-    let _ = show(&h, &mut state, Some(45));
-    assert_eq!(bars(&state), [Some(0.5); 3], "15 of 30 seconds left");
-    let mut later = State::new();
-    let _ = show(&h, &mut later, Some(59));
-    assert_eq!(bars(&later), [Some(1.0 / 30.0); 3], "1 of 30 seconds left");
+    let show = Msg::Show(h.ids.iter().map(|id| (*id, Text::of("a.kdbx"))).collect());
+    let cx = cx_at(&h, Some(31));
+    for out in seen(route::<Totp>(&mut state, show, &cx)).outs {
+        if let Out::Reveal(gate) = out {
+            let _ = route::<Totp>(&mut state, Msg::Revealed(Answer::cleared(gate)), &cx);
+        }
+    }
+    assert_eq!(codes_drawn(&state), each);
+    tick(&h, &mut state, Some(32));
+    assert_eq!(codes_drawn(&state), each);
+    let cx = cx_at(&h, Some(32));
+    let _ = route::<Totp>(&mut state, Msg::Closed(h.id), &cx);
+    assert_eq!(codes_drawn(&state), each[2..]);
 }

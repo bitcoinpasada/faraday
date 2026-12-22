@@ -49,6 +49,9 @@ fn edit(
     record: usize,
     edit: GpgChange,
 ) -> (Result<(), GpgRefusal>, bool) {
+    // The key in that place, as its page was opened on it.
+    let key = state.open.store.records(vault).get(record);
+    let fingerprint = key.and_then(gpg_facts).map_or([0; 20], |f| f.fingerprint);
     let fx = seen(Vaults::update(
         state,
         Msg::Given(
@@ -59,6 +62,7 @@ fn edit(
             AnyChange::Vaults(Change::GpgEdit(GpgEdit {
                 vault,
                 record,
+                fingerprint,
                 edit,
             })),
         ),

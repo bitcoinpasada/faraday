@@ -497,8 +497,8 @@ fn musig_one_seed(policy: &WalletPolicy) -> bool {
 }
 
 /// A wallet's descriptor, the form the same wallet read from a descriptor, a wallet file or a
-/// multisig config compares equal in: every hardened step written `h`, and a `sortedmulti`'s keys
-/// in text order (`main`'s `same_wallet`, F66).
+/// multisig config compares equal in: every hardened step written `h`, and the keys of a
+/// `sortedmulti` or a `sortedmulti_a` in text order (`main`'s `same_wallet`, F66).
 pub(crate) fn same_wallet(policy: &WalletPolicy) -> Text {
     policy.same_text()
 }

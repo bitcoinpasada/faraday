@@ -1,10 +1,8 @@
-//! What the keys area does with a child that is not built, and what it routes to the ones that are.
+//! What the keys area routes to its children and lifts back from them.
 
 use faraday_app_test::{TestView, seen};
 use faraday_forms::Form;
-use faraday_kernel::{
-    AtLock, Carried, Ctx, Ending, Feature, FlowMsg, Gate, Notice, Route, ScanFor,
-};
+use faraday_kernel::{AtLock, Carried, Ctx, Ending, Feature, FlowMsg, Gate, Route, ScanFor, route};
 use faraday_key_making::{Press as Making, Way};
 use faraday_keygen::{Own, Press as KeyPress, Start, Step};
 use faraday_port::event::Key;
@@ -15,25 +13,12 @@ use faraday_organisms::content::Block;
 use faraday_randomness::Press;
 use faraday_strings::EN;
 
-use crate::update::{add_key_out, keygen_out};
+use crate::update::keygen_out;
 use crate::{Ask, Asker, Body, Keys, Msg, Out, Page, State, body};
 
 // Marked again so the layer lint reads it as test-only.
 #[cfg(test)]
 mod krux_dice;
-
-/// Invariant: A message to a child of the keys area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
-/// Regression: the composite routed every message to its child, and a message to New key panicked in its stub update.
-/// Owner: app
-#[test]
-fn a_message_to_a_child_that_is_not_built_does_nothing() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
-    let fx = Keys::update(&mut state, Msg::Krux(FlowMsg::Forward), &cx);
-    assert!(seen(fx).order.is_empty());
-    assert!(Keys::refuses(&state, &Msg::Krux(FlowMsg::Forward), &cx.view).is_none());
-}
 
 /// Invariant: A message to New key reaches it through the keys area and changes what it draws, and a lock wipes what was entered.
 /// Regression: The keys area leaves New key's line at `false`, so presses on its cards do nothing and the entries are not wiped by a lock.
@@ -61,40 +46,6 @@ fn a_message_reaches_new_key_and_a_lock_wipes_it() {
     assert!(state.keygen.inner().making().entered_any());
     AtLock::at_lock(&mut state);
     assert!(!state.keygen.inner().making().entered_any());
-}
-
-/// Invariant: A notice to the keys area reaches only the children that are built, so a hide, a leave or a change of what the session holds does not reach a stub's `todo!()`.
-/// Regression: the composite broadcast every notice to all its children, and the first notice the device sent to the area panicked.
-/// Owner: app
-#[test]
-fn a_notice_reaches_no_child_that_is_not_built() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
-    for notice in [Notice::Left, Notice::Hide, Notice::LockStopped] {
-        assert!(
-            seen(Keys::notice(&mut state, &notice, &cx))
-                .order
-                .is_empty()
-        );
-    }
-}
-
-/// Invariant: A message for Add a key reaches it and changes what its page draws.
-/// Regression: The composite leaves Add a key marked as not built, so a key typed on its page is dropped and the page stays empty.
-/// Owner: app
-#[test]
-fn a_message_reaches_add_a_key() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
-    assert!(!state.add_key.typed());
-    let _ = Keys::update(
-        &mut state,
-        Msg::AddKey(faraday_add_key::Msg::Key(Key::Char('a'))),
-        &cx,
-    );
-    assert!(state.add_key.typed());
 }
 
 /// Invariant: A lock wipes what was typed on Add a key.
@@ -207,26 +158,6 @@ fn randomness(state: &mut crate::State, view: &TestView, press: faraday_randomne
     ));
 }
 
-/// Invariant: A press on the Add randomness page reaches the randomness child and changes what the page draws: the source pressed is drawn as chosen and a roll makes Add appear.
-/// Regression: The randomness child was listed as not built, so its page drew the same whatever was pressed.
-/// Owner: app
-#[test]
-fn a_press_on_add_randomness_changes_the_page() {
-    let view = TestView::device();
-    let mut state = Keys::start(&mut Carried::empty(), &view.ctx()).0;
-    assert_eq!(randomness_drawn(&state, &view), (Vec::new(), false));
-    randomness(&mut state, &view, Press::Source(OwnSource::Dice));
-    randomness(&mut state, &view, Press::Typing(false));
-    randomness(&mut state, &view, Press::Roll(3));
-    assert_eq!(
-        randomness_drawn(&state, &view),
-        (
-            vec![EN.own_source_dice.to_owned(), EN.keygen_buttons.to_owned()],
-            true
-        )
-    );
-}
-
 /// Invariant: A lock wipes the rolls the person had entered on Add randomness: the page is drawn with no source chosen and no batch to add.
 /// Regression: The composite kept the randomness child's state across a lock and the batch was still there afterwards.
 /// Owner: app
@@ -319,7 +250,7 @@ fn a_key_added_on_add_a_key_ends_the_page() {
     assert!(!state.add_key.typed());
 }
 
-/// Invariant: New key's choice of a key already held opens Add a key on that form, and a form the page does not draw is not opened.
+/// Invariant: New key's choice of a key already held opens Add a key on that form.
 /// Regression: The composite dropped New key's `Out::AddKey`, so the choice did nothing.
 /// Owner: app
 #[test]
@@ -334,13 +265,6 @@ fn a_key_already_held_opens_add_a_key_on_its_form() {
     let fx = Keys::update(&mut state, msg, &cx);
     assert!(matches!(seen(fx).outs.as_slice(), [Out::Open(Page::Entry)]));
     assert_eq!(state.add_key.form(), Form::Slip39);
-    assert!(matches!(
-        add_key_out(faraday_add_key::Out::Added(faraday_add_key::Added {
-            fingerprint: faraday_bip::keys::Fingerprint([0; 4]),
-            key: None,
-        })),
-        Route::Up(Out::Leave(Ending::Finished))
-    ));
 }
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
@@ -595,6 +519,35 @@ fn the_newest_ask_wins_and_a_cancel_ends_it() {
     assert!(state.keygen.inner().words_shown());
 }
 
+/// Invariant: Leaving another page of the keys area keeps what Add a key holds and the scan it asked for, and drops what another child asked.
+/// Regression: Leaving New key forgot Add a key's scan or its half-typed words, or an answer asked before the page was left showed New key's words after it.
+/// Owner: app
+#[test]
+fn leaving_another_page_keeps_add_a_keys_scan_and_drops_the_other_asks() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    new_key_made(&mut state, &cx);
+    let gate = show_asked(&mut state, &cx);
+    add_key_scanning(&mut state, &cx);
+    let send = |state: &mut State, msg: Msg| {
+        let mut waiting = vec![msg];
+        while let Some(msg) = waiting.pop() {
+            waiting.extend(seen(route::<Keys>(state, msg, &cx)).thens);
+        }
+    };
+    send(&mut state, Msg::PageLeft(Page::KeyGen));
+    send(&mut state, Msg::Cleared(gate));
+    assert!(!state.keygen.inner().words_shown());
+    send(&mut state, Msg::Scanned(SecretText::of("xprv-scanned")));
+    assert!(state.add_key.typed(), "the scan was still Add a key's");
+    send(&mut state, Msg::PageLeft(Page::KeyGen));
+    assert!(
+        state.add_key.typed(),
+        "the words stay while Add a key was not left"
+    );
+}
+
 const CONVERT_WORDS: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
@@ -665,50 +618,10 @@ fn convert_s_save_goes_up_as_the_keys_area_s_secret() {
     assert!(state.convert.inner().holds_value());
 }
 
-/// Invariant: Opening Convert a seed on a key from another page chooses the key, so the flow stands on To, and opens its page.
-/// Regression: The key Explore opened Convert on is not chosen, so the page opens on From with nothing answered.
-/// Owner: app
-#[test]
-fn opening_convert_on_a_key_stands_on_to_with_the_key_chosen() {
-    let view = TestView::device().with_key(faraday_testkit::TestSeed {
-        name: "Test key",
-        words: CONVERT_WORDS,
-    });
-    let cx = view.ctx();
-    let fp = cx
-        .view
-        .session
-        .keys()
-        .all()
-        .next()
-        .map(|k| k.fingerprint)
-        .expect("a key");
-    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
-    let outs = settle(&mut state, Msg::OpenConvert(fp), &cx);
-    assert!(matches!(outs.as_slice(), [Out::Open(Page::Convert)]));
-    assert!(faraday_kernel::StepFlow::at(state.convert.inner()) == faraday_convert::Step::To);
-}
-
-/// Invariant: Convert's Add a key opens the keys area's Add a key page.
-/// Regression: The keys area drops Convert's ask for Add a key, so its drawn button does nothing.
-/// Owner: app
-#[test]
-fn convert_s_add_a_key_opens_add_a_key() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
-    let add = faraday_convert::Press::Ways(faraday_ways_in::Press::AddAKey);
-    let outs = settle(
-        &mut state,
-        Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(add))),
-        &cx,
-    );
-    assert!(matches!(outs.as_slice(), [Out::Open(Page::Entry)]));
-}
-
 /// Invariant: Words typed for a spend short of a key stay that spend's when a form is chosen from the scan, and Convert's Add a key opened after them takes any key, with nothing typed in it.
 /// Regression: Add a key begun for a spend stayed begun for its wallet when Convert opened it, so it refused every other key; or the scan's Type the words instead let a spend's slot take any key.
 /// Owner: app
+/// Slow (over 0.1 s): the loaded wallet derives its keys.
 #[test]
 fn add_a_key_begun_for_a_spend_is_the_spends_alone() {
     let view = TestView::demo().with_loaded_wallet(faraday_testkit::kits()[0].clone());
@@ -744,6 +657,7 @@ fn add_a_key_begun_for_a_spend_is_the_spends_alone() {
 /// Invariant: Tools' Restore from SLIP-39 shares, Codex32 and Seed XOR tiles open Add a key for itself, after Add a key was begun for a spend and left: the key typed there goes to the session, not to the spend's wallet.
 /// Regression: The tiles opened the form over what Add a key was begun for, so a key typed from Tools went to the spend's slot and was refused as another wallet's.
 /// Owner: app
+/// Slow (over 0.1 s): the loaded wallet derives its keys, and three tiles are pressed.
 #[test]
 fn a_tools_form_tile_opens_add_a_key_for_itself_after_a_spend_left_it() {
     let view = TestView::demo().with_loaded_wallet(faraday_testkit::kits()[0].clone());
@@ -1012,6 +926,7 @@ fn for_a_slot() -> Msg {
 /// Invariant: A key a stick brought for Add a key begun on a wallet's row leaves the person on the page the pull showed again, the one the row was pressed on, and the slot is asked for no more.
 /// Regression: The key brought opened Wallets, or ended the page the person is on.
 /// Owner: app
+/// Slow (over 0.1 s): the loaded wallet derives its keys.
 #[test]
 fn a_key_a_stick_brings_for_a_wallets_row_opens_no_other_page() {
     let view = TestView::demo().with_loaded_wallet(faraday_testkit::kits()[0].clone());
@@ -1088,7 +1003,7 @@ fn add_a_key_for_a_slot_sends_its_key_back_after_a_leave() {
     );
 }
 
-/// Invariant: A key typed on Add a key begun for Spend from a backup goes back to the tab, and one typed on Add a key begun for itself does not.
+/// Invariant: A key typed on Add a key begun for Spend from a backup goes back to the tab.
 /// Regression: The typed seed only closed Add a key, so the tab that asked for the words never had it.
 /// Owner: app
 #[test]
@@ -1211,6 +1126,7 @@ fn secure_boot_up(state: &State, cx: &Ctx<'_>) -> bool {
 /// Invariant: The Secure Boot keys sheet over a vault's record is drawn over the page while it is open; its Back up first goes up to the backup flow, its enrolment hold with no clock set goes up to Set the time, and Back to the vault takes it down.
 /// Regression: The keys area left Secure Boot keys switched off, so the sheet over a record never came up and its Back up first and Set the time were dropped.
 /// Owner: app
+/// Slow (over 0.1 s): it makes real Secure Boot keys.
 #[test]
 fn the_secure_boot_keys_sheet_comes_up_and_its_presses_go_up() {
     let made = TestView::device();

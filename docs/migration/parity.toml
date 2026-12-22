@@ -1392,6 +1392,11 @@ held = "compiler: a file read reaches the app only as faraday_port's `Bytes`, a 
 commit = "9e43e0584"
 held = "read: app/features/faraday-seeds/src/present.rs, `read`: a sheet whose source is `Source::Loaded` takes the passphrase's own title, and a source read takes how it was read (`read_as`: a SeedQR, a CompactSeedQR or words)"
 
+# A step of Make a new vault left from the Your choices sheet did not hide a shown passphrase.
+[[fix]]
+commit = "502fd1bee"
+held = "read: app/kernel/faraday-kernel/src/flow.rs, the runner's update: once a message is handled, `state.inner.at() != before` hides the flow, whichever press moved the step (a row of Your choices, Back, Continue or the flow's own); Make a new vault's hide shuts every passphrase's eye (app/owners/faraday-vault-list/src/form.rs, `Create::hide`)"
+
 # The Wallets list pane headed its wallets "Wallets" under the top app bar that names the page.
 [[fix]]
 commit = "ffdcf6e1c"

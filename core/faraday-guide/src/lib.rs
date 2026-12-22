@@ -240,3 +240,52 @@ pub fn step(para: &str) -> Option<(u32, &str)> {
     let n = para[..digits].parse().ok()?;
     (n > 0 && !text.trim().is_empty()).then_some((n, text))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{maker, step};
+
+    /// Invariant: A computer gets its own maker's guide and no other's: a maker's name ends at a word, a Lenovo's line is told by its family or its model, and a Microsoft computer that is no Surface gets none.
+    /// Regression: A bare prefix match gives an HPE server HP's keys, or the family check is dropped and every Microsoft computer gets the Surface page.
+    /// Owner: domain
+    #[test]
+    fn a_computer_gets_its_own_makers_guide() {
+        let id = |v: &str, f: &str, m: &str| maker(v, f, m).map(|m| m.id);
+        assert_eq!(id(" hp ", "", ""), Some("maker-hp"));
+        assert_eq!(id("HPE", "", ""), None);
+        assert_eq!(
+            id("LENOVO", "ThinkPad X1", ""),
+            Some("maker-lenovo-thinkpad")
+        );
+        assert_eq!(id("LENOVO", "", "IdeaPad 5"), Some("maker-lenovo-ideapad"));
+        assert_eq!(id("LENOVO", "20XW", "20XW"), None);
+        assert_eq!(id("Microsoft Corporation", "", "Virtual Machine"), None);
+        assert_eq!(
+            id("Microsoft Corporation", "Surface", "Surface Pro"),
+            Some("maker-surface")
+        );
+        // Firmware text that is not ASCII, a prefix's length falling inside a letter.
+        assert_eq!(id("Ace\u{e9}", "", ""), None);
+    }
+
+    /// Invariant: A paragraph of a guide is a step only when it begins with a number from 1 of at most three digits, a full stop and a space, with words after it.
+    /// Regression: A paragraph that begins with a year or a version number is drawn as a numbered step and loses its start.
+    /// Owner: domain
+    #[test]
+    fn only_a_numbered_paragraph_is_a_step() {
+        assert_eq!(
+            step("12. Choose the stick."),
+            Some((12, "Choose the stick."))
+        );
+        for para in [
+            "2026. The year",
+            "3.5 mm sockets",
+            "0. None",
+            "3. ",
+            "3.",
+            ". x",
+        ] {
+            assert_eq!(step(para), None, "{para:?}");
+        }
+    }
+}

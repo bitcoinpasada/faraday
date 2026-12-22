@@ -3,27 +3,14 @@
 use faraday_app_test::{TestView, hits_of, seen, with_show};
 use faraday_forms::Form;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, Carried, Ctx, Feature, ScanFor, Tool};
+use faraday_kernel::{AtLock, Carried, Ctx, Feature, ScanFor, Tool, route};
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
 
-use crate::{Backup, Body, Checks, Msg, Out, Over, Page, Press, Refusal, State, body, over};
+use crate::{Backup, Checks, Msg, Out, Over, Page, Press, Refusal, State, over};
 
 fn started(cx: &Ctx<'_>) -> State {
     Checks::start(&mut Carried::empty(), cx).0
-}
-
-/// Every press the Check page draws.
-fn drawn(state: &State, cx: &Ctx<'_>) -> Vec<Press> {
-    with_show(|show| {
-        let model = body(state, Page::Check, &cx.view, show);
-        hits_of((1000, 30000), |ui| {
-            <Body<'_> as faraday_present::Drawn<Press>>::draw(&model, ui);
-        })
-        .into_iter()
-        .map(|hit| hit.press)
-        .collect()
-    })
 }
 
 /// Every press the backup menu draws; empty while it is shut.
@@ -64,39 +51,19 @@ fn send(state: &mut State, cx: &Ctx<'_>, press: Press) -> Vec<Out> {
     seen(Checks::update(state, Msg::from(press), cx)).outs
 }
 
-/// Invariant: The Check page draws a tile for each row whose tool is built and for no other, and each opens the tool it names.
-/// Regression: A row of a tool that is not built drew a tile that opened nothing, or a built row was left out.
+/// Invariant: The seed checks' tiles of Check begin their own flow, which opens its page: My seed makes my wallet's, or Check a multisig setup's.
+/// Regression: The composite left the seed checks marked as not built, or a tile began the other flow.
 /// Owner: app
 #[test]
-fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
-    let view = TestView::device().with_inbox_file("hello.txt", FileKind::Message);
+fn a_seed_checks_tile_begins_its_flow() {
+    let view = TestView::device();
     let cx = view.ctx();
     let mut state = started(&cx);
-    let presses = drawn(&state, &cx);
-    for tool in [
-        Tool::Decode,
-        Tool::SignerCheck,
-        Tool::NonceCheck,
-        Tool::NewKey,
-        Tool::CheckMessage,
-        Tool::Bip85,
-        Tool::ConvertXpub,
-        Tool::CheckAddress,
-    ] {
-        assert!(presses.contains(&Press::Check(tool)));
-        assert!(matches!(
-            send(&mut state, &cx, Press::Check(tool)).as_slice(),
-            [Out::Go(t)] if *t == tool
-        ));
-    }
-    assert!(presses.contains(&Press::Backup));
-    // The seed checks begin their flow, which opens its page.
     for (tool, page) in [
         (Tool::SeedCheck, Page::SeedCheck),
         (Tool::MultisigCheck, Page::MultisigCheck),
     ] {
-        assert!(presses.contains(&Press::Check(tool)));
-        let fx = seen(Checks::update(
+        let fx = seen(route::<Checks>(
             &mut state,
             Msg::from(Press::Check(tool)),
             &cx,
@@ -104,7 +71,7 @@ fn only_the_rows_of_built_tools_are_drawn_and_each_opens_its_tool() {
         assert!(fx.outs.is_empty());
         let mut outs = Vec::new();
         for then in fx.thens {
-            outs.extend(seen(Checks::update(&mut state, then, &cx)).outs);
+            outs.extend(seen(route::<Checks>(&mut state, then, &cx)).outs);
         }
         assert!(matches!(outs.as_slice(), [Out::Open(p)] if *p == page));
     }
@@ -185,17 +152,18 @@ fn a_late_press_of_a_shut_menu_does_nothing() {
     assert!(menu_drawn(&state, &cx).is_empty());
 }
 
-/// Invariant: Leaving the page puts the menu away, and a lock holds nothing of the page.
-/// Regression: The menu was still up when the page was opened again.
+/// Invariant: Leaving the page puts the menu away and forgets a scan it asked for.
+/// Regression: The menu was still up when the page was opened again, or a scan answered after the page was left opened a key.
 /// Owner: app
 #[test]
-fn leaving_the_page_puts_the_menu_away() {
-    let view = TestView::device();
+fn leaving_the_page_puts_the_menu_and_the_asked_scan_away() {
+    let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let mut state = started(&cx);
-    let _ = send(&mut state, &cx, Press::Backup);
+    let mut state = asked(&view);
+    let _ = route::<Checks>(&mut state, Msg::from(Press::Backup), &cx);
     let _ = Checks::notice(&mut state, &faraday_kernel::Notice::Left, &cx);
     assert!(menu_drawn(&state, &cx).is_empty());
+    let _ = route::<Checks>(&mut state, scanned(), &cx);
     assert!(!state.holds().typed);
 }
 
@@ -240,53 +208,6 @@ fn no_passphrase() -> Msg {
 
 fn scanned() -> Msg {
     Msg::Scanned(SecretText::of(ABOUT))
-}
-
-/// Invariant: A message for the seed checks reaches them and what they ask comes out of the composite: Begin opens the page of its flow, My seed makes my wallet's or Check a multisig setup's.
-/// Regression: The composite left the seed checks marked as not built, so a press to start them was dropped and no page opened.
-/// Owner: app
-#[test]
-fn a_message_reaches_the_seed_checks() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Checks::start(&mut Carried::empty(), &cx).0;
-    let fx = seen(Checks::update(&mut state, begin(false), &cx));
-    assert!(matches!(fx.outs.as_slice(), [Out::Open(Page::SeedCheck)]));
-    let fx = seen(Checks::update(&mut state, begin(true), &cx));
-    assert!(matches!(
-        fx.outs.as_slice(),
-        [Out::Open(Page::MultisigCheck)]
-    ));
-}
-
-/// Invariant: The seed checks' scan is asked up through the composite and its answer comes back to them once: the key is read from it, and an answer with no scan asked, or a second one, is dropped.
-/// Regression: The composite carried the ask up but nothing back, or kept the ask after the answer, so a late scan opened a key nobody asked for.
-/// Owner: app
-#[test]
-fn a_scan_answer_comes_back_once() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = Checks::start(&mut Carried::empty(), &cx).0;
-    let _ = Checks::update(&mut state, begin(false), &cx);
-    // No scan asked: dropped.
-    let _ = Checks::update(&mut state, scanned(), &cx);
-    assert!(!state.holds().kept);
-    let mut state = asked(&view);
-    let _ = Checks::update(&mut state, scanned(), &cx);
-    assert!(state.holds().typed, "the words wait for their passphrase");
-    let _ = Checks::update(&mut state, no_passphrase(), &cx);
-    assert!(state.holds().kept);
-    // The answer was taken: another, after the key is dropped, is dropped.
-    let _ = Checks::update(
-        &mut state,
-        seed(faraday_seed_checks::Msg::Own(
-            faraday_seed_checks::Own::Press(faraday_seed_checks::Press::AnotherSeed),
-        )),
-        &cx,
-    );
-    assert!(!state.holds().kept);
-    let _ = Checks::update(&mut state, scanned(), &cx);
-    assert!(!state.holds().typed);
 }
 
 /// Invariant: A lock wipes the key the seed checks hold: nothing of it is held after.

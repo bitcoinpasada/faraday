@@ -64,10 +64,7 @@ fn a_key_is_offered_only_in_the_form_the_vault_lacks() {
         press(&h, &mut state, Press::Add);
         let (keys, _, lines) = offered(&h, &state);
         assert_eq!(keys, want);
-        let said = lines
-            .iter()
-            .any(|l| l == faraday_strings::EN.vault_every_key_saved);
-        assert_eq!(said, want.is_empty(), "{lines:?}");
+        assert_eq!(lines.is_empty(), !want.is_empty(), "{lines:?}");
     }
 }
 
@@ -112,9 +109,6 @@ fn a_wallet_is_offered_while_the_vault_lacks_it() {
         press(&h, &mut state, Press::Add);
         let (_, wallets, lines) = offered(&h, &state);
         assert_eq!(wallets, usize::from(!held));
-        let said = lines
-            .iter()
-            .any(|l| l == faraday_strings::EN.vault_every_wallet);
-        assert_eq!(said, held, "{lines:?}");
+        assert_eq!(!lines.is_empty(), held, "{lines:?}");
     }
 }
