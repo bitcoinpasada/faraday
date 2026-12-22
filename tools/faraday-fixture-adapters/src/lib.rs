@@ -82,6 +82,8 @@ pub struct Fixtures {
     randomness: Option<[u8; 32]>,
     /// How many more asks the randomness answers; `None`: every one.
     randomness_left: Option<usize>,
+    /// How many answers [`Fixtures::randomness_from`] has given; `None`: they are all the same.
+    randomness_drawn: Option<u64>,
     /// `Ask::Memory` is answered with no figure, as a computer that does not say what it has
     /// free; else 1 GiB.
     memory_unknown: bool,
@@ -220,6 +222,7 @@ impl Fixtures {
             usb: Vec::new(),
             randomness: None,
             randomness_left: None,
+            randomness_drawn: None,
             memory_unknown: false,
             clipboard: None,
             unreadable: false,
@@ -375,6 +378,15 @@ impl Fixtures {
     pub fn randomness(&mut self, bytes: [u8; 32]) {
         self.randomness = Some(bytes);
         self.randomness_left = None;
+        self.randomness_drawn = None;
+    }
+
+    /// Every `Ask::Entropy` is answered with other bytes, worked out from `seed`: the same ones for
+    /// the same seed. What a seal needs more of than one answer holds (its entries' identifiers) is
+    /// then all different, as with a real system.
+    pub fn randomness_from(&mut self, seed: [u8; 32]) {
+        self.randomness(seed);
+        self.randomness_drawn = Some(0);
     }
 
     /// The next `n` `Ask::Entropy` are answered with `bytes` and the ones after them have none: a
@@ -1072,6 +1084,13 @@ impl Fixtures {
                     if let Some(n) = left {
                         *n -= 1;
                     }
+                    let bytes = match &mut self.randomness_drawn {
+                        None => bytes,
+                        Some(n) => {
+                            *n += 1;
+                            faraday_crypto::sha256(&[&bytes[..], &n.to_le_bytes()].concat())
+                        }
+                    };
                     Ok(Entropy {
                         bytes: EntropyBytes::new(bytes),
                         source: EntropySource::Os,

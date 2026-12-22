@@ -36,8 +36,9 @@ pub struct Machine {
     pub sticks: Vec<(String, Stick)>,
     /// The folder the sticks are read from at a start.
     dir: PathBuf,
-    /// How many times random bytes were given.
-    draws: u64,
+    /// How many processes there were: each draws other random bytes, as with a real system. The
+    /// same ones twice give two entries of a vault one identifier, and its file keeps one of them.
+    starts: u8,
 }
 
 impl Drop for Machine {
@@ -65,13 +66,13 @@ impl Machine {
             .iter()
             .map(|s| ((*s).to_string(), Stick::new()))
             .collect();
-        let (runtime, fixtures) = process(&dir, &sticks, carry);
+        let (runtime, fixtures) = process(&dir, &sticks, carry, 1);
         let mut machine = Machine {
             runtime,
             fixtures,
             sticks,
             dir,
-            draws: 0,
+            starts: 1,
         };
         machine.begin();
         machine
@@ -120,16 +121,7 @@ impl Machine {
         panic!("the message was not taken");
     }
 
-    /// Other random bytes at every step, as a real system gives: the same ones twice give two
-    /// entries of a vault one identifier, and its file keeps one of them.
-    fn draw(&mut self) {
-        self.draws += 1;
-        let bytes = faraday_crypto::sha256(&self.draws.to_le_bytes());
-        self.fixtures.randomness(bytes);
-    }
-
     fn input(&mut self) {
-        self.draw();
         for effect in self
             .runtime
             .event(faraday_port::Event::Input(Input::Forward))
@@ -197,6 +189,7 @@ impl Machine {
     /// The process after a lock: what the lock carried, and the sticks as they were left, each out.
     pub fn next_process(&mut self) {
         self.sticks_now();
+        self.starts = self.starts.wrapping_add(1);
         let kept = self.fixtures.kept();
         let again = |files: &faraday_port::storage::Files| {
             files
@@ -209,7 +202,7 @@ impl Machine {
             outbox: kept.map(|c| again(&c.outbox)).unwrap_or_default(),
             kept: kept.map(|c| again(&c.kept)).unwrap_or_default(),
         };
-        let (runtime, fixtures) = process(&self.dir, &self.sticks, carry);
+        let (runtime, fixtures) = process(&self.dir, &self.sticks, carry, self.starts);
         self.runtime = runtime;
         self.fixtures = fixtures;
         self.begin();
@@ -258,8 +251,13 @@ impl Machine {
     }
 }
 
-/// A process begun with `carry`, the sticks laid out in `dir`.
-fn process(dir: &PathBuf, sticks: &[(String, Stick)], carry: Carry) -> (Runtime<Model>, Fixtures) {
+/// The `start`th process, begun with `carry`, the sticks laid out in `dir`.
+fn process(
+    dir: &PathBuf,
+    sticks: &[(String, Stick)],
+    carry: Carry,
+    start: u8,
+) -> (Runtime<Model>, Fixtures) {
     let _ = std::fs::remove_dir_all(dir);
     for (name, files) in sticks {
         let at = dir.join(name);
@@ -270,7 +268,7 @@ fn process(dir: &PathBuf, sticks: &[(String, Stick)], carry: Carry) -> (Runtime<
     }
     let mut fixtures = Fixtures::device(dir);
     fixtures.display_of(480, 640, 286);
-    fixtures.randomness([7; 32]);
+    fixtures.randomness_from([start; 32]);
     fixtures.carrying(carry);
     let mut runtime = Runtime::new(Model, Arc::new(NoWake), Workers::Inline);
     runtime.leave_unpainted(true);
