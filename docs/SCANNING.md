@@ -36,7 +36,7 @@ binding list: every `ScanFor` and the feature that asks it.
 | `Psbt` | Decode a transaction's **Scan** (`faraday-decode`); Spend's **Scan a copy** (`faraday-spend`); the Spend tab's **Scan the PSBT** (`faraday-spend-backup`) | a PSBT | "Scan the PSBT" | Paste (desktop), Cancel |
 | `CheckSent`, `CheckReturned` | Check a signer's **Scan** on the Sent and the Returned card (`faraday-decode`) | a PSBT or a finished transaction | "Scan the PSBT sent", "Scan the PSBT returned" | Paste (desktop), Cancel |
 | `Key` | New key's Start, **Scan a SeedQR** (`faraday-keygen`); a wallet's **Scan a key** (`faraday-wallets`); My seed makes my wallet's and Check a multisig setup's Seed card **Scan** (`faraday-seed-checks`) | what a seed form routes (`Kind::route`) | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
-| `WalletKey` | Sign a transaction's **Scan a key** (`faraday-spend`), short of a key of a loaded wallet | as `Key`, but a Krux code, which is carded with its way | "Scan a key for {wallet}", a line per key not here | Type the words instead, Paste (desktop), Cancel |
+| `WalletKey` | Sign a transaction's **Scan a key** (`faraday-spend`), short of a key of a loaded wallet | as `Key`, but a Krux code, which is carded; its **Open** asks the passphrase, and what it holds goes to this wallet as if read here | "Scan a key for {wallet}", a line per key not here | Type the words instead, Paste (desktop), Cancel |
 | `AddKey` | Add a key's **Scan a SeedQR** (`faraday-add-key`) | as `Key`, and Electrum's seed words | "Scan a SeedQR" | Type the words instead, Paste (desktop), Cancel |
 | `Wallet` | Restore's **Scan it** (`faraday-restore`) | a wallet description, split sheets, an account key | "Scan the descriptor" | Paste (desktop), Cancel |
 | `SlotKey(n)` | Make a new wallet's **Scan its xpub** on key slot `n`, whose answer goes to that slot alone (`faraday-create`) | an account key or a wallet description; a seed's words, a SeedQR and a CompactSeedQR, to the seed sheet, whose key fills the slot; a codex32 string or a SLIP-39 share, to Add a key's form with it in, whose key fills the slot; a Krux code, to its passphrase sheet, whose seed goes to the seed sheet for the slot. A slot filled meanwhile keeps its key and the card says so. A secret of any other kind is named and the camera stays on; with a stick in, a kind that loads a key says the stick's line | "Scan Key {n}'s xpub" | Paste (desktop), Cancel |
@@ -243,10 +243,13 @@ goes to the seed sheet. Read by a form's own Scan (codex32, SLIP-39, Seed XOR), 
 camera closes and the sheet asks the passphrase, as the Krux scanner's does. What it holds
 that is no seed and no note goes where its kind goes for the page that asked (a share or a
 codex32 string to its form, an extended private key to Add a key's form of its kind, a wallet
-description and a PSBT as Home's Scan takes them). An aezeed, and a code still sealed (past the
+description and a PSBT as Home's Scan takes them, an address to Check an address). Any other
+public kind Files knows (an account key, a GPG public key, a signed message) is filed, and Files
+opens and says its name. An aezeed, and a code still sealed (past the
 depth, or after **Not encrypted**, read as an unknown code), stand as the read card in the
 sheet's place, offering only the ways over the device takes; any other kind with no place there
-is named as not taken, on the sheet ("An account key is not taken here.", `docs/KEF.md` §6).
+is named as not taken, on the sheet ("A private key is not taken here.", `docs/KEF.md` §6), as is
+an account key opened from What do you have?.
 
 A PNG read from a stick routes as Home's Scan does, without the card:
 what has a destination is filed or loaded as the visit's rules say, and

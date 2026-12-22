@@ -503,8 +503,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::ScanClosed => scan_closed(state, cx),
         // The scan ended with the way: the area that asked hears it closed, then a private
         // key's Sweep way opens the Sweep sheet on it, a Krux code's Open its passphrase sheet,
-        // for the wallet whose key scanner read it, and Keep files a public code, the page staying. The other
-        // ways' areas do not take them yet.
+        // for the wallet whose key scanner read it, and Keep files a public code, the page staying.
+        // The other ways' areas do not take them yet.
         Msg::ScanWay(gone) => {
             use faraday_scan::Way;
             let wallet = state.waiting.wallet_key();
@@ -512,18 +512,14 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let code = || faraday_port::bytes::Bytes::new(gone.code().to_vec());
             let to = match gone.way {
                 Way::Sweep => Msg::Wallets(faraday_wallets_area::Msg::sweep_card(code())),
-                Way::Open => {
-                    let _ = state.waiting.scanned();
-                    Msg::Keys(faraday_keys_area::Msg::OpenKrux(
-                        wallet.map_or(
-                            faraday_keys_area::KruxFor::SeedSheet,
-                            faraday_keys_area::KruxFor::Wallet,
-                        ),
-                        faraday_kernel::KruxFrom::Code(code()),
-                    ))
-                }
+                Way::Open => Msg::Keys(faraday_keys_area::Msg::OpenKrux(
+                    wallet.map_or(
+                        faraday_keys_area::KruxFor::SeedSheet,
+                        faraday_keys_area::KruxFor::Wallet,
+                    ),
+                    faraday_kernel::KruxFrom::Code(code()),
+                )),
                 Way::Keep => {
-                    let _ = state.waiting.scanned();
                     let named = gone.named.clone();
                     let name = crate::home_scan::file_name(gone.kind, named, gone.ext, gone.code());
                     Msg::Files(faraday_files_area::Msg::KeepScanned(name, code()))

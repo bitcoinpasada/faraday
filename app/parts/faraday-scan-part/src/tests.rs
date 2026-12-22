@@ -949,6 +949,13 @@ fn only_a_public_kind_a_code_held_is_a_file() {
     let sealed = faraday_testkit::krux_code(b"inside", "krux test", b"id").expect("it is sealed");
     let with_wif = format!("{XPUB}\n{WIF}\n");
     let with_words = format!("{XPUB}\n{WORDS}\n");
+    // A private key written in groups of four, which no line shows whole.
+    let groups: Vec<&str> = XPRV
+        .as_bytes()
+        .chunks(4)
+        .filter_map(|g| std::str::from_utf8(g).ok())
+        .collect();
+    let with_groups = format!("{XPUB}\n{}\n", groups.join("\n"));
     let file = crate::opened_file(c, XPUB.as_bytes()).expect("an account key");
     assert_eq!(file.data.expose(), XPUB.as_bytes());
     for held in [
@@ -959,6 +966,7 @@ fn only_a_public_kind_a_code_held_is_a_file() {
         &sealed,
         with_wif.as_bytes(),
         with_words.as_bytes(),
+        with_groups.as_bytes(),
     ] {
         assert!(
             crate::opened_file(c, held).is_none(),

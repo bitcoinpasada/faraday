@@ -137,7 +137,7 @@ fn silent(account: u32) -> SilentWallet {
 }
 
 /// Invariant: A silent payments wallet, whose descriptor is its address, makes no code while its key waits for its backup or a loaded key contradicts its record; with neither, it does.
-/// Regression: The tool seals an address the device shows nowhere else, one not backed up or not the key's.
+/// Regression: The tool seals an address the device shows nowhere else, one not backed up or not the key's (main 97d73414f).
 /// Owner: app
 #[test]
 fn a_silent_wallet_that_shows_no_address_makes_no_code() {
