@@ -91,7 +91,7 @@ fn import_and_sign_opens_the_review_of_the_psbt_it_brought() {
         "{:?}",
         run.texts()
     );
-    run.touch_where(files_press_visit(|p| matches!(p, Visit::CopyLoad)));
+    run.touch_where(files_press_visit(|p| matches!(p, Visit::CopyLoad(_))));
     run.rest();
     // The PSBT is of another network than the empty session's: the review's open moves the
     // session there, which restarts the process with the PSBT carried.
@@ -148,7 +148,7 @@ fn write_with_the_settings_row_ticked_puts_the_settings_on_the_stick() {
         .count();
     assert_eq!(rows, 1, "{:?}", run.texts());
     run.touch_where(files_press_visit(|p| matches!(p, Visit::Settings)));
-    run.touch_where(files_press_visit(|p| matches!(p, Visit::Write)));
+    run.touch_where(files_press_visit(|p| matches!(p, Visit::Write(_))));
     run.settle();
     run.rest();
     let wrote: Vec<_> = run

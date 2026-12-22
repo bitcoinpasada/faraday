@@ -96,7 +96,7 @@ fn delete_sheet(run: &mut Run) {
     ))));
     run.rest();
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::DeleteFiles)
+        matches!(p, faraday_stick_visit::Press::DeleteFiles(_))
     }));
     run.rest();
 }

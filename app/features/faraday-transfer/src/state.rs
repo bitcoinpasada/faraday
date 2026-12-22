@@ -103,6 +103,15 @@ pub(crate) enum NotSent {
     Unread(Text, Failure),
 }
 
+/// A file Receive took, as the answer to its save names it.
+#[derive(Public, Copy)]
+pub struct Taken {
+    /// Its number among the files taken.
+    n: u32,
+    /// It holds a secret.
+    secret: bool,
+}
+
 /// What Receive did with one file, as the line under the Receive section says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Saved {
@@ -159,13 +168,13 @@ pub struct State {
     /// Files received without a name of their own so far, for `received-{n}`.
     #[lock(kept)]
     received: u32,
-    /// Saves asked for and not yet answered: whether each holds a secret.
-    #[lock(kept)]
-    saving: Vec<bool>,
     /// The SHA-256 of the last file Receive took: the camera reads a code held up again and again,
     /// and the device's animated code comes round again, and each file is saved once.
     #[lock(kept)]
     last: Option<[u8; 32]>,
+    /// How many files Receive has taken.
+    #[lock(kept)]
+    taken: u32,
     /// What Receive said last of the file it took last, said again when its code comes round.
     #[lock(kept)]
     said: Option<Receive>,
@@ -189,8 +198,8 @@ impl State {
             reading: None,
             refused: None,
             received: 0,
-            saving: Vec::new(),
             last: None,
+            taken: 0,
             said: None,
             saved: Vec::new(),
             held: None,
@@ -223,6 +232,11 @@ impl State {
     /// (`main`'s `sendable`).
     pub(crate) fn sendable(&self) -> bool {
         !self.text.secret().as_str().trim().is_empty() && self.check == Check::Fine
+    }
+
+    /// The field is cleared: a paste not answered yet goes with what it held.
+    pub(crate) fn paste_ends(&mut self) {
+        self.pasting.forget();
     }
 
     /// The page is left: a paste and a file not answered yet, and a received secret that was not
@@ -292,6 +306,7 @@ impl State {
             return true;
         }
         self.last = Some(digest);
+        self.taken += 1;
         self.said = None;
         false
     }
@@ -302,20 +317,27 @@ impl State {
         self.received
     }
 
-    /// A save asked for: whether the file holds a secret, kept until the computer answers.
-    pub(crate) fn saving(&mut self, secret: bool) {
-        self.saving.push(secret);
+    /// The file Receive took last, `secret` when it holds one, for its save's answer.
+    pub(crate) fn taken(&self, secret: bool) -> Taken {
+        Taken {
+            n: self.taken,
+            secret,
+        }
     }
 
-    /// The computer answered a save: what Receive says of it.
-    pub(crate) fn saved_as(&mut self, result: Result<Text, Failure>) -> &Saved {
-        let secret = if self.saving.is_empty() {
-            false
-        } else {
-            self.saving.remove(0)
+    /// The computer answered the save of `of`: what Receive says of it, said again when its code
+    /// comes round only while no other file was taken after it.
+    pub(crate) fn saved_as(&mut self, of: Taken, result: Result<Text, Failure>) -> Receive {
+        let saved = Saved {
+            result,
+            secret: of.secret,
         };
-        self.saved.push(Saved { result, secret });
-        &self.saved[self.saved.len() - 1]
+        let line = saved.said();
+        self.saved.push(saved);
+        if of.n == self.taken {
+            self.said = Some(line.clone());
+        }
+        line
     }
 
     /// What Receive said last of the file it took last: nothing of a secret not saved.

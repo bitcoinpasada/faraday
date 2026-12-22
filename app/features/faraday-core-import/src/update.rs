@@ -393,11 +393,13 @@ impl CoreImport {
             Press::Files => FlowFx::<CoreImport>::none().out(Out::Files),
             Press::Stick => FlowFx::<CoreImport>::none().out(Out::Stick),
             Press::File(id) => {
-                // A file chosen: what was read of another is dropped.
+                // A file chosen, on the card or in Files over a Result: what was read of another
+                // is dropped, and this one is read from the File card.
                 let Some(file) = cx.view.session.inbox().iter().find(|f| f.id == id) else {
                     return FlowFx::<CoreImport>::none();
                 };
                 self.name = file.name.clone();
+                self.at = Step::File;
                 *self.chosen = Some(id);
                 self.done = None;
                 self.gone = false;

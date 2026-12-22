@@ -12,7 +12,7 @@ use faraday_stick_visit::Press as P;
 
 use super::{
     Files, Fx, Msg, Out, Press, State, WORDS, a_stick, copied_then_pulled_in, inbox, pull, pumped,
-    said, send, start, sticks_changed, visit_presses,
+    said, send, start, stick_id, sticks_changed, visit_presses,
 };
 
 /// Invariant: A key file Import and load brought while the self-test had not passed is not loaded at the pull, which says "Stick removed" alone; once the self-test has passed, the Inbox's loader reads the file and adds its key, and nothing says "Stick removed" again.
@@ -30,13 +30,24 @@ fn a_key_brought_before_the_self_test_passed_loads_when_it_passes() {
     let id = inbox(&view)[0];
     let mut state = start(&TestView::device());
     sticks_changed(&mut state, &view);
-    let _ = send(&mut state, &view, Msg::Press(Press::StickVisit(P::InAll)));
-    let _ = send(&mut state, &view, Msg::Press(Press::StickVisit(P::In(0))));
-    assert!(visit_presses(&state, &view).contains(&P::CopyLoad));
+    let _ = send(
+        &mut state,
+        &view,
+        Msg::Press(Press::StickVisit(P::InAll(stick_id("a")))),
+    );
+    let _ = send(
+        &mut state,
+        &view,
+        Msg::Press(Press::StickVisit(P::In(
+            stick_id("a"),
+            faraday_text::Text::of("seed.txt"),
+        ))),
+    );
+    assert!(visit_presses(&state, &view).contains(&P::CopyLoad(stick_id("a"))));
     let mut fx = send(
         &mut state,
         &view,
-        Msg::Press(Press::StickVisit(P::CopyLoad)),
+        Msg::Press(Press::StickVisit(P::CopyLoad(stick_id("a")))),
     );
     let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
     let bytes = faraday_port::bytes::Bytes::new(WORDS.as_bytes().to_vec());

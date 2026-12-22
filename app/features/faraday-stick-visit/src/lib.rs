@@ -46,7 +46,6 @@ pub use msg::{Kept, Msg, Out, Press, Putting, Wrote};
 pub use names::{NameRefusal, checked, free_name, split};
 pub use pills::{MAX_STICK_PILLS, Pill, PillsFor, Wanted, pills, pressed};
 pub use present::on_the_stick;
-pub use same::{Mark, SameFiles};
 pub use state::{
     Answer, Ask, Logged, NameTaken, Origin, Receipt, Receipted, Send, Sending, Sent, Sheet, State,
     Taken, Then, Unprotected, Why,
