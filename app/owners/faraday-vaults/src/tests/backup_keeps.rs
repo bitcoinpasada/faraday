@@ -7,7 +7,7 @@ use faraday_app_test::TestView;
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::{
     BackupLock, BackupRefusal, BackupSave, Bars, Gap, LockRefused, LockVault, Name, Need, Part,
-    SaveFrom, stays, wallet_same,
+    SaveFrom, SetName, stays, wallet_same,
 };
 use faraday_keys::fp_text;
 use faraday_keys::vault::VaultId;
@@ -336,4 +336,67 @@ fn other_wallets_plan(cx: &faraday_kernel::Ctx<'_>, fp: Fingerprint) -> Record {
     Record::new(kind::PLAN)
         .with(field::PLAN_WALLET, wallet.as_bytes())
         .with(field::PLAN_ANSWERS, answers.to_text().as_bytes())
+}
+
+/// Invariant: A string of a set rotated away stays while its key is not loaded, though it was compared while it was, and goes once the key is loaded.
+/// Regression: What was found of the string while its key was here counted as the key being here, so a save with the key removed deleted what cannot be told any more.
+/// Owner: app
+#[test]
+fn a_rotated_string_compared_before_stays_without_its_key() {
+    let loaded = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&SET);
+    let bare = TestView::device().with_selftest_passed();
+    let mut state = start(&loaded);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let cx = loaded.ctx();
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let store = &mut state.open.store;
+    store.insert(id, share(SET[1], fp)).expect("room");
+    let rotated = || Bars {
+        rotated: vec![(0, SetName::of(&fp_text(fp), 2, *b"name"))],
+        ..Bars::default()
+    };
+    // Read with its key here, for a plan that keeps nothing out.
+    let _ = asked(
+        &mut state,
+        save(id, Vec::new(), Bars::default(), Vec::new()),
+        &cx,
+    );
+    let kept = asked(
+        &mut state,
+        save(id, Vec::new(), rotated(), Vec::new()),
+        &bare.ctx(),
+    );
+    assert_eq!(count(&state, id, kind::CODEX32_SHARE), 1);
+    assert_eq!(stays(&[], &rotated(), &kept.holds, &[]).len(), 1);
+    let _ = asked(&mut state, save(id, Vec::new(), rotated(), Vec::new()), &cx);
+    assert_eq!(count(&state, id, kind::CODEX32_SHARE), 0);
+}
+
+/// Invariant: A string put in the place of an older set's of the same name counts as this backup's own.
+/// Regression: Its name was in the vault already, so the backup did not know it had written it, and a plan that dropped it neither took it out nor named it.
+/// Owner: app
+#[test]
+fn a_string_that_replaced_an_older_one_is_this_backups() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&SET);
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let cx = view.ctx();
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let store = &mut state.open.store;
+    store.insert(id, share(&another_a(), fp)).expect("room");
+    let name = Name::string(&fp_text(fp), 2, *b"name", b'a');
+    let parts = vec![(
+        need(Part::String(0, 29), name.clone()),
+        SaveFrom::String(fp, b'a'),
+    )];
+    let yes = BackupSave {
+        replace: true,
+        ..save(id, parts, Bars::default(), Vec::new())
+    };
+    let saved = asked(&mut state, yes, &cx);
+    assert_eq!((saved.stopped, saved.wrote), (None, vec![name]));
 }

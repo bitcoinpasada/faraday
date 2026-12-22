@@ -178,6 +178,9 @@ pub struct KnownRecord {
     pub name: Name,
     /// What is known of its secret.
     pub known: Known,
+    /// It is a passphrase kept alone or a codex32 string, and its key is loaded now. What is known
+    /// of it may be from when the key was, so that does not tell.
+    pub loaded: bool,
     /// Its secret is in the session or another open vault too, or it has none and is made again
     /// from the wallet.
     pub beside: bool,
@@ -193,6 +196,7 @@ impl KnownRecord {
         KnownRecord {
             name,
             known,
+            loaded: false,
             beside: false,
             wallets: Vec::new(),
         }
@@ -214,8 +218,9 @@ impl KnownRecord {
             Known::Unknown(Unread::NoKey) => 'k',
             Known::Unknown(Unread::FewStrings) => 's',
         };
-        let beside = if self.beside { '+' } else { '-' };
-        let mut out = text!("{known}{beside}{}", &*self.name.to_text());
+        let of = |yes: bool| if yes { '+' } else { '-' };
+        let (loaded, beside) = (of(self.loaded), of(self.beside));
+        let mut out = text!("{known}{loaded}{beside}{}", &*self.name.to_text());
         for w in &self.wallets {
             out.push_str(&text!(" {}", &**w));
         }
@@ -225,8 +230,14 @@ impl KnownRecord {
     /// [`KnownRecord::to_text`] read back; `None` for anything else.
     #[must_use]
     pub fn read(text: &str) -> Option<KnownRecord> {
-        let (marks, rest) = text.split_at_checked(2)?;
-        let (known, beside) = marks.split_at_checked(1)?;
+        let (known, rest) = text.split_at_checked(1)?;
+        let (loaded, rest) = rest.split_at_checked(1)?;
+        let (beside, rest) = rest.split_at_checked(1)?;
+        let yes = |mark: &str| match mark {
+            "+" => Some(true),
+            "-" => Some(false),
+            _ => None,
+        };
         let mut parts = rest.split(' ');
         Some(KnownRecord {
             known: match known {
@@ -236,11 +247,8 @@ impl KnownRecord {
                 "s" => Known::Unknown(Unread::FewStrings),
                 _ => return None,
             },
-            beside: match beside {
-                "+" => true,
-                "-" => false,
-                _ => return None,
-            },
+            loaded: yes(loaded)?,
+            beside: yes(beside)?,
             name: Name::read(parts.next()?)?,
             wallets: parts.map(Text::of).collect(),
         })
@@ -297,6 +305,7 @@ pub fn read_vault(
                 Some(SecretIs::FewStrings) => Known::Unknown(Unread::FewStrings),
             };
             read.held = record_name(r, &read).map(|name| KnownRecord {
+                loaded: of_key(r).is_some_and(|fp| keys.position_of(fp).is_some()),
                 beside: matches!(r.kind(), kind::WALLET | kind::WALLET_SHARE)
                     || store.held_beside(c, keys, v, at),
                 ..KnownRecord::of(name, known)
@@ -375,6 +384,16 @@ pub(super) fn string_name(answers: &Answers, fp: &str, i: usize, j: usize) -> Op
     let set = answers.c32(i)?;
     let index = u8::try_from(faraday_plan::codex32::index_char(j)).ok()?;
     Some(Name::string(fp.get(..8)?, set.k, set.identifier, index))
+}
+
+/// The fingerprint of the key that a passphrase kept alone or a codex32 string is of.
+fn of_key(r: RecordView<'_>) -> Option<[u8; 4]> {
+    let of = match r.kind() {
+        kind::PASSPHRASE => field::PASSPHRASE_KEY,
+        kind::CODEX32_SHARE => field::CODEX32_KEY,
+        _ => return None,
+    };
+    r.public(of)?.try_into().ok()
 }
 
 /// The description a wallet's, a plan's or a wallet share's record keeps.

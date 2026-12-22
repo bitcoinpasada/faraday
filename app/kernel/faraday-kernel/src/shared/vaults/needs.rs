@@ -276,9 +276,10 @@ impl Bars {
     }
 
     /// Whether a save takes out `h`, a string of a set the plan rotated away: once its key is
-    /// loaded, from whichever set; while it is not, it stays, named (F361).
+    /// loaded, from whichever set; while it is not, it stays, named, whatever was found of it before
+    /// (F361).
     fn rotated_goes(h: &KnownRecord) -> bool {
-        h.known != Known::Unknown(Unread::NoKey)
+        h.loaded
     }
 
     /// Whether `h` is a string only another vault of the plan is to hold; one known to be another

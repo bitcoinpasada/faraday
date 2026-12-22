@@ -165,3 +165,23 @@ fn a_key_that_goes_and_comes_back_is_asked_of_the_plan() {
     }
     assert_eq!(faults(&model), []);
 }
+
+/// Invariant: Typing the one string a vault waits for is enough where the key was loaded with the others: the next save takes it.
+/// Regression: The string was proved only with others typed in the same item, so typed alone it reached nothing and the save asked for it again.
+/// Owner: app
+#[test]
+fn the_one_string_asked_for_is_enough() {
+    let come = [Come::Without(1), Come::Whole, Come::Whole];
+    let plan = vec![Had::Plan(Stored::StringC)];
+    let mut model = begun(Wallet::Codex32, Vec::new(), plan, come);
+    model.sparing = true;
+    // The strings on paper are skipped in their item.
+    let skip = Step::Next(33);
+    model.step(skip);
+    model.step(skip);
+    assert_eq!(done(&mut model, Item::Codex32(0)), Some(true));
+    model.step(skip);
+    assert!(model.look().said.to_type.is_empty(), "it is typed and kept");
+    until(&mut model, 2, |m| done(m, Item::Vault(0)) == Some(true));
+    assert_eq!(faults(&model), []);
+}

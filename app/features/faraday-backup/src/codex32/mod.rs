@@ -322,13 +322,13 @@ impl Strings {
             .filter_map(|h| Some((index_of_string(h.as_str())?, h.as_str())))
     }
 
-    /// The strings of the set that hold: those made here, and those typed back and proved; one of
-    /// each.
-    pub(crate) fn proved_strings(&self) -> Vec<SecretText> {
+    /// The strings of the set that hold, one of each: those made here, those typed back and proved,
+    /// then those that wait for others to prove them.
+    pub(crate) fn strings_here(&self) -> Vec<SecretText> {
         let made = self.made.iter().map(|(j, s)| (*j, s.as_str()));
-        let typed = self.held().filter(|(j, _)| self.proven.contains(j));
+        let proved = self.held().filter(|(j, _)| self.proven.contains(j));
         let mut out: Vec<(usize, SecretText)> = Vec::with_capacity(32);
-        for (j, s) in made.chain(typed) {
+        for (j, s) in made.chain(proved).chain(self.held()) {
             if !out.iter().any(|(x, _)| *x == j) {
                 out.push((j, SecretText::of(s)));
             }

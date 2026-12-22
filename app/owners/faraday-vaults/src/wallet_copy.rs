@@ -638,7 +638,16 @@ fn write(
             changed.push(w.vault);
         }
         for at in w.out.into_iter().rev() {
-            state.open.store.remove(w.vault, at);
+            // Asked again as each goes: of two added vaults that hold one key, each was the other's
+            // second copy, and the last one stays.
+            let store = &mut state.open.store;
+            let key = store
+                .records(w.vault)
+                .get(at)
+                .is_some_and(|r| r.kind() == kind::KEY);
+            if !key || store.held_beside(c, cx.view.session.keys(), w.vault, at) {
+                store.remove(w.vault, at);
+            }
         }
         for add in w.add {
             // Every vault was checked to take its records: none is refused here.

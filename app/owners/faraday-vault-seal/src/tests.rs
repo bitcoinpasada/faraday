@@ -359,12 +359,14 @@ fn what_the_lock_did_is_carried_once() {
             KnownRecord {
                 name: Name::string("73c5da0a", 2, *b"cash", b'c'),
                 known: Known::Unknown(Unread::NoKey),
+                loaded: true,
                 beside: true,
                 wallets: vec![Text::of("ab"), Text::of("cd")],
             },
             KnownRecord {
                 name: Name::wallet("ab"),
                 known: Known::Plans,
+                loaded: false,
                 beside: false,
                 wallets: Vec::new(),
             },

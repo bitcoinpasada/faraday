@@ -173,6 +173,8 @@ pub struct Model {
     tried: Vec<(usize, Id)>,
     /// The paper of the last string is lost.
     lost: bool,
+    /// Asked for one string, the person types that one and no other, however often.
+    pub sparing: bool,
     /// An older copy was locked by itself once past the lock, at the end.
     behind: bool,
 }
@@ -227,6 +229,7 @@ impl Model {
             told: Vec::new(),
             tried: Vec::new(),
             lost: setup.lost,
+            sparing: false,
             behind: false,
         };
         for (name, bytes) in files {
@@ -1162,6 +1165,11 @@ impl Model {
     /// The strings the person has on paper typed into the item of seed `i` of the plan, each
     /// followed by Continue; one that is not there to be typed is skipped.
     fn type_strings(&mut self, i: usize) {
+        self.type_of(i, None);
+    }
+
+    /// As [`Model::type_strings`], of the string `only` alone where one is given, by its place.
+    fn type_of(&mut self, i: usize, only: Option<usize>) {
         self.m.area(back(Own::Open(Item::Codex32(i))));
         let n = self.order[i];
         let strings = self.truth.seeds[n].strings.clone();
@@ -1170,6 +1178,9 @@ impl Model {
             let Some(j) = faraday_plan::codex32::index_of(index as u8) else {
                 continue;
             };
+            if only.is_some_and(|only| only != j) {
+                continue;
+            }
             self.m.area(back(Own::OpenString(j)));
             if self.lost && at == 2 {
                 self.m.area(back(Own::StringSkip));
@@ -1295,9 +1306,14 @@ impl Model {
     /// Save into said a string is to be typed in its item first: the person does. Read off what Back
     /// up lists, as its line waits behind others on a clock that stands still.
     fn asked_to_type(&mut self) {
-        let first = self.m.look().said.to_type.first().map(|x| x.0);
-        if let Some(i) = first {
-            self.type_strings(i);
+        let first = self.m.look().said.to_type.first().copied();
+        if let Some((i, j)) = first {
+            // That one alone, and where it is still asked for every string of the set.
+            self.type_of(i, Some(j));
+            if self.m.look().said.to_type.contains(&(i, j)) && self.steps % 2 == 1 && !self.sparing
+            {
+                self.type_strings(i);
+            }
         }
     }
 

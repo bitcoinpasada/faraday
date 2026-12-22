@@ -564,7 +564,7 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   first" (`app/features/faraday-backup`,
   `app/owners/faraday-session`). The item then lists that string, and is
   there for it even where the plan has none of the set on paper; what is
-  typed back and proved goes to the session (`KeepStrings`), with the
+  typed back goes to the session, which keeps what the key's strings prove (`KeepStrings`), with the
   plan's set as the key's where it knew none. In the flow's round after a lock,
   where a power-on holds no string, **Copy the key** stops on the first
   string a vault takes that is not here, and its Make card says "Share D

@@ -543,6 +543,26 @@ fn a_key_the_flow_put_there_goes_when_the_plan_no_longer_does() {
     assert_eq!(round.keys_with(0, [field::KEY]).len(), 1);
 }
 
+/// Invariant: of two added vaults that hold one key the plan no longer puts in either, one keeps it where nothing else holds it.
+/// Regression: each was the other's second copy as the vaults were read, so both went and the key was in no place.
+/// Owner: app
+#[test]
+fn the_last_copy_of_a_key_in_two_added_vaults_stays() {
+    let view = TestView::device().with_selftest_passed();
+    let mut round = Round::new(&view, &[0, 0], false);
+    for n in [0, 1] {
+        round.holds(n, key(2, None));
+        round.held_nothing_before(n);
+    }
+    assert!(round.copy(&view.ctx()).is_ok());
+    let left = |n| round.keys_with(n, [field::KEY]).len();
+    assert_eq!(
+        left(0) + left(1),
+        3,
+        "the plan's key in each, and one of the other"
+    );
+}
+
 /// Invariant: a key the plan no longer puts in an added vault stays while the vault keeps a record of another wallet.
 /// Regression: the key was taken out though the other wallet's keys may come from it, and that wallet could no longer be signed for.
 /// Owner: app

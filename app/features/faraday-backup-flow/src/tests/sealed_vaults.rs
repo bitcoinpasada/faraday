@@ -242,11 +242,15 @@ fn a_string_not_known_as_it_was_locked_is_not_written() {
 /// Owner: app
 #[test]
 fn a_rotated_string_in_a_file_is_named() {
-    let old = |known| {
+    let old = |loaded| {
         let name = Name::string(SEEDS[0], 2, *b"past", b'c');
-        with_strings(Known::Plans, vec![KnownRecord::of(name, known)])
+        let old = KnownRecord {
+            loaded,
+            ..KnownRecord::of(name, Known::Unknown(Unread::FewStrings))
+        };
+        with_strings(Known::Plans, vec![old])
     };
     let named = Some((0, Some(Part::OldString(0, C))));
-    assert_eq!(refused(&old(Known::Unknown(Unread::FewStrings))), named);
-    assert_eq!(refused(&old(Known::Unknown(Unread::NoKey))), None);
+    assert_eq!(refused(&old(true)), named);
+    assert_eq!(refused(&old(false)), None);
 }

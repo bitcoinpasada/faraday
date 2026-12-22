@@ -296,9 +296,10 @@ impl BackUp {
         self.c32_next(cx)
     }
 
-    /// The strings of seed `i`'s set that hold, made here or typed back and proved, given to the
-    /// session to keep with their key (`docs/CODEX32.md` §9.5): a vault and a stick take a string
-    /// from there. Nothing where fewer than its set's threshold are here to prove them.
+    /// The strings of seed `i`'s set that hold, made here or typed back, given to the session to keep
+    /// with their key (`docs/CODEX32.md` §9.5): a vault and a stick take a string from there. The
+    /// session proves each with those it holds, so one typed alone may be enough, and keeps none it
+    /// cannot prove.
     pub(crate) fn strings_kept(&self, i: usize) -> FlowFx<BackUp> {
         let none = FlowFx::<BackUp>::none();
         let (Some(form), Some(key)) = (self.c32_form(i), self.fingerprint_of(i)) else {
@@ -307,8 +308,8 @@ impl BackUp {
         let strings = self
             .codex()
             .item(i)
-            .map_or_else(Vec::new, |st| st.proved_strings());
-        if strings.len() < form.need() {
+            .map_or_else(Vec::new, |st| st.strings_here());
+        if strings.is_empty() {
             return none;
         }
         let made = faraday_vault::codex32::State::Made;
@@ -440,9 +441,6 @@ impl BackUp {
         }
         self.c32_go_on(i, j, &paper, &left);
         self.remark();
-        if now_proved.is_empty() {
-            return FlowFx::<BackUp>::none();
-        }
         self.strings_kept(i)
     }
 

@@ -83,11 +83,14 @@ pub(crate) fn save(
         wrote = true;
         holds = holds_now(state, v, cx);
     }
+    let had = held.iter().filter(|h| h.known != Known::Another);
+    let had: Vec<&Name> = had.map(|h| &h.name).collect();
     let mut ours = save.wrote;
     ours.extend(
         holds
             .iter()
-            .filter(|h| h.known != Known::Another && !names(&held, &h.name))
+            // One put in the place of another secret of its name is new here.
+            .filter(|h| h.known != Known::Another && !had.contains(&&h.name))
             .map(|h| h.name.clone()),
     );
     ours.retain(|n| names(&holds, n));
