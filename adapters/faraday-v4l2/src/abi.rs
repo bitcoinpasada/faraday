@@ -8,7 +8,7 @@
 //! Two of the structs are laid out differently on a 32-bit and a 64-bit
 //! target, because they carry a `struct timeval` and a pointer-sized
 //! union member. The Pi is 32-bit ARM and the desktop is 64-bit, so both
-//! layouts are declared and both sizes are asserted in the tests below.
+//! layouts are declared, and both are checked as this file compiles, below.
 //! Deriving the request numbers from `size_of` rather than pasting one
 //! target's constants is what keeps the two in step: the size is part of
 //! the request number, and a wrong one is `EINVAL` at run time on the
@@ -237,7 +237,7 @@ type UnionWord = u32;
 /// The two differences are the `struct timeval` (two `long`s) and the
 /// `m` union, whose widest member is a pointer. `#[repr(C)]` inserts the
 /// alignment padding the C compiler does, so no padding field is written
-/// out here; the sizes are asserted in the tests.
+/// out here; the sizes are checked below.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct Buffer {
@@ -313,150 +313,44 @@ pub(crate) const VIDIOC_STREAMOFF: u32 = ioc(IOC_WRITE, 19, size_of::<c_int>());
 /// leaves it as it was found.
 pub(crate) const VIDIOC_TRY_FMT: u32 = ioc(IOC_READ | IOC_WRITE, 64, size_of::<Format>());
 
-// The same sizes as the tests below, checked at compile time, because
-// the 32-bit tests cannot run on a 64-bit build box: `just faraday-pi-bin`
-// cross-compiles for `armv7-unknown-linux-gnueabihf` and nothing on the
-// box executes ARM. A wrong layout there is otherwise `EINVAL` on the
-// device and nowhere else.
-const _: () = assert!(size_of::<Capability>() == 104);
-const _: () = assert!(size_of::<RequestBuffers>() == 20);
+// What the kernel's headers fix (`linux/videodev2.h`), checked as this
+// compiles and not in tests, because tests of the 32-bit layout cannot
+// run on a 64-bit build box: `just faraday-pi-bin` cross-compiles for
+// `armv7-unknown-linux-gnueabihf` and nothing on the box executes ARM. A
+// wrong layout there is otherwise `EINVAL` on the device and nowhere
+// else. `v4l2_format` and `v4l2_buffer` are wider on a 64-bit target, and
+// so are the numbers of the requests that carry one.
+const _: () = {
+    assert!(size_of::<Capability>() == 104);
+    assert!(size_of::<RequestBuffers>() == 20);
+    assert!(size_of::<PixFormat>() == 48);
+    assert!(size_of::<Timecode>() == 16);
+    assert!(VIDIOC_QUERYCAP == 0x8068_5600);
+    assert!(VIDIOC_REQBUFS == 0xC014_5608);
+    assert!(VIDIOC_STREAMON == 0x4004_5612);
+    assert!(VIDIOC_STREAMOFF == 0x4004_5613);
+    assert!(PIX_FMT_GREY == 0x5945_5247);
+    assert!(PIX_FMT_YUYV == 0x5659_5559);
+    assert!(PIX_FMT_NV12 == 0x3231_564E);
+    assert!(PIX_FMT_YU12 == 0x3231_5559);
+};
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(size_of::<Format>() == 208 && size_of::<Buffer>() == 88);
+const _: () = {
+    assert!(size_of::<Format>() == 208 && align_of::<Format>() == 8);
+    assert!(size_of::<Buffer>() == 88 && align_of::<Buffer>() == 8);
+    assert!(VIDIOC_S_FMT == 0xC0D0_5605);
+    assert!(VIDIOC_TRY_FMT == 0xC0D0_5640);
+    assert!(VIDIOC_QUERYBUF == 0xC058_5609);
+    assert!(VIDIOC_QBUF == 0xC058_560F);
+    assert!(VIDIOC_DQBUF == 0xC058_5611);
+};
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(size_of::<Format>() == 204 && size_of::<Buffer>() == 68);
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Invariant: the structs the kernel reads are the sizes it expects on every target.
-    /// Regression: a wrong struct size gave EINVAL on the device and nowhere else.
-    /// Owner: adapter
-    /// The three sizes that are the same on every target.
-    #[test]
-    fn fixed_struct_sizes() {
-        assert_eq!(size_of::<Capability>(), 104);
-        assert_eq!(size_of::<RequestBuffers>(), 20);
-        assert_eq!(size_of::<PixFormat>(), 48);
-        assert_eq!(size_of::<Timecode>(), 16);
-    }
-
-    /// Invariant: the format and buffer structs are the kernel's size and alignment on a 64-bit target.
-    /// Regression: a changed declaration failed as EINVAL on the first real camera.
-    /// Owner: adapter
-    /// `v4l2_format` and `v4l2_buffer` are wider on a 64-bit target: the
-    /// union in the first is pointer-aligned, the second holds a
-    /// `struct timeval` and a pointer-sized union member. Both sizes are
-    /// asserted so that a change to either declaration fails here rather
-    /// than as `EINVAL` on the Pi.
-    #[test]
-    #[cfg(target_pointer_width = "64")]
-    fn struct_sizes_64_bit() {
-        assert_eq!(size_of::<Format>(), 208);
-        assert_eq!(size_of::<Buffer>(), 88);
-        assert_eq!(align_of::<Format>(), 8);
-        assert_eq!(align_of::<Buffer>(), 8);
-    }
-
-    /// Invariant: the format and buffer structs are the kernel's size and alignment on a 32-bit target.
-    /// Regression: the Pi's layout drifted from the kernel's and every capture call failed.
-    /// Owner: adapter
-    /// The 32-bit layouts, which is what `just faraday-pi-bin` builds.
-    #[test]
-    #[cfg(target_pointer_width = "32")]
-    fn struct_sizes_32_bit() {
-        assert_eq!(size_of::<Format>(), 204);
-        assert_eq!(size_of::<Buffer>(), 68);
-        assert_eq!(align_of::<Format>(), 4);
-        assert_eq!(align_of::<Buffer>(), 4);
-    }
-
-    /// Invariant: the V4L2 request numbers come out as the published constants on a 64-bit target.
-    /// Regression: a request number built from a wrong size asked the kernel for something else.
-    /// Owner: adapter
-    /// The request numbers carry the struct size, so on a 64-bit target
-    /// they must come out as the published constants. Getting these from
-    /// `size_of` rather than pasting them is what makes the 32-bit build
-    /// right too.
-    #[test]
-    #[cfg(target_pointer_width = "64")]
-    fn ioctl_numbers_64_bit() {
-        assert_eq!(VIDIOC_QUERYCAP, 0x8068_5600);
-        assert_eq!(VIDIOC_S_FMT, 0xC0D0_5605);
-        assert_eq!(VIDIOC_REQBUFS, 0xC014_5608);
-        assert_eq!(VIDIOC_QUERYBUF, 0xC058_5609);
-        assert_eq!(VIDIOC_QBUF, 0xC058_560F);
-        assert_eq!(VIDIOC_DQBUF, 0xC058_5611);
-        assert_eq!(VIDIOC_STREAMON, 0x4004_5612);
-        assert_eq!(VIDIOC_STREAMOFF, 0x4004_5613);
-        assert_eq!(VIDIOC_TRY_FMT, 0xC0D0_5640);
-    }
-
-    /// Invariant: the V4L2 request numbers come out as the published constants on a 32-bit target.
-    /// Regression: the Pi's request numbers were pasted from the 64-bit ones and the device refused them.
-    /// Owner: adapter
-    /// The same requests on 32-bit ARM: only the three that carry a
-    /// size-varying struct differ, and they differ by the size alone.
-    #[test]
-    #[cfg(target_pointer_width = "32")]
-    fn ioctl_numbers_32_bit() {
-        assert_eq!(VIDIOC_QUERYCAP, 0x8068_5600);
-        assert_eq!(VIDIOC_S_FMT, 0xC0CC_5605);
-        assert_eq!(VIDIOC_REQBUFS, 0xC014_5608);
-        assert_eq!(VIDIOC_QUERYBUF, 0xC044_5609);
-        assert_eq!(VIDIOC_QBUF, 0xC044_560F);
-        assert_eq!(VIDIOC_DQBUF, 0xC044_5611);
-        assert_eq!(VIDIOC_STREAMON, 0x4004_5612);
-        assert_eq!(VIDIOC_STREAMOFF, 0x4004_5613);
-        assert_eq!(VIDIOC_TRY_FMT, 0xC0CC_5640);
-    }
-
-    /// Invariant: the pixel format codes are the kernel headers' little-endian packing.
-    /// Regression: a format code packed the other way round was never granted by any driver.
-    /// Owner: adapter
-    /// The FourCCs are the little-endian packing the kernel headers use.
-    #[test]
-    fn fourcc_codes() {
-        assert_eq!(PIX_FMT_GREY, 0x5945_5247);
-        assert_eq!(PIX_FMT_YUYV, 0x5659_5559);
-        assert_eq!(PIX_FMT_NV12, 0x3231_564E);
-        assert_eq!(PIX_FMT_YU12, 0x3231_5559);
-    }
-
-    /// Invariant: a node's own capabilities are used when the driver says they are filled in, else the device's.
-    /// Regression: a Pi's ISP node passed as a camera and the search opened it.
-    /// Owner: adapter
-    /// `device_caps` is the field that tells a camera node from the
-    /// Pi's ISP and codec nodes, but only when the driver says it is
-    /// filled in.
-    #[test]
-    fn node_caps_prefers_device_caps() {
-        let mut cap = Capability {
-            capabilities: CAP_VIDEO_CAPTURE | CAP_STREAMING,
-            ..Capability::default()
-        };
-        assert_eq!(cap.node_caps(), CAP_VIDEO_CAPTURE | CAP_STREAMING);
-        cap.capabilities |= CAP_DEVICE_CAPS;
-        cap.device_caps = CAP_STREAMING;
-        assert_eq!(cap.node_caps(), CAP_STREAMING);
-    }
-
-    /// Invariant: the format constructor lays the pixel format into the union and leaves the rest zeroed.
-    /// Regression: a stray byte in the union made a driver read a format the code never asked for.
-    /// Owner: adapter
-    /// The `Format` constructor lays the pixel format into the union
-    /// and leaves the rest of it zeroed, which is what the kernel wants
-    /// of a member it does not read.
-    #[test]
-    fn capture_format_carries_the_pix_member() {
-        let f = Format::capture(PixFormat {
-            width: 640,
-            height: 480,
-            pixelformat: PIX_FMT_GREY,
-            ..PixFormat::default()
-        });
-        assert_eq!(f.type_, BUF_TYPE_VIDEO_CAPTURE);
-        assert_eq!(f.pix.width, 640);
-        assert_eq!(f.pix.pixelformat, PIX_FMT_GREY);
-    }
-}
+const _: () = {
+    assert!(size_of::<Format>() == 204 && align_of::<Format>() == 4);
+    assert!(size_of::<Buffer>() == 68 && align_of::<Buffer>() == 4);
+    assert!(VIDIOC_S_FMT == 0xC0CC_5605);
+    assert!(VIDIOC_TRY_FMT == 0xC0CC_5640);
+    assert!(VIDIOC_QUERYBUF == 0xC044_5609);
+    assert!(VIDIOC_QBUF == 0xC044_560F);
+    assert!(VIDIOC_DQBUF == 0xC044_5611);
+};

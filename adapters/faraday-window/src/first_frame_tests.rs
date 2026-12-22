@@ -11,7 +11,7 @@ use super::{Frame, Look, Shell};
 use crate::camera::Camera;
 use crate::lens::Lens;
 
-/// A window of 800 by 600 at scale 1, as it opens; `paced` on a compositor that paces the
+/// A window of 400 by 300 at scale 1, as it opens; `paced` on a compositor that paces the
 /// frames (Wayland).
 fn opened(paced: bool) -> Shell {
     let look = Look {
@@ -20,7 +20,7 @@ fn opened(paced: bool) -> Shell {
         icon: None,
     };
     let mut shell = Shell::new(
-        (800, 600),
+        (400, 300),
         None,
         false,
         look,
@@ -73,7 +73,7 @@ fn the_first_frame_shown_has_the_scale_that_came_late() {
         "held until the window's first redraw"
     );
     // The size, then the scale, after the wait.
-    shell.resized(PhysicalSize::new(1200, 900));
+    shell.resized(PhysicalSize::new(600, 450));
     shell.scaled(1.5);
     shell.redraw_asked();
     assert_eq!(
@@ -87,7 +87,7 @@ fn the_first_frame_shown_has_the_scale_that_came_late() {
         "the new frame waits for the redraw too"
     );
     shell.redraw_asked();
-    assert_eq!(shell.presented, Some((1200, 900)), "shown at the new size");
+    assert_eq!(shell.presented, Some((600, 450)), "shown at the new size");
 }
 
 /// Invariant: Where the frames are not paced (X11), a frame is shown at once, and a resize shows no kept frame at the old size: the next frame shown is the app's at the new size.
@@ -98,9 +98,9 @@ fn a_resize_shows_no_frame_of_the_old_size() {
     let mut shell = opened(false);
     let mut told = shell.display();
     drawn_for(&mut shell, &told);
-    assert_eq!(shell.presented, Some((800, 600)), "shown at once");
+    assert_eq!(shell.presented, Some((400, 300)), "shown at once");
     let shows = shell.shows;
-    shell.resized(PhysicalSize::new(1000, 700));
+    shell.resized(PhysicalSize::new(500, 350));
     // A frame the app drew before it took the new size.
     drawn_for(&mut shell, &told);
     shell.redraw_asked();
@@ -108,7 +108,7 @@ fn a_resize_shows_no_frame_of_the_old_size() {
     app_takes(&mut shell, &mut told);
     assert_eq!(
         shell.presented,
-        Some((1000, 700)),
+        Some((500, 350)),
         "the app's frame at the new size"
     );
 }

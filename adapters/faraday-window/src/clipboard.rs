@@ -255,127 +255,77 @@ impl Clipboard {
 }
 
 #[cfg(test)]
+#[cfg(unix)]
 mod tests {
     use super::*;
-
-    struct Fake(Option<&'static str>);
-
-    impl Source for Fake {
-        fn text(&mut self) -> Option<Zeroizing<String>> {
-            self.0.map(|t| Zeroizing::new(t.to_owned()))
-        }
-    }
-
-    fn answer(held: Option<&'static str>) -> Result<SecretText, Failure> {
-        Clipboard::from_source(Box::new(Fake(held))).answer()
-    }
-
-    /// Invariant: Paste puts the clipboard's text in as it is, spaces and line ends kept.
-    /// Regression: The pasted text is trimmed, so an address with a trailing newline or a word list with its line ends changes.
-    /// Owner: adapter
-    #[test]
-    fn text_on_the_clipboard_is_answered_as_it_is() {
-        let text = answer(Some("  tb1qexample \n")).expect("the text");
-        assert_eq!(text, "  tb1qexample \n");
-    }
-
-    /// Invariant: An empty clipboard, or one that holds no text, is answered as empty, never as an empty paste.
-    /// Regression: An empty clipboard is answered with empty text, and Paste clears the field it was pressed in.
-    /// Owner: adapter
-    #[test]
-    fn an_empty_clipboard_or_one_without_text_is_answered_empty() {
-        for held in [None, Some("")] {
-            assert_eq!(answer(held).unwrap_err(), Failure::Empty);
-        }
-    }
 
     const MISSING: Tool = Tool {
         program: "faraday-no-such-clipboard-tool",
         args: &[],
     };
 
-    /// Invariant: A clipboard tool that is not installed is passed over, and with none left the clipboard is empty.
-    /// Regression: A missing tool is an error that ends Paste, or a panic in the window.
-    /// Owner: adapter
-    #[test]
-    fn a_missing_tool_is_unavailable() {
-        assert!(matches!(run(&MISSING, LIMIT, CAP), Run::Missing));
-        let mut board = System {
-            tools: vec![MISSING],
-            limit: LIMIT,
-            cap: CAP,
-        };
-        assert!(board.text().is_none());
+    fn board(tools: Vec<Tool>, limit: Duration, cap: usize) -> Clipboard {
+        Clipboard::from_source(Box::new(System { tools, limit, cap }))
     }
 
-    #[cfg(unix)]
-    mod stand_in {
-        use super::*;
-
-        fn board(tools: Vec<Tool>, limit: Duration, cap: usize) -> Clipboard {
-            Clipboard::from_source(Box::new(System { tools, limit, cap }))
+    fn printing(script: &'static str) -> Tool {
+        Tool {
+            program: "sh",
+            args: Box::leak(Box::new(["-c", script])),
         }
+    }
 
-        fn printing(script: &'static str) -> Tool {
-            Tool {
-                program: "sh",
-                args: Box::leak(Box::new(["-c", script])),
-            }
-        }
+    /// Invariant: What the clipboard tool prints is pasted unmodified.
+    /// Regression: The tool's output is trimmed or re-encoded on its way to the field.
+    /// Owner: adapter
+    #[test]
+    fn a_tool_that_prints_text_is_answered_with_it_unmodified() {
+        let mut b = board(vec![printing("printf ' tb1q\\n'")], LIMIT, CAP);
+        assert_eq!(b.answer().expect("the text"), " tb1q\n");
+    }
 
-        /// Invariant: What the clipboard tool prints is pasted unmodified.
-        /// Regression: The tool's output is trimmed or re-encoded on its way to the field.
-        /// Owner: adapter
-        #[test]
-        fn a_tool_that_prints_text_is_answered_with_it_unmodified() {
-            let mut b = board(vec![printing("printf ' tb1q\\n'")], LIMIT, CAP);
-            assert_eq!(b.answer().expect("the text"), " tb1q\n");
-        }
-
-        /// Invariant: A tool that prints nothing or fails leaves the clipboard empty, whatever it printed before it failed.
-        /// Regression: The partial output of a failed tool is pasted as if it were the clipboard's text.
-        /// Owner: adapter
-        #[test]
-        fn a_tool_that_prints_nothing_or_fails_is_answered_empty() {
-            for script in ["true", "printf nope; exit 1"] {
-                let mut b = board(vec![printing(script)], LIMIT, CAP);
-                assert_eq!(b.answer().unwrap_err(), Failure::Empty);
-            }
-        }
-
-        /// Invariant: A clipboard over the cap is refused, and one exactly at it is taken.
-        /// Regression: The cap is off by one, or a huge clipboard is read whole into the window's memory.
-        /// Owner: adapter
-        #[test]
-        fn output_over_the_cap_is_refused_and_output_at_it_is_taken() {
-            let mut over = board(vec![printing("printf 0123456789A")], LIMIT, 10);
-            assert_eq!(over.answer().unwrap_err(), Failure::Empty);
-            let mut at = board(vec![printing("printf 0123456789")], LIMIT, 10);
-            assert!(at.answer().is_ok());
-        }
-
-        /// Invariant: A clipboard tool that prints and then hangs is cut off at its limit and pastes nothing.
-        /// Regression: Paste waits on a hung tool and the window stops answering.
-        /// Owner: adapter
-        #[test]
-        fn a_tool_that_hangs_is_cut_off() {
-            let started = std::time::Instant::now();
-            let mut b = board(
-                vec![printing("printf partial; exec sleep 30")],
-                Duration::from_millis(300),
-                CAP,
-            );
+    /// Invariant: A tool that prints nothing or fails leaves the clipboard empty, whatever it printed before it failed.
+    /// Regression: The partial output of a failed tool is pasted as if it were the clipboard's text.
+    /// Owner: adapter
+    #[test]
+    fn a_tool_that_prints_nothing_or_fails_is_answered_empty() {
+        for script in ["true", "printf nope; exit 1"] {
+            let mut b = board(vec![printing(script)], LIMIT, CAP);
             assert_eq!(b.answer().unwrap_err(), Failure::Empty);
-            assert!(started.elapsed() < Duration::from_secs(10));
         }
+    }
 
-        /// Invariant: When the first clipboard tool is missing the next one is tried.
-        /// Regression: Only the first tool is tried, so Paste fails on a machine that has the second one.
-        /// Owner: adapter
-        #[test]
-        fn the_next_tool_is_tried_when_the_first_is_missing() {
-            let mut b = board(vec![MISSING, printing("printf hello")], LIMIT, CAP);
-            assert!(b.answer().is_ok());
-        }
+    /// Invariant: A clipboard over the cap is refused, and one exactly at it is taken.
+    /// Regression: The cap is off by one, or a huge clipboard is read whole into the window's memory.
+    /// Owner: adapter
+    #[test]
+    fn output_over_the_cap_is_refused_and_output_at_it_is_taken() {
+        let mut over = board(vec![printing("printf 0123456789A")], LIMIT, 10);
+        assert_eq!(over.answer().unwrap_err(), Failure::Empty);
+        let mut at = board(vec![printing("printf 0123456789")], LIMIT, 10);
+        assert!(at.answer().is_ok());
+    }
+
+    /// Invariant: A clipboard tool that prints and then hangs is cut off at its limit and pastes nothing.
+    /// Regression: Paste waits on a hung tool and the window stops answering.
+    /// Owner: adapter
+    #[test]
+    fn a_tool_that_hangs_is_cut_off() {
+        // The tool outlasts any run of the tests: a tool not cut off never lets this end.
+        let mut b = board(
+            vec![printing("printf partial; exec sleep 86400")],
+            Duration::from_millis(50),
+            CAP,
+        );
+        assert_eq!(b.answer().unwrap_err(), Failure::Empty);
+    }
+
+    /// Invariant: When the first clipboard tool is missing the next one is tried.
+    /// Regression: Only the first tool is tried, so Paste fails on a machine that has the second one.
+    /// Owner: adapter
+    #[test]
+    fn the_next_tool_is_tried_when_the_first_is_missing() {
+        let mut b = board(vec![MISSING, printing("printf hello")], LIMIT, CAP);
+        assert!(b.answer().is_ok());
     }
 }

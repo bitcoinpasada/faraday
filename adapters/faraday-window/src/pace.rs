@@ -331,9 +331,7 @@ mod tests {
                 "a wait of {wait:?} mid-motion"
             );
             now += wait;
-            if !p.due(now, || FRAME) {
-                continue;
-            }
+            assert!(p.due(now, || FRAME), "a wait that ends before its tick");
             ticks.push(now);
             now += cost;
             let moving = now < ends;
@@ -356,15 +354,31 @@ mod tests {
         assert!(waits(&p, now) > FRAME * 2);
     }
 
-    /// Invariant: the pump is never given a wait that ends before the tick is due, so a wait does not wake the loop to find nothing to do.
-    /// Regression: none yet; the window system counts its wait in whole milliseconds.
+    /// The refreshes from one tick to the next once `frames` frames of `cost` were shown.
+    fn steps_after(p: &mut Pacer, frames: u32, cost: Duration) -> u32 {
+        for _ in 0..frames {
+            p.shown(true, cost, p.next_tick, FRAME);
+            let due = p.next_tick;
+            assert!(p.due(due, || FRAME));
+        }
+        let step = p.next_tick;
+        assert!(p.due(step, || FRAME));
+        ((p.next_tick - step).as_micros() / FRAME.as_micros()) as u32
+    }
+
+    /// Invariant: a machine that cannot draw a frame in a refresh is ticked every other one, in even steps; one slow frame changes nothing, and a cost at the edge does not flip the step back and forth.
+    /// Regression: the step followed the last frame's cost, so a motion went one refresh and then two, or a machine slow every frame was asked for each refresh and dropped every second frame.
     /// Owner: adapter
     #[test]
-    fn the_pumps_wait_ends_no_earlier_than_the_tick() {
-        let now = Instant::now();
-        let due = now + Duration::from_micros(16_667);
-        assert_eq!(wait_until(due, now), Duration::from_millis(17));
-        assert_eq!(wait_until(now, now), Duration::ZERO);
-        assert_eq!(wait_until(now, due), Duration::ZERO);
+    fn a_machine_slow_every_frame_is_ticked_every_other_refresh() {
+        let ms = Duration::from_millis;
+        let mut p = Pacer::new(false);
+        p.next_tick = p.epoch;
+        assert_eq!(steps_after(&mut p, 20, ms(3)), 1);
+        assert_eq!(steps_after(&mut p, 1, ms(40)), 1, "one slow frame");
+        assert_eq!(steps_after(&mut p, 20, ms(20)), 2, "slow every frame");
+        // It would fit one refresh, without the room that keeps it there.
+        assert_eq!(steps_after(&mut p, 40, ms(12)), 2, "at the edge");
+        assert_eq!(steps_after(&mut p, 40, ms(3)), 1, "quick again");
     }
 }

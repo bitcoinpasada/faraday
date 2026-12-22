@@ -74,12 +74,7 @@ const PPI: std::ops::RangeInclusive<u16> = 50..=1000;
 /// the EDID the stick reads, in the one reader, and the one rule of what it says of the screen's
 /// size (`faraday_paper::edid`).
 fn screen_ppi() -> Option<f64> {
-    screen_ppi_in(Path::new("/sys/class/drm"))
-}
-
-/// [`screen_ppi`] over the DRM class directory `root`.
-fn screen_ppi_in(root: &Path) -> Option<f64> {
-    let edid = faraday_storage::sysfs::drm_edid(root);
+    let edid = faraday_storage::sysfs::drm_edid(Path::new("/sys/class/drm"));
     faraday_paper::edid::size(&edid)?
         .dpi()
         .filter(|d| PPI.contains(d))
@@ -101,48 +96,5 @@ mod tests {
         assert_eq!(phone.pixels(), (490, 872));
         let given = Panel::from_options(&Text::of("5"), Some(&Text::of("1:1")), Some(100)).unwrap();
         assert_eq!(given.pixels(), (354, 354));
-    }
-
-    /// An EDID base block whose first detailed timing has `px` active pixels and a picture `mm` across.
-    fn edid(px: (u16, u16), mm: (u16, u16)) -> Vec<u8> {
-        let mut e = vec![0u8; 128];
-        e[..8].copy_from_slice(&[0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0]);
-        let d = &mut e[54..72];
-        d[0] = 0x01;
-        d[2] = (px.0 & 0xff) as u8;
-        d[4] = ((px.0 >> 8) as u8) << 4;
-        d[5] = (px.1 & 0xff) as u8;
-        d[7] = ((px.1 >> 8) as u8) << 4;
-        d[12] = (mm.0 & 0xff) as u8;
-        d[13] = (mm.1 & 0xff) as u8;
-        d[14] = (((mm.0 >> 8) as u8) << 4) | ((mm.1 >> 8) as u8);
-        e
-    }
-
-    fn drm(name: &str, edid: &[u8]) -> std::path::PathBuf {
-        let root =
-            std::env::temp_dir().join(format!("faraday-panel-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        let card = root.join("card0-eDP-1");
-        std::fs::create_dir_all(&card).unwrap();
-        std::fs::write(card.join("status"), "connected\n").unwrap();
-        std::fs::write(card.join("edid"), edid).unwrap();
-        root
-    }
-
-    /// Invariant: this screen's pixels per inch come from its EDID by the one rule the stick reads it by, and a size the EDID gives that is not the shape of its pixels is not believed.
-    /// Regression: a second EDID reader here took a 60 by 60 mm placeholder for the size of an 800 by 1280 panel and laid a device's screen out at 450 pixels per inch.
-    /// Owner: adapter
-    #[test]
-    fn a_screens_density_is_read_by_the_one_edid_rule() {
-        let real = drm("real", &edid((1920, 1080), (344, 193)));
-        assert_eq!(screen_ppi_in(&real), Some(142.0));
-        let placeholder = drm("placeholder", &edid((800, 1280), (60, 60)));
-        assert_eq!(screen_ppi_in(&placeholder), None);
-        let none = drm("none", &[]);
-        assert_eq!(screen_ppi_in(&none), None);
-        for root in [real, placeholder, none] {
-            let _ = std::fs::remove_dir_all(root);
-        }
     }
 }

@@ -17,6 +17,8 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 # The domain's readers, each fed directly.
 faraday-bip = { path = "../../core/faraday-bip" }
+# The downscales of `v4l2_luma`, over the V4L2 adapter's converters.
+faraday-camera = { path = "../../adapters/faraday-camera" }
 faraday-codec = { path = "../../core/faraday-codec" }
 faraday-core-wallet = { path = "../../core/faraday-core-wallet" }
 faraday-fat = { path = "../../core/faraday-fat" }
@@ -131,6 +133,13 @@ bench = false
 [[bin]]
 name = "hid_ranges"
 path = "fuzz_targets/hid_ranges.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "v4l2_luma"
+path = "fuzz_targets/v4l2_luma.rs"
 test = false
 doc = false
 bench = false

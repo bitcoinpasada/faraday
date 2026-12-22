@@ -520,7 +520,7 @@ next = ["adapters/faraday-grant"]
 changed = [
     "`Cargo.toml`: `unsafe_code = \"deny\"` in place of `allow` (the unsafe list, U2); the `[package.metadata.faraday]` block",
     "`src/main.rs`: `#[allow(unsafe_code)]` on `drop_bounding`, `set_caps` and `drop_privilege`; the module comment on `unsafe` calls the binary one of the listed exceptions, like `faraday-v4l2`, where `main`'s called it the second, after `faraday-v4l2`",
-    "`tests/screen_probe.rs`: the script's path is `build/image/common/rootfs-overlay/etc/init.d/screen`; `tests/grant.rs` is listed in `tools/test-headers.copied`",
+    "`tests/it/screen_probe.rs`: the script's path is `build/image/common/rootfs-overlay/etc/init.d/screen`, and its waits are counted, not slept; `tests/it/grant.rs`: its tests carry headers",
 ]
 
 [[module]]
@@ -533,7 +533,7 @@ changed = ["`Frame` holds its planes as plain vectors and wipes them itself (`Ze
 main = "faraday/shells/v4l2"
 fate = "copy"
 next = ["adapters/faraday-v4l2"]
-changed = ["`Cargo.toml`: `unsafe_code = \"deny\"` in place of `allow` (the unsafe list, U2), and each `unsafe` block, and the one `unsafe impl Send`, carries its own `#[expect(unsafe_code)]` with its `SAFETY` comment: the `poll`, the `mmap`, the slice that is wiped, the `munmap`, the volatile write, the read slice, the `Send` impl and the one generic `ioctl`; the `[package.metadata.faraday]` block", "`wait_vblank` and `grab_input` are `src/ioctl.rs` (already on `next`), with their request numbers there; `abi.rs` no longer declares those two numbers", "the module comment on `unsafe` names the list's U2 in place of `main`'s workspace `forbid` and drops the sentence on the stick shell's own `unsafe`", "the tests carry headers; `main`'s comment on `find_answers_without_a_camera` was above the wrong test"]
+changed = ["`Cargo.toml`: `unsafe_code = \"deny\"` in place of `allow` (the unsafe list, U2), and each `unsafe` block, and the one `unsafe impl Send`, carries its own `#[expect(unsafe_code)]` with its `SAFETY` comment: the `poll`, the `mmap`, the slice that is wiped, the `munmap`, the volatile write, the read slice, the `Send` impl and the one generic `ioctl`; the `[package.metadata.faraday]` block", "`wait_vblank` and `grab_input` are `src/ioctl.rs` (already on `next`), with their request numbers there; `abi.rs` no longer declares those two numbers", "the module comment on `unsafe` names the list's U2 in place of `main`'s workspace `forbid` and drops the sentence on the stick shell's own `unsafe`", "the tests carry headers"]
 
 [[module]]
 main = "faraday/shells/mediafoundation"
@@ -664,7 +664,7 @@ changed = ["Cargo.toml's paths to faraday-pgp and faraday-vault are `core/`'s", 
 main = "faraday/fuzz"
 fate = "copy"
 next = ["fuzz/faraday"]
-changed = ["the targets that fed `faraday-core` or a shell are re-pointed at next's crates: `classify_file` at faraday-scan-part's `classify`, `app_scanned`, `decode_tx` and `inbox_found` at the scan and decode features and the session owner on faraday-app-test's device, `bip39_words` and `core_text` at the word grid, Explore's paths and the settings' version reader, `hid_ranges` at the stick adapter's `hid.rs`, `plan_text` at faraday-plan", "`gpt`, `v4l2_luma`, `starter_udisks`, `starter_windows`, `recovery_key`, `storage_read_parts` and `memory_kept` are left out, with their corpora, until their code is on next (the README says so)", "Cargo.toml names next's crates; Cargo.lock is made again from the root lock"]
+changed = ["the targets that fed `faraday-core` or a shell are re-pointed at next's crates: `classify_file` at faraday-scan-part's `classify`, `app_scanned`, `decode_tx` and `inbox_found` at the scan and decode features and the session owner on faraday-app-test's device, `bip39_words` and `core_text` at the word grid, Explore's paths and the settings' version reader, `hid_ranges` at the stick adapter's `hid.rs`, `plan_text` at faraday-plan", "`v4l2_luma` includes the files of adapters/faraday-v4l2, with a YU12 seed `main` had not", "`gpt`, `starter_udisks`, `starter_windows`, `recovery_key`, `storage_read_parts` and `memory_kept` are left out, with their corpora, until their code is on next (the README says so)", "Cargo.toml names next's crates; Cargo.lock is made again from the root lock"]
 
 [[module]]
 main = "third_party"

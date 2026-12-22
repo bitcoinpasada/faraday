@@ -498,6 +498,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-camera"
+version = "0.0.0"
+dependencies = [
+ "zeroize",
+]
+
+[[package]]
 name = "faraday-codec"
 version = "0.1.0"
 dependencies = [
@@ -627,6 +634,7 @@ dependencies = [
  "faraday-addresses",
  "faraday-app-test",
  "faraday-bip",
+ "faraday-camera",
  "faraday-codec",
  "faraday-core-wallet",
  "faraday-crypto",
