@@ -85,9 +85,12 @@ fn text_kind(text: &str, printable: bool) -> Kind {
     // before it is named.
     let address = t.len() >= 26
         && !t.contains(char::is_whitespace)
-        && faraday_bip::keys::Network::ALL
-            .iter()
-            .any(|&n| faraday_bip::address::is_address_prefix(t, n));
+        && faraday_bip::keys::Network::ALL.iter().any(|&n| {
+            // A code holds a SegWit address in capitals often (BIP-173), and never in both.
+            faraday_bip::address::is_address_prefix(t, n)
+                || (!t.bytes().any(|b| b.is_ascii_lowercase())
+                    && faraday_bip::address::is_bech32_prefix(&lower, n))
+        });
     if address {
         return Kind::Address;
     }

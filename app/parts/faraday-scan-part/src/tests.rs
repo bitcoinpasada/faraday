@@ -144,6 +144,10 @@ fn a_whole_code_is_named_for_what_it_is() {
         Kind::Address
     );
     assert_eq!(
+        kind("BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ"),
+        Kind::Address
+    );
+    assert_eq!(
         kind("bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
         Kind::PaymentRequest
     );
