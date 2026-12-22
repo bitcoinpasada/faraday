@@ -589,3 +589,25 @@ fn a_lock_wipes_the_passphrase_and_the_chosen_file() {
     assert!(state.inner().pass.is_empty());
     assert!(state.inner().chosen.is_none());
 }
+
+/// Invariant: A wallet file chosen in Files while the page stands on another's Result shows the File card with it chosen, ready to read; nothing of the other is shown.
+/// Regression: The page stayed on the Result with no wallet to show and no Read, so the file chosen looked like one that could not be read.
+/// Owner: app
+#[test]
+fn a_file_chosen_from_files_over_a_result_starts_at_the_file() {
+    let view = view().with_inbox_file("other.dat", FileKind::CoreWallet);
+    let cx = ctx(&view);
+    let mut state = chosen(&cx);
+    read(&mut state, &cx, PLAIN);
+    assert_eq!(state.inner().at(), Step::Result);
+    let _ = <CoreImport as Feature>::notice(&mut state, &Notice::Left, &cx);
+    let other = cx.view.session.inbox()[1].id;
+    let _ = press(&mut state, &cx, Press::File(other));
+    let flow = state.inner();
+    assert_eq!(flow.at(), Step::File);
+    assert!(flow.wallet().is_none());
+    assert!(matches!(
+        StepFlow::onward(flow, &cx.view),
+        faraday_kernel::Onward::Ready
+    ));
+}
