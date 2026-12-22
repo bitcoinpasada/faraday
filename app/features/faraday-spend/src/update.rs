@@ -713,14 +713,6 @@ impl Spend {
                     None => fx,
                 }
             }
-            Own::NonceHold(held) => {
-                let Some(o) = self.open.as_mut() else {
-                    return FlowFx::<Spend>::none();
-                };
-                // A held spend's files go back out of the Outbox.
-                let (taken_back, _lifted) = o.work.apply_nonce_hold(held);
-                self.take_back(cx, &taken_back)
-            }
             Own::GivenUp => {
                 self.give_up();
                 FlowFx::<Spend>::none()

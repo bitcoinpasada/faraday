@@ -629,3 +629,23 @@ fn finish_says_why_a_signed_transaction_is_not_finished() {
     s.open.as_mut().expect("opened").work.needed = 1;
     assert_eq!(cautions(&s), [EN.wallet_script_unsatisfied]);
 }
+
+/// Invariant: A copy that completes a spend already reviewed owes the review again, and none of its files goes out before it: the Continue that ends that review puts them out and opens the next step.
+/// Regression: The review of the unsigned PSBT vouched for whatever a copy brought, so files nobody read went to the stick.
+/// Owner: app
+#[test]
+fn a_copy_that_completes_a_reviewed_spend_waits_for_its_review() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut flow = at_signers(&tv);
+    let copy = Own::Collect {
+        name: Text::of("cosigner.psbt"),
+        bytes: Bytes::new(spend_complete().expect("the signed spend")),
+    };
+    let fx = route::<Spend>(&mut flow, faraday_kernel::FlowMsg::Own(copy), &tv.ctx());
+    assert_eq!(put_and_checked(fx).0, Vec::<String>::new());
+    assert_eq!(flow.inner().at(), Step::Transaction);
+    let (puts, _) = on_continue(&mut flow, &tv);
+    assert_eq!(puts, ["spend-signed.psbt", "spend-final.txn"]);
+}

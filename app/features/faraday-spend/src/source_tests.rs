@@ -85,3 +85,29 @@ fn a_cosigners_copy_of_the_spends_own_name_is_offered() {
     assert!(!offered(100), "the spend's own file");
     assert!(offered(101), "the cosigner's");
 }
+
+/// Invariant: Of two files asked for one after the other, only the later one's answer opens a spend; and a file whose spend was cancelled before its answer opens none.
+/// Regression: The answer of a file asked for earlier opens over the one the person asked for last, and they review and sign another transaction than the one they picked.
+/// Owner: app
+#[test]
+fn only_the_file_asked_for_last_opens() {
+    let tv = TestView::demo()
+        .with_inbox_file("first.psbt", FileKind::Psbt)
+        .with_inbox_file("second.psbt", FileKind::Psbt);
+    let (_, bytes) = spend().expect("the Savings spend");
+    let (first, second) = (FileId::minted(100), FileId::minted(101));
+    let answer = |id| Own::Taken(id, Ok(Bytes::new(bytes.clone())));
+    let mut s = Spend::new();
+    for id in [first, second] {
+        let _ = s.own(Own::File(id), &tv.ctx());
+    }
+    let _ = s.own(answer(first), &tv.ctx());
+    assert!(s.open().is_none(), "the earlier file");
+    let _ = s.own(answer(second), &tv.ctx());
+    let source = s.open().map(|o| o.work.spend.source.as_str().to_string());
+    assert_eq!(source.as_deref(), Some("second.psbt"));
+    let _ = s.own(Own::File(first), &tv.ctx());
+    let _ = StepFlow::cancelled(&mut s);
+    let _ = s.own(answer(first), &tv.ctx());
+    assert!(s.open().is_none(), "a spend cancelled");
+}

@@ -66,8 +66,6 @@ pub enum Own {
         /// The signed PSBT, or why nothing was signed.
         done: Result<Signed, NotSigned>,
     },
-    /// The nonce check holds the spend (or no longer does).
-    NonceHold(bool),
     /// Spend from a backup starts over or ends, and the spend goes with it: given up as Cancel
     /// does, with no page left.
     GivenUp,

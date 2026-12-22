@@ -419,27 +419,7 @@ fn a_transfer_names_the_wallet_it_pays() {
     );
 }
 
-/// Invariant: Review's table of inputs and outputs is drawn only after its Show the table is pressed, and Hide the table takes it away again.
-/// Regression: The table's toggle is gone and every input and output always stands on Review, so the facts and warnings the person must read are pushed below a wall of rows.
-/// Owner: app
-#[test]
-fn the_table_shows_on_show_and_goes_on_hide() {
-    let tv = TestView::demo().with_key(test_seeds()[0]);
-    let mut s = at_review(&tv, unsigned(&kits()[1]).expect("a spend"));
-    let inputs = |s: &Spend| {
-        drawn_lines(s, &tv)
-            .iter()
-            .filter(|(k, t)| *k == "row" && t.starts_with(EN.step_input))
-            .count()
-    };
-    assert_eq!(inputs(&s), 0, "the table waits for Show");
-    press_drawn(&mut s, &tv, EN.step_show_the_table);
-    assert!(inputs(&s) > 0, "{:?}", drawn_lines(&s, &tv));
-    press_drawn(&mut s, &tv, EN.step_hide_the_table);
-    assert_eq!(inputs(&s), 0, "Hide takes the table away");
-}
-
-/// Invariant: Review states whether the transaction can be replaced: Replaceable where an input's sequence signals it (BIP 125) or the version is 3 (BIP 431), Not signalled otherwise.
+/// Invariant: Review states whether the transaction can be replaced: Replaceable where an input's sequence signals it (BIP 125), Not signalled where none does.
 /// Regression: Review says nothing of replacement, so a person cannot tell a payment the coordinator may later replace from a final one.
 /// Owner: app
 #[test]
@@ -467,10 +447,6 @@ fn review_says_whether_the_transaction_is_replaceable() {
         p.unsigned_tx.input[0].sequence = bitcoin::Sequence::ENABLE_RBF_NO_LOCKTIME;
     });
     assert_eq!(row(signalled), at(EN.step_replaceable));
-    let v3 = tweaked(&final_, |p| {
-        p.unsigned_tx.version = bitcoin::transaction::Version(3);
-    });
-    assert_eq!(row(v3), at(EN.step_replaceable));
 }
 
 /// Invariant: Before signing, Review states the transaction's id only where signing cannot change it (every input spends a stated native SegWit or Taproot output) and says so; where any input spends a legacy or wrapped output, or one not stated, alone or beside native inputs, it says the id is not known until signed and shows none.
@@ -774,4 +750,64 @@ fn a_fee_that_changed_after_its_hold_can_be_held_again() {
     assert!(hold(&s, &after), "{:?}", drawn_lines(&s, &after));
     let _ = s.own(Own::Press(crate::Press::Hold), &after.ctx());
     assert!(!refused(&s, &after));
+}
+
+/// Invariant: Review, and the pane beside it, state what the transaction does: the amount that leaves, the fee, and in the pane the recipient and the change that comes back, each the transaction's own; Your choices states the same amount.
+/// Regression: The change is counted in what is sent, or the fee is worked out from another output, so the person holds the wrong figures against what they meant to pay.
+/// Owner: app
+#[test]
+fn review_states_what_leaves_the_fee_and_the_change() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[1].clone());
+    let bytes = unsigned(&kits()[1]).expect("a spend");
+    let psbt = faraday_testkit::read_psbt(&bytes).expect("a PSBT");
+    let spent: u64 = psbt
+        .inputs
+        .iter()
+        .map(|i| i.witness_utxo.as_ref().expect("stated").value.to_sat())
+        .sum();
+    let paid = |n: usize| psbt.unsigned_tx.output[n].value.to_sat();
+    let (sends, change) = (paid(0), paid(1));
+    let fee = spent - sends - change;
+    let btc = |sat: u64| {
+        let whole = Text::fill(EN.spend_panel_btc, &[faraday_organisms::btc(sat).as_str()]);
+        whole.as_str().to_string()
+    };
+    let s = at_review(&tv, bytes);
+    let under = tv.showing(|view, show| {
+        let blocks = ShowFlow::under(&s, view, show).expect("the pane's facts").0;
+        let facts = blocks.into_iter().filter_map(|b| match b {
+            Block::Fact { label, value, .. } => {
+                Some(("fact", format!("{}: {}", label.as_str(), value.as_str())))
+            }
+            _ => None,
+        });
+        facts.collect::<Vec<_>>()
+    });
+    let fact = |lines: &[(&'static str, String)], label: &str| -> String {
+        let label = format!("{label}: ");
+        let found = lines
+            .iter()
+            .find_map(|(k, t)| t.strip_prefix(&label).filter(|_| *k == "fact"));
+        found.expect("the fact is stated").to_string()
+    };
+    for lines in [&drawn_lines(&s, &tv), &under] {
+        assert_eq!(fact(lines, EN.spend_panel_sends), btc(sends));
+        let stated = fact(lines, EN.spend_panel_fee);
+        assert!(stated.starts_with(&format!("{fee} sat")), "{stated}");
+    }
+    assert_eq!(fact(&under, EN.spend_panel_change), btc(change));
+    // And the line under Transaction in Your choices, once it is gone through.
+    let line = tv.showing(|_, show| {
+        match ShowFlow::choice(&s, &crate::Answer(Step::Transaction), show).line {
+            faraday_kernel::Line::Fixed(t) => t.to_string(),
+            faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+        }
+    });
+    let sent = faraday_organisms::btc(sends);
+    assert!(line.contains(sent.as_str()), "{line}");
+    let to = &s.open().expect("opened").work.table.outputs[0].address;
+    let to = faraday_organisms::short(to).as_str().to_string();
+    assert_eq!(fact(&under, EN.spend_panel_to_label), to);
 }

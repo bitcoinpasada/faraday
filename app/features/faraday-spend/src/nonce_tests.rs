@@ -10,19 +10,23 @@ use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_present::ShowFlow;
 use faraday_strings::EN;
-use faraday_testkit::{kits, spend};
+use faraday_testkit::{kits, spend, spend_complete};
 
 use crate::finish_tests::{buttons, press};
 use crate::{Out, Own, Press, Spend, Step};
 
 /// The cosigned Savings spend offered with `tv`'s session, at Finish.
 fn offered(tv: &TestView) -> Spend {
-    let (_, cosigned) = spend().expect("the savings spend");
+    reviewed(tv, spend().expect("the savings spend").1)
+}
+
+/// `bytes` offered with `tv`'s session and gone through to Finish.
+fn reviewed(tv: &TestView, bytes: Vec<u8>) -> Spend {
     let mut s = Spend::new();
     let _ = s.own(
         Own::Offer {
             name: faraday_port::Text::of("pay.psbt"),
-            bytes: Bytes::new(cosigned),
+            bytes: Bytes::new(bytes),
         },
         &tv.ctx(),
     );
@@ -64,6 +68,12 @@ fn finish_refused(s: &Spend, tv: &TestView) -> Option<String> {
             Line::Filled(t) => t.as_str().to_string(),
         })
     })
+}
+
+/// Whether `text` says a key's nonce was used before.
+fn used_before(text: &str) -> bool {
+    let after_the_key = EN.nonce_history_used.split("{}").nth(1);
+    after_the_key.is_some_and(|said| text.contains(said))
 }
 
 /// The history moved: the spend hears of it with `tv`'s view.
@@ -118,7 +128,7 @@ fn a_nonce_used_before_holds_the_spend_until_it_is_closed() {
     let mut s = offered(&clean);
     let (texts, offers) = finish(&s, &clean);
     assert!(
-        texts.iter().any(|t| t == "Not seen before in this vault"),
+        texts.iter().any(|t| t == EN.nonce_history_clean),
         "{texts:?}"
     );
     assert!(offers, "a clean spend offers its finished transaction");
@@ -129,27 +139,19 @@ fn a_nonce_used_before_holds_the_spend_until_it_is_closed() {
         .with_nonces(Nonces::of_entries(&reused(&s)));
     let _ = history_moved(&mut s, &used);
     let (texts, offers) = finish(&s, &used);
-    assert!(
-        texts
-            .iter()
-            .any(|t| t.contains("nonce used before, on another transaction")),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|t| used_before(t)), "{texts:?}");
     assert!(!offers);
     assert!(s.open().expect("open").work.spend.nonce_hold);
     assert_eq!(
         finish_refused(&s, &used).as_deref(),
-        Some("Not finished: a nonce was used before")
+        Some(EN.nonce_screen_refused_used)
     );
 
     // The vault closed, or the setting turned off: the history is off, the hold stays.
     let off = TestView::device().with_loaded_wallet(kit.clone());
     let _ = history_moved(&mut s, &off);
     let (texts, offers) = finish(&s, &off);
-    assert!(
-        texts.iter().any(|t| t.contains("nonce used before")),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|t| used_before(t)), "{texts:?}");
     assert!(!offers);
     assert!(s.open().expect("open").work.spend.nonce_hold);
 
@@ -160,10 +162,7 @@ fn a_nonce_used_before_holds_the_spend_until_it_is_closed() {
     other.edit_session();
     let _ = history_moved(&mut s, &other);
     let (texts, offers) = finish(&s, &other);
-    assert!(
-        texts.iter().any(|t| t.contains("nonce used before")),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|t| used_before(t)), "{texts:?}");
     assert!(!offers);
     assert!(s.open().expect("open").work.spend.nonce_hold);
 }
@@ -238,4 +237,62 @@ fn a_part_held_back_gives_no_code() {
         let why = StepFlow::refuses(&s, &Own::from(p), &used.ctx().view);
         assert!(why.is_some(), "refused while held");
     }
+}
+
+/// Invariant: A finished, reviewed spend puts its signed PSBT and its transaction in the Outbox once each; a nonce hold found later takes both back out and leaves no finished transaction.
+/// Regression: Finish puts the files again at every press, or a held spend keeps the transaction in the Outbox, where it can be written to a stick.
+/// Owner: app
+#[test]
+fn a_nonce_hold_takes_a_finished_spends_files_back() {
+    use faraday_kernel::shared::Done as Reply;
+    use faraday_kernel::shared::session::{Change, Done};
+    use faraday_kernel::{FileId, FlowMsg};
+    let kit = kits()[0].clone();
+    let clean = TestView::device()
+        .with_loaded_wallet(kit.clone())
+        .with_nonces(Nonces::of_entries(&[]));
+    let mut s = reviewed(&clean, spend_complete().expect("the signed spend"));
+    // A press that asks nothing itself: the files follow the spend.
+    let toggled = |s: &mut Spend| {
+        let fx = s.own(Own::Press(Press::ToggleTable), &clean.ctx());
+        faraday_app_test::seen(fx).changes.into_iter()
+    };
+    let mut names = Vec::new();
+    for change in toggled(&mut s) {
+        let (any, reply) = faraday_app_test::changed(change);
+        let AnyChange::Session(Change::PutOutbox(put)) = any else {
+            continue;
+        };
+        let id = FileId::minted(names.len() as u32);
+        names.push(put.name.as_str().to_string());
+        if let (FlowMsg::Own(own), _) = reply(Reply::Session(Done::PutOutbox(Ok(id)))) {
+            let _ = s.own(own, &clean.ctx());
+        }
+    }
+    assert_eq!(names, ["pay-signed.psbt", "pay-final.txn"]);
+    let again = toggled(&mut s)
+        .map(|c| faraday_app_test::changed(c).0)
+        .any(|c| matches!(c, AnyChange::Session(Change::PutOutbox(_))));
+    assert!(!again, "once each");
+
+    let used = TestView::device()
+        .with_loaded_wallet(kit)
+        .with_outbox_named("pay-signed.psbt")
+        .with_outbox_named("pay-final.txn")
+        .with_nonces(Nonces::of_entries(&reused(&s)));
+    let mut waiting: Vec<FileId> = used
+        .ctx()
+        .view
+        .session
+        .outbox()
+        .iter()
+        .map(|f| f.id)
+        .collect();
+    for change in faraday_app_test::seen(history_moved(&mut s, &used)).changes {
+        if let AnyChange::Session(Change::RemoveFile(f)) = faraday_app_test::changed(change).0 {
+            waiting.retain(|id| *id != f.0);
+        }
+    }
+    assert!(waiting.is_empty(), "both files are taken back");
+    assert!(s.open().expect("open").work.spend.finished.is_none());
 }
