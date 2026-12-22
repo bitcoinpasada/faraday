@@ -46,6 +46,16 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+impl Worded for crate::Added {
+    fn words(&self, show: &Show<'_>) -> Line {
+        Line::Filled(faraday_present::confirm::added_words(
+            show.strings(),
+            self.0.as_str(),
+            self.1,
+        ))
+    }
+}
+
 impl Worded for crate::NotAdded {
     fn words(&self, show: &Show<'_>) -> Line {
         Line::Filled(faraday_present::refused::refusal_words(
@@ -680,8 +690,6 @@ impl ShowFlow for Restore {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
-            // With the wallet waiting for the person's confirmation, Continue confirms it.
-            Step::Seeds if self.confirm.is_some() => s.restore_continue,
             Step::Seeds => s.restore_seeds_make,
             Step::Check => s.restore_it_matches_record,
             Step::Vault | Step::Kind | Step::Quorum | Step::Description | Step::Done => {
@@ -759,6 +767,17 @@ impl ShowFlow for Restore {
 
     /// The Coldcard export of two accounts Files' Load the wallet read: the template places the
     /// account sheet over the card; a choice loads that account, Cancel neither.
+    fn confirm_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::ConfirmLine<'_, Press>> {
+        let standing = self.confirm.as_ref()?;
+        Some(standing.line(Press::Confirm, Press::Decline, |i| {
+            Press::Tick(u8::try_from(i).unwrap_or(u8::MAX))
+        }))
+    }
+
     fn account_line(
         &self,
         _view: &View<'_>,
