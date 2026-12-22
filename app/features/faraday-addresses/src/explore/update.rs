@@ -569,6 +569,23 @@ pub(crate) fn settle(state: &mut State, cx: &Ctx<'_>) -> Fx {
     fx
 }
 
+/// Costs what [`settle`] costs where the page stands worked out with no key, and nothing where
+/// Explore was not opened or already reads a key. A key came into the session: it is explored.
+pub(crate) fn key_came(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let e = state.explore();
+    let bare = ReadOf {
+        key: None,
+        path: Text::of(&e.path_text(coin(cx))),
+        script: e.script(),
+        network: cx.view.session.keys().network(),
+        loaded: false,
+    };
+    if e.reading().get(&bare).is_none() {
+        return Effects::none();
+    }
+    settle(state, cx)
+}
+
 /// Costs a key derivation, and on the Addresses page an address for each of its rows. Worked out
 /// where what they are of is not what was kept.
 fn refresh(state: &mut State, cx: &Ctx<'_>, of: Option<AccountOf>) {

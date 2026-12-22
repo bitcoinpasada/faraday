@@ -58,6 +58,10 @@ impl Feature for Addresses {
             {
                 explore::update::settle(state, cx)
             }
+            // The first key came while Explore was held open with none.
+            Notice::Shared(Changed::Session(session::Changed::KeyCame(_))) => {
+                explore::update::key_came(state, cx)
+            }
             Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => Effects::none(),
         }
     }

@@ -236,8 +236,8 @@ impl Explore {
         self.key = Some(fp);
     }
 
-    /// A key left the session. Unless the one chosen is still loaded, none is chosen now and an
-    /// eye's ask is dropped: it may have been of the key that left. Whether the key explored may
+    /// A key left the session. Unless the one chosen is still loaded, none is chosen now, and an
+    /// eye's ask and why a wallet was not made are dropped: they may have been of the key that left. Whether the key explored may
     /// have changed: the caller settles, which drops what was shown of another.
     pub(crate) fn key_gone(&mut self, keys: &Keys) -> bool {
         if self.key.is_some_and(|fp| keys.position(fp).is_some()) {
@@ -245,6 +245,7 @@ impl Explore {
         }
         self.key = None;
         self.reveal.forget();
+        self.make_error = None;
         true
     }
 

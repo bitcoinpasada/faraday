@@ -16,7 +16,7 @@ use faraday_text::secret::SecretText;
 use faraday_text_field::{Last, Msg as FieldMsg};
 
 use super::{Check, CheckOwn, CheckPress, CheckStep, Source};
-use crate::accounts::unmade;
+use crate::accounts::Places;
 use crate::explore;
 use crate::explore::state::{AccountOf, MakeWhy};
 use crate::list::{Outcome, listed};
@@ -110,21 +110,21 @@ impl StepFlow for Check {
     fn back(&mut self) -> Back {
         match self.step() {
             CheckStep::Result => {
-                self.set_step(CheckStep::Address);
+                self.back_to_address();
                 Back::Stepped
             }
             CheckStep::Address => Back::Leave,
         }
     }
 
-    /// The Result opens only while the check has an answer.
+    /// The Result opens only while the check has an answer that stands.
     fn open(&mut self, s: CheckStep) -> bool {
         match s {
             CheckStep::Address => {
-                self.set_step(CheckStep::Address);
+                self.back_to_address();
                 true
             }
-            CheckStep::Result if self.has_result() => {
+            CheckStep::Result if self.has_result() && !self.stale() => {
                 self.drop_text_asks();
                 self.set_step(CheckStep::Result);
                 true
@@ -149,20 +149,17 @@ impl StepFlow for Check {
         }
     }
 
-    /// A wallet that came or went ends a look begun in the others, and a key too makes the address
-    /// one to check again; a page left keeps the text and what was checked until a lock (A13), and
-    /// stops a look under way where it is.
+    /// A key or a wallet that came or went takes back an answer it leaves no ground for; a page left
+    /// keeps the text and what was checked until a lock (A13), and stops a look under way where it
+    /// is.
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match n {
             Notice::Shared(Changed::Session(
-                session::Changed::WalletCame(_) | session::Changed::WalletGone(_),
-            )) => wallets_changed(self, cx),
-            Notice::Shared(Changed::Session(
-                session::Changed::KeyCame(_) | session::Changed::KeyGone(_),
-            )) => {
-                self.set_stale();
-                Effects::none()
-            }
+                session::Changed::WalletCame(_)
+                | session::Changed::WalletGone(_)
+                | session::Changed::KeyCame(_)
+                | session::Changed::KeyGone(_),
+            )) => loaded_changed(self, cx),
             Notice::Left if self.let_go() => Effects::none().stop(LOOK),
             Notice::Left
             | Notice::Hide
@@ -187,17 +184,35 @@ impl StepFlow for Check {
 }
 
 /// Continue on the Address: the answer already worked out for this text opens, or the text is
-/// checked and its answer opens. An address checked before a key or a wallet came or went is
-/// checked again.
+/// checked and its answer opens. An answer that no longer stands is worked out again: the text's,
+/// or those of a file's list.
 fn go_on(state: &mut Check, cx: &Ctx<'_>) -> Fx {
     if state.has_result() && !state.stale() {
         state.drop_text_asks();
         state.set_step(CheckStep::Result);
         return Effects::none();
     }
+    if state.list().is_some() {
+        return list_again(state, cx);
+    }
     let typed = SecretText::of(state.field().secret().as_str());
     let source = state.source().map_or(Source::Typed, Source::duplicate);
     checked(state, cx, typed.as_str(), source)
+}
+
+/// Costs what a file's list costs. The addresses of the list whose answer no longer stands are
+/// looked for again, and the list opens; the file itself is not read again.
+fn list_again(state: &mut Check, cx: &Ctx<'_>) -> Fx {
+    state.drop_text_asks();
+    let Some(places) = Places::of(cx) else {
+        state.set_load_first();
+        return Effects::none();
+    };
+    if let Some(list) = state.list_mut() {
+        list.again(cx.compute, &places, cx.view.mode.network);
+    }
+    state.set_step(CheckStep::Result);
+    Effects::none()
 }
 
 /// What was checked is forgotten: the look further under way is stopped and its answer dropped.
@@ -337,17 +352,14 @@ fn opened(state: &mut Check, source: Source) {
 /// Costs an address derivation for each index of the first depth of each loaded wallet. `addr`
 /// searched in the loaded wallets, the result kept.
 fn search(state: &mut Check, cx: &Ctx<'_>, addr: &faraday_bip::bitcoin::Address) {
-    let wallets = cx.view.session.wallets();
-    let accounts = unmade(cx.compute, cx.view.session.keys(), wallets);
-    if wallets.len() + accounts.len() == 0 {
+    let Some(places) = Places::of(cx) else {
         state.set_load_first();
         return;
-    }
+    };
     let mut look = Look::new(
         faraday_text::text!("{}", addr),
         addr.script_pubkey().into_bytes(),
-        wallets,
-        &accounts,
+        &places,
     );
     if let Some((place, change, index)) = look.first_find(cx.compute, cx.view.mode.network, addr) {
         look.found_at(place, change, index);
@@ -378,7 +390,7 @@ fn press_of(state: &mut Check, press: CheckPress, cx: &Ctx<'_>) -> Fx {
         }
         CheckPress::Way(way) => way_over(state, cx, way),
         CheckPress::List => back_to_list(state),
-        CheckPress::LookTo(i) => look_to(state, cx, i),
+        CheckPress::LookTo(i) => look_to(state, i),
         CheckPress::Stop => paused(state),
         CheckPress::Another => emptied(state),
         CheckPress::Field(p) => field(state, FieldMsg::from(p), cx),
@@ -475,20 +487,12 @@ fn taken_file(
         }
         [one] => fx.and(checked(state, cx, one, Source::File(name))),
         many => {
-            let wallets = cx.view.session.wallets();
-            let accounts = unmade(cx.compute, cx.view.session.keys(), wallets);
-            if wallets.len() + accounts.len() == 0 {
+            let Some(places) = Places::of(cx) else {
                 state.set_load_first();
                 return fx;
-            }
-            let rows = listed(
-                cx.compute,
-                wallets,
-                &accounts,
-                cx.view.mode.network,
-                many,
-                found.total,
-            );
+            };
+            let net = cx.view.mode.network;
+            let rows = listed(cx.compute, &places, net, many, found.total);
             clear_field(state, cx);
             state.set_list(rows);
             opened(state, Source::File(name));
@@ -498,19 +502,9 @@ fn taken_file(
 }
 
 /// A look to the depth at `i` of the shown check starts, a chunk at a time.
-fn look_to(state: &mut Check, cx: &Ctx<'_>, i: u8) -> Fx {
-    let wallets = cx.view.session.wallets();
-    let Some(look) = state.active_mut() else {
+fn look_to(state: &mut Check, i: u8) -> Fx {
+    if state.active_mut().is_none_or(|look| look.running()) {
         return Effects::none();
-    };
-    let ended = look.sync(wallets);
-    if ended || look.running() {
-        return if ended {
-            state.look_ask().forget();
-            Effects::none().stop(LOOK)
-        } else {
-            Effects::none()
-        };
     }
     let ticket = state.look_ask().begin();
     let job = state.active_mut().and_then(|look| look.begin(i, ticket));
@@ -556,7 +550,7 @@ fn way_over(state: &mut Check, cx: &Ctx<'_>, way: Way) -> Fx {
         Some(to) if to.way() == way => match to {
             ways::To::Open(id) => Effects::none().out(Out::OpenWallet(id)),
             ways::To::Make(policy) => {
-                state.clear_refusal();
+                state.clear_make_why();
                 // As Explore's Make: the key is still loaded and its own first address is the
                 // wallet's.
                 let keys = cx.view.session.keys();
@@ -599,30 +593,24 @@ fn added(state: &mut Check, ticket: Ticket, done: Result<WalletId, Box<AddRefusa
     }
     // The wallet is in the session: the find now offers to open it.
     if done.is_err() {
-        state.refuse(Why::NotMade);
+        state.set_make_why(MakeWhy::Session);
     }
     Effects::none()
 }
 
-/// A wallet came or went: a look that began in other wallets looks no further.
-fn wallets_changed(state: &mut Check, cx: &Ctx<'_>) -> Fx {
-    let wallets = cx.view.session.wallets();
-    state.set_stale();
-    let mut ended = false;
-    if let Some(look) = state.look_mut() {
-        ended |= look.sync(wallets);
+/// A key or a wallet came or went. An answer that no longer stands is taken off the page: a look
+/// under way stops where it is, and the flow is back on the Address, where Continue checks again.
+fn loaded_changed(state: &mut Check, cx: &Ctx<'_>) -> Fx {
+    let session = cx.view.session;
+    state.loaded_changed(session.wallets(), session.keys());
+    if !state.stale() {
+        return Effects::none();
     }
-    if let Some(list) = state.list_mut() {
-        for row in &mut list.rows {
-            if let Outcome::Checked(look) = &mut row.outcome {
-                ended |= look.sync(wallets);
-            }
-        }
+    // Paused before the row on show is let go: the look under way is that row's.
+    let fx = paused(state);
+    if let Some(l) = state.list_mut() {
+        l.shown = None;
     }
-    if ended {
-        state.look_ask().forget();
-        Effects::none().stop(LOOK)
-    } else {
-        Effects::none()
-    }
+    state.back_to_address();
+    fx
 }

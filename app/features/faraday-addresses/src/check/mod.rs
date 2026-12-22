@@ -5,8 +5,9 @@
 pub(crate) mod present;
 pub(crate) mod update;
 
+use faraday_kernel::session::WalletView;
 use faraday_kernel::{AtLock, Ending, FileId, Flow, FlowMsg, Message, Public, Ticket, Waiting};
-use faraday_keys::Refusal as KeysRefusal;
+use faraday_keys::{Keys, Refusal as KeysRefusal};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
@@ -145,10 +146,6 @@ pub struct Check {
     /// The addresses of a file that held several.
     #[lock(public)]
     list: Option<Listed>,
-    /// Whether a key or a wallet came or went since the address was checked: Continue then checks
-    /// it again.
-    #[lock(public)]
-    stale: bool,
     /// The card on show.
     #[lock(public)]
     step: CheckStep,
@@ -178,7 +175,6 @@ impl Check {
             load_first: false,
             look: None,
             list: None,
-            stale: false,
             step: CheckStep::Address,
             source: None,
             file_ask: Waiting::default(),
@@ -224,10 +220,6 @@ impl Check {
         self.look.as_ref()
     }
 
-    pub(crate) fn look_mut(&mut self) -> Option<&mut Look> {
-        self.look.as_mut()
-    }
-
     /// The look on show: a listed row's answer when one is open, the check's own otherwise.
     pub(crate) fn active_mut(&mut self) -> Option<&mut Look> {
         let Some(list) = self.list.as_mut() else {
@@ -255,8 +247,7 @@ impl Check {
         self.make_why = Some(why);
     }
 
-    pub(crate) fn clear_refusal(&mut self) {
-        self.refusal = None;
+    pub(crate) fn clear_make_why(&mut self) {
         self.make_why = None;
     }
 
@@ -298,14 +289,32 @@ impl Check {
         self.look.is_some() || self.list.is_some()
     }
 
-    /// A key or a wallet came or went: the address checked was looked for in others.
-    pub(crate) fn set_stale(&mut self) {
-        self.stale = self.look.is_some();
+    /// Whether an answer held no longer stands beside the keys and wallets loaded: the Result does
+    /// not open, and Continue checks again.
+    pub(crate) fn stale(&self) -> bool {
+        self.look.as_ref().is_some_and(Look::stale) || self.list.as_ref().is_some_and(Listed::stale)
     }
 
-    /// Whether the address checked is to be checked again before its answer is shown again.
-    pub(crate) fn stale(&self) -> bool {
-        self.stale
+    /// A key or a wallet came or went: each answer held is asked whether it still stands, and what
+    /// was refused for want of one is said no more.
+    pub(crate) fn loaded_changed(&mut self, wallets: &[WalletView], keys: &Keys) {
+        self.load_first = false;
+        self.make_why = None;
+        let rows = self.list.iter_mut().flat_map(|l| &mut l.rows);
+        let listed = rows.filter_map(|r| match &mut r.outcome {
+            Outcome::Checked(look) => Some(&mut **look),
+            Outcome::Unread(_) => None,
+        });
+        for look in self.look.iter_mut().chain(listed) {
+            look.check_stands(wallets, keys);
+        }
+    }
+
+    /// The Address card is on show: why a find's wallet was not made is said of the find alone.
+    pub(crate) fn back_to_address(&mut self) {
+        self.make_why = None;
+        self.way_ask.forget();
+        self.step = CheckStep::Address;
     }
 
     /// The clipboard's and the file's late answers are dropped: the person went on without them.
@@ -334,7 +343,6 @@ impl Check {
         self.list = None;
         self.look = None;
         self.source = None;
-        self.stale = false;
         self.drop_text_asks();
         let under_way = self.look_ask.live();
         self.look_ask.forget();

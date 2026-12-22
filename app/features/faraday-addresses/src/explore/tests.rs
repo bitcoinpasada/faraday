@@ -728,6 +728,53 @@ fn a_refused_make_is_said_of_its_own_account_alone() {
     assert!(state.explore().make_error().is_none());
 }
 
+/// Whether the page says why a wallet was not made.
+fn make_refused(view: &TestView, state: &State) -> bool {
+    view.showing(|v, s| {
+        let m = Addresses::present_explore(state, v, s);
+        m.items.iter().any(|i| matches!(i, Item::Lost(_)))
+    })
+}
+
+/// Invariant: Why a wallet was not made goes with the key it was asked of: the page of the next key, explored once that one left, does not say it.
+/// Regression: "Not made yet" stood under the account of the key left, whose wallet was never asked for.
+/// Owner: app
+#[test]
+fn a_refused_make_goes_with_its_key() {
+    let bacon = faraday_testkit::test_seeds()[0];
+    let two = view().with_key(bacon);
+    let rest = TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_key(bacon);
+    let mut state = opened(&two);
+    let mut fx = press(&mut state, &two, X::Make);
+    let reply = changed(fx.changes.pop().unwrap()).1;
+    let refusal = session::AddRefusal::Refused(faraday_keys::Refusal::Moving);
+    let done = Done::Session(session::Done::AddWallet(Err(refusal)));
+    let _ = deliver(&mut state, &two, reply(done).0);
+    assert!(make_refused(&two, &state));
+    let gone = session::Changed::KeyGone(two.ctx().view.session.key_ids()[0]);
+    let gone = faraday_kernel::shared::Changed::Session(gone);
+    let _ = notice(&mut state, &rest, Notice::Shared(&gone));
+    assert!(!make_refused(&rest, &state));
+}
+
+/// Invariant: Explore held open with no key loaded shows the first key that comes as if it had been opened with it, with no press between.
+/// Regression: The path page drew its buttons and eyes with no address of the key until something was pressed.
+/// Owner: app
+#[test]
+fn the_first_key_that_comes_is_explored_at_once() {
+    let bare = TestView::device_on(Network::Mainnet).with_selftest_passed();
+    let with = view();
+    let mut state = opened(&bare);
+    let came = session::Changed::KeyCame(with.ctx().view.session.key_ids()[0]);
+    let came = faraday_kernel::shared::Changed::Session(came);
+    let _ = notice(&mut state, &with, Notice::Shared(&came));
+    let rows = shown(&with, &state);
+    assert!(has(&rows, "bc1q"));
+    assert_eq!(rows, shown(&with, &opened(&with)));
+}
+
 /// Invariant: When the key explored leaves the session, one chosen or the first one loaded, Explore goes on with the first key still loaded: its address is shown, nothing of either key is on show, and an eye pressed before opens nothing.
 /// Regression: Explore asked for a key to be loaded while another one was, or drew the words of the key left for an eye opened on the one that went.
 /// Owner: app

@@ -142,9 +142,9 @@ fn a_wallet_change_ends_the_look() {
         &none.ctx(),
     ));
     assert_eq!(said.stops, [LOOK]);
-    assert!(state.inner().look().unwrap().ended());
     let late = deliver(&mut state, &none, run(job));
     assert!(late.jobs.is_empty());
+    assert!(drawn(&none, &state).1.is_none());
 }
 
 /// Invariant: Leaving the page stops a look under way where it is, for the address checked and for a row of a file's list: the text and the answer so far stay, the look is offered again and its late chunk is dropped.
@@ -492,8 +492,8 @@ fn abandon() -> TestView {
         .with_key(ABANDON)
 }
 
-/// Invariant: The answer to a Make is worded only in the check that asked it: a new check (a paste, a scan, Another) between the ask and a refusing answer drops the answer, and a Make pressed again clears the earlier refusal, so a made wallet is never drawn under "Not made yet".
-/// Regression: A late refusal of the first find's Make was worded under the next check's field, and a refusal stayed on the page after a later Make succeeded.
+/// Invariant: The answer to a Make is worded only in the check that asked it: a new check (a paste, a scan, Another) between the ask and a refusing answer drops the answer, and a Make pressed again or Back clears the earlier refusal, so a made wallet is never drawn under "Not made yet".
+/// Regression: A late refusal of the first find's Make was worded under the next check's field, a refusal stayed on the page after a later Make succeeded, or it stood under the address on the card before.
 /// Owner: app
 /// Slow (over 0.1 s): a miss derives the first addresses of the key's four accounts.
 #[test]
@@ -508,16 +508,32 @@ fn a_makes_answer_is_worded_in_its_own_check_and_a_new_make_clears_the_refusal()
     let (late, _) = reply(refused());
     let _ = deliver(&mut state, &view, late);
     assert_eq!(state.inner().refusal(), None);
-    // A refusal, then a Make that is pressed again: the refusal is gone with the press.
+    // A refusal goes with a Make pressed again, and is never said under the address's field.
     let _ = pasted(&mut state, &view, ABANDON_FIRST);
-    let mut fx = press(&mut state, &view, Press::Way(Way::Make));
-    let (_, reply) = changed(fx.changes.pop().unwrap());
-    let (msg, _) = reply(refused());
-    let _ = deliver(&mut state, &view, msg);
-    assert_eq!(state.inner().refusal(), Some(Why::NotMade));
-    let fx = press(&mut state, &view, Press::Way(Way::Make));
-    assert_eq!(fx.changes.len(), 1);
-    assert_eq!(state.inner().refusal(), None);
+    for on in [
+        FlowMsg::Own(CheckOwn::Press(Press::Way(Way::Make))),
+        FlowMsg::Back,
+    ] {
+        let mut fx = press(&mut state, &view, Press::Way(Way::Make));
+        let (_, reply) = changed(fx.changes.pop().unwrap());
+        let (msg, _) = reply(refused());
+        let _ = deliver(&mut state, &view, msg);
+        assert!(refusal_said(&view, &state));
+        let _ = deliver(&mut state, &view, on);
+        assert!(!refusal_said(&view, &state));
+    }
+}
+
+/// Whether the card says why something was refused, under its field or its answer.
+fn refusal_said(view: &TestView, state: &State) -> bool {
+    view.showing(|v, s| {
+        let card = ShowFlow::card(state.inner(), v, s);
+        card.0.iter().any(|b| match b {
+            Block::Refused(_) => true,
+            Block::AddressField(f) => f.error.is_some(),
+            _ => false,
+        })
+    })
 }
 
 /// Invariant: Make from a find is refused, as Explore's is, when the key of the account is no longer loaded: nothing is sent to the session and the page says to load a key.
@@ -836,48 +852,227 @@ fn a_late_paste_or_file_never_replaces_a_newer_check() {
     }
 }
 
-/// Invariant: An address not found is checked again by Continue once a key or a wallet came into the session, its source still named as it was.
-/// Regression: Continue showed the old "Not found" for an address of the wallet or the key just loaded, until the text was typed again.
+/// The session says `change` of what it holds, and holds what `view` does.
+fn told(
+    state: &mut State,
+    view: &TestView,
+    change: session::Changed,
+) -> faraday_app_test::Seen<Msg, crate::Out> {
+    let notice = Changed::Session(change);
+    seen(<Check as Feature>::notice(
+        state,
+        &Notice::Shared(&notice),
+        &view.ctx(),
+    ))
+}
+
+/// The answer the page says, and whether it is a find.
+fn says(view: &TestView, state: &State) -> Option<(bool, String)> {
+    drawn(view, state).1
+}
+
+/// What the rows of a file's list say, by their order; none with no list on the page.
+fn list_says(view: &TestView, state: &State) -> Vec<String> {
+    if state.inner().step() != CheckStep::Result {
+        return Vec::new();
+    }
+    view.showing(|v, s| {
+        let card = ShowFlow::card(state.inner(), v, s);
+        let rows = card.0.iter().filter_map(|b| match b {
+            Block::Rows(rows) => Some(rows),
+            _ => None,
+        });
+        rows.flatten()
+            .map(|r| r.supporting.as_str().to_owned())
+            .collect()
+    })
+}
+
+/// A device with a key that is not the Spending wallet's own, whose account would hold the
+/// wallet's addresses.
+fn other_key(network: Network) -> TestView {
+    TestView::device_on(network)
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[1])
+}
+
+/// Goes on with a look to its end.
+fn looked_to_the_end(
+    state: &mut State,
+    view: &TestView,
+    mut fx: faraday_app_test::Seen<Msg, crate::Out>,
+) {
+    while let Some(job) = fx.jobs.pop() {
+        let m = run(job);
+        fx = deliver(state, view, m);
+    }
+}
+
+/// Invariant: An address not found is said so only beside the keys and wallets it was looked for in: once another comes, with the answer on the page and a look under way or from the card before it, no way back shows the old answer, and Continue checks the address again, its source still named as it was.
+/// Regression: The page still said "Not found" of an address of the wallet or the key just loaded, and Look further went on through the old keys alone; the bar's forward arrow, a row of Your choices or Continue brought the old answer back.
 /// Owner: app
 /// Slow (over 0.1 s): each address is checked with and without its wallet or key.
 #[test]
-fn an_address_is_checked_again_once_a_key_or_a_wallet_came() {
-    let bare = |network| {
-        TestView::device_on(network)
-            .with_selftest_passed()
-            // Not the Spending wallet's own key, whose account would hold the address.
-            .with_key(faraday_testkit::test_seeds()[1])
-    };
-    let wallet = bare(Network::Testnet).with_loaded_wallet(spending());
-    let key = bare(Network::Mainnet).with_key(ABANDON);
+fn a_miss_is_checked_again_once_a_key_or_a_wallet_came() {
+    let wallet = other_key(Network::Testnet).with_loaded_wallet(spending());
+    let key = other_key(Network::Mainnet).with_key(ABANDON);
     let came_wallet = wallet.ctx().view.session.wallets()[0].id;
     let came_key = key.ctx().view.session.key_ids()[1];
-    for (before, after, came, text) in [
+    let came = [
         (
-            bare(Network::Testnet),
+            other_key(Network::Testnet),
             &wallet,
-            session::Changed::WalletCame(came_wallet),
+            (|id: &(faraday_kernel::WalletId, faraday_kernel::KeyId)| {
+                session::Changed::WalletCame(id.0)
+            }) as fn(&_) -> _,
             address(&wallet, false, 0),
         ),
         (
-            bare(Network::Mainnet),
+            other_key(Network::Mainnet),
             &key,
-            session::Changed::KeyCame(came_key),
+            |id| session::Changed::KeyCame(id.1),
             ABANDON_FIRST.to_owned(),
         ),
-    ] {
-        let mut state = new(&before);
-        let scanned = FlowMsg::Own(CheckOwn::Scanned(SecretText::of(&text)));
-        let _ = deliver(&mut state, &before, scanned);
-        assert!(state.inner().look().is_some_and(|l| l.found().is_none()));
-        let _ = <Check as Feature>::notice(
-            &mut state,
-            &Notice::Shared(&Changed::Session(came)),
-            &after.ctx(),
-        );
-        let _ = deliver(&mut state, after, FlowMsg::Back);
-        let _ = deliver(&mut state, after, FlowMsg::Forward);
-        assert!(state.inner().look().is_some_and(|l| l.found().is_some()));
-        assert!(state.inner().source() == Some(&Source::Scanned));
+    ];
+    for (before, after, change, text) in came {
+        for on_the_result in [true, false] {
+            let mut state = new(&before);
+            let scanned = FlowMsg::Own(CheckOwn::Scanned(SecretText::of(&text)));
+            let _ = deliver(&mut state, &before, scanned);
+            assert!(says(&before, &state).is_some_and(|(found, _)| !found));
+            let mut look = None;
+            if on_the_result {
+                look = press(&mut state, &before, Press::LookTo(1)).jobs.pop();
+            } else {
+                let _ = deliver(&mut state, &before, FlowMsg::Back);
+            }
+            let fx = told(&mut state, after, change(&(came_wallet, came_key)));
+            if let Some(chunk) = look {
+                assert_eq!(fx.stops, [LOOK]);
+                let late = deliver(&mut state, after, run(chunk));
+                assert!(late.jobs.is_empty());
+            }
+            assert_eq!(says(after, &state), None);
+            for way in [FlowMsg::ForwardAgain, FlowMsg::Open(CheckStep::Result)] {
+                let _ = deliver(&mut state, after, way);
+                assert_eq!(says(after, &state), None);
+            }
+            let _ = deliver(&mut state, after, FlowMsg::Forward);
+            assert!(says(after, &state).is_some_and(|(found, _)| found));
+            assert!(state.inner().source() == Some(&Source::Scanned));
+        }
     }
+}
+
+/// Invariant: A find stays the page's answer, by Back and Continue too, when a wallet is made of it or an unrelated key comes; it goes with the wallet or the key it was found in, and Continue then checks the address again.
+/// Regression: An address found by Look further past the first hundred was called "Not found" once its own wallet was made, or stood as a find in a key no longer loaded.
+/// Owner: app
+/// Slow (over 0.1 s): the address is looked for past the first hundred of the key's four accounts.
+#[test]
+fn a_find_stands_until_the_wallet_or_the_key_it_was_found_in_leaves() {
+    let own = || {
+        TestView::device_on(Network::Testnet)
+            .with_selftest_passed()
+            .with_key(faraday_testkit::test_seeds()[0])
+    };
+    let made = own().with_loaded_wallet(spending());
+    let more = own()
+        .with_key(faraday_testkit::test_seeds()[1])
+        .with_loaded_wallet(spending());
+    let wallet = |v: &TestView| v.ctx().view.session.wallets()[0].id;
+    let keys = |v: &TestView| v.ctx().view.session.key_ids();
+    let found = |view: &TestView, state: &State| says(view, state).is_some_and(|(f, _)| f);
+    let start = own();
+    let mut state = new(&start);
+    let _ = pasted(&mut state, &start, &address(&made, false, 130));
+    let fx = press(&mut state, &start, Press::LookTo(1));
+    looked_to_the_end(&mut state, &start, fx);
+    assert!(found(&start, &state));
+    for (view, change) in [
+        (&made, session::Changed::WalletCame(wallet(&made))),
+        (&more, session::Changed::KeyCame(keys(&more)[1])),
+    ] {
+        let _ = told(&mut state, view, change);
+        assert!(found(view, &state));
+        let _ = deliver(&mut state, view, FlowMsg::Back);
+        let _ = deliver(&mut state, view, FlowMsg::Forward);
+        assert!(found(view, &state));
+    }
+    // The key it was found in leaves: the wallet made of it is looked in again.
+    let left = other_key(Network::Testnet).with_loaded_wallet(spending());
+    let _ = told(&mut state, &left, session::Changed::KeyGone(keys(&more)[0]));
+    assert_eq!(says(&left, &state), None);
+    let _ = pasted(&mut state, &left, &address(&made, false, 3));
+    assert!(found(&left, &state));
+    // And the wallet it was found in.
+    let none = other_key(Network::Testnet);
+    let gone = session::Changed::WalletGone(wallet(&left));
+    let _ = told(&mut state, &none, gone);
+    assert_eq!(says(&none, &state), None);
+    let _ = deliver(&mut state, &none, FlowMsg::Forward);
+    assert!(says(&none, &state).is_some_and(|(f, _)| !f));
+}
+
+/// Invariant: A file's list says "Not found" only beside the keys and wallets its addresses were looked for in: once a key comes no way back shows the old list, Continue looks for the misses again and keeps each find, one made by Look further too; with nothing loaded it says to load a key or a wallet, until one comes.
+/// Regression: The list still said "Not found" of the addresses of a key loaded since, or a find past the first hundred read as not found when the rest was checked again.
+/// Owner: app
+/// Slow (over 0.1 s): a list is checked, one address looked further for, and the misses checked again.
+#[test]
+fn a_files_misses_are_checked_again_and_its_finds_kept() {
+    let (view, file, _) = with_files(view());
+    let both = other_key(Network::Testnet).with_loaded_wallet(spending());
+    let other = other_key(Network::Testnet);
+    let theirs = crate::accounts::unmade(test_compute(), other.ctx().view.session.keys(), &[])[0]
+        .policy
+        .address_at(test_compute(), Network::Testnet, false, 2)
+        .unwrap();
+    let mut state = new(&view);
+    let text = format!("{}\n{theirs}\n", address(&view, false, 130));
+    taking(&mut state, &view, file, text.into_bytes());
+    let _ = press(&mut state, &view, Press::Row(0));
+    let fx = press(&mut state, &view, Press::LookTo(1));
+    looked_to_the_end(&mut state, &view, fx);
+    let _ = press(&mut state, &view, Press::List);
+    let before = list_says(&view, &state);
+    assert!(before.len() == 2 && before[0] != before[1]);
+    let _ = press(&mut state, &view, Press::Row(1));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let chunk = fx.jobs.pop().unwrap();
+    let came = both.ctx().view.session.key_ids()[0];
+    let fx = told(&mut state, &both, session::Changed::KeyCame(came));
+    assert_eq!(fx.stops, [LOOK]);
+    assert!(deliver(&mut state, &both, run(chunk)).jobs.is_empty());
+    for way in [FlowMsg::ForwardAgain, FlowMsg::Open(CheckStep::Result)] {
+        let _ = deliver(&mut state, &both, way);
+        assert!(says(&both, &state).is_none() && list_says(&both, &state).is_empty());
+    }
+    let _ = deliver(&mut state, &both, FlowMsg::Forward);
+    let after = list_says(&both, &state);
+    assert_eq!(after[0], before[0]);
+    assert!(after.len() == 2 && after[1] != before[1]);
+    let _ = press(&mut state, &both, Press::Row(1));
+    assert!(says(&both, &state).is_some_and(|(found, _)| found));
+    // Nothing is loaded any more: nothing is said to be found or not.
+    let bare = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let _ = told(&mut state, &bare, session::Changed::KeyGone(came));
+    let _ = deliver(&mut state, &bare, FlowMsg::Forward);
+    assert!(list_says(&bare, &state).is_empty() && load_first(&bare, &state));
+    let _ = told(&mut state, &both, session::Changed::KeyCame(came));
+    assert!(!load_first(&both, &state));
+    let _ = deliver(&mut state, &both, FlowMsg::Forward);
+    assert_eq!(list_says(&both, &state).len(), 2);
+}
+
+/// Whether the page says to load a key or a wallet first.
+fn load_first(view: &TestView, state: &State) -> bool {
+    view.showing(|v, s| {
+        let card = ShowFlow::card(state.inner(), v, s);
+        card.0.iter().any(|b| match b {
+            Block::Para(p) => p
+                .runs
+                .iter()
+                .any(|(t, _)| t.as_str() == faraday_strings::EN.address_check_load_first),
+            _ => false,
+        })
+    })
 }
