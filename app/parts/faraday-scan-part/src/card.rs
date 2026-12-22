@@ -173,7 +173,7 @@ pub fn krux_id(id: &[u8]) -> Text {
 /// header gives (`main`'s `facts`), none where `code` is no such code: public, read with no
 /// passphrase. The line about a high count takes the version's room.
 fn krux_facts(code: &[u8]) -> Option<Vec<Fact>> {
-    let envelope = faraday_codec::kef::recognize(code)?.envelope;
+    let envelope = crate::public::krux(code)?;
     let id = Fact::KruxId(krux_id(&envelope.id));
     let count = Fact::KruxCount(envelope.count);
     if envelope.count > KRUX_COUNT_ASKED {

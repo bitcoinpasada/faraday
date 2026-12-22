@@ -1187,11 +1187,9 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, all: bool) -> Effe
     }))
     .and(when(built::KRUX, || {
         let fx = <Krux as Feature>::notice(&mut state.krux, notice, cx).lift(Msg::Krux, krux_out);
-        // The roller's die lands as time goes on, never with a stick in. The page left keeps the
-        // rolls with the passphrase they are for (A13), so the entry hears of nothing else.
-        let rolled = if matches!(notice, Notice::Facts(faraday_kernel::FactsChanged::Time))
-            && !cx.view.facts.stick_in()
-        {
+        // The roller's die lands as time goes on; a stick put in shuts the entry. The page left keeps
+        // the rolls with the passphrase they are for (A13), so the entry hears of nothing else.
+        let rolled = if matches!(notice, Notice::Facts(faraday_kernel::FactsChanged::Time)) {
             <Randomness as Feature>::notice(&mut state.krux_dice, notice, cx)
                 .lift(Msg::KruxDice, krux_dice_out)
         } else {

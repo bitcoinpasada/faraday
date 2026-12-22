@@ -407,7 +407,8 @@ impl Krux {
                 none
             }
             Press::Dice => {
-                if self.at != Step::Make || self.making() || cx.view.facts.stick_in() {
+                // With a stick in the press is refused before it comes here (`refuses`).
+                if self.at != Step::Make || self.making() {
                     return none;
                 }
                 self.dice.open = true;
@@ -1347,8 +1348,9 @@ impl StepFlow for Krux {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
-            Own::Press(Press::Dice) | Own::Pad(_) if view.facts.stick_in() => Some(Refusal::Stick),
-            Own::Press(Press::Open) if !view.facts.may_load_keys() => Some(Refusal::Stick),
+            Own::Press(Press::Open | Press::Dice) | Own::Pad(_) if !view.facts.may_load_keys() => {
+                Some(Refusal::Stick)
+            }
             Own::Press(Press::Version(v)) if !WRITTEN_VERSIONS.contains(v) => {
                 Some(Refusal::Options(Problem::Version))
             }

@@ -52,14 +52,14 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
     }
 }
 
-/// Generate with dice's blocks while the entry stands on the Krux tool's card: none with a stick
-/// in, which the rolls and the words they make are kept from.
+/// Generate with dice's blocks while the entry stands on the Krux tool's card. A stick put in shuts
+/// it, and none opens with one in (the tool's own `notice` and `refuses`), so no roll is drawn then.
 fn krux_dice<'s>(
     state: &'s State,
     view: &View<'_>,
 ) -> Vec<faraday_organisms::content::Block<'s, faraday_present::PressOf<Krux>>> {
     let krux = state.krux.inner();
-    if !krux.rolling() || view.facts.stick_in() {
+    if !krux.rolling() {
         return Vec::new();
     }
     let (entry, part) = state.krux_dice.entry();

@@ -13,6 +13,12 @@ use crate::files::lines_hold_secret;
 use crate::parts::{UrFed, ur_feed, ur_kept};
 use crate::{Fed, Kind, State, Whole, secret_text_kind};
 
+/// Costs, for base43 text, a base43 decoding of up to 8,192 characters. The envelope of a Krux
+/// encrypted code, in any form it is carried in; none for bytes that are no such code.
+pub(crate) fn krux(code: &[u8]) -> Option<faraday_codec::kef::Envelope> {
+    faraday_codec::kef::recognize(code).map(|found| found.envelope)
+}
+
 /// Costs, for base43 text, a base43 decoding of up to 8,192 characters (a Krux encrypted code's
 /// check). The kind of a whole code that is no secret, from what Files files it as (`kind`) and
 /// its text: an address and a payment request are told apart here, since nothing files them.
@@ -50,9 +56,7 @@ pub fn public_kind(kind: FileKind, enveloped: bool, data: &[u8]) -> Kind {
         | FileKind::Pdf => Kind::File,
         FileKind::Text | FileKind::KeyLine | FileKind::Other => {
             match text_kind(text, kind != FileKind::Other) {
-                Kind::Text | Kind::Unreadable if faraday_codec::kef::recognize(data).is_some() => {
-                    Kind::Kef
-                }
+                Kind::Text | Kind::Unreadable if krux(data).is_some() => Kind::Kef,
                 other => other,
             }
         }
@@ -120,7 +124,7 @@ fn text_kind(text: &str, printable: bool) -> Kind {
 /// Anything else, text the scanner cannot name included, is none: an address is one whose checksum
 /// holds, and a payment request a link to one that says nothing else that reads as a secret.
 pub fn public_code(c: &Compute, data: &[u8]) -> bool {
-    if ur_account_key(c, data) || faraday_codec::kef::recognize(data).is_some() {
+    if ur_account_key(c, data) || krux(data).is_some() {
         return true;
     }
     let kind = crate::classify(c, "", data);

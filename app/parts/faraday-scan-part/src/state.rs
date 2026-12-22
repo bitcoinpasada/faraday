@@ -506,8 +506,7 @@ impl State {
                     (None, "bin", Zeroizing::new(code.to_vec()))
                 // A Krux encrypted code read as raw bytes keeps its bytes: the text above would
                 // change each one that is no UTF-8.
-                } else if core::str::from_utf8(code).is_err()
-                    && faraday_codec::kef::recognize(code).is_some()
+                } else if core::str::from_utf8(code).is_err() && crate::public::krux(code).is_some()
                 {
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if matches!(ask, ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. })
