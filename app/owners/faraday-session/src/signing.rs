@@ -11,12 +11,13 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, MessageAt, MessageRefusal, NotSigned, SignRefusal, Signed};
 use faraday_kernel::vaults::SignedAmounts;
 use faraday_kernel::{ChangeId, Ctx, Done, Effects, Job, JobKind};
-use faraday_keys::Keys;
 use faraday_keys::job::{SignJob, Signing};
+use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_psbt::Psbt;
 use faraday_text::Text;
 
+use crate::state::JobOut;
 use crate::wallets::follow;
 use crate::{Msg, Out, State};
 
@@ -160,6 +161,7 @@ pub(crate) fn sign(
         (network, refs, policies),
         (accepted, round, seed),
     );
+    state.job_out(JobOut::Sign(id));
     Effects::none().job(Job::new(SIGN, SignRun { id, job }, run_sign))
 }
 
@@ -175,8 +177,11 @@ fn run_sign(run: SignRun, c: &Compute) -> Msg {
 }
 
 /// A signing job ended: the PSBT as it was signed and the round as it stands, or the signing's own
-/// refusal with the round, both moved back.
-pub(crate) fn signed(id: ChangeId, done: Signing) -> Effects<Msg, Out> {
+/// refusal with the round, both moved back; nothing where a lock answered it already.
+pub(crate) fn signed(state: &mut State, id: ChangeId, done: Signing) -> Effects<Msg, Out> {
+    if !state.job_done(JobOut::Sign(id)) {
+        return Effects::none();
+    }
     let (psbt, round, result) = done.into_parts();
     match result {
         Ok(signing) => answer(
@@ -214,7 +219,7 @@ struct MessageRun {
 
 /// `SignMessage`: the refusals at once, in the order of 03 §7.4; else a job.
 pub(crate) fn sign_message(
-    state: &State,
+    state: &mut State,
     id: ChangeId,
     sign: session::SignMessage,
 ) -> Effects<Msg, Out> {
@@ -288,6 +293,7 @@ pub(crate) fn sign_message(
         format,
         against,
     };
+    state.job_out(JobOut::Message(id));
     Effects::none().job(Job::new(SIGN_MESSAGE, run, run_sign_message))
 }
 
@@ -352,17 +358,40 @@ pub(crate) fn address_text(pk: &CompressedPublicKey, script: ScriptType, network
 }
 
 /// A message job ended: the key's hold is read again, and a key held now answers `Held` in the
-/// place of whatever the job made (it was not held when the job began).
+/// place of whatever the job made (it was not held when the job began). Nothing where a lock
+/// answered it already.
 pub(crate) fn message_signed(
-    state: &State,
+    state: &mut State,
     id: ChangeId,
     fingerprint: Fingerprint,
     answered: Result<faraday_psbt::message::Signed, MessageRefusal>,
 ) -> Effects<Msg, Out> {
+    if !state.job_done(JobOut::Message(id)) {
+        return Effects::none();
+    }
     let answered = if state.store.held_fingerprints().contains(&fingerprint) {
         Err(MessageRefusal::Held(fingerprint))
     } else {
         answered
     };
     answer(id, session::Done::SignMessage(answered))
+}
+
+/// A lock stopped at the seal: the signings and the passphrase checks it dropped never answer
+/// (05 §7.2), so each is answered as one that could not be done and the part that asked ends its
+/// wait. A MuSig2 round given to a dropped signing went with it: its nonces are never used again.
+pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
+    let mut fx = Effects::none();
+    for job in state.jobs_stopped() {
+        fx = fx.and(match job {
+            JobOut::Sign(id) => {
+                not_signed(id, SignRefusal::Keys(Refusal::SigningUnavailable), None)
+            }
+            JobOut::Message(id) => {
+                answer(id, session::Done::SignMessage(Err(MessageRefusal::Gone)))
+            }
+            JobOut::PassCheck(id) => answer(id, session::Done::CheckPassphrase(false)),
+        });
+    }
+    fx
 }

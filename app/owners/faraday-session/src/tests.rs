@@ -3989,6 +3989,67 @@ mod signing {
         assert!(past.is_ok_and(|s| s.signing.signed_inputs.len() == 1));
     }
 
+    /// Invariant: A lock that stops answers each signing and each passphrase check it dropped, once, so Spend, Sign a message and a wallet's chart end their wait.
+    /// Regression: The session keeps no note of a signing or a check under way, so the job a stopped lock dropped is never answered and the spend says it is signing until power-off.
+    /// Owner: app
+    #[test]
+    fn a_stopped_lock_answers_the_signings_and_checks_it_dropped() {
+        let view = regtest();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        add_words(&mut state, &cx, 1);
+        let fp = fp_of(&state);
+        let at = MessageAt::Key {
+            fingerprint: fp,
+            path: "84'/1'/0'/0/0".parse().unwrap_or_default(),
+            script: ScriptType::NativeSegwit,
+            address: Text::new(),
+        };
+        let message = || {
+            Change::SignMessage(SignMessage {
+                at: at.clone(),
+                text: Text::of(MESSAGE),
+                format: Format::Bip137,
+            })
+        };
+        let check = || {
+            Change::CheckPassphrase(session::CheckPassphrase {
+                key: fp.0,
+                passphrase: SecretText::of("x"),
+            })
+        };
+        let sign = || sign_change(bytes_of(DEMO), None, vec![]);
+        // One of each answers before the lock, one of each is still out when it stops.
+        for (n, change) in [(2, sign()), (3, message()), (4, check())] {
+            let fx = give(&mut state, &cx, n, change);
+            let _ = settled(&mut state, &cx, fx);
+        }
+        let mut late = Vec::new();
+        for (n, change) in [(5, sign()), (6, message()), (7, check())] {
+            late.extend(give(&mut state, &cx, n, change).jobs);
+        }
+        assert_eq!(late.len(), 3);
+        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+        assert!(matches!(
+            fx.dones.as_slice(),
+            [
+                (a, Done::Session(session::Done::Sign(Err(NotSigned { round: None, .. })))),
+                (b, Done::Session(session::Done::SignMessage(Err(_)))),
+                (c, Done::Session(session::Done::CheckPassphrase(false))),
+            ] if (*a, *b, *c) == (id(5), id(6), id(7))
+        ));
+        // Nothing answers them again: not a second lock, and not the jobs themselves.
+        assert!(
+            seen(Session::notice(&mut state, &Notice::LockStopped, &cx))
+                .dones
+                .is_empty()
+        );
+        for job in late {
+            let (_, msg) = work(job);
+            assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+        }
+    }
+
     /// Invariant: Every refusal of Sign gives the MuSig2 round back whole, with the reason, whichever refusal it is.
     /// Regression: A refusal drops the round (its secret nonces are lost and the spend cannot finish), or answers the wrong reason for a network, a held key, a missing seed, no key or a PSBT that does not read.
     /// Owner: app

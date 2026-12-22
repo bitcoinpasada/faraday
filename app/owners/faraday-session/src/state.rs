@@ -1,7 +1,7 @@
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
-use faraday_kernel::{AtLock, Edits, KeyId, WalletId};
+use faraday_kernel::{AtLock, ChangeId, Edits, KeyId, Public, WalletId};
 use faraday_keys::Keys;
 use faraday_text::Text;
 
@@ -9,6 +9,18 @@ use crate::files::Files;
 use crate::random::Random;
 use crate::store::Store;
 use crate::wallets::Wallets;
+
+/// A signing or a passphrase check whose job has not answered: which kind, by the change it
+/// answers. An id, never a value.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) enum JobOut {
+    /// A `Sign`.
+    Sign(ChangeId),
+    /// A `SignMessage`.
+    Message(ChangeId),
+    /// A `CheckPassphrase`.
+    PassCheck(ChangeId),
+}
 
 /// What the session holds: the keys and which of them are held for their backup, the wallets and
 /// the ones waiting for their sheet, the Inbox and the Outbox, and its randomness. A PSBT that
@@ -35,6 +47,9 @@ pub struct State {
     /// The `HeldIsDigest` changes whose job has not answered: ids only, never a value.
     #[lock(public)]
     held_jobs: Vec<faraday_kernel::ChangeId>,
+    /// The signings and passphrase checks whose job has not answered: ids only, never a value.
+    #[lock(public)]
+    jobs_out: Vec<JobOut>,
     /// The Krux open, seal and timed run out: ids and stop flags, never a value.
     #[lock(session)]
     pub(crate) kef: crate::kef::Kef,
@@ -68,6 +83,7 @@ impl State {
             edits: Edits::NONE,
             pass_jobs: Vec::new(),
             held_jobs: Vec::new(),
+            jobs_out: Vec::new(),
             kef: crate::kef::Kef::default(),
             search: crate::search::Searches::default(),
             compare_job: None,
@@ -107,6 +123,23 @@ impl State {
     /// The jobs a lock stopped: they never answer, so each is answered by the session itself.
     pub(crate) fn held_jobs_stopped(&mut self) -> Vec<faraday_kernel::ChangeId> {
         core::mem::take(&mut self.held_jobs)
+    }
+
+    /// The job of a signing or a passphrase check is out.
+    pub(crate) fn job_out(&mut self, job: JobOut) {
+        self.jobs_out.push(job);
+    }
+
+    /// The job answered: whether it was still out (a lock answers the ones it stopped).
+    pub(crate) fn job_done(&mut self, job: JobOut) -> bool {
+        let before = self.jobs_out.len();
+        self.jobs_out.retain(|j| *j != job);
+        self.jobs_out.len() != before
+    }
+
+    /// The jobs a lock stopped: they never answer, so each is answered by the session itself.
+    pub(crate) fn jobs_stopped(&mut self) -> Vec<JobOut> {
+        core::mem::take(&mut self.jobs_out)
     }
 
     /// A `Compare` job is out for `id`, and no older one answers any more.
