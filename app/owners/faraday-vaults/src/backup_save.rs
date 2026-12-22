@@ -190,7 +190,8 @@ fn save_the_plan(
     cx: &Ctx<'_>,
 ) -> Result<(), BackupRefusal> {
     let keepers = keepers(state, plan, ids, cx);
-    save_plan(state, plan, ids, &keepers, cx).map_err(BackupRefusal::Plan)
+    let saved = save_plan(state, plan, ids, &keepers, cx);
+    saved.map(|_| ()).map_err(BackupRefusal::Plan)
 }
 
 /// Costs a parse per plan record. Those of the open vaults `ids` that keep a plan of the wallet.

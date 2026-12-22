@@ -2,12 +2,14 @@
 //! already (`docs/BACKUP-FLOW.md` §10.2): the wallet in any order of its keys is held, and a plan
 //! that is not the plan as it is now is not.
 
-use faraday_app_test::{TestView, test_compute};
+use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
-    BackupLock, BackupSave, Bars, LockVault, Need, Part, SaveFrom, plan_token, wallet_same,
-    wallet_token,
+    self, BackupLock, BackupSave, Bars, Change, LockVault, Need, Part, Plan, PlanChange, SaveFrom,
+    plan_token, wallet_same, wallet_token,
 };
+use faraday_kernel::{AnyChange, ChangeId, Feature};
 use faraday_plan::text::plan_digest;
 use faraday_plan::{Answers, Shape};
 use faraday_vault::Record;
@@ -15,6 +17,7 @@ use faraday_vault::records::{field, kind};
 
 use super::{kept_open_for_tests, plan_save, plan_wallet, start};
 use crate::save_tests::asked;
+use crate::{Msg, Out, Vaults};
 
 /// The need of the plan `answers`.
 fn plan_need(policy: &WalletPolicy, shape: &Shape, answers: &Answers) -> Need {
@@ -65,6 +68,26 @@ fn lock_and_write_replaces_an_old_plan() {
         .filter_map(|(_, r)| Answers::from_text(&shape, r.public_text(field::PLAN_ANSWERS)?))
         .collect();
     assert!(kept == vec![now]);
+}
+
+/// Invariant: A plan saved into the open vaults that keep it is told as an edit, so that who read their copies as they differed reads them again, and a save that changed no copy tells nothing.
+/// Regression: Nobody was told, so Back up went on saying that the open vaults keep different copies of the plan after the save had made them one, and Lock and write stayed refused.
+/// Owner: app
+#[test]
+fn a_plan_saved_is_told() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let (policy, shape) = plan_wallet();
+    for (n, tells) in [(1, true), (2, false)] {
+        let save = PlanChange::Save(Box::new(plan_save(&policy, &shape, Vec::new())));
+        let change = AnyChange::Vaults(Change::Plan(Plan(Box::new(save))));
+        let given = Msg::Given(ChangeId { generation: 0, n }, change);
+        let fx = seen(Vaults::update(&mut state, given, &cx));
+        let edited = |o: &Out| matches!(o, Out::Shared(Changed::Vaults(vaults::Changed::Edited(v))) if *v == id);
+        assert_eq!(fx.outs.iter().any(edited), tells);
+    }
 }
 
 /// Invariant: A wallet the vault holds with its keys in another order is held: Save into writes no second record and lacks nothing.
