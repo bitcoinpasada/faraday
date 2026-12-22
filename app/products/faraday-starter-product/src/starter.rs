@@ -225,7 +225,8 @@ impl Root for Starter {
     /// The device facts go to the Demo's device check while the scope is built; the camera's to
     /// the Demo's holder while it is shown, else to the Starter's own scan while it holds the
     /// camera, and a file dragged over the window edges the Demo's frame. A file dropped while
-    /// Transfer is shown is sent by it.
+    /// Transfer is shown is sent by it, and anywhere else (the Demo not shown) is looked at by
+    /// Make's finder.
     fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         let demo = tops.outside().demo_shown();
         match fact {
@@ -255,6 +256,10 @@ impl Root for Starter {
                     faraday_starter::Msg::file_dropped(path, size),
                 )))
             }
+            // Anywhere else a file dropped is Make's: its finder looks at it with Downloads.
+            Stream::Host(HostFact::Dropped { path, .. }) if !demo => Some(Addr::Outside(
+                Msg::Starter(faraday_starter::Msg::image_dropped(path)),
+            )),
             // The write's progress goes to the make flow, whichever page is shown.
             Stream::System(SystemFact::WriteProgress {
                 stage, done, total, ..

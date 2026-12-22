@@ -18,6 +18,10 @@ pub enum Own {
     Begin(Making),
     /// A press of the flow's own.
     Press(Press),
+    /// A file dropped on the window, by its path: the finder looks at it, and What to write? with
+    /// One I signed ticked checks it as one tapped. Withheld: it names a path.
+    #[withheld]
+    Dropped(Text),
     /// The finder's answer: each image file found, with its verdict. Withheld: it names paths.
     #[withheld]
     Images(Vec<ImageFinding>),

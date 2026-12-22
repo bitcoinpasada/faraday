@@ -91,6 +91,7 @@ fn a_musig_wallet_is_ready_with_every_seed_only() {
 /// Invariant: Opened with a key loaded and no way in taken, the tab shows the key no wallet uses in place of the map, and offers its single-key wallet, which opens as a guess on Check the money; the map is one press away, and with nothing loaded it leads as before.
 /// Regression: The tab asked someone with a loaded seed to walk through six stops and bring the seed in again.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn a_loaded_seed_leads_the_tab_to_its_wallet() {
     let (mut desk, seed) = seeded();
@@ -120,6 +121,7 @@ fn a_loaded_seed_leads_the_tab_to_its_wallet() {
 /// Invariant: With something loaded, the description in Files is offered beside the key no wallet uses, and opens the wallet from there.
 /// Regression: Open on the first page read the file and left the person on the page it was pressed on.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn a_description_in_files_opens_from_what_is_loaded() {
     let (mut desk, seed) = seeded();
@@ -142,7 +144,8 @@ fn a_loaded_wallets_row_spends_only_where_its_keys_can_sign() {
     let [(line, Press::SpendFrom(to))] = &rows(&desk, &flow)[..] else {
         panic!("the wallet's row spends from it");
     };
-    assert!(line.starts_with("Can spend · 1 of 1\n"), "{line}");
+    let can = fill(EN.spend_backup_can_spend_count, &["1", "1"]);
+    assert!(line.starts_with(&can), "{line}");
     assert_eq!(*to, id);
 
     desk.held.keys = loaded_seeds_on(desk.held.keys.network(), 0);
@@ -163,6 +166,11 @@ fn spend_from_a_wallet_goes_on_with_what_is_there() {
     let (mut desk, seed) = seeded();
     let (id, psbt) = loaded(&mut desk, seed, Kind::NativeSegwit);
     let (other, _) = loaded(&mut desk, seed, Kind::NestedSegwit);
+    let copy = desk.file("signed.psbt", FileKind::Psbt, &psbt);
+    // A cosigner signed this one.
+    for (file, seen) in &mut desk.held.psbts {
+        seen.sigs += usize::from(*file == copy);
+    }
     let file = desk.file("pay.psbt", FileKind::Psbt, &psbt);
     let (mut flow, _) = desk.restart(&mut Carried::empty());
     let outs = row(&mut desk, &mut flow, &Press::SpendFrom(id));

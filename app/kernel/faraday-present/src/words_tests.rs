@@ -127,24 +127,28 @@ fn a_lists_own_keyboard_draws_the_keys_typed_in_their_cell() {
     );
 }
 
-/// Invariant: Words typed back against a copy are drawn as bullets once each is taken, the one being typed in full, on a list's own keyboard and on the computer's; a taken word opened again stays bullets, its caret at the end.
-/// Regression: Each word typed back stood in the clear beside the next, and one opened again showed its letters (main's `Cells::masked`).
+/// Invariant: An entry made to hide its words once taken keeps a taken word's cell and draws none of its letters, on a list's own keyboard and on the computer's, a taken word opened again included; the word being typed is drawn in full.
+/// Regression: A taken word's letters stayed in its cell, or came back when it was opened again (main's `Cells::masked`).
 /// Owner: app
 #[test]
-fn words_typed_back_are_bullets_once_taken() {
+fn an_entry_made_to_hide_draws_no_letters_of_a_taken_word() {
     let view = TestView::device();
-    let mask = faraday_strings::EN.read_text_masked.to_string();
+    // Two cells, the first with something in it and none of its word, the second as typed.
+    let hidden = |state: &State, caret: usize| {
+        let (cells, at) = cells_of(state);
+        assert_eq!(at, Some(caret));
+        assert_eq!(cells.len(), 2, "{cells:?}");
+        assert!(!cells[0].is_empty(), "the taken word keeps its cell");
+        assert!(!cells[0].contains(['z', 'o']), "{cells:?}");
+        assert_eq!(cells[1], "ze");
+    };
     let mut keyed = State::new(true).hidden_once_taken();
     for c in "zooze".chars() {
         let _ = seen(update(&mut keyed, Msg::Letter(c), &view.ctx()));
     }
-    let drawn = (vec![mask.clone(), "ze".to_string()], Some(1));
-    assert_eq!(cells_of(&keyed), drawn);
+    hidden(&keyed, 1);
     let _ = seen(update(&mut keyed, Msg::Place(0), &view.ctx()));
-    assert_eq!(
-        cells_of(&keyed),
-        (vec![mask.clone(), "ze".to_string()], Some(0))
-    );
+    hidden(&keyed, 0);
     let mut typed = State::new(false).hidden_once_taken();
     for c in "zoo ze".chars() {
         let _ = seen(update(
@@ -153,5 +157,5 @@ fn words_typed_back_are_bullets_once_taken() {
             &view.ctx(),
         ));
     }
-    assert_eq!(cells_of(&typed), drawn);
+    hidden(&typed, 1);
 }

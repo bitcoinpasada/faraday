@@ -6,7 +6,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_kernel::View;
 use faraday_kernel::session::{WaitingItem, WalletSource, WalletView};
 
-use crate::slots::{Found, found, slots};
+use crate::slots::{self, slots};
 use crate::state::{Asked, SpendBackup, Standing};
 use crate::tab::Came;
 
@@ -103,7 +103,7 @@ pub fn strays(state: &SpendBackup, view: &View<'_>) -> Vec<Fingerprint> {
             Came::File(_) => None,
         })
         .filter(|fp| view.session.keys().find(*fp).is_some())
-        .filter(|fp| found(&slots, *fp) == Found::None)
+        .filter(|fp| !slots::has(&slots, *fp))
         .collect()
 }
 
@@ -124,7 +124,7 @@ pub enum Withheld {
 pub fn withheld(wallet: &WalletView, view: &View<'_>) -> Withheld {
     let keys = view.session.keys();
     let slots = slots(wallet, keys);
-    let has = |fp: Fingerprint| slots.iter().any(|s| s.fingerprint == Some(fp));
+    let has = |fp: Fingerprint| slots::has(&slots, fp);
     if keys.published_pending().is_some_and(has) {
         return Withheld::Caution;
     }

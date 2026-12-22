@@ -19,7 +19,7 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use model::Model;
-pub use msg::{CopyOnto, Msg, Out, Press};
+pub use msg::{CodexCopy, CopyOnto, Msg, Out, Press, Template};
 pub use state::State;
 pub use update::Refusal;
 
@@ -32,6 +32,11 @@ pub enum Page {
     /// The print templates page.
     Templates,
 }
+
+/// The lengths of a codex32 template, in characters.
+pub(crate) const LENGTHS: [u8; 3] = [48, 74, 127];
+/// The sizes of a Krux code's template, in squares a side: QR versions 2 to 5.
+pub(crate) const SIZES: [u8; 4] = [25, 29, 33, 37];
 
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];

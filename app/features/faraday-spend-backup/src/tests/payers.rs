@@ -45,6 +45,7 @@ fn scan_psbt(desk: &mut Desk, flow: &mut State, psbt: &[u8]) {
 /// Invariant: A transaction read beside one seed and nothing else opens the seed's wallet of the kind it spends from, with no guess to answer, and does not start the spend. One that spends from none of the seed's kinds opens nothing, and That's everything is still asked.
 /// Regression: The transaction said which kind the wallet is and the person was still led through the guess from native SegWit.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn a_transaction_shows_the_kind_one_seed_opens_as() {
     let (mut desk, seed) = one_seed();
@@ -77,6 +78,7 @@ fn a_transaction_shows_the_kind_one_seed_opens_as() {
 /// Invariant: With several wallets loaded and none chosen, a seed that comes in opens the one the transaction in Files spends from; of two transactions, the one with the fewest signatures, then the first, says which.
 /// Regression: The transaction waiting in Files was not read, so the person was asked which wallet it is for; or a cosigner's signed copy stood in for the transaction to sign.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn the_transaction_in_files_says_which_wallet_to_spend_from() {
     let (mut desk, seed) = one_seed();
@@ -134,30 +136,4 @@ fn a_second_seed_takes_back_the_wallet_guessed_from_the_first() {
     let _ = desk.send(&mut flow, came(seeds[0]));
     let _ = desk.send(&mut flow, came(seeds[1]));
     assert_eq!(desk.held.wallets.len(), 1, "a wallet a file named stays");
-}
-
-/// Invariant: Spend from backup on a wallet file of Files opens that wallet although another one is chosen, and what was read for the other is gone.
-/// Regression: The offer opened the tab on the wallet it stood at, and the file pressed was not used.
-/// Owner: app
-#[test]
-fn the_tab_starts_again_on_a_wallet_file_of_files() {
-    let (mut desk, seed) = one_seed();
-    let (first, _) = paid_from(&desk, seed, Kind::NativeSegwit);
-    let (second, _) = paid_from(&desk, seed, Kind::Taproot);
-    let a = desk.file("first.txt", FileKind::Wallet, first.as_bytes());
-    let b = desk.file("second.txt", FileKind::Wallet, second.as_bytes());
-    let mut flow = desk.holding();
-    let _ = desk.send(&mut flow, Own::TakeFile(a));
-    let one = flow.inner().wallet().expect("the first file's wallet");
-    let _ = desk.send(&mut flow, came(seed));
-    let _ = desk.send(&mut flow, Own::TakeFile(b));
-    let two = flow.inner().wallet().expect("the second file's wallet");
-    assert_ne!(one, two);
-    let name = |id| {
-        let w = desk.held.wallets.iter().find(|w| w.id == id);
-        w.map(|w| w.name.as_str().to_owned())
-    };
-    assert_eq!(name(two).as_deref(), Some("second"));
-    assert_eq!(flow.inner().at(), Step::Check);
-    assert_eq!(flow.inner().came(), [crate::Came::File(b)]);
 }

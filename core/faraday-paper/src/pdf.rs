@@ -453,6 +453,7 @@ fn get<'a>(f: &'a [(String, String)], key: &str) -> Option<&'a str> {
 pub fn sheet(c: &Compute, text: &str) -> Result<Vec<u8>, String> {
     let f = fields(text)?;
     match get(&f, "kind") {
+        Some("codex32" | "krux") => crate::codex32::sheet(c, text),
         Some("wallet") => Ok(wallet_sheet(c, &f)),
         Some("blank") => blank_sheet(c, &f),
         Some("share") => Ok(share_sheet(c, &f)),

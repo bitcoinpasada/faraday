@@ -9,6 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+# The codex32 arithmetic the booklet's tables are worked out from.
+faraday-bip = { path = "../faraday-bip" }
 # The QR codes the sheets draw and the Compute token the costly functions take.
 faraday-codec = { path = "../faraday-codec" }
 faraday-crypto = { path = "../faraday-crypto" }

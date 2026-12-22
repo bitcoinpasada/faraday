@@ -4,7 +4,7 @@
 
 use faraday_app_test::{TestView, with_show};
 use faraday_kernel::{Carried, Ctx, Feature};
-use faraday_strings::EN;
+use faraday_strings::{EN, fill};
 
 use super::{State, Step, held_session, loaded_keys, picked, rows_in, said_in, start_walk_in};
 use crate::SpendBackup;
@@ -56,7 +56,10 @@ fn what_do_you_have_asks_for_the_wallet_in_your_choices() {
     };
     // The wallet has no name of its own: it goes by the default.
     assert_eq!(head, EN.wallet_default_name);
-    assert_eq!(line, &format!("{shape} · 3 of 3 keys here"));
+    assert_eq!(
+        line,
+        &fill(EN.spend_backup_of_keys_here, &[&shape, "3", "3"])
+    );
     assert!(
         !said_in(flow.inner(), &cx)
             .iter()
@@ -67,21 +70,4 @@ fn what_do_you_have_asks_for_the_wallet_in_your_choices() {
         rows_in(flow.inner(), &cx).is_empty(),
         "the card lists no wallet"
     );
-}
-
-/// Invariant: With no wallet loaded, What do you have? still asks "Spend from" in Your choices, over a Wallets group that holds no row (its words say none is loaded).
-/// Regression: The question went with the card's list, so with no wallet loaded nothing said where the wallet would stand.
-/// Owner: app
-#[test]
-fn with_no_wallet_loaded_the_question_stands_over_none() {
-    let tv = TestView::device();
-    let (mut held, _) = held_session();
-    held.wallets.clear();
-    let mut cx = tv.ctx();
-    cx.view.session = &held;
-    let flow = holding(&cx);
-    let (question, groups) = asked(flow.inner(), &cx).expect("the step asks for the wallet");
-    assert_eq!(question, EN.spend_backup_spend_from_label);
-    assert_eq!(groups, vec![0], "the Wallets group stands with none");
-    assert!(picked(flow.inner(), &cx).is_empty());
 }

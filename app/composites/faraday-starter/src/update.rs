@@ -273,9 +273,14 @@ impl Feature for Starter {
             ),
             Msg::Update => Self::update(state, Msg::Install(faraday_install::Msg::Install), cx)
                 .out(Out::Open(Page::Install(faraday_install::Page::Install))),
-            Msg::Press(Press::Tool(Tool::Templates)) => Effects::none().out(Out::Open(
-                Page::Templates(faraday_print_templates::Page::Templates),
-            )),
+            Msg::Press(Press::Tool(Tool::Templates)) => Self::update(
+                state,
+                Msg::Templates(faraday_print_templates::Msg::Shown),
+                cx,
+            )
+            .out(Out::Open(Page::Templates(
+                faraday_print_templates::Page::Templates,
+            ))),
             Msg::Press(Press::Tool(Tool::Transfer)) => {
                 Effects::none().out(Out::Open(Page::Transfer))
             }

@@ -15,17 +15,6 @@ pub struct Slot {
     pub held: bool,
 }
 
-/// What a read or a choice found of a wallet's keys.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Found {
-    /// Key n of the wallet (from 0), not here.
-    Missing(usize),
-    /// Key n of the wallet (from 0), here already.
-    Here(usize),
-    /// No key of the wallet.
-    None,
-}
-
 /// The wallet's keys in its order. A silent payments wallet's one slot is the key its two halves
 /// were derived from.
 #[must_use]
@@ -51,14 +40,9 @@ pub fn slots(wallet: &WalletView, keys: &Keys) -> Vec<Slot> {
         .collect()
 }
 
-/// Which of the wallet's keys `fp` is.
-#[must_use]
-pub fn found(slots: &[Slot], fp: Fingerprint) -> Found {
-    match slots.iter().position(|s| s.fingerprint == Some(fp)) {
-        Some(n) if slots[n].held => Found::Here(n),
-        Some(n) => Found::Missing(n),
-        None => Found::None,
-    }
+/// Whether `fp` is one of the wallet's keys.
+pub(crate) fn has(slots: &[Slot], fp: Fingerprint) -> bool {
+    slots.iter().any(|s| s.fingerprint == Some(fp))
 }
 
 /// How many of the seeds a spend needs are held here, at most `m`: where the script states a
@@ -87,10 +71,7 @@ pub(crate) fn can_sign(w: &WalletView, keys: &Keys) -> bool {
 pub(crate) fn lonely(view: &View<'_>) -> Vec<Fingerprint> {
     let keys = view.session.keys();
     let wallets = view.session.wallets();
-    let used = |fp| {
-        let has = |w: &WalletView| found(&slots(w, keys), fp) != Found::None;
-        wallets.iter().any(has)
-    };
+    let used = |fp| wallets.iter().any(|w| has(&slots(w, keys), fp));
     keys.all()
         .map(|k| k.fingerprint)
         .filter(|fp| !used(*fp))

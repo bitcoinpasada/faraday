@@ -21,9 +21,7 @@ use faraday_text::{Text, text};
 
 use crate::around::{Around, strays};
 use crate::guess::{Guess, GuessWay, Kind};
-use crate::intake::{
-    Arrived as Took, AutoOpen, FileTaken, WalletFile, arrived, auto_open, file_taken, may_rebuild,
-};
+use crate::intake::{AutoOpen, FileTaken, WalletFile, auto_open, file_taken, may_rebuild};
 use crate::tab::{Came, Open, Page};
 use crate::{Own, Refusal, SpendBackup};
 
@@ -102,7 +100,8 @@ impl SpendBackup {
         };
         self.came_in(Came::File(file));
         let a = Around::of(self, &cx.view);
-        if arrived(kind, a.ready, self.route()) == Took::Psbt
+        if kind == FileKind::Psbt
+            && (a.ready || self.route().is_some())
             && self.open_page() == self.bring_page()
         {
             return Fx::none().then(FlowMsg::Own(Own::UsePsbt(file)));
@@ -112,7 +111,7 @@ impl SpendBackup {
             // A transaction shows the kind one seed alone opens as.
             FileTaken::Transaction => self.by_transaction(file, cx),
             // The sheets are read as they come (`sheets_follow`) and open the wallet once whole.
-            FileTaken::Sheet { .. }
+            FileTaken::Sheet
             | FileTaken::DescriptionRead
             | FileTaken::PublicKey
             | FileTaken::InFiles => Fx::none(),

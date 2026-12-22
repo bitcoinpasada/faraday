@@ -34,6 +34,7 @@ faraday-fixture-adapters = { path = "../../../tools/faraday-fixture-adapters" }
 faraday-starter-home = { path = "../../features/faraday-starter-home" }
 faraday-starter-start = { path = "../../features/faraday-starter-start" }
 faraday-make-stick = { path = "../../features/faraday-make-stick" }
+faraday-print-templates = { path = "../../features/faraday-print-templates" }
 faraday-starter-guide = { path = "../../features/faraday-starter-guide" }
 faraday-transfer = { path = "../../features/faraday-transfer" }
 faraday-scan = { path = "../../features/faraday-scan" }

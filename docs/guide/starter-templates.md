@@ -1,16 +1,16 @@
 # Blank templates
 
 **Kind:** Reference
-**Starter page:** `Templates`, `TemplateWords`, `TemplateCopy`, `TemplatePlaces`, `TemplateForm`, `TemplateLength`, `TemplateWorksheets`, `TemplateSize`
+**Starter page:** `Templates`
 **Key:** starter-templates
 
-A blank template is a sheet you copy a seed onto by hand, made with no wallet, key or seed. Each row opens the page of its choices, and **Continue** goes back.
+A blank template is a sheet you copy a seed onto by hand, made with no wallet, key or seed. Each row is a set of choices.
 
 ## Blank templates
 
 **Key:** starter-templates.templates
 
-The rows depend on **Form**. **Print** opens the sheet as a PDF in this computer's viewer. **Save the PDF** saves it in Downloads, never over a file, and shows Saved with its place and **Open it**.
+The rows depend on **Form**. **Print** opens the sheet as a PDF in this computer's viewer. **Save the PDF** saves it in Downloads, never over a file, and shows Saved with its place and **Open it**; changing a choice takes them away.
 
 ## Form
 
@@ -46,7 +46,7 @@ The codex32 string's length: **48 characters**, **74 characters** or **127 chara
 
 **Key:** starter-templates.template-size
 
-The Krux code's side in squares: **25 × 25**, **29 × 29**, **33 × 33** or **37 × 37**. Under each size are the numbers of words and the QR versions that give it.
+The Krux code's side in squares: **25 × 25**, **29 × 29**, **33 × 33** or **37 × 37**. A line under the row says which numbers of words and code versions give the chosen size.
 
 ## Places
 

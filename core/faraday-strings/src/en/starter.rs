@@ -941,9 +941,11 @@ macro_rules! words_starter {
     /// Print or Save refused while one runs (STARTER §3.8).
     starter_tpl_busy: "Wait until the PDF is saved or printed.",
     /// Fewer or More refused at its end (STARTER §3.8).
-    starter_tpl_bounds: "One place is the fewest and nine the most.",
+    starter_tpl_bounds: "One place is the fewest and thirteen the most.",
     /// A blank template's save or print that did not happen (STARTER §3.8).
     starter_tpl_not_saved: "The PDF was not saved or printed.",
+    /// A saved blank template that the system's viewer did not open (STARTER §3.8).
+    starter_tpl_not_opened: "The PDF was not opened.",
     /// Start's hold while a wireless display shows the screen (STARTER §3.4).
     starter_hold_wireless: "This screen is shown on a wireless display, which can record it. Stop showing it there first.",
     /// Start's hold while the computer is used through a remote session (STARTER §3.4).
