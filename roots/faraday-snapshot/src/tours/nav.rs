@@ -21,6 +21,12 @@ pub enum Go {
 /// the small panel has no bar: its places are the way out of it.
 pub fn go(t: &mut Tour, page: Go) -> Result<(), String> {
     let bar = t.count(OPEN);
+    // A page with no places at all, as where a keyboard up has taken the bar, is left by Back.
+    if bar == 0 && t.count(PLACE) == 0 {
+        back(t)?;
+        t.refresh()?;
+        return go(t, page);
+    }
     if bar == 0 {
         // The small panel's Home: Wallets, Check, Files, Vaults and Tools, in that order.
         return match page {
