@@ -225,8 +225,9 @@ fn the_words_made_hide_while_a_capture_device_is_held() {
         run.rest();
         run.hold(&devices(faraday_devices::Press::LetThrough));
         run.rest();
+        // The page was shorter without them: the last word may stand under the window's foot.
         assert!(
-            has(&run, ABOUT),
+            bring_into_view(&mut run, ABOUT),
             "{name}: the words are back: {:?}",
             run.texts()
         );

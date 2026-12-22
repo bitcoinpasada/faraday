@@ -50,8 +50,8 @@ fn keyboard_of(board: Board) -> (KeyboardKind, KeyKind) {
     }
 }
 
-/// The word grid of `read`, drawn as blocks: the count chips, the cells, and the candidates (a
-/// line on the computer's letters, a pill each on a list's keyboard).
+/// The word grid of `read`, drawn as blocks: the count chips, and the cells with the words the one
+/// being typed can become, a pill each, whichever keyboard its list is typed on.
 pub fn word_grid<'s, A: faraday_organisms::Pressed>(
     read: &Read<'s>,
     g: &Grid<'_, A>,
@@ -71,8 +71,7 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         .collect();
     blocks.push(Block::Buttons(counts));
     let mut cells: Vec<WordCell<'s>> = Vec::new();
-    let mut candidates: Vec<u16> = Vec::new();
-    let mut none_match = false;
+    let candidates = read.candidates();
     // Tab finishes the word being typed where its letters can become only one (the grid's
     // `completion`); otherwise Tab is the focus walk's.
     let mut tab_finishes = false;
@@ -131,7 +130,6 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
                 places: end(cells.len()),
             });
         }
-        candidates.extend(keys.candidates());
     } else {
         // The words typed: each is a cell, one the list does not hold in the wrong tone; the caret
         // is in the word it is in, else at the end of the one being typed.
@@ -141,6 +139,8 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         let mut parts = text.split(' ');
         let last = parts.next_back().unwrap_or("");
         let mut first = 0;
+        // The cell typing goes to: the caret's, else the one after the words typed.
+        let mut inside = None;
         for word in parts {
             let len = word.chars().count();
             if len > 0 {
@@ -150,6 +150,9 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
                     Tone::Wrong
                 };
                 let caret = at.filter(|a| (first..=first + len).contains(a));
+                if caret.is_some() {
+                    inside = Some(cells.len());
+                }
                 // Bullets have no places between the word's letters: the caret is at their end.
                 let (caret, places) = if read.masked() {
                     let end = Places::End { index: first + len };
@@ -166,13 +169,9 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
             }
             first += len + 1;
         }
-        current = cells.len();
-        candidates.extend(
-            faraday_word_grid::typed_candidates(language, last)
-                .into_iter()
-                .take(faraday_word_grid::MAX_CANDIDATES),
-        );
-        none_match = !last.is_empty() && candidates.is_empty();
+        current = inside.unwrap_or(cells.len());
+        let none_match =
+            !last.is_empty() && faraday_word_grid::typed_candidates(language, last).is_empty();
         tab_finishes = at.is_none() && !last.is_empty() && candidates.len() == 1;
         let len = last.chars().count();
         cells.push(WordCell {
@@ -196,17 +195,15 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
             &[&Text::num(read.filled() as u64)],
         ))));
     }
-    let line = if read.keys().is_none() && !candidates.is_empty() {
-        Text::joined(
-            &candidates
-                .iter()
-                .map(|&w| language.word(w))
-                .collect::<Vec<_>>(),
-            " ",
-        )
-    } else {
-        Text::new()
-    };
+    // Each pill's press names its place among the candidates, which is what `Msg::Pick` takes.
+    let pills = candidates
+        .iter()
+        .enumerate()
+        .map(|(n, &w)| Pill {
+            word: Shown::secret(language.word(w)),
+            press: (g.pick)(n.min(usize::from(u8::MAX)) as u8),
+        })
+        .collect();
     // The keys of the list's keyboard that lead to a word; the screen template dims the rest.
     let place = g.place;
     let (keyboard, kind) = keyboard_of(read.board());
@@ -226,28 +223,16 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         } else {
             ""
         }),
-        candidates: Shown::made(line),
-        none_match,
+        head: Shown::made(Text::fill(
+            faraday_strings::EN.compact_word,
+            &[&Text::num(current as u64 + 1)],
+        )),
+        pills,
         keys: KeyFn::new(faraday_organisms::Typing::Private, g.key)
             .of(kind)
             .tab(tab_finishes)
             .live(mask)
             .placed(move |p: Place| place(p.to)),
     }));
-    if read.keys().is_some() {
-        let words = candidates
-            .iter()
-            .enumerate()
-            .map(|(n, &w)| Pill {
-                word: Shown::secret(language.word(w)),
-                press: (g.pick)(n.min(usize::from(u8::MAX)) as u8),
-            })
-            .collect::<Vec<_>>();
-        blocks.push(Block::Words(WordGridModel::Pills {
-            line: Shown::plain(""),
-            hint: Shown::plain(""),
-            words,
-        }));
-    }
     blocks
 }

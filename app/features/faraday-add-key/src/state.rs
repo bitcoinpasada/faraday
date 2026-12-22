@@ -60,8 +60,6 @@ pub struct Begin {
     pub wallet: Option<WalletId>,
     /// Where the key goes.
     pub back: Back,
-    /// Every list's words go on the word keyboard (a small panel has none of its own).
-    pub on_keys: bool,
 }
 
 impl Begin {
@@ -74,7 +72,6 @@ impl Begin {
             wants: ways::Wants::Any,
             wallet: None,
             back: Back::Nowhere,
-            on_keys: false,
         }
     }
 
@@ -94,7 +91,6 @@ impl Begin {
             wants: ways::Wants::Any,
             wallet: None,
             back: Back::SignerCheck,
-            on_keys: false,
         }
     }
 
@@ -109,7 +105,6 @@ impl Begin {
             wants: ways::Wants::wallet(policy),
             wallet: Some(wallet),
             back: Back::Spend,
-            on_keys: false,
         }
     }
 
@@ -240,7 +235,7 @@ impl State {
             pass::State::new(pass::Kind::Bip39, pass::Where::AddKey)
         };
         State {
-            ways: ways::State::new(begun.on_keys),
+            ways: ways::State::new(),
             begun,
             pass: pass.waiting_for_eye(),
             on_passphrase: false,

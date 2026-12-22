@@ -219,14 +219,14 @@ impl Flow {
         text.parts.first().copied()
     }
 
-    pub(crate) fn new(keys: Keys, for_check: bool, on_keys: bool) -> Flow {
+    pub(crate) fn new(keys: Keys, for_check: bool) -> Flow {
         Flow {
             begun: true,
             open: if for_check { step::SETUP } else { step::SEED },
             for_check,
             setup: None,
             setup_scan: false,
-            ways: ways::State::new(on_keys),
+            ways: ways::State::new(),
             typing: false,
             parts: Parts::held(),
             clash: None,
@@ -266,7 +266,7 @@ impl Flow {
     pub(crate) fn idle(keys: Keys) -> Flow {
         Flow {
             begun: false,
-            ..Flow::new(keys, false, false)
+            ..Flow::new(keys, false)
         }
     }
 

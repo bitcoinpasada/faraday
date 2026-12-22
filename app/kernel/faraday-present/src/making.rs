@@ -40,7 +40,6 @@ pub fn way_name(s: &'static Strings, way: Way) -> Text {
 pub fn note_line(s: &'static Strings, note: Note) -> Text {
     match note {
         Note::DieHasSix => Text::of(s.keygen_a_die_has_six),
-        Note::NoMoreNeeded => Text::of(s.keygen_no_more_are),
         Note::CardAlreadyDrawn => Text::of(s.keygen_card_already_drawn),
         Note::EntryCount { have, need } => Text::fill(
             s.keygen_entry_count,

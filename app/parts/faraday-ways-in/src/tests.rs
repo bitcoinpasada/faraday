@@ -90,7 +90,7 @@ fn convert_takes_its_forms_through_add_a_key() {
 #[test]
 fn choosing_a_form_forgets_the_words() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     for c in "abandon ".chars() {
         let _ = seen(update(
             &mut s,
@@ -115,7 +115,7 @@ fn choosing_a_form_forgets_the_words() {
 #[test]
 fn a_lock_leaves_no_word() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     let _ = seen(update(
         &mut s,
         Msg::Press(Press::Form(Form::Slip39.code())),
@@ -149,7 +149,7 @@ fn typed(s: &mut State, text: &str) {
 #[test]
 fn a_form_typed_as_text_types_in_the_field_by_its_rules() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     let choose = |s: &mut State, f: Form| {
         let _ = seen(update(s, Msg::Press(Press::Form(f.code())), &view.ctx()));
     };
@@ -174,7 +174,7 @@ fn a_form_typed_as_text_types_in_the_field_by_its_rules() {
 #[test]
 fn a_key_longer_than_the_line_takes_is_not_typed() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     let _ = seen(update(
         &mut s,
         Msg::Press(Press::Form(Form::Xprv.code())),
@@ -204,7 +204,7 @@ fn a_key_longer_than_the_line_takes_is_not_typed() {
 /// Owner: app
 #[test]
 fn the_words_form_takes_no_key_in_the_field() {
-    let mut s = State::new(false);
+    let mut s = State::new();
     typed(&mut s, "abandon");
     assert!(s.field().is_empty());
     assert!(!s.holds().typed);
@@ -216,7 +216,7 @@ fn the_words_form_takes_no_key_in_the_field() {
 #[test]
 fn a_lock_wipes_the_text_field() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     let _ = seen(update(
         &mut s,
         Msg::Press(Press::Form(Form::Xprv.code())),
@@ -232,7 +232,7 @@ fn a_lock_wipes_the_text_field() {
 
 /// A State with `form` chosen.
 fn on(form: Form) -> State {
-    let mut s = State::new(false);
+    let mut s = State::new();
     let press = Msg::Press(Press::Form(form.code()));
     let _ = seen(update(&mut s, press, &TestView::device().ctx()));
     s

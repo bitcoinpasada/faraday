@@ -98,18 +98,50 @@ impl<R: Root> Runtime<R> {
         });
     }
 
+    /// Each region scrolled past what it now holds (a long sheet answered with one line) comes
+    /// back to its end. Returns whether one did.
+    fn back_to_their_ends(&mut self) -> bool {
+        let f = self.scale().max(0.1);
+        let Some(out) = self.frame.out.as_ref() else {
+            return false;
+        };
+        let mut any = false;
+        for region in &out.regions {
+            let id = ComponentId(out.page, region.id);
+            let max = (region.extent.h - region.view.h).max(0) as f32 / f;
+            if (self.motion.offset_of(&id) - max) * f < 0.5 {
+                continue;
+            }
+            self.motion.set(
+                id,
+                Motion::Region {
+                    offset: max,
+                    velocity: 0.0,
+                    stretch: 0.0,
+                    extent: max,
+                    bar_shown_ms: 0,
+                },
+            );
+            any = true;
+        }
+        any
+    }
+
     /// After a frame: a region whose content moved what was last pressed scrolls by as far, and
     /// one scrolled past what its page now holds comes back to its end. Returns whether either
     /// did, so the frame is drawn again before it is shown.
     pub(super) fn keep_place(&mut self) -> bool {
         if !self.keeps_pressed() {
             self.frame.place = None;
-            return false;
+            return self.back_to_their_ends();
         }
         let f = self.scale().max(0.1);
-        let Some(out) = self.frame.out.as_ref().filter(|out| out.sheets.is_empty()) else {
+        let Some(out) = self.frame.out.as_ref() else {
             return false;
         };
+        if !out.sheets.is_empty() {
+            return self.back_to_their_ends();
+        }
         let motion = &mut self.motion;
         let stale = self.frame.place.as_ref().is_some_and(|p| {
             p.page != out.page || motion.offset_of(&ComponentId(p.page, p.region)) != p.offset

@@ -141,26 +141,23 @@ pub struct WordCheck {
 }
 
 impl WordCheck {
-    /// A check of the words with nothing typed, for a seed of `count` words; on an on-screen
-    /// keyboard when `on_keys`.
+    /// A check of the words with nothing typed, for a seed of `count` words.
     #[must_use]
-    pub fn words(count: usize, on_keys: bool) -> WordCheck {
+    pub fn words(count: usize) -> WordCheck {
         WordCheck {
-            into: Into::Words(grid::State::new(on_keys).hidden_once_taken()),
+            into: Into::Words(grid::State::new().hidden_once_taken()),
             error: None,
             count,
         }
     }
 
     /// A check of an Electrum key's `count` words, 12 or 13 of the English list, with nothing
-    /// typed (`docs/KEY-FORMS.md` §8.4); on an on-screen keyboard when `on_keys`. The words are
-    /// compared by [`electrum_words_match`].
+    /// typed (`docs/KEY-FORMS.md` §8.4). The words are compared by [`electrum_words_match`].
     #[must_use]
-    pub fn electrum_words(count: usize, on_keys: bool) -> WordCheck {
+    pub fn electrum_words(count: usize) -> WordCheck {
         WordCheck {
             into: Into::Words(
-                grid::State::english_only(on_keys, &faraday_bip::electrum::WORD_COUNTS)
-                    .hidden_once_taken(),
+                grid::State::english_only(&faraday_bip::electrum::WORD_COUNTS).hidden_once_taken(),
             ),
             error: None,
             count,

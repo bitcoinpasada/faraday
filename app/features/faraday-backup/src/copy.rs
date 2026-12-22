@@ -337,15 +337,15 @@ impl Copy {
     /// Opens the typed check of `of`, for a seed of `count` words, an Electrum key's where
     /// `electrum` (its words on the English list, its extension in the pass field's Electrum
     /// kind): the seed is hidden first.
-    pub(crate) fn open_check(&mut self, of: Of, count: usize, on_keys: bool, electrum: bool) {
+    pub(crate) fn open_check(&mut self, of: Of, count: usize, electrum: bool) {
         self.reveal.forget();
         self.shown = None;
         self.qr = None;
         self.found = None;
         self.which = None;
         let check = match (of, electrum) {
-            (Of::Words(_), false) => WordCheck::words(count, on_keys),
-            (Of::Words(_), true) => WordCheck::electrum_words(count, on_keys),
+            (Of::Words(_), false) => WordCheck::words(count),
+            (Of::Words(_), true) => WordCheck::electrum_words(count),
             (Of::Passphrase(_), false) => WordCheck::passphrase(),
             (Of::Passphrase(_), true) => WordCheck::electrum_extension(),
         };
@@ -374,10 +374,10 @@ impl Copy {
     }
 
     /// Clear: what is typed is wiped and the check starts again.
-    pub(crate) fn clear(&mut self, on_keys: bool) {
+    pub(crate) fn clear(&mut self) {
         if let Some((of, check)) = self.check.take() {
             let count = check.count();
-            self.open_check(of, count, on_keys, self.electrum);
+            self.open_check(of, count, self.electrum);
         }
     }
 
@@ -531,7 +531,7 @@ impl crate::BackUp {
         if self.copy().check(of).is_none() {
             let count = self.copy_words(of, &cx.view);
             let electrum = self.copy_electrum(of, &cx.view);
-            self.copy_mut().open_check(of, count, false, electrum);
+            self.copy_mut().open_check(of, count, electrum);
             return;
         }
         let place = self.copy_place(of, &cx.view);

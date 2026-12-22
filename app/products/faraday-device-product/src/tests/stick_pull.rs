@@ -28,6 +28,13 @@ fn the_lock_sheet_a_stick_raised_goes_when_the_stick_is_pulled() {
         faraday_strings::EN.sticks_changed_removed_only,
         &[faraday_strings::EN.medium_stick],
     );
+    // It follows the note of the key added, which is up for a while.
+    for _ in 0..10 {
+        if run.texts().iter().any(|t| t == said.as_str()) {
+            break;
+        }
+        run.rest();
+    }
     assert!(
         run.texts().iter().any(|t| t == said.as_str()),
         "removed is said: {:?}",

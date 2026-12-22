@@ -98,8 +98,9 @@ pub struct Look {
 pub trait Play {
     fn input(&mut self, script: &[Scripted]);
     fn advance(&mut self, ms: u64);
-    /// Runs the queue and the adapters to rest and reads the frame.
-    fn settle(&mut self) -> Result<Look, String>;
+    /// Runs the queue and the adapters to rest and reads the frame: none where nothing new was
+    /// drawn, as where a page turned no further.
+    fn settle(&mut self) -> Result<Option<Look>, String>;
 }
 
 /// One tour's run: the model over the fixtures, and the pictures and counts taken.
@@ -194,7 +195,9 @@ impl Tour {
     /// Runs the queue to rest and reads the frame, with no picture and no check: a tour's way
     /// through a page it has no step for, as a person goes through it.
     pub fn refresh(&mut self) -> Result<(), String> {
-        self.last = Some(self.play.settle()?);
+        if let Some(look) = self.play.settle()? {
+            self.last = Some(look);
+        }
         Ok(())
     }
 
@@ -219,7 +222,10 @@ impl Tour {
     /// A named step: runs to rest, checks the frame (07 §5.3), counts its targets when asked
     /// (07 §5.2) and writes its picture when there is a folder, `NN-name.png`.
     pub fn step(&mut self, name: &str) -> Result<(), String> {
-        let look = self.play.settle()?;
+        let look = self
+            .play
+            .settle()?
+            .ok_or("the runtime drew no frame at this step")?;
         screens::check(self.last.as_ref(), &look, name)?;
         if let Some(out) = &self.out {
             let path = out.join(format!("{:02}-{name}.png", self.n));
@@ -298,7 +304,7 @@ impl<R: Root> Play for Played<R> {
         self.fixtures.advance(ms);
     }
 
-    fn settle(&mut self) -> Result<Look, String> {
+    fn settle(&mut self) -> Result<Option<Look>, String> {
         self.pump()?;
         // A step's fade, a change of page or the slide of the guide's pane or of a sheet runs to
         // its end, so the picture is the screen the state draws: the clock moves on a frame at a
@@ -313,7 +319,7 @@ impl<R: Root> Play for Played<R> {
         }
         let (width, height, rgba) = match self.runtime.frame() {
             Some(frame) => (frame.width, frame.height, frame.rgba.to_vec()),
-            None => return Err(String::from("the runtime drew no frame at this step")),
+            None => return Ok(None),
         };
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let hits = self
@@ -350,7 +356,7 @@ impl<R: Root> Play for Played<R> {
                 })
                 .collect()
         });
-        Ok(Look {
+        Ok(Some(Look {
             width,
             height,
             rgba,
@@ -368,7 +374,7 @@ impl<R: Root> Play for Played<R> {
                 .iter()
                 .map(|k| KeptLook { secret: k.secret })
                 .collect(),
-        })
+        }))
     }
 }
 

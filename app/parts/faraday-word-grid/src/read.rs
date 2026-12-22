@@ -77,6 +77,13 @@ impl<'s> Read<'s> {
         self.state.typed()
     }
 
+    /// The words the one being typed can become, as they are offered: the place of each is what a
+    /// press on it sends ([`crate::Msg::Pick`]).
+    #[must_use]
+    pub fn candidates(&self) -> Vec<u16> {
+        self.state.candidates()
+    }
+
     /// Whether a word is drawn as bullets once it is taken.
     #[must_use]
     pub fn masked(&self) -> bool {

@@ -856,7 +856,7 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::CopyClear => {
-                self.copy_mut().clear(false);
+                self.copy_mut().clear();
                 FlowFx::<BackUp>::none()
             }
             Own::CopyCompact(compact) => {

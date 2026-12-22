@@ -100,6 +100,11 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Candidate(n) => {
             if matches!(state.form(), Form::Words | Form::Electrum) {
+                // As a key typed there: the grid has the keys, and what was refused before is not
+                // said of the words as they are now.
+                state.clear_problem();
+                state.on_passphrase = false;
+                state.sample.typed = true;
                 let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Pick(n)), cx);
             }
             Effects::none()

@@ -101,7 +101,7 @@ A field has the whole of this only when it is (a) a `typing_target`,
   within a word and on past its edge into the next cell, a press on a
   cell puts it there, and an edit is made in place (`edit::splice_text`),
   what follows held in a `SecretText`, no word completed part way
-  through. A word shown as bullets shows the caret at its end. A list
+  through but by a press on one of its candidates, which puts the caret back at the end. A word shown as bullets shows the caret at its end. A list
   typed on its own keyboard holds words taken and the keys of the one
   being typed: the caret moves within those keys, and past their edge a
   word taken earlier is opened again in its cell (`WordEntry::open_word`)

@@ -182,7 +182,7 @@ pub fn word_key(typed: &mut SecretText, lang: Language, numbers: bool, key: Key)
 }
 
 /// The byte index of character `at` of `s` (its length for one past the end).
-fn byte_of(s: &str, at: usize) -> usize {
+pub(crate) fn byte_of(s: &str, at: usize) -> usize {
     s.char_indices().nth(at).map_or(s.len(), |(i, _)| i)
 }
 

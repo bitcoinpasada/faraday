@@ -483,8 +483,7 @@ fn parts_blocks<'s>(f: &'s Flow, view: &View<'s>, s: &'static Strings) -> Vec<Bl
 }
 
 /// The word grid as the Seed card draws it: the count chips, the words taken in their places, the
-/// word being typed, and what it can still become (a pill each on the word keyboard, a line on
-/// the computer's keys).
+/// word being typed, and what it can still become, a pill each.
 fn typing_blocks<'s>(
     f: &'s Flow,
     view: &View<'_>,
