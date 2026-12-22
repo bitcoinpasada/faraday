@@ -1128,8 +1128,8 @@ fn a_key_with_a_passphrase_is_kept_only_where_the_vault_holds_its_passphrase() {
     assert!(kept.contains(&KeptOf::Key(with_pass)), "{kept:?}");
 }
 
-/// Invariant: An Electrum key loaded with an extension is kept in a vault that holds its master seed alone, which loads as the same key.
-/// Regression: The key read as kept nowhere else, so the Lock sheet warned that the lock loses it.
+/// Invariant: An Electrum key loaded with an extension is kept in a vault that holds its master seed alone, which loads as the same key, and Vaults' pane marks it as in the vault.
+/// Regression: The key read as kept nowhere else, so the Lock sheet warned that the lock loses it, and the pane marked it as its words alone.
 /// Owner: app
 #[test]
 #[expect(
@@ -1140,12 +1140,10 @@ fn an_electrum_key_is_kept_where_the_vault_holds_its_seed_alone() {
     use faraday_kernel::vaults::{KeptOf, Read};
     use faraday_kernel::{FactsChanged, Notice};
     use faraday_keys::{Part, Reveal};
-    let view = TestView::device()
-        .with_selftest_passed()
-        .with_electrum_key(
-            "wild father tree among universe such mobile favorite target dynamic credit identify",
-            "an extension",
-        );
+    let view = TestView::device().with_selftest_passed().with_electrum_key(
+        "wild father tree among universe such mobile favorite target dynamic credit identify",
+        "an extension",
+    );
     let cx = view.ctx();
     let mut state = start(&view);
     let id = kept_open(&mut state, "a.kdbx");
@@ -1163,6 +1161,8 @@ fn an_electrum_key_is_kept_where_the_vault_holds_its_seed_alone() {
     let key = keys.info(0).expect("the key").id;
     let kept: Vec<_> = state.kept_in().iter().map(|k| k.of).collect();
     assert_eq!(kept, vec![KeptOf::Key(key)]);
+    let marks: Vec<_> = state.marks.keys().map(|(_, _, mark, _)| mark).collect();
+    assert_eq!(marks, vec![faraday_vault_list::VaultMark::InVault]);
 }
 
 /// Invariant: a vault whose last seal ran out of memory, changed by a new passphrase alone or by edits, is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.

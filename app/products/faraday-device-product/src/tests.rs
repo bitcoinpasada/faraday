@@ -3009,9 +3009,16 @@ impl Kit {
 
     /// One empty stick, named `stick`.
     fn with_an_empty_stick() -> Kit {
+        Kit::with_empty_sticks(&["stick"])
+    }
+
+    /// Empty sticks of these names.
+    fn with_empty_sticks(names: &[&str]) -> Kit {
         let dir =
             std::env::temp_dir().join(format!("device-product-in-the-way-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("stick")).expect("the kit folder");
+        for name in names {
+            std::fs::create_dir_all(dir.join(name)).expect("the kit folder");
+        }
         Kit(dir)
     }
 }

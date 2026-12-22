@@ -332,7 +332,11 @@ fn key_save(id: VaultId, fp: Fingerprint, with: bool) -> BackupSave {
         parts: vec![(
             Need {
                 part: Part::Seed(0),
-                is: Some(Text::of(&format!("{}{}", if with { 'p' } else { 'k' }, &*name))),
+                is: Some(Text::of(&format!(
+                    "{}{}",
+                    if with { 'p' } else { 'k' },
+                    &*name
+                ))),
                 more: None,
             },
             SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, with),
@@ -393,6 +397,10 @@ fn a_backups_lock_asks_what_the_vault_holds_now() {
     state.open.store.remove(id, at);
     let ask = lock_of(&state, &key_save(id, fp, false));
     assert_eq!(asked(&mut state, ask, &cx), lacks);
+    let mut ask = lock_of(&state, &key_save(id, fp, false));
+    ask.vaults[0].id = [9; 32];
+    let locked = Err(LockRefused::NotOpen(0));
+    assert_eq!(asked(&mut state, ask, &cx), locked, "one locked meanwhile");
 }
 
 /// Invariant: A thing the plan puts in the vault that cannot be written from here (its key not loaded) is answered as still lacking.

@@ -38,7 +38,7 @@ fn the_vault(run: &mut Run) {
 }
 
 /// The vault still locked, of the two listed, unlocked: the one with no Lock on its card.
-fn second_unlocked(run: &mut Run) {
+pub(super) fn second_unlocked(run: &mut Run) {
     use faraday_vault_list::Press as List;
     run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
         faraday_vaults::Page::Vaults,
@@ -89,7 +89,7 @@ fn seed_deleted(run: &mut Run) {
 }
 
 /// Wallets, where Back up was left on Write to sticks.
-fn back_at_back_up(run: &mut Run) {
+pub(super) fn back_at_back_up(run: &mut Run) {
     go_to(
         run,
         faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),

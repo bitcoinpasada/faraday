@@ -128,10 +128,7 @@ fn lock_and_write(
     let mut asked = seen(flow.forward(cx)?);
     assert!(asked.outs.is_empty(), "nothing locks before the answer");
     let (change, _) = changed(asked.changes.remove(0));
-    assert!(matches!(
-        change,
-        AnyChange::Vaults(Change::BackupLock(_))
-    ));
+    assert!(matches!(change, AnyChange::Vaults(Change::BackupLock(_))));
     let outs = seen(flow.own(Own::LockAnswered(answer), cx)).outs;
     match outs.into_iter().next() {
         Some(Out::LockAndWrite(h)) => Ok(*h),
@@ -166,8 +163,8 @@ fn the_handover_names_each_seed_without_its_passphrase() {
     assert_eq!(handed.base, vec![fp_text(bare)]);
 }
 
-/// Invariant: What a vault held is handed over as it was before the backup's first Save into it, a save refused part way and pressed again included.
-/// Regression: It was read again at the second press, so what the first had written counted as the person's own and stayed in the vault when the plan took it out.
+/// Invariant: What a vault held is handed over as it was before the backup's first Save into it, a save refused part way and pressed again included, with the keys of the other wallets it holds.
+/// Regression: It was read again at the second press, so what the first had written counted as the person's own and stayed in the vault when the plan took it out; and a key another wallet in the vault needs was not named, so it could be taken out with this backup's.
 /// Owner: app
 #[test]
 fn a_vault_is_handed_over_with_what_it_held_before_the_first_save() {
@@ -197,6 +194,37 @@ fn a_vault_is_handed_over_with_what_it_held_before_the_first_save() {
         vault.before,
         vec![Text::of(&format!("w{}", &*other.id().to_hex()))]
     );
+    let names = |p: &WalletPolicy| {
+        let fps = p.keys().iter().filter_map(|k| k.fingerprint());
+        fps.map(fp_text).collect::<Vec<_>>()
+    };
+    let others = |fp: &Text| vault.others.contains(fp);
+    assert!(names(&other).iter().all(others), "{:?}", vault.others);
+    assert!(!names(ours).iter().any(others), "{:?}", vault.others);
+}
+
+/// Invariant: With a vault of the plan locked again after its save, and another vault open, Lock and write hands nothing over; with it open again it does.
+/// Regression: The vault left out was sealed by no lock, so its stick was written from the file as it was before the save.
+/// Owner: app
+#[test]
+fn a_vault_of_the_plan_that_is_not_open_is_not_handed_over() {
+    let held = with_a_passphrase();
+    let with = |shelf| {
+        TestView::device()
+            .with_selftest_passed()
+            .with_vaults(Box::new(shelf))
+    };
+    let view = with(shelf_with(Vec::new()));
+    let mut flow = planned(&held, 1);
+    let _ = save_into(&mut flow, 0, None, &on(&view, &held));
+    let elsewhere = with(another_shelf());
+    let cx = on(&elsewhere, &held);
+    for answer in [Err(LockRefused::NotOpen(0)), Ok(())] {
+        assert!(lock_and_write(&mut flow, answer, &cx).is_err());
+    }
+    // Open again, the same press hands it over.
+    let cx = on(&view, &held);
+    assert!(lock_and_write(&mut flow, Ok(()), &cx).is_ok());
 }
 
 /// Invariant: An open vault that is one of the plan's already is not saved into as another: the press says which it is, that vault's item stays done, and the other stays to do.

@@ -854,7 +854,8 @@ composite is the one place the hand-over is written, and its test is one routing
 - **Built:** Write to sticks' body (`faraday-backup` `sticks_item.rs`): a row for each stick of
   the plan's map, "Vault 1 (Place 1)" or "Stick 4 · 2 files", each Not written before the lock;
   Lock and write refused while the open vaults keep copies of the plan that differ
-  (`Refusal::PlansDiffer`, `plan.rs`) or a vault keeps it for the other key order; `Release`, sent by the backup flow for each key its wallet
+  (`Refusal::PlansDiffer`, `plan.rs`; the lines each vault's copy keeps of its own, the other
+  vaults' seals and the keys that wait, are not compared) or a vault keeps it for the other key order; `Release`, sent by the backup flow for each key its wallet
   part holds once every stick is written, none before (`faraday-backup-flow` `write.rs`), and by the wallets area for each key held for the backup whose seed the plan keeps on no stick (only on paper), as Back up says once every item but Write to sticks is done, none before (`faraday-backup` `release.rs`); neither releases a key another wallet's backup keeps until its own last stick is written (`BackupFlow::keeps`).
 - **Open:** Write to sticks' rows' files under each row and their ticks once written, Back up opened again on the wallet after the unlock reading the carried marks
   (its `Own::PastLock` is not sent), and the round after the lock (BACKUP-FLOW §15.8); the sheets and
