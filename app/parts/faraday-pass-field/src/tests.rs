@@ -424,11 +424,13 @@ fn typing_moved_to_the_other_field_a_take_a_fill_and_a_lock_put_the_caret_at_the
     press(&mut s, Press::Box(First));
     type_in(&mut s, "e", By::Screen);
     assert_eq!(s.secret().as_str(), "abcde");
-    press(&mut s, Press::Box(Again));
     let _ = key(&mut s, Key::Home);
     let _ = s.take();
-    type_in(&mut s, "c", By::Screen);
+    type_in(&mut s, "ab", By::Screen);
+    assert_eq!(s.secret().as_str(), "ab");
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
+    press(&mut s, Press::Box(Again));
+    type_in(&mut s, "abc", By::Screen);
     assert_eq!(s.read_in(Again, true, false).revealed(), Some("abc"));
     let _ = key(&mut s, Key::Home);
     let _ = seen(update(&mut s, Msg::FillAgain(SecretText::of("xyz")), &cx));
@@ -530,4 +532,24 @@ fn a_stick_in_draws_the_field_taking_no_typing_whatever_its_owner_offers() {
     let free = s.read_in(Which::First, true, false);
     assert!(free.typing() && !free.stick_in());
     assert!(!s.read_in(Which::First, false, false).typing());
+}
+
+/// Invariant: A passphrase taken out of its field takes its repeat with it: nothing is held, typing is on the first box, and the next one typed on a hardware keyboard waits for the eye again.
+/// Regression: Only the first box was emptied, so after a refusal the old repeat stayed in the field and a passphrase typed anew went on without the person having looked at it.
+/// Owner: app
+#[test]
+fn a_passphrase_taken_out_leaves_nothing_behind() {
+    let mut s = State::pair(Kind::Bip39, Where::MakeSlot).waiting_for_eye();
+    for which in [Which::First, Which::Again] {
+        press(&mut s, Press::Box(which));
+        type_in(&mut s, PHRASE, By::Hardware);
+    }
+    press(&mut s, Press::Eye);
+    press(&mut s, Press::Eye);
+    assert!(s.ready() && !s.waits());
+    assert_eq!(s.take().as_str(), PHRASE);
+    assert!(!s.holds_any() && !s.on_again() && !s.waits());
+    type_in(&mut s, "a", By::Hardware);
+    assert_eq!(s.secret().as_str(), "a");
+    assert!(s.waits());
 }
