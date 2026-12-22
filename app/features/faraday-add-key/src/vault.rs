@@ -5,7 +5,7 @@
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{LoadVaultKey, VaultKeyRefusal};
-use faraday_kernel::{Ctx, Effects, FileId, Line, Public, Show, View, Worded};
+use faraday_kernel::{Ctx, Effects, FileId, Line, Public, Show, Ticket, View, Worded};
 use faraday_organisms::content::Block;
 use faraday_organisms::{ButtonModel, Shown, Style};
 use faraday_present::vault_keys::{locked, row_of};
@@ -92,7 +92,7 @@ pub(crate) fn ways<'s>(
 
 /// Load from vault: the session loads the seed of this fingerprint from the open vault that keeps
 /// it, and checks that the key it loads is of that fingerprint. Only the seed asked for.
-pub(crate) fn load(state: &State, fp: Fingerprint, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn load(state: &mut State, fp: Fingerprint, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(row) = row_of(&cx.view, fp).filter(|_| wanted(state) == Some(fp)) else {
         return Effects::none().note(Said::Gone);
     };
@@ -102,7 +102,10 @@ pub(crate) fn load(state: &State, fp: Fingerprint, cx: &Ctx<'_>) -> Effects<Msg,
         fingerprint: row.fingerprint,
         wallet: None,
     };
-    Effects::none().change(change, row.vault_name, |vault, done| Msg::VaultKey {
+    let ticket = state.from_vault.begin();
+    let asked = (ticket, row.vault_name);
+    Effects::none().change(change, asked, |(ticket, vault), done| Msg::VaultKey {
+        ticket,
         vault,
         done,
     })
@@ -125,12 +128,17 @@ pub(crate) fn open_vaults(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// The session's answer: the seed loaded ends Add a key as a seed typed does, back to the Result;
-/// else why not. A moving session and a lock say so themselves.
+/// else why not. A moving session and a lock say so themselves. An answer that comes once the page
+/// was left or begun for something else is no one's.
 pub(crate) fn loaded(
     state: &mut State,
+    ticket: Ticket,
     vault: Text,
     done: Result<Fingerprint, VaultKeyRefusal>,
 ) -> Effects<Msg, Out> {
+    if !state.from_vault.take(ticket) {
+        return Effects::none();
+    }
     let said = match done {
         Ok(fingerprint) => {
             let begun = state.begun.clone();
