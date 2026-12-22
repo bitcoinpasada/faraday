@@ -1614,7 +1614,12 @@ impl ShowFlow for Spend {
                             label: Shown::plain(s.step_fee_hold),
                             tone: HoldTone::Warning,
                             id: HOLD,
-                            offered: self.offered(view, Press::Hold),
+                            offered: self.offered(
+                                view,
+                                Press::Hold {
+                                    shown: i.holdable(),
+                                },
+                            ),
                         }));
                     }
                     Some(stop) => blocks.push(Block::Lost(CautionModel {

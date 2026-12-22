@@ -609,25 +609,26 @@ fn the_continue_that_ends_the_review_puts_a_complete_spends_files_out() {
 /// Owner: app
 #[test]
 fn finish_says_why_a_signed_transaction_is_not_finished() {
-    let tv = TestView::demo()
-        .with_key(test_seeds()[0])
-        .with_loaded_wallet(kits()[0].clone());
     let (_, cosigned) = spend().expect("the Savings spend");
-    let mut s = at_review(&tv, cosigned);
-    assert!(StepFlow::open(&mut s, Step::Finish));
-    let cautions = |s: &Spend| -> Vec<String> {
-        let lines = drawn_lines(s, &tv).into_iter();
+    let cautions = |tv: &TestView| -> Vec<String> {
+        let mut flow = offered_flow(tv, cosigned.clone());
+        let _ = touch(&mut flow, tv, (1600, 1100), &FlowPress::Open(Step::Finish));
+        assert_eq!(flow.inner().at(), Step::Finish);
+        let lines = drawn_lines(flow.inner(), tv).into_iter();
         lines
             .filter(|(k, _)| *k == "caution")
             .map(|(_, t)| t)
             .collect()
     };
+    let loaded = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
     let more = format!(" {}", EN.step_more);
     let short = Text::fill(EN.step_needs, &["1", &more, EN.step_signature]);
-    assert_eq!(cautions(&s), [short.as_str()]);
-    // The one signature in it is all a way of one key needs, and the script still wants two.
-    s.open.as_mut().expect("opened").work.needed = 1;
-    assert_eq!(cautions(&s), [EN.wallet_script_unsatisfied]);
+    assert_eq!(cautions(&loaded), [short.as_str()]);
+    // With no wallet here to say it needs two, the one signature in it is all that is asked, and
+    // the script still wants another.
+    assert_eq!(cautions(&TestView::demo()), [EN.wallet_script_unsatisfied]);
 }
 
 /// Invariant: A copy that completes a spend already reviewed owes the review again, and none of its files goes out before it: the Continue that ends that review puts them out and opens the next step.

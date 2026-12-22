@@ -28,9 +28,10 @@ pub struct Spend {
     /// A36). Put at the lock that follows, never at a plain lock.
     #[lock(public)]
     pub(crate) moved: Option<crate::kept::Offered>,
-    /// The held file asked for to open as a spend.
-    #[lock(session)]
-    pub(crate) asked: Option<Asked>,
+    /// The held file asked for to open as a spend: its answer is awaited, of the file asked for
+    /// last and of no spend given up since.
+    #[lock(public)]
+    pub(crate) opening: Waiting,
     /// The stick Import and sign brought the spend's PSBT in from, by its identity; none for a
     /// spend opened any other way (`main`'s `sign_from`).
     #[lock(session)]
@@ -40,16 +41,6 @@ pub struct Spend {
     #[lock(session)]
     pub(crate) others: crate::others::Others,
 }
-
-/// A held file asked for to open as a spend.
-pub(crate) struct Asked {
-    /// The file.
-    pub(crate) file: faraday_kernel::FileId,
-    /// The stick Import and sign brought it in from, by its identity.
-    pub(crate) stick: Option<faraday_port::Text>,
-}
-
-faraday_kernel::plain_at_lock!(Asked);
 
 /// A signing out: the ticket and the PSBT it was asked for.
 pub struct Pending {
@@ -79,7 +70,7 @@ impl Spend {
             signing: Waiting::default(),
             waits: WaitingSet::default(),
             moved: None,
-            asked: None,
+            opening: Waiting::default(),
             from_stick: None,
             others: crate::others::Others::default(),
         }

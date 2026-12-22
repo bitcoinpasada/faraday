@@ -206,7 +206,8 @@ fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
     assert!(signings(fx).is_empty());
     assert!(refusals(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
     assert!(StepFlow::open(&mut s, Step::Transaction));
-    let _ = press(&mut s, &tv, Press::Hold);
+    let hold = hold_shown(&s);
+    let _ = press(&mut s, &tv, hold);
     assert!(StepFlow::open(&mut s, Step::Sign));
     assert_eq!(
         sign_offered(&s, &tv),
@@ -255,7 +256,8 @@ fn the_fee_hold_says_the_fee_and_its_cases_and_goes_once_held() {
     let cases_at = at("plain", EN.step_fee_hold_cases).expect("the cases");
     let hold_at = at("hold", EN.step_fee_hold).expect("the hold");
     assert!(facts_at < cases_at && cases_at < hold_at);
-    let _ = press(&mut s, &tv, Press::Hold);
+    let hold = hold_shown(&s);
+    let _ = press(&mut s, &tv, hold);
     let held = drawn_lines(&s, &tv);
     assert!(!held.iter().any(|(k, _)| *k == "hold"));
     assert!(
@@ -694,16 +696,31 @@ pub(crate) fn offered_flow(tv: &TestView, bytes: Vec<u8>) -> State {
 
 /// Presses the Continue the open step's card draws, through the flow's root.
 pub(crate) fn tap_continue(flow: &mut State, tv: &TestView) {
-    let drawn = tv.showing(|view, show| {
-        faraday_present::onward_button(flow.inner(), view, show)
-            .is_some_and(|b| matches!(b.offered, Offered::Yes(_)))
-    });
-    assert!(drawn, "Continue is drawn");
-    let _ = route::<Spend>(
+    let _ = continued(flow, tv);
+}
+
+/// As [`tap_continue`]: what the press asks for.
+pub(crate) fn continued(flow: &mut State, tv: &TestView) -> FlowFx<Spend> {
+    assert!(continue_offered(flow, tv), "Continue is drawn");
+    route::<Spend>(
         flow,
         FlowPress::<Step, Press>::continue_hit().into(),
         &tv.ctx(),
-    );
+    )
+}
+
+/// The hold Review draws for the fee of `s` as it is now.
+fn hold_shown(s: &Spend) -> Press {
+    let shown = s.open().expect("opened").work.inspection.holdable();
+    Press::Hold { shown }
+}
+
+/// Whether the open step's card draws Continue to be pressed: false where it is refused.
+pub(crate) fn continue_offered(flow: &State, tv: &TestView) -> bool {
+    tv.showing(|view, show| {
+        faraday_present::onward_button(flow.inner(), view, show)
+            .is_some_and(|b| matches!(b.offered, Offered::Yes(_)))
+    })
 }
 
 /// The flow state of `bytes` offered and taken through every step before Sign by pressing each

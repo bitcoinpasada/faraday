@@ -342,14 +342,17 @@ impl Work {
         true
     }
 
-    /// The fee hold: the holdable dangers are held, only where a fee is what stops Review, on the
-    /// inspection as it is now. Whether it held.
-    pub(crate) fn hold(&mut self, edits: Edits) -> bool {
-        if !self.inspected_for(edits) || review_stop(&self.inspection, &[]) != Some(Stop::HoldFirst)
+    /// The fee hold: the holdable dangers are held, only where a fee is what stops Review, and
+    /// where those `shown` as it was held are the ones of the inspection as it is now. Whether it
+    /// held.
+    pub(crate) fn hold(&mut self, shown: Vec<WarningKind>, edits: Edits) -> bool {
+        if !self.inspected_for(edits)
+            || review_stop(&self.inspection, &[]) != Some(Stop::HoldFirst)
+            || shown != self.inspection.holdable()
         {
             return false;
         }
-        self.held = self.inspection.holdable();
+        self.held = shown;
         true
     }
 

@@ -296,3 +296,40 @@ fn a_nonce_hold_takes_a_finished_spends_files_back() {
     assert!(waiting.is_empty(), "both files are taken back");
     assert!(s.open().expect("open").work.spend.finished.is_none());
 }
+
+/// Invariant: A complete spend opened again after a move, whose key used its nonce before, puts no file out at the Continue that ends its review.
+/// Regression: Continue put the files out before the nonce check was made, so a transaction it holds was For the stick.
+/// Owner: app
+#[test]
+fn a_carried_spend_the_nonce_check_holds_puts_no_file_out() {
+    use crate::finish_tests::put_and_checked;
+    use crate::sign_tests::continued;
+    use faraday_bip::keys::Network;
+    use faraday_kernel::{Carried, Feature};
+    let bytes = spend_complete().expect("the signed spend");
+    let puts = |nonces: Nonces| {
+        let tv = TestView::device_on(Network::Testnet)
+            .with_loaded_wallet(kits()[0].clone())
+            .with_nonces(nonces);
+        let mut carried = Carried::empty();
+        let kept = crate::kept::Offered {
+            name: faraday_port::Text::of("pay.psbt"),
+            stick: None,
+            bytes: bytes.clone(),
+        };
+        carried.put(crate::kept::PSBT, &kept);
+        let mut flow = <Spend as Feature>::start(&mut carried, &tv.ctx()).0;
+        let mut names = Vec::new();
+        while matches!(flow.inner().at(), Step::Transaction | Step::Check) {
+            names.extend(put_and_checked(continued(&mut flow, &tv)).0);
+        }
+        names
+    };
+    assert_eq!(
+        puts(Nonces::of_entries(&[])),
+        ["pay-signed.psbt", "pay-final.txn"]
+    );
+    let clean = TestView::device().with_loaded_wallet(kits()[0].clone());
+    let used = reused(&reviewed(&clean, bytes.clone()));
+    assert_eq!(puts(Nonces::of_entries(&used)), Vec::<String>::new());
+}

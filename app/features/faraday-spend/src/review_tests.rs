@@ -3,16 +3,18 @@
 
 use faraday_app_test::TestView;
 use faraday_bip::bitcoin;
-use faraday_kernel::StepFlow;
+use faraday_kernel::{Feature, StepFlow, route};
 use faraday_organisms::content::Block;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_present::ShowFlow;
+use faraday_present::{FlowPress, ShowFlow};
 use faraday_psbt::Level;
 use faraday_strings::EN;
 use faraday_testkit::{kits, musig_unsigned, registrable, test_seeds, unsigned};
 
-use crate::{Own, Spend, Step};
+use crate::finish_tests::{P, frame};
+use crate::sign_tests::{continue_offered, offered_flow, tap_continue};
+use crate::{Own, Spend, State, Step};
 
 /// A spend of `bytes` open on its Review step.
 pub(crate) fn at_review(tv: &TestView, bytes: Vec<u8>) -> Spend {
@@ -718,38 +720,71 @@ fn checks_addresses_follow_the_spends_wallet() {
     assert!(has(&lines, "plain", EN.step_no_wallet_to_show), "{lines:?}");
 }
 
+/// A spend whose fee Review asks to hold, offered with no key here and taken to Review by its drawn
+/// Continues; the view it is drawn with; and the view once the key that makes its second output
+/// change is here, so the fee is a larger share of what is sent.
+fn fee_to_hold() -> (State, TestView, TestView) {
+    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
+        p.unsigned_tx.output[1].value = faraday_bip::bitcoin::Amount::from_sat(1_000_000);
+    });
+    let before = TestView::demo();
+    let mut flow = offered_flow(&before, bytes);
+    while flow.inner().at() != Step::Transaction {
+        tap_continue(&mut flow, &before);
+    }
+    let mut after = TestView::demo().with_key(test_seeds()[0]);
+    after.edit_session();
+    (flow, before, after)
+}
+
+/// The hold Review draws, as a press.
+fn drawn_hold(flow: &State, tv: &TestView) -> Option<P> {
+    let (hits, _) = frame(flow, tv, (1600, 1100));
+    hits.into_iter()
+        .find(|h| matches!(h, FlowPress::Own(crate::Press::Hold { .. })))
+}
+
+/// The key of [`fee_to_hold`]'s later view came.
+fn key_came(flow: &mut State, after: &TestView) {
+    use faraday_kernel::{KeyId, Notice, session::Changed};
+    let came = faraday_kernel::shared::Changed::Session(Changed::KeyCame(KeyId::minted(0)));
+    let _ = <Spend as Feature>::notice(flow, &Notice::Shared(&came), &after.ctx());
+}
+
 /// Invariant: A fee held on Review is asked to be held again where the session changes what the fee is of what is sent, and the hold that asks is drawn.
 /// Regression: The hold was drawn only while nothing was held, so a key loaded after a hold left Review saying to hold the fee with nothing to hold, and the spend could not go on.
 /// Owner: app
 #[test]
 fn a_fee_that_changed_after_its_hold_can_be_held_again() {
-    let bytes = tweaked(&unsigned(&kits()[1]).expect("a spend"), |p| {
-        p.unsigned_tx.output[1].value = faraday_bip::bitcoin::Amount::from_sat(1_000_000);
-    });
-    let hold = |s: &Spend, tv: &TestView| {
-        drawn_lines(s, tv)
-            .iter()
-            .any(|(k, t)| *k == "hold" && t == EN.step_fee_hold)
-    };
-    use faraday_kernel::shared::Changed as Shared;
-    use faraday_kernel::{KeyId, Notice, session::Changed};
-    let before = TestView::demo();
-    let mut s = at_review(&before, bytes);
-    assert!(hold(&s, &before));
-    let _ = s.own(Own::Press(crate::Press::Hold), &before.ctx());
-    assert!(!hold(&s, &before));
-    // The key makes the second output change, so the fee is a larger share of what is sent.
-    let mut after = TestView::demo().with_key(test_seeds()[0]);
-    after.edit_session();
-    let came = Shared::Session(Changed::KeyCame(KeyId::minted(0)));
-    let _ = StepFlow::notice(&mut s, &Notice::Shared(&came), &after.ctx());
-    let refused = |s: &Spend, tv: &TestView| {
-        tv.showing(|v, _| StepFlow::refuses(s, &Own::Press(crate::Press::SignHere), v).is_some())
-    };
-    assert!(refused(&s, &after), "another fee than the one held");
-    assert!(hold(&s, &after), "{:?}", drawn_lines(&s, &after));
-    let _ = s.own(Own::Press(crate::Press::Hold), &after.ctx());
-    assert!(!refused(&s, &after));
+    let (mut flow, before, after) = fee_to_hold();
+    assert!(!continue_offered(&flow, &before));
+    let hold = drawn_hold(&flow, &before).expect("the hold is drawn");
+    let _ = route::<Spend>(&mut flow, hold.into(), &before.ctx());
+    assert!(continue_offered(&flow, &before));
+    assert!(drawn_hold(&flow, &before).is_none(), "held");
+    key_came(&mut flow, &after);
+    assert!(
+        !continue_offered(&flow, &after),
+        "another fee than the one held"
+    );
+    let again = drawn_hold(&flow, &after).expect("the hold is drawn again");
+    let _ = route::<Spend>(&mut flow, again.into(), &after.ctx());
+    assert!(continue_offered(&flow, &after));
+}
+
+/// Invariant: A hold on the fee counts only for the figures it was drawn with: one under way when a key loads and changes the fee's share holds nothing, and the fee is held under its new figures.
+/// Regression: The hold's press did not say what it held, so one begun under a small share finished as the hold of a larger one the person had not read.
+/// Owner: app
+#[test]
+fn a_hold_under_way_when_the_fee_changes_holds_nothing() {
+    let (mut flow, before, after) = fee_to_hold();
+    let begun = drawn_hold(&flow, &before).expect("the hold is drawn");
+    key_came(&mut flow, &after);
+    let _ = route::<Spend>(&mut flow, begun.into(), &after.ctx());
+    assert!(!continue_offered(&flow, &after), "held for other figures");
+    let now = drawn_hold(&flow, &after).expect("the hold is still asked");
+    let _ = route::<Spend>(&mut flow, now.into(), &after.ctx());
+    assert!(continue_offered(&flow, &after));
 }
 
 /// Invariant: Review, and the pane beside it, state what the transaction does: the amount that leaves, the fee, and in the pane the recipient and the change that comes back, each the transaction's own; Your choices states the same amount.

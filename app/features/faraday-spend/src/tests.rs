@@ -411,6 +411,7 @@ fn a_carried_psbt_opens_spend_again() {
     let cx = tv.ctx();
     let kept = crate::kept::Offered {
         name: faraday_port::Text::of("from-host.psbt"),
+        stick: None,
         bytes: bytes.clone(),
     };
     let mut carried = Carried::empty();
