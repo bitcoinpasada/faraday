@@ -321,8 +321,17 @@ fn a_share_of_the_description_is_on_the_stick() {
     forward(&mut run);
     super::backup_other_order::templates_and_copy(&mut run);
     let stick = saved_and_written(&mut run);
-    let shares = stick.iter().filter(|l| l.starts_with("share ")).count();
-    assert_eq!(shares, 1, "{stick:?}");
+    let shares: Vec<_> = stick.iter().filter(|l| l.starts_with("share ")).collect();
+    // The second of three shares, each short of one key, holds the wallet's second and third.
+    let keys = ["CF2E083D: ", "5D388376: ", "9A6A2580: "];
+    let held: Vec<_> = shares.iter().map(|s| keys.map(|k| s.contains(k))).collect();
+    assert_eq!(held, [[false, true, true]], "{stick:?}");
+    // The plan beside it is the one the board shows: that share in the vault, whose one stick is
+    // at the first place.
+    let plan = stick.iter().find(|l| l.starts_with("plan "));
+    let says = |t: &str| plan.is_some_and(|p| p.split("; ").any(|l| l == t));
+    assert!(says("spot vault0 seed2 wallet share1"), "{stick:?}");
+    assert!(says("spot stick0.0 stick0"), "{stick:?}");
 }
 
 /// Invariant: With a codex32 string in a vault, the vault file on the stick holds that string.

@@ -596,7 +596,7 @@ fn backup_line(r: &Record) -> Option<String> {
         kind::CODEX32_SHARE => format!("string {}", of(field::CODEX32_STRING)),
         kind::WALLET => format!("wallet {}", of(field::WALLET)),
         kind::WALLET_SHARE => format!("share {}", of(field::SHARE)),
-        kind::PLAN => String::from("plan"),
+        kind::PLAN => format!("plan {}", of(field::PLAN_ANSWERS).replace('\n', "; ")),
         _ => return None,
     })
 }
