@@ -32,6 +32,8 @@ struct TestSession {
     answers: usize,
     waiting: Vec<session::WaitingItem>,
     inbox: Vec<session::FileView>,
+    /// What files of the Inbox are to Check a timestamp, by handle.
+    timestamps: Vec<(faraday_kernel::FileId, session::TimestampFile)>,
     outbox: Vec<session::FileView>,
     /// The session's wallets: the loaded ones, then the silent payments records.
     wallets: Vec<session::WalletView>,
@@ -183,6 +185,14 @@ impl session::Read for TestSession {
         &self.inbox
     }
 
+    fn timestamp_file(&self, id: faraday_kernel::FileId) -> session::TimestampFile {
+        self.timestamps
+            .iter()
+            .find(|(f, _)| *f == id)
+            .map(|(_, told)| *told)
+            .unwrap_or_default()
+    }
+
     fn outbox(&self) -> &[session::FileView] {
         &self.outbox
     }
@@ -235,6 +245,8 @@ pub struct TestView {
     outbox: Vec<String>,
     /// The Inbox's files, by name and kind (a test answers the read of one itself).
     inbox: Vec<(String, session::FileKind)>,
+    /// What files of the Inbox are to Check a timestamp, by name.
+    timestamps: Vec<(String, session::TimestampFile)>,
     /// The names of the files (either box) held as an unprotected secret.
     secret_files: Vec<String>,
     vault_files: Vec<String>,
@@ -323,6 +335,7 @@ impl TestView {
                 answers: 0,
                 waiting: Vec::new(),
                 inbox: Vec::new(),
+                timestamps: Vec::new(),
                 outbox: Vec::new(),
                 wallets: Vec::new(),
                 edits: faraday_kernel::Edits::NONE,
@@ -357,6 +370,7 @@ impl TestView {
             published: None,
             outbox: Vec::new(),
             inbox: Vec::new(),
+            timestamps: Vec::new(),
             secret_files: Vec::new(),
             vault_files: Vec::new(),
             silent: Vec::new(),
@@ -527,6 +541,18 @@ impl TestView {
                 secret: self.secret_files.contains(&self.outbox[n]),
             })
             .collect();
+        let timestamps = self
+            .timestamps
+            .iter()
+            .filter_map(|(name, told)| {
+                let (_, n) = self
+                    .inbox
+                    .iter()
+                    .zip(100..)
+                    .find(|((of, _), _)| of == name)?;
+                Some((faraday_kernel::FileId::minted(n), *told))
+            })
+            .collect();
         let inbox = self
             .inbox
             .iter()
@@ -580,6 +606,7 @@ impl TestView {
             answers: self.answers,
             waiting,
             inbox,
+            timestamps,
             outbox,
             wallets,
             edits: self.edits,
@@ -794,6 +821,15 @@ impl TestView {
     #[must_use]
     pub fn with_inbox_file(mut self, name: &str, kind: session::FileKind) -> Self {
         self.inbox.push((name.to_string(), kind));
+        self.rebuild_session();
+        self
+    }
+
+    /// The Inbox's file of this name is `told` to Check a timestamp, as the session tells it from
+    /// the file's bytes. Add it before or after the file.
+    #[must_use]
+    pub fn with_timestamp_file(mut self, name: &str, told: session::TimestampFile) -> Self {
+        self.timestamps.push((name.to_string(), told));
         self.rebuild_session();
         self
     }

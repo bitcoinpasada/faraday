@@ -25,6 +25,7 @@ fn hostile_ots() {
                 progress: |_, _| {},
             });
             let _ = Header::parse(Network::Regtest, bytes);
+            let _ = faraday_ots::header_bytes(bytes, true);
             if let Ok(proof) = Proof::parse(&c, bytes) {
                 let text =
                     include_str!("../../../../tools/vectors/opentimestamps/headers/358391.hex");
