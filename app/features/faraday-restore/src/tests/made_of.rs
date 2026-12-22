@@ -140,7 +140,7 @@ fn the_quorum_chosen_stays_within_the_keys() {
     assert_eq!(of(&flow), (4, 4));
 }
 
-/// Invariant: Check marks the wallet checked only by It matches, once the session has marked it: a refusal stays on Check with its reason, I have nothing to compare marks nothing and does not take a mark away; and a way on from Done ends the restore.
+/// Invariant: Back goes no further than Check, which marks the wallet checked only by It matches, once the session has marked it: a refusal stays on Check with its reason, I have nothing to compare marks nothing and does not take a mark away; and a way on from Done ends the restore.
 /// Regression: A wallet nobody compared is marked checked, or a mark the session refused reads as made.
 /// Owner: app
 #[test]
@@ -165,6 +165,8 @@ fn check_marks_the_wallet_only_when_it_matches() {
         Some(Answer::Checked(matches)) => Some(matches),
         _ => None,
     };
+    let back = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    assert_eq!((back.refused.len(), flow.inner().at), (1, Step::Check));
     let nothing = say(&mut flow, &tv, Own::NothingToCompare);
     assert!(nothing.changes.is_empty());
     assert_eq!((flow.inner().at, said(&flow)), (Step::Done, Some(false)));

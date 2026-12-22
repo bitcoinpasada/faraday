@@ -988,8 +988,7 @@ impl StepFlow for Restore {
         }
     }
 
-    /// Once the wallet is made the steps that made it are closed: Back from Check leaves, with the
-    /// wallet in the session.
+    /// Once the wallet is made the steps that made it are closed: Back goes no further than Check.
     fn back_stop(&self) -> Option<Step> {
         self.made.is_some().then_some(Step::Seeds)
     }
@@ -1097,8 +1096,7 @@ impl StepFlow for Restore {
         }
         let list = self.steps_list();
         match list.iter().position(|s| *s == self.at) {
-            // The made wallet's steps are not opened again: Back from Check leaves.
-            Some(i) if i > 0 && !(self.made.is_some() && list[i - 1] == Step::Seeds) => {
+            Some(i) if i > 0 => {
                 self.at = list[i - 1];
                 self.problem = None;
                 self.failed = None;
