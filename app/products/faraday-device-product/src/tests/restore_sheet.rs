@@ -5,9 +5,11 @@ use faraday_files_area::{FilesPress, Offer};
 use faraday_restore::Press as R;
 use faraday_strings::{EN, fill};
 
+use super::files_in_faraday_rows::unlocked;
+use super::files_menu_offers::{offer, share_sheet, to_files};
 use super::restore_load_wallet::{DESCRIPTION, answer_the_vault_question, on_files_with, restore};
 use super::restore_slot::{add_words, onward, words_way};
-use super::{ORDINARY, Run, files_press, has};
+use super::{ORDINARY, ORDINARY_TOO, Run, files_press, has};
 
 /// The first receive address Bitcoin Core gives for `DESCRIPTION` (`faraday-restore`'s tests).
 const FIRST: &str = "bc1qrlgcpdvvkk0x9arrm7vf2tf807wmpvxtvmg56cse8ddxc54qvzgq5kt84t";
@@ -104,4 +106,48 @@ fn a_shared_wallet_is_added_only_by_the_hold_on_the_sheet_of_its_keys() {
         "one key is left not checked: {:?}",
         run.texts()
     );
+}
+
+/// Invariant: A wallet put together from a share file in Files and the share sheet an open vault keeps comes in as any shared wallet does: Make the wallet shows the sheet of all three keys, the key from the vault's sheet as not checked, and only its hold adds the wallet.
+/// Regression: Restore read the file alone and stood short of a key; or the wallet the vault's sheet completed was added with no key shown.
+/// Owner: app
+#[test]
+fn a_wallet_an_open_vaults_share_sheet_completes_is_shown_on_the_sheet_too() {
+    use faraday_fixture_adapters::Fixtures;
+    use faraday_port::bytes::Bytes;
+    let vault = faraday_testkit::share_vault(ORDINARY_TOO, &share_sheet(&[2]), DESCRIPTION);
+    let mut fixtures = Fixtures::device(std::path::Path::new(""));
+    fixtures.display_of(1920, 1080, 160);
+    fixtures.carrying(faraday_port::storage::Carry {
+        inbox: vec![
+            (
+                faraday_text::Text::of("kept.kdbx"),
+                Bytes::new(vault.expect("the vault")),
+            ),
+            (
+                faraday_text::Text::of("a.txt"),
+                Bytes::new(share_sheet(&[0, 1]).into_bytes()),
+            ),
+        ],
+        outbox: Vec::new(),
+        kept: Vec::new(),
+    });
+    let mut run = Run::start_with(fixtures, 1920, 1080);
+    run.watch_text();
+    unlocked(&mut run);
+    to_files(&mut run);
+    offer(&mut run, |o| matches!(o, Offer::RestoreShares));
+    answer_the_vault_question(&mut run);
+    run.touch(&words_way());
+    run.rest();
+    add_words(&mut run, ORDINARY);
+    for _ in 0..2 {
+        run.scroll_to(&restore(R::NotHere));
+        run.touch(&restore(R::NotHere));
+        run.rest();
+    }
+    onward(&mut run);
+    asks_with_two_unchecked(&run);
+    run.hold(&restore(R::Confirm));
+    assert!(joined(&run).contains(FIRST), "Check: {:?}", run.texts());
 }

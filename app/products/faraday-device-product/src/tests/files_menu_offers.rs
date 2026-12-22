@@ -68,7 +68,7 @@ pub(super) fn to_files(run: &mut Run) {
 }
 
 /// The menu of the first file listed that offers what `is` says opened, and that line pressed.
-fn offer(run: &mut Run, is: impl Fn(&Offer) -> bool) {
+pub(super) fn offer(run: &mut Run, is: impl Fn(&Offer) -> bool) {
     let line = files_press(|f| matches!(f, FilesPress::Offer(o) if is(o)));
     let menu = files_press(|f| matches!(f, FilesPress::Menu(_)));
     let hits = run.runtime.hits();
@@ -89,6 +89,22 @@ fn offer(run: &mut Run, is: impl Fn(&Offer) -> bool) {
         run.rest();
     }
     panic!("no file offers it: {:?}", run.page_lines());
+}
+
+/// A share sheet of `DESCRIPTION`'s wallet with its keys at `which`.
+pub(super) fn share_sheet(which: &[usize]) -> String {
+    let keys: Vec<&str> = super::restore_load_wallet::DESCRIPTION
+        .split('[')
+        .skip(1)
+        .collect();
+    let mut s = "# Partial\nName: T\nPolicy: 2 of 3\nFormat: P2WSH\n".to_owned();
+    for k in which {
+        let (origin, key) = keys[*k].split_once(']').expect("an origin");
+        let (fp, path) = origin.split_once('/').expect("a path");
+        let xpub = key.split('/').next().expect("a key");
+        s.push_str(&format!("\nDerivation: m/{path}\n{fp}: {xpub}\n"));
+    }
+    s
 }
 
 fn page_of(page: faraday_device::Page) -> (&'static str, u32) {
@@ -198,21 +214,7 @@ fn a_share_a_key_and_a_krux_code_open_the_page_that_takes_them() {
 /// Owner: app
 #[test]
 fn share_files_restore_together_and_an_outbox_file_is_shown_as_a_code() {
-    let keys: Vec<&str> = super::restore_load_wallet::DESCRIPTION
-        .split('[')
-        .skip(1)
-        .collect();
-    let sheet = |which: &[usize]| {
-        let mut s = "# Partial\nName: T\nPolicy: 2 of 3\nFormat: P2WSH\n".to_owned();
-        for k in which {
-            let (origin, key) = keys[*k].split_once(']').expect("an origin");
-            let (fp, path) = origin.split_once('/').expect("a path");
-            let xpub = key.split('/').next().expect("a key");
-            s.push_str(&format!("\nDerivation: m/{path}\n{fp}: {xpub}\n"));
-        }
-        s
-    };
-    let (one, two) = (sheet(&[0, 1]), sheet(&[1, 2]));
+    let (one, two) = (share_sheet(&[0, 1]), share_sheet(&[1, 2]));
     let mut run = on_files(
         "sheets",
         &[],
