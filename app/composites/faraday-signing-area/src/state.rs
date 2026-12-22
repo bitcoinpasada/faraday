@@ -33,6 +33,15 @@ pub struct State {
 }
 
 impl State {
+    /// Whether `page`'s step has a press that draws the system's randomness.
+    #[must_use]
+    pub fn draws_at_press(&self, page: crate::Page) -> bool {
+        match page {
+            crate::Page::Spend => self.spend.inner().draws_at_press(),
+            _ => false,
+        }
+    }
+
     /// The guide's section of the card the page on show stands at: the open flow's step, none
     /// where the guide's page has no section for it.
     #[must_use]

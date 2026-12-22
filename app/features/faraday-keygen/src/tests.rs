@@ -869,3 +869,23 @@ fn what_is_entered_for_a_key_cautions_on_an_online_product_alone() {
         assert_eq!(cautions(&w), 1, "{}", way.index());
     }
 }
+
+/// Invariant: Only the Enter step of SLIP-39 shares, whose Next deals the set, says its press draws the system's randomness; the same step of words does not.
+/// Regression: The small panel's menu offered no Add randomness before the shares' identifier and split were drawn.
+/// Owner: app
+#[test]
+fn only_the_shares_enter_step_draws_at_its_press() {
+    for (form, words, draws) in [(Form::Words, 12, false), (Form::Slip39, 20, true)] {
+        let mut w = Walk::on(view());
+        let _ = w.start(Start::Make(form));
+        let _ = w.making(Making::Words(words));
+        assert!(!w.kg().draws_at_press());
+        // A share's length card waits for Continue.
+        if w.at() == Step::Length {
+            let _ = w.next();
+        }
+        let _ = w.making(Making::Way(Way::Coins.index()));
+        assert!(w.at() == Step::Enter);
+        assert_eq!(w.kg().draws_at_press(), draws);
+    }
+}

@@ -12,9 +12,12 @@ use faraday_organisms::chart::{
 };
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::row_details::OfferModel;
-use faraday_organisms::{ButtonModel, Icon, Offered, Role, Shown, Style};
+use faraday_organisms::{
+    AddressModel, ButtonModel, CautionModel, CautionSize, Icon, Offered, Role, Shown, Style,
+};
 use faraday_plan::At;
 use faraday_plan::age::{Interval, NodeAge};
+use faraday_present::key_block::over_addresses;
 use faraday_present::offer;
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -236,6 +239,57 @@ fn card<'s>(
             signing,
         }),
     }
+}
+
+/// Whether a key of the wallet made here still waits for its backup: it signs nothing, and none
+/// of its receive addresses is shown, nor any code of one (F31).
+pub(crate) fn waits_for_backup(view: &View<'_>, w: &WalletView) -> bool {
+    let held = faraday_present::confirm::held_keys(view);
+    w.policy
+        .keys()
+        .iter()
+        .any(|k| k.fingerprint().is_some_and(|f| held.contains(&f)))
+        || w.policy
+            .silent()
+            .is_some_and(|r| held.contains(&r.fingerprint))
+}
+
+/// The card's last line, **First receive address** (`main`'s `first_receive_row`): address 0/0
+/// whole, its press opening its code, under the caution where keys are not checked. While a key
+/// waits for its backup, Back up before you receive stands in its place, with no address and no
+/// press. A silent payments wallet's one address is on its own page.
+fn first_receive<'s>(
+    state: &State,
+    view: &View<'_>,
+    w: &WalletView,
+    s: &'s Strings,
+) -> Vec<Block<'s, Press>> {
+    if w.policy.silent().is_some() {
+        return Vec::new();
+    }
+    let caution = over_addresses(view, w, s);
+    if waits_for_backup(view, w) {
+        let mut blocks = vec![Block::Heading(Shown::plain(s.wallets_first_receive))];
+        blocks.extend(caution);
+        blocks.push(Block::Caution(CautionModel {
+            text: Shown::plain(s.glance_back_up_before),
+            size: CautionSize::Body,
+        }));
+        return blocks;
+    }
+    let Some(address) = state.receive(w.id) else {
+        return Vec::new();
+    };
+    let mut blocks: Vec<_> = caution.into_iter().collect();
+    blocks.push(Block::Address(
+        AddressModel {
+            label: Shown::plain(s.wallets_first_receive),
+            address: Shown::made(address.clone()),
+            mark: None,
+        },
+        gate(state, view, Press::Receive(w.id)),
+    ));
+    blocks
 }
 
 /// A wallet's chart: the wallet, then its keys, then its backup as an open vault's plan keeps it
@@ -667,14 +721,7 @@ pub(crate) fn content<'s>(
     // The keys still held for their backup: a Yours key among them signs once it is done.
     let held: Vec<Fingerprint> = faraday_present::confirm::held_keys(view);
     // A key of this wallet held for its backup: it signs nothing until the backup is written.
-    let waits = w
-        .policy
-        .keys()
-        .iter()
-        .any(|k| k.fingerprint().is_some_and(|f| held.contains(&f)))
-        || w.policy
-            .silent()
-            .is_some_and(|r| held.contains(&r.fingerprint));
+    let waits = waits_for_backup(view, w);
     // A vault open keeps a holder's name.
     let keep = view.vaults.open().ids().next().is_some();
     let mut wallet_card = card(state, view, (w, built, waits), &loaded, s);
@@ -690,5 +737,6 @@ pub(crate) fn content<'s>(
         (&held, &loaded, keep),
         s,
     ))));
+    blocks.extend(first_receive(state, view, w, s));
     Content(blocks)
 }

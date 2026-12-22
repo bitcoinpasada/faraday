@@ -457,6 +457,7 @@ pub fn guide_tool<'s, R: faraday_organisms::Pressed>(
         press: lift(guide_open(view, key, place_free)),
         lit: false,
         goes: 0,
+        folds: false,
     })
 }
 

@@ -133,12 +133,14 @@ impl BackUp {
             }
             QuickAt::Kef => blocks.extend(self.kef_blocks(0, view, show.strings())),
             QuickAt::End => {
-                let address = self.quick().and_then(|q| q.receive.as_ref());
-                blocks.push(Block::Rows(vec![row(
-                    Shown::plain(EN.compact_first_receive),
-                    address.map_or(Shown::plain(""), |a| Shown::made(a.clone())),
-                    QuickPress::Receive,
-                )]));
+                if !self.quick_receive_held(view) {
+                    let address = self.quick().and_then(|q| q.receive.as_ref());
+                    blocks.push(Block::Rows(vec![row(
+                        Shown::plain(EN.compact_first_receive),
+                        address.map_or(Shown::plain(""), |a| Shown::made(a.clone())),
+                        QuickPress::Receive,
+                    )]));
+                }
                 blocks.push(Block::Buttons(vec![
                     button(EN.compact_show_wallet, Style::Filled, QuickPress::WalletQr),
                     button(EN.backup_done_change, Style::Outlined, QuickPress::Plan),

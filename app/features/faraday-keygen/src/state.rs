@@ -155,6 +155,13 @@ impl KeyGen {
         self.codex32_slot
     }
 
+    /// Whether the step's press draws the system's randomness: the Enter step of SLIP-39
+    /// shares, whose Next deals the set (`docs/OWN-RANDOMNESS.md` §8.1 row 2).
+    #[must_use]
+    pub fn draws_at_press(&self) -> bool {
+        self.making.shares() && self.at == Step::Enter && !self.making.locked()
+    }
+
     /// The making.
     pub fn making(&self) -> &faraday_key_making::State {
         &self.making
