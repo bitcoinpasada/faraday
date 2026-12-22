@@ -5,7 +5,7 @@ use faraday_kernel::{
 };
 use faraday_present::vault_first::{Taken, VaultAnswer, VaultWhy};
 use faraday_text::Text;
-use faraday_ways_in::Opening;
+use faraday_ways_in::{Opening, Wants};
 
 use crate::config::{Export, Unread};
 use crate::follow::{Kept, Read};
@@ -123,8 +123,22 @@ impl Restore {
         if kind.all_sign() {
             self.m = self.n;
         }
-        self.problem = None;
+        self.wallet_changed();
         self.next(crate::Step::Kind);
+    }
+
+    /// What the wallet is made of changed (its kind, quorum, account, path or a slot): a wallet
+    /// waiting for its confirmation was made of what stood before, and so was why the last make or
+    /// key was refused, so all go, and with them a field open for the xpub of the slot that was
+    /// open. Called wherever one of them changes, so Make the wallet never
+    /// confirms another wallet than the one shown.
+    pub(crate) fn wallet_changed(&mut self) {
+        self.confirm = None;
+        self.failed = None;
+        self.problem = None;
+        if self.typing == Some(Typing::Xpub) {
+            self.close_field();
+        }
     }
 
     /// The fewest keys the wallet takes: as many as the seeds taken, and two for a multisig
@@ -159,6 +173,7 @@ impl Restore {
         if self.kind.all_sign() {
             self.m = self.n;
         }
+        self.wallet_changed();
     }
 
     /// The signatures stepped: from 1 to the keys; every key for MuSig2.
@@ -171,6 +186,7 @@ impl Restore {
             Count::More => self.m.saturating_add(1),
         }
         .clamp(1, self.n.max(1));
+        self.wallet_changed();
     }
 
     /// The seeds make the wallet: nothing comes from a description. The seeds taken so far go
@@ -179,7 +195,7 @@ impl Restore {
         self.forget_description();
         self.taken.clear();
         self.xpubs.clear();
-        self.problem = None;
+        self.wallet_changed();
         self.done[crate::Step::Seeds.index()] = false;
         self.next(crate::Step::Description);
     }
@@ -199,16 +215,21 @@ impl Restore {
         }))
     }
 
-    /// Costs a key derivation for each seed taken, and one more. Add a key's answer: the seed
-    /// taken for a slot, unless the slots refuse it (`main`'s `restore_took`, with the fingerprint
-    /// alone: the whole key was matched before it loaded), or a cosigner's key in hand is this
-    /// seed's, by its fingerprint or by its key at the kind's path.
+    /// Costs a key derivation for each seed taken, one at each of the description's paths of the
+    /// seed's fingerprint, and one more. A key of the session for the open slot: Add a key's
+    /// answer, one picked in Your choices or one sent from This session. The slots take it or say
+    /// why not (`main`'s `restore_took`), a described slot only where its whole key at the slot's
+    /// path is the slot's, never by its fingerprint alone; and a key a cosigner's key in hand
+    /// already is (by its fingerprint or by its key at the kind's path) is refused.
     fn took(&mut self, fp: faraday_bip::keys::Fingerprint, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        let keys = cx.view.session.keys();
         // The wallet is made of the seeds it took: a key that comes in after is none of them.
-        if self.made.is_some() {
+        let (None, Some(i)) = (&self.made, keys.position(fp)) else {
             return FlowFx::<Restore>::none();
-        }
-        if let Some(why) = self.wants().refusal(fp, None) {
+        };
+        let key_at =
+            |path: &faraday_bip::bitcoin::bip32::DerivationPath| keys.xpub_at(cx.compute, i, path);
+        if let Some(why) = self.wants().refusal(fp, Some(&key_at)) {
             self.problem = Some(why);
             return FlowFx::<Restore>::none();
         }
@@ -219,38 +240,29 @@ impl Restore {
         {
             return FlowFx::<Restore>::none().note(NotRead::InHand(slot));
         }
-        // A described wallet's seed fills every slot of its fingerprint, Not here or empty.
+        // A described wallet's seed fills every slot whose key it gives, Not here or empty; one
+        // that fills none is refused, though it is the key of a slot filled before.
         if let Some(d) = self.described.as_mut() {
+            let mut fills = false;
             for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
-                if slot.fingerprint == fp {
+                let its = Wants::Described(vec![slot.clone()]);
+                if *mark != Mark::Seed && its.refusal(fp, Some(&key_at)).is_none() {
                     *mark = Mark::Seed;
+                    fills = true;
                 }
+            }
+            if !fills {
+                self.problem = Some(faraday_ways_in::SlotRefusal::NotAKey);
+                return FlowFx::<Restore>::none();
             }
         }
         if !self.taken.contains(&fp) {
             self.taken.push(fp);
+            self.wallet_changed();
         }
         self.problem = None;
         self.slot_forms = false;
         FlowFx::<Restore>::none()
-    }
-
-    /// Costs a key derivation at each of the description's paths, and what `took` costs. A key
-    /// the session holds, picked in Your choices for the open slot: a described wallet's slot
-    /// takes it only where its whole key at the slot's path is the slot's, as Add a key checks a
-    /// seed typed; then it is taken as Add a key's answer is.
-    fn loaded(&mut self, fp: faraday_bip::keys::Fingerprint, cx: &Ctx<'_>) -> FlowFx<Restore> {
-        let keys = cx.view.session.keys();
-        let Some(i) = keys.position(fp) else {
-            return FlowFx::<Restore>::none();
-        };
-        let key_at =
-            |path: &faraday_bip::bitcoin::bip32::DerivationPath| keys.xpub_at(cx.compute, i, path);
-        if let Some(why) = self.wants().refusal(fp, Some(&key_at)) {
-            self.problem = Some(why);
-            return FlowFx::<Restore>::none();
-        }
-        self.took(fp, cx)
     }
 
     /// Costs a key derivation for each seed taken, and one more. The slot a cosigner's key of
@@ -293,6 +305,7 @@ impl Restore {
     fn forget_description(&mut self) {
         if self.described.take().is_some() {
             self.taken.clear();
+            self.done[Step::Description.index()] = false;
         }
         self.pieces = faraday_codec::pieces::Pieces::new();
     }
@@ -303,7 +316,7 @@ impl Restore {
             && let Some(mark) = d.marks.iter_mut().find(|m| **m == Mark::Empty)
         {
             *mark = Mark::Away;
-            self.problem = None;
+            self.wallet_changed();
         }
     }
 
@@ -316,6 +329,7 @@ impl Restore {
             .filter(|m| **m == Mark::Away)
         {
             *mark = Mark::Empty;
+            self.wallet_changed();
         }
     }
 
@@ -404,7 +418,8 @@ impl Restore {
         self.close_field();
         self.pieces = faraday_codec::pieces::Pieces::new();
         self.taken.clear();
-        self.problem = None;
+        self.xpubs.clear();
+        self.wallet_changed();
         self.account_open = false;
         self.more_kinds = false;
         // The Vault question is done only once it is answered: a description read first waits
@@ -460,7 +475,7 @@ impl Restore {
         match self.cosigner(text, cx) {
             Ok(key) => {
                 self.xpubs.push(key);
-                self.problem = None;
+                self.wallet_changed();
                 FlowFx::<Restore>::none()
             }
             Err(why) => FlowFx::<Restore>::none().note(why),
@@ -560,6 +575,7 @@ impl Restore {
         // The cosigners' keys were taken at the account's path.
         if by.is_some() {
             self.xpubs.clear();
+            self.wallet_changed();
         }
     }
 
@@ -618,6 +634,7 @@ impl Restore {
         };
         self.asking = true;
         self.failed = None;
+        self.problem = None;
         // The session names the wallet and checks it against its keys and network.
         let add = session::AddWallet {
             policy,
@@ -978,8 +995,7 @@ impl StepFlow for Restore {
         }
     }
 
-    /// Once the wallet is made the steps that made it are closed: Back from Check leaves, with the
-    /// wallet in the session.
+    /// Once the wallet is made the steps that made it are closed: Back goes no further than Check.
     fn back_stop(&self) -> Option<Step> {
         self.made.is_some().then_some(Step::Seeds)
     }
@@ -1062,7 +1078,13 @@ impl StepFlow for Restore {
                 self.account_open = false;
                 self.next(self.at);
             }
-            Step::Seeds if self.made.is_none() => return self.make(cx),
+            Step::Seeds if self.made.is_none() => {
+                // A path typed and not yet taken is the path on the screen: the wallet is made at it.
+                if self.typing == Some(Typing::Path) {
+                    let _ = self.take_typed(cx);
+                }
+                return self.make(cx);
+            }
             Step::Check => return self.check(true),
             Step::Seeds | Step::Description | Step::Done => {}
         }
@@ -1081,8 +1103,7 @@ impl StepFlow for Restore {
         }
         let list = self.steps_list();
         match list.iter().position(|s| *s == self.at) {
-            // The made wallet's steps are not opened again: Back from Check leaves.
-            Some(i) if i > 0 && !(self.made.is_some() && list[i - 1] == Step::Seeds) => {
+            Some(i) if i > 0 => {
                 self.at = list[i - 1];
                 self.problem = None;
                 self.failed = None;
@@ -1095,11 +1116,15 @@ impl StepFlow for Restore {
         }
     }
 
-    /// A row of Your choices opens where its step is done or open, and not one that made the
-    /// wallet once it is made.
+    /// A row of Your choices, or the step Back left, opens where it is done, open or the first not
+    /// done, and not one that made the wallet once it is made.
     fn open(&mut self, s: Step) -> bool {
-        if self.asking || !self.steps_list().contains(&s) || !(self.done[s.index()] || self.at == s)
-        {
+        let list = self.steps_list();
+        let Some(place) = list.iter().position(|l| *l == s) else {
+            return false;
+        };
+        let next = list.iter().take(place).all(|l| self.done[l.index()]);
+        if self.asking || !(self.done[s.index()] || self.at == s || next) {
             return false;
         }
         if self.made.is_some() && s.index() <= Step::Seeds.index() {
@@ -1126,7 +1151,11 @@ impl StepFlow for Restore {
         // A key removed from the session is no seed Restore holds: its slot is open again.
         if let Notice::Shared(Changed::Session(session::Changed::KeyGone(_))) = n {
             let keys = cx.view.session.keys();
+            let held = self.taken.len();
             self.taken.retain(|fp| keys.position_of(fp.0).is_some());
+            if self.taken.len() < held {
+                self.wallet_changed();
+            }
             if let Some(d) = self.described.as_mut() {
                 for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
                     if *mark == Mark::Seed && !self.taken.contains(&slot.fingerprint) {
@@ -1135,15 +1164,27 @@ impl StepFlow for Restore {
                 }
             }
         }
+        match n {
+            // The wallet made left the session: the restore of it is over.
+            Notice::Shared(Changed::Session(session::Changed::WalletGone(id)))
+                if self.made.as_ref().is_some_and(|m| m.wallet == *id) =>
+            {
+                self.end();
+            }
+            // The move's lock stopped: the session stays on its network, and a plain lock later
+            // carries no description across.
+            Notice::LockStopped => self.moved = None,
+            _ => {}
+        }
         // A vault chosen that closed takes its answer with it.
         self.vault.settle(&cx.view);
         FlowFx::<Restore>::none()
     }
 
-    /// The person ended the flow: it holds nothing secret (the words go to the keys area at
-    /// once), and Keys' field is closed and wiped.
+    /// The person ended the flow: nothing of it is left, as `main`'s was taken away whole, so
+    /// Restore opened again begins at its first question. The keys and the wallet are the session's.
     fn discard(&mut self) {
-        self.close_field();
+        self.end();
     }
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
@@ -1200,14 +1241,13 @@ impl Restore {
                     }
                 }
             }
-            Own::Loaded(fp) => return self.loaded(fp, cx),
             Own::Kind(i) => self.choose_kind(i),
             Own::MoreKinds => self.more_kinds = true,
             Own::Signatures(by) => self.step_signatures(by),
             Own::Keys(by) => self.step_keys(by),
             Own::Seeds => self.seeds_alone(),
             Own::Ways(p) => return self.way(p),
-            Own::Took(fp) => return self.took(fp, cx),
+            Own::Took(fp) | Own::Loaded(fp) => return self.took(fp, cx),
             Own::Account(by) => self.step_account(by),
             Own::NothingToCompare => {
                 if let Ok(fx) = self.check(false) {

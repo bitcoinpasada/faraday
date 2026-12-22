@@ -586,7 +586,7 @@ at the lowest account no loaded wallet of the same keys and kind uses,
 every key here (or loaded from an open vault) at that account
 (`NewKind::path_with`), a cosigner's xpub kept only at the wallet's own
 account and script type and otherwise "Needs Key n's xpub at account
-n", the name proposed "{wallet} · account n".
+n" ("at BIP-87, account n" for keys at BIP-87's path), the name proposed "{wallet} · account n".
 
 **Backup** is a plan, then a checklist of only what the plan needs
 (2026-10-09, the owner's proposal A; it replaced five fixed cards that
@@ -1091,7 +1091,7 @@ rule of its flow.
   fills one slot, or a cosigner's file whose key fills one slot, is not
   offered for any other slot; clearing the slot offers it again. A code
   scanned while a multisig's slot waits for a cosigner (one marked for
-  later, else the first empty) fills it with an account key (an xpub
+  later, else the first empty, and never one a key is being made for) fills it with an account key (an xpub
   file, a BIP 129 key record, a SLIP-132 key, a single-key JSON) or a
   descriptor that names one key, with its fingerprint and path, at the
   kind's derivation (any account) and, for a descriptor, under its
@@ -1107,7 +1107,9 @@ rule of its flow.
   most wallets export). While a
   slot is empty there is no button at the foot: the first empty slot's
   own button leads (**Make the words**, **Make the wallet**, **Lock in** or **New key**); once no slot is empty the foot reads **Make the
-  wallet**. A slot
+  wallet**, refused with its reason while something begun for a slot that holds a key is not
+  finished: a passphrase typed and not added, a key being made on the card, an open vault's key
+  loading. A slot
   filled by a key loaded here from BIP-39 words with no passphrase has
   **Add a passphrase** (beside Show xpub QR on a multisig, on the slot's
   own row on a single key): **Passphrase**, **Passphrase again** and
@@ -1224,7 +1226,7 @@ rule of its flow.
   slot its key, loaded from an open vault where it is kept there; a
   cosigner's key held only as an xpub stays at the wallet's own account
   and script type, and otherwise its slot is Someone else reading
-  "Needs Key n's xpub at account n". Vaults are asked nothing about, as
+  "Needs Key n's xpub at account n" ("at BIP-87, account n" at BIP-87's path). Vaults are asked nothing about, as
   for any new wallet (`docs/BACKUP-FLOW.md` §10.2); the name proposed is "{wallet} · account n" ("{kind} · account
   n" once the kind changed). The wallet it came from is not changed.
 - **The backup starts with a plan, then a checklist of only what it
@@ -1734,7 +1736,8 @@ with its backup finished.
   gives its account key at the chosen account (`NewKind::path_with`); a
   cosigner's key held only as an xpub cannot, so at the wallet's own account
   and script type it stays and otherwise its slot is Someone else, reading
-  "Needs Key n's xpub at account n". The name proposed is "{wallet} ·
+  "Needs Key n's xpub at account n", or "at BIP-87, account n" where the keys are at BIP-87's
+  path; at a path with no account (m/45') the cosigner's key stays. The name proposed is "{wallet} ·
   account n". The wallet it came from is not changed; there is no Backup
   card for a wallet made from another.
 - **The account on any new wallet.** Every kind whose path has an account
