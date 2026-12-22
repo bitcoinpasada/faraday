@@ -498,6 +498,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-board"
+version = "0.0.0"
+dependencies = [
+ "faraday-bip",
+ "faraday-crypto",
+ "faraday-forms",
+ "faraday-intake",
+ "faraday-kernel",
+ "faraday-plan",
+ "faraday-port",
+ "faraday-strings",
+ "faraday-text",
+]
+
+[[package]]
 name = "faraday-camera"
 version = "0.0.0"
 dependencies = [
@@ -927,6 +942,7 @@ name = "faraday-present"
 version = "0.0.0"
 dependencies = [
  "faraday-bip",
+ "faraday-board",
  "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
@@ -1272,6 +1288,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
+ "faraday-intake",
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
@@ -1312,6 +1329,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-plan",
  "faraday-port",
  "faraday-present",
  "faraday-psbt",

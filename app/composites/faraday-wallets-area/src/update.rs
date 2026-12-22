@@ -1306,8 +1306,22 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
         answers: h.answers,
         checksum: h.checksum,
         id: h.id,
+        same: h.same,
         name: h.name,
         held: h.held,
+        base: h.base,
+        shares: h.shares,
+        opens: h
+            .opens
+            .into_iter()
+            .map(|o| faraday_backup_flow::HandedVault {
+                number: o.number,
+                id: o.id,
+                file: o.file,
+                before: o.before,
+                others: o.others,
+            })
+            .collect(),
         marks: faraday_backup_flow::Marked {
             printed: h.printed,
             shown: h.shown,

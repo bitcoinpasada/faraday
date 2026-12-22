@@ -69,6 +69,21 @@ pub enum Refusal {
     /// is kept in each vault that keeps it, and no stick is written from one copy while another
     /// says otherwise.
     PlansDiffer,
+    /// Lock and write while a vault of the plan is not open, or is the open vault another of the
+    /// plan's is: each is sealed by the lock, as a vault of its own.
+    UnlockFirst,
+    /// Lock and write once the backup is past its lock: its writes come first.
+    PastLock,
+    /// Lock and write while the plan's vault of this number no longer holds all the plan puts in
+    /// it: its item is to do again.
+    VaultLacks(usize),
+    /// Save into while the open vault is the plan's vault of this number already.
+    VaultTaken(usize),
+    /// Save into while the open vault, of this name, holds a seed or a passphrase only another vault
+    /// of the plan is to hold.
+    VaultHoldsAnothers(faraday_text::Text),
+    /// Lock and write while the plan's vault of this number holds what the plan keeps out of it.
+    VaultHolds(usize),
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
     /// A vault item's Save into with no vault open.
@@ -222,10 +237,7 @@ impl StepFlow for BackUp {
                 if let Some(Item::Codex32(i)) = item {
                     match self.c32_onward(i) {
                         C32Onward::Counted => return Ok(self.set_action(SetAction::Counted, cx)),
-                        C32Onward::Typed => {
-                            self.c32_next(cx);
-                            return Ok(FlowFx::<BackUp>::none());
-                        }
+                        C32Onward::Typed => return Ok(self.c32_next(cx)),
                         C32Onward::Item => {}
                     }
                 }
@@ -277,7 +289,7 @@ impl StepFlow for BackUp {
             (Stage::Checklist, None) if self.all_done() => {
                 Ok(FlowFx::<BackUp>::none().out(self.finished()))
             }
-            (Stage::Checklist, None) => Err(Refusal::ItemsLeft),
+            (Stage::Checklist, None) => Err(self.end_refusal().unwrap_or(Refusal::ItemsLeft)),
         }
     }
 
@@ -310,11 +322,11 @@ impl StepFlow for BackUp {
                     }
                 }
                 // Save into waits for a vault to be open, and for the answer to the last.
-                Some(Item::Vault(_)) if !self.rows().get(n).is_some_and(|r| r.done) => {
+                Some(Item::Vault(v)) if !self.rows().get(n).is_some_and(|r| r.done) => {
                     if self.vault_saving() {
                         Onward::Hidden
                     } else {
-                        Onward::of(self.vault_refusal(view))
+                        Onward::of(self.vault_refusal(v, view))
                     }
                 }
                 // The words are compared as the last is typed: the check has no Continue.
@@ -326,7 +338,7 @@ impl StepFlow for BackUp {
             },
             // The rows are choices; the backup ends once every one is done.
             (Stage::Checklist, None) if self.all_done() => Onward::Ready,
-            (Stage::Checklist, None) => Onward::Hidden,
+            (Stage::Checklist, None) => self.end_refusal().map_or(Onward::Hidden, Onward::Refused),
         }
     }
 
@@ -443,6 +455,7 @@ impl StepFlow for BackUp {
             // A vault opened since Begin may keep the plan for the other key order.
             Notice::Shared(Changed::Vaults(_)) => {
                 self.reread_other_order(cx);
+                self.vaults_reread(cx);
                 FlowFx::<BackUp>::none()
             }
             Notice::Shared(Changed::Settings(_)) => FlowFx::<BackUp>::none(),
@@ -520,8 +533,10 @@ impl StepFlow for BackUp {
             | Own::Phrased { .. }
             | Own::PlanSaved(_)
             | Own::VaultSaved(_)
+            | Own::LockAnswered(_)
             | Own::AddPassphrase
             | Own::Dated(_)
+            | Own::StringsKept
             | Own::PartChecked { .. }
             | Own::Kef(_)
             | Own::CopyShow
@@ -542,6 +557,7 @@ impl StepFlow for BackUp {
             | Own::CopyWhich(_)
             | Own::ShowDescriptor => None,
             Own::Keep(_) => self.keeping().is_none().then_some(Refusal::NotListed),
+            Own::Replace(_) => self.replacing().is_none().then_some(Refusal::NotListed),
             Own::Quick(p) => self.quick_refusal(*p, view),
         }
     }
@@ -607,8 +623,10 @@ impl BackUp {
                 }
                 fx
             }
-            Own::VaultSaved(done) => self.vault_saved(done),
+            Own::VaultSaved(done) => self.vault_saved(done, cx),
+            Own::LockAnswered(done) => self.lock_answered(done, cx),
             Own::Keep(p) => self.keep_press(p, cx),
+            Own::Replace(yes) => self.replace_answered(yes, cx),
             // The line stands only for a single key loaded here with no passphrase.
             Own::AddPassphrase => match self.fingerprint_of(0) {
                 Some(fp) if self.shape().seeds.len() == 1 => {
@@ -740,7 +758,7 @@ impl BackUp {
             Own::PartsMade { seed, parts } => self.parts_made(seed, parts, cx),
             Own::StringsMade { seed, strings } => {
                 self.c32_made(seed, strings);
-                FlowFx::<BackUp>::none()
+                self.strings_kept(seed)
             }
             Own::OpenString(j) => {
                 self.c32_open(j);
@@ -775,14 +793,8 @@ impl BackUp {
                 self.c32_scanned(&text, cx);
                 FlowFx::<BackUp>::none()
             }
-            Own::StringNext => {
-                self.c32_next(cx);
-                FlowFx::<BackUp>::none()
-            }
-            Own::StringSkip => {
-                self.c32_skip(cx);
-                FlowFx::<BackUp>::none()
-            }
+            Own::StringNext => self.c32_next(cx),
+            Own::StringSkip => self.c32_skip(cx),
             Own::StringList => {
                 self.c32_list();
                 FlowFx::<BackUp>::none()
@@ -882,6 +894,7 @@ impl BackUp {
             Own::Dated(Ok(()) | Err(faraday_kernel::vaults::PlanRefusal::NoVault)) => {
                 FlowFx::<BackUp>::none()
             }
+            Own::StringsKept => FlowFx::<BackUp>::none(),
             Own::Dated(Err(why)) => FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why)),
             Own::SetK(d) => self.set_action(SetAction::K(d), cx),
             Own::SetN(d) => self.set_action(SetAction::N(d), cx),
@@ -935,9 +948,8 @@ impl BackUp {
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
         }
-        let seeds: Vec<usize> = (0..self.shape().seeds.len()).collect();
-        if let Some(line) = faraday_plan::kept_nowhere_on(self.shape(), mapped, &seeds) {
-            return Some(Refusal::KeptNowhere(line));
+        if let Some(why) = self.kept_nowhere() {
+            return Some(why);
         }
         if self.answers().empty_vault().is_some() {
             return Some(Refusal::EmptyVault);
@@ -952,6 +964,21 @@ impl BackUp {
             )));
         }
         None
+    }
+
+    /// A seed the plan keeps nowhere, or whose passphrase it keeps nowhere, of every key that was
+    /// here in this backup: asked at Make the checklist, and again wherever the backup is locked to
+    /// be written or ends, as a key may come or go once the checklist is made.
+    pub(crate) fn kept_nowhere(&self) -> Option<Refusal> {
+        let seeds: Vec<usize> = (0..self.kept_shape().seeds.len()).collect();
+        faraday_plan::kept_nowhere_on(self.kept_shape(), self.kept_mapped()?, &seeds)
+            .map(Refusal::KeptNowhere)
+    }
+
+    /// Why a checklist with every item done is no backup; `None` while an item is left.
+    fn end_refusal(&self) -> Option<Refusal> {
+        let done = !self.rows().is_empty() && self.waiting().is_none();
+        done.then(|| self.kept_nowhere()).flatten()
     }
 
     fn make_checklist(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {

@@ -74,9 +74,10 @@ impl BackUp {
             | Item::Codex32(i)
             | Item::Parts(i)
             | Item::KefCode(i) => i == seed,
-            Item::Vault(v) => self
-                .want(v)
-                .is_some_and(|w| w.seeds.iter().any(|(i, _)| *i == seed)),
+            Item::Vault(v) => {
+                let part = faraday_kernel::vaults::Part::Seed(seed);
+                self.want(v).iter().any(|n| n.part == part)
+            }
             _ => false,
         };
         let first = self.rows().iter().position(|r| of_seed(r.item) && !r.done);

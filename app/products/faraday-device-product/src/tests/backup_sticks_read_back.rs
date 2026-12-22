@@ -1,0 +1,529 @@
+//! What a backup's sticks hold, read off the sticks (`docs/BACKUP-FLOW.md` §10.2, §15.6): Back up
+//! by the presses a person makes, Lock and write, every stick written, then each vault file opened
+//! with the test kit's reader and compared with what the plan puts in that vault. What a vault is
+//! to hold is written here as the person gave it, never as Faraday's own rule says it.
+
+#![cfg(test)]
+
+use faraday_backup::Press as BackUp;
+use faraday_backup::board::{BoardPress, Chip, Ready, Thing, Verb, Zone};
+use faraday_create::Press as Create;
+use faraday_fixture_adapters::{Fixtures, Scripted};
+use faraday_pass_field::{Press as PassPress, Which};
+use faraday_plan::Item;
+use faraday_port::event::{Input, Key};
+use faraday_port::storage::StickId;
+use faraday_present::FlowPress;
+use faraday_text::Text;
+
+use super::backup_flow_way_in::{backup_flow_page, kept_by};
+use super::backup_vault_save::at_the_plan_from;
+use super::create_codex32::HAND_MADE;
+use super::electrum_words::SEGWIT;
+use super::{ORDINARY, Run, back_up, back_up_continue, create_flow, has};
+use crate::Press;
+
+const WIDE: (u16, u16, u16) = (1366, 768, 96);
+
+/// The passphrase the wallet's key is made with, where a row has one.
+const PASS: &str = "correct horse";
+
+fn own(p: BackUp) -> Press {
+    back_up(FlowPress::Own(p))
+}
+
+fn press(run: &mut Run, p: &Press) {
+    run.scroll_to(p);
+    run.touch(p);
+    run.rest();
+}
+
+fn board(run: &mut Run, p: BoardPress) {
+    press(run, &own(BackUp::Board(Box::new(p))));
+}
+
+fn forward(run: &mut Run) {
+    press(run, &back_up_continue());
+}
+
+/// An empty vault open, a key typed in, a wallet made on it, and Back up's plan reached.
+fn at_the_plan() -> Run {
+    let vault = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
+    at_the_plan_from(super::with_a_vault_given(vault, WIDE, Some([7; 32])))
+}
+
+/// [`at_the_plan`], [`PASS`] added to the wallet's key from the plan.
+fn at_the_plan_with_a_passphrase() -> Run {
+    with_a_passphrase(at_the_plan())
+}
+
+/// [`PASS`] added to the wallet's key from the plan `run` stands on.
+fn with_a_passphrase(mut run: Run) -> Run {
+    press(&mut run, &own(BackUp::AddPassphrase));
+    let pass = |p| create_flow(FlowPress::Own(Create::SlotPass(p)));
+    for which in [Which::First, Which::Again] {
+        run.touch(&pass(PassPress::Box(which)));
+        run.typed(PASS);
+    }
+    // Typed on a hardware keyboard, the passphrase is shown once before it is used.
+    run.touch(&pass(PassPress::Eye));
+    run.rest();
+    press(&mut run, &create_flow(FlowPress::Own(Create::SlotPassAdd)));
+    for _ in 0..3 {
+        press(&mut run, &create_flow(FlowPress::continue_hit()));
+    }
+    run
+}
+
+/// `thing` of the list added to `zone` from its menu.
+fn add(run: &mut Run, thing: Thing, zone: Zone) {
+    board(run, BoardPress::Menu(Chip::List(thing)));
+    board(run, BoardPress::MenuTo(zone));
+}
+
+/// `thing` moved from place `p`'s paper into the plan's vault, by its chip's menu.
+fn move_into_the_vault(run: &mut Run, p: usize, thing: Thing) {
+    board(run, BoardPress::Menu(Chip::Placed(Zone::Paper(p), thing)));
+    board(run, BoardPress::MenuVerb(Verb::Move));
+    board(run, BoardPress::MenuTo(Zone::Vault(0, 0, 0)));
+}
+
+/// The passphrase and the wallet sheets taken off the two places' paper: the words alone are left.
+fn off_the_paper(run: &mut Run) {
+    for (place, thing) in [(1, Thing::Pass(0)), (1, Thing::Whole), (0, Thing::Whole)] {
+        board(run, BoardPress::Off(Zone::Paper(place), thing));
+    }
+}
+
+/// The checklist's item `item` open.
+fn open(run: &mut Run, item: Item) {
+    let row = own(BackUp::Open(item));
+    if has(run, &row) {
+        press(run, &row);
+    }
+}
+
+/// From the plan: on to the checklist, the templates printed and the words typed back.
+fn words_on_paper_checked(run: &mut Run) {
+    forward(run);
+    open(run, Item::Templates);
+    forward(run);
+    forward(run);
+    run.typed(ORDINARY);
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    forward(run);
+}
+
+/// Lock and write pressed, then each vault file written to an empty stick put in at Write, as the
+/// test kit reads it.
+fn sticks_after(run: &mut Run, names: &[&str]) -> Vec<Vec<String>> {
+    open(run, Item::Sticks);
+    forward(run);
+    let (_kit, next) = sticks_put_in(run, names);
+    let files = vault_files(&next);
+    assert_eq!(
+        files.len(),
+        names.len(),
+        "{:?} {:?}",
+        run.texts(),
+        next.texts()
+    );
+    files
+}
+
+/// Save into the one open vault, then on to the envelopes, and the envelopes ready; then
+/// [`sticks_after`].
+fn saved_and_written(run: &mut Run) -> Vec<String> {
+    open(run, Item::Vault(0));
+    for _ in 0..3 {
+        forward(run);
+    }
+    sticks_after(run, &["stick"]).remove(0)
+}
+
+/// The process after the lock `run` made, an empty stick put in at Write and taken for the plan's.
+pub(super) fn a_stick_put_in(run: &Run) -> (super::Kit, Run) {
+    sticks_put_in(run, &["stick"])
+}
+
+/// [`a_stick_put_in`], the empty sticks `names` put in one after another.
+fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
+    let kit = super::Kit::with_empty_sticks(names);
+    let mut fixtures = Fixtures::device(&kit.0);
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(kept_by(run));
+    let mut next = Run::start_with(fixtures, 480, 640);
+    let stick = |name: &str, attached| Scripted::Stick(StickId(Text::of(name)), attached);
+    for name in names {
+        next.fixtures.input(&[stick(name, false)]);
+        next.settle();
+    }
+    next.watch_text();
+    // A lock from another page comes back on Home, with the backup's row there, under Unlock for the
+    // vault that waits.
+    if next.page() != backup_flow_page() {
+        let resume = |p: &Press| {
+            let going = faraday_kernel::session::Going::Create;
+            super::session_press(p) == Some(&faraday_present::SessionPress::Resume(going))
+        };
+        for _ in 0..4 {
+            if !next.draws_where(resume) {
+                next.input(Input::Back);
+                next.rest();
+            }
+        }
+        assert!(next.draws_where(resume), "{:?}", next.texts());
+        next.touch_where(resume);
+        next.rest();
+        assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
+    }
+    for (n, name) in names.iter().enumerate() {
+        if let Some(before) = n.checked_sub(1) {
+            next.fixtures.input(&[stick(names[before], false)]);
+            next.settle();
+            next.rest();
+        }
+        next.fixtures.input(&[stick(name, true)]);
+        next.settle();
+        next.rest();
+        if has(&next, &super::backup_flow_make::forward_press()) {
+            super::backup_flow_make::forward(&mut next);
+        }
+        for _ in 0..20 {
+            next.settle();
+            next.rest();
+        }
+    }
+    (kit, next)
+}
+
+/// Each vault file written to a stick of `next`, as the test kit reads it.
+pub(super) fn vault_files(next: &Run) -> Vec<Vec<String>> {
+    next.fixtures
+        .written()
+        .iter()
+        .filter(|(_, name, _)| name.as_str().ends_with(".kdbx"))
+        .filter_map(|(id, name, _)| next.fixtures.on_stick(id, name.as_str()))
+        .map(|file| faraday_testkit::backup_lines(file).unwrap_or_default())
+        .collect()
+}
+
+/// Invariant: With the words on paper and the passphrase alone in a vault, the vault file on the stick holds the passphrase and no words.
+/// Regression: Save into had no writer for a passphrase kept alone, so the item read done, the stick was written, and the passphrase was in no backup.
+/// Owner: app
+#[test]
+fn a_passphrase_kept_alone_is_on_the_stick() {
+    let mut run = at_the_plan_with_a_passphrase();
+    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    board(&mut run, BoardPress::Customize);
+    let vault = Zone::Vault(0, 0, 0);
+    board(&mut run, BoardPress::Off(vault, Thing::Seed(0)));
+    add(&mut run, Thing::Pass(0), vault);
+    off_the_paper(&mut run);
+    words_on_paper_checked(&mut run);
+    let stick = saved_and_written(&mut run);
+    assert!(stick.contains(&format!("passphrase {PASS}")), "{stick:?}");
+    assert!(!stick.iter().any(|l| l.contains(ORDINARY)), "{stick:?}");
+}
+
+/// Invariant: With the words and the passphrase together in a vault, the vault file on the stick holds them as one key.
+/// Regression: A save that left the passphrase out read as done, and the words alone on the stick restore another wallet.
+/// Owner: app
+#[test]
+fn words_and_passphrase_together_are_on_the_stick() {
+    let mut run = at_the_plan_with_a_passphrase();
+    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    board(&mut run, BoardPress::Customize);
+    add(&mut run, Thing::Pass(0), Zone::Vault(0, 0, 0));
+    off_the_paper(&mut run);
+    words_on_paper_checked(&mut run);
+    let stick = saved_and_written(&mut run);
+    let key = format!("words {ORDINARY} + {PASS}");
+    assert!(stick.contains(&key), "{stick:?}");
+}
+
+/// Invariant: With the passphrase in one vault of two, that vault's stick holds the words with it and the other's the words alone.
+/// Regression: What one vault was to hold was asked of the other, so a stick held the passphrase the plan keeps away from it, or lacked it.
+/// Owner: app
+#[test]
+fn two_vaults_that_differ_in_the_passphrase_are_each_on_their_stick() {
+    let first = faraday_testkit::empty_vault("Second", 0x42).unwrap_or_default();
+    let second = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
+    let vaults = vec![("home.kdbx", second), ("second.kdbx", first)];
+    let mut run = with_a_passphrase(at_the_plan_from(super::with_vaults_given(
+        vaults,
+        WIDE,
+        Some([7; 32]),
+    )));
+    board(&mut run, BoardPress::Plan(Ready::TwoVaults));
+    board(&mut run, BoardPress::Customize);
+    add(&mut run, Thing::Pass(0), Zone::Vault(0, 0, 0));
+    for place in 0..2 {
+        for thing in [Thing::Pass(0), Thing::Whole] {
+            let off = own(BackUp::Board(Box::new(BoardPress::Off(
+                Zone::Paper(place),
+                thing,
+            ))));
+            run.scroll_to(&off);
+            if has(&run, &off) {
+                press(&mut run, &off);
+            }
+        }
+    }
+    words_on_paper_checked(&mut run);
+    open(&mut run, Item::Vault(0));
+    forward(&mut run);
+    super::backup_vault_lacks::second_unlocked(&mut run);
+    super::backup_vault_lacks::back_at_back_up(&mut run);
+    for _ in 0..4 {
+        forward(&mut run);
+    }
+    let sticks = sticks_after(&mut run, &["stick", "stick2"]);
+    let (together, alone) = (
+        format!("words {ORDINARY} + {PASS}"),
+        format!("words {ORDINARY}"),
+    );
+    let with = |line: &String| sticks.iter().filter(|s| s.contains(line)).count();
+    assert_eq!((with(&together), with(&alone)), (1, 1), "{sticks:?}");
+}
+
+/// Invariant: With a share of a multisig wallet's description in a vault, the vault file on the stick holds that share.
+/// Regression: Save into had no writer for a share of the description, so the item read done and the share was in no backup.
+/// Owner: app
+#[test]
+fn a_share_of_the_description_is_on_the_stick() {
+    let [wallet, _] = faraday_testkit::other_order_vaults().unwrap_or_default();
+    let run = super::with_vaults_given(vec![("wallet.kdbx", wallet)], WIDE, None);
+    let mut run = super::coins_moved::on_testnet_at(run, Some([7; 32]), WIDE);
+    super::coins_moved::the_card_from_the_vault(&mut run);
+    let begin = super::electrum_copy::backs_up;
+    run.wheel_until(&begin, 40);
+    run.touch_where(begin);
+    run.rest();
+    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    board(&mut run, BoardPress::Customize);
+    board(&mut run, BoardPress::Partials);
+    let keep = own(BackUp::Board(Box::new(BoardPress::PartialsKeep)));
+    if has(&run, &keep) {
+        press(&mut run, &keep);
+    }
+    move_into_the_vault(&mut run, 0, Thing::Share(1));
+    for (place, thing) in [
+        (0, Thing::Whole),
+        (1, Thing::Whole),
+        (2, Thing::Whole),
+        (1, Thing::Share(0)),
+        (2, Thing::Share(2)),
+    ] {
+        board(&mut run, BoardPress::Off(Zone::Paper(place), thing));
+    }
+    forward(&mut run);
+    super::backup_other_order::templates_and_copy(&mut run);
+    let stick = saved_and_written(&mut run);
+    let shares: Vec<_> = stick.iter().filter(|l| l.starts_with("share ")).collect();
+    // The second of three shares, each short of one key, holds the wallet's second and third.
+    let keys = ["CF2E083D: ", "5D388376: ", "9A6A2580: "];
+    let held: Vec<_> = shares.iter().map(|s| keys.map(|k| s.contains(k))).collect();
+    assert_eq!(held, [[false, true, true]], "{stick:?}");
+    // The plan beside it is the one the board shows: that share in the vault, whose one stick is
+    // at the first place.
+    let plan = stick.iter().find(|l| l.starts_with("plan "));
+    let says = |t: &str| plan.is_some_and(|p| p.split("; ").any(|l| l == t));
+    assert!(says("spot vault0 seed2 wallet share1"), "{stick:?}");
+    assert!(says("spot stick0.0 stick0"), "{stick:?}");
+}
+
+/// Invariant: With a codex32 string in a vault, the vault file on the stick holds that string.
+/// Regression: Save into had no writer for a codex32 string, so the item read done and the string was in no backup.
+/// Owner: app
+#[test]
+fn a_codex32_string_is_on_the_stick() {
+    let vault = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
+    let given = super::with_a_vault_given(vault, WIDE, Some([7; 32]));
+    let mut run = string_a_for_the_vault(given);
+    let stick = saved_and_written(&mut run);
+    let string = format!("string {}", HAND_MADE[0]);
+    assert!(stick.contains(&string), "{stick:?}");
+}
+
+/// The single key of [`HAND_MADE`] at its checklist, the vault of `given` open, string A for the
+/// plan's vault and everything before its item done.
+fn string_a_for_the_vault(given: Run) -> Run {
+    let run = super::backup_vault_save::vault_unlocked(given);
+    let run = super::create_codex32::on_keys_from(at_home(run));
+    let mut run = super::create_codex32::on_the_way_from(run, "hand", 2);
+    let part = Press::App(crate::AppPress::Device(faraday_device::Press::Keys(
+        super::KeysPress::AddKey(faraday_add_key::Press::Part),
+    )));
+    super::create_codex32::typing(&mut run, HAND_MADE[0]);
+    press(&mut run, &part);
+    super::create_codex32::typing(&mut run, HAND_MADE[1]);
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    let plan = own(BackUp::Board(Box::new(BoardPress::Plan(
+        Ready::PaperAndVault,
+    ))));
+    for _ in 0..4 {
+        let on = create_flow(FlowPress::continue_hit());
+        if !has(&run, &plan) && has(&run, &on) {
+            press(&mut run, &on);
+        }
+    }
+    board(&mut run, BoardPress::Customize);
+    board(&mut run, BoardPress::AddVault);
+    // The vault's stick at place 1.
+    board(&mut run, BoardPress::Chip(Chip::List(Thing::Vault(0))));
+    board(&mut run, BoardPress::Zone(Zone::NewStick(0)));
+    move_into_the_vault(&mut run, 0, Thing::String(0, 29));
+    for place in 0..2 {
+        board(&mut run, BoardPress::Off(Zone::Paper(place), Thing::Whole));
+    }
+    forward(&mut run);
+    open(&mut run, Item::Templates);
+    forward(&mut run);
+    open(&mut run, Item::Codex32(0));
+    // Share C alone on paper proves nothing by itself: its check is skipped.
+    press(&mut run, &own(BackUp::OpenString(24)));
+    for _ in 0..2 {
+        let skip = own(BackUp::StringSkip);
+        if has(&run, &skip) {
+            press(&mut run, &skip);
+        }
+    }
+    forward(&mut run);
+    run
+}
+
+/// `run` on Home.
+fn at_home(mut run: Run) -> Run {
+    run.touch(&Press::App(crate::AppPress::Open(super::Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.rest();
+    run
+}
+
+/// Back up's plan of an Electrum key of [`SEGWIT`]'s words and the extension [`PASS`], a vault open.
+fn at_the_plan_of_electrum() -> Run {
+    let vault = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
+    let run = super::backup_vault_save::vault_unlocked(super::with_a_vault_given(
+        vault,
+        WIDE,
+        Some([7; 32]),
+    ));
+    let mut run = super::electrum_words::on_the_electrum_form(run);
+    super::electrum_words::add(&mut run, SEGWIT, PASS);
+    let is = super::electrum_copy::is;
+    run.touch_where(is(|s| matches!(s, faraday_present::SessionPress::Key(_))));
+    run.rest();
+    run.touch_where(is(|s| {
+        matches!(s, faraday_present::SessionPress::ElectrumWallet(_))
+    }));
+    run.rest();
+    assert!(super::electrum_copy::seek(
+        &mut run,
+        &super::electrum_copy::backs_up
+    ));
+    run.touch_where(super::electrum_copy::backs_up);
+    run.rest();
+    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    board(&mut run, BoardPress::Customize);
+    run
+}
+
+/// Invariant: With an Electrum seed's words and its extension together in a vault, the vault file on the stick holds them as one key.
+/// Regression: The extension was left out of the record the item read done by, and the words alone restore another wallet.
+/// Owner: app
+#[test]
+fn electrum_words_and_extension_together_are_on_the_stick() {
+    let mut run = at_the_plan_of_electrum();
+    add(&mut run, Thing::Pass(0), Zone::Vault(0, 0, 0));
+    off_the_paper(&mut run);
+    electrum_words_checked(&mut run);
+    let stick = saved_and_written(&mut run);
+    let key = format!("words {SEGWIT} + {PASS}");
+    assert!(stick.contains(&key), "{stick:?}");
+}
+
+/// Invariant: With an Electrum seed's extension kept alone in a vault, the vault file on the stick holds the extension and no words.
+/// Regression: The extension kept alone was written nowhere, and the item read done.
+/// Owner: app
+#[test]
+fn an_electrum_extension_kept_alone_is_on_the_stick() {
+    let mut run = at_the_plan_of_electrum();
+    let vault = Zone::Vault(0, 0, 0);
+    board(&mut run, BoardPress::Off(vault, Thing::Seed(0)));
+    add(&mut run, Thing::Pass(0), vault);
+    off_the_paper(&mut run);
+    electrum_words_checked(&mut run);
+    let stick = saved_and_written(&mut run);
+    assert!(stick.contains(&format!("passphrase {PASS}")), "{stick:?}");
+    assert!(!stick.iter().any(|l| l.contains(SEGWIT)), "{stick:?}");
+}
+
+/// From the plan of [`at_the_plan_of_electrum`]: on to the checklist, and its words typed back.
+fn electrum_words_checked(run: &mut Run) {
+    forward(run);
+    open(run, Item::Copy(0));
+    forward(run);
+    run.typed(SEGWIT);
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    forward(run);
+}
+
+/// Invariant: With another string A of a set of the same name in the vault, Save into asks before it is replaced: Keep leaves the item to do, Replace puts the plan's string there, and the stick holds it and not the old one.
+/// Regression: The old string passed for the new one by its name, so the stick held a string that does not go together with the ones on paper.
+/// Owner: app
+#[test]
+fn an_old_string_is_replaced_at_the_question() {
+    let old = another_a();
+    let fp = {
+        let view = faraday_app_test::TestView::device().with_codex32_key(&HAND_MADE);
+        let cx = view.ctx();
+        let key = cx.view.session.keys().info(0);
+        key.expect("the key").fingerprint
+    };
+    // The vault with the old string is unlocked once the key is made and planned.
+    let home = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
+    let second = faraday_testkit::string_vault("Second", 0x42, &old, fp.0).unwrap_or_default();
+    let vaults = vec![("home.kdbx", home), ("second.kdbx", second)];
+    let given = super::with_vaults_given(vaults, WIDE, Some([7; 32]));
+    let mut run = string_a_for_the_vault(given);
+    super::backup_vault_lacks::second_unlocked(&mut run);
+    super::backup_vault_lacks::back_at_back_up(&mut run);
+    let yes = own(BackUp::Replace(true));
+    for answer in [false, true] {
+        open(&mut run, Item::Vault(0));
+        forward(&mut run);
+        assert!(has(&run, &yes), "the question is drawn: {:?}", run.texts());
+        run.touch(&own(BackUp::Replace(answer)));
+        run.rest();
+        assert!(!has(&run, &yes));
+    }
+    forward(&mut run);
+    forward(&mut run);
+    let stick = sticks_after(&mut run, &["stick"]).remove(0);
+    let holds = |s: &str| stick.contains(&format!("string {s}"));
+    assert_eq!(
+        (holds(HAND_MADE[0]), holds(&old)),
+        (true, false),
+        "{stick:?}"
+    );
+}
+
+/// String A of another set of [`HAND_MADE`]'s threshold and name.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a mint: another set under the name of the test's"
+)]
+fn another_a() -> String {
+    use faraday_bip::codex32::{Codex32, symbols_for};
+    let secret = Codex32::from_seed(2, *b"hand", &[0x5a; 16]).expect("a secret");
+    let made = secret.split(2, 3, &vec![9; symbols_for(16)]);
+    let made = made.expect("a split");
+    let mut strings = made.iter().map(|s| s.encode().as_str().to_lowercase());
+    let named = |s: &String| s.starts_with("ms12handa");
+    strings.find(named).expect("string A")
+}

@@ -562,7 +562,10 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   vault, once. A string the session does not hold stops both, named:
   "Share C of name is not here: type it in its Codex32 strings item
   first" (`app/features/faraday-backup`,
-  `app/owners/faraday-session`). In the flow's round after a lock,
+  `app/owners/faraday-session`). The item then lists that string, and is
+  there for it even where the plan has none of the set on paper; what is
+  typed back goes to the session, which keeps what the key's strings prove (`KeepStrings`), with the
+  plan's set as the key's where it knew none. In the flow's round after a lock,
   where a power-on holds no string, **Copy the key** stops on the first
   string a vault takes that is not here, and its Make card says "Share D
   of name is not here" with **Type share D from its copy**: Add a key
@@ -1726,9 +1729,25 @@ the save names the share and that it stays, and the vault's item is done
 without it. The vault the plan keeps the string in stays not done, which
 asks for the string there: its save names the string it lacks, and once
 the string is placed there, the next save of the first vault takes the share
-out. A share of a set recorded as rotated away goes whatever is held, where
-the plan has a made form of that seed with another identifier; a rotated
-line of a seed with no such form takes nothing out. A key loaded with a set the plan lists as rotated away
+out. It stays too, named, where the plan of another wallet in the vault
+keeps that string in a vault. A share of a set recorded as rotated away
+goes once the key is loaded, from whichever set, where the plan has a made
+form of that seed with another identifier, and stays, named as one of a
+set rotated away, while the key is not loaded (F361; owner, 2026-12-22); a
+rotated line of a seed with no such form takes nothing out. A set made
+anew under the same threshold and identifier has strings of the same
+header as the old one's, which do not go together with them, so a
+string's name never tells that it is the plan's. The vault's is compared
+whole with the one the session holds; where the session does not hold it,
+it is proved with the key's other strings, never with the vaults' own
+(`OpenVaults::secret_is`). The plan's own is held, and nothing is asked of
+a person whose one copy of it is there. Another is not: Save into asks
+before it replaces it, once the plan's string is here. Where it can be
+neither compared nor proved it is not known, the item is not done with it
+there, and its save says so and what to do: load the key, or type the
+string in the item. What was found of a record holds for that record while
+its vault is open, its key loaded or not, and goes into the file the vault
+is locked to. A key loaded with a set the plan lists as rotated away
 leaves the plan's form as it is; the key's facts then name the old set and
 the form the new one. A vault rotated before
 the plan recorded the old set is not cleaned up. The item is done when
@@ -1863,8 +1882,8 @@ later one, not this.
      is placed. The set's facts are replaced by the new set's, and the plan
      records the old set, in the rotation and nowhere else (its threshold
      and identifier, a `rotated` line of the plan's text) so that a save takes its strings, and no other
-     set's, out of every vault: the old set dies once every held string
-     is destroyed, a string kept in a vault included.
+     set's, out of every vault once the key is loaded (§9.5, F361): the old set dies once
+     every held string is destroyed, a string kept in a vault included.
 
 A rotation is shown as a worksheet like any split (§6.4): the new set
 is S and k − 1 random strings, interpolated, and every cell opens.

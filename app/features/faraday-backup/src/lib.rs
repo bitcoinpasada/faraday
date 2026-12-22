@@ -5,7 +5,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-pub mod board;
+mod board_host;
 #[cfg(test)]
 mod board_layout_tests;
 #[cfg(test)]
@@ -30,6 +30,8 @@ mod seed_files;
 mod shape;
 mod state;
 mod sticks_item;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -48,13 +50,15 @@ mod vault;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use faraday_board as board;
+
 pub use checklist::{Kind, Title};
 pub use codex32::rules::{
     Differs, Found, Mark, Proof, Rotation, check, next_index, not_destroyed, prove, rotation,
     stick_name, stick_name_is, stick_names,
 };
 pub use key::seed_gives_wallet;
-pub use lock::{Handover, Returned};
+pub use lock::{HandedVault, Handover, Returned};
 pub use model::Model;
 pub use msg::{From, KeepPress, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};
 pub use old::Old;

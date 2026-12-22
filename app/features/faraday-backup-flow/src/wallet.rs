@@ -8,7 +8,7 @@
 
 use faraday_bip::policy::WalletId;
 use faraday_kernel::Public;
-use faraday_plan::{Answers, Seed, Shape};
+use faraday_plan::{Answers, Mapped, Seed, Shape};
 use faraday_text::{Text, text};
 
 use crate::handed::Marked;
@@ -16,6 +16,79 @@ use crate::kept::{clean, hex, hex_array};
 
 /// The most seeds a kept shape may name; more is a corrupt state.
 const MAX_SEEDS: usize = 64;
+
+/// A mark, among what a vault was sealed with, for the wallet's description. A seed's mark is its
+/// number. The marks are `main`'s, which a kept flow holds.
+const WALLET_MARK: usize = 1_000_000;
+/// Seed `s`'s passphrase with its seed: this plus `s`.
+const PASS_MARK: usize = 2_000_000;
+/// Wallet share `j`: this plus `j`.
+const SHARE_MARK: usize = 3_000_000;
+/// The keys left off each share, where the vault keeps one: this plus their number.
+const OMIT_MARK: usize = 4_000_000;
+/// Seed `s`'s passphrase kept alone: this plus `s`. A codex32 string's mark is above these
+/// (`Mapped::string_marks`).
+const PASS_ALONE_MARK: usize = 5_000_000;
+/// The first mark past them.
+const STRING_MARK: usize = 6_000_000;
+
+/// What a sealed mark stands for.
+#[derive(Clone, Copy)]
+pub(crate) enum Mark {
+    /// This seed.
+    Seed(usize),
+    /// The wallet's description.
+    Wallet,
+    /// This seed's passphrase, with the seed.
+    Pass(usize),
+    /// This share of the wallet.
+    Share(usize),
+    /// This seed's passphrase, alone.
+    PassAlone(usize),
+    /// How the shares are split, or a codex32 string.
+    Other,
+}
+
+impl Mark {
+    pub(crate) fn of(mark: usize) -> Mark {
+        match mark {
+            0..WALLET_MARK => Mark::Seed(mark),
+            WALLET_MARK => Mark::Wallet,
+            PASS_MARK..SHARE_MARK => Mark::Pass(mark - PASS_MARK),
+            SHARE_MARK..OMIT_MARK => Mark::Share(mark - SHARE_MARK),
+            PASS_ALONE_MARK..STRING_MARK => Mark::PassAlone(mark - PASS_ALONE_MARK),
+            _ => Mark::Other,
+        }
+    }
+}
+
+/// What plan `a`, mapped as `m`, puts in its vault `v`, a mark for each thing: a vault whose marks
+/// are not those it was sealed with is filled again (`docs/BACKUP-FLOW.md` §15.8).
+pub(crate) fn sealed_marks(m: &Mapped, shape: &Shape, a: &Answers, v: usize) -> Vec<usize> {
+    let mut marks = a.vault_seeds(shape, v);
+    if a.wallet_in_vault(v) {
+        marks.push(WALLET_MARK);
+    }
+    let shares = m.vault_shares(v);
+    marks.extend(shares.iter().map(|j| SHARE_MARK + j));
+    if !shares.is_empty() {
+        // Another number of keys left off makes each share another text (§17.7).
+        marks.push(OMIT_MARK + a.omit);
+    }
+    marks.extend(
+        m.vault_pass(v)
+            .into_iter()
+            .filter(|&s| shape.seeds.get(s).is_some_and(|x| x.passphrase))
+            .map(|s| PASS_MARK + s),
+    );
+    marks.extend(
+        m.vault_passphrases(v)
+            .into_iter()
+            .map(|s| PASS_ALONE_MARK + s),
+    );
+    marks.extend(m.string_marks(a, v));
+    marks
+}
 
 /// A wallet flow's kept part.
 #[derive(Public)]
@@ -28,11 +101,13 @@ pub struct WalletPart {
     pub(crate) checksum: Option<Text>,
     /// The wallet's id (its whole descriptor), as hex.
     pub(crate) id: Option<Text>,
+    /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+    pub(crate) same: Option<Text>,
     /// The wallet's name.
     pub(crate) name: Text,
     /// The fingerprints, as text, of the keys that spend nothing until the last stick is written.
     pub(crate) held: Vec<Text>,
-    /// The seeds each vault of the plan was sealed with, by vault.
+    /// What each vault of the plan was sealed with, by vault, as [`sealed_marks`] tells it.
     pub(crate) sealed: Vec<(usize, Vec<usize>)>,
     /// What each vault held before this flow first put anything in it, by the vault's salt.
     pub(crate) before: Vec<([u8; 32], Vec<Text>)>,
@@ -42,6 +117,12 @@ pub struct WalletPart {
     pub(crate) pieces: bool,
     /// Each seed's fingerprint without its passphrase, as text.
     pub(crate) base: Vec<Text>,
+    /// The digest of each share of the description a vault of the plan keeps, by its number, as the
+    /// handover told it; empty for one not known. The text itself is not kept.
+    pub(crate) shares: Vec<Option<Text>>,
+    /// What each vault was last sealed without, by the plan's number, as this start saw it: for the
+    /// Write card's words alone, so not kept over the next lock.
+    pub(crate) lacks: Vec<(usize, crate::sticks::Lack)>,
     /// What Make a new wallet or Restore keeps while the vaults are set up across a lock.
     pub(crate) again: Option<Again>,
     /// What each picture the write step puts on a stick must read back as, by its name.
@@ -162,6 +243,7 @@ impl WalletPart {
             answers: Answers::default().to_text(),
             checksum: None,
             id: None,
+            same: None,
             name: Text::new(),
             held: Vec::new(),
             sealed: Vec::new(),
@@ -169,6 +251,8 @@ impl WalletPart {
             others: Vec::new(),
             pieces: false,
             base: Vec::new(),
+            shares: Vec::new(),
+            lacks: Vec::new(),
             again: None,
             readback: Vec::new(),
             marks: Marked::default(),
@@ -207,10 +291,20 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
     if let Some(id) = &w.id {
         out.push_str(&text!("wid\t{}\n", &**id));
     }
+    if let Some(same) = &w.same {
+        out.push_str(&text!("wsame\t{}\n", &*clean(same)));
+    }
     if !w.base.is_empty() {
         out.push_str(&text!(
             "wbase\t{}\n",
             &*list(&w.base.iter().map(|b| clean(b)).collect::<Vec<_>>())
+        ));
+    }
+    if !w.shares.is_empty() {
+        let digests = w.shares.iter().map(|d| d.clone().unwrap_or_default());
+        out.push_str(&text!(
+            "wshares\t{}\n",
+            &*list(&digests.collect::<Vec<_>>())
         ));
     }
     for (v, seeds) in &w.sealed {
@@ -319,8 +413,22 @@ pub(crate) fn read_line(
             }
             None => false,
         },
+        ["wsame", same] => match faraday_crypto::hex::decode_exact::<16>(same) {
+            Some(_) => {
+                part(wallet).same = Some(Text::of(same));
+                true
+            }
+            None => false,
+        },
         ["wbase", l] => {
             part(wallet).base = l.split(',').map(Text::of).collect();
+            true
+        }
+        ["wshares", l] => {
+            let digests = l.split(',');
+            part(wallet).shares = digests
+                .map(|d| (!d.is_empty()).then(|| Text::of(d)))
+                .collect();
             true
         }
         ["wqr", name, sha] => match hex_array(sha) {
