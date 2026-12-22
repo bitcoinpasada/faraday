@@ -151,7 +151,7 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
                 state.loads.prompt = None;
             }
         }
-        P::SeedPick(k) => pick_seed(state, k),
+        P::SeedPick(k) => return seed_picked(state, k, cx),
         P::OpenKey | P::BackUp | P::Convert => return opens(state, press, cx),
         P::OpenWallet => return open_wallet(state, cx),
         _ => {}
@@ -214,6 +214,18 @@ fn start(state: &mut State, cx: &Ctx<'_>, set: &BTreeSet<usize>, how: Start) -> 
         return Effects::none();
     };
     let store = cx.view.vaults.open();
+    // What is ticked is places in the vault as the sheet was worked out: changed since, none is
+    // loaded, and the sheet goes.
+    if how.sheet
+        && state
+            .loads
+            .sheet
+            .as_ref()
+            .is_some_and(|l| l.version != store.version(id))
+    {
+        state.loads.sheet = None;
+        return Effects::none().note(Said::LoadChanged);
+    }
     let mut wallets = Vec::new();
     for (i, r) in store.records(id).of(kind::WALLET) {
         if !set.contains(&i) {
@@ -633,6 +645,22 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ..Start::default()
         },
     )
+}
+
+/// A press on a seed of the sheet of seeds. The sheet lists places in the vaults as it was opened:
+/// where the seed's vault changed since, no passphrase is asked for, and the sheet goes.
+fn seed_picked(state: &mut State, k: usize, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let seeds = state.loads.pass_seeds.as_ref();
+    if seeds
+        .and_then(|p| p.seeds.get(k))
+        .is_some_and(|s| cx.view.vaults.open().version(s.vault) != s.version)
+    {
+        state.loads.pass_seeds = None;
+        state.loads.prompt = None;
+        return Effects::none().note(Said::LoadChanged);
+    }
+    pick_seed(state, k);
+    Effects::none()
 }
 
 /// A seed of the sheet of seeds with no passphrase is picked: its field comes up.

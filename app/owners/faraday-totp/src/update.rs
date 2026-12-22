@@ -54,8 +54,10 @@ impl Feature for Totp {
                 state.held.hide_codes();
                 state.reveal.hide();
             }
-            // A vault's records changed or it closed: the codes are made again.
-            Notice::Shared(Changed::Vaults(
+            // A vault's records changed or it closed, or a lock that wrote into one stopped: the
+            // codes are made again, for a row names its entry by its place.
+            Notice::LockStopped
+            | Notice::Shared(Changed::Vaults(
                 vaults::Changed::Edited(_) | vaults::Changed::Closed(_),
             )) => {
                 if state.place.up {
@@ -68,7 +70,7 @@ impl Feature for Totp {
                     return Effects::none().shown();
                 }
             }
-            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::Shared(_) | Notice::Facts(_) => {}
         }
         Effects::none()
     }

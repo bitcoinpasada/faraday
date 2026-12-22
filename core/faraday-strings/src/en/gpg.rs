@@ -207,6 +207,9 @@ macro_rules! words_gpg {
     gpg_subkey: "Signing subkey",
     /// Said when a press needs a GPG key and none is selected.
     gpg_no_key_selected: "No GPG key is selected",
+    /// Toast when a GPG key's page writes nothing, or goes, because the key is no longer in its
+    /// place in the vault.
+    gpg_vault_changed: "Nothing was changed. The vault changed.",
     /// Said when a restore is pressed in Practice, which makes no secrets.
     gpg_practice_restores_nothing: "Practice restores no keys",
     /// Said when a restore press comes with no public key chosen.

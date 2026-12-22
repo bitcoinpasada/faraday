@@ -23,6 +23,8 @@ use faraday_vault::records::{field, kind};
 /// is ticked. Nothing here is a secret; a lock leaves none of it.
 pub(crate) struct Load {
     pub(crate) vault: VaultId,
+    /// The vault's version when the sheet was worked out: every record it names is a place in it.
+    pub(crate) version: u64,
     /// The vault's name, as its tab reads.
     pub(crate) name: Text,
     pub(crate) wallets: Vec<WalletCard>,
@@ -263,6 +265,7 @@ impl Load {
             .collect();
         let mut load = Load {
             vault,
+            version: store.version(vault),
             name: names
                 .iter()
                 .find(|n| n.0 == vault)
