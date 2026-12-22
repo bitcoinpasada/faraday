@@ -7806,6 +7806,7 @@ screens = [
   "faraday-backups-list",
   "faraday-vault-contents",
   "faraday-vault-seal",
+  "faraday-vaults",
   "faraday-wallets",
 ]
 functions = [

@@ -22,6 +22,7 @@ mod save_panel;
 mod sealed_at_lock;
 mod stick_gate;
 mod unlock_waits;
+mod wallet_copy;
 
 pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();

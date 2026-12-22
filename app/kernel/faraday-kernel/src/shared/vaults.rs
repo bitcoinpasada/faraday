@@ -14,8 +14,10 @@ use crate::lock::{AtLock, Holds};
 use crate::message::Public;
 
 mod amounts;
+mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
+pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
 
 /// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
 /// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
@@ -792,6 +794,8 @@ pub enum Change {
     BackupSave(Box<BackupSave>),
     /// Writes a key made into every vault given, or into none.
     PutEvery(PutEvery),
+    /// Boxed: a plan is large.
+    WalletCopy(Box<WalletCopy>),
     /// Takes a key out of the vaults its backup's plan let go of.
     LetGo(LetGo),
     /// Unlocks a vault file a backup flow names.
@@ -954,6 +958,8 @@ pub enum Done {
     BackupSave(Result<(), BackupRefused>),
     /// The key made was written into every vault given, or into none.
     PutEvery(Result<(), PutEveryRefused>),
+    /// A wallet's copy was written into every added vault, or into none.
+    WalletCopy(Result<WalletCopied, CopyStop>),
     /// The vaults a backup's plan let go of were seen to.
     LetGo(()),
     /// The vault a backup flow named was opened, or stays locked and why.
@@ -1018,6 +1024,11 @@ change!(
         vault: Text::new(),
         why: PutRefusal::NoVault,
     })
+);
+change!(
+    Vaults,
+    WalletCopy => Result<WalletCopied, CopyStop>,
+    Err(CopyStop::Vault(Text::new(), PutRefusal::NoVault))
 );
 change!(
     Vaults,

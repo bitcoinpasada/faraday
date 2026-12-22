@@ -1,0 +1,647 @@
+//! A wallet's **Copy the key** (`docs/BACKUP-FLOW.md` §15.8): each vault added to the plan after
+//! the lock takes from the vaults that hold the wallet's keys what the plan puts in it: each seed
+//! as the plan wants it, the wallet's description, the plan. Everything is gathered and every
+//! vault of the plan is known to take its result before a record is written: every added vault
+//! has its share, or no vault is changed.
+
+use faraday_bip::keys::Fingerprint;
+use faraday_bip::policy::WalletPolicy;
+use faraday_crypto::work::Compute;
+use faraday_kernel::shared::Changed;
+use faraday_kernel::vaults::{self, CopyAsk, CopyStop, PutRefusal, WalletCopied, WalletCopy};
+use faraday_kernel::{Ctx, Effects};
+use faraday_keys::fp_text;
+use faraday_keys::vault::{Staged, VaultId};
+use faraday_plan::Mapped;
+use faraday_text::Text;
+use faraday_vault::Record;
+use faraday_vault::records::{field, kind};
+use faraday_vault_contents::room_after;
+use faraday_vault_seal::plan::refused;
+use faraday_vault_seal::plan_copy::{answers_over, held_plan, places, room_for_seals};
+
+use crate::save::key_record;
+use crate::tokens::{self, Read};
+use crate::update::{put_refusal, put_told};
+use crate::{Msg, Out, State};
+
+/// What one vault takes: the records to put in, and the places of those to take out.
+struct Work {
+    vault: VaultId,
+    add: Vec<Add>,
+    out: Vec<usize>,
+}
+
+/// A record to put in; a seed's with the fingerprint it is written as.
+struct Add {
+    staged: Staged,
+    seed: Option<Fingerprint>,
+}
+
+/// A seed as the plan wants it in the vaults.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Want {
+    /// The fingerprint of its record: the seed's own where the passphrase goes with it, else its
+    /// words' alone.
+    fp: Fingerprint,
+    /// Its passphrase goes with it.
+    pass: bool,
+}
+
+/// The copy asked for, and what was read of the vaults for it.
+struct Copy<'a> {
+    ask: &'a WalletCopy,
+    c: &'a Compute,
+    /// The open vaults that hold the keys.
+    holders: Vec<VaultId>,
+    /// The records of each open vault of the plan.
+    reads: Vec<(VaultId, Vec<Read>)>,
+}
+
+impl Copy<'_> {
+    /// Whether `p` is the wallet's own policy, by its id (its checksum for a flow that kept none).
+    fn ours(&self, p: &WalletPolicy) -> bool {
+        match self.ask.id {
+            Some(id) => id == p.id(),
+            None => *self.ask.checksum == *p.checksum(),
+        }
+    }
+
+    fn reads(&self, v: VaultId) -> &[Read] {
+        self.reads
+            .iter()
+            .find(|(id, _)| *id == v)
+            .map_or(&[], |(_, reads)| reads.as_slice())
+    }
+
+    /// The fingerprints seed `s` is told by: its own, and its words' alone.
+    fn names(&self, s: usize) -> Option<(Fingerprint, Fingerprint)> {
+        let name = fingerprint(&self.ask.shape.seeds.get(s)?.name)?;
+        let base = self.ask.base.get(s).and_then(fingerprint);
+        Some((name, base.unwrap_or(name)))
+    }
+
+    /// Seed `s` as the plan wants it: with its passphrase, or its words alone where the plan keeps
+    /// that apart.
+    fn want(&self, s: usize) -> Option<Want> {
+        let (name, base) = self.names(s)?;
+        let pass = self.ask.shape.seeds.get(s)?.passphrase && self.ask.answers.pass_in_vault(s);
+        Some(Want {
+            fp: if pass { name } else { base },
+            pass,
+        })
+    }
+
+    /// What the person left out of the record written as `fp`.
+    fn without(&self, fp: Fingerprint) -> Vec<u8> {
+        self.ask
+            .asked
+            .iter()
+            .filter(|(f, _)| *f == fp)
+            .flat_map(|(_, fields)| fields.iter().copied())
+            .collect()
+    }
+}
+
+/// A fingerprint as the plan writes it, read.
+fn fingerprint(text: &Text) -> Option<Fingerprint> {
+    faraday_crypto::hex::decode_exact(text.get(..8)?).map(Fingerprint)
+}
+
+/// The text Faraday makes of a wallet it read, never the bytes the record held.
+fn own_text(p: &WalletPolicy) -> Text {
+    match p.silent() {
+        Some(silent) => Text::of(&silent.to_text()),
+        None => p.to_descriptor_checksummed(),
+    }
+}
+
+/// Costs, per open vault of the plan, a PBKDF2 and two elliptic-curve multiplications per key
+/// record, a description read per wallet, plan and share record, and the count of its room (a copy
+/// of its document near its ceiling); and a map of the plan. The copy `ask` made, or why not a
+/// byte of it was written.
+pub(crate) fn copy(
+    state: &mut State,
+    ask: &WalletCopy,
+    cx: &Ctx<'_>,
+) -> (Result<WalletCopied, CopyStop>, Effects<Msg, Out>) {
+    match gather(state, ask, cx) {
+        Ok((copied, work)) => {
+            let fx = write(state, ask, work, cx);
+            (Ok(copied), fx)
+        }
+        Err(why) => (Err(why), Effects::none()),
+    }
+}
+
+/// The open vault of identifier `id`.
+fn open_as(state: &State, id: &[u8; 32]) -> Option<VaultId> {
+    let store = &state.open.store;
+    store
+        .ids()
+        .find(|&v| store.vault_id(v).as_ref() == Some(id))
+}
+
+fn stop(state: &State, v: VaultId, why: PutRefusal) -> CopyStop {
+    CopyStop::Vault(state.open.label_of(v).unwrap_or_default(), why)
+}
+
+/// What every added vault takes, with every vault of the plan checked to take its result: nothing
+/// is written here.
+fn gather(
+    state: &mut State,
+    ask: &WalletCopy,
+    cx: &Ctx<'_>,
+) -> Result<(WalletCopied, Vec<Work>), CopyStop> {
+    let c = cx.compute;
+    let holders: Vec<VaultId> = ask
+        .vaults
+        .iter()
+        .filter(|v| !v.added)
+        .filter_map(|v| open_as(state, &v.id))
+        .collect();
+    let mut copy = Copy {
+        ask,
+        c,
+        holders,
+        reads: Vec::new(),
+    };
+    let plan = copy
+        .holders
+        .iter()
+        .find_map(|&h| held_plan(&state.open.store, c, h, &|p| copy.ours(p)));
+    // Every added vault is open, and none keeps shares the copy would drop, before any is asked
+    // about or read for what it lacks.
+    let mut added = Vec::new();
+    for v in ask.vaults.iter().filter(|v| v.added) {
+        let Some(id) = open_as(state, &v.id) else {
+            return Err(CopyStop::Locked(v.number));
+        };
+        if state.seal.sealing() || state.open.store.read_only(id).is_some() {
+            return Err(stop(state, id, PutRefusal::Unwritable));
+        }
+        if let Some((_, policy)) = &plan
+            && refused(&state.open.store, c, id, policy)
+        {
+            return Err(CopyStop::OtherOrder(
+                state.open.label_of(id).unwrap_or_default(),
+            ));
+        }
+        added.push((v, id));
+    }
+    let network = cx.view.session.keys().network();
+    for v in &ask.vaults {
+        if let Some(id) = open_as(state, &v.id) {
+            let read = tokens::read(&state.open.store, c, network, id);
+            copy.reads.push((id, read));
+        }
+    }
+    let map = Mapped::of(c, &ask.shape, &ask.answers);
+    let mut copied = WalletCopied {
+        before: Vec::new(),
+        others: Vec::new(),
+    };
+    let mut work = Vec::new();
+    for (v, id) in added {
+        if !map.vault_shares(v.number).is_empty()
+            || !map.vault_passphrases(v.number).is_empty()
+            || !map.vault_strings(&ask.answers, v.number).is_empty()
+        {
+            return Err(CopyStop::Parts);
+        }
+        let mut w = Work {
+            vault: id,
+            add: Vec::new(),
+            out: Vec::new(),
+        };
+        let kept = ask.before.iter().find(|(salt, _)| *salt == v.id);
+        let before = match kept {
+            Some((_, tokens)) => tokens.clone(),
+            None => tokens::held(&state.open.store, id, copy.reads(id)),
+        };
+        let others = tokens::others(copy.reads(id), &|p| copy.ours(p));
+        seeds(state, &copy, v.number, &mut w, cx)?;
+        description(state, &copy, v.number, &mut w)?;
+        // Only what this flow put into the vault is taken out: never what it held before, never a
+        // key while it holds a record of another wallet.
+        let records = state.open.store.records(id);
+        w.out.retain(|&at| {
+            copy.reads(id).iter().find(|r| r.at == at).is_some_and(|r| {
+                let token = records.get(at).and_then(|x| tokens::token(x, r));
+                !token.is_some_and(|t| before.contains(&t))
+                    && !(r.kind == kind::KEY && !others.is_empty())
+            })
+        });
+        if let Some((record, policy)) = &plan {
+            plan_record(state, &copy, v.number, (record, policy), &mut w);
+        }
+        copied.before.push((v.id, before));
+        copied.others.push((v.id, others));
+        work.push(w);
+    }
+    let asks = asks(&copy, &work);
+    fits(state, &copy, &work)?;
+    if asks.is_empty() {
+        Ok((copied, work))
+    } else {
+        Err(CopyStop::Asks(asks))
+    }
+}
+
+/// Each seed the plan puts in added vault number `n`, as the plan wants it: from a vault that holds
+/// it, from the vault itself, or from the key loaded; and this wallet's key records the plan does
+/// not want there.
+fn seeds(
+    state: &State,
+    copy: &Copy<'_>,
+    n: usize,
+    w: &mut Work,
+    cx: &Ctx<'_>,
+) -> Result<(), CopyStop> {
+    let ask = copy.ask;
+    let here = ask.answers.vault_seeds(&ask.shape, n);
+    let wanted: Vec<(usize, Want)> = here
+        .into_iter()
+        .filter_map(|s| Some((s, copy.want(s)?)))
+        .collect();
+    let of_wallet: Vec<Fingerprint> = (0..ask.shape.seeds.len())
+        .filter_map(|s| copy.names(s))
+        .flat_map(|(name, base)| [name, base])
+        .collect();
+    let own = copy.reads(w.vault);
+    let is = |r: &Read, want: Want| r.fp == Some(want.fp) && r.pass == want.pass;
+    w.out.extend(
+        own.iter()
+            .filter(|r| r.fp.is_some_and(|fp| of_wallet.contains(&fp)))
+            .filter(|r| !wanted.iter().any(|(_, want)| is(r, *want)))
+            .map(|r| r.at),
+    );
+    for (i, &(s, want)) in wanted.iter().enumerate() {
+        // Two seeds of the same words want one record of them.
+        let twice = wanted.iter().take(i).any(|(_, x)| *x == want);
+        if twice || own.iter().any(|r| is(r, want)) {
+            continue;
+        }
+        let left = copy.without(want.fp);
+        let staged = from_vaults(state, copy, w.vault, s, want, &left, cx)
+            .or_else(|| from_session(copy, s, want, &left, cx))
+            .ok_or(CopyStop::OnPaper(s))?;
+        w.add.push(Add {
+            staged,
+            seed: Some(want.fp),
+        });
+    }
+    Ok(())
+}
+
+/// The record of seed `s` as wanted, from a vault that holds it or from the added vault `v` itself,
+/// its passphrase taken off where the plan keeps that apart.
+fn from_vaults(
+    state: &State,
+    copy: &Copy<'_>,
+    v: VaultId,
+    s: usize,
+    want: Want,
+    left: &[u8],
+    cx: &Ctx<'_>,
+) -> Option<Staged> {
+    let (name, base) = copy.names(s)?;
+    copy.holders.iter().chain([&v]).find_map(|&h| {
+        copy.reads(h)
+            .iter()
+            .filter(|r| r.fp == Some(name) || r.fp == Some(base))
+            .filter(|r| r.pass || !want.pass)
+            .find_map(|r| {
+                let mut without = left.to_vec();
+                if r.pass && !want.pass {
+                    without.push(field::KEY_PASSPHRASE);
+                }
+                state
+                    .open
+                    .store
+                    .stage(h, r.at, &without, cx.view.mode.online)
+            })
+    })
+}
+
+/// The record of seed `s` as wanted, from the key loaded: the one of the fingerprint wanted or,
+/// for the words alone, the key loaded with its passphrase, which is not written with them. A key
+/// kept as shares has no words and is written as it is where the seed has no passphrase.
+fn from_session(
+    copy: &Copy<'_>,
+    s: usize,
+    want: Want,
+    left: &[u8],
+    cx: &Ctx<'_>,
+) -> Option<Staged> {
+    let (name, _) = copy.names(s)?;
+    let seed_pass = copy.ask.shape.seeds.get(s)?.passphrase;
+    let session = cx.view.session;
+    let held = |fp: Fingerprint| {
+        session
+            .keys()
+            .all()
+            .any(|k| k.fingerprint == fp && (k.has_words() || !seed_pass))
+    };
+    let fp = [Some(want.fp), (!want.pass).then_some(name)]
+        .into_iter()
+        .flatten()
+        .find(|&fp| held(fp))?;
+    let key = session
+        .key_ids()
+        .into_iter()
+        .find(|&k| session.key(k).is_some_and(|k| k.fingerprint == fp))?;
+    key_record(key, fp, want.pass, left, cx).map(Staged::Held)
+}
+
+/// The wallet's description where the plan puts it in added vault number `n`: from each vault that
+/// holds it, as the text Faraday makes of it, else the one Files keeps; and this wallet's records
+/// that go where the plan keeps it elsewhere.
+fn description(state: &State, copy: &Copy<'_>, n: usize, w: &mut Work) -> Result<(), CopyStop> {
+    let store = &state.open.store;
+    let of = |v: VaultId| {
+        copy.reads(v)
+            .iter()
+            .filter(|r| r.kind == kind::WALLET)
+            .filter_map(move |r| {
+                let p = r.policy.as_ref().filter(|p| copy.ours(p))?;
+                let record = store.records(v).get(r.at)?;
+                Some((r.at, own_text(p), record))
+            })
+    };
+    if !copy.ask.answers.wallet_in_vault(n) {
+        w.out.extend(of(w.vault).map(|(at, ..)| at));
+        return Ok(());
+    }
+    // A record whose text is not the one Faraday makes does not stop a clean copy beside it.
+    let mut texts: Vec<Text> = of(w.vault)
+        .filter(|(_, own, r)| r.public_text(field::WALLET) == Some(&**own))
+        .map(|(_, own, _)| own)
+        .collect();
+    for &h in &copy.holders {
+        // Of records that read to one text, the one already stored as it goes first.
+        let mut found: Vec<_> = of(h)
+            .map(|(_, own, r)| (r.public_text(field::WALLET) != Some(&*own), own, r))
+            .collect();
+        found.sort_by_key(|(raw, ..)| *raw);
+        for (_, own, r) in found {
+            if texts.contains(&own) {
+                continue;
+            }
+            let Some(mut record) = r.to_public() else {
+                continue;
+            };
+            record.set(field::WALLET, own.as_bytes());
+            w.add.push(Add {
+                staged: Staged::Made(record),
+                seed: None,
+            });
+            texts.push(own);
+        }
+    }
+    if !texts.is_empty() {
+        return Ok(());
+    }
+    let own = copy
+        .ask
+        .description
+        .as_ref()
+        .and_then(|t| faraday_intake::wallet::read_wallet(copy.c, t).ok())
+        .filter(|p| copy.ours(p))
+        .map(|p| own_text(&p))
+        .ok_or(CopyStop::NoDescription)?;
+    w.add.push(Add {
+        staged: Staged::Made(
+            Record::new(kind::WALLET)
+                .with(field::WALLET, own.as_bytes())
+                .with(field::WALLET_NAME, copy.ask.name.as_bytes()),
+        ),
+        seed: None,
+    });
+    Ok(())
+}
+
+/// The plan goes with the keys, so the next backup finds it: the holder's record whole. A record
+/// of the wallet in this key order is the vault's own and stays; with one in another order, the
+/// vault's records of the wallet all go and the holder's takes their place, whether or not the
+/// wallet is loaded. A vault the plan leaves out of keeping it is given none.
+fn plan_record(
+    state: &State,
+    copy: &Copy<'_>,
+    n: usize,
+    (record, policy): (&Record, &WalletPolicy),
+    w: &mut Work,
+) {
+    let ours = |p: &WalletPolicy| copy.ours(p);
+    let there = places(&state.open.store, copy.c, w.vault, policy, &ours);
+    let other_order = there.iter().any(|(_, other)| *other);
+    if other_order {
+        w.out.extend(there.iter().map(|(at, _)| *at));
+    }
+    if (there.is_empty() || other_order)
+        && copy.ask.answers.keeps_plan(n)
+        && let Some(record) = faraday_keys::vault::RecordView::of(record).to_public()
+    {
+        w.add.push(Add {
+            staged: Staged::Made(record),
+            seed: None,
+        });
+    }
+}
+
+/// The seeds whose records would hold a codex32 set or a BIP-85 origin the person was not asked
+/// about, each once.
+fn asks(copy: &Copy<'_>, work: &[Work]) -> Vec<CopyAsk> {
+    let mut out: Vec<CopyAsk> = Vec::new();
+    for add in work.iter().flat_map(|w| &w.add) {
+        let Some(fp) = add.seed else {
+            continue;
+        };
+        let r = add.staged.view();
+        let fields: Vec<u8> = [field::KEY_CODEX32, field::KEY_CHILD]
+            .into_iter()
+            .filter(|&n| r.has(n))
+            .collect();
+        if fields.is_empty()
+            || copy.ask.asked.iter().any(|(f, _)| *f == fp)
+            || out.iter().any(|a| a.fingerprint == fp)
+        {
+            continue;
+        }
+        out.push(CopyAsk {
+            fingerprint: fp,
+            label: r
+                .public_text(field::KEY_LABEL)
+                .map_or_else(|| fp_text(fp), Text::of),
+            fields,
+        });
+    }
+    out
+}
+
+/// The plan's answers now, over those record `at` of open vault `v` keeps; `None` where it is not
+/// this wallet's plan or says them already.
+fn rewritten(state: &State, copy: &Copy<'_>, v: VaultId, at: usize, text: &str) -> Option<Text> {
+    let r = state.open.store.records(v).get(at)?;
+    let d = WalletPolicy::parse_any(copy.c, r.public_text(field::PLAN_WALLET)?).ok()?;
+    if r.kind() != kind::PLAN || !copy.ours(&d) {
+        return None;
+    }
+    let old = r.public_text(field::PLAN_ANSWERS);
+    let new = answers_over(text, old);
+    (old != Some(&*new)).then_some(new)
+}
+
+/// The vaults whose `seals` line the wallet's plan in vault `v` can take before it is sealed: each
+/// open vault of the plan and each other vault, open or seen sealed, that holds the wallet or keeps
+/// its plan. None for a read-only vault, which is closed as it is.
+fn sealed_beside(state: &State, copy: &Copy<'_>, v: VaultId, wallets: &[Text]) -> Vec<[u8; 32]> {
+    let store = &state.open.store;
+    if store.read_only(v).is_some() {
+        return Vec::new();
+    }
+    let mut out: Vec<[u8; 32]> = copy
+        .reads
+        .iter()
+        .filter_map(|(o, _)| store.vault_id(*o))
+        .collect();
+    for s in state.summaries.all() {
+        if (s.seen.is_some() || open_as(state, &s.id).is_some())
+            && s.wallets.iter().any(|w| wallets.contains(w))
+            && !out.contains(&s.id)
+        {
+            out.push(s.id);
+        }
+    }
+    let own = store.vault_id(v);
+    out.retain(|id| Some(*id) != own);
+    out
+}
+
+/// Whether every open vault of the plan takes what the copy leaves in it: the records put in and
+/// taken out, and its plan record as it is written after them, with room for the seal counts it is
+/// given at the lock. The first that does not is named.
+fn fits(state: &mut State, copy: &Copy<'_>, work: &[Work]) -> Result<(), CopyStop> {
+    // The summaries say which wallets each open vault holds now.
+    let _ = crate::seals::known(state, copy.c);
+    let text = copy.ask.answers.to_text();
+    let hex: Vec<Text> = copy
+        .reads
+        .iter()
+        .flat_map(|(_, reads)| reads)
+        .filter_map(|r| r.policy.as_ref())
+        .filter(|p| copy.ours(p))
+        .map(|p| p.id().to_hex())
+        .collect();
+    for (v, reads) in &copy.reads {
+        let v = *v;
+        let mine = work.iter().find(|w| w.vault == v);
+        let mut out: Vec<usize> = mine.map(|w| w.out.clone()).unwrap_or_default();
+        let beside = sealed_beside(state, copy, v, &hex);
+        let with_room = |mut r: Record| {
+            let new = answers_over(&text, r.text(field::PLAN_ANSWERS));
+            r.set(field::PLAN_ANSWERS, new.as_bytes());
+            room_for_seals(&mut r, &beside);
+            Staged::Made(r)
+        };
+        let mut made: Vec<Staged> = Vec::new();
+        for r in reads.iter().filter(|r| r.kind == kind::PLAN) {
+            let ours = r.policy.as_ref().is_some_and(|p| copy.ours(p));
+            if !ours || out.contains(&r.at) {
+                continue;
+            }
+            if beside.is_empty() && rewritten(state, copy, v, r.at, &text).is_none() {
+                continue;
+            }
+            let record = state.open.store.records(v).get(r.at);
+            if let Some(record) = record.and_then(|r| r.to_public()) {
+                out.push(r.at);
+                made.push(with_room(record));
+            }
+        }
+        let mut add: Vec<&Staged> = Vec::new();
+        for staged in mine.iter().flat_map(|w| &w.add).map(|a| &a.staged) {
+            match staged.view().to_public() {
+                Some(plan) if plan.kind == kind::PLAN => made.push(with_room(plan)),
+                _ => add.push(staged),
+            }
+        }
+        add.extend(&made);
+        if add.is_empty() && out.is_empty() {
+            continue;
+        }
+        out.sort_unstable();
+        out.dedup();
+        if let Some(why) = room_after(&state.open.store, copy.c, v, &out, &add) {
+            return Err(stop(state, v, put_refusal(state, v, why)));
+        }
+    }
+    Ok(())
+}
+
+/// What was gathered, written: in each added vault the records that go, then those that come; then
+/// the plan of every open vault of the plan says the answers as they are now. Each vault changed is
+/// told once.
+fn write(state: &mut State, ask: &WalletCopy, work: Vec<Work>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let c = cx.compute;
+    let copy = Copy {
+        ask,
+        c,
+        holders: Vec::new(),
+        reads: Vec::new(),
+    };
+    let mut changed: Vec<VaultId> = Vec::new();
+    for mut w in work {
+        w.out.sort_unstable();
+        w.out.dedup();
+        if !(w.out.is_empty() && w.add.is_empty()) {
+            changed.push(w.vault);
+        }
+        for at in w.out.into_iter().rev() {
+            state.open.store.remove(w.vault, at);
+        }
+        for add in w.add {
+            // Every vault was checked to take its records: none is refused here.
+            state.open.store.insert(w.vault, add.staged);
+        }
+    }
+    let text = ask.answers.to_text();
+    let plan: Vec<VaultId> = ask
+        .vaults
+        .iter()
+        .filter_map(|v| open_as(state, &v.id))
+        .collect();
+    for &v in &plan {
+        let edits: Vec<(usize, Text)> = state
+            .open
+            .store
+            .records(v)
+            .of(kind::PLAN)
+            .filter_map(|(at, _)| Some((at, rewritten(state, &copy, v, at, &text)?)))
+            .collect();
+        for (at, new) in edits {
+            let store = &mut state.open.store;
+            if store.set_public(v, at, field::PLAN_ANSWERS, new.as_bytes()) && !changed.contains(&v)
+            {
+                changed.push(v);
+            }
+        }
+    }
+    let seen = crate::seals::known(state, c);
+    for &v in &plan {
+        if faraday_vault_seal::seals::write(&mut state.open.store, c, v, &seen)
+            && !changed.contains(&v)
+        {
+            changed.push(v);
+        }
+    }
+    for &v in &changed {
+        state.open.edited(v);
+    }
+    let last = changed.pop();
+    let mut fx = Effects::none();
+    for v in changed {
+        fx = fx.out(Out::Shared(Changed::Vaults(vaults::Changed::Edited(v))));
+    }
+    fx.and(put_told(state, last, cx))
+}

@@ -1314,6 +1314,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-plan",
  "faraday-port",
  "faraday-present",
  "faraday-psbt",

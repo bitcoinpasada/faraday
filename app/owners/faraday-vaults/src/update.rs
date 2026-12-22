@@ -884,6 +884,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .done(id, Done::Vaults(vaults::Done::PutEvery(answer)))
                 .and(told)
         }
+        // A wallet's Copy the key: what each vault added after the lock takes, or nothing at all.
+        AnyChange::Vaults(Change::WalletCopy(ask)) => {
+            let (answer, told) = crate::wallet_copy::copy(state, &ask, cx);
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::WalletCopy(answer)))
+                .and(told)
+        }
         // The vaults a backup's plan let go of after its key was made.
         AnyChange::Vaults(Change::LetGo(ask)) => {
             let fx = crate::let_go::let_go(state, ask, cx);

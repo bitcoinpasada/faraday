@@ -51,7 +51,9 @@ mod tests;
 mod ticks;
 #[cfg(test)]
 mod ticks_tests;
+mod tokens;
 mod update;
+mod wallet_copy;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;

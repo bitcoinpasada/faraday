@@ -1218,23 +1218,25 @@ filled, sealed and written (§10.2), in a round of the flow
   there is not taken from the board. **Copy the key** is built for a
   GPG key's and Secure Boot keys' round: their record is copied from an
   open vault the key was made in into the round's vaults, every one or
-  none (`vaults::PutEvery` with `EveryKey::From`); a wallet's round
-  (its seeds' parts, "{seed} is kept only on paper", **Add the key from
-  its copy**, **Type share D**) is not. The rules of that round, main's
-  fixes carried over to whoever builds it: a passphrase seed kept apart,
-  loaded here with its passphrase and held by no vault, has its words alone
-  saved to the vault added (it is not "kept only on paper"; the match by
-  fingerprint falls back to the seed's name where no passphrase is wanted);
-  a vault that keeps the wallet's plan for the other key order has it
-  replaced by the holder's plan in whole (extras and notes kept), whether or
-  not a wallet is loaded, and the copy is refused only where that record
-  holds shares the holder's description does not read; that refusal runs
-  over every vault added, a locked one included, before any vault asks for a
-  codex32 share or typed words, so nothing is asked and nothing written, and
-  its words say what is so (the vault keeps the plan in another order or
-  with damaged or missing answers) and offer copying into another vault,
-  never telling the person to load the wallet, which the round after the lock
-  cannot do.
+  none (`vaults::PutEvery` with `EveryKey::From`). For a wallet's round
+  the vault owner's half is built (`vaults::WalletCopy`: each seed, the
+  description and the plan, into every added vault or none), and no card
+  gives it yet; its shares, passphrases kept alone and codex32 strings,
+  "{seed} is kept only on paper", **Add the key from its copy** and
+  **Type share D** are not built.
+- What the copy of a wallet does (`faraday-vaults` `wallet_copy.rs`): a
+  passphrase seed kept apart, loaded here with its passphrase and held by
+  no vault, has its words alone saved to the vault added. A vault that
+  keeps the wallet's plan for the other key order has it replaced by the
+  holder's record in whole (extras and notes kept), whether or not a
+  wallet is loaded; the copy is refused only where that record holds
+  shares the holder's description does not read. That refusal and an
+  added vault still locked are looked for over every vault added before
+  any vault asks for a codex32 share or typed words, so nothing is asked
+  and nothing written. The refusal's words say what is so (the vault keeps
+  the plan in another order or with damaged or missing answers) and offer
+  copying into another vault, never telling the person to load the wallet,
+  which the round after the lock cannot do.
 
 A vault already on a stick and not set up before the keys is never
 brought in here (§4.8, §17.21 item 5).

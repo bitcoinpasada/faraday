@@ -18,6 +18,7 @@ pub mod nonces;
 mod outcome;
 mod page;
 pub mod plan;
+pub mod plan_copy;
 #[cfg(test)]
 mod plan_tests;
 mod present;

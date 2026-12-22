@@ -42,7 +42,7 @@ use faraday_port::values::Anchor;
 
 pub use code_row::Codes;
 pub use copy::{Cannot, Locked, item_waits};
-pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply};
+pub use edit::{Done as EditDone, Edit, Refused as EditRefused, apply, room_after};
 pub use export::{EXPORT, EXPORT_CHECK, ExportMade};
 pub use key_file::{KeyApplied, KeyEdit, KeyRefused, apply_key_file};
 pub use model::Model;
