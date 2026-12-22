@@ -124,23 +124,31 @@ pub(crate) fn screen<'s>(
         }
         _ => None,
     };
+    let mut frame = faraday_online::frame_model(
+        app,
+        menu.then_some(&find),
+        (owned, owner_title),
+        sheet_up,
+        faraday_vaults::to_the_frame(vaults, matches!(shown, Page::Vaults(_))),
+        view,
+        show,
+        Press::App,
+        |i| {
+            Press::Settings(faraday_settings::Press::ModeAsk(
+                faraday_settings::ModeAsked::of_index(i),
+            ))
+        },
+    );
+    // The on-screen keyboard comes up by the wide bar's button, and by itself where a
+    // smaller window is previewed.
+    frame.keyboard = Some(app.osk().keyboard(
+        |p| Press::App(faraday_online::osk_press(p)),
+        Press::App(faraday_online::Press::Keyboard),
+        show,
+    ));
     Some(ScreenModel {
         page,
-        frame: faraday_online::frame_model(
-            app,
-            menu.then_some(&find),
-            (owned, owner_title),
-            sheet_up,
-            faraday_vaults::to_the_frame(vaults, matches!(shown, Page::Vaults(_))),
-            view,
-            show,
-            Press::App,
-            |i| {
-                Press::Settings(faraday_settings::Press::ModeAsk(
-                    faraday_settings::ModeAsked::of_index(i),
-                ))
-            },
-        ),
+        frame,
         body,
         over,
         note: faraday_present::note_on(show),

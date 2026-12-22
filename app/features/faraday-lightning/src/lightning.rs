@@ -298,6 +298,11 @@ impl LightningFlow {
         self.private.hide();
     }
 
+    /// Words or a passphrase typed are held.
+    pub(crate) fn holds_typed(&self) -> bool {
+        !self.words.is_empty() || self.pass.holds_any()
+    }
+
     /// Everything the page held is dropped, as a fresh page: the node, the words, the
     /// passphrase, the error and the source chosen (`main` drops its whole state on leaving).
     /// The counts of asks (the reveal's, the read's and the save's) go on, so a late answer to

@@ -134,9 +134,12 @@ fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         S::Camera(on) => Route::Up(Out::Camera(on)),
         S::Received(whole) => Route::To(Msg::Transfer(faraday_transfer::Msg::Received(whole))),
         S::Hide => Route::Up(Out::Top(Top::Hide)),
+        S::Late => Route::To(Msg::CameraLate),
         // quiet: no press: Receive's scan reads files whole, offers no way over and no words, and
         // the page under it is there once it is closed.
-        S::Read(..) | S::Code(..) | S::TypeWords | S::Closed | S::Way(_) => Route::Drop,
+        S::Read(..) | S::Code(..) | S::TypeWords | S::Closed | S::Way(..) => Route::Drop,
+        // quiet: no press: Receive takes every whole code as a file, so none is asked a card for.
+        S::Card(..) => Route::Drop,
     }
 }
 
@@ -249,6 +252,7 @@ impl Feature for Starter {
             )
             .lift(Msg::Start, start_out),
             Msg::Secrets(m) => secrets(state, m, cx),
+            Msg::CameraLate => Effects::none().order(faraday_port::Order::CameraOff),
             Msg::CameraFact(fact) => match faraday_scan::Msg::camera(fact) {
                 Some(m) => Self::update(state, Msg::Scan(m), cx),
                 None => Effects::none(),

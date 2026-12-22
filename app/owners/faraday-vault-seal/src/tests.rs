@@ -505,7 +505,7 @@ fn five_changed_vaults_are_sealed_in_turn_and_close_answered_once() {
 fn the_draw_and_the_put_are_asked_through_the_kernel() {
     use faraday_kernel::session::Change;
     use faraday_kernel::shared::AnyChange;
-    let fx = faraday_app_test::seen(crate::update::effects(Next::Draw(SEAL_RANDOM_LEN + 32)));
+    let fx = faraday_app_test::seen(crate::update::effects(Next::Take(SEAL_RANDOM_LEN + 32)));
     assert_eq!(fx.changes.len(), 1);
     let (change, _) = faraday_app_test::changed(
         fx.changes
@@ -829,8 +829,8 @@ fn a_seal_that_gave_no_file_stops_the_lock_or_is_tried_again_without_the_memory_
         assert!(store.vault_id(target.id).is_some() && store.rekeyed(target.id));
     }
 
-    // An idle lock short of memory with a new step: the step is dropped and the vault drawn for
-    // again, its changes kept.
+    // An idle lock whose new step could not be allocated: the vault is met again with the step
+    // still waiting, and sealed without it once what is free holds the file's own.
     let (mut state, mut store, target) = begin(true, true);
     let next = run::job_failed(
         &mut state,
@@ -839,12 +839,19 @@ fn a_seal_that_gave_no_file_stops_the_lock_or_is_tried_again_without_the_memory_
         Error::Memory(900),
         &cx,
     );
-    assert!(matches!(next, Next::Draw(_)));
+    assert!(matches!(next, Next::Draw(_)) && store.has_step(target.id));
+    let next = run::free(&mut state, &mut store, 1, Some(4000), &cx);
+    assert!(matches!(next, Next::Take(1)));
     assert!(!store.has_step(target.id) && store.rekeyed(target.id));
-    assert_eq!(
-        state.run.as_ref().map(|r| r.step_dropped.clone()),
-        Some(vec![target.id])
+    // That seal runs out of memory too: the lock stops, the step waiting again.
+    let next = run::job_failed(
+        &mut state,
+        &mut store,
+        target.clone(),
+        Error::Memory(900),
+        &cx,
     );
+    assert!(matches!(next, Next::Stop(..)) && store.has_step(target.id));
 
     // Without a step there is nothing to drop: the idle lock stops.
     let (mut state, mut store, target) = begin(true, false);

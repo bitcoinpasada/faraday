@@ -674,6 +674,10 @@ impl StepFlow for OtsCheck {
                     }
                     self.shown = None;
                 }
+                // Enter is Use.
+                if self.field_mut(f).last() == faraday_text_field::Last::Enter {
+                    return self.take_typed(cx, f);
+                }
                 Effects::none()
             }
             Own::Use(f) => self.take_typed(cx, f),

@@ -1,3 +1,4 @@
+use faraday_device::OskAct;
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, Frame, FrameSheet, Notice, Public, Route, Top, View, route,
 };
@@ -181,6 +182,19 @@ impl Feature for Online {
                 let left = state.parts().2.nav_mut().forward();
                 left_settings(left, state)
             }
+            Msg::Press(Press::Shift) => osk(state, OskAct::Shift),
+            Msg::Press(Press::ShiftOff) => osk(state, OskAct::ShiftOff),
+            Msg::Press(Press::Symbols) => osk(state, OskAct::Symbols),
+            // Show and Hide are rows of the ⋮ too, which they put away (S17).
+            Msg::Press(Press::KeyboardShow) => {
+                state.parts().2.take_menus();
+                osk(state, OskAct::Show)
+            }
+            Msg::Press(Press::KeyboardHide) => {
+                state.parts().2.take_menus();
+                osk(state, OskAct::Hide)
+            }
+            Msg::Press(Press::Keyboard) => osk(state, OskAct::Toggle),
             // The bar's menus, one at a time: a press on another button puts the standing one away.
             Msg::Press(
                 press @ (Press::More | Press::PowerMenu | Press::ModeMenu | Press::StartMenu),
@@ -226,6 +240,10 @@ impl Feature for Online {
         };
         // The page the message opened is the one shown now: Files shown is a stick's visit.
         tell_shown(state, &cx.view);
+        // The keyboard brought up or put away by hand was so on the page left.
+        if state.frame().nav().shown() != before {
+            state.osk_mut().put_away();
+        }
         // A page that keeps whether it is on screen is told when it is opened.
         let told = match state.frame().nav().shown() {
             now if now == before => None,
@@ -281,6 +299,12 @@ impl Feature for Online {
             _ => None,
         }
     }
+}
+
+/// One of the on-screen keyboard's own keys, or its Show and Hide.
+fn osk(state: &mut OnlineApp, act: OskAct) -> Effects<Msg, Out> {
+    state.osk_mut().act(act);
+    Effects::none()
 }
 
 /// Whether a press of the frame would lead away from a step that must not be left (a key being

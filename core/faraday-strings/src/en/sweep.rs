@@ -26,6 +26,8 @@ macro_rules! words_sweep {
     sweep_test_key: "This key is for the test networks, and this session is on Mainnet",
     /// A private key scanned on a scanner that does not sweep.
     sweep_elsewhere: "That is a private key. Sweep a private key, in Tools, takes it",
+    /// A private key on a read card, while another waits on the Sweep sheet.
+    sweep_under_way: "Finish the sweep under way first",
     /// The key, named by its legacy address. `{}`: the address.
     sweep_key_of: "Key of {}",
     /// What happens to the key.

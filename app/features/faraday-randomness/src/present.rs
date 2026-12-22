@@ -206,7 +206,11 @@ fn pad<'s>(state: &State, view: &View<'_>, page: &Own, blocks: &mut Vec<Block<'s
             ));
             if typing {
                 blocks.push(Block::Field(FieldModel {
-                    keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+                    keys: faraday_organisms::KeyFn::new(
+                        faraday_organisms::Typing::Private,
+                        Press::RollKey,
+                    )
+                    .of(faraday_organisms::KeyKind::Text),
                     edit: None,
                     label: Some(Shown::plain(EN.keygen_dice_faces_caption)),
                     text: Shown::made(page.rolls_text()),

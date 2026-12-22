@@ -8,15 +8,6 @@ retries = 0
 # ten it is stopped.
 slow-timeout = { period = "60s", terminate-after = 10 }
 
-# The tests that assert a wall-clock limit are not part of the check: beside
-# other tests on a loaded machine their time is not the code's, and nothing is
-# retried (docs/spec/07-tests.md §1.4, rewrite category W2). `just
-# test-wall-clock` runs them. The same ones are listed in `quick`, in
-# `wall-clock` and in the group below.
-default-filter = '''not (
-    (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
-)'''
-
 # `just test-hostile`: a sweep that runs every case is longer than a test, and
 # has a limit on each case of its own.
 [profile.hostile]
@@ -28,9 +19,6 @@ slow-timeout = { period = "60s", terminate-after = 60 }
 # comes before a signature is never named here; a new test runs in both.
 [profile.quick]
 default-filter = '''not (
-    (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
-)
-& not (
     (package(faraday-device-product) & (test(/^tests::(banded_paint|create_dice_working|dice_working|fade_steps|files_pane|frame_rows|guide_beside)::/)
       | test(/^tests::(guide_step|home_landing|home_session|key_flow_picks|motion_cost|motion_setting|nested_scroll)::/)
       | test(/^tests::(pane_shape|step_flow_runner|viewfinder|viewfinder_size)::/)
@@ -59,24 +47,6 @@ default-filter = '''not (
       | test(/::(the_demos_signed_psbt_reads_back_off_its_codes)$/)))
   | (package(faraday-draw) & test(/::paths_across_band_edges_and_below_the_first_band_are_painted_whole$/))
 )'''
-
-# `just test-wall-clock`: the tests that assert a wall-clock limit, alone, outside
-# the check.
-[profile.wall-clock]
-default-filter = '''
-    (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
-'''
-
-# Tests that assert a wall-clock limit run one at a time: beside other tests
-# on a loaded machine their time is not the code's.
-[test-groups]
-wall-clock = { max-threads = 1 }
-
-[[profile.default.overrides]]
-filter = '''
-    (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
-'''
-test-group = 'wall-clock'
 
 # `just backup-model <seconds>`: drawn runs for as long as asked, by hand, which end by themselves.
 [[profile.default.overrides]]

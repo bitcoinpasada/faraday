@@ -624,6 +624,13 @@ impl TestView {
         });
     }
 
+    /// The computer the app runs on, as the system adapter reports it (`SystemFacts::computer`).
+    #[must_use]
+    pub fn with_computer(mut self, computer: faraday_port::system::Computer) -> Self {
+        self.facts.system.computer = Some(computer);
+        self
+    }
+
     /// The computer lists these disks (`SystemFacts::disks`).
     #[must_use]
     pub fn with_disks(mut self, disks: Vec<faraday_port::system::Disk>) -> Self {
@@ -1445,6 +1452,17 @@ pub fn work_stopped<M: Message>(job: Job<M>) -> (JobKind, M) {
     let parts = job.into_parts();
     let message = (parts.run)(stopped_compute());
     (parts.kind, message)
+}
+
+/// The ticket a feature's `Waiting` gives its `n`th ask (from 1), for a test that drives a parent
+/// by messages and answers a child's ask whose reply it does not hold.
+#[must_use]
+pub fn nth_ticket(n: u32) -> faraday_kernel::Ticket {
+    let mut waiting = faraday_kernel::Waiting::default();
+    for _ in 1..n {
+        let _ = waiting.begin();
+    }
+    waiting.begin()
 }
 
 /// Answers an ask as an adapter would.

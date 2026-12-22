@@ -603,6 +603,7 @@ impl StepFlow for Vanity {
                         _ => Fx::none(),
                     },
                     Press::Field(p) => self.typed(FieldMsg::Press(p), cx),
+                    Press::FieldKey(t) => self.typed(FieldMsg::Key(t.key), cx),
                 }
             }
             Own::Field(m) => self.typed(m, cx),

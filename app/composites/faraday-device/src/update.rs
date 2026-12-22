@@ -293,11 +293,6 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Msg::Wallets(faraday_wallets_area::Msg::Key(p, key)),
                 cx,
             ),
-            Page::Tools(p) => <Device as Feature>::update(
-                state,
-                Msg::Tools(faraday_tools_area::Msg::Key(p, key)),
-                cx,
-            ),
             Page::Signing(p) => <Device as Feature>::update(
                 state,
                 Msg::Signing(faraday_signing_area::Msg::Key(p, key)),
@@ -308,7 +303,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Msg::Files(faraday_files_area::Msg::Key(key)),
                 cx,
             ),
-            Page::Home | Page::Checks(_) => Effects::none(),
+            // The Tools area's fields take their keys by their own route.
+            Page::Home | Page::Checks(_) | Page::Tools(_) => Effects::none(),
         },
         // BIP-85's Load as a key, a making begun on Make a new wallet's Keys card and a seed taken
         // on the Check page, or a file's offer that takes its seed, with a stick in, wait under the Pull sheet.
@@ -516,33 +512,17 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             _ => Effects::none(),
         },
         Msg::ScanClosed => scan_closed(state, cx),
-        // The scan ended with the way: the area that asked hears it closed, then a private
-        // key's Sweep way opens the Sweep sheet on it, a Krux code's Open its passphrase sheet,
-        // for the wallet whose key scanner read it, and Keep files a public code, the page staying.
-        // The other ways' areas do not take them yet.
-        Msg::ScanWay(gone) => {
-            use faraday_scan::Way;
-            let wallet = state.waiting.wallet_key();
-            let fx = scan_closed(state, cx);
-            let code = || faraday_port::bytes::Bytes::new(gone.code().to_vec());
-            let to = match gone.way {
-                Way::Sweep => Msg::Wallets(faraday_wallets_area::Msg::sweep_card(code())),
-                Way::Open => Msg::Keys(faraday_keys_area::Msg::OpenKrux(
-                    wallet.map_or(
-                        faraday_keys_area::KruxFor::SeedSheet,
-                        faraday_keys_area::KruxFor::Wallet,
-                    ),
-                    faraday_kernel::KruxFrom::Code(code()),
-                )),
-                Way::Keep => {
-                    let named = gone.named.clone();
-                    let name = crate::home_scan::file_name(gone.kind, named, gone.ext, gone.code());
-                    Msg::Files(faraday_files_area::Msg::KeepScanned(name, code()))
-                }
-                _ => return fx,
-            };
-            fx.and(<Device as Feature>::update(state, to, cx))
+        Msg::ScanWay(ticket, gone) => crate::ways::pressed(state, ticket, &gone, cx),
+        Msg::SetupAnswered(ticket, answer) => crate::ways::answered(state, ticket, &answer, cx),
+        Msg::CardFor(ticket, whole) => {
+            let beside = crate::ways::beside(state, whole.bytes(), cx);
+            <Device as Feature>::update(
+                state,
+                Msg::Scan(faraday_scan::Msg::Card(ticket, whole, beside)),
+                cx,
+            )
         }
+        Msg::CameraLate => crate::camera::late(state),
         Msg::Signing(m) => {
             // The page the area is told of opens beside that message, as Wallets' does.
             let shown = match &m {
@@ -1434,7 +1414,22 @@ fn session_pressed(
             Some(k) => Effects::none().out(Out::Top(Top::VaultSave(id, k.fingerprint))),
             None => Effects::none(),
         },
-        S::AddKey => Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::Entry))),
+        // The slot is worked out now, from the session as it is: a key may have come or gone since
+        // the row was drawn.
+        S::AddKey(id) => {
+            let Some(w) = view.session.wallet(id) else {
+                return Effects::none();
+            };
+            let held = |fp| view.session.keys().find(fp).is_some();
+            let msg = match faraday_kernel::session::one_empty_slot(&w.policy, held) {
+                Some(slot) => {
+                    let begun = faraday_add_key::Begin::for_empty_slot(id, slot);
+                    faraday_keys_area::Msg::ForSlot(begun, None)
+                }
+                None => faraday_keys_area::Msg::AddKeyForTool,
+            };
+            Effects::none().then(Msg::Keys(msg))
+        }
         S::Sign(id) => Effects::none().then(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         S::Backups => Effects::none().out(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Backups,
@@ -1955,15 +1950,9 @@ fn vault_top(offer: faraday_files_area::Offer, view: &faraday_kernel::View<'_>) 
     Some(Top::VaultFile(file, held.name.clone(), ask))
 }
 
-/// The ways over a read card the device routes (`Msg::ScanWay`): a card shown for what it
-/// handed the scan offers no other.
-pub(crate) fn ways_taken() -> Vec<faraday_scan::Way> {
-    vec![faraday_scan::Way::Sweep, faraday_scan::Way::Keep]
-}
-
 /// The scan ended with no code: the area that asked is told, once; only the wallets area keeps a
 /// sheet that waits for its scanner (Sweep).
-fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+pub(crate) fn scan_closed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match state.waiting.scanned() {
         Some(Area::Wallets) => Device::update(
             state,
@@ -1983,7 +1972,9 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
         faraday_scan::Out::Code(kind, code) => Route::To(Msg::ReadCode(kind, code)),
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
-        faraday_scan::Out::Way(gone) => Route::To(Msg::ScanWay(gone)),
+        faraday_scan::Out::Way(ticket, gone) => Route::To(Msg::ScanWay(ticket, gone)),
+        faraday_scan::Out::Card(ticket, whole) => Route::To(Msg::CardFor(ticket, whole)),
+        faraday_scan::Out::Late => Route::To(Msg::CameraLate),
         faraday_scan::Out::Hide => Route::Up(Out::Top(faraday_kernel::Top::Hide)),
         // quiet: no press: the device asks no Transfer scan, which alone reads files whole.
         faraday_scan::Out::Received(_) => Route::Drop,

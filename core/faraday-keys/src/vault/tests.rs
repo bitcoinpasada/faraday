@@ -12,21 +12,6 @@ fn compute() -> Compute {
     })
 }
 
-fn names() -> Names {
-    Names {
-        group_keys: "Seeds",
-        group_notes: "Notes",
-        group_shares: "Shares",
-        group_passphrases: "Passphrases",
-        group_wallet_shares: "Wallet shares",
-        title_key: "Key {fingerprint}",
-        title_note: "Note",
-        title_passphrase: "Passphrase for {for}",
-        title_share: "Codex32 share for {for}",
-        ..Names::default()
-    }
-}
-
 /// Text that markup makes longest, and every character that is
 /// escaped, left out or written as a reference.
 fn hostile(n: usize) -> Vec<u8> {
@@ -223,7 +208,6 @@ fn a_seal_never_writes_a_record_past_its_bound() {
     )
     .expect("a vault");
     let mut open = OpenVaults::default();
-    open.set_names(names());
     let (id, _) = open.unlock(&c, file, "pass").expect("opens");
     let s = open.slot(id).expect("held");
     let base = s.used(&c, &open.names);

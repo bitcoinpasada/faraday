@@ -9,6 +9,7 @@ use faraday_text::secret::SecretText;
 
 use crate::{CameraChild, Device, Msg, Out, State};
 
+mod card_ways;
 mod convert_scan;
 mod decode_scan;
 mod key_copy;
@@ -18,6 +19,14 @@ mod sweep_scan;
 mod vault_changed;
 mod vault_offers;
 mod word_list_keys;
+
+/// The camera's answer to the scan's `n`th ask: `stream` runs.
+fn camera_on(n: u32, stream: faraday_port::AskId) -> Msg {
+    Msg::Scan(faraday_scan::Msg::Answered(
+        faraday_app_test::nth_ticket(n),
+        Ok(stream),
+    ))
+}
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
 fn settle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<Out> {
@@ -414,26 +423,29 @@ fn a_tool_another_area_holds_opens_its_page() {
 #[test]
 fn the_session_panes_add_a_key_and_backups_open_their_pages() {
     use faraday_present::SessionPress as S;
-    let view = TestView::device().with_selftest_passed();
+    let view = TestView::demo()
+        .with_selftest_passed()
+        .with_loaded_wallet(faraday_testkit::kits()[0].clone());
     let cx = view.ctx();
+    let add = || Msg::Session(S::AddKey(cx.view.session.wallets()[0].id));
     let mut state = State::start(&mut Carried::empty(), &cx).0;
     let opened = |outs: &[Out]| match outs {
         [Out::Open(page)] => Some(*page),
         _ => None,
     };
     assert!(matches!(
-        opened(&settle(&mut state, Msg::Session(S::AddKey), &cx)),
+        opened(&settle(&mut state, add(), &cx)),
         Some(crate::Page::Keys(faraday_keys_area::Page::Entry))
     ));
     assert!(matches!(
         opened(&settle(&mut state, Msg::Session(S::Backups), &cx)),
         Some(crate::Page::Wallets(faraday_wallets_area::Page::Backups))
     ));
-    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &cx.view).is_none());
+    assert!(Device::refuses(&state, &add(), &cx.view).is_none());
     let stuck = TestView::device()
         .with_selftest_passed()
         .with_stick_attached();
-    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &stuck.ctx().view).is_some());
+    assert!(Device::refuses(&state, &add(), &stuck.ctx().view).is_some());
     assert!(Device::refuses(&state, &Msg::Session(S::Backups), &stuck.ctx().view).is_none());
 }
 
@@ -1802,11 +1814,7 @@ fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {
         generation: 1,
         n: 2,
     };
-    let _ = settle(
-        &mut state,
-        Msg::Scan(faraday_scan::Msg::Streaming(stream)),
-        &cx,
-    );
+    let _ = settle(&mut state, camera_on(1, stream), &cx);
     let code = |stream| {
         Msg::CameraFact(CameraFact::Code {
             stream,

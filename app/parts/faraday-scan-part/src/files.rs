@@ -37,9 +37,9 @@ fn too_short_to_be_secret(text: &str) -> bool {
     text.len() < MIN_SECRET_LEN && !faraday_intake::starts_with_private_version(text)
 }
 
-/// Costs what `secret_text` costs. Whether a piece of text, a user ID
-/// or an armour header, is a seed's words, an extended private key or a
-/// share: the detectors that read a plain text file.
+/// Costs what `secret_piece` costs. Whether a piece of text, a user ID,
+/// an armour header or a line beside public keys, holds a secret
+/// (`faraday_intake::secret_piece`) or is a share.
 fn text_may_be_secret(c: &Compute, text: &str) -> bool {
     // Apart from a private version's 4 bytes, the shortest secret is a
     // silent payments spend key's `spspend1`, 8 bytes; a shorter piece is
@@ -48,7 +48,7 @@ fn text_may_be_secret(c: &Compute, text: &str) -> bool {
     if too_short_to_be_secret(text.trim()) {
         return false;
     }
-    faraday_intake::secret_text(c, text).is_some()
+    faraday_intake::secret_piece(c, text)
         || seed_in_words(c, &faraday_intake::file_words(text))
         || is_share(text)
         || faraday_intake::part_of(text).is_some()
@@ -128,7 +128,7 @@ fn fragments(l: &str) -> impl Iterator<Item = &str> {
 fn line_is_secret(c: &Compute, l: &str) -> bool {
     let is = |t: &str| {
         !too_short_to_be_secret(t)
-            && (faraday_intake::secret_text(c, t).is_some()
+            && (faraday_intake::secret_piece(c, t)
                 || faraday_intake::is_otpauth_migration(t)
                 || faraday_intake::part_of(t).is_some())
     };
@@ -464,6 +464,7 @@ pub fn classify(c: &Compute, name: &str, bytes: &[u8]) -> FileKind {
             let unread = faraday_intake::wallet::unread_texts(text);
             if unread.iter().any(|t| text_may_be_secret(c, t.as_str()))
                 || words_across(unread.iter().map(Text::as_str))
+                || faraday_intake::seed_run(unread.iter().map(Text::as_str))
             {
                 return FileKind::SecretWallet;
             }
@@ -479,7 +480,9 @@ pub fn classify(c: &Compute, name: &str, bytes: &[u8]) -> FileKind {
                 .map(Text::as_str)
                 .chain(text.lines())
                 .any(|t| text_may_be_secret(c, t.trim().trim_start_matches('#').trim()))
-                || words_across(skipped)
+                || words_across(skipped.clone())
+                || faraday_intake::seed_run(skipped)
+                || faraday_intake::seed_run(unread.iter().map(Text::as_str))
                 || words_across(unread.iter().map(Text::as_str))
             {
                 return FileKind::KeyWithSecret;

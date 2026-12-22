@@ -95,6 +95,20 @@ fn app_press(press: FramePress) -> Option<Press> {
     })
 }
 
+/// The press the on-screen keyboard sends through the app: Shift, the symbol layer, Show and Hide
+/// each their own, and for a letter that turns Shift off, after the field's own press, that.
+#[must_use]
+pub fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
+    use faraday_organisms::keyboard::OskPress;
+    match press {
+        OskPress::Symbols => Press::Symbols,
+        OskPress::Shift => Press::Shift,
+        OskPress::Show => Press::KeyboardShow,
+        OskPress::Hide => Press::KeyboardHide,
+        OskPress::Char(_) | OskPress::Back | OskPress::Done => Press::ShiftOff,
+    }
+}
+
 /// The guide key of a page: its lead section, or none where the page has no guide page (the
 /// contents open then). The Demo's own exhaustive match, over its own pages: the pages it shares
 /// with the device name their keys in `faraday_device::frame`, and the transfer is its own.

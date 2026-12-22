@@ -216,6 +216,7 @@ impl Feature for App {
                     session::PutInbox {
                         name,
                         bytes: Bytes::new(bytes),
+                        scanned: false,
                     },
                     false,
                     |_, d| failed("bring a file in", d),

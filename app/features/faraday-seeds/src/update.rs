@@ -50,7 +50,7 @@ impl Feature for Seeds {
         match msg {
             Msg::Press(p) => press(state, p, cx),
             Msg::Key(k) => typed(state, k, cx),
-            Msg::Open(o) => open(state, o, cx),
+            Msg::Open(o) => open(state, o, false, cx),
             Msg::Carry(c) => {
                 state.read_mut().carried = Some(c);
                 Effects::none()
@@ -245,8 +245,9 @@ fn found(view: &View<'_>, wallet: faraday_kernel::WalletId, fp: Fingerprint) -> 
 }
 
 /// A seed was read: the sheet asks how it loads. Words that are no BIP-39 seed go to Add a key as
-/// typed words, which says what is wrong with them.
-fn open(state: &mut State, o: Opening, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// typed words, which says what is wrong with them; those Add a key's own Scan read (`entry`) go
+/// back to it with what it was begun for kept.
+fn open(state: &mut State, o: Opening, entry: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let view = &cx.view;
     // A carried passphrase is for this read alone, seed or not.
     let carried = state.read_mut().carried.take();
@@ -258,9 +259,11 @@ fn open(state: &mut State, o: Opening, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let plain_mode = o.wallet.is_none() && o.spend.is_none();
     if plain.is_none() && plain_mode {
         if let Source::Words(words) = o.source {
-            return fx.out(Out::Typed {
-                words,
-                passphrase: carried.unwrap_or_default(),
+            let passphrase = carried.unwrap_or_default();
+            return fx.out(if entry {
+                Out::Entered { words, passphrase }
+            } else {
+                Out::Typed { words, passphrase }
             });
         }
         return fx;
@@ -875,6 +878,7 @@ fn wallet_seed(
                         wallet: Some(wallet),
                         ..o
                     },
+                    false,
                     cx,
                 );
                 if let Some(sheet) = state.read_mut().sheet.as_mut() {
@@ -906,6 +910,7 @@ fn wallet_seed(
                 wallet: Some(wallet),
                 ..o
             },
+            false,
             cx,
         ),
     }
@@ -1171,6 +1176,7 @@ fn use_loaded(state: &mut State, fp: [u8; 4], cx: &Ctx<'_>) -> Effects<Msg, Out>
                 kef: None,
                 code_id: None,
             },
+            false,
             cx,
         );
     }
@@ -1315,9 +1321,8 @@ fn made(state: &mut State, m: Made) -> Effects<Msg, Out> {
 
 // ---- Sweep ----
 
-/// The WIF in `text`, typed or scanned, becomes the key the sheet sweeps, the sheet opening on its
-/// addresses; else the sheet, or the scanner, says why not. Costs what reading a WIF costs.
-fn read_key(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), SweepProblem> {
+/// The WIF in `text` on `sheet`, its addresses not worked out yet; else why the sheet refuses it.
+fn key_in(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), SweepProblem> {
     let view = &cx.view;
     if view.mode.practice {
         return Err(SweepProblem::Practice);
@@ -1339,7 +1344,31 @@ fn read_key(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), Swee
             R::SelfTest => SweepProblem::SelfTest,
             R::StickAttached => SweepProblem::Stick(medium),
         }
-    })?;
+    })
+}
+
+/// Whether the Sweep sheet can open on the private key `code` holds, as a read card's way brings
+/// it, and lose no other: costs what reading a WIF costs.
+///
+/// # Errors
+/// Why it cannot.
+pub fn takes_card(state: &State, code: &[u8], cx: &Ctx<'_>) -> Result<(), SweepProblem> {
+    let held = |s: &SweepSheet| (s.has_key() || s.typed_count() > 0) && s.signed().is_none();
+    if state.sweep().sheet().is_some_and(held) {
+        return Err(SweepProblem::UnderWay);
+    }
+    let text = SecretText::of(core::str::from_utf8(code).unwrap_or_default().trim());
+    key_in(
+        &mut SweepSheet::new(network_of(&cx.view)),
+        text.as_str(),
+        cx,
+    )
+}
+
+/// The WIF in `text`, typed or scanned, becomes the key the sheet sweeps, the sheet opening on its
+/// addresses; else the sheet, or the scanner, says why not. Costs what reading a WIF costs.
+fn read_key(sheet: &mut SweepSheet, text: &str, cx: &Ctx<'_>) -> Result<(), SweepProblem> {
+    key_in(sheet, text, cx)?;
     // The key's addresses, each with its code: worked out once, here.
     let codes: Vec<_> = sheet.keys.sweep().map_or_else(Vec::new, |k| {
         k.addresses()
@@ -1450,7 +1479,7 @@ fn seed_read(state: &mut State, on: Scanned, opening: Opening, cx: &Ctx<'_>) -> 
     if let Scanned::Wallet(wallet) = on {
         return wallet_seed(state, wallet, opening, cx);
     }
-    let fx = open(state, opening, cx);
+    let fx = open(state, opening, on == Scanned::AddKey, cx);
     if let Some(s) = state.read_mut().sheet.as_mut() {
         match on {
             Scanned::Home => s.home = true,
@@ -1490,7 +1519,7 @@ fn spend_seed(
     }
     let missing =
         described.is_some_and(|w| matches!(found(&cx.view, w.id, plain), Found::Missing(_)));
-    let fx = open(state, opening, cx);
+    let fx = open(state, opening, false, cx);
     if let Some(s) = state.read_mut().sheet.as_mut() {
         s.home = true;
     }

@@ -198,7 +198,7 @@ fn check_address(p: faraday_addresses::CheckPress) -> Press {
 }
 
 /// Check an address opened through Tools' search.
-fn open_by_search(run: &mut Run, words: &str, tool: faraday_kernel::Tool) {
+pub(super) fn open_by_search(run: &mut Run, words: &str, tool: faraday_kernel::Tool) {
     go_to(
         run,
         faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),

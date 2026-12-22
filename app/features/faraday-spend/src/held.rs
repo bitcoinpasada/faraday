@@ -26,6 +26,22 @@ pub(crate) struct Held<'a> {
     policies: Vec<WalletPolicy>,
 }
 
+/// Costs a PSBT's parse and what `script_at` costs. The name of the loaded wallet the PSBT `code`
+/// spends from, for a scanner's read card; `None` for one of no loaded wallet, and for no PSBT.
+#[must_use]
+pub fn spends_from(cx: &Ctx<'_>, code: &[u8]) -> Option<faraday_port::Text> {
+    let psbt = Psbt::read(cx.compute, code)?;
+    let wallets = cx.view.session.wallets();
+    let held = Held {
+        keys: cx.view.session.keys(),
+        wallets,
+        refs: Vec::new(),
+        policies: Vec::new(),
+    };
+    let at = held.wallet_for(cx, &psbt)?;
+    wallets.get(at).map(|w| w.name.clone())
+}
+
 impl<'a> Held<'a> {
     /// Costs a key derivation per key held (`Keys::key_refs`).
     pub(crate) fn of(cx: &Ctx<'a>) -> Held<'a> {

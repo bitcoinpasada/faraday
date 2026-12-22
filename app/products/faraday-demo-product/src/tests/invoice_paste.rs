@@ -12,7 +12,7 @@ use crate::Press;
 const DONATION: &str = "lnbc1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq9qrsgq357wnc5r2ueh7ck6q93dj32dlqnls087fxdwk8qakdyafkq3yap9us6v52vjjsrvywa6rt52cm9r9zqt8r2t7mlcwspyetp5h2tztugp9lfyql";
 
 /// Decode a Lightning invoice, opened through the Demo's search.
-fn at_the_invoice(run: &mut Run) {
+pub(super) fn at_the_invoice(run: &mut Run) {
     let find = |s: S| {
         Press::App(faraday_online::Press::Device(faraday_device::Press::Find(
             s,

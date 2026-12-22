@@ -57,7 +57,9 @@ pub enum Msg {
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        if press.secret() {
+        if let Press::IdentifierKey(t) = press {
+            Msg::Key(t.key)
+        } else if press.secret() {
             Msg::Typed(press)
         } else {
             Msg::Press(press)
@@ -103,6 +105,11 @@ pub struct Locked {
 /// character is `secret()` and reaches `Msg` only as `Typed`.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// The identifier's box: typing goes to it.
+    Identifier,
+    /// A key typed in the identifier, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    IdentifierKey(faraday_port::event::Typed),
     /// A card's press, by its place: opens it when every earlier card is done.
     Card(u8),
     /// The open card's Continue.
@@ -160,6 +167,9 @@ pub enum Press {
 impl Press {
     /// Whether the press carries what the person rolled or typed (spec rule V6).
     pub fn secret(&self) -> bool {
-        matches!(self, Press::Face(_) | Press::Key(_))
+        matches!(
+            self,
+            Press::Face(_) | Press::Key(_) | Press::IdentifierKey(_)
+        )
     }
 }

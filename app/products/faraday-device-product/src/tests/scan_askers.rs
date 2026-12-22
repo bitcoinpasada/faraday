@@ -1,7 +1,7 @@
 //! Each scan loads only what the place that asked for it takes (`docs/SCANNING.md` §1, §4.1): a
 //! tool's Scan pressed as the product draws it, the scanner titled for that place, and what the
 //! camera reads taken by the asker or named on the scanner. The camera is not routed on the
-//! device yet, so its read is sent as the scan feature's `Msg::Streaming` and `Msg::Code`, as in
+//! device yet, so its read is sent as the scan feature's `Msg::Answered` and `Msg::Code`, as in
 //! `backup_copy_scan`.
 
 use faraday_app_test::TestView;
@@ -40,7 +40,9 @@ fn reads(state: &mut DeviceApp, cx: &Ctx<'_>, code: &[u8]) {
         generation: 1,
         n: 1,
     };
-    send(state, scan(faraday_scan::Msg::Streaming(stream)), cx);
+    for answer in super::backup_copy_scan::camera_starts(stream) {
+        send(state, scan(answer), cx);
+    }
     let code = Bytes::new(code.to_vec());
     send(state, scan(faraday_scan::Msg::Code { stream, code }), cx);
 }

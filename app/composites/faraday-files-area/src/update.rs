@@ -410,14 +410,22 @@ impl Feature for Files {
             }
             Msg::Arrive(name, bytes) => {
                 let asked = name.clone();
-                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
-                    Msg::Arrived(
-                        done.map(|arrived| {
-                            (arrived.how == Arrival::Renamed).then_some((asked, arrived.name))
-                        })
-                        .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-                    )
-                })
+                Effects::none().change(
+                    PutInbox {
+                        name,
+                        bytes,
+                        scanned: false,
+                    },
+                    asked,
+                    |asked, done| {
+                        Msg::Arrived(
+                            done.map(|arrived| {
+                                (arrived.how == Arrival::Renamed).then_some((asked, arrived.name))
+                            })
+                            .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        )
+                    },
+                )
             }
             Msg::Arrived(Ok(Some((asked, kept)))) => {
                 Effects::none().note(Refusal::KeptAs(asked, kept))
@@ -455,21 +463,35 @@ impl Feature for Files {
             Msg::Described(text, by) => state.loader.described(&text, by, cx),
             Msg::TakeScanned(name, bytes) => {
                 let asked = name.clone();
-                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
-                    Msg::ScannedPut(
-                        asked,
-                        done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-                    )
-                })
+                Effects::none().change(
+                    PutInbox {
+                        name,
+                        bytes,
+                        scanned: true,
+                    },
+                    asked,
+                    |asked, done| {
+                        Msg::ScannedPut(
+                            asked,
+                            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        )
+                    },
+                )
             }
-            Msg::KeepScanned(name, bytes) => {
-                Effects::none().change(PutInbox { name, bytes }, (), |(), done| {
+            Msg::KeepScanned(name, bytes) => Effects::none().change(
+                PutInbox {
+                    name,
+                    bytes,
+                    scanned: true,
+                },
+                (),
+                |(), done| {
                     Msg::ScannedKept(
                         done.map(|arrived| arrived.name)
                             .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
                     )
-                })
-            }
+                },
+            ),
             Msg::ScannedKept(Ok(name)) => Effects::none().note(Refusal::InFiles(name)),
             Msg::ScannedKept(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::ScannedPut(asked, Ok(arrived)) => {
@@ -480,17 +502,51 @@ impl Feature for Files {
                     fx
                 }
             }
-            Msg::ScannedPut(_, Err(why)) | Msg::PublicKeyPut(_, Err(why)) => {
-                Effects::none().note(Refusal::NotKept(why))
+            Msg::TakeFor(name, bytes, offer) => {
+                let asked = name.clone();
+                Effects::none().change(
+                    PutInbox {
+                        name,
+                        bytes,
+                        scanned: true,
+                    },
+                    (asked, offer),
+                    |(asked, offer), done| {
+                        Msg::TakenFor(
+                            asked,
+                            offer,
+                            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        )
+                    },
+                )
             }
+            Msg::TakenFor(asked, offer, Ok(arrived)) => {
+                let fx = Effects::none().out(Out::Open(offer.offer(arrived.file)));
+                if arrived.how == Arrival::Renamed {
+                    fx.note(Refusal::KeptAs(asked, arrived.name))
+                } else {
+                    fx
+                }
+            }
+            Msg::ScannedPut(_, Err(why))
+            | Msg::PublicKeyPut(_, Err(why))
+            | Msg::TakenFor(_, _, Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::TakePublicKey(name, bytes) => {
                 let asked = name.clone();
-                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
-                    Msg::PublicKeyPut(
-                        asked,
-                        done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-                    )
-                })
+                Effects::none().change(
+                    PutInbox {
+                        name,
+                        bytes,
+                        scanned: true,
+                    },
+                    asked,
+                    |asked, done| {
+                        Msg::PublicKeyPut(
+                            asked,
+                            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        )
+                    },
+                )
             }
             Msg::PublicKeyPut(asked, Ok(arrived)) => {
                 let fx = Effects::none().out(Out::PublicKeyFiled(arrived.file));
@@ -685,16 +741,11 @@ impl Feature for Files {
             }
             Msg::StickVisit(m) => visit_refuses(state, m, view),
             // A key for the boot import's passphrase is the import's to refuse.
-            Msg::Key(key) if state.boot_import.passphrase_up() => {
-                faraday_boot_import::BootImport::refuses(
-                    &state.boot_import,
-                    &faraday_boot_import::Msg::Key(*key),
-                    view,
-                )
-                .map(Refusal::BootImport)
+            // The boot import's passphrase and the sheet that makes a wallet stand over every popup:
+            // a key their fields did not take goes to none under them.
+            Msg::Key(_) if state.boot_import.passphrase_up() || state.menus.potential.is_some() => {
+                None
             }
-            // The sheet that makes a wallet takes the keys.
-            Msg::Key(_) if state.menus.potential.is_some() => None,
             // A key with no popup of Files' own goes to the visit's: Enter renames there.
             Msg::Key(key) if state.menus.rename.is_none() => {
                 visit_refuses(state, &faraday_stick_visit::Msg::Key(*key), view)
@@ -741,6 +792,8 @@ impl Feature for Files {
             | Msg::KeepScanned(..)
             | Msg::ScannedKept(_)
             | Msg::TakePublicKey(..)
+            | Msg::TakeFor(..)
+            | Msg::TakenFor(..)
             | Msg::PublicKeyPut(..)
             | Msg::TogetherRead(..)
             | Msg::TogetherAdded(..)
@@ -776,9 +829,7 @@ impl Feature for Files {
 /// Why no key can load now (the self-test not passed, a stick in the way), as the session pane's
 /// Add a key is refused: the session would refuse the key, so the files are not read for it.
 pub(crate) fn keys_wait(view: &View<'_>) -> Option<Refusal> {
-    faraday_present::SessionPress::AddKey
-        .refuses(view)
-        .map(Refusal::Keys)
+    faraday_present::keys_wait(view).map(Refusal::Keys)
 }
 
 /// A press on the Files page.
@@ -952,13 +1003,12 @@ fn read(
 }
 
 /// A key while the Rename popup is up: its characters go into the name, Enter renames, Escape
-/// closes. With the boot import's passphrase sheet up, a key goes to its field; with no popup of
-/// the page's own, to the stick visit, whose Rename popup of a stick's file takes it the same way.
+/// closes. With no popup of the page's own it goes to the stick visit, whose Rename popup of a stick's file takes it the same way.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    // The boot import's passphrase sheet stands over every popup of the page: its field takes
-    // the keys.
+    // The boot import's passphrase sheet stands over every popup of the page: its field takes its
+    // keys by its own route, and one it did not take goes to no popup under it.
     if state.boot_import.passphrase_up() {
-        return Effects::none().then(Msg::BootImport(faraday_boot_import::Msg::Key(key)));
+        return Effects::none();
     }
     if state.menus.potential.is_some() {
         let by = faraday_port::event::KeyBy::Hardware;

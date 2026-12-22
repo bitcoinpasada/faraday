@@ -10,7 +10,7 @@ use faraday_organisms::{
 use faraday_pass_field::Which;
 use faraday_port::Text;
 use faraday_port::values::Medium;
-use faraday_present::{Present, offer, pass_model};
+use faraday_present::{Present, offer, pass_model_keyed};
 use faraday_scan_part::said;
 use faraday_strings::Strings;
 
@@ -307,9 +307,14 @@ impl Present for BootImport {
                 mono: false,
             });
             if view.facts.may_load_keys() {
-                blocks.push(Block::Pass(pass_model(
+                blocks.push(Block::Pass(pass_model_keyed(
                     state.pass.read(Which::First, true, view),
                     Press::Pass,
+                    faraday_organisms::KeyFn::new(
+                        faraday_organisms::Typing::Private,
+                        Press::PassKey,
+                    )
+                    .of(faraday_organisms::KeyKind::Text),
                 )));
             } else {
                 blocks.push(Block::Heading(Shown::made(Text::fill(

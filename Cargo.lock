@@ -1401,6 +1401,7 @@ dependencies = [
  "faraday-keys",
  "faraday-keys-area",
  "faraday-krux",
+ "faraday-lightning",
  "faraday-organisms",
  "faraday-port",
  "faraday-power",
@@ -1438,11 +1439,13 @@ dependencies = [
  "faraday-backups-list",
  "faraday-bip",
  "faraday-bip85",
+ "faraday-boot-import",
  "faraday-calculators",
  "faraday-checks-area",
  "faraday-codec",
  "faraday-codex-shares",
  "faraday-convert",
+ "faraday-core-import",
  "faraday-create",
  "faraday-crypto",
  "faraday-decode",
@@ -1528,6 +1531,7 @@ name = "faraday-dice"
 version = "0.0.0"
 dependencies = [
  "faraday-entropy",
+ "faraday-port",
  "serde_json",
  "zeroize",
 ]
@@ -2104,7 +2108,6 @@ dependencies = [
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
- "faraday-testkit",
  "faraday-text",
  "faraday-transfer",
  "faraday-wallets",
@@ -2507,8 +2510,11 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
+ "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
+ "faraday-paperkey",
  "faraday-port",
  "faraday-present",
  "faraday-qr",
@@ -2539,6 +2545,7 @@ dependencies = [
  "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
+ "faraday-vault",
 ]
 
 [[package]]
@@ -3082,7 +3089,6 @@ dependencies = [
  "faraday-psbt",
  "faraday-qr",
  "faraday-sb",
- "faraday-strings",
  "faraday-text",
  "faraday-vault",
  "zeroize",

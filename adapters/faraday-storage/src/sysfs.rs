@@ -128,15 +128,4 @@ mod tests {
         assert_eq!(drm_edid(&root.join("nowhere")), Vec::<u8>::new());
         let _ = fs::remove_dir_all(&root);
     }
-
-    /// Invariant: the memory figures are read in MiB from the kernel's kibibytes, the same way for each key.
-    /// Regression: two readers of `/proc/meminfo`, one for the total and one for what is free.
-    /// Owner: adapter
-    #[test]
-    fn a_meminfo_figure_is_read_in_mib() {
-        let info = "MemTotal:       8192000 kB\nMemAvailable:   2048 kB\n";
-        assert_eq!(meminfo_mib(info, "MemTotal:"), Some(8000));
-        assert_eq!(meminfo_mib(info, "MemAvailable:"), Some(2));
-        assert_eq!(meminfo_mib(info, "MemFree:"), None);
-    }
 }

@@ -206,24 +206,23 @@ impl Present for AddKey {
         let s = show.strings();
         let mut blocks = Vec::new();
         let mut pass = None;
-        // Check a signer's seed step names the key it asks for (`docs/SIGNER-CHECK.md` §12).
-        blocks.push(Block::Heading(
-            match state
-                .begun
-                .wanted
-                .filter(|_| state.begun.back == Back::SignerCheck)
-            {
-                Some(fp) => Shown::made(Text::fill(
-                    s.signer_seed_of,
-                    &[&Text::formatted(format_args!("{fp}"))],
-                )),
-                // A spend's missing key names its wallet (`docs/WALLETS.md` §4).
-                None => match state.begun.wallet.and_then(|w| view.session.wallet(w)) {
-                    Some(w) => Shown::made(Text::fill(s.entry_add_key_title, &[&w.name])),
-                    None => Shown::plain(s.entry_add_a_key),
-                },
+        // Check a signer's seed step names the key it asks for (`docs/SIGNER-CHECK.md` §12), and so
+        // does a wallet's one empty slot.
+        let asked = match state.begun.back {
+            Back::SignerCheck => Some(s.signer_seed_of),
+            Back::EmptySlot => Some(s.entry_add_key),
+            _ => None,
+        };
+        blocks.push(Block::Heading(match asked.zip(state.begun.wanted) {
+            Some((line, fp)) => {
+                Shown::made(Text::fill(line, &[&Text::formatted(format_args!("{fp}"))]))
+            }
+            // A spend's missing key names its wallet (`docs/WALLETS.md` §4).
+            None => match state.begun.wallet.and_then(|w| view.session.wallet(w)) {
+                Some(w) => Shown::made(Text::fill(s.entry_add_key_title, &[&w.name])),
+                None => Shown::plain(s.entry_add_a_key),
             },
-        ));
+        }));
         // The ways in: the scan and the forms the opener shows first, then Other forms.
         blocks.push(Block::Part(Organism::WaysIn(faraday_present::ways_model(
             &faraday_present::Ways::of(

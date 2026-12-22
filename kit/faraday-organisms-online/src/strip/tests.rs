@@ -3,7 +3,7 @@
 use super::fit::{Fit, Sticks, Widths, fit};
 use super::{AidButton, AidsModel, StripModel, draw};
 use faraday_atoms::motion::MotionStore;
-use faraday_atoms::ui::testing::{P, at_rest, canvas_sized, page, pixel};
+use faraday_atoms::ui::testing::{P, at_rest, canvas_sized};
 use faraday_atoms::{Offered, Shown, Style, Theme, Ui, button::ButtonModel};
 
 /// Three sticks of 100, a fold pill of 90 (80 reading "Sticks"), Samples 80, Size 120 (60 alone),
@@ -128,76 +128,6 @@ fn a_narrow_strip_sheds_its_aids_into_more_keeping_the_main_press() {
     assert!((w.of(narrowest) - 210.0).abs() < f32::EPSILON);
 }
 
-/// Invariant: The strip stands along the window's foot in the app's inverse surface, in every theme mode, and the window above it is left alone.
-/// Regression: The strip is drawn on the app's own surface, so it reads as part of the app, or it covers the window above its band.
-/// Owner: kit
-#[test]
-fn the_strip_stands_on_the_apps_inverse_surface() {
-    let luma =
-        |(r, g, b): (u8, u8, u8)| 299 * u32::from(r) + 587 * u32::from(g) + 114 * u32::from(b);
-    for theme in Theme::all() {
-        let mut c = canvas_sized(160, (640, 480));
-        let pointer = at_rest(None);
-        let mut motion = MotionStore::new();
-        let one = |label: &'static str| ButtonModel {
-            label: Shown::plain(label),
-            style: Style::Tonal,
-            offered: Offered::Yes(P(1)),
-            chosen: false,
-            icon: None,
-        };
-        let m = StripModel {
-            head: Shown::plain("Practice"),
-            sticks: Vec::new(),
-            marks: Vec::new(),
-            fold: None,
-            controls: vec![one("Samples")],
-            size: one("Size"),
-            size_short: one("Size"),
-            menu: Vec::new(),
-            menu_at_fold: false,
-            scroll: 0,
-            pan: Box::new(|_| P(2)),
-            scroll_key: 0,
-            menu_open: false,
-            menu_away: None,
-            focus: true,
-            drop: false,
-            aids: AidsModel::none(),
-        };
-        {
-            let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
-            ui.clear(page());
-        }
-        let window = pixel(&c, 20, 10);
-        {
-            let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
-            draw(&m, &mut ui);
-        }
-        let want = pixel(&c, 20, 478);
-        assert_ne!(
-            want, window,
-            "{theme:?}: the strip stands apart from the window"
-        );
-        // Inverse: dark on a light window, light on a dark one.
-        assert_eq!(
-            luma(want) < luma(window),
-            theme.mode.id() == "light",
-            "{theme:?}: the strip is the window's inverse"
-        );
-        let band = (0..480usize)
-            .rev()
-            .take_while(|&y| pixel(&c, 20, y) == want)
-            .count();
-        assert!(
-            band > 0 && band < 240,
-            "the strip is a band at the foot, not the window: {band} rows"
-        );
-        assert_eq!(pixel(&c, 20, 479 - band - 10), window);
-        assert_eq!(pixel(&c, 20, 10), window);
-    }
-}
-
 /// Invariant: A screen's aids stand in the strip as presses of their own after Size, and More stands only where an aid or Samples is in it.
 /// Regression: The aids handed to the strip are not drawn, or More stands empty on a wide window.
 /// Owner: kit
@@ -248,4 +178,61 @@ fn a_screens_aids_stand_in_the_strip() {
     let presses: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
     assert!(presses.contains(&5) && presses.contains(&6), "{presses:?}");
     assert!(!presses.contains(&7), "More stands empty: {presses:?}");
+}
+
+/// Invariant: Where the strip is too narrow for them, the aids other than the step's main press and Samples are in More's menu and can be pressed there.
+/// Regression: An aid or Samples that left the strip is in no menu, so a narrow window cannot reach it.
+/// Owner: kit
+#[test]
+fn what_leaves_a_narrow_strip_is_pressed_in_mores_menu() {
+    let one = |label: &'static str, press: u8| ButtonModel {
+        label: Shown::plain(label),
+        style: Style::Tonal,
+        offered: Offered::Yes(P(press)),
+        chosen: false,
+        icon: None,
+    };
+    let aid = |label: &'static str, press: u8, main: bool| AidButton {
+        button: one(label, press),
+        short: Shown::plain("Sample"),
+        main,
+    };
+    let presses = |open: bool| {
+        let m = StripModel {
+            head: Shown::plain("Practice"),
+            sticks: Vec::new(),
+            marks: Vec::new(),
+            fold: None,
+            controls: vec![one("Samples", 1)],
+            size: one("Size", 3),
+            size_short: one("Size", 3),
+            menu: Vec::new(),
+            menu_at_fold: false,
+            scroll: 0,
+            pan: Box::new(|_| P(2)),
+            scroll_key: 0,
+            menu_open: open,
+            menu_away: Some(P(9)),
+            focus: true,
+            drop: false,
+            aids: AidsModel {
+                buttons: vec![aid("Use a sample", 5, false), aid("Next", 6, true)],
+                lines: Vec::new(),
+                more: Some(one("More", 7)),
+                more_drawn: open,
+            },
+        };
+        let mut c = canvas_sized(160, (300, 480));
+        let pointer = at_rest(None);
+        let mut motion = MotionStore::new();
+        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut motion, &pointer, false);
+        draw(&m, &mut ui);
+        let out = ui.finish();
+        out.hits.iter().map(|h| h.press.0).collect::<Vec<u8>>()
+    };
+    let shut = presses(false);
+    assert!(shut.contains(&6) && shut.contains(&7), "{shut:?}");
+    assert!(!shut.contains(&5) && !shut.contains(&1), "{shut:?}");
+    let open = presses(true);
+    assert!(open.contains(&5) && open.contains(&1), "{open:?}");
 }

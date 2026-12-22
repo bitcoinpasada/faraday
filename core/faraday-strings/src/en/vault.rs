@@ -719,6 +719,15 @@ macro_rules! words_vault {
     vaults_entries_inline: "entries",
     /// Error in `vault_scanned_entry`.
     vaults_not_a_totp_setup: "Not a TOTP setup code",
+    /// Note under a read card's way into a vault: a passphrase is typed on another vault's Unlock,
+    /// or that vault is being unlocked.
+    vaults_unlock_in_use: "Finish or leave the Unlock under way in Vaults first",
+    /// The same: Make a new vault is begun.
+    vaults_create_in_use: "Finish or cancel Make a new vault first",
+    /// The same: a GPG key is being restored or made.
+    vaults_gpg_in_use: "Finish or cancel the GPG key under way in Vaults first",
+    /// The same: an entry or a note is being typed.
+    vaults_form_in_use: "Save or cancel what is typed in the vault first",
     /// Error in `vault_prompt_go`.
     vaults_a_passphrase: "A passphrase of 8 characters or more",
     /// Text in `vault_unlock_check`. `{}`: `self.medium.noun()`.

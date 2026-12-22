@@ -24,6 +24,13 @@ mod on_the_pick;
 mod signer_answer;
 mod signer_pairs;
 
+/// A key typed in Type it's field, as its route brings it.
+fn field_key(key: Key) -> Msg {
+    Msg::Flow(FlowMsg::Own(DecodeOwn::Field(
+        faraday_text_field::Msg::Key(key),
+    )))
+}
+
 /// The first transaction ever sent, as the hex of its bytes.
 const TX: &str = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
 
@@ -185,7 +192,7 @@ fn typed_with(cx: &faraday_kernel::Ctx<'_>, text: &str) -> Typed {
 
 /// A key of the field, as the composite sends it.
 fn key(state: &mut State, cx: &faraday_kernel::Ctx<'_>, key: Key) {
-    let _ = Decode::update(state, Msg::key(key), cx);
+    let _ = Decode::update(state, field_key(key), cx);
 }
 
 type Fx = faraday_kernel::Effects<Msg, Out>;
@@ -240,7 +247,7 @@ fn enter_reads_the_text_as_next_does() {
 #[test]
 fn a_typed_key_is_never_public() {
     use faraday_kernel::Message;
-    assert!(Msg::key(Key::Char('x')).public().is_none());
+    assert!(field_key(Key::Char('x')).public().is_none());
     assert!(Msg::pasted(SecretText::of("x")).public().is_none());
     let own = |m: DecodeOwn| FlowMsg::<DecodeStep, DecodeOwn>::Own(m);
     assert!(

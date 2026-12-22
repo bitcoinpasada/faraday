@@ -125,6 +125,9 @@ pub enum Msg {
     /// which child holds it (06 §6.2), the stick visit holds a stick back while any does, and a
     /// change goes up.
     Camera(crate::CameraChild, bool),
+    /// A camera came on for a child's ask that ended before it answered: it is turned off, unless
+    /// a child holds the camera now, whose it is.
+    CameraLate,
     /// A camera fact of the running stream, from the root: it goes to the child that holds the
     /// camera, and is dropped where none does. Withheld: a frame.
     #[withheld]
@@ -186,10 +189,18 @@ pub enum Msg {
     ScanRefused(faraday_files_area::ReadBy, faraday_text::Text),
     /// Spend from a backup started over, or ended with this ending: the open spend goes with it.
     SpendGone(Option<faraday_kernel::Ending>),
-    /// A way over taken from the scan's read card, with its code: the scan has ended, the area
-    /// that asked is told so, and the way goes to the area that takes it.
+    /// A way over pressed on the scan's read card, by the scan's ticket, with a copy of its code:
+    /// the flow it leads to is asked whether it takes the code, and only its yes ends the scan.
     #[withheld]
-    ScanWay(faraday_scan::Gone),
+    ScanWay(faraday_kernel::Ticket, faraday_scan::Gone),
+    /// The vault owner's answer to a setup code (`Top::SetupAnswered`), by the ticket the scan
+    /// asked with.
+    SetupAnswered(faraday_kernel::Ticket, faraday_kernel::feature::SetupAnswer),
+    /// The scan is to show a code on the read card and asks, by this ticket, what the device knows
+    /// around it (the spend under way, the wallets a message is signed by, who asked). Withheld:
+    /// it may be a secret.
+    #[withheld]
+    CardFor(faraday_kernel::Ticket, faraday_scan::Whole),
 }
 
 impl Press {

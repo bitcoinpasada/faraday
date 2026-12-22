@@ -113,6 +113,18 @@ fn text_reads_as_an_address_in_one_place() {
         address::read(&bad, main).and_then(Result::err),
         Some(Refusal::ChecksumFails)
     );
+    // In capitals, as a QR code holds a bech32 address: read, and its fault named the same. In both
+    // cases at once it is no address.
+    let capitals = ADDR.to_ascii_uppercase();
+    assert!(matches!(address::read(&capitals, main), Some(Ok(_))));
+    let bad = format!("{}Q", &capitals[..capitals.len() - 1]);
+    assert_ne!(bad, capitals);
+    assert_eq!(
+        address::read(&bad, main).and_then(Result::err),
+        Some(Refusal::ChecksumFails)
+    );
+    let mixed = format!("{}{}", &capitals[..20], &ADDR[20..]);
+    assert!(address::read(&mixed, main).is_none());
     assert_eq!(
         address::read(&format!("bitcoin:{ADDR}?req-pop=x"), main).and_then(Result::err),
         Some(Refusal::UriRequired)

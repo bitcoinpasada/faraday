@@ -98,10 +98,17 @@ pub enum Press {
     Vault,
     /// The Key card's Add a key.
     AddKey,
+    /// The index's box: typing goes to it.
+    Field,
+    /// A key typed in the field, from the route the runtime sends keys through (04 §12.6.7).
+    FieldKey(faraday_port::event::Typed),
 }
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            Press::FieldKey(t) => Own::Key(t.key),
+            other => Own::Press(other),
+        }
     }
 }

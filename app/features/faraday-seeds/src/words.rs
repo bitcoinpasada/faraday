@@ -82,6 +82,7 @@ impl Worded for SweepProblem {
             SweepProblem::Practice => Line::Fixed(s.practice_refused),
             SweepProblem::Signing(t) => Line::Filled(t.clone()),
             SweepProblem::NotWritten => Line::Fixed(s.spend_v2_not_written),
+            SweepProblem::UnderWay => Line::Fixed(s.sweep_under_way),
         }
     }
 }
