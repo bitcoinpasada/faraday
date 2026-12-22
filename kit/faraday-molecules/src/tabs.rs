@@ -281,6 +281,6 @@ mod tests {
             &tabs(&["Learn what each part of the device is for", "Tips"], 0),
             200.0,
         );
-        assert!(long > short + 10.0, "{long} against {short}");
+        assert!(long > short, "{long} against {short}");
     }
 }

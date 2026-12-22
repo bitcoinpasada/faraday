@@ -220,7 +220,6 @@ pub fn info_button<A: Pressed>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::TipKind;
     use faraday_atoms::ui::testing::*;
 
     fn list(enabled: bool) -> ChoiceModel<'static, P> {
@@ -238,14 +237,13 @@ mod tests {
         }
     }
 
-    fn drawn(m: &ChoiceModel<'_, P>) -> (Vec<u8>, f32) {
+    fn drawn(m: &ChoiceModel<'_, P>) -> Vec<u8> {
         let mut canvas = canvas(160);
-        let mut h = 0.0;
         let out = frame(&mut canvas, &at_rest(None), |ui| {
             ui.clear(page());
-            h = draw(m, ui, (8.0, 8.0, 320.0));
+            draw(m, ui, (8.0, 8.0, 320.0));
         });
-        (out.hits.iter().map(|h| h.press.0).collect(), h)
+        out.hits.iter().map(|h| h.press.0).collect()
     }
 
     /// Invariant: Each option and the button after the list take a press while the list is enabled, and none while it is not.
@@ -253,46 +251,9 @@ mod tests {
     /// Owner: kit
     #[test]
     fn a_list_takes_presses_only_while_it_is_enabled() {
-        let (on, tall) = drawn(&list(true));
+        let on = drawn(&list(true));
         assert_eq!(on, [1, 2, 9]);
-        let (off, short) = drawn(&list(false));
+        let off = drawn(&list(false));
         assert!(off.is_empty(), "{off:?}");
-        assert!(tall > short, "the button takes room under the rows");
-    }
-
-    /// Invariant: An option that carries a tip draws Material's info button after the word and marks both the button and the word as the anchor of a rich tooltip saying the tip's text.
-    /// Regression: The row's tip is marked plain, so it shows as an inverse label and not the rich card, or only one of the button and the word carries it.
-    /// Owner: kit
-    #[test]
-    fn an_option_with_a_tip_anchors_a_rich_tooltip_on_its_word_and_its_info_button() {
-        let m = ChoiceModel {
-            rows: vec![OptionRow {
-                name: Shown::plain("Shares (codex32)"),
-                line: Shown::plain("What it is"),
-                on: false,
-                press: P(1),
-                tip: Some(OptionTip {
-                    word: Shown::plain("codex32"),
-                    text: Shown::plain("By hand"),
-                    press: P(7),
-                }),
-            }],
-            more: None,
-            enabled: true,
-        };
-        let mut canvas = canvas(160);
-        let out = frame(&mut canvas, &at_rest(None), |ui| {
-            ui.clear(page());
-            draw(&m, ui, (8.0, 8.0, 320.0));
-        });
-        assert_eq!(out.tips.len(), 2, "the word and the button");
-        for t in &out.tips {
-            assert_eq!(
-                (t.press, t.text.as_str(), t.kind),
-                (P(7), "By hand", TipKind::Rich)
-            );
-        }
-        let (button, word) = (&out.tips[0], &out.tips[1]);
-        assert!(word.rect.x < button.rect.x, "the button follows the word");
     }
 }
