@@ -17,6 +17,7 @@ faraday-organisms = { path = "../../../kit/faraday-organisms" }
 faraday-templates = { path = "../../../kit/faraday-templates" }
 
 [dev-dependencies]
+faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 

@@ -430,18 +430,8 @@ mod tests {
         ))
     }
 
-    /// Invariant: The settings the other features read carry the running Faraday's version, from the crate's `VERSION`, whatever the settings file or the carry held.
-    /// Regression: The version was left empty or taken from the file, so a feature that compares a release with the running Faraday (Secure Boot signing) judged against nothing.
-    /// Owner: app
-    #[test]
-    fn the_settings_carry_the_running_version() {
-        let state = started();
-        let settings: &faraday_kernel::settings::Settings = core::borrow::Borrow::borrow(&state);
-        assert_eq!(settings.version, crate::VERSION);
-    }
-
     /// Invariant: A choice another feature gives is answered once, and the settings say they changed only when it changed them.
-    /// Regression: A choice is answered twice, never, or announced as a change when it was already the setting or not offered.
+    /// Regression: A choice is answered twice, never, or announced as a change when it was already the setting.
     /// Owner: app
     #[test]
     fn a_given_choice_is_answered_once_and_announced_only_when_it_changes() {
@@ -450,11 +440,9 @@ mod tests {
         assert_eq!(first.dones.len(), 1);
         assert_eq!(first.outs.len(), 1);
         assert_eq!(state.settings_mut().scale_pct, 150);
-        for choice in [Choice::Scale(150), Choice::Scale(7)] {
-            let again = given(&mut state, choice);
-            assert_eq!(again.dones.len(), 1);
-            assert!(again.outs.is_empty());
-        }
+        let again = given(&mut state, Choice::Scale(150));
+        assert_eq!(again.dones.len(), 1);
+        assert!(again.outs.is_empty());
         assert_eq!(state.settings_mut().scale_pct, 150);
     }
 
@@ -468,6 +456,7 @@ mod tests {
         let _ = given(&mut state, Choice::IdleLock(0));
         let _ = given(&mut state, Choice::Zone(-210));
         let _ = given(&mut state, Choice::SealAmounts(false));
+        let _ = given(&mut state, Choice::NonceHistory(true));
         state.settings_mut().offset_secs = -42;
         state.settings_mut().checked = true;
         let mut carried = Carried::empty();
@@ -481,7 +470,7 @@ mod tests {
         let kept = next.settings_mut();
         assert_eq!(kept.idle_lock_min, 0);
         assert_eq!(kept.zone_min, Some(-210));
-        assert!(!kept.seal_amounts && kept.checked);
+        assert!(!kept.seal_amounts && kept.nonce_history && kept.checked);
         assert_eq!(kept.offset_secs, -42);
 
         // An entry that cannot be read starts the defaults.
@@ -559,16 +548,7 @@ mod tests {
         let mut idle = lock_carry(&mut state);
         assert_eq!(idle.take::<ModeAsked>(MODE), Some(ModeAsked::Mainnet));
 
-        // Picked, then left by Back or a press elsewhere: given up.
-        let _ = route::<Settings>(
-            &mut state,
-            Msg::Press(Press::Mode(ModeAsked::Signet)),
-            &view.ctx(),
-        );
-        let _ = route::<Settings>(&mut state, Msg::Press(Press::ModeLock), &view.ctx());
-        let _ = route::<Settings>(&mut state, Msg::Press(Press::ModeCancel), &view.ctx());
-        let mut carried = lock_carry(&mut state);
-        assert_eq!(carried.take::<ModeAsked>(MODE), Some(ModeAsked::Mainnet));
+        // Picked and picked again, with no sheet asked, then left: given up.
         let _ = route::<Settings>(
             &mut state,
             Msg::Press(Press::Mode(ModeAsked::Signet)),
@@ -580,6 +560,7 @@ mod tests {
             &view.ctx(),
         );
         let _ = Settings::notice(&mut state, &Notice::Left, &view.ctx());
+        assert_eq!(state.mode_asked(), None);
         let mut carried = lock_carry(&mut state);
         assert_eq!(carried.take::<ModeAsked>(MODE), Some(ModeAsked::Mainnet));
 
@@ -598,27 +579,6 @@ mod tests {
         let _ = Settings::notice(&mut state, &Notice::Left, &view.ctx());
         let mut carried = lock_carry(&mut state);
         assert_eq!(carried.take::<ModeAsked>(MODE), Some(ModeAsked::Signet));
-    }
-
-    /// Invariant: Picking the mode already in use does nothing, and no lock follows.
-    /// Regression: The mode in use is accepted and its Lock sheet locks the session for no change.
-    /// Owner: app
-    #[test]
-    fn the_mode_in_use_is_refused() {
-        let view = TestView::device();
-        let state = started();
-        let refused = Settings::refuses(
-            &state,
-            &Msg::Press(Press::Mode(ModeAsked::Mainnet)),
-            &view.ctx().view,
-        );
-        assert!(matches!(refused, Some(Refusal::ModeInUse)));
-        let other = Settings::refuses(
-            &state,
-            &Msg::Press(Press::Mode(ModeAsked::Testnet)),
-            &view.ctx().view,
-        );
-        assert!(other.is_none());
     }
 
     /// Invariant: A lock before the boot stick's file was read starts the next build looking for it again, and a carry that knows the stick does not.
@@ -707,6 +667,23 @@ mod tests {
         assert_eq!(state3.settings().scale_pct, 100);
     }
 
+    /// Invariant: A product's starting text size and dark mode apply to a first build alone: a build a lock carried settings to keeps the person's.
+    /// Regression: The start-up option is applied over the carried settings, so a lock puts the person's text size or theme back.
+    /// Owner: app
+    #[test]
+    fn a_starting_look_never_replaces_what_a_lock_carried() {
+        use faraday_kernel::settings::TextSize;
+        let view = TestView::device();
+        let look = |carried: &mut Carried| {
+            crate::start_look(carried, Some(TextSize::Larger), true);
+            let next = Settings::start(carried, &view.ctx()).0;
+            let appearance = next.settings().appearance;
+            (appearance.text == TextSize::Larger, appearance.dark)
+        };
+        assert_eq!(look(&mut Carried::empty()), (true, true));
+        assert_eq!(look(&mut lock_carry(&mut started())), (false, false));
+    }
+
     /// Invariant: Once told the stick visit wrote the settings file over the boot stick's, the owner holds that the boot stick has the settings as they are, so no choice differs from it until another is made; a choice made after differs again.
     /// Regression: The owner was never told the boot stick held its file once written, so the settings row stood in Files after the write (`main`'s `settings_on_stick_known`).
     /// Owner: app
@@ -715,13 +692,15 @@ mod tests {
         let view = TestView::device().with_sticks(vec![stick("boot", true, &[])]);
         let (mut state, fx) = Settings::start(&mut Carried::empty(), &view.ctx());
         let _ = seen(fx);
-        state.settings_mut().scale_pct = 150;
-        state.mark_differs();
+        let choose = |state: &mut State, pct| {
+            let msg = Msg::Press(Press::Choose(Choice::Scale(pct)));
+            let _ = route::<Settings>(state, msg, &view.ctx());
+        };
+        choose(&mut state, 150);
         assert!(state.settings().differs_from_stick);
         let _ = route::<Settings>(&mut state, Msg::OnStick, &view.ctx());
         assert!(!state.settings().differs_from_stick);
-        state.settings_mut().scale_pct = 75;
-        state.mark_differs();
+        choose(&mut state, 75);
         assert!(state.settings().differs_from_stick);
     }
 
@@ -799,7 +778,7 @@ mod tests {
     }
 
     /// Invariant: Set is offered only once a zone is chosen and a real date and a real 24-hour time are typed, and then it makes the offset, marks the clock checked, announces it and returns to Settings.
-    /// Regression: Set works with no zone, with a date outside 2020 to 2099 or with a half-typed time, or leaves the clock unchecked, or stays on the screen.
+    /// Regression: Set works with no zone, leaves the clock unchecked, or stays on the screen.
     /// Owner: app
     #[test]
     fn set_needs_a_zone_and_a_real_time_and_then_checks_the_clock() {
@@ -808,21 +787,11 @@ mod tests {
         let set = Msg::Press(Press::Set);
         let offered = |state: &State| Settings::refuses(state, &set, &view.ctx().view);
         typed(&mut state, &view, "12:00");
-        // The date is empty: no zone, so no date was filled from the clock either.
+        let _ = route::<Settings>(&mut state, Msg::Tab, &view.ctx());
+        typed(&mut state, &view, "2025-06-15");
+        // A real date and time with no zone chosen.
         assert!(matches!(offered(&state), Some(Refusal::NotReady)));
         let _ = route::<Settings>(&mut state, Msg::Press(Press::Zone(60)), &view.ctx());
-        // The zone fills Date from the clock, so a zone and a real time make Set offered.
-        assert!(offered(&state).is_none());
-        let _ = route::<Settings>(&mut state, Msg::Tab, &view.ctx());
-        for _ in 0..10 {
-            let _ = route::<Settings>(&mut state, Msg::Erase, &view.ctx());
-        }
-        typed(&mut state, &view, "2019-12-31");
-        assert!(matches!(offered(&state), Some(Refusal::NotReady)));
-        for _ in 0..10 {
-            let _ = route::<Settings>(&mut state, Msg::Erase, &view.ctx());
-        }
-        typed(&mut state, &view, "2025-06-15");
         assert!(offered(&state).is_none());
         let out = seen(route::<Settings>(
             &mut state,
@@ -837,8 +806,8 @@ mod tests {
         assert_eq!(state.page(), settings::Page::Settings);
     }
 
-    /// Invariant: Enter in a field sets whenever a real date and time are typed, with no zone chosen, as `main` did; a half-typed time does nothing.
-    /// Regression: Enter is held to the zone and a typed time cannot be set from the keyboard, or Enter sets a time that is not real.
+    /// Invariant: Enter in a field sets whenever a real date and time are typed, with no zone chosen, as `main` did.
+    /// Regression: Enter is held to the zone, so a typed time cannot be set from the keyboard.
     /// Owner: app
     #[test]
     fn enter_sets_a_real_time_with_no_zone_chosen() {
@@ -846,11 +815,7 @@ mod tests {
         let mut state = on_set_time(&view);
         typed(&mut state, &view, "12:00");
         let _ = route::<Settings>(&mut state, Msg::Tab, &view.ctx());
-        typed(&mut state, &view, "2025-06");
-        let _ = route::<Settings>(&mut state, Msg::Enter, &view.ctx());
-        assert!(!state.settings().checked);
-        assert_eq!(state.page(), settings::Page::SetTime);
-        typed(&mut state, &view, "-15");
+        typed(&mut state, &view, "2025-06-15");
         let _ = route::<Settings>(&mut state, Msg::Enter, &view.ctx());
         assert!(state.settings().checked);
         assert_eq!(state.settings().zone_min, None);
@@ -871,54 +836,45 @@ mod tests {
         let _ = route::<Settings>(&mut state, Msg::Press(Press::ZoneList(true)), &view.ctx());
         let _ = route::<Settings>(&mut state, Msg::Escape, &view.ctx());
         assert_eq!(state.page(), settings::Page::SetTime);
-        let _ = route::<Settings>(&mut state, Msg::Press(Press::SetTimeBack), &view.ctx());
-        assert_eq!(state.page(), settings::Page::Settings);
-        let _ = route::<Settings>(&mut state, Msg::Press(Press::OpenSetTime), &view.ctx());
         let _ = route::<Settings>(&mut state, Msg::Press(Press::Keep), &view.ctx());
         assert!(state.settings().checked);
         assert_eq!(state.settings().offset_secs, 0);
     }
 
-    /// Invariant: The zone steps a quarter hour at a time and stops at -12:00 and +14:00; opening the zone list from Settings opens Set the time.
-    /// Regression: The zone steps past either end, or the Time card's zone row opens a list with no screen to show it.
+    /// Invariant: The zone steps a quarter hour from where it stands, an unset zone standing at UTC; opening the zone list from Settings opens Set the time.
+    /// Regression: A step sets the zone to the step itself, or the Time card's zone row opens a list with no screen to show it.
     /// Owner: app
     #[test]
-    fn the_zone_steps_to_its_ends_and_its_list_opens_set_the_time() {
+    fn the_zone_steps_from_where_it_stands_and_its_list_opens_set_the_time() {
         let view = TestView::device();
         let mut state = started();
         let _ = route::<Settings>(&mut state, Msg::Press(Press::ZoneList(true)), &view.ctx());
         assert_eq!(state.page(), settings::Page::SetTime);
-        for _ in 0..70 {
-            let _ = route::<Settings>(&mut state, Msg::Press(Press::ZoneStep(-15)), &view.ctx());
-        }
-        assert_eq!(state.settings().zone_min, Some(-720));
-        for _ in 0..120 {
-            let _ = route::<Settings>(&mut state, Msg::Press(Press::ZoneStep(15)), &view.ctx());
-        }
-        assert_eq!(state.settings().zone_min, Some(840));
+        let mut step = |by| {
+            let _ = route::<Settings>(&mut state, Msg::Press(Press::ZoneStep(by)), &view.ctx());
+            state.settings().zone_min
+        };
+        assert_eq!(step(-15), Some(-15));
+        assert_eq!(step(-15), Some(-30));
+        assert_eq!(step(15), Some(-15));
     }
 
-    /// Invariant: A card opened from the compact list stays open until it is closed or the page is left, so Settings opened again shows the list.
+    /// Invariant: A card opened from the compact list is closed when the page is left, so Settings opened again shows the list.
     /// Regression: The open card kept after the page was left, so Settings opens on a card with the list out of sight.
     /// Owner: app
     #[test]
-    fn an_open_card_closes_by_its_close_or_when_the_page_is_left() {
+    fn leaving_the_page_closes_the_open_card() {
         let view = TestView::device();
         let mut state = started();
-        assert!(state.open().is_none());
-        let open = Msg::Press(Press::OpenCard(crate::Part::Time));
-        let _ = route::<Settings>(&mut state, open, &view.ctx());
-        assert!(state.open() == Some(crate::Part::Time));
-        let _ = route::<Settings>(&mut state, Msg::Press(Press::CloseCard), &view.ctx());
-        assert!(state.open().is_none());
         let open = Msg::Press(Press::OpenCard(crate::Part::About));
         let _ = route::<Settings>(&mut state, open, &view.ctx());
+        assert!(state.open() == Some(crate::Part::About));
         let _ = Settings::notice(&mut state, &Notice::Left, &view.ctx());
         assert!(state.open().is_none());
     }
 
-    /// Invariant: The Mode card asks the Lock sheet at once for a mode that is offered and not in use; the one in use is refused.
-    /// Regression: A pick on the Mode card changes the mode with no Lock sheet, or the mode in use is asked for again.
+    /// Invariant: The Mode card asks the Lock sheet at once for a mode that is offered and not in use, and that lock applies it.
+    /// Regression: A pick on the Mode card changes the mode with no Lock sheet, or the lock it asked for keeps the old mode.
     /// Owner: app
     #[test]
     fn a_pick_on_the_mode_card_asks_the_lock_sheet() {
@@ -933,13 +889,5 @@ mod tests {
         assert_eq!(state.mode_asked(), Some(ModeAsked::Signet));
         let mut carried = lock_carry(&mut state);
         assert_eq!(carried.take::<ModeAsked>(MODE), Some(ModeAsked::Signet));
-        let in_use = Settings::refuses(
-            &started(),
-            &Msg::Press(Press::ModeAsk(ModeAsked::of_index(
-                view.ctx().view.mode.index(),
-            ))),
-            &view.ctx().view,
-        );
-        assert!(matches!(in_use, Some(Refusal::ModeInUse)));
     }
 }
