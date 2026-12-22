@@ -39,7 +39,6 @@ pub(crate) fn why_words(s: &Strings, why: Why) -> Text {
         Why::Secret(Secret::Share) => Text::of(s.pasted_share),
         Why::Unread(u) => unread_words(s, u),
         Why::NotBitcoin => Text::of(s.address_check_not_bitcoin),
-        Why::NotMade => Text::of(s.create_not_made_yet),
         Why::NotText => Text::of(s.address_check_not_text),
         Why::Descriptor => Text::of(s.address_check_descriptor),
         Why::NoneInFile => Text::of(s.address_check_none_in_file),
@@ -238,7 +237,7 @@ pub(crate) fn card(s: &Strings, look: &Look, view: &View<'_>) -> Card {
         ),
         None => searched(s, look),
     };
-    let looks = if progress.is_some() || look.ended() {
+    let looks = if progress.is_some() {
         Vec::new()
     } else {
         look.offered()
