@@ -1396,3 +1396,13 @@ held = "read: app/features/faraday-seeds/src/present.rs, `read`: a sheet whose s
 [[fix]]
 commit = "ffdcf6e1c"
 held = "read: app/features/faraday-wallets/src/present.rs, `page`: the pair's tile lists the wallets in one `Section` whose `label` is `None`, with the keys in no wallet not in it"
+
+# Argon2's free memory did not respect the control group's limit.
+[[fix]]
+commit = "07451e073"
+held = "read: adapters/faraday-storage/src/memory.rs, `cgroup_free_mib` and `available_mib`: the group's use is taken from its limit (`max.saturating_sub(used)`), and the smaller of that and MemAvailable is what is free"
+
+# Closing the scan sheet did not stop a crafted frame's search.
+[[fix]]
+commit = "74cd78c7d"
+held = "read: adapters/faraday-scanner/src/lib.rs, `Scanner::stop` and `look_until`: `halt.store` before the thread is joined, and `image.set_stop` handing the reader that flag"

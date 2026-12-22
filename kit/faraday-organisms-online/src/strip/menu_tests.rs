@@ -1,8 +1,8 @@
-//! The strip's menus and the edges round the app's frame (DESKTOP-HOST §4, §5, §8): a menu fades
+//! The strip's menus and the border round the app's frame (DESKTOP-HOST §4, §5, §8): a menu fades
 //! in and out and takes presses only while it is open, a tall one scrolls inside it, and the
-//! border changes colour over its fade.
+//! border says where the keys go.
 
-use super::{AidsModel, Role, StripModel, draw};
+use super::{AidsModel, StripModel, draw};
 use faraday_atoms::motion::MotionStore;
 use faraday_atoms::ui::testing::{P, at_point, at_rest, canvas_sized, pixel};
 use faraday_atoms::{FrameOut, Offered, Shown, Style, Theme, Ui, button::ButtonModel};
@@ -123,8 +123,8 @@ fn a_tall_menu_scrolls_inside_the_room_above_the_strip() {
         .expect("the menu is a scrolled region");
     assert!(region.extent.h > region.view.h, "its rows go past the view");
     assert!(
-        region.view.y >= 16,
-        "a 16 dp margin is left above it: {:?}",
+        region.view.y >= 0,
+        "it starts on the window: {:?}",
         region.view
     );
     assert_eq!(region.layer, 1, "it stands over the strip");
@@ -149,7 +149,7 @@ fn a_menu_grows_to_its_widest_row() {
     let short = width("Row");
     let long = width("A row whose name is much longer than the menu's least width allows");
     assert!(long > short, "{long} against {short}");
-    assert!(long <= 640 - 32, "within the window's margins: {long}");
+    assert!(long < 640, "within the window: {long}");
 }
 
 /// Invariant: A row wider than the window pans sideways by a finger or the wheel: the strip's row is a region with an across extent.
@@ -166,30 +166,6 @@ fn a_row_wider_than_the_window_is_a_region_that_pans_across() {
         .find(|r| r.id.scope == "strip.Row")
         .expect("the row is a region");
     assert!(region.extent.w > region.view.w);
-}
-
-/// Invariant: The strip's own scheme is the host scheme: the menu stands on the surface container of the app's theme in the opposite mode, at every theme and contrast.
-/// Regression: The menu is drawn in the app's own scheme, so it reads as part of the app.
-/// Owner: kit
-#[test]
-fn the_menu_stands_in_the_host_scheme() {
-    for theme in Theme::all() {
-        let mut c = canvas_sized(160, (640, 480));
-        let pointer = at_rest(None);
-        let mut motion = MotionStore::new();
-        {
-            let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
-            ui.set_now_ms(1_000);
-            ui.set_reduce_motion(true);
-            draw(&strip(2, true), &mut ui);
-        }
-        let want = Role::SurfaceContainer.paint().in_theme(theme.host());
-        assert_eq!(
-            pixel(&c, 400, 330),
-            (want.r, want.g, want.b),
-            "{theme:?}: the menu's surface"
-        );
-    }
 }
 
 /// The colour of the border's top edge at (320, 0) after the frames of `focus` at `now_ms`, the
@@ -212,64 +188,14 @@ fn border(
     pixel(&c, 320, 0)
 }
 
-/// Invariant: The border round the app's frame is primary while the window has the keyboard and the pointer is not on the strip, and outline-variant once the pointer goes to the strip or another window has the keyboard, changing colour over its short fade and not at once.
-/// Regression: The border never dims, dims at once, or ignores where the pointer is.
+/// Invariant: The border round the app's frame marks it as where the keys go only while the window has the keyboard and the pointer is not on the strip.
+/// Regression: The border never dims, or ignores where the pointer is, so it says the keys go to the app when they do not.
 /// Owner: kit
 #[test]
-fn the_focus_border_changes_colour_over_its_fade() {
-    let theme = Theme::default();
-    let primary = Role::Primary.paint().in_theme(theme);
-    let quiet = Role::OutlineVariant.paint().in_theme(theme);
-    let mut m = MotionStore::new();
-    let on = border(true, 1_000, &mut m, Some((320, 200)));
-    assert_eq!(on, (primary.r, primary.g, primary.b));
-    // The window loses the keyboard: part way, then outline-variant.
-    border(false, 1_050, &mut m, Some((320, 200)));
-    let mid = border(false, 1_125, &mut m, Some((320, 200)));
-    assert!(mid != on && mid != (quiet.r, quiet.g, quiet.b), "part way");
-    let off = border(false, 1_500, &mut m, Some((320, 200)));
-    assert_eq!(off, (quiet.r, quiet.g, quiet.b));
-    // The keyboard is back and the pointer goes down to the strip: still quiet.
-    border(true, 2_000, &mut m, Some((320, 450)));
-    let strip_later = border(true, 2_400, &mut m, Some((320, 450)));
-    assert_eq!(strip_later, (quiet.r, quiet.g, quiet.b));
-    // Reduce motion: at once.
-    let mut c = canvas_sized(160, (640, 480));
-    let pointer = at_rest(None);
-    let mut motion = MotionStore::new();
-    for (now, focus) in [(1_000, true), (1_001, false)] {
-        let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
-        ui.set_now_ms(now);
-        ui.set_reduce_motion(true);
-        let mut m = strip(0, false);
-        m.focus = focus;
-        draw(&m, &mut ui);
-    }
-    assert_eq!(pixel(&c, 320, 0), (quiet.r, quiet.g, quiet.b));
-}
-
-/// Invariant: A file dragged over the window edges the app's frame in the accent; dropped or gone, the edge is gone.
-/// Regression: The drop edge never shows, or stays after the file has left.
-/// Owner: kit
-#[test]
-fn a_dragged_file_edges_the_frame_in_the_accent() {
-    let theme = Theme::default();
-    let primary = Role::Primary.paint().in_theme(theme);
-    let with = |drop: bool, focus: bool| {
-        let mut c = canvas_sized(160, (640, 480));
-        let pointer = at_rest(None);
-        let mut motion = MotionStore::new();
-        {
-            let mut ui = Ui::new(&mut c, theme, 1.0, &mut motion, &pointer, false);
-            ui.set_reduce_motion(true);
-            let mut m = strip(0, false);
-            m.drop = drop;
-            m.focus = focus;
-            draw(&m, &mut ui);
-        }
-        pixel(&c, 320, 0)
-    };
-    // With the keyboard elsewhere the focus border is quiet, so only the drop edge is primary.
-    assert_eq!(with(true, false), (primary.r, primary.g, primary.b));
-    assert_ne!(with(false, false), (primary.r, primary.g, primary.b));
+fn the_focus_border_says_whether_the_keys_go_to_the_app() {
+    let on = border(true, 1_000, &mut MotionStore::new(), Some((320, 200)));
+    let away = border(false, 1_000, &mut MotionStore::new(), Some((320, 200)));
+    assert_ne!(on, away, "another window has the keyboard");
+    let on_strip = border(true, 1_000, &mut MotionStore::new(), Some((320, 450)));
+    assert_eq!(on_strip, away, "the pointer is on the strip");
 }

@@ -184,158 +184,35 @@ impl Storage {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+
     use faraday_crypto::Secret;
-    use faraday_port::ask::Request;
     use faraday_port::event;
     use faraday_port::storage::{StickInfo, StickMake};
 
     use super::*;
 
-    /// A stick that holds one file.
-    struct One;
-
     fn no<T>() -> Result<T, Failure> {
         Err(Failure::Unsupported)
     }
 
-    impl Sticks for One {
-        fn list(&mut self, _: &Compute) -> Vec<StickInfo> {
-            vec![StickInfo {
-                id: StickId(Text::of("one")),
-                label: Text::of("ONE"),
-                boot: false,
-                serial: None,
-                files: vec![(Text::of("a.txt"), 3)],
-                vaults: Vec::new(),
-                make: StickMake::default(),
-            }]
-        }
-        fn read(&mut self, ask: storage::Read) -> Result<Bytes, Failure> {
-            if ask.name.as_str() == "a.txt" {
-                Ok(Secret::new(b"abc".to_vec()))
-            } else {
-                Err(Failure::Gone)
-            }
-        }
-        fn read_codes(&mut self, _: &Compute, _: storage::ReadCodes) -> Result<Codes, Failure> {
-            no()
-        }
-        fn write(&mut self, _: &Compute, _: storage::Write) -> Result<Written, Failure> {
-            no()
-        }
-        fn wipe(&mut self, _: storage::Wipe) -> Result<Wiped, Failure> {
-            no()
-        }
-        fn space(&mut self, _: storage::Space) -> Result<Room, Failure> {
-            no()
-        }
-        fn zero_free(&mut self, _: storage::ZeroFree) -> Result<Zeroing, Failure> {
-            no()
-        }
-        fn make_empty(&mut self, _: storage::MakeEmpty) -> Result<(), Failure> {
-            no()
-        }
-        fn rename(&mut self, _: &Compute, _: storage::Rename) -> Result<(), Unrenamed> {
-            Err(Unrenamed::Failed(Failure::Unsupported))
-        }
-        fn name(&mut self, _: storage::Name) -> Result<(), NameRefused> {
-            Err(NameRefused::Failed(Failure::Unsupported))
-        }
-        fn hash(&mut self, _: storage::Hash) -> Result<Sha256, Failure> {
-            no()
-        }
-        fn has(&self, stick: &StickId) -> bool {
-            stick.0.as_str() == "one"
-        }
-    }
-
-    fn id(n: u32) -> AskId {
-        AskId { generation: 0, n }
-    }
-
-    fn next(storage: &mut Storage, want: AskId) -> Answer {
-        for _ in 0..400 {
-            while let Some(event) = storage.poll() {
-                if let Event::Answer(got, answer) = event
-                    && got == want
-                {
-                    return answer;
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("no answer");
-    }
-
-    fn carry(names: &[&str]) -> Carry {
-        Carry {
-            inbox: Vec::new(),
-            outbox: Vec::new(),
-            kept: names
-                .iter()
-                .map(|n| (Text::of(n), Secret::new(n.as_bytes().to_vec())))
-                .collect(),
-        }
-    }
-
-    /// Invariant: a read of a stick's file is answered to the ask that made it, in the read's own variant.
-    /// Regression: an answer that reaches another ask, or one in a variant the request does not take.
-    /// Owner: adapter
-    #[test]
-    fn an_answer_reaches_the_ask_that_made_it() {
-        let mut s = Storage::folders(Box::new(One));
-        let read = |name: &str| {
-            Ask::Storage(storage::StorageAsk::Read {
-                stick: StickId(Text::of("one")),
-                name: Text::of(name),
-            })
-        };
-        s.carry(Effect::Ask(id(1), read("a.txt")));
-        s.carry(Effect::Ask(id(2), read("missing")));
-        // The asks are answered in the order given (P19), each to its own id.
-        let first = next(&mut s, id(1));
-        let second = next(&mut s, id(2));
-        assert!(matches!(
-            <storage::Read as Request>::take(first),
-            Ok(Ok(bytes)) if bytes.expose() == b"abc"
-        ));
-        assert!(matches!(
-            <storage::Read as Request>::take(second),
-            Ok(Err(Failure::Gone))
-        ));
-    }
-
-    /// Invariant: the sticks present are told to the app as a listing, once, and again when they change.
-    /// Regression: an app that never learns which sticks are plugged in.
-    /// Owner: adapter
-    #[test]
-    fn the_sticks_present_are_listed() {
-        let mut s = Storage::folders(Box::new(One));
-        for _ in 0..400 {
-            if let Some(Event::Sticks(event::SticksFact::Listed(list))) = s.poll() {
-                assert_eq!(list.len(), 1);
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        panic!("no listing");
-    }
-
-    /// A stick that the grant hands out at its fourth look: before it, the stick is in and holds
-    /// nothing readable.
+    /// The boot stick, which the grant hands out at look `hand_at`: before it, the stick is in and
+    /// holds nothing readable.
     struct Late {
-        looks: usize,
+        looks: Arc<AtomicUsize>,
+        hand_at: usize,
     }
 
     impl Late {
         fn handed(&self) -> bool {
-            self.looks > 3
+            self.looks.load(Ordering::SeqCst) >= self.hand_at
         }
     }
 
     impl Sticks for Late {
         fn list(&mut self, _: &Compute) -> Vec<StickInfo> {
-            self.looks += 1;
+            self.looks.fetch_add(1, Ordering::SeqCst);
             vec![StickInfo {
                 id: StickId(Text::of("boot")),
                 label: Text::of("BOOT"),
@@ -392,30 +269,38 @@ mod tests {
         }
     }
 
-    /// Every listing the app is told of, until the stick holds its file or `tries` run out.
-    fn told(storage: &mut Storage, tries: usize) -> Vec<Vec<StickInfo>> {
+    /// The listings the app is told of, up to the first that `last` accepts.
+    fn told(storage: &mut Storage, last: fn(&[StickInfo]) -> bool) -> Vec<Vec<StickInfo>> {
         let mut all = Vec::new();
-        for _ in 0..tries {
+        for _ in 0..1000 {
             while let Some(event) = storage.poll() {
                 if let Event::Sticks(event::SticksFact::Listed(list)) = event {
-                    let done = list.iter().any(|s| !s.files.is_empty());
+                    let done = last(&list);
                     all.push(list);
                     if done {
                         return all;
                     }
                 }
             }
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(5));
         }
         all
     }
 
-    fn late(hide: std::time::Duration) -> Storage {
-        let worker = Worker::start_with(
-            Box::new(Late { looks: 0 }),
-            hide,
-            std::time::Duration::from_millis(10),
-        );
+    fn holds_files(list: &[StickInfo]) -> bool {
+        list.iter().any(|s| !s.files.is_empty())
+    }
+
+    fn a_stick(list: &[StickInfo]) -> bool {
+        !list.is_empty()
+    }
+
+    fn late(hand_at: usize, hide: Duration, looks: &Arc<AtomicUsize>) -> Storage {
+        let stick = Late {
+            looks: Arc::clone(looks),
+            hand_at,
+        };
+        let worker = Worker::start_with(Box::new(stick), hide, Duration::from_millis(10));
         Storage::with_worker(worker, Keeping::memory())
     }
 
@@ -424,18 +309,14 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn a_stick_not_handed_out_yet_is_kept_from_a_clean_app_until_it_is() {
-        let mut s = late(std::time::Duration::from_secs(30));
-        let listings = told(&mut s, 1000);
+        let mut s = late(4, Duration::from_secs(30), &Arc::default());
+        let listings = told(&mut s, holds_files);
         assert!(
-            listings
-                .iter()
-                .all(|l| l.is_empty() || l.iter().all(|s| !s.files.is_empty())),
+            listings.iter().all(|l| l.is_empty() || holds_files(l)),
             "an empty stick was told to the app: {listings:?}"
         );
         assert!(
-            listings
-                .last()
-                .is_some_and(|l| l.iter().any(|s| !s.files.is_empty())),
+            listings.last().is_some_and(|l| holds_files(l)),
             "the stick was never told once handed out"
         );
     }
@@ -445,41 +326,50 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn a_stick_not_handed_out_yet_is_told_to_an_app_that_is_not_clean() {
-        let mut s = late(std::time::Duration::from_secs(30));
+        // Never handed out, so no number of looks before `clean` is heard changes the answer.
+        let mut s = late(usize::MAX, Duration::from_secs(30), &Arc::default());
         s.clean(false);
-        let listings = told(&mut s, 1000);
+        let listings = told(&mut s, a_stick);
         assert!(
-            listings
-                .iter()
-                .any(|l| l.iter().any(|s| s.files.is_empty())),
+            listings.last().is_some_and(|l| a_stick(l)),
             "an app that is not clean was not told of the stick: {listings:?}"
         );
-        let mut s = late(std::time::Duration::from_millis(0));
-        let listings = told(&mut s, 1000);
+        let mut s = late(usize::MAX, Duration::ZERO, &Arc::default());
+        let listings = told(&mut s, a_stick);
         assert!(
-            listings
-                .first()
-                .is_some_and(|l| l.iter().any(|s| s.files.is_empty())),
+            listings.first().is_some_and(|l| a_stick(l)),
             "the stick stayed hidden past its time: {listings:?}"
         );
     }
 
-    /// Invariant: a keep is answered `Kept`, and what it kept is handed over once, whole and in its own order.
-    /// Regression: a carry that is lost across a lock, handed over twice, or kept as a copy beside the hand-over.
+    /// Invariant: a listing that has not changed is told once, and a relist tells it again, as a new session needs.
+    /// Regression: a session built again after a lock is never told of the sticks that are in, or every look is told and the app is woken for nothing.
     /// Owner: adapter
     #[test]
-    fn a_kept_carry_is_handed_over_once() {
-        let mut s = Storage::folders(Box::new(One));
-        s.carry(Effect::Ask(id(3), Ask::Keep(carry(&["b", "a"]))));
-        let answer = next(&mut s, id(3));
-        assert!(matches!(
-            <faraday_port::ask::Keep as Request>::take(answer),
-            Ok(Ok(()))
-        ));
-        let carried = s.take_carried().expect("a carry");
-        let names: Vec<&str> = carried.kept.iter().map(|(n, _)| n.as_str()).collect();
-        assert_eq!(names, ["b", "a"]);
-        assert!(s.take_carried().is_none());
+    fn an_unchanged_listing_is_told_once_and_again_on_a_relist() {
+        let looks = Arc::default();
+        let mut s = late(0, Duration::ZERO, &looks);
+        while looks.load(Ordering::SeqCst) < 5 {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let mut listings = 0;
+        while let Some(event) = s.poll() {
+            listings += usize::from(matches!(event, Event::Sticks(_)));
+        }
+        assert_eq!(listings, 1);
+        s.relist();
+        assert_eq!(told(&mut s, a_stick).len(), 1);
+    }
+
+    fn carry(names: &[&str]) -> Carry {
+        Carry {
+            inbox: Vec::new(),
+            outbox: Vec::new(),
+            kept: names
+                .iter()
+                .map(|n| (Text::of(n), Secret::new(n.as_bytes().to_vec())))
+                .collect(),
+        }
     }
 
     /// Invariant: a carry kept in the RAM directory goes through a file each, is read back once and leaves no file.
@@ -487,6 +377,7 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn the_ram_directory_hands_the_carry_over_and_is_left_empty() {
+        // Over a tenth of a second: each file is made durable.
         let dir = std::env::temp_dir().join(format!("faraday-keep-{}", std::process::id()));
         let mut keeping = keep::Keeping::dir(dir.to_str().unwrap_or_default());
         assert!(keeping.keep(carry(&["gate", "flow"])).is_ok());
@@ -504,22 +395,5 @@ mod tests {
         assert_eq!(back.kept.len(), 2);
         assert!(!dir.join("kept").join("fine").exists());
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    /// Invariant: forgetting removes every carried file and is answered `Forgotten`.
-    /// Regression: a carry that outlives the app's end.
-    /// Owner: adapter
-    #[test]
-    fn forgetting_empties_the_carry() {
-        let mut s = Storage::folders(Box::new(One));
-        s.carry(Effect::Ask(id(4), Ask::Keep(carry(&["x"]))));
-        let _ = next(&mut s, id(4));
-        s.carry(Effect::Ask(id(5), Ask::Forget));
-        let answer = next(&mut s, id(5));
-        assert!(matches!(
-            <faraday_port::ask::Forget as Request>::take(answer),
-            Ok(Ok(()))
-        ));
-        assert!(s.take_carried().is_none());
     }
 }

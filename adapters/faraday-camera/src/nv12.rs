@@ -76,9 +76,13 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn chroma_drops_the_stride_padding_and_refuses_a_short_plane() {
-        // A 4 x 2 luma has one row of two pairs; the stride is 6.
-        let plane = [10, 20, 30, 40, 0, 0];
-        assert_eq!(chroma(&plane, 4, 2, 6), Some(vec![10, 20, 30, 40]));
-        assert_eq!(chroma(&plane[..3], 4, 2, 6), None);
+        // A 4 x 4 luma has two rows of two pairs; the stride is 6, and the last row needs only
+        // its own pairs.
+        let plane = [10, 20, 30, 40, 9, 9, 50, 60, 70, 80];
+        assert_eq!(
+            chroma(&plane, 4, 4, 6),
+            Some(vec![10, 20, 30, 40, 50, 60, 70, 80])
+        );
+        assert_eq!(chroma(&plane[..9], 4, 4, 6), None);
     }
 }
