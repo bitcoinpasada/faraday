@@ -17,7 +17,7 @@ use faraday_tools_area::Press as Tools;
 use faraday_vault_list::CreatePress as Create;
 
 use super::add_randomness_menu::{add_randomness, open_menu};
-use super::decode_ways::{decode, open_decode};
+use super::decode_ways::{decode, open_decode, with_inbox_bytes};
 use super::messages_ways::open_by_search;
 use super::stick_secrets::{plug, with_a_stick_at_hand};
 use super::{
@@ -258,9 +258,26 @@ fn a_tools_pages_field_raises_the_keyboard_and_takes_its_keys() {
         )))) if osk(t, 'q'))
     });
 
-    let mut run = with_typed(ORDINARY);
+    let proof = include_bytes!(
+        "../../../../../tools/vectors/opentimestamps/examples/different-blockchains.txt.ots"
+    );
+    let mut run = with_inbox_bytes((480, 640, 286), &[("a.ots", proof.to_vec())]);
     run.watch_text();
     open_keys_page(&mut run, Tool::CheckTimestamp);
+    // The file's step, which has the field, comes after the proof's.
+    let pick = tools(|t| {
+        matches!(
+            t,
+            Tools::OtsCheck(F::Own(faraday_ots_check::Press::Pick(
+                faraday_ots_check::Which::Proof,
+                _
+            )))
+        )
+    });
+    if run.draws_where(&pick) {
+        run.touch_where(&pick);
+        run.rest();
+    }
     run.bring_where(tools(|t| {
         matches!(
             t,
