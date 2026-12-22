@@ -1,8 +1,8 @@
 # Restore a GPG key from its paperkey
 
 **Kind:** Spec
-**Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the flow and its page in `app/owners/faraday-gpg`; on `main`, the public key and the paperkey scanned as codes, and the paperkey shown as a code
-**Open:** on `next`, `faraday-gpg` is ported: the paperkey's Scan opens the device's scanner with the camera (a product test holds a paperkey's code to it), each signature's code is built on the GPG page, and a key is made by the backup flow, which the vault contents' Add of a GPG key begins and which keeps it in every vault of the plan; but a restored key is kept in one vault (the vault shown, else the first open one), not yet in every vault of a backup plan: the flow of §4.2 is not built for a restore (section 09 in `docs/spec/`, the GPG row), nor are Scan the public key and Files' Restore from its paperkey; the code it cites is at `next`'s paths, and the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
+**Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the sheet it begins on in `app/owners/faraday-gpg` and the flow in `app/features/faraday-backup-flow`; the public key and the paperkey scanned as codes, and the paperkey shown as a code
+**Open:** the code this document cites is at `next`'s paths, and the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4); §8 and §9 are `main`'s text, not checked against `next`; of §4.2 and §4.5, the flow's chip, Done's way to the key's page, the wrap after 11 bytes, and a small panel's step opening with the keyboard down are not built
 
 A person whose GPG key's vault is lost, but who wrote down its paperkey,
 brings the key back into a vault and signs with it again (F169). The
@@ -227,7 +227,7 @@ seven:
    {vault}" and **Lock and write**; the Make card keeps the Result, "Restored into Vault 1", a row per
    vault, and "{n} signatures by other keys are not kept" where §4.3
    set any aside. A key already in an open vault is refused here:
-   "This key is in {vault}", with the vault's button; nothing is saved.
+   "{vault} already holds this key", with the vault's button; nothing is saved.
 5. **Lock**, 6. **Write the sticks**, 7. **Done**: Make's. Done leads to
    the key's page.
 
@@ -316,7 +316,7 @@ afresh and matched.
 | A secret that does not read | "The paperkey's secret does not read" |
 | A secret that does not make the public key | "The secret does not match the public key" |
 | A signature of the key's that Faraday does not make the same | "Not a certificate Faraday made for this key" |
-| The key already in an open vault | "This key is in {vault}" |
+| The key already in an open vault | "{vault} already holds this key" |
 
 Each is an error line (DESIGN §4.3) under what it is about: the
 certificate's card, the line, or the step's button.
@@ -461,9 +461,11 @@ certificate. Restore does not ask for the time first (decision 58).
 | `core/faraday-pgp/src/paperkey.rs` | The text and raw readers (§2.2, §2.3): a line's digits to bytes and CRC; entries from the data. No state, nothing kept |
 | `core/faraday-pgp/src/certificate.rs` | Reading a certificate into packets by role (§4.3 steps 1 to 4), naming an unsupported algorithm as GnuPG does; the rebuild and compare (step 12); `restore`, which joins entries and certificate into a `Key` and the record's public values |
 | `core/faraday-keys/src/gpg.rs` | The restore set: `Restore::new(certificate)`, `line(n, digits)`, `paperkey_code(bytes)` for a paperkey scanned, `finish(c)`; wiped on drop |
-| `app/owners/faraday-gpg` | The certificate's facts for the cards; the refusals' strings |
-| `app/features/faraday-backup-flow` | `Kind::Gpg` with the restore's certificate in the flow's state; step 4's card and its keys; the sheet of §4.1 |
-| `app/features/faraday-scan` | The two scanners: the sheet's, which files a public key and opens its flow, and step 4's, which hands a paperkey code to the restore set |
+| `app/parts/faraday-paperkey` | The certificate a restore is for (`RestoreFrom`), kept on the flow; the lines being typed (`Live`); what was refused (`Fault`) |
+| `app/kernel/faraday-present` (`paperkey.rs`) | The certificate's facts and the lines, as the cards' blocks; the refusals' words |
+| `app/owners/faraday-gpg` | The sheet of §4.1 |
+| `app/features/faraday-backup-flow` | `Kind::Gpg` with the restore's certificate in the flow's state (`gpg_restore.rs`); step 4's card and its keys |
+| `app/features/faraday-scan`, `app/composites/faraday-device` (`home_scan.rs`) | The two scanners: the sheet's, whose public key is filed and its flow opened, and step 4's, which hands a paperkey code to the restore set |
 | `app/features/faraday-scan` (`vault_paperkey_view`, `QrView::secret_one_code`), `kit/faraday-organisms` | The paperkey's code (§12): made at the press of `VaultAction::PaperkeyQr`, the sheet without its format, speed and size |
 | `app/owners/faraday-vault-list`, `app/composites/faraday-tools-area` | **Restore from a paperkey**; **Show as QR** under the masked paperkey; the tile's line |
 | `core/faraday-strings/src/en/` | §7.3 |

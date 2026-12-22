@@ -65,6 +65,11 @@ impl Run {
         )
     }
 
+    /// The tall display with what a lock left, `carry`.
+    pub fn tall_carrying(carry: faraday_port::storage::Carry) -> Run {
+        Run::start_with(480, 2400, 286, Some(carry))
+    }
+
     /// The tall display with the fixture sticks of folder `kit` (a stick plugged in at the start
     /// for each folder in it).
     pub fn tall_with_sticks(kit: &Path) -> Run {

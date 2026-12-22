@@ -301,6 +301,10 @@ pub enum Top {
     /// with no such message the secret is dropped, and wiped. Withheld: it is a secret.
     #[withheld]
     SecretOffered(Box<crate::SecretOut>),
+    /// The vault owner shows a public text as a code (a GPG public key): the runtime gives
+    /// `Root::public_code`'s message to the app, whose code sheet opens with it; with no such
+    /// message nothing opens.
+    PublicCode(Box<crate::PublicCode>),
     /// The Files area's import asks the vault owner to unlock a vault it brought in: the file the
     /// Inbox holds (with the name it keeps it under) and its passphrase. The runtime gives
     /// `Root::unlock_asked`'s message to the vault owner, which answers with `UnlockAnswered` and
@@ -357,8 +361,8 @@ pub enum Top {
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.
     SecureBoot(SecureBootRecord),
-    /// Vault contents' Add of a key the backup flow makes (a GPG key, Secure Boot keys): the
-    /// runtime gives `Root::key_flow`'s message to the app, whose backup flow begins, or the one
+    /// Vault contents' Add of a key the backup flow makes (a GPG key, Secure Boot keys), or the
+    /// backup of a GPG key asked on its page: the runtime gives `Root::key_flow`'s message to the app, whose backup flow begins, or the one
     /// in progress resumes; with no such message nothing begins.
     KeyFlow(KeyFlow),
     /// Make a new vault was left: the bar's menu, whose first row is its Cancel on a compact
@@ -397,11 +401,15 @@ pub struct SecureBootRecord {
     pub owner: [u8; 16],
 }
 
-/// A key made only by its backup flow, as `Top::KeyFlow` names it.
+/// A key made only by its backup flow, or the backup of one it made, as `Top::KeyFlow` names it.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum KeyFlow {
     /// A GPG key.
     Gpg,
+    /// The backup of the GPG key with this fingerprint: the flow that made it, on its step.
+    GpgBackup([u8; 20]),
+    /// A GPG key restored from its paperkey, for the public key that is this file of Files.
+    GpgRestore(crate::FileId),
     /// Secure Boot keys.
     SecureBoot,
 }

@@ -248,6 +248,14 @@ pub struct Live {
     /// The answer the Make card waits on: the draw, the make job or the vaults' write.
     #[lock(session)]
     pub(crate) wait: Waiting,
+    /// The read of the public key chosen to restore from, asked and not answered.
+    #[lock(session)]
+    pub(crate) chosen: Waiting,
+    /// The paperkey's lines typed back for the key the flow restores: made when the flow is shown,
+    /// wiped once the key is in the vaults, at a lock, at Cancel and where another flow is shown.
+    /// A stick's arrival wipes the line being typed and keeps those checked. A secret.
+    #[lock(typed)]
+    pub(crate) restoring: Option<faraday_paperkey::Live>,
     /// The key being made or copied, while the Make card waits on it.
     #[lock(session)]
     pub(crate) asked: Option<Asked>,

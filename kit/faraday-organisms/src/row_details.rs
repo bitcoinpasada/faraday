@@ -235,44 +235,37 @@ pub fn draw<A: Pressed>(
 mod tests {
     use super::*;
     use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
+    use faraday_draw::canvas::InkKind;
 
-    /// Invariant: Each thing the open item offers is a row that takes a press, and a long label takes a second line, so the group is as tall as its rows.
-    /// Regression: An offer that cannot be pressed, or a label cut where it wraps.
+    /// Invariant: An offer's label too long for one line takes a second and is read whole.
+    /// Regression: A label cut where it wraps, or held to one line that runs past its row or ends in an ellipsis.
     /// Owner: kit
     #[test]
-    fn each_offer_is_a_row_that_takes_a_press() {
+    fn a_long_offer_label_is_read_whole() {
+        const LABEL: &str = "Make a wallet from this key with a long name";
         let mut c = canvas(160);
-        let mut one = 0.0;
-        let mut two = 0.0;
-        let mut presses = 0;
-        let offer = |label| OfferModel {
-            label: Shown::plain(label),
+        c.record_ink(true);
+        let offer = OfferModel {
+            label: Shown::plain(LABEL),
             icon: None,
             press: P(1),
             opens: true,
             danger: false,
         };
-        let model = |label| RowDetailsModel::<P> {
-            offers_heading: Shown::plain("What you can do"),
-            offers: vec![offer(label)],
-            facts_heading: Shown::plain("Facts"),
-            facts: None,
-            scroll: Anchor {
-                scope: "row-details",
-                n: 0,
-            },
-        };
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            one = content_h(&model("Explore"), ui, 300.0);
-            two = content_h(
-                &model("Make a wallet from this key with a name long enough to wrap"),
-                ui,
-                300.0,
-            );
-            draw(&model("Explore"), ui, (0.0, 0.0, 316.0, 400.0));
+        frame(&mut c, &at_rest(None), |ui| {
+            offers(&Shown::plain("Do"), &[offer], ui, (0.0, 0.0, 300.0));
         });
-        presses += out.hits.len();
-        assert!(two > one);
-        assert!(presses >= 1);
+        let lines: Vec<&str> = c
+            .ink()
+            .iter()
+            .filter_map(|i| match &i.kind {
+                InkKind::Text { text, .. } if text != "Do" => {
+                    assert!(i.rect.right() <= 300, "{text:?} runs past the row");
+                    Some(text.as_str())
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(lines.join(" "), LABEL);
     }
 }

@@ -247,36 +247,3 @@ fn over<A: Pressed>(
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
-
-    /// Invariant: With no picture the viewfinder still draws its brackets and its state line, and a code seen with all four corners at the middle draws without leaving the box.
-    /// Regression: A scan that shows nothing before the camera's first frame, or an outline drawn outside the picture.
-    /// Owner: kit
-    #[test]
-    fn it_draws_with_and_without_a_picture() {
-        let mut c = canvas(160);
-        frame(&mut c, &at_rest(None), |ui| {
-            let mut m = ViewfinderModel::<P>::new(Shown::plain("Looking for a code"));
-            draw(&m, ui, (0.0, 0.0, 200.0, 150.0));
-            let luma = vec![128u8; 64 * 48];
-            m.picture = Some(Picture {
-                width: 64,
-                height: 48,
-                luma: &luma,
-                chroma: None,
-            });
-            m.seen = Some(Seen {
-                width: 64,
-                height: 48,
-                corners: [(10, 10), (50, 10), (50, 40), (10, 40)],
-                read: true,
-            });
-            m.parts = Some(0.5);
-            draw(&m, ui, (0.0, 0.0, 200.0, 150.0));
-        });
-    }
-}

@@ -1,5 +1,4 @@
-//! A key restored from its paperkey and its public key (`docs/GPG-PAPERKEY.md` §4, §6): the
-//! lines being typed back against the certificate. Each line lives in `faraday-keys`' restore
+//! The lines being typed back against the certificate. Each line lives in `faraday-keys`' restore
 //! set from the moment it is checked; the line being typed is transient input, wiped when it is
 //! handed in and at a lock.
 
@@ -29,40 +28,40 @@ fn digits(typed: &str) -> usize {
 
 /// One restore under way. Never `Clone`, never printed: the lines are secret.
 #[derive(AtLock)]
-pub(crate) struct Live {
+pub struct Live {
     /// The key it restores.
     #[lock(public)]
-    pub(crate) fingerprint: [u8; 20],
+    fingerprint: [u8; 20],
     /// The key's first user ID.
     #[lock(public)]
-    pub(crate) user_id: Text,
+    user_id: Text,
     /// The lines checked: they stay as a stick arrives, where the line being typed goes.
     #[lock(kept)]
     set: Wiped<Restore>,
     /// The line being typed.
     #[lock(typed)]
-    pub(crate) typed: Field,
+    typed: Field,
     /// Why the line typed was not taken.
     #[lock(public)]
-    pub(crate) error: Option<Fault>,
+    error: Option<Fault>,
     /// Why the key was not restored.
     #[lock(public)]
-    pub(crate) refused: Option<Fault>,
+    refused: Option<Fault>,
     /// The fingerprint line 1 names, in groups of four, once it is checked: public.
     #[lock(public)]
-    pub(crate) named: Option<Text>,
+    named: Option<Text>,
     /// The camera was asked for this restore's paperkey code and has not answered. Part of the
     /// restore, so that it ends with it: Left, a new restore and a lock drop the ask.
     #[lock(public)]
-    pub(crate) scanning: bool,
+    scanning: bool,
     /// The signatures by other keys the key made set aside, said once it is kept.
     #[lock(public)]
-    pub(crate) set_aside: usize,
+    set_aside: usize,
 }
 
 impl Live {
     /// Costs a SHA-1 of each key. The restore of the key `file` is the public key of, none typed.
-    pub(crate) fn new(file: &[u8]) -> Result<Live, Fault> {
+    pub fn new(file: &[u8]) -> Result<Live, Fault> {
         let cert = Certificate::read(file).map_err(|r| Fault::of(&r))?;
         Ok(Live {
             fingerprint: cert.fingerprint(),
@@ -85,19 +84,89 @@ impl Live {
         })
     }
 
-    pub(crate) fn next(&self) -> u32 {
+    /// The key it restores.
+    #[must_use]
+    pub fn fingerprint(&self) -> &[u8; 20] {
+        &self.fingerprint
+    }
+
+    /// The key's first user ID.
+    #[must_use]
+    pub fn user_id(&self) -> &Text {
+        &self.user_id
+    }
+
+    /// The fingerprint line 1 names, in groups of four, once it is checked.
+    #[must_use]
+    pub fn named(&self) -> Option<&Text> {
+        self.named.as_ref()
+    }
+
+    /// The line being typed, as its field draws it.
+    #[must_use]
+    pub fn line(&self) -> faraday_text_field::Read<'_> {
+        self.typed.read(0)
+    }
+
+    /// Why the line typed was not taken.
+    #[must_use]
+    pub fn error(&self) -> Option<&Fault> {
+        self.error.as_ref()
+    }
+
+    /// Why the key was not restored.
+    #[must_use]
+    pub fn refused(&self) -> Option<&Fault> {
+        self.refused.as_ref()
+    }
+
+    /// The key was not restored, or not kept, and why.
+    pub fn refuse(&mut self, why: Fault) {
+        self.refused = Some(why);
+    }
+
+    /// The signatures by other keys the key made set aside.
+    #[must_use]
+    pub fn set_aside(&self) -> usize {
+        self.set_aside
+    }
+
+    /// The camera is asked for the paperkey's code.
+    pub fn ask_code(&mut self) {
+        self.scanning = true;
+    }
+
+    /// Whether the code that came was asked for here; it answers the ask.
+    pub fn code_asked(&mut self) -> bool {
+        core::mem::take(&mut self.scanning)
+    }
+
+    /// A press in the line: its caret goes where the press placed it.
+    pub fn place(&mut self, at: faraday_text_field::Press, cx: &Ctx<'_>) {
+        let _ = faraday_text_field::update(&mut self.typed, FieldMsg::Press(at), cx);
+    }
+
+    /// The number of the line being typed.
+    #[must_use]
+    pub fn next(&self) -> u32 {
         self.set.next()
     }
 
-    pub(crate) fn checked(&self) -> usize {
+    /// The lines checked, the CRC line included.
+    #[must_use]
+    pub fn checked(&self) -> usize {
         self.set.checked()
     }
 
-    pub(crate) fn lines(&self) -> Option<usize> {
+    /// How many lines the paperkey has, once the lengths are read.
+    #[must_use]
+    pub fn lines(&self) -> Option<usize> {
         self.set.lines()
     }
 
-    pub(crate) fn complete(&self) -> bool {
+    /// Every line is checked.
+    #[must_use]
+    pub fn complete(&self) -> bool {
         self.set.complete()
     }
 
@@ -114,7 +183,7 @@ impl Live {
     /// A key typed in the line. A character is a hex digit, a space or the one colon, shown in
     /// capitals; any other is refused and the line kept. A line whole and right ends by itself.
     /// Enter hands the line in; every other key is the text-field part's.
-    pub(crate) fn key(&mut self, key: Key, cx: &Ctx<'_>) {
+    pub fn key(&mut self, key: Key, cx: &Ctx<'_>) {
         match key {
             Key::Char(c) if c.is_control() => {}
             Key::Char(c) => self.push(c, cx),
@@ -149,7 +218,7 @@ impl Live {
 
     /// The line handed to the restore set: taken and cleared, or kept with why. `quiet` is a line
     /// that ended by itself: a CRC that does not match then only means the line runs on.
-    pub(crate) fn hand_in(&mut self, quiet: bool) {
+    pub fn hand_in(&mut self, quiet: bool) {
         let n = self.set.next();
         if self.typed.secret().as_str().trim().is_empty() {
             return;
@@ -168,7 +237,7 @@ impl Live {
 
     /// Costs a CRC-24 over each line and over the whole. A paperkey read from a code: every
     /// line taken at once in place of those typed, or why not, those typed kept.
-    pub(crate) fn code(&mut self, bytes: &[u8]) {
+    pub fn code(&mut self, bytes: &[u8]) {
         match self.set.paperkey_code(bytes) {
             Ok(()) => {
                 self.sync_named();
@@ -181,7 +250,7 @@ impl Live {
     }
 
     /// Line `n` and those after it cleared, to be typed again.
-    pub(crate) fn again(&mut self, n: u32) {
+    pub fn again(&mut self, n: u32) {
         self.set.again(n);
         self.sync_named();
         self.typed = fresh();
@@ -190,7 +259,7 @@ impl Live {
     }
 
     /// Every line forgotten: a lock's.
-    pub(crate) fn wipe(&mut self) {
+    pub fn wipe(&mut self) {
         self.set.wipe();
         self.named = None;
         self.typed = fresh();
@@ -201,13 +270,14 @@ impl Live {
 
     /// Costs what `Restore::finish` costs. The key restored by `make` (which is given the set
     /// and the compute handle: `|set| set.finish(cx.compute)`), or why not, said under the button.
-    pub(crate) fn finish(
+    pub fn finish(
         &mut self,
         make: impl FnOnce(&Restore) -> Result<Restored, faraday_pgp::Refusal>,
     ) -> Option<Restored> {
         match make(&self.set) {
             Ok(r) => {
                 self.refused = None;
+                self.set_aside = r.set_aside;
                 Some(r)
             }
             Err(e) => {

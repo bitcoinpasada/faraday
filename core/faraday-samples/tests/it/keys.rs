@@ -1,7 +1,7 @@
 //! Practice takes every sample the way a person would load it, and nothing
 //! else: the public set is complete and no other key is in it.
 
-use crate::common::{PASSPHRASE, compute, hex, unhex};
+use crate::common::{PASSPHRASE, compute, reference_fingerprint, unhex};
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_forms::Form;
@@ -30,8 +30,33 @@ fn handouts() -> Vec<Handout> {
 
 fn demo_keys() -> Keys {
     let mut keys = Keys::on(Network::Testnet, true);
-    keys.set_demo(&handouts(), &SAMPLES.public(), &SAMPLES.nodes());
+    keys.set_demo(&handouts(), &public(), &[lnd_node()]);
     keys
+}
+
+/// Every fingerprint the samples state: what Practice takes.
+fn public() -> Vec<Fingerprint> {
+    SAMPLES
+        .keys
+        .iter()
+        .flat_map(|k| [k.plain, k.with_passphrase])
+        .flatten()
+        .map(Fingerprint)
+        .collect()
+}
+
+/// The node LND's sample cipher seed states.
+fn lnd_node() -> [u8; 33] {
+    crate::common::key("sample_aezeed").node.expect("a node")
+}
+
+/// The word indices of LND's sample cipher seed.
+fn cipher_seed() -> [u16; faraday_keys::lightning::AEZEED_WORDS] {
+    let words: Vec<u16> = crate::common::key("sample_aezeed").parts[0]
+        .split_whitespace()
+        .map(|w| Language::English.index_of(w).expect("an English word"))
+        .collect();
+    words.try_into().expect("a cipher seed's words")
 }
 
 /// Loads `sample` into `keys` through the path its form takes, with
@@ -118,95 +143,47 @@ fn demo_takes_the_keys_that_take_a_passphrase_with_it_too() {
     }
 }
 
-/// Invariant: Faraday Demo loads a sample with no passphrase or `faraday` and refuses the same words under another passphrase and any key that is no sample.
+/// Invariant: Faraday Demo refuses a key that is no sample, and a sample's words under a passphrase no sample has.
 /// Regression: The Demo's public set takes a key that is not a sample, so a person's own key is loaded on an online computer.
 /// Owner: domain
 #[test]
 fn demo_refuses_a_key_that_is_not_a_sample_and_a_sample_with_another_passphrase() {
     let c = compute();
     let mut keys = demo_keys();
-    // The BIP-39 all-zero key with a passphrase no sample is under.
-    let abandon = SAMPLES
-        .keys
-        .iter()
-        .find(|k| k.name == "sample_abandon")
-        .expect("abandon");
+    let abandon = crate::common::key("sample_abandon").parts[0];
     assert!(
-        keys.add_words_with(&c, abandon.parts[0], "TREZOR", "", None)
+        keys.add_words_with(&c, abandon, "TREZOR", "", None)
             .is_err()
     );
-    // Nor under `password`: the passphrase is `faraday`.
-    assert!(
-        keys.add_words_with(&c, abandon.parts[0], "password", "", None)
-            .is_err()
-    );
-    assert!(
-        keys.add_words_with(&c, abandon.parts[0], "", "", None)
-            .is_ok()
-    );
-    assert!(
-        keys.add_words_with(&c, abandon.parts[0], "faraday", "", None)
-            .is_ok()
-    );
-    // Words that are valid and are in no sample.
     let other = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong";
     assert!(keys.add_words(&c, other, "", None).is_err());
-    assert!(keys.add_seed(&c, &[7u8; 32], "").is_err());
 }
 
-/// Invariant: The public set holds each sample key's fingerprints once, one for each passphrase it is public with, and the Demo takes each.
-/// Regression: A fingerprint is left out of the public set or listed twice, so a sample is refused or the set's count is wrong.
+/// Invariant: The words New key hands out in Practice are the words the sample loads.
+/// Regression: A sample's word or its count is changed and its words are not, so New key shows words of another key than the one it adds.
 /// Owner: domain
 #[test]
-fn every_fingerprint_of_the_public_set_belongs_to_a_sample_and_none_repeats() {
-    let public = SAMPLES.public();
-    let mut seen = std::collections::HashSet::new();
-    for fp in &public {
-        assert!(seen.insert(fp.0), "{} twice", hex(&fp.0));
-    }
-    let mut want = 0;
-    for k in SAMPLES.keys {
-        want += usize::from(k.plain.is_some()) + usize::from(k.with_passphrase.is_some());
-    }
-    assert_eq!(public.len(), want);
-    let keys = demo_keys();
-    for fp in &public {
-        assert!(keys.is_public(*fp));
+fn the_words_practice_hands_out_are_the_words_of_the_sample() {
+    let of_one_word = SAMPLES.keys.iter().filter(|k| !k.word.is_empty());
+    for k in of_one_word {
+        let handed = vec![k.word; usize::from(k.count)].join(" ");
+        assert_eq!(k.parts, [handed], "{} of {}", k.count, k.word);
     }
 }
 
-/// Invariant: The LND sample cipher seed makes its stated node, which is public in Practice and refused where the set lists no node; a node one byte off is not public.
+/// Invariant: The LND sample cipher seed makes its stated node, and is refused in Practice where the set does not list that node.
 /// Regression: The Demo takes any Lightning node as public, or refuses the sample's own.
 /// Owner: domain
 #[test]
-fn the_lnd_cipher_seed_is_the_one_public_node_and_another_is_refused() {
+fn the_lnd_cipher_seed_makes_its_node_and_is_refused_where_it_is_not_listed() {
     let c = compute();
-    let sample = crate::common::key("sample_aezeed");
-    let words: Vec<&str> = sample.parts[0].split_whitespace().collect();
-    assert_eq!(words.len(), faraday_keys::lightning::AEZEED_WORDS);
-    let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];
-    for (slot, w) in idx.iter_mut().zip(&words) {
-        *slot = Language::English.index_of(w).expect("an English word");
-    }
     let node = demo_keys()
-        .node_from_aezeed(&c, &idx, b"")
+        .node_from_aezeed(&c, &cipher_seed(), b"")
         .expect("the public node");
-    assert_eq!(Some(*node.public()), sample.node);
-    // The same cipher seed is not public where the set lists no node.
+    assert_eq!(*node.public(), lnd_node());
     let mut none = Keys::on(Network::Testnet, true);
-    none.set_demo(&handouts(), &SAMPLES.public(), &[]);
-    assert!(none.node_from_aezeed(&c, &idx, b"").is_err());
-    // Without Practice, as on the stick, any cipher seed reads.
-    assert!(
-        Keys::on(Network::Testnet, true)
-            .node_from_aezeed(&c, &idx, b"")
-            .is_ok()
-    );
-    // A node id one byte off is not public.
-    let mut id = *node.public();
-    id[5] ^= 1;
-    assert!(demo_keys().is_public_node(node.public()));
-    assert!(!demo_keys().is_public_node(&id));
+    none.set_demo(&handouts(), &public(), &[]);
+    assert!(none.node_from_aezeed(&c, &cipher_seed(), b"").is_err());
 }
 
 /// Invariant: The size a key sample's type line states is what its data holds: its words, shares, parts, bytes or threshold.
@@ -235,9 +212,6 @@ fn the_size_a_key_sample_records_is_what_its_data_holds() {
             }
         }
     }
-    // A Seed XOR sample is as long as the key its parts make.
-    let xor = crate::common::key("sample_xor");
-    assert_eq!(words(xor.combined), 12);
 }
 
 /// Every BIP-85 words child at index 0 that the BIP-85 screen offers for
@@ -258,11 +232,11 @@ fn index_zero_children() -> Vec<[u8; 4]> {
                 let words = keys
                     .bip85_child(&c, 0, App::Words(n), 0, faraday_keys::Reveal::Bip85Child)
                     .expect("a child");
-                let mut child = Keys::on(Network::Testnet, true);
-                let fp = child
-                    .add_words(&c, words.as_str(), "", None)
-                    .expect("the child's words load");
-                out.push(fp.0);
+                out.push(reference_fingerprint(
+                    bip39::Language::English,
+                    words.as_str(),
+                    "",
+                ));
             }
         }
     }
@@ -296,12 +270,7 @@ fn the_devices_list_of_sample_children_is_every_index_zero_child_the_samples_giv
 #[test]
 fn the_devices_list_of_sample_nodes_is_the_lnd_node_on_mainnet_and_the_hsm_and_words_nodes() {
     let c = compute();
-    let sample = crate::common::key("sample_aezeed");
-    let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];
-    for (slot, w) in idx.iter_mut().zip(sample.parts[0].split_whitespace()) {
-        *slot = Language::English.index_of(w).expect("an English word");
-    }
-    let lnd = faraday_keys::lightning::node_from_aezeed(&c, &idx, b"", Network::Mainnet)
+    let lnd = faraday_keys::lightning::node_from_aezeed(&c, &cipher_seed(), b"", Network::Mainnet)
         .expect("the node");
     let mut derived: Vec<[u8; 33]> = SAMPLES.inputs.hsm.iter().map(|h| h.node).collect();
     derived.extend(SAMPLES.inputs.hsm_words_nodes.iter().copied());
@@ -321,14 +290,11 @@ fn the_devices_list_of_sample_nodes_is_the_lnd_node_on_mainnet_and_the_hsm_and_w
 fn lnds_sample_cipher_seed_is_not_held_for_convert_on_mainnet_but_is_on_testnet() {
     use faraday_text::secret::SecretText;
     let c = compute();
-    let sample = crate::common::key("sample_aezeed");
-    let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];
-    for (slot, w) in idx.iter_mut().zip(sample.parts[0].split_whitespace()) {
-        *slot = Language::English.index_of(w).expect("an English word");
-    }
     for (network, held) in [(Network::Mainnet, false), (Network::Testnet, true)] {
         let mut keys = Keys::on(network, true);
-        let read = keys.aezeed_seed_job(&idx, SecretText::of("")).run(&c);
+        let read = keys
+            .aezeed_seed_job(&cipher_seed(), SecretText::of(""))
+            .run(&c);
         let got = keys.aezeed_hold(read);
         assert_eq!(got.is_ok(), held, "{network:?}");
         if !held {

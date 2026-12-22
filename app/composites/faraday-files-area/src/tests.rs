@@ -11,6 +11,7 @@ use crate::names::{NameRefusal, checked};
 use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
 mod add_to_vault;
+mod gpg_restore_offer;
 mod rows_say;
 mod scanned_hold;
 mod together_load;
@@ -583,6 +584,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::SignFrom(..)
             | Out::Deleted { .. }
             | Out::Landed(_)
+            | Out::PublicKeyFiled(_)
             | Out::ScanRefused(..)
             | Out::Ticked { .. }
             | Out::Emptied { .. } => None,

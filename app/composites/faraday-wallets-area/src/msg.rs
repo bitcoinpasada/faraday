@@ -498,6 +498,15 @@ impl Msg {
         ))
     }
 
+    /// A public key of Files was chosen to restore its GPG key from its paperkey: the backup flow
+    /// that restores it is shown, its unfinished one or a new one, and opens its page.
+    #[must_use]
+    pub fn restore_gpg(file: faraday_kernel::FileId) -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Restore(file),
+        ))
+    }
+
     /// The Secure Boot keys tile: the backup flow of Secure Boot keys begins, or the one in
     /// progress resumes, and the flow opens its page; in Practice only its Make is refused.
     #[must_use]
@@ -569,12 +578,15 @@ pub enum Out {
     /// Restore's open slot asks Add a key, which the keys area holds, for its seed.
     Slot(faraday_restore::Slot),
     /// Spend from a backup asks the vault owner for the vault of this file of Files, by its name:
-    /// its Unlock, or the Load sheet of it open.
+    /// its Unlock, or the Load sheet of it open; a restore's Make card for the vault that holds
+    /// the key already.
     Vault(
         faraday_kernel::FileId,
         faraday_text::Text,
         faraday_kernel::feature::VaultAsk,
     ),
+    /// Restore a GPG key's sheet of the public keys in Files, which the vault owner holds.
+    PublicKeys,
     /// Spend from a backup's Type the words: the parent opens Add a key, which the keys area
     /// holds, and carries the seed back as `Msg::SpendCame`.
     TypeSeed,

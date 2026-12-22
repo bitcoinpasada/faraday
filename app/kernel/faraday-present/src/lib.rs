@@ -26,6 +26,7 @@ pub mod lock_read;
 pub mod making;
 pub mod nonce_card;
 pub mod ots_words;
+pub mod paperkey;
 mod parts;
 pub mod pick;
 pub mod plain_sheet;

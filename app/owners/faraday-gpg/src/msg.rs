@@ -45,8 +45,9 @@ pub enum Msg {
     Kept(Ticket, Result<(), PutRefusal>),
     /// The vault owner answered an edit of the key's record.
     Edited(Which, Result<(), GpgRefusal>),
-    /// The renewed key's public file was offered to the Outbox; whether it went in.
-    Placed(bool),
+    /// The Outbox answered the key's public file offered to it: in, and the person is told it
+    /// waits, or why it is not.
+    Placed(Offer, Result<FileId, faraday_keys::Refusal>),
     /// The app's backup flow's GPG keys and how far each one's backup is written, told by the
     /// root whenever it changes.
     Backups(Vec<GpgBackup>),
@@ -101,10 +102,24 @@ pub enum Out {
     /// copied. Withheld: whoever has it can revoke the key.
     #[withheld]
     Secret(Box<SecretOut>),
-    /// **Continue the backup** of the key shown: the app's backup flow, where it stands.
-    Backup,
+    /// **Continue the backup** of the key shown, by its fingerprint: the backup flow that made it,
+    /// where it stands.
+    Backup([u8; 20]),
+    /// The public key chosen on the sheet, by its file: the backup flow that restores its key.
+    Restore(FileId),
+    /// The public key of the key shown, as a code: the app's code sheet.
+    PublicCode(Box<faraday_kernel::PublicCode>),
     /// The key's page is put away: its parent shows the item's page again.
     Back,
+}
+
+/// A key's public file offered to the Outbox, whose answer is said once it comes.
+#[derive(Public, PartialEq, Eq)]
+pub struct Offer {
+    /// The file's name.
+    pub(crate) name: Text,
+    /// The key was renewed, not exported.
+    pub(crate) renewed: bool,
 }
 
 /// Which edit of the record an answer is for.
@@ -152,6 +167,8 @@ pub enum Press {
     Restore,
     /// The public key listed at this place on the sheet: the restore begins from it.
     Pick(u32),
+    /// **Scan the public key** on that sheet: the camera reads one, which is filed in Files.
+    ScanPublic,
     /// Cancel on the sheet of public keys.
     PickCancel,
     /// The camera reads the paperkey's code.
@@ -204,7 +221,7 @@ pub enum Press {
     MakeCancel,
     /// **Export public key**: the key's public key goes to the Outbox as `{name}-{fp8}.asc`.
     ExportPublic,
-    /// **Show as QR** for the key's public key: its code is shown on the page, or put away.
+    /// **Show as QR** for the key's public key: the app's code sheet shows it.
     PublicCode,
     /// **Continue the backup**, or **Back up first** in place of Renew and Sign: the backup flow
     /// that made the key is shown where it stands.

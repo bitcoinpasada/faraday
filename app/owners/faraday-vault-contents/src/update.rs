@@ -307,7 +307,7 @@ fn leave(state: &mut State) {
     // A form kept stays put over the item, so no secret of the record shows beside it on return.
     let form_kept = state.forms.form.is_some();
     let p = &mut state.place;
-    p.up = false;
+    p.up = std::mem::take(&mut p.away) && p.up;
     p.item = None;
     p.forget_query();
     p.typing = false;

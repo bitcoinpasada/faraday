@@ -874,6 +874,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-paperkey",
  "faraday-pass-field",
  "faraday-pgp",
  "faraday-plan",
@@ -1562,6 +1563,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-paperkey",
  "faraday-port",
  "faraday-present",
  "faraday-public-files",
@@ -1618,6 +1620,7 @@ dependencies = [
  "faraday-kernel",
  "faraday-keys",
  "faraday-organisms",
+ "faraday-paperkey",
  "faraday-pgp",
  "faraday-port",
  "faraday-present",
@@ -1892,6 +1895,7 @@ dependencies = [
  "faraday-add-key",
  "faraday-addresses",
  "faraday-app-test",
+ "faraday-backup-flow",
  "faraday-bip",
  "faraday-bip85",
  "faraday-codec",
@@ -2061,6 +2065,7 @@ name = "faraday-organisms"
 version = "0.0.0"
 dependencies = [
  "faraday-atoms",
+ "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
  "faraday-draw",
@@ -2148,6 +2153,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-paperkey"
+version = "0.0.0"
+dependencies = [
+ "faraday-crypto",
+ "faraday-kernel",
+ "faraday-keys",
+ "faraday-pgp",
+ "faraday-port",
+ "faraday-text-field",
+]
+
+[[package]]
 name = "faraday-pass-field"
 version = "0.0.0"
 dependencies = [
@@ -2165,6 +2182,7 @@ name = "faraday-payload"
 version = "0.2.0"
 dependencies = [
  "base16ct",
+ "faraday-test-support",
  "lzma-rust2",
  "sha2",
 ]
@@ -2243,7 +2261,9 @@ dependencies = [
  "faraday-organisms",
  "faraday-ots",
  "faraday-paper",
+ "faraday-paperkey",
  "faraday-pass-field",
+ "faraday-pgp",
  "faraday-plan",
  "faraday-port",
  "faraday-psbt",
@@ -2396,20 +2416,15 @@ version = "0.2.0"
 dependencies = [
  "bip39",
  "faraday-bip",
- "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
  "faraday-intake",
  "faraday-keys",
- "faraday-ots",
  "faraday-psbt",
  "faraday-strings",
- "faraday-testkit",
  "faraday-text",
- "faraday-vault",
  "serde_json",
  "unicode-normalization",
- "zeroize",
 ]
 
 [[package]]

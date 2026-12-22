@@ -117,7 +117,14 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 | Press::Entry(_)
                 | Press::EntryAt(..)
                 | Press::EntryKey(_)
-                | Press::Term(_) => "not of Where".to_string(),
+                | Press::Term(_)
+                | Press::Line
+                | Press::LineAt(_)
+                | Press::LineKey(_)
+                | Press::NextLine
+                | Press::LineAgain(_)
+                | Press::ScanPaperkey
+                | Press::ShowVault(_) => "not of Where".to_string(),
             };
             assert!(
                 f.plan != before,

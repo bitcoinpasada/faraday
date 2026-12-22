@@ -461,7 +461,7 @@ fn lock_and_write_locks_and_comes_back_on_write() {
 }
 
 /// Back pressed until the flow is left.
-fn leave_by_back(run: &mut Run) {
+pub(super) fn leave_by_back(run: &mut Run) {
     for _ in 0..8 {
         if run.page() != backup_flow_page() {
             return;
@@ -472,7 +472,7 @@ fn leave_by_back(run: &mut Run) {
 }
 
 /// Whether Tools' tiles are drawn: the page shown is Tools.
-fn on_tools(run: &Run) -> bool {
+pub(super) fn on_tools(run: &Run) -> bool {
     run.draws_where(|p| {
         matches!(
             p,

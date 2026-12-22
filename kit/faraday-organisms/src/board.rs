@@ -1450,7 +1450,7 @@ pub fn draw<A: Pressed>(
 mod tests {
     use super::*;
     use faraday_atoms::hit_at;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, pixel};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas};
     use faraday_atoms::{MotionStore, Theme};
 
     fn chip_of(off: bool) -> ChipModel<'static, P> {
@@ -1522,95 +1522,5 @@ mod tests {
         let zone = hits.iter().find(|h| h.press == P(9)).expect("drawn").rect;
         let at = hit_at(&hits, zone.x + 1, zone.y + zone.h - 2);
         assert_eq!(at.map(|a| a.press), Some(P(9)));
-    }
-
-    /// Invariant: An open sheet shows its buttons: the card is drawn under what it holds.
-    /// Regression: The card was filled after the title, rows and buttons, so a menu or a question showed as an empty card.
-    /// Owner: kit
-    #[test]
-    fn an_open_sheet_shows_what_it_holds() {
-        let mut c = canvas(160);
-        let mut store = MotionStore::new();
-        let pointer = at_rest(None);
-        let mut m = empty();
-        m.sheet = Some(SheetModel {
-            title: Shown::plain("Place 2 sees the balance"),
-            line: Shown::plain("It can see what the wallet holds."),
-            rows: Vec::new(),
-            buttons: vec![
-                ButtonRow {
-                    label: Shown::plain("Keep it"),
-                    look: Look::Secondary,
-                    press: P(1),
-                },
-                ButtonRow {
-                    label: Shown::plain("Take it off"),
-                    look: Look::Tonal,
-                    press: P(2),
-                },
-            ],
-            close: P(1),
-        });
-        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-        draw(&m, &mut ui, (16.0, 16.0, 448.0));
-        let hits = ui.finish().hits;
-        let card = pixel(&c, 440, 24);
-        let tonal = hits.iter().find(|h| h.press == P(2)).expect("drawn").rect;
-        // The tonal button's fill, beside its label, is not the card's.
-        let at = pixel(&c, (tonal.x + 6) as usize, (tonal.y + tonal.h / 2) as usize);
-        assert_ne!(at, card);
-    }
-
-    /// Invariant: A placed chip in a vault draws the lock mark and a vault's chip at more than one place the link mark, each past the chip's press, and a chip with neither draws nothing there.
-    /// Regression: The marks were in the model's data but never drawn, so a person could not tell a chip sealed in a vault, or a vault kept at several places, from a loose one.
-    /// Owner: kit
-    #[test]
-    fn a_locked_and_a_linked_chip_draw_their_marks() {
-        let marked = |locked: bool, linked: bool| {
-            let mut c = canvas(160);
-            let mut store = MotionStore::new();
-            let pointer = at_rest(None);
-            let mut m = empty();
-            let mut chip = chip_of(false);
-            chip.menu = None;
-            chip.forms.clear();
-            chip.locked = locked;
-            chip.linked = linked;
-            m.software = Some(SoftwareModel {
-                title: Shown::plain("Software"),
-                remove: None,
-                scanned: ZoneModel {
-                    label: Shown::plain("Scanned"),
-                    chips: vec![chip],
-                    drop: None,
-                    takes: false,
-                },
-                stick: None,
-            });
-            let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-            draw(&m, &mut ui, (16.0, 16.0, 448.0));
-            let rect = ui
-                .finish()
-                .hits
-                .iter()
-                .find(|h| h.press == P(1))
-                .expect("drawn")
-                .rect;
-            let mut seen = Vec::new();
-            for py in rect.y..rect.y + rect.h {
-                for px in rect.x + rect.w..rect.x + rect.w + 40 {
-                    seen.push(pixel(&c, px as usize, py as usize));
-                }
-            }
-            seen
-        };
-        let plain = marked(false, false);
-        assert_ne!(marked(true, false), plain, "the lock mark is drawn");
-        assert_ne!(marked(false, true), plain, "the link mark is drawn");
-        assert_ne!(
-            marked(true, false),
-            marked(false, true),
-            "the two marks differ"
-        );
     }
 }

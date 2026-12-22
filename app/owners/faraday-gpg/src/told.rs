@@ -15,6 +15,8 @@ pub enum Told {
     Waits(Text, faraday_port::values::Medium),
     /// A file of that name waits in the Outbox already: the renewed key's was not put there.
     Exists(Text),
+    /// The Outbox did not take the key's public file, and why.
+    NotOut(faraday_keys::Refusal),
     /// A ticked file changed after it was ticked, so it was not signed.
     Changed(Text),
     /// This many signatures wait in the Outbox; the medium they wait for.
@@ -50,6 +52,10 @@ impl Worded for Told {
                 }
             }
             Told::Exists(name) => Line::Filled(Text::fill(s.gpg_exists, &[name])),
+            Told::NotOut(why) => Line::Filled(Text::fill(
+                s.transfer_not_saved,
+                &[&faraday_present::refused::refusal_words(s, why)],
+            )),
             Told::Made(vault) => Line::Filled(Text::fill(s.gpg_made_kept, &[vault])),
             Told::Refused(why) => match why {
                 GpgRefusal::NoVault | GpgRefusal::NoRecord => Line::Fixed(s.gpg_no_key_selected),

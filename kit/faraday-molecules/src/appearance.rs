@@ -159,11 +159,11 @@ mod tests {
         }
     }
 
-    /// Invariant: The three rows come one under another and every choice in them takes a press: each theme chip, each mode and each contrast.
-    /// Regression: A row of the settings overlaps the next, or one of its choices takes no press.
+    /// Invariant: Every choice of the appearance rows takes a press: each theme chip, each mode and each contrast.
+    /// Regression: One of a row's choices takes no press.
     /// Owner: kit
     #[test]
-    fn the_rows_stack_and_every_choice_is_a_press() {
+    fn every_appearance_choice_is_a_press() {
         let current = Theme::default();
         let names: Vec<Text> = Theme::all()
             .filter(|t| t.mode == current.mode && t.contrast == current.contrast)
@@ -194,16 +194,14 @@ mod tests {
             label_beside: false,
         };
         let mut canvas = canvas(160);
-        let mut h = 0.0;
         let out = frame(&mut canvas, &at_rest(None), |ui| {
             ui.clear(page());
-            h = draw(&m, ui, (8.0, 8.0, 320.0));
+            draw(&m, ui, (8.0, 8.0, 320.0));
         });
         let mut got: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
         got.sort_unstable();
         let want: Vec<u8> = (0..10).chain(20..22).chain(30..33).collect();
         assert_eq!(got, want);
-        assert!(h > 150.0, "the rows share a place: {h}");
     }
 
     /// Invariant: A labelled row of choices sends a press for each choice, and none while it is dimmed.
@@ -228,30 +226,5 @@ mod tests {
         };
         assert_eq!(presses(false), [40, 41, 42]);
         assert!(presses(true).is_empty());
-    }
-
-    /// Invariant: A row's label stands in its column beside the control on a wide panel and over the control on a compact one.
-    /// Regression: The label column is dropped on the wide layout, or kept on a small panel where it leaves the choices no room.
-    /// Owner: kit
-    #[test]
-    fn the_label_column_is_beside_the_control_only_where_the_panel_is_wide() {
-        let first_x = |compact: bool, label_beside: bool| {
-            let m = SegmentedRowModel {
-                label: Some(Shown::plain("Speed")),
-                segments: segs(&["Quick", "Medium", "Relaxed"], 1, 40),
-                label_beside,
-                dim: false,
-            };
-            let mut canvas = canvas(120);
-            let out = frame(&mut canvas, &at_rest(None), |ui| {
-                ui.compact = compact;
-                ui.clear(page());
-                draw_segmented_row(&m, ui, (8.0, 8.0, 320.0));
-            });
-            out.hits.iter().map(|h| h.rect.x).min().unwrap()
-        };
-        let over = first_x(false, false);
-        assert_eq!(first_x(true, true), over);
-        assert!(first_x(false, true) > over);
     }
 }

@@ -284,14 +284,22 @@ impl Msg {
         Msg::SecretsBack
     }
 
+    /// A public text of the vault owner's shown as a code: the code sheet opens with it.
+    #[must_use]
+    pub fn public_code(code: faraday_kernel::PublicCode) -> Msg {
+        Msg::Scan(faraday_scan::Msg::Show(faraday_scan::QrShow::of_code(code)))
+    }
+
     /// Vault contents' Add of a key its backup flow makes: the flow begins, or the one in progress
-    /// resumes, and opens its page.
+    /// resumes, and opens its page. The backup of a key asked on its page: the flow that made it.
     #[must_use]
     pub fn key_flow(flow: faraday_kernel::feature::KeyFlow) -> Msg {
         use faraday_kernel::feature::KeyFlow;
         use faraday_wallets_area::Msg as Area;
         Msg::Wallets(match flow {
             KeyFlow::Gpg => Area::back_up_gpg(),
+            KeyFlow::GpgBackup(key) => Area::resume_backup(faraday_backup_flow::Kind::Gpg, &key),
+            KeyFlow::GpgRestore(file) => Area::restore_gpg(file),
             KeyFlow::SecureBoot => Area::back_up_secure_boot(),
         })
     }

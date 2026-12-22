@@ -1,4 +1,3 @@
-use faraday_codec::qr::QrMatrix;
 use faraday_kernel::reveal::Reveal;
 use faraday_kernel::vaults::GpgBackup;
 use faraday_kernel::{AtLock, Holds, Public, View, Waiting, Wiped};
@@ -6,11 +5,11 @@ use faraday_keys::Held;
 use faraday_keys::vault::{VaultId, gpg_facts};
 use faraday_port::Text;
 
-use crate::fault::Fault;
 use crate::make::Making;
-use crate::restore::Live;
 use crate::sheet::Sheet;
 use crate::sign::Page;
+use faraday_paperkey::Fault;
+use faraday_paperkey::Live;
 
 /// A revocation being made: the reason GnuPG's menu numbers and the description typed. Public:
 /// neither is a secret; the certificate made of them is.
@@ -134,10 +133,6 @@ pub struct State {
     /// (`Msg::Backups`): a key whose backup is not written everywhere neither signs nor renews.
     #[lock(public)]
     pub(crate) backups: Vec<GpgBackup>,
-    /// The key shown's public key as one code, while it is shown. Made in `update`, with the
-    /// compute.
-    #[lock(kept)]
-    pub(crate) public_code: Wiped<Option<QrMatrix>>,
 }
 
 impl State {
@@ -167,7 +162,6 @@ impl State {
             storing: None,
             unbacked: Vec::new(),
             backups: Vec::new(),
-            public_code: Wiped::new(None, |_| Holds::NONE, |c| *c = None),
         }
     }
 

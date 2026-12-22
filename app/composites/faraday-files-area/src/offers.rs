@@ -30,6 +30,8 @@ pub enum Offer {
     LoadKey(FileId),
     /// Restore from the seed file.
     Restore(FileId),
+    /// Restore the GPG key the public key is for, from its paperkey.
+    RestoreGpg(FileId),
     /// Spend from the seed words.
     SpendFromWords(FileId),
     /// Check a backup against the seed file.
@@ -82,6 +84,7 @@ impl Offer {
             | Offer::UseKey(f)
             | Offer::LoadKey(f)
             | Offer::Restore(f)
+            | Offer::RestoreGpg(f)
             | Offer::SpendFromWords(f)
             | Offer::CheckBackup(f)
             | Offer::CheckMessage(f)
@@ -133,6 +136,7 @@ impl Offer {
             | Offer::CheckBackup(_)
             | Offer::LoadKey(_)
             | Offer::Restore(_)
+            | Offer::RestoreGpg(_)
             | Offer::RestoreShares
             | Offer::BackUp(_) => true,
             Offer::MakeWallet(_) => false,
@@ -166,6 +170,7 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
         Offer::UseKey(_) => Text::of(EN.read_go_use_key),
         Offer::LoadKey(_) => Text::of(EN.inbox_actions_load),
         Offer::Restore(_) => Text::of(EN.home_ways_restore_short),
+        Offer::RestoreGpg(_) => Text::of(EN.gpg_restore_files_action),
         Offer::CheckBackup(_) => Text::of(EN.files_check_a_backup),
         Offer::RestoreShares => Text::fill(EN.inbox_actions_restore, &[&shares.to_string()]),
         Offer::CheckMessage(_) => Text::of(EN.inbox_actions_check),
@@ -283,6 +288,7 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
         | FileKind::Kdbx
         | FileKind::KdbxOther
         | FileKind::Pdf
+        // A public key's Restore from its paperkey is offered once it is read (`offered_in`).
         | FileKind::Gpg
         | FileKind::Other => Vec::new(),
     }

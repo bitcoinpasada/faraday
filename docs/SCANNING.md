@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key), the two asked wider than this document gives them (What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT, a GPG public key, filed as `{name}-{fp8}.asc`; an account key while a slot of a wallet being made waits for one) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy), the two asked wider than this document gives them (What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT, a GPG public key, filed as `{name}-{fp8}.asc`; an account key while a slot of a wallet being made waits for one) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -50,7 +50,8 @@ binding list: every `ScanFor` and the feature that asks it.
 | `Krux` | **Scan a Krux code** on the Krux tool (`faraday-krux`) and on the Krux code form of My seed makes my wallet's and Check a multisig setup's Seed card (`faraday-seed-checks`) | a Krux encrypted code | "Scan a Krux code" | Cancel |
 | `Sweep` | the Sweep sheet's **Scan** (`faraday-seeds`) | a WIF private key, then the sweep's PSBT | "Sweep a private key" | Paste (desktop), Cancel |
 | `Entries` | Codes' **Scan a setup code** (`faraday-vaults`) | a TOTP setup code, vault entries | "Scan a setup code" | Cancel |
-| `Paperkey` | a GPG restore's **Scan the paperkey** (`faraday-gpg`) | every code, to the restore to check | "Scan the paperkey" | Cancel |
+| `Paperkey` | a GPG restore's **Scan the paperkey** (`faraday-backup-flow`) | every code, to the restore to check | "Scan the paperkey" | Cancel |
+| `GpgPublic` | Restore a GPG key's **Scan the public key** (`faraday-gpg`) | a GPG file: a public key is filed as `{name}-{fp8}.asc` and its restore opened, or the sheet comes back saying why it is not restored; any other code is named on the line, the camera on | "Scan the public key" | Paste (desktop), Cancel |
 | `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`), and a key's details' **Scan my copy** (the device) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
 | `CheckSeedQr { compact }` | Convert a seed's **Check my copy** on a SeedQR or CompactSeedQR result (`faraday-convert`) | the form of code the result is, compared, never loaded (a CompactSeedQR kept as its bytes); every other kind, the other SeedQR form among them, named on the line, "{kind} · not used here", the camera staying on | "Scan your copy" | Cancel |
 | `Text` | a codex32 item's **Scan my copy** (`faraday-backup`) | every kind, compared as text, never loaded | "Scan your copy" | Cancel |
@@ -62,7 +63,7 @@ binding list: every `ScanFor` and the feature that asks it.
 Scanners `main` had that no feature on next asks yet: Files' and Tools' **Scan a QR code**
 (Tools' press is dropped); Restore's seeds card's **Scan** (`Cosigner`); Add a key's **Scan a QR code** on the
 codex32, SLIP-39 and Seed XOR forms (`main`'s `KeyPart`); At a glance's **Scan my copy**;
-Restore a GPG key's **Scan the public key** (`main`'s `GpgPublic`); and Transfer's **Scan with
+and Transfer's **Scan with
 the camera** on Faraday Demo (`main`'s `Transfer`). Asked wider than this document gives them:
 What do you have?
 asks `Any` where `main`'s `Intake` kept the camera on; the codex32 item's **Scan my copy** asks

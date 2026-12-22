@@ -255,6 +255,10 @@ crate = "app/parts/faraday-nonce-check"
 reason = "SHA-256 of the unsigned transaction's serialization (rust-bitcoin), the key of the signed-amount memory (F136), which the device compares only with keys it made itself. No outside implementation computes it, so no area judges it; the hash is faraday-crypto's, cross-checked there."
 
 [[uncovered]]
+crate = "app/parts/faraday-paperkey"
+reason = "Writes and reads a public key's file and fingerprint as hex with faraday-crypto's hex; the paperkey's lines and the key restored are faraday-keys' and faraday-pgp's, judged there."
+
+[[uncovered]]
 crate = "app/parts/faraday-scan-part"
 reason = "The scanner: takes the compute token and wipes what it read; the readers are faraday-codec's, faraday-bip's and faraday-qr's, which the stamp covers."
 

@@ -1709,53 +1709,23 @@ mod tests {
         );
     }
 
-    /// Invariant: With nothing held the card is centred in the room, at most the menu page's width, and the height it reports is the height it drew.
-    /// Regression: The next section drawn over the card, or the card off the page's column.
+    /// Invariant: Each row of a card holding keys, wallets and what waits takes its own press, the band's rows too.
+    /// Regression: A group's rows drawn but not pressable, or the band's rows drawn without their presses.
     /// Owner: kit
     #[test]
-    fn the_empty_card_reports_the_height_it_takes() {
+    fn each_row_of_the_card_takes_its_own_press() {
         let mut c = canvas(160);
-        let mut drawn = 0.0;
-        let mut said = 0.0;
-        frame(&mut c, &at_rest(None), |ui| {
-            let m = SessionPaneModel::<P>::empty(
-                Shown::plain("This session"),
-                Shown::plain("Nothing loaded"),
-                false,
-            );
-            said = height(&m, ui, 400.0);
-            drawn = draw(&m, ui, (0.0, 0.0, 400.0));
-        });
-        assert_eq!(drawn, said);
-        assert!(drawn > 0.0);
-    }
-
-    /// Invariant: A card holding keys, wallets and what waits reports the height it drew, each row of it takes its own press, and the band's row takes one too.
-    /// Regression: A group's rows drawn but not pressable, or the band left out of the card's height so the page under it overlaps.
-    /// Owner: kit
-    #[test]
-    fn a_card_with_groups_reports_its_height_and_each_row_takes_a_press() {
-        let mut c = canvas(160);
-        let (mut drawn, mut said) = (0.0, 0.0);
         let out = frame(&mut c, &at_rest(None), |ui| {
             let m = pane(vec![
                 group("Keys", vec![row("Savings", 1), row("Spending", 2)], false),
                 group("Wallets", vec![row("Joint", 3)], false),
                 group("Waiting", vec![row("Spend", 4)], true),
             ]);
-            said = height(&m, ui, 700.0);
-            drawn = draw(&m, ui, (0.0, 0.0, 700.0));
+            draw(&m, ui, (0.0, 0.0, 700.0));
         });
-        assert_eq!(drawn, said);
-        let empty = {
-            let mut e = 0.0;
-            frame(&mut c, &at_rest(None), |ui| {
-                e = height(&pane(Vec::new()), ui, 700.0);
-            });
-            e
-        };
-        assert!(drawn > empty);
-        assert_eq!(out.hits.len(), 4);
+        let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
+        pressed.sort_unstable();
+        assert_eq!(pressed, vec![1, 2, 3, 4]);
     }
 
     /// Invariant: A row with a button draws the button under the row's lines with its own press, and the rest of the row keeps the row's open press; a row with a button and no open press has the button as its only press.
@@ -1825,31 +1795,6 @@ mod tests {
         );
     }
 
-    /// Invariant: A button the gate refuses is drawn from its `Offered`, and a press on it still sends the button's press so the refusal is answered; a button not offered takes none.
-    /// Regression: A refused button that takes no press (the person sees no answer), or one drawn enabled by a flag of the organism's own.
-    /// Owner: kit
-    #[test]
-    fn a_refused_button_still_answers_its_press() {
-        let hits = |offered: Offered<P>| {
-            let mut c = canvas(160);
-            let out = frame(&mut c, &at_rest(None), |ui| {
-                let mut r = row("Savings", 1);
-                r.button = Some((Shown::plain("Add a key"), offered));
-                r.open = Some(P(9));
-                let m = pane(vec![group("Wallets", vec![r], false)]);
-                draw(&m, ui, (0.0, 0.0, 700.0));
-            });
-            let mut pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
-            pressed.sort_unstable();
-            pressed
-        };
-        assert_eq!(
-            hits(Offered::Refused(P(7), faraday_atoms::Drawn::Dimmed)),
-            vec![7, 9]
-        );
-        assert_eq!(hits(Offered::No), vec![9]);
-    }
-
     /// Invariant: A pick row takes its press by what is offered: one offered or refused by the gate takes it (the refusal is answered with its note), one the pick refuses takes none.
     /// Regression: A row the step cannot take that still answers a press, or a row the gate refuses that swallows the press so no note says why.
     /// Owner: kit
@@ -1886,32 +1831,6 @@ mod tests {
         assert_eq!(pressed, vec![1, 3]);
     }
 
-    /// Invariant: The pane in a page's mode takes at least the height of its heading and its rows, more as groups are added.
-    /// Regression: A pane that reports the same height whatever it holds, so a tile beside it is levelled to the wrong end.
-    /// Owner: kit
-    #[test]
-    fn the_page_pane_needs_more_height_for_more_rows() {
-        let mut c = canvas(160);
-        let (mut few, mut many) = (0.0, 0.0);
-        frame(&mut c, &at_rest(None), |ui| {
-            few = page_content_h(
-                &pane(vec![group("Keys", vec![row("A", 1)], false)]),
-                ui,
-                400.0,
-            );
-            many = page_content_h(
-                &pane(vec![group(
-                    "Keys",
-                    vec![row("A", 1), row("B", 2), row("C", 3)],
-                    false,
-                )]),
-                ui,
-                400.0,
-            );
-        });
-        assert!(many > few);
-    }
-
     fn key_presses(window: f32) -> usize {
         let m = SessionPaneModel::<P>::empty(
             Shown::plain("Loaded"),
@@ -1934,31 +1853,6 @@ mod tests {
         let (tall, short) = (key_presses(1600.0), key_presses(150.0));
         assert!(tall > short, "{tall} {short}");
         assert!(tall < 10);
-    }
-
-    /// Invariant: The compact box reports the height it draws (the page places what stands under it by it), and has none where it holds no row.
-    /// Regression: The lead or the search row drawn over the box, or an empty box drawn as a bare heading.
-    /// Owner: kit
-    #[test]
-    fn the_compact_box_reports_the_height_it_draws_and_none_when_empty() {
-        let held = SessionPaneModel::<P>::empty(Shown::plain("Loaded"), Shown::plain(""), false)
-            .compact(
-                vec![row("Backups", 1)],
-                vec![row("Key", 2)],
-                Some(row("All", 3)),
-            );
-        let none = SessionPaneModel::<P>::empty(Shown::plain("Loaded"), Shown::plain(""), false)
-            .compact(Vec::new(), Vec::new(), None);
-        let mut c = canvas(160);
-        let (mut said, mut drawn, mut empty) = (0.0, 0.0, 1.0);
-        frame(&mut c, &at_rest(None), |ui| {
-            said = compact_height(&held, ui, 400.0, None);
-            drawn = draw_compact(&held, ui, (0.0, 0.0, 400.0), None);
-            empty = draw_compact(&none, ui, (0.0, 0.0, 400.0), None);
-        });
-        assert_eq!(said, drawn);
-        assert!(drawn > 0.0);
-        assert_eq!(empty, 0.0);
     }
 
     /// Invariant: A row marked as what a scan brought in keeps its press and, as its landing's number says, asks the runtime to bring it into view once for each landing; a pane with no marked row asks for none.

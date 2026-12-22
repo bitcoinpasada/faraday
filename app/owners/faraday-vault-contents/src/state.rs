@@ -29,6 +29,9 @@ pub struct Place {
     pub(crate) at: usize,
     /// The page is up.
     pub(crate) up: bool,
+    /// Add began a key's backup flow from here: the leaving that follows keeps the page up, so
+    /// Back from the flow shows the vault again (`main`'s trail).
+    pub(crate) away: bool,
     /// The kind chosen, an index of `crate::kinds::KINDS`.
     pub(crate) category: usize,
     /// The record whose page is up, an index into the vault's records.
@@ -54,6 +57,7 @@ impl Default for Place {
             older: Vec::new(),
             at: 0,
             up: false,
+            away: false,
             category: 0,
             item: None,
             query: faraday_text_field::State::new(faraday_text_field::Rules::public()),

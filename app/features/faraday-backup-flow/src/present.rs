@@ -6,8 +6,10 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, KeyFn, Offered, PublicField, RowModel, Shown,
     StepperModel, Style, Typing,
 };
+use faraday_paperkey::Fault;
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
+use faraday_present::paperkey::{Presses, fault_text, head_blocks, line_blocks};
 use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, pass_model_keyed, refused};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
@@ -259,7 +261,12 @@ impl BackupFlow {
         };
         let n = self.plan.vaults.len();
         let m = self.plan.places.len();
-        let mut blocks = vec![
+        // A restore's plan starts with the public key it is for.
+        let mut blocks = match &self.restore {
+            Some(from) if !self.made => head_blocks(from, view.settings.zone_min, s),
+            _ => Vec::new(),
+        };
+        blocks.extend([
             Block::Stepper(StepperModel {
                 label: Shown::plain(s.backup_flow_card_vaults),
                 value: n,
@@ -298,7 +305,7 @@ impl BackupFlow {
                 },
                 tips: (s.tip_decrease, s.tip_increase),
             }),
-        ];
+        ]);
         let chip = self.live.chip;
         for p in 0..m {
             let on = layout::on_stick(&self.plan, p);
@@ -731,7 +738,12 @@ impl BackupFlow {
     /// key's name, email and term, or, in the round for a vault added after the key was made,
     /// that the new vault takes the key from one that holds it; why the last make or copy wrote
     /// nothing under it.
-    fn make_card<'s>(&'s self, s: &Strings) -> Vec<Block<'s, P>> {
+    fn make_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        if self.restoring() {
+            let mut blocks = self.lines_card(view, s);
+            blocks.extend(self.make_why_line(s));
+            return blocks;
+        }
         let making = self.live.asked.is_some() && !self.adding;
         let value = match &self.subject {
             Some(sub) => sub.name.clone(),
@@ -743,7 +755,35 @@ impl BackupFlow {
             value: Shown::made(value),
             mono: false,
         }];
-        if self.made {
+        if let Some(from) = self.restore.as_ref().filter(|_| self.made) {
+            // The key restored, the vaults it is in and what its record does not keep (`main`'s
+            // `result`).
+            blocks.push(Block::Fact {
+                label: Shown::plain(s.vault_fingerprint),
+                value: Shown::made(from.fingerprint_text()),
+                mono: true,
+            });
+            let good = |text| {
+                Block::Good(CautionModel {
+                    text: Shown::made(text),
+                    size: CautionSize::Body,
+                })
+            };
+            for &v in &self.made_in {
+                let vault = vault_name(s, v);
+                blocks.push(good(Text::fill(s.gpg_restore_into, &[vault.as_str()])));
+            }
+            if from.set_aside > 0 {
+                blocks.push(Block::Fact {
+                    label: Shown::made(Text::fill(
+                        s.gpg_restore_set_aside,
+                        &[&Text::num(from.set_aside as u64)],
+                    )),
+                    value: Shown::plain(""),
+                    mono: false,
+                });
+            }
+        } else if self.made {
             for &v in &self.made_in {
                 blocks.push(Block::Fact {
                     label: Shown::made(Text::fill(
@@ -785,6 +825,12 @@ impl BackupFlow {
         if self.step == Step::Make && !self.adding && self.kind == Kind::SecureBoot && !self.made {
             blocks.push(self.entry_field(Entry::Name, s.vaults_owner_name));
         }
+        blocks.extend(self.make_why_line(s));
+        blocks
+    }
+
+    /// Why the last make or copy wrote nothing.
+    fn make_why_line<'s>(&self, s: &Strings) -> Option<Block<'s, P>> {
         let why = self.live.make_why.as_ref().map(|why| match why {
             MakeWhy::NoRandomness => Text::of(s.no_randomness),
             MakeWhy::Clock => Text::of(s.secureboot_this_computer),
@@ -796,11 +842,59 @@ impl BackupFlow {
                 Some(&r.vault).filter(|n| !n.is_empty()),
             ),
         });
-        if let Some(line) = why {
-            blocks.push(Block::Lost(CautionModel {
-                text: Shown::made(line),
-                size: CautionSize::Body,
-            }));
+        why.map(lost)
+    }
+
+    /// A restore's Make card (`docs/GPG-PAPERKEY.md` §4.2): the paperkey's lines checked and the
+    /// one being typed, and why the key was not restored.
+    fn lines_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let Some(live) = self.live.restoring.as_ref() else {
+            return Vec::new();
+        };
+        let names: Vec<_> = view
+            .vaults
+            .open()
+            .ids()
+            .filter_map(|id| Some((id, view.vaults.name_of(id)?.clone())))
+            .collect();
+        // Only the step's own card takes lines; one looked at again shows them.
+        let takes = self.step == Step::Make && !self.live.wait.live();
+        let press = |p: Press| {
+            if takes {
+                Offered::Yes(own(p))
+            } else {
+                Offered::No
+            }
+        };
+        let scan = match self.make_barred(view) {
+            Some(why) if takes => Offered::Refused(own(Press::ScanPaperkey), refused(&why)),
+            _ => press(Press::ScanPaperkey),
+        };
+        let mut blocks = line_blocks(
+            live,
+            Presses {
+                line: press(Press::Line),
+                at: |p| own(Press::LineAt(p)),
+                key: |t| own(Press::LineKey(t)),
+                next: press(Press::NextLine),
+                again: press(Press::LineAgain(u32::try_from(live.checked()).unwrap_or(0))),
+                scan,
+            },
+            &names,
+            takes,
+            s,
+        );
+        blocks.extend(live.refused().map(|f| lost(fault_text(s, f, &names))));
+        // The vault that holds the key already, by its name: it opens that vault.
+        if let Some(Fault::InVault(id)) = live.refused()
+            && let Some((_, name)) = names.iter().find(|(v, _)| v == id)
+        {
+            blocks.push(Block::Buttons(vec![button(
+                Shown::made(name.clone()),
+                Style::Outlined,
+                press(Press::ShowVault(*id)),
+                false,
+            )]));
         }
         blocks
     }
@@ -1044,6 +1138,7 @@ impl ShowFlow for BackupFlow {
             Step::Sticks => s.backup_flow_continue_make,
             Step::Make if self.kind.is_wallet() => s.backup_flow_make_the_keys,
             Step::Make if self.adding => s.backup_flow_copy_key,
+            Step::Make if self.restore.is_some() => s.gpg_restore_button,
             Step::Make => s.backup_flow_make_the_key,
             Step::Lock => s.backup_flow_lock_and_write,
             Step::Done => s.backup_flow_done_button,
@@ -1103,6 +1198,7 @@ impl ShowFlow for BackupFlow {
             Step::Sticks => w.medium_bring_in_sticks,
             Step::Vaults => w.backup_flow_card_vaults,
             Step::Make if self.kind.is_wallet() => w.backup_flow_card_make_wallet,
+            Step::Make if self.restore.is_some() => w.gpg_restore_card,
             Step::Make => w.backup_flow_card_make,
             Step::Lock => w.backup_flow_card_lock,
             Step::Write => w.medium_write_the_sticks,
@@ -1143,7 +1239,7 @@ impl ShowFlow for BackupFlow {
             Step::Where => self.where_card(view, s),
             Step::Sticks => self.sticks_card(view, s),
             Step::Vaults => self.vaults_card(view, s),
-            Step::Make => self.make_card(s),
+            Step::Make => self.make_card(view, s),
             Step::Lock => self.lock_card(view, s),
             Step::Write => self.write_card(view, s),
             Step::Done => self.done_card(view, s),
@@ -1201,7 +1297,12 @@ impl ShowFlow for BackupFlow {
 
     /// The kind of key the flow backs up, before the step count.
     fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
-        Some(kind_name(show.strings(), self.kind))
+        let s = show.strings();
+        Some(if self.restore.is_some() {
+            s.gpg_restore_title
+        } else {
+            kind_name(s, self.kind)
+        })
     }
 }
 

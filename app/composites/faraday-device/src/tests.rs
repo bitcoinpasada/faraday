@@ -1427,6 +1427,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::UseKey(id),
         Offer::LoadKey(id),
         Offer::Restore(id),
+        Offer::RestoreGpg(id),
         Offer::SpendFromWords(id),
         Offer::CheckBackup(id),
         Offer::RestoreShares,

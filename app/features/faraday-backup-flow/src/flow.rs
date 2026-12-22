@@ -60,6 +60,9 @@ pub struct BackupFlow {
     /// back, what its vaults were sealed with. A wallet flow always has one.
     #[lock(public)]
     pub(crate) wallet: Option<WalletPart>,
+    /// The public key the flow restores a GPG key for, from its paperkey; none for a key made.
+    #[lock(public)]
+    pub(crate) restore: Option<faraday_paperkey::RestoreFrom>,
     /// The other flows in progress, kept beside the one shown and carried with it.
     #[lock(typed)]
     pub(crate) beside: Vec<BackupFlow>,
@@ -89,14 +92,14 @@ impl BackupFlow {
         !self.kind.is_wallet()
     }
 
-    /// Whether a flow of this kind is in progress, on show or beside the one that is (`main`'s
-    /// `flows.resumable`): its tile reads Continue and opens it.
+    /// Whether a flow of this kind is in progress and has not made its key, on show or beside the
+    /// one that is (`main`'s `flows.resumable`): its tile opens it.
     #[must_use]
     pub fn resumable(&self, kind: Kind) -> bool {
         use faraday_kernel::StepFlow;
         core::iter::once(self)
             .chain(self.beside.iter())
-            .any(|f| f.kind == kind && f.begun())
+            .any(|f| f.resumes(kind) && f.begun())
     }
 
     /// How many flows in progress this one and those beside it are, a wallet's apart from a GPG
@@ -147,6 +150,7 @@ impl BackupFlow {
             on_screen: true,
             setup: false,
             wallet: kind.is_wallet().then(WalletPart::blank),
+            restore: None,
             beside: Vec::new(),
             holds: Vec::new(),
             live: Live::default(),
@@ -155,12 +159,19 @@ impl BackupFlow {
         f
     }
 
-    /// A way in to a flow of `kind`: the flow shown if it is of that kind, else one beside of that
-    /// kind swapped in, else a new one (in place of a shown flow not begun, or with the shown one
-    /// moved beside). The flow shown is on screen.
+    /// Whether `kind`'s way in resumes this flow: only until its key is made (`main`'s
+    /// `resumable`), as one that made its key is opened from that key's page; never a
+    /// restore's, which its public key opens.
+    fn resumes(&self, kind: Kind) -> bool {
+        self.kind == kind && !self.made && self.restore.is_none()
+    }
+
+    /// A way in to a flow of `kind`: the flow shown if that way in resumes it, else one
+    /// beside it resumes swapped in, else a new one (in place of a shown flow not begun,
+    /// or with the shown one moved beside). The flow shown is on screen.
     pub(crate) fn begin(&mut self, kind: Kind) {
-        if self.kind != kind {
-            let fresh = match self.beside.iter().position(|f| f.kind == kind) {
+        if !self.resumes(kind) {
+            let fresh = match self.beside.iter().position(|f| f.resumes(kind)) {
                 Some(at) => self.beside.remove(at),
                 None => BackupFlow::new(kind),
             };
@@ -186,12 +197,16 @@ impl BackupFlow {
     }
 
     /// `next` becomes the flow shown; the one left goes beside it where it was begun.
-    fn swap_in(&mut self, next: BackupFlow) {
+    pub(crate) fn swap_in(&mut self, next: BackupFlow) {
         let mut shown = core::mem::replace(self, next);
         // The tickets go on from the flow left, so a late answer of its own making is taken
         // by no other flow's; what it waited for is given up.
         self.live.wait = shown.live.wait.carry();
         shown.live.asked = None;
+        self.live.chosen = shown.live.chosen.carry();
+        // The lines typed for the restore left are wiped; the one shown asks for its own.
+        shown.live.restoring = None;
+        self.restore_ready();
         self.beside = core::mem::take(&mut shown.beside);
         self.holds = core::mem::take(&mut shown.holds);
         if faraday_kernel::StepFlow::begun(&shown) {
@@ -209,6 +224,7 @@ impl BackupFlow {
         fresh.on_screen = self.on_screen;
         // A key still being made for the flow cancelled comes to no one, and wipes.
         fresh.live.wait = self.live.wait.carry();
+        fresh.live.chosen = self.live.chosen.carry();
         *self = fresh;
     }
 
@@ -343,10 +359,10 @@ impl BackupFlow {
         self.made && !self.slots.is_empty() && self.slots.iter().all(|s| s.written.is_some())
     }
 
-    /// The key is made and waiting for its writes: signing waits. (A GPG key restored from its
-    /// paperkey signs at once; the restore is not part of this flow yet.)
+    /// The key is made and waiting for its writes: signing waits. A GPG key restored from its
+    /// paperkey signs at once: its paperkey exists (`docs/GPG-PAPERKEY.md` §4.6).
     pub(crate) fn waiting(&self) -> bool {
-        self.made && !self.all_written()
+        self.made && !self.all_written() && self.restore.is_none()
     }
 
     /// The files this flow keeps in Files for its writes, once its key is made and until it is

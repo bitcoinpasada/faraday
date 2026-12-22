@@ -6,13 +6,13 @@ use faraday_port::event::Input;
 use faraday_strings::EN;
 
 use super::backup_flow_make::{at_the_vaults_card, forward, keep_the_time, type_in, unlock};
-use super::backup_flow_way_in::{backup_flow_page, drawn};
+use super::backup_flow_way_in::{backup_flow_page, drawn, leave_by_back, on_tools};
 use super::gpg_restore::at_the_gpg_keys;
 use super::secure_boot_keys::to_vaults;
 use super::{Contents, contents, gpg, open_the_vault};
 
-/// Invariant: Make a GPG key under a vault's GPG keys opens the backup flow of a GPG key, and Back from the flow shows the vaults again.
-/// Regression: no press made a GPG key from the vault's contents: the kind offered only Restore from a paperkey.
+/// Invariant: Make a GPG key under a vault's GPG keys opens the backup flow of a GPG key, and Back from the flow shows that vault's GPG keys again.
+/// Regression: no press made a GPG key from the vault's contents: the kind offered only Restore from a paperkey. Then Back left the person on the list of vaults.
 /// Owner: app
 #[test]
 fn make_a_gpg_key_in_the_vault_opens_the_backup_flow() {
@@ -31,11 +31,15 @@ fn make_a_gpg_key_in_the_vault_opens_the_backup_flow() {
     );
     run.input(Input::Back);
     run.rest();
-    assert_eq!(run.page().0, "vaults.Vaults", "Back shows the vaults");
+    assert!(
+        run.draws_where(contents(|c| matches!(c, Contents::Add))),
+        "Back shows that vault's GPG keys: {:?}",
+        run.texts()
+    );
 }
 
-/// Invariant: a GPG key its backup flow made, shown on its page in the vault before any stick is written, says Not written, and has Back up first in place of Renew, which shows the flow again; its public key can be exported.
-/// Regression: the page knew nothing of the flow's backup: a key with no copy yet could be renewed and sign, and nothing led back to its backup.
+/// Invariant: a GPG key its backup flow made, shown on its page in the vault before any stick is written, says Not written, and has Back up first in place of Renew; its public key can be exported, and the person is told it waits, and shown as a code on the code sheet; and with another GPG key's flow begun since, Back up first shows the flow that made this key, on its Lock card, whose Back, past its first card, leaves for the page that flow was first begun from (F77).
+/// Regression: the page knew nothing of the flow's backup: a key with no copy yet could be renewed and sign, and nothing led back to its backup. Then Back up first opened whichever GPG flow came first.
 /// Owner: app
 #[test]
 fn a_key_whose_backup_waits_has_back_up_first_on_its_page() {
@@ -47,11 +51,12 @@ fn a_key_whose_backup_waits_has_back_up_first_on_its_page() {
     forward(&mut run);
     keep_the_time(&mut run);
     forward(&mut run);
-    to_vaults(&mut run);
-    open_the_vault(&mut run);
+    the_gpg_keys(&mut run);
+    run.touch_where(contents(|c| matches!(c, Contents::Add)));
     run.rest();
-    run.touch_where(contents(|c| matches!(c, Contents::Kind(4))));
-    run.rest();
+    assert_eq!(run.page(), backup_flow_page(), "another key's flow");
+    assert!(!drawn(&run, EN.backup_flow_lock_and_write));
+    the_gpg_keys(&mut run);
     run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
     run.rest();
     let first = gpg(faraday_gpg::Press::Backup);
@@ -62,8 +67,53 @@ fn a_key_whose_backup_waits_has_back_up_first_on_its_page() {
         run.texts()
     );
     assert!(!run.draws_where(|p| *p == gpg(faraday_gpg::Press::Renew)));
+    run.touch(&gpg(faraday_gpg::Press::ExportPublic));
+    run.rest();
+    // What the line says between the file's name and where it waits.
+    let waits = EN.toast_out_waits.split("{}").nth(1).unwrap_or_default();
+    assert!(
+        run.texts()
+            .iter()
+            .any(|t| t.contains("make-test-") && t.contains(waits)),
+        "the public key waits: {:?}",
+        run.texts()
+    );
+    run.touch(&gpg(faraday_gpg::Press::PublicCode));
+    run.rest();
+    assert!(
+        drawn(&run, EN.gpg_gpg_public_key),
+        "the code sheet shows it: {:?}",
+        run.texts()
+    );
+    run.input(Input::Back);
+    run.rest();
     run.scroll_to(&first);
     run.touch(&first);
     run.rest();
     assert_eq!(run.page(), backup_flow_page(), "the flow is shown again");
+    assert!(
+        drawn(&run, EN.backup_flow_lock_and_write),
+        "it is the flow that made the key: {:?}",
+        run.texts()
+    );
+    leave_by_back(&mut run);
+    assert!(
+        on_tools(&run),
+        "Back leaves for the page the flow was first begun from: {:?}",
+        run.texts()
+    );
+}
+
+/// The open vault's GPG keys, from anywhere.
+fn the_gpg_keys(run: &mut super::Run) {
+    to_vaults(run);
+    // A vault left for a key's flow is still the page Vaults shows.
+    if !run.draws_where(contents(|c| matches!(c, Contents::Kind(_)))) {
+        open_the_vault(run);
+        run.rest();
+    }
+    let keys = contents(|c| matches!(c, Contents::Kind(4)));
+    run.scroll_where(&keys);
+    run.touch_where(&keys);
+    run.rest();
 }

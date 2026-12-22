@@ -24,6 +24,7 @@ use crate::{Fault, Gpg, Msg, Out, Press, Refusal, State};
 
 mod codes;
 mod make;
+mod public;
 
 const THEN: u32 = 1_700_000_000;
 const DAY: u32 = 86_400;
@@ -443,7 +444,7 @@ fn a_key_not_kept_keeps_its_lines() {
     ));
     assert!(state.is_restoring() && state.lines_checked() == checked);
     assert_eq!(
-        state.restore.as_ref().and_then(|l| l.refused.as_ref()),
+        state.restore.as_ref().and_then(|l| l.refused()),
         Some(&Fault::NotKept(vaults::PutRefusal::NoRoom, empty.id))
     );
     // Pressed again: asked again. Left before the answer: the answer is dropped, and the lines
@@ -548,7 +549,7 @@ fn a_key_an_open_vault_holds_is_not_restored_again() {
     type_lines(&mut state, &h, &text);
     let fx = seen(route::<Gpg>(&mut state, Press::Restore.into(), &cx));
     assert!(fx.outs.is_empty());
-    let refused = state.restore.as_ref().and_then(|l| l.refused.as_ref());
+    let refused = state.restore.as_ref().and_then(|l| l.refused());
     assert_eq!(refused, Some(&Fault::InVault(h.id)));
 }
 
@@ -573,8 +574,8 @@ fn a_line_that_does_not_check_is_never_taken() {
     }
     drop(route::<Gpg>(&mut state, Msg::Key(Key::Char('g')), &cx));
     let live = state.restore.as_ref().expect("restoring");
-    assert_eq!(live.error, Some(Fault::Chars));
-    assert_eq!(live.typed.secret().as_str(), "  1: 0", "the line is kept");
+    assert_eq!(live.error(), Some(&Fault::Chars));
+    assert_eq!(live.line().text(), "  1: 0", "the line is kept");
     // A line with a changed digit: ends by itself at its last digit, its CRC does not match, so
     // it runs on; Next line says why.
     let mut state = State::new();
@@ -589,7 +590,7 @@ fn a_line_that_does_not_check_is_never_taken() {
     }
     drop(route::<Gpg>(&mut state, Press::Next.into(), &cx));
     let live = state.restore.as_ref().expect("restoring");
-    assert_eq!(live.error, Some(Fault::Crc(1)));
+    assert_eq!(live.error(), Some(&Fault::Crc(1)));
     assert_eq!(live.checked(), 0);
 }
 
@@ -859,11 +860,19 @@ fn a_renewed_keys_file_goes_to_the_outbox_unless_its_name_waits() {
     let h = held(Some(&key), None);
     let (state, mut fx) = renew(&h);
     assert_eq!(state.term, None, "the choice is spent");
-    assert_eq!(fx.notes.len(), 1);
+    assert!(fx.notes.is_empty(), "nothing is said before it is in");
     let put = fx.changes.pop().expect("the file is offered");
-    let AnyChange::Session(SessionChange::PutOutbox(put)) = faraday_app_test::changed(put).0 else {
+    let (AnyChange::Session(SessionChange::PutOutbox(put)), reply) = faraday_app_test::changed(put)
+    else {
         panic!("a file for the Outbox")
     };
+    let mut state = state;
+    let answer = reply(Done::Session(faraday_kernel::session::Done::PutOutbox(Ok(
+        faraday_kernel::FileId::minted(9),
+    ))));
+    let cx = checked_cx(&h, Some(THEN + DAY));
+    let fx = seen(route::<Gpg>(&mut state, answer.0, &cx));
+    assert_eq!(fx.notes.len(), 1, "then that it waits");
     assert!(put.name.as_str().starts_with("ann-") && put.name.as_str().ends_with(".asc"));
     assert!(
         put.bytes
@@ -1253,7 +1262,9 @@ fn a_paperkey_scan_answers_only_the_ask_that_asked() {
 /// Owner: app
 #[test]
 fn a_time_reads_in_the_persons_zone() {
-    let date = |zone: Option<i16>| faraday_pgp::utc_date(rules::local_secs(u64::from(THEN), zone));
+    let date = |zone: Option<i16>| {
+        faraday_pgp::utc_date(faraday_paperkey::local_secs(u64::from(THEN), zone))
+    };
     assert_eq!(date(None).as_str(), "2023-11-14");
     assert_eq!(date(Some(0)).as_str(), "2023-11-14");
     assert_eq!(date(Some(120)).as_str(), "2023-11-15");

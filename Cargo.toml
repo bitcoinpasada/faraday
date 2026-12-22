@@ -83,6 +83,7 @@ members = [
     "app/parts/faraday-dice",
     "app/parts/faraday-key-making",
     "app/parts/faraday-nonce-check",
+    "app/parts/faraday-paperkey",
     "app/parts/faraday-pass-field",
     "app/parts/faraday-scan-part",
     "app/parts/faraday-secrets",

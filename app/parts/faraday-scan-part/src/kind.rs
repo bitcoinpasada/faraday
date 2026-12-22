@@ -301,6 +301,7 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // `entry_code_scanned`, `gpg_paperkey_scanned`).
         ScanFor::Entries => matches!(kind, Kind::Totp | Kind::Entries),
         ScanFor::Paperkey => true,
+        ScanFor::GpgPublic => kind == Kind::Gpg,
         // A backup copy's check compares whatever it reads and never loads it: every read goes
         // to Back up's comparison, which names what is not a SeedQR (`main`'s `copy_scanned`).
         ScanFor::CheckCopy => true,

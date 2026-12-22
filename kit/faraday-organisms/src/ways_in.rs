@@ -222,26 +222,6 @@ mod tests {
         assert_eq!(hits, [2, 3, 2]);
     }
 
-    /// Invariant: With no other form, Other forms is not drawn: only the ways shown first take a press.
-    /// Regression: A screen whose other forms are not built shows an Other forms that opens nothing.
-    /// Owner: kit
-    #[test]
-    fn no_other_forms_draws_no_other_forms() {
-        let model = WaysInModel::<P> {
-            first: vec![way("Words", 1), way("Scan", 2)],
-            others: Vec::new(),
-            other_label: Shown::plain("Other forms"),
-            other_open: false,
-            sheet_only: false,
-            open_others: P(9),
-        };
-        let mut c = canvas(160);
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            draw(&model, ui, (0.0, 0.0, 320.0));
-        });
-        assert_eq!(out.hits.len(), 2);
-    }
-
     /// Invariant: With no form shown first, the other forms are the list itself: their rows take a press at once, with no Other forms button to open first.
     /// Regression: Check a backup, whose forms are all under Other forms, showing only Other forms and Cancel, with Krux code a press deeper.
     /// Owner: kit

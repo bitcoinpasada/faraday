@@ -247,6 +247,7 @@ fn child_keys_eye() {
         run.touch_where(|p| {
             *p == faraday_device_product::Press::App(faraday_device_product::AppPress::More)
         });
+        run.rest();
     }
     run.touch_where(cancel);
     run.rest();
@@ -822,6 +823,138 @@ fn gpg_paperkey_eye() {
     harness::nothing_live("the paperkey after its eye closed");
     harness::lock(&mut run);
     harness::nothing_live("the paperkey after a lock");
+}
+
+/// A press of the backup flow that `is`.
+fn backup(
+    is: impl Fn(
+        &faraday_present::FlowPress<faraday_backup_flow::Step, faraday_backup_flow::Press>,
+    ) -> bool,
+) -> impl Fn(&faraday_device_product::Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            faraday_device_product::Press::App(faraday_device_product::AppPress::Device(
+                D::Wallets(faraday_wallets_area::Press::BackupFlow(b))
+            )) if is(b)
+        )
+    }
+}
+
+/// A restore a lock left at its Vaults card, its vault unlocked and its Make card shown, which
+/// takes the paperkey's lines.
+fn restore_at_its_lines() -> Run {
+    use faraday_backup_flow::Press as B;
+    use faraday_present::FlowPress as F;
+    let (cert, _) = faraday_testkit::gpg_to_restore().unwrap_or_default();
+    let mut run = Run::tall_carrying(faraday_port::storage::Carry {
+        inbox: Vec::new(),
+        outbox: vec![(
+            faraday_text::Text::of("test.kdbx"),
+            faraday_port::bytes::Bytes::new(faraday_testkit::test_vault().unwrap_or_default()),
+        )],
+        kept: vec![faraday_backup_flow::test_support::kept_gpg_restore_at_vaults(&cert, 1)],
+    });
+    run.bring_where(backup(|b| matches!(b, F::Own(B::UseFile(..)))));
+    run.typed(faraday_testkit::VAULT_PASSPHRASE);
+    run.bring_where(backup(|b| matches!(b, F::Own(B::Unlock(_)))));
+    run.rest();
+    run.bring_where(backup(|b| *b == F::continue_hit()));
+    run.rest();
+    run
+}
+
+/// Watches line `n` of the paperkey restored, of the secret's lines (line 1 names the key and is
+/// public): its bytes in the order printed, and as the digits stand on the paper and in the
+/// field. Returns the line as printed.
+fn watch_line(n: usize) -> String {
+    let (_, paperkey) = faraday_testkit::gpg_to_restore().unwrap_or_default();
+    let line = paperkey.lines().nth(n - 1).unwrap_or_default().to_owned();
+    let digits = line.split_once(':').map_or("", |(_, d)| d).trim();
+    // Eight bytes from the line's middle: past the lengths line 2 starts with.
+    let middle: String = digits.chars().skip(8 * 3).take(8 * 3 - 1).collect();
+    let bytes = bytes_of(&middle);
+    harness::watch(&[middle.as_bytes(), &bytes]);
+    line
+}
+
+/// The bytes the hex digits `text` give, spaces between them.
+fn bytes_of(text: &str) -> Vec<u8> {
+    text.split(' ')
+        .filter_map(|b| u8::from_str_radix(b, 16).ok())
+        .collect()
+}
+
+/// Lines 1 and 2 of the paperkey typed back and checked, and half of line 3, each seen to be held
+/// as it is typed.
+fn paperkey_typed() -> Run {
+    let mut run = restore_at_its_lines();
+    let (_, paperkey) = faraday_testkit::gpg_to_restore().unwrap_or_default();
+    run.typed(paperkey.lines().next().unwrap_or_default());
+    drop(paperkey);
+    let two = watch_line(2);
+    run.typed(&two);
+    drop(two);
+    let checked = harness::copies();
+    assert!(checked > 0, "line 2 is held");
+    let three = watch_line(3);
+    // Its number, then all but its CRC.
+    run.typed(three.rsplit_once(' ').map_or("", |(bytes, _)| bytes));
+    drop(three);
+    assert!(harness::copies() > checked, "line 3 is held as typed");
+    run
+}
+
+/// Invariant: A lock with a paperkey half typed back leaves no copy of its lines, neither the lines checked nor the one being typed, in the bytes they give or the digits typed.
+/// Regression: The backup flow keeps the lines across its cards, and a copy of them made for the page or carried with the flow stayed live after the lock.
+/// Owner: app
+#[test]
+fn gpg_restore_lines_after_a_lock() {
+    let mut run = paperkey_typed();
+    harness::lock(&mut run);
+    harness::nothing_live("the paperkey's lines after a lock");
+}
+
+/// Invariant: Cancel of a restore with a paperkey half typed back leaves no copy of its lines.
+/// Regression: The flow cancelled was put aside with the lines still in it.
+/// Owner: app
+#[test]
+fn gpg_restore_lines_after_cancel() {
+    use faraday_present::FlowPress as F;
+    let mut run = paperkey_typed();
+    let cancel = backup(|b| matches!(b, F::Cancel));
+    // On one column Cancel stands in the bar's More.
+    if !run.draws_where(&cancel) {
+        run.touch_where(|p| {
+            *p == faraday_device_product::Press::App(faraday_device_product::AppPress::More)
+        });
+        run.rest();
+    }
+    run.touch_where(&cancel);
+    run.rest();
+    harness::nothing_live("the paperkey's lines after Cancel");
+}
+
+/// Invariant: A lock after a paperkey's code was scanned for its restore leaves no copy of the code or of the lines it filled.
+/// Regression: The code read passed through the scanner, the wallets area and the flow, and one of them kept its bytes.
+/// Owner: app
+#[test]
+fn gpg_restore_code_after_a_lock() {
+    use faraday_backup_flow::Press as B;
+    use faraday_present::FlowPress as F;
+    let mut run = restore_at_its_lines();
+    run.fixtures.camera(&["Camera"]);
+    run.rest();
+    run.bring_where(backup(|b| matches!(b, F::Own(B::ScanPaperkey))));
+    run.rest();
+    drop(watch_line(2));
+    let (_, paperkey) = faraday_testkit::gpg_to_restore().unwrap_or_default();
+    run.fixtures.camera_sees_qr(paperkey.as_bytes());
+    drop(paperkey);
+    run.rest();
+    assert!(harness::copies() > 0, "the code's lines are held");
+    harness::lock(&mut run);
+    harness::nothing_live("the paperkey's code after a lock");
 }
 
 /// A press of the Krux tool's own control that `is`.

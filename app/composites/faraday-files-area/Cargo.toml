@@ -15,6 +15,7 @@ faraday-templates = { path = "../../../kit/faraday-templates" }
 faraday-boot-import = { path = "../../features/faraday-boot-import" }
 faraday-stick-visit = { path = "../../features/faraday-stick-visit" }
 faraday-zeroing = { path = "../../features/faraday-zeroing" }
+faraday-paperkey = { path = "../../parts/faraday-paperkey" }
 faraday-public-files = { path = "../../features/faraday-public-files" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-boot = { path = "../../../core/faraday-boot" }

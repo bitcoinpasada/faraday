@@ -48,6 +48,10 @@ pub(crate) struct Menus {
     /// the last write wrote under its name, as the session answered.
     #[lock(public)]
     pub(crate) as_written: Option<FileId>,
+    /// The file whose menu was opened last, where it is a public key Faraday restores a GPG key
+    /// for (`main`'s `restorable`), read as the menu opened.
+    #[lock(public)]
+    pub(crate) restores: Option<FileId>,
     /// The Outbox file whose Delete sheet is up: the hold asks the session to remove it.
     #[lock(public)]
     pub(crate) deleting: Option<FileId>,
@@ -70,6 +74,7 @@ impl Menus {
             rename: None,
             details: None,
             as_written: None,
+            restores: None,
             deleting: None,
             adding: None,
             waiting: Waiting::default(),

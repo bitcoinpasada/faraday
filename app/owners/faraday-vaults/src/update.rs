@@ -1,6 +1,6 @@
 use faraday_gpg::Gpg;
 use faraday_kernel::Never;
-use faraday_kernel::feature::VaultLead;
+use faraday_kernel::feature::{KeyFlow, VaultLead};
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{
@@ -1962,9 +1962,13 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
         ))),
         // The paperkey's code is read by the camera: the composite asks with a ticket of its own.
         faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(Asker::Gpg, scan)),
+        // The backup flow that made the key shown resumes where it stands.
+        faraday_gpg::Out::Backup(key) => Route::Up(Out::KeyFlow(KeyFlow::GpgBackup(key))),
+        // The backup flow restores the key into every vault of its plan.
+        faraday_gpg::Out::Restore(file) => Route::Up(Out::KeyFlow(KeyFlow::GpgRestore(file))),
+        // The public key is shown on the app's code sheet.
+        faraday_gpg::Out::PublicCode(code) => Route::Up(Out::PublicCode(code)),
         // A revocation certificate goes to the app's Secret out sheet.
-        // The backup flow of GPG keys resumes where it stands, as Add of one begins it.
-        faraday_gpg::Out::Backup => Route::Up(Out::KeyFlow(faraday_kernel::feature::KeyFlow::Gpg)),
         faraday_gpg::Out::Secret(secret) => Route::Up(Out::SecretOffered(secret)),
     }
 }

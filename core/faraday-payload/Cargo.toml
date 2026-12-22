@@ -13,6 +13,9 @@ base16ct = { workspace = true }
 sha2 = { workspace = true }
 lzma-rust2 = { workspace = true }
 
+[dev-dependencies]
+faraday-test-support = { path = "../../tools/faraday-test-support" }
+
 [lints]
 workspace = true
 

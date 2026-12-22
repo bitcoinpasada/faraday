@@ -333,6 +333,11 @@ impl Open {
         self.names.get(i)
     }
 
+    /// The file open vault `vault` was opened from.
+    pub(crate) fn source_of(&self, vault: VaultId) -> Option<faraday_kernel::FileId> {
+        self.each.iter().find(|o| o.id == vault).map(|o| o.source)
+    }
+
     /// The name open vault `vault` shows now, its label else its file, read from the vault itself
     /// rather than from the last refresh: a refusal names a vault the update has not refreshed.
     /// It costs a look-up of the vault's label record.
@@ -1098,6 +1103,10 @@ impl vaults::Read for Reader<'_> {
         self.open.name_of(vault)
     }
 
+    fn source_of(&self, vault: VaultId) -> Option<faraday_kernel::FileId> {
+        self.open.source_of(vault)
+    }
+
     fn open_sources(&self) -> &[faraday_kernel::FileId] {
         &self.open.sources
     }
@@ -1230,6 +1239,10 @@ impl vaults::Read for State {
 
     fn name_of(&self, vault: VaultId) -> Option<&Text> {
         self.open.name_of(vault)
+    }
+
+    fn source_of(&self, vault: VaultId) -> Option<faraday_kernel::FileId> {
+        self.open.source_of(vault)
     }
 
     fn open_sources(&self) -> &[faraday_kernel::FileId] {
