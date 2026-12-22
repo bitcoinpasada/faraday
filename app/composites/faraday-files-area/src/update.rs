@@ -506,10 +506,7 @@ impl Feature for Files {
                 potential::open_account(state, id, &cx.view);
                 Effects::none()
             }
-            Msg::PotentialRead(ticket, answer) => {
-                potential::read(state, ticket, answer);
-                Effects::none()
-            }
+            Msg::PotentialRead(ticket, answer) => potential::read(state, ticket, answer),
             Msg::PotentialWorked(ticket, made) => potential::worked(state, ticket, made),
             Msg::PotentialKey(ticket, done) => potential::key_added(state, ticket, done, cx),
             Msg::PotentialWallet(ticket, done) => potential::wallet_added(state, ticket, done, cx),
@@ -621,19 +618,11 @@ impl Feature for Files {
                         .then_some(Refusal::Practice),
                     None => (crate::offers::share_files(view) == 0).then_some(Refusal::Gone),
                 },
-                // A row the panel does not draw is refused, and a seed's Load while keys cannot
-                // load (the session pane's own gate for Add a key).
+                // A row the panel does not draw is refused.
                 FilesPress::Found(offer) => {
-                    if !crate::panel::rows(view)
-                        .iter()
-                        .any(|r| r.offer == Some(*offer))
-                    {
-                        Some(Refusal::Gone)
-                    } else if matches!(offer, crate::Offer::LoadTogether(..)) {
-                        keys_wait(view)
-                    } else {
-                        None
-                    }
+                    let rows = crate::panel::rows(view);
+                    let drawn = rows.iter().any(|r| r.offer == Some(*offer));
+                    (!drawn).then_some(Refusal::Gone)
                 }
                 // The row of a vault open now, from a file still in the lists.
                 FilesPress::Vault(id) => (held(view, *id).is_none()
@@ -657,11 +646,14 @@ impl Feature for Files {
                 FilesPress::Kind(_)
                 | FilesPress::Pass(_)
                 | FilesPress::PassKey(_)
-                | FilesPress::UseFaraday => state
-                    .menus
-                    .potential
-                    .is_none()
-                    .then_some(Refusal::Gone),
+                | FilesPress::UseFaraday => {
+                    state.menus.potential.is_none().then_some(Refusal::Gone)
+                }
+                FilesPress::LoadAlone => match &state.menus.potential {
+                    Some(p) if p.loads_alone() => keys_wait(view),
+                    Some(_) => Some(Refusal::NothingToMake),
+                    None => Some(Refusal::Gone),
+                },
                 FilesPress::Make => match &state.menus.potential {
                     None => Some(Refusal::Gone),
                     Some(p) => p
@@ -771,9 +763,7 @@ impl Feature for Files {
                 }
             }
             // A watch-only wallet holds nothing secret: a stick may stay in.
-            Msg::MakeWatchOnly(id) => {
-                (!potential::has_account(view, *id)).then_some(Refusal::Gone)
-            }
+            Msg::MakeWatchOnly(id) => (!potential::has_account(view, *id)).then_some(Refusal::Gone),
             // The seed is no longer listed with several files and not loaded, or keys cannot load.
             Msg::LoadTogether(of) => match crate::together_load::seed_of(view, *of) {
                 None => Some(Refusal::Gone),
@@ -839,6 +829,7 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::PassKey(t) => return potential::typed(state, t, cx),
         FilesPress::UseFaraday => return potential::sample(state, cx),
         FilesPress::Make => return potential::make(state, cx),
+        FilesPress::LoadAlone => return potential::load_alone(state),
         FilesPress::Details(id) => {
             menus.close();
             menus.details = Some(Detailing {

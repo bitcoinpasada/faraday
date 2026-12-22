@@ -5,12 +5,12 @@
 use faraday_files_area::{FilesPress, Offer};
 use faraday_pass_field::{Press as Pass, Which};
 use faraday_port::event::{Input, Key};
-use faraday_present::Pressed as _;
+use faraday_strings::EN;
 
 use super::files_menu_offers::{on_files, to_files};
 use super::home_scan::pane_keys;
-use super::inbox_loader::kit_of;
-use super::{ORDINARY, Run, files_press, go_to};
+use super::inbox_loader::{comes, kit_of};
+use super::{ORDINARY, Run, files_press, files_press_visit, go_to};
 
 /// The account key at m/84h/0h/0h of BIP 84's test vector.
 const ACCOUNT: &str = "[73c5da0a/84h/0h/0h]xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V";
@@ -97,7 +97,8 @@ fn an_account_key_found_in_files_is_made_a_watch_only_wallet() {
 /// Owner: app
 #[test]
 fn load_on_a_row_loads_the_seed_of_that_row() {
-    use faraday_fixture_adapters::{Fixtures, Scripted};
+    use faraday_fixture_adapters::Scripted;
+    use faraday_stick_visit::Press as V;
     let c = faraday_app_test::test_compute();
     for pass in ["correct horse", "other horse"] {
         let of = faraday_keys::identity::fingerprint_of_words(c, ORDINARY, pass).expect("words");
@@ -111,10 +112,18 @@ fn load_on_a_row_loads_the_seed_of_that_row() {
                 (&b, b"other horse"),
             ],
         );
-        let mut run = Run::start_with(Fixtures::device(&stick.0), 1280, 1600);
+        let mut run = Run::start_kit(&stick.0, 1280, 1600, 160);
+        run.watch_text();
         run.rest();
         to_files(&mut run);
-        run.touch_where(|p| p.kind() == "faraday-stick-visit.Copy");
+        // A secret comes in only once the person ticks it.
+        run.touch_where(files_press_visit(|p| matches!(p, V::InAll(_))));
+        for name in ["words.txt", a.as_str(), b.as_str()] {
+            run.touch_where(files_press_visit(
+                |p| matches!(p, V::In(_, n) if n.as_str() == name),
+            ));
+        }
+        run.touch_where(files_press_visit(|p| matches!(p, V::Copy(_))));
         run.rest();
         run.fixtures.input(&[Scripted::Stick(
             faraday_port::storage::StickId(faraday_text::Text::of("stick")),
@@ -122,18 +131,21 @@ fn load_on_a_row_loads_the_seed_of_that_row() {
         )]);
         run.settle();
         run.rest();
-        touch(&mut run, |p| {
-            matches!(p, FilesPress::Found(Offer::LoadTogether(_, f)) if *f == of)
-        });
-        let said = run.page_lines();
+        touch(
+            &mut run,
+            |p| matches!(p, FilesPress::Found(Offer::MakeWallet(_, f)) if *f == of),
+        );
+        touch(&mut run, |p| *p == FilesPress::LoadAlone);
+        // The note comes after the one of the stick.
+        let named = format!("words · {}", key(pass));
+        let note = faraday_text::Text::fill(EN.inbox_together_loaded, &[&named]);
+        assert!(comes(&mut run, note.as_str()), "{:?}", run.texts());
         go_to(
             &mut run,
-            faraday_device::Page::Wallets(faraday_wallets_area::Page::Wallets),
-            faraday_home::Place::Wallets,
+            faraday_device::Page::Home,
+            faraday_home::Place::Files,
         );
         run.rest();
         assert_eq!(pane_keys(&mut run), [of.0]);
-        let note = format!("words · {}", key(pass));
-        assert!(said.iter().any(|l| l.contains(&note)), "{said:?}");
     }
 }

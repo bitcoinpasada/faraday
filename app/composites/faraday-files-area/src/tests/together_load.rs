@@ -54,7 +54,7 @@ fn read_as(mut fx: Fx, text: &str) -> (FileId, Msg) {
     )
 }
 
-/// Invariant: The Found panel's row of a words file with the passphrase file kept beside it draws Load; its press goes up as the offer, and the load the device routes back reads the words file, then the passphrase file, and asks the session for one key of the words (notes and places dropped) with the passphrase (its one line end dropped), then says the seed's name as loaded.
+/// Invariant: The Found panel's row of a words file with the passphrase file kept beside it asks for its sheet, and the load of the seed reads the words file, then the passphrase file, and asks the session for one key of the words (notes and places dropped) with the passphrase (its one line end dropped), then says the seed's name as loaded.
 /// Regression: The panel listed a words file with its passphrase file and offered nothing, so the seed they make together could not be loaded from Files, and the words file alone would have loaded the key without its passphrase.
 /// Owner: app
 #[test]
@@ -73,12 +73,12 @@ fn a_words_file_and_its_passphrase_file_load_as_one_key() {
     cx.view.session = &giving;
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     let rows = crate::panel::rows(&cx.view);
-    assert_eq!(rows[0].offer, Some(Offer::LoadTogether(words, OF)));
-    let fx = sent(&mut state, &cx, found_press(Offer::LoadTogether(words, OF)));
+    assert_eq!(rows[0].offer, Some(Offer::MakeWallet(words, OF)));
+    let fx = sent(&mut state, &cx, found_press(Offer::MakeWallet(words, OF)));
     assert!(!refused(&fx));
     assert!(matches!(
         fx.outs.as_slice(),
-        [Out::Open(Offer::LoadTogether(f, OF))] if *f == words
+        [Out::Open(Offer::MakeWallet(f, OF))] if *f == words
     ));
 
     let fx = sent(&mut state, &cx, Msg::LoadTogether(OF));
@@ -207,8 +207,7 @@ fn a_seeds_load_waits_for_keys_and_a_stale_read_is_dropped() {
     cx.view.session = &giving;
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     // The self-test has not passed: the press and the routed load are refused.
-    let press = found_press(Offer::LoadTogether(words, OF));
-    assert!(refused(&sent(&mut state, &cx, press)));
+    assert!(refused(&sent(&mut state, &cx, Msg::MakeWallet(words, OF))));
     assert!(refused(&sent(&mut state, &cx, Msg::LoadTogether(OF))));
 
     let view = TestView::device()
@@ -223,7 +222,10 @@ fn a_seeds_load_waits_for_keys_and_a_stale_read_is_dropped() {
     };
     let mut cx = view.ctx();
     cx.view.session = &loaded;
-    assert!(crate::panel::rows(&cx.view)[0].offer.is_none());
+    // Loaded already: the sheet makes its wallet, and there is no key left to load.
+    let _ = sent(&mut state, &cx, Msg::MakeWallet(words, OF));
+    let load = Msg::Press(Press::Files(FilesPress::LoadAlone));
+    assert!(refused(&sent(&mut state, &cx, load)));
     assert!(refused(&sent(&mut state, &cx, Msg::LoadTogether(OF))));
 
     let giving = Giving {

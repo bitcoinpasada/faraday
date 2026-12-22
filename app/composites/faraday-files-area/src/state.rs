@@ -104,7 +104,10 @@ impl Menus {
         self.menu == Some(id)
             || self.deleting == Some(id)
             || self.adding == Some(id)
-            || self.potential.as_ref().is_some_and(|p| p.file == id)
+            || self
+                .potential
+                .as_ref()
+                .is_some_and(|p| p.files.contains(&id))
             || self.details.as_ref().is_some_and(|d| d.file == id)
             || self.rename.as_ref().is_some_and(|r| r.file == id)
     }

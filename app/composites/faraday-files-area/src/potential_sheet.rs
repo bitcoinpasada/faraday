@@ -51,20 +51,30 @@ pub(crate) fn sheet<'s>(
     view: &View<'s>,
 ) -> DialogModel<'s, Press> {
     let mut blocks = Vec::new();
+    let mut foot = vec![button(
+        state,
+        view,
+        EN.potential_cancel,
+        Style::Text,
+        FilesPress::Close,
+    )];
     let matched = p.matched(view);
     match &p.of {
-        Of::Seed { fingerprint, .. } => {
+        Of::Seed { fingerprint, alone } => {
             let name = words::fingerprint(*fingerprint);
             blocks.push(Block::Headline(Shown::made(Text::fill(
                 EN.potential_a_wallet,
                 &[name.as_str()],
             ))));
-            if let Some(file) = view.session.inbox().iter().find(|f| f.id == p.file) {
-                blocks.push(Block::Heading(Shown::made(Text::fill(
-                    EN.potential_sources,
-                    &[file.name.as_str()],
-                ))));
-            }
+            let inbox = view.session.inbox().iter();
+            let names: Vec<&str> = inbox
+                .filter(|f| p.files.contains(&f.id))
+                .map(|f| f.name.as_str())
+                .collect();
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                EN.potential_sources,
+                &[&names.join(" · ")],
+            ))));
             if let Some(takes) = p.takes {
                 blocks.push(Block::Heading(Shown::plain(match takes {
                     Takes::Bip39 => EN.potential_bip_39_passphrase,
@@ -90,6 +100,15 @@ pub(crate) fn sheet<'s>(
                     &[wallet.as_str()],
                 )))),
                 None => {
+                    if *alone {
+                        foot.push(button(
+                            state,
+                            view,
+                            EN.inbox_actions_load,
+                            Style::Outlined,
+                            FilesPress::LoadAlone,
+                        ));
+                    }
                     blocks.push(Block::Heading(Shown::plain(EN.potential_single_key)));
                     blocks.push(kinds(state, view, p));
                 }
@@ -136,17 +155,6 @@ pub(crate) fn sheet<'s>(
         chosen: false,
         icon: None,
     };
-    dialog(
-        blocks,
-        vec![
-            button(
-                state,
-                view,
-                EN.potential_cancel,
-                Style::Text,
-                FilesPress::Close,
-            ),
-            make,
-        ],
-    )
+    foot.push(make);
+    dialog(blocks, foot)
 }

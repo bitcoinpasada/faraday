@@ -7,9 +7,7 @@ use faraday_kernel::session::{
     self, Changed as Told, FileKind, Found, FoundSeed, FoundWallet, FoundXpub,
 };
 use faraday_kernel::shared::{AnyChange, Changed, Done};
-use faraday_kernel::{
-    AtLock, Carried, Ctx, FactsChanged, Feature, FileId, Notice, route,
-};
+use faraday_kernel::{AtLock, Carried, Ctx, FactsChanged, Feature, FileId, Notice, route};
 use faraday_organisms::content::Block;
 use faraday_pass_field::{Press as Pass, Which};
 use faraday_port::bytes::Bytes;
@@ -127,7 +125,10 @@ fn makes(state: &State, view: &TestView, cx: &Ctx<'_>) -> bool {
 /// A seed's sheet up with its file read.
 fn on_seed(state: &mut State, cx: &Ctx<'_>, file: FileId, text: &str) {
     let found = cx.view.session.found().seeds.iter();
-    let of = found.filter(|s| s.files().eq([file])).map(|s| s.fingerprint).next();
+    let of = found
+        .filter(|s| s.files().eq([file]))
+        .map(|s| s.fingerprint)
+        .next();
     let fx = sent(state, cx, Msg::MakeWallet(file, of.expect("its seed")));
     assert!(!refused(&fx));
     read(state, cx, fx, text);
@@ -454,5 +455,107 @@ fn an_account_key_is_made_a_watch_only_wallet() {
     let fx = sent(&mut state, &cx, msg);
     assert_eq!(said(&view, &fx).len(), 1);
     assert!(matches!(fx.outs.as_slice(), [crate::Out::WalletMade(w)] if *w == id));
+    assert!(sheet(&state, &view, &cx).is_none());
+}
+
+/// Invariant: A seed of several files opens the sheet on all of them: with no passphrase typed the key is of the one kept beside the words, with one typed it is of that one, a set of SLIP-39 shares takes its own, and its key may load with no wallet only while nothing is typed.
+/// Regression: The row only loaded the key, so a split seed with a SLIP-39 passphrase could not be reached from Files, or a passphrase typed was dropped by Load.
+/// Owner: app
+#[test]
+fn a_seed_of_several_files_is_made_a_wallet_as_one_file_is() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("words.txt", FileKind::Words)
+        .with_inbox_file("passphrase-0a0b0c0d.txt", FileKind::Text)
+        .with_inbox_file("share-1.txt", FileKind::SeedPart)
+        .with_inbox_file("share-2.txt", FileKind::SeedPart);
+    let files = inbox(&view);
+    let split = Fingerprint([2; 4]);
+    let giving = giving(
+        &view,
+        Found {
+            seeds: vec![
+                seed(vec![files[0], files[1]], with("kept")),
+                seed(vec![files[2], files[3]], split),
+            ],
+            ..Found::default()
+        },
+    );
+    let mut cx = view.ctx();
+    cx.view.session = &giving;
+    let mut state = Files::start(&mut Carried::empty(), &cx).0;
+    let open = |state: &mut State, file, of, texts: [&str; 2]| {
+        let mut fx = sent(state, &cx, Msg::MakeWallet(file, of));
+        for text in texts {
+            let (any, reply) = changed(fx.changes.remove(0));
+            assert!(matches!(
+                any,
+                AnyChange::Session(session::Change::ReadFile(_))
+            ));
+            let bytes = Bytes::new(text.as_bytes().to_vec());
+            let msg = reply(Done::Session(session::Done::ReadFile(Ok(bytes)))).0;
+            fx = sent(state, &cx, msg);
+        }
+        assert!(fx.changes.is_empty());
+    };
+    let asked = |state: &mut State| {
+        let mut fx = pressed(state, &cx, FilesPress::Make);
+        let (any, _) = changed(fx.changes.remove(0));
+        let AnyChange::Session(session::Change::AddKey(add)) = any else {
+            panic!("the key is asked for");
+        };
+        add
+    };
+    let load = |state: &State| {
+        let (_, presses) = sheet(state, &view, &cx).expect("the sheet is up");
+        presses.contains(&FilesPress::LoadAlone)
+    };
+    // One passphrase in both fields, the key it makes worked out.
+    let fill = |state: &mut State, pass: &str| {
+        for which in [Which::First, Which::Again] {
+            let _ = pressed(state, &cx, FilesPress::Pass(Pass::Box(which)));
+            let mut chars = pass.chars();
+            let first: String = chars.by_ref().take(1).collect();
+            let mut fx = typed(state, &cx, &first);
+            let _ = typed(state, &cx, chars.as_str());
+            while let Some(job) = fx.jobs.pop() {
+                fx = sent(state, &cx, work(job).1);
+            }
+        }
+    };
+
+    open(&mut state, files[0], with("kept"), [WORDS, "kept\n"]);
+    assert!(load(&state));
+    let add = asked(&mut state);
+    assert_eq!(add.passphrase.as_ref().map(|p| p.as_str()), Some("kept"));
+    open(&mut state, files[0], with("kept"), [WORDS, "kept\n"]);
+    fill(&mut state, "other");
+    assert!(!load(&state));
+    assert!(refused(&pressed(&mut state, &cx, FilesPress::LoadAlone)));
+    let add = asked(&mut state);
+    assert_eq!(add.passphrase.as_ref().map(|p| p.as_str()), Some("other"));
+
+    // SLIP-39's test vector of a 2 of 3 set, whose passphrase is TREZOR.
+    let shares = [
+        "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed",
+        "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking",
+    ];
+    open(&mut state, files[2], split, shares);
+    fill(&mut state, "TREZOR");
+    let secret = [
+        0xb4, 0x3c, 0xeb, 0x7e, 0x57, 0xa0, 0xea, 0x87, 0x66, 0x22, 0x16, 0x24, 0xd0, 0x1b, 0x08,
+        0x64,
+    ];
+    let c = faraday_app_test::test_compute();
+    let made = faraday_keys::identity::fingerprint_of_seed(c, &secret).expect("a seed");
+    assert!(lines(&state, &view, &cx).contains(&faraday_keys::fp_text(made).to_string()));
+    let add = asked(&mut state);
+    assert!(matches!(&add.key, session::KeyInput::Shares(s) if s.len() == 2));
+    assert_eq!(add.passphrase.as_ref().map(|p| p.as_str()), Some("TREZOR"));
+
+    // Load with nothing typed is the loader's, by the seed.
+    open(&mut state, files[2], split, shares);
+    let fx = pressed(&mut state, &cx, FilesPress::LoadAlone);
+    assert!(matches!(fx.thens.as_slice(), [Msg::LoadTogether(f)] if *f == split));
     assert!(sheet(&state, &view, &cx).is_none());
 }

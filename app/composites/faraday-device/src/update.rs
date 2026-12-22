@@ -1860,12 +1860,6 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             None,
             Msg::Power(faraday_power::Msg::Lock { asks_first: true }),
         )),
-        // The Found panel's Load of a seed several files make together: Files reads each file
-        // and asks the session for the key, on the page it is on.
-        O::LoadTogether(_, of) => Some((
-            None,
-            Msg::Files(faraday_files_area::Msg::LoadTogether(of)),
-        )),
         // Use the key: Make a new wallet opens, or the one under way, where the key file is a
         // cosigner's key to add (`main`'s `use_key`); it is not given the file.
         O::UseKey(_) => Some((None, Msg::UseKeyFile)),
@@ -1883,10 +1877,7 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         // Show as QR: the code sheet comes up over Files on the file.
         O::ShowQr(id) => Some((None, Msg::Scan(faraday_scan::Msg::File(id)))),
         // Check a backup: My seed makes my wallet opens itself on the file once it is read.
-        O::CheckBackup(id) => Some((
-            None,
-            Msg::Checks(faraday_checks_area::Msg::backup_file(id)),
-        )),
+        O::CheckBackup(id) => Some((None, Msg::Checks(faraday_checks_area::Msg::backup_file(id)))),
         O::LoadKey(id) => Some((None, Msg::LoadKeyFile(id))),
         // Restore: its page stands on Seeds, and Add a key takes the file for the open slot.
         O::Restore(id) => Some((
@@ -1903,16 +1894,12 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             None,
             Msg::Files(faraday_files_area::Msg::MakeWallet(id, of)),
         )),
-        O::MakeWatchOnly(id) => Some((
-            None,
-            Msg::Files(faraday_files_area::Msg::MakeWatchOnly(id)),
-        )),
+        O::MakeWatchOnly(id) => {
+            Some((None, Msg::Files(faraday_files_area::Msg::MakeWatchOnly(id))))
+        }
         // A vault file's lines, and Add to vault, go to the vault owner, a top state of the app
         // (`vault_ask`).
-        O::AddToVault(_)
-        | O::Unlock(_)
-        | O::ViewContents(_)
-        | O::LoadWithKeys(..) => None,
+        O::AddToVault(_) | O::Unlock(_) | O::ViewContents(_) | O::LoadWithKeys(..) => None,
     }
 }
 

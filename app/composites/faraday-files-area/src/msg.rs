@@ -159,8 +159,8 @@ pub enum Msg {
         Ticket,
         Result<faraday_kernel::WalletId, faraday_keys::Refusal>,
     ),
-    /// Load the seed several Inbox files make only together, by one of them (the Found panel's
-    /// Load, which the device composite routes back here): each file read, then one `AddKey`.
+    /// Load the seed of this fingerprint, which several Inbox files make only together (the Load of
+    /// the sheet its row opens): each file read, then one `AddKey`.
     LoadTogether(faraday_bip::keys::Fingerprint),
     /// A file's Load: the key line or seed words it holds load as a key, and then the wallets of
     /// the Inbox that name the key.
@@ -358,6 +358,8 @@ pub enum FilesPress {
     UseFaraday,
     /// That sheet's Make.
     Make,
+    /// That sheet's Load of a seed of several files: its key, with no wallet.
+    LoadAlone,
     /// A key typed while the Rename popup is up.
     NameKey(faraday_port::event::Typed),
     /// The Rename popup's **Rename**.

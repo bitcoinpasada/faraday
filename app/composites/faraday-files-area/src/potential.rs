@@ -1,6 +1,7 @@
 //! A wallet made of a seed no wallet here names, or of an account key no wallet here uses, from
-//! its row of the Found panel (`main`'s `Potential` and its sheet). A seed's file is read once as
-//! the sheet opens and its text held, wiping, for as long as the sheet is up; a passphrase, typed
+//! its row of the Found panel (`main`'s `Potential` and its sheet). A seed's files, those of the first
+//! way the session lists to it, are read once as the sheet opens, one after the other, and their
+//! text held, wiping, for as long as the sheet is up; a passphrase, typed
 //! twice, is held by the passphrase field alone. Make loads the key with that passphrase, then the
 //! wallets of the Inbox that name the key, or else a single-key wallet of the kind chosen. An
 //! account key makes a watch-only wallet and nothing secret is read. Every way the sheet ends
@@ -23,7 +24,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::potential_words as words;
-use crate::together_load::{Part, held, key_of};
+use crate::together_load::{Part, Way, held, key_of, ways_of};
 use crate::update::Refusal;
 use crate::{Msg, Out, State};
 
@@ -96,10 +97,12 @@ pub(crate) enum Takes {
 /// What the wallet is made of.
 #[derive(Public, PartialEq, Eq)]
 pub(crate) enum Of {
-    /// The seed the Inbox's file gives, by its fingerprint with no passphrase.
+    /// The seed the Inbox's files give, by its fingerprint with no passphrase but one kept beside
+    /// its words. `alone`: several files make it and it is not loaded, so its key may load with no
+    /// wallet, which a file of one seed offers in its own menu.
     Seed {
         fingerprint: Fingerprint,
-        part: Part,
+        alone: bool,
     },
     /// An account key, as `[fingerprint/path]xpub`, and whether its path says the kind.
     Account {
@@ -121,8 +124,9 @@ pub(crate) enum Problem {
 /// The sheet while it is up.
 #[derive(AtLock)]
 pub(crate) struct Potential {
+    /// The files it is made of.
     #[lock(public)]
-    pub(crate) file: FileId,
+    pub(crate) files: Vec<FileId>,
     #[lock(public)]
     pub(crate) of: Of,
     #[lock(public)]
@@ -130,9 +134,15 @@ pub(crate) struct Potential {
     /// The passphrase its seed takes: known once its file is read, none for a seed that takes none.
     #[lock(public)]
     pub(crate) takes: Option<Takes>,
-    /// The seed's file as read, wiped with the sheet.
+    /// The seed's files still to read, the first the one being read.
+    #[lock(public)]
+    left: Way,
+    /// What each file read holds, in the order read.
+    #[lock(public)]
+    parts: Vec<Part>,
+    /// Each file's text beside its part, wiped with the sheet.
     #[lock(session)]
-    seed: Option<SecretText>,
+    read: Vec<SecretText>,
     /// The passphrase and the one again.
     #[lock(typed)]
     pub(crate) pass: faraday_pass_field::State,
@@ -159,25 +169,26 @@ pub(crate) struct Potential {
     making: Waiting,
 }
 
-/// The seed of fingerprint `of` the session lists that file `id` alone gives, with what the file holds. `None` for a
-/// seed several files make, which loads by its own row.
-fn seed_of<'a>(view: &View<'a>, id: FileId, of: Fingerprint) -> Option<(&'a FoundSeed, Part)> {
-    let kind = view.session.inbox().iter().find(|f| f.id == id)?.kind;
-    let part = match kind {
-        FileKind::Words => Part::Words,
-        FileKind::KeyLine => Part::Line,
-        FileKind::SeedPart => Part::Share,
-        _ => return None,
-    };
+/// The seed of fingerprint `of` that no wallet names, which file `id` is one of, and the files it
+/// is read from: the first way the session lists to it, or its key line. Compares only.
+fn seed_of<'a>(view: &View<'a>, id: FileId, of: Fingerprint) -> Option<(&'a FoundSeed, Way)> {
     let found = view.session.found();
     let seed = found
         .potential()
         .into_iter()
-        .find(|s| s.fingerprint == of && s.files().eq([id]))?;
-    Some((seed, part))
+        .find(|s| s.fingerprint == of && s.files().any(|f| f == id))?;
+    let line = |f: &FileId| {
+        let mut inbox = view.session.inbox().iter();
+        inbox.any(|x| x.id == *f && x.kind == FileKind::KeyLine)
+    };
+    let way = match ways_of(view, seed).into_iter().next() {
+        Some(way) => way,
+        None => vec![(seed.files().find(line)?, Part::Line)],
+    };
+    Some((seed, way))
 }
 
-/// Whether file `id` gives a seed the sheet opens on.
+/// Whether file `id` is one of the seed of fingerprint `of`, on which the sheet opens.
 pub(crate) fn has_seed(view: &View<'_>, id: FileId, of: Fingerprint) -> bool {
     seed_of(view, id, of).is_some()
 }
@@ -202,42 +213,53 @@ fn wallet_of(view: &View<'_>, fp: Fingerprint) -> Option<Text> {
 struct Work {
     ticket: Ticket,
     takes: Takes,
-    seed: SecretText,
+    seed: Vec<SecretText>,
     passphrase: SecretText,
 }
 
-/// Costs a PBKDF2 (SLIP-39's Feistel rounds of it for a share) and an elliptic-curve
+/// Costs a PBKDF2 (SLIP-39's Feistel rounds of it for shares) and an elliptic-curve
 /// multiplication.
 fn work(w: Work, c: &Compute) -> Msg {
-    let (seed, pass) = (w.seed.as_str(), w.passphrase.as_str());
+    let pass = w.passphrase.as_str();
     let made = match w.takes {
-        Takes::Bip39 => identity::fingerprint_of_words(c, seed, pass),
-        Takes::Slip39 => match faraday_intake::part_of(seed) {
-            Some(faraday_intake::Part::Slip39(share)) => identity::fingerprint(
-                c,
-                Material::Slip39(&[share]),
-                pass,
-                faraday_bip::keys::Network::Mainnet,
-            ),
-            _ => None,
+        Takes::Bip39 => {
+            let words = w.seed.first().map_or("", |t| t.as_str());
+            identity::fingerprint_of_words(c, words, pass)
         }
-        .ok_or_else(Text::new),
+        Takes::Slip39 => {
+            let share = |t: &SecretText| match faraday_intake::part_of(t.as_str()) {
+                Some(faraday_intake::Part::Slip39(share)) => Some(share),
+                _ => None,
+            };
+            let shares: Option<Vec<_>> = w.seed.iter().map(share).collect();
+            let network = faraday_bip::keys::Network::Mainnet;
+            shares
+                .and_then(|s| identity::fingerprint(c, Material::Slip39(&s), pass, network))
+                .ok_or_else(Text::new)
+        }
     };
     Msg::PotentialWorked(w.ticket, made)
 }
 
+/// Copies of the texts of a seed, each wiped as it drops.
+fn copies(read: &[SecretText]) -> Vec<SecretText> {
+    read.iter().map(|t| SecretText::of(t.as_str())).collect()
+}
+
 impl Potential {
-    fn new(file: FileId, of: Of, kind: Kind) -> Potential {
+    fn new(files: Vec<FileId>, of: Of, kind: Kind) -> Potential {
         let with = match &of {
             Of::Seed { fingerprint, .. } => Some(*fingerprint),
             Of::Account { .. } => None,
         };
         Potential {
-            file,
+            files,
             of,
             kind,
             takes: None,
-            seed: None,
+            left: Vec::new(),
+            parts: Vec::new(),
+            read: Vec::new(),
             pass: faraday_pass_field::State::pair(
                 faraday_pass_field::Kind::Bip39,
                 faraday_pass_field::Where::InboxWallet,
@@ -252,6 +274,19 @@ impl Potential {
             working: Waiting::default(),
             making: Waiting::default(),
         }
+    }
+
+    /// Whether every file of the seed is read.
+    fn whole(&self) -> bool {
+        self.left.is_empty() && !self.read.is_empty()
+    }
+
+    /// Whether the seed's key may be loaded with no wallet: no passphrase stands typed, which the
+    /// load would drop.
+    pub(crate) fn loads_alone(&self) -> bool {
+        matches!(self.of, Of::Seed { alone: true, .. })
+            && !self.making.live()
+            && !self.pass.holds_any()
     }
 
     /// Whether the wallet is made of a seed, which no stick may see.
@@ -274,10 +309,18 @@ impl Potential {
     pub(crate) fn waits(&self) -> bool {
         self.making.live()
             || (self.of_seed()
-                && (self.seed.is_none()
-                    || self.with.is_none()
-                    || self.differs()
-                    || self.pass.waits()))
+                && (!self.whole() || self.with.is_none() || self.differs() || self.pass.waits()))
+    }
+
+    /// The next file of the seed is read.
+    fn next(&mut self) -> Effects<Msg, Out> {
+        let Some((id, _)) = self.left.first().copied() else {
+            return Effects::none();
+        };
+        let ticket = self.reading.begin();
+        Effects::none().change(ReadFile(id), ticket, |ticket, done| {
+            Msg::PotentialRead(ticket, done.map_err(|r| r.file_text().unwrap_or_default()))
+        })
     }
 
     /// The passphrase changed: the key shown is the one what stands in the first field makes. One
@@ -297,13 +340,13 @@ impl Potential {
             self.again = true;
             return Effects::none();
         }
-        let (Some(takes), Some(seed)) = (self.takes, self.seed.as_ref()) else {
+        let Some(takes) = self.takes.filter(|_| self.whole()) else {
             return Effects::none();
         };
         let work_in = Work {
             ticket: self.working.begin(),
             takes,
-            seed: SecretText::of(seed.as_str()),
+            seed: copies(&self.read),
             passphrase: self.pass.job_copy(),
         };
         Effects::none().job(Job::new(WITH_PASSPHRASE, work_in, work))
@@ -339,22 +382,18 @@ impl Potential {
             return Effects::none();
         }
         self.problem = None;
-        let part = match &self.of {
-            Of::Account {
-                fingerprint, key, ..
-            } => {
-                let name = words::watch_only_name(*fingerprint, self.kind);
-                let descriptor = self.kind.descriptor(key.as_str());
-                return self.add_wallet(name, &descriptor, words::account_source(), cx);
-            }
-            Of::Seed { part, .. } => *part,
-        };
-        let Some(seed) = self.seed.as_ref() else {
-            return Effects::none();
-        };
-        let (key, _) = key_of(vec![part], vec![SecretText::of(seed.as_str())]);
-        let passphrase =
-            (self.takes.is_some() && !self.pass.is_empty()).then(|| self.pass.job_copy());
+        if let Of::Account {
+            fingerprint, key, ..
+        } = &self.of
+        {
+            let name = words::watch_only_name(*fingerprint, self.kind);
+            let descriptor = self.kind.descriptor(key.as_str());
+            return self.add_wallet(name, &descriptor, words::account_source(), cx);
+        }
+        let (key, kept) = key_of(self.parts.clone(), copies(&self.read));
+        // The one typed, or where none is the one kept in a file beside the words.
+        let typed = (self.takes.is_some() && !self.pass.is_empty()).then(|| self.pass.job_copy());
+        let passphrase = typed.or(kept);
         let ticket = self.making.begin();
         Effects::none().change(AddKey { key, passphrase }, ticket, Msg::PotentialKey)
     }
@@ -388,29 +427,28 @@ impl Potential {
     }
 }
 
-/// Opens the sheet on the seed file `id` gives, and reads the file.
+/// Opens the sheet on the seed of fingerprint `of`, which file `id` is one of, and reads its files.
 pub(crate) fn open_seed(
     state: &mut State,
     id: FileId,
     of: Fingerprint,
     view: &View<'_>,
 ) -> Effects<Msg, Out> {
-    let Some((seed, part)) = seed_of(view, id, of) else {
+    let Some((seed, way)) = seed_of(view, id, of) else {
         return Effects::none();
     };
     let of = Of::Seed {
         fingerprint: seed.fingerprint,
-        part,
+        alone: seed.files().count() > 1 && !seed.loaded,
     };
     state.menus.close();
+    let files = way.iter().map(|(id, _)| *id).collect();
     let sheet = state
         .menus
         .potential
-        .insert(Potential::new(id, of, Kind::default()));
-    let ticket = sheet.reading.begin();
-    Effects::none().change(ReadFile(id), ticket, |ticket, done| {
-        Msg::PotentialRead(ticket, done.map_err(|r| r.file_text().unwrap_or_default()))
-    })
+        .insert(Potential::new(files, of, Kind::default()));
+    sheet.left = way;
+    sheet.next()
 }
 
 /// Opens the sheet on the account key file `id` gives.
@@ -426,37 +464,61 @@ pub(crate) fn open_account(state: &mut State, id: FileId, view: &View<'_>) {
         fixed: kind.is_some(),
     };
     state.menus.close();
-    state.menus.potential = Some(Potential::new(id, of, kind.unwrap_or_default()));
+    state.menus.potential = Some(Potential::new(vec![id], of, kind.unwrap_or_default()));
 }
 
-/// The seed's file is read: held for Make, and what passphrase it takes is known.
-pub(crate) fn read(state: &mut State, ticket: Ticket, answer: Result<Bytes, Text>) {
+/// A file of the seed is read: held for Make, and the next read, or with the last in what
+/// passphrase the seed takes is known.
+pub(crate) fn read(
+    state: &mut State,
+    ticket: Ticket,
+    answer: Result<Bytes, Text>,
+) -> Effects<Msg, Out> {
     let Some(p) = state.menus.potential.as_mut() else {
-        return;
+        return Effects::none();
     };
-    if !p.reading.take(ticket) {
-        return;
+    if !p.reading.take(ticket) || p.left.is_empty() {
+        return Effects::none();
     }
-    let Of::Seed { part, .. } = &p.of else {
-        return;
-    };
-    let text = match answer {
-        Ok(bytes) => held(*part, &bytes),
+    let bytes = match answer {
+        Ok(bytes) => bytes,
         Err(why) => {
             p.problem = Some(Problem::Said(why));
-            return;
+            return Effects::none();
         }
     };
-    p.takes = match part {
-        Part::Words => Some(Takes::Bip39),
-        Part::Share => matches!(
-            faraday_intake::part_of(text.as_str()),
+    let (_, part) = p.left.remove(0);
+    p.parts.push(part);
+    p.read.push(held(part, &bytes));
+    if !p.left.is_empty() {
+        return p.next();
+    }
+    let slip39 = |t: &SecretText| {
+        matches!(
+            faraday_intake::part_of(t.as_str()),
             Some(faraday_intake::Part::Slip39(_))
         )
-        .then_some(Takes::Slip39),
-        Part::Passphrase | Part::Line => None,
     };
-    p.seed = Some(text);
+    p.takes = match p.parts.first() {
+        Some(Part::Words) => Some(Takes::Bip39),
+        Some(Part::Share) => p.read.first().is_some_and(slip39).then_some(Takes::Slip39),
+        Some(Part::Passphrase | Part::Line) | None => None,
+    };
+    Effects::none()
+}
+
+/// The sheet's Load, of a seed of several files: its key loads with no wallet, as the loader loads
+/// it, and the sheet ends.
+pub(crate) fn load_alone(state: &mut State) -> Effects<Msg, Out> {
+    let of = match &state.menus.potential {
+        Some(Potential {
+            of: Of::Seed { fingerprint, .. },
+            ..
+        }) => *fingerprint,
+        _ => return Effects::none(),
+    };
+    state.menus.close();
+    Effects::none().then(Msg::LoadTogether(of))
 }
 
 /// The key the passphrase makes is worked out, or why none is.

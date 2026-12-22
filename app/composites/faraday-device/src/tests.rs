@@ -1406,17 +1406,6 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         assert!(matches!(fx.outs.as_slice(), [Out::Open(p)] if *p == crate::Page::Wallets(page)));
         assert!(matches!(fx.thens.as_slice(), [Msg::Wallets(_)]));
     }
-    // The Found panel's Load of a seed several files make goes back to Files, on its own page.
-    let fx = seen(Device::update(
-        &mut state,
-        Msg::Offered(Offer::LoadTogether(id, faraday_bip::keys::Fingerprint([1; 4]))),
-        &cx,
-    ));
-    assert!(fx.outs.is_empty());
-    assert!(matches!(
-        fx.thens.as_slice(),
-        [Msg::Files(faraday_files_area::Msg::LoadTogether(f))] if *f == id
-    ));
     // The area draws exactly the offers the device routes.
     for offer in [
         Offer::Sign(id),
@@ -1446,7 +1435,6 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::ViewContents(id),
         Offer::LoadWithKeys(id, 2),
         Offer::Lock(id),
-        Offer::LoadTogether(id, faraday_bip::keys::Fingerprint([1; 4])),
     ] {
         // A vault file's lines go up to the vault owner instead (`vault_ask`), never both ways.
         let up = crate::update::vault_ask(offer).is_some();

@@ -28,7 +28,12 @@ type Held<'a> = (&'a str, &'a [u8]);
 
 /// The product with `public` in the Inbox and `outbox` in the Outbox, as a lock leaves them, and
 /// `secret` imported from the boot stick, which is out again; on Files.
-pub(super) fn on_files(tag: &str, secret: &[Held<'_>], public: &[Held<'_>], outbox: &[Held<'_>]) -> Run {
+pub(super) fn on_files(
+    tag: &str,
+    secret: &[Held<'_>],
+    public: &[Held<'_>],
+    outbox: &[Held<'_>],
+) -> Run {
     let held = |files: &[Held<'_>]| {
         files
             .iter()

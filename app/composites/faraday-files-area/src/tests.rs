@@ -1315,9 +1315,18 @@ fn the_inbox_panel_lists_short_sets_and_pairs_without_offering_a_part() {
         ]
     );
     let offers: Vec<Option<Offer>> = rows.iter().map(|r| r.offer).collect();
-    assert_eq!(offers, vec![Some(Offer::LoadTogether(words, Fingerprint([10, 11, 12, 13]))), None]);
+    assert_eq!(
+        offers,
+        vec![
+            Some(Offer::MakeWallet(words, Fingerprint([10, 11, 12, 13]))),
+            None
+        ]
+    );
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
-    let msg = Msg::Press(Press::Files(FilesPress::Found(Offer::MakeWallet(words, Fingerprint([10, 11, 12, 13])))));
+    let msg = Msg::Press(Press::Files(FilesPress::Found(Offer::MakeWallet(
+        words,
+        Fingerprint([0; 4]),
+    ))));
     assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
 }
 
