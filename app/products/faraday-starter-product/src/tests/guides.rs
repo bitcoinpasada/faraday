@@ -206,7 +206,7 @@ fn the_cryptography_row_reads_the_blocks_of_the_starters_actions() {
     run.touch_where(&how);
     assert!(run.on_screen_where(done()));
     let first = faraday_guide::how::block("starter-write");
-    assert!(says(&mut run, "Cryptography"));
+    assert!(says(&mut run, faraday_strings::EN.starter_how_title));
     assert!(says(&mut run, first.map_or("", |b| b.name)));
     run.touch_where(done());
     assert!(!run.on_screen_where(done()));

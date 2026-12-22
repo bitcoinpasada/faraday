@@ -54,3 +54,23 @@ fn the_window_close_over_the_demo_returns_to_home() {
     run.close();
     assert!(run.fixtures.ended());
 }
+
+/// Invariant: Back in the Demo goes back a page inside it, and ends the Demo only from the Demo's Home.
+/// Regression: The Starter takes the Demo's Back key as its own, so a person three pages into the Demo is put out on Home, or asked to close it.
+/// Owner: app
+#[test]
+fn back_on_a_page_of_the_demo_stays_in_the_demo() {
+    let settings = Press::App(faraday_online::Press::Open(faraday_online::Page::Settings(
+        faraday_settings::Page::Settings,
+    )));
+    let mut run = Run::start();
+    run.touch_where(demo_card);
+    run.touch_where(|p| *p == settings);
+    assert!(run.on_screen_where(|p| matches!(p, Press::Settings(_))));
+    run.key(Key::Escape);
+    assert!(run.demo_shown());
+    assert!(!run.on_screen_where(|p| matches!(p, Press::Settings(_))));
+    run.key(Key::Escape);
+    assert!(!run.demo_shown());
+    assert!(run.on_screen_where(demo_card));
+}
