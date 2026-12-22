@@ -88,10 +88,6 @@ pub struct Marked {
     pub kef: Vec<usize>,
     /// Each Seed XOR part typed back: the seed and the part.
     pub parts: Vec<(usize, usize)>,
-    /// Each codex32 string checked or skipped past: the seed and the string.
-    pub strings: Vec<(usize, usize)>,
-    /// Those of them skipped past.
-    pub skipped: Vec<(usize, usize)>,
     /// The plan vaults Save into wrote.
     pub vaults: Vec<usize>,
     /// The items whose files were in the Outbox at the lock, kept for the sticks: the wallet's
@@ -133,7 +129,7 @@ impl Marked {
     /// The kept line's fields, after its `wmarks` tag.
     pub(crate) fn encode(&self) -> Text {
         text!(
-            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             u8::from(self.printed),
             u8::from(self.shown),
             u8::from(self.envelopes),
@@ -142,8 +138,6 @@ impl Marked {
             &*nums(&self.phrased),
             &*nums(&self.kef),
             &*pairs(&self.parts),
-            &*pairs(&self.strings),
-            &*pairs(&self.skipped),
             &*nums(&self.vaults),
             &*FILE_ITEMS
                 .iter()
@@ -154,19 +148,7 @@ impl Marked {
 
     /// The marks a kept line's fields hold; `None` for fields that do not read.
     pub(crate) fn read(f: &[&str]) -> Option<Marked> {
-        let [
-            presses,
-            typed,
-            scanned,
-            phrased,
-            kef,
-            parts,
-            strings,
-            skipped,
-            vaults,
-            files,
-        ] = *f
-        else {
+        let [presses, typed, scanned, phrased, kef, parts, vaults, files] = *f else {
             return None;
         };
         let files = files.as_bytes();
@@ -186,8 +168,6 @@ impl Marked {
             phrased: read_nums(phrased)?,
             kef: read_nums(kef)?,
             parts: read_pairs(parts)?,
-            strings: read_pairs(strings)?,
-            skipped: read_pairs(skipped)?,
             vaults: read_nums(vaults)?,
             files: FILE_ITEMS
                 .iter()

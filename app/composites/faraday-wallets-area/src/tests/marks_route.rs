@@ -29,8 +29,6 @@ fn begun_and_the_carried_marks_are_routed_between_back_up_and_its_flow() {
         phrased: vec![0],
         kef: vec![1],
         parts: vec![(0, 2)],
-        strings: vec![(1, 0), (1, 1)],
-        skipped: vec![(1, 1)],
         vaults: vec![0, 1],
         files: vec![faraday_plan::Item::Sheets, faraday_plan::Item::SeedFiles],
     };
@@ -55,8 +53,6 @@ fn begun_and_the_carried_marks_are_routed_between_back_up_and_its_flow() {
             phrased: vec![0],
             kef: vec![1],
             parts: vec![(0, 2)],
-            strings: vec![(1, 0), (1, 1)],
-            skipped: vec![(1, 1)],
             vaults: vec![0, 1],
             files: vec![faraday_plan::Item::Sheets, faraday_plan::Item::SeedFiles],
         }

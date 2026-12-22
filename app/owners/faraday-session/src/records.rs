@@ -57,15 +57,11 @@ fn kept_strings(keys: &mut faraday_keys::Keys, keep: &KeepStrings, c: &Compute) 
     });
     // The key's own string stays, whatever the others are: one of an older set reads like it.
     let differs = |s: &faraday_text::secret::SecretText| {
-        let index = s.as_str().as_bytes().get(8);
-        index.and_then(|&x| keys.codex32_differs_at(i, x.to_ascii_lowercase(), s.as_str()))
+        let s = s.as_str().as_bytes();
+        let x = s.get(8).map(u8::to_ascii_lowercase);
+        x.is_some_and(|x| keys.codex32_reads_as(i, x, s) == Some(false))
     };
-    if same.is_some()
-        && keep
-            .strings
-            .iter()
-            .any(|s| matches!(differs(s), Some(Some(_))))
-    {
+    if same.is_some() && keep.strings.iter().any(differs) {
         return StringsKept::Differs;
     }
     // The set the key knows gains the strings it did not know of.

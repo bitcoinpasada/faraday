@@ -173,8 +173,10 @@ pub struct Model {
     tried: Vec<(usize, Id)>,
     /// The paper of the last string is lost.
     lost: bool,
-    /// The strings last typed from an older bundle of the first seed's papers, by their place.
-    typed_old: BTreeSet<usize>,
+    /// Which bundle of the first seed's papers each string that last held was typed from, by its
+    /// place, and which one the person means now.
+    typed: BTreeMap<usize, bool>,
+    bundle: bool,
     /// Asked for one string, the person types that one and no other, however often.
     pub sparing: bool,
     /// The seeds whose keys were here since Back up was begun, each with whether its passphrase was;
@@ -183,8 +185,8 @@ pub struct Model {
     flow_met: BTreeMap<usize, bool>,
     /// Back up is stuck and nothing is amiss with the sticks: the person goes on with them.
     to_flow: bool,
-    /// Back up was begun again where it was stuck.
-    again: bool,
+    /// The plan is a ready one for a wallet with a seed in strings, of which it places nothing.
+    readied: bool,
     /// An older copy was locked by itself past the lock: the good one is gone back to.
     pub behind: bool,
 }
@@ -240,11 +242,12 @@ impl Model {
             tried: Vec::new(),
             lost: setup.lost,
             sparing: false,
-            typed_old: BTreeSet::new(),
+            typed: BTreeMap::new(),
+            bundle: false,
             met: BTreeMap::new(),
             flow_met: BTreeMap::new(),
             to_flow: false,
-            again: false,
+            readied: false,
             behind: false,
         };
         for (name, bytes) in files {
@@ -368,7 +371,12 @@ impl Model {
         self.steps += 1;
         if !matches!(
             step,
-            Step::Next(_) | Step::Load(_) | Step::Again(_) | Step::Unlock(_) | Step::StickOut
+            Step::Next(_)
+                | Step::Load(_)
+                | Step::Again(_)
+                | Step::Other(_)
+                | Step::Unlock(_)
+                | Step::StickOut
         ) {
             self.tried.clear();
         }
@@ -678,8 +686,9 @@ impl Model {
                 .collect();
         }
         for (i, j) in &said.checked {
-            if self.order[*i] == 0 && self.typed_old.contains(j) {
-                let what = "A string of an older set reads checked, the key's own here";
+            let other = self.typed.get(j).is_some_and(|b| *b != self.bundle);
+            if self.order[*i] == 0 && other {
+                let what = "A string of another bundle than the key's reads checked";
                 self.fault(1, what.into());
             }
         }
@@ -733,6 +742,7 @@ impl Model {
             Step::Delete(..)
                 | Step::Remove(_)
                 | Step::Again(_)
+                | Step::Other(_)
                 | Step::RemoveAll
                 | Step::Lock
                 | Step::Older(_)
@@ -892,7 +902,16 @@ impl Model {
                     self.load_wallet();
                 }
             }
-            Step::Again(n) => {
+            Step::Other(n)
+                if self.truth.kind.has_strings() && !self.lost && look.flow.is_none() =>
+            {
+                let seed = &mut self.truth.seeds[0];
+                core::mem::swap(&mut seed.strings, &mut seed.old);
+                self.bundle = !self.bundle;
+                let n = n - n % seeds as u32;
+                self.apply(Step::Again(n), look);
+            }
+            Step::Again(n) | Step::Other(n) => {
                 let i = n as usize % seeds;
                 if let Some(k) = look.keys.iter().find(|k| k.fp == self.truth.seeds[i].fp) {
                     self.m.act(Do::RemoveKey(k.id));
@@ -1014,6 +1033,7 @@ impl Model {
     fn begin(&mut self, look: &Look) {
         if let Some(w) = look.wallets.first() {
             self.met.clear();
+            self.readied = false;
             self.m.area(back(Own::Begin {
                 wallet: w.0,
                 from: faraday_backup::From::Wallet,
@@ -1054,10 +1074,26 @@ impl Model {
         to.extend(zones.iter().copied());
         to.extend(paper.first().copied());
         let at = |n: u32, of: usize| (of > 0).then(|| n as usize % of.max(1));
+        // A vault is pressed by its number in the plan, which has gaps once one is removed: the one
+        // of that number, or whichever.
+        let numbers: Vec<usize> = b
+            .vaults
+            .iter()
+            .filter_map(|e| match e.chip {
+                Chip::List(Thing::Vault(v)) => Some(v),
+                _ => None,
+            })
+            .collect();
+        let numbered = |n: u32| {
+            let is = |v: &&usize| **v == n as usize;
+            let own = numbers.iter().find(is).copied();
+            own.or_else(|| at(n, numbers.len()).map(|n| numbers[n]))
+        };
         let mut presses: Vec<BoardPress> = Vec::new();
         match step {
             Step::Ready(n) => {
                 let ready = [Ready::PaperAndVault, Ready::TwoVaults, Ready::PaperOnly];
+                self.readied = self.truth.kind.has_strings();
                 presses.push(BoardPress::Plan(ready[n as usize % 3]));
                 presses.push(BoardPress::Customize);
             }
@@ -1124,16 +1160,12 @@ impl Model {
                 }
             }
             Step::DropVault(n) => {
-                if let Some(n) = at(n, b.vaults.len()) {
-                    presses.push(BoardPress::RemoveVault(n));
-                    presses.push(BoardPress::RemoveVaultSure(n));
+                if let Some(v) = numbered(n) {
+                    presses.push(BoardPress::RemoveVault(v));
+                    presses.push(BoardPress::RemoveVaultSure(v));
                 }
             }
-            Step::Keeps(n) => {
-                if let Some(n) = at(n, b.vaults.len()) {
-                    presses.push(BoardPress::VaultKeeps(n));
-                }
-            }
+            Step::Keeps(n) => presses.extend(numbered(n).map(BoardPress::VaultKeeps)),
             _ => {}
         }
         for p in presses {
@@ -1253,11 +1285,6 @@ impl Model {
                 continue;
             }
             self.m.area(back(Own::OpenString(j)));
-            if old {
-                self.typed_old.insert(j);
-            } else {
-                self.typed_old.remove(&j);
-            }
             if self.lost && at == 2 && !old {
                 self.m.area(back(Own::StringSkip));
                 self.m.area(back(Own::StringSkip));
@@ -1265,6 +1292,10 @@ impl Model {
             }
             for ch in s[3..].chars() {
                 self.m.area(back(Own::StringKey(Key::Char(ch))));
+            }
+            // One that is refused as it is typed leaves what stood there.
+            if self.m.look().said.holds {
+                self.typed.insert(j, self.bundle != old);
             }
             self.m.area(back(Own::StringNext));
         }
@@ -1524,15 +1555,17 @@ impl Model {
                 self.step(Step::AllOnPaper);
             }
             if same == 8 && look.said.planning {
-                // A ready plan places words, which a seed in strings has none of: Back up is begun
-                // again there first, on the plan a vault keeps or the standard one.
-                let again = self.truth.kind.has_strings() && !self.again;
-                self.again = true;
-                self.step(if again {
-                    Step::Begin
-                } else {
-                    Step::Ready(turn)
-                });
+                let empty = look.said.answers.empty_vault();
+                if self.readied {
+                    // A ready plan places words, which a seed in strings has none of: Back up is
+                    // begun again. Only there: it drops what was typed, and a run that needs that
+                    // to go on is stuck.
+                    self.step(Step::Begin);
+                } else if !self.truth.kind.has_strings() {
+                    self.step(Step::Ready(turn));
+                } else if let Some(v) = empty {
+                    self.step(Step::DropVault(v as u32));
+                }
             }
             // Never the odd vault, so each free one in turn.
             self.step(Step::Next((turn << 3) | 1));

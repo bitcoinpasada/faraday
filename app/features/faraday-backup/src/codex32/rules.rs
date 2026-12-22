@@ -19,6 +19,9 @@ pub enum Differs {
     /// A string of the set at this index, which the set's facts mark destroyed: it neither
     /// proves, disproves nor is kept.
     Destroyed(usize),
+    /// A string of the set by its header and checksum, and not the one the key here has in its
+    /// place: of an older set of the same name, perhaps, or the key's own is.
+    NotTheKeys,
 }
 
 /// What a string typed back was found to be.

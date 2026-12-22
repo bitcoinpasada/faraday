@@ -50,6 +50,27 @@ impl BackUp {
         self.remark();
     }
 
+    /// What is held of the strings of each seed whose key is not here goes with the key, as on `main`
+    /// (`key_removed`; `docs/CODEX32.md` §9.4): those typed back or made, wiped, and which read
+    /// checked or skipped. They were held against that key's own, and the key loaded next may have
+    /// another set's. Another seed's stay.
+    pub(crate) fn c32_gone(&mut self, view: &View<'_>) {
+        let seeds = 0..self.shape().seeds.len();
+        let here = |i: usize| {
+            let fp = self.fingerprint_of(i);
+            fp.is_some_and(|fp| view.session.keys().position(fp).is_some())
+        };
+        let gone: Vec<usize> = seeds.filter(|&i| !here(i)).collect();
+        for &i in &gone {
+            if self.codex().item(i).is_some() {
+                self.codex_mut().start_over(i);
+            }
+        }
+        let marks = self.marks_mut();
+        marks.strings.retain(|(i, _)| !gone.contains(i));
+        marks.skipped.retain(|(i, _)| !gone.contains(i));
+    }
+
     /// Opens string `j` of the open codex32 item.
     pub(crate) fn c32_open(&mut self, j: usize) {
         let Some(i) = self.open_codex() else {
@@ -245,22 +266,23 @@ impl BackUp {
     }
 
     /// Keeps `whole`, a string of seed `i`'s set typed or read back, unless the key here has another
-    /// in its place: then where they differ is said, as of a string made here.
+    /// in its place, which is said: its checksum holds, so it is no copying error but another set's.
     fn c32_hold(&mut self, i: usize, whole: SecretText, view: &View<'_>) -> bool {
         let own = self.c32_own(i, view);
         let index = whole.as_str().as_bytes().get(8).copied();
-        let differs = own.zip(index).and_then(|((key, _), x)| {
-            let keys = view.session.keys();
-            keys.codex32_differs_at(key, x.to_ascii_lowercase(), whole.as_str())
+        let differs = own.zip(index).is_some_and(|((key, _), x)| {
+            let (keys, whole) = (view.session.keys(), whole.as_str().as_bytes());
+            keys.codex32_reads_as(key, x.to_ascii_lowercase(), whole) == Some(false)
         });
         let Some(st) = self.codex_mut().existing_mut(i) else {
             return false;
         };
-        match differs.flatten() {
-            Some(at) => st.differs(at),
-            None => st.hold(whole),
+        if differs {
+            st.not_the_keys();
+        } else {
+            st.hold(whole);
         }
-        differs.flatten().is_none()
+        !differs
     }
 
     /// The place of seed `i`'s key among the session's, and how many strings of the plan's set it

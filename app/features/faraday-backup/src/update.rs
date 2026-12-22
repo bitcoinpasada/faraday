@@ -433,6 +433,7 @@ impl StepFlow for BackUp {
                     }
                     if !matches!(changed, session::Changed::KeyCame(_)) {
                         self.set_open(None);
+                        self.c32_gone(&cx.view);
                     }
                     if !self.keys_changed(cx) {
                         self.end();

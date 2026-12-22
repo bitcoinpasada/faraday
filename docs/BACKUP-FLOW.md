@@ -1269,7 +1269,10 @@ filled, sealed and written (§10.2), in a round of the flow
   again. A lock during the round resumes on its Vaults card (§9).
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
-  person's marks: Back up opened again after the lock reads them done. A
+  person's marks: Back up opened again after the lock reads them done. Not
+  what was checked or skipped of a seed's codex32 strings, which stands
+  for the strings of the key it was typed beside and goes with it
+  (`docs/CODEX32.md` §9.4): they are typed again, as on `main`. A
   vault the lock sealed without something is not among them: its item is
   to do, and its Save into puts back what it lacks.
 - The plan such a change is read against is the one the flow keeps

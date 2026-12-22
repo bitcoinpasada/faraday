@@ -10,6 +10,9 @@ pub enum Step {
     Load(u32),
     /// Remove a seed's key and load it again, as the number says it comes.
     Again(u32),
+    /// Remove the key in codex32 strings and load it from the other bundle of its papers, two of its
+    /// strings or all, as the number says: that one is then the set the person means.
+    Other(u32),
     /// Open an older copy of a vault and lock it by itself: its passphrase set again.
     Behind(u32),
     /// Load a key of a seed's words with another passphrase.
@@ -96,6 +99,7 @@ impl Draw {
         let (a, b) = (self.next() >> 8, self.next() >> 8);
         match self.below(100) {
             0..=48 => Step::Next(a),
+            49..=51 if (a >> 16).is_multiple_of(4) => Step::Other(a),
             49..=51 => Step::Again(a),
             52..=54 => Step::Behind(a),
             55..=57 => Step::Load(a),

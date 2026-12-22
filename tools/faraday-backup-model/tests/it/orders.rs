@@ -288,3 +288,42 @@ fn an_extension_beside_its_seed_is_named() {
     assert_eq!(faults(&model), []);
     assert_eq!(model.named(0), ["passphrase 0 beside its words"]);
 }
+
+/// Back up with the key loaded from one bundle, papers A and D typed back from it and checked, then
+/// the key removed and loaded from the other bundle as `come` says (`Model`'s numbers).
+fn loaded_from_the_other(come: u32) -> Model {
+    let plan = vec![Had::Plan(Stored::StringC)];
+    let from = [Come::Without(1), Come::Whole, Come::Whole];
+    let mut model = begun(Wallet::Codex32, Vec::new(), plan, from);
+    until(&mut model, 3, |m| done(m, Item::Codex32(0)) == Some(true));
+    assert_eq!(model.look().said.checked.len(), 2);
+    model.sparing = true;
+    model.step(Step::Other(come << 8));
+    model
+}
+
+/// Invariant: Papers that read checked beside one key no longer do once that key is removed and loaded from another set of its name: they are to type again.
+/// Regression: What was checked of a seed's strings outlived its key, so old papers went on reading checked and the backup ended on two that go with neither the key nor the vault's string.
+/// Owner: app
+#[test]
+fn what_was_checked_goes_with_the_key() {
+    let mut model = loaded_from_the_other(5);
+    assert_eq!(model.look().said.checked, []);
+    assert_eq!(done(&mut model, Item::Codex32(0)), Some(false));
+    assert_eq!(faults(&model), []);
+}
+
+/// Invariant: Strings typed back beside one key are not given to the next: the one string its vault waits for is typed, kept and saved.
+/// Regression: The strings typed before the key was removed went along with the right one, one of them differed from the new key's, and none was kept, however often it was typed.
+/// Owner: app
+#[test]
+fn what_was_typed_goes_with_the_key() {
+    let mut model = loaded_from_the_other(4);
+    for _ in 0..4 {
+        if done(&mut model, Item::Codex32(0)) != Some(true) {
+            model.step(Step::Next(33));
+        }
+    }
+    until(&mut model, 3, |m| done(m, Item::Vault(0)) == Some(true));
+    assert_eq!(faults(&model), []);
+}

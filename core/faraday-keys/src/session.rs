@@ -2113,25 +2113,6 @@ impl Keys {
         self.codex32_rebuilds(c, i, &all)
     }
 
-    /// Where `typed` first differs from the string key `i` keeps at share
-    /// index `index`, by its character from 1: `Some(None)` where it is
-    /// that string, in either case; `None` where the key keeps none there.
-    /// A comparison.
-    pub fn codex32_differs_at(&self, i: usize, index: u8, typed: &str) -> Option<Option<usize>> {
-        let own = self
-            .entries
-            .get(i)?
-            .key
-            .codex32
-            .iter()
-            .find(|s| s.as_bytes().get(8) == Some(&index))?;
-        let (own, typed) = (own.as_bytes(), typed.as_bytes());
-        let mut pairs = own.iter().zip(typed);
-        let at = pairs.position(|(a, b)| !a.eq_ignore_ascii_case(b));
-        let short = (own.len() != typed.len()).then(|| own.len().min(typed.len()));
-        Some(at.or(short).map(|p| p + 1))
-    }
-
     /// Whether this session holds the string at share index `index` (a
     /// bech32 character, lower case) of key `i`'s codex32 set. A lookup.
     pub fn holds_codex32(&self, i: usize, index: u8) -> bool {

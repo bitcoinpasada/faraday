@@ -1642,8 +1642,8 @@ same seed, and the plan would not know about the first.
   to 8 characters ("C · checksum holds, a string of w0za" / "Box 17
   differs" where the string was just made and is still in the session);
   a string the session holds with the key is compared with it whole, and
-  one that differs is said to, box and all, and is not held; a string it
-  does not hold counts as checked only once it rebuilds this seed. It is
+  one that differs is not held, and said to be another than the key's, an
+  older set's perhaps; a string it does not hold counts as checked only once it rebuilds this seed. It is
   tried with the strings the session has of the set, by itself where they
   are k - 1 or more; only where they are fewer do typed strings make up
   the rest, and each string typed after is tested with k - 1 of those.

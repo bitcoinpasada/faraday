@@ -145,8 +145,8 @@ fn runs(next: &AtomicU64, last: u64, until: Instant, sum: &Mutex<Sum>) {
 /// the faults it is here for put back: a string or a passphrase told by its name alone, and an item
 /// done without asking (7); a vault's want lost with a key removed (22); a key let go before its
 /// string or passphrase is on a stick, and a vault locked by itself just before Lock and write
-/// (24); another vault's seed (61).
-const FIXED: [u64; 4] = [7, 22, 24, 61];
+/// (24); what another vault is to hold (113).
+const FIXED: [u64; 4] = [7, 22, 24, 113];
 
 /// Invariant: In each of a few orders of ordinary steps (a key removed, a vault locked, the plan changed, an older copy opened) no backup says it is done, sealed or written without what its plan puts there, none lets a key go early, deletes the last copy of a secret or keeps one where the plan does not, and each reaches its end.
 /// Regression: Three reviews each found orders nobody had thought of: a save that deleted a key held nowhere else, a stick written with an old set's string, a vault with another vault's seed.

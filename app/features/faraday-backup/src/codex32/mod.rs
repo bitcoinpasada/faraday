@@ -301,9 +301,9 @@ impl Strings {
         self.block = 0;
     }
 
-    /// The string open was typed whole and differs at character `at` from the one the key here has.
-    pub(crate) fn differs(&mut self, at: usize) {
-        self.found = Some(Found::Differs(Differs::Box(at)));
+    /// The string open was typed whole and is not the one the key here has in its place.
+    pub(crate) fn not_the_keys(&mut self) {
+        self.found = Some(Found::Differs(Differs::NotTheKeys));
     }
 
     /// Keeps a string typed back that held, once.
