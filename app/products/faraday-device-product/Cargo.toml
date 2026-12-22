@@ -78,7 +78,6 @@ faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
 faraday-boot-import = { path = "../../features/faraday-boot-import" }
 faraday-core-import = { path = "../../features/faraday-core-import" }
-faraday-ots-check = { path = "../../features/faraday-ots-check" }
 faraday-convert = { path = "../../features/faraday-convert" }
 faraday-totp = { path = "../../owners/faraday-totp" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }

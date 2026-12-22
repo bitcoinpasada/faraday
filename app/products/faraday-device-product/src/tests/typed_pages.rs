@@ -10,7 +10,6 @@ use faraday_create::Press as Make;
 use faraday_files_area::FilesPress as Files;
 use faraday_guide_sheet::Press as Guide;
 use faraday_kernel::Tool;
-use faraday_ots_check::Press as Ots;
 use faraday_port::event::{Input, Key, KeyBy, Typed};
 use faraday_present::{FlowPress as F, Pressed as _};
 use faraday_randomness::Pad;
@@ -19,12 +18,12 @@ use faraday_tools_area::Press as Tools;
 use faraday_vault_list::CreatePress as Create;
 
 use super::add_randomness_menu::{add_randomness, open_menu};
-use super::decode_ways::{decode, open_decode, with_inbox_bytes};
+use super::decode_ways::{decode, open_decode};
 use super::messages_ways::open_by_search;
 use super::stick_secrets::{plug, with_a_stick_at_hand};
 use super::{
-    KeysPress, Kit, ORDINARY, Run, at_child_value, create_press, files_press, keys_press, open_keys_page,
-    sign_press, vanity_press, vanity_searched, with_typed,
+    KeysPress, Kit, ORDINARY, Run, at_child_value, create_press, files_press, keys_press,
+    open_keys_page, sign_press, vanity_press, vanity_searched, with_typed,
 };
 use crate::{AppPress, Press};
 
@@ -241,7 +240,7 @@ fn the_worksheets_identifier_and_the_rolls_are_typed_on_the_on_screen_keyboard()
     types(&mut run, "the vault's rolls", three);
 }
 
-/// Invariant: On the Pi's panel the field of a calculator, the invoice reader, the timestamp check, Decode's Type it, Sign a message and Core wallet's passphrase raises the on-screen keyboard, and a key pressed on it types in the field.
+/// Invariant: On the Pi's panel the field of a calculator, the invoice reader, Decode's Type it, Sign a message and Core wallet's passphrase raises the on-screen keyboard, and a key pressed on it types in the field.
 /// Regression: The field declared no route for its keys, so no keyboard rose and nothing could be typed in it on a panel with no other keyboard.
 /// Owner: app
 #[test]
@@ -259,38 +258,6 @@ fn a_tools_pages_field_raises_the_keyboard_and_takes_its_keys() {
             faraday_lightning::Press::Invoice(F::Own(faraday_lightning::InvoicePress::FieldKey(t)))
         )))) if osk(t, 'q'))
     });
-
-    let proof = include_bytes!(
-        "../../../../../tools/vectors/opentimestamps/examples/different-blockchains.txt.ots"
-    );
-    let mut run = with_inbox_bytes((480, 640, 286), &[("a.ots", proof.to_vec())]);
-    run.watch_text();
-    open_keys_page(&mut run, Tool::CheckTimestamp);
-    // The file's step, which has the field, comes after the proof's.
-    let ots =
-        |is: fn(&Ots) -> bool| tools(move |t| matches!(t, Tools::OtsCheck(F::Own(o)) if is(o)));
-    let pick = ots(|o| matches!(o, Ots::Pick(faraday_ots_check::Which::Proof, _)));
-    let hash = ots(|o| *o == Ots::Focus(faraday_ots_check::Field::Hash));
-    if run.draws_where(&pick) {
-        run.touch_where(&pick);
-        run.rest();
-    }
-    for _ in 0..20 {
-        if run.draws_where(&hash) {
-            break;
-        }
-        run.wheel(40);
-    }
-    assert!(run.draws_where(&hash), "the file's step: {:?}", run.texts());
-    run.touch_where(&hash);
-    run.rest();
-    types(
-        &mut run,
-        "the timestamp check",
-        tools(
-            |t| matches!(t, Tools::OtsCheck(F::Own(faraday_ots_check::Press::FieldKey(t))) if osk(t, 'a')),
-        ),
-    );
 
     let mut run = with_typed(ORDINARY);
     run.watch_text();
