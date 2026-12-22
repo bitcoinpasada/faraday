@@ -53,7 +53,7 @@ impl<R: Root> Runtime<R> {
                     KeptImage {
                         id: ComponentId(page, page),
                         taken_at: self.clock.now_ms,
-                        secret: false,
+                        secret: out.is_some_and(|out| out.secret),
                         pixels,
                     }
                 }))
