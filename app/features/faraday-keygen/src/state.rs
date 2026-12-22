@@ -37,7 +37,7 @@ pub(crate) enum Shows {
 /// The flow's own state: the making, and the cards around it.
 #[derive(AtLock)]
 pub struct KeyGen {
-    /// The entries, the words made, the passphrase pair and the quiz: every secret of the flow.
+    /// The entries, the words made and the quiz: every secret of the flow.
     #[lock(typed)]
     pub(crate) making: faraday_key_making::State,
     /// The Start card's choice; none until a choice is made (F103).
@@ -84,18 +84,11 @@ pub struct KeyGen {
 pub type State = Flow<KeyGen>;
 
 impl KeyGen {
-    /// A flow on the Start card. `asks_passphrase`: the key made is for a wallet's slot and asks
-    /// a passphrase; New key on its own does not.
-    pub(crate) fn new(asks_passphrase: bool) -> KeyGen {
+    /// A flow on the Start card. The key made asks no passphrase: only a wallet's slot does, whose
+    /// making is Make a new wallet's own.
+    pub(crate) fn new() -> KeyGen {
         KeyGen {
-            making: faraday_key_making::State::new(
-                asks_passphrase,
-                if asks_passphrase {
-                    faraday_pass_field::Where::MakeSlot
-                } else {
-                    faraday_pass_field::Where::NewKey
-                },
-            ),
+            making: faraday_key_making::State::new(false, faraday_pass_field::Where::NewKey),
             start: None,
             others_open: false,
             at: Step::Start,
@@ -169,34 +162,9 @@ impl KeyGen {
         self.making.shares() && self.at == Step::Enter && !self.making.locked()
     }
 
-    /// The Start card's choice.
-    pub fn start(&self) -> Option<Start> {
-        self.start
-    }
-
-    /// Other forms are open on the Start card.
-    pub fn others_open(&self) -> bool {
-        self.others_open
-    }
-
     /// The making.
     pub fn making(&self) -> &faraday_key_making::State {
         &self.making
-    }
-
-    /// The key added, by its handle.
-    pub fn key(&self) -> Option<KeyId> {
-        self.key
-    }
-
-    /// The session's answer to the key added is awaited.
-    pub fn adding(&self) -> bool {
-        self.adding
-    }
-
-    /// The key is added.
-    pub fn locked(&self) -> bool {
-        self.making.locked()
     }
 
     /// Whether the words are on screen: made, and either made from entries on the screen or the

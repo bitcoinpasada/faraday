@@ -1,4 +1,5 @@
-use faraday_kernel::session::Hold;
+use faraday_kernel::session::{self, Hold};
+use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss, Notice, Onward,
     Public, StepFlow, Steps, View,
@@ -22,8 +23,6 @@ pub enum Refusal {
     NoStart,
     /// A choice on Start that this flow does not offer.
     NotOffered,
-    /// Next on Length before a count is chosen.
-    NoLength,
     /// Done with the entries while some are still to come: how many are in and how many needed.
     EntriesShort {
         /// How many entries are in.
@@ -31,7 +30,7 @@ pub enum Refusal {
         /// How many entries are needed.
         need: usize,
     },
-    /// Lock in refused, and why. Refused with no message of its own: the passphrase pair says it.
+    /// Lock in refused, and why.
     Lock(LockRefusal),
     /// Done with the quiz before every word was answered or the person skipped.
     QuizOpen,
@@ -102,14 +101,13 @@ impl KeyGen {
                 if self.making.shares() != shares {
                     self.making.set_shares(shares);
                     self.passed = crate::state::Passed::default();
+                    // The key the session refused went with the form it was made in.
+                    self.failed = None;
                 }
                 self.at = Step::Length;
                 FlowFx::<KeyGen>::none()
             }
             Start::Make(faraday_forms::Form::Codex32) => FlowFx::<KeyGen>::none().out(Out::Codex32),
-            Start::Type(form) if form.typing() != faraday_forms::Typing::NotTyped => {
-                FlowFx::<KeyGen>::none().out(Out::AddKey(form.code()))
-            }
             Start::Type(form) => FlowFx::<KeyGen>::none().out(Out::AddKey(form.code())),
             Start::Scan => FlowFx::<KeyGen>::none().out(Out::Scan(faraday_kernel::ScanFor::Key)),
             Start::Make(_) => FlowFx::<KeyGen>::none(),
@@ -220,7 +218,8 @@ impl KeyGen {
                 | Making::SkipNot => self.at == Step::Quiz,
             },
             M::Typed(_) => self.at == Step::Enter,
-            M::Pass(_) => self.at == Step::Key,
+            // New key asks no passphrase.
+            M::Pass(_) => false,
             M::Drawn(_) => self.at == Step::Enter,
             // Back may have left the step that asked.
             M::Split(_) | M::QuizSeed(_) => true,
@@ -280,6 +279,8 @@ impl KeyGen {
             // What the check and the writing down were of is gone: other words or shares come.
             self.passed.check = false;
             self.passed.words = false;
+            // And so is the key the session refused.
+            self.failed = None;
         }
         if let Some(n) = words {
             // A press on a count moves on, the one already chosen too (F103); a different count
@@ -418,7 +419,7 @@ impl StepFlow for KeyGen {
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (KeyGen, FlowFx<KeyGen>) {
-        (KeyGen::new(false), FlowFx::<KeyGen>::none())
+        (KeyGen::new(), FlowFx::<KeyGen>::none())
     }
 
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
@@ -519,8 +520,9 @@ impl StepFlow for KeyGen {
                 Ok(FlowFx::<KeyGen>::none())
             }
             Step::Key => {
-                if let Some(why) = faraday_key_making::lock_refusal(&self.making, &cx.view) {
-                    return Err(Refusal::Lock(why));
+                // Continue here is the Lock in press, by its one gate: Practice's sample too.
+                if let Some(why) = StepFlow::refuses(self, &Own::Press(Press::Lock), &cx.view) {
+                    return Err(why);
                 }
                 Ok(self.lock_in(cx))
             }
@@ -673,6 +675,7 @@ impl StepFlow for KeyGen {
             Own::Added(Ok(key)) => self.added(key),
             Own::Added(Err(why)) => {
                 self.adding = false;
+                self.handed = None;
                 self.failed = Some(Why::of(&why));
                 FlowFx::<KeyGen>::none()
             }
@@ -713,10 +716,14 @@ impl StepFlow for KeyGen {
 
     /// A page left keeps the words and entries until a lock (A13); the words' ask is dropped, so
     /// an answer after Left opens nothing, and the reveal's count of asks goes on, so a late
-    /// answer is never taken for a later ask's.
+    /// answer is never taken for a later ask's. A key that comes or goes takes the session's refusal
+    /// with it, which was said beside the keys loaded then.
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
             Notice::Left => self.reveal.forget(),
+            Notice::Shared(Changed::Session(
+                session::Changed::KeyCame(_) | session::Changed::KeyGone(_),
+            )) => self.failed = None,
             Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<KeyGen>::none()
@@ -730,7 +737,7 @@ impl StepFlow for KeyGen {
             let reveal = self.reveal.take_forgotten();
             *self = KeyGen {
                 reveal,
-                ..KeyGen::new(false)
+                ..KeyGen::new()
             };
         }
     }
@@ -783,8 +790,8 @@ impl StepFlow for KeyGen {
 }
 
 impl KeyGen {
-    /// The session added the key: it is held until its backup is done (made here), the passphrase
-    /// typed is wiped and the flow moves on by itself (F103).
+    /// The session added the key: it is held until its backup is done (made here) and the flow
+    /// moves on by itself (F103).
     fn added(&mut self, key: KeyId) -> FlowFx<KeyGen> {
         self.adding = false;
         self.key = Some(key);

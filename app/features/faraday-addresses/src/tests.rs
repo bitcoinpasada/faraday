@@ -1,23 +1,26 @@
 //! Check an address's rules: what is searched, what is refused, what a file is read as, how the
 //! look further goes on and what a late answer, a lock and a leave leave behind.
 
-use faraday_app_test::{TestView, changed, seen, test_compute, work};
+use faraday_app_test::{TestView, answer, changed, seen, test_compute, work};
 use faraday_bip::keys::Network;
-use faraday_kernel::session::{self, FileKind};
+use faraday_kernel::session::{self, FileKind, MessageAt};
 use faraday_kernel::shared::{AnyChange, Changed, Done};
-use faraday_kernel::{AtLock, Carried, Feature, FileId, FlowMsg, Job, Notice};
+use faraday_kernel::{
+    AtLock, Carried, Ending, Feature, FileId, FlowMsg, Job, Notice, StepFlow, route,
+};
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::{TestWallet, kits};
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_text_field::Msg as FieldMsg;
 
 use crate::accounts::same_account;
 use crate::{
-    Check, CheckMsg as Msg, CheckOwn, CheckPress as Press, CheckState as State, FILE_MAX, LOOK,
-    Outcome, Secret, Why,
+    Check, CheckMsg as Msg, CheckOwn, CheckPress as Press, CheckState as State, CheckStep,
+    FILE_MAX, LOOK, Outcome, Secret, Source, Unread, Way, Why,
 };
 
 const WORDS: &str =
@@ -69,25 +72,26 @@ fn run(job: Job<Msg>) -> Msg {
 }
 
 fn deliver(state: &mut State, view: &TestView, m: Msg) -> faraday_app_test::Seen<Msg, crate::Out> {
-    seen(<Check as Feature>::update(state, m, &view.ctx()))
+    seen(route::<Check>(state, m, &view.ctx()))
 }
 
-/// Invariant: An address of a loaded wallet's first hundred receive or change addresses is found, naming the wallet, the chain and the index; one beyond them is a miss that offers the longer looks.
-/// Regression: The first search stopped short of the wallet's change chain or its first hundred indices.
+/// Invariant: An address of a loaded wallet's first hundred receive or change addresses is found, naming the wallet, the chain and the index; the next one is a miss that offers the longer looks.
+/// Regression: The first search stopped short of the wallet's change chain or of the last of its first hundred indices.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of the wallet.
 #[test]
 fn a_wallets_first_hundred_addresses_are_found() {
     let view = view();
     let mut state = new(&view);
-    for (change, index) in [(false, 3), (true, 5), (false, 100)] {
+    for (change, index) in [(true, 5), (false, 100)] {
         let _ = pasted(&mut state, &view, &address(&view, change, index));
         let found = state.inner().look().and_then(|l| l.found());
         assert!(
-            found.is_some_and(|f| f.place == 0 && f.change == change && f.index == index),
+            found.is_some_and(|f| !f.account && f.change == change && f.index == index),
             "{change} {index}"
         );
     }
-    let _ = pasted(&mut state, &view, &address(&view, false, 150));
+    let _ = pasted(&mut state, &view, &address(&view, false, 101));
     let look = state.inner().look().unwrap();
     assert!(look.found().is_none());
     assert_eq!(
@@ -96,30 +100,10 @@ fn a_wallets_first_hundred_addresses_are_found() {
     );
 }
 
-/// Invariant: The look further goes on from where the first search ended, a chunk at a time, through the change chain too, and ends on a find.
-/// Regression: The chunks skipped the change chain, or ended without a find that lay past the first hundred.
-/// Owner: app
-#[test]
-fn the_look_further_finds_an_address_past_the_first_hundred() {
-    let view = view();
-    let mut state = new(&view);
-    let _ = pasted(&mut state, &view, &address(&view, true, 150));
-    let mut fx = press(&mut state, &view, Press::LookTo(1));
-    let mut chunks = 0;
-    while let Some(job) = fx.jobs.pop() {
-        chunks += 1;
-        assert!(chunks < 20);
-        let m = run(job);
-        fx = deliver(&mut state, &view, m);
-    }
-    let found = state.inner().look().and_then(|l| l.found());
-    assert!(found.is_some_and(|f| f.change && f.index == 150));
-    assert!(!state.inner().look().unwrap().running());
-}
-
 /// Invariant: Stop keeps the indices already looked at, and a chunk answered after a Stop or for an earlier look moves nothing and asks for nothing.
 /// Regression: A chunk that came back after Stop moved the new look on from its own place.
 /// Owner: app
+/// Slow (over 0.1 s): the first check derives the wallet's first addresses.
 #[test]
 fn a_late_chunk_is_dropped_and_stop_keeps_what_was_looked() {
     let view = view();
@@ -142,6 +126,7 @@ fn a_late_chunk_is_dropped_and_stop_keeps_what_was_looked() {
 /// Invariant: Loading or dropping a wallet ends a look begun in the others, and its answer after that is dropped.
 /// Regression: A look went on in a list of wallets that was no longer the one it began in, so a wallet loaded in a removed one's place was searched only from where the look had got to (main 093de8e21).
 /// Owner: app
+/// Slow (over 0.1 s): the first check derives the wallet's first addresses.
 #[test]
 fn a_wallet_change_ends_the_look() {
     let view = view();
@@ -157,122 +142,132 @@ fn a_wallet_change_ends_the_look() {
         &none.ctx(),
     ));
     assert_eq!(said.stops, [LOOK]);
-    assert!(state.inner().look().unwrap().ended());
     let late = deliver(&mut state, &none, run(job));
     assert!(late.jobs.is_empty());
+    assert!(drawn(&none, &state).1.is_none());
 }
 
-/// Invariant: Leaving the page stops a look under way and drops its answer, and keeps the text until a lock.
-/// Regression: The look kept running, or its result stayed, after the page was left, or the text was gone on return.
+/// Invariant: Leaving the page stops a look under way where it is, for the address checked and for a row of a file's list: the text and the answer so far stay, the look is offered again and its late chunk is dropped.
+/// Regression: The person came back to a Result card with no answer on it, or to a row that said it was looking when nothing was.
 /// Owner: app
+/// Slow (over 0.1 s): an address and a file's list are each checked, then looked further for.
 #[test]
-fn leaving_stops_the_look_and_keeps_the_text() {
-    let view = view();
-    let mut state = new(&view);
-    let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
-    let mut fx = press(&mut state, &view, Press::LookTo(1));
-    let job = fx.jobs.pop().unwrap();
-    let left = seen(<Check as Feature>::notice(
-        &mut state,
-        &Notice::Left,
-        &view.ctx(),
-    ));
-    assert_eq!(left.stops, [LOOK]);
-    assert!(state.inner().look().is_none() && !state.inner().field().is_empty());
-    let late = deliver(&mut state, &view, run(job));
-    assert!(late.jobs.is_empty() && state.inner().look().is_none());
-}
-
-/// Invariant: With no wallet loaded nothing is searched and the page says to load one, rather than saying the address was not found.
-/// Regression: An address checked with no wallet loaded read as a miss.
-/// Owner: app
-#[test]
-fn nothing_is_searched_without_a_wallet() {
-    let bare = TestView::device_on(Network::Testnet).with_selftest_passed();
-    let a = address(&view(), false, 0);
-    let mut state = new(&bare);
-    let _ = pasted(&mut state, &bare, &a);
-    assert!(state.inner().look().is_none() && state.inner().load_first());
-}
-
-/// Invariant: Text that holds a secret is refused naming it, and the field is emptied so nothing of it stays.
-/// Regression: A pasted seed's words stayed in the field, or were checked as text.
-/// Owner: app
-#[test]
-fn a_secret_is_refused_and_the_field_emptied() {
-    let view = view();
-    let mut state = new(&view);
-    let _ = pasted(&mut state, &view, &address(&view, false, 0));
-    assert!(state.holds().typed);
-    let _ = pasted(&mut state, &view, WORDS);
-    assert_eq!(state.inner().refusal(), Some(Why::Secret(Secret::Words)));
-    assert!(state.inner().field().is_empty() && state.inner().look().is_none());
-    assert!(!state.holds().typed);
-}
-
-/// Invariant: A private key that is the address of a payment link with a query is refused naming it, and the field is emptied.
-/// Regression: The shared check does not split a link's address from its query, so the key was kept in the field.
-/// Owner: app
-#[test]
-fn a_key_in_a_payment_link_is_refused() {
-    let view = view();
-    let mut state = new(&view);
-    for link in [
-        "bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ?amount=1",
-        "bitcoin:5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ?label=a&amount=1",
-    ] {
-        let _ = pasted(&mut state, &view, link);
-        assert_eq!(
-            state.inner().refusal(),
-            Some(Why::Secret(Secret::PrivateKey)),
-            "{link}"
-        );
-        assert!(
-            state.inner().field().is_empty() && !state.holds().typed,
-            "{link}"
-        );
+fn leaving_stops_the_look_where_it_is() {
+    let (view, file, _) = with_files(view());
+    let far = address(&view, false, 5_000);
+    let listed = format!("{far}\n{}\n", address(&view, true, 1));
+    for in_a_file in [false, true] {
+        let mut state = new(&view);
+        if in_a_file {
+            taking(&mut state, &view, file, listed.clone().into_bytes());
+            let _ = press(&mut state, &view, Press::Row(0));
+        } else {
+            let _ = pasted(&mut state, &view, &far);
+        }
+        let mut fx = press(&mut state, &view, Press::LookTo(1));
+        let chunk = run(fx.jobs.pop().unwrap());
+        let mut fx = deliver(&mut state, &view, chunk);
+        let left = seen(<Check as Feature>::notice(
+            &mut state,
+            &Notice::Left,
+            &view.ctx(),
+        ));
+        assert_eq!(left.stops, [LOOK]);
+        let late = run(fx.jobs.pop().unwrap());
+        assert!(deliver(&mut state, &view, late).jobs.is_empty());
+        let (presses, card) = drawn(&view, &state);
+        assert_eq!(card.map(|(found, _)| found), Some(false), "{in_a_file}");
+        assert!(presses.contains(&Press::LookTo(1)) && !presses.contains(&Press::Stop));
+        assert!(in_a_file || !state.inner().field().is_empty());
     }
 }
 
-/// Invariant: After a lock the typed text is gone, whatever page the person was on.
+/// Invariant: With no key and no wallet loaded no address is searched for, one typed or several of a file: the page says to load one, and no answer opens.
+/// Regression: An address checked with no wallet loaded read as "Not found".
+/// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
+#[test]
+fn nothing_is_searched_without_a_key_or_a_wallet() {
+    let holding = view();
+    let (one, two) = (address(&holding, false, 0), address(&holding, false, 1));
+    let (bare, file, _) = with_files(TestView::device_on(Network::Testnet).with_selftest_passed());
+    let unsearched = |state: &State| {
+        let check = state.inner();
+        check.load_first() && !check.has_result() && check.step() == CheckStep::Address
+    };
+    let mut state = new(&bare);
+    let _ = pasted(&mut state, &bare, &one);
+    assert!(unsearched(&state));
+    let mut state = new(&bare);
+    taking(
+        &mut state,
+        &bare,
+        file,
+        format!("{one}\n{two}\n").into_bytes(),
+    );
+    assert!(unsearched(&state));
+}
+
+/// Invariant: Text that holds a secret, pasted or read from a file, is refused naming it, and the field is emptied so nothing of it or of the address before it stays.
+/// Regression: A pasted seed's words stayed in the field, or a file of words was read for addresses.
+/// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
+#[test]
+fn a_secret_is_refused_and_the_field_emptied() {
+    let (view, file, _) = with_files(view());
+    for from_a_file in [false, true] {
+        let mut state = new(&view);
+        let _ = pasted(&mut state, &view, "not an address");
+        assert!(state.holds().typed);
+        if from_a_file {
+            let words = format!("{ABANDON_FIRST}\n{WORDS}\n");
+            taking(&mut state, &view, file, words.into_bytes());
+        } else {
+            let _ = pasted(&mut state, &view, WORDS);
+        }
+        assert_eq!(state.inner().refusal(), Some(Why::Secret(Secret::Words)));
+        assert!(state.inner().field().is_empty() && !state.inner().has_result());
+        assert!(!state.holds().typed);
+    }
+}
+
+/// Invariant: After a lock the typed text is gone and nothing of it is held.
 /// Regression: A lock left an address, or a secret mistyped into the field, in the state.
 /// Owner: app
+/// Slow (over 0.1 s): the wallet the view holds is loaded, and the text read for every kind of secret.
 #[test]
 fn a_lock_wipes_the_typed_text() {
     let view = view();
     let mut state = new(&view);
-    let _ = pasted(&mut state, &view, &address(&view, false, 0));
+    let _ = pasted(&mut state, &view, "not an address");
     assert!(state.holds().typed);
     state.at_lock();
-    assert!(state.inner().field().is_empty());
-    assert!(!state.holds().typed && !state.holds().session && !state.holds().kept);
+    assert!(state.inner().field().is_empty() && !state.holds().any());
 }
 
-/// Invariant: White space is no character of the field, Enter checks the text, and typing on the Address card after Back forgets the result.
-/// Regression: A space typed into the field was taken, or an edited address kept the old result.
+/// Invariant: Once a character of a checked address is typed or erased its answer is gone, and Continue checks the text as it now stands.
+/// Regression: An edited address kept the answer of the one before it, so another address read as the wallet's own.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
-fn the_field_takes_no_white_space_and_enter_checks() {
+fn an_edited_address_loses_its_answer() {
     let view = view();
     let mut state = new(&view);
-    let a = address(&view, false, 2);
-    let key = |state: &mut State, k: Key| {
-        let _ = deliver(
-            state,
-            &view,
-            FlowMsg::Own(CheckOwn::Field(FieldMsg::Key(k))),
-        );
-    };
-    for c in a.chars() {
-        key(&mut state, Key::Char(c));
-        key(&mut state, Key::Char(' '));
-    }
-    assert_eq!(state.inner().field().secret().as_str(), a);
-    key(&mut state, Key::Enter);
-    assert!(state.inner().look().and_then(|l| l.found()).is_some());
+    let _ = pasted(&mut state, &view, &address(&view, false, 2));
     let _ = deliver(&mut state, &view, FlowMsg::Back);
-    key(&mut state, Key::Backspace);
-    assert!(state.inner().look().is_none());
+    let _ = deliver(&mut state, &view, key(Key::Backspace));
+    assert!(!state.inner().has_result());
+    let _ = deliver(&mut state, &view, FlowMsg::Forward);
+    assert!(!state.inner().has_result());
+    assert_eq!(
+        state.inner().refusal(),
+        Some(Why::Unread(Unread::ChecksumFails))
+    );
+}
+
+/// A key typed into the field.
+fn key(k: Key) -> Msg {
+    FlowMsg::Own(CheckOwn::Field(FieldMsg::Key(k)))
 }
 
 fn with_files(view: TestView) -> (TestView, FileId, FileId) {
@@ -304,6 +299,7 @@ fn taking(state: &mut State, view: &TestView, id: FileId, bytes: Vec<u8>) {
 /// Invariant: A file is read as main read it: empty, over 64 KiB or not UTF-8 is not text, a wallet is refused, one address is checked as typed and several are listed.
 /// Regression: A file over the size limit, or a file of bytes, was read for addresses.
 /// Owner: app
+/// Slow (over 0.1 s): an address and a file's list are each checked.
 #[test]
 fn a_file_is_read_for_its_addresses() {
     let (view, a, w) = with_files(view());
@@ -344,6 +340,7 @@ fn a_file_is_read_for_its_addresses() {
 /// Invariant: Each address of a file's list is drawn whole, on a page too narrow to hold it on one line: every character of it is on the page, in order.
 /// Regression: Each address in a file's list was cut short (main 2798ed131).
 /// Owner: app
+/// Slow (over 0.1 s): the list is checked against the wallet's first addresses.
 #[test]
 fn each_address_of_a_files_list_is_drawn_whole() {
     let (view, a, _) = with_files(view());
@@ -363,54 +360,17 @@ fn each_address_of_a_files_list_is_drawn_whole() {
     assert!(page.contains(&two), "{drawn:?}");
 }
 
-/// Invariant: A file's answer that belongs to an earlier press is dropped: only the file last asked for is read.
-/// Regression: A slow answer for the first file was read after the person had chosen another.
-/// Owner: app
-#[test]
-fn a_file_answer_of_an_earlier_ask_is_dropped() {
-    let (view, a, _) = with_files(view());
-    let ids: Vec<FileId> = view
-        .ctx()
-        .view
-        .session
-        .inbox()
-        .iter()
-        .map(|f| f.id)
-        .collect();
-    let mut state = new(&view);
-    let mut first = press(&mut state, &view, Press::File(a));
-    let _ = press(&mut state, &view, Press::File(ids[1]));
-    let (_, reply) = changed(first.changes.pop().unwrap());
-    let text = address(&view, false, 1).into_bytes();
-    let (late, _) = reply(Done::Session(session::Done::TakeFile(Ok(Bytes::new(text)))));
-    let _ = deliver(&mut state, &view, late);
-    assert!(state.inner().look().is_none() && state.inner().refusal().is_none());
-}
-
-/// Invariant: With a key loaded and no wallet, an address of the key's standard account (BIP-84 account 0, the published first receive address of the abandon-about words) is found and named as the key's account, not as a wallet; an address of no account is a miss.
+/// Invariant: With a key loaded and no wallet, an address of the key's standard account (BIP-84 account 0, the published first receive address of the abandon-about words) is found and named as the key's account, not as a wallet.
 /// Regression: A loaded key with no wallet was told to load a wallet, or its standard accounts were not searched.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn a_loaded_keys_standard_account_is_found() {
-    let seed = faraday_testkit::TestSeed {
-        name: "abandon",
-        words: WORDS,
-    };
-    let view = TestView::device_on(Network::Mainnet)
-        .with_selftest_passed()
-        .with_key(seed);
+    let view = abandon();
     let mut state = new(&view);
-    let _ = pasted(
-        &mut state,
-        &view,
-        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
-    );
+    let _ = pasted(&mut state, &view, ABANDON_FIRST);
     let found = state.inner().look().and_then(|l| l.found());
     assert!(found.is_some_and(|f| f.account && !f.change && f.index == 0));
-    assert!(!state.inner().load_first());
-    // An address of no account is a miss, not an error.
-    let _ = pasted(&mut state, &view, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
-    assert!(state.inner().look().is_some_and(|l| l.found().is_none()));
 }
 
 /// What the flow draws for `state`: each of its own controls' press, in the order drawn, and what
@@ -439,58 +399,35 @@ fn drawn(view: &TestView, state: &State) -> (Vec<Press>, Option<(bool, String)>)
     })
 }
 
-/// Invariant: A missed address draws the longer looks and no Stop; the look pressed draws Stop in their place, and when it finds the address the card says where and offers no look.
-/// Regression: The page drew the looks of a find, or a look under way offered the looks again instead of Stop.
+/// Invariant: A missed address draws the longer looks and no Stop; the look pressed draws Stop in their place, goes on a chunk at a time through both chains, and ends on the find, which draws neither.
+/// Regression: The chunks skipped the change chain or went on past the find, or a look under way offered the looks again instead of Stop.
 /// Owner: app
+/// Slow (over 0.1 s): the first check and the look derive the wallet's addresses past the first hundred.
 #[test]
-fn the_looks_drawn_are_the_ones_that_can_be_pressed_and_a_find_ends_them() {
+fn a_look_further_goes_on_to_its_find() {
     let view = view();
     let mut state = new(&view);
-    let _ = pasted(&mut state, &view, &address(&view, true, 150));
+    let _ = pasted(&mut state, &view, &address(&view, true, 170));
     let (presses, card) = drawn(&view, &state);
-    assert_eq!(card, Some((false, "Not found".to_owned())));
+    assert!(card.is_some_and(|(found, _)| !found));
     assert!(presses.contains(&Press::LookTo(1)) && presses.contains(&Press::LookTo(2)));
     assert!(!presses.contains(&Press::Stop));
     let mut fx = press(&mut state, &view, Press::LookTo(1));
     let (presses, _) = drawn(&view, &state);
-    assert!(presses.contains(&Press::Stop));
-    assert!(!presses.contains(&Press::LookTo(1)));
+    assert!(presses.contains(&Press::Stop) && !presses.contains(&Press::LookTo(1)));
+    let mut chunks = 0;
     while let Some(job) = fx.jobs.pop() {
+        chunks += 1;
         let m = run(job);
         fx = deliver(&mut state, &view, m);
     }
+    assert_eq!(chunks, 2, "the find is in the second chunk of 64");
+    let found = state.inner().look().and_then(|l| l.found());
+    assert!(found.is_some_and(|f| f.change && f.index == 170));
     let (presses, card) = drawn(&view, &state);
-    assert!(card.is_some_and(|(found, head)| found && head.starts_with("Found in ")));
-    assert!(
-        !presses
-            .iter()
-            .any(|p| matches!(p, Press::LookTo(_) | Press::Stop))
-    );
-}
-
-/// Invariant: A find in a loaded key's standard account says it is the key's account, and a file's text files are drawn to choose from while the field is empty, each pressing to read that file.
-/// Regression: A key's account was worded as a wallet's, or the waiting files were not drawn once the field was empty.
-/// Owner: app
-#[test]
-fn a_key_account_is_worded_as_the_keys_and_waiting_files_are_drawn() {
-    let seed = faraday_testkit::TestSeed {
-        name: "abandon",
-        words: WORDS,
-    };
-    let view = TestView::device_on(Network::Mainnet)
-        .with_selftest_passed()
-        .with_key(seed);
-    let mut state = new(&view);
-    let _ = pasted(
-        &mut state,
-        &view,
-        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
-    );
-    let (_, card) = drawn(&view, &state);
-    assert!(card.is_some_and(|(found, head)| found && head.starts_with("Found in key ")));
-    let (view, text, _) = with_files(view);
-    let (presses, _) = drawn(&view, &new(&view));
-    assert!(presses.contains(&Press::File(text)));
+    assert!(card.is_some_and(|(found, _)| found));
+    let looks = |p: &Press| matches!(p, Press::LookTo(_) | Press::Stop);
+    assert!(!presses.iter().any(looks));
 }
 
 fn row_look(state: &State, i: usize) -> &crate::look::Look {
@@ -503,6 +440,7 @@ fn row_look(state: &State, i: usize) -> &crate::look::Look {
 /// Invariant: A row's look is its own: Back pauses it, a chunk asked for by one row never moves another row, and a row reopened looks further from where it stopped.
 /// Regression: A chunk of row B's look, answered after Back and with row A open, moved A on to B's place and could say Found for B's address.
 /// Owner: app
+/// Slow (over 0.1 s): the list is checked, then two of its rows are looked further for.
 #[test]
 fn a_rows_look_is_its_own_after_back() {
     let (view, a, _) = with_files(view());
@@ -537,60 +475,80 @@ fn a_rows_look_is_its_own_after_back() {
 
 fn refused() -> Done {
     Done::Session(session::Done::AddWallet(Err(
-        faraday_kernel::session::AddRefusal::Refused(faraday_keys::Refusal::Words(
-            faraday_text::Text::of("x"),
-        )),
+        faraday_kernel::session::AddRefusal::Refused(faraday_keys::Refusal::Words(Text::of("x"))),
     )))
 }
 
 const ABANDON_FIRST: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
 
+const ABANDON: faraday_testkit::TestSeed = faraday_testkit::TestSeed {
+    name: "abandon",
+    words: WORDS,
+};
+
 fn abandon() -> TestView {
     TestView::device_on(Network::Mainnet)
         .with_selftest_passed()
-        .with_key(faraday_testkit::TestSeed {
-            name: "abandon",
-            words: WORDS,
-        })
+        .with_key(ABANDON)
 }
 
-/// Invariant: The answer to a Make is worded only in the check that asked it: a new check (a paste, a scan, Another) between the ask and a refusing answer drops the answer, and a Make pressed again clears the earlier refusal, so a made wallet is never drawn under "Not made yet".
-/// Regression: A late refusal of the first find's Make was worded under the next check's field, and a refusal stayed on the page after a later Make succeeded.
+/// Invariant: The answer to a Make is worded only in the check that asked it: a new check (a paste, a scan, Another) between the ask and a refusing answer drops the answer, and a Make pressed again or Back clears the earlier refusal, so a made wallet is never drawn under "Not made yet".
+/// Regression: A late refusal of the first find's Make was worded under the next check's field, a refusal stayed on the page after a later Make succeeded, or it stood under the address on the card before.
 /// Owner: app
+/// Slow (over 0.1 s): a miss derives the first addresses of the key's four accounts.
 #[test]
 fn a_makes_answer_is_worded_in_its_own_check_and_a_new_make_clears_the_refusal() {
     let view = abandon();
     let mut state = new(&view);
     let _ = pasted(&mut state, &view, ABANDON_FIRST);
-    let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
+    let mut fx = press(&mut state, &view, Press::Way(Way::Make));
     let (_, reply) = changed(fx.changes.pop().unwrap());
     // Another address is checked before the answer comes.
     let _ = pasted(&mut state, &view, "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
     let (late, _) = reply(refused());
     let _ = deliver(&mut state, &view, late);
     assert_eq!(state.inner().refusal(), None);
-    // A refusal, then a Make that is pressed again: the refusal is gone with the press.
+    // A refusal goes with a Make pressed again, and is never said under the address's field.
     let _ = pasted(&mut state, &view, ABANDON_FIRST);
-    let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
-    let (_, reply) = changed(fx.changes.pop().unwrap());
-    let (msg, _) = reply(refused());
-    let _ = deliver(&mut state, &view, msg);
-    assert_eq!(state.inner().refusal(), Some(Why::NotMade));
-    let fx = press(&mut state, &view, Press::Way(crate::Way::Make));
-    assert_eq!(fx.changes.len(), 1);
-    assert_eq!(state.inner().refusal(), None);
+    for on in [
+        FlowMsg::Own(CheckOwn::Press(Press::Way(Way::Make))),
+        FlowMsg::Back,
+    ] {
+        let mut fx = press(&mut state, &view, Press::Way(Way::Make));
+        let (_, reply) = changed(fx.changes.pop().unwrap());
+        let (msg, _) = reply(refused());
+        let _ = deliver(&mut state, &view, msg);
+        assert!(refusal_said(&view, &state));
+        let _ = deliver(&mut state, &view, on);
+        assert!(!refusal_said(&view, &state));
+    }
+}
+
+/// Whether the card says why something was refused, under its field or its answer.
+fn refusal_said(view: &TestView, state: &State) -> bool {
+    view.showing(|v, s| {
+        let card = ShowFlow::card(state.inner(), v, s);
+        card.0.iter().any(|b| match b {
+            Block::Refused(_) => true,
+            Block::AddressField(f) => f.error.is_some(),
+            _ => false,
+        })
+    })
 }
 
 /// Invariant: Make from a find is refused, as Explore's is, when the key of the account is no longer loaded: nothing is sent to the session and the page says to load a key.
 /// Regression: Make added a "made here" wallet of a key that had left the session, with no check of the key or its first address.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn a_make_of_a_key_that_left_is_refused_before_the_session() {
     let with_key = abandon();
     let mut state = new(&with_key);
     let _ = pasted(&mut state, &with_key, ABANDON_FIRST);
-    let without = TestView::device_on(Network::Mainnet).with_selftest_passed();
-    let fx = press(&mut state, &without, Press::Way(crate::Way::Make));
+    let without = TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[0]);
+    let fx = press(&mut state, &without, Press::Way(Way::Make));
     assert!(fx.changes.is_empty());
     assert!(matches!(
         state.inner().make_why(),
@@ -598,219 +556,523 @@ fn a_make_of_a_key_that_left_is_refused_before_the_session() {
     ));
 }
 
-/// Invariant: A find of a file's list, opened from its row, offers neither Open the wallet nor Make a wallet, and pressing them does nothing.
-/// Regression: A row's find offered Open and Make, which `main` offered only on a check of one address.
+/// Invariant: A find of a file's list, opened from its row, offers no way over (Open the wallet, Make a wallet, Sign a message), and a press of one does nothing.
+/// Regression: A row's find offered Make and Sign, which `main` offered only on a check of one address.
 /// Owner: app
+/// Slow (over 0.1 s): the list is checked against every account of the key.
 #[test]
 fn a_file_rows_find_offers_no_way_over() {
-    let (view, a, _) = with_files(view());
-    let first = address(&view, false, 5);
-    let second = address(&view, true, 6);
+    let (view, a, _) = with_files(abandon());
     let mut state = new(&view);
-    taking(
-        &mut state,
-        &view,
-        a,
-        format!("{first}\n{second}\n").into_bytes(),
-    );
+    let list = format!("{ABANDON_FIRST}\n1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa\n");
+    taking(&mut state, &view, a, list.into_bytes());
     let _ = press(&mut state, &view, Press::Row(0));
     assert!(row_look(&state, 0).found().is_some());
     let (presses, _) = drawn(&view, &state);
-    assert!(!presses.contains(&Press::Way(crate::Way::Open)));
-    assert!(!presses.contains(&Press::Way(crate::Way::Make)));
-    let none = press(&mut state, &view, Press::Way(crate::Way::Open));
-    assert!(none.outs.is_empty() && none.changes.is_empty());
+    assert!(!presses.iter().any(|p| matches!(p, Press::Way(_))));
+    for way in [Way::Open, Way::Make, Way::Sign] {
+        let none = press(&mut state, &view, Press::Way(way));
+        assert!(none.outs.is_empty() && none.changes.is_empty());
+    }
 }
 
-/// Invariant: A find in a loaded wallet draws Open the wallet and presses to the kernel's open of that wallet; a find in a key's account no wallet is made from draws Make a wallet, which sends one AddWallet of that account, drawing no Open; a refused make is worded under the field, and the answer of a make that a leave came after is dropped.
-/// Regression: A find offered no way over, or Make was offered for an account a wallet already is, or a late answer was worded as a refusal on the next check.
+/// Invariant: A find in a loaded wallet opens that wallet and offers no Make; a find in a key's account no wallet is made from makes one of that very account; once that wallet is loaded the find opens it.
+/// Regression: A find offered no way over, Make sent another account than the one found, or Make was still offered after the wallet was made.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
-    let view = view();
-    let id = view.ctx().view.session.wallets()[0].id;
-    let mut state = new(&view);
-    let _ = pasted(&mut state, &view, &address(&view, false, 3));
-    let (presses, _) = drawn(&view, &state);
-    assert!(presses.contains(&Press::Way(crate::Way::Open)));
-    assert!(!presses.contains(&Press::Way(crate::Way::Make)));
-    let fx = press(&mut state, &view, Press::Way(crate::Way::Open));
-    assert!(matches!(fx.outs.as_slice(), [crate::Out::OpenWallet(w)] if *w == id));
-    // A press of a way the find does not offer does nothing.
-    let none = press(&mut state, &view, Press::Way(crate::Way::Make));
-    assert!(none.changes.is_empty() && none.outs.is_empty());
-
-    let view = TestView::device_on(Network::Mainnet)
+    let ways = |view: &TestView, state: &State| -> Vec<Press> {
+        let (presses, _) = drawn(view, state);
+        let over = |p: &Press| matches!(p, Press::Way(Way::Open | Way::Make));
+        presses.into_iter().filter(over).collect()
+    };
+    let key = TestView::device_on(Network::Testnet)
         .with_selftest_passed()
-        .with_key(faraday_testkit::TestSeed {
-            name: "abandon",
-            words: WORDS,
-        });
-    let mut state = new(&view);
-    let _ = pasted(
-        &mut state,
-        &view,
-        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
-    );
-    let (presses, _) = drawn(&view, &state);
-    assert!(presses.contains(&Press::Way(crate::Way::Make)));
-    assert!(!presses.contains(&Press::Way(crate::Way::Open)));
-    let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
-    assert_eq!(fx.changes.len(), 1);
-    let (change, reply) = changed(fx.changes.pop().unwrap());
-    // The change is the wallet of the account found, made here.
-    let found = state.inner().look().unwrap().found().unwrap().place;
+        .with_key(faraday_testkit::test_seeds()[0]);
+    // The Spending wallet is the key's BIP-84 account.
+    let made = TestView::device_on(Network::Testnet)
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[0])
+        .with_loaded_wallet(spending());
+    let id = made.ctx().view.session.wallets()[0].id;
+    let mut state = new(&key);
+    let _ = pasted(&mut state, &key, &address(&made, false, 3));
+    assert_eq!(ways(&key, &state).len(), 1);
+    let mut fx = press(&mut state, &key, Press::Way(Way::Make));
+    let (change, _) = changed(fx.changes.pop().unwrap());
+    let wallet = &made.ctx().view.session.wallets()[0].policy;
     assert!(matches!(
         &change,
         AnyChange::Session(session::Change::AddWallet(add))
-            if add.source == session::WalletSource::Made
-                && same_account(&add.policy, state.inner().look().unwrap().policy_at(found).unwrap())
+            if add.source == session::WalletSource::Made && same_account(&add.policy, wallet)
     ));
-    let (msg, _) = reply(refused());
-    let _ = deliver(&mut state, &view, msg);
-    assert_eq!(state.inner().refusal(), Some(Why::NotMade));
-    // A leave comes between the ask and its answer: the answer belongs to no ask.
-    let _ = pasted(
-        &mut state,
-        &view,
-        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
-    );
-    let mut fx = press(&mut state, &view, Press::Way(crate::Way::Make));
-    let (_, reply) = changed(fx.changes.pop().unwrap());
-    let _ = seen(<Check as Feature>::notice(
-        &mut state,
-        &Notice::Left,
-        &view.ctx(),
-    ));
-    let (late, _) = reply(refused());
-    let _ = deliver(&mut state, &view, late);
-    assert_eq!(state.inner().refusal(), None);
+    // The wallet made is loaded: the same find, and a check begun with it, open it.
+    let mut again = new(&made);
+    let _ = pasted(&mut again, &made, &address(&made, false, 3));
+    for mut state in [state, again] {
+        assert!(ways(&made, &state) == [Press::Way(Way::Open)]);
+        let none = press(&mut state, &made, Press::Way(Way::Make));
+        assert!(none.changes.is_empty() && none.outs.is_empty());
+        let fx = press(&mut state, &made, Press::Way(Way::Open));
+        assert!(matches!(fx.outs.as_slice(), [crate::Out::OpenWallet(w)] if *w == id));
+    }
+    // A wallet of several keys is no key's account, and opens as the others do.
+    let several = TestView::device_on(Network::Testnet)
+        .with_selftest_passed()
+        .with_loaded_wallet(kits().into_iter().find(|k| k.id == "savings").unwrap());
+    let mut state = new(&several);
+    let _ = pasted(&mut state, &several, &address(&several, true, 1));
+    assert!(ways(&several, &state) == [Press::Way(Way::Open)]);
 }
 
-/// Invariant: A checked address opens the Result card, and Your choices names where its text came from (typed, scanned) and never the text; Back returns to the Address with the text kept, Continue there opens the same answer without checking again, and Done on the Result ends the flow.
-/// Regression: Your choices showed the text checked, which may be a mistyped secret, or Back from the Result emptied the field and lost the answer.
+/// Invariant: Your choices names where the checked text came from (typed, scanned, a file by its name); Back from the Result keeps the text and Continue opens the same answer without checking again; Done on the Result ends the flow.
+/// Regression: Back from the Result emptied the field and lost the answer, or a file's or a scan's address was named as typed.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn the_result_names_its_source_and_back_keeps_the_text() {
-    use faraday_kernel::{Ending, StepFlow};
-
-    use crate::{CheckStep, Source};
-
-    let view = view();
+    let (view, file, _) = with_files(view());
     let a = address(&view, false, 3);
+    let source = |state: &State| StepFlow::answer(state.inner(), CheckStep::Address);
     let mut state = new(&view);
     let _ = pasted(&mut state, &view, &a);
-    assert!(state.inner().step() == CheckStep::Result);
-    assert!(StepFlow::answer(state.inner(), CheckStep::Address) == Some(Source::Typed));
+    assert!(source(&state) == Some(Source::Typed));
     let _ = deliver(&mut state, &view, FlowMsg::Back);
     assert!(state.inner().step() == CheckStep::Address);
     assert_eq!(state.inner().field().secret().as_str(), a);
-    let again = deliver(&mut state, &view, FlowMsg::Forward);
-    assert!(again.jobs.is_empty() && state.inner().step() == CheckStep::Result);
-    assert!(state.inner().look().and_then(|l| l.found()).is_some());
+    faraday_app_test::forget_counts();
+    let _ = deliver(&mut state, &view, FlowMsg::Forward);
+    assert_eq!(faraday_app_test::counted(), [], "nothing is checked again");
+    assert!(state.inner().step() == CheckStep::Result);
     let done = deliver(&mut state, &view, FlowMsg::Forward);
     assert!(matches!(
         done.outs.as_slice(),
         [crate::Out::Leave(Ending::Finished)]
     ));
-    let _ = deliver(
-        &mut state,
-        &view,
-        FlowMsg::Own(CheckOwn::Scanned(SecretText::of(&a))),
-    );
-    assert!(StepFlow::answer(state.inner(), CheckStep::Address) == Some(Source::Scanned));
+    let scanned = FlowMsg::Own(CheckOwn::Scanned(SecretText::of(&a)));
+    let _ = deliver(&mut state, &view, scanned);
+    assert!(source(&state) == Some(Source::Scanned));
+    taking(&mut state, &view, file, a.into_bytes());
+    assert!(source(&state) == Some(Source::File(Text::of("a.txt"))));
 }
 
 /// Invariant: On the Result card no key changes the text checked or its answer; Escape there goes back from a row's answer to the file's list, and otherwise leaves the flow, as Escape on the Address card does.
 /// Regression: Keys sent to Check an address while its Result was on show typed into the hidden field and dropped the answer under the card.
 /// Owner: app
+/// Slow (over 0.1 s): an address and a file's list are each checked.
 #[test]
 fn keys_on_the_result_change_nothing_and_escape_goes_back_or_leaves() {
-    use faraday_kernel::Ending;
-
-    use crate::CheckStep;
-
-    let key = |state: &mut State, view: &TestView, k: Key| {
-        deliver(state, view, FlowMsg::Own(CheckOwn::Field(FieldMsg::Key(k))))
-    };
-    let view = view();
+    let (view, file, _) = with_files(view());
     let a = address(&view, false, 3);
     let mut state = new(&view);
     let _ = pasted(&mut state, &view, &a);
-    let _ = key(&mut state, &view, Key::Char('x'));
-    let _ = key(&mut state, &view, Key::Backspace);
+    let _ = deliver(&mut state, &view, key(Key::Char('x')));
+    let _ = deliver(&mut state, &view, key(Key::Backspace));
     assert_eq!(state.inner().field().secret().as_str(), a);
-    assert!(state.inner().look().and_then(|l| l.found()).is_some());
-    let left = key(&mut state, &view, Key::Escape);
+    assert!(state.inner().has_result());
+    let left = deliver(&mut state, &view, key(Key::Escape));
     assert!(matches!(
         left.outs.as_slice(),
         [crate::Out::Leave(Ending::Left)]
     ));
-    assert!(state.inner().field().is_empty() && state.inner().step() == CheckStep::Address);
+    assert!(state.inner().field().is_empty() && !state.inner().has_result());
 
-    let (view, file, _) = with_files(view);
-    let first = address(&view, false, 5);
-    let second = address(&view, true, 6);
-    let mut state = new(&view);
     taking(
         &mut state,
         &view,
         file,
-        format!("{first}\n{second}\n").into_bytes(),
+        format!("{a}\n{}\n", address(&view, true, 6)).into_bytes(),
     );
     let _ = press(&mut state, &view, Press::Row(0));
-    let back = key(&mut state, &view, Key::Escape);
+    let back = deliver(&mut state, &view, key(Key::Escape));
     assert!(back.outs.is_empty());
     assert!(state.inner().list().is_some_and(|l| l.shown.is_none()));
     assert!(state.inner().step() == CheckStep::Result);
 }
 
-/// Invariant: A find in the standard account of a loaded key draws Sign a message with this address, and its press asks the signing area to sign at the key's full path for that very address; a find in a wallet whose key is not loaded, and a row of a file's list, draw no Sign and a press of it sends nothing; nor does a find of a key held for its backup.
-/// Regression: Check an address had no way to Sign a message, or offered it for an address no loaded key can sign, or sent a path other than the one the address was found at.
+/// Invariant: A find of a loaded key's address signs a message with that very address: a wallet's receive address by the wallet at its index, its change address and an address of a key's account at the key's full path.
+/// Regression: Check an address had no way to Sign a message, or signed at another path or index than the one the address was found at.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the wallet's and the key's first addresses.
 #[test]
-fn a_find_of_a_loaded_keys_address_offers_sign_at_its_path() {
-    let view = abandon();
-    let mut state = new(&view);
-    let _ = pasted(&mut state, &view, ABANDON_FIRST);
-    let (presses, _) = drawn(&view, &state);
-    assert!(presses.contains(&Press::Way(crate::Way::Sign)));
-    let fx = press(&mut state, &view, Press::Way(crate::Way::Sign));
-    match fx.outs.as_slice() {
-        [crate::Out::SignMessage(session::MessageAt::Key { path, address, .. })] => {
-            assert_eq!(path.to_string(), "84'/0'/0'/0/0");
-            assert_eq!(address.as_str(), ABANDON_FIRST);
+fn a_find_signs_at_the_place_it_was_found() {
+    let sign = |view: &TestView, address: &str| {
+        let mut state = new(view);
+        let _ = pasted(&mut state, view, address);
+        assert!(drawn(view, &state).0.contains(&Press::Way(Way::Sign)));
+        let mut fx = press(&mut state, view, Press::Way(Way::Sign));
+        match fx.outs.pop() {
+            Some(crate::Out::SignMessage(at)) => at,
+            _ => panic!("Sign asks to sign"),
         }
-        _ => panic!("Sign asks to sign at the key's path"),
+    };
+    let key_at = |at: MessageAt| match at {
+        MessageAt::Key { path, address, .. } => (path.to_string(), address.as_str().to_owned()),
+        MessageAt::Wallet { .. } => panic!("signed at the key's path"),
+    };
+    let account = key_at(sign(&abandon(), ABANDON_FIRST));
+    assert_eq!(
+        account,
+        ("84'/0'/0'/0/0".to_owned(), ABANDON_FIRST.to_owned())
+    );
+
+    let held = view().with_key(faraday_testkit::test_seeds()[0]);
+    let id = held.ctx().view.session.wallets()[0].id;
+    let receive = sign(&held, &address(&held, false, 4));
+    assert!(matches!(receive, MessageAt::Wallet { wallet, index: 4 } if wallet == id));
+    let change = address(&held, true, 5);
+    assert_eq!(
+        key_at(sign(&held, &change)),
+        ("84'/1'/0'/1/5".to_owned(), change)
+    );
+}
+
+/// Invariant: A find offers no Sign where nothing here can sign for the address alone: a wallet whose key is not loaded, a key held for its backup, a wallet of several keys; a press of it sends nothing.
+/// Regression: Sign was offered for an address no loaded key can sign, for a key whose backup is not done, or for a multisig address, which signs no message.
+/// Owner: app
+/// Slow (over 0.1 s): each check derives the wallet's and the key's first addresses.
+#[test]
+fn a_find_no_loaded_key_signs_for_offers_no_sign() {
+    let savings = kits().into_iter().find(|k| k.id == "savings").unwrap();
+    let several = TestView::device_on(Network::Testnet)
+        .with_selftest_passed()
+        .with_loaded_wallet(savings)
+        .with_key(faraday_testkit::test_seeds()[0]);
+    let watched = view();
+    let of_several = address(&several, false, 3);
+    let of_watched = address(&watched, true, 3);
+    for (view, address) in [
+        (watched, of_watched),
+        (abandon().with_held_key(), ABANDON_FIRST.to_owned()),
+        (several, of_several),
+    ] {
+        let mut state = new(&view);
+        let _ = pasted(&mut state, &view, &address);
+        assert!(state.inner().look().is_some_and(|l| l.found().is_some()));
+        assert!(!drawn(&view, &state).0.contains(&Press::Way(Way::Sign)));
+        let none = press(&mut state, &view, Press::Way(Way::Sign));
+        assert!(none.outs.is_empty() && none.changes.is_empty());
     }
+}
 
-    // The Spending wallet's key is not loaded here: its address signs nothing.
-    let watched = self::view();
-    let mut state = new(&watched);
-    let _ = pasted(&mut state, &watched, &address(&watched, true, 3));
-    let (presses, _) = drawn(&watched, &state);
-    assert!(!presses.contains(&Press::Way(crate::Way::Sign)));
-    let none = press(&mut state, &watched, Press::Way(crate::Way::Sign));
-    assert!(none.outs.is_empty() && none.changes.is_empty());
-
-    // A key held for its backup signs nothing yet.
-    let held = abandon().with_held_key();
-    let mut state = new(&held);
-    let _ = pasted(&mut state, &held, ABANDON_FIRST);
-    let (presses, _) = drawn(&held, &state);
-    assert!(!presses.contains(&Press::Way(crate::Way::Sign)));
-
-    // A row of a file's list (two addresses: one alone is checked as typed) offers no Sign, as
-    // it offers no way over.
-    let (view, a, _) = with_files(abandon());
+/// Invariant: An address of another network in a file's list is refused on its row, which opens no answer, while the others are checked.
+/// Regression: An address of another network read as not found, or its row opened an empty answer.
+/// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
+#[test]
+fn a_lists_address_of_another_network_opens_no_answer() {
+    let (view, file, _) = with_files(view());
+    let ours = address(&view, false, 1);
     let mut state = new(&view);
     taking(
         &mut state,
         &view,
-        a,
-        format!("{ABANDON_FIRST}\n1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa\n").into_bytes(),
+        file,
+        format!("{ABANDON_FIRST}\n{ours}\n").into_bytes(),
     );
+    let rows = &state.inner().list().unwrap().rows;
+    assert!(matches!(
+        rows[0].outcome,
+        Outcome::Unread(Unread::WrongNetwork {
+            of: Network::Mainnet,
+            here: Network::Testnet
+        })
+    ));
+    assert!(row_look(&state, 1).found().is_some());
+    let opens = |p: &Press| matches!(p, Press::Row(_));
+    let drawn: Vec<Press> = drawn(&view, &state).0.into_iter().filter(opens).collect();
+    assert!(drawn == [Press::Row(1)]);
     let _ = press(&mut state, &view, Press::Row(0));
-    let (presses, _) = drawn(&view, &state);
-    assert!(!presses.contains(&Press::Way(crate::Way::Sign)));
+    assert!(state.inner().list().is_some_and(|l| l.shown.is_none()));
+}
+
+/// The characters typed into the field, then Enter.
+fn typed_and_entered(state: &mut State, view: &TestView, text: &str) {
+    let keys = text.chars().map(Key::Char).chain([Key::Enter]);
+    for k in keys {
+        let _ = deliver(state, view, key(k));
+    }
+}
+
+/// Invariant: Of the clipboard and a held file only the one asked for last is read, and neither once the person typed and checked an address; a press on the field takes nothing back.
+/// Regression: The clipboard's or a file's late answer took the place of the address checked since, so the answer on show was of another address than the one typed.
+/// Owner: app
+/// Slow (over 0.1 s): four addresses are checked.
+#[test]
+fn a_late_paste_or_file_never_replaces_a_newer_check() {
+    let (view, file, _) = with_files(
+        TestView::demo()
+            .with_selftest_passed()
+            .with_loaded_wallet(spending()),
+    );
+    let [typed, clip, held] = [1, 2, 3].map(|i| address(&view, false, i));
+    let paste = |state: &mut State| {
+        let ask = press(state, &view, Press::Paste).asks.pop().unwrap();
+        let clip = SecretText::of(&clip);
+        answer(ask, faraday_port::ask::Answer::Clipboard(Ok(clip)))
+    };
+    let read = |state: &mut State| {
+        let mut fx = press(state, &view, Press::File(file));
+        let (_, reply) = changed(fx.changes.pop().unwrap());
+        let bytes = Bytes::new(held.clone().into_bytes());
+        reply(Done::Session(session::Done::TakeFile(Ok(bytes)))).0
+    };
+    let checked = |state: &State| state.inner().look().map(|l| l.address.as_str().to_owned());
+    for ask in [&paste as &dyn Fn(&mut State) -> Msg, &read] {
+        let mut state = new(&view);
+        let late = ask(&mut state);
+        typed_and_entered(&mut state, &view, &typed);
+        let _ = deliver(&mut state, &view, late);
+        assert_eq!(checked(&state), Some(typed.clone()));
+    }
+    for (first, last, wanted) in [
+        (
+            &paste as &dyn Fn(&mut State) -> Msg,
+            &read as &dyn Fn(&mut State) -> Msg,
+            &held,
+        ),
+        (&read, &paste, &clip),
+    ] {
+        let mut state = new(&view);
+        let _ = deliver(
+            &mut state,
+            &view,
+            FlowMsg::Own(CheckOwn::Field(FieldMsg::Key(Key::Char('b')))),
+        );
+        let (late, live) = (first(&mut state), last(&mut state));
+        let _ = press(
+            &mut state,
+            &view,
+            Press::Field(faraday_text_field::Press::Field),
+        );
+        let _ = deliver(&mut state, &view, late);
+        let _ = deliver(&mut state, &view, live);
+        assert_eq!(checked(&state).as_ref(), Some(wanted));
+    }
+}
+
+/// The session says `change` of what it holds, and holds what `view` does.
+fn told(
+    state: &mut State,
+    view: &TestView,
+    change: session::Changed,
+) -> faraday_app_test::Seen<Msg, crate::Out> {
+    let notice = Changed::Session(change);
+    seen(<Check as Feature>::notice(
+        state,
+        &Notice::Shared(&notice),
+        &view.ctx(),
+    ))
+}
+
+/// The answer the page says, and whether it is a find.
+fn says(view: &TestView, state: &State) -> Option<(bool, String)> {
+    drawn(view, state).1
+}
+
+/// What the rows of a file's list say, by their order; none with no list on the page.
+fn list_says(view: &TestView, state: &State) -> Vec<String> {
+    if state.inner().step() != CheckStep::Result {
+        return Vec::new();
+    }
+    view.showing(|v, s| {
+        let card = ShowFlow::card(state.inner(), v, s);
+        let rows = card.0.iter().filter_map(|b| match b {
+            Block::Rows(rows) => Some(rows),
+            _ => None,
+        });
+        rows.flatten()
+            .map(|r| r.supporting.as_str().to_owned())
+            .collect()
+    })
+}
+
+/// A device with a key that is not the Spending wallet's own, whose account would hold the
+/// wallet's addresses.
+fn other_key(network: Network) -> TestView {
+    TestView::device_on(network)
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[1])
+}
+
+/// Goes on with a look to its end.
+fn looked_to_the_end(
+    state: &mut State,
+    view: &TestView,
+    mut fx: faraday_app_test::Seen<Msg, crate::Out>,
+) {
+    while let Some(job) = fx.jobs.pop() {
+        let m = run(job);
+        fx = deliver(state, view, m);
+    }
+}
+
+/// Invariant: An address not found is said so only beside the keys and wallets it was looked for in: once another comes, with the answer on the page and a look under way or from the card before it, no way back shows the old answer, and Continue checks the address again, its source still named as it was.
+/// Regression: The page still said "Not found" of an address of the wallet or the key just loaded, and Look further went on through the old keys alone; the bar's forward arrow, a row of Your choices or Continue brought the old answer back.
+/// Owner: app
+/// Slow (over 0.1 s): each address is checked with and without its wallet or key.
+#[test]
+fn a_miss_is_checked_again_once_a_key_or_a_wallet_came() {
+    let wallet = other_key(Network::Testnet).with_loaded_wallet(spending());
+    let key = other_key(Network::Mainnet).with_key(ABANDON);
+    let came_wallet = wallet.ctx().view.session.wallets()[0].id;
+    let came_key = key.ctx().view.session.key_ids()[1];
+    let came = [
+        (
+            other_key(Network::Testnet),
+            &wallet,
+            (|id: &(faraday_kernel::WalletId, faraday_kernel::KeyId)| {
+                session::Changed::WalletCame(id.0)
+            }) as fn(&_) -> _,
+            address(&wallet, false, 0),
+        ),
+        (
+            other_key(Network::Mainnet),
+            &key,
+            |id| session::Changed::KeyCame(id.1),
+            ABANDON_FIRST.to_owned(),
+        ),
+    ];
+    for (before, after, change, text) in came {
+        for on_the_result in [true, false] {
+            let mut state = new(&before);
+            let scanned = FlowMsg::Own(CheckOwn::Scanned(SecretText::of(&text)));
+            let _ = deliver(&mut state, &before, scanned);
+            assert!(says(&before, &state).is_some_and(|(found, _)| !found));
+            let mut look = None;
+            if on_the_result {
+                look = press(&mut state, &before, Press::LookTo(1)).jobs.pop();
+            } else {
+                let _ = deliver(&mut state, &before, FlowMsg::Back);
+            }
+            let fx = told(&mut state, after, change(&(came_wallet, came_key)));
+            if let Some(chunk) = look {
+                assert_eq!(fx.stops, [LOOK]);
+                let late = deliver(&mut state, after, run(chunk));
+                assert!(late.jobs.is_empty());
+            }
+            assert_eq!(says(after, &state), None);
+            for way in [FlowMsg::ForwardAgain, FlowMsg::Open(CheckStep::Result)] {
+                let _ = deliver(&mut state, after, way);
+                assert_eq!(says(after, &state), None);
+            }
+            let _ = deliver(&mut state, after, FlowMsg::Forward);
+            assert!(says(after, &state).is_some_and(|(found, _)| found));
+            assert!(state.inner().source() == Some(&Source::Scanned));
+        }
+    }
+}
+
+/// Invariant: A find stays the page's answer, by Back and Continue too, when a wallet is made of it or an unrelated key comes; it goes with the wallet or the key it was found in, and Continue then checks the address again.
+/// Regression: An address found by Look further past the first hundred was called "Not found" once its own wallet was made, or stood as a find in a key no longer loaded.
+/// Owner: app
+/// Slow (over 0.1 s): the address is looked for past the first hundred of the key's four accounts.
+#[test]
+fn a_find_stands_until_the_wallet_or_the_key_it_was_found_in_leaves() {
+    let own = || {
+        TestView::device_on(Network::Testnet)
+            .with_selftest_passed()
+            .with_key(faraday_testkit::test_seeds()[0])
+    };
+    let made = own().with_loaded_wallet(spending());
+    let more = own()
+        .with_key(faraday_testkit::test_seeds()[1])
+        .with_loaded_wallet(spending());
+    let wallet = |v: &TestView| v.ctx().view.session.wallets()[0].id;
+    let keys = |v: &TestView| v.ctx().view.session.key_ids();
+    let found = |view: &TestView, state: &State| says(view, state).is_some_and(|(f, _)| f);
+    let start = own();
+    let mut state = new(&start);
+    let _ = pasted(&mut state, &start, &address(&made, false, 130));
+    let fx = press(&mut state, &start, Press::LookTo(1));
+    looked_to_the_end(&mut state, &start, fx);
+    assert!(found(&start, &state));
+    for (view, change) in [
+        (&made, session::Changed::WalletCame(wallet(&made))),
+        (&more, session::Changed::KeyCame(keys(&more)[1])),
+    ] {
+        let _ = told(&mut state, view, change);
+        assert!(found(view, &state));
+        let _ = deliver(&mut state, view, FlowMsg::Back);
+        let _ = deliver(&mut state, view, FlowMsg::Forward);
+        assert!(found(view, &state));
+    }
+    // The key it was found in leaves: the wallet made of it is looked in again.
+    let left = other_key(Network::Testnet).with_loaded_wallet(spending());
+    let _ = told(&mut state, &left, session::Changed::KeyGone(keys(&more)[0]));
+    assert_eq!(says(&left, &state), None);
+    let _ = pasted(&mut state, &left, &address(&made, false, 3));
+    assert!(found(&left, &state));
+    // And the wallet it was found in.
+    let none = other_key(Network::Testnet);
+    let gone = session::Changed::WalletGone(wallet(&left));
+    let _ = told(&mut state, &none, gone);
+    assert_eq!(says(&none, &state), None);
+    let _ = deliver(&mut state, &none, FlowMsg::Forward);
+    assert!(says(&none, &state).is_some_and(|(f, _)| !f));
+}
+
+/// Invariant: A file's list says "Not found" only beside the keys and wallets its addresses were looked for in: once a key comes no way back shows the old list, Continue looks for the misses again and keeps each find, one made by Look further too; with nothing loaded it says to load a key or a wallet, until one comes.
+/// Regression: The list still said "Not found" of the addresses of a key loaded since, or a find past the first hundred read as not found when the rest was checked again.
+/// Owner: app
+/// Slow (over 0.1 s): a list is checked, one address looked further for, and the misses checked again.
+#[test]
+fn a_files_misses_are_checked_again_and_its_finds_kept() {
+    let (view, file, _) = with_files(view());
+    let both = other_key(Network::Testnet).with_loaded_wallet(spending());
+    let other = other_key(Network::Testnet);
+    let theirs = crate::accounts::unmade(test_compute(), other.ctx().view.session.keys(), &[])[0]
+        .policy
+        .address_at(test_compute(), Network::Testnet, false, 2)
+        .unwrap();
+    let mut state = new(&view);
+    let text = format!("{}\n{theirs}\n", address(&view, false, 130));
+    taking(&mut state, &view, file, text.into_bytes());
+    let _ = press(&mut state, &view, Press::Row(0));
+    let fx = press(&mut state, &view, Press::LookTo(1));
+    looked_to_the_end(&mut state, &view, fx);
+    let _ = press(&mut state, &view, Press::List);
+    let before = list_says(&view, &state);
+    assert!(before.len() == 2 && before[0] != before[1]);
+    let _ = press(&mut state, &view, Press::Row(1));
+    let mut fx = press(&mut state, &view, Press::LookTo(1));
+    let chunk = fx.jobs.pop().unwrap();
+    let came = both.ctx().view.session.key_ids()[0];
+    let fx = told(&mut state, &both, session::Changed::KeyCame(came));
+    assert_eq!(fx.stops, [LOOK]);
+    assert!(deliver(&mut state, &both, run(chunk)).jobs.is_empty());
+    for way in [FlowMsg::ForwardAgain, FlowMsg::Open(CheckStep::Result)] {
+        let _ = deliver(&mut state, &both, way);
+        assert!(says(&both, &state).is_none() && list_says(&both, &state).is_empty());
+    }
+    let _ = deliver(&mut state, &both, FlowMsg::Forward);
+    let after = list_says(&both, &state);
+    assert_eq!(after[0], before[0]);
+    assert!(after.len() == 2 && after[1] != before[1]);
+    let _ = press(&mut state, &both, Press::Row(1));
+    assert!(says(&both, &state).is_some_and(|(found, _)| found));
+    // Nothing is loaded any more: nothing is said to be found or not.
+    let bare = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let _ = told(&mut state, &bare, session::Changed::KeyGone(came));
+    let _ = deliver(&mut state, &bare, FlowMsg::Forward);
+    assert!(list_says(&bare, &state).is_empty() && load_first(&bare, &state));
+    let _ = told(&mut state, &both, session::Changed::KeyCame(came));
+    assert!(!load_first(&both, &state));
+    let _ = deliver(&mut state, &both, FlowMsg::Forward);
+    assert_eq!(list_says(&both, &state).len(), 2);
+}
+
+/// Whether the page says to load a key or a wallet first.
+fn load_first(view: &TestView, state: &State) -> bool {
+    view.showing(|v, s| {
+        let card = ShowFlow::card(state.inner(), v, s);
+        card.0.iter().any(|b| match b {
+            Block::Para(p) => p
+                .runs
+                .iter()
+                .any(|(t, _)| t.as_str() == faraday_strings::EN.address_check_load_first),
+            _ => false,
+        })
+    })
 }

@@ -319,3 +319,22 @@ fn a_rounds_nonce_and_sign_steps_draw_at_their_press() {
         assert_eq!(flow.inner().draws_at_press(), draws, "{:?}", step.index());
     }
 }
+
+/// Invariant: A MuSig2 spend gets its aggregate signature, and is finished, only once every participant's partial signature is in: with one missing no input is signed, and with all of them it is.
+/// Regression: The aggregate is made from the partials that are there, so the input reads as signed by a signature no node accepts; or it is never made, and a spend everyone signed never finishes.
+/// Owner: app
+#[test]
+fn a_musig2_spend_is_finished_only_with_every_partial_in() {
+    // Seed 3's partial is in from its last pass.
+    let (bytes, mut rounds) = all_nonces();
+    let two = musig_pass(0, &bytes, &mut rounds[0], [0; 32]).expect("seed 1 signs");
+    let three = musig_pass(1, &two, &mut rounds[1], [0; 32]).expect("seed 2 signs");
+    // The last signer wrote the aggregate too: left out, as by one that writes its partial alone.
+    let three = crate::review_tests::tweaked(&three, |p| p.inputs[0].tap_key_sig = None);
+    for (bytes, all) in [(two, false), (three, true)] {
+        let (_, flow) = at(bytes, Step::Transaction);
+        let spend = &flow.inner().open().expect("opened").work.spend;
+        assert_eq!(spend.psbt.inner().inputs[0].tap_key_sig.is_some(), all);
+        assert_eq!(spend.finished.is_some(), all);
+    }
+}

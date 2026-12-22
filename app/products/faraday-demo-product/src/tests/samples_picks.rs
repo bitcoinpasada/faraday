@@ -3,7 +3,10 @@
 
 use faraday_strip::{Menu, Pick, Press as Strip};
 
+use faraday_fixture_adapters::Scripted;
+
 use super::{Run, strip};
+use crate::Press;
 
 /// A window tall enough that the sheet shows every row, drawing the text it holds.
 #[expect(
@@ -101,4 +104,65 @@ fn load_ticked_brings_in_only_what_was_picked() {
     assert!(!run.on_screen(&strip(Strip::Load)), "the sheet closes");
     assert!(says(&run, "Loaded 1 key"), "{:?}", drawn(&run));
     assert_eq!(run.page(), home, "no wallet came in, so none is shown");
+}
+
+/// Opens one of Tools' pages by its tile.
+fn open_tool(run: &mut Run, tool: faraday_kernel::Tool) {
+    use faraday_online::Page;
+    run.touch(&Press::App(faraday_online::Press::Open(Page::Device(
+        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+    ))));
+    settled(run);
+    run.touch(&Press::App(faraday_online::Press::Device(
+        faraday_device::Press::Tools(faraday_tools_area::Press::Catalog(tool)),
+    )));
+    settled(run);
+}
+
+/// Loads one sample key alone from the sheet, over the page open.
+fn load_key(run: &mut Run, i: u8) {
+    open(run);
+    pick(run, Pick::Key(i));
+    run.touch(&strip(Strip::Load));
+    settled(run);
+}
+
+/// Invariant: A sample key loaded with no wallet leaves the page under the sheet open, and that page takes the key in: Explore reads out its address, and Check an address no longer says "Not found" of an address looked for in the other keys alone, until Continue checks it again.
+/// Regression: The page under the sheet is not left, so it was told of nothing but the key: Explore drew no address until a press, and the old "Not found" stood beside a key it was not looked for in.
+/// Owner: app
+#[test]
+fn a_sample_key_loaded_over_a_page_is_taken_in_by_it() {
+    let mut run = tall();
+    open_tool(&mut run, faraday_kernel::Tool::Explore);
+    let explore = run.page();
+    let address = Press::App(faraday_online::Press::Device(
+        faraday_device::Press::Wallets(faraday_wallets_area::Press::Addresses(
+            faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Code(
+                faraday_kernel::CodeOf::Address,
+            )),
+        )),
+    ));
+    assert!(!run.on_screen(&address));
+    load_key(&mut run, 0);
+    assert_eq!(run.page(), explore);
+    assert!(run.on_screen(&address));
+
+    open_tool(&mut run, faraday_kernel::Tool::CheckAddress);
+    let check = run.page();
+    run.fixtures.input(&[
+        Scripted::Text(faraday_port::Text::of(
+            "tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
+        )),
+        Scripted::Key(faraday_port::event::Key::Enter),
+    ]);
+    settled(&mut run);
+    let missed = faraday_strings::EN.address_check_missed;
+    assert!(says(&run, missed));
+    load_key(&mut run, 1);
+    assert_eq!(run.page(), check);
+    assert!(!says(&run, missed));
+    run.fixtures
+        .input(&[Scripted::Key(faraday_port::event::Key::Enter)]);
+    settled(&mut run);
+    assert!(says(&run, missed));
 }

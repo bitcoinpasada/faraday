@@ -5,6 +5,7 @@
 use faraday_bip::keys::ScriptType;
 use faraday_bip::policy::{Template, WalletPolicy};
 use faraday_crypto::work::Compute;
+use faraday_kernel::Ctx;
 use faraday_kernel::session::WalletView;
 use faraday_keys::{Keys, Spec};
 use faraday_text::{Text, text};
@@ -15,6 +16,29 @@ pub(crate) struct Account {
     pub(crate) label: Text,
     /// The single-key wallet the account is.
     pub(crate) policy: WalletPolicy,
+}
+
+/// Where an address is looked for: the loaded wallets, then the standard accounts of the loaded
+/// keys that no wallet is made from. An answer is given beside these and no others.
+pub(crate) struct Places<'a> {
+    pub(crate) wallets: &'a [WalletView],
+    pub(crate) keys: &'a Keys,
+    pub(crate) accounts: Vec<Account>,
+}
+
+impl<'a> Places<'a> {
+    /// Costs what [`unmade`] costs. The places of the session as it is now; none with no wallet
+    /// and no key loaded.
+    pub(crate) fn of(cx: &Ctx<'a>) -> Option<Places<'a>> {
+        let wallets = cx.view.session.wallets();
+        let keys = cx.view.session.keys();
+        let accounts = unmade(cx.compute, keys, wallets);
+        (wallets.len() + accounts.len() > 0).then_some(Places {
+            wallets,
+            keys,
+            accounts,
+        })
+    }
 }
 
 /// The single-key kinds searched: native SegWit first, as most wallets are.

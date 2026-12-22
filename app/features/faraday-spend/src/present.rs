@@ -19,6 +19,7 @@ use faraday_ways_in::Opening;
 
 use faraday_present::vault_keys::{locked, passphrase_seeds};
 
+use crate::problem::Cause;
 use crate::register::{KeyRow, Mark};
 use crate::review::{Stop, review_stop};
 use crate::vault_keys::NoVaultKey;
@@ -763,11 +764,22 @@ impl Spend {
                 s.step_signatures
             };
             if !w.spend.nonce_hold {
-                blocks.push(Block::Caution(CautionModel {
-                    text: Shown::made(Text::fill(
+                // What keeps it from being finished, where that is no signature still to come
+                // (`main`'s `step_finish`).
+                let why = w
+                    .unfinished
+                    .as_ref()
+                    .filter(|_| w.refused.is_some() || w.signers.len() >= w.needed);
+                let said = match why {
+                    Some(Cause::NotEnoughSignatures) => Text::of(s.wallet_script_unsatisfied),
+                    Some(why) => why.words(s),
+                    None => Text::fill(
                         s.step_needs,
                         &[Text::num(missing as u64).as_str(), &more, noun],
-                    )),
+                    ),
+                };
+                blocks.push(Block::Caution(CautionModel {
+                    text: Shown::made(said),
                     size: CautionSize::Body,
                 }));
             }
@@ -1578,7 +1590,7 @@ impl ShowFlow for Spend {
                     // A fee a hold accepts (F136, `main`'s `review_stop_block`): the fee, its
                     // rate and its share of what is sent in the error tone, the cases such a fee
                     // is for, and the hold.
-                    Some(Stop::HoldFirst) if w.held.is_empty() => {
+                    Some(Stop::HoldFirst) => {
                         // A share that cannot be worked out (nothing is sent) is left out, and
                         // a fee not known reads "Not known": never a blank or a zero.
                         let fee = thousands(i.fee.to_sat());
@@ -1602,7 +1614,12 @@ impl ShowFlow for Spend {
                             label: Shown::plain(s.step_fee_hold),
                             tone: HoldTone::Warning,
                             id: HOLD,
-                            offered: self.offered(view, Press::Hold),
+                            offered: self.offered(
+                                view,
+                                Press::Hold {
+                                    shown: i.holdable(),
+                                },
+                            ),
                         }));
                     }
                     Some(stop) => blocks.push(Block::Lost(CautionModel {
