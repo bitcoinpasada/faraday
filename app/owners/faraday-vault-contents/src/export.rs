@@ -134,6 +134,8 @@ pub(crate) enum Step {
 pub(crate) struct Prompt {
     pub(crate) vault: faraday_keys::vault::VaultId,
     pub(crate) record: usize,
+    /// The entry's title: with the place, which entry it is.
+    pub(crate) title: Text,
     pub(crate) step: Step,
     pub(crate) pass: PassField,
     pub(crate) error: Option<Why>,
@@ -280,6 +282,12 @@ pub(crate) fn settle(state: &mut State) {
     }
 }
 
+/// An entry's title, empty where it has none; `None` for a record that is no entry.
+pub(crate) fn title_of(r: Option<faraday_keys::vault::RecordView<'_>>) -> Option<Text> {
+    r.filter(|r| r.kind() == kind::ENTRY)
+        .map(|r| Text::of(r.public_text(field::TITLE).unwrap_or("")))
+}
+
 /// "Export for KeePass" on an entry's page: the prompt for the passphrase, typed twice.
 pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
     let (Some(vault), Some(record)) = (state.shown(), state.place.item) else {
@@ -296,20 +304,14 @@ pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) {
     {
         return;
     }
-    let entry = cx
-        .view
-        .vaults
-        .open()
-        .records(vault)
-        .get(record)
-        .is_some_and(|r| r.kind() == kind::ENTRY);
-    if !entry {
+    let Some(title) = title_of(cx.view.vaults.open().records(vault).get(record)) else {
         return;
-    }
+    };
     state.hide_secrets();
     state.export.prompt = Some(Prompt {
         vault,
         record,
+        title,
         step: Step::Seal,
         pass: PassField::pair(Kind::Kdbx, faraday_pass_field::Where::Export),
         error: None,

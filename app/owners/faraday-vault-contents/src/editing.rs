@@ -66,7 +66,7 @@ pub(crate) fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<
         Press::FormEye => form_eye(state, cx),
         Press::FormSave => save(state),
         Press::FormCancel => {
-            state.drop_form(Some(cx));
+            state.end_form(Some(cx));
             Effects::none()
         }
         Press::HoldDelete => match selected(state, cx) {
@@ -248,7 +248,7 @@ pub(crate) fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, O
         Typed::Nothing => Effects::none(),
         Typed::Save => save(state),
         Typed::Cancel => {
-            state.drop_form(Some(cx));
+            state.end_form(Some(cx));
             Effects::none()
         }
     }
@@ -297,8 +297,12 @@ pub(crate) fn edited(
             state.loads.drop_prompt();
             // The KeePass export's prompt names its entry by place, which may have moved.
             state.export.drop_vault(id);
-            if state.forms.form.as_ref().is_some_and(|f| f.vault == id) {
-                state.drop_form(Some(cx));
+            // The form goes where its own Save was made. Records taken out for a backup leave it
+            // up: a new record's names no place, and one over a record is stale (`Form::stale`).
+            match state.forms.form.as_ref().filter(|f| f.vault == id) {
+                Some(f) if f.saving => state.end_form(Some(cx)),
+                Some(_) if done != Done::TakenOut => state.drop_form(Some(cx)),
+                _ => {}
             }
             match done {
                 Done::Saved { at, was, note } => {

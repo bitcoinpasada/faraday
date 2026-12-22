@@ -26,6 +26,7 @@ mod save_panel;
 mod sealed_at_lock;
 mod setup_code;
 mod stick_gate;
+mod stopped_lock;
 mod unlock_waits;
 mod wallet_copy;
 

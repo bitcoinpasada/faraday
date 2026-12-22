@@ -1172,6 +1172,7 @@ pub(crate) fn put_refusal(
         | EditRefused::NoteEmpty
         | EditRefused::EntryNeedsTitle
         | EditRefused::NotATotpKey
+        | EditRefused::Changed
         | EditRefused::LoadsWithWallet
         | EditRefused::NotLoadable
         | EditRefused::TrimRefused => PutRefusal::Unwritable,
