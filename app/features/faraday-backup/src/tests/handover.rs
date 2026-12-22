@@ -17,7 +17,7 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use crate::tests::{Held, checklist, on};
-use crate::tests_plan::{shelf, shelf_with};
+use crate::tests_plan::{another_shelf, shelf, shelf_with};
 use crate::{BackUp, Handover, Out, Own, Refusal};
 
 /// The first test seed with a passphrase, and its single-key wallet.
@@ -247,6 +247,11 @@ fn a_passphrase_is_saved_only_into_the_vault_the_plan_keeps_it_in() {
     let mut answers = in_vaults(2);
     let second = answers.map.iter_mut().flatten().nth(1).expect("Vault 2");
     second.holds[0].0 = What::Seed(0);
-    let sent = [0, 1].map(|v| save_into(&mut planned_as(&held, &answers), v, None, &cx));
+    let mut flow = planned_as(&held, &answers);
+    let first = save_into(&mut flow, 0, None, &cx);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(another_shelf()));
+    let sent = [first, save_into(&mut flow, 1, None, &on(&view, &held))];
     assert_eq!(sent, [vec![true], vec![false]]);
 }

@@ -105,6 +105,12 @@ pub(crate) fn shelf_with(records: Vec<Record>) -> Shelf {
     Shelf(store, id)
 }
 
+/// Another empty vault open, the current one.
+pub(crate) fn another_shelf() -> Shelf {
+    let (store, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    Shelf(store, id)
+}
+
 /// An open vault holding two copies of `policy`'s plan, with these answers each: copies that
 /// differ where `a` and `b` do.
 pub(crate) fn shelf_twice(
