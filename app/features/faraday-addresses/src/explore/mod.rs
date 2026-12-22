@@ -93,6 +93,9 @@ pub enum ExplorePress {
     PathBox(faraday_text_field::Press),
     /// The search's box: typing goes to it.
     QueryBox(faraday_text_field::Press),
+    /// A key typed in the search's box, from the route the runtime sends keys through (04
+    /// §12.6.7).
+    QueryKey(faraday_port::event::Typed),
     /// The value at the path, shown as a code on the QR sheet.
     Code(faraday_kernel::CodeOf),
 }

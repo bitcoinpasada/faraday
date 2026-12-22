@@ -181,6 +181,7 @@ fn apply(state: &mut State, p: ExplorePress, cx: &Ctx<'_>) -> Fx {
         }
         ExplorePress::PathBox(p) => return path_field(state, FieldMsg::from(p), cx),
         ExplorePress::QueryBox(p) => return query_field(state, FieldMsg::from(p), cx),
+        ExplorePress::QueryKey(t) => return query_field(state, FieldMsg::Key(t.key), cx),
         // The value as the page prints it, read now; none is shown while the path reads nothing.
         ExplorePress::Code(of) => {
             return match code_text(state, &cx.view, c, of) {

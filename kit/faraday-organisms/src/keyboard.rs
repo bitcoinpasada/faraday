@@ -1013,6 +1013,7 @@ pub fn kind_for(own: KeyboardKind, typing: Option<faraday_atoms::KeyKind>) -> Ke
         Some(KeyKind::Zhuyin) => KeyboardKind::Zhuyin,
         Some(KeyKind::Hex) => KeyboardKind::Hex,
         Some(KeyKind::Path) => KeyboardKind::Path,
+        Some(KeyKind::Address) => KeyboardKind::Address,
     }
 }
 

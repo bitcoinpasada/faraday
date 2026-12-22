@@ -1,5 +1,5 @@
-//! Shift on the on-screen keyboard: one letter and it is off, and it does not follow the person
-//! to another page.
+//! Shift on the on-screen keyboard: one letter and it is off, it does not follow the person to
+//! another page, and on the address keyboard it stays.
 
 #![cfg(test)]
 
@@ -43,6 +43,15 @@ fn shift_makes_one_capital_letter() {
         "the passphrase shown: {:?}",
         run.texts()
     );
+}
+
+/// The Check an address field's key `c`, as drawn now.
+fn address_key(c: char) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(p, Press::App(AppPress::Device(faraday_device::Press::Wallets(
+            faraday_wallets_area::Press::Check(FlowPress::Own(faraday_addresses::CheckPress::Key(t)))
+        ))) if t.by == KeyBy::Screen && t.key == Key::Char(c))
+    }
 }
 
 /// The words field's key `c`, as drawn now.
@@ -99,5 +108,31 @@ fn shift_stays_behind_on_the_page_left() {
         run.draws_where(word_key('q')) && !run.draws_where(word_key('Q')),
         "small letters again: {:?}",
         run.texts()
+    );
+}
+
+/// Invariant: On the address keyboard Shift, which there brings base58's letters, stays on after a letter: on Check an address two letters are typed on that layer with one press of Shift.
+/// Regression: Check an address raised no keyboard on the Pi's panel, so no address could be typed there; Shift going off after a letter would take the base58 layer back at each one.
+/// Owner: app
+#[test]
+fn the_address_keyboards_shift_stays_on() {
+    let mut run = Run::start();
+    run.watch_text();
+    tools_tile(&mut run, Tool::CheckAddress);
+    run.touch(&Press::App(AppPress::Shift));
+    run.rest();
+    for _ in 0..2 {
+        run.touch_where(address_key('m'));
+        run.rest();
+    }
+    assert!(
+        run.texts().iter().any(|t| t == "mm"),
+        "the letters are in the field: {:?}",
+        run.texts()
+    );
+    // Only the base58 layer has the key that swaps its case.
+    assert!(
+        run.draws_where(|p| *p == Press::App(AppPress::Symbols)),
+        "Shift is still on"
     );
 }

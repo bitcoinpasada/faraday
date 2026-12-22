@@ -117,6 +117,8 @@ pub enum KeyKind {
     Hex,
     /// A derivation path.
     Path,
+    /// A Bitcoin address: its keyboard's Shift is base58's other case, and stays on.
+    Address,
 }
 
 impl<A> Clone for KeyFn<A> {
