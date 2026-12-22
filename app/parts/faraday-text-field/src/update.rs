@@ -12,7 +12,7 @@ use crate::state::{Last, State};
 /// What a press on this part sends; its owner's `Press` holds it.
 #[derive(Public, PartialEq)]
 pub enum Press {
-    /// The field's box: typing goes to it. Where the caret goes is `Press::At` or `Msg::Placed`.
+    /// The field's box: typing goes to it. Where the caret goes is `Press::At`.
     Field,
     /// A press on the field landed between this many characters of the text and the rest: the
     /// caret goes there, as the runtime found it from the edges the last frame drew
@@ -53,18 +53,6 @@ pub enum Msg {
     Key(Key),
     /// Shift went down (`true`) or up.
     Shift(bool),
-    /// A press on the field released at `at`, the press having gone down at `from`: the caret
-    /// goes there; a `double` press soon after selects all of the field, or nothing if all was; a
-    /// drag across an edge selects what it went over; with Shift held the selection runs from
-    /// where it was.
-    Placed {
-        /// Where the press began.
-        from: (i32, i32),
-        /// Where the press ended.
-        at: (i32, i32),
-        /// Whether it was a double press.
-        double: bool,
-    },
     /// Where the last frame drew each line of the field.
     Drawn(Vec<Line>),
     /// Replaces the text, with the caret at its end; withheld. A text over the field's cap is not
@@ -86,17 +74,12 @@ impl From<Press> for Msg {
     }
 }
 
-/// A press moves the caret more than this far across, in pixels, or across a character edge by
-/// more than the least, and it is a drag.
-const DRAG_PX: i32 = 12;
-const DRAG_LEAST_PX: i32 = 3;
-
 /// Handles one message and gives the effects.
 pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> {
     match msg {
         // A secret field takes no key and moves no caret with a stick in: what is typed in it
         // stays as it was until the stick is out.
-        Msg::Press(_) | Msg::Key(_) | Msg::Placed { .. } | Msg::Focus | Msg::Fill(_)
+        Msg::Press(_) | Msg::Key(_) | Msg::Focus | Msg::Fill(_)
             if state.rules.secret && cx.view.facts.stick_in() =>
         {
             state.last = Last::Ignored;
@@ -119,10 +102,6 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             state.relayout();
         }
         Msg::Shift(held) => state.shift = held,
-        Msg::Placed { from, at, double } => {
-            place(state, from, at, double);
-            state.relayout();
-        }
         Msg::Drawn(lines) => state.lines = lines,
         Msg::Fill(text) => {
             state.last = Last::Nothing;
@@ -243,7 +222,6 @@ fn splice(state: &mut State, (lo, hi): (usize, usize), insert: Option<char>) -> 
     Last::Typed
 }
 
-/// A press released at `at`: the caret goes there (`main`'s `field_press`).
 /// Puts the caret `to` characters in, never before the fixed characters; with Shift held the
 /// selection runs from where it was.
 fn place_at(state: &mut State, to: usize) {
@@ -251,7 +229,6 @@ fn place_at(state: &mut State, to: usize) {
     let e = state.edit;
     let anchor = state.shift.then(|| e.anchor.unwrap_or(e.caret_in(n)));
     state.edit = Edit::placed(to.min(n), anchor, n).floored(state.floor, n);
-    state.dragged = false;
     state.last = Last::Moved;
 }
 
@@ -278,38 +255,5 @@ fn select_all(state: &mut State, to: usize) {
         anchor: Some(0),
     }
     .floored(state.floor, n);
-    state.dragged = false;
-    state.last = Last::Moved;
-}
-
-fn place(state: &mut State, from: (i32, i32), at: (i32, i32), double: bool) {
-    let n = state.chars();
-    let index = |p| lines::index_at(&state.lines, p);
-    let dx = (at.0 - from.0).abs();
-    let moved = dx + (at.1 - from.1).abs();
-    let dragged = dx > DRAG_PX || (moved > DRAG_LEAST_PX && index(at) != index(from));
-    let to = index(at).map_or(n, |i| i.min(n));
-    let e = state.edit;
-    state.edit = if double && !dragged {
-        if e.all(n) {
-            Edit::placed(to, None, n)
-        } else {
-            Edit {
-                caret: None,
-                anchor: Some(0),
-            }
-        }
-    } else {
-        let anchor = if dragged {
-            Some(index(from).map_or(0, |i| i.min(n)))
-        } else if state.shift {
-            Some(e.anchor.unwrap_or(e.caret_in(n)))
-        } else {
-            None
-        };
-        Edit::placed(to, anchor, n)
-    };
-    state.edit = state.edit.floored(state.floor, n);
-    state.dragged = dragged;
     state.last = Last::Moved;
 }

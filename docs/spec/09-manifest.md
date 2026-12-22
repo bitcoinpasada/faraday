@@ -503,14 +503,14 @@ and what the row adds.
 | Crate | Holds | Adds | Inventory |
 |---|---|---|---|
 | `faraday-pass-field` | the passphrase field and its eye, the one holder of a typed passphrase (A3) | bip, keys, text, text-field | `secrets.md` (the field) |
-| `faraday-text-field` | a text field, its caret and selection, invisible characters | text, forms | `typing.md` |
+| `faraday-text-field` | a text field, its caret and selection, invisible characters | text | `typing.md` |
 | `faraday-word-grid` | the on-screen word grid and the wordlist pick | text, bip | `add-key.md` (the grid) |
 | `faraday-copy-check` | Check my copy's typed check (the words, a passphrase on paper, a value typed back whole) and the SeedQR a copy was drawn from, which the wallet backup and the seed checks share | bip, keys, strings, text, pass-field, word-grid | `wallet-backup.md` (Check my copy) |
 | `faraday-paperkey` | a GPG key's paperkey typed back against its public key: what the certificate states, the lines typed and checked, and why one was not taken, for the GPG keys' page and the backup flow (a card's blocks of them are `faraday_present::paperkey`) | crypto, keys, pgp, text-field | `gpg-keys.md` (the restore) |
 | `faraday-ways-in` | the ways in to a key (Scan, From Files, Type), the key-form pick and the parts of a key typed one at a time (`Parts`: SLIP-39 shares, codex32 strings, Seed XOR parts) | bip, entropy, keys, text, forms, intake, text-field, word-grid | `add-key.md` (the ways in) |
 | `faraday-dice` | the computer's dice: the one-die and the five-dice roller (logic and timing; the drawing is the host feature's) | entropy | `randomness.md` (the rollers) |
 | `faraday-nonce-check` | the nonce check's findings and rules (a nonce used twice, or used before over another message, read from the kernel's nonce history, 03 §7.5) and Compare's choice and judging of the review's other transactions: logic over explicit inputs, no drawing, no strings | bip, crypto, psbt, text, kernel (the session's keys and wallets read for the key proof) | `decode.md`, `spend-signing.md` (the nonce check; Compare) |
-| `faraday-key-making` | making a key: its entries, the words made, the quiz (03 §9.3) | bip, entropy, keys, word-grid, pass-field, crypto, text | `keygen-flow.md` (the making) |
+| `faraday-key-making` | making a key: its entries, the words made, the quiz (03 §9.3) | bip, entropy, keys, pass-field, crypto, text | `keygen-flow.md` (the making) |
 | `faraday-scan-part` | the scanner sheet's state: the decoder's parts, the read card, classification (the one classifier: a code's secret kind and a file's kind, `read_key`) | codec, intake, qr, bip, keys (the key boundary: a WIF, a paperkey and a checksum go through it), forms, crypto, text, psbt, pgp | `scanner-qr.md` (the state) |
 | `faraday-secrets` | the Secret out sheet, the text checks (`TextCheck`); takes the classifier from the scan part | scan-part (`classify`, `read_key` and the secret kinds, part to part), bip, codec, crypto, intake, keys, pgp, psbt, qr, text, vault | `secrets.md` |
 

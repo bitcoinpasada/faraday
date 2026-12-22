@@ -268,7 +268,11 @@ pub(crate) fn entered(
         && let Some(problem) = crate::check::words(state, cx, &m)
     {
         state.choose_form(Form::Words);
-        let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Fill(words)), cx);
+        // In the list they are of, whichever stood.
+        let list = grid::LANGUAGES.iter().position(|l| *l == m.language());
+        let at = list.and_then(|at| u8::try_from(at).ok()).unwrap_or(0);
+        let put = grid::Msg::Put(at, m.indices().to_vec());
+        let _ = ways::update(&mut state.ways, ways::Msg::Grid(put), cx);
         state.problem = Some(problem);
         return Effects::none();
     }
