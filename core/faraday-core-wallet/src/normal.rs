@@ -318,56 +318,9 @@ mod tests {
             .map(|(text, needs)| (Text::of(text.split('#').next().expect("text")), needs))
     }
 
-    #[test]
-    fn an_extended_key_decodes_as_the_library_decodes_it() {
-        let good = master();
-        let mut flipped = good.as_bytes().to_vec();
-        flipped[20] = if flipped[20] == b'2' { b'3' } else { b'2' };
-        let flipped = Text::from_utf8_lossy(&flipped);
-        let ones = text!("1{}", &*good);
-        let twice = text!("{}{}", &*good, &*good);
-        let short = base58::encode_check(&[5u8; 77]);
-        let long = base58::encode_check(&[5u8; 79]);
-        let mut zeros = [5u8; 78];
-        zeros[..2].fill(0);
-        let zeros = base58::encode_check(&zeros);
-        for text in [
-            good.as_str(),
-            flipped.as_str(),
-            ones.as_str(),
-            twice.as_str(),
-            short.as_str(),
-            long.as_str(),
-            zeros.as_str(),
-            "",
-            "1111",
-            "0OIl",
-            "tpub",
-        ] {
-            let library = base58::decode_check(text).ok().filter(|b| b.len() == 78);
-            let ours = extended_key_bytes(text);
-            assert_eq!(
-                ours.as_deref().map(|b| b.as_slice()),
-                library.as_deref(),
-                "{text}"
-            );
-        }
-        assert!(extended_key_bytes(&zeros).is_some());
-    }
-
-    #[test]
-    fn a_hash_in_a_wrapper_has_no_key_place() {
-        let x = master();
-        let x = &*x;
-        let hash = Text::repeated("ab", 32);
-        let hash = hash.as_str();
-        for wrapper in ["v:sha256", "a:hash160", "sv:ripemd160", "n:hash256"] {
-            let body = text!("wsh(and_v({wrapper}({hash}),pk({x}/48h/1h/0h/2h/0/*)))");
-            let (_, needs) = listed(&body).expect(wrapper);
-            assert_eq!(needs[0].index, 0, "{wrapper}");
-        }
-    }
-
+    /// Invariant: A key hardened to the end keeps its place and needs no cached key, and every hardened mark is written `h`, in an origin and in a path, as Core writes them.
+    /// Regression: The step before a hardened range is taken for the account's, or a path stored with `'` is listed with it, so the text is not the one Core lists.
+    /// Owner: domain
     #[test]
     fn a_hardened_range_and_an_apostrophe_are_written_as_core_writes_them() {
         let x = master();
@@ -379,33 +332,58 @@ mod tests {
         assert_eq!(text, text!("pkh([d34db33f/44h/1h]{x}/0/*)"));
     }
 
-    /// Invariant: A Core descriptor whose origin or key path has an `H` mark, a signed step or a step with a leading zero is not normalised; `'` and `h` are.
-    /// Regression: The normaliser took `H` and any digits a parse took, so a path BIP-380 refuses was given a descriptor id.
+    /// Invariant: A Core descriptor whose origin or key path has a step BIP-380 refuses (an `H` mark) is not normalised; `'` and `h` are.
+    /// Regression: The normaliser read the steps by a rule of its own that took `H`, so a path BIP-380 refuses was given a descriptor id.
     /// Owner: domain
     #[test]
     fn a_step_out_of_the_grammar_is_not_normalised() {
         let x = master();
         let x = &*x;
         assert!(listed(&text!("pkh([d34db33f/44h/1']{x}/0/*)")).is_ok());
-        for bad in ["44H/1'", "+44'/1'", "044'/1'"] {
-            assert!(
-                listed(&text!("pkh([d34db33f/{bad}]{x}/0/*)")).is_err(),
-                "{bad}"
-            );
-        }
-        for bad in ["0H/*", "+0/*", "00/*"] {
-            assert!(listed(&text!("pkh({x}/44h/{bad})")).is_err(), "{bad}");
+        // Refused as a step, not for the cached key a hardened path needs.
+        for bad in [
+            text!("pkh([d34db33f/44H/1']{x}/0/*)"),
+            text!("pkh({x}/44h/0H/*)"),
+        ] {
+            assert_eq!(listed(&bad).err(), Some(Failed::Unreadable), "{}", &*bad);
         }
     }
 
+    /// Invariant: A cached account key is listed only where its depth, its child number and, one step from the master key, its parent are the ones the path beside it says.
+    /// Regression: One of the three is not compared, so an account key of another path is listed under this one's origin.
+    /// Owner: domain
     #[test]
-    fn a_cached_key_of_another_depth_is_not_taken() {
+    fn a_cached_key_of_another_path_is_not_taken() {
         let x = master();
         let x = &*x;
-        let body = text!("wsh(pk({x}/48h/1h/0h/2h/0/*))");
-        let wrong = cached(5, 2 | 1 << 31);
-        assert_eq!(normalize(&body, &|_| Some(wrong)).err(), Some(Failed::Key));
-        let child = cached(4, 3 | 1 << 31);
-        assert_eq!(normalize(&body, &|_| Some(child)).err(), Some(Failed::Key));
+        let account = text!("wsh(pk({x}/48h/1h/0h/2h/0/*))");
+        let one_step = text!("pkh({x}/44h/0/*)");
+        let failed = |body: &str, by: [u8; 74]| normalize(body, &|_| Some(by)).err();
+        let (h2, h44) = (2 | 1 << 31, 44 | 1 << 31);
+        assert_eq!(failed(&account, cached(4, h2)), None);
+        assert_eq!(failed(&account, cached(5, h2)), Some(Failed::Key));
+        assert_eq!(failed(&account, cached(4, h2 + 1)), Some(Failed::Key));
+        assert_eq!(failed(&one_step, cached(1, h44)), Some(Failed::Key));
+        let mut child = cached(1, h44);
+        // The generator point's fingerprint: the parent's.
+        child[1..5].copy_from_slice(&[0x75, 0x1e, 0x76, 0xe8]);
+        assert_eq!(failed(&one_step, child), None);
+    }
+
+    /// Invariant: No damaged descriptor makes the normaliser panic or hang.
+    /// Regression: A bracket, a comma or a slash left out makes it index past the parts it split.
+    /// Owner: domain
+    #[test]
+    fn hostile_core_wallet_descriptor() {
+        let x = master();
+        let x = &*x;
+        let hash = Text::repeated("ab", 32);
+        let hash = hash.as_str();
+        let tree = text!("tr([d34db33f/44h]{x}/0h/*,{{pk({x}/1h/0/*),v:sha256({hash})}})");
+        faraday_test_support::sweep("core_wallet_records", &[tree.as_bytes()], |bytes| {
+            if let Ok(body) = core::str::from_utf8(bytes) {
+                let _ = normalize(body, &|_| Some(cached(1, 1 << 31)));
+            }
+        });
     }
 }

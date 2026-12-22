@@ -7,4 +7,3 @@ tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs
 tools/vectors/codex32-volvelle/volvelle/fe.rs
 core/faraday-guide/src/guide.rs
 core/faraday-guide/tests/constructions.rs
-core/faraday-core-wallet/src/normal.rs

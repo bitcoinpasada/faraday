@@ -25,8 +25,8 @@ use faraday_port::values::Anchor;
 
 pub use faraday_present::wallet_files::{
     Backing, Built, CodeRow, Codes, FilesMade as Made, Inputs, MORE, OFFERED, Order, Part, Picture,
-    PublicFile, Shown, Then, answer_kept, code_head, file_stem, file_text, files, inputs_of, kinds,
-    made, offers, part_line, parts, parts_made,
+    PublicFile, Shown, code_head, file_stem, file_text, files, inputs_of, kinds, made, offers,
+    part_line, parts, parts_made,
 };
 pub(crate) use faraday_present::wallet_files::{address_waits, pngs};
 pub(crate) use keys::{account_key_files, is_here, key_code, key_rows, one_key_file};
