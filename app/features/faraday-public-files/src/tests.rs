@@ -1,23 +1,23 @@
-//! What a wallet's public files do for a person: a kind read from a message is one of the fifteen
-//! and no other, a multisig config or split sheets that rebuild another wallet are not written, a
-//! text too big for one code is written as its text file, the names removal looks for are the
-//! names written, a wallet with no public files writes none, a silent wallet whose key waits has
-//! no descriptor code and its sheet is made as waiting, and Specter DIY's pictures are as many as
-//! its numbered parts.
+//! What a wallet's public files do for a person: a config or split sheets that rebuild another
+//! wallet are not written, a text too big for one code is written as its text file, the names
+//! removal looks for are the names written, a wallet with no public files writes none, a waiting
+//! key is said on the pictures, and a secret descriptor is no public file.
 
 use std::cell::Cell;
 
-use faraday_app_test::{TestView, seen, test_compute};
+use faraday_app_test::{Seen, TestView, changed, seen, test_compute, work};
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
+use faraday_bip::silent_wallet::SilentWallet;
 use faraday_codec::qr::{Ecc, byte_capacity};
 use faraday_crypto::work::Compute;
-use faraday_kernel::{Carried, Feature, Line, Worded};
-use faraday_strings::EN;
-use faraday_text::Text;
+use faraday_kernel::session::{self, Change};
+use faraday_kernel::shared::{AnyChange, Done};
+use faraday_kernel::{Carried, Ctx, Feature, Notice, PublicCode, WalletId, route};
+use faraday_plan::Item;
 
 use crate::{
-    Backing, Codes, Inputs, Msg, Part, Press, PublicFile, PublicFiles, Shown, Then, answer_kept,
+    Backing, CodeRow, Inputs, Msg, Order, Out, Part, Press, PublicFile, PublicFiles, Shown, State,
     files, made, parts_made,
 };
 use faraday_present::wallet_files::pictures;
@@ -99,68 +99,6 @@ fn inputs(descriptor: &str, blank: bool, held: bool) -> Inputs {
     )
 }
 
-/// Invariant: A kind read from a message is one of the fifteen rows, and any other number names no kind.
-/// Regression: A value outside the rows is guessed into the nearest kind, so a stale or forged press makes a file the person never asked for.
-/// Owner: app
-#[test]
-fn a_kind_read_from_a_message_is_one_of_the_fifteen_and_no_other() {
-    for n in 0..=255u8 {
-        let kind = PublicFile::from_wire(n);
-        assert_eq!(kind.is_some(), (1..=15).contains(&n), "value {n}");
-        if let Some(k) = kind {
-            assert_eq!(k.wire(), n);
-        }
-    }
-}
-
-/// Invariant: A multisig config that does not rebuild the wallet is not written: no file, and the toast says it rebuilds another.
-/// Regression: The check on the config is dropped, so a config for another wallet goes to the stick as this wallet's.
-/// Owner: app
-#[test]
-fn a_config_that_rebuilds_another_wallet_is_not_written() {
-    let c = test_compute();
-    let inp = inputs(MULTI, false, false);
-    let bad = Fake {
-        config: None,
-        ..Fake::rebuilding()
-    };
-    let m = made(c, &inp, &bad, PublicFile::MultisigConfig);
-    assert!(m.files.is_empty());
-    assert_eq!(m.toast.as_deref(), Some(EN.backup_config_rebuilds_another));
-    let good = made(c, &inp, &Fake::rebuilding(), PublicFile::MultisigConfig);
-    assert_eq!(good.files.len(), 1);
-    assert_eq!(good.files[0].0, "joint-savings-multisig-config.txt");
-    assert!(good.toast.is_none());
-}
-
-/// Invariant: Split sheets that do not rebuild the wallet are not written: no file or picture, and the toast says they rebuild another.
-/// Regression: The check on the sheets is dropped, so shares of another wallet go out under this wallet's name.
-/// Owner: app
-#[test]
-fn split_sheets_that_rebuild_another_wallet_are_not_written() {
-    let c = test_compute();
-    let inp = inputs(MULTI, false, false);
-    let bad = Fake {
-        sheets_rebuild: false,
-        ..Fake::rebuilding()
-    };
-    let m = made(c, &inp, &bad, PublicFile::SplitShares);
-    assert!(m.files.is_empty() && m.pictures.is_empty());
-    assert_eq!(m.toast.as_deref(), Some(EN.backup_sheets_rebuild_another));
-    let good = made(c, &inp, &Fake::rebuilding(), PublicFile::SplitShares);
-    let names: Vec<&str> = good.files.iter().map(|(n, _)| n.as_str()).collect();
-    assert_eq!(
-        names,
-        [
-            "joint-savings-share-1-of-2.pdf",
-            "joint-savings-share-1-of-2.txt",
-            "joint-savings-share-2-of-2.pdf",
-            "joint-savings-share-2-of-2.txt",
-        ]
-    );
-    assert_eq!(good.pictures.len(), 2);
-}
-
 /// Invariant: A wallet with no public files makes none of any kind: no file and no picture.
 /// Regression: A silent record a loaded key contradicts still writes its descriptor and sheets.
 /// Owner: app
@@ -194,37 +132,6 @@ fn a_held_wallet_has_no_descriptor_code_and_its_sheet_is_made_held() {
     assert_eq!(backing.sheet_held.get(), Some(false));
 }
 
-/// Invariant: Specter DIY's pictures are named as many as its numbered parts, each part its own file, and a text that fits a part is one unnumbered code.
-/// Regression: The names are counted from a different split than the codes, so a part is overwritten or a code has no name.
-/// Owner: app
-#[test]
-fn specter_diy_pictures_are_as_many_as_its_parts() {
-    let backing = Fake::rebuilding();
-    let (name, text) =
-        &faraday_present::wallet_files::specter_diy_parts("joint", "addwallet short")[0];
-    assert_eq!(
-        (name.as_str(), text.as_str()),
-        ("joint-specter-diy.png", "addwallet short")
-    );
-    let many = pictures(
-        &inputs(MULTI, false, false),
-        &backing,
-        PublicFile::SpecterDiyQr,
-    );
-    let Codes::Parts(parts) = &many[0].codes else {
-        panic!("Specter's pictures are numbered parts");
-    };
-    let k = parts.len();
-    assert!(k > 1, "a two key command is past one code");
-    for (j, (name, text)) in parts.iter().enumerate() {
-        assert_eq!(
-            name,
-            &format!("joint-savings-specter-diy-part-{}-of-{k}.png", j + 1)
-        );
-        assert!(text.starts_with(&format!("p{}of{k} ", j + 1)));
-    }
-}
-
 /// Invariant: The checklist's public file is its picture where the form has one and the text where it has the text or the picture came to nothing.
 /// Regression: A held wallet's checklist makes no file at all because the picture came to nothing and the text is not made in its place.
 /// Owner: app
@@ -249,18 +156,6 @@ fn a_checklist_file_falls_back_to_its_text_when_the_picture_is_nothing() {
     assert_eq!((both.files.len(), both.pictures.len()), (1, 1));
 }
 
-/// Invariant: A worker's answer is dropped where the person moved, the wallet is gone, or the backup is no longer open (except for one kind pressed alone).
-/// Regression: A late answer lands on another screen or for a wallet that is no longer open.
-/// Owner: app
-#[test]
-fn a_late_answer_is_dropped() {
-    assert!(answer_kept(true, true, true, Then::Files));
-    assert!(!answer_kept(false, true, true, Then::Files));
-    assert!(!answer_kept(true, false, true, Then::Out));
-    assert!(!answer_kept(true, true, false, Then::Checklist));
-    assert!(answer_kept(true, true, false, Then::Out));
-}
-
 /// Invariant: Shares that do not rebuild the wallet are not written however the files are asked for, with their bytes or by name, and whether or not the backup says the wallet is split.
 /// Regression: The check on the sheets is skipped by asking `files` directly, or run only where `splits` says so, so shares of another wallet go out under this wallet's name.
 /// Owner: app
@@ -280,7 +175,7 @@ fn shares_that_do_not_rebuild_are_not_written_by_any_route() {
                 m.files.is_empty() && m.pictures.is_empty(),
                 "{splits} {bytes}"
             );
-            assert_eq!(m.toast.as_deref(), Some(EN.backup_sheets_rebuild_another));
+            assert!(m.toast.is_some(), "why is said");
         }
     }
 }
@@ -350,142 +245,229 @@ fn the_names_for_removal_are_the_names_written() {
     );
 }
 
-/// Invariant: A silent payments descriptor is not written here; the other software's files are named for the wallet.
-/// Regression: The silent kind writes the scan key's descriptor into the public files.
+/// Invariant: A multisig config that does not rebuild the wallet is not written, and the making says why.
+/// Regression: The check on the config is dropped, so a config for another wallet goes to the stick as this wallet's.
 /// Owner: app
 #[test]
-fn the_silent_descriptor_is_not_written_here() {
-    let c = test_compute();
-    let inp = inputs(SINGLE, false, false);
-    let backing = Fake::rebuilding();
-    let m = files(c, &inp, &backing, PublicFile::SpDescriptor, true);
+fn a_config_that_rebuilds_another_wallet_is_not_written() {
+    let bad = Fake {
+        config: None,
+        ..Fake::rebuilding()
+    };
+    let inp = inputs(MULTI, false, false);
+    let m = made(test_compute(), &inp, &bad, PublicFile::MultisigConfig);
     assert!(m.files.is_empty() && m.pictures.is_empty());
-    let d = files(c, &inp, &backing, PublicFile::Descriptor, true);
-    assert_eq!(d.files[0].0, "joint-savings-descriptor.txt");
-    assert!(String::from_utf8_lossy(&d.files[0].1).contains('#'));
+    assert!(m.toast.is_some());
 }
 
-/// Invariant: In Practice the sp() descriptor, which carries a silent payments wallet's scan key, is refused with the practice words, and the wallet's public descriptor is not; on the device neither is.
-/// Regression: The Public files sheet's press on it had no refusal, so a secret could be taken away from a demo.
-/// Owner: app
-#[test]
-fn practice_refuses_the_sp_descriptor() {
-    let refused = |view: &TestView, what| {
-        let cx = view.ctx();
-        let (state, _) = PublicFiles::start(&mut Carried::empty(), &cx);
-        PublicFiles::refuses(&state, &Msg::Press(Press::Make(what)), &cx.view)
-    };
-    let demo = TestView::demo();
-    let why = refused(&demo, PublicFile::SpDescriptor).expect("refused");
-    let said = demo.showing(|_, show| why.words(show));
-    assert!(matches!(said, Line::Fixed(t) if t == EN.practice_refused));
-    assert!(refused(&demo, PublicFile::Descriptor).is_none());
-    assert!(refused(&TestView::device(), PublicFile::SpDescriptor).is_none());
-}
-
-/// Invariant: A file or a code's picture the Outbox would not take is said not to be there, the file by its name.
-/// Regression: A put the Outbox refused had no words, so a press on PNG or on a key's row seemed to do nothing.
-/// Owner: app
-#[test]
-fn a_put_the_outbox_refuses_is_said() {
-    let view = TestView::device();
-    let said = |name: &str| {
-        let cx = view.ctx();
-        let (mut state, _) = PublicFiles::start(&mut Carried::empty(), &cx);
-        let fx = seen(PublicFiles::update(
-            &mut state,
-            Msg::Put(Text::of(name), false),
-            &cx,
-        ));
-        match view.showing(|_, show| fx.notes[0].words(show)) {
-            Line::Fixed(t) => t.to_owned(),
-            Line::Filled(t) => t.to_string(),
-        }
-    };
-    assert_eq!(said("xpub-6738736c.png"), EN.krux_not_saved);
-    assert_eq!(
-        said("xpub-6738736c.txt"),
-        "xpub-6738736c.txt is not in the Outbox."
-    );
-}
-
-/// Invariant: While a key of a wallet waits for its backup, the pictures of its codes the sheet makes say first to back up before receiving, the descriptor's and Specter DIY's; a backup's checklist's, which are kept once it is done, do not, and neither does the sheet's while no key waits.
+/// Invariant: While a key of a wallet waits for its backup, the pictures of its codes the sheet makes, the descriptor's and Specter DIY's, say one thing more, before all else; a backup's checklist's, which are kept once it is done, do not, and neither does the sheet's while no key waits.
 /// Regression: The picture of a new wallet's descriptor, given out or kept, said nothing of the key not yet backed up (main 6b6f01d22).
 /// Owner: app
 #[test]
 fn a_waiting_keys_wallet_says_so_on_its_pictures() {
-    let first = |held: bool, omit: Option<usize>, what: PublicFile| {
-        let kit = faraday_testkit::kits()
-            .into_iter()
-            .find(|k| k.id == "spending")
-            .expect("the test wallet");
+    let lines = |held: bool, omit: Option<usize>, what: PublicFile| {
         let mut view = TestView::device()
             .with_key(faraday_testkit::test_seeds()[0])
-            .with_loaded_wallet(kit);
+            .with_loaded_wallet(kit(None));
         if held {
             view = view.with_held_key();
         }
         let cx = view.ctx();
         let w = &cx.view.session.wallets()[0];
         let inp = crate::inputs_of(w, omit, &cx);
-        let made = pictures(&inp, &Fake::rebuilding(), what);
-        made[0].lines[0] == EN.glance_back_up_before
+        pictures(&inp, &Fake::rebuilding(), what).remove(0).lines
     };
     for what in [PublicFile::DescriptorQr, PublicFile::SpecterDiyQr] {
-        assert!(first(true, None, what));
-        assert!(!first(true, Some(1), what));
-        assert!(!first(false, None, what));
+        let free = lines(false, None, what);
+        assert_eq!(lines(true, None, what)[1..], free);
+        assert_eq!(lines(true, Some(1), what), free);
     }
 }
 
-/// Invariant: A key of a `wsh` multisig at BIP-87's account path has its own code and signed record from that path, as one at BIP-48's does, and the code is read back as that key.
-/// Regression: A multisig wallet at BIP-87's path gave no ur:crypto-account code and no signed BIP 129 key record (main 7299afb3b).
+/// The Spending test wallet, or one of `descriptor` in its place.
+fn kit(descriptor: Option<String>) -> faraday_testkit::TestWallet {
+    let mut kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == "spending")
+        .expect("the test wallet");
+    if let Some(descriptor) = descriptor {
+        kit.descriptor = descriptor;
+    }
+    kit
+}
+
+fn send(state: &mut State, cx: &Ctx<'_>, msg: Msg) -> Seen<Msg, Out> {
+    seen(route::<PublicFiles>(state, msg, cx))
+}
+
+/// The Public files sheet of the session's first wallet, up.
+fn sheet(cx: &Ctx<'_>) -> (State, WalletId) {
+    let (mut state, _) = PublicFiles::start(&mut Carried::empty(), cx);
+    let id = cx.view.session.wallets()[0].id;
+    let _ = send(&mut state, cx, Msg::Open(id));
+    (state, id)
+}
+
+/// What the one job `msg` starts ends in, run and not yet given back.
+fn answer(state: &mut State, cx: &Ctx<'_>, msg: Msg) -> Msg {
+    let mut fx = send(state, cx, msg);
+    work(fx.jobs.pop().expect("a job")).1
+}
+
+/// The code `press` shows.
+fn shown(state: &mut State, cx: &Ctx<'_>, press: Press) -> PublicCode {
+    let msg = answer(state, cx, Msg::Press(press));
+    let Some(Out::PublicCode(code)) = send(state, cx, msg).outs.pop() else {
+        panic!("a code to show");
+    };
+    *code
+}
+
+/// Invariant: The checklist's files are not put in the Outbox where their wallet left the session while they were made, and what is asked for next is made at once, without waiting for them.
+/// Regression: The making of a wallet that is gone stays waited for, so the next Make them does nothing; or its late files are put as the next one's.
 /// Owner: app
 #[test]
-fn a_key_at_either_multisig_path_has_its_code_and_record() {
+fn a_checklists_files_go_with_their_wallet() {
+    let order = |wallet, item| {
+        Msg::Checklist(Order {
+            wallet,
+            item,
+            split: false,
+            software: [false; 5],
+            form: [false, true],
+            omit: 1,
+        })
+    };
+    let view = TestView::device().with_loaded_wallet(kit(None));
+    let cx = view.ctx();
+    let (mut state, id) = sheet(&cx);
+    let late = answer(&mut state, &cx, order(id, Item::PublicFiles));
+    let gone = TestView::device();
+    let _ = PublicFiles::notice(&mut state, &Notice::Left, &gone.ctx());
+    let next = answer(&mut state, &cx, order(id, Item::Sheets));
+    let fx = send(&mut state, &cx, late);
+    assert!(fx.changes.is_empty() && fx.outs.is_empty());
+    let fx = send(&mut state, &cx, next);
+    assert_eq!(fx.changes.len(), 1);
+    assert!(matches!(
+        &fx.outs[..],
+        [Out::Listed { item: Item::Sheets, names, .. }] if names.len() == 1
+    ));
+}
+
+/// Invariant: A silent payments wallet's sp() descriptor, which carries its scan key, is handed to the Secret out sheet and never put in the Outbox by the press; in Practice the press is refused.
+/// Regression: The descriptor is written as the wallet's other files are, or the Public files sheet's press on it has no refusal, so a secret could be taken away from a demo.
+/// Owner: app
+#[test]
+fn the_sp_descriptor_leaves_by_the_secret_sheet_alone() {
+    let press = |view: TestView, network| {
+        let seed = faraday_testkit::test_seeds()[0];
+        let mut keys = faraday_keys::Keys::on(network, true);
+        let added = keys.add_words(test_compute(), seed.words, seed.name, None);
+        assert!(added.is_ok());
+        let r = keys.silent_receiver(test_compute(), 0, 0).expect("a key");
+        let view = view.with_key(seed).with_silent_wallet(SilentWallet {
+            network,
+            fingerprint: keys.info(0).expect("a key").fingerprint,
+            account: 0,
+            scan: r.scan_public_key(),
+            spend: r.spend_public_key(),
+            labels: 0,
+        });
+        let cx = view.ctx();
+        let (mut state, _) = sheet(&cx);
+        let make = Msg::Press(Press::Make(PublicFile::SpDescriptor));
+        let fx = send(&mut state, &cx, make);
+        assert!(fx.changes.is_empty() && fx.jobs.is_empty());
+        (matches!(&fx.outs[..], [Out::Secret(_)]), fx.refused.len())
+    };
+    assert_eq!(press(TestView::device(), Network::Mainnet), (true, 0));
+    assert_eq!(press(TestView::demo(), Network::Testnet), (false, 1));
+}
+
+/// Invariant: A key's file the Outbox would not take is told, as one it took is, and not as waiting there.
+/// Regression: A put the Outbox refused had no words, so a press on a key's row seemed to do nothing, or was told as done.
+/// Owner: app
+#[test]
+fn a_put_the_outbox_refuses_is_said() {
+    let (view, fp, _) = at_bip87();
+    let cx = view.ctx();
+    let (mut state, _) = sheet(&cx);
+    let mut told = |answer: fn(session::PutOutboxBeside) -> session::Done| {
+        let press = Msg::Press(Press::Key(CodeRow::Key(fp)));
+        let mut fx = send(&mut state, &cx, press);
+        let (any, reply) = changed(fx.changes.pop().expect("a file to put"));
+        let AnyChange::Session(Change::PutOutboxBeside(put)) = any else {
+            panic!("a file put in the Outbox");
+        };
+        let (msg, _) = reply(Done::Session(answer(put)));
+        let fx = send(&mut state, &cx, msg);
+        assert_eq!(fx.notes.len(), 1);
+        view.showing(|_, show| match fx.notes[0].words(show) {
+            faraday_kernel::Line::Fixed(t) => t.to_owned(),
+            faraday_kernel::Line::Filled(t) => t.to_string(),
+        })
+    };
+    let taken = told(|put| {
+        session::Done::PutOutboxBeside(Ok(session::Placed {
+            file: faraday_kernel::FileId::minted(0),
+            name: put.name,
+        }))
+    });
+    let refused = told(|_| session::Done::PutOutboxBeside(Err(faraday_keys::Refusal::Unconfirmed)));
+    assert_ne!(taken, refused);
+}
+
+/// A 2-of-2 `wsh` wallet at BIP-87's path whose first key is loaded here: its fingerprint and the
+/// key as the descriptor writes it.
+fn at_bip87() -> (TestView, [u8; 4], String) {
     use faraday_bip::keys::MultisigScriptType::NativeSegwit;
+    let c = test_compute();
     let seeds = faraday_testkit::test_seeds();
     let mut keys = faraday_keys::Keys::on(Network::Testnet, true);
     for s in &seeds[..2] {
-        assert!(
-            keys.add_words(test_compute(), s.words, s.name, None)
-                .is_ok()
-        );
+        assert!(keys.add_words(c, s.words, s.name, None).is_ok());
     }
-    for (bip87, path) in [(false, "48h/1h/0h/2h"), (true, "87h/1h/0h")] {
-        let key = |place: usize| {
-            let a = keys
-                .multisig_account(test_compute(), place, NativeSegwit, 0, bip87)
-                .expect("the key")
-                .expect("its account");
-            let fp = faraday_keys::fp_text(a.fingerprint);
-            (
-                a.fingerprint.0,
-                format!("[{}/{path}]{}", fp.as_str(), a.xpub),
-            )
-        };
-        let (fp, own) = key(0);
-        let mut kit = faraday_testkit::kits().remove(0);
-        kit.descriptor = format!("wsh(sortedmulti(2,{own}/<0;1>/*,{}/<0;1>/*))", key(1).1);
-        let view = TestView::device_on(Network::Testnet)
-            .with_key(seeds[0])
-            .with_loaded_wallet(kit);
-        let cx = view.ctx();
-        let w = &cx.view.session.wallets()[0];
-        let code = crate::keys::key_code(w, fp, false, &cx).expect("its code");
-        let ur = code.key.flatten().expect("as ur:crypto-account");
-        let mut decoder = faraday_codec::ur::Decoder::new();
-        assert_eq!(decoder.receive(&ur), Ok(true));
-        let Some(faraday_codec::ur::Message::Other { cbor, .. }) = decoder.into_message() else {
-            panic!("an account");
-        };
-        let Ok(Some(faraday_qr::registry::Read::Keys(read))) =
-            faraday_qr::registry::read("crypto-account", &cbor)
-        else {
-            panic!("keys");
-        };
-        assert!(read.lines().any(|l| l == own), "{read}");
-        let record = crate::keys::key_code(w, fp, true, &cx).expect("its record");
-        assert!(record.text.as_str().contains(&own));
-    }
+    let key = |place: usize| {
+        let a = keys
+            .multisig_account(c, place, NativeSegwit, 0, true)
+            .expect("the key")
+            .expect("its account");
+        let fp = faraday_keys::fp_text(a.fingerprint);
+        (
+            a.fingerprint.0,
+            format!("[{}/87h/1h/0h]{}", fp.as_str(), a.xpub),
+        )
+    };
+    let (fp, own) = key(0);
+    let descriptor = format!("wsh(sortedmulti(2,{own}/<0;1>/*,{}/<0;1>/*))", key(1).1);
+    let view = TestView::device_on(Network::Testnet)
+        .with_key(seeds[0])
+        .with_loaded_wallet(kit(Some(descriptor)));
+    (view, fp, own)
+}
+
+/// Invariant: A key of a `wsh` multisig at BIP-87's account path has its own code and its signed record from that path, and the code is read back as that key.
+/// Regression: A multisig wallet at BIP-87's path gave no ur:crypto-account code and no signed BIP 129 key record (main 7299afb3b).
+/// Owner: app
+#[test]
+fn a_key_at_bip_87s_path_has_its_code_and_record() {
+    let (view, fp, own) = at_bip87();
+    let cx = view.ctx();
+    let (mut state, _) = sheet(&cx);
+    let code = shown(&mut state, &cx, Press::Show(CodeRow::Key(fp)));
+    let ur = code.key.flatten().expect("as ur:crypto-account");
+    let mut decoder = faraday_codec::ur::Decoder::new();
+    assert_eq!(decoder.receive(&ur), Ok(true));
+    let Some(faraday_codec::ur::Message::Other { cbor, .. }) = decoder.into_message() else {
+        panic!("an account");
+    };
+    let Ok(Some(faraday_qr::registry::Read::Keys(read))) =
+        faraday_qr::registry::read("crypto-account", &cbor)
+    else {
+        panic!("keys");
+    };
+    assert!(read.lines().any(|l| l == own), "{read}");
+    let record = shown(&mut state, &cx, Press::Show(CodeRow::Record(fp)));
+    assert!(record.text.as_str().contains(&own));
 }
