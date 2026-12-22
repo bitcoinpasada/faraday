@@ -3,7 +3,7 @@ use std::collections::VecDeque;
 use faraday_kernel::{AtLock, FileId, Public, Underway, Waiting, plain_at_lock};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{Sha256, StickId};
+use faraday_port::storage::{Sha256, StickId, StickInfo};
 use faraday_port::values::Medium;
 use faraday_text::Text;
 
@@ -134,8 +134,8 @@ pub(crate) struct TextAsk {
     pub(crate) code: Bytes,
 }
 
-/// What an answer is for: the batch that asked, the stick and the file. An answer of another
-/// batch is dropped.
+/// What an answer is for: the batch that asked, the stick and the file. An answer to an ask that
+/// is no longer waited for is dropped.
 #[derive(Public, PartialEq, Eq)]
 pub struct Ask {
     /// The ticket of the batch that asked.
@@ -144,6 +144,32 @@ pub struct Ask {
     pub stick: StickId,
     /// The file's name.
     pub name: Text,
+}
+
+/// A stick file asked for and not yet answered, with what the press that asked it wanted: the
+/// ticks may have changed, or another stick be shown, by the time it is answered.
+#[derive(Public)]
+pub(crate) struct Reading {
+    /// What was asked, which the answer carries.
+    pub(crate) ask: Ask,
+    /// The person ticked the file themselves.
+    pub(crate) own: bool,
+    /// Import and load asked for it: it loads at the pull.
+    pub(crate) load: bool,
+    /// The person took its tick off since: it does not come in.
+    pub(crate) unticked: bool,
+}
+
+/// The one PSBT Import and sign copies: whichever stick's file of its name is answered first, only
+/// this one's review opens.
+#[derive(Public)]
+pub(crate) struct Signing {
+    /// The stick it was pressed on.
+    pub(crate) stick: StickId,
+    /// The PSBT's name there.
+    pub(crate) name: Text,
+    /// That stick's identity (`stick_identity`), which the review is given.
+    pub(crate) from: Text,
 }
 
 /// A file written and the ask that wrote it: the answer finds the file in flight by its handle,
@@ -213,10 +239,12 @@ pub enum Answer {
 /// A file of the write under way: where it is held and the hash of the bytes sent.
 #[derive(Public, PartialEq, Eq)]
 pub struct Sending {
-    /// The file's name.
-    pub name: Text,
+    /// The ask that wrote it, which the answer carries.
+    pub ask: Ask,
     /// The file's handle.
     pub id: FileId,
+    /// The write was a take-away's, for its receipt.
+    pub by_flow: bool,
     /// Whether the file is the Inbox's copy.
     pub inbox: bool,
     /// The SHA-256 of the bytes sent.
@@ -225,6 +253,9 @@ pub struct Sending {
     pub size: u64,
     /// The bytes are a vault file's: once written, the vault owner is told the stick holds them.
     pub vault: bool,
+    /// The file is an unprotected secret: once written, the stick's notice names it, though the
+    /// file may have left Faraday by then, written to another stick first.
+    pub secret: bool,
 }
 
 /// One row of the Already on the stick sheet: a file whose name is taken, and the name Keep both
@@ -374,6 +405,8 @@ pub struct Receipted {
 pub struct Receipt {
     /// The write that made it, by its ticket.
     pub ticket: u32,
+    /// The stick it wrote to.
+    pub stick: StickId,
     /// The stick's label.
     pub label: Text,
     /// When the first answer came, Unix seconds, when the clock is known.
@@ -400,12 +433,6 @@ pub struct State {
     /// The camera is on, reading codes (told by the page that holds it).
     #[lock(public)]
     pub(crate) camera: bool,
-    /// "Not now" was chosen for the sticks present.
-    #[lock(public)]
-    pub(crate) not_now: bool,
-    /// The sticks present that the visit has been on screen for since they arrived.
-    #[lock(public)]
-    pub(crate) visited: Vec<StickId>,
     /// A clean process has looked at the boot stick this power-on; a lock carries it.
     #[lock(public)]
     pub(crate) looked: bool,
@@ -444,10 +471,6 @@ pub struct State {
     /// The stick files the person ticked themselves, as opposed to the visit's defaults.
     #[lock(public)]
     pub(crate) inn_own: Vec<Text>,
-    /// The stick files the last Import and load copies, by name: those the Inbox keeps load at
-    /// the pull.
-    #[lock(public)]
-    pub(crate) load_names: Vec<Text>,
     /// The Inbox files Import and load brought, loaded when the last stick goes.
     #[lock(public)]
     pub(crate) load_after: Vec<FileId>,
@@ -455,10 +478,10 @@ pub struct State {
     /// handed on to load once keys may load (`Out::Load`).
     #[lock(public)]
     pub(crate) load_waits: Vec<FileId>,
-    /// The one PSBT the last Import and sign copies, by its name on the stick: once the Inbox
-    /// holds it, the parent opens its review (`Out::Sign`).
+    /// The one PSBT the last Import and sign copies: once the Inbox holds it, the parent opens its
+    /// review (`Out::Sign`).
     #[lock(public)]
-    pub(crate) sign: Option<(Text, Text)>,
+    pub(crate) sign: Option<Signing>,
     /// The settings file's row as the person set it, or none for its default: ticked on the boot
     /// stick, unticked on another (its row stands while a choice differs from the boot stick's
     /// file; `main`'s `visit_settings_on`).
@@ -468,9 +491,9 @@ pub struct State {
     /// write's ticket, the stick shown then and the file's name.
     #[lock(public)]
     pub(crate) settings_write: Option<Ask>,
-    /// Stick files asked for and not yet answered, by name.
+    /// Stick files asked for and not yet answered, of the sticks still in.
     #[lock(public)]
-    pub(crate) reading: Vec<Text>,
+    pub(crate) reading: Vec<Reading>,
     /// Inbox files chosen to write.
     #[lock(public)]
     pub(crate) from_inbox: Vec<Text>,
@@ -487,22 +510,27 @@ pub struct State {
     /// The files the write would write whose names are taken, while the sheet asks.
     #[lock(public)]
     pub(crate) taken: Vec<Taken>,
+    /// The stick that sheet asks about: it goes with it.
+    #[lock(public)]
+    pub(crate) taken_on: Option<StickId>,
     /// The vault writes refused for their names; the first is on the sheet.
     #[lock(public)]
     pub(crate) names: VecDeque<NameTaken>,
-    /// The names the write under way wrote, for the free name the sheet offers.
+    /// The names the write under way wrote, each with its stick, for the free name the sheet
+    /// offers.
     #[lock(public)]
-    pub(crate) wrote: Vec<Text>,
-    /// The batch of reads that asked: an answer carrying another is dropped.
+    pub(crate) wrote: Vec<(StickId, Text)>,
+    /// The batch of reads that asked, which tells one ask of a file from another.
     #[lock(public)]
     pub(crate) ticket: u32,
-    /// The batch of writes that asked, likewise.
+    /// The batch of writes that asked: bytes taken for another are not written.
     #[lock(public)]
     pub(crate) write_ticket: u32,
     /// The write of that batch is a take-away's, for its receipt.
     #[lock(public)]
     pub(crate) write_by_flow: bool,
-    /// The write under way: each file sent, to find it again when its answer comes.
+    /// The files sent to a stick and not yet answered, whichever Write sent them: one of them is
+    /// not sent again to that stick meanwhile.
     #[lock(public)]
     pub(crate) sending: Vec<Sending>,
     /// The kernel shows storage attached, listed or not.
@@ -554,18 +582,23 @@ pub struct State {
 }
 
 impl State {
-    /// Whether the settings file's row is ticked: never while no choice differs from the boot
+    /// Whether the settings file's row is ticked, for the stick shown.
+    pub(crate) fn settings_on(&self, view: &faraday_kernel::View<'_>) -> bool {
+        self.settings_for(view, view.facts.sticks.listed.get(self.shown))
+    }
+
+    /// Whether the settings file goes to `stick`: never while no choice differs from the boot
     /// stick's file; otherwise as the person set it, or by default on the boot stick (`main`'s
     /// `visit_settings_on`).
-    pub(crate) fn settings_on(&self, view: &faraday_kernel::View<'_>) -> bool {
+    pub(crate) fn settings_for(
+        &self,
+        view: &faraday_kernel::View<'_>,
+        stick: Option<&StickInfo>,
+    ) -> bool {
         view.settings.differs_from_stick
-            && self.settings.unwrap_or_else(|| {
-                view.facts
-                    .sticks
-                    .listed
-                    .get(self.shown)
-                    .is_some_and(|s| s.boot)
-            })
+            && self
+                .settings
+                .unwrap_or_else(|| stick.is_some_and(|s| s.boot))
     }
 
     /// What the last write of this power-on did, for Home's job "Written to {stick}".
@@ -619,8 +652,6 @@ impl State {
             seen: Vec::new(),
             held: false,
             camera: false,
-            not_now: false,
-            visited: Vec::new(),
             looked: false,
             shown: 0,
             menu: None,
@@ -633,7 +664,6 @@ impl State {
             out: Vec::new(),
             inn: Vec::new(),
             inn_own: Vec::new(),
-            load_names: Vec::new(),
             load_after: Vec::new(),
             load_waits: Vec::new(),
             pictures: faraday_scan_part::State::new(),
@@ -647,6 +677,7 @@ impl State {
             unprotected: Vec::new(),
             receipt: None,
             taken: Vec::new(),
+            taken_on: None,
             names: VecDeque::new(),
             wrote: Vec::new(),
             ticket: 0,

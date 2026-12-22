@@ -5,7 +5,7 @@ use faraday_app_test::{Seen, TestView, seen};
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{FactsChanged, Feature, FileId, Notice};
 
-use super::{facts, put_answered, read_answered, run, stick};
+use super::{facts, press_on, put_answered, read_answered, run, stick};
 use crate::{Msg, Out, Press, State, StickVisit};
 
 /// The files the pull handed on to load, and the files handed on to load later.
@@ -41,7 +41,7 @@ fn imported_and_pulled(pulled: &TestView) -> (State, Seen<Msg, Out>, FileId) {
     let file = held.ctx().view.session.inbox()[0].id;
     let mut state = State::new(None);
     let _ = facts(&mut state, &arrival);
-    let mut pressed = run(&mut state, &arrival, Msg::Press(Press::CopyLoad));
+    let mut pressed = press_on(&mut state, &arrival, Press::CopyLoad);
     let mut read = run(
         &mut state,
         &arrival,

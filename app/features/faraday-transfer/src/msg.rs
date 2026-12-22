@@ -6,6 +6,8 @@ use faraday_present::Pressed;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use crate::state::Taken;
+
 #[derive(Message)]
 /// What the feature's `update` takes.
 pub enum Msg {
@@ -33,8 +35,8 @@ pub enum Msg {
     /// One whole file Receive's scan read, its parts together. Withheld: it may hold a secret.
     #[withheld]
     Received(faraday_scan_part::Whole),
-    /// The computer's answer to a save: where the file went, or why not.
-    Saved(Result<Text, Failure>),
+    /// The computer's answer to the save of this file: where it went, or why not.
+    Saved(Taken, Result<Text, Failure>),
     /// The hold to save the received secret was held to its end: the file is saved.
     Held,
     /// The received secret's sheet was put away without the hold: the file is dropped, wiped.

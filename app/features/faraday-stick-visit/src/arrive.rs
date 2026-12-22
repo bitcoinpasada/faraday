@@ -5,7 +5,7 @@ use faraday_kernel::{Ctx, Effects, FileId, SelfTest};
 use faraday_port::storage::{StickId, StickInfo};
 use faraday_text::{Text, text};
 
-use crate::state::{Sheet, State};
+use crate::state::{Logged, Reading, Sheet, State, Why};
 use crate::{Msg, Out};
 
 pub(crate) type Fx = Effects<Msg, Out>;
@@ -27,14 +27,32 @@ pub(crate) fn holds_secret(cx: &Ctx<'_>) -> bool {
     holds.kept || holds.typed
 }
 
-/// The listing or the kernel's view of attached storage changed.
+/// The listing or the kernel's view of attached storage changed. What a pull ended is said after
+/// what the listing brings, which begins the log anew.
 pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let listed = &cx.view.facts.sticks.listed;
+    let is_in = |id: &StickId| listed.iter().any(|s| s.id == *id);
+    // A file read from a stick that left is not waited for: its answer may come after another
+    // stick, or the same one, is in its place.
+    let (reading, lost): (Vec<Reading>, Vec<Reading>) = std::mem::take(&mut state.reading)
+        .into_iter()
+        .partition(|r| is_in(&r.ask.stick));
+    state.reading = reading;
+    let mut said = crate::write::pulled(state, is_in);
+    said.extend(
+        (lost.into_iter().filter(|r| !r.unticked)).map(|r| Logged::NotRead(r.ask.name, Why::Gone)),
+    );
+    let fx = listing_changed(state, cx);
+    state.log.extend(said);
+    fx
+}
+
+fn listing_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let facts = &cx.view.facts.sticks;
     let ids: Vec<StickId> = facts.listed.iter().map(|s| s.id.clone()).collect();
     let before = std::mem::replace(&mut state.seen, ids.clone());
     let was_attached = std::mem::replace(&mut state.attached, facts.attached);
     let had = !before.is_empty() || was_attached;
-    state.visited.retain(|v| ids.contains(v));
     // A write kept for a lock names its stick: with that stick pulled it is given up (`main`'s
     // `nothing_in_the_way` set `lock_to_write` to none), for a stick of the same place is not the
     // one the person chose to write to. A spend's own is not: it may name the stick its PSBT came
@@ -56,8 +74,19 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     }
     state.same.keep(&ids);
     state.unprotected.retain(|u| ids.contains(&u.stick));
-    if state.shown >= ids.len() {
-        state.shown = 0;
+    // The stick shown stays shown, wherever the listing has it now. With it gone its ticks go too:
+    // the next one's files of the same names were not ticked.
+    let was = before.get(state.shown);
+    let at = was.and_then(|w| ids.iter().position(|i| i == w));
+    state.shown = at.unwrap_or(0);
+    if at.is_none() {
+        state.inn.clear();
+        state.inn_own.clear();
+    }
+    // The Already on the stick sheet goes with the stick it asks about: its answer would be for
+    // the files of another.
+    if state.taken_on.as_ref().is_some_and(|t| !ids.contains(t)) {
+        crate::write::close_taken(state);
     }
     let names: Vec<&Text> = facts
         .listed
@@ -76,9 +105,8 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     crate::stick_name::follow(state, &facts.listed);
     state.inn.retain(|n| names.contains(&n));
     state.inn_own.retain(|n| names.contains(&n));
-    let mut fx = crate::same_ask::ask(state, cx).and(crate::write::pulled(state, &ids));
+    let mut fx = crate::same_ask::ask(state, cx);
     if ids.is_empty() {
-        state.not_now = false;
         if !facts.attached {
             // Nothing is in the way now: what waited on the stick carries on.
             state.held = false;
@@ -121,7 +149,6 @@ fn nothing_in_the_way(state: &mut State, had: bool, cx: &Ctx<'_>) -> Fx {
         // began on, loads what Import and load brought, and says "Stick removed" with the keys
         // the pull loaded (`Msg::Removed`).
         let mut load = std::mem::take(&mut state.load_after);
-        state.load_names.clear();
         // Keys may load only once the self-test has passed: what Import and load brought waits
         // for it, and loads then (`load_waiting`), rather than staying in the Inbox unloaded.
         if !matches!(cx.view.facts.selftest, SelfTest::Passed) {
@@ -190,27 +217,18 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
         if state.lock_to_write.as_ref().is_some_and(|w| !w.spend) {
             crate::write::drop_wait(state);
         }
-        state.not_now = false;
         return Effects::none().out(Out::LockFirst);
     }
     // The first look at the boot stick this power-on: only a clean process takes it, and a lock
     // carries that it was taken.
     let first_look = !state.looked;
     state.looked |= cx.view.facts.sticks.listed.iter().any(|s| s.boot);
-    // A boot stick with nothing but the settings file has nothing to offer: its first look is its
-    // visit.
-    if first_look
-        && let Some(boot) = cx.view.facts.sticks.listed.iter().find(|s| s.boot)
-        && boot.files.iter().all(|(n, _)| is_settings(n))
-    {
-        state.visited.push(boot.id.clone());
+    // What a visit ticks on its own; the Already on the stick sheet, while it is up, is answered
+    // for the files it asked about.
+    if state.sheet != Some(Sheet::Taken) {
+        state.out = crate::ticks::default_out(state, cx);
     }
-    // What a visit ticks on its own.
-    state.out = crate::ticks::default_out(state, cx);
-    if let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) {
-        state.inn = crate::ticks::default_in(cx, stick);
-        state.inn_own.clear();
-    }
+    crate::ticks::show(state, cx, state.shown);
     // The boot stick alone at its first look leaves the page as it is (`main`'s
     // `import_keeps_home`); the visit is still taken, so the stick's files wait in Files. After a
     // lock it is not the first look: Files opens on the stick still in.

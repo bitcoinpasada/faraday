@@ -3049,7 +3049,7 @@ fn a_file_brought_in_from_the_stick_is_offered_to_decode() {
         run.texts()
     );
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     run.fixtures.input(&[Scripted::Stick(

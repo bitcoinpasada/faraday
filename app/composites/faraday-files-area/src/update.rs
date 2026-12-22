@@ -193,7 +193,7 @@ fn visit_refuses(
     let copy = matches!(
         msg,
         faraday_stick_visit::Msg::Press(
-            faraday_stick_visit::Press::Copy | faraday_stick_visit::Press::CopyLoad
+            faraday_stick_visit::Press::Copy(_) | faraday_stick_visit::Press::CopyLoad(_)
         )
     );
     // `main` hid the tile while a key or secret was kept (`holds_secret()` reads `kept` alone): the

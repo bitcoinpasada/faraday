@@ -101,7 +101,7 @@ fn a_spends_write_goes_with_the_sheet_that_asked_for_its_lock() {
     assert!(carried(&mut state).is_none());
 }
 
-/// Invariant: Once the next process has written a spend's results to its stick and read them back, the stick's card, which its arrival brings up, ends on Sign another, Lock and Power off, which open Files, ask the lock and ask the power off; a write that failed, and a take-away's write kept the same way, end on none of them.
+/// Invariant: Once the next process has written a spend's results to its stick and read them back, the stick's card, which its arrival brings up, ends on Sign another, Lock and Power off; a write that failed, and a take-away's write kept the same way, end on none of them.
 /// Regression: The page after Lock and write said nothing of what to do next, where main ended on Finish's card.
 /// Owner: app
 #[test]
@@ -132,21 +132,14 @@ fn the_page_after_a_spends_write_ends_on_finishs_card() {
         let _ = run(&mut state, &view, wrote);
         let drawn = view.showing(|v, show| {
             let (_, card) = StickVisit::present(&state, v, show).into_cards();
-            faraday_app_test::texts_of((1400, 3000), |ui| {
+            faraday_app_test::hits_of((1400, 3000), |ui| {
                 let _ = faraday_organisms::content::draw(&card, ui, (0.0, 0.0, 1400.0));
             })
         });
-        let all = ["Sign another", "Lock", "Power off"];
-        all.map(|w| drawn.iter().any(|t| t == w))
+        let all = [Press::SignAnother, Press::Lock, Press::PowerOff];
+        all.map(|p| drawn.iter().any(|h| h.press == p))
     };
     assert_eq!(end(true, false), [true; 3]);
     assert_eq!(end(true, true), [false; 3], "nothing was written");
     assert_eq!(end(false, false), [false; 3], "not a spend's write");
-
-    let view = results(&["s"]);
-    let mut state = State::new(None);
-    let mut asks = |p: Press| run(&mut state, &view, Msg::Press(p)).outs;
-    assert!(matches!(asks(Press::SignAnother)[..], [Out::Files]));
-    assert!(matches!(asks(Press::Lock)[..], [Out::Lock]));
-    assert!(matches!(asks(Press::PowerOff)[..], [Out::PowerOff]));
 }

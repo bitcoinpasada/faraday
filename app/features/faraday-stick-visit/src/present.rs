@@ -1,7 +1,7 @@
 use core::marker::PhantomData;
 
 use faraday_kernel::medium::Words;
-use faraday_kernel::session::FileKind;
+use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel, MoreRow};
 use faraday_organisms::{
@@ -157,11 +157,7 @@ pub(crate) fn faraday(
         }]));
     }
     let outbox = view.session.outbox();
-    let mark = |name: &Text, out: bool| {
-        stick
-            .and_then(|st| state.same.find(&st.id, name))
-            .is_some_and(|k| k.out_row == out)
-    };
+    let same = |f: &FileView| stick.is_some_and(|st| state.same.on(st, &f.name, f.id));
     for (group, label) in [
         (Exposure::Public, s.files_public),
         (Exposure::Sealed, s.files_written_sealed),
@@ -169,12 +165,11 @@ pub(crate) fn faraday(
     ] {
         let rows: Vec<MoreRow<'static, Press>> = outbox
             .iter()
-            .enumerate()
-            .filter(|(_, f)| exposure(f.kind, f.secret) == group)
-            .map(|(i, f)| {
+            .filter(|f| exposure(f.kind, f.secret) == group)
+            .map(|f| {
                 let says = file_says::outbox(view, s, f, words::kind_name(s, f.kind));
                 let held = says.held;
-                let (tag, tone) = if !held && usable && mark(&f.name, true) {
+                let (tag, tone) = if !held && usable && same(f) {
                     (Words::of(s, m).on_this_cap(), Role::Ok)
                 } else {
                     says.tag
@@ -186,8 +181,7 @@ pub(crate) fn faraday(
                         (&f.name, says.line),
                         Some((tag, tone.paint())),
                         state.out.contains(&f.name),
-                        (usable && !held && u16::try_from(i).is_ok())
-                            .then_some(Press::Out(i as u16)),
+                        (usable && !held).then_some(Press::Out(f.id)),
                     ),
                     button: None,
                     more: Some(more(s, Press::FileMenu(f.id))),
@@ -218,8 +212,7 @@ pub(crate) fn faraday(
         blocks.push(Block::Heading(Shown::made(head)));
         let rows = inbox
             .iter()
-            .enumerate()
-            .map(|(i, f)| {
+            .map(|f| {
                 let on_it = held.contains(&f.name);
                 let (line, says) = file_says::inbox(view, s, f, words::kind_name(s, f.kind));
                 let (tag, tone) = if on_it {
@@ -227,7 +220,7 @@ pub(crate) fn faraday(
                 } else {
                     says
                 };
-                let pick = usable && !on_it && !f.secret && u16::try_from(i).is_ok();
+                let pick = usable && !on_it && !f.secret;
                 MoreRow {
                     row: row(
                         state,
@@ -235,7 +228,7 @@ pub(crate) fn faraday(
                         (&f.name, Text::of(line)),
                         Some((tag, tone.paint())),
                         state.from_inbox.contains(&f.name),
-                        pick.then_some(Press::Inbox(i as u16)),
+                        pick.then_some(Press::Inbox(f.id)),
                     ),
                     button: None,
                     more: Some(more(s, Press::FileMenu(f.id))),
@@ -244,7 +237,7 @@ pub(crate) fn faraday(
             .collect();
         blocks.push(Block::MoreRows(rows));
     }
-    if usable {
+    if let Some(stick) = stick.filter(|_| usable) {
         let n = outbox
             .iter()
             .filter(|f| state.out.contains(&f.name))
@@ -285,7 +278,7 @@ pub(crate) fn faraday(
                 view,
                 Shown::made(label),
                 Style::Filled,
-                Press::Write,
+                Press::Write(stick.id.clone()),
                 n > 0,
             ),
         ]));
@@ -365,18 +358,17 @@ fn stick_column(
         let chips = listed
             .iter()
             .enumerate()
-            .filter_map(|(k, st)| {
-                let k = u8::try_from(k).ok()?;
+            .map(|(k, st)| {
                 let mut b = control(
                     state,
                     view,
                     Shown::made(st.label.clone()),
                     Style::Outlined,
-                    Press::Stick(k),
+                    Press::Stick(st.id.clone()),
                     true,
                 );
-                b.chosen = usize::from(k) == state.shown;
-                Some(b)
+                b.chosen = k == state.shown;
+                b
             })
             .collect();
         blocks.push(Block::Buttons(chips));
@@ -427,7 +419,11 @@ fn stick_column(
                 Text::of(s.visit_settings)
             } else if let Some(u) = unread {
                 Text::of(words::unread(s, u))
-            } else if state.reading.contains(name) {
+            } else if state
+                .reading
+                .iter()
+                .any(|r| r.ask.stick == st.id && r.ask.name == *name)
+            {
                 Text::fill(s.visit_being_read, &[&words::size_text(s, *size)])
             } else {
                 text!(
@@ -436,12 +432,12 @@ fn stick_column(
                     words::size_text(s, *size).as_str()
                 )
             };
-            let held = state
-                .same
-                .find(&st.id, name)
-                .is_some_and(|k| k.size == *size);
+            // Only while Faraday holds it still: a file written from the Outbox has left it.
+            let session = view.session;
+            let held = (session.outbox().iter().chain(session.inbox()))
+                .any(|f| state.same.on(st, name, f.id));
             let tag = held.then_some((s.visit_in_faraday, Role::Ok.paint()));
-            let pick = !settings && unread.is_none() && u16::try_from(i).is_ok();
+            let pick = !settings && unread.is_none();
             // Every file but the settings file has its ⋮ (F54).
             let menu = u16::try_from(i).ok().filter(|_| !settings);
             MoreRow {
@@ -451,10 +447,10 @@ fn stick_column(
                     (name, line),
                     tag,
                     state.inn.contains(name),
-                    pick.then_some(Press::In(i as u16)),
+                    pick.then(|| Press::In(st.id.clone(), name.clone())),
                 ),
                 button: None,
-                more: menu.map(|i| more(s, Press::Menu(i, name.clone()))),
+                more: menu.map(|i| more(s, Press::Menu(st.id.clone(), i, name.clone()))),
             }
         })
         .collect();
@@ -469,7 +465,7 @@ fn stick_column(
             view,
             Shown::plain(s.visit_unselect_all),
             Style::Text,
-            Press::InAll,
+            Press::InAll(st.id.clone()),
             true,
         ));
     }
@@ -478,7 +474,7 @@ fn stick_column(
         view,
         Shown::made(import),
         Style::Tonal,
-        Press::Copy,
+        Press::Copy(st.id.clone()),
         n > 0,
     ));
     // Import and load: the ticked files come in, and the keys and wallets among them load once
@@ -493,7 +489,7 @@ fn stick_column(
         view,
         load,
         Style::Filled,
-        Press::CopyLoad,
+        Press::CopyLoad(st.id.clone()),
         n > 0,
     ));
     buttons.push(control(
@@ -504,7 +500,7 @@ fn stick_column(
             &[Words::of(s, view.facts.medium).noun()],
         )),
         Style::Text,
-        Press::StickName,
+        Press::StickName(st.id.clone()),
         true,
     ));
     buttons.push(control(
@@ -512,7 +508,7 @@ fn stick_column(
         view,
         Shown::plain(s.visit_delete_files),
         Style::Text,
-        Press::DeleteFiles,
+        Press::DeleteFiles(st.id.clone()),
         true,
     ));
     blocks.push(Block::Buttons(buttons));
