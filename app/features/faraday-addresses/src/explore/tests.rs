@@ -684,3 +684,138 @@ fn drawn_row_press(view: &TestView, state: &State, n: u32) -> Press {
         .nth(n as usize)
         .expect("a row press")
 }
+
+/// Invariant: An eye pressed before the page was left, or before the page moved to another path, opens nothing when the device check answers after.
+/// Regression: The late answer opened the extended private keys on a page the person had left, so they stood there when it was opened again, or opened the key of the path stepped to and never asked for.
+/// Owner: app
+#[test]
+fn an_eyes_late_answer_opens_nothing() {
+    let view = view();
+    let mut state = opened(&view);
+    let asked = press(&mut state, &view, X::Eye(Eye::Xprv));
+    let _ = notice(&mut state, &view, Notice::Left);
+    let _ = notice(&mut state, &view, Notice::Hide);
+    answered(&mut state, &view, &asked);
+    assert!(!state.explore().shown().any());
+    let asked = press(&mut state, &view, X::Eye(Eye::Wif));
+    let _ = press(&mut state, &view, X::Index(1));
+    answered(&mut state, &view, &asked);
+    assert!(!state.explore().shown().any());
+}
+
+/// Invariant: The clipboard's answer to a paste is dropped once the person typed in the search box or searched.
+/// Regression: The late paste took the place of the text typed since and ended the search under way for it.
+/// Owner: app
+#[test]
+fn a_late_paste_never_replaces_a_newer_search() {
+    let view = desktop();
+    for typed_after in [true, false] {
+        let mut state = opened(&view);
+        if !typed_after {
+            let _ = search_for(&mut state, &view, "zzzz");
+            let _ = press(&mut state, &view, X::Search);
+        }
+        let ask = press(&mut state, &view, X::Paste).asks.pop().unwrap();
+        if typed_after {
+            for c in "zzzz".chars() {
+                let key = FieldMsg::Key(faraday_port::event::Key::Char(c));
+                let _ = deliver(&mut state, &view, Msg::QueryField(key));
+            }
+        } else {
+            let _ = press(&mut state, &view, X::Search);
+        }
+        let late = answer(ask, Answer::Clipboard(Ok(SecretText::of("tb1qxyz"))));
+        let _ = deliver(&mut state, &view, late);
+        assert_eq!(state.explore().query_field().secret().as_str(), "zzzz");
+        assert!(typed_after || state.explore().search().is_some_and(|s| s.running()));
+    }
+}
+
+/// Invariant: A press on the search box puts typing there and does nothing else, whatever key was typed last in it.
+/// Regression: The press read the box's last key again, so after Enter it stopped the search and after Escape it went back to the path page.
+/// Owner: app
+#[test]
+fn a_press_on_the_search_box_repeats_no_key() {
+    let view = view();
+    let mut state = opened(&view);
+    let _ = search_for(&mut state, &view, "zzzz");
+    let on_box = || X::QueryBox(faraday_text_field::Press::Field);
+    let enter = |k| Msg::QueryField(FieldMsg::Key(k));
+    let _ = press(&mut state, &view, X::Search);
+    let _ = deliver(&mut state, &view, enter(faraday_port::event::Key::Enter));
+    assert!(press(&mut state, &view, on_box()).stops.is_empty());
+    assert!(state.explore().search().is_some_and(|s| s.running()));
+    let _ = deliver(&mut state, &view, enter(faraday_port::event::Key::Escape));
+    let _ = press(&mut state, &view, X::Page(Tab::Find));
+    let _ = press(&mut state, &view, on_box());
+    assert!(state.explore().tab() == Tab::Find);
+}
+
+/// Invariant: Why a wallet was not made is said of the account it was asked at, until the next press; the refusal of an ask made at another path is not said.
+/// Regression: "Not made yet" stayed under another account the person had gone on to, whose wallet was never asked for.
+/// Owner: app
+#[test]
+fn a_refused_make_is_said_of_its_own_account_alone() {
+    let view = view();
+    let mut state = opened(&view);
+    let refusal = || {
+        Done::Session(session::Done::AddWallet(Err(session::AddRefusal::Refused(
+            faraday_keys::Refusal::Moving,
+        ))))
+    };
+    let ask = |state: &mut State| {
+        let mut fx = press(state, &view, X::Make);
+        changed(fx.changes.pop().unwrap()).1
+    };
+    let reply = ask(&mut state);
+    let _ = deliver(&mut state, &view, reply(refusal()).0);
+    assert!(state.explore().make_error().is_some());
+    let _ = press(&mut state, &view, X::Preset(1));
+    assert!(state.explore().make_error().is_none());
+    let reply = ask(&mut state);
+    let _ = press(&mut state, &view, X::Preset(0));
+    let _ = deliver(&mut state, &view, reply(refusal()).0);
+    assert!(state.explore().make_error().is_none());
+}
+
+/// Invariant: When the key explored leaves the session Explore goes on with the first key loaded, showing its address and nothing of the key that left.
+/// Regression: Explore asked for a key to be loaded while another one was, with no way to choose it on a narrow page.
+/// Owner: app
+#[test]
+fn a_key_that_leaves_hands_explore_to_the_first_one_loaded() {
+    let two = view().with_key(faraday_testkit::test_seeds()[0]);
+    let gone = two.ctx().view.session.key_ids()[1];
+    let one = view();
+    let mut state = opened(&two);
+    let _ = press(&mut state, &two, X::Key(1));
+    assert!(!has(&shown(&two, &state), FIRST));
+    eye(&mut state, &two, Eye::Xprv);
+    let change = faraday_kernel::shared::Changed::Session(session::Changed::KeyGone(gone));
+    let _ = notice(&mut state, &one, Notice::Shared(&change));
+    let rows = shown(&one, &state);
+    assert!(has(&rows, FIRST) && !has(&rows, "xprv"));
+}
+
+/// Invariant: The path box holds the path the page reads, before it is touched as after a key typed in it.
+/// Regression: The box was drawn empty over the first preset's address, and the first digit typed was added to a path the person could not see.
+/// Owner: app
+#[test]
+fn the_path_box_holds_the_path_that_is_read() {
+    let view = view();
+    let mut state = opened(&view);
+    for keys in ["", "7"] {
+        typed(&mut state, &view, keys);
+        let drawn = view.showing(|v, s| {
+            Addresses::present_explore(&state, v, s)
+                .items
+                .iter()
+                .find_map(|i| match i {
+                    crate::explore::present::Item::Field { typed, .. } => {
+                        Some(typed.clone().into_owned())
+                    }
+                    _ => None,
+                })
+        });
+        assert_eq!(drawn, Some(state.explore().path_text(0)));
+    }
+}

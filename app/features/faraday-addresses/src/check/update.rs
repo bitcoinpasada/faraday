@@ -125,6 +125,7 @@ impl StepFlow for Check {
                 true
             }
             CheckStep::Result if self.has_result() => {
+                self.drop_text_asks();
                 self.set_step(CheckStep::Result);
                 true
             }
@@ -148,13 +149,20 @@ impl StepFlow for Check {
         }
     }
 
-    /// A wallet that came or went ends a look begun in the others; a page left keeps the text and
-    /// what was checked until a lock (A13), and stops a look under way, whose answer is dropped.
+    /// A wallet that came or went ends a look begun in the others, and a key too makes the address
+    /// one to check again; a page left keeps the text and what was checked until a lock (A13), and
+    /// stops a look under way where it is.
     fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match n {
             Notice::Shared(Changed::Session(
                 session::Changed::WalletCame(_) | session::Changed::WalletGone(_),
             )) => wallets_changed(self, cx),
+            Notice::Shared(Changed::Session(
+                session::Changed::KeyCame(_) | session::Changed::KeyGone(_),
+            )) => {
+                self.set_stale();
+                Effects::none()
+            }
             Notice::Left if self.let_go() => Effects::none().stop(LOOK),
             Notice::Left
             | Notice::Hide
@@ -179,14 +187,17 @@ impl StepFlow for Check {
 }
 
 /// Continue on the Address: the answer already worked out for this text opens, or the text is
-/// checked and its answer opens.
+/// checked and its answer opens. An address checked before a key or a wallet came or went is
+/// checked again.
 fn go_on(state: &mut Check, cx: &Ctx<'_>) -> Fx {
-    if state.has_result() {
+    if state.has_result() && !state.stale() {
+        state.drop_text_asks();
         state.set_step(CheckStep::Result);
         return Effects::none();
     }
     let typed = SecretText::of(state.field().secret().as_str());
-    checked(state, cx, typed.as_str(), Source::Typed)
+    let source = state.source().map_or(Source::Typed, Source::duplicate);
+    checked(state, cx, typed.as_str(), source)
 }
 
 /// What was checked is forgotten: the look further under way is stopped and its answer dropped.
@@ -207,18 +218,12 @@ fn emptied(state: &mut Check) -> Fx {
     }
 }
 
-/// The look on show: a listed row's answer when one is open, the check's own otherwise.
-fn active(state: &mut Check) -> Option<&mut Look> {
-    let shown = state.list().and_then(|l| l.shown);
-    match shown {
-        Some(i) => {
-            let row = state.list_mut()?.rows.get_mut(i)?;
-            match &mut row.outcome {
-                Outcome::Checked(look) => Some(&mut **look),
-                Outcome::Unread(_) => None,
-            }
-        }
-        None => state.look_mut(),
+/// The look further under way stops where it is.
+fn paused(state: &mut Check) -> Fx {
+    if state.pause() {
+        Effects::none().stop(LOOK)
+    } else {
+        Effects::none()
     }
 }
 
@@ -258,8 +263,11 @@ fn field(state: &mut Check, m: FieldMsg, cx: &Ctx<'_>) -> Fx {
     {
         return Effects::none();
     }
+    // Only a key is typed, Enter or Escape: a press on the box leaves the field's last key as it was.
+    let keyed = matches!(m, FieldMsg::Key(_));
     let _ = faraday_text_field::update(state.field_mut(), m, cx);
     match state.field().last() {
+        _ if !keyed => Effects::none(),
         Last::Typed => forgotten(state),
         Last::Enter if !state.field().is_empty() => go_on(state, cx),
         Last::Escape => left_by_escape(state),
@@ -279,14 +287,7 @@ fn back_to_list(state: &mut Check) -> Fx {
     if state.list().and_then(|l| l.shown).is_none() {
         return Effects::none();
     }
-    let mut fx = Effects::none();
-    if let Some(look) = active(state)
-        && look.running()
-    {
-        look.stop();
-        fx = fx.stop(LOOK);
-    }
-    state.look_ask().forget();
+    let fx = paused(state);
     if let Some(l) = state.list_mut() {
         l.shown = None;
     }
@@ -360,6 +361,7 @@ fn press_of(state: &mut Check, press: CheckPress, cx: &Ctx<'_>) -> Fx {
         CheckPress::Stick => Effects::none().out(Out::Stick),
         CheckPress::Scan => Effects::none().out(Out::Scan(ScanFor::Address)),
         CheckPress::Paste if cx.view.facts.abilities.clipboard => {
+            state.drop_text_asks();
             let ticket = state.paste_ask().begin();
             Effects::none().ask(Clipboard, ticket, |t, a| own(CheckOwn::Clipboard(t, a)))
         }
@@ -377,13 +379,7 @@ fn press_of(state: &mut Check, press: CheckPress, cx: &Ctx<'_>) -> Fx {
         CheckPress::Way(way) => way_over(state, cx, way),
         CheckPress::List => back_to_list(state),
         CheckPress::LookTo(i) => look_to(state, cx, i),
-        CheckPress::Stop => {
-            if let Some(look) = active(state) {
-                look.stop();
-            }
-            state.look_ask().forget();
-            Effects::none().stop(LOOK)
-        }
+        CheckPress::Stop => paused(state),
         CheckPress::Another => emptied(state),
         CheckPress::Field(p) => field(state, FieldMsg::from(p), cx),
         CheckPress::Key(t) => field(state, FieldMsg::Key(t.key), cx),
@@ -423,6 +419,7 @@ fn file(state: &mut Check, cx: &Ctx<'_>, id: FileId) -> Fx {
             fx
         }
         FileKind::Text | FileKind::Other => {
+            state.drop_text_asks();
             let ticket = state.file_ask().begin();
             Effects::none().change(TakeFile(id), (ticket, id), |(ticket, id), done| {
                 own(CheckOwn::Taken(ticket, id, done))
@@ -503,7 +500,7 @@ fn taken_file(
 /// A look to the depth at `i` of the shown check starts, a chunk at a time.
 fn look_to(state: &mut Check, cx: &Ctx<'_>, i: u8) -> Fx {
     let wallets = cx.view.session.wallets();
-    let Some(look) = active(state) else {
+    let Some(look) = state.active_mut() else {
         return Effects::none();
     };
     let ended = look.sync(wallets);
@@ -516,7 +513,7 @@ fn look_to(state: &mut Check, cx: &Ctx<'_>, i: u8) -> Fx {
         };
     }
     let ticket = state.look_ask().begin();
-    let job = active(state).and_then(|look| look.begin(i, ticket));
+    let job = state.active_mut().and_then(|look| look.begin(i, ticket));
     match job {
         Some(job) => Effects::none().job(job),
         None => {
@@ -533,7 +530,7 @@ fn looked(state: &mut Check, ticket: Ticket, step: Stepped) -> Fx {
         return Effects::none();
     }
     let next = state.look_ask().begin();
-    let job = active(state).and_then(|look| look.stepped(step, next));
+    let job = state.active_mut().and_then(|look| look.stepped(step, next));
     match job {
         Some(job) => Effects::none().job(job),
         None => {
@@ -547,12 +544,14 @@ fn looked(state: &mut Check, ticket: Ticket, step: Stepped) -> Fx {
 /// A press for a way the find does not offer now (the wallet came or went) does nothing.
 fn way_over(state: &mut Check, cx: &Ctx<'_>, way: Way) -> Fx {
     if way == Way::Sign {
-        return match active(state).and_then(|l| ways::sign(l, &cx.view)) {
+        return match state.active_mut().and_then(|l| ways::sign(l, &cx.view)) {
             Some(at) => Effects::none().out(Out::SignMessage(at)),
             None => Effects::none(),
         };
     }
-    let shown = active(state).and_then(|l| ways::to(l, cx.view.session.wallets()));
+    let shown = state
+        .active_mut()
+        .and_then(|l| ways::to(l, cx.view.session.wallets()));
     match shown {
         Some(to) if to.way() == way => match to {
             ways::To::Open(id) => Effects::none().out(Out::OpenWallet(id)),
@@ -608,6 +607,7 @@ fn added(state: &mut Check, ticket: Ticket, done: Result<WalletId, Box<AddRefusa
 /// A wallet came or went: a look that began in other wallets looks no further.
 fn wallets_changed(state: &mut Check, cx: &Ctx<'_>) -> Fx {
     let wallets = cx.view.session.wallets();
+    state.set_stale();
     let mut ended = false;
     if let Some(look) = state.look_mut() {
         ended |= look.sync(wallets);

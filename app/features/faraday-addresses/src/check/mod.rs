@@ -15,7 +15,7 @@ use faraday_text::secret::SecretText;
 use faraday_text_field::{Rules, State as Field};
 
 use crate::explore::state::MakeWhy;
-use crate::list::Listed;
+use crate::list::{Listed, Outcome};
 use crate::look::{Look, Stepped};
 use crate::{FIELD_MAX, Why};
 
@@ -145,6 +145,10 @@ pub struct Check {
     /// The addresses of a file that held several.
     #[lock(public)]
     list: Option<Listed>,
+    /// Whether a key or a wallet came or went since the address was checked: Continue then checks
+    /// it again.
+    #[lock(public)]
+    stale: bool,
     /// The card on show.
     #[lock(public)]
     step: CheckStep,
@@ -174,6 +178,7 @@ impl Check {
             load_first: false,
             look: None,
             list: None,
+            stale: false,
             step: CheckStep::Address,
             source: None,
             file_ask: Waiting::default(),
@@ -221,6 +226,17 @@ impl Check {
 
     pub(crate) fn look_mut(&mut self) -> Option<&mut Look> {
         self.look.as_mut()
+    }
+
+    /// The look on show: a listed row's answer when one is open, the check's own otherwise.
+    pub(crate) fn active_mut(&mut self) -> Option<&mut Look> {
+        let Some(list) = self.list.as_mut() else {
+            return self.look.as_mut();
+        };
+        match &mut list.rows.get_mut(list.shown?)?.outcome {
+            Outcome::Checked(look) => Some(&mut **look),
+            Outcome::Unread(_) => None,
+        }
     }
 
     pub(crate) fn list(&self) -> Option<&Listed> {
@@ -282,8 +298,35 @@ impl Check {
         self.look.is_some() || self.list.is_some()
     }
 
-    /// What was checked and found is forgotten, as the text changes. Whether a look further was
-    /// under way: its answer is dropped and the caller stops the job.
+    /// A key or a wallet came or went: the address checked was looked for in others.
+    pub(crate) fn set_stale(&mut self) {
+        self.stale = self.look.is_some();
+    }
+
+    /// Whether the address checked is to be checked again before its answer is shown again.
+    pub(crate) fn stale(&self) -> bool {
+        self.stale
+    }
+
+    /// The clipboard's and the file's late answers are dropped: the person went on without them.
+    pub(crate) fn drop_text_asks(&mut self) {
+        self.file_ask.forget();
+        self.paste_ask.forget();
+    }
+
+    /// The look further under way stops where it is, what it went through kept as looked, and the
+    /// answer of its chunk is dropped. Whether one was under way: the caller stops the job.
+    pub(crate) fn pause(&mut self) -> bool {
+        if let Some(look) = self.active_mut() {
+            look.stop();
+        }
+        let under_way = self.look_ask.live();
+        self.look_ask.forget();
+        under_way
+    }
+
+    /// What was checked and found is forgotten, as the text changes, and every answer asked for
+    /// before the change is dropped. Whether a look further was under way: the caller stops the job.
     pub(crate) fn forget(&mut self) -> bool {
         self.refusal = None;
         self.make_why = None;
@@ -291,6 +334,8 @@ impl Check {
         self.list = None;
         self.look = None;
         self.source = None;
+        self.stale = false;
+        self.drop_text_asks();
         let under_way = self.look_ask.live();
         self.look_ask.forget();
         // A late answer to a Make is not worded in the next check.
@@ -298,27 +343,19 @@ impl Check {
         under_way
     }
 
-    /// The page is left: every ask out is dropped, and a look further under way with its partial
-    /// answer; the text and what was checked are kept until a lock (A13). Whether a look was under
-    /// way: the caller stops the job.
+    /// The page is left: every ask out is dropped and a look further under way stops where it is;
+    /// the text and what was checked are kept until a lock (A13). Whether a look was under way: the
+    /// caller stops the job.
     pub(crate) fn let_go(&mut self) -> bool {
-        self.file_ask.forget();
-        self.paste_ask.forget();
+        self.drop_text_asks();
         self.way_ask.forget();
-        let under_way = self.look_ask.live();
-        if under_way {
-            self.look_ask.forget();
-            self.look = None;
-        }
-        under_way
+        self.pause()
     }
 
     /// The flow is ended or starts again: the text and everything asked for are gone, and the
     /// Address card is on show. Whether a look further was under way.
     pub(crate) fn empty(&mut self) -> bool {
         let under_way = self.forget();
-        self.file_ask.forget();
-        self.paste_ask.forget();
         *self = Check {
             file_ask: self.file_ask.clone(),
             paste_ask: self.paste_ask.clone(),

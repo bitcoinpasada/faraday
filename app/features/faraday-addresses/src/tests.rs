@@ -1,7 +1,7 @@
 //! Check an address's rules: what is searched, what is refused, what a file is read as, how the
 //! look further goes on and what a late answer, a lock and a leave leave behind.
 
-use faraday_app_test::{TestView, changed, seen, test_compute, work};
+use faraday_app_test::{TestView, answer, changed, seen, test_compute, work};
 use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, FileKind};
 use faraday_kernel::shared::{AnyChange, Changed, Done};
@@ -162,25 +162,38 @@ fn a_wallet_change_ends_the_look() {
     assert!(late.jobs.is_empty());
 }
 
-/// Invariant: Leaving the page stops a look under way and drops its answer, and keeps the text until a lock.
-/// Regression: The look kept running, or its result stayed, after the page was left, or the text was gone on return.
+/// Invariant: Leaving the page stops a look under way where it is, for the address checked and for a row of a file's list: the text and the answer so far stay, the look is offered again and its late chunk is dropped.
+/// Regression: The person came back to a Result card with no answer on it, or to a row that said it was looking when nothing was.
 /// Owner: app
 #[test]
-fn leaving_stops_the_look_and_keeps_the_text() {
-    let view = view();
-    let mut state = new(&view);
-    let _ = pasted(&mut state, &view, &address(&view, false, 5_000));
-    let mut fx = press(&mut state, &view, Press::LookTo(1));
-    let job = fx.jobs.pop().unwrap();
-    let left = seen(<Check as Feature>::notice(
-        &mut state,
-        &Notice::Left,
-        &view.ctx(),
-    ));
-    assert_eq!(left.stops, [LOOK]);
-    assert!(state.inner().look().is_none() && !state.inner().field().is_empty());
-    let late = deliver(&mut state, &view, run(job));
-    assert!(late.jobs.is_empty() && state.inner().look().is_none());
+fn leaving_stops_the_look_where_it_is() {
+    let (view, file, _) = with_files(view());
+    let far = address(&view, false, 5_000);
+    let listed = format!("{far}\n{}\n", address(&view, true, 1));
+    for in_a_file in [false, true] {
+        let mut state = new(&view);
+        if in_a_file {
+            taking(&mut state, &view, file, listed.clone().into_bytes());
+            let _ = press(&mut state, &view, Press::Row(0));
+        } else {
+            let _ = pasted(&mut state, &view, &far);
+        }
+        let mut fx = press(&mut state, &view, Press::LookTo(1));
+        let chunk = run(fx.jobs.pop().unwrap());
+        let mut fx = deliver(&mut state, &view, chunk);
+        let left = seen(<Check as Feature>::notice(
+            &mut state,
+            &Notice::Left,
+            &view.ctx(),
+        ));
+        assert_eq!(left.stops, [LOOK]);
+        let late = run(fx.jobs.pop().unwrap());
+        assert!(deliver(&mut state, &view, late).jobs.is_empty());
+        let (presses, card) = drawn(&view, &state);
+        assert_eq!(card.map(|(found, _)| found), Some(false), "{in_a_file}");
+        assert!(presses.contains(&Press::LookTo(1)) && !presses.contains(&Press::Stop));
+        assert!(in_a_file || !state.inner().field().is_empty());
+    }
 }
 
 /// Invariant: With no wallet loaded nothing is searched and the page says to load one, rather than saying the address was not found.
@@ -545,13 +558,15 @@ fn refused() -> Done {
 
 const ABANDON_FIRST: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
 
+const ABANDON: faraday_testkit::TestSeed = faraday_testkit::TestSeed {
+    name: "abandon",
+    words: WORDS,
+};
+
 fn abandon() -> TestView {
     TestView::device_on(Network::Mainnet)
         .with_selftest_passed()
-        .with_key(faraday_testkit::TestSeed {
-            name: "abandon",
-            words: WORDS,
-        })
+        .with_key(ABANDON)
 }
 
 /// Invariant: The answer to a Make is worded only in the check that asked it: a new check (a paste, a scan, Another) between the ask and a refusing answer drops the answer, and a Make pressed again clears the earlier refusal, so a made wallet is never drawn under "Not made yet".
@@ -813,4 +828,113 @@ fn a_find_of_a_loaded_keys_address_offers_sign_at_its_path() {
     let _ = press(&mut state, &view, Press::Row(0));
     let (presses, _) = drawn(&view, &state);
     assert!(!presses.contains(&Press::Way(crate::Way::Sign)));
+}
+
+/// The characters typed into the field, then Enter.
+fn typed_and_entered(state: &mut State, view: &TestView, text: &str) {
+    let keys = text.chars().map(Key::Char).chain([Key::Enter]);
+    for k in keys {
+        let _ = deliver(state, view, FlowMsg::Own(CheckOwn::Field(FieldMsg::Key(k))));
+    }
+}
+
+/// Invariant: Of the clipboard and a held file only the one asked for last is read, and neither once the person typed and checked an address; a press on the field takes nothing back.
+/// Regression: The clipboard's or a file's late answer took the place of the address checked since, so the answer on show was of another address than the one typed.
+/// Owner: app
+#[test]
+fn a_late_paste_or_file_never_replaces_a_newer_check() {
+    let (view, file, _) = with_files(
+        TestView::demo()
+            .with_selftest_passed()
+            .with_loaded_wallet(spending()),
+    );
+    let [typed, clip, held] = [1, 2, 3].map(|i| address(&view, false, i));
+    let paste = |state: &mut State| {
+        let ask = press(state, &view, Press::Paste).asks.pop().unwrap();
+        let clip = SecretText::of(&clip);
+        answer(ask, faraday_port::ask::Answer::Clipboard(Ok(clip)))
+    };
+    let read = |state: &mut State| {
+        let mut fx = press(state, &view, Press::File(file));
+        let (_, reply) = changed(fx.changes.pop().unwrap());
+        let bytes = Bytes::new(held.clone().into_bytes());
+        reply(Done::Session(session::Done::TakeFile(Ok(bytes)))).0
+    };
+    let checked = |state: &State| state.inner().look().map(|l| l.address.as_str().to_owned());
+    for ask in [&paste as &dyn Fn(&mut State) -> Msg, &read] {
+        let mut state = new(&view);
+        let late = ask(&mut state);
+        typed_and_entered(&mut state, &view, &typed);
+        let _ = deliver(&mut state, &view, late);
+        assert_eq!(checked(&state), Some(typed.clone()));
+    }
+    for (first, last, wanted) in [
+        (
+            &paste as &dyn Fn(&mut State) -> Msg,
+            &read as &dyn Fn(&mut State) -> Msg,
+            &held,
+        ),
+        (&read, &paste, &clip),
+    ] {
+        let mut state = new(&view);
+        let _ = deliver(
+            &mut state,
+            &view,
+            FlowMsg::Own(CheckOwn::Field(FieldMsg::Key(Key::Char('b')))),
+        );
+        let (late, live) = (first(&mut state), last(&mut state));
+        let _ = press(
+            &mut state,
+            &view,
+            Press::Field(faraday_text_field::Press::Field),
+        );
+        let _ = deliver(&mut state, &view, late);
+        let _ = deliver(&mut state, &view, live);
+        assert_eq!(checked(&state).as_ref(), Some(wanted));
+    }
+}
+
+/// Invariant: An address not found is checked again by Continue once a key or a wallet came into the session, its source still named as it was.
+/// Regression: Continue showed the old "Not found" for an address of the wallet or the key just loaded, until the text was typed again.
+/// Owner: app
+#[test]
+fn an_address_is_checked_again_once_a_key_or_a_wallet_came() {
+    let bare = |network| {
+        TestView::device_on(network)
+            .with_selftest_passed()
+            // Not the Spending wallet's own key, whose account would hold the address.
+            .with_key(faraday_testkit::test_seeds()[1])
+    };
+    let wallet = bare(Network::Testnet).with_loaded_wallet(spending());
+    let key = bare(Network::Mainnet).with_key(ABANDON);
+    let came_wallet = wallet.ctx().view.session.wallets()[0].id;
+    let came_key = key.ctx().view.session.key_ids()[1];
+    for (before, after, came, text) in [
+        (
+            bare(Network::Testnet),
+            &wallet,
+            session::Changed::WalletCame(came_wallet),
+            address(&wallet, false, 0),
+        ),
+        (
+            bare(Network::Mainnet),
+            &key,
+            session::Changed::KeyCame(came_key),
+            ABANDON_FIRST.to_owned(),
+        ),
+    ] {
+        let mut state = new(&before);
+        let scanned = FlowMsg::Own(CheckOwn::Scanned(SecretText::of(&text)));
+        let _ = deliver(&mut state, &before, scanned);
+        assert!(state.inner().look().is_some_and(|l| l.found().is_none()));
+        let _ = <Check as Feature>::notice(
+            &mut state,
+            &Notice::Shared(&Changed::Session(came)),
+            &after.ctx(),
+        );
+        let _ = deliver(&mut state, after, FlowMsg::Back);
+        let _ = deliver(&mut state, after, FlowMsg::Forward);
+        assert!(state.inner().look().is_some_and(|l| l.found().is_some()));
+        assert!(state.inner().source() == Some(&crate::Source::Scanned));
+    }
 }
