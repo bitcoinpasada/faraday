@@ -4,7 +4,7 @@ use faraday_port::event::Key;
 use faraday_present::Pressed;
 use faraday_text::Text;
 
-use crate::Offer;
+use crate::{FiledFor, Offer};
 
 /// What Add a key was begun for, for the key file its stick visit brings in.
 #[derive(Public, Default)]
@@ -89,6 +89,19 @@ pub enum Msg {
     /// Withheld: the bytes are the scan's.
     #[withheld]
     KeepScanned(Text, Bytes),
+    /// A public code a read card's way takes to its flow: the Inbox is asked to hold it under this
+    /// name, and the way's offer then opens on the file it became, as on any file of Files
+    /// (`main`'s `read_go_file`). Withheld: the bytes are the scan's.
+    #[withheld]
+    TakeFor(Text, Bytes, FiledFor),
+    /// The session answered that file: the name it came with, the offer to open on it, and the
+    /// file, or why not in the words a screen shows.
+    #[withheld]
+    TakenFor(
+        Text,
+        FiledFor,
+        Result<faraday_kernel::shared::session::Arrived, Text>,
+    ),
     /// The session answered that file: the name it is kept under, or why not in the words a
     /// screen shows.
     ScannedKept(Result<Text, Text>),

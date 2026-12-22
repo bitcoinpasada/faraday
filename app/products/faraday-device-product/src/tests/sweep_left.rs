@@ -52,7 +52,9 @@ fn swept_over_add_a_key(view: &TestView) -> DeviceApp {
         generation: 1,
         n: 1,
     };
-    send(&mut state, scan(faraday_scan::Msg::Streaming(stream)), view);
+    for answer in super::backup_copy_scan::camera_starts(stream) {
+        send(&mut state, scan(answer), view);
+    }
     let code = Bytes::new(WIF.as_bytes().to_vec());
     send(
         &mut state,

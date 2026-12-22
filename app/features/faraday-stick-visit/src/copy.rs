@@ -140,7 +140,11 @@ fn put(read: &Reading, bytes: Bytes) -> Fx {
 fn put_as(read: &Reading, name: Text, bytes: Bytes, from: Putting) -> Fx {
     let size = bytes.expose().len() as u64;
     Effects::none().change(
-        PutInbox { name, bytes },
+        PutInbox {
+            name,
+            bytes,
+            scanned: false,
+        },
         (read.ask.clone(), read.own, read.load, size, from),
         |(ask, own, load, size, from), done| Msg::Put {
             ask,

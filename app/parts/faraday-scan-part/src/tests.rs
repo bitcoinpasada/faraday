@@ -268,10 +268,15 @@ fn a_ur_in_parts_is_read_and_a_new_message_replaces_the_old() {
     );
 }
 
-/// What the owner knows around a code, for the tests: a vault open and named.
+/// The vault file the tests' owner holds.
+fn file() -> faraday_kernel::FileId {
+    faraday_kernel::FileId::minted(3)
+}
+
+/// What the owner knows around a code, for the tests: a vault's file held, and named.
 fn around() -> Around {
     Around {
-        vault: VaultWay::AddTo(Text::of("Vault")),
+        vault: VaultWay::Unlock(file(), Text::of("Vault")),
         vault_open: true,
         signs_messages: true,
         ..Around::none()
@@ -287,7 +292,7 @@ fn the_card_offers_the_ways_that_take_what_was_read() {
     let mut s = State::new();
     let mut ways = |ask: ScanFor, text: &str, around: &Around| {
         let w = whole(feed(&mut s, ask, text));
-        crate::Card::of(c, w, around)
+        crate::Card::of(c, w, text.as_bytes().to_vec(), around.clone())
     };
     let a = around();
     assert_eq!(ways(ScanFor::Key, WORDS, &a).ways(), &[Way::Key]);
@@ -297,7 +302,7 @@ fn the_card_offers_the_ways_that_take_what_was_read() {
     assert_eq!(share.facts().len(), 1);
     assert_eq!(
         ways(ScanFor::Any, OTPAUTH, &a).ways(),
-        &[Way::AddTo(Text::of("Vault"))]
+        &[Way::Unlock(file(), Text::of("Vault"))]
     );
     let none = Around {
         vault: VaultWay::Make,
@@ -318,6 +323,105 @@ fn the_card_offers_the_ways_that_take_what_was_read() {
     assert_eq!(ways(ScanFor::Key, XPRV, &a).ways(), &[Way::Key]);
 }
 
+/// Invariant: A setup code's card says its issuer and account and never its secret, and a PSBT's how many inputs it spends and the wallet they are of.
+/// Regression: The card said a kind alone, so two setup codes or two PSBTs could not be told apart before one was taken.
+/// Owner: app
+#[test]
+fn the_card_says_which_setup_code_or_psbt_it_is() {
+    use crate::Fact;
+    let facts = |code: &[u8]| {
+        let w = whole(State::new().feed(test_compute(), ScanFor::Wallet, code));
+        let around = Around {
+            spends_from: Some(Text::of("Savings")),
+            ..around()
+        };
+        let card = crate::Card::of(test_compute(), w, code.to_vec(), around);
+        card.facts().to_vec()
+    };
+    let setup = "otpauth://totp/Bank:ann?secret=JBSWY3DPEHPK3PXP&issuer=Bank";
+    assert_eq!(
+        facts(setup.as_bytes()),
+        [Fact::Totp(Text::of("Bank"), Text::of("ann"))]
+    );
+    let psbt = include_str!("../../../../tools/vectors/psbt/bump-core-original.psbt").trim();
+    let line = facts(psbt.as_bytes());
+    assert!(matches!(
+        line.as_slice(),
+        [Fact::Psbt(1.., Some(wallet))] if wallet.as_str() == "Savings"
+    ));
+}
+
+/// Invariant: A flow's scan for one public kind puts a seed on the card, whose way loads it with its bytes as read (a CompactSeedQR's entropy too), and names a secret that has no way over.
+/// Regression: A seed read at a spend's PSBT scan was refused on the line, or a CompactSeedQR carded there reached the seed sheet with its bytes changed.
+/// Owner: app
+#[test]
+fn a_flows_scan_for_one_kind_cards_a_seed() {
+    let entropy: Vec<u8> = (0..16).map(|n| 0xf0 | n).collect();
+    for ask in [
+        ScanFor::Psbt,
+        ScanFor::Wallet,
+        ScanFor::Xpub(1),
+        ScanFor::Address,
+        ScanFor::Invoice,
+    ] {
+        for code in [WORDS.as_bytes(), &entropy] {
+            let w = whole(State::new().feed(test_compute(), ask, code));
+            assert_eq!(w.bytes(), code);
+            let card = crate::Card::of(test_compute(), w, code.to_vec(), around());
+            assert_eq!(card.ways(), &[Way::Key]);
+        }
+        let electrum =
+            "wild father tree among universe such mobile favorite target dynamic credit identify";
+        let fed = feed(&mut State::new(), ask, electrum);
+        assert!(matches!(fed, Fed::Refused(_)), "{ask:?}");
+    }
+}
+
+/// Invariant: Text is signed as a message by the code's own bytes, white space at its ends kept, and a code whose own bytes are no text is offered no signing, whatever was read of it.
+/// Regression: The card took the text as read, trimmed and with each bad byte replaced, so a message other than the one scanned was signed.
+/// Owner: app
+#[test]
+fn a_message_is_the_codes_own_bytes() {
+    let sign = |code: &[u8]| {
+        let mut s = State::new();
+        let w = whole(s.feed(test_compute(), ScanFor::Psbt, code));
+        s.show(test_compute(), w, around());
+        let at = s
+            .card()?
+            .ways()
+            .iter()
+            .position(|w| *w == Way::SignMessage)?;
+        let view = TestView::device().with_selftest_passed();
+        let _ = seen(update(&mut s, Msg::Press(Press::Go(at)), &view.ctx()));
+        s.take_gone().map(|gone| gone.own().to_vec())
+    };
+    let own = b"an ordinary note kept \n";
+    assert_eq!(sign(own).as_deref(), Some(&own[..]));
+    assert_eq!(sign(b"an ordinary note kept \xff"), None);
+}
+
+/// Invariant: A Krux code said not to be encrypted keeps the ways text has around it: a note in the open vault, a message to sign.
+/// Regression: The code was carded again as if nothing stood around it, with Keep in Files alone.
+/// Owner: app
+#[test]
+fn a_code_said_not_encrypted_keeps_the_ways_around_it() {
+    let sealed = faraday_testkit::krux_code(b"inside", "krux test", b"id").expect("it is sealed");
+    let text = faraday_codec::kef::base43_encode(&sealed);
+    let mut s = State::new();
+    let w = whole(s.feed(test_compute(), ScanFor::Psbt, text.as_bytes()));
+    s.show(test_compute(), w, around());
+    let view = TestView::device().with_selftest_passed();
+    assert_eq!(
+        s.card().map(crate::Card::ways),
+        Some(&[Way::NotEncrypted, Way::Open][..])
+    );
+    let _ = seen(update(&mut s, Msg::Press(Press::Go(0)), &view.ctx()));
+    assert_eq!(
+        s.card().map(crate::Card::ways),
+        Some(&[Way::Keep, Way::Note, Way::SignMessage][..])
+    );
+}
+
 fn code(text: &str) -> Bytes {
     Bytes::new(text.as_bytes().to_vec())
 }
@@ -329,7 +433,7 @@ fn code(text: &str) -> Bytes {
 fn a_key_is_not_loaded_nor_the_camera_turned_on_with_a_stick_in() {
     let mut s = State::new();
     let fed = feed(&mut s, ScanFor::Key, WORDS);
-    s.show(test_compute(), whole(fed), &around());
+    s.show(test_compute(), whole(fed), around());
     let stick = TestView::device()
         .with_selftest_passed()
         .with_stick_attached();
@@ -343,7 +447,6 @@ fn a_key_is_not_loaded_nor_the_camera_turned_on_with_a_stick_in() {
     let out = TestView::device().with_selftest_passed();
     let cx = out.ctx();
     let _ = seen(update(&mut s, Msg::Press(Press::Go(0)), &cx));
-    assert!(s.card().is_none());
     let gone = s.take_gone().expect("the way taken");
     assert_eq!(gone.way, Way::Key);
     assert_eq!(gone.code(), WORDS.as_bytes());
@@ -358,7 +461,7 @@ fn a_hide_shuts_the_cards_eye() {
     let cx = view.ctx();
     let mut s = State::new();
     let fed = feed(&mut s, ScanFor::Any, "an ordinary note kept");
-    s.show(test_compute(), whole(fed), &around());
+    s.show(test_compute(), whole(fed), around());
     let shown = |s: &State| s.card().and_then(|c| c.masked()).map(|(_, open)| open);
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
     assert_eq!(shown(&s), Some(true));
@@ -375,7 +478,7 @@ fn a_lock_drops_what_the_scan_holds() {
     let cx = view.ctx();
     let mut s = State::new();
     let fed = feed(&mut s, ScanFor::Key, WORDS);
-    s.show(test_compute(), whole(fed), &around());
+    s.show(test_compute(), whole(fed), around());
     let parts = bbqr_parts(&"a transfer under way ".repeat(20), 100);
     let _ = seen(update(
         &mut s,
@@ -441,8 +544,8 @@ fn a_code_is_too_fine_after_three_whole_passes_in_a_row() {
     assert!(!said(&[fine, fine, large, fine]));
 }
 
-/// Invariant: A key file with a private key copied in groups of four beside a public key is named as holding a secret and not carded as an account key, and nothing of it is held after.
-/// Regression: A key file holding a private key is carded as an ordinary account key (main 7b969df98, efdfc236a).
+/// Invariant: A public key with a secret beside it, in any form Faraday names (a private key copied in groups of four, a Nostr key, a WIF, an aezeed, an Electrum seed a word a line), is the secret whole: a scan names it as holding one and holds nothing of it after, and a file of it is one with a secret.
+/// Regression: A key file holding a private key is carded as an ordinary account key (main 7b969df98, efdfc236a), or one with a Nostr key beside it is filed as public and kept over a lock.
 /// Owner: app
 #[test]
 fn a_file_with_secret_text_beside_it_is_named_not_carded() {
@@ -453,9 +556,35 @@ fn a_file_with_secret_text_beside_it_is_named_not_carded() {
         .filter_map(|g| std::str::from_utf8(g).ok())
         .collect();
     let mut s = State::new();
-    let file = format!("{key}\n{}\n", groups.join("\n"));
-    assert_eq!(refused(feed(&mut s, ScanFor::Any, &file)), Why::HoldsSecret);
-    assert!(!s.holds().typed, "the refused code is wiped");
+    // LND's own aezeed and an Electrum seed fail BIP-39's checksum; a Nostr key and a WIF are one
+    // line.
+    let nsec = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+    let wif = "L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ";
+    let electrum =
+        "wild father tree among universe such mobile favorite target dynamic credit identify";
+    for beside in [
+        groups.join("\n"),
+        nsec.to_owned(),
+        format!("my other key: {nsec}"),
+        format!("WIF: {wif}"),
+        AEZEED.to_owned(),
+        electrum.replace(' ', "\n"),
+    ] {
+        let file = format!("{key}\n{beside}\n");
+        for ask in [ScanFor::Any, ScanFor::Psbt, ScanFor::Xpub(1)] {
+            assert_eq!(
+                refused(feed(&mut s, ask, &file)),
+                Why::HoldsSecret,
+                "{beside}"
+            );
+            assert!(!s.holds().typed, "the refused code is wiped");
+        }
+        assert_eq!(
+            crate::classify(test_compute(), "key.txt", file.as_bytes()),
+            faraday_kernel::session::FileKind::KeyWithSecret,
+            "so a file brought by a stick is held as one: {beside}"
+        );
+    }
     assert_eq!(
         whole(feed(&mut s, ScanFor::Any, key)).kind(),
         Kind::AccountKey
@@ -574,18 +703,29 @@ fn a_scanned_xprv_goes_to_its_form_and_hex_is_never_a_seed() {
             assert_eq!(w.kind().route(), Route::Line(Form::Xprv));
             assert!(!w.kind().seed());
             assert!(loads_a_key(ask, w.kind()), "{ask:?}");
-            assert_eq!(crate::Card::of(c, w, &a).ways(), &[Way::Key]);
+            assert_eq!(
+                crate::Card::of(c, w, Vec::new(), a.clone()).ways(),
+                &[Way::Key]
+            );
         }
         // A key inside a descriptor is named, but its card does not load it.
         let mut s = State::new();
         let w = whole(feed(&mut s, ask, &format!("wpkh({XPRV}/0/*)")));
         assert_eq!(w.kind(), Kind::Xprv, "{ask:?}");
-        assert!(crate::Card::of(c, w, &a).ways().is_empty());
+        assert!(
+            crate::Card::of(c, w, Vec::new(), a.clone())
+                .ways()
+                .is_empty()
+        );
         let mut s = State::new();
         let w = whole(feed(&mut s, ask, HEX_LINE));
         assert_eq!(w.kind(), Kind::Text, "{ask:?}");
         assert!(!loads_a_key(ask, w.kind()));
-        assert!(!crate::Card::of(c, w, &a).ways().contains(&Way::Key));
+        assert!(
+            !crate::Card::of(c, w, Vec::new(), a.clone())
+                .ways()
+                .contains(&Way::Key)
+        );
     }
 }
 
@@ -774,7 +914,7 @@ fn a_krux_codes_card_names_its_version_at_any_count() {
     let mut code = faraday_testkit::krux_code(b"inside", "krux test", b"id").expect("it is sealed");
     let facts = |code: &[u8]| {
         let whole = whole(State::new().feed(test_compute(), ScanFor::Any, code));
-        crate::Card::of(test_compute(), whole, &around())
+        crate::Card::of(test_compute(), whole, code.to_vec(), around())
             .facts()
             .to_vec()
     };

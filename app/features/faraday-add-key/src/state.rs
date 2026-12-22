@@ -197,6 +197,15 @@ pub struct State {
     pub(crate) as_given: bool,
 }
 
+/// Why Add a key takes no code read on another page ([`State::room_for`]).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum NoRoom {
+    /// A key is being added.
+    Adding,
+    /// Something typed is held.
+    Typed,
+}
+
 impl State {
     pub(crate) fn new() -> State {
         State::begin(Begin::add_a_key())
@@ -370,6 +379,24 @@ impl State {
             || !self.ways.field().is_empty()
             || self.parts.holds_any()
             || self.clash.is_some()
+    }
+
+    /// Whether a code read on another page can come in with nothing a person typed lost: a part of
+    /// a key made of parts (`part`, its form) beside the parts of that form already in, and any
+    /// other code only where nothing is held. What was typed for a slot or a spend since left is
+    /// given up as Add a key opens for itself (`Begin`), so it is in nobody's way.
+    ///
+    /// # Errors
+    /// Why it cannot come in.
+    pub fn room_for(&self, part: Option<Form>) -> Result<(), NoRoom> {
+        if self.adding {
+            return Err(NoRoom::Adding);
+        }
+        let beside = part == Some(self.form()) && self.clash.is_none() && self.line().is_empty();
+        if self.for_itself() && self.holds_any() && !beside {
+            return Err(NoRoom::Typed);
+        }
+        Ok(())
     }
 
     /// The parts collected.

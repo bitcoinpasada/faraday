@@ -553,7 +553,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("The private key and chain code are overwritten when the key is dropped and where the decoded copy stood; the key lives on a pinned page; copies bitcoin makes inside derivation are outside Faraday's reach (stated in the module).")],
         limits: &[p("Only a depth-0 key is a master key; a key at another depth is refused, with its depth, its parent's fingerprint and its child number (faraday-keys)."), p("A key loaded from an extended private key holds a master key and no words, seed or passphrase; its version is its network's (xprv, or tprv on a test network), and SLIP-132's private spellings are refused by name."), p("An origin written before the extended private key is taken only as the key's own fingerprint with no path."), p("A master seed written in hex is 16 to 64 bytes, an even count of digits; any other length is refused."), p("An extended key text that breaks any of BIP 32 test vector 5's rules is refused.")],
         own_calls: &[p("An extended private key is decoded by Faraday's own strict reader because bitcoin accepts seven of the sixteen serialisations vector 5 rejects. Conservative."), w("no decision")],
-        screens: &["faraday-add-key", "faraday-keygen", "faraday-create", "faraday-restore", "faraday-files-area", "faraday-bip85", "faraday-vault-contents", "faraday-convert", "faraday-backup", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-spend-backup"],
+        screens: &["faraday-add-key", "faraday-keygen", "faraday-create", "faraday-restore", "faraday-files-area", "faraday-bip85", "faraday-vault-contents", "faraday-convert", "faraday-backup", "faraday-seed-checks", "faraday-seeds", "faraday-session", "faraday-spend-backup", "faraday-scan"],
         from_step: &[],
     },
     Block {
@@ -2089,7 +2089,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), w("Not stated by the ed25519-dalek crate."), p("The typed lines, a scanned code's lines and the restored seeds are wiped when the restore is wiped or dropped; a code refused keeps nothing.")],
         limits: &[p("Refuses a paperkey protected by a passphrase, one of another algorithm, one for another key or subkey, and one whose secret does not make the public key."), p("A certification by another key is set aside and counted, not restored."), p("The public key is read from Files, a scanned one filed there first; a paperkey's code is taken whole or not at all, every line checked as typed, the raw form by its whole CRC.")],
         own_calls: &[p("A restore that cannot reproduce the certificate's own signatures is refused rather than accepted on the public key alone. Conservative, F155.")],
-        screens: &["faraday-backup-flow", "faraday-files-area", "faraday-gpg"],
+        screens: &["faraday-backup-flow", "faraday-files-area", "faraday-gpg", "faraday-scan"],
         from_step: &[],
     },
     Block {

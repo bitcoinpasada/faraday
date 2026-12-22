@@ -18,6 +18,7 @@ mod bip85;
 mod boot_medium;
 mod camera_holder;
 mod canvas_kept;
+mod card_ways;
 
 use std::path::Path;
 use std::sync::Arc;

@@ -883,6 +883,12 @@ impl Krux {
                     cx.compute,
                 );
                 self.made = Some(Made::new(qr, version, count, bytes));
+                // The seal had the passphrase: a second code asks for it again, typed twice.
+                let _ = faraday_pass_field::update(
+                    &mut self.make_pass,
+                    faraday_pass_field::Msg::Clear,
+                    cx,
+                );
                 self.at = Step::Code;
                 // The Make card's fields are gone: typing goes to the Code card's field.
                 self.typing = None;

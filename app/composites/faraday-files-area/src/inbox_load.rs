@@ -374,6 +374,7 @@ impl Loader {
                 PutInbox {
                     name: f.name.clone(),
                     bytes: f.bytes,
+                    scanned: false,
                 },
                 (f.name, f.kind),
                 |(asked, kind), done| {

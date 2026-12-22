@@ -536,6 +536,38 @@ impl Root for Starter {
         Some(Addr::Vaults(faraday_vaults::Msg::seeds(wallet)))
     }
 
+    /// A setup code scanned on another page goes to the vault owner, for the vault named.
+    fn setup_code(
+        &self,
+        ticket: Ticket,
+        text: ScanText,
+        into: faraday_kernel::feature::SetupInto,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::SetupCode(
+            ticket, text, into,
+        )))
+    }
+
+    /// Its answer: the scan is told, and the frame shows Vaults only where the code was taken.
+    fn setup_answered(
+        &self,
+        ticket: Ticket,
+        answer: faraday_kernel::feature::SetupAnswer,
+    ) -> Vec<Addr<Self>> {
+        let told = Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::SetupAnswered(ticket, answer),
+        ));
+        match answer {
+            faraday_kernel::feature::SetupAnswer::Taken => vec![
+                told,
+                Addr::App(faraday_online::Msg::Open(faraday_online::Page::Vaults(
+                    faraday_vaults::Page::Vaults,
+                ))),
+            ],
+            faraday_kernel::feature::SetupAnswer::Refused => vec![told],
+        }
+    }
+
     /// A vault file's line in Files: the online app shows Vaults, whose owner then opens the
     /// vault on that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(

@@ -25,7 +25,7 @@ use faraday_port::values::Anchor;
 pub use model::Model;
 pub use msg::{Added, Msg, Out, Press};
 pub use present::Said;
-pub use state::{Back, Begin, State};
+pub use state::{Back, Begin, NoRoom, State};
 pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.

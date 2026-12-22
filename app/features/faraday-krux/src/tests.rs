@@ -1167,7 +1167,27 @@ fn a_running_draw_or_seal_holds_the_text_and_options_and_can_be_stopped() {
     assert!(left.changes.is_empty(), "a leave sends no stop");
     let _ = give(&mut k, &v, sealed(Done::SealKef(Ok(unhex(CODE_20)))));
     assert_eq!(at(&k), Step::Code);
-    assert_eq!(k.inner().make_pass.secret().as_str(), "one");
+}
+
+/// Invariant: The passphrase a code was made under goes with its seal: a second code is refused until one is typed again, twice.
+/// Regression: The passphrase stayed held behind the code, and a second text was sealed under it without its being typed (main's `poll_made` wiped the field).
+/// Owner: app
+#[test]
+fn a_second_code_asks_for_its_passphrase_again() {
+    let v = view();
+    let mut k = on_make(&v);
+    let _ = made_with(&mut k, &v, unhex(CODE_20));
+    assert_eq!(at(&k), Step::Code);
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    assert_eq!(at(&k), Step::Make);
+    assert!(next(&mut k, &v).is_some(), "nothing is typed");
+    assert_eq!(at(&k), Step::Make);
+    let type_it = |k: &mut State, msg| give(k, &v, Own::Pass(Slot::Make, msg));
+    let _ = type_it(&mut k, PassMsg::FillFirst(SecretText::of("two")));
+    assert!(next(&mut k, &v).is_some(), "typed once");
+    let _ = type_it(&mut k, PassMsg::FillAgain(SecretText::of("two")));
+    let _ = made_with(&mut k, &v, unhex(CODE_20));
+    assert_eq!(at(&k), Step::Code);
 }
 
 /// Invariant: Scan a Krux code asks the scanner for a Krux code, and the text scanned opens a read when it is one and says it is not when it is not.
@@ -2293,6 +2313,12 @@ fn a_second_code_never_offers_the_firsts_files() {
     };
     assert!(written(&mut k), "the first code's files");
     let _ = send(&mut k, &v, FlowMsg::Back);
+    for msg in [
+        PassMsg::Fill(SecretText::of("one")),
+        PassMsg::FillAgain(SecretText::of("one")),
+    ] {
+        let _ = give(&mut k, &v, Own::Pass(Slot::Make, msg));
+    }
     let _ = made_with(&mut k, &v, unhex(CODE_20));
     assert_eq!(at(&k), Step::Code);
     assert!(!written(&mut k));

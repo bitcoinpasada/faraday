@@ -66,9 +66,7 @@ fn hostile_app_scanned() {
         };
         for line in lines.split(|&b| b == b'\n') {
             if !state.camera_on() {
-                for msg in [Msg::Ask(ask), Msg::Streaming(stream)] {
-                    let _ = route::<Scan>(&mut state, msg, &cx);
-                }
+                let _ = crate::tests::begun(&mut state, &view, Msg::Ask(ask), stream);
             }
             let code = Msg::Code {
                 stream,

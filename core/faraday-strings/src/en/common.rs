@@ -1022,6 +1022,10 @@ macro_rules! words_common {
     message_none_chosen: "None chosen",
     /// Text in `message_screen`.
     message_not_written: "Not written yet",
+    /// Note under a read card's Sign this message: another message is typed and not signed.
+    message_clear_typed: "Sign or clear the message you typed first",
+    /// The same: the text is longer than the field takes.
+    message_too_long: "Too long to sign as a message",
     /// Text in `message_screen`.
     message_signed: "Signed",
     /// Text in `message_screen`.

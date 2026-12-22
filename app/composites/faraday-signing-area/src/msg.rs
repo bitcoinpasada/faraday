@@ -115,6 +115,12 @@ impl Msg {
         Msg::Messages(faraday_messages::Msg::sign_file(id))
     }
 
+    /// Sign a message begins with this text, as a scan read it, as the message.
+    #[must_use]
+    pub fn sign_message_text(text: faraday_text::secret::SecretText) -> Msg {
+        Msg::Messages(faraday_messages::Msg::sign_text(text))
+    }
+
     /// Files' ⋮ **Check a signer**: Check a signer opens afresh with the file as Returned.
     #[must_use]
     pub fn signer_file(id: faraday_kernel::FileId) -> Msg {

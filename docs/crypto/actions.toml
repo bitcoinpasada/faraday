@@ -1215,6 +1215,7 @@ screens = [
   "faraday-seeds",
   "faraday-session",
   "faraday-spend-backup",
+  "faraday-scan",
 ]
 functions = [
   "core/faraday-bip/src/keys.rs::MasterKey::from_seed",
@@ -9455,6 +9456,7 @@ screens = [
   "faraday-backup-flow",
   "faraday-files-area",
   "faraday-gpg",
+  "faraday-scan",
 ]
 functions = [
   "core/faraday-pgp/src/certificate.rs::restore",
