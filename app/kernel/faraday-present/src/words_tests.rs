@@ -112,7 +112,7 @@ fn a_lists_own_keyboard_draws_the_keys_typed_in_their_cell() {
     let view = TestView::device();
     let mut s = State::new(true);
     for c in "zoozoneze".chars() {
-        let _ = seen(update(&mut s, Msg::Letter(c), &view.ctx()));
+        let _ = seen(update(&mut s, Msg::Key(Key::Char(c), false), &view.ctx()));
     }
     assert_eq!(
         cells_of(&s),
@@ -144,7 +144,11 @@ fn an_entry_made_to_hide_draws_no_letters_of_a_taken_word() {
     };
     let mut keyed = State::new(true).hidden_once_taken();
     for c in "zooze".chars() {
-        let _ = seen(update(&mut keyed, Msg::Letter(c), &view.ctx()));
+        let _ = seen(update(
+            &mut keyed,
+            Msg::Key(Key::Char(c), false),
+            &view.ctx(),
+        ));
     }
     hidden(&keyed, 1);
     let _ = seen(update(&mut keyed, Msg::Place(0), &view.ctx()));

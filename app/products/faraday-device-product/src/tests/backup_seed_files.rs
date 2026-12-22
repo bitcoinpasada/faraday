@@ -183,7 +183,7 @@ fn a_seed_the_vault_holds_is_not_offered_to_it_again() {
 
 /// After the lock, the vault unlocked again from Vaults and what it holds loaded; Back on the
 /// wallet's backup flow, which Wallets opens on, to Wallets start, and the wallet's card.
-fn the_card_past_the_flow(run: &mut Run) {
+pub(super) fn the_card_past_the_flow(run: &mut Run) {
     run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
         faraday_vaults::Page::Vaults,
     ))));

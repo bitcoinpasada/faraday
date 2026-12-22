@@ -14,8 +14,20 @@ use crate::lock::{AtLock, Holds};
 use crate::message::Public;
 
 mod amounts;
+mod held;
+mod needs;
+mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
+pub use held::{
+    Known, KnownRecord, Name, SetName, Unread, VaultRecord, read_vault, share_digest, vault_holds,
+    vault_others, wallet_same,
+};
+pub use needs::{
+    Barred, Bars, Gap, Need, Part, Planned, Stays, first_barred, first_missing, goes,
+    is_as_planned, stays, vault_bars, vault_needs,
+};
+pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
 
 /// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
 /// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
@@ -115,8 +127,8 @@ pub trait Read {
         LastSeal::NONE
     }
     /// Each vault the lock before this build sealed, by the Outbox file it was written under,
-    /// with the SHA-256 of that file and the vault it is a copy of where a summary names it: what
-    /// a later stick write checks a file against (`docs/BACKUP-FLOW.md` §15.8). Empty outside the
+    /// with the SHA-256 of that file, the vault it is a copy of and what it holds: what a later
+    /// stick write checks a file against (`docs/BACKUP-FLOW.md` §15.8). Empty outside the
     /// vault owner.
     fn sealed_at_lock(&self) -> Vec<SealedCopy> {
         Vec::new()
@@ -513,24 +525,114 @@ pub struct PlanSave {
 }
 
 /// Back up's **Save into {vault}** (`docs/BACKUP-FLOW.md` §10.2): what the plan puts in one of
-/// its vaults, saved into the open vault given in one press. Each seed's key record (with its
-/// passphrase where the plan keeps it there) and the wallet's record go in where the vault does not
-/// hold them yet, then the plan where the vault keeps a copy of it. A plan kept for the other key
-/// order refuses before anything is written; a put refused stops the save there.
+/// its vaults, saved into the open vault given in one press. Each thing the vault does not hold
+/// yet, told by its [`Need`], is written in the order given, the plan last; then the vault is read
+/// back, and where it lacks nothing, what this backup itself wrote there and the plan no longer
+/// puts there is taken out, and each codex32 string the plan keeps in another vault or has rotated
+/// away, each only while its secret is held elsewhere too.
+/// A plan kept for the other key order refuses before anything is written; a put refused stops the
+/// save there.
 pub struct BackupSave {
     /// The open vault saved into.
     pub vault: VaultId,
-    /// Each session key the plan puts in the vault, the fingerprint it was offered at, and whether
-    /// its passphrase goes in with it.
-    pub keys: Vec<(crate::handle::KeyId, faraday_bip::keys::Fingerprint, bool)>,
+    /// The wallet ([`wallet_same`]).
+    pub wallet: Text,
+    /// Everything the plan puts in the vault, each with where it is written from.
+    pub parts: Vec<(Need, SaveFrom)>,
+    /// What the plan keeps out of the vault.
+    pub bars: Bars,
+    /// The person said yes to replacing the strings the vault holds under the names of the plan's.
+    pub replace: bool,
+    /// What this backup wrote into the vault before, as the last answer said it.
+    pub wrote: Vec<Name>,
     /// What the person left out of a seed's record (`KEY_CODEX32`, `KEY_CHILD`), by the key's
     /// fingerprint.
     pub without: Vec<(faraday_bip::keys::Fingerprint, u8)>,
-    /// The wallet, where the plan puts its description in the vault.
-    pub wallet: Option<crate::handle::WalletId>,
     /// The plan, where the vault keeps a copy of it: saved into this vault besides those that
     /// keep it already.
     pub plan: Option<PlanSave>,
+}
+
+/// Where a [`BackupSave`] writes one thing of the plan from.
+pub enum SaveFrom {
+    /// Nowhere here: the key is not loaded, or the string or share cannot be made. A vault that
+    /// lacks it is told so.
+    Nowhere,
+    /// This session key, offered at this fingerprint, with its passphrase where `true`.
+    Key(crate::handle::KeyId, faraday_bip::keys::Fingerprint, bool),
+    /// The passphrase of the session key of this fingerprint, without its words.
+    Passphrase(faraday_bip::keys::Fingerprint),
+    /// The session key's codex32 string at this share index.
+    String(faraday_bip::keys::Fingerprint, u8), // public text: a string named by its key and its letter
+    /// A share of the wallet's description: public text.
+    Share(Box<ShareText>),
+    /// This session wallet's description.
+    Wallet(crate::handle::WalletId),
+    /// The save's own plan.
+    Plan,
+}
+
+/// A share of a wallet's description as its vault record keeps it.
+pub struct ShareText {
+    /// The share, as its `.txt` file holds it.
+    pub text: Text,
+    /// Which share, from 1.
+    pub number: u8,
+    /// How many shares.
+    pub of: u8,
+    /// The wallet's name.
+    pub name: Text,
+    /// The wallet's description.
+    pub wallet: Text,
+}
+
+/// What a [`BackupSave`] left: read back from the vault, whether or not it was taken whole.
+#[derive(Public, PartialEq, Eq)]
+pub struct BackupSaved {
+    /// Everything the vault holds now ([`vault_holds`]).
+    pub holds: Vec<KnownRecord>,
+    /// What this backup has written into it so far, of what it holds.
+    pub wrote: Vec<Name>,
+    /// Why the vault does not hold all the plan puts in it; `None` where it does.
+    pub stopped: Option<BackupRefused>,
+}
+
+/// Back up's **Lock and write** (`docs/BACKUP-FLOW.md` §10.2), asked of the vaults before the
+/// backup is handed over: every vault of the plan is open, can be sealed and holds what the plan
+/// puts in it, the plan as it is now with it, and each is then sealed by the lock whether or not it changed since it was opened.
+pub struct BackupLock {
+    /// Each vault of the plan.
+    pub vaults: Vec<LockVault>,
+    /// The plan, saved first into each of them that keeps a copy of it, and taken out of each the
+    /// answers leave out of keeping one.
+    pub plan: PlanSave,
+}
+
+/// One vault of a [`BackupLock`].
+pub struct LockVault {
+    /// Its number in the plan.
+    pub number: usize,
+    /// Its identifier.
+    pub id: [u8; 32],
+    /// What the plan puts in it.
+    pub needs: Vec<Need>,
+    /// What the plan keeps out of it.
+    pub bars: Bars,
+    /// What this backup wrote into it.
+    pub wrote: Vec<Name>,
+}
+
+/// Why a [`BackupLock`] was refused: nothing was marked.
+#[derive(Public, PartialEq, Eq)]
+pub enum LockRefused {
+    /// The plan's vault of this number is not open.
+    NotOpen(usize),
+    /// The plan's vault of this number does not hold this, or it is not known whether it does.
+    Lacks(usize, Gap),
+    /// The plan's vault of this number holds what the plan keeps out of it.
+    Holds(usize),
+    /// The vault of this name cannot be sealed.
+    Vault(Text, PutRefusal),
 }
 
 /// A backup flow's **Make** (`docs/BACKUP-FLOW.md` §4.4) and its **Copy the key** (§15.8): the
@@ -620,8 +722,11 @@ pub struct SealedCopy {
     pub name: Text,
     /// The SHA-256 of the file written.
     pub sha: [u8; 32],
-    /// The vault it is a copy of (its root group's UUID in hex), where a summary names it.
+    /// The vault it is a copy of (its root group's UUID in hex); `None` where that is not known.
     pub vault: Option<[u8; 32]>,
+    /// What it holds ([`vault_holds`]), with what was known of each secret as it was sealed: a
+    /// string compared at Lock and write stays known after it. `None` where that was not read.
+    pub holds: Option<Vec<KnownRecord>>,
 }
 
 /// Why a [`BackupSave`] stopped, with the name the vault shows: the toast names it.
@@ -633,13 +738,18 @@ pub struct BackupRefused {
     pub why: BackupRefusal,
 }
 
-/// What stopped a [`BackupSave`]: a record's put, or the plan's save.
+/// What stopped a [`BackupSave`]: a record's put, the plan's save, or a thing it had nowhere to
+/// write from.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum BackupRefusal {
     /// A seed's or the wallet's record was refused.
     Put(PutRefusal),
     /// The plan was refused.
     Plan(PlanRefusal),
+    /// The vault still lacks this.
+    Lacks(Gap),
+    /// The vault still holds what only another vault of the plan is to hold, and nothing else has.
+    Holds,
 }
 
 /// A change of the chart to a wallet's notes.
@@ -790,8 +900,12 @@ pub enum Change {
     OnStick(OnStick),
     /// Boxed: a plan is large.
     BackupSave(Box<BackupSave>),
+    /// Back up's Lock and write, asked of the plan's vaults.
+    BackupLock(Box<BackupLock>),
     /// Writes a key made into every vault given, or into none.
     PutEvery(PutEvery),
+    /// Boxed: a plan is large.
+    WalletCopy(Box<WalletCopy>),
     /// Takes a key out of the vaults its backup's plan let go of.
     LetGo(LetGo),
     /// Unlocks a vault file a backup flow names.
@@ -819,6 +933,15 @@ pub enum PutRefusal {
     /// Memory is short for the copy the count of room takes, or for the seal where that needs
     /// more: this many MiB are needed ([`short_need_mib`]).
     Short(u32),
+}
+
+impl PutRefusal {
+    /// Whether the person is asked before the put goes on: the vault holds another secret under its
+    /// name.
+    #[must_use]
+    pub fn asks(self) -> bool {
+        matches!(self, Self::AsksFirst)
+    }
 }
 
 /// How a `Close` ended.
@@ -951,9 +1074,13 @@ pub enum Done {
     /// The stick was noted.
     OnStick(()),
     /// Back up's Save into was written or stopped.
-    BackupSave(Result<(), BackupRefused>),
+    BackupSave(BackupSaved),
+    /// A [`BackupLock`]'s.
+    BackupLock(Result<(), LockRefused>),
     /// The key made was written into every vault given, or into none.
     PutEvery(Result<(), PutEveryRefused>),
+    /// A wallet's copy was written into every added vault, or into none.
+    WalletCopy(Result<WalletCopied, CopyStop>),
     /// The vaults a backup's plan let go of were seen to.
     LetGo(()),
     /// The vault a backup flow named was opened, or stays locked and why.
@@ -1005,11 +1132,20 @@ change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault
 change!(Vaults, SetTick => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
 change!(
     Vaults,
-    BackupSave => Result<(), BackupRefused>,
-    Err(BackupRefused {
-        vault: Text::new(),
-        why: BackupRefusal::Put(PutRefusal::NoVault),
-    })
+    BackupSave => BackupSaved,
+    BackupSaved {
+        holds: Vec::new(),
+        wrote: Vec::new(),
+        stopped: Some(BackupRefused {
+            vault: Text::new(),
+            why: BackupRefusal::Put(PutRefusal::NoVault),
+        }),
+    }
+);
+change!(
+    Vaults,
+    BackupLock => Result<(), LockRefused>,
+    Err(LockRefused::Vault(Text::new(), PutRefusal::NoVault))
 );
 change!(
     Vaults,
@@ -1018,6 +1154,11 @@ change!(
         vault: Text::new(),
         why: PutRefusal::NoVault,
     })
+);
+change!(
+    Vaults,
+    WalletCopy => Result<WalletCopied, CopyStop>,
+    Err(CopyStop::Vault(Text::new(), PutRefusal::NoVault))
 );
 change!(
     Vaults,

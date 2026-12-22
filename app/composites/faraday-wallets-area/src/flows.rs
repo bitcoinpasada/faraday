@@ -4,7 +4,7 @@
 use faraday_kernel::session::{self, Release};
 use faraday_kernel::{Ctx, Effects, KeyId, View, WalletId};
 
-use crate::{Msg, Out, State};
+use crate::{Msg, Out, Page, State};
 
 /// How many flows in progress the wallets area holds, by the tab each stands under.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -78,6 +78,21 @@ impl State {
 }
 
 impl State {
+    /// The page the flow counted as Make a new wallet's stands on: its own, the Back up it ends in,
+    /// or the wallet's backup flow, which is all of it that a lock leaves.
+    #[must_use]
+    pub fn make_page(&self) -> Page {
+        if self.create.begun() {
+            Page::Create
+        } else if self.backup.begun() && self.backup.inner().after_create() {
+            Page::Backup
+        } else if self.backup_flow.inner().begun_by_tab().0 > 0 {
+            Page::BackupFlow
+        } else {
+            Page::Create
+        }
+    }
+
     /// The flows in progress here, one each, in the order the counts of
     /// [`State::in_progress`] list them: what the session pane's In progress group resumes.
     #[must_use]

@@ -159,9 +159,7 @@ pub fn look_in_vault(state: &mut State, cx: &Ctx<'_>) {
         let holds = |whole| store.key_record_holds(cx.compute, keys, id, (i, r), k, whole);
         if holds(false) {
             state.held.key = true;
-            // An extension is no BIP-39 passphrase: its record says it keeps one by its own field.
-            state.held.whole |=
-                holds(true) && (!keys.has_extension(k) || r.has(field::KEY_EXTENSION));
+            state.held.whole |= holds(true);
         }
     }
 }

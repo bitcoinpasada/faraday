@@ -323,13 +323,6 @@ impl Parts {
         self.xor.strength().map_or(0, |s| s.words())
     }
 
-    /// Whether `k` strings of a split set are in, the secret counting as one: Make the rest and
-    /// Add a share are offered.
-    #[must_use]
-    pub fn offers_more(&self) -> bool {
-        self.codex32.first().is_some_and(|c| c.threshold() >= 2)
-    }
-
     /// The words the Seed XOR parts in make.
     pub fn xor_words(&self) -> Result<bip39::Mnemonic, PartProblem> {
         let entropy = self.xor.entropy().map_err(|_| PartProblem::XorNeeds)?;

@@ -528,6 +528,15 @@ impl Mapped {
         out.dedup();
         out
     }
+
+    /// Each codex32 string the map keeps in vault `v` as a sealed mark, as [`vault_marks`] tells
+    /// it, of a plan already mapped.
+    pub fn string_marks(&self, a: &Answers, v: usize) -> Vec<usize> {
+        self.vault_strings(a, v)
+            .into_iter()
+            .map(|(s, j)| VAULT_MARK + 32 * s + j)
+            .collect()
+    }
 }
 
 /// The base of a codex32 string's mark among the marks a vault was sealed
@@ -540,9 +549,5 @@ const VAULT_MARK: usize = 6_000_000;
 /// `VAULT_MARK + 32 * seed + index`: one added to or taken from the vault
 /// after the lock is a change of what it holds (`docs/CODEX32.md` §9.5).
 pub fn vault_marks(c: &Compute, shape: &Shape, a: &Answers, v: usize) -> Vec<usize> {
-    Mapped::of(c, shape, a)
-        .vault_strings(a, v)
-        .into_iter()
-        .map(|(s, j)| VAULT_MARK + 32 * s + j)
-        .collect()
+    Mapped::of(c, shape, a).string_marks(a, v)
 }

@@ -1,6 +1,5 @@
 # The fuzz targets whose parsers have no mutation sweep yet (docs/spec/07-tests.md §7.4,
 # lint-fuzz-parsers). The list only falls; a new target comes with its sweep.
-bip39_words
 core_wallet_records
 key_file
 message_verify

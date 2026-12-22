@@ -79,9 +79,11 @@ pub enum Msg {
     FileRead(Ticket, Option<Bytes>),
     /// A key file of this page's stick visit loaded: its key goes where one added here goes.
     Brought(Added),
-    /// The session's answer to Load from vault: the key loaded, or why not, and the name of the
-    /// vault it was asked from.
+    /// The session's answer to Load from vault, under its ticket: the key loaded, or why not, and
+    /// the name of the vault it was asked from.
     VaultKey {
+        /// The ask it answers.
+        ticket: Ticket,
         /// The vault's name.
         vault: faraday_text::Text,
         /// The key's fingerprint, or why it was not loaded.

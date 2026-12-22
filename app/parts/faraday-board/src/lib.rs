@@ -1,13 +1,18 @@
-//! The backup board (`docs/BACKUP-FLOW.md` §17 on `main`): Back up's plan as a card for each
-//! place, each divided into where a thing can be there (a stick, the vault on a stick, paper),
-//! and beside the cards a list of everything the backup can keep. A thing is tapped and placed,
-//! or taken from one zone to another; each press is an edit of the plan's map (`plan::Edit`), so
-//! the checks and every card's line of fact follow at once.
+//! The backup board (`docs/BACKUP-FLOW.md` §17): a wallet's backup plan, Back up's or the backup
+//! flow's own past its lock, as a card for each place, each divided into where a thing can be there
+//! (a stick, the vault on a stick, paper), and beside the cards a list of everything the backup can
+//! keep. A thing is tapped and placed, or taken from one zone to another; each press is an edit of
+//! the plan's map (`plan::Edit`), so the checks and every card's line of fact follow at once.
 //!
 //! What is here: what a chip and a zone are, which zone takes which chip and in what form, and
-//! what each press does to the map. The press itself and its refusals are `act`, the menus
-//! `menu`, the board as one frame draws it `view`. The board holds no secret: a chip names a
-//! seed by its place among the wallet's, a part by its public master fingerprint.
+//! what each press does to the map. The press itself and its refusals are `act`, over whose plan
+//! it is (`Host`), the menus `menu`, the board as one frame draws it `view`; its model for the kit
+//! is `faraday_present::board`. The board holds no secret: a chip names a seed by its place among
+//! the wallet's, a part by its public master fingerprint.
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
 
 pub mod act;
 pub mod codex32;
@@ -16,12 +21,12 @@ pub mod menu;
 pub mod parts;
 pub mod plans;
 pub mod ready;
-pub mod screen;
 pub mod view;
 
 use faraday_forms::Form as KeyForm;
 use faraday_plan::{At, Edit, Shape, Spot, What, form};
 
+pub use act::{FilesAfterLock, Host};
 pub use menu::{Menu, MenuRow, Verb};
 pub use ready::Ready;
 pub use view::BoardView;

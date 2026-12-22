@@ -221,6 +221,8 @@ pub struct TestView {
     codex32: Vec<Vec<&'static str>>,
     /// The words and extension of each Electrum key `with_electrum_key` loads, after the codex32.
     electrum: Vec<(&'static str, &'static str)>,
+    /// The seeds `with_key_under` loads with their passphrase alone, after the Electrum keys.
+    under: Vec<(TestSeed, &'static str)>,
     seeded: bool,
     answers: usize,
     wallets: Vec<TestWallet>,
@@ -343,6 +345,7 @@ impl TestView {
             slip39: Vec::new(),
             codex32: Vec::new(),
             electrum: Vec::new(),
+            under: Vec::new(),
             passphrased: Vec::new(),
             seeded: false,
             answers: 0,
@@ -396,6 +399,15 @@ impl TestView {
     #[must_use]
     pub fn with_passphrase_key(mut self, i: usize, passphrase: &'static str) -> Self {
         self.passphrased.push((i, passphrase));
+        self.rebuild_session();
+        self
+    }
+
+    /// The key the words give with `passphrase`, added after every other key: the words alone are
+    /// not loaded (`Keys::add_words_with`).
+    #[must_use]
+    pub fn with_key_under(mut self, words: TestSeed, passphrase: &'static str) -> Self {
+        self.under.push((words, passphrase));
         self.rebuild_session();
         self
     }
@@ -476,6 +488,10 @@ impl TestView {
         for (words, extension) in &self.electrum {
             keys.add_electrum(test_compute(), words, extension, "electrum")
                 .expect("a test Electrum key");
+        }
+        for (seed, passphrase) in &self.under {
+            keys.add_words_with(test_compute(), seed.words, passphrase, seed.name, None)
+                .expect("a test seed with a passphrase");
         }
         if let Some(words) = self.aezeed {
             let mut idx = [0u16; faraday_keys::lightning::AEZEED_WORDS];

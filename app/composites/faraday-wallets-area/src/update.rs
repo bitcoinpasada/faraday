@@ -989,6 +989,16 @@ pub(crate) fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         R::Lock => Route::Up(Out::LockAsk),
         // The descriptor row's code: the QR sheet opens over the flow.
         R::Code(of, text) => Route::Up(Out::Code(of, text)),
+        // The keys ticked on the confirmation sheet are the wallet's key checks.
+        R::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        }),
         // Done's ways on: Back up begins on the wallet, Make a new wallet from it, or its page.
         R::BackUp(wallet) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::Begin {
@@ -1306,8 +1316,22 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
         answers: h.answers,
         checksum: h.checksum,
         id: h.id,
+        same: h.same,
         name: h.name,
         held: h.held,
+        base: h.base,
+        shares: h.shares,
+        opens: h
+            .opens
+            .into_iter()
+            .map(|o| faraday_backup_flow::HandedVault {
+                number: o.number,
+                id: o.id,
+                file: o.file,
+                before: o.before,
+                others: o.others,
+            })
+            .collect(),
         marks: faraday_backup_flow::Marked {
             printed: h.printed,
             shown: h.shown,
