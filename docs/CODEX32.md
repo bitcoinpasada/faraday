@@ -610,9 +610,8 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   Dice that name words, every word as it is made.
 - **Blank templates** (`docs/STARTER.md` §3.8,
   `app/features/faraday-print-templates`, `core/faraday-paper/src/pdf.rs`)
-  print BIP-39 sheets and, from batch C9, the codex32 card and the
-  booklet's worksheets and tables (§11;
-  `app/features/faraday-print-templates`).
+  print BIP-39 sheets and the codex32 card and the booklet's worksheets
+  and tables (§11; `core/faraday-paper/src/codex32/`).
 
 ## 3. Words
 
@@ -2017,7 +2016,7 @@ Built (batch C9): the Form row, the card (`ms1` in boxes 1 to 3, the
 labelled boxes, the
 fingerprint, the alphabet with 0, 7, S and Z slashed), the dice
 worksheet as the booklet draws it (owner, 2026-10-24; two landscape
-pages, `app/features/faraday-print-templates/src/present.rs`: the tree, "Die
+pages, `core/faraday-paper/src/codex32/dice.rs`: the tree, "Die
 tracks", "Die pads", "Die pads (d7+)" and one track, then four tracks
 more, each the free space, diamond pads 1 to 6 and hexagon pads 7 to 20,
 in the booklet's points; its instructions are Learn's, not printed;
@@ -2030,7 +2029,7 @@ Greek, aleph, circled plus, diamond and heart come from the Symbol font.
 
 **The Codex32QR sheets** (owner, §1.1 items 34 and 35). The
 grid is on a page of its own, `codex32qr_page` in
-`app/features/faraday-print-templates`, beside the other codex32
+`core/faraday-paper/src/codex32/card.rs`, beside the other codex32
 sheets: 29 × 29 squares of 16 points (about 5.6 mm), printed at 100% so
 a filled grid is a code a camera reads; the squares every version 3 code
 shares (the finders, the timing lines, the alignment square and the dark

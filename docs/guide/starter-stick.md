@@ -1,18 +1,10 @@
 # Make a Faraday stick and a Pi card
 
 **Kind:** Reference
-**Starter page:** `Make`, `Which`, `Disks`, `Mode`, `Confirm`, `Writing`, `Done`
+**Starter page:** `Make`, `Disks`, `Mode`, `Confirm`, `Writing`, `Done`
 **Key:** starter-stick
 
-Make a Faraday stick writes Faraday onto a USB stick, and Make a Pi card writes it onto an SD card or USB stick for a Raspberry Pi. Both go through the same pages, from the choice of computer to the result.
-
-## For which computer?
-
-**Key:** starter-stick.which
-
-This page is asked for a stick only, and only when the Starter has the images for both kinds of computer. Nothing is chosen until you press a row; the row that fits this computer is tagged **This computer**.
-
-**A PC or an Intel Mac** and **A Mac with M1 or M2** each go on to the disks. A Pi card skips this page.
+Make a Faraday stick writes Faraday onto a USB stick, and Make a Pi card writes it onto an SD card or USB stick for a Raspberry Pi. Both go through the same pages, from the choice of disk to the result.
 
 ## Which stick?
 

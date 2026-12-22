@@ -33,7 +33,7 @@ pub struct Seen {
     pub(crate) computer: Option<Computer>,
 }
 
-faraday_kernel::plain_at_lock!(Seen, Images, Signed, Ended, Versions, Unread);
+faraday_kernel::plain_at_lock!(Seen, Images, Signed, Ended, Versions, Unread, Dropped);
 
 impl Seen {
     /// The facts as the view holds them now.
@@ -79,6 +79,10 @@ impl Versions {
 
 /// Why the last read of a stick's version failed, said where Keep data was ticked.
 pub struct Unread(pub(crate) Option<Reason>);
+
+/// The files dropped on the window this session, by path: the finder looks at them with the
+/// images in Downloads. Kept across makings, as the versions are.
+pub struct Dropped(pub(crate) Vec<Text>);
 
 /// What the finder answered.
 pub struct Images {
@@ -263,6 +267,9 @@ pub struct MakeStick {
     /// The versions the elevated copy read this session.
     #[lock(shown)]
     pub(crate) versions: Versions,
+    /// The files dropped on the window this session.
+    #[lock(shown)]
+    pub(crate) dropped: Dropped,
     /// The disk whose version is being read: the read asked and not answered.
     #[lock(public)]
     pub(crate) reading: Option<Text>,
@@ -303,6 +310,7 @@ impl MakeStick {
             writing: None,
             ended: Ended(None),
             versions: Versions(Vec::new()),
+            dropped: Dropped(Vec::new()),
             reading: None,
             stale: None,
             unread: Unread(None),

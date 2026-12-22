@@ -5,7 +5,7 @@ address_check 1
 backups 2
 bip85 15
 boot_import 1
-codex32 112
+codex32 75
 common 185
 compact 64
 compare 0
@@ -42,7 +42,7 @@ seeds 4
 silent 14
 sources 11
 spend_backup 91
-starter 25
+starter 8
 stick 4
 stick_files 14
 sweep 41

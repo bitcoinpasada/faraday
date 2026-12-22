@@ -153,7 +153,7 @@ last column.
 | `faraday-files` | `faraday/` | | codec, crypto, fat, strings, text | none | its folder `Place` to the desktop adapter |
 | `faraday-intake` | `faraday/` | | bip, codec, crypto, qr, strings, text | none | loses `SecretText`, `ROOM`, `is_otpauth`, `network_name` (to strings) and `Refusal`'s session variants (to `faraday-keys`); keeps its own answer, `NotAWallet` |
 | `faraday-forms` | `faraday/` | | keys, strings | none | gains the edge to keys (`Makes`) |
-| `faraday-paper` | `faraday/` | | codec, crypto, strings, tokens | crypto (`unchecked`) | ~~draw~~ (to `faraday-tokens`); gains `blank::{sheet_blank, codex32_printed}` |
+| `faraday-paper` | `faraday/` | | bip, codec, crypto, strings, tokens | crypto (`unchecked`) | ~~draw~~ (to `faraday-tokens`); gains `blank::{sheet_blank, codex32_printed}` and the `codex32` module (the codex32 and Krux blank templates, drawn from `faraday-bip`'s tables) |
 | `faraday-strings` | `faraday/` | `wording` | bip, crypto, text | none | gains `network_name` |
 | `faraday-guide` | `faraday/` | `wording` | strings | none | |
 | `faraday-samples` | `faraday/` | `online` | bip, forms, text | bip, codec, crypto, intake, keys, ots, psbt, strings, testkit, text, vault | ~~core~~ (normal and dev), ~~host~~, ~~shell-api~~ (dev) |
@@ -958,12 +958,14 @@ Its normal edges: the feature base, its eleven direct children's crates. Dev: ap
 | `faraday-starter-home` | `app/features/` | feature, `online` | the Starter's Home of `starter-app.md` | guide |
 | `faraday-install` | `app/features/` | feature, `online` | install of `starter-app.md` | none |
 | `faraday-starter-appearance` | `app/features/` | feature, `online` | Appearance and About of `starter-app.md` | none |
-| `faraday-print-templates` | `app/features/` | feature, `online` | templates of `starter-app.md` | paper, forms (what a BIP-39 key is written as on paper) |
+| `faraday-print-templates` | `app/features/` | feature, `online` | templates of `starter-app.md` | paper (the words', codex32 and Krux sheets), forms (what a BIP-39 key is written as on paper) |
 | `faraday-starter-guide` | `app/features/` | feature, `online` | the Starter's guide of `starter-app.md` | guide |
 | `faraday-make-stick` | `app/features/` | feature, `online` | `starter-make-stick.md` | boot, crypto, fat, files, paper, payload, sb, text-field |
 | `faraday-starter-start` | `app/features/` | feature, `online` | `starter-start.md` | codec, crypto, guide |
 
 **Built:** `faraday-transfer` in the Starter: Send (a file of the Downloads folder pressed, or one dropped on the window, read and shown as codes on the QR sheet; one over the envelope's limit, empty or unread refused on its line), Send text with Paste, and Receive (the scan for `ScanFor::Transfer`, which keeps every whole code, what the registry does not read as its CBOR; each file saved once into Downloads; a secret only past **Hold to save without encryption**, `faraday-present`'s `plain_sheet`, the device's Secret out sheet's too, and dropped when refused or when the page is left).
+
+**Built:** `faraday-make-stick` takes a file dropped on the window where Transfer is not shown and the Demo is not: its finder looks at the path with the images in Downloads (`Own::Dropped`, kept across makings for the session), and on What to write? with One I signed ticked and no check under way it is checked as an `.efi` tapped.
 
 **Open:** `faraday-transfer` in Faraday Demo: no destination shows it (06 §5.2), so its presses reach nothing there.
 

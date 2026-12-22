@@ -619,7 +619,7 @@ pub enum Stream { Devices(DevicesFact), Camera(CameraFact), Host(HostFact), Syst
 | `SystemFact`, but `WriteProgress` | `Facts::system` | never sent | never sent | `Facts::system` |
 | `DevicesFact::*` | `Root::fact` | devices | devices (only `Trust`, at start) | the Demo's devices; dropped while the scope is not built |
 | `CameraFact::Frame`, `Code`, `Seen`, `Ended` | `Root::fact` | the camera's holder (§6.2) | the same | the same: the Starter's scan, or one in the Demo |
-| `HostFact::Hovered`, `Dropped` | `Root::fact` | never sent | transfer; `Dropped` also opens Transfer | `Dropped`: the Starter's own transfer while its page is shown. `Hovered`: the Demo's frame while it shows. Either is dropped elsewhere; make-stick's take of a file dropped (an image, a signed boot file) is not built |
+| `HostFact::Hovered`, `Dropped` | `Root::fact` | never sent | transfer, make-stick; `Dropped` also opens Transfer | `Dropped`: the Starter's own transfer while its page is shown, else (the Demo not shown) make-stick's finder, which looks at it with the images in Downloads and keeps it for the flows after, and, on What to write? with One I signed ticked, checks it as a boot file tapped. `Hovered`: the Demo's frame while it shows. Either is dropped elsewhere |
 | `SystemFact::WriteProgress` | `Root::fact` | never sent | never sent | make-stick, the only feature that writes a stick |
 
 Input does not pass through `Root::fact`:

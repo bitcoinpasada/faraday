@@ -172,3 +172,61 @@ fn receive_saves_each_file_once_and_a_secret_only_past_its_hold() {
         run.texts()
     );
 }
+
+/// Invariant: A received file the computer refuses to save is said as Not saved with the reason, and the scan goes on for the next file.
+/// Regression: A refused save was shown as Saving for ever, or as saved under a path that was never written.
+/// Owner: app
+#[test]
+fn receive_says_a_save_the_computer_refuses() {
+    let mut run = with_downloads(&[]);
+    run.fixtures
+        .saves_refused(Some(faraday_port::Failure::Unavailable));
+    run.touch_where(transfer(faraday_transfer::Press::Receive));
+    reads(&mut run, b"lunch at noon");
+    assert!(run.fixtures.saved().is_empty());
+    assert!(
+        run.says(EN.transfer_not_saved, EN.fat_io),
+        "{:?}",
+        run.texts()
+    );
+    assert!(run.fixtures.camera_running());
+    // Put right, the next file saves.
+    run.fixtures.saves_refused(None);
+    reads(&mut run, b"see you at the bakery");
+    assert_eq!(run.fixtures.saved().len(), 1);
+}
+
+/// Invariant: Send refuses a file over what the envelope carries, unread, and says so with the size and the medium to carry it on; and says a file the computer could not read by its name and the reason.
+/// Regression: A file too large or not readable was pressed and nothing was said.
+/// Owner: app
+#[test]
+fn send_says_a_file_too_large_and_one_that_could_not_be_read() {
+    let big = vec![7u8; 256 * 1024 + 1];
+    let mut run = with_downloads(&[("big.bin", &big), ("notes.txt", b"lunch at noon")]);
+    let done = scan(faraday_scan::Press::QrDone);
+    run.touch_where(transfer(faraday_transfer::Press::Send(0)));
+    assert!(
+        !run.on_screen_where(&done),
+        "a file over the most is not shown"
+    );
+    let larger = EN
+        .transfer_larger_than
+        .split("{}")
+        .next()
+        .unwrap_or_default();
+    assert!(
+        run.texts().iter().any(|t| t.starts_with(larger)),
+        "{:?}",
+        run.texts()
+    );
+    run.fixtures
+        .reads_refused(Some(faraday_port::Failure::Unavailable));
+    run.touch_where(transfer(faraday_transfer::Press::Send(1)));
+    assert!(!run.on_screen_where(&done));
+    let unread = Text::fill(EN.transfer_not_read, &["notes.txt", EN.fat_io]);
+    assert!(
+        run.texts().iter().any(|t| t == unread.as_str()),
+        "{:?}",
+        run.texts()
+    );
+}
