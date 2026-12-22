@@ -27,7 +27,7 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 3,
 };
 
-fn button<'s>(
+pub(crate) fn button<'s>(
     state: &State,
     view: &View<'_>,
     label: &'static str,
@@ -43,7 +43,7 @@ fn button<'s>(
     }
 }
 
-fn dialog<'s>(
+pub(crate) fn dialog<'s>(
     blocks: Vec<Block<'s, Press>>,
     foot: Vec<ButtonModel<'s, Press>>,
 ) -> DialogModel<'s, Press> {

@@ -12,6 +12,7 @@ use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, 
 
 mod add_to_vault;
 mod gpg_restore_offer;
+mod make_wallet;
 mod rows_say;
 mod scanned_hold;
 mod together_load;
@@ -568,6 +569,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::Reveal(_)
             | Out::Show
             | Out::KeyLoaded
+            | Out::WalletMade(_)
             | Out::Home
             | Out::LockFirst
             | Out::Pulled
@@ -1145,14 +1147,21 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
     cx.view.session = &giving;
     let rows = crate::panel::rows(&cx.view);
     let offers: Vec<Option<Offer>> = rows.iter().map(|r| r.offer).collect();
-    // The rows are listed. Load the wallet is Restore's; Make a wallet and Use the key are offers
-    // of features not built here (`Offer::routed`), so their rows draw no press.
-    assert_eq!(offers, vec![Some(Offer::LoadWallet(w)), None, None]);
+    // Load the wallet is Restore's; the seed and the account key are each made a wallet of on the
+    // sheet.
+    assert_eq!(
+        offers,
+        vec![
+            Some(Offer::LoadWallet(w)),
+            Some(Offer::MakeWallet(s)),
+            Some(Offer::MakeWatchOnly(k)),
+        ]
+    );
     assert!(rows[0].line.as_str().starts_with("Single key"));
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     assert!(!crate::update::offered(&cx.view, l).contains(&Offer::CheckAddress(l)));
     // A press for an offer no row draws is refused.
-    for offer in [Offer::UseKey(k), Offer::MakeWallet(s)] {
+    for offer in [Offer::UseKey(k), Offer::MakeWallet(k)] {
         let msg = Msg::Press(Press::Files(FilesPress::Found(offer)));
         assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
     }

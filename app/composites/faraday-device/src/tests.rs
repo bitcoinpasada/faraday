@@ -1441,6 +1441,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::ShowQr(id),
         Offer::BackUp(id),
         Offer::MakeWallet(id),
+        Offer::MakeWatchOnly(id),
         Offer::Unlock(id),
         Offer::ViewContents(id),
         Offer::LoadWithKeys(id, 2),

@@ -1718,6 +1718,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
         // the flow it came in during; one that came in while a lock would lose something shows
         // the Lock sheet (`main`'s `lock_sheet_replaces_devices`, through Power's own message, so
         // the sheet under it ends its ask); the visit's Lock asks the lock as any other Lock does.
+        // A wallet made of a seed or an account key is the one Wallets has open, as `main` set it;
+        // Files stays shown.
+        F::WalletMade(id) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::open_wallet(id))),
         F::KeyLoaded => Route::Up(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Wallets,
         ))),
@@ -1895,11 +1898,15 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
             Msg::Wallets(faraday_wallets_area::Msg::restore_gpg(id)),
         )),
         O::RestoreShares => Some((None, Msg::RestoreShares)),
-        // Make a wallet (a seed file) has no page that takes its file yet: its offer is not drawn.
-        O::MakeWallet(_)
+        // The Found panel's Make wallet of a seed or an account key: its sheet comes up over Files.
+        O::MakeWallet(id) => Some((None, Msg::Files(faraday_files_area::Msg::MakeWallet(id)))),
+        O::MakeWatchOnly(id) => Some((
+            None,
+            Msg::Files(faraday_files_area::Msg::MakeWatchOnly(id)),
+        )),
         // A vault file's lines, and Add to vault, go to the vault owner, a top state of the app
         // (`vault_ask`).
-        | O::AddToVault(_)
+        O::AddToVault(_)
         | O::Unlock(_)
         | O::ViewContents(_)
         | O::LoadWithKeys(..) => None,

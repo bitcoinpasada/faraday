@@ -35,7 +35,7 @@ pub(crate) struct Detailing {
 }
 
 /// What the file rows' menus hold between presses: the menu open, the rename in progress and the
-/// details shown, each by the file's handle. At most one of the three is up.
+/// details shown, each by the file's handle, and the other sheets of a file. At most one is up.
 #[derive(AtLock)]
 pub(crate) struct Menus {
     #[lock(public)]
@@ -58,6 +58,9 @@ pub(crate) struct Menus {
     /// The Inbox file whose Add to vault sheet is up: its **Add to vault** sends it to the vault.
     #[lock(public)]
     pub(crate) adding: Option<FileId>,
+    /// The sheet that makes a wallet of a seed or an account key of the Inbox, while it is up.
+    #[lock(session)]
+    pub(crate) potential: Option<crate::potential::Potential>,
     /// The rename the session has been asked and not answered.
     #[lock(session)]
     pub(crate) waiting: Waiting,
@@ -77,6 +80,7 @@ impl Menus {
             restores: None,
             deleting: None,
             adding: None,
+            potential: None,
             waiting: Waiting::default(),
             reading: Waiting::default(),
         }
@@ -90,15 +94,17 @@ impl Menus {
         self.details = None;
         self.deleting = None;
         self.adding = None;
+        self.potential = None;
         self.waiting.forget();
         self.reading.forget();
     }
 
-    /// Whether any of the three is up for this file.
+    /// Whether any of them is up for this file.
     pub(crate) fn is_for(&self, id: FileId) -> bool {
         self.menu == Some(id)
             || self.deleting == Some(id)
             || self.adding == Some(id)
+            || self.potential.as_ref().is_some_and(|p| p.file == id)
             || self.details.as_ref().is_some_and(|d| d.file == id)
             || self.rename.as_ref().is_some_and(|r| r.file == id)
     }

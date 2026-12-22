@@ -173,6 +173,23 @@ pub enum Msg {
     TogetherAdded(Ticket, Result<(), Option<Text>>),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
+    /// The Found panel's Make wallet on the seed this file gives: its sheet opens and the file is
+    /// read.
+    MakeWallet(FileId),
+    /// The Found panel's Make wallet on the account key this file gives: its sheet opens.
+    MakeWatchOnly(FileId),
+    /// The seed's file of that sheet, read back; withheld, for it holds a secret.
+    #[withheld]
+    PotentialRead(Ticket, Result<Bytes, Text>),
+    /// The key the seed and the passphrase typed make, or why none.
+    PotentialWorked(Ticket, Result<faraday_bip::keys::Fingerprint, Text>),
+    /// The session's answer to the key that sheet's Make asked for.
+    PotentialKey(Ticket, Result<KeyId, faraday_keys::Refusal>),
+    /// The session's answer to the wallet that sheet's Make asked for.
+    PotentialWallet(
+        Ticket,
+        Result<faraday_kernel::WalletId, Box<faraday_kernel::shared::session::AddRefusal>>,
+    ),
     /// The Files page was left (A13): the menus, the rename, the boot import's typed passphrase and
     /// the visit's sheets go, as at a lock.
     Left,
@@ -218,6 +235,9 @@ pub enum Out {
     /// Restore a GPG key's Scan the public key was filed: the parent opens its restore, or the
     /// sheet again where Faraday does not restore it.
     PublicKeyFiled(FileId),
+    /// A wallet was made of a seed or an account key: the wallets page has it open when it is next
+    /// shown.
+    WalletMade(faraday_kernel::WalletId),
     /// A file's Load loaded its key: the parent shows the wallets.
     KeyLoaded,
     /// A stick came in and the visit is what Files shows: the parent shows the Files page.
@@ -328,6 +348,16 @@ pub enum FilesPress {
     /// A press on the Rename popup's name: the caret goes where it landed (the text-field part's
     /// own press).
     Name(faraday_text_field::Press),
+    /// A kind chosen on the sheet that makes a wallet of a seed or an account key.
+    Kind(crate::potential::Kind),
+    /// A press on that sheet's passphrase fields.
+    Pass(faraday_pass_field::Press),
+    /// A key typed in them.
+    PassKey(faraday_port::event::Typed),
+    /// Practice's **Use faraday** for them.
+    UseFaraday,
+    /// That sheet's Make.
+    Make,
     /// A key typed while the Rename popup is up.
     NameKey(faraday_port::event::Typed),
     /// The Rename popup's **Rename**.

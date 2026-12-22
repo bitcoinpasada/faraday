@@ -56,6 +56,8 @@ pub enum Offer {
     BackUp(FileId),
     /// Make a wallet of the seed the file makes (the Inbox panel's Make it a wallet).
     MakeWallet(FileId),
+    /// Make a watch-only wallet of the account key of the file.
+    MakeWatchOnly(FileId),
     /// Unlock the vault file: the vault owner's Unlock on it.
     Unlock(FileId),
     /// View the contents of the vault open from the file.
@@ -96,6 +98,7 @@ impl Offer {
             | Offer::ShowQr(f)
             | Offer::BackUp(f)
             | Offer::MakeWallet(f)
+            | Offer::MakeWatchOnly(f)
             | Offer::Unlock(f)
             | Offer::ViewContents(f)
             | Offer::LoadWithKeys(f, _)
@@ -138,8 +141,9 @@ impl Offer {
             | Offer::Restore(_)
             | Offer::RestoreGpg(_)
             | Offer::RestoreShares
-            | Offer::BackUp(_) => true,
-            Offer::MakeWallet(_) => false,
+            | Offer::BackUp(_)
+            | Offer::MakeWallet(_)
+            | Offer::MakeWatchOnly(_) => true,
         }
     }
 
@@ -154,6 +158,7 @@ impl Offer {
                 | Offer::CheckBackup(_)
                 | Offer::OpenCode(_)
                 | Offer::SpendFromWords(_)
+                | Offer::MakeWallet(_)
         )
     }
 }
@@ -181,7 +186,7 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
         Offer::AddToVault(_) => Text::of(EN.add_to_vault_button),
         Offer::ShowQr(_) => Text::of(EN.show_as_qr),
         Offer::BackUp(_) => Text::of(EN.backups_back_up),
-        Offer::MakeWallet(_) => Text::of(EN.inbox_panel_make_wallet),
+        Offer::MakeWallet(_) | Offer::MakeWatchOnly(_) => Text::of(EN.inbox_panel_make_wallet),
         Offer::Unlock(_) => Text::of(EN.inbox_actions_unlock),
         Offer::ViewContents(_) => Text::of(EN.vault_view_contents),
         Offer::LoadWithKeys(_, 1) => Text::of(EN.vault_load_wallet_keys),
