@@ -2,7 +2,8 @@
 //! each of them.
 //!
 //! 1. Nothing says saved, done, sealed or written unless that vault or stick holds every secret the
-//!    plan puts there now, the same secret and not one of the same name.
+//!    plan puts there now, the same secret and not one of the same name; and a Lock and write that
+//!    was taken leaves no stick refused for what its vault was sealed without.
 //! 2. A held key is let go only when every piece of it the plan keeps in a vault or on a stick is on
 //!    a written stick.
 //! 3. No step but the person's own delete leaves a secret in no place.
@@ -377,6 +378,13 @@ impl Model {
             }
         }
         self.rules(step, &before, &after, &had, after_lock);
+        // Said here: the way on past the lock would put it right.
+        if after_lock && accepted {
+            let why = after.flow.iter().flat_map(|f| f.why.iter().flatten());
+            if why.clone().any(|p| matches!(p, Problem::NotWhole(..))) {
+                self.fault(1, "Lock and write was taken, and a stick is refused".into());
+            }
+        }
     }
 
     fn plan(&self, answers: &Answers) -> Plan {
