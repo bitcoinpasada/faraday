@@ -565,8 +565,8 @@ fn put_all(
 }
 
 /// The Savings spend signed by both its keys offered to the composite, taken by its drawn
-/// Continues to Finish, and its results put in the Outbox by Finish's drawn Make again, as an
-/// owner would: the names they went out under, the finished transaction's first.
+/// Continues to Finish, its results put in the Outbox, as an owner would, by the Continue that ends
+/// its review: the names they went out under, the finished transaction's first.
 fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
     use faraday_spend::{Press as P, Step};
     let cx = view.ctx();
@@ -580,10 +580,11 @@ fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
             bytes: faraday_port::bytes::Bytes::new(signed),
         })),
     );
-    let tx_out = SpendPress::Own(P::TxToOutbox);
+    let finish = SpendPress::Own(P::TxToOutbox);
+    let mut names = Vec::new();
     for _ in 0..10 {
         let (hits, texts) = spend_frame(view, &state, size);
-        if hits.contains(&tx_out) {
+        if hits.contains(&finish) {
             break;
         }
         // Sign has nothing to do on a spend signed already: Finish is opened from the summary.
@@ -591,11 +592,9 @@ fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
             .into_iter()
             .find(|p| hits.contains(p))
             .unwrap_or_else(|| panic!("no way on: {texts:?}"));
-        let _ = spend_touch(&mut state, view, size, on);
+        let (_, changes) = spend_touch(&mut state, view, size, on);
+        names.extend(put_all(&mut state, view, changes));
     }
-    // Finish reached, both results go out on the transaction's Make again.
-    let (_, changes) = spend_touch(&mut state, view, size, tx_out);
-    let mut names = put_all(&mut state, view, changes);
     names.sort_by_key(|n| !n.ends_with(".txn"));
     match names.as_slice() {
         [tx, signed] if tx.ends_with(".txn") && signed.ends_with(".psbt") => {

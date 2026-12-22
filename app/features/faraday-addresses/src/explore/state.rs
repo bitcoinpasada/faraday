@@ -111,6 +111,9 @@ pub struct Explore {
     /// What a press of Make a wallet refused.
     #[lock(public)]
     make_error: Option<MakeWhy>,
+    /// The account the last Make was of: its refusal is said of no other.
+    #[lock(public)]
+    make_of: Option<AccountOf>,
     #[lock(public)]
     reading: Derived<ReadOf, Option<Reading>>,
     #[lock(public)]
@@ -141,6 +144,7 @@ impl Explore {
             reveal: faraday_kernel::reveal::Reveal::new(0),
             made: None,
             make_error: None,
+            make_of: None,
             reading: Derived::default(),
             list: Derived::default(),
             paste_ask: Waiting::default(),
@@ -149,9 +153,10 @@ impl Explore {
         }
     }
 
-    /// The page left: every ask out is forgotten and a search under way ends; what was typed and
-    /// found is kept until a lock (A13). Whether a search was under way.
+    /// The page left: every ask out is forgotten, an eye's too, and a search under way ends; what
+    /// was typed and found is kept until a lock (A13). Whether a search was under way.
     pub(crate) fn left_page(&mut self) -> bool {
+        self.reveal.forget();
         self.paste_ask.forget();
         self.make_ask.forget();
         let under_way = self.find_ask.live();
@@ -231,6 +236,19 @@ impl Explore {
         self.key = Some(fp);
     }
 
+    /// A key left the session. Unless the one chosen is still loaded, none is chosen now, and an
+    /// eye's ask and why a wallet was not made are dropped: they may have been of the key that left. Whether the key explored may
+    /// have changed: the caller settles, which drops what was shown of another.
+    pub(crate) fn key_gone(&mut self, keys: &Keys) -> bool {
+        if self.key.is_some_and(|fp| keys.position(fp).is_some()) {
+            return false;
+        }
+        self.key = None;
+        self.reveal.forget();
+        self.make_error = None;
+        true
+    }
+
     pub(crate) fn search(&self) -> Option<&Search> {
         self.search.as_ref()
     }
@@ -278,6 +296,14 @@ impl Explore {
 
     pub(crate) fn set_make_error(&mut self, e: Option<MakeWhy>) {
         self.make_error = e;
+    }
+
+    pub(crate) fn make_of(&self) -> Option<&AccountOf> {
+        self.make_of.as_ref()
+    }
+
+    pub(crate) fn set_make_of(&mut self, of: AccountOf) {
+        self.make_of = Some(of);
     }
 
     pub(crate) fn reading(&self) -> &Derived<ReadOf, Option<Reading>> {

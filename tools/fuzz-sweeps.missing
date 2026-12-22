@@ -3,7 +3,6 @@
 app_scanned
 bip39_words
 classify_file
-core_text
 core_wallet_records
 key_file
 message_verify

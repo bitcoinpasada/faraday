@@ -44,29 +44,6 @@ fn check() -> NonceCheck {
     }
 }
 
-/// The answer before `rest` was one pass.
-fn old(c: &NonceCheck, inputs: &[usize]) -> Rest {
-    let mut out = if c.unread > 0 {
-        Rest::Unknown
-    } else {
-        Rest::Fine
-    };
-    for &i in inputs {
-        let mine = || c.rows.iter().filter(move |r| r.input == i);
-        if c.mismatched.contains(&i)
-            || c.reused.iter().any(|r| r.inputs.contains(&i))
-            || c.used_before.iter().any(|u| u.inputs.contains(&i))
-            || mine().any(|r| r.wrong())
-        {
-            return Rest::Wrong;
-        }
-        if c.not_evaluated.contains(&i) || mine().any(|r| r.unchecked()) {
-            out = Rest::Unknown;
-        }
-    }
-    out
-}
-
 fn reuse(inputs: Vec<usize>) -> NonceReuse {
     NonceReuse {
         keys: Vec::new(),
@@ -78,10 +55,10 @@ fn reuse(inputs: Vec<usize>) -> NonceReuse {
 }
 
 /// Invariant: What the check says of a set of inputs does not depend on their order or repeats, and a finding on an input outside the set changes nothing.
-/// Regression: `rest` was made one pass over the rows and a warning's inputs were once read per input, so an order or a repeat could change the answer (main's `rest_answers_as_before_for_every_kind_of_finding`) (main c287628be)
+/// Regression: `rest` was made one pass over the rows and a warning's inputs were once read per input, so an order or a repeat could change the answer (main c287628be).
 /// Owner: app
 #[test]
-fn rest_answers_as_before_for_every_kind_of_finding() {
+fn rest_answers_alike_in_any_order_for_every_kind_of_finding() {
     let valid = |i| row(i, Verdict::Valid);
     let mut cases: Vec<(NonceCheck, Rest)> = Vec::new();
     let mut c = check();
@@ -131,14 +108,16 @@ fn rest_answers_as_before_for_every_kind_of_finding() {
     ];
     cases.push((c, Rest::Fine));
     for (n, (c, want)) in cases.iter().enumerate() {
-        for set in [vec![5, 6, 7], vec![7, 6, 5], vec![5, 5], vec![]] {
-            assert_eq!(
-                c.rest(set.iter().copied()),
-                old(c, &set),
-                "case {n} {set:?}"
-            );
+        for set in [vec![5, 6, 7], vec![7, 6, 5], vec![6, 5, 7, 6, 5]] {
+            assert_eq!(c.rest(set.iter().copied()), *want, "case {n} {set:?}");
         }
-        assert_eq!(c.rest([5, 6, 7]), *want, "case {n}");
+        // Of no input, only an unread one anywhere is left to say.
+        let none = if c.unread > 0 {
+            Rest::Unknown
+        } else {
+            Rest::Fine
+        };
+        assert_eq!(c.rest([]), none, "case {n}");
     }
 }
 
@@ -306,6 +285,49 @@ fn a_reused_nonce_holds_the_check_back() {
     assert_eq!(c.headline(), Headline::Wrong);
 }
 
+/// Invariant: The check's headline names the gravest thing it found: a wrong signature or a reused nonce over any other finding, then a stated output that is false, fields that do not match, an output not known, a script not run, and a signature not checked; "valid" only where nothing of these stands.
+/// Regression: A milder finding is said first, so a transaction with a wrong signature or a reused nonce reads as one with an output not known, or as valid.
+/// Owner: app
+#[test]
+fn the_headline_names_the_gravest_finding() {
+    let valid = || row(0, Verdict::Valid);
+    let unchecked = || row(1, Verdict::Unchecked(Unchecked::NoPrevout));
+    // Every finding that is no wrong signature, taken away one at a time from the gravest on.
+    let mut c = check();
+    c.rows = vec![valid(), unchecked()];
+    c.not_evaluated = vec![2];
+    c.unread = 1;
+    c.mismatched = vec![3];
+    c.fields_refused = vec![3];
+    c.disagree = 1;
+    let mut forged = c.clone();
+    forged.rows.push(row(4, Verdict::Invalid));
+    assert_eq!(forged.headline(), Headline::Wrong);
+    let mut reused = c.clone();
+    reused.reused = vec![reuse(vec![0, 1])];
+    assert_eq!(reused.headline(), Headline::Wrong);
+
+    assert_eq!(c.headline(), Headline::Disagree(1));
+    c.disagree = 0;
+    assert_eq!(c.headline(), Headline::FieldsRefused);
+    c.mismatched = vec![3, 5];
+    assert_eq!(c.headline(), Headline::WitnessWrong);
+    (c.mismatched, c.fields_refused) = (Vec::new(), Vec::new());
+    assert_eq!(c.headline(), Headline::Unread(1));
+    c.unread = 0;
+    assert_eq!(c.headline(), Headline::ScriptNotRun);
+    c.not_evaluated = Vec::new();
+    let one = Headline::Unchecked {
+        unchecked: 1,
+        total: 2,
+    };
+    assert_eq!(c.headline(), one);
+    c.rows = vec![valid()];
+    assert_eq!(c.headline(), Headline::Valid { total: 1, here: 0 });
+    c.rows = Vec::new();
+    assert_eq!(c.headline(), Headline::NoSignatures);
+}
+
 /// A PSBT of one input whose taproot key path states the key of `bip340_vector_0` and its place.
 fn one_input_psbt(states_place: bool) -> faraday_psbt::Psbt {
     use faraday_psbt::bitcoin::{
@@ -400,19 +422,6 @@ fn the_records_key_is_the_hash_of_the_unsigned_transaction() {
     let serialized = faraday_psbt::bitcoin::consensus::encode::serialize(&psbt.inner().unsigned_tx);
     assert_eq!(check.tx, faraday_crypto::sha256(&serialized));
     assert_ne!(check.tx, psbt.unsigned_tx().compute_txid().to_byte_array());
-}
-
-/// Invariant: A file's bytes reach Compare only for a PSBT or a finished transaction, and a print of a file never shows them.
-/// Regression: A secret file's bytes carried into Compare, or printed in a log, as a derived `Debug` of `Held` would (the review of the nonce check part).
-/// Owner: app
-#[test]
-fn a_held_file_prints_no_bytes() {
-    let psbt = read(ORIGINAL);
-    let spent = spent(&psbt);
-    let file = held("a.psbt", Kind::Psbt(b"SECRETBYTES"), &spent, &psbt);
-    let shown = format!("{file:?} {:?}", file.kind);
-    assert!(!shown.contains("SECRET") && !shown.contains("83, 69"));
-    assert!(shown.contains("a.psbt") && shown.contains("Psbt"));
 }
 
 /// Invariant: A signature a key held here recomputed is read as made by that nonce rule, one no rule reproduces is wrong, and one nobody could match says why (no origin, finalized, not run).

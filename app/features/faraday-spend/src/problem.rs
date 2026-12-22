@@ -95,8 +95,6 @@ pub enum Cause {
     NonceHeld,
     /// Not enough signatures to finish.
     NotEnoughSignatures,
-    /// The script is not yet satisfied.
-    ScriptUnsatisfied,
     /// The PSBT library refused to sign or finish.
     Sign(faraday_psbt::Error),
 }

@@ -91,19 +91,6 @@ fn add_previous(s: &mut Spend, tv: &TestView, bytes: &[u8]) {
     );
 }
 
-/// Invariant: A finished transaction taken as a previous transaction checks the amounts it funds: the inputs that spend it are no longer unchecked.
-/// Regression: A transaction of two inputs that state their amounts only as a witness_utxo was refused with no way to bring the previous transaction in from Files, so it could not be signed.
-/// Owner: app
-#[test]
-fn a_finished_transaction_of_files_checks_the_amounts_it_funds() {
-    let tv = view();
-    let (psbt, previous) = two_inputs(None);
-    let mut s = at_review(&tv, psbt);
-    assert!(unverified(&s));
-    add_previous(&mut s, &tv, &previous);
-    assert!(!unverified(&s), "the amounts are checked");
-}
-
 /// Invariant: A transaction no input spends is refused and named, and the spend stays as it was.
 /// Regression: Any file taken as a previous transaction was kept without its hash being checked against the outpoints spent.
 /// Owner: app

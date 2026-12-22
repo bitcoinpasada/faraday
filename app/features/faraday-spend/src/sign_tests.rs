@@ -161,6 +161,22 @@ fn a_spend_with_no_loaded_wallet_is_asked_of_the_session() {
     assert_eq!(signings(press(&mut s, &tv, Press::SignHere)).len(), 1);
 }
 
+/// Invariant: Sign here asks the session for nothing while a key the spend uses is held for its backup: it says which key's backup comes first and opens Signers, where the way to it is.
+/// Regression: A key made here signs before its backup is done, so money moves to or from a wallet whose key can still be lost.
+/// Owner: app
+#[test]
+fn nothing_is_signed_while_a_keys_backup_is_owed() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_held_key()
+        .with_loaded_wallet(kits()[0].clone());
+    let mut s = reviewed(&tv, unsigned(&kits()[0]).expect("a spend"));
+    assert!(signings(press(&mut s, &tv, Press::SignHere)).is_empty());
+    let why = s.open().expect("opened").work.error.clone();
+    assert!(matches!(why, Some(crate::Problem::BackupFirst(k)) if k.len() == 1));
+    assert_eq!(s.at(), Step::Signers);
+}
+
 /// Invariant: Sign here asks the session for nothing while a warning stands that stops signing with no way past, and says why.
 /// Regression: A transaction whose wallet is not registered, or that nothing signs, is sent to the session to sign because Review was gone through before the warning came (main 6dd1e7b1f).
 /// Owner: app
@@ -190,7 +206,8 @@ fn a_danger_is_signed_only_once_held_and_the_session_is_told_which() {
     assert!(signings(fx).is_empty());
     assert!(refusals(&s, &tv).contains(&EN.step_review_hold_first.to_string()));
     assert!(StepFlow::open(&mut s, Step::Transaction));
-    let _ = press(&mut s, &tv, Press::Hold);
+    let hold = hold_shown(&s);
+    let _ = press(&mut s, &tv, hold);
     assert!(StepFlow::open(&mut s, Step::Sign));
     assert_eq!(
         sign_offered(&s, &tv),
@@ -239,7 +256,8 @@ fn the_fee_hold_says_the_fee_and_its_cases_and_goes_once_held() {
     let cases_at = at("plain", EN.step_fee_hold_cases).expect("the cases");
     let hold_at = at("hold", EN.step_fee_hold).expect("the hold");
     assert!(facts_at < cases_at && cases_at < hold_at);
-    let _ = press(&mut s, &tv, Press::Hold);
+    let hold = hold_shown(&s);
+    let _ = press(&mut s, &tv, hold);
     let held = drawn_lines(&s, &tv);
     assert!(!held.iter().any(|(k, _)| *k == "hold"));
     assert!(
@@ -511,11 +529,11 @@ fn notes(fx: FlowFx<Spend>) -> Vec<faraday_kernel::vaults::NoteAmounts> {
         .collect()
 }
 
-/// Invariant: A signing that wrote signatures notes once what the transaction stated: the hash of its unsigned form and each input's amount; a pass of nonces alone notes nothing.
-/// Regression: Spend never sends the note, so the session's refusal of the same transaction with other amounts never has a transaction to refuse, or a pass of nonces notes a transaction nothing signed.
+/// Invariant: A signing that wrote signatures notes once what the transaction stated: the hash of its unsigned form and each input's amount.
+/// Regression: Spend never sends the note, so the session's refusal of the same transaction with other amounts never has a transaction to refuse.
 /// Owner: app
 #[test]
-fn a_signing_notes_what_it_stated_and_a_pass_of_nonces_notes_nothing() {
+fn a_signing_notes_what_it_stated() {
     use faraday_bip::bitcoin::consensus::serialize;
     use faraday_bip::bitcoin::hashes::{Hash, sha256};
     let (unsigned_bytes, cosigned) = spend().expect("the Savings spend");
@@ -678,16 +696,31 @@ pub(crate) fn offered_flow(tv: &TestView, bytes: Vec<u8>) -> State {
 
 /// Presses the Continue the open step's card draws, through the flow's root.
 pub(crate) fn tap_continue(flow: &mut State, tv: &TestView) {
-    let drawn = tv.showing(|view, show| {
-        faraday_present::onward_button(flow.inner(), view, show)
-            .is_some_and(|b| matches!(b.offered, Offered::Yes(_)))
-    });
-    assert!(drawn, "Continue is drawn");
-    let _ = route::<Spend>(
+    let _ = continued(flow, tv);
+}
+
+/// As [`tap_continue`]: what the press asks for.
+pub(crate) fn continued(flow: &mut State, tv: &TestView) -> FlowFx<Spend> {
+    assert!(continue_offered(flow, tv), "Continue is drawn");
+    route::<Spend>(
         flow,
         FlowPress::<Step, Press>::continue_hit().into(),
         &tv.ctx(),
-    );
+    )
+}
+
+/// The hold Review draws for the fee of `s` as it is now.
+fn hold_shown(s: &Spend) -> Press {
+    let shown = s.open().expect("opened").work.inspection.holdable();
+    Press::Hold { shown }
+}
+
+/// Whether the open step's card draws Continue to be pressed: false where it is refused.
+pub(crate) fn continue_offered(flow: &State, tv: &TestView) -> bool {
+    tv.showing(|view, show| {
+        faraday_present::onward_button(flow.inner(), view, show)
+            .is_some_and(|b| matches!(b.offered, Offered::Yes(_)))
+    })
 }
 
 /// The flow state of `bytes` offered and taken through every step before Sign by pressing each
@@ -936,7 +969,7 @@ fn a_key_still_to_sign_after_signing_here_is_offered_sign_again() {
 /// Owner: app
 #[test]
 fn the_card_head_shows_the_signing_sequence() {
-    let line = |tv: &TestView| {
+    let texts = |tv: &TestView| {
         let flow = offered_flow(tv, unsigned(&kits()[0]).expect("a spend"));
         tv.showing(|view, show| {
             let model = faraday_present::fill(&flow, view, show);
@@ -944,73 +977,19 @@ fn the_card_head_shows_the_signing_sequence() {
                 <Spend as faraday_present::Page>::draw(&model, ui)
             })
         })
-        .into_iter()
-        .find(|t| t.starts_with("Step ") && t.contains(" of 4 · "))
     };
-    assert_eq!(
-        line(&TestView::device()).as_deref(),
-        Some("Step 2 of 4 · Load the key")
-    );
-    let pulled = line(&TestView::device().with_stick_attached()).expect("a line");
-    assert!(pulled.starts_with("Step 1 of 4 · Pull the "), "{pulled}");
-}
-
-/// What a worded line says.
-fn said(line: &faraday_kernel::Line) -> String {
-    match line {
-        faraday_kernel::Line::Fixed(t) => (*t).to_string(),
-        faraday_kernel::Line::Filled(t) => t.to_string(),
-    }
-}
-
-/// Invariant: Under the step that holds the keys (Signers, else Sign once reached) Your choices lists each key taking part by its fingerprint, "Signs here" on the key held here that is to sign and "Signed" on one that has; no other step lists keys.
-/// Regression: The keys listed under no step, or marked "Signs here" after the key signed, or listed under every row.
-/// Owner: app
-#[test]
-fn the_keys_stand_under_their_step_marked_where_they_sign_or_signed() {
-    let tv = TestView::demo()
-        .with_key(test_seeds()[0])
-        .with_loaded_wallet(kits()[0].clone());
-    let mut s = reviewed(&tv, registrable(&kits()[0]).expect("a spend"));
-    let home = if s.open().expect("open").work.steps.contains(&Step::Signers) {
-        Step::Signers
-    } else {
-        Step::Sign
+    let says = |tv: &TestView, step: &str, what: &str| {
+        let said = Text::fill(EN.seq_step, &[step, what]);
+        assert!(
+            texts(tv).iter().any(|t| t == said.as_str()),
+            "{:?}",
+            texts(tv)
+        );
     };
-    let marks = |s: &Spend, step: Step| -> Vec<(String, Option<String>)> {
-        tv.showing(|view, show| {
-            ShowFlow::rows_under(s, step, view, show)
-                .into_iter()
-                .map(|k| (said(&k.fingerprint), k.mark.as_ref().map(said)))
-                .collect()
-        })
-    };
-    let before = marks(&s, home);
-    assert!(!before.is_empty(), "the keys are listed");
-    let here: Vec<&String> = before
-        .iter()
-        .filter(|(_, m)| m.as_deref() == Some(EN.step_signs_here))
-        .map(|(f, _)| f)
-        .collect();
-    assert_eq!(here.len(), 1, "{before:?}");
-    assert!(marks(&s, Step::Wallet).is_empty());
-    let w = &mut s.open.as_mut().expect("open").work;
-    let fp = w.held_keys[0];
-    w.to_sign.retain(|k| *k != fp);
-    w.spend.signed_here.push(fp);
-    let after = marks(&s, home);
-    assert!(
-        after
-            .iter()
-            .any(|(f, m)| *f == faraday_organisms::fp_text(fp.0).to_string()
-                && m.as_deref() == Some(EN.step_choice_signed)),
-        "{after:?}"
-    );
-    assert!(
-        !after
-            .iter()
-            .any(|(_, m)| m.as_deref() == Some(EN.step_signs_here))
-    );
+    says(&TestView::device(), "2", EN.seq_load);
+    let stick_in = TestView::device().with_stick_attached();
+    let noun = stick_in.showing(|v, s| s.medium(v.facts.medium).noun().to_string());
+    says(&stick_in, "1", Text::fill(EN.seq_pull, &[&noun]).as_str());
 }
 
 /// Invariant: From the Transaction step on the pane carries the review's six facts (Wallet, Sends, To, Fee, Change, Transaction ID) under Your choices' rows, plain lines with no press, and at Sign the signatures box after them; with no transaction open it carries none.

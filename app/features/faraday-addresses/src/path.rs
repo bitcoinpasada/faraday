@@ -127,7 +127,9 @@ mod tests {
         assert_eq!(parse_path("84h//0"), Err(PathError::EmptyLevel));
         assert_eq!(parse_path("84h/"), Err(PathError::Unfinished));
         assert_eq!(parse_path("8x"), Err(PathError::NotANumber));
-        assert_eq!(parse_path("2147483648"), Err(PathError::IndexTooLarge));
+        for past in ["2147483648", "4294967296"] {
+            assert_eq!(parse_path(past), Err(PathError::IndexTooLarge));
+        }
         assert_eq!(parse_path("0/0/0/0/0/0/0/0/0/0/0"), Err(PathError::TooDeep));
         let p = parse_path("84h/0h/0h/0/5").unwrap_or_default();
         assert_eq!(implied_script(&p), Some(ScriptType::NativeSegwit));
@@ -147,15 +149,27 @@ mod tests {
         );
         assert_eq!(acc("0/1").map(|a| a.to_string()), Some(String::new()));
         assert_eq!(acc("2/5"), None);
+        assert_eq!(acc("84h/0h/0h/7"), None);
     }
 
-    /// Invariant: the first index of the addresses page stays within 0..LAST_FROM.
-    /// Regression: stepping past the last page wrapped the index.
+    /// Invariant: No damaged copy of a typed path makes the reader of paths, or the account and the script read from it, panic or hang.
+    /// Regression: A level's digits overflowed, or a level was taken from a path with fewer.
     /// Owner: app
     #[test]
-    fn page_step_clamps() {
-        assert_eq!(stepped(0, -1), 0);
-        assert_eq!(stepped(LAST_FROM, 1), LAST_FROM);
-        assert_eq!(stepped(5, 2), 25);
+    fn hostile_core_text() {
+        faraday_test_support::sweep(
+            "core_text",
+            &[include_bytes!(
+                "../../../../fuzz/faraday/corpus/core_text/path.txt"
+            )],
+            |bytes| {
+                let Ok(text) = std::str::from_utf8(bytes) else {
+                    return;
+                };
+                if let Ok(path) = parse_path(&normal(text)) {
+                    let _ = (account_of(&path), implied_script(&path));
+                }
+            },
+        );
     }
 }

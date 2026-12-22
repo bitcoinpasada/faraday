@@ -24,8 +24,8 @@ pub(crate) struct Fresh {
     pub(crate) wallet: Option<usize>,
     /// That wallet's handle.
     pub(crate) wallet_id: Option<WalletId>,
-    /// Every input can be finalised now.
-    pub(crate) complete: bool,
+    /// Why the transaction cannot be finished now; none once every input can be finalised.
+    pub(crate) unfinished: Option<Cause>,
     /// The keys of that wallet, as Review's key block says them.
     pub(crate) key_rows: Vec<KeyRow>,
     /// The wallet each output pays into, one per output.
@@ -55,7 +55,10 @@ pub(crate) fn worked_out(
     let signing = spend.signing(cx, held, Some(&inspection), view);
     let wallet = held.wallet_for(cx, &spend.psbt);
     let wallet_id = wallet.and_then(|w| held.id(w));
-    let complete = spend.finished.is_some() || spend.finish().is_ok();
+    let unfinished = match spend.finished {
+        Some(_) => None,
+        None => spend.finish().err(),
+    };
     let txid = crate::txid::says(&spend.psbt, spend.finished.as_ref().map(|f| &f.tx));
     // Every key of a wallet of several keys, as Review shows them: what the keys loaded here say
     // of each, never the wallet's Check step (F286; `main`'s `KeyChecks::apply`), as
@@ -78,7 +81,7 @@ pub(crate) fn worked_out(
         signing,
         wallet,
         wallet_id,
-        complete,
+        unfinished,
         key_rows,
         pays,
         txid,

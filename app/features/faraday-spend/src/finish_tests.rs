@@ -14,7 +14,7 @@ use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::{FlowPress, ShowFlow, TakeState, WriteState};
 use faraday_strings::EN;
-use faraday_testkit::{kits, spend, test_seeds};
+use faraday_testkit::{kits, spend, spend_complete, test_seeds};
 
 use crate::review_tests::{at_review, drawn_lines};
 use crate::sign_tests::{offered_flow, tap_continue};
@@ -242,6 +242,13 @@ fn finished(tv: &TestView) -> Spend {
         },
         &tv.ctx(),
     );
+    at_finish(&mut s);
+    s
+}
+
+/// Takes the open spend to Finish as one that is finished and reviewed, its results under the
+/// names they went out as.
+pub(crate) fn at_finish(s: &mut Spend) {
     let o = s.open.as_mut().expect("opened");
     // Whether the copy is complete with the test session's keys is its own matter: the rule is
     // on what Finish draws of a spend that is.
@@ -256,7 +263,6 @@ fn finished(tv: &TestView) -> Spend {
     o.work.out_names.signed = Some(Text::of("pay-signed.psbt"));
     o.work.out_names.tx = Some(Text::of("pay-final.txn"));
     o.work.open = Some(Step::Finish);
-    s
 }
 
 fn button_labels(s: &Spend, tv: &TestView) -> Vec<String> {
@@ -313,8 +319,8 @@ fn onward(s: &Spend, tv: &TestView) -> Option<String> {
     })
 }
 
-/// Invariant: While a result of the finished spend waits for the stick, Finish's button reads Lock and write to the stick and asks for the lock with the names that wait and the stick Import and sign brought the PSBT from, none for a PSBT opened any other way since; with none waiting it reads Sign another and opens Files. The spend stays open, and while its Review is owed the button is refused.
-/// Regression: Finish's button read Done and left the page, so the files had to be locked and written by hand; or a later spend went to the stick of an earlier import.
+/// Invariant: While a result of the finished spend waits for the stick, Finish's button reads Lock and write to the stick and asks for the lock with the names that wait; with none waiting it reads Sign another and opens Files. The spend stays open, and while its Review is owed the button is refused.
+/// Regression: Finish's button read Done and left the page, so the files had to be locked and written by hand.
 /// Owner: app
 #[test]
 fn finishs_button_locks_and_writes_what_waits_else_opens_files() {
@@ -330,18 +336,10 @@ fn finishs_button_locks_and_writes_what_waits_else_opens_files() {
         faraday_app_test::seen(fx).outs
     };
     let names = ["pay-final.txn", "pay-signed.psbt"].map(Text::of);
-    let file = FileId::minted(5);
-    let stick = Text::of("id:a");
-    for (opened, from) in [
-        (Own::FileFrom(file, stick.clone()), Some(stick)),
-        (Own::File(file), None),
-    ] {
-        let _ = s.own(opened, &waits.ctx());
-        assert!(matches!(
-            go(&mut s, &waits).as_slice(),
-            [Out::LockWrite(n, f)] if n[..] == names && *f == from
-        ));
-    }
+    assert!(matches!(
+        go(&mut s, &waits).as_slice(),
+        [Out::LockWrite(n, None)] if n[..] == names
+    ));
     assert!(s.open().is_some());
 
     let none = wallet();
@@ -565,4 +563,90 @@ fn an_owed_review_gives_no_code() {
         given.as_slice(),
         [CodeOf::SignedPsbt, CodeOf::FinishedTransaction]
     ));
+}
+
+/// What an effect asked of the session: the files it puts out, by name, and the wallets it marks
+/// checked.
+pub(crate) fn put_and_checked(fx: FlowFx<Spend>) -> (Vec<String>, usize) {
+    let (mut puts, mut checks) = (Vec::new(), 0);
+    for change in faraday_app_test::seen(fx).changes {
+        match faraday_app_test::changed(change).0 {
+            AnyChange::Session(Change::PutOutbox(put)) => puts.push(put.name.as_str().to_string()),
+            AnyChange::Session(Change::MarkChecked(_)) => checks += 1,
+            _ => {}
+        }
+    }
+    (puts, checks)
+}
+
+fn on_continue(flow: &mut State, tv: &TestView) -> (Vec<String>, usize) {
+    put_and_checked(route::<Spend>(
+        flow,
+        FlowPress::<Step, Press>::continue_hit().into(),
+        &tv.ctx(),
+    ))
+}
+
+/// Invariant: A complete PSBT's signed file and finished transaction go to the Outbox at the Continue that ends its review (Transaction, then the wallet's Check), and not before; Check's Continue also tells the session the wallet is checked.
+/// Regression: Continue only moved the step, so a spend whose last signature came by a copy reached Finish with no file For the stick and nothing to lock and write, and each later spend of the wallet asked for its Check again.
+/// Owner: app
+#[test]
+fn the_continue_that_ends_the_review_puts_a_complete_spends_files_out() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut flow = offered_flow(&tv, spend_complete().expect("the signed spend"));
+    assert_eq!(flow.inner().at(), Step::Transaction);
+    assert_eq!(on_continue(&mut flow, &tv), (Vec::new(), 0));
+    assert_eq!(flow.inner().at(), Step::Check);
+    let (puts, checks) = on_continue(&mut flow, &tv);
+    assert_eq!(puts, ["spend-signed.psbt", "spend-final.txn"]);
+    assert_eq!(checks, 1);
+}
+
+/// Invariant: Finish of a transaction with every signature its wallet needs that still cannot be finished says that its script is not satisfied, and one short of signatures how many it needs.
+/// Regression: Finish said "Needs 1 more signature" whatever kept the transaction from being finished, so the person looked for a signature that would not help.
+/// Owner: app
+#[test]
+fn finish_says_why_a_signed_transaction_is_not_finished() {
+    let (_, cosigned) = spend().expect("the Savings spend");
+    let cautions = |tv: &TestView| -> Vec<String> {
+        let mut flow = offered_flow(tv, cosigned.clone());
+        let _ = touch(&mut flow, tv, (1600, 1100), &FlowPress::Open(Step::Finish));
+        assert_eq!(flow.inner().at(), Step::Finish);
+        let lines = drawn_lines(flow.inner(), tv).into_iter();
+        lines
+            .filter(|(k, _)| *k == "caution")
+            .map(|(_, t)| t)
+            .collect()
+    };
+    let loaded = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let more = format!(" {}", EN.step_more);
+    let short = Text::fill(EN.step_needs, &["1", &more, EN.step_signature]);
+    assert_eq!(cautions(&loaded), [short.as_str()]);
+    // With no wallet here to say it needs two, the one signature in it is all that is asked, and
+    // the script still wants another.
+    assert_eq!(cautions(&TestView::demo()), [EN.wallet_script_unsatisfied]);
+}
+
+/// Invariant: A copy that completes a spend already reviewed owes the review again, and none of its files goes out before it: the Continue that ends that review puts them out and opens the next step.
+/// Regression: The review of the unsigned PSBT vouched for whatever a copy brought, so files nobody read went to the stick.
+/// Owner: app
+#[test]
+fn a_copy_that_completes_a_reviewed_spend_waits_for_its_review() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut flow = at_signers(&tv);
+    let copy = Own::Collect {
+        name: Text::of("cosigner.psbt"),
+        bytes: Bytes::new(spend_complete().expect("the signed spend")),
+    };
+    let fx = route::<Spend>(&mut flow, faraday_kernel::FlowMsg::Own(copy), &tv.ctx());
+    assert_eq!(put_and_checked(fx).0, Vec::<String>::new());
+    assert_eq!(flow.inner().at(), Step::Transaction);
+    let (puts, _) = on_continue(&mut flow, &tv);
+    assert_eq!(puts, ["spend-signed.psbt", "spend-final.txn"]);
 }

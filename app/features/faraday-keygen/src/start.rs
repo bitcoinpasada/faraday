@@ -1,6 +1,6 @@
 //! The choices on New key's Start card (`main`'s `keygen::start`, `docs/FLOWS.md`).
 
-use faraday_forms::{Form, Typing};
+use faraday_forms::Form;
 use faraday_kernel::Public;
 
 /// The choices on the Start card: a form made here, a form typed, or a SeedQR scanned. What a
@@ -61,28 +61,5 @@ impl Start {
     /// Listed under Other forms, closed at first: every choice not shown first.
     pub fn other(self) -> bool {
         self.rank() > 5
-    }
-
-    /// The key is made here from randomness.
-    pub fn makes(self) -> bool {
-        match self {
-            Start::Make(f) => f.made_here(),
-            Start::Type(_) | Start::Scan => false,
-        }
-    }
-
-    /// The form typed on the Words card, for a key typed: none for a form that is not typed.
-    pub fn form(self) -> Option<Form> {
-        match self {
-            Start::Type(f) => match f.typing() {
-                Typing::NotTyped | Typing::OneLine => None,
-                Typing::Words
-                | Typing::ShareWords
-                | Typing::Codex32
-                | Typing::PartWords
-                | Typing::ElectrumWords => Some(f),
-            },
-            Start::Make(_) | Start::Scan => None,
-        }
     }
 }

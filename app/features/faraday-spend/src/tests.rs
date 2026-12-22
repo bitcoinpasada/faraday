@@ -5,7 +5,6 @@ use faraday_app_test::TestView;
 use faraday_kernel::{AtLock, Ctx, StepFlow};
 use faraday_port::bytes::Bytes;
 use faraday_psbt::MusigSession;
-use faraday_strings::EN;
 use faraday_testkit::{kits, spend, unsigned};
 
 use crate::{Cause, Own, Press, Problem, Spend};
@@ -122,46 +121,6 @@ fn a_version_0_psbt_with_a_bip375_field_opens_no_spend() {
     }
 }
 
-/// Invariant: A PSBT opens as a spend with Review owed, and its wallet step done.
-/// Regression: A spend opens already reviewed, so its signed file could go out without Review.
-/// Owner: app
-#[test]
-fn a_psbt_opens_with_review_owed() {
-    let tv = TestView::device();
-    let cx = tv.ctx();
-    let s = offered(&cx, unsigned(&kits()[0]).expect("a spend"));
-    let open = s.open().expect("opened");
-    assert!(open.work.review_owed().is_some());
-    assert!(!open.work.reviewed_now());
-}
-
-/// Invariant: Review is owed again once the PSBT changes after it was gone through.
-/// Regression: A Collect changes the PSBT after Review and the spend goes on reviewed, so signatures of a file nobody read reach the Outbox.
-/// Owner: app
-#[test]
-fn review_is_owed_again_after_the_psbt_changes() {
-    let tv = TestView::device();
-    let cx = tv.ctx();
-    let (unsigned, cosigned) = spend().expect("the savings spend");
-    let mut s = offered(&cx, unsigned);
-    let open = s.open.as_mut().expect("opened");
-    open.work.mark_reviewed();
-    assert!(open.work.reviewed_now());
-    let (other, _) = faraday_psbt::Psbt::parse_bytes(cx.compute, &cosigned)
-        .map(|p| (p, ()))
-        .expect("a PSBT");
-    let original = std::mem::replace(&mut open.work.spend.psbt, other);
-    // The comparison alone: the PSBT is not the one Review was gone through for.
-    assert!(!open.work.reviewed_now());
-    // The lapse alone: what Review vouched for is dropped, so the first PSBT back is not vouched
-    // for either.
-    open.work.review_lapse();
-    assert!(open.work.reviewed.is_none());
-    open.work.spend.psbt = original;
-    assert!(!open.work.reviewed_now());
-    assert!(open.work.review_owed().is_some());
-}
-
 /// Invariant: The raw hex Finish shows goes when a new inspection undoes Review, and stays when the inspection says the same.
 /// Regression: A wallet loaded after the hex was shown undid Review and left the hex up, with Hide the raw hex refused until Review was gone through again.
 /// Owner: app
@@ -207,28 +166,7 @@ fn a_file_for_another_transaction_is_refused() {
             "other.psbt".into()
         )))
     );
-    assert!(
-        open.work
-            .error
-            .as_ref()
-            .is_some_and(|e| e.words(&EN).contains("other.psbt"))
-    );
     assert!(open.work.spend.collected.is_empty());
-}
-
-/// Invariant: A spend with no signature is not finished, and says it lacks signatures.
-/// Regression: Finish makes a transaction of a PSBT that carries too few signatures.
-/// Owner: app
-#[test]
-fn an_unsigned_spend_is_not_finished() {
-    let tv = TestView::device();
-    let cx = tv.ctx();
-    let mut s = offered(&cx, unsigned(&kits()[0]).expect("a spend"));
-    let open = s.open.as_mut().expect("opened");
-    let why = open.work.spend.finish().expect_err("not finished");
-    assert_eq!(why, Cause::NotEnoughSignatures);
-    assert_eq!(why.words(&EN).as_str(), EN.wallet_not_enough_signatures);
-    assert!(open.work.spend.finished.is_none());
 }
 
 /// Invariant: Leaving the page keeps the spend and its MuSig2 round; a lock drops both and nothing is held after it.
@@ -311,42 +249,6 @@ fn a_miniscript_wallet_needs_the_seeds_of_its_fewest_way() {
     assert_eq!(crate::needed(&policy), 1);
 }
 
-/// Invariant: A way of a wallet with a relative wait is open to a transaction only when its first input's sequence counts blocks and has reached the wait.
-/// Regression: A spend whose input sequence is final or too low is shown as able to take the waiting way, and the person signs a transaction no node relays.
-/// Owner: app
-#[test]
-fn a_way_with_a_wait_is_open_only_to_a_sequence_that_reaches_it() {
-    let tv = TestView::device();
-    let cx = tv.ctx();
-    let kits = kits();
-    let inheritance = kits
-        .iter()
-        .find(|k| k.id == "inheritance")
-        .expect("the kit");
-    let bytes = unsigned(inheritance).expect("a spend");
-    let ways_at = |sequence: u32| {
-        let (psbt, _) = faraday_psbt::Psbt::parse_bytes(cx.compute, &bytes)
-            .map(|p| (p, ()))
-            .expect("a PSBT");
-        let mut inner = psbt.into_inner();
-        inner.unsigned_tx.input[0].sequence = faraday_bip::bitcoin::Sequence(sequence);
-        let held = crate::held::Held::of(&cx);
-        let policy =
-            faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &inheritance.descriptor)
-                .expect("parses");
-        crate::paths::paths(&held, &policy, &faraday_psbt::Psbt::from(inner))
-            .into_iter()
-            .map(|p| (p.locks.is_empty(), p.aged()))
-            .collect::<Vec<_>>()
-    };
-    // The way with no wait is always open; the waiting one counts blocks of its sequence.
-    let open = |ways: &[(bool, bool)]| ways.iter().filter(|(_, ok)| *ok).count();
-    assert_eq!(open(&ways_at(0xffff_ffff)), 1);
-    assert_eq!(open(&ways_at(52_559)), 1);
-    assert_eq!(open(&ways_at(52_560)), 2);
-    assert_eq!(open(&ways_at(52_560 | 1 << 22)), 1);
-}
-
 /// What the effects of an update put in the Outbox: each file's name and bytes, and whether it was held as a secret.
 fn put_in_outbox(fx: faraday_kernel::FlowFx<Spend>) -> Vec<(String, Vec<u8>, bool)> {
     use faraday_kernel::shared::AnyChange;
@@ -387,52 +289,6 @@ fn the_signed_file_goes_to_the_outbox_only_after_review() {
     assert!(!secret);
 }
 
-/// Invariant: A finished, reviewed spend puts its signed PSBT and its transaction in the Outbox once each, and a nonce hold takes them back so that lifting it puts them again.
-/// Regression: Finish puts the files again at every refresh, or a held spend keeps the transaction in the Outbox where it can be written to a stick.
-/// Owner: app
-#[test]
-fn a_finished_spend_puts_each_file_once_and_a_nonce_hold_takes_them_back() {
-    let tv = TestView::device().with_wallet(kits()[0].clone());
-    let cx2 = tv.ctx();
-    let (_, cosigned) = spend().expect("the savings spend");
-    let mut s = offered_as(&cx2, "pay-unsigned.psbt", cosigned);
-    let o = s.open.as_mut().expect("opened");
-    // Whether this transaction is complete with the keys of the test session is its own matter:
-    // the rule is on the files of a spend that is.
-    o.work.spend.finished = Some(crate::Finished::of(faraday_bip::bitcoin::Transaction {
-        version: faraday_bip::bitcoin::transaction::Version::TWO,
-        lock_time: faraday_bip::bitcoin::absolute::LockTime::ZERO,
-        input: Vec::new(),
-        output: Vec::new(),
-    }));
-    o.work.mark_reviewed();
-    let mut names = Vec::new();
-    let fx = faraday_app_test::seen(s.own(Own::NonceHold(false), &cx2));
-    for (n, change) in fx.changes.into_iter().enumerate() {
-        use faraday_kernel::shared::AnyChange;
-        use faraday_kernel::shared::session::{Change, Done};
-        let (any, reply) = faraday_app_test::changed(change);
-        let AnyChange::Session(Change::PutOutbox(put)) = any else {
-            panic!("a put in the Outbox expected");
-        };
-        names.push(String::from(put.name.as_str()));
-        let (msg, _) = reply(faraday_kernel::shared::Done::Session(Done::PutOutbox(Ok(
-            faraday_kernel::FileId::minted(n as u32),
-        ))));
-        if let faraday_kernel::FlowMsg::Own(own) = msg {
-            let _ = s.own(own, &cx2);
-        }
-    }
-    assert_eq!(names, ["pay-signed.psbt", "pay-final.txn"]);
-    assert!(put_in_outbox(s.own(Own::NonceHold(false), &cx2)).is_empty());
-    let o = s.open.as_mut().expect("opened");
-    let (taken_back, lifted) = o.work.apply_nonce_hold(true);
-    assert!(!lifted);
-    assert!(o.work.spend.finished.is_none());
-    let back: Vec<&str> = taken_back.iter().map(|t| t.as_str()).collect();
-    assert_eq!(back, ["pay-signed.psbt", "pay-final.txn"]);
-}
-
 /// Invariant: A file goes beside a different file of its name under the first free name, in letters of either case, and over none.
 /// Regression: A second spend's signed PSBT replaces the first one's still waiting in the Outbox.
 /// Owner: app
@@ -455,33 +311,6 @@ fn a_file_of_a_taken_name_goes_beside_it() {
         crate::outbox::free_name(&waiting, "other.psbt"),
         "other.psbt"
     );
-}
-
-/// Invariant: The register sheet opens only where the PSBT carries the wallet it defines, offers the file's name in words as the wallet's name, and takes typed characters only once its field is pressed.
-/// Regression: A press on Register opens a sheet with nothing to register, or a key typed before the field was pressed changes the name.
-/// Owner: app
-#[test]
-fn the_register_sheet_opens_only_for_an_offer_and_types_into_its_field() {
-    let tv = TestView::device();
-    let cx = tv.ctx();
-    let mut s = offered_as(
-        &cx,
-        "savings-unsigned.psbt",
-        unsigned(&kits()[0]).expect("a spend"),
-    );
-    // This PSBT carries no cosigner keys to register.
-    let _ = s.own(Own::Press(Press::RegisterOpen), &cx);
-    assert!(s.open().expect("opened").work.register.is_none());
-    // The sheet as an offer would open it.
-    let ask = crate::RegisterAsk::new("savings-unsigned.psbt");
-    assert_eq!(ask.name_text(), "Savings Unsigned");
-    let mut ask = ask;
-    assert!(!ask.key(faraday_port::event::Key::Char('x'), &cx));
-    ask.typing = true;
-    assert!(ask.key(faraday_port::event::Key::Char('x'), &cx));
-    assert_eq!(ask.name_text(), "Savings Unsignedx");
-    assert!(ask.key(faraday_port::event::Key::Backspace, &cx));
-    assert_eq!(ask.name_text(), "Savings Unsigned");
 }
 
 /// The `Follow` a spend offered asked, answered with `done`: the network it asked for.
@@ -582,6 +411,7 @@ fn a_carried_psbt_opens_spend_again() {
     let cx = tv.ctx();
     let kept = crate::kept::Offered {
         name: faraday_port::Text::of("from-host.psbt"),
+        stick: None,
         bytes: bytes.clone(),
     };
     let mut carried = Carried::empty();

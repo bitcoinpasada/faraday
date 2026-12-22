@@ -6,7 +6,7 @@ use faraday_kernel::{Edits, plain_at_lock};
 use faraday_psbt::{Detail, Inspection, Level, Psbt, WarningKind};
 
 use crate::fresh::Fresh;
-use crate::kind::{Kind, Step, needed};
+use crate::kind::{Kind, Step};
 use crate::problem::{Cause, Problem};
 use crate::review::{Stop, review_stop};
 use crate::spend::{Signing, Spending};
@@ -23,6 +23,8 @@ pub(crate) struct ReviewShown {
 /// A transaction being signed, with its flow's state.
 pub struct Work {
     pub(crate) spend: Spending,
+    /// The held file the spend was opened from; none for a PSBT that came another way.
+    pub(crate) file: Option<faraday_kernel::FileId>,
     pub(crate) open: Option<Step>,
     pub(crate) done: [bool; 10],
     /// The holdable dangers held on Review (F136), passed to signing.
@@ -84,6 +86,8 @@ pub struct Work {
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
+    /// Why the transaction could not be finished, as Finish says it (`main`'s `finish_reason`).
+    pub(crate) unfinished: Option<Cause>,
     pub(crate) opened: bool,
     pub(crate) refused: Option<Cause>,
     /// The signed PSBT, and the finished transaction, went to the Outbox.
@@ -124,6 +128,7 @@ impl Work {
         let mut w = Work {
             refused: None,
             spend,
+            file: None,
             open: None,
             done: [false; 10],
             held: Vec::new(),
@@ -156,6 +161,7 @@ impl Work {
             steps: Vec::new(),
             needed: 1,
             complete: false,
+            unfinished: None,
             opened: false,
             out_signed: false,
             out_tx: false,
@@ -193,7 +199,8 @@ impl Work {
             self.spend.wallet_id = f.wallet_id;
         }
         self.wallet = f.wallet;
-        self.complete = f.complete && !self.spend.nonce_hold;
+        self.complete = f.unfinished.is_none() && !self.spend.nonce_hold;
+        self.unfinished = f.unfinished;
     }
 
     pub(crate) fn keep_signing(&mut self, now: &Signing) {
@@ -335,14 +342,17 @@ impl Work {
         true
     }
 
-    /// The fee hold: the holdable dangers are held, only where a fee is what stops Review, on the
-    /// inspection as it is now. Whether it held.
-    pub(crate) fn hold(&mut self, edits: Edits) -> bool {
-        if !self.inspected_for(edits) || review_stop(&self.inspection, &[]) != Some(Stop::HoldFirst)
+    /// The fee hold: the holdable dangers are held, only where a fee is what stops Review, and
+    /// where those `shown` as it was held are the ones of the inspection as it is now. Whether it
+    /// held.
+    pub(crate) fn hold(&mut self, shown: Vec<WarningKind>, edits: Edits) -> bool {
+        if !self.inspected_for(edits)
+            || review_stop(&self.inspection, &[]) != Some(Stop::HoldFirst)
+            || shown != self.inspection.holdable()
         {
             return false;
         }
-        self.held = self.inspection.holdable();
+        self.held = shown;
         true
     }
 
@@ -454,30 +464,24 @@ impl Work {
         }
     }
 
-    /// The nonce check's hold is `held`: where it changed, a held spend is not finished and its
-    /// files are taken back (their names are returned), and a lifted one is finished again. The
-    /// names, and whether it was lifted.
-    pub(crate) fn apply_nonce_hold(&mut self, held: bool) -> (Vec<Text>, bool) {
-        let mut taken_back = Vec::new();
-        if held == self.spend.nonce_hold {
-            return (taken_back, false);
+    /// The nonce check holds the spend, until it is closed (F227): it is not finished, and the
+    /// names of the files it put in the Outbox are given, to be taken back. None where it was
+    /// held already.
+    pub(crate) fn hold_for_nonces(&mut self) -> Vec<Text> {
+        if self.spend.nonce_hold {
+            return Vec::new();
         }
-        self.spend.nonce_hold = held;
-        if held {
-            self.spend.finished = None;
-            self.hex = None;
-            self.complete = false;
-            // What this spend already put in the Outbox goes back.
-            self.out_signed = false;
-            self.out_tx = false;
-            taken_back.extend(self.out_names.signed.take());
-            taken_back.extend(self.out_names.tx.take());
-            taken_back.extend(self.out_names.part.take());
-            (taken_back, false)
-        } else {
-            self.complete = self.spend.finish().is_ok();
-            (taken_back, self.complete)
-        }
+        self.spend.nonce_hold = true;
+        self.spend.finished = None;
+        self.hex = None;
+        self.complete = false;
+        self.out_signed = false;
+        self.out_tx = false;
+        let names = core::mem::take(&mut self.out_names);
+        [names.signed, names.tx, names.part]
+            .into_iter()
+            .flatten()
+            .collect()
     }
 
     /// What a signing leaves open once it is worked out again.
@@ -492,17 +496,15 @@ impl Work {
         }
     }
 
-    /// Whether the open spend still holds `input`.
-    #[must_use]
-    pub fn spend_holds(&self, input: &Psbt) -> bool {
-        self.spend.psbt == *input
-    }
-
     /// Whether held file `f` may be another device's copy of the spend: a PSBT other than the
-    /// file the spend was opened from. Its transaction is not known before it is read: Collect's
+    /// file the spend was opened from, known by its name only where the spend came no such way (a
+    /// move carried it). Its transaction is not known before it is read: Collect's
     /// own refusal says where it is another one.
     pub(crate) fn copy_of(&self, f: &faraday_kernel::session::FileView) -> bool {
-        f.kind == faraday_kernel::session::FileKind::Psbt && f.name != self.spend.source
+        f.kind == faraday_kernel::session::FileKind::Psbt
+            && self
+                .file
+                .map_or(f.name != self.spend.source, |own| own != f.id)
     }
 
     /// The keys this device has signed with that are not still to sign: the ones the Sign card
@@ -549,11 +551,5 @@ impl Work {
             } => Some((index, row.address.as_str())),
             _ => None,
         })
-    }
-
-    #[must_use]
-    /// The number of signatures the wallet's policy needs.
-    pub fn needed_for(policy: &faraday_bip::policy::WalletPolicy) -> usize {
-        needed(policy)
     }
 }

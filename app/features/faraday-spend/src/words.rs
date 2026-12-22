@@ -38,7 +38,6 @@ impl Cause {
             Cause::PrevFalse(i) => at(st.psbt_prev_false, *i),
             Cause::NonceHeld => Text::of(st.spend_nonce_held),
             Cause::NotEnoughSignatures => Text::of(st.wallet_not_enough_signatures),
-            Cause::ScriptUnsatisfied => Text::of(st.wallet_script_unsatisfied),
             Cause::Sign(e) => faraday_present::psbt_error_words(e, st),
         }
     }
