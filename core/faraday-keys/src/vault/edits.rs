@@ -245,6 +245,7 @@ impl OpenVaults {
         s.origin.push(Origin::New);
         s.dirty.push(true);
         s.facts.push(OnceCell::new());
+        s.compared.push(Cell::new(None));
         s.unchecked.push(Cell::new(true));
         s.changed();
         let at = s.records.len() - 1;
@@ -265,6 +266,7 @@ impl OpenVaults {
         s.origin.insert(at, Origin::New);
         s.dirty.insert(at, true);
         s.facts.insert(at, OnceCell::new());
+        s.compared.insert(at, Cell::new(None));
         s.unchecked.insert(at, Cell::new(true));
         s.changed();
         self.marks_changed(marked);
@@ -332,6 +334,7 @@ impl OpenVaults {
         s.records.remove(i);
         s.dirty.remove(i);
         s.facts.remove(i);
+        s.compared.remove(i);
         s.unchecked.remove(i);
         s.removed.push(s.origin.remove(i));
         s.changed();
@@ -362,6 +365,7 @@ impl OpenVaults {
                 s.records.remove(at);
                 s.dirty.remove(at);
                 s.facts.remove(at);
+                s.compared.remove(at);
                 s.unchecked.remove(at);
                 s.removed.push(s.origin.remove(at));
                 n += 1;
@@ -644,6 +648,7 @@ impl OpenVaults {
                 s.origin.push(Origin::New);
                 s.dirty.push(true);
                 s.facts.push(OnceCell::new());
+                s.compared.push(Cell::new(None));
                 s.unchecked.push(Cell::new(false));
                 s.changed();
                 s.records.len() - 1
@@ -745,6 +750,7 @@ impl OpenVaults {
         s.changed();
         s.dirty.iter_mut().for_each(|d| *d = true);
         s.facts.iter_mut().for_each(|f| *f = OnceCell::new());
+        s.compared.iter().for_each(|k| k.set(None));
         s.unchecked.iter().for_each(|u| u.set(true));
         &mut s.records
     }

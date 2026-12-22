@@ -2008,6 +2008,20 @@ pub enum SetMade {
     },
 }
 
+/// Keep with a held key the strings of its codex32 set that were typed back or made here
+/// (`docs/CODEX32.md` §9.5), so that a vault or a stick can take one (`main`'s `c32_keep_held`).
+/// Each is proved again to be of the key, and one that is not is not kept. `set` is the plan's: it
+/// becomes what the key says of its set where the key knew none or another, once a string of it is
+/// proved.
+pub struct KeepStrings {
+    /// The master fingerprint of the key.
+    pub key: Fingerprint,
+    /// The set the strings are of: public facts.
+    pub set: faraday_vault::codex32::SetFacts,
+    /// The strings, moved in.
+    pub strings: Vec<SecretText>,
+}
+
 /// Why a [`RecordSet`] recorded nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordRefusal {
@@ -2133,6 +2147,8 @@ pub enum Change {
     LoadVaultKey(LoadVaultKey),
     /// Records the set that was made.
     RecordSet(RecordSet),
+    /// Keeps strings of a key's codex32 set with the key.
+    KeepStrings(KeepStrings),
     /// Reads a Lightning node from an aezeed or an `hsm_secret` file.
     ReadNode(ReadNode),
 }
@@ -2247,6 +2263,8 @@ pub enum Done {
     LoadVaultKey(Result<Fingerprint, VaultKeyRefusal>),
     /// The set was recorded or refused.
     RecordSet(Result<(), RecordRefusal>),
+    /// How a [`KeepStrings`] ended: whether any string is kept that was not.
+    KeepStrings(bool),
     /// The node read, or why none was.
     ReadNode(Result<faraday_keys::lightning::Node, NodeRefusal>),
 }
@@ -2306,6 +2324,7 @@ change!(Session, HoldShare => Result<(), ShareRefusal>, Err(ShareRefusal::Moving
 change!(Session, ForgetSet => (), ());
 change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
 change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));
+change!(Session, KeepStrings => bool, false);
 change!(Session, ReadNode => Result<faraday_keys::lightning::Node, NodeRefusal>, Err(NodeRefusal::Stopped));
 
 /// Read a Lightning node key from an LND aezeed or a Core Lightning `hsm_secret` file in Files,

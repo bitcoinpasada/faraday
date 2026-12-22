@@ -7365,6 +7365,7 @@ functions = [
   "core/faraday-keys/src/session.rs::Keys::codex32_of_seed",
   "core/faraday-keys/src/codex32.rs::Keys::add_codex32",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_of_seed",
+  "core/faraday-keys/src/vault/reveals.rs::OpenVaults::secret_is",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_count",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_with_typed",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_with_typed_as",
@@ -7439,6 +7440,7 @@ screens = [
   "faraday-keygen",
   "faraday-backup",
   "faraday-codex-shares",
+  "faraday-session",
 ]
 functions = [
   "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::of",

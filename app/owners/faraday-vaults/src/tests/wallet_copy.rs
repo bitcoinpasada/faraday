@@ -526,7 +526,7 @@ fn a_passphrase_goes_only_into_the_vault_the_plan_keeps_it_in() {
     assert_eq!(round.keys_with(1, [field::KEY_PASSPHRASE]), vec![[false]]);
 }
 
-/// Invariant: a key this flow put into an added vault, which the plan no longer puts there, is taken out of it.
+/// Invariant: a key this flow put into an added vault, which the plan no longer puts there, is taken out of it while another vault holds it too, and stays where nothing else does.
 /// Regression: what the flow said the vault held before it was not read, so its own record counted as the person's and the key stayed where the plan does not show it.
 /// Owner: app
 #[test]
@@ -535,6 +535,10 @@ fn a_key_the_flow_put_there_goes_when_the_plan_no_longer_does() {
     let mut round = Round::new(&view, &[0], false);
     round.holds(0, key(2, None));
     round.held_nothing_before(0);
+    assert!(round.copy(&view.ctx()).is_ok());
+    assert_eq!(round.keys_with(0, [field::KEY]).len(), 2);
+    let store = &mut round.state.open.store;
+    store.insert(round.holder, key(2, None)).expect("room");
     assert!(round.copy(&view.ctx()).is_ok());
     assert_eq!(round.keys_with(0, [field::KEY]).len(), 1);
 }

@@ -4,7 +4,9 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::StepFlow;
-use faraday_kernel::vaults::{BackupSaved, Bars, Part, Stays, stays, string_token, unread_token};
+use faraday_kernel::vaults::{
+    BackupSaved, Bars, Known, KnownRecord, Name, Part, Stays, Unread, goes, stays,
+};
 use faraday_keys::vault::IntoRecord;
 use faraday_keys::{Part as Kept, Reveal};
 use faraday_plan::{Answers, At, Item, Spot, Tag, What};
@@ -13,7 +15,6 @@ use faraday_vault::Record;
 use super::handover::{in_vaults, planned_as, with_a_passphrase};
 use super::on;
 use crate::tests_plan::shelf_with;
-use crate::vault::compared;
 use crate::{Own, Refusal};
 
 /// The plan of two vaults, a stick each, that hold `first` and `second`, each with the description.
@@ -78,6 +79,7 @@ fn a_passphrase_beside_words_wanted_alone_is_named() {
     let needs = flow.want(0).iter();
     let holds = needs
         .filter_map(|n| n.more.clone().or(n.is.clone()))
+        .map(|n| KnownRecord::of(n, Known::Plans))
         .collect();
     let done = BackupSaved {
         holds,
@@ -89,23 +91,17 @@ fn a_passphrase_beside_words_wanted_alone_is_named() {
     assert_eq!(named, [Part::Passphrase(0)]);
 }
 
-/// Invariant: A codex32 string of the name of one another vault of the plan is to hold is named on the item of the vault that has it while its key is not loaded, and no longer once the key says it is another string.
-/// Regression: Read with its key gone the string counted as another than the plan's and nothing named it, so the item was done over what may be another vault's string.
+/// Invariant: A codex32 string this backup wrote into a vault, which the plan no longer keeps anywhere, is still named there once its key is gone, and goes at a save while another vault holds it too.
+/// Regression: Read with its key gone the string counted as another, so the backup forgot it had written it: it was neither named nor taken out.
 /// Owner: app
 #[test]
-fn a_string_told_by_its_name_alone_is_named() {
-    let string = string_token("73c5da0a", 2, *b"cash", b'c');
-    let bars = Bars {
-        strings: vec![(Part::String(0, 2), string.clone())],
-        ..Bars::default()
-    };
-    let named = |now: &[faraday_text::Text]| {
-        let holds = compared(now, &[], true);
-        let named = stays(&[], &bars, &holds, &[]).into_iter();
-        named
-            .filter(|s| matches!(s, Stays::Part(Part::String(0, 2))))
-            .count()
-    };
-    assert_eq!(named(&[string.clone(), unread_token(&string)]), 1);
-    assert_eq!(named(&[faraday_kernel::vaults::other_token(&string)]), 0);
+fn a_string_written_here_is_remembered_without_its_key() {
+    let name = Name::string("73c5da0a", 2, *b"cash", b'c');
+    let wrote = [name.clone()];
+    let mut held = KnownRecord::of(name.clone(), Known::Unknown(Unread::NoKey));
+    let bars = Bars::default();
+    let named = stays(&[], &bars, std::slice::from_ref(&held), &wrote);
+    assert!(named == [Stays::Record(name)]);
+    held.beside = true;
+    assert!(goes(&[], &bars, &wrote, &held));
 }

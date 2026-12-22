@@ -33,6 +33,14 @@ pub struct Plan {
     pub vaults: BTreeMap<usize, Vec<Want>>,
     /// The seeds a stick keeps a file of outside any vault.
     pub files: Vec<usize>,
+    /// The seeds whose words are in some place, whole or in enough strings.
+    pub words: Vec<usize>,
+    /// The seeds whose passphrase is in some place.
+    pub passes: Vec<usize>,
+    /// The first seed's earlier set was rotated away.
+    pub rotated: bool,
+    /// The map, for a trace.
+    pub map: String,
 }
 
 /// `text`, a plan's answers, less the lines a seal writes (how often a vault was sealed and which
@@ -57,7 +65,31 @@ impl Plan {
         let map = Mapped::of(faraday_app_test::test_compute(), &shape, answers).map;
         let mut vaults: BTreeMap<usize, Vec<Want>> = BTreeMap::new();
         let mut files = Vec::new();
+        let (mut words, mut passes) = (Vec::new(), Vec::new());
+        let mut strings: Vec<(usize, usize)> = Vec::new();
         for spot in &map {
+            // What another device keeps is no copy of this backup's.
+            if !matches!(spot.at, At::Away | At::Software) {
+                for (w, _) in &spot.holds {
+                    match *w {
+                        What::Seed(i) => words.push(order[i]),
+                        What::SeedPassphrase(i) => {
+                            words.push(order[i]);
+                            passes.push(order[i]);
+                        }
+                        What::Passphrase(i)
+                        | What::PassphraseFile(i)
+                        | What::PassphraseSealed(i) => passes.push(order[i]),
+                        What::Written(c) => match (c.form, c.part()) {
+                            (KeyForm::Codex32, Some((i, j))) => strings.push((order[i], j)),
+                            (_, None) => words.push(order[c.seed]),
+                            _ => {}
+                        },
+                        _ => {}
+                    }
+                }
+            }
+
             match spot.at {
                 At::Vault(v) => {
                     let wants = vaults.entry(v).or_default();
@@ -99,10 +131,24 @@ impl Plan {
                 _ => {}
             }
         }
+        strings.sort_unstable();
+        strings.dedup();
+        for i in 0..truth.seeds.len() {
+            if strings.iter().filter(|s| s.0 == i).count() >= 2 {
+                words.push(i);
+            }
+        }
         Plan {
+            map: format!("{map:?}"),
             text: bare(&answers.to_text()),
             vaults,
             files,
+            words,
+            passes,
+            rotated: answers
+                .rotated
+                .iter()
+                .any(|r| order[r.0] == 0 && r.2 == crate::truth::GONE),
         }
     }
 
@@ -166,7 +212,10 @@ impl Plan {
                 if let Kept::String(s) = k {
                     let index = s.chars().nth(8).unwrap_or('?');
                     let this = |w: &Want| matches!(w, Want::String(n, x) if *n == i && *x == index);
-                    if seed.strings.contains(s) && elsewhere(&this) {
+                    let gone = self.rotated && seed.gone.contains(s);
+                    if gone {
+                        out.push(format!("string {i} {index}, rotated away"));
+                    } else if seed.strings.contains(s) && elsewhere(&this) {
                         out.push(format!("string {i} {index}"));
                     }
                 }

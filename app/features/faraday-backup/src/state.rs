@@ -121,6 +121,9 @@ pub struct BackUp {
     /// The plan mapped: worked out when the answers or the shape change, read by `present`.
     #[lock(session)]
     mapped: Lost<Option<Mapped>>,
+    /// The same for every key that was here in this backup, whether or not it is now.
+    #[lock(session)]
+    kept_mapped: Lost<Option<Mapped>>,
     /// The fingerprint of each seed of the wallet.
     #[lock(session)]
     fps: Lost<Vec<Fingerprint>>,
@@ -287,6 +290,7 @@ impl BackUp {
             shape: Lost::new(empty_shape),
             kept: Lost::new(empty_shape),
             mapped: Lost::new(|| None),
+            kept_mapped: Lost::new(|| None),
             fps: Lost::new(Vec::new),
             parts: Lost::new(Vec::new),
             marks: Lost::new(Marks::default),
@@ -677,9 +681,15 @@ impl BackUp {
         checklist::reachable(&self.rows, n) || self.quick_reaches(n)
     }
 
-    /// Whether every item is done: a checklist with no items is no backup, so it is not done.
+    /// Whether every item is done and the plan keeps every seed and passphrase somewhere: a
+    /// checklist with no items is no backup, so it is not done.
     pub(crate) fn all_done(&self) -> bool {
-        !self.rows.is_empty() && self.waiting().is_none()
+        !self.rows.is_empty() && self.waiting().is_none() && self.kept_nowhere().is_none()
+    }
+
+    /// The map of the plan for every key that was here in this backup.
+    pub(crate) fn kept_mapped(&self) -> Option<&Mapped> {
+        self.kept_mapped.as_ref()
     }
 
     /// Takes up wallet `id`: its shape, the plan's answers it starts from and its checklist.
@@ -848,7 +858,7 @@ impl BackUp {
     /// An open row that is no longer the next to do closes.
     pub(crate) fn rebuild(&mut self, cx: &Ctx<'_>) {
         let mapped = Mapped::of(cx.compute, &self.shape, &self.answers);
-        let paper: Vec<Vec<usize>> = (0..self.shape.seeds.len())
+        let mut paper: Vec<Vec<usize>> = (0..self.shape.seeds.len())
             .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
             .collect();
         let copies = self.copy_asks(&mapped, &cx.view);
@@ -856,6 +866,14 @@ impl BackUp {
         let kept = Mapped::of(cx.compute, &self.kept, &self.answers);
         let wants = self.vault_plans(&kept, cx);
         self.wants.set(wants);
+        // A string a vault lacks that is not here either is typed in its set's item too, whether or
+        // not the plan has the set on paper.
+        let typed = self.strings_to_type(&cx.view);
+        for &(i, j) in &typed {
+            if let Some(of) = paper.get_mut(i).filter(|of| !of.contains(&j)) {
+                of.push(j);
+            }
+        }
         let whole = self.vaults_whole();
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
         let asks = checklist::Asks {
@@ -887,6 +905,20 @@ impl BackUp {
             let of = |r: &Row| matches!(r.item, Item::Vault(_) | Item::Sticks) || listed(r.item);
             all.into_iter().filter(of).collect()
         };
+        let mut rows = rows;
+        for &(i, _) in &typed {
+            let item = Item::Codex32(i);
+            if !rows.iter().any(|r| r.item == item) {
+                let at = rows.iter().position(|r| matches!(r.item, Item::Vault(_)));
+                let row = Row {
+                    item,
+                    done: checklist::done(item, &self.marks, asks),
+                    title: checklist::title(item, &self.shape, &self.answers, &mapped, cards),
+                };
+                rows.insert(at.unwrap_or(rows.len()), row);
+            }
+        }
+        self.kept_mapped.set(Some(kept));
         self.paper.set(paper);
         self.copies.set(copies);
         self.rows.set(rows);

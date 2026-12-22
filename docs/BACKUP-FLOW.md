@@ -670,17 +670,28 @@ and matched. A write made on the stick visit page does not count
   lines, nor a row with nothing ticked): **Lock and write** saves
   it first into each vault that keeps one. A save of the plan that
   changed a vault is told as an edit of it, and Back up reads the copies
-  again. A codex32 string and a passphrase kept alone are compared with the
-  session's own while it holds them: another one under the same name is
-  not the plan's, and Save into asks before it replaces a string.
+  again. A record is told by its name (`Name`) and by what is known of its
+  secret (`Known`): that it is the plan's, another, or not known. A
+  codex32 string and a passphrase kept alone are compared with the
+  session's own, or a string proved with the others its key holds
+  (`docs/CODEX32.md` §9.5): another one under the same name is not the
+  plan's, and Save into asks before it replaces a string; one not known is
+  not held, and the refusal says why and what to do.
+- **The plan is asked whether it keeps every secret** (`kept_nowhere`) of
+  each key that was here in this backup, loaded now or not: at Make the
+  checklist, at Lock and write and before a checklist ends, with the same
+  words, as a key may come or go in between.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and
   the item and Lock and write with it, for an open vault that holds a seed
   or a passphrase only another vault of the plan is to hold ("Home holds
   another vault's seed"), but for one this backup itself put there. Once
   a save lacks nothing, it takes out what this backup put there and the
-  plan no longer does, and the codex32 strings of `docs/CODEX32.md` §9.5,
-  each only while the session or another open vault holds the same secret;
-  a key stays while the vault keeps another wallet's record. What stays is
+  plan no longer does, and the codex32 strings another vault is to hold
+  (`docs/CODEX32.md` §9.5), each only while the session or another open
+  vault holds the same secret; a key stays while the vault keeps another
+  wallet's record, and a string while another wallet's plan there keeps
+  it. A string of a set rotated away goes once its key is loaded, whatever
+  holds it, and stays, named, while it is not (F361). What stays is
   named on the item ("Also in this vault, not in the plan for it"), as is
   a passphrase stored with words the plan wants alone, and a string that
   has the name of one another vault is to hold while its key is not

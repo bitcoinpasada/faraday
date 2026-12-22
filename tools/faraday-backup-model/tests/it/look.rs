@@ -19,6 +19,11 @@ pub struct Key {
     /// It was loaded with its passphrase or Electrum's extension: a vault's record of an Electrum
     /// seed alone gives the same key without it.
     pub pass: bool,
+    /// A plan can place it: it has words, or a set the session knows. A seed read as bytes alone is
+    /// one the plan leaves to the person, as a key that is not here.
+    pub placed: bool,
+    /// The strings of its codex32 set the session holds, by their share indices.
+    pub strings: Vec<char>,
 }
 
 /// A vault open in the app.
@@ -70,6 +75,15 @@ pub fn look(area: &AreaState, view: &View<'_>) -> Look {
                     fp: key.fingerprint,
                     held: key.held,
                     pass: keys.info(at)?.has_passphrase || keys.has_extension(at),
+                    placed: {
+                        let k = keys.info(at)?;
+                        k.has_words() || k.electrum.is_some() || k.codex32.is_some()
+                    },
+                    strings: faraday_plan::codex32::CHARSET
+                        .iter()
+                        .filter(|&&x| keys.holds_codex32(at, x))
+                        .map(|&x| char::from(x))
+                        .collect(),
                 })
             })
             .collect(),

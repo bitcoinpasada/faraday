@@ -4,9 +4,9 @@
 //! The item is done once the vault took what the plan now puts in it; a refusal names the vault.
 
 use faraday_kernel::vaults::{
-    BackupRefusal, BackupRefused, BackupSave, BackupSaved, Bars, Need, Part, SaveFrom, ShareText,
-    Stays, first_missing, is_as_planned, other_token, read_vault, share_digest, stays,
-    unread_token, vault_bars, vault_needs, vault_tokens, wallet_same,
+    BackupRefusal, BackupSave, BackupSaved, Bars, KnownRecord, Name, Need, Part, SaveFrom,
+    ShareText, Stays, is_as_planned, read_vault, share_digest, stays, vault_bars, vault_holds,
+    vault_needs, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public, View};
 use faraday_keys::fp_text;
@@ -64,14 +64,12 @@ pub(crate) struct SavedInto {
     pub(crate) id: [u8; 32],
     /// The plan's vault it is, once a save was sent to it.
     pub(crate) number: Option<usize>,
-    /// The opening of it that `holds` was read in.
-    pub(crate) open: Option<VaultId>,
-    /// What it holds (`faraday_kernel::vaults::vault_tokens`): read at a save's answer and
-    /// whenever the vaults change; as it was last seen while it is locked.
-    pub(crate) holds: Vec<Text>,
+    /// What it holds (`faraday_kernel::vaults::vault_holds`): read at a save's answer and whenever
+    /// the vaults or the keys change; as it was last seen while it is locked.
+    pub(crate) holds: Vec<KnownRecord>,
     /// What this backup wrote into it, of what it holds. The rest is the person's, which a change
     /// of the plan after the lock never takes out (`docs/BACKUP-FLOW.md` §15.8).
-    pub(crate) wrote: Vec<Text>,
+    pub(crate) wrote: Vec<Name>,
 }
 
 impl BackUp {
@@ -172,10 +170,6 @@ impl BackUp {
         if self.saved_into().is_empty() {
             return;
         }
-        let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
-            return;
-        };
-        let same = wallet_same(&wallet.policy);
         let (store, keys) = (cx.view.vaults.open(), cx.view.session.keys());
         for s in self.saved_into_mut().iter_mut() {
             let Some(open) = store.ids().find(|&v| store.vault_id(v) == Some(s.id)) else {
@@ -184,16 +178,39 @@ impl BackUp {
             let read = read_vault(store, cx.compute, keys, open, &|t| {
                 faraday_intake::wallet::described(cx.compute, t)
             });
-            s.holds = compared(
-                &vault_tokens(store, open, &read, &same),
-                &s.holds,
-                s.open == Some(open),
-            );
-            s.open = Some(open);
+            s.holds = vault_holds(&read);
             let holds = &s.holds;
-            s.wrote.retain(|t| holds.contains(t));
+            s.wrote.retain(|n| holds.iter().any(|h| h.name == *n));
         }
         self.remark();
+    }
+
+    /// Each string, by its seed and its place in its set, that a vault this backup saved into is to
+    /// hold and does not, as far as is known, and that the session does not hold: it is typed in its
+    /// set's item.
+    pub(crate) fn strings_to_type(&self, view: &View<'_>) -> Vec<(usize, usize)> {
+        let keys = view.session.keys();
+        let here = |i: usize, j: usize| {
+            let set = self.answers().c32(i)?;
+            let k = self.fingerprint_of(i).and_then(|fp| keys.position(fp))?;
+            let known = keys.info(k)?.codex32.as_ref().is_some_and(|held| {
+                held.threshold == set.k && held.identifier.eq_ignore_ascii_case(&set.identifier)
+            });
+            Some(known && keys.holds_codex32(k, faraday_plan::codex32::CHARSET[j]))
+        };
+        let mut out = Vec::new();
+        for s in self.saved_into() {
+            let needs = s.number.map_or(&[][..], |v| self.want(v)).iter();
+            out.extend(needs.filter_map(|n| match n.part {
+                Part::String(i, j) if !n.is_held(&s.holds) && here(i, j) == Some(false) => {
+                    Some((i, j))
+                }
+                _ => None,
+            }));
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
     }
 
     /// The open vault with identifier `id` is sent what the plan puts in its vault `v`: it is that
@@ -209,7 +226,6 @@ impl BackUp {
             None => self.saved_into_mut().push(SavedInto {
                 id,
                 number: Some(v),
-                open: None,
                 holds: Vec::new(),
                 wrote: Vec::new(),
             }),
@@ -257,11 +273,10 @@ impl BackUp {
         let bars = self.barred(v).filter(|b| !b.others.is_empty())?;
         let (store, keys) = (cx.view.vaults.open(), cx.view.session.keys());
         let vault = Self::vault_target(&cx.view)?;
-        let wallet = self.wallet().and_then(|id| cx.view.session.wallet(id))?;
         let read = read_vault(store, cx.compute, keys, vault, &|t| {
             faraday_intake::wallet::described(cx.compute, t)
         });
-        let holds = vault_tokens(store, vault, &read, &wallet_same(&wallet.policy));
+        let holds = vault_holds(&read);
         let id = store.vault_id(vault);
         let saved = self.saved_into().iter().find(|s| Some(s.id) == id);
         bars.taken(&holds, saved.map_or(&[], |s| s.wrote.as_slice()))
@@ -382,7 +397,7 @@ impl BackUp {
                     session.key(*k).is_some_and(|k| k.fingerprint == fp)
                 };
                 let id = session.key_ids().into_iter().find(is)?;
-                let whole = need.is.as_ref().is_some_and(|t| t.starts_with('p'));
+                let whole = matches!(need.is, Some(Name::Key(_, true)));
                 Some(SaveFrom::Key(id, fp, whole))
             }
             Part::Passphrase(i) => self.fingerprint_of(i).map(SaveFrom::Passphrase),
@@ -397,6 +412,7 @@ impl BackUp {
                     .flatten()
                     .map(|index| SaveFrom::String(fp, index))
             }
+            Part::OldString(..) => None,
             Part::Share(j) => shares
                 .iter()
                 .position(|s| usize::from(s.number) == j + 1)
@@ -454,11 +470,8 @@ impl BackUp {
             return FlowFx::<BackUp>::none();
         };
         self.set_saving_vault(None);
-        let store = cx.view.vaults.open();
-        let open = store.ids().find(|&v| store.vault_id(v) == id);
         if let Some(s) = self.saved_into_mut().iter_mut().find(|s| Some(s.id) == id) {
-            s.holds = compared(&done.holds, &s.holds, s.open == open);
-            s.open = open;
+            s.holds = done.holds;
             s.wrote = done.wrote;
         }
         let kept = self.want(v).iter().any(|n| n.part == Part::Plan);
@@ -466,7 +479,8 @@ impl BackUp {
             self.edits_saved();
             self.set_saved(true);
         }
-        self.remark();
+        // Worked out again and not only marked: a string found to be missing is listed to be typed.
+        self.rebuild(cx);
         // Another string under the name of one of the plan's is the person's to replace.
         if let Some(why) = &done.stopped
             && matches!(why.why, BackupRefusal::Put(put) if put.asks())
@@ -482,16 +496,7 @@ impl BackUp {
                 return FlowFx::<BackUp>::none();
             }
         }
-        // The vault owner takes a string for the plan's where its key is gone; this backup saw that
-        // it is another.
-        let lacks = || {
-            let saved = self.saved_into().iter().find(|s| s.number == Some(v))?;
-            Some(BackupRefused {
-                vault: Self::vault_target_name(&cx.view).unwrap_or_default(),
-                why: BackupRefusal::Lacks(first_missing(self.want(v), &saved.holds)?),
-            })
-        };
-        match done.stopped.or_else(lacks) {
+        match done.stopped {
             None => FlowFx::<BackUp>::none(),
             Some(why) => FlowFx::<BackUp>::none().note(Refusal::VaultNotSaved(why)),
         }
@@ -505,10 +510,7 @@ impl BackUp {
         let needs = self.want(v).iter();
         needs
             .filter_map(|n| match n.part {
-                Part::String(_, j) => {
-                    let is = n.is.as_ref()?;
-                    (!holds.contains(is) && holds.contains(&other_token(is))).then_some(j)
-                }
+                Part::String(_, j) => (!n.is_held(holds) && n.is_another(holds)).then_some(j),
                 _ => None,
             })
             .collect()
@@ -545,52 +547,30 @@ impl BackUp {
             .filter_map(|s| match s {
                 Stays::WithWords(i) => Some(need(Part::Passphrase(i), None)),
                 Stays::Part(part) => Some(need(part, None)),
-                Stays::Record(token) => Some(need(self.part_of(&token)?, Some(token))),
+                Stays::Record(name) => Some(need(self.part_of(&name)?, Some(name))),
             })
             .collect()
     }
 
-    /// What the plan calls the record of `token`: the seed of its fingerprint, with or without its
+    /// What the plan calls the record of this name: the seed of its fingerprint, with or without its
     /// passphrase, and what it is of it, or the description or a share of it.
-    fn part_of(&self, token: &str) -> Option<Part> {
-        let (kind, rest) = token.split_at_checked(1)?;
-        let seed = |fp: &str| {
+    fn part_of(&self, name: &Name) -> Option<Part> {
+        let seed = |fp: &Text| {
             let named = self.shape().seeds.iter().map(|s| &s.name);
             named
                 .zip(self.bases())
-                .position(|(n, b)| **n == *fp || **b == *fp)
+                .position(|(n, b)| n == fp || b == fp)
         };
-        match kind {
-            "p" | "k" => seed(rest).map(Part::Seed),
-            "a" => seed(rest).map(Part::Passphrase),
-            "c" => {
-                let (fp, set) = rest.split_once(':')?;
-                let index = set.bytes().last()?;
-                let at = (0..32)
-                    .find(|&j| faraday_plan::codex32::index_char(j) as u32 == u32::from(index));
-                Some(Part::String(seed(fp)?, at?))
+        match name {
+            Name::Key(fp, _) => seed(fp).map(Part::Seed),
+            Name::Passphrase(fp) => seed(fp).map(Part::Passphrase),
+            Name::String(set, index) => {
+                let at = faraday_plan::codex32::index_of(*index)?;
+                Some(Part::String(seed(&set.fp)?, at))
             }
-            "s" => {
-                let number: usize = rest.split(':').nth(1)?.parse().ok()?;
-                Some(Part::Share(number.checked_sub(1)?))
-            }
-            "w" => Some(Part::Wallet),
-            _ => None,
+            Name::Share(_, n, _) => Some(Part::Share(usize::from(*n).checked_sub(1)?)),
+            Name::Wallet(_) => Some(Part::Wallet),
+            Name::Plan(..) => None,
         }
     }
-}
-
-/// What a vault holds, read as `now` after it was read as `was`. A string or a passphrase kept alone
-/// is told by its name, and is the plan's only once it was compared with the session's: read while
-/// its key is not loaded, it is what the last comparison in this opening of the vault (`same`) found
-/// it, and another one than the plan's where there was none: its unread token stays beside it, so
-/// that its item can name what may be another vault's.
-pub(crate) fn compared(now: &[Text], was: &[Text], same: bool) -> Vec<Text> {
-    let known = |t: &Text| same && was.contains(t);
-    let unread = |t: &Text| now.contains(&unread_token(t)) && !known(t);
-    let still = |t: &Text| t.strip_prefix('?').is_none_or(|of| !known(&Text::of(of)));
-    let tokens = now.iter().filter(|t| still(t));
-    tokens
-        .map(|t| if unread(t) { other_token(t) } else { t.clone() })
-        .collect()
 }

@@ -141,8 +141,11 @@ pub struct Sealed {
 #[derive(Public, PartialEq, Eq)]
 pub enum Lack {
     /// The plan puts this there and it is not in it.
-    Need(Need),
-    /// It holds this, which only another vault of the plan is to hold.
+    Need(Box<Need>),
+    /// The plan puts this there and what is in it under its name may be another: it was locked
+    /// with nothing to compare it with.
+    Unknown(Box<Need>),
+    /// It holds this, which only another vault of the plan is to hold or which was rotated away.
     Holds(Part),
 }
 

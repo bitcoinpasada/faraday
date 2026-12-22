@@ -17,7 +17,9 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::session::KeyInput;
 use faraday_keys::vault::IntoRecord;
 use faraday_keys::{Keys, Making, Part, Reveal, WorkSet};
-use faraday_plan::{Seed as PlanSeed, Shape};
+use faraday_plan::codex32::C32;
+use faraday_plan::{Answers, At, Seed as PlanSeed, Shape, Spot, Tag, What};
+use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::Record;
@@ -47,6 +49,8 @@ pub struct Seed {
     pub strings: Vec<String>,
     /// The strings of an earlier set of the same seed, whose headers are the same.
     pub old: Vec<String>,
+    /// The strings of a set rotated away before the backup, under another identifier.
+    pub gone: Vec<String>,
     /// The master seed, for a key that has no words of its own in a vault.
     pub master: Vec<u8>,
     pub fp: Fingerprint,
@@ -60,14 +64,46 @@ pub enum Wallet {
     Codex32,
     Electrum,
     Multisig,
+    /// Several keys, the first of them in codex32 strings.
+    Mixed,
 }
 
-pub const WALLETS: [Wallet; 5] = [
+impl Wallet {
+    /// Several keys, two of which spend.
+    pub fn several(self) -> bool {
+        matches!(self, Wallet::Multisig | Wallet::Mixed)
+    }
+
+    /// The first seed has codex32 strings.
+    pub fn has_strings(self) -> bool {
+        matches!(self, Wallet::Codex32 | Wallet::Mixed)
+    }
+}
+
+/// How a key comes to the session: a codex32 seed with all its strings, some or none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Come {
+    /// With everything it has: as a set made here holds each of its strings.
+    Whole,
+    /// From two strings typed, all but the one of this number.
+    Without(usize),
+    /// From its seed alone, as a vault that keeps no set gives it.
+    Seed,
+    /// Not at all.
+    Absent,
+}
+
+/// The identifier of the set in use, and of the one rotated away.
+const NOW: [u8; 4] = *b"cash";
+pub const GONE: [u8; 4] = *b"past";
+
+pub const WALLETS: [Wallet; 6] = [
     Wallet::Words,
     Wallet::Passphrase,
     Wallet::Codex32,
     Wallet::Electrum,
     Wallet::Multisig,
+    Wallet::Mixed,
 ];
 
 const PASSPHRASE: &str = "correct horse";
@@ -90,7 +126,7 @@ fn c() -> &'static faraday_crypto::work::Compute {
 }
 
 /// The session's keys as the seed alone gives them, and its place among them.
-pub fn keys_of(seed: &Seed, old: bool) -> Keys {
+pub fn keys_of(seed: &Seed, strings: &[String]) -> Keys {
     let mut keys = Keys::on(Network::Testnet, true);
     match seed.form {
         Form::Words => {
@@ -103,7 +139,7 @@ pub fn keys_of(seed: &Seed, old: bool) -> Keys {
                 .expect("Electrum words");
         }
         Form::Codex32 => {
-            let set = set_of(if old { &seed.old } else { &seed.strings });
+            let set = set_of(strings);
             keys.add_codex32(c(), &set, "k").expect("a set");
         }
     }
@@ -118,13 +154,13 @@ fn set_of(strings: &[String]) -> WorkSet {
     WorkSet::given(c(), &two, Making::Rest(3)).expect("a set")
 }
 
-/// Three strings of a set of the 16-byte seed, two of which give it back, drawn from `random`. The
-/// set is named `cash` whatever it is drawn from, as a person names a new set like the one before.
-fn split(seed: &[u8], random: u8) -> Vec<String> {
+/// Three strings of a set of the 16-byte seed named `id`, two of which give it back, drawn from
+/// `random`: a person may name a new set like the one before.
+fn split(seed: &[u8], id: [u8; 4], random: u8) -> Vec<String> {
     let fresh: Vec<u8> = (0..codex32::symbols_for(seed.len()))
         .map(|n| (n as u8).wrapping_mul(29).wrapping_add(random))
         .collect();
-    let secret = Codex32::from_seed(2, *b"cash", seed).expect("a secret");
+    let secret = Codex32::from_seed(2, id, seed).expect("a secret");
     let made = secret.split(2, 3, &fresh).expect("a split");
     made.iter()
         .map(|s| s.encode().as_str().to_lowercase())
@@ -140,8 +176,21 @@ impl Truth {
             pass: pass.to_string(),
             strings: Vec::new(),
             old: Vec::new(),
+            gone: Vec::new(),
             master: Vec::new(),
             fp: Fingerprint([0; 4]),
+        };
+        let strings = || {
+            let bytes = vec![0x5a; 16];
+            Seed {
+                form: Form::Codex32,
+                words: String::new(),
+                strings: split(&bytes, NOW, 7),
+                old: split(&bytes, NOW, 91),
+                gone: split(&bytes, GONE, 33),
+                master: bytes,
+                ..seed(0, "")
+            }
         };
         let mut seeds = match kind {
             Wallet::Words => vec![seed(0, "")],
@@ -151,28 +200,19 @@ impl Truth {
                 words: ELECTRUM.to_string(),
                 ..seed(0, PASSPHRASE)
             }],
-            Wallet::Codex32 => {
-                let bytes = vec![0x5a; 16];
-                vec![Seed {
-                    form: Form::Codex32,
-                    words: String::new(),
-                    strings: split(&bytes, 7),
-                    old: split(&bytes, 91),
-                    master: bytes,
-                    ..seed(0, "")
-                }]
-            }
+            Wallet::Codex32 => vec![strings()],
+            Wallet::Mixed => vec![strings(), seed(1, PASSPHRASE), seed(2, "")],
             Wallet::Multisig => vec![seed(0, PASSPHRASE), seed(1, ""), seed(2, "")],
         };
         let path = match kind {
             Wallet::Electrum => "0h",
-            Wallet::Multisig => "48h/1h/0h/2h",
+            Wallet::Multisig | Wallet::Mixed => "48h/1h/0h/2h",
             _ => "84h/1h/0h",
         };
         let derived = DerivationPath::from_str(&path.replace('h', "'")).expect("a path");
         let mut accounts = Vec::new();
         for s in &mut seeds {
-            let keys = keys_of(s, false);
+            let keys = keys_of(s, &s.strings);
             s.fp = keys.info(0).expect("a key").fingerprint;
             let xpub = keys.xpub_at(c(), 0, &derived).expect("an account");
             accounts.push(format!(
@@ -187,7 +227,7 @@ impl Truth {
                 s.master = record.field(field::KEY).unwrap_or_default().to_vec();
             }
         }
-        let (descriptor, reordered) = if kind == Wallet::Multisig {
+        let (descriptor, reordered) = if kind.several() {
             let of = |a: &[String]| format!("wsh(sortedmulti(2,{}))", a.join(","));
             let first = of(&accounts);
             accounts.rotate_left(1);
@@ -197,7 +237,7 @@ impl Truth {
         };
         Truth {
             kind,
-            m: if kind == Wallet::Multisig { 2 } else { 1 },
+            m: if kind.several() { 2 } else { 1 },
             seeds,
             descriptor,
             reordered,
@@ -211,14 +251,26 @@ impl Truth {
         !s.old.is_empty() && pairs.clone().all(|(a, b)| a[..9] == b[..9] && a != b)
     }
 
-    /// Seed `i` as Add a key takes it, with its passphrase or `pass` in its place.
-    pub fn input(&self, i: usize, pass: Option<&str>) -> (KeyInput, Option<SecretText>) {
+    /// Seed `i` as Add a key takes it, come as `come`, with its passphrase or `pass` in its place.
+    pub fn input(
+        &self,
+        i: usize,
+        come: Come,
+        pass: Option<&str>,
+    ) -> (KeyInput, Option<SecretText>) {
         let s = &self.seeds[i];
         let words = SecretText::of(&s.words);
         let key = match s.form {
             Form::Words => KeyInput::Words(words),
             Form::Electrum => KeyInput::Electrum(words),
-            Form::Codex32 => KeyInput::Codex32(set_of(&s.strings).key().expect("a set made")),
+            Form::Codex32 => match come {
+                Come::Without(n) => {
+                    let typed = s.strings.iter().enumerate().filter(|x| x.0 != n % 3);
+                    KeyInput::Shares(typed.map(|x| SecretText::of(x.1)).collect())
+                }
+                Come::Seed => KeyInput::Seed(Bytes::new(s.master.clone())),
+                _ => KeyInput::Codex32(set_of(&s.strings).key().expect("a set made")),
+            },
         };
         let pass = pass.unwrap_or(&s.pass);
         (key, (!pass.is_empty()).then(|| SecretText::of(pass)))
@@ -241,13 +293,63 @@ impl Truth {
                     electrum: s.form == Form::Electrum,
                 })
                 .collect(),
-            splits: self.kind == Wallet::Multisig,
+            splits: self.kind.several(),
             vaults: 0,
-            seed_alone_fails: matches!(self.kind, Wallet::Multisig | Wallet::Electrum),
+            seed_alone_fails: self.kind.several() || self.kind == Wallet::Electrum,
             text_files: false,
             silent: false,
             said: false,
         }
+    }
+
+    /// The plan of a backup made once the first set of seed 0 was rotated away.
+    fn earlier_plan(&self, stored: Stored) -> Answers {
+        let shape = self.shape();
+        let made = keys_of(&self.seeds[0], &self.seeds[0].strings);
+        let facts = made.info(0).expect("a key").codex32.clone();
+        let mut plan = if stored == Stored::Paper {
+            let mut sets = vec![None; shape.seeds.len()];
+            sets[0].clone_from(&facts);
+            let plain = Answers::defaults(&shape);
+            faraday_plan::codex32::standard_over(c(), &shape, &sets, plain)
+        } else {
+            let form = C32::of_set(0, &facts.expect("a set"));
+            let string = |n: usize| What::codex32_share(0, form.indices[n]);
+            let mut paper = vec![vec![string(0)], vec![string(2)]];
+            let vaults = if stored == Stored::StringC {
+                vec![vec![string(1)], vec![What::Wallet]]
+            } else {
+                paper.push(vec![string(1)]);
+                vec![vec![What::SeedPassphrase(1), What::Wallet]]
+            };
+            for i in 2..self.seeds.len() {
+                paper[0].push(shape.words(i));
+            }
+            let mut spots = Vec::new();
+            for (v, holds) in vaults.into_iter().enumerate() {
+                paper[v].push(What::VaultStick(v));
+                spots.push((At::Vault(v), holds));
+            }
+            let places = paper.len();
+            let paper = paper.into_iter().enumerate();
+            spots.extend(paper.map(|(p, holds)| (At::Place(p), holds)));
+            let tagged = |w| (w, Tag::Secret);
+            let spots = spots.into_iter().map(|(at, holds)| Spot {
+                at,
+                holds: holds.into_iter().map(tagged).collect(),
+            });
+            Answers {
+                places,
+                custom: true,
+                codex32: vec![form],
+                map: Some(spots.collect()),
+                ..Answers::defaults(&shape)
+            }
+        };
+        // The vault of the string keeps no plan: only what the item asks tells a copy of it.
+        plan.set_keeps_plan(0, stored != Stored::StringC);
+        plan.rotated.push((0, 2, GONE));
+        plan
     }
 
     /// Whether key record `k` is seed `i`, whatever passphrase it keeps.
@@ -301,6 +403,21 @@ pub enum Had {
     String(usize),
     /// The wallet, its keys in another order where there is one.
     Wallet,
+    /// String `n` of seed 0's set that was rotated away.
+    Gone(usize),
+    /// The plan of an earlier backup, which says that set was rotated away.
+    Plan(Stored),
+}
+
+/// What an earlier backup's plan has.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Stored {
+    /// A string a place, on paper.
+    Paper,
+    /// String C in one vault, the others on paper, the description in another vault.
+    StringC,
+    /// The second seed and the description in one vault, the first seed's strings on paper.
+    SecondSeed,
 }
 
 /// The vault files made: by what they hold and their label.
@@ -322,20 +439,31 @@ fn made_vault(truth: &Truth, label: &str, id: u8, had: &[Had]) -> Vec<u8> {
         had.iter().all(|h| {
             let record: Option<Record> = match *h {
                 Had::Seed(n) | Had::Bare(n) => {
-                    let keys = keys_of(&truth.seeds[n], false);
+                    let keys = keys_of(&truth.seeds[n], &truth.seeds[n].strings);
                     let with = matches!(h, Had::Seed(_));
                     let why = Reveal::VaultEntry(Part::Words);
                     keys.key_record(c(), 0, None, with, &[], why)
                         .map(IntoRecord::into_record)
                 }
-                Had::Old(n) | Had::String(n) => {
+                Had::Old(n) | Had::String(n) | Had::Gone(n) => {
                     let s = &truth.seeds[0];
-                    let old = matches!(h, Had::Old(_));
-                    let keys = keys_of(s, old);
-                    let of = if old { &s.old } else { &s.strings };
+                    let of = match h {
+                        Had::Old(_) => &s.old,
+                        Had::Gone(_) => &s.gone,
+                        _ => &s.strings,
+                    };
+                    let keys = keys_of(s, of);
                     let index = of[n].as_bytes()[8];
                     keys.codex32_share_record(0, index, false, Reveal::VaultEntry(Part::Codex32))
                         .map(IntoRecord::into_record)
+                }
+                Had::Plan(stored) => {
+                    let answers = truth.earlier_plan(stored).to_text();
+                    Some(
+                        Record::new(kind::PLAN)
+                            .with(field::PLAN_WALLET, truth.descriptor.as_bytes())
+                            .with(field::PLAN_ANSWERS, answers.as_bytes()),
+                    )
                 }
                 Had::Wallet => {
                     let text = truth.reordered.as_ref().unwrap_or(&truth.descriptor);

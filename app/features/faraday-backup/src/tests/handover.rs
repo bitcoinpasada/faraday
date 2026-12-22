@@ -6,8 +6,8 @@ use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{WalletSource, WalletView};
 use faraday_kernel::vaults::{
-    BackupRefusal, BackupRefused, BackupSaved, Change, LockRefused, Need, Part, PutRefusal,
-    SaveFrom, wallet_same, wallet_token,
+    BackupRefusal, BackupRefused, BackupSaved, Change, Gap, Known, KnownRecord, LockRefused, Name,
+    Need, Part, PutRefusal, SaveFrom, wallet_same,
 };
 use faraday_kernel::{AnyChange, Ctx, StepFlow, WalletId};
 use faraday_keys::{Keys, fp_text};
@@ -97,15 +97,16 @@ pub(super) fn save_into(
         panic!("a save asked")
     };
     let took = |p: &&(Need, SaveFrom)| stopped.is_none() || p.0.part == Part::Wallet;
-    let holds: Vec<Text> = save
+    let wrote: Vec<Name> = save
         .parts
         .iter()
         .filter(took)
         .filter_map(|p| p.0.is.clone())
         .collect();
+    let holds = wrote.iter().cloned();
     let done = BackupSaved {
-        wrote: holds.clone(),
-        holds,
+        holds: holds.map(|n| KnownRecord::of(n, Known::Plans)).collect(),
+        wrote,
         stopped,
     };
     let _ = flow.own(Own::VaultSaved(done), cx);
@@ -190,7 +191,10 @@ fn a_vault_is_handed_over_with_what_it_held_before_the_first_save() {
     let _ = save_into(&mut flow, 0, None, &cx);
     let handed = lock_and_write(&mut flow, Ok(()), &cx).expect("handed over");
     let vault = handed.opens.first().expect("the plan's vault");
-    assert_eq!(vault.before, vec![wallet_token(&wallet_same(&other))]);
+    assert_eq!(
+        vault.before,
+        vec![Name::wallet(&wallet_same(&other)).to_text()]
+    );
     let names = |p: &WalletPolicy| {
         let fps = p.keys().iter().filter_map(|k| k.fingerprint());
         fps.map(fp_text).collect::<Vec<_>>()
@@ -254,7 +258,7 @@ fn a_vaults_item_is_to_do_again_once_the_vault_lacks_something() {
     let mut flow = planned(&held, 1);
     let _ = save_into(&mut flow, 0, None, &cx);
     assert!(is_done(&flow, 0));
-    let lacks = Err(LockRefused::Lacks(0, Part::Seed(0)));
+    let lacks = Err(LockRefused::Lacks(0, Gap::Missing(Part::Seed(0))));
     assert!(lock_and_write(&mut flow, lacks, &cx).is_err());
     assert!(!is_done(&flow, 0), "read again from the vault");
 }

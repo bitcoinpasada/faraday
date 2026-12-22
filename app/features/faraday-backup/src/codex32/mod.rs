@@ -322,6 +322,20 @@ impl Strings {
             .filter_map(|h| Some((index_of_string(h.as_str())?, h.as_str())))
     }
 
+    /// The strings of the set that hold: those made here, and those typed back and proved; one of
+    /// each.
+    pub(crate) fn proved_strings(&self) -> Vec<SecretText> {
+        let made = self.made.iter().map(|(j, s)| (*j, s.as_str()));
+        let typed = self.held().filter(|(j, _)| self.proven.contains(j));
+        let mut out: Vec<(usize, SecretText)> = Vec::with_capacity(32);
+        for (j, s) in made.chain(typed) {
+            if !out.iter().any(|(x, _)| *x == j) {
+                out.push((j, SecretText::of(s)));
+            }
+        }
+        out.into_iter().map(|x| x.1).collect()
+    }
+
     /// The strings that did not prove are typed again.
     pub(crate) fn drop_held(&mut self, js: &[usize]) {
         self.held

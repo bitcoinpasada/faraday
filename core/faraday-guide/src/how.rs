@@ -1737,7 +1737,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::PaperForm"), p("GF(32) multiplication, the checksum's residue and the alphabet's lookup are written without a branch or a table index on a symbol's value, as the code documents; the code states no other timing."), p("The work set's rows and strings are lent only for a paper form; the strings and the seed are wiped on drop.")],
         limits: &[p("A worksheet refuses a length that is not codex32's and a symbol outside the bech32 alphabet."), p("A scheme takes any threshold up to 9 and up to 31 strings."), p("The set is not made before every character is in.")],
         own_calls: &[p("A further share is derived only from exactly k strings at an index not in use. Conservative, F90.")],
-        screens: &["faraday-keygen", "faraday-backup", "faraday-codex-shares"],
+        screens: &["faraday-keygen", "faraday-backup", "faraday-codex-shares", "faraday-session"],
         from_step: &[],
     },
     Block {

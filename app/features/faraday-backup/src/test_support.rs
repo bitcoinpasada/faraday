@@ -31,6 +31,8 @@ pub struct Said {
     pub replaces: bool,
     /// What each vault of the plan holds beside the plan, as its item names it.
     pub stays: Vec<(usize, Vec<faraday_kernel::vaults::Part>)>,
+    /// The strings a vault waits for, by their seed and their place in its set: each is to be typed.
+    pub to_type: Vec<(usize, usize)>,
     /// The open vaults keep copies of the plan that differ.
     pub differ: bool,
     /// A save of the plan waits for its answer.
@@ -58,6 +60,7 @@ pub fn said(state: &State, view: &View<'_>) -> Said {
         stays: (0..b.vaults_planned())
             .map(|v| (v, b.staying_needs(v).iter().map(|n| n.part).collect()))
             .collect(),
+        to_type: b.strings_to_type(view),
         differ: b.plans_differ(),
         saving: b.save_waiting(),
         onward: b.onward(view),

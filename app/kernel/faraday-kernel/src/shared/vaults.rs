@@ -20,13 +20,12 @@ mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 pub use held::{
-    VaultRecord, is_record, key_token, other_token, passphrase_token, plan_token, read_vault,
-    share_digest, share_token, string_token, unread_token, vault_others, vault_token, vault_tokens,
-    wallet_same, wallet_token,
+    Known, KnownRecord, Name, SetName, Unread, VaultRecord, read_vault, share_digest, vault_holds,
+    vault_others, wallet_same,
 };
 pub use needs::{
-    Bars, Need, Part, Planned, Stays, first_barred, first_missing, is_as_planned, stays, takes_out,
-    vault_bars, vault_needs,
+    Barred, Bars, Gap, Need, Part, Planned, Stays, first_barred, first_missing, goes,
+    is_as_planned, stays, vault_bars, vault_needs,
 };
 pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
 
@@ -545,7 +544,7 @@ pub struct BackupSave {
     /// The person said yes to replacing the strings the vault holds under the names of the plan's.
     pub replace: bool,
     /// What this backup wrote into the vault before, as the last answer said it.
-    pub wrote: Vec<Text>,
+    pub wrote: Vec<Name>,
     /// What the person left out of a seed's record (`KEY_CODEX32`, `KEY_CHILD`), by the key's
     /// fingerprint.
     pub without: Vec<(faraday_bip::keys::Fingerprint, u8)>,
@@ -590,10 +589,10 @@ pub struct ShareText {
 /// What a [`BackupSave`] left: read back from the vault, whether or not it was taken whole.
 #[derive(Public, PartialEq, Eq)]
 pub struct BackupSaved {
-    /// Everything the vault holds now ([`vault_tokens`]).
-    pub holds: Vec<Text>,
+    /// Everything the vault holds now ([`vault_holds`]).
+    pub holds: Vec<KnownRecord>,
     /// What this backup has written into it so far, of what it holds.
-    pub wrote: Vec<Text>,
+    pub wrote: Vec<Name>,
     /// Why the vault does not hold all the plan puts in it; `None` where it does.
     pub stopped: Option<BackupRefused>,
 }
@@ -620,7 +619,7 @@ pub struct LockVault {
     /// What the plan keeps out of it.
     pub bars: Bars,
     /// What this backup wrote into it.
-    pub wrote: Vec<Text>,
+    pub wrote: Vec<Name>,
 }
 
 /// Why a [`BackupLock`] was refused: nothing was marked.
@@ -628,8 +627,8 @@ pub struct LockVault {
 pub enum LockRefused {
     /// The plan's vault of this number is not open.
     NotOpen(usize),
-    /// The plan's vault of this number lacks this.
-    Lacks(usize, Part),
+    /// The plan's vault of this number does not hold this, or it is not known whether it does.
+    Lacks(usize, Gap),
     /// The plan's vault of this number holds what the plan keeps out of it.
     Holds(usize),
     /// The vault of this name cannot be sealed.
@@ -725,9 +724,9 @@ pub struct SealedCopy {
     pub sha: [u8; 32],
     /// The vault it is a copy of (its root group's UUID in hex); `None` where that is not known.
     pub vault: Option<[u8; 32]>,
-    /// The tokens of what it holds ([`vault_tokens`]), as it was sealed; `None` where that was not
-    /// read.
-    pub holds: Option<Vec<Text>>,
+    /// What it holds ([`vault_holds`]), with what was known of each secret as it was sealed: a
+    /// string compared at Lock and write stays known after it. `None` where that was not read.
+    pub holds: Option<Vec<KnownRecord>>,
 }
 
 /// Why a [`BackupSave`] stopped, with the name the vault shows: the toast names it.
@@ -748,7 +747,7 @@ pub enum BackupRefusal {
     /// The plan was refused.
     Plan(PlanRefusal),
     /// The vault still lacks this.
-    Lacks(Part),
+    Lacks(Gap),
     /// The vault still holds what only another vault of the plan is to hold, and nothing else has.
     Holds,
 }

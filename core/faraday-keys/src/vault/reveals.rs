@@ -185,24 +185,42 @@ impl OpenVaults {
         }
     }
 
-    /// Whether record `r`, a passphrase kept alone (type 14) or a codex32 share (type 15), holds
-    /// another secret than the session does under the same name: the passphrase its key is not
-    /// loaded with, or another string at the same place of a set of the same header. False where
-    /// the session does not hold it, and for any other record.
-    pub fn another_secret(&self, r: RecordView<'_>, keys: &Keys) -> bool {
+    /// Costs a comparison, and for a codex32 string the session does not hold what
+    /// `Keys::codex32_of_seed` costs. What is known of the secret of record `i` of open vault `id`,
+    /// a passphrase kept alone (type 14) or a codex32 share (type 15), which its name does not
+    /// tell: a set made anew under the old one's identifier has strings of the same names. It is
+    /// compared with the session's; a string the session does not hold is proved with the others it
+    /// holds of the key's set, never with the vaults', whose old strings rebuild the same seed
+    /// among themselves. Where neither can be, it is what the last comparison of that very record
+    /// found. `None` for any other record.
+    pub fn secret_is(&self, c: &Compute, keys: &Keys, id: VaultId, i: usize) -> Option<SecretIs> {
+        let s = self.slot(id)?;
+        let r = RecordView::of(s.records.get(i)?);
         let at = |f: u8| {
             let fp = <[u8; 4]>::try_from(r.public(f)?).ok()?;
             keys.position_of(fp)
         };
-        match r.kind() {
+        let (key, found) = match r.kind() {
             kind::PASSPHRASE => {
-                at(field::PASSPHRASE_KEY).is_some_and(|k| !self.passphrase_record_is(r, keys, k))
+                let key = at(field::PASSPHRASE_KEY);
+                (key, key.map(|k| self.passphrase_record_is(r, keys, k)))
             }
             kind::CODEX32_SHARE => {
-                at(field::CODEX32_KEY).is_some_and(|k| string_is(r, keys, k) == Some(false))
+                let key = at(field::CODEX32_KEY);
+                (key, key.and_then(|k| string_is_of(c, r, keys, k)))
             }
-            _ => false,
+            _ => return None,
+        };
+        let last = s.compared.get(i)?;
+        if found.is_some() {
+            last.set(found);
         }
+        Some(match (last.get(), key) {
+            (Some(true), _) => SecretIs::TheKeys,
+            (Some(false), _) => SecretIs::Another,
+            (None, None) => SecretIs::NoKey,
+            (None, Some(_)) => SecretIs::FewStrings,
+        })
     }
 
     /// Costs what `key_record_holds` costs per session key for a key record, a comparison
@@ -1695,6 +1713,32 @@ impl OpenVaults {
         let r = self.slot(id)?.records.get(i)?;
         Some(crate::texts::wiped(r.text(field::PASSPHRASE)?))
     }
+}
+
+/// What is known of the secret of a passphrase kept alone or a codex32 share
+/// ([`OpenVaults::secret_is`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretIs {
+    /// The one its key has: compared with the session's, or proved to rebuild the key.
+    TheKeys,
+    /// Another of the same name.
+    Another,
+    /// Not known: its key is not loaded.
+    NoKey,
+    /// Not known: its key is loaded without that string, and without enough others to prove it.
+    FewStrings,
+}
+
+/// Costs what `Keys::codex32_of_seed` costs where the session does not hold the string. Whether
+/// codex32 share record `r` is of session key `k`'s set: the string the key holds at its place, or
+/// one that rebuilds the key with those it holds; `None` where it can be neither compared nor
+/// proved.
+fn string_is_of(c: &Compute, r: RecordView<'_>, keys: &Keys, k: usize) -> Option<bool> {
+    string_is(r, keys, k).or_else(|| {
+        let text = r.raw().text(field::CODEX32_STRING)?;
+        let string = faraday_bip::codex32::Codex32::parse(text).ok()?;
+        keys.codex32_of_seed(c, k, &string, &[])
+    })
 }
 
 /// Whether codex32 share record `r` is the string session key `k` holds at its place of the same

@@ -9,7 +9,7 @@ use std::collections::VecDeque;
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Zeroizing, sha256};
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::vaults::{read_vault, vault_tokens};
+use faraday_kernel::vaults::{read_vault, vault_holds};
 use faraday_kernel::{ChangeId, Ctx};
 use faraday_keys::vault::{OpenVaults, Room, SEAL_RANDOM_LEN, VaultId};
 use faraday_port::bytes::Bytes;
@@ -425,7 +425,7 @@ fn read_kept(store: &OpenVaults, id: VaultId, cx: &Ctx<'_>) -> Option<Kept> {
     });
     Some(Kept {
         vault: store.vault_id(id)?,
-        holds: vault_tokens(store, id, &read, ""),
+        holds: vault_holds(&read),
     })
 }
 

@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_bip::policy::WalletId;
-use faraday_kernel::vaults::{key_token, passphrase_token, share_token, wallet_token};
+use faraday_kernel::vaults::Name;
 use faraday_kernel::{Carried, Line, Show, StepFlow, Worded};
 use faraday_plan::{Answers, At, Seed, Shape, Spot, Tag, What};
 use faraday_text::Text;
@@ -212,11 +212,11 @@ fn a_key_held_before_the_backup_stays_in_its_vault() {
 #[test]
 fn a_description_held_before_the_backup_stays_in_its_vault() {
     let same = "ab".repeat(16);
-    let f = past_the_lock(|h| h.opens[0].before = vec![wallet_token(&same)]);
+    let f = past_the_lock(|h| h.opens[0].before = vec![Name::wallet(&same).to_text()]);
     stays(f, vault_holding(vec![What::Seed(0)]), Stays::WasThere(0));
     let f = past_the_lock(|h| {
         h.answers = answers(vault_holding(vec![What::Seed(0), What::Share(0)]));
-        h.opens[0].before = vec![share_token(&same, 1, "0011223344556677")];
+        h.opens[0].before = vec![Name::share(&same, 1, "0011223344556677").to_text()];
     });
     stays(f, vault_holding(vec![What::Seed(0)]), Stays::WasThere(0));
 }
@@ -248,13 +248,13 @@ fn with_a_passphrase(holds: Vec<What>, before: Vec<Text>) -> BackupFlow {
 fn a_passphrase_held_before_the_backup_stays_in_its_vault() {
     let f = with_a_passphrase(
         vec![What::SeedPassphrase(0), What::Wallet],
-        vec![key_token(SEEDS[0], true)],
+        vec![Name::key(SEEDS[0], true).to_text()],
     );
     let alone = vault_holding(vec![What::Seed(0), What::Wallet]);
     stays(f, alone, Stays::WasThere(0));
     let f = with_a_passphrase(
         vec![What::PassphraseSealed(0), What::Wallet],
-        vec![passphrase_token(SEEDS[0])],
+        vec![Name::passphrase(SEEDS[0]).to_text()],
     );
     stays(f, vault_holding(vec![What::Wallet]), Stays::WasThere(0));
 }

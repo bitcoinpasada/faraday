@@ -6,12 +6,11 @@
 use faraday_app_test::TestView;
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::{
-    BackupLock, BackupRefusal, BackupSave, Bars, LockRefused, LockVault, Need, Part, SaveFrom,
-    key_token, string_token, wallet_same,
+    BackupLock, BackupRefusal, BackupSave, Bars, Gap, LockRefused, LockVault, Name, Need, Part,
+    SaveFrom, stays, wallet_same,
 };
 use faraday_keys::fp_text;
 use faraday_keys::vault::VaultId;
-use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
@@ -26,7 +25,7 @@ const SET: [&str; 2] = [
 ];
 
 /// A Save into `vault` of `parts`, of which this backup wrote `wrote`, with `bars` kept out.
-fn save(vault: VaultId, parts: Vec<(Need, SaveFrom)>, bars: Bars, wrote: Vec<Text>) -> BackupSave {
+fn save(vault: VaultId, parts: Vec<(Need, SaveFrom)>, bars: Bars, wrote: Vec<Name>) -> BackupSave {
     BackupSave {
         vault,
         wallet: wallet_same(&plan_wallet().0),
@@ -39,7 +38,7 @@ fn save(vault: VaultId, parts: Vec<(Need, SaveFrom)>, bars: Bars, wrote: Vec<Tex
     }
 }
 
-fn need(part: Part, is: Text) -> Need {
+fn need(part: Part, is: Name) -> Need {
     Need {
         part,
         is: Some(is),
@@ -85,7 +84,7 @@ fn a_key_held_nowhere_else_is_not_taken_out() {
     let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
     let cx = loaded.ctx();
     let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
-    let token = key_token(&fp_text(fp), false);
+    let token = Name::key(&fp_text(fp), false);
     let key = SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, false);
     let parts = vec![(need(Part::Seed(0), token.clone()), key)];
     let saved = asked(
@@ -113,7 +112,7 @@ fn nothing_goes_out_while_something_is_lacking() {
     let mut state = start(&view);
     let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
     let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
-    let token = key_token(&fp_text(fp), false);
+    let token = Name::key(&fp_text(fp), false);
     let key = SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, false);
     let parts = vec![(need(Part::Seed(0), token), key)];
     let saved = asked(
@@ -121,7 +120,7 @@ fn nothing_goes_out_while_something_is_lacking() {
         save(id, parts, Bars::default(), Vec::new()),
         &cx,
     );
-    let other = need(Part::Seed(1), key_token("01020304", false));
+    let other = need(Part::Seed(1), Name::key("01020304", false));
     let parts = vec![(other, SaveFrom::Nowhere)];
     let answer = asked(
         &mut state,
@@ -129,7 +128,7 @@ fn nothing_goes_out_while_something_is_lacking() {
         &cx,
     );
     let why = answer.stopped.map(|r| r.why);
-    assert_eq!(why, Some(BackupRefusal::Lacks(Part::Seed(1))));
+    assert_eq!(why, Some(BackupRefusal::Lacks(Gap::Missing(Part::Seed(1)))));
     assert_eq!(count(&state, id, kind::KEY), 1);
 }
 
@@ -148,7 +147,7 @@ fn an_old_string_under_the_same_name_is_replaced_only_with_a_yes() {
     let old = another_a();
     let store = &mut state.open.store;
     store.insert(id, share(&old, fp)).expect("room");
-    let token = string_token(&fp_text(fp), 2, *b"name", b'a');
+    let token = Name::string(&fp_text(fp), 2, *b"name", b'a');
     let ask = |replace| BackupSave {
         replace,
         ..save(
@@ -189,7 +188,7 @@ fn a_string_of_another_vault_is_taken_out_where_it_is_held_elsewhere() {
     let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
     let store = &mut state.open.store;
     store.insert(id, share(SET[1], fp)).expect("room");
-    let token = string_token(&fp_text(fp), 2, *b"name", b'c');
+    let token = Name::string(&fp_text(fp), 2, *b"name", b'c');
     let ask = || {
         let bars = Bars {
             strings: vec![(Part::String(0, 24), token.clone())],
@@ -222,7 +221,7 @@ fn only_the_string_held_elsewhere_goes_of_two_of_one_name() {
     let bars = Bars {
         strings: vec![(
             Part::String(0, 29),
-            string_token(&fp_text(fp), 2, *b"name", b'a'),
+            Name::string(&fp_text(fp), 2, *b"name", b'a'),
         )],
         ..Bars::default()
     };
@@ -244,7 +243,7 @@ fn a_vault_with_another_vaults_seed_is_not_locked_for_the_backup() {
     let mut state = start(&view);
     let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
     let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
-    let token = key_token(&fp_text(fp), false);
+    let token = Name::key(&fp_text(fp), false);
     let key = SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, false);
     let parts = vec![(need(Part::Seed(1), token.clone()), key)];
     let _ = asked(
@@ -269,4 +268,72 @@ fn a_vault_with_another_vaults_seed_is_not_locked_for_the_backup() {
     let (barred, free) = (ask(vec![(Part::Seed(1), token)]), ask(Vec::new()));
     assert_eq!(asked(&mut state, barred, &cx), Err(LockRefused::Holds(0)));
     assert_eq!(asked(&mut state, free, &cx), Ok(()));
+}
+
+/// Invariant: A codex32 string that the plan of another wallet in the vault keeps in a vault is not taken out by a save for this wallet, and its item names it as staying.
+/// Regression: One seed in two wallets, whose plans put its string in different vaults: the save for one took it out of the vault the other's plan names, and nothing said so.
+/// Owner: app
+#[test]
+fn a_string_another_wallets_plan_keeps_there_stays() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&SET);
+    let cx = view.ctx();
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let name = Name::string(&fp_text(fp), 2, *b"name", b'c');
+    let bars = || Bars {
+        strings: vec![(Part::String(0, 24), name.clone())],
+        ..Bars::default()
+    };
+    let left = |with_plan: bool| {
+        let mut state = start(&view);
+        let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+        let store = &mut state.open.store;
+        store.insert(id, share(SET[1], fp)).expect("room");
+        if with_plan {
+            store.insert(id, other_wallets_plan(&cx, fp)).expect("room");
+        }
+        let saved = asked(&mut state, save(id, Vec::new(), bars(), Vec::new()), &cx);
+        let bars = Bars {
+            same: wallet_same(&plan_wallet().0),
+            ..bars()
+        };
+        let named = stays(&[], &bars, &saved.holds, &[]).len();
+        (count(&state, id, kind::CODEX32_SHARE), named)
+    };
+    assert_eq!(left(false), (0, 0));
+    assert_eq!(left(true), (1, 1));
+}
+
+/// The plan of a single wallet of key `fp`, which keeps string C of its set in a vault.
+fn other_wallets_plan(cx: &faraday_kernel::Ctx<'_>, fp: Fingerprint) -> Record {
+    use faraday_plan::codex32::C32;
+    use faraday_plan::{Answers, At, Spot, Tag, What};
+    let path = "m/84'/0'/0'".parse().expect("a path");
+    let keys = cx.view.session.keys();
+    let xpub = keys.xpub_at(cx.compute, 0, &path).expect("an account");
+    let wallet = format!("wpkh([{}/84h/0h/0h]{xpub}/<0;1>/*)", &*fp_text(fp));
+    let spot = |at, what| Spot {
+        at,
+        holds: vec![(what, Tag::Secret)],
+    };
+    let answers = Answers {
+        places: 1,
+        codex32: vec![C32 {
+            seed: 0,
+            k: 2,
+            length: 48,
+            indices: vec![29, 24],
+            identifier: *b"name",
+            unknown: 0,
+        }],
+        map: Some(vec![
+            spot(At::Vault(0), What::codex32_share(0, 24)),
+            spot(At::Place(0), What::VaultStick(0)),
+        ]),
+        ..Answers::default()
+    };
+    Record::new(kind::PLAN)
+        .with(field::PLAN_WALLET, wallet.as_bytes())
+        .with(field::PLAN_ANSWERS, answers.to_text().as_bytes())
 }

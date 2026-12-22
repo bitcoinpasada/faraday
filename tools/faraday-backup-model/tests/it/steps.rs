@@ -8,6 +8,10 @@ pub enum Step {
     Next(u32),
     /// Load a seed's key again.
     Load(u32),
+    /// Remove a seed's key and load it again, as the number says it comes.
+    Again(u32),
+    /// Open an older copy of a vault and lock it by itself: its passphrase set again.
+    Behind(u32),
     /// Load a key of a seed's words with another passphrase.
     LoadOther(u32),
     /// Remove a key.
@@ -88,7 +92,9 @@ impl Draw {
     pub fn step(&mut self) -> Step {
         let (a, b) = (self.next() >> 8, self.next() >> 8);
         match self.below(100) {
-            0..=54 => Step::Next(a),
+            0..=48 => Step::Next(a),
+            49..=51 => Step::Again(a),
+            52..=54 => Step::Behind(a),
             55..=57 => Step::Load(a),
             58 => Step::LoadOther(a),
             59 => Step::Remove(a),

@@ -4,6 +4,7 @@
 use faraday_app_test::{TestView, test_compute};
 use faraday_crypto::Zeroizing;
 use faraday_kernel::session::NoRandomness;
+use faraday_kernel::vaults::{Known, KnownRecord, Name, Unread};
 use faraday_kernel::{Carried, ChangeId, Feature};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN};
@@ -354,7 +355,20 @@ fn what_the_lock_did_is_carried_once() {
     let mut state = State::new(Outcomes::default());
     let kept = || crate::Kept {
         vault: [7; 32],
-        holds: vec![Text::of("k73c5da0a"), Text::of("wab")],
+        holds: vec![
+            KnownRecord {
+                name: Name::string("73c5da0a", 2, *b"cash", b'c'),
+                known: Known::Unknown(Unread::NoKey),
+                beside: true,
+                wallets: vec![Text::of("ab"), Text::of("cd")],
+            },
+            KnownRecord {
+                name: Name::wallet("ab"),
+                known: Known::Plans,
+                beside: false,
+                wallets: Vec::new(),
+            },
+        ],
     };
     state.outcomes.push(crate::Outcome {
         id: None,

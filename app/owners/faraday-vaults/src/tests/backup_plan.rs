@@ -6,8 +6,8 @@ use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
-    self, BackupLock, BackupSave, Bars, Change, LockRefused, LockVault, Need, Part, Plan,
-    PlanChange, SaveFrom, plan_token, wallet_same, wallet_token,
+    self, BackupLock, BackupSave, Bars, Change, LockRefused, LockVault, Name, Need, Part, Plan,
+    PlanChange, SaveFrom, wallet_same,
 };
 use faraday_kernel::{AnyChange, ChangeId, Feature};
 use faraday_plan::text::plan_digest;
@@ -26,7 +26,7 @@ fn plan_need(policy: &WalletPolicy, shape: &Shape, answers: &Answers) -> Need {
     let digest = plan_digest(&answers.to_text(), &seeds);
     Need {
         part: Part::Plan,
-        is: Some(plan_token(&wallet_same(policy), &digest)),
+        is: Some(Name::plan(&wallet_same(policy), &digest)),
         more: None,
     }
 }
@@ -124,7 +124,7 @@ fn a_wallet_held_in_another_key_order_is_held() {
         parts: vec![(
             Need {
                 part: Part::Wallet,
-                is: Some(wallet_token(&same)),
+                is: Some(Name::wallet(&same)),
                 more: None,
             },
             SaveFrom::Wallet(cx.view.session.wallets()[0].id),

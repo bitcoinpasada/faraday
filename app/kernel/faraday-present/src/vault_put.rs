@@ -6,7 +6,7 @@
 
 use faraday_kernel::View;
 use faraday_kernel::session::VaultFiles;
-use faraday_kernel::vaults::{Need, Part, PutRefusal};
+use faraday_kernel::vaults::{Name, Need, Part, PutRefusal};
 use faraday_organisms::{ButtonModel, Offered, Pressed, Shown, Style};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -37,7 +37,7 @@ pub fn vault_label(view: &View<'_>) -> Option<Text> {
 pub fn part_words(s: &Strings, need: &Need, seed: &dyn Fn(usize) -> Text, keys: usize) -> Text {
     match need.part {
         Part::Seed(i) => {
-            let with = need.is.as_ref().is_some_and(|t| t.starts_with('p'));
+            let with = matches!(need.is, Some(Name::Key(_, true)));
             let words = if with {
                 s.vault_item_seed_passphrase
             } else {
@@ -47,6 +47,7 @@ pub fn part_words(s: &Strings, need: &Need, seed: &dyn Fn(usize) -> Text, keys: 
         }
         Part::Passphrase(i) => Text::fill(s.plan_passphrase_label, &[&seed(i)]),
         Part::String(i, j) => Text::fill(s.c32_vault_row, &[&string_letter(j), &seed(i)]),
+        Part::OldString(i, j) => Text::fill(s.c32_vault_old_row, &[&string_letter(j), &seed(i)]),
         Part::Share(j) => {
             let (n, of) = (Text::num(j as u64 + 1), Text::num(keys as u64));
             Text::fill(s.vault_item_share, &[&n, &of])

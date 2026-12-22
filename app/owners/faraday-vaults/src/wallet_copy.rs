@@ -9,8 +9,8 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
-    self, CopyAsk, CopyStop, PutRefusal, VaultRecord, WalletCopied, WalletCopy, is_record,
-    read_vault, vault_others, vault_token, vault_tokens, wallet_same,
+    self, CopyAsk, CopyStop, PutRefusal, VaultRecord, WalletCopied, WalletCopy, read_vault,
+    vault_holds, vault_others, wallet_same,
 };
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys::fp_text;
@@ -236,20 +236,20 @@ fn gather(
         let before = match kept {
             Some((_, tokens)) => tokens.clone(),
             None => {
-                let all = vault_tokens(&state.open.store, id, copy.reads(id), "");
-                all.into_iter().filter(|t| is_record(t)).collect()
+                let all = vault_holds(copy.reads(id));
+                all.iter().map(|h| h.name.to_text()).collect()
             }
         };
         let others = vault_others(copy.reads(id), &|p| copy.ours(p));
         seeds(state, &copy, v.number, &mut w, cx)?;
         description(state, &copy, v.number, &mut w)?;
-        // Only what this flow put into the vault is taken out: never what it held before, never a
-        // key while it holds a record of another wallet.
-        let records = state.open.store.records(id);
+        // Only what this flow put into the vault is taken out, and only while its secret is held
+        // elsewhere too: never what it held before, never a key while it holds a record of another
+        // wallet.
         w.out.retain(|&at| {
             copy.reads(id).iter().find(|r| r.at == at).is_some_and(|r| {
-                let token = records.get(at).and_then(|x| vault_token(x, r));
-                !token.is_some_and(|t| before.contains(&t))
+                let held = r.held.as_ref();
+                held.is_some_and(|h| h.beside && !before.contains(&h.name.to_text()))
                     && !(r.kind == kind::KEY && !others.is_empty())
             })
         });

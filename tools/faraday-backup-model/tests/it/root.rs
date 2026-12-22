@@ -93,7 +93,7 @@ pub enum Do {
     RemoveKey(KeyId),
     /// Remove every key.
     RemoveAll,
-    /// Load a wallet.
+    /// Load a wallet, as one the person has already: its keys need not be here.
     AddWallet(Box<WalletPolicy>, Text),
     /// Read a file of the Inbox or the Outbox.
     Read(faraday_kernel::FileId),
@@ -204,21 +204,13 @@ impl Feature for App {
                     failed("remove every key", d)
                 }),
                 Do::AddWallet(policy, name) => none().change(
-                    session::AddWallet {
+                    session::AddKept {
                         policy: *policy,
                         name: Some(name),
                         source: session::WalletSource::Made,
                     },
                     false,
-                    |_, d| {
-                        failed(
-                            "load a wallet",
-                            d.map_err(|why| match why {
-                                session::AddRefusal::Refused(why) => format!("{why:?}"),
-                                _ => String::from("it asks first"),
-                            }),
-                        )
-                    },
+                    |_, d| failed("load a wallet", d),
                 ),
                 Do::Bring(name, bytes) => none().change(
                     session::PutInbox {

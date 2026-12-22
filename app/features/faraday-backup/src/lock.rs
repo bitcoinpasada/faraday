@@ -7,8 +7,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletId;
 use faraday_kernel::session::WalletView;
 use faraday_kernel::vaults::{
-    BackupLock, BackupRefusal, BackupRefused, LockRefused, LockVault, is_record, read_vault,
-    vault_others, vault_tokens, wallet_same,
+    BackupLock, BackupRefusal, BackupRefused, LockRefused, LockVault, read_vault, vault_holds,
+    vault_others, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public};
 use faraday_plan::{Answers, Item, Shape};
@@ -74,7 +74,8 @@ pub struct HandedVault {
     pub id: [u8; 32],
     /// The file it was opened from.
     pub file: Text,
-    /// What it held before this backup first saved into it.
+    /// What it held before this backup first saved into it, by name
+    /// (`faraday_kernel::vaults::Name::to_text`).
     pub before: Vec<Text>,
     /// The keys, by fingerprint, another wallet's record in it names.
     pub others: Vec<Text>,
@@ -202,7 +203,8 @@ impl BackUp {
     }
 
     /// Why Lock and write is not offered: a vault keeps the plan for the other key order, the
-    /// open vaults keep copies of the plan that differ, or an item before it is still to do.
+    /// open vaults keep copies of the plan that differ, an item before it is still to do, or the
+    /// plan keeps a seed or a passphrase nowhere.
     pub(crate) fn lock_refusal(&self) -> Option<Refusal> {
         // Before any vault is asked for: no unlock helps a backup whose plan is already locked.
         if self.past_lock() {
@@ -214,10 +216,15 @@ impl BackUp {
         if self.plans_differ() {
             return Some(Refusal::PlansDiffer);
         }
-        self.rows()
+        if self
+            .rows()
             .iter()
             .any(|r| r.item != Item::Sticks && !r.done)
-            .then_some(Refusal::ItemsLeft)
+        {
+            return Some(Refusal::ItemsLeft);
+        }
+        // A key that came or went since Make the checklist has changed what the plan is to keep.
+        self.kept_nowhere()
     }
 
     /// Costs a PBKDF2 per key record of each vault of the plan. The open vault each vault of the
@@ -251,9 +258,10 @@ impl BackUp {
                     number,
                     id: saved.id,
                     file,
-                    before: vault_tokens(store, vault, &read, &same)
-                        .into_iter()
-                        .filter(|t| is_record(t) && !saved.wrote.contains(t))
+                    before: vault_holds(&read)
+                        .iter()
+                        .filter(|h| !saved.wrote.contains(&h.name))
+                        .map(|h| h.name.to_text())
                         .collect(),
                     others: vault_others(&read, &|p| wallet_same(p) == same),
                 })

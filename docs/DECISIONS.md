@@ -368,3 +368,4 @@ Read this table, then only the decision you need.
 | [F358](decisions/F358.md) | Finishing a flow lands on Home with what it made marked, backing out returns where it began, and a thing's options are Tools filtered to it | 2026-12-10 | Active | design |
 | [F359](decisions/F359.md) | A flow on the step-flow runner resumes at its first step not done, with everything it was given kept | 2026-12-10 | Active | design |
 | [F360](decisions/F360.md) | One testing standard: a test stays only if it can say what it guards, what would break it and that no other test would, and lints hold the form of the suite | 2026-12-17 | Active | repository |
+| [F361](decisions/F361.md) | A string of a rotated codex32 set stays in a vault, named, while its key is not loaded, and goes once it is | 2026-12-22 | Active | backup |

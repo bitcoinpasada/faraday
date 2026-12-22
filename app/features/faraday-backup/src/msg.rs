@@ -111,6 +111,9 @@ pub enum Own {
     Replace(bool),
     /// The vault owner's answer to dating a copy matched in the plan's notes.
     Dated(Result<(), faraday_kernel::vaults::PlanRefusal>),
+    /// The session's answer to the strings given it to keep with their key; its notice of a key
+    /// that changed has the vaults read again.
+    StringsKept,
     /// A press on the board.
     Board(BoardPress),
     /// The wallet's flow is past its lock, or no longer: paper and files stay as made.

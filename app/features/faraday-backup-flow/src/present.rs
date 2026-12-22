@@ -1008,6 +1008,10 @@ impl BackupFlow {
                 s.backup_flow_sealed_without,
                 &[&vault_name(s, *v), &self.part_name(s, need)],
             ),
+            Problem::NotWhole(v, Some(Lack::Unknown(need))) => Text::fill(
+                s.backup_flow_sealed_unread,
+                &[&vault_name(s, *v), &self.part_name(s, need)],
+            ),
             Problem::NotWhole(v, None) => {
                 Text::fill(s.backup_flow_not_whole, &[&vault_name(s, *v)])
             }

@@ -5,6 +5,7 @@
 mod look;
 mod machine;
 mod model;
+mod orders;
 mod plan;
 mod read;
 mod root;
@@ -37,7 +38,7 @@ fn drawn(seed: u64) -> (Setup, Vec<Step>) {
     let setup = Setup::drawn(&mut d);
     // A plan is made first, most often moved about by hand; then anything.
     let mut steps = vec![Step::Begin];
-    if setup.wallet == truth::Wallet::Codex32 && d.below(4) > 0 {
+    if setup.wallet.has_strings() && d.below(4) > 0 {
         // Its strings are on the paper of a new plan; a ready plan has its words in their place.
         steps.extend([Step::AddVault(0), Step::AddVault(d.next())]);
         steps.extend((0..2).map(|_| Step::Shift(d.next() >> 8, d.next() >> 8)));
@@ -140,12 +141,12 @@ fn runs(next: &AtomicU64, last: u64, until: Instant, sum: &Mutex<Sum>) {
     }
 }
 
-/// The runs the push's check makes. Each was seen to fail with the faults it is here for put back: a
-/// set made anew under its old name beside the old one's strings, and a key let go before its string
-/// is on a stick (21); another vault's seed, and a wallet written in another order of its keys (48);
-/// an old plan (60); a vault locked by itself just before Lock and write (73); a key removed in the
-/// middle of its backup with the plan changed after (130).
-const FIXED: [u64; 5] = [21, 48, 60, 73, 130];
+/// The runs the push's check makes, beside the orders of `orders.rs`. Each was seen to fail with
+/// the faults it is here for put back: a string or a passphrase told by its name alone, and an item
+/// done without asking (7); a vault's want lost with a key removed (22); a key let go before its
+/// string or passphrase is on a stick, and a vault locked by itself just before Lock and write
+/// (24); another vault's seed (61).
+const FIXED: [u64; 4] = [7, 22, 24, 61];
 
 /// Invariant: In each of a few orders of ordinary steps (a key removed, a vault locked, the plan changed, an older copy opened) no backup says it is done, sealed or written without what its plan puts there, none lets a key go early, deletes the last copy of a secret or keeps one where the plan does not, and each reaches its end.
 /// Regression: Three reviews each found orders nobody had thought of: a save that deleted a key held nowhere else, a stick written with an old set's string, a vault with another vault's seed.

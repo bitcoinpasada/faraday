@@ -1,10 +1,11 @@
 use faraday_kernel::medium::Words;
-use faraday_kernel::vaults::{Need, Part};
+use faraday_kernel::vaults::{Gap, Need, Part, Unread};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::board::BoardModel;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, RevealForm, RowModel, Shown, Style};
 use faraday_plan::Item;
+use faraday_present::vault_put::string_letter;
 use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow, board};
 use faraday_strings::EN;
 use faraday_text::{Text, text};
@@ -507,16 +508,32 @@ fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_
     match why {
         BackupRefusal::Put(put) => faraday_present::vault_put::put_words(show.strings(), put, None),
         BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
-        BackupRefusal::Lacks(Part::String(_, j)) => Text::fill(
-            EN.backup_vault_string_not_here,
-            &[faraday_present::vault_put::string_letter(j).as_str()],
+        BackupRefusal::Lacks(gap) => gap_words(gap),
+        BackupRefusal::Holds => Text::of(EN.backup_vault_still_holds),
+    }
+}
+
+/// Why a vault does not hold one thing the plan puts there, and what to do.
+fn gap_words(gap: Gap) -> Text {
+    match gap {
+        Gap::Unknown(Part::String(_, j), why) => Text::fill(
+            match why {
+                Unread::NoKey => EN.backup_vault_string_no_key,
+                Unread::FewStrings => EN.backup_vault_string_unproved,
+            },
+            &[string_letter(j).as_str()],
         ),
-        BackupRefusal::Lacks(Part::Share(_)) => Text::of(EN.backup_sheets_rebuild_another),
-        BackupRefusal::Lacks(Part::Seed(_) | Part::Passphrase(_)) => {
+        Gap::Missing(Part::String(_, j)) => Text::fill(
+            EN.backup_vault_string_not_here,
+            &[string_letter(j).as_str()],
+        ),
+        Gap::Missing(Part::Share(_)) => Text::of(EN.backup_sheets_rebuild_another),
+        Gap::Missing(Part::Seed(_) | Part::Passphrase(_)) | Gap::Unknown(..) => {
             Text::of(EN.backup_vault_key_not_here)
         }
-        BackupRefusal::Lacks(Part::Wallet | Part::Plan) => Text::of(EN.vaults_cannot_write),
-        BackupRefusal::Holds => Text::of(EN.backup_vault_still_holds),
+        Gap::Missing(Part::Wallet | Part::Plan | Part::OldString(..)) => {
+            Text::of(EN.vaults_cannot_write)
+        }
     }
 }
 

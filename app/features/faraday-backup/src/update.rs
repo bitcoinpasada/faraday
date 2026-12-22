@@ -237,10 +237,7 @@ impl StepFlow for BackUp {
                 if let Some(Item::Codex32(i)) = item {
                     match self.c32_onward(i) {
                         C32Onward::Counted => return Ok(self.set_action(SetAction::Counted, cx)),
-                        C32Onward::Typed => {
-                            self.c32_next(cx);
-                            return Ok(FlowFx::<BackUp>::none());
-                        }
+                        C32Onward::Typed => return Ok(self.c32_next(cx)),
                         C32Onward::Item => {}
                     }
                 }
@@ -292,7 +289,7 @@ impl StepFlow for BackUp {
             (Stage::Checklist, None) if self.all_done() => {
                 Ok(FlowFx::<BackUp>::none().out(self.finished()))
             }
-            (Stage::Checklist, None) => Err(Refusal::ItemsLeft),
+            (Stage::Checklist, None) => Err(self.end_refusal().unwrap_or(Refusal::ItemsLeft)),
         }
     }
 
@@ -341,7 +338,7 @@ impl StepFlow for BackUp {
             },
             // The rows are choices; the backup ends once every one is done.
             (Stage::Checklist, None) if self.all_done() => Onward::Ready,
-            (Stage::Checklist, None) => Onward::Hidden,
+            (Stage::Checklist, None) => self.end_refusal().map_or(Onward::Hidden, Onward::Refused),
         }
     }
 
@@ -539,6 +536,7 @@ impl StepFlow for BackUp {
             | Own::LockAnswered(_)
             | Own::AddPassphrase
             | Own::Dated(_)
+            | Own::StringsKept
             | Own::PartChecked { .. }
             | Own::Kef(_)
             | Own::CopyShow
@@ -760,7 +758,7 @@ impl BackUp {
             Own::PartsMade { seed, parts } => self.parts_made(seed, parts, cx),
             Own::StringsMade { seed, strings } => {
                 self.c32_made(seed, strings);
-                FlowFx::<BackUp>::none()
+                self.strings_kept(seed)
             }
             Own::OpenString(j) => {
                 self.c32_open(j);
@@ -795,14 +793,8 @@ impl BackUp {
                 self.c32_scanned(&text, cx);
                 FlowFx::<BackUp>::none()
             }
-            Own::StringNext => {
-                self.c32_next(cx);
-                FlowFx::<BackUp>::none()
-            }
-            Own::StringSkip => {
-                self.c32_skip(cx);
-                FlowFx::<BackUp>::none()
-            }
+            Own::StringNext => self.c32_next(cx),
+            Own::StringSkip => self.c32_skip(cx),
             Own::StringList => {
                 self.c32_list();
                 FlowFx::<BackUp>::none()
@@ -902,6 +894,7 @@ impl BackUp {
             Own::Dated(Ok(()) | Err(faraday_kernel::vaults::PlanRefusal::NoVault)) => {
                 FlowFx::<BackUp>::none()
             }
+            Own::StringsKept => FlowFx::<BackUp>::none(),
             Own::Dated(Err(why)) => FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why)),
             Own::SetK(d) => self.set_action(SetAction::K(d), cx),
             Own::SetN(d) => self.set_action(SetAction::N(d), cx),
@@ -955,9 +948,8 @@ impl BackUp {
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
         }
-        let seeds: Vec<usize> = (0..self.shape().seeds.len()).collect();
-        if let Some(line) = faraday_plan::kept_nowhere_on(self.shape(), mapped, &seeds) {
-            return Some(Refusal::KeptNowhere(line));
+        if let Some(why) = self.kept_nowhere() {
+            return Some(why);
         }
         if self.answers().empty_vault().is_some() {
             return Some(Refusal::EmptyVault);
@@ -972,6 +964,21 @@ impl BackUp {
             )));
         }
         None
+    }
+
+    /// A seed the plan keeps nowhere, or whose passphrase it keeps nowhere, of every key that was
+    /// here in this backup: asked at Make the checklist, and again wherever the backup is locked to
+    /// be written or ends, as a key may come or go once the checklist is made.
+    pub(crate) fn kept_nowhere(&self) -> Option<Refusal> {
+        let seeds: Vec<usize> = (0..self.kept_shape().seeds.len()).collect();
+        faraday_plan::kept_nowhere_on(self.kept_shape(), self.kept_mapped()?, &seeds)
+            .map(Refusal::KeptNowhere)
+    }
+
+    /// Why a checklist with every item done is no backup; `None` while an item is left.
+    fn end_refusal(&self) -> Option<Refusal> {
+        let done = !self.rows().is_empty() && self.waiting().is_none();
+        done.then(|| self.kept_nowhere()).flatten()
     }
 
     fn make_checklist(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
