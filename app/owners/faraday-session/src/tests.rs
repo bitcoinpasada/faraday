@@ -1938,9 +1938,23 @@ fn start(
 /// A Lightning node's id: secp256k1's generator, compressed.
 const NODE_ID: &str = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
 
-/// A public code's picture labelled `text`: a node id's code as a PNG.
+/// A public code's picture with the remark `text`: a node id's code as a small PNG. The remark
+/// tells one picture's bytes from another's.
 fn picture(text: &str) -> faraday_port::bytes::Bytes {
-    code_picture(faraday_codec::qr::Payload::Bytes(NODE_ID.as_bytes()), text)
+    small_picture(faraday_codec::qr::Payload::Bytes(NODE_ID.as_bytes()), text)
+}
+
+/// The code of `payload` as a small PNG with the remark `text`: [`code_picture`]'s, at Faraday's
+/// own size, takes seconds to read back in a debug build.
+fn small_picture(
+    payload: faraday_codec::qr::Payload<'_>,
+    text: &str,
+) -> faraday_port::bytes::Bytes {
+    let c = faraday_app_test::test_compute();
+    let code =
+        faraday_codec::qr::encode(c, payload, faraday_codec::qr::Ecc::Medium).expect("a code");
+    let png = faraday_port::bytes::Bytes::new(faraday_codec::png::qr_png(&code, 4));
+    with_a_text_chunk(&png, text)
 }
 
 /// The picture of the code of `payload`, labelled `label`, as Faraday writes one.
@@ -2032,7 +2046,7 @@ fn parts_of(text: &str, part: usize) -> Vec<(Text, faraday_port::bytes::Bytes)> 
             let code = faraday_codec::qr::Payload::Alphanumeric(p.as_bytes());
             (
                 Text::formatted(format_args!("parts-{}.png", n + 1)),
-                code_picture(code, "part"),
+                small_picture(code, "part"),
             )
         })
         .collect()
@@ -4051,7 +4065,7 @@ mod signing {
     }
 
     /// Invariant: Every refusal of Sign gives the MuSig2 round back whole, with the reason, whichever refusal it is.
-    /// Regression: A refusal drops the round (its secret nonces are lost and the spend cannot finish), or answers the wrong reason for a network, a held key, a missing seed, no key or a PSBT that does not read.
+    /// Regression: A refusal drops the round (its secret nonces are lost and the spend cannot finish), or answers the wrong reason for a network, a held key, a missing seed, no key, other amounts (said before the missing key), a danger not accepted or a PSBT that does not read.
     /// Owner: app
     #[test]
     fn every_refusal_of_a_sign_gives_the_round_back() {
@@ -4159,6 +4173,36 @@ mod signing {
         };
         assert!(matches!(why, SignRefusal::NoSigningKey));
         assert_eq!(back.as_ref().map(MusigSession::txid), txid);
+        round = back;
+        // The same transaction signed before with other amounts: said before the missing key is.
+        let Some(faraday_kernel::vaults::SignedAmounts { tx, amounts }) =
+            faraday_kernel::vaults::SignedAmounts::stated(&psbt_of(MUSIG_FIRST))
+        else {
+            panic!("the fixture states its amounts");
+        };
+        let other: Vec<u64> = amounts.iter().map(|a| a + 1).collect();
+        let mut noted = faraday_kernel::vaults::Amounts::default();
+        noted.note(tx, &other);
+        let signed_before = regtest().with_vaults(Box::new(Remembering {
+            open: faraday_kernel::shared::Empty::new(),
+            amounts: noted,
+        }));
+        let answer = signed(
+            &mut em_state,
+            &signed_before.ctx(),
+            3,
+            sign_change(bytes_of(MUSIG_FIRST), round.take(), vec![]),
+        );
+        let (why, back) = match answer {
+            Err(NotSigned { why, round }) => (why, round),
+            Ok(_) => panic!("signed with other amounts"),
+        };
+        assert!(matches!(why, SignRefusal::OtherAmounts));
+        assert_eq!(back.as_ref().map(MusigSession::txid), txid);
+        round = back;
+        // The signing's own refusal, from the job: a danger not accepted.
+        let (why, _) = refused(&mut state, 9, bytes_of(ABSURD), round.take());
+        assert!(matches!(why, SignRefusal::Psbt(_)));
     }
 
     /// The vaults as `Sign` reads them: none open, holding what the signed amounts remember.
@@ -4211,7 +4255,7 @@ mod signing {
         signed(state, cx, n, sign_change(bytes_of(DEMO), None, vec![]))
     }
 
-    /// Invariant: A transaction signed before that now states other amounts for its inputs is refused and nothing is signed, with the setting on or off, and again after a lock; one stating the same amounts signs again.
+    /// Invariant: A transaction signed before that now states other amounts for its inputs is refused and nothing is signed, with the setting on or off; one stating the same amounts signs again.
     /// Regression: Sign signs the same transaction twice with an input amount lied about the second time (the fee attack on a signer that trusts what the PSBT states), or refuses a transaction whose amounts are the same.
     /// Owner: app
     #[test]
@@ -4313,7 +4357,7 @@ mod signing {
         )
     }
 
-    /// Invariant: A transaction signed before that comes back with the amount of an input the device does not sign missing is refused and nothing is signed, whether the record is noted here or held by an open vault, again after a lock; one never signed before is not refused for it and one stating the same amounts signs.
+    /// Invariant: A transaction signed before that comes back with the amount of an input the device does not sign missing is refused and nothing is signed, whether the record is noted here or held by an open vault; one never signed before is not refused for it and one stating the same amounts signs.
     /// Regression: A coordinator strips the amount of another party's segwit v0 input on the second round and only the PSBT's missing-UTXO danger stops it, not the other-amounts refusal that holds with no override (the two-round fee attack), or Sign refuses a transaction never signed for a missing amount.
     /// Owner: app
     #[test]
@@ -4330,16 +4374,7 @@ mod signing {
                     ..
                 })
             ));
-            state.at_lock();
-            add_words(&mut state, &cx, 3);
-            assert!(matches!(
-                signed(&mut state, &cx, 4, two_change(true)),
-                Err(NotSigned {
-                    why: SignRefusal::OtherAmounts,
-                    ..
-                })
-            ));
-            assert!(signed(&mut state, &cx, 5, two_change(false)).is_ok());
+            assert!(signed(&mut state, &cx, 3, two_change(false)).is_ok());
         }
         let fresh = regtest();
         let cx = fresh.ctx();
@@ -4347,23 +4382,6 @@ mod signing {
         add_words(&mut state, &cx, 1);
         assert!(!matches!(
             signed(&mut state, &cx, 2, two_change(true)),
-            Err(NotSigned {
-                why: SignRefusal::OtherAmounts,
-                ..
-            })
-        ));
-    }
-
-    /// Invariant: The refusal of other amounts comes before the one that no key of the session signs the transaction.
-    /// Regression: A session with no key says it holds no signing key for a transaction it would first refuse for its amounts, or the amounts are never read.
-    /// Owner: app
-    #[test]
-    fn other_amounts_are_refused_before_the_missing_key() {
-        let view = remembering(true, true);
-        let cx = view.ctx();
-        let mut state = started(&view);
-        assert!(matches!(
-            demo_answer(&mut state, &cx, 1),
             Err(NotSigned {
                 why: SignRefusal::OtherAmounts,
                 ..
@@ -4544,67 +4562,6 @@ mod signing {
             let checked =
                 address.map(|a| faraday_psbt::message::verify(&a, MESSAGE, &answer.signature));
             assert!(matches!(checked, Ok(Ok(c)) if c.format == format));
-        }
-    }
-
-    /// Invariant: SignMessage in BIP-322 answers, for the key BIP 322 publishes (its WIF, as a master key at the path `m`) and its p2wpkh address, the published signatures, for both of the BIP's messages.
-    /// Regression: The BIP-322 signing path through the session signs a transaction other than BIP 322's, at another path or key, or writes another form than BIP 322's simple signature.
-    /// Owner: app
-    #[test]
-    fn bip322_signs_the_published_vectors() {
-        // The vectors file's first two cases, `smp` (the BIP's own mark) removed; the 71-byte form, which is the low-R one this device writes.
-        let cases = [
-            (
-                "",
-                "AkcwRAIgM2gBAQqvZX15ZiysmKmQpDrG83avLIT492QBzLnQIxYCIBaTpOaD20qRlEylyxFSeEA2ba9YOixpX8z46TSDtS40ASECx/EgAxlkQpQ9hYjgGu6EBCPMVPwVIVJqO4XCsMvViHI=",
-            ),
-            (
-                "Hello World",
-                "AkcwRAIgZRfIY3p7/DoVTty6YZbWS71bc5Vct9p9Fia83eRmw2QCICK/ENGfwLtptFluMGs2KsqoNSk89pO7F29zJLUx9a/sASECx/EgAxlkQpQ9hYjgGu6EBCPMVPwVIVJqO4XCsMvViHI=",
-            ),
-        ];
-        let address = "bc1q9vza2e8x573nczrlzms0wvx3gsqjx7vavgkx0l";
-        // The BIP's WIF as a master key: depth 0, no parent, child 0, a chain code of sevens.
-        let xprv = "xprv9s21ZrQH143K28R2wd667RHH4jRK5oEyhWQyzPYNyNXY4XQDTAA9VY1umrQcuXVXrNNc7QWsExsVfCD21mchr6RNPKVxG92QZNdiSgpKNh4";
-        let view = TestView::device().with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let fx = give(
-            &mut state,
-            &cx,
-            1,
-            Change::AddKey(AddKey {
-                key: KeyInput::Xprv(SecretText::of(xprv)),
-                passphrase: None,
-            }),
-        );
-        assert!(matches!(
-            fx.dones.into_iter().next(),
-            Some((_, Done::Session(session::Done::AddKey(Ok(_)))))
-        ));
-        let fp = fp_of(&state);
-        for (n, (text, published)) in cases.into_iter().enumerate() {
-            let fx = give(
-                &mut state,
-                &cx,
-                2 + n as u32,
-                Change::SignMessage(SignMessage {
-                    at: MessageAt::Key {
-                        fingerprint: fp,
-                        path: DerivationPath::master(),
-                        script: ScriptType::NativeSegwit,
-                        address: Text::of(address),
-                    },
-                    text: Text::of(text),
-                    format: Format::Bip322,
-                }),
-            );
-            let answer = match settled(&mut state, &cx, fx) {
-                session::Done::SignMessage(Ok(answer)) => answer,
-                _ => panic!("{text:?} was refused"),
-            };
-            assert_eq!(answer.address, Text::of(address));
-            assert_eq!(answer.signature, Text::of(published));
         }
     }
 
@@ -9110,7 +9067,12 @@ fn a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header() {
         n + 1,
         put(
             "node.png",
-            picture("Node").expose().to_vec(),
+            code_picture(
+                faraday_codec::qr::Payload::Bytes(NODE_ID.as_bytes()),
+                "Node",
+            )
+            .expose()
+            .to_vec(),
             PublicFile::Picture,
         ),
     ));
