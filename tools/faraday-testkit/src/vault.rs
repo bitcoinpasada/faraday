@@ -527,3 +527,53 @@ pub(crate) fn vault_of_gpg() -> Result<Vec<u8>, Text> {
         .with(gpg_field::USER_ID, b"Faraday test");
     kdbx_vault("GPG vault", VAULT_PASSPHRASE, 0x7d, vec![key])
 }
+
+/// An empty vault labelled `label` under the test passphrase, its identifier made of `id`.
+pub(crate) fn empty_vault(label: &str, id: u8) -> Result<Vec<u8>, Text> {
+    kdbx_vault(label, VAULT_PASSPHRASE, id, Vec::<Record>::new())
+}
+
+/// What vault file `file` under the test passphrase keeps of a backup, a line for each record as
+/// the file holds it, sorted: the secrets themselves, so that a test compares them with what a
+/// person typed and never with what Faraday says a vault holds.
+pub(crate) fn backup_lines(file: &[u8]) -> Result<Vec<String>, Text> {
+    let opened = faraday_vault::file::open(&compute(), file, VAULT_PASSPHRASE)
+        .map_err(|e| text!("{e:?}"))?;
+    let read = opened.read();
+    let items = read.items.iter().filter_map(|i| match &i.body {
+        kdbx::items::Body::Record(r) => Some(r),
+        _ => None,
+    });
+    let mut lines: Vec<String> = items
+        .chain(read.custom.iter().map(|c| &c.record))
+        .filter_map(backup_line)
+        .collect();
+    lines.sort_unstable();
+    Ok(lines)
+}
+
+/// Record `r` as [`backup_lines`] says it; none for one no backup writes.
+fn backup_line(r: &Record) -> Option<String> {
+    let of = |n: u8| r.text(n).unwrap_or_default();
+    Some(match r.kind {
+        kind::KEY => {
+            let words = records::words_of(r).map(|m| {
+                let word = |&i: &u16| m.language().word(i);
+                m.indices().iter().map(word).collect::<Vec<_>>().join(" ")
+            });
+            let words = words.unwrap_or_else(|| of(field::KEY_ELECTRUM).to_string());
+            let kept = [of(field::KEY_PASSPHRASE), of(field::KEY_EXTENSION)].concat();
+            match (words.is_empty(), kept.is_empty()) {
+                (true, _) => String::from("master seed"),
+                (false, true) => format!("words {words}"),
+                (false, false) => format!("words {words} + {kept}"),
+            }
+        }
+        kind::PASSPHRASE => format!("passphrase {}", of(field::PASSPHRASE)),
+        kind::CODEX32_SHARE => format!("string {}", of(field::CODEX32_STRING)),
+        kind::WALLET => format!("wallet {}", of(field::WALLET)),
+        kind::WALLET_SHARE => format!("share {}", of(field::SHARE)),
+        kind::PLAN => String::from("plan"),
+        _ => return None,
+    })
+}

@@ -49,6 +49,7 @@ mod selftest_toast;
 mod backup_release;
 mod backup_scan_waits;
 mod backup_seed_files;
+mod backup_sticks_read_back;
 mod backup_vault_keeps;
 mod backup_vault_save;
 mod backups_pair;

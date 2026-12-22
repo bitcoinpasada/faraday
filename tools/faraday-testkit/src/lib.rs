@@ -379,6 +379,18 @@ pub fn key_vault(words: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::key_vault(words)?)
 }
 
+/// An empty vault labelled `label` under the test vault's passphrase, its identifier made of `id`.
+pub fn empty_vault(label: &str, id: u8) -> Result<Vec<u8>, KitError> {
+    Ok(vault::empty_vault(label, id)?)
+}
+
+/// What vault file `file` under the test vault's passphrase keeps of a backup, a line for each
+/// record as the file holds it, sorted: `words` (then `+` and the passphrase or extension stored
+/// with them), `passphrase`, `string`, `share`, `wallet`, `plan`.
+pub fn backup_lines(file: &[u8]) -> Result<Vec<String>, KitError> {
+    Ok(vault::backup_lines(file)?)
+}
+
 /// A vault labelled "Wallet vault" under the test vault's passphrase holding the key of `words` and
 /// the wallet of `descriptor`.
 pub fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, KitError> {

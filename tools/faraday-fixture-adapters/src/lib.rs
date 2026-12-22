@@ -791,6 +791,13 @@ impl Fixtures {
         &self.written
     }
 
+    /// The bytes of file `name` on stick `stick` as they are now.
+    #[must_use]
+    pub fn on_stick(&self, stick: &StickId, name: &str) -> Option<&[u8]> {
+        let stick = self.sticks.iter().find(|s| s.id == *stick)?;
+        stick.files.get(name).map(Vec::as_slice)
+    }
+
     /// Every order carried, in order.
     #[must_use]
     pub fn orders(&self) -> &[Order] {
