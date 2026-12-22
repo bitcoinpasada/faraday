@@ -134,21 +134,71 @@ fn a_pill_puts_a_stick_in_and_pulls_it_out() {
     }
 }
 
-/// Invariant: A session that starts again (a reset) is told of every stick that is in, though none changed since the last listing.
-/// Regression: The sticks listed again for a reset were listed only if they differed from the last listing, so the new session saw none.
+/// Invariant: A session that starts again (a reset) is told of every stick that is in and of Downloads, though nothing changed since the last listing.
+/// Regression: Sticks and Downloads were told again only if they differed from the last listing, so the new session saw none.
 /// Owner: adapter
 #[test]
-fn a_reset_lists_the_sticks_again_though_none_changed() {
+fn a_reset_lists_the_sticks_and_downloads_again_though_nothing_changed() {
     let dir = folder("reset-lists");
     let (downloads, print) = (folder("reset-dl"), folder("reset-print"));
     let mut d = desktop(&dir, &downloads, &print);
-    let first = sticks_now(&mut d, |_| true);
+    /// The next listing of the sticks, once Downloads has been told too.
+    fn told(d: &mut Desktop) -> Vec<StickInfo> {
+        let (mut sticks, mut listed) = (None, false);
+        next(d, |e| {
+            match e {
+                Event::Sticks(SticksFact::Listed(l)) => sticks = Some(l),
+                Event::Host(HostFact::Downloads { .. }) => listed = true,
+                _ => {}
+            }
+            listed.then(|| sticks.take()).flatten()
+        })
+    }
+    let first = told(&mut d);
     assert_eq!(first.len(), 1);
     d.carry(Effect::Order(Order::Exit(
         faraday_port::order::Exit::Reset(1),
     )));
-    let again = sticks_now(&mut d, |_| true);
-    assert_eq!(again, first);
+    assert_eq!(told(&mut d), first);
+    for d in [&dir, &downloads, &print] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}
+
+/// Invariant: What the app asked before a reset and was not yet begun is neither done nor answered; what it asks afterwards is.
+/// Regression: An ask of the scope that was locked is answered into the next one, or a file is saved for it.
+/// Owner: adapter
+#[test]
+fn a_dropped_generation_is_neither_done_nor_answered() {
+    let dir = folder("dropped");
+    let (downloads, print) = (folder("dropped-dl"), folder("dropped-print"));
+    let mut d = desktop(&dir, &downloads, &print);
+    d.carry(Effect::Order(Order::Exit(
+        faraday_port::order::Exit::Reset(1),
+    )));
+    let save = |generation, name: &str| {
+        Effect::Ask(
+            AskId { generation, n: 1 },
+            Ask::Host(HostAsk::Save {
+                name: Text::of(name),
+                bytes: Bytes::new(b"x".to_vec()),
+            }),
+        )
+    };
+    let memory = |generation| Effect::Ask(AskId { generation, n: 2 }, Ask::Memory);
+    d.carry(save(1, "dropped.txt"));
+    d.carry(memory(1));
+    d.carry(save(2, "live.txt"));
+    d.carry(memory(2));
+    let mut live = 0;
+    next(&mut d, |e| {
+        if let Event::Answer(a, _) = e {
+            assert_eq!(a.generation, 2, "a dropped ask was answered");
+            live += 1;
+        }
+        (live == 2).then_some(())
+    });
+    assert!(!downloads.join("dropped.txt").exists());
     for d in [&dir, &downloads, &print] {
         let _ = std::fs::remove_dir_all(d);
     }
@@ -194,16 +244,17 @@ fn a_folder_stick_writes_reads_and_refuses() {
         panic!("not read");
     };
     assert_eq!(bytes.expose().as_slice(), b"first");
-    // The name is taken: the file stays what it was.
+    // The name is taken: the file stays what it was, and the second goes beside it.
     d.carry(write(3, "a.txt", b"second", stick("BOOTSTICK")));
-    assert!(matches!(
-        answer(&mut d, 3),
-        Answer::Storage(StorageAnswer::Written(_))
-    ));
-    assert_eq!(
-        std::fs::read(dir.join("BOOTSTICK").join("a.txt")).unwrap(),
-        b"first"
-    );
+    let Answer::Storage(StorageAnswer::Written(Ok(Written::Wrote { wrote_as }))) =
+        answer(&mut d, 3)
+    else {
+        panic!("the second file is not written");
+    };
+    let read = |name: &str| std::fs::read(dir.join("BOOTSTICK").join(name)).unwrap();
+    assert_eq!(read("a.txt"), b"first");
+    assert_ne!(wrote_as.as_str(), "a.txt");
+    assert_eq!(read(wrote_as.as_str()), b"second");
     // STICK-2 is not in.
     d.carry(write(4, "b.txt", b"x", stick("STICK-2")));
     let Answer::Storage(StorageAnswer::Written(Err(why))) = answer(&mut d, 4) else {
@@ -216,7 +267,7 @@ fn a_folder_stick_writes_reads_and_refuses() {
 }
 
 /// Invariant: Downloads is listed to the app, a received file is saved there under a free name and never over a file, and a PDF goes to the print folder.
-/// Regression: A received file that replaces a person's download, or a listing that never reaches the app.
+/// Regression: A received file that replaces a person's download or leaves a staging file beside it, or a listing that never reaches the app.
 /// Owner: adapter
 #[test]
 fn downloads_are_listed_saved_beside_and_printed() {
@@ -244,6 +295,14 @@ fn downloads_are_listed_saved_beside_and_printed() {
         assert!(path.as_str().ends_with(&format!("old ({}).txt", n + 1)));
     }
     assert_eq!(std::fs::read(downloads.join("old.txt")).unwrap(), b"mine");
+    // Each save is one new file, and no staging file stays beside them.
+    let mut names: Vec<_> = std::fs::read_dir(&downloads)
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names, ["old (2).txt", "old (3).txt", "old.txt"]);
     d.carry(Effect::Ask(
         id(3),
         Ask::Print(PrintJob {

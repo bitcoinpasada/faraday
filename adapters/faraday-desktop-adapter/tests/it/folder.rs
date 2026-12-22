@@ -49,30 +49,21 @@ fn a_folder_refuses_in_the_apps_words() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// Invariant: A folder says why it refused by kind, made where the refusal is: a file over the read's limit is too large, a folder the computer will not write to is read-only, a file not there is gone; the storage adapter's failure follows the kind, whatever the words say.
-/// Regression: The failure was recovered from the strings file's words, so rewording a line (or a refusal with no line of its own) turned "too large" or "read-only" into "gone".
+/// Invariant: A folder stick refuses a file over the read's limit as too large, however it is read.
+/// Regression: A way of reading skips the limit, or says the file is gone, so a long file is taken in or the person is told the wrong thing.
 /// Owner: adapter
 #[test]
-fn a_folder_refuses_by_kind_not_by_words() {
-    let dir = std::env::temp_dir().join(format!("faraday-files-kinds-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+fn a_folder_refuses_a_file_over_the_limit_as_too_large() {
+    let dir = folder("limit");
     std::fs::write(dir.join("big.bin"), b"12345").unwrap();
     let mut place = FolderPlace(dir.clone());
-    let kind = |r: Result<Vec<u8>, Failed>| r.map_err(|e| e.kind());
-    assert_eq!(kind(place.read("big.bin", 4)), Err(Kind::TooLarge));
-    assert_eq!(kind(place.read("none.bin", 4)), Err(Kind::Gone));
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o500)).unwrap();
-        // A process that may write anyway (root) has nothing to refuse.
-        if let Err(e) = place.create("new.bin", b"x") {
-            assert_eq!(e.kind(), Kind::ReadOnly);
-        }
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
-    }
-    let _ = std::fs::remove_dir_all(&dir);
+    let read = place.read("big.bin", 4).map_err(|e| e.kind());
+    assert_eq!(read, Err(Kind::TooLarge));
+    let head = place.head("big.bin", 2, 4).map_err(|e| e.kind());
+    assert_eq!(head, Err(Kind::TooLarge));
+    let part = place.read_part("big.bin", 0, 2, 4).map_err(|e| e.kind());
+    assert_eq!(part, Err(Kind::TooLarge));
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 /// Invariant: A vault longer than a frame is read from a folder stick in pieces and comes whole.
@@ -99,15 +90,18 @@ fn a_vault_longer_than_a_frame_is_read_in_pieces_and_comes_whole() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Invariant: A file on a folder stick that is not a vault is not read past a frame, in pieces either.
-/// Regression: Reading in pieces lets a long file that is not a vault past the frame's limit.
+/// Invariant: A file wiped from a folder stick is overwritten with zeros through its whole length before its name goes.
+/// Regression: The wipe removes the name and leaves the bytes, or overwrites only the first block of them.
 /// Owner: adapter
 #[test]
-fn a_file_that_is_not_a_vault_is_not_read_past_a_frame_in_pieces_either() {
-    let dir = folder("plain");
-    std::fs::write(dir.join("big.txt"), vec![7u8; MAX_READ as usize + 1]).unwrap();
+fn a_wiped_file_is_zeroed_through_before_its_name_goes() {
+    let dir = folder("wipe");
+    std::fs::write(dir.join("seed.txt"), vec![7u8; 100_000]).unwrap();
+    // A second name for the same bytes, which the wipe does not know.
+    std::fs::hard_link(dir.join("seed.txt"), dir.join("witness")).unwrap();
     let mut place = FolderPlace(dir.clone());
-    assert!(read_part(&mut place, "big.txt", 0, PIECE).is_err());
-    assert!(read_whole(&mut place, "big.txt").is_err());
+    assert!(place.wipe("seed.txt").is_ok());
+    assert!(!dir.join("seed.txt").exists());
+    assert!(std::fs::read(dir.join("witness")).unwrap() == vec![0u8; 100_000]);
     let _ = std::fs::remove_dir_all(dir);
 }

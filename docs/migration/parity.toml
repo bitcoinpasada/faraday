@@ -985,7 +985,7 @@ held = "gone: Use a sample is a button of the strip's aids (faraday-present aids
 # The desktop app moved, renamed or removed a tester's stick folders at a start.
 [[fix]]
 commit = "5c196d803"
-held = "gone: faraday-desktop-adapter (src/lib.rs, which says a folder is never moved, renamed or removed) makes BOOTSTICK and STICK-2 once by a mark and touches them no more; adapters/faraday-desktop-adapter/tests/desktop.rs starts it twice over folders and finds them unchanged"
+held = "gone: faraday-desktop-adapter (src/lib.rs, which says a folder is never moved, renamed or removed) makes BOOTSTICK and STICK-2 once by a mark and touches them no more; adapters/faraday-desktop-adapter/tests/it/desktop.rs starts it twice over folders and finds them unchanged"
 
 # A Practice sample seed typed in on Mainnet was kept; only a sample from a vault was refused.
 [[fix]]
