@@ -114,6 +114,10 @@ pub struct BackUp {
     /// What the plan is for, as the session's keys leave it.
     #[lock(session)]
     shape: Lost<Shape>,
+    /// [`BackUp::shape`] with each seed whose key was here in this backup, removed since or not: what
+    /// the vaults of the plan are to hold does not change because a key is gone.
+    #[lock(session)]
+    kept: Lost<Shape>,
     /// The plan mapped: worked out when the answers or the shape change, read by `present`.
     #[lock(session)]
     mapped: Lost<Option<Mapped>>,
@@ -281,6 +285,7 @@ impl BackUp {
             stage: Lost::new(Stage::default),
             answers: Lost::new(Answers::default),
             shape: Lost::new(empty_shape),
+            kept: Lost::new(empty_shape),
             mapped: Lost::new(|| None),
             fps: Lost::new(Vec::new),
             parts: Lost::new(Vec::new),
@@ -604,6 +609,11 @@ impl BackUp {
         &self.shape
     }
 
+    /// What the plan is for, each seed whose key was here in this backup counted as here.
+    pub(crate) fn kept_shape(&self) -> &Shape {
+        &self.kept
+    }
+
     pub(crate) fn mapped(&self) -> Option<&Mapped> {
         (*self.mapped).as_ref()
     }
@@ -700,6 +710,7 @@ impl BackUp {
         if let Some(k) = &saved {
             let mut shape = self.shape.clone();
             crate::plan::with_passphrases(&mut shape, &k.pass);
+            self.kept.set(shape.clone());
             self.shape.set(shape);
         }
         let mut answers = match saved.and_then(|k| k.answers) {
@@ -762,15 +773,20 @@ impl BackUp {
             return false;
         };
         let mut shape = shape_of(view, wallet);
-        // A seed whose key was removed since is still the plan's, with what it has: its items are to
-        // do with its key loaded again, and no vault is done without it.
+        // A seed whose key was removed since keeps what it has: its passphrase and its kind are
+        // still what the plan keeps of it.
         for (seed, was) in shape.seeds.iter_mut().zip(&self.shape.seeds) {
             if !seed.here && seed.name == was.name {
-                seed.here |= was.here;
                 seed.passphrase |= was.passphrase;
                 seed.electrum |= was.electrum;
             }
         }
+        // Its copies are no longer asked for, and the vaults of the plan are to hold it all the same.
+        let mut kept = shape.clone();
+        for (seed, was) in kept.seeds.iter_mut().zip(&self.kept.seeds) {
+            seed.here |= was.here && seed.name == was.name;
+        }
+        self.kept.set(kept);
         self.shape.set(shape);
         self.fps.set(seed_fingerprints(&wallet.policy));
         let parts = self
@@ -828,7 +844,8 @@ impl BackUp {
             .collect();
         let copies = self.copy_asks(&mapped, &cx.view);
         self.bases.set(self.bases_now(cx));
-        let wants = self.vault_plans(&mapped, cx);
+        let kept = Mapped::of(cx.compute, &self.kept, &self.answers);
+        let wants = self.vault_plans(&kept, cx);
         self.wants.set(wants);
         let whole = self.vaults_whole();
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
@@ -846,6 +863,21 @@ impl BackUp {
             asks,
             cards,
         );
+        let rows = if *self.kept == *self.shape {
+            rows
+        } else {
+            // The vaults and their sticks as the plan has them with every key it had here.
+            let asks = checklist::Asks {
+                parts: &self.parts,
+                paper: &paper,
+                copies: &copies,
+                vaults: &whole,
+            };
+            let all = checklist::rows(&self.kept, &self.answers, &kept, &self.marks, asks, cards);
+            let listed = |i: Item| rows.iter().any(|r| r.item == i);
+            let of = |r: &Row| matches!(r.item, Item::Vault(_) | Item::Sticks) || listed(r.item);
+            all.into_iter().filter(of).collect()
+        };
         self.paper.set(paper);
         self.copies.set(copies);
         self.rows.set(rows);

@@ -98,8 +98,7 @@ impl BackUp {
     /// wallet's description as a vault keeps them, by number; none where they do not rebuild the
     /// wallet, and then none is written (`main`'s rule).
     fn vault_share_texts(&self, mapped: &Mapped, cx: &Ctx<'_>) -> Vec<ShareText> {
-        let shape = self.shape();
-        let made = self.answers().vaults_made(shape);
+        let made = self.answers().vaults_made(self.kept_shape());
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return Vec::new();
         };
@@ -124,14 +123,14 @@ impl BackUp {
         };
         let shares = self.share_digests(mapped, cx);
         let planned = faraday_kernel::vaults::Planned {
-            shape: self.shape(),
+            shape: self.kept_shape(),
             answers: self.answers(),
             map: mapped,
             base: self.bases(),
             same: &wallet_same(&wallet.policy),
             shares: &shares,
         };
-        let made = self.answers().vaults_made(self.shape());
+        let made = self.answers().vaults_made(self.kept_shape());
         let n = made.iter().max().map_or(0, |v| v + 1);
         let of = |v| Planned {
             needs: vault_needs(&planned, v),

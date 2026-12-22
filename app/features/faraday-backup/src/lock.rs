@@ -226,7 +226,7 @@ impl BackUp {
         let vaults = cx.view.vaults;
         let store = vaults.open();
         let keys = cx.view.session.keys();
-        let made = self.answers().vaults_made(self.shape());
+        let made = self.answers().vaults_made(self.kept_shape());
         let same = wallet_same(&wallet.policy);
         made.into_iter()
             .map(|number| {
@@ -269,7 +269,7 @@ impl BackUp {
         }
         let wallet = self.wallet().and_then(|id| cx.view.session.wallet(id));
         let wallet = wallet.ok_or(Refusal::NoWallet)?;
-        let made = self.answers().vaults_made(self.shape());
+        let made = self.answers().vaults_made(self.kept_shape());
         let vaults = made.into_iter().map(|number| {
             let saved = self.saved_into().iter();
             let saved = saved.into_iter().find(|s| s.number == Some(number))?;
@@ -336,7 +336,7 @@ impl BackUp {
             .collect();
         let m = self.marks();
         Ok(Handover {
-            shape: self.shape().clone(),
+            shape: self.kept_shape().clone(),
             answers: self.answers().clone(),
             checksum: Text::of(wallet.policy.checksum()),
             id: wallet.policy.id(),
@@ -358,7 +358,7 @@ impl BackUp {
             parts: m.parts.clone(),
             strings: m.strings.clone(),
             skipped: m.skipped.clone(),
-            vaults: self.answers().vaults_made(self.shape()),
+            vaults: self.answers().vaults_made(self.kept_shape()),
             files: m.out.clone(),
         })
     }

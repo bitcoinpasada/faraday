@@ -30,15 +30,18 @@ fn a_key_whose_passphrase_only_a_vault_keeps_stays_held() {
         }
     }
     let mut flow = planned_as(&held, &answers);
-    let _ = save_into(&mut flow, 0, None, &cx);
-    let _ = flow.own(Own::Copied { seed: 0 }, &cx);
-    let mut released = Vec::new();
-    for _ in 0..8 {
+    let mut said = Vec::new();
+    for _ in 0..12 {
         let next = flow.rows().iter().find(|r| !r.done).map(|r| r.item);
         let Some(item) = next.filter(|i| *i != Item::Sticks) else {
             break;
         };
-        released.extend(seen(flow.own(Own::Next(item), &cx)).outs);
+        let _ = flow.own(Own::Open(item), &cx);
+        match item {
+            Item::Vault(v) => drop(save_into(&mut flow, v, None, &cx)),
+            Item::Copy(seed) => said.extend(seen(flow.own(Own::Copied { seed }, &cx)).outs),
+            _ => said.extend(seen(flow.own(Own::Next(item), &cx)).outs),
+        }
     }
     let left: Vec<Item> = flow
         .rows()
@@ -47,6 +50,6 @@ fn a_key_whose_passphrase_only_a_vault_keeps_stays_held() {
         .map(|r| r.item)
         .collect();
     assert_eq!(left, [Item::Sticks]);
-    let gone = released.iter().any(|o| matches!(o, Out::OnPaper(_)));
+    let gone = said.iter().any(|o| matches!(o, Out::OnPaper(_)));
     assert!(!gone && flow.paper_only_done().is_empty());
 }
