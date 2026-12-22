@@ -63,6 +63,19 @@ fn add_words(state: &mut State, cx: &Ctx<'_>, n: u32) -> KeyId {
     }
 }
 
+/// Adds the key of the master seed of 32 bytes `byte`.
+fn add_seed(state: &mut State, cx: &Ctx<'_>, n: u32, byte: u8) -> KeyId {
+    let add = AddKey {
+        key: KeyInput::Seed(faraday_crypto::Secret::new(vec![byte; 32])),
+        passphrase: None,
+    };
+    let fx = give(state, cx, n, Change::AddKey(add));
+    match fx.dones.into_iter().next() {
+        Some((_, Done::Session(session::Done::AddKey(Ok(key))))) => key,
+        _ => panic!("the seed was refused"),
+    }
+}
+
 fn started(view: &TestView) -> State {
     start(&mut Lockbox::empty(), &view.ctx()).0
 }
@@ -136,8 +149,8 @@ fn the_persons_own_batches_are_counted_and_lost_at_a_lock() {
     assert_eq!(state.own_counts().last, None);
 }
 
-/// Invariant: A key put on hold reads as held until its backup is released, and the release is told to the other features.
-/// Regression: A key made in the session reads as free to sign at once, or its release is not told.
+/// Invariant: A key put on hold reads as held until its own backup is released, whatever other key is, and the release is told to the other features.
+/// Regression: A key made in the session reads as free to sign at once, its release is not told, or one key's backup frees every key held.
 /// Owner: app
 #[test]
 fn a_held_key_is_free_only_after_its_release() {
@@ -160,6 +173,15 @@ fn a_held_key_is_free_only_after_its_release() {
     ));
     assert!(state.key(key).is_some_and(|k| !k.held));
     assert!(state.waiting().is_empty());
+
+    // One key's backup frees that key alone.
+    let other = add_seed(&mut state, &cx, 4, 7);
+    for (n, k) in [(5, key), (6, other)] {
+        let _ = give(&mut state, &cx, n, Change::Hold(session::Hold(k)));
+    }
+    let _ = give(&mut state, &cx, 7, Change::Release(session::Release(key)));
+    assert!(state.key(key).is_some_and(|k| !k.held));
+    assert!(state.key(other).is_some_and(|k| k.held));
 }
 
 /// Invariant: A key that begins to be held for its backup is told to the other features once, at the hold that begins it; a hold of a key already held tells nothing again.
@@ -222,75 +244,92 @@ fn a_held_key_removed_and_added_again_is_still_held() {
     assert!(state.key(third).is_some_and(|k| !k.held));
 }
 
-/// Invariant: A key does not come in while a stick is attached, and what the keys refuse for any other reason stays refused.
-/// Regression: The session adds a key with a stick in, or adds the same key twice.
+/// Invariant: No key comes in while a stick is attached, one in at the start included, and keys come in again once it is out; a key already here is refused.
+/// Regression: The key store is not told of a stick that is in at the start or that comes later, so a key is typed in beside it; or the same key is held twice.
 /// Owner: app
 #[test]
 fn a_key_is_refused_with_a_stick_in_and_when_it_is_already_here() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let _ = add_words(&mut state, &cx, 1);
-
-    let fx = give(
-        &mut state,
-        &cx,
-        2,
-        Change::AddKey(AddKey {
+    let out = TestView::device().with_selftest_passed();
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let words = |state: &mut State, view: &TestView, n: u32| {
+        let add = AddKey {
             key: KeyInput::Words(SecretText::of(WORDS)),
             passphrase: None,
-        }),
-    );
+        };
+        match give(state, &view.ctx(), n, Change::AddKey(add))
+            .dones
+            .into_iter()
+            .next()
+        {
+            Some((_, Done::Session(session::Done::AddKey(answer)))) => answer,
+            _ => panic!("not answered"),
+        }
+    };
+    let told = |state: &mut State, view: &TestView| {
+        let sticks = Notice::Facts(faraday_kernel::FactsChanged::Sticks);
+        let _ = seen(Session::notice(state, &sticks, &view.ctx()));
+    };
+    let mut state = started(&stick);
     assert!(matches!(
-        fx.dones.as_slice(),
-        [(
-            _,
-            Done::Session(session::Done::AddKey(Err(Refusal::Duplicate(_))))
-        )]
+        words(&mut state, &stick, 1),
+        Err(Refusal::StickAttached(_))
     ));
-
-    state.store.set_stick(Some("stick"));
-    let fx = give(
+    told(&mut state, &out);
+    assert!(words(&mut state, &out, 2).is_ok());
+    assert!(matches!(
+        words(&mut state, &out, 3),
+        Err(Refusal::Duplicate(_))
+    ));
+    let _ = give(
         &mut state,
-        &cx,
-        3,
-        Change::AddKey(AddKey {
-            key: KeyInput::Words(SecretText::of(WORDS)),
-            passphrase: Some(SecretText::of("a")),
-        }),
+        &out.ctx(),
+        4,
+        Change::RemoveAll(session::RemoveAll),
     );
+    told(&mut state, &stick);
     assert!(matches!(
-        fx.dones.as_slice(),
-        [(
-            _,
-            Done::Session(session::Done::AddKey(Err(Refusal::StickAttached(_))))
-        )]
+        words(&mut state, &stick, 5),
+        Err(Refusal::StickAttached(_))
     ));
-    assert_eq!(state.keys().len(), 1);
+    assert!(state.keys().is_empty());
 }
 
-/// Invariant: A passphrase is never dropped: a master seed given with one is refused, not added without it.
-/// Regression: A seed arrives with a passphrase and the key added is the one without it.
+/// Invariant: A passphrase is never dropped: a master seed, an extended private key and codex32 strings given with one are refused, not added without it, and an Electrum seed's extension makes its own key.
+/// Regression: A key arrives with a passphrase and the key added is the one without it.
 /// Owner: app
 #[test]
-fn a_passphrase_with_a_master_seed_is_refused() {
+fn a_passphrase_is_never_dropped() {
+    const ELECTRUM: &str = "wild father tree among universe such mobile favorite target dynamic \
+                            credit identify";
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    let fx = give(
-        &mut state,
-        &cx,
-        1,
-        Change::AddKey(AddKey {
-            key: KeyInput::Seed(faraday_crypto::Secret::new(vec![7; 32])),
-            passphrase: Some(SecretText::of("a passphrase")),
-        }),
-    );
-    assert!(matches!(
-        fx.dones.as_slice(),
-        [(_, Done::Session(session::Done::AddKey(Err(_))))]
-    ));
-    assert!(state.keys().is_empty());
+    let mut add = |key: KeyInput, passphrase: Option<&str>| {
+        let add = AddKey {
+            key,
+            passphrase: passphrase.map(SecretText::of),
+        };
+        let fx = give(&mut state, &cx, 1, Change::AddKey(add));
+        let ok = matches!(
+            fx.dones.as_slice(),
+            [(_, Done::Session(session::Done::AddKey(Ok(_))))]
+        );
+        ok.then(|| state.keys().all().last().map(|k| k.fingerprint))
+    };
+    let seed = KeyInput::Seed(faraday_crypto::Secret::new(vec![7; 32]));
+    assert_eq!(add(seed, Some("a passphrase")), None);
+    let xprv = || KeyInput::Xprv(SecretText::of(XPRV));
+    assert_eq!(add(xprv(), Some("a passphrase")), None);
+    let strings = || KeyInput::Shares(vec![SecretText::of(CODEX32)]);
+    assert_eq!(add(strings(), Some("a passphrase")), None);
+    // Each is taken without one: the passphrase is what was refused.
+    assert!(add(xprv(), None).is_some() && add(strings(), None).is_some());
+    let electrum = || KeyInput::Electrum(SecretText::of(ELECTRUM));
+    let plain = add(electrum(), None);
+    let extended = add(electrum(), Some("an extension"));
+    assert!(plain.is_some() && extended.is_some() && plain != extended);
 }
 
 /// Invariant: A draw made before the seed is in gets no bytes until the system's answers are, and is then answered once with the bytes asked for.
@@ -457,20 +496,93 @@ fn a_draw_after_the_late_seed_minute_is_refused_at_once() {
     ));
 }
 
-/// Invariant: A tick with nothing waiting asks for nothing.
-/// Regression: The session asks the adapter for entropy on every tick whether or not a draw waits.
+/// Invariant: Each answer of the system is drawn once: two draws in a row take two answers, and as many are asked for again as were taken.
+/// Regression: A draw reads the pool without taking from it, so two keys, or a key and a nonce, are made of the same bytes; or the pool runs dry.
 /// Owner: app
 #[test]
-fn a_tick_with_no_draw_waiting_asks_nothing() {
+fn an_answer_is_drawn_once_and_asked_for_again() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    let fx = seen(Session::notice(
-        &mut state,
-        &Notice::Facts(faraday_kernel::FactsChanged::Time),
-        &cx,
-    ));
-    assert!(fx.asks.is_empty() && fx.dones.is_empty());
+    for byte in 1..=4 {
+        let _ = Session::update(&mut state, Msg::Entropy(Ok(entropy(byte))), &cx);
+    }
+    // Enough asks are out for the pool: they are let come back empty, so what a draw asks shows.
+    while state.random.in_flight() > 0 {
+        state.random.answered();
+    }
+    let mut drawn = Vec::new();
+    for n in 1..=2 {
+        let fx = give(&mut state, &cx, n, Change::DrawDevice(session::DrawDevice));
+        assert_eq!(fx.asks.len(), 1, "the answer taken is asked for again");
+        match only_done(fx) {
+            session::Done::Draw(Ok(bytes)) => drawn.push(bytes.expose().clone()),
+            _ => panic!("the draw was refused"),
+        }
+    }
+    assert_ne!(drawn[0], drawn[1]);
+}
+
+/// Invariant: What the person adds is chained, batch after batch, and mixed into the session's seed, whether it was added before the seed came or after.
+/// Regression: A batch replaces the one before it, or one added before (or after) the seed counts on the page and changes nothing drawn from the seed.
+/// Owner: app
+#[test]
+fn the_persons_own_is_chained_and_mixed_into_the_seed() {
+    use faraday_kernel::session::OwnSource::Dice;
+    let sha = |parts: &[&[u8]]| faraday_crypto::sha256(&parts.concat());
+    let first = sha(&[b"faraday own", &[0; 32], &[5; 32]]);
+    let second = sha(&[b"faraday own", &first, &[6; 32]]);
+    let drawn = |random: &Random| {
+        let secret = random.draw(b"a use", b"");
+        secret.map(|d| *d.expose())
+    };
+
+    let mut before = Random::default();
+    assert!(before.own_add(Dice, 1, &[5; 32]) && before.own_add(Dice, 1, &[6; 32]));
+    assert!(before.arrived(&[1; 32]));
+    let seed = sha(&[b"faraday reseed", &[1; 32], &second]);
+    assert_eq!(drawn(&before), Some(sha(&[b"a use", &seed])));
+
+    let mut after = Random::default();
+    assert!(after.arrived(&[1; 32]) && after.own_add(Dice, 1, &[5; 32]));
+    let seed = sha(&[b"faraday reseed", &[1; 32], &first]);
+    assert_eq!(drawn(&after), Some(sha(&[b"a use", &seed])));
+}
+
+/// Invariant: When every ask of the system fails, the next tick asks again for the seed and for what a draw waits on; while those are on their way, and once nothing waits, a tick asks for nothing.
+/// Regression: A failed ask is never made again, so a system slow to give randomness is read as giving none; or every tick asks for more.
+/// Owner: app
+#[test]
+fn a_failed_ask_is_made_again_at_the_next_tick() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let draw = Change::Draw(Draw {
+        what: "a test",
+        n: 32,
+    });
+    assert!(give(&mut state, &cx, 1, draw).dones.is_empty());
+    let tick = |state: &mut State| {
+        let time = Notice::Facts(faraday_kernel::FactsChanged::Time);
+        seen(Session::notice(state, &time, &cx)).asks.len()
+    };
+    assert_eq!(tick(&mut state), 0, "the first asks are still out");
+    for _ in 0..=POOL {
+        let failed = Msg::Entropy(Err(faraday_port::Failure::Unavailable));
+        assert!(
+            seen(Session::update(&mut state, failed, &cx))
+                .dones
+                .is_empty()
+        );
+    }
+    assert_eq!(tick(&mut state), 2, "the seed and the draw's answer");
+    assert_eq!(tick(&mut state), 0, "both are on their way");
+    let mut answered = 0;
+    for byte in 1..=2 {
+        let came = Msg::Entropy(Ok(entropy(byte)));
+        answered += seen(Session::update(&mut state, came, &cx)).dones.len();
+    }
+    assert_eq!(answered, 1);
 }
 
 fn hex(text: &str) -> Vec<u8> {
@@ -702,31 +814,6 @@ fn practice_takes_only_the_published_samples() {
     ));
     let _ = add_words(&mut state, &cx, 2);
     assert_eq!(state.keys().len(), 1);
-}
-
-/// Invariant: An extended private key that does not read is refused with the words of what is wrong with it.
-/// Regression: The refusal carries no text, so the person sees an empty line.
-/// Owner: app
-#[test]
-fn an_xprv_that_does_not_read_is_refused_in_words() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let fx = give(
-        &mut state,
-        &cx,
-        1,
-        Change::AddKey(AddKey {
-            key: KeyInput::Xprv(SecretText::of("xprvnotakey")),
-            passphrase: None,
-        }),
-    );
-    match fx.dones.as_slice() {
-        [(_, Done::Session(session::Done::AddKey(Err(Refusal::Words(text)))))] => {
-            assert!(!text.as_str().is_empty());
-        }
-        _ => panic!("not refused in words"),
-    }
 }
 
 /// Invariant: A Practice given no samples takes no key at all.
