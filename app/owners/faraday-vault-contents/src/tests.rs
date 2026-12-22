@@ -1441,6 +1441,130 @@ fn a_typed_secret_is_wiped_when_its_form_closes_or_a_lock_comes_and_kept_when_th
     assert!(!state.holds().typed && state.forms.form.is_none() && !state.place.aside);
 }
 
+/// The page left and hidden, as the runtime does it, and the vault shown again in `h`.
+fn left_and_back(h: &Held, state: &mut State) -> faraday_app_test::Seen<Msg, Out> {
+    let cx = h.view.ctx();
+    press(h, state, Press::Back);
+    let _ = seen(VaultContents::notice(state, &Notice::Left, &cx));
+    let _ = seen(VaultContents::notice(state, &Notice::Hide, &cx));
+    assert!(!state.is_up());
+    sent(h, state, Msg::Show(h.id))
+}
+
+/// A vault of a note, three keys and two entries, and the same vault with the note taken out, so
+/// that every record after it has moved up.
+fn moved_up() -> [Held; 2] {
+    let entry = |title: &[u8]| Record::new(kind::ENTRY).with(field::TITLE, title);
+    [false, true].map(|out| {
+        let mut records = vec![Record::new(kind::NOTE).with(field::NOTE, b"n")];
+        records.extend(test_seeds().iter().take(3).map(|s| key_of(s.words)));
+        records.extend([entry(b"Bank"), entry(b"Mail")]);
+        let (mut store, id) = faraday_testkit::open_vault_of(records).expect("a vault");
+        if out {
+            let note = store.records(id).of(kind::NOTE).next().expect("the note").0;
+            assert!(store.remove(id, note));
+        }
+        Held {
+            view: TestView::device()
+                .with_selftest_passed()
+                .with_vaults(Box::new(Shelf(store, Some(id)))),
+            id,
+            second: id,
+        }
+    })
+}
+
+/// Invariant: a form left half typed is up again, with what was typed, when the person comes back to its vault, and saves the record it was opened on; where the vault changed meanwhile, a form over a record is given up and that is said, so nothing is saved over the record now in its place.
+/// Regression: the vault shown again gave the form up without a word, so an entry typed was lost (A13); or, kept, its Save wrote the entry over another record.
+/// Owner: app
+#[test]
+fn a_form_left_is_up_again_and_never_over_another_record() {
+    let [h, moved] = moved_up();
+    let mut state = open(&h);
+    typed_entry(&h, &mut state);
+    assert!(left_and_back(&h, &mut state).notes.is_empty());
+    let edits = press_edits(&h, &mut state, Press::FormSave);
+    assert!(matches!(
+        &edits[..],
+        [(_, Edit::Form { at: None, fields, .. })]
+            if fields.iter().any(|f| f.0 == field::PASSWORD && &f.1[..] == b"pw1")
+    ));
+    let bank = at(&h, kind::ENTRY, 0);
+    for (then, edits) in [(&h, 1), (&moved, 0)] {
+        let mut state = open(&h);
+        press(&h, &mut state, Press::Kind(2));
+        press(&h, &mut state, Press::Item(bank));
+        press(&h, &mut state, Press::Edit);
+        type_in(&h, &mut state, "2");
+        let said = left_and_back(then, &mut state).notes.len();
+        assert_eq!((state.form_is_up(), said), (edits == 1, 1 - edits));
+        let up = press_edits(then, &mut state, Press::FormSave);
+        assert_eq!(up.len(), edits);
+        assert!(
+            up.iter()
+                .all(|(_, e)| matches!(e, Edit::Form { at: Some(i), .. } if *i == bank))
+        );
+    }
+}
+
+/// Invariant: a passphrase kept for a key's load, or for an entry's export, is on that key's or entry's page alone, also where the records of its vault moved while the page was left.
+/// Regression: the passphrase was kept for a place in the vault, so after a backup took a record out it stood on the next key's page and loaded that key with it.
+/// Owner: app
+#[test]
+fn a_kept_passphrase_stays_with_its_key_when_the_records_move() {
+    let [h, moved] = moved_up();
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Item(at(&h, kind::KEY, 1)));
+    press(&h, &mut state, Press::LoadWithPassphrase);
+    type_in(&h, &mut state, "hunter2");
+    let _ = left_and_back(&moved, &mut state);
+    press(&moved, &mut state, Press::Item(at(&moved, kind::KEY, 2)));
+    let fx = sent(&moved, &mut state, Msg::Press(Press::PassLoad));
+    assert!(fx.jobs.is_empty(), "another key's page");
+    press(&moved, &mut state, Press::Item(at(&moved, kind::KEY, 1)));
+    let mut fx = sent(&moved, &mut state, Msg::Press(Press::PassLoad));
+    let worked = faraday_app_test::work(fx.jobs.pop().expect("a job")).1;
+    let mut fx = sent(&moved, &mut state, worked);
+    let (any, _) = faraday_app_test::changed(fx.changes.pop().expect("the key goes in"));
+    let AnyChange::Session(SessionChange::AddLoaded(session::AddLoaded(keys))) = any else {
+        panic!("AddLoaded")
+    };
+    let mut own = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
+    let fp = own
+        .add_words_with(test_compute(), test_seeds()[1].words, "hunter2", "", None)
+        .expect("a key");
+    assert_eq!(keys.fingerprints(), [fp]);
+    // The export's, for the first entry, whose place the second now has.
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Item(at(&h, kind::ENTRY, 0)));
+    press(&h, &mut state, Press::ExportKdbx);
+    type_in(&h, &mut state, "keepass");
+    let _ = left_and_back(&moved, &mut state);
+    press(&moved, &mut state, Press::Kind(2));
+    press(&moved, &mut state, Press::Item(at(&moved, kind::ENTRY, 1)));
+    assert!(!state.holds_a_secret());
+}
+
+/// Invariant: a passphrase typed on a key's page and left there is still there after another key is loaded from the list.
+/// Regression: the end of any load wiped the passphrase typed for another key, so the person typed it again (A13).
+/// Owner: app
+#[test]
+fn another_keys_load_leaves_a_typed_passphrase() {
+    let h = loadable_with(&[], true, false);
+    let mut state = prompted(&h);
+    press(&h, &mut state, Press::ItemBack);
+    let version = h.view.ctx().view.vaults.open().version(h.id);
+    let row = Press::LoadRow(h.id, at(&h, kind::KEY, 0), version);
+    let mut fx = sent(&h, &mut state, Msg::Press(row));
+    let worked = faraday_app_test::work(fx.jobs.pop().expect("a job")).1;
+    let mut fx = sent(&h, &mut state, worked);
+    let done = session_done(session::Done::AddLoaded(Ok(loaded(1))));
+    let msg = faraday_app_test::done(fx.changes.pop().expect("the key goes in"), done);
+    let _ = sent(&h, &mut state, msg);
+    assert!(state.loads.run.is_none() && state.holds_a_secret());
+}
+
 /// Invariant: no secret is on show while a form is up over the record, and Edit never puts the record's secrets on the page.
 /// Regression: a password stayed on show under the form that edits it, or came on while the form was up.
 /// Owner: app

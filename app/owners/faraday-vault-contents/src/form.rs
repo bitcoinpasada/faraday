@@ -42,6 +42,8 @@ pub(crate) struct Form {
     pub(crate) kind: u8,
     /// The record being edited, by place; `None` adds one.
     pub(crate) record: Option<usize>,
+    /// The vault's version when the form opened: `record` is a place, good only in that version.
+    pub(crate) version: u64,
     pub(crate) fields: Vec<FormField>,
     /// The field typing goes to.
     pub(crate) focus: usize,
@@ -137,6 +139,7 @@ impl Form {
             vault,
             kind: k,
             record: record.filter(|_| existing.is_some()),
+            version: store.version(vault),
             fields,
             focus: 0,
             error: None,

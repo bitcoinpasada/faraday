@@ -84,9 +84,9 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::CopyFree(free) => copy::rows_free(state, free),
             Msg::CopyShort(said, free) => return copy::short_said(*said, free),
             Msg::Open(id, name) => {
-                opened(state, id, name);
+                let shown = opened(state, id, name, cx);
                 // An item waiting for this vault goes to it, before the Load sheet is offered.
-                let fx = copy::unlocked(state, id, cx);
+                let fx = shown.and(copy::unlocked(state, id, cx));
                 find(state, cx);
                 return fx;
             }
@@ -101,8 +101,9 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 // The vault the item waited for is not the one shown.
                 state.copy.wait = None;
                 if let Some(at) = state.place.each.iter().position(|e| e.0 == id) {
-                    shown(state, at);
+                    let fx = shown(state, at, cx);
                     find(state, cx);
+                    return fx;
                 }
             }
             Msg::Older(id, mine, seen, plan) => {
@@ -315,9 +316,9 @@ fn leave(state: &mut State) {
 }
 
 /// A vault was kept: its tab, and its page.
-fn opened(state: &mut State, id: VaultId, name: Text) {
+fn opened(state: &mut State, id: VaultId, name: Text, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let at = tab(state, id, name);
-    shown(state, at);
+    shown(state, at, cx)
 }
 
 /// The vault's tab among the open ones, added where it has none: its place.
@@ -335,21 +336,42 @@ fn tab(state: &mut State, id: VaultId, name: Text) -> usize {
     }
 }
 
-/// The `at`th vault's page is up, at its first kind, with nothing chosen.
-fn shown(state: &mut State, at: usize) {
+/// The `at`th vault's page is up, at its first kind, with nothing chosen; or on the form of that
+/// vault kept when the page was left (A13), where it was opened. A form filled from a record names
+/// it by its place, so it is kept only while the vault is as it was, and its going is said.
+fn shown(state: &mut State, at: usize, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.hide_secrets();
     state.loads.put_aside();
-    state.drop_form(None);
+    let id = state.place.each.get(at).map(|e| e.0);
+    let form = state.forms.form.as_ref().filter(|f| Some(f.vault) == id);
+    let stale = form
+        .is_some_and(|f| f.record.is_some() && f.version != cx.view.vaults.open().version(f.vault));
+    let kept = form
+        .filter(|_| !stale)
+        .map(|f| (kinds::kind_of(f.kind), f.record));
+    if kept.is_none() {
+        state.drop_form(None);
+    }
     state.forms.trim = None;
     state.secrets.notes.hide();
+    // A name's form is over the list; an entry's or a note's over its record.
+    let (category, item) = match kept {
+        Some((Some(k), record)) => (k, record),
+        _ => (0, None),
+    };
     let p = &mut state.place;
     p.at = at;
     p.up = true;
-    p.category = 0;
-    p.item = None;
+    p.category = category;
+    p.item = item;
     p.forget_query();
     p.typing = false;
-    p.aside = false;
+    p.aside = kept.is_some();
+    if stale {
+        Effects::none().note(crate::said::Said::SaveChanged)
+    } else {
+        Effects::none()
+    }
 }
 
 fn closed(state: &mut State, id: VaultId) {
@@ -466,6 +488,32 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
         gpg,
         same,
     };
+    follow(state, id, cx);
+}
+
+/// The vault shown was read at a new version: a passphrase kept off the screen for one of its
+/// records (A13) names it by its place, which may have moved. A key's goes on to where the key
+/// is now, and goes where it is no more; the KeePass export's goes where another entry stands.
+fn follow(state: &mut State, id: VaultId, cx: &Ctx<'_>) {
+    let found = &state.place.found;
+    if let Some((p, key)) = state
+        .loads
+        .prompt
+        .as_mut()
+        .filter(|p| p.vault == id)
+        .and_then(|p| p.key.map(|key| (p, key)))
+    {
+        match found.keys.iter().find(|k| k.3 == key) {
+            Some(k) => p.record = k.0,
+            None => state.loads.prompt = None,
+        }
+    }
+    let records = cx.view.vaults.open().records(id);
+    if state.export.prompt.as_ref().is_some_and(|p| {
+        p.vault == id && export::title_of(records.get(p.record)).as_ref() != Some(&p.title)
+    }) {
+        state.export.drop_vault(id);
+    }
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -476,8 +524,9 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Tab(i) => {
             state.rekey.close();
             if i < state.place.each.len() {
-                shown(state, i);
+                let fx = shown(state, i, cx);
                 find(state, cx);
+                return fx;
             }
         }
         Press::Kind(k) => {

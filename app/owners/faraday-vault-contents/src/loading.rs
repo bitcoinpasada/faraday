@@ -431,7 +431,11 @@ fn finish(state: &mut State, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if run.sheet && state.loads.sheet.as_ref().map(|l| l.vault) == Some(run.vault) {
         state.loads.sheet = None;
     }
-    state.loads.prompt = None;
+    // The passphrase asked on the page the load ends on goes; one typed on another key's page is
+    // kept (A13).
+    if state.prompt_shown() || state.loads.prompt.as_ref().is_some_and(|p| p.for_wallet) {
+        state.loads.prompt = None;
+    }
     if run.from_seeds {
         if run.keys_in > 0 {
             state.loads.pass_seeds = None;
@@ -545,11 +549,12 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
     let Some((vault, record, kind::KEY)) = selected(state, cx) else {
         return;
     };
-    let reads = state
+    let key = state
         .place
         .found
         .of(vault, cx.view.vaults.open().version(vault), record)
-        .is_some_and(|k| k.2.is_some());
+        .filter(|k| k.2.is_some())
+        .map(|k| k.3);
     let stored = cx
         .view
         .vaults
@@ -557,11 +562,12 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
         .records(vault)
         .get(record)
         .is_some_and(|r| r.has(field::KEY_PASSPHRASE));
-    if reads && !stored {
+    if key.is_some() && !stored {
         state.loads.prompt = Some(Prompt {
             pass: PassField::new(Kind::Bip39, faraday_pass_field::Where::VaultPrompt),
             vault,
             record,
+            key,
             for_wallet: false,
         });
     }
@@ -633,6 +639,7 @@ fn pick_seed(state: &mut State, k: usize) {
         pass: PassField::new(Kind::Bip39, faraday_pass_field::Where::VaultPrompt),
         vault: seed.vault,
         record: seed.record,
+        key: None,
         for_wallet: true,
     });
 }
