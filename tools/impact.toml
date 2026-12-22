@@ -312,7 +312,6 @@ when = [
   "core/faraday-entropy/src/mix.rs",
   "core/faraday-entropy/src/pointer_keys.rs",
   "core/faraday-selftest/src/lib.rs",
-  "core/faraday-text/tests/text.rs",
   "tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs",
   "tools/vectors/codex32-volvelle/volvelle/fe.rs",
   "core/faraday-boot/src/medium.rs",
