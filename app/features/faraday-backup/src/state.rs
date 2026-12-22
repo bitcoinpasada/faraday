@@ -190,7 +190,11 @@ pub struct BackUp {
     /// What the plan puts in each of its vaults, by vault: what a vault item's done mark is read
     /// against and what its Save into writes.
     #[lock(session)]
-    wants: Lost<Vec<checklist::Want>>,
+    wants: Lost<Vec<Vec<faraday_kernel::vaults::Need>>>,
+    /// Each seed without its passphrase, by its number: the fingerprint of its words alone, the
+    /// seed's name where it is not known. Kept once known, whatever becomes of the key.
+    #[lock(session)]
+    bases: Lost<Vec<Text>>,
     /// The vault item whose Save into waits for the vault owner's answer, with what it sent.
     #[lock(session)]
     saving_vault: Lost<Option<crate::vault::Saving>>,
@@ -295,6 +299,7 @@ impl BackUp {
             paper: Lost::new(Vec::new),
             copies: Lost::new(Vec::new),
             wants: Lost::new(Vec::new),
+            bases: Lost::new(Vec::new),
             saving_vault: Lost::new(|| None),
             saved_into: Lost::new(Vec::new),
             keeping: Lost::new(|| None),
@@ -801,13 +806,16 @@ impl BackUp {
             .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
             .collect();
         let copies = self.copy_asks(&mapped, &cx.view);
-        let wants = checklist::wants(&self.shape, &self.answers, &mapped);
+        self.bases.set(self.bases_now(cx));
+        let wants = self.vault_plans(&mapped, cx);
+        self.wants.set(wants);
+        let whole = self.vaults_whole();
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
         let asks = checklist::Asks {
             parts: &self.parts,
             paper: &paper,
             copies: &copies,
-            vaults: &wants,
+            vaults: &whole,
         };
         let rows = checklist::rows(
             &self.shape,
@@ -819,7 +827,6 @@ impl BackUp {
         );
         self.paper.set(paper);
         self.copies.set(copies);
-        self.wants.set(wants);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
         // The files the plan now asks for, read against the Outbox as it stands.
@@ -892,12 +899,13 @@ impl BackUp {
 
     /// Recomputes the rows' done marks from what was done, without working the map out again.
     pub(crate) fn remark(&mut self) {
+        let whole = self.vaults_whole();
         for r in self.rows.iter_mut() {
             let asks = checklist::Asks {
                 parts: &self.parts,
                 paper: &self.paper,
                 copies: &self.copies,
-                vaults: &self.wants,
+                vaults: &whole,
             };
             r.done = checklist::done(r.item, &self.marks, asks);
         }
@@ -947,9 +955,24 @@ impl BackUp {
         &mut self.keeps
     }
 
+    /// The checklist's item that is open.
+    pub(crate) fn item_open(&self) -> Option<Item> {
+        *self.open
+    }
+
+    /// How many vaults the plan has, by the highest number.
+    pub(crate) fn vaults_planned(&self) -> usize {
+        self.wants.len()
+    }
+
     /// What the plan puts in its vault `v`.
-    pub(crate) fn want(&self, v: usize) -> Option<&checklist::Want> {
-        self.wants.get(v)
+    pub(crate) fn want(&self, v: usize) -> &[faraday_kernel::vaults::Need] {
+        self.wants.get(v).map_or(&[], Vec::as_slice)
+    }
+
+    /// Each seed without its passphrase, by its number.
+    pub(crate) fn bases(&self) -> &[Text] {
+        &self.bases
     }
 
     /// The fingerprint of seed `i`.

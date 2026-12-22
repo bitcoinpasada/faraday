@@ -6,13 +6,15 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletId;
 use faraday_kernel::session::WalletView;
-use faraday_kernel::vaults::{read_vault, vault_others};
+use faraday_kernel::vaults::{
+    BackupLock, BackupRefusal, BackupRefused, LockRefused, LockVault, read_vault, vault_others,
+    vault_tokens,
+};
 use faraday_kernel::{Ctx, FlowFx, Public};
-use faraday_keys::fp_text;
 use faraday_plan::{Answers, Item, Shape};
 use faraday_text::Text;
 
-use crate::{BackUp, Out, Page, Refusal};
+use crate::{BackUp, Out, Own, Page, Refusal};
 
 /// The wallet's checklist as Lock and write hands it to the backup flow: public values only.
 pub struct Handover {
@@ -177,14 +179,8 @@ impl BackUp {
     }
 
     /// The marks the wallet's backup flow carried across its lock, kept beside the ones made
-    /// since: a vault Save into wrote is done against what the plan puts in it now. The rows are
-    /// marked again.
+    /// since: a vault the flow sealed is done with no vault open. The rows are marked again.
     pub(crate) fn keep_marks(&mut self, r: &Returned) {
-        let vaults: Vec<(usize, crate::checklist::Want)> = r
-            .vaults
-            .iter()
-            .filter_map(|&v| self.want(v).map(|w| (v, w.clone())))
-            .collect();
         let m = self.marks_mut();
         m.printed |= r.printed;
         m.shown |= r.shown;
@@ -197,17 +193,17 @@ impl BackUp {
         joined(&mut m.strings, &r.strings);
         joined(&mut m.skipped, &r.skipped);
         joined(&mut m.written, &r.files);
-        for (v, want) in vaults {
-            if !m.vaults.iter().any(|(w, _)| *w == v) {
-                m.vaults.push((v, want));
-            }
-        }
+        joined(&mut m.vaults, &r.vaults);
         self.remark();
     }
 
     /// Why Lock and write is not offered: a vault keeps the plan for the other key order, the
     /// open vaults keep copies of the plan that differ, or an item before it is still to do.
     pub(crate) fn lock_refusal(&self) -> Option<Refusal> {
+        // Before any vault is asked for: no unlock helps a backup whose plan is already locked.
+        if self.past_lock() {
+            return Some(Refusal::PastLock);
+        }
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
         }
@@ -218,21 +214,6 @@ impl BackUp {
             .iter()
             .any(|r| r.item != Item::Sticks && !r.done)
             .then_some(Refusal::ItemsLeft)
-    }
-
-    /// Costs a PBKDF2 per seed with a passphrase. Each seed of the plan without its passphrase, by
-    /// its number (`main`'s `wallet_seed_bases`).
-    fn bases(&self, cx: &Ctx<'_>) -> Vec<Text> {
-        let keys = cx.view.session.keys();
-        let seeds = self.shape().seeds.iter().enumerate();
-        seeds
-            .map(|(i, seed)| {
-                self.fingerprint_of(i)
-                    .and_then(|fp| keys.position(fp))
-                    .and_then(|k| keys.words_fingerprint(cx.compute, k))
-                    .map_or_else(|| seed.name.clone(), fp_text)
-            })
-            .collect()
     }
 
     /// Costs a PBKDF2 per key record of each vault of the plan. The open vault each vault of the
@@ -265,19 +246,71 @@ impl BackUp {
                     number,
                     id: saved.id,
                     file,
-                    before: saved.before.clone(),
+                    before: vault_tokens(store, vault, &read)
+                        .into_iter()
+                        .filter(|t| !saved.wrote.contains(t))
+                        .collect(),
                     others: vault_others(&read, &|p| p.id() == wallet.policy.id()),
                 })
             })
             .collect()
     }
 
-    /// Costs what `bases` and `opens` cost. Lock and write: the checklist goes to the backup flow,
-    /// which asks the lock.
-    pub(crate) fn lock_and_write(&self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
+    /// Lock and write: the vault owner is asked whether every vault of the plan holds what the plan
+    /// puts in it now, and has the lock seal each. The checklist is handed over at its answer.
+    pub(crate) fn lock_and_write(&self, _cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
         if let Some(why) = self.lock_refusal() {
             return Err(why);
         }
+        let made = self.answers().vaults_made(self.shape());
+        let vaults = made.into_iter().map(|number| {
+            let saved = self.saved_into().iter();
+            let id = saved.into_iter().find(|s| s.number == Some(number))?.id;
+            Some(LockVault {
+                number,
+                id,
+                needs: self.want(number).to_vec(),
+            })
+        });
+        let vaults = vaults.collect::<Option<Vec<_>>>();
+        let ask = BackupLock {
+            vaults: vaults.ok_or(Refusal::UnlockFirst)?,
+        };
+        Ok(FlowFx::<BackUp>::none().change(ask, false, |_, done| {
+            faraday_kernel::FlowMsg::Own(Own::LockAnswered(done))
+        }))
+    }
+
+    /// Costs what `opens` costs. The vaults' answer to Lock and write: the checklist goes to the
+    /// backup flow, which asks the lock; or why not, and nothing is locked.
+    pub(crate) fn lock_answered(
+        &mut self,
+        done: Result<(), LockRefused>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<BackUp> {
+        let none = FlowFx::<BackUp>::none;
+        let handed = match done {
+            Ok(()) => self.hand_over(cx),
+            Err(why) => {
+                self.vaults_reread(cx);
+                Err(match why {
+                    LockRefused::NotOpen(_) => Refusal::UnlockFirst,
+                    LockRefused::Lacks(v, _) => Refusal::VaultLacks(v),
+                    LockRefused::Vault(vault, why) => Refusal::VaultNotSaved(BackupRefused {
+                        vault,
+                        why: BackupRefusal::Put(why),
+                    }),
+                })
+            }
+        };
+        match handed {
+            Ok(handover) => none().out(Out::LockAndWrite(Box::new(handover))),
+            Err(why) => none().note(why),
+        }
+    }
+
+    /// Costs what `opens` costs. The wallet's checklist, for the backup flow.
+    fn hand_over(&self, cx: &Ctx<'_>) -> Result<Handover, Refusal> {
         let wallet = self
             .wallet()
             .and_then(|id| cx.view.session.wallet(id))
@@ -291,14 +324,14 @@ impl BackUp {
             .filter(|fp| seeds.contains(fp))
             .collect();
         let m = self.marks();
-        let handover = Handover {
+        Ok(Handover {
             shape: self.shape().clone(),
             answers: self.answers().clone(),
             checksum: Text::of(wallet.policy.checksum()),
             id: wallet.policy.id(),
             name: wallet.name.clone(),
             held,
-            base: self.bases(cx),
+            base: self.bases().to_vec(),
             opens,
             printed: m.printed,
             shown: m.shown,
@@ -310,9 +343,8 @@ impl BackUp {
             parts: m.parts.clone(),
             strings: m.strings.clone(),
             skipped: m.skipped.clone(),
-            vaults: m.vaults.iter().map(|(v, _)| *v).collect(),
+            vaults: self.answers().vaults_made(self.shape()),
             files: m.out.clone(),
-        };
-        Ok(FlowFx::<BackUp>::none().out(Out::LockAndWrite(Box::new(handover))))
+        })
     }
 }

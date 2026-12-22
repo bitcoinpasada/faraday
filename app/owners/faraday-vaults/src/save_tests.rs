@@ -1,9 +1,15 @@
 //! Vaults' Save under a wallet's row: what it writes, and a refused put said in the note.
 
 use faraday_app_test::{TestView, seen, with_show};
-use faraday_kernel::vaults::{Change, Close};
-use faraday_kernel::{AnyChange, ChangeId, Feature, Line};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::vaults::{
+    BackupLock, BackupRefusal, BackupSave, Change, Close, LockRefused, LockVault, Need, Part,
+    SaveFrom,
+};
+use faraday_kernel::{AnyChange, ChangeId, Ctx, Feature, Line};
+use faraday_keys::vault::VaultId;
 use faraday_strings::EN;
+use faraday_text::Text;
 use faraday_vault::records::kind;
 
 use crate::tests::{kept_open_for_tests, start};
@@ -22,7 +28,7 @@ fn said(fx: &faraday_app_test::Seen<Msg, crate::Out>) -> Vec<String> {
     })
 }
 
-fn wallets_in(state: &State, id: faraday_keys::vault::VaultId) -> usize {
+fn wallets_in(state: &State, id: VaultId) -> usize {
     state.open.store.records(id).of(kind::WALLET).count()
 }
 
@@ -274,7 +280,7 @@ fn a_key_save_into_a_full_vault_says_so() {
 /// Owner: app
 #[test]
 fn a_backup_save_into_a_full_vault_is_refused_naming_it() {
-    use faraday_kernel::vaults::{BackupRefusal, BackupRefused, BackupSave, Done, PutRefusal};
+    use faraday_kernel::vaults::{BackupRefused, Done, PutRefusal};
     let seed = faraday_testkit::test_seeds()[0];
     let view = TestView::device().with_selftest_passed().with_key(seed);
     let cx = view.ctx();
@@ -290,11 +296,8 @@ fn a_backup_save_into_a_full_vault_is_refused_naming_it() {
                 n: 1,
             },
             AnyChange::Vaults(Change::BackupSave(Box::new(BackupSave {
-                vault: id,
-                keys: vec![(faraday_kernel::KeyId::minted(0), fp, false)],
                 without: Vec::new(),
-                wallet: None,
-                plan: None,
+                ..key_save(id, fp, false)
             }))),
         ),
         &cx,
@@ -307,48 +310,104 @@ fn a_backup_save_into_a_full_vault_is_refused_naming_it() {
         .dones
         .into_iter()
         .filter_map(|(_, d)| match d {
-            faraday_kernel::Done::Vaults(Done::BackupSave(a)) => Some(a),
+            faraday_kernel::Done::Vaults(Done::BackupSave(a)) => Some(a.stopped),
             _ => None,
         })
         .collect();
     assert_eq!(
         answers,
-        vec![Err(BackupRefused {
+        vec![Some(BackupRefused {
             vault: shown,
             why: BackupRefusal::Put(PutRefusal::NoRoom),
         })]
     );
 }
 
-/// Invariant: A backup's Save into a vault that holds everything already leaves the vault to be sealed by the lock that follows, which its sticks are written from.
-/// Regression: Nothing was written, so the lock let the vault go as it was with no sealed file, and the plan's stick could not be written.
+/// A Save into vault `id` of session key 0, `fp`, with its passphrase where `with`.
+fn key_save(id: VaultId, fp: Fingerprint, with: bool) -> BackupSave {
+    let name = faraday_keys::fp_text(fp);
+    BackupSave {
+        vault: id,
+        wallet: faraday_testkit::musig_policy().expect("a wallet").id(),
+        parts: vec![(
+            Need {
+                part: Part::Seed(0),
+                is: Some(Text::of(&format!("{}{}", if with { 'p' } else { 'k' }, &*name))),
+                more: None,
+            },
+            SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, with),
+        )],
+        wrote: Vec::new(),
+        without: Vec::new(),
+        plan: None,
+    }
+}
+
+/// `change` sent to the owner and its answer.
+fn asked<C: faraday_kernel::shared::Change>(state: &mut State, change: C, cx: &Ctx<'_>) -> C::Done {
+    let id = ChangeId {
+        generation: 0,
+        n: 1,
+    };
+    let fx = seen(Vaults::update(state, Msg::Given(id, change.into()), cx));
+    let done = fx.dones.into_iter().map(|(_, d)| d).next();
+    done.and_then(|d| C::take(d).ok()).expect("an answer")
+}
+
+/// The lock's question of vault `id`, whose plan is what `save` puts in it.
+fn lock_of(state: &State, save: &BackupSave) -> BackupLock {
+    BackupLock {
+        vaults: vec![LockVault {
+            number: 0,
+            id: state.open.store.vault_id(save.vault).expect("open"),
+            needs: save.parts.iter().map(|p| p.0.clone()).collect(),
+        }],
+    }
+}
+
+/// Invariant: A backup's Lock and write is taken once its vault holds what the plan puts in it, and has the lock seal the vault though nothing changed in it since it was opened; the key deleted from the vault after the save, it is refused, naming the vault and the seed, and marks nothing.
+/// Regression: The save's own mark stood for what the vault holds, so a stick was written without the key; or a vault locked by itself and unlocked again was let go unsealed and its stick could never be written.
 /// Owner: app
 #[test]
-fn a_backup_save_that_writes_nothing_still_has_the_vault_sealed() {
-    use faraday_kernel::vaults::BackupSave;
+fn a_backups_lock_asks_what_the_vault_holds_now() {
+    let seed = faraday_testkit::test_seeds()[0];
+    let view = TestView::device().with_selftest_passed().with_key(seed);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let ask = lock_of(&state, &key_save(id, fp, false));
+    let lacks = Err(LockRefused::Lacks(0, Part::Seed(0)));
+    assert_eq!(asked(&mut state, ask, &cx), lacks);
+    assert!(!state.open.changed(id), "a refusal marks nothing");
+    let saved = asked(&mut state, key_save(id, fp, false), &cx);
+    assert_eq!(saved.stopped, None);
+    assert_eq!(saved.wrote.len(), 1);
+    state.open.taken_back(id);
+    assert!(!state.open.changed(id), "as one locked and unlocked again");
+    let ask = lock_of(&state, &key_save(id, fp, false));
+    assert_eq!(asked(&mut state, ask, &cx), Ok(()));
+    assert!(state.open.changed(id), "the lock seals it");
+    let at = state.open.store.records(id).of(kind::KEY).next();
+    let (at, _) = at.expect("the key's record");
+    state.open.store.remove(id, at);
+    let ask = lock_of(&state, &key_save(id, fp, false));
+    assert_eq!(asked(&mut state, ask, &cx), lacks);
+}
+
+/// Invariant: A thing the plan puts in the vault that cannot be written from here (its key not loaded) is answered as still lacking.
+/// Regression: It was left out in silence and the save answered whole, so the item read done.
+/// Owner: app
+#[test]
+fn a_backup_save_says_what_it_could_not_write() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = start(&view);
     let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
-    assert!(!state.open.changed(id));
-    let _ = Vaults::update(
-        &mut state,
-        Msg::Given(
-            ChangeId {
-                generation: 0,
-                n: 1,
-            },
-            AnyChange::Vaults(Change::BackupSave(Box::new(BackupSave {
-                vault: id,
-                keys: Vec::new(),
-                without: Vec::new(),
-                wallet: None,
-                plan: None,
-            }))),
-        ),
-        &cx,
-    );
-    assert!(state.open.changed(id));
+    let mut save = key_save(id, Fingerprint([1, 2, 3, 4]), false);
+    save.parts[0].1 = SaveFrom::Nowhere;
+    let why = asked(&mut state, save, &cx).stopped.map(|r| r.why);
+    assert_eq!(why, Some(BackupRefusal::Lacks(Part::Seed(0))));
 }
 
 /// Invariant: A backup's Save into writes a seed's record without what the person left out of it, and whole where nothing was left out.
@@ -356,7 +415,6 @@ fn a_backup_save_that_writes_nothing_still_has_the_vault_sealed() {
 /// Owner: app
 #[test]
 fn a_backup_save_writes_the_record_without_what_was_left_out() {
-    use faraday_kernel::vaults::BackupSave;
     use faraday_vault::records::field;
     const SET: [&str; 2] = [
         "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM",
@@ -383,11 +441,8 @@ fn a_backup_save_writes_the_record_without_what_was_left_out() {
                     n: 1,
                 },
                 AnyChange::Vaults(Change::BackupSave(Box::new(BackupSave {
-                    vault: id,
-                    keys: vec![(faraday_kernel::KeyId::minted(0), fp, false)],
                     without: left,
-                    wallet: None,
-                    plan: None,
+                    ..key_save(id, fp, false)
                 }))),
             ),
             &cx,

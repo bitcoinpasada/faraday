@@ -103,8 +103,9 @@ pub(crate) struct Marks {
     pub(crate) skipped: Vec<(usize, usize)>,
     /// The seeds whose Krux code was checked (and its drawn copy scanned, where it is on Paper).
     pub(crate) kef: Vec<usize>,
-    /// Each plan vault Save into wrote, with what the plan put in it then.
-    pub(crate) vaults: Vec<(usize, Want)>,
+    /// The plan's vaults the wallet's backup flow sealed past its lock, as it carried them across
+    /// it: done though none need be open. Before the lock no mark stands for a vault.
+    pub(crate) vaults: Vec<usize>,
     /// The files the sheets' and the public files' Make put in the Outbox, by item.
     pub(crate) files: Vec<(Item, Vec<Text>)>,
     /// The items whose files are each in the Outbox now.
@@ -112,43 +113,6 @@ pub(crate) struct Marks {
     /// The items whose files the wallet's backup flow wrote to sticks past the lock, as it
     /// carried them across it: done though the Outbox no longer holds the files.
     pub(crate) written: Vec<Item>,
-}
-
-/// What the plan puts in one of its vaults: what Save into writes, and what its done mark is read
-/// against.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub(crate) struct Want {
-    /// Each seed, and whether its passphrase goes in with it.
-    pub(crate) seeds: Vec<(usize, bool)>,
-    /// The wallet's description.
-    pub(crate) wallet: bool,
-    /// A copy of the plan.
-    pub(crate) plan: bool,
-}
-
-/// What the plan puts in each of its vaults, by the vault's number.
-/// A seed's passphrase goes only into the vaults the plan keeps it in, whatever another one holds.
-pub(crate) fn wants(shape: &Shape, answers: &Answers, mapped: &Mapped) -> Vec<Want> {
-    let n = answers
-        .vaults_made(shape)
-        .into_iter()
-        .max()
-        .map_or(0, |v| v + 1);
-    (0..n)
-        .map(|v| (v, mapped.vault_pass(v)))
-        .map(|(v, passes)| Want {
-            seeds: answers
-                .vault_seeds(shape, v)
-                .into_iter()
-                .map(|i| {
-                    let pass = shape.seeds.get(i).is_some_and(|s| s.passphrase);
-                    (i, pass && passes.contains(&i))
-                })
-                .collect(),
-            wallet: answers.wallet_in_vault(v),
-            plan: answers.keeps_plan(v),
-        })
-        .collect()
 }
 
 /// What the current plan asks of each seed, worked out with the map: what an item's done mark is
@@ -161,8 +125,8 @@ pub(crate) struct Asks<'a> {
     pub(crate) paper: &'a [Vec<usize>],
     /// What checking seed `i`'s copies by hand asks for, by the forms the plan copies it in.
     pub(crate) copies: &'a [faraday_plan::CopyChecks],
-    /// What the plan puts in each of its vaults.
-    pub(crate) vaults: &'a [Want],
+    /// Whether each of the plan's vaults holds what the plan puts in it now.
+    pub(crate) vaults: &'a [bool],
 }
 
 /// Whether item `item` is done, by what the person did against what the plan now asks.
@@ -196,10 +160,7 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
             !paper.is_empty() && paper.iter().all(|&j| marks.strings.contains(&(i, j)))
         }
         Item::KefCode(i) => marks.kef.contains(&i),
-        // Save into wrote what the plan now puts in the vault.
-        Item::Vault(v) => vaults
-            .get(v)
-            .is_some_and(|want| marks.vaults.iter().any(|(u, w)| *u == v && w == want)),
+        Item::Vault(v) => marks.vaults.contains(&v) || vaults.get(v) == Some(&true),
         // Every file the item's Make put in the Outbox is there, or was written past the lock
         // (`main`'s rule).
         Item::Sheets | Item::PublicFiles | Item::SeedFiles => {

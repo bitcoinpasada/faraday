@@ -295,6 +295,16 @@ macro_rules! words_screens_backup {
     vault_item_seed: "Seed {}",
     /// Text in `vault_item`.
     vault_item_wallet_description: "Descriptor",
+    /// A vault item's row: a share of the wallet's description, its number and how many.
+    vault_item_share: "Descriptor, share {} of {}",
+    /// A vault item's Save into stopped, after the vault's name: a seed or passphrase is not loaded.
+    backup_vault_key_not_here: "the key is not loaded",
+    /// A vault item's Save into stopped, after the vault's name: the codex32 string of this index.
+    backup_vault_string_not_here: "share {} is not here: type it in its Codex32 strings item first",
+    /// Refusal of Lock and write: the plan's vault of this number lost something since its save.
+    backup_vault_lacks: "Vault {} no longer holds everything the plan puts in it: save into it again",
+    /// Refusal of Save into: the open vault is the plan's vault of this number.
+    backup_vault_taken: "The open vault is Vault {} of the plan: open or make another",
     // ----- seed_files (faraday-core/src/screens/backup.rs) -----
     /// Text in `seed_files`.
     seed_files_not_made: "Not made",

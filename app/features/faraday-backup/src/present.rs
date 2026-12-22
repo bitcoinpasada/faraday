@@ -1,4 +1,5 @@
 use faraday_kernel::medium::Words;
+use faraday_kernel::vaults::{Need, Part};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::board::BoardModel;
 use faraday_organisms::content::{Block, Content, Organism};
@@ -6,7 +7,7 @@ use faraday_organisms::{ButtonModel, Offered, RevealForm, RowModel, Shown, Style
 use faraday_plan::Item;
 use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow, board};
 use faraday_strings::EN;
-use faraday_text::Text;
+use faraday_text::{Text, text};
 
 use crate::board::BoardView;
 use crate::checklist::{Kind, Row, Title};
@@ -68,6 +69,13 @@ impl Worded for Refusal {
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
             Refusal::PlansDiffer => Line::Fixed(EN.backup_plans_differ),
             Refusal::UnlockFirst => Line::Fixed(EN.backup_flow_unlock_first),
+            Refusal::PastLock => Line::Fixed(EN.backup_flow_past_lock),
+            Refusal::VaultLacks(v) => {
+                Line::Filled(Text::fill(EN.backup_vault_lacks, &[&*text!("{}", v + 1)]))
+            }
+            Refusal::VaultTaken(v) => {
+                Line::Filled(Text::fill(EN.backup_vault_taken, &[&*text!("{}", v + 1)]))
+            }
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
             Refusal::NoVaultOpen => Line::Fixed(EN.vault_no_vault_is_open),
             Refusal::VaultNotSaved(r) => Line::Filled(Text::fill(
@@ -408,9 +416,6 @@ impl crate::BackUp {
             Some(name) => Shown::made(Text::fill(EN.vault_item_into, &[name.as_str()])),
             None => Shown::plain(EN.vault_item_into_vault),
         };
-        let Some(want) = self.want(v) else {
-            return vec![Block::Heading(head)];
-        };
         let line = |headline: Shown<'s>, saved: bool| RowModel {
             headline,
             supporting: Shown::plain(if saved { EN.backup_done } else { "" }),
@@ -420,30 +425,49 @@ impl crate::BackUp {
             whole: false,
             chevron: false,
         };
-        let mut rows: Vec<RowModel<'s, Press2>> = want
-            .seeds
+        let needs = self.want(v);
+        let mut rows: Vec<RowModel<'s, Press2>> = needs
             .iter()
-            .map(|&(i, with)| {
-                let name = self
-                    .fingerprint_of(i)
-                    .map_or_else(Text::new, |fp| faraday_organisms::fp_text(fp.0));
+            .map(|n| line(self.part_shown(n), done))
+            .collect();
+        if !needs.iter().any(|n| n.part == Part::Plan) {
+            rows.push(line(Shown::plain(EN.vault_item_plan_not_kept), false));
+        }
+        vec![Block::Heading(head), Block::Rows(rows)]
+    }
+
+    /// One thing the plan puts in a vault, as its item's card names it.
+    fn part_shown<'s>(&self, need: &Need) -> Shown<'s> {
+        let name = |i: usize| {
+            self.fingerprint_of(i)
+                .map_or_else(Text::new, |fp| faraday_organisms::fp_text(fp.0))
+        };
+        match need.part {
+            Part::Seed(i) => {
+                let with = need.is.as_ref().is_some_and(|t| t.starts_with('p'));
                 let words = if with {
                     EN.vault_item_seed_passphrase
                 } else {
                     EN.vault_item_seed
                 };
-                line(Shown::made(Text::fill(words, &[name.as_str()])), done)
-            })
-            .collect();
-        if want.wallet {
-            rows.push(line(Shown::plain(EN.vault_item_wallet_description), done));
+                Shown::made(Text::fill(words, &[name(i).as_str()]))
+            }
+            Part::Passphrase(i) => {
+                Shown::made(Text::fill(EN.plan_passphrase_label, &[name(i).as_str()]))
+            }
+            Part::String(i, j) => {
+                let share = share_letter(j);
+                let words = &[share.as_str(), &name(i)];
+                Shown::made(Text::fill(EN.c32_vault_row, words))
+            }
+            Part::Share(j) => {
+                let of = self.shape().keys;
+                let words = &[&*text!("{}", j + 1), &*text!("{of}")];
+                Shown::made(Text::fill(EN.vault_item_share, words))
+            }
+            Part::Wallet => Shown::plain(EN.vault_item_wallet_description),
+            Part::Plan => Shown::plain(EN.board_keeps_plan),
         }
-        rows.push(if want.plan {
-            line(Shown::plain(EN.board_keeps_plan), done)
-        } else {
-            line(Shown::plain(EN.vault_item_plan_not_kept), false)
-        });
-        vec![Block::Heading(head), Block::Rows(rows)]
     }
 
     /// An item's own line under its title while it is not done: a Krux code item says whether
@@ -467,7 +491,17 @@ fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_
     match why {
         BackupRefusal::Put(put) => faraday_present::vault_put::put_words(show.strings(), put, None),
         BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
+        BackupRefusal::Lacks(Part::String(_, j)) => {
+            Text::fill(EN.backup_vault_string_not_here, &[share_letter(j).as_str()])
+        }
+        BackupRefusal::Lacks(Part::Share(_)) => Text::of(EN.backup_sheets_rebuild_another),
+        BackupRefusal::Lacks(_) => Text::of(EN.backup_vault_key_not_here),
     }
+}
+
+/// A codex32 string's share index as it is read, in upper case.
+fn share_letter(j: usize) -> Text {
+    Text::from_char(faraday_plan::codex32::index_char(j).to_ascii_uppercase())
 }
 
 /// Why the open vaults did not take the plan, as the toast says it.

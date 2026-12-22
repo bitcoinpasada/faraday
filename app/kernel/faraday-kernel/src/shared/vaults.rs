@@ -15,10 +15,14 @@ use crate::message::Public;
 
 mod amounts;
 mod held;
+mod needs;
 mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
-pub use held::{VaultRecord, read_vault, vault_others, vault_token, vault_tokens};
+pub use held::{
+    VaultRecord, read_vault, share_digest, vault_others, vault_token, vault_tokens,
+};
+pub use needs::{Need, Part, Planned, first_missing, no_longer, vault_needs};
 pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
 
 /// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
@@ -517,24 +521,99 @@ pub struct PlanSave {
 }
 
 /// Back up's **Save into {vault}** (`docs/BACKUP-FLOW.md` §10.2): what the plan puts in one of
-/// its vaults, saved into the open vault given in one press. Each seed's key record (with its
-/// passphrase where the plan keeps it there) and the wallet's record go in where the vault does not
-/// hold them yet, then the plan where the vault keeps a copy of it. A plan kept for the other key
-/// order refuses before anything is written; a put refused stops the save there.
+/// its vaults, saved into the open vault given in one press. Each thing the vault does not hold
+/// yet, told by its [`Need`], is written in the order given, the plan last; then what this backup
+/// itself wrote there and the plan no longer puts there is taken out; then the vault is read back.
+/// A plan kept for the other key order refuses before anything is written; a put refused stops the
+/// save there.
 pub struct BackupSave {
     /// The open vault saved into.
     pub vault: VaultId,
-    /// Each session key the plan puts in the vault, the fingerprint it was offered at, and whether
-    /// its passphrase goes in with it.
-    pub keys: Vec<(crate::handle::KeyId, faraday_bip::keys::Fingerprint, bool)>,
+    /// The wallet, by its policy's id.
+    pub wallet: faraday_bip::policy::WalletId,
+    /// Everything the plan puts in the vault, each with where it is written from.
+    pub parts: Vec<(Need, SaveFrom)>,
+    /// What this backup wrote into the vault before, as the last answer said it.
+    pub wrote: Vec<Text>,
     /// What the person left out of a seed's record (`KEY_CODEX32`, `KEY_CHILD`), by the key's
     /// fingerprint.
     pub without: Vec<(faraday_bip::keys::Fingerprint, u8)>,
-    /// The wallet, where the plan puts its description in the vault.
-    pub wallet: Option<crate::handle::WalletId>,
     /// The plan, where the vault keeps a copy of it: saved into this vault besides those that
     /// keep it already.
     pub plan: Option<PlanSave>,
+}
+
+/// Where a [`BackupSave`] writes one thing of the plan from.
+pub enum SaveFrom {
+    /// Nowhere here: the key is not loaded, or the string or share cannot be made. A vault that
+    /// lacks it is told so.
+    Nowhere,
+    /// This session key, offered at this fingerprint, with its passphrase where `true`.
+    Key(crate::handle::KeyId, faraday_bip::keys::Fingerprint, bool),
+    /// The passphrase of the session key of this fingerprint, without its words.
+    Passphrase(faraday_bip::keys::Fingerprint),
+    /// The session key's codex32 string at this share index.
+    String(faraday_bip::keys::Fingerprint, u8),
+    /// A share of the wallet's description: public text.
+    Share(Box<ShareText>),
+    /// This session wallet's description.
+    Wallet(crate::handle::WalletId),
+    /// The save's own plan.
+    Plan,
+}
+
+/// A share of a wallet's description as its vault record keeps it.
+pub struct ShareText {
+    /// The share, as its `.txt` file holds it.
+    pub text: Text,
+    /// Which share, from 1.
+    pub number: u8,
+    /// How many shares.
+    pub of: u8,
+    /// The wallet's name.
+    pub name: Text,
+    /// The wallet's description.
+    pub wallet: Text,
+}
+
+/// What a [`BackupSave`] left: read back from the vault, whether or not it was taken whole.
+#[derive(Public, PartialEq, Eq)]
+pub struct BackupSaved {
+    /// Everything the vault holds now ([`vault_tokens`]).
+    pub holds: Vec<Text>,
+    /// What this backup has written into it so far, of what it holds.
+    pub wrote: Vec<Text>,
+    /// Why the vault does not hold all the plan puts in it; `None` where it does.
+    pub stopped: Option<BackupRefused>,
+}
+
+/// Back up's **Lock and write** (`docs/BACKUP-FLOW.md` §10.2), asked of the vaults before the
+/// backup is handed over: every vault of the plan is open, can be sealed and holds what the plan
+/// puts in it, and each is then sealed by the lock whether or not it changed since it was opened.
+pub struct BackupLock {
+    /// Each vault of the plan.
+    pub vaults: Vec<LockVault>,
+}
+
+/// One vault of a [`BackupLock`].
+pub struct LockVault {
+    /// Its number in the plan.
+    pub number: usize,
+    /// Its identifier.
+    pub id: [u8; 32],
+    /// What the plan puts in it.
+    pub needs: Vec<Need>,
+}
+
+/// Why a [`BackupLock`] was refused: nothing was marked.
+#[derive(Public, PartialEq, Eq)]
+pub enum LockRefused {
+    /// The plan's vault of this number is not open.
+    NotOpen(usize),
+    /// The plan's vault of this number lacks this.
+    Lacks(usize, Part),
+    /// The vault of this name cannot be sealed.
+    Vault(Text, PutRefusal),
 }
 
 /// A backup flow's **Make** (`docs/BACKUP-FLOW.md` §4.4) and its **Copy the key** (§15.8): the
@@ -637,13 +716,16 @@ pub struct BackupRefused {
     pub why: BackupRefusal,
 }
 
-/// What stopped a [`BackupSave`]: a record's put, or the plan's save.
+/// What stopped a [`BackupSave`]: a record's put, the plan's save, or a thing it had nowhere to
+/// write from.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum BackupRefusal {
     /// A seed's or the wallet's record was refused.
     Put(PutRefusal),
     /// The plan was refused.
     Plan(PlanRefusal),
+    /// The vault still lacks this.
+    Lacks(Part),
 }
 
 /// A change of the chart to a wallet's notes.
@@ -794,6 +876,8 @@ pub enum Change {
     OnStick(OnStick),
     /// Boxed: a plan is large.
     BackupSave(Box<BackupSave>),
+    /// Back up's Lock and write, asked of the plan's vaults.
+    BackupLock(Box<BackupLock>),
     /// Writes a key made into every vault given, or into none.
     PutEvery(PutEvery),
     /// Boxed: a plan is large.
@@ -957,7 +1041,9 @@ pub enum Done {
     /// The stick was noted.
     OnStick(()),
     /// Back up's Save into was written or stopped.
-    BackupSave(Result<(), BackupRefused>),
+    BackupSave(BackupSaved),
+    /// A [`BackupLock`]'s.
+    BackupLock(Result<(), LockRefused>),
     /// The key made was written into every vault given, or into none.
     PutEvery(Result<(), PutEveryRefused>),
     /// A wallet's copy was written into every added vault, or into none.
@@ -1013,11 +1099,20 @@ change!(Vaults, KeepTicks => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault
 change!(Vaults, SetTick => Result<(), TicksRefusal>, Err(TicksRefusal::NoVault));
 change!(
     Vaults,
-    BackupSave => Result<(), BackupRefused>,
-    Err(BackupRefused {
-        vault: Text::new(),
-        why: BackupRefusal::Put(PutRefusal::NoVault),
-    })
+    BackupSave => BackupSaved,
+    BackupSaved {
+        holds: Vec::new(),
+        wrote: Vec::new(),
+        stopped: Some(BackupRefused {
+            vault: Text::new(),
+            why: BackupRefusal::Put(PutRefusal::NoVault),
+        }),
+    }
+);
+change!(
+    Vaults,
+    BackupLock => Result<(), LockRefused>,
+    Err(LockRefused::Vault(Text::new(), PutRefusal::NoVault))
 );
 change!(
     Vaults,

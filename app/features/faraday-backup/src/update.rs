@@ -72,6 +72,13 @@ pub enum Refusal {
     /// Lock and write while a vault of the plan is not open, or is the open vault another of the
     /// plan's is: each is sealed by the lock, as a vault of its own.
     UnlockFirst,
+    /// Lock and write once the backup is past its lock: its writes come first.
+    PastLock,
+    /// Lock and write while the plan's vault of this number no longer holds all the plan puts in
+    /// it: its item is to do again.
+    VaultLacks(usize),
+    /// Save into while the open vault is the plan's vault of this number already.
+    VaultTaken(usize),
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
     /// A vault item's Save into with no vault open.
@@ -446,6 +453,7 @@ impl StepFlow for BackUp {
             // A vault opened since Begin may keep the plan for the other key order.
             Notice::Shared(Changed::Vaults(_)) => {
                 self.reread_other_order(cx);
+                self.vaults_reread(cx);
                 FlowFx::<BackUp>::none()
             }
             Notice::Shared(Changed::Settings(_)) => FlowFx::<BackUp>::none(),
@@ -523,6 +531,7 @@ impl StepFlow for BackUp {
             | Own::Phrased { .. }
             | Own::PlanSaved(_)
             | Own::VaultSaved(_)
+            | Own::LockAnswered(_)
             | Own::AddPassphrase
             | Own::Dated(_)
             | Own::PartChecked { .. }
@@ -611,6 +620,7 @@ impl BackUp {
                 fx
             }
             Own::VaultSaved(done) => self.vault_saved(done),
+            Own::LockAnswered(done) => self.lock_answered(done, cx),
             Own::Keep(p) => self.keep_press(p, cx),
             // The line stands only for a single key loaded here with no passphrase.
             Own::AddPassphrase => match self.fingerprint_of(0) {

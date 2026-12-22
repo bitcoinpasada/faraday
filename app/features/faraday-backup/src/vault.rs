@@ -3,9 +3,14 @@
 //! and a copy of the plan) written by the vault owner into the current open vault in one press.
 //! The item is done once the vault took what the plan now puts in it; a refusal names the vault.
 
-use faraday_kernel::vaults::{BackupRefused, BackupSave, read_vault, vault_tokens};
+use faraday_kernel::vaults::{
+    BackupSave, BackupSaved, Need, Part, Planned, SaveFrom, ShareText, first_missing, no_longer,
+    read_vault, share_digest, vault_needs, vault_tokens,
+};
 use faraday_kernel::{Ctx, FlowFx, Public, View};
+use faraday_keys::fp_text;
 use faraday_keys::vault::VaultId;
+use faraday_plan::{Item, Mapped};
 use faraday_present::keep::KeepAsk;
 use faraday_text::Text;
 use faraday_vault::records::kind;
@@ -24,56 +29,149 @@ pub(crate) struct Keeping {
     pub(crate) asks: Vec<KeepAsk>,
 }
 
-/// A Save into that waits for its answer: the plan's vault, what was sent and the identifier of the
-/// open vault it was sent to.
-pub(crate) type Saving = (usize, crate::checklist::Want, Option<[u8; 32]>);
+/// A Save into that waits for its answer: the plan's vault and the identifier of the open vault it
+/// was sent to.
+pub(crate) type Saving = (usize, Option<[u8; 32]>);
 
 /// An open vault Save into was pressed for in this backup, by its identifier.
 #[derive(Public, PartialEq, Eq)]
 pub(crate) struct SavedInto {
     /// The vault's identifier.
     pub(crate) id: [u8; 32],
-    /// The plan's vault it is, once the vault owner took the save.
+    /// The plan's vault it is, once a save was sent to it.
     pub(crate) number: Option<usize>,
-    /// What it held before this backup first sent a save to it (`faraday_kernel::vaults::vault_tokens`),
-    /// so that a change of the plan after the lock never takes it out
-    /// (`docs/BACKUP-FLOW.md` §15.8).
-    pub(crate) before: Vec<Text>,
+    /// What it holds (`faraday_kernel::vaults::vault_tokens`): read at a save's answer and
+    /// whenever the vaults change; as it was last seen while it is locked.
+    pub(crate) holds: Vec<Text>,
+    /// What this backup wrote into it, of what it holds. The rest is the person's, which a change
+    /// of the plan after the lock never takes out (`docs/BACKUP-FLOW.md` §15.8).
+    pub(crate) wrote: Vec<Text>,
 }
 
 impl BackUp {
-    /// Costs a PBKDF2 per key record of the vault, the first time in a backup. What open vault
-    /// `vault` holds is kept as it is before the first save sent to it, whether or not that save
-    /// is taken whole.
-    fn note_before(&mut self, vault: VaultId, cx: &Ctx<'_>) -> Option<[u8; 32]> {
-        let store = cx.view.vaults.open();
-        let id = store.vault_id(vault)?;
-        if self.saved_into().iter().any(|s| s.id == id) {
-            return Some(id);
-        }
-        let network = cx.view.session.keys().network();
-        let read = read_vault(store, cx.compute, network, vault, &|t| {
-            faraday_intake::wallet::described(cx.compute, t)
-        });
-        let before = vault_tokens(store, vault, &read);
-        self.saved_into_mut().push(SavedInto {
-            id,
-            number: None,
-            before,
-        });
-        Some(id)
+    /// Costs a PBKDF2 per seed with a passphrase whose words alone are not known yet. Each seed of
+    /// the plan without its passphrase, by its number (`main`'s `wallet_seed_bases`).
+    pub(crate) fn bases_now(&self, cx: &Ctx<'_>) -> Vec<Text> {
+        let keys = cx.view.session.keys();
+        let seeds = self.shape().seeds.iter().enumerate();
+        seeds
+            .map(|(i, seed)| {
+                if let Some(known) = self.bases().get(i).filter(|b| **b != seed.name) {
+                    return known.clone();
+                }
+                self.fingerprint_of(i)
+                    .filter(|_| seed.passphrase)
+                    .and_then(|fp| keys.position(fp))
+                    .and_then(|k| keys.words_fingerprint(cx.compute, k))
+                    .map_or_else(|| seed.name.clone(), fp_text)
+            })
+            .collect()
     }
 
-    /// The open vault with identifier `id` took what the plan puts in its vault `v`: it is that
+    /// Costs what `sheets_rebuild` costs where the plan puts a share in a vault. The shares of the
+    /// wallet's description as a vault keeps them, by number; none where they do not rebuild the
+    /// wallet, and then none is written (`main`'s rule).
+    fn vault_share_texts(&self, mapped: &Mapped, cx: &Ctx<'_>) -> Vec<ShareText> {
+        let shape = self.shape();
+        let made = self.answers().vaults_made(shape);
+        let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
+            return Vec::new();
+        };
+        if made.iter().all(|&v| mapped.vault_shares(v).is_empty()) {
+            return Vec::new();
+        }
+        let inputs = faraday_present::wallet_files::inputs_of(wallet, Some(self.answers().omit), cx);
+        faraday_present::wallet_files::vault_shares(cx.compute, &inputs)
+    }
+
+    /// Costs what `vault_share_texts` costs. What the plan puts in each of its vaults, by number.
+    pub(crate) fn vault_plans(&self, mapped: &Mapped, cx: &Ctx<'_>) -> Vec<Vec<Need>> {
+        let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
+            return Vec::new();
+        };
+        let shares: Vec<Option<Text>> = self
+            .vault_share_texts(mapped, cx)
+            .iter()
+            .map(|s| Some(share_digest(&s.text)))
+            .collect();
+        let planned = Planned {
+            shape: self.shape(),
+            answers: self.answers(),
+            map: mapped,
+            base: self.bases(),
+            id: wallet.policy.id(),
+            shares: &shares,
+        };
+        let made = self.answers().vaults_made(self.shape());
+        let n = made.iter().max().map_or(0, |v| v + 1);
+        (0..n).map(|v| vault_needs(&planned, v)).collect()
+    }
+
+    /// Whether each of the plan's vaults holds everything the plan puts in it now, and nothing this
+    /// backup wrote there that the plan has since put elsewhere.
+    pub(crate) fn vaults_whole(&self) -> Vec<bool> {
+        (0..self.vaults_planned()).map(|v| self.is_whole(v)).collect()
+    }
+
+    fn is_whole(&self, v: usize) -> bool {
+        let needs = self.want(v);
+        let own: Vec<&Need> = needs.iter().collect();
+        self.saved_into()
+            .iter()
+            .find(|s| s.number == Some(v))
+            .is_some_and(|s| {
+                first_missing(needs, &s.holds).is_none() && no_longer(&own, &s.wrote).is_empty()
+            })
+    }
+
+    /// Costs a PBKDF2 per key record of each open vault this backup saved into. The vaults changed,
+    /// or one was unlocked (an older copy of it, perhaps): what each holds is read again, and the
+    /// items follow it.
+    pub(crate) fn vaults_reread(&mut self, cx: &Ctx<'_>) {
+        if self.saved_into().is_empty() {
+            return;
+        }
+        let store = cx.view.vaults.open();
+        let network = cx.view.session.keys().network();
+        for s in self.saved_into_mut().iter_mut() {
+            let Some(open) = store.ids().find(|&v| store.vault_id(v) == Some(s.id)) else {
+                continue;
+            };
+            let read = read_vault(store, cx.compute, network, open, &|t| {
+                faraday_intake::wallet::described(cx.compute, t)
+            });
+            s.holds = vault_tokens(store, open, &read);
+            let holds = &s.holds;
+            s.wrote.retain(|t| holds.contains(t));
+        }
+        self.remark();
+    }
+
+    /// The open vault with identifier `id` is sent what the plan puts in its vault `v`: it is that
     /// vault, and no other of the plan's.
     fn is_vault(&mut self, v: usize, id: [u8; 32]) {
         for s in self.saved_into_mut().iter_mut() {
-            if s.id == id {
-                s.number = Some(v);
-            } else if s.number == Some(v) {
+            if s.number == Some(v) {
                 s.number = None;
             }
         }
+        match self.saved_into_mut().iter_mut().find(|s| s.id == id) {
+            Some(s) => s.number = Some(v),
+            None => self.saved_into_mut().push(SavedInto {
+                id,
+                number: Some(v),
+                holds: Vec::new(),
+                wrote: Vec::new(),
+            }),
+        }
+    }
+
+    /// The other vault of the plan the current open vault is, whole: one vault file is never two
+    /// of the plan's.
+    fn taken_by(&self, v: usize, view: &View<'_>) -> Option<usize> {
+        let id = view.vaults.open().vault_id(Self::vault_target(view)?)?;
+        let s = self.saved_into().iter().find(|s| s.id == id)?;
+        s.number.filter(|&n| n != v && self.is_whole(n))
     }
 
     /// The open vault a vault item saves into: the current one. This backup is begun outside a
@@ -95,9 +193,13 @@ impl BackUp {
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
         }
-        Self::vault_target(view)
-            .is_none()
-            .then_some(Refusal::NoVaultOpen)
+        if Self::vault_target(view).is_none() {
+            return Some(Refusal::NoVaultOpen);
+        }
+        match self.item_open() {
+            Some(Item::Vault(v)) => self.taken_by(v, view).map(Refusal::VaultTaken),
+            _ => None,
+        }
     }
 
     /// A Save into waits for its answer.
@@ -119,21 +221,16 @@ impl BackUp {
             return Err(why);
         }
         let vault = Self::vault_target(&cx.view).ok_or(Refusal::NoVaultOpen)?;
-        let want = self.want(v).cloned().unwrap_or_default();
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return Err(Refusal::NoWallet);
         };
         let session = cx.view.session;
-        let keys: Vec<_> = want
-            .seeds
+        let parts = self.parts_from(v, wallet.id, cx);
+        let keys: Vec<_> = parts
             .iter()
-            .filter_map(|&(i, with)| {
-                let fp = self.fingerprint_of(i)?;
-                let id = session
-                    .key_ids()
-                    .into_iter()
-                    .find(|&k| session.key(k).is_some_and(|k| k.fingerprint == fp))?;
-                Some((id, fp, with))
+            .filter_map(|(_, from)| match *from {
+                SaveFrom::Key(id, fp, with) => Some((id, fp, with)),
+                _ => None,
             })
             .collect();
         let (store, held) = (cx.view.vaults.open(), session.keys());
@@ -162,18 +259,74 @@ impl BackUp {
             .iter()
             .flat_map(|k| self.keeps().left_out(k.1).into_iter().map(|n| (k.1, n)))
             .collect();
+        let id = cx.view.vaults.open().vault_id(vault);
+        let wrote = self.saved_into().iter().find(|s| Some(s.id) == id);
         let save = BackupSave {
             vault,
-            keys,
+            wallet: wallet.policy.id(),
+            wrote: wrote.map(|s| s.wrote.clone()).unwrap_or_default(),
             without,
-            wallet: want.wallet.then_some(wallet.id),
-            plan: want.plan.then(|| self.plan_save(wallet, cx)),
+            plan: parts
+                .iter()
+                .any(|p| p.0.part == Part::Plan)
+                .then(|| self.plan_save(wallet, cx)),
+            parts,
         };
-        let id = self.note_before(vault, cx);
-        self.set_saving_vault(Some((v, want, id)));
+        if let Some(id) = id {
+            self.is_vault(v, id);
+        }
+        self.set_saving_vault(Some((v, id)));
         Ok(FlowFx::<BackUp>::none().change(save, false, |_, done| {
             faraday_kernel::FlowMsg::Own(Own::VaultSaved(done))
         }))
+    }
+
+    /// Everything the plan puts in its vault `v`, each with where the session has it.
+    fn parts_from(
+        &self,
+        v: usize,
+        wallet: faraday_kernel::WalletId,
+        cx: &Ctx<'_>,
+    ) -> Vec<(Need, SaveFrom)> {
+        let session = cx.view.session;
+        let mut shares = match self.mapped() {
+            Some(m) => self.vault_share_texts(m, cx),
+            None => Vec::new(),
+        };
+        let from = |need: &Need| match need.part {
+            Part::Seed(i) => {
+                let fp = self.fingerprint_of(i)?;
+                let is = |k: &faraday_kernel::KeyId| {
+                    session.key(*k).is_some_and(|k| k.fingerprint == fp)
+                };
+                let id = session.key_ids().into_iter().find(is)?;
+                let whole = need.is.as_ref().is_some_and(|t| t.starts_with('p'));
+                Some(SaveFrom::Key(id, fp, whole))
+            }
+            Part::Passphrase(i) => self.fingerprint_of(i).map(SaveFrom::Passphrase),
+            // Only a string of the plan's set: a key loaded with another set holds others.
+            Part::String(i, j) => {
+                let fp = self.fingerprint_of(i)?;
+                let set = self.answers().c32(i)?;
+                let keys = session.keys();
+                let held = keys.info(keys.position(fp)?)?.codex32.as_ref()?;
+                (held.k == set.k && held.identifier.eq_ignore_ascii_case(&set.identifier))
+                    .then(|| u8::try_from(faraday_plan::codex32::index_char(j)).ok())
+                    .flatten()
+                    .map(|index| SaveFrom::String(fp, index))
+            }
+            Part::Share(j) => shares
+                .iter()
+                .position(|s| usize::from(s.number) == j + 1)
+                .map(|at| SaveFrom::Share(Box::new(shares.swap_remove(at)))),
+            Part::Wallet => Some(SaveFrom::Wallet(wallet)),
+            Part::Plan => Some(SaveFrom::Plan),
+        };
+        let mut from = from;
+        let needs = self.want(v).iter();
+        needs
+            .map(|n| (n.clone(), from(n).unwrap_or(SaveFrom::Nowhere)))
+            .collect()
     }
 
     /// A press on the sheet that asks what the seeds' records keep. Save goes on with the save that
@@ -212,29 +365,26 @@ impl BackUp {
         }
     }
 
-    /// The vault owner's answer: the item is done with what was saved; a refusal is said, naming
-    /// the vault, and the item stays to do.
-    pub(crate) fn vault_saved(&mut self, done: Result<(), BackupRefused>) -> FlowFx<BackUp> {
-        let Some((v, want, id)) = self.saving_vault().cloned() else {
+    /// The vault owner's answer: what the vault holds now, against which the item reads done; a
+    /// refusal is said, naming the vault, and the item stays to do.
+    pub(crate) fn vault_saved(&mut self, done: BackupSaved) -> FlowFx<BackUp> {
+        let Some((v, id)) = self.saving_vault().cloned() else {
             return FlowFx::<BackUp>::none();
         };
         self.set_saving_vault(None);
-        match done {
-            Ok(()) => {
-                if want.plan {
-                    self.edits_saved();
-                    self.set_saved(true);
-                }
-                let marks = self.marks_mut();
-                marks.vaults.retain(|(u, _)| *u != v);
-                marks.vaults.push((v, want));
-                if let Some(id) = id {
-                    self.is_vault(v, id);
-                }
-                self.remark();
-                FlowFx::<BackUp>::none()
-            }
-            Err(why) => FlowFx::<BackUp>::none().note(Refusal::VaultNotSaved(why)),
+        if let Some(s) = self.saved_into_mut().iter_mut().find(|s| Some(s.id) == id) {
+            s.holds = done.holds;
+            s.wrote = done.wrote;
+        }
+        let kept = self.want(v).iter().any(|n| n.part == Part::Plan);
+        if done.stopped.is_none() && kept {
+            self.edits_saved();
+            self.set_saved(true);
+        }
+        self.remark();
+        match done.stopped {
+            None => FlowFx::<BackUp>::none(),
+            Some(why) => FlowFx::<BackUp>::none().note(Refusal::VaultNotSaved(why)),
         }
     }
 }

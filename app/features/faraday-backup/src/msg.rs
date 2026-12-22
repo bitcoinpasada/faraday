@@ -101,7 +101,9 @@ pub enum Own {
     /// Add a passphrase, under the plan's passphrase line.
     AddPassphrase,
     /// The vault owner's answer to a vault item's Save into.
-    VaultSaved(Result<(), faraday_kernel::vaults::BackupRefused>),
+    VaultSaved(faraday_kernel::vaults::BackupSaved),
+    /// The vaults' answer to Lock and write.
+    LockAnswered(Result<(), faraday_kernel::vaults::LockRefused>),
     /// A press on the sheet that asks what the seeds' records keep before Save into.
     Keep(KeepPress),
     /// The vault owner's answer to dating a copy matched in the plan's notes.
