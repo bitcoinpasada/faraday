@@ -503,7 +503,7 @@ and what the row adds.
 | Crate | Holds | Adds | Inventory |
 |---|---|---|---|
 | `faraday-pass-field` | the passphrase field and its eye, the one holder of a typed passphrase (A3) | bip, keys, text, text-field | `secrets.md` (the field) |
-| `faraday-text-field` | a text field, its caret and selection, invisible characters | text, forms | `typing.md` |
+| `faraday-text-field` | a text field, its caret and selection, invisible characters | text | `typing.md` |
 | `faraday-word-grid` | the on-screen word grid and the wordlist pick | text, bip | `add-key.md` (the grid) |
 | `faraday-copy-check` | Check my copy's typed check (the words, a passphrase on paper, a value typed back whole) and the SeedQR a copy was drawn from, which the wallet backup and the seed checks share | bip, keys, strings, text, pass-field, word-grid | `wallet-backup.md` (Check my copy) |
 | `faraday-paperkey` | a GPG key's paperkey typed back against its public key: what the certificate states, the lines typed and checked, and why one was not taken, for the GPG keys' page and the backup flow (a card's blocks of them are `faraday_present::paperkey`) | crypto, keys, pgp, text-field | `gpg-keys.md` (the restore) |

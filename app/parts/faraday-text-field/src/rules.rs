@@ -1,6 +1,5 @@
 //! What a field takes: its characters and its size.
 
-use faraday_forms::Form;
 use faraday_kernel::Public;
 
 /// Which characters a field takes.
@@ -135,9 +134,4 @@ impl Rules {
             Chars::Alnum => Err(Refused::Letters),
         }
     }
-}
-
-/// Whether a key in `form` is typed at all: the Krux form is read, never typed.
-pub fn typed(form: Form) -> bool {
-    form != Form::Krux
 }
