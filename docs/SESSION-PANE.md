@@ -214,7 +214,7 @@ sign, but for a silent payments wallet's. With one key slot empty the button is 
 slot: its page names the slot's key by its fingerprint, takes that key alone, the whole of it at
 its path, and refuses any other, another of the same wallet's included; with several, Add a key, which takes any of them. The slot is worked out at
 the press, from the session as it is then. The key that loads, or Back, brings the person back to
-the page the button was pressed on, and what was asked for is forgotten then, at a lock, and once the wallet is put away or the key has come another way. It is dimmed
+the page the button was pressed on, and what was asked for is forgotten then, when the person leaves Add a key for any other page (coming back to it, it takes any key), at a lock, and once the wallet is put away or the key has come another way. It is dimmed
 while keys cannot be loaded (its `Offered`, 04 V11). A press on the rest of the row opens the
 wallet. Vaults' wallet rows have Save instead, and the cards of the phone and the Pi keep one press
 a row.

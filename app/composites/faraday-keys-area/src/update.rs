@@ -344,13 +344,8 @@ impl Feature for Keys {
             Msg::CameraTaken => Effects::none(),
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
-                    let words = faraday_forms::Form::Words.code();
-                    // A form chosen by its press keeps the begin of the flow that waits for the key.
-                    let msg = if state.add_key.goes_back() || state.add_key.for_spend() {
-                        faraday_add_key::Msg::FormKept(words)
-                    } else {
-                        faraday_add_key::Msg::Form(words)
-                    };
+                    // What Add a key was begun for is kept, as a form chosen by its press keeps it.
+                    let msg = faraday_add_key::Msg::FormKept(faraday_forms::Form::Words.code());
                     let out = add_key_outs(state);
                     route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, out)
                 }),
