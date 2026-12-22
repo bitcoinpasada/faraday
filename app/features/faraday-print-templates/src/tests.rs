@@ -175,7 +175,7 @@ fn what_was_said_of_a_save_goes_with_a_choice_or_a_new_visit() {
     let view = TestView::demo();
     let cx = view.ctx();
     let mut state = after(&[]);
-    let mut told = |state: &mut State, msg: Msg| {
+    let told = |state: &mut State, msg: Msg| {
         let _ = route::<PrintTemplates>(state, msg, &cx);
     };
     let saved = || Msg::Saved(Ok(Text::of("/downloads/a.pdf")));

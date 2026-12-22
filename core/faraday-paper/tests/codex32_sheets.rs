@@ -2,7 +2,6 @@
 //! §3.8): the pages each choice makes, the booklet's tables they print, and that no blank holds a
 //! secret.
 
-use faraday_bip::codex32::ChecksumWorksheet;
 use faraday_codec::qr::{Ecc, Payload, encode};
 use faraday_crypto::work::Compute;
 use faraday_paper::codex32 as c32;
@@ -234,7 +233,13 @@ fn the_checksum_table_is_the_booklets_and_is_printed_whole() {
 /// Regression: The printed ladder was drawn from its own numbers, which could drift from the worksheet the device fills.
 /// Owner: domain
 #[test]
+#[expect(
+    clippy::disallowed_types,
+    reason = "an empty worksheet, read for its layout alone: no string is typed into it"
+)]
 fn the_checksum_worksheets_ladder_is_the_booklets() {
+    use faraday_bip::codex32::ChecksumWorksheet;
+
     const ALPHA: &[u8; 32] = b"QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L";
     for chars in [48, 74] {
         let w = ChecksumWorksheet::new(chars).expect("a length");
