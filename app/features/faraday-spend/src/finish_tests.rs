@@ -14,7 +14,7 @@ use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::{FlowPress, ShowFlow, TakeState, WriteState};
 use faraday_strings::EN;
-use faraday_testkit::{kits, spend, test_seeds};
+use faraday_testkit::{kits, spend, spend_complete, test_seeds};
 
 use crate::review_tests::{at_review, drawn_lines};
 use crate::sign_tests::{offered_flow, tap_continue};
@@ -563,4 +563,69 @@ fn an_owed_review_gives_no_code() {
         given.as_slice(),
         [CodeOf::SignedPsbt, CodeOf::FinishedTransaction]
     ));
+}
+
+/// What an effect asked of the session: the files it puts out, by name, and the wallets it marks
+/// checked.
+pub(crate) fn put_and_checked(fx: FlowFx<Spend>) -> (Vec<String>, usize) {
+    let (mut puts, mut checks) = (Vec::new(), 0);
+    for change in faraday_app_test::seen(fx).changes {
+        match faraday_app_test::changed(change).0 {
+            AnyChange::Session(Change::PutOutbox(put)) => puts.push(put.name.as_str().to_string()),
+            AnyChange::Session(Change::MarkChecked(_)) => checks += 1,
+            _ => {}
+        }
+    }
+    (puts, checks)
+}
+
+fn on_continue(flow: &mut State, tv: &TestView) -> (Vec<String>, usize) {
+    put_and_checked(route::<Spend>(
+        flow,
+        FlowPress::<Step, Press>::continue_hit().into(),
+        &tv.ctx(),
+    ))
+}
+
+/// Invariant: A complete PSBT's signed file and finished transaction go to the Outbox at the Continue that ends its review (Transaction, then the wallet's Check), and not before; Check's Continue also tells the session the wallet is checked.
+/// Regression: Continue only moved the step, so a spend whose last signature came by a copy reached Finish with no file For the stick and nothing to lock and write, and each later spend of the wallet asked for its Check again.
+/// Owner: app
+#[test]
+fn the_continue_that_ends_the_review_puts_a_complete_spends_files_out() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let mut flow = offered_flow(&tv, spend_complete().expect("the signed spend"));
+    assert_eq!(flow.inner().at(), Step::Transaction);
+    assert_eq!(on_continue(&mut flow, &tv), (Vec::new(), 0));
+    assert_eq!(flow.inner().at(), Step::Check);
+    let (puts, checks) = on_continue(&mut flow, &tv);
+    assert_eq!(puts, ["spend-signed.psbt", "spend-final.txn"]);
+    assert_eq!(checks, 1);
+}
+
+/// Invariant: Finish of a transaction with every signature its wallet needs that still cannot be finished says that its script is not satisfied, and one short of signatures how many it needs.
+/// Regression: Finish said "Needs 1 more signature" whatever kept the transaction from being finished, so the person looked for a signature that would not help.
+/// Owner: app
+#[test]
+fn finish_says_why_a_signed_transaction_is_not_finished() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone());
+    let (_, cosigned) = spend().expect("the Savings spend");
+    let mut s = at_review(&tv, cosigned);
+    assert!(StepFlow::open(&mut s, Step::Finish));
+    let cautions = |s: &Spend| -> Vec<String> {
+        let lines = drawn_lines(s, &tv).into_iter();
+        lines
+            .filter(|(k, _)| *k == "caution")
+            .map(|(_, t)| t)
+            .collect()
+    };
+    let more = format!(" {}", EN.step_more);
+    let short = Text::fill(EN.step_needs, &["1", &more, EN.step_signature]);
+    assert_eq!(cautions(&s), [short.as_str()]);
+    // The one signature in it is all a way of one key needs, and the script still wants two.
+    s.open.as_mut().expect("opened").work.needed = 1;
+    assert_eq!(cautions(&s), [EN.wallet_script_unsatisfied]);
 }

@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{
-    Follow, Followed, NotSigned, Sign, SignRefusal, TakeFile, WaitingItem,
+    Follow, Followed, MarkChecked, NotSigned, Sign, SignRefusal, TakeFile, WaitingItem,
 };
 use faraday_kernel::vaults::{NoteAmounts, SignedAmounts};
 use faraday_kernel::{
@@ -232,8 +232,17 @@ impl StepFlow for Spend {
         if at == Step::Finish {
             return Ok(FlowFx::<Spend>::none().out(Out::Leave(Ending::Finished)));
         }
-        o.work.continue_step(at);
-        Ok(FlowFx::<Spend>::none())
+        if !o.work.continue_step(at) {
+            return Ok(FlowFx::<Spend>::none());
+        }
+        // Check's own Continue: the wallet is checked this power-on (WALLETS §4).
+        let checked = o.work.spend.wallet_id.filter(|_| at == Step::Check);
+        // A complete PSBT waits for this: its files go out once Review (and Check) is gone through.
+        let fx = self.files_out(cx);
+        Ok(match checked {
+            Some(id) => fx.change(MarkChecked(id), (), |(), _| FlowMsg::Own(Own::Marked)),
+            None => fx,
+        })
     }
 
     /// Back over the register sheet closes the sheet and keeps Spend, as `main`'s Back closed a
@@ -718,7 +727,9 @@ impl Spend {
             }
             Own::Put { ticket, ok } => self.put_answered(ticket, ok, cx),
             Own::Waiting { ticket, got } => self.waiting_answered(ticket, got, cx),
-            Own::TakenBack | Own::AmountsNoted | Own::NoncesNoted => FlowFx::<Spend>::none(),
+            Own::TakenBack | Own::AmountsNoted | Own::NoncesNoted | Own::Marked => {
+                FlowFx::<Spend>::none()
+            }
         }
     }
 

@@ -86,6 +86,8 @@ pub struct Work {
     pub(crate) steps: Vec<Step>,
     pub(crate) needed: usize,
     pub(crate) complete: bool,
+    /// Why the transaction could not be finished, as Finish says it (`main`'s `finish_reason`).
+    pub(crate) unfinished: Option<Cause>,
     pub(crate) opened: bool,
     pub(crate) refused: Option<Cause>,
     /// The signed PSBT, and the finished transaction, went to the Outbox.
@@ -159,6 +161,7 @@ impl Work {
             steps: Vec::new(),
             needed: 1,
             complete: false,
+            unfinished: None,
             opened: false,
             out_signed: false,
             out_tx: false,
@@ -196,7 +199,8 @@ impl Work {
             self.spend.wallet_id = f.wallet_id;
         }
         self.wallet = f.wallet;
-        self.complete = f.complete && !self.spend.nonce_hold;
+        self.complete = f.unfinished.is_none() && !self.spend.nonce_hold;
+        self.unfinished = f.unfinished;
     }
 
     pub(crate) fn keep_signing(&mut self, now: &Signing) {

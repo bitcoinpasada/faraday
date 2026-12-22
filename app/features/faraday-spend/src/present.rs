@@ -19,6 +19,7 @@ use faraday_ways_in::Opening;
 
 use faraday_present::vault_keys::{locked, passphrase_seeds};
 
+use crate::problem::Cause;
 use crate::register::{KeyRow, Mark};
 use crate::review::{Stop, review_stop};
 use crate::vault_keys::NoVaultKey;
@@ -763,11 +764,22 @@ impl Spend {
                 s.step_signatures
             };
             if !w.spend.nonce_hold {
-                blocks.push(Block::Caution(CautionModel {
-                    text: Shown::made(Text::fill(
+                // What keeps it from being finished, where that is no signature still to come
+                // (`main`'s `step_finish`).
+                let why = w
+                    .unfinished
+                    .as_ref()
+                    .filter(|_| w.refused.is_some() || w.signers.len() >= w.needed);
+                let said = match why {
+                    Some(Cause::NotEnoughSignatures) => Text::of(s.wallet_script_unsatisfied),
+                    Some(why) => why.words(s),
+                    None => Text::fill(
                         s.step_needs,
                         &[Text::num(missing as u64).as_str(), &more, noun],
-                    )),
+                    ),
+                };
+                blocks.push(Block::Caution(CautionModel {
+                    text: Shown::made(said),
                     size: CautionSize::Body,
                 }));
             }
