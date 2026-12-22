@@ -34,17 +34,41 @@ fn forward(run: &mut Run) {
 /// Back up's checklist for a key kept on paper and in a vault on a stick, every item but Write to
 /// sticks done as a person does them: the templates printed, the words typed back, Save into the
 /// open vault, the envelopes ready. Write to sticks is open.
-fn at_write_to_sticks() -> Run {
-    let vault = faraday_testkit::test_vault().unwrap_or_default();
-    let mut run = at_the_plan_from(super::with_a_vault_given(
-        vault,
+pub(super) fn at_write_to_sticks() -> Run {
+    at_write_to_sticks_with(faraday_testkit::test_vault().unwrap_or_default())
+}
+
+/// [`at_write_to_sticks`], saved into the vault file `vault`.
+pub(super) fn at_write_to_sticks_with(vault: Vec<u8>) -> Run {
+    let mut run = at_save_into(vec![("test.kdbx", vault)], Ready::PaperAndVault);
+    // Save into; on to the envelopes; the envelopes ready.
+    for _ in 0..3 {
+        forward(&mut run);
+    }
+    open(&mut run, Item::Sticks);
+    run
+}
+
+/// The checklist's item `item` open.
+pub(super) fn open(run: &mut Run, item: Item) {
+    let row = own(BackUp::Open(item));
+    if super::has(run, &row) {
+        run.scroll_to(&row);
+        run.touch(&row);
+        run.rest();
+    }
+}
+
+/// Back up's checklist for the ready plan `ready`, the first of the vault files `vaults` open, on
+/// the first vault's Save into: the templates printed and the words typed back.
+pub(super) fn at_save_into(vaults: Vec<(&str, Vec<u8>)>, ready: Ready) -> Run {
+    let mut run = at_the_plan_from(super::with_vaults_given(
+        vaults,
         (1366, 768, 96),
         Some([7; 32]),
     ));
     run.watch_text();
-    let plan = own(BackUp::Board(Box::new(BoardPress::Plan(
-        Ready::PaperAndVault,
-    ))));
+    let plan = own(BackUp::Board(Box::new(BoardPress::Plan(ready))));
     run.scroll_to(&plan);
     run.touch(&plan);
     run.rest();
@@ -67,22 +91,7 @@ fn at_write_to_sticks() -> Run {
     run.input(Input::Key(Key::Enter));
     run.rest();
     forward(&mut run);
-    let vault = own(BackUp::Open(Item::Vault(0)));
-    if super::has(&run, &vault) {
-        run.scroll_to(&vault);
-        run.touch(&vault);
-        run.rest();
-    }
-    // Save into; on to the envelopes; the envelopes ready.
-    for _ in 0..3 {
-        forward(&mut run);
-    }
-    let sticks = own(BackUp::Open(Item::Sticks));
-    if super::has(&run, &sticks) {
-        run.scroll_to(&sticks);
-        run.touch(&sticks);
-        run.rest();
-    }
+    open(&mut run, Item::Vault(0));
     run
 }
 

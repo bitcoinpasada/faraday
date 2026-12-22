@@ -297,7 +297,10 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
     }
     if !w.shares.is_empty() {
         let digests = w.shares.iter().map(|d| d.clone().unwrap_or_default());
-        out.push_str(&text!("wshares\t{}\n", &*list(&digests.collect::<Vec<_>>())));
+        out.push_str(&text!(
+            "wshares\t{}\n",
+            &*list(&digests.collect::<Vec<_>>())
+        ));
     }
     for (v, seeds) in &w.sealed {
         let seeds: Vec<Text> = seeds.iter().map(|s| text!("{s}")).collect();

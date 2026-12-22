@@ -51,6 +51,7 @@ mod backup_scan_waits;
 mod backup_seed_files;
 mod backup_sticks_read_back;
 mod backup_vault_keeps;
+mod backup_vault_lacks;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_marks;

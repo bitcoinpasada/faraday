@@ -2765,7 +2765,7 @@ fn an_electrum_key_in_a_vault_loads_with_its_words_extension_and_type() {
     }
 }
 
-/// Invariant: A vault's record of an Electrum key's master seed alone holds the key but not its extension; one with the extension holds both.
+/// Invariant: A vault's record of an Electrum key's master seed alone is the key but does not hold its extension; one with the extension holds both.
 /// Regression: Only a BIP-39 passphrase was asked for, so a backup that keeps the extension in the vault wrote nothing where the seed alone was there.
 /// Owner: domain
 #[test]
@@ -2779,6 +2779,8 @@ fn a_record_without_the_extension_does_not_hold_it() {
         let r = store.records(id).of(kind::KEY).next().expect("the key");
         assert!(store.key_record_holds(&c, &keys, id, r, 0, false));
         assert_eq!(store.key_record_holds(&c, &keys, id, r, 0, true), kept);
+        // Loaded from either, it is the same key, so neither leaves the key nowhere else.
+        assert!(store.key_record_is(&c, &keys, id, r, 0));
     }
 }
 

@@ -334,7 +334,9 @@ impl BackUp {
             name: wallet.name.clone(),
             held,
             base: self.bases().to_vec(),
-            shares: self.mapped().map_or_else(Vec::new, |m| self.share_digests(m, cx)),
+            shares: self
+                .mapped()
+                .map_or_else(Vec::new, |m| self.share_digests(m, cx)),
             opens,
             printed: m.printed,
             shown: m.shown,

@@ -420,8 +420,14 @@ impl StepFlow for BackupFlow {
             };
         }
         if let Own::Plan(to) = m {
+            let was = self.step;
             return match self.wallet_plan(&to, cx.compute) {
-                Ok(()) => fx,
+                Ok(()) => {
+                    if self.step != was {
+                        self.open_card(self.step);
+                    }
+                    fx
+                }
                 Err(why) => fx.note(Said::Stays(why)),
             };
         }

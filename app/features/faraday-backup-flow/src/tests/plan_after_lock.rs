@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_bip::policy::WalletId;
-use faraday_kernel::vaults::{share_token, wallet_token};
+use faraday_kernel::vaults::{key_token, passphrase_token, share_token, wallet_token};
 use faraday_kernel::{Carried, Line, Show, StepFlow, Worded};
 use faraday_plan::{Answers, At, Seed, Shape, Spot, Tag, What};
 use faraday_text::Text;
@@ -148,6 +148,7 @@ fn a_vault_added_after_the_lock_starts_the_round() {
     map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
     map.push((At::Vault(1), vec![What::Seed(0)]));
     assert!(change(&mut f, map).is_empty());
+    assert_eq!(f.live.open, Some(Step::Vaults), "its card is open");
     assert!(f.step == Step::Vaults && f.adding);
     assert_eq!(f.made_in, vec![0]);
     let sticks: Vec<bool> = f.slots.iter().map(|s| s.written.is_some()).collect();
@@ -226,4 +227,62 @@ fn a_description_held_before_the_backup_stays_in_its_vault() {
 fn a_key_stays_in_a_vault_another_wallet_uses() {
     let f = past_the_lock(|h| h.opens[0].others = vec![Text::of("*")]);
     stays(f, vault_holding(vec![What::Wallet]), Stays::OtherWallet(0));
+}
+
+/// The flow past its lock, [`SEEDS`]' first with a passphrase, Vault 1 holding `holds` and having
+/// held `before`.
+fn with_a_passphrase(holds: Vec<What>, before: Vec<Text>) -> BackupFlow {
+    past_the_lock(|h| {
+        h.shape.seeds[0].passphrase = true;
+        h.base[0] = Text::of("11223344");
+        h.answers = answers(vault_holding(holds));
+        h.opens[0].before = before;
+    })
+}
+
+/// Invariant: A passphrase its vault held before the backup, with its seed or alone, is not taken out by a change of the plan.
+/// Regression: Only a seed the vault held was looked for, so the round took out a passphrase the person had put there themselves.
+/// Owner: app
+#[test]
+fn a_passphrase_held_before_the_backup_stays_in_its_vault() {
+    let f = with_a_passphrase(
+        vec![What::SeedPassphrase(0), What::Wallet],
+        vec![key_token(SEEDS[0], true)],
+    );
+    let alone = vault_holding(vec![What::Seed(0), What::Wallet]);
+    stays(f, alone, Stays::WasThere(0));
+    let f = with_a_passphrase(
+        vec![What::PassphraseSealed(0), What::Wallet],
+        vec![passphrase_token(SEEDS[0])],
+    );
+    stays(f, vault_holding(vec![What::Wallet]), Stays::WasThere(0));
+}
+
+/// Invariant: Another number of keys left off the description's shares is refused after the lock while a share is on paper.
+/// Regression: The shares in a vault and those on paper were of two splits, and together gave no wallet back.
+/// Owner: app
+#[test]
+fn the_split_stays_while_a_share_is_on_paper() {
+    let mut map = at_lock();
+    map[2].1.push(What::Share(0));
+    let mut f = past_the_lock(|h| h.answers = answers(map.clone()));
+    let mut to = answers(map);
+    to.omit += 1;
+    let view = TestView::device();
+    let fx = seen(f.own(Own::Plan(Box::new(to)), &view.ctx()));
+    let said: Vec<_> = fx.notes.iter().map(|n| line(|s| n.words(s))).collect();
+    assert_eq!(said, vec![line(|s| Said::Stays(Stays::Files).words(s))]);
+}
+
+/// Invariant: Nothing of the plan changes while a stick is written.
+/// Regression: The plan let go of the stick a file was going to, and the write went on without it.
+/// Owner: app
+#[test]
+fn the_plan_does_not_change_under_a_write() {
+    let mut f = past_the_lock(|_| ());
+    f.live.writing = Some(crate::flow_tests::writing(Vec::new()));
+    let kept = f.wallet.as_ref().map(|w| w.answers.clone());
+    let map = vault_holding(vec![What::Seed(0), What::Seed(1), What::Wallet]);
+    let _ = change(&mut f, map);
+    assert_eq!(f.wallet.as_ref().map(|w| w.answers.clone()), kept);
 }

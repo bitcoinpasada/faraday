@@ -80,7 +80,8 @@ impl BackUp {
         if made.iter().all(|&v| mapped.vault_shares(v).is_empty()) {
             return Vec::new();
         }
-        let inputs = faraday_present::wallet_files::inputs_of(wallet, Some(self.answers().omit), cx);
+        let inputs =
+            faraday_present::wallet_files::inputs_of(wallet, Some(self.answers().omit), cx);
         faraday_present::wallet_files::vault_shares(cx.compute, &inputs)
     }
 
@@ -112,7 +113,9 @@ impl BackUp {
     /// Whether each of the plan's vaults holds everything the plan puts in it now, and nothing this
     /// backup wrote there that the plan has since put elsewhere.
     pub(crate) fn vaults_whole(&self) -> Vec<bool> {
-        (0..self.vaults_planned()).map(|v| self.is_whole(v)).collect()
+        (0..self.vaults_planned())
+            .map(|v| self.is_whole(v))
+            .collect()
     }
 
     fn is_whole(&self, v: usize) -> bool {

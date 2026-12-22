@@ -446,7 +446,9 @@ impl crate::BackUp {
             return Shown::plain(EN.board_keeps_plan);
         }
         let keys = self.shape().keys;
-        Shown::made(faraday_present::vault_put::part_words(&EN, need, &name, keys))
+        Shown::made(faraday_present::vault_put::part_words(
+            &EN, need, &name, keys,
+        ))
     }
 
     /// An item's own line under its title while it is not done: a Krux code item says whether
@@ -470,9 +472,10 @@ fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_
     match why {
         BackupRefusal::Put(put) => faraday_present::vault_put::put_words(show.strings(), put, None),
         BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
-        BackupRefusal::Lacks(Part::String(_, j)) => {
-            Text::fill(EN.backup_vault_string_not_here, &[faraday_present::vault_put::string_letter(j).as_str()])
-        }
+        BackupRefusal::Lacks(Part::String(_, j)) => Text::fill(
+            EN.backup_vault_string_not_here,
+            &[faraday_present::vault_put::string_letter(j).as_str()],
+        ),
         BackupRefusal::Lacks(Part::Share(_)) => Text::of(EN.backup_sheets_rebuild_another),
         BackupRefusal::Lacks(_) => Text::of(EN.backup_vault_key_not_here),
     }

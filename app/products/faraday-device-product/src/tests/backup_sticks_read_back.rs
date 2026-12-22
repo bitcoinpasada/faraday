@@ -102,6 +102,12 @@ fn words_on_paper_checked(run: &mut Run) {
 fn sticks_after(run: &mut Run) -> Vec<Vec<String>> {
     open(run, Item::Sticks);
     forward(run);
+    let (_kit, next) = a_stick_put_in(run);
+    vault_files(&next)
+}
+
+/// The process after the lock `run` made, an empty stick put in at Write and taken for the plan's.
+pub(super) fn a_stick_put_in(run: &Run) -> (super::Kit, Run) {
     let kit = super::Kit::with_an_empty_stick();
     let mut fixtures = Fixtures::device(&kit.0);
     fixtures.display_of(480, 640, 286);
@@ -114,11 +120,18 @@ fn sticks_after(run: &mut Run) -> Vec<Vec<String>> {
     next.fixtures.input(&[Scripted::Stick(stick(), true)]);
     next.settle();
     next.rest();
-    super::backup_flow_make::forward(&mut next);
+    if has(&next, &super::backup_flow_make::forward_press()) {
+        super::backup_flow_make::forward(&mut next);
+    }
     for _ in 0..20 {
         next.settle();
         next.rest();
     }
+    (kit, next)
+}
+
+/// Each vault file written to a stick of `next`, as the test kit reads it.
+pub(super) fn vault_files(next: &Run) -> Vec<Vec<String>> {
     next.fixtures
         .written()
         .iter()
