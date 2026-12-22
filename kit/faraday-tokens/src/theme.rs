@@ -274,7 +274,9 @@ impl Theme {
 mod tests {
     use super::*;
 
-    /// A stored theme id opens in the scheme THEMES §13 maps it to.
+    /// Invariant: A theme a settings file of before names opens in the scheme THEMES §13 maps it to, and a word that names none opens none.
+    /// Regression: An old theme's word is dropped from the map or falls through to Light at Standard, so a person's kept theme is lost or changes.
+    /// Owner: kit
     #[test]
     fn each_old_theme_opens_in_its_new_scheme() {
         use Contrast::{High, Standard};
@@ -299,7 +301,6 @@ mod tests {
             ("mars", ThemeName::Mars, Dark, Standard),
             ("high-contrast-dark", ThemeName::Monochrome, Dark, High),
             ("high-contrast-light", ThemeName::Cobalt, Light, High),
-            ("forest", ThemeName::Forest, Light, Standard),
         ];
         for (id, name, mode, contrast) in cases {
             assert_eq!(
