@@ -1862,9 +1862,9 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         // The Found panel's Load of a seed several files make together: Files reads each file
         // and asks the session for the key, on the page it is on.
-        O::LoadTogether(id) => Some((
+        O::LoadTogether(_, of) => Some((
             None,
-            Msg::Files(faraday_files_area::Msg::LoadTogether(id)),
+            Msg::Files(faraday_files_area::Msg::LoadTogether(of)),
         )),
         // Use the key: Make a new wallet opens, or the one under way, where the key file is a
         // cosigner's key to add (`main`'s `use_key`); it is not given the file.
@@ -1899,7 +1899,10 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         )),
         O::RestoreShares => Some((None, Msg::RestoreShares)),
         // The Found panel's Make wallet of a seed or an account key: its sheet comes up over Files.
-        O::MakeWallet(id) => Some((None, Msg::Files(faraday_files_area::Msg::MakeWallet(id)))),
+        O::MakeWallet(id, of) => Some((
+            None,
+            Msg::Files(faraday_files_area::Msg::MakeWallet(id, of)),
+        )),
         O::MakeWatchOnly(id) => Some((
             None,
             Msg::Files(faraday_files_area::Msg::MakeWatchOnly(id)),

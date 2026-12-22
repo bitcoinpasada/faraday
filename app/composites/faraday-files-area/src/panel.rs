@@ -89,9 +89,9 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
             // every file read, then one key (`together_load`); a seed loaded already offers
             // nothing.
             offer: if s.files().count() == 1 {
-                Some(Offer::MakeWallet(file))
+                Some(Offer::MakeWallet(file, s.fingerprint))
             } else {
-                (!s.loaded).then_some(Offer::LoadTogether(file))
+                (!s.loaded).then_some(Offer::LoadTogether(file, s.fingerprint))
             },
         });
     }

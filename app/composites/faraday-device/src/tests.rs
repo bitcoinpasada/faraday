@@ -1409,7 +1409,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     // The Found panel's Load of a seed several files make goes back to Files, on its own page.
     let fx = seen(Device::update(
         &mut state,
-        Msg::Offered(Offer::LoadTogether(id)),
+        Msg::Offered(Offer::LoadTogether(id, faraday_bip::keys::Fingerprint([1; 4]))),
         &cx,
     ));
     assert!(fx.outs.is_empty());
@@ -1440,13 +1440,13 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::AddToVault(id),
         Offer::ShowQr(id),
         Offer::BackUp(id),
-        Offer::MakeWallet(id),
+        Offer::MakeWallet(id, faraday_bip::keys::Fingerprint([1; 4])),
         Offer::MakeWatchOnly(id),
         Offer::Unlock(id),
         Offer::ViewContents(id),
         Offer::LoadWithKeys(id, 2),
         Offer::Lock(id),
-        Offer::LoadTogether(id),
+        Offer::LoadTogether(id, faraday_bip::keys::Fingerprint([1; 4])),
     ] {
         // A vault file's lines go up to the vault owner instead (`vault_ask`), never both ways.
         let up = crate::update::vault_ask(offer).is_some();
@@ -1480,7 +1480,7 @@ fn an_offer_that_takes_a_secret_waits_for_the_stick_to_be_pulled() {
         Offer::CheckBackup(id),
         Offer::OpenCode(id),
         Offer::SpendFromWords(id),
-        Offer::MakeWallet(id),
+        Offer::MakeWallet(id, faraday_bip::keys::Fingerprint([1; 4])),
     ] {
         let fx = seen(Device::update(&mut state, Msg::Offered(offer), &with.ctx()));
         assert!(fx.outs.is_empty(), "no page opens yet");

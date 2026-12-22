@@ -161,7 +161,7 @@ pub enum Msg {
     ),
     /// Load the seed several Inbox files make only together, by one of them (the Found panel's
     /// Load, which the device composite routes back here): each file read, then one `AddKey`.
-    LoadTogether(FileId),
+    LoadTogether(faraday_bip::keys::Fingerprint),
     /// A file's Load: the key line or seed words it holds load as a key, and then the wallets of
     /// the Inbox that name the key.
     LoadKey(FileId),
@@ -170,12 +170,12 @@ pub enum Msg {
     TogetherRead(Ticket, Result<Bytes, Text>),
     /// The session's answer to that seed's `AddKey`, under its ticket: why not, in words where
     /// the session words it.
-    TogetherAdded(Ticket, Result<(), Option<Text>>),
+    TogetherAdded(Ticket, Result<KeyId, Option<Text>>),
     /// The session answered a remove: why not, in words, when it did not.
     Removed(Result<(), Text>),
-    /// The Found panel's Make wallet on the seed this file gives: its sheet opens and the file is
-    /// read.
-    MakeWallet(FileId),
+    /// The Found panel's Make wallet on the seed of this fingerprint this file gives: its sheet
+    /// opens and the file is read.
+    MakeWallet(FileId, faraday_bip::keys::Fingerprint),
     /// The Found panel's Make wallet on the account key this file gives: its sheet opens.
     MakeWatchOnly(FileId),
     /// The seed's file of that sheet, read back; withheld, for it holds a secret.

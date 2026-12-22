@@ -61,8 +61,13 @@ impl Worded for Refusal {
             Refusal::BootImport(r) => r.words(show),
             Refusal::Zeroing(r) => r.words(show),
             Refusal::Keys(r) => r.words(show),
-            Refusal::TogetherLoaded(label) => {
-                Line::Filled(Text::fill(EN.inbox_together_loaded, &[label.as_str()]))
+            Refusal::TogetherLoaded(label, key) => {
+                let mut named = label.clone();
+                if let Some(fp) = key {
+                    named.push_str(" · ");
+                    named.push_str(&faraday_keys::fp_text(*fp));
+                }
+                Line::Filled(Text::fill(EN.inbox_together_loaded, &[named.as_str()]))
             }
             Refusal::TogetherNotLoaded(None) => Line::Fixed(EN.inbox_together_not_loaded),
             Refusal::TogetherNotLoaded(Some(why)) => Line::Filled(Text::fill(

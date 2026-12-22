@@ -57,7 +57,7 @@ pub(super) fn on_files(tag: &str, secret: &[Held<'_>], public: &[Held<'_>], outb
     run
 }
 
-fn to_files(run: &mut Run) {
+pub(super) fn to_files(run: &mut Run) {
     go_to(run, faraday_device::Page::FILES, faraday_home::Place::Files);
     run.rest();
 }

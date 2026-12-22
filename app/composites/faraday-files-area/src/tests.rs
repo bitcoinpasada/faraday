@@ -1154,7 +1154,7 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
         offers,
         vec![
             Some(Offer::LoadWallet(w)),
-            Some(Offer::MakeWallet(s)),
+            Some(Offer::MakeWallet(s, Fingerprint([9; 4]))),
             Some(Offer::MakeWatchOnly(k)),
         ]
     );
@@ -1162,7 +1162,7 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     assert!(!crate::update::offered(&cx.view, l).contains(&Offer::CheckAddress(l)));
     // A press for an offer no row draws is refused.
-    for offer in [Offer::UseKey(k), Offer::MakeWallet(k)] {
+    for offer in [Offer::UseKey(k), Offer::MakeWallet(k, Fingerprint([9; 4]))] {
         let msg = Msg::Press(Press::Files(FilesPress::Found(offer)));
         assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
     }
@@ -1315,9 +1315,9 @@ fn the_inbox_panel_lists_short_sets_and_pairs_without_offering_a_part() {
         ]
     );
     let offers: Vec<Option<Offer>> = rows.iter().map(|r| r.offer).collect();
-    assert_eq!(offers, vec![Some(Offer::LoadTogether(words)), None]);
+    assert_eq!(offers, vec![Some(Offer::LoadTogether(words, Fingerprint([10, 11, 12, 13]))), None]);
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
-    let msg = Msg::Press(Press::Files(FilesPress::Found(Offer::MakeWallet(words))));
+    let msg = Msg::Press(Press::Files(FilesPress::Found(Offer::MakeWallet(words, Fingerprint([10, 11, 12, 13])))));
     assert!(refused(&seen(route::<Files>(&mut state, msg, &cx))));
 }
 

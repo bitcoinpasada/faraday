@@ -159,9 +159,9 @@ pub(crate) struct Potential {
     making: Waiting,
 }
 
-/// The seed the session lists that file `id` alone gives, with what the file holds. `None` for a
+/// The seed of fingerprint `of` the session lists that file `id` alone gives, with what the file holds. `None` for a
 /// seed several files make, which loads by its own row.
-fn seed_of<'a>(view: &View<'a>, id: FileId) -> Option<(&'a FoundSeed, Part)> {
+fn seed_of<'a>(view: &View<'a>, id: FileId, of: Fingerprint) -> Option<(&'a FoundSeed, Part)> {
     let kind = view.session.inbox().iter().find(|f| f.id == id)?.kind;
     let part = match kind {
         FileKind::Words => Part::Words,
@@ -173,13 +173,13 @@ fn seed_of<'a>(view: &View<'a>, id: FileId) -> Option<(&'a FoundSeed, Part)> {
     let seed = found
         .potential()
         .into_iter()
-        .find(|s| s.files().eq([id]))?;
+        .find(|s| s.fingerprint == of && s.files().eq([id]))?;
     Some((seed, part))
 }
 
 /// Whether file `id` gives a seed the sheet opens on.
-pub(crate) fn has_seed(view: &View<'_>, id: FileId) -> bool {
-    seed_of(view, id).is_some()
+pub(crate) fn has_seed(view: &View<'_>, id: FileId, of: Fingerprint) -> bool {
+    seed_of(view, id, of).is_some()
 }
 
 /// Whether file `id` gives an account key the sheet opens on.
@@ -389,8 +389,13 @@ impl Potential {
 }
 
 /// Opens the sheet on the seed file `id` gives, and reads the file.
-pub(crate) fn open_seed(state: &mut State, id: FileId, view: &View<'_>) -> Effects<Msg, Out> {
-    let Some((seed, part)) = seed_of(view, id) else {
+pub(crate) fn open_seed(
+    state: &mut State,
+    id: FileId,
+    of: Fingerprint,
+    view: &View<'_>,
+) -> Effects<Msg, Out> {
+    let Some((seed, part)) = seed_of(view, id, of) else {
         return Effects::none();
     };
     let of = Of::Seed {

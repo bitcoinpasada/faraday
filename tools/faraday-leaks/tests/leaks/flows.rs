@@ -1121,7 +1121,7 @@ fn the_passphrase_of_a_seed_made_a_wallet_in_files() {
     };
     harness::watch(&[TYPED.as_bytes()]);
     for ends in ["Cancel", "a lock"] {
-        run.touch_where(files(|f| matches!(f, F::Found(Offer::MakeWallet(_)))));
+        run.touch_where(files(|f| matches!(f, F::Found(Offer::MakeWallet(..)))));
         run.rest();
         run.touch_where(files(|f| *f == F::Pass(Pass::Box(Which::First))));
         run.typed(TYPED);

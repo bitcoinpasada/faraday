@@ -126,7 +126,9 @@ fn makes(state: &State, view: &TestView, cx: &Ctx<'_>) -> bool {
 
 /// A seed's sheet up with its file read.
 fn on_seed(state: &mut State, cx: &Ctx<'_>, file: FileId, text: &str) {
-    let fx = sent(state, cx, Msg::MakeWallet(file));
+    let found = cx.view.session.found().seeds.iter();
+    let of = found.filter(|s| s.files().eq([file])).map(|s| s.fingerprint).next();
+    let fx = sent(state, cx, Msg::MakeWallet(file, of.expect("its seed")));
     assert!(!refused(&fx));
     read(state, cx, fx, text);
 }

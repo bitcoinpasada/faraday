@@ -12,12 +12,15 @@ use faraday_port::bytes::Bytes;
 use super::{Fx, Giving, WORDS, inbox, refused, said};
 use crate::{Files, FilesPress, Msg, Offer, Out, Press, State};
 
+/// The fingerprint of the seed the session lists.
+const OF: Fingerprint = Fingerprint([10, 11, 12, 13]);
+
 /// What the session lists: one seed of `files`, named `label`.
 fn found(label: &str, files: Vec<FileId>, loaded: bool) -> Found {
     Found {
         wallets: Vec::new(),
         seeds: vec![FoundSeed {
-            fingerprint: Fingerprint([10, 11, 12, 13]),
+            fingerprint: OF,
             label: faraday_text::Text::of(label),
             sets: vec![files],
             beside: Vec::new(),
@@ -70,15 +73,15 @@ fn a_words_file_and_its_passphrase_file_load_as_one_key() {
     cx.view.session = &giving;
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     let rows = crate::panel::rows(&cx.view);
-    assert_eq!(rows[0].offer, Some(Offer::LoadTogether(words)));
-    let fx = sent(&mut state, &cx, found_press(Offer::LoadTogether(words)));
+    assert_eq!(rows[0].offer, Some(Offer::LoadTogether(words, OF)));
+    let fx = sent(&mut state, &cx, found_press(Offer::LoadTogether(words, OF)));
     assert!(!refused(&fx));
     assert!(matches!(
         fx.outs.as_slice(),
-        [Out::Open(Offer::LoadTogether(f))] if *f == words
+        [Out::Open(Offer::LoadTogether(f, OF))] if *f == words
     ));
 
-    let fx = sent(&mut state, &cx, Msg::LoadTogether(words));
+    let fx = sent(&mut state, &cx, Msg::LoadTogether(OF));
     let file = format!("# kept on paper\n{}\n", numbered(WORDS));
     let (read, msg) = read_as(fx, &file);
     assert_eq!(read, words, "the words first");
@@ -136,7 +139,7 @@ fn a_split_seeds_parts_load_as_one_key_of_their_shares() {
     cx.view.session = &giving;
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     let load = |state: &mut State, parts: [&str; 2]| {
-        let fx = sent(state, &cx, Msg::LoadTogether(two));
+        let fx = sent(state, &cx, Msg::LoadTogether(OF));
         let (read, msg) = read_as(fx, parts[0]);
         assert_eq!(read, one, "the panel's order");
         let (read, msg) = read_as(sent(state, &cx, msg), parts[1]);
@@ -204,9 +207,9 @@ fn a_seeds_load_waits_for_keys_and_a_stale_read_is_dropped() {
     cx.view.session = &giving;
     let mut state = Files::start(&mut Carried::empty(), &cx).0;
     // The self-test has not passed: the press and the routed load are refused.
-    let press = found_press(Offer::LoadTogether(words));
+    let press = found_press(Offer::LoadTogether(words, OF));
     assert!(refused(&sent(&mut state, &cx, press)));
-    assert!(refused(&sent(&mut state, &cx, Msg::LoadTogether(words))));
+    assert!(refused(&sent(&mut state, &cx, Msg::LoadTogether(OF))));
 
     let view = TestView::device()
         .with_selftest_passed()
@@ -221,7 +224,7 @@ fn a_seeds_load_waits_for_keys_and_a_stale_read_is_dropped() {
     let mut cx = view.ctx();
     cx.view.session = &loaded;
     assert!(crate::panel::rows(&cx.view)[0].offer.is_none());
-    assert!(refused(&sent(&mut state, &cx, Msg::LoadTogether(words))));
+    assert!(refused(&sent(&mut state, &cx, Msg::LoadTogether(OF))));
 
     let giving = Giving {
         inner: view.ctx().view.session,
@@ -229,8 +232,8 @@ fn a_seeds_load_waits_for_keys_and_a_stale_read_is_dropped() {
     };
     cx.view.session = &giving;
     // A second load gives up the first: the first read's answer is dropped.
-    let first = sent(&mut state, &cx, Msg::LoadTogether(words));
-    let second = sent(&mut state, &cx, Msg::LoadTogether(words));
+    let first = sent(&mut state, &cx, Msg::LoadTogether(OF));
+    let second = sent(&mut state, &cx, Msg::LoadTogether(OF));
     let (_, stale) = read_as(first, WORDS);
     assert!(sent(&mut state, &cx, stale).changes.is_empty());
     let (_, msg) = read_as(second, WORDS);
@@ -335,7 +338,7 @@ fn a_seeds_sets_load_one_by_one_until_one_does() {
         vec!["share 0".to_string(), "share 1".to_string()],
         vec!["share 2".to_string(), "share 3".to_string()],
     );
-    let panel = || Msg::LoadTogether(ids[0]);
+    let panel = || Msg::LoadTogether(OF);
     let pull = || Msg::VisitPulled {
         load: vec![copy],
         for_key: false,

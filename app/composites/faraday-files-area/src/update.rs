@@ -71,8 +71,8 @@ pub enum Refusal {
     /// No key loads now (the self-test not passed, a stick in the way): the Found panel's Load of
     /// a seed several files make waits, as Add a key does.
     Keys(faraday_present::session_press::SessionRefusal),
-    /// That seed loaded, by the name the panel lists it under: said.
-    TogetherLoaded(Text),
+    /// That seed loaded, by the name the panel lists it under, and the key that came: said.
+    TogetherLoaded(Text, Option<faraday_bip::keys::Fingerprint>),
     /// That seed did not load: a file of it could not be read or the session refused the key, why
     /// in words where they are known.
     TogetherNotLoaded(Option<Text>),
@@ -501,7 +501,7 @@ impl Feature for Files {
                 }
             }
             Msg::LoadKey(id) => state.loader.load_key(id, &cx.view),
-            Msg::MakeWallet(id) => potential::open_seed(state, id, &cx.view),
+            Msg::MakeWallet(id, of) => potential::open_seed(state, id, of, &cx.view),
             Msg::MakeWatchOnly(id) => {
                 potential::open_account(state, id, &cx.view);
                 Effects::none()
@@ -513,9 +513,9 @@ impl Feature for Files {
             Msg::PotentialWorked(ticket, made) => potential::worked(state, ticket, made),
             Msg::PotentialKey(ticket, done) => potential::key_added(state, ticket, done, cx),
             Msg::PotentialWallet(ticket, done) => potential::wallet_added(state, ticket, done, cx),
-            Msg::LoadTogether(first) => state.together.start(first, &cx.view),
+            Msg::LoadTogether(of) => state.together.start(of, &cx.view),
             Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
-            Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer),
+            Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer, &cx.view),
             // A page of the area was left: each built child hears it, and then a hide, the one
             // place what a page left showed comes off the screen; what it holds stays (03 A13).
             Msg::Left => {
@@ -629,7 +629,7 @@ impl Feature for Files {
                         .any(|r| r.offer == Some(*offer))
                     {
                         Some(Refusal::Gone)
-                    } else if matches!(offer, crate::Offer::LoadTogether(_)) {
+                    } else if matches!(offer, crate::Offer::LoadTogether(..)) {
                         keys_wait(view)
                     } else {
                         None
@@ -763,8 +763,8 @@ impl Feature for Files {
                 Some((false, _)) => keys_wait(view),
                 _ => Some(Refusal::Gone),
             },
-            Msg::MakeWallet(id) => {
-                if potential::has_seed(view, *id) {
+            Msg::MakeWallet(id, of) => {
+                if potential::has_seed(view, *id, *of) {
                     keys_wait(view)
                 } else {
                     Some(Refusal::Gone)
@@ -775,7 +775,7 @@ impl Feature for Files {
                 (!potential::has_account(view, *id)).then_some(Refusal::Gone)
             }
             // The seed is no longer listed with several files and not loaded, or keys cannot load.
-            Msg::LoadTogether(first) => match crate::together_load::files_of(view, *first) {
+            Msg::LoadTogether(of) => match crate::together_load::seed_of(view, *of) {
                 None => Some(Refusal::Gone),
                 Some(_) => keys_wait(view),
             },
