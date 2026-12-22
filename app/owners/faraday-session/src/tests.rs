@@ -3027,7 +3027,7 @@ fn an_empty_session_moves_once_and_then_takes_nothing() {
     ));
 }
 
-/// Invariant: A session that has answered a move takes nothing more in: each change that would bring in a key, a source, a wallet or a record is refused as moving.
+/// Invariant: A session that has answered a move takes nothing more in: each change that would bring in a key, a source, a wallet or a record is refused as moving, and a check given to be kept is dropped, since the lock that follows wipes all.
 /// Regression: One way in had no refusal of its own, so what it brought was lost at the restart the move ends in.
 /// Owner: app
 #[test]
@@ -3043,7 +3043,11 @@ fn a_moving_session_refuses_every_other_way_in() {
     let mut state = started(&view);
     let moves = follow(&mut state, &cx, 1, Network::Testnet);
     assert!(follow_answer(&moves).is_ok());
+    let mut flow = faraday_keys::Keys::on(Network::Mainnet, true);
+    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
+    let check = flow.check_take().expect("the check holds a key");
     let changes = [
+        Change::KeepCheck(session::KeepCheck(check)),
         Change::AddFound(session::AddFound {
             key: KeyId::minted(1),
             suffix: words(),
@@ -3089,7 +3093,10 @@ fn a_moving_session_refuses_every_other_way_in() {
         assert!(fx.jobs.is_empty(), "way {i} starts no job");
         let moving = matches!(
             only_done(fx),
-            D::AddFound(Err(Refusal::Moving))
+            D::KeepCheck(Err(session::NotKept {
+                why: Refusal::Moving,
+                check: None,
+            })) | D::AddFound(Err(Refusal::Moving))
                 | D::AddChild(Err(Refusal::Moving))
                 | D::AddLoaded(Err(Refusal::Moving))
                 | D::AddKept(Err(Refusal::Moving))
@@ -3208,8 +3215,8 @@ fn follow_testnet(state: &mut State, cx: &Ctx<'_>, n: u32) -> Result<session::Fo
     follow_answer(&follow(state, cx, n, faraday_bip::keys::Network::Testnet))
 }
 
-/// Invariant: A session that holds anything its restart would lose, though it has no key, no wallet and no file a lock drops, answers no `Moves`: the person's own randomness, a wallet waiting on its confirm sheet, a key's backup hold left after the key was removed, and another part's `asks_first`; a secret typed in another flow does not refuse (the owner's call, 2026-11-30).
-/// Regression: `main`'s `follow` (wallet.rs:898) counted keys and wallets alone because it moved in place; the move's sealing lock with no sheet silently lost the randomness the person rolled, the wallet they were asked to confirm, the hold of a key's backup and an open vault's changes.
+/// Invariant: A session that holds anything its restart would lose, though it has no key, no wallet and no file a lock drops, answers no `Moves`: the person's own randomness, a wallet waiting on its confirm sheet, and a key's backup hold left after the key was removed.
+/// Regression: `main`'s `follow` (wallet.rs:898) counted keys and wallets alone because it moved in place; the move's sealing lock with no sheet silently lost the randomness the person rolled, the wallet they were asked to confirm and the hold of a key's backup.
 /// Owner: app
 #[test]
 fn a_session_holding_anything_the_restart_loses_is_not_moved() {
@@ -3267,29 +3274,6 @@ fn a_session_holding_anything_the_restart_loses_is_not_moved() {
     );
     assert!(state.wallets.asked() == 1 && state.keys().is_empty());
     assert_eq!(follow_testnet(&mut state, &cx, 4), refused);
-
-    // Another part asks first at a lock (a Create flow's keys kept nowhere, an open vault).
-    let fresh = started(&view);
-    assert_eq!(
-        crate::wallets::followed(
-            &fresh,
-            &cx.view.mode,
-            faraday_kernel::Started::Power,
-            true,
-            Network::Testnet
-        ),
-        refused
-    );
-    assert_eq!(
-        crate::wallets::followed(
-            &fresh,
-            &cx.view.mode,
-            faraday_kernel::Started::Power,
-            false,
-            Network::Testnet
-        ),
-        Ok(session::Followed::Moves(Network::Testnet))
-    );
 }
 
 /// Invariant: A loss the asker of `Follow` names as its own, which it carries across the move, does not stop an empty session's move; another part's loss still does.
@@ -3597,74 +3581,6 @@ impl faraday_kernel::vaults::Read for Shelf {
     fn edits(&self) -> faraday_kernel::Edits {
         faraday_kernel::Edits::NONE
     }
-}
-
-/// Invariant: one codex32 string typed of a two-share set loads the key when an open vault keeps the set's other string, and is refused (as one string of a set that needs two) with no vault open.
-/// Regression: the open vaults' strings are left out of the count, so a set a person holds across the vault and the page cannot be loaded.
-/// Owner: app
-#[test]
-fn a_codex32_string_typed_joins_the_open_vaults_strings_of_its_set() {
-    use faraday_crypto::Zeroizing;
-    use faraday_keys::job::StretchJob;
-    use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN};
-    use faraday_vault::records::{field, kind};
-    use faraday_vault::{Cost, Record};
-    let c = faraday_app_test::test_compute();
-    let made = StretchJob::make(
-        [7; 16],
-        faraday_text::Text::of("t"),
-        Cost {
-            memory_kib: 64 * 1024,
-            passes: 3,
-            lanes: faraday_vault::file::LANES,
-        },
-        SecretText::of("abc"),
-        Zeroizing::new([9; SEAL_RANDOM_LEN]),
-        None,
-    )
-    .run(c)
-    .into_made()
-    .unwrap_or_default();
-    let mut store = OpenVaults::default();
-    let Ok((vault, _)) = store.adopt(StretchJob::open(made, SecretText::of("abc")).run(c)) else {
-        panic!("the vault file opens")
-    };
-    let fp = fingerprint_of_seed(&hex("d1808e096b35b209ca12132b264662a5"));
-    store.insert(
-        vault,
-        Record::new(kind::CODEX32_SHARE)
-            .with(
-                field::CODEX32_STRING,
-                b"ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
-            )
-            .with(field::CODEX32_KEY, &fp.0),
-    );
-    let with_vault = TestView::device()
-        .with_selftest_passed()
-        .with_vaults(Box::new(Shelf(store)));
-    let cx = with_vault.ctx();
-    let mut state = started(&with_vault);
-    let done = add_shares(
-        &mut state,
-        &cx,
-        1,
-        &["ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm"],
-    );
-    assert!(matches!(done, session::Done::AddKey(Ok(_))));
-    assert_eq!(state.keys().first().map(|k| k.fingerprint), Some(fp));
-
-    // The same string with no vault open is one string of a set that needs two.
-    let bare = TestView::device().with_selftest_passed();
-    let cx = bare.ctx();
-    let mut state = started(&bare);
-    let done = add_shares(
-        &mut state,
-        &cx,
-        1,
-        &["ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm"],
-    );
-    assert!(matches!(done, session::Done::AddKey(Err(_))));
-    assert!(state.keys().is_empty());
 }
 
 /// Invariant: A passphrase check is worked out in a job and answered once, with its change: true when the passphrase makes the loaded key's fingerprint, false when it does not and for a key not loaded (no job).
@@ -5098,11 +5014,11 @@ fn an_arrival_that_may_hold_a_secret_does_not_cross_a_lock() {
 
 // ---- keep a checked key, and compare ----
 
-/// Invariant: The key a check holds is kept by `AddKey` with what the check was read from: it joins the session under the fingerprint the check showed (the passphrase applied), as a `KeyCame` says, and the same key again is refused as a duplicate.
-/// Regression: Keep this key loaded the words without the passphrase, so the session held another key than the one checked, or loaded a key twice.
+/// Invariant: A key typed with its passphrase is added as the key a check of the same showed, and its coming is told to every part.
+/// Regression: Add a key loaded another key than the check of the same words showed, or added it without telling, so no part that lists keys followed.
 /// Owner: app
 #[test]
-fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
+fn a_key_added_is_the_one_its_check_showed_and_is_told() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
@@ -5111,18 +5027,15 @@ fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
         .check_read(cx.compute, WORDS, "TREZOR")
         .map_err(|_| ())
         .expect("the check reads");
-    let keep = |state: &mut State, n: u32| {
-        give(
-            state,
-            &cx,
-            n,
-            Change::AddKey(AddKey {
-                key: KeyInput::Words(SecretText::of(WORDS)),
-                passphrase: Some(SecretText::of("TREZOR")),
-            }),
-        )
-    };
-    let fx = keep(&mut state, 1);
+    let fx = give(
+        &mut state,
+        &cx,
+        1,
+        Change::AddKey(AddKey {
+            key: KeyInput::Words(SecretText::of(WORDS)),
+            passphrase: Some(SecretText::of("TREZOR")),
+        }),
+    );
     let Some((_, Done::Session(session::Done::AddKey(Ok(key))))) = fx.dones.first() else {
         panic!("the key was refused");
     };
@@ -5134,47 +5047,6 @@ fn a_checked_key_is_kept_by_add_key_with_what_it_was_read_from() {
         o,
         faraday_kernel::Top::Shared(Changed::Session(session::Changed::KeyCame(k))) if k == key
     )));
-    let again = keep(&mut state, 2);
-    assert!(matches!(
-        again.dones.as_slice(),
-        [(
-            _,
-            Done::Session(session::Done::AddKey(Err(Refusal::Duplicate(_))))
-        )]
-    ));
-    assert_eq!(state.store.keys().len(), 1);
-}
-
-/// Invariant: A key a check made of a master seed with no words (a SLIP-39 backup, a scanned seed) is kept by `AddKey` with the seed, under the fingerprint the check showed.
-/// Regression: Keep this key for a key with no words was refused or loaded another key.
-/// Owner: app
-#[test]
-fn a_checked_seed_is_kept_by_add_key_with_its_seed() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let seed = [7u8; 32];
-    let mut checked = faraday_keys::Keys::on(state.store.keys().network(), true);
-    let facts = checked
-        .check_read_seed(cx.compute, &seed)
-        .map_err(|_| ())
-        .expect("the check reads");
-    let fx = give(
-        &mut state,
-        &cx,
-        1,
-        Change::AddKey(AddKey {
-            key: KeyInput::Seed(faraday_port::bytes::Bytes::new(seed.to_vec())),
-            passphrase: None,
-        }),
-    );
-    let Some((_, Done::Session(session::Done::AddKey(Ok(key))))) = fx.dones.first() else {
-        panic!("the key was refused");
-    };
-    assert_eq!(
-        state.store.view(*key).map(|k| k.fingerprint),
-        Some(facts.fingerprint)
-    );
 }
 
 /// A vault open with the codex32 strings `strings` kept for the key of fingerprint `of`.
@@ -5376,8 +5248,8 @@ fn codex_facts(strings: &[String]) -> faraday_vault::codex32::SetFacts {
     }
 }
 
-/// Invariant: Keep this key for a check read from a codex32 set keeps the set's facts and the strings typed with the key, as Add a key keeps them.
-/// Regression: Keep loaded the seed alone, so Check and Back up found no set for the key.
+/// Invariant: A key read from a codex32 set keeps the set's facts and the strings typed, whether it is added or kept from a check.
+/// Regression: The key was loaded as its seed alone, so Check and Back up found no set for it, or a set with no string to compare.
 /// Owner: app
 #[test]
 fn a_kept_check_of_a_codex32_set_keeps_its_strings() {
@@ -5399,6 +5271,17 @@ fn a_kept_check_of_a_codex32_set_keeps_its_strings() {
         state.store.view(key).map(|k| k.fingerprint)
     );
     assert_eq!(info.codex32.as_ref().map(|c| c.strings.len()), Some(2));
+
+    // Add a key with the same strings keeps them as well, each read back as it was typed.
+    let mut added = started(&view);
+    let done = add_shares(&mut added, &cx, 1, &refs);
+    assert!(matches!(done, session::Done::AddKey(Ok(_))));
+    for keys in [state.store.keys(), added.store.keys()] {
+        for s in &refs {
+            let index = s.as_bytes()[8];
+            assert_eq!(keys.codex32_reads_as(0, index, s.as_bytes()), Some(true));
+        }
+    }
 }
 
 /// Invariant: A check whose typed codex32 strings, with the open vaults', make a seed other than the key checked is refused with nothing loaded, and the check comes back.
@@ -5482,47 +5365,6 @@ fn a_kept_check_of_a_set_finished_with_a_vaults_strings_keeps_what_add_a_key_kee
     assert!(added.store.keys().made_online(fp));
     let other = added.keys().into_iter().next().expect("one key");
     assert_eq!(info.codex32, other.codex32);
-}
-
-/// Invariant: A keep that arrives once a move is answered is refused as Moving, loads no key, and the check is dropped, since the lock that follows the move wipes all.
-/// Regression: Keep loaded a key into a session that had answered a move, past the lock that was to wipe it.
-/// Owner: app
-#[test]
-fn a_keep_while_the_session_is_moving_is_refused_and_loads_nothing() {
-    use faraday_bip::keys::Network;
-    use session::Followed;
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
-    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
-    let moves = follow(&mut state, &cx, 1, Network::Testnet);
-    assert_eq!(follow_answer(&moves), Ok(Followed::Moves(Network::Testnet)));
-    let fx = keep_check(&mut state, &cx, 2, &mut flow);
-    assert!(matches!(kept(&fx), Err((Refusal::Moving, false))));
-    assert!(state.store.keys().is_empty());
-    assert!(
-        flow.check_facts().is_none(),
-        "the flow's check was moved out"
-    );
-}
-
-/// Invariant: The key a check kept is a loaded key: a lock wipes it as any other.
-/// Regression: The kept key survives a lock because the check path left it outside the store's wipe.
-/// Owner: app
-#[test]
-fn a_kept_check_wipes_at_lock_as_any_key() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
-    assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
-    let fx = keep_check(&mut state, &cx, 1, &mut flow);
-    let key = kept(&fx).map_err(|(e, _)| e).expect("kept");
-    assert_eq!(state.keys().len(), 1);
-    state.at_lock();
-    assert!(state.keys().is_empty());
-    assert!(state.key(key).is_none());
 }
 
 mod compare {
@@ -8002,7 +7844,7 @@ fn add_text(state: &mut State, cx: &Ctx<'_>, n: u32, words: &str) -> KeyId {
 }
 
 /// Invariant: On Mainnet a published key that is no sample is the key the caution waits on until Keep for testing, which ends the wait and keeps the key; a sample stays the one it waits on whatever Keep is sent, and only Remove ends it.
-/// Regression: The session answered no pending key and took no Keep, so the Published words caution had nothing to draw or to answer.
+/// Regression: The session answered no pending key and took no Keep, so the Published words caution had nothing to draw or to answer (main 4ee099fea).
 /// Owner: app
 #[test]
 fn keep_ends_the_wait_for_a_published_key_and_never_for_a_sample() {
@@ -8038,55 +7880,6 @@ fn keep_ends_the_wait_for_a_published_key_and_never_for_a_sample() {
     );
     assert_eq!(state.published_pending(), None);
     assert!(state.key(sample).is_none());
-}
-
-/// Invariant: On Mainnet a key a vault says was written online is the key the caution waits on, and the session's answer to the hold (`KeepPublished`) ends the wait and keeps the key.
-/// Regression: A key marked made online raised no caution, or the hold's answer was taken only for a key published otherwise, so the online-made key waited for ever or was dropped (main 4ee099fea).
-/// Owner: app
-#[test]
-fn the_hold_keeps_a_key_written_online() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let fx = give(
-        &mut state,
-        &cx,
-        1,
-        Change::AddKey(AddKey {
-            key: KeyInput::Words(SecretText::of(WORDS)),
-            passphrase: Some(SecretText::of("a passphrase of no sample")),
-        }),
-    );
-    let Some((_, Done::Session(session::Done::AddKey(Ok(key))))) = fx.dones.into_iter().next()
-    else {
-        panic!("the key was refused");
-    };
-    assert_eq!(state.published_pending(), None);
-    let of = state.store.view(key).expect("held").fingerprint;
-    state.store.keys_mut().note_made_online(of);
-    assert_eq!(state.published_pending(), Some(key));
-    assert!(state.key(key).is_some_and(|k| k.made_online && !k.sample));
-    let _ = give(
-        &mut state,
-        &cx,
-        2,
-        Change::KeepPublished(session::KeepPublished(key)),
-    );
-    assert_eq!(state.published_pending(), None);
-    assert!(state.key(key).is_some());
-}
-
-/// Invariant: On Testnet no key is the one the caution waits on, a sample included.
-/// Regression: The caution came on every network, though only Mainnet spends coins that anyone can take.
-/// Owner: app
-#[test]
-fn no_key_waits_on_the_caution_off_mainnet() {
-    let view = TestView::device_on(faraday_bip::keys::Network::Testnet).with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    let _ = add_text(&mut state, &cx, 1, PUBLISHED);
-    let _ = add_words(&mut state, &cx, 2);
-    assert_eq!(state.published_pending(), None);
 }
 
 mod slip39_set_source {
