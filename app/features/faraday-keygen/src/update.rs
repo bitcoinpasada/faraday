@@ -280,6 +280,8 @@ impl KeyGen {
             // What the check and the writing down were of is gone: other words or shares come.
             self.passed.check = false;
             self.passed.words = false;
+            // And so is the key the session refused.
+            self.failed = None;
         }
         if let Some(n) = words {
             // A press on a count moves on, the one already chosen too (F103); a different count
@@ -519,8 +521,9 @@ impl StepFlow for KeyGen {
                 Ok(FlowFx::<KeyGen>::none())
             }
             Step::Key => {
-                if let Some(why) = faraday_key_making::lock_refusal(&self.making, &cx.view) {
-                    return Err(Refusal::Lock(why));
+                // Continue here is the Lock in press, by its one gate: Practice's sample too.
+                if let Some(why) = StepFlow::refuses(self, &Own::Press(Press::Lock), &cx.view) {
+                    return Err(why);
                 }
                 Ok(self.lock_in(cx))
             }

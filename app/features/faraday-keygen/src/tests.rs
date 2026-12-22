@@ -2,18 +2,21 @@
 //! what a lock leaves. The tests call the flow's own methods; the runner that drives them is the
 //! kernel's.
 
-use faraday_app_test::{TestView, done, seen};
+use faraday_app_test::{TestView, changed, done, seen};
 use faraday_forms::Form;
 use faraday_kernel::reveal::Answer as Cleared;
-use faraday_kernel::session::Done;
+use faraday_kernel::session::{AddKey, Change, Done, KeyInput};
+use faraday_kernel::shared::AnyChange;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Done as Answer, Ending, FlowMsg, Gate, KeyId, Notice, StepFlow,
+    AtLock, Back, CancelOffer, Done as Answer, Ending, FlowMsg, Gate, Handout, KeyId, Notice,
+    PracticeSamples, StepFlow,
 };
 use faraday_key_making::{LockRefusal, Msg as MakingMsg, Press as Making, Way};
 use faraday_keys::Refusal as KeyRefusal;
 use faraday_pass_field::{By, Msg as PassMsg};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_present::ShowFlow;
 use faraday_strings::EN;
 
 use crate::{Answer as Choice, KeyGen, Out, Own, Press, Refusal, Start, Step};
@@ -1101,4 +1104,121 @@ fn what_is_entered_for_a_key_cautions_on_an_online_product_alone() {
         assert_eq!(cautions(&kg, &TestView::demo()), 1, "{way:?}");
         assert_eq!(cautions(&kg, &view()), 0, "{way:?} on the device");
     }
+}
+
+/// Two samples of 12 words as Practice hands them out, the first by the fingerprint of the test's
+/// key of `abandon` words, so a session that holds that key has the first loaded.
+static HANDOUTS: PracticeSamples = PracticeSamples {
+    handouts: &[
+        Handout {
+            name: "ocean",
+            words: 12,
+            plain: [0x73, 0xc5, 0xda, 0x0a],
+            with_passphrase: [1, 1, 1, 1],
+        },
+        Handout {
+            name: "river",
+            words: 12,
+            plain: [2, 2, 2, 2],
+            with_passphrase: [3, 3, 3, 3],
+        },
+    ],
+    public: &[],
+    nodes: &[],
+    signer: None,
+    texts: &[],
+};
+
+/// The words of the one key a Lock in adds.
+fn words_added(fx: Seen) -> String {
+    let change = fx.changes.into_iter().next().expect("AddKey");
+    match changed(change).0 {
+        AnyChange::Session(Change::AddKey(AddKey {
+            key: KeyInput::Words(w),
+            passphrase: None,
+        })) => w.as_str().to_owned(),
+        _ => panic!("the key is added by its words, with no passphrase"),
+    }
+}
+
+/// Invariant: In Practice, Lock in and Enter on the Key card alike add the first sample of the length made that is not loaded, in place of the words made; with none left, before the self-test and with a stick in both are refused.
+/// Regression: Enter asked the making's own gate, which refuses every key in Practice, so the button locked in and Enter was refused.
+/// Owner: app
+#[test]
+fn practice_locks_in_the_next_sample_by_the_button_and_by_enter() {
+    let practice = || TestView::demo().with_samples(&HANDOUTS);
+    let by_button = |v: &TestView| {
+        let mut kg = entered(false);
+        let own = Own::from(Press::Lock);
+        match StepFlow::refuses(&kg, &own, &v.ctx().view) {
+            Some(why) => Err(why),
+            None => Ok(words_added(seen(StepFlow::own(&mut kg, own, &v.ctx())))),
+        }
+    };
+    let by_enter = |v: &TestView| {
+        StepFlow::forward(&mut entered(false), &v.ctx()).map(|fx| words_added(seen(fx)))
+    };
+    let ocean = practice().with_selftest_passed();
+    let river = practice()
+        .with_key(faraday_testkit::TestSeed {
+            name: "abandon",
+            words: "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
+                    abandon about",
+        })
+        .with_selftest_passed();
+    for lock_in in [&by_button as &dyn Fn(&TestView) -> _, &by_enter] {
+        assert_eq!(lock_in(&ocean).ok(), Some(["ocean"; 12].join(" ")));
+        assert_eq!(lock_in(&river).ok(), Some(["river"; 12].join(" ")));
+        for (view, why) in [
+            (
+                TestView::demo().with_selftest_passed(),
+                LockRefusal::Practice,
+            ),
+            (practice(), LockRefusal::SelfTest),
+            (
+                practice()
+                    .with_selftest_passed()
+                    .with_sticks(vec![a_stick()]),
+                LockRefusal::Stick,
+            ),
+        ] {
+            assert!(matches!(lock_in(&view), Err(Refusal::Lock(w)) if w == why));
+        }
+    }
+}
+
+fn a_stick() -> faraday_port::storage::StickInfo {
+    faraday_port::storage::StickInfo {
+        id: faraday_port::storage::StickId(faraday_text::Text::of("s")),
+        label: faraday_text::Text::of("s"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: Default::default(),
+    }
+}
+
+/// Invariant: Why the session refused a key is said of that key alone: once its words are gone the Key card of the next words says nothing of it.
+/// Regression: The words of a key already loaded were cleared and others made, and the card still called them already loaded.
+/// Owner: app
+#[test]
+fn a_refusal_goes_with_the_words_it_was_of() {
+    let v = view();
+    let failure = |kg: &KeyGen| v.showing(|view, show| ShowFlow::failure(kg, view, show).is_some());
+    let mut kg = entered(false);
+    let sent = press(&mut kg, Press::Lock).changes.into_iter().next();
+    let fp = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let refused = Answer::Session(Done::AddKey(Err(KeyRefusal::Duplicate(fp))));
+    let msg = done(sent.expect("AddKey"), refused);
+    let _ = StepFlow::own(&mut kg, flows_own(msg), &v.ctx());
+    assert!(failure(&kg));
+    assert_eq!(StepFlow::back(&mut kg), Back::Stepped);
+    let _ = making(&mut kg, Making::Clear);
+    for _ in 0..128 {
+        let _ = making(&mut kg, Making::Flip(true));
+    }
+    assert!(StepFlow::forward(&mut kg, &v.ctx()).is_ok());
+    assert_eq!(kg.at, Step::Key);
+    assert!(!failure(&kg));
 }
