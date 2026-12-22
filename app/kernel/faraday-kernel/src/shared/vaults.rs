@@ -20,10 +20,14 @@ mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 pub use held::{
-    VaultRecord, key_token, passphrase_token, plan_token, read_vault, share_digest, share_token,
-    vault_others, vault_token, vault_tokens, wallet_same, wallet_token,
+    VaultRecord, is_record, key_token, other_token, passphrase_token, plan_token, read_vault,
+    share_digest, share_token, string_token, vault_others, vault_token, vault_tokens, wallet_same,
+    wallet_token,
 };
-pub use needs::{Need, Part, Planned, first_missing, no_longer, vault_needs};
+pub use needs::{
+    Bars, Need, Part, Planned, Stays, first_barred, first_missing, is_as_planned, stays, takes_out,
+    vault_bars, vault_needs,
+};
 pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
 
 /// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
@@ -523,8 +527,10 @@ pub struct PlanSave {
 
 /// Back up's **Save into {vault}** (`docs/BACKUP-FLOW.md` §10.2): what the plan puts in one of
 /// its vaults, saved into the open vault given in one press. Each thing the vault does not hold
-/// yet, told by its [`Need`], is written in the order given, the plan last; then what this backup
-/// itself wrote there and the plan no longer puts there is taken out; then the vault is read back.
+/// yet, told by its [`Need`], is written in the order given, the plan last; then the vault is read
+/// back, and where it lacks nothing, what this backup itself wrote there and the plan no longer
+/// puts there is taken out, and each codex32 string the plan keeps in another vault or has rotated
+/// away, each only while its secret is held elsewhere too.
 /// A plan kept for the other key order refuses before anything is written; a put refused stops the
 /// save there.
 pub struct BackupSave {
@@ -534,6 +540,10 @@ pub struct BackupSave {
     pub wallet: Text,
     /// Everything the plan puts in the vault, each with where it is written from.
     pub parts: Vec<(Need, SaveFrom)>,
+    /// What the plan keeps out of the vault.
+    pub bars: Bars,
+    /// The person said yes to replacing the strings the vault holds under the names of the plan's.
+    pub replace: bool,
     /// What this backup wrote into the vault before, as the last answer said it.
     pub wrote: Vec<Text>,
     /// What the person left out of a seed's record (`KEY_CODEX32`, `KEY_CHILD`), by the key's
@@ -607,6 +617,10 @@ pub struct LockVault {
     pub id: [u8; 32],
     /// What the plan puts in it.
     pub needs: Vec<Need>,
+    /// What the plan keeps out of it.
+    pub bars: Bars,
+    /// What this backup wrote into it.
+    pub wrote: Vec<Text>,
 }
 
 /// Why a [`BackupLock`] was refused: nothing was marked.
@@ -616,6 +630,8 @@ pub enum LockRefused {
     NotOpen(usize),
     /// The plan's vault of this number lacks this.
     Lacks(usize, Part),
+    /// The plan's vault of this number holds what the plan keeps out of it.
+    Holds(usize),
     /// The vault of this name cannot be sealed.
     Vault(Text, PutRefusal),
 }
@@ -733,6 +749,8 @@ pub enum BackupRefusal {
     Plan(PlanRefusal),
     /// The vault still lacks this.
     Lacks(Part),
+    /// The vault still holds what only another vault of the plan is to hold, and nothing else has.
+    Holds,
 }
 
 /// A change of the chart to a wallet's notes.
@@ -916,6 +934,15 @@ pub enum PutRefusal {
     /// Memory is short for the copy the count of room takes, or for the seal where that needs
     /// more: this many MiB are needed ([`short_need_mib`]).
     Short(u32),
+}
+
+impl PutRefusal {
+    /// Whether the person is asked before the put goes on: the vault holds another secret under its
+    /// name.
+    #[must_use]
+    pub fn asks(self) -> bool {
+        matches!(self, Self::AsksFirst)
+    }
 }
 
 /// How a `Close` ended.

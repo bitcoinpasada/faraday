@@ -1,0 +1,238 @@
+//! What Back up's Save into takes out of a vault, and what it never does (`docs/BACKUP-FLOW.md`
+//! §10.2, `docs/CODEX32.md` §9.5): a secret goes only while it is held elsewhere too, another
+//! string under the name of the plan's only with the person's yes, and a vault that holds what
+//! only another vault of the plan is to hold is not sealed for the backup.
+
+use faraday_app_test::TestView;
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::vaults::{
+    BackupLock, BackupRefusal, BackupSave, Bars, LockRefused, LockVault, Need, Part, SaveFrom,
+    key_token, string_token, wallet_same,
+};
+use faraday_keys::fp_text;
+use faraday_keys::vault::VaultId;
+use faraday_text::Text;
+use faraday_vault::Record;
+use faraday_vault::records::{field, kind};
+
+use super::{kept_open_for_tests, plan_save, plan_wallet, start};
+use crate::State;
+use crate::save_tests::asked;
+
+/// Strings A and C of a set of threshold 2.
+const SET: [&str; 2] = [
+    "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM",
+    "MS12NAMECACDEFGHJKLMNPQRSTUVWXYZ023FTR2GDZMPY6PN",
+];
+
+/// A Save into `vault` of `parts`, of which this backup wrote `wrote`, with `bars` kept out.
+fn save(vault: VaultId, parts: Vec<(Need, SaveFrom)>, bars: Bars, wrote: Vec<Text>) -> BackupSave {
+    BackupSave {
+        vault,
+        wallet: wallet_same(&plan_wallet().0),
+        parts,
+        bars,
+        replace: false,
+        wrote,
+        without: Vec::new(),
+        plan: None,
+    }
+}
+
+fn need(part: Part, is: Text) -> Need {
+    Need {
+        part,
+        is: Some(is),
+        more: None,
+    }
+}
+
+/// String A of another set of the same threshold and name.
+fn another_a() -> String {
+    use faraday_bip::codex32::{Codex32, symbols_for};
+    let secret = Codex32::from_seed(2, *b"name", &[0x5a; 16]).expect("a secret");
+    let fresh = vec![9; symbols_for(16)];
+    let made = secret.split(2, 3, &fresh).expect("a split");
+    let strings = made.iter().map(|s| s.encode().as_str().to_lowercase());
+    let named = |s: &String| s.starts_with("ms12namea");
+    strings.into_iter().find(named).expect("string A")
+}
+
+fn count(state: &State, id: VaultId, kind: u8) -> usize {
+    state.open.store.records(id).of(kind).count()
+}
+
+/// Codex32 share record `string` of key `fp`.
+fn share(string: &str, fp: Fingerprint) -> Record {
+    Record::new(kind::CODEX32_SHARE)
+        .with(field::CODEX32_STRING, string.as_bytes())
+        .with(field::CODEX32_KEY, &fp.0)
+}
+
+/// Invariant: A key this backup put in a vault, which the plan no longer puts there, is taken out while the key is loaded and stays once it is not.
+/// Regression: The save took it out whether or not anything else held it: after Remove every key, moving the seed to another vault deleted its only copy.
+/// Owner: app
+#[test]
+fn a_key_held_nowhere_else_is_not_taken_out() {
+    let seed = faraday_testkit::test_seeds()[0];
+    let loaded = TestView::device().with_selftest_passed().with_key(seed);
+    let bare = TestView::device().with_selftest_passed();
+    let mut state = start(&loaded);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let cx = loaded.ctx();
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let token = key_token(&fp_text(fp), false);
+    let key = SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, false);
+    let parts = vec![(need(Part::Seed(0), token.clone()), key)];
+    let saved = asked(
+        &mut state,
+        save(id, parts, Bars::default(), Vec::new()),
+        &cx,
+    );
+    assert_eq!((saved.stopped, &saved.wrote), (None, &vec![token]));
+
+    let moved = |wrote| save(id, Vec::new(), Bars::default(), wrote);
+    let kept = asked(&mut state, moved(saved.wrote), &bare.ctx());
+    assert_eq!(count(&state, id, kind::KEY), 1, "its only copy");
+    let _ = asked(&mut state, moved(kept.wrote), &cx);
+    assert_eq!(count(&state, id, kind::KEY), 0);
+}
+
+/// Invariant: A key this backup put in a vault stays there while anything the plan puts in the vault is still lacking.
+/// Regression: What could not be written was passed over and the rest taken out, so a save that failed still deleted.
+/// Owner: app
+#[test]
+fn nothing_goes_out_while_something_is_lacking() {
+    let seed = faraday_testkit::test_seeds()[0];
+    let view = TestView::device().with_selftest_passed().with_key(seed);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let token = key_token(&fp_text(fp), false);
+    let key = SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, false);
+    let parts = vec![(need(Part::Seed(0), token), key)];
+    let saved = asked(
+        &mut state,
+        save(id, parts, Bars::default(), Vec::new()),
+        &cx,
+    );
+    let other = need(Part::Seed(1), key_token("01020304", false));
+    let parts = vec![(other, SaveFrom::Nowhere)];
+    let answer = asked(
+        &mut state,
+        save(id, parts, Bars::default(), saved.wrote),
+        &cx,
+    );
+    let why = answer.stopped.map(|r| r.why);
+    assert_eq!(why, Some(BackupRefusal::Lacks(Part::Seed(1))));
+    assert_eq!(count(&state, id, kind::KEY), 1);
+}
+
+/// Invariant: A vault that holds a codex32 string of the same header as the plan's and another text lacks the plan's: the save asks first, and replaces it with the person's yes.
+/// Regression: A string was told by its header alone, so an old set's string passed for the new one and the new one was in no backup.
+/// Owner: app
+#[test]
+fn an_old_string_under_the_same_name_is_replaced_only_with_a_yes() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&SET);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let old = another_a();
+    let store = &mut state.open.store;
+    store.insert(id, share(&old, fp)).expect("room");
+    let token = string_token(&fp_text(fp), 2, *b"name", b'a');
+    let ask = |replace| BackupSave {
+        replace,
+        ..save(
+            id,
+            vec![(
+                need(Part::String(0, 29), token.clone()),
+                SaveFrom::String(fp, b'a'),
+            )],
+            Bars::default(),
+            Vec::new(),
+        )
+    };
+    let holds = |state: &State, text: &str| {
+        let shares = state.open.store.records(id).of(kind::CODEX32_SHARE);
+        let as_it_is = share(text, fp);
+        shares.filter(|(_, r)| r.same_fields(&as_it_is)).count()
+    };
+    let why = asked(&mut state, ask(false), &cx).stopped.map(|r| r.why);
+    assert!(matches!(why, Some(BackupRefusal::Put(put)) if put.asks()));
+    assert_eq!(holds(&state, &old), 1);
+    assert_eq!(asked(&mut state, ask(true), &cx).stopped, None);
+    assert_eq!(holds(&state, &old), 0);
+    assert_eq!(count(&state, id, kind::CODEX32_SHARE), 1);
+}
+
+/// Invariant: A codex32 string the plan keeps in another vault is taken out by a save while this session holds it, and stays where nothing else does.
+/// Regression: Only what this visit to Back up had written was taken out, so a vault with strings of an earlier backup held enough of them to give the seed.
+/// Owner: app
+#[test]
+fn a_string_of_another_vault_is_taken_out_where_it_is_held_elsewhere() {
+    let loaded = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&SET);
+    let bare = TestView::device().with_selftest_passed();
+    let mut state = start(&loaded);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let cx = loaded.ctx();
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let store = &mut state.open.store;
+    store.insert(id, share(SET[1], fp)).expect("room");
+    let token = string_token(&fp_text(fp), 2, *b"name", b'c');
+    let ask = || {
+        let bars = Bars {
+            strings: vec![(Part::String(0, 24), token.clone())],
+            ..Bars::default()
+        };
+        save(id, Vec::new(), bars, Vec::new())
+    };
+    let _ = asked(&mut state, ask(), &bare.ctx());
+    assert_eq!(count(&state, id, kind::CODEX32_SHARE), 1);
+    let _ = asked(&mut state, ask(), &cx);
+    assert_eq!(count(&state, id, kind::CODEX32_SHARE), 0);
+}
+
+/// Invariant: Lock and write is refused while a vault of the plan holds a seed only another vault is to hold.
+/// Regression: Only what a vault lacks was asked, so one stick was written with enough seeds to spend and nothing said so.
+/// Owner: app
+#[test]
+fn a_vault_with_another_vaults_seed_is_not_locked_for_the_backup() {
+    let seed = faraday_testkit::test_seeds()[0];
+    let view = TestView::device().with_selftest_passed().with_key(seed);
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let token = key_token(&fp_text(fp), false);
+    let key = SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, false);
+    let parts = vec![(need(Part::Seed(1), token.clone()), key)];
+    let _ = asked(
+        &mut state,
+        save(id, parts, Bars::default(), Vec::new()),
+        &cx,
+    );
+    let (policy, shape) = plan_wallet();
+    let ask = |others| BackupLock {
+        vaults: vec![LockVault {
+            number: 0,
+            id: state.open.store.vault_id(id).expect("open"),
+            needs: Vec::new(),
+            bars: Bars {
+                others,
+                ..Bars::default()
+            },
+            wrote: Vec::new(),
+        }],
+        plan: plan_save(&policy, &shape, Vec::new()),
+    };
+    let (barred, free) = (ask(vec![(Part::Seed(1), token)]), ask(Vec::new()));
+    assert_eq!(asked(&mut state, barred, &cx), Err(LockRefused::Holds(0)));
+    assert_eq!(asked(&mut state, free, &cx), Ok(()));
+}

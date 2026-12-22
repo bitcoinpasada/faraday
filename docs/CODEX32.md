@@ -1726,9 +1726,14 @@ the save names the share and that it stays, and the vault's item is done
 without it. The vault the plan keeps the string in stays not done, which
 asks for the string there: its save names the string it lacks, and once
 the string is placed there, the next save of the first vault takes the share
-out. A share of a set recorded as rotated away goes whatever is held, where
-the plan has a made form of that seed with another identifier; a rotated
-line of a seed with no such form takes nothing out. A key loaded with a set the plan lists as rotated away
+out. A share of a set recorded as rotated away goes while the key is
+loaded, from whichever set, where the plan has a made form of that seed
+with another identifier, and stays, named, while it is not; a rotated
+line of a seed with no such form takes nothing out. A set made anew under
+the same threshold and identifier has strings of the same header as the
+old one's, which do not go together with them: while the session holds the
+string, the vault's is compared with it whole, the item is not done with
+the old one there, and Save into asks before it replaces it. A key loaded with a set the plan lists as rotated away
 leaves the plan's form as it is; the key's facts then name the old set and
 the form the new one. A vault rotated before
 the plan recorded the old set is not cleaned up. The item is done when

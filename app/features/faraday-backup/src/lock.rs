@@ -7,8 +7,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletId;
 use faraday_kernel::session::WalletView;
 use faraday_kernel::vaults::{
-    BackupLock, BackupRefusal, BackupRefused, LockRefused, LockVault, read_vault, vault_others,
-    vault_tokens, wallet_same,
+    BackupLock, BackupRefusal, BackupRefused, LockRefused, LockVault, is_record, read_vault,
+    vault_others, vault_tokens, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public};
 use faraday_plan::{Answers, Item, Shape};
@@ -225,7 +225,7 @@ impl BackUp {
     fn opens(&self, wallet: &WalletView, cx: &Ctx<'_>) -> Option<Vec<HandedVault>> {
         let vaults = cx.view.vaults;
         let store = vaults.open();
-        let network = cx.view.session.keys().network();
+        let keys = cx.view.session.keys();
         let made = self.answers().vaults_made(self.shape());
         let same = wallet_same(&wallet.policy);
         made.into_iter()
@@ -235,7 +235,7 @@ impl BackUp {
                     .iter()
                     .find(|s| s.number == Some(number))?;
                 let vault = store.ids().find(|&v| store.vault_id(v) == Some(saved.id))?;
-                let read = read_vault(store, cx.compute, network, vault, &|t| {
+                let read = read_vault(store, cx.compute, keys, vault, &|t| {
                     faraday_intake::wallet::described(cx.compute, t)
                 });
                 let source = vaults.source_of(vault);
@@ -251,9 +251,9 @@ impl BackUp {
                     number,
                     id: saved.id,
                     file,
-                    before: vault_tokens(store, vault, &read)
+                    before: vault_tokens(store, vault, &read, &same)
                         .into_iter()
-                        .filter(|t| !saved.wrote.contains(t))
+                        .filter(|t| is_record(t) && !saved.wrote.contains(t))
                         .collect(),
                     others: vault_others(&read, &|p| wallet_same(p) == same),
                 })
@@ -272,11 +272,13 @@ impl BackUp {
         let made = self.answers().vaults_made(self.shape());
         let vaults = made.into_iter().map(|number| {
             let saved = self.saved_into().iter();
-            let id = saved.into_iter().find(|s| s.number == Some(number))?.id;
+            let saved = saved.into_iter().find(|s| s.number == Some(number))?;
             Some(LockVault {
                 number,
-                id,
+                id: saved.id,
                 needs: self.want(number).to_vec(),
+                bars: self.barred(number).cloned().unwrap_or_default(),
+                wrote: saved.wrote.clone(),
             })
         });
         let vaults = vaults.collect::<Option<Vec<_>>>();
@@ -304,6 +306,7 @@ impl BackUp {
                 Err(match why {
                     LockRefused::NotOpen(_) => Refusal::UnlockFirst,
                     LockRefused::Lacks(v, _) => Refusal::VaultLacks(v),
+                    LockRefused::Holds(v) => Refusal::VaultHolds(v),
                     LockRefused::Vault(vault, why) => Refusal::VaultNotSaved(BackupRefused {
                         vault,
                         why: BackupRefusal::Put(why),

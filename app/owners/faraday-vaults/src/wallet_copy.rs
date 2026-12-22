@@ -9,8 +9,8 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
-    self, CopyAsk, CopyStop, PutRefusal, VaultRecord, WalletCopied, WalletCopy, read_vault,
-    vault_others, vault_token, vault_tokens, wallet_same,
+    self, CopyAsk, CopyStop, PutRefusal, VaultRecord, WalletCopied, WalletCopy, is_record,
+    read_vault, vault_others, vault_token, vault_tokens, wallet_same,
 };
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys::fp_text;
@@ -206,10 +206,10 @@ fn gather(
         }
         added.push((v, id));
     }
-    let network = cx.view.session.keys().network();
+    let keys = cx.view.session.keys();
     for v in &ask.vaults {
         if let Some(id) = open_as(state, &v.id) {
-            let read = read_vault(&state.open.store, c, network, id, &|t| {
+            let read = read_vault(&state.open.store, c, keys, id, &|t| {
                 faraday_intake::wallet::described(c, t)
             });
             copy.reads.push((id, read));
@@ -235,7 +235,10 @@ fn gather(
         let kept = ask.before.iter().find(|(salt, _)| *salt == v.id);
         let before = match kept {
             Some((_, tokens)) => tokens.clone(),
-            None => vault_tokens(&state.open.store, id, copy.reads(id)),
+            None => {
+                let all = vault_tokens(&state.open.store, id, copy.reads(id), "");
+                all.into_iter().filter(|t| is_record(t)).collect()
+            }
         };
         let others = vault_others(copy.reads(id), &|p| copy.ours(p));
         seeds(state, &copy, v.number, &mut w, cx)?;

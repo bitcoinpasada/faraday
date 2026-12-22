@@ -79,6 +79,11 @@ pub enum Refusal {
     VaultLacks(usize),
     /// Save into while the open vault is the plan's vault of this number already.
     VaultTaken(usize),
+    /// Save into while the open vault, of this name, holds a seed or a passphrase only another vault
+    /// of the plan is to hold.
+    VaultHoldsAnothers(faraday_text::Text),
+    /// Lock and write while the plan's vault of this number holds what the plan keeps out of it.
+    VaultHolds(usize),
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
     /// A vault item's Save into with no vault open.
@@ -554,6 +559,7 @@ impl StepFlow for BackUp {
             | Own::CopyWhich(_)
             | Own::ShowDescriptor => None,
             Own::Keep(_) => self.keeping().is_none().then_some(Refusal::NotListed),
+            Own::Replace(_) => self.replacing().is_none().then_some(Refusal::NotListed),
             Own::Quick(p) => self.quick_refusal(*p, view),
         }
     }
@@ -619,9 +625,10 @@ impl BackUp {
                 }
                 fx
             }
-            Own::VaultSaved(done) => self.vault_saved(done),
+            Own::VaultSaved(done) => self.vault_saved(done, cx),
             Own::LockAnswered(done) => self.lock_answered(done, cx),
             Own::Keep(p) => self.keep_press(p, cx),
+            Own::Replace(yes) => self.replace_answered(yes, cx),
             // The line stands only for a single key loaded here with no passphrase.
             Own::AddPassphrase => match self.fingerprint_of(0) {
                 Some(fp) if self.shape().seeds.len() == 1 => {

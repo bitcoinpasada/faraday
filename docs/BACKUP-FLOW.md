@@ -663,6 +663,30 @@ and matched. A write made on the stick visit page does not count
   since it was opened or not; and of each file a lock writes (§15.8). An
   open vault that already is one vault of the plan is refused for
   another ("The open vault is Vault 1 of the plan: open or make another").
+  A wallet is the same one whatever order a `sortedmulti`'s keys are
+  written in, and the plan is held only where the record says the plan as
+  it is now (`plan_digest`: every answer, not the `seals` and `held`
+  lines): **Lock and write** saves it first into each vault that keeps
+  one. A codex32 string and a passphrase kept alone are compared with the
+  session's own while it holds them: another one under the same name is
+  not the plan's, and Save into asks before it replaces a string.
+- **What a vault may not hold** (`vault_bars`). Save into is refused, and
+  the item and Lock and write with it, for an open vault that holds a seed
+  or a passphrase only another vault of the plan is to hold ("Home holds
+  another vault's seed"), but for one this backup itself put there. Once
+  a save lacks nothing, it takes out what this backup put there and the
+  plan no longer does, and the codex32 strings of `docs/CODEX32.md` §9.5,
+  each only while the session or another open vault holds the same secret;
+  a key stays while the vault keeps another wallet's record. What stays is
+  named on the item ("Also in this vault, not in the plan for it"), as is
+  a passphrase stored with words the plan wants alone.
+- **A seed whose key was removed** keeps, in Back up, the passphrase and
+  the kind it had, or those the stored plan gives it: the plan does not
+  change because a key is gone.
+- **A key made here is held** until the last stick while the plan keeps
+  any piece of it in a vault or on a stick, a passphrase kept alone and a
+  codex32 string too (`seed_on_stick`); one kept only on paper is let go
+  with the last item before the sticks.
   The vault saved into is the current open vault: no plan vault is set
   up outside a wallet's flow, so none is chosen per item. A seed to be saved that has a codex32 set or a BIP-85
   origin first opens the Keep sheet (`docs/VAULT.md` §7), no step of its
@@ -1225,7 +1249,9 @@ filled, sealed and written (§10.2), in a round of the flow
   again. A lock during the round resumes on its Vaults card (§9).
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
-  person's marks: Back up opened again after the lock reads them done.
+  person's marks: Back up opened again after the lock reads them done. A
+  vault the lock sealed without something is not among them: its item is
+  to do, and its Save into puts back what it lacks.
 - The plan such a change is read against is the one the flow keeps
   across the lock: the shape Lock and write handed over (each seed with
   whether it is here, has a passphrase, is kept as shares, and is

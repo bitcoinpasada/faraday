@@ -19,6 +19,7 @@ use faraday_backup_flow::Step as FlowStep;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::FlowMsg;
 use faraday_kernel::feature::VaultAsk;
+use faraday_kernel::vaults::Part;
 use faraday_plan::{Answers, Item};
 use faraday_runtime::Addr;
 use faraday_text::Text;
@@ -105,6 +106,10 @@ pub struct Model {
     older: Vec<(Id, Vec<u8>)>,
     /// The vault each vault of the plan was at the last Lock and write.
     numbers: BTreeMap<usize, Id>,
+    /// What the item of each vault of the plan says the vault holds beside the plan.
+    named: BTreeMap<usize, Vec<String>>,
+    /// The person said yes to replacing strings in this step.
+    replaced: bool,
     /// Vault files read, by the digest of their bytes.
     files: HashMap<Id, Option<(Id, Vec<Kept>)>>,
     pub faults: Vec<Fault>,
@@ -153,6 +158,8 @@ impl Model {
             newest: BTreeMap::new(),
             older: Vec::new(),
             numbers: BTreeMap::new(),
+            named: BTreeMap::new(),
+            replaced: false,
             files: HashMap::new(),
             faults: Vec::new(),
             steps: 0,
@@ -310,7 +317,15 @@ impl Model {
             for o in &after.open {
                 t.push(format!("      open {:02x} {}", o.id[31], kinds(&o.holds)));
             }
-            t.push(format!("      vaults of the plan {:?}", after.said.saved_into.iter().map(|x| (x.0[31], x.1)).collect::<Vec<_>>()));
+            t.push(format!(
+                "      vaults of the plan {:?}",
+                after
+                    .said
+                    .saved_into
+                    .iter()
+                    .map(|x| (x.0[31], x.1))
+                    .collect::<Vec<_>>()
+            ));
             for (id, holds) in &self.closed {
                 t.push(format!("      closed {:02x} {}", id[31], kinds(holds)));
             }
@@ -362,7 +377,12 @@ impl Model {
             };
             self.fault(1, format!("{says}, lacking {kind}{old}"));
         }
+        let named = self.named.get(&v).cloned().unwrap_or_default();
         for stray in plan.strays(&self.truth, v, holds) {
+            // Named on the vault's item, it is the person's to know.
+            if named.contains(&stray) {
+                continue;
+            }
             let kind = stray.split(' ').next().unwrap_or_default();
             let beside = if stray.contains("beside") {
                 " beside its words"
@@ -438,6 +458,19 @@ impl Model {
             self.closed.insert(o.id, o.holds.clone());
         }
         let said = &after.said;
+        if said.begun && !said.past_lock {
+            let words = |p: &Part| match *p {
+                Part::Passphrase(i) => format!("passphrase {i} beside its words"),
+                Part::String(i, j) => {
+                    format!("string {i} {}", faraday_plan::codex32::index_char(j))
+                }
+                other => format!("{other:?}"),
+            };
+            let named = said.stays.iter();
+            self.named = named
+                .map(|(v, parts)| (*v, parts.iter().map(words).collect()))
+                .collect();
+        }
         if said.begun && !said.planning {
             let plan = self.plan(&said.answers);
             for (item, done) in &said.rows {
@@ -470,7 +503,8 @@ impl Model {
             step,
             Step::Delete(..) | Step::Remove(_) | Step::RemoveAll | Step::Lock | Step::Older(_)
         );
-        if !own && !locked {
+        let replaced = std::mem::take(&mut self.replaced);
+        if !own && !locked && !replaced {
             let now = self.places(after);
             for secret in had.keys().filter(|s| !now.contains_key(s)) {
                 let kind = match secret {
@@ -889,6 +923,12 @@ impl Model {
                 if self.m.look().said.asks {
                     self.m.area(back(Own::Keep(KeepPress::Save)));
                 }
+                if self.m.look().said.replaces {
+                    // The person says yes three times in four.
+                    let yes = !(a >> 5).is_multiple_of(4);
+                    self.replaced |= yes;
+                    self.m.area(back(Own::Replace(yes)));
+                }
             }
             Item::Sticks => {
                 self.m.area(AreaMsg::Backup(FlowMsg::Forward));
@@ -918,7 +958,20 @@ impl Model {
         }
         let of = |id: &Id| look.said.saved_into.iter().find(|s| s.0 == *id);
         let own = |o: &&crate::look::OpenVault| of(&o.id).and_then(|s| s.1) == Some(v);
-        let free = |o: &&crate::look::OpenVault| of(&o.id).and_then(|s| s.1).is_none();
+        let plan = self.plan(&look.said.answers);
+        // One that holds another vault's seed or passphrase is refused.
+        let barred = |o: &crate::look::OpenVault| {
+            let strays = plan.strays(&self.truth, v, &o.holds);
+            strays
+                .iter()
+                .any(|s| s.starts_with("seed") || !s.contains("beside") && s.starts_with("pass"))
+        };
+        // The one it was is tried first: a save takes out what this backup put there itself.
+        let refused = |t: &String| t.contains("another vault's seed");
+        let refused = self.told.last().is_some_and(refused);
+        let own = |o: &&crate::look::OpenVault| own(o) && !(refused && barred(o));
+        let free =
+            |o: &&crate::look::OpenVault| of(&o.id).and_then(|s| s.1).is_none() && !barred(o);
         let n = a as usize >> 3;
         let at = if a.is_multiple_of(8) {
             n % look.open.len()
@@ -980,6 +1033,15 @@ impl Model {
             );
             same = if now == last { same + 1 } else { 0 };
             last = now;
+            let lacking = self
+                .truth
+                .seeds
+                .iter()
+                .any(|seed| !look.keys.iter().any(|k| k.1 == seed.fp));
+            if lacking && self.stick.is_some() {
+                // No key is typed with a stick in.
+                self.step(Step::StickOut);
+            }
             for i in 0..self.truth.seeds.len() {
                 if !look.keys.iter().any(|k| k.1 == self.truth.seeds[i].fp) {
                     self.step(Step::Load(i as u32));
@@ -1032,7 +1094,11 @@ fn kinds(holds: &[Kept]) -> String {
     let one = |k: &Kept| match k {
         Kept::Key { words, pass, .. } => {
             let first = words.as_deref().and_then(|w| w.split(' ').next());
-            format!("key {}{}", first.unwrap_or("?"), if pass.is_some() { "+pass" } else { "" })
+            format!(
+                "key {}{}",
+                first.unwrap_or("?"),
+                if pass.is_some() { "+pass" } else { "" }
+            )
         }
         Kept::Pass(_) => "pass".into(),
         Kept::String(s) => format!("string {}", &s[..9]),

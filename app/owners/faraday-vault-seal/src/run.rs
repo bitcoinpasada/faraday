@@ -419,13 +419,13 @@ pub(crate) fn drawn(
 
 /// Costs what `read_vault` costs. What open vault `id` holds, as it goes into its seal.
 fn read_kept(store: &OpenVaults, id: VaultId, cx: &Ctx<'_>) -> Option<Kept> {
-    let network = cx.view.session.keys().network();
-    let read = read_vault(store, cx.compute, network, id, &|t| {
+    let keys = cx.view.session.keys();
+    let read = read_vault(store, cx.compute, keys, id, &|t| {
         faraday_intake::wallet::described(cx.compute, t)
     });
     Some(Kept {
         vault: store.vault_id(id)?,
-        holds: vault_tokens(store, id, &read),
+        holds: vault_tokens(store, id, &read, ""),
     })
 }
 

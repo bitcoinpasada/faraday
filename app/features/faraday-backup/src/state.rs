@@ -190,7 +190,7 @@ pub struct BackUp {
     /// What the plan puts in each of its vaults, by vault: what a vault item's done mark is read
     /// against and what its Save into writes.
     #[lock(session)]
-    wants: Lost<Vec<Vec<faraday_kernel::vaults::Need>>>,
+    wants: Lost<Vec<crate::vault::Planned>>,
     /// Each seed without its passphrase, by its number: the fingerprint of its words alone, the
     /// seed's name where it is not known. Kept once known, whatever becomes of the key.
     #[lock(session)]
@@ -204,6 +204,9 @@ pub struct BackUp {
     /// The sheet over a vault item whose Save into waits for what the seeds' records keep.
     #[lock(session)]
     keeping: Lost<Option<crate::vault::Keeping>>,
+    /// The question whether to replace the strings a vault holds under the names of the plan's.
+    #[lock(session)]
+    replacing: Lost<Option<crate::vault::Replacing>>,
     /// What the person left out of the seeds' records in this backup, and the seeds asked about.
     #[lock(session)]
     keeps: Lost<faraday_present::keep::KeepLeft>,
@@ -303,6 +306,7 @@ impl BackUp {
             saving_vault: Lost::new(|| None),
             saved_into: Lost::new(Vec::new),
             keeping: Lost::new(|| None),
+            replacing: Lost::new(|| None),
             keeps: Lost::new(faraday_present::keep::KeepLeft::default),
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
@@ -644,6 +648,7 @@ impl BackUp {
             self.codex.put_away();
             self.copy.put_away();
             self.keeping.put(None);
+            self.replacing.put(None);
         }
         self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
@@ -691,6 +696,11 @@ impl BackUp {
         self.names
             .set(saved.as_ref().map(|k| k.names.clone()).unwrap_or_default());
         let had_plan = saved.as_ref().is_some_and(|k| k.answers.is_some());
+        if let Some(k) = &saved {
+            let mut shape = self.shape.clone();
+            crate::plan::with_passphrases(&mut shape, &k.pass);
+            self.shape.set(shape);
+        }
         let mut answers = match saved.and_then(|k| k.answers) {
             Some(mut a) => {
                 self.kef_dropped(&cx.view, &mut a);
@@ -750,7 +760,16 @@ impl BackUp {
         let Some(wallet) = (*self.wallet).and_then(|id| view.session.wallet(id)) else {
             return false;
         };
-        self.shape.set(shape_of(view, wallet));
+        let mut shape = shape_of(view, wallet);
+        // A seed whose key was removed since keeps what it has: its passphrase and its kind are
+        // still what the plan keeps of it.
+        for (seed, was) in shape.seeds.iter_mut().zip(&self.shape.seeds) {
+            if !seed.here && seed.name == was.name {
+                seed.passphrase |= was.passphrase;
+                seed.electrum |= was.electrum;
+            }
+        }
+        self.shape.set(shape);
         self.fps.set(seed_fingerprints(&wallet.policy));
         let parts = self
             .fps
@@ -869,12 +888,16 @@ impl BackUp {
         }
     }
 
-    /// A key came or went: the shape is read again and the rows with it. False where the wallet
+    /// Costs what `vaults_reread` costs. A key came or went: the shape is read again, what the vaults
+    /// saved into hold and the rows with it. False where the wallet
     /// is gone.
     pub(crate) fn keys_changed(&mut self, cx: &Ctx<'_>) -> bool {
         if !self.read_shape(&cx.view) {
             return false;
         }
+        // What a vault holds is read against the keys: which of its secrets are held here too, and
+        // which are others than the ones here.
+        self.vaults_reread(cx);
         self.rebuild(cx);
         true
     }
@@ -942,6 +965,14 @@ impl BackUp {
             .filter(|k| *self.open == Some(Item::Vault(k.vault)))
     }
 
+    pub(crate) fn replacing(&self) -> Option<&crate::vault::Replacing> {
+        self.replacing.as_ref()
+    }
+
+    pub(crate) fn set_replacing(&mut self, asked: Option<crate::vault::Replacing>) {
+        self.replacing.put(asked);
+    }
+
     pub(crate) fn keeping_mut(&mut self) -> &mut Lost<Option<crate::vault::Keeping>> {
         &mut self.keeping
     }
@@ -962,7 +993,12 @@ impl BackUp {
 
     /// What the plan puts in its vault `v`.
     pub(crate) fn want(&self, v: usize) -> &[faraday_kernel::vaults::Need] {
-        self.wants.get(v).map_or(&[], Vec::as_slice)
+        self.wants.get(v).map_or(&[], |p| p.needs.as_slice())
+    }
+
+    /// What the plan keeps out of its vault `v`.
+    pub(crate) fn barred(&self, v: usize) -> Option<&faraday_kernel::vaults::Bars> {
+        self.wants.get(v).map(|p| &p.bars)
     }
 
     /// Each seed without its passphrase, by its number.

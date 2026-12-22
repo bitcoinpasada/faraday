@@ -9,6 +9,7 @@ use faraday_vault::Record;
 use crate::{Msg, State, Vaults};
 
 mod add_file;
+mod backup_keeps;
 mod backup_plan;
 mod copy_every;
 mod dice_entry;

@@ -5,7 +5,8 @@
 use faraday_app_test::{TestView, test_compute};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::vaults::{
-    BackupLock, BackupSave, LockVault, Need, Part, SaveFrom, plan_token, wallet_same, wallet_token,
+    BackupLock, BackupSave, Bars, LockVault, Need, Part, SaveFrom, plan_token, wallet_same,
+    wallet_token,
 };
 use faraday_plan::text::plan_digest;
 use faraday_plan::{Answers, Shape};
@@ -49,6 +50,8 @@ fn lock_and_write_replaces_an_old_plan() {
             number: 0,
             id: state.open.store.vault_id(id).expect("open"),
             needs: vec![need],
+            bars: Bars::default(),
+            wrote: Vec::new(),
         }],
         plan: {
             let mut plan = plan_save(&policy, &shape, Vec::new());
@@ -103,6 +106,8 @@ fn a_wallet_held_in_another_key_order_is_held() {
             SaveFrom::Wallet(cx.view.session.wallets()[0].id),
         )],
         wallet: same,
+        bars: Bars::default(),
+        replace: false,
         wrote: Vec::new(),
         without: Vec::new(),
         plan: None,

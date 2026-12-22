@@ -3,11 +3,11 @@
 //! another names, and the tokens that tell what a vault holds, which what the plan puts there is
 //! asked against (`needs.rs`). Public facts only.
 
-use faraday_bip::keys::{Fingerprint, Network};
+use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_keys::fp_text;
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId, codex32_share_header, key_identity};
+use faraday_keys::{Keys, fp_text};
 use faraday_plan::kept::seeds_of;
 use faraday_plan::text::plan_digest;
 use faraday_text::{Text, text};
@@ -31,16 +31,24 @@ pub struct VaultRecord {
     pub policy: Option<WalletPolicy>,
     /// A wallet share's text, told from another by [`share_digest`].
     pub share: Option<Text>,
+    /// The session holds another secret under its name: a string of a set with the same header, or
+    /// a passphrase the key is not loaded with.
+    pub other: bool,
+    /// Its secret is in the session or another open vault too, or it holds none and is made again
+    /// from the wallet: a save may take it out.
+    pub beside: bool,
+    /// A codex32 share whose key is loaded, from whichever set.
+    pub loaded: bool,
 }
 
 /// Costs a PBKDF2 and two elliptic-curve multiplications per key record, and a description read
 /// (`wallet`, the caller's reader) per wallet, plan and share record. The records of open vault
-/// `v`.
+/// `v`, read against what the session `keys` holds.
 #[must_use]
 pub fn read_vault(
     store: &OpenVaults,
     c: &Compute,
-    network: Network,
+    keys: &Keys,
     v: VaultId,
     wallet: &dyn Fn(&str) -> Option<WalletPolicy>,
 ) -> Vec<VaultRecord> {
@@ -51,13 +59,20 @@ pub fn read_vault(
             at,
             kind: r.kind(),
             fp: (r.kind() == kind::KEY)
-                .then(|| key_identity(c, network, r).map(|(fp, _)| fp))
+                .then(|| key_identity(c, keys.network(), r).map(|(fp, _)| fp))
                 .flatten(),
             pass: r.has(field::KEY_PASSPHRASE) || r.has(field::KEY_EXTENSION),
             policy: description(r).and_then(wallet),
             share: (r.kind() == kind::WALLET_SHARE)
                 .then(|| r.public_text(field::SHARE).map(share_digest))
                 .flatten(),
+            other: store.another_secret(r, keys),
+            beside: matches!(r.kind(), kind::WALLET | kind::WALLET_SHARE)
+                || store.held_beside(c, keys, v, at),
+            loaded: r.kind() == kind::CODEX32_SHARE
+                && r.public(field::CODEX32_KEY)
+                    .and_then(|fp| <[u8; 4]>::try_from(fp).ok())
+                    .is_some_and(|fp| keys.position_of(fp).is_some()),
         })
         .collect()
 }
@@ -96,15 +111,15 @@ pub fn passphrase_token(fp: &str) -> Text {
 /// The token of string `index` of key `fp`'s codex32 set of threshold `k` and identifier `id`.
 #[must_use]
 pub fn string_token(fp: &str, k: u8, id: [u8; 4], index: u8) -> Text {
-    let id: Text = id
-        .iter()
-        .map(|b| char::from(b.to_ascii_lowercase()))
-        .collect();
-    text!(
-        "c{fp}:{k}{}{}",
-        &*id,
-        char::from(index.to_ascii_lowercase())
-    )
+    let set = set_token(fp, k, id);
+    text!("{}{}", &*set, char::from(index.to_ascii_lowercase()))
+}
+
+/// How the token of each string of that set begins.
+#[must_use]
+pub fn set_token(fp: &str, k: u8, id: [u8; 4]) -> Text {
+    let id = id.iter().map(|b| char::from(b.to_ascii_lowercase()));
+    text!("c{fp}:{k}{}", &*id.collect::<Text>())
 }
 
 /// Costs a SHA-256 of the description. What tells a wallet from another whatever order its
@@ -142,11 +157,45 @@ fn plan_of(r: RecordView<'_>, policy: &WalletPolicy) -> Option<Text> {
     Some(plan_token(&wallet_same(policy), &digest))
 }
 
+/// The token of a record named as `token` whose secret is not the one the session holds under that
+/// name: no need of a plan is met by it.
+#[must_use]
+pub fn other_token(token: &str) -> Text {
+    text!("{token}!")
+}
+
+/// Said beside `token` of a record a save may take out: its secret is held elsewhere too.
+#[must_use]
+pub fn beside_token(token: &str) -> Text {
+    text!("+{token}")
+}
+
+/// Said beside `token` of a codex32 share whose key is loaded.
+#[must_use]
+pub fn loaded_token(token: &str) -> Text {
+    text!("~{token}")
+}
+
+/// Whether `token` is a record's, not one said beside it.
+#[must_use]
+pub fn is_record(token: &str) -> bool {
+    !token.starts_with(['+', '~'])
+}
+
 /// What tells record `r` of an open vault, read as `read`, from another: a token of one of the
 /// kinds above. None is made from a passphrase or from a string beyond its header. `None` for a
 /// record no backup writes, and for one that does not read.
 #[must_use]
 pub fn vault_token(r: RecordView<'_>, read: &VaultRecord) -> Option<Text> {
+    let token = record_token(r, read)?;
+    Some(if read.other {
+        other_token(&token)
+    } else {
+        token
+    })
+}
+
+fn record_token(r: RecordView<'_>, read: &VaultRecord) -> Option<Text> {
     let four = |f: u8| {
         let fp = <[u8; 4]>::try_from(r.public(f)?).ok()?;
         Some(fp_text(Fingerprint(fp)))
@@ -169,14 +218,35 @@ pub fn vault_token(r: RecordView<'_>, read: &VaultRecord) -> Option<Text> {
     }
 }
 
-/// Everything open vault `v`, read as `reads`, holds, as [`vault_token`]s.
+/// Everything open vault `v`, read as `reads`, holds, as [`vault_token`]s; beside the token of a
+/// record that may be taken out its [`beside_token`], never beside a key's while the vault keeps a
+/// record of a wallet other than `same`, and beside that of a share whose key is loaded its
+/// [`loaded_token`].
 #[must_use]
-pub fn vault_tokens(store: &OpenVaults, v: VaultId, reads: &[VaultRecord]) -> Vec<Text> {
+pub fn vault_tokens(
+    store: &OpenVaults,
+    v: VaultId,
+    reads: &[VaultRecord],
+    same: &str,
+) -> Vec<Text> {
     let records = store.records(v);
-    let all = reads
+    let shared = reads
         .iter()
-        .filter_map(|x| vault_token(records.get(x.at)?, x))
-        .collect();
+        .filter_map(|x| x.policy.as_ref())
+        .any(|p| *wallet_same(p) != *same);
+    let mut all = Vec::new();
+    for x in reads {
+        let Some(token) = records.get(x.at).and_then(|r| vault_token(r, x)) else {
+            continue;
+        };
+        if x.beside && !(shared && x.kind == kind::KEY) {
+            all.push(beside_token(&token));
+        }
+        if x.loaded {
+            all.push(loaded_token(&token));
+        }
+        all.push(token);
+    }
     sorted(all)
 }
 

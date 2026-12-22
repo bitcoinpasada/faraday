@@ -185,6 +185,76 @@ impl OpenVaults {
         }
     }
 
+    /// Whether record `r`, a passphrase kept alone (type 14) or a codex32 share (type 15), holds
+    /// another secret than the session does under the same name: the passphrase its key is not
+    /// loaded with, or another string at the same place of a set of the same header. False where
+    /// the session does not hold it, and for any other record.
+    pub fn another_secret(&self, r: RecordView<'_>, keys: &Keys) -> bool {
+        let at = |f: u8| {
+            let fp = <[u8; 4]>::try_from(r.public(f)?).ok()?;
+            keys.position_of(fp)
+        };
+        match r.kind() {
+            kind::PASSPHRASE => {
+                at(field::PASSPHRASE_KEY).is_some_and(|k| !self.passphrase_record_is(r, keys, k))
+            }
+            kind::CODEX32_SHARE => {
+                at(field::CODEX32_KEY).is_some_and(|k| string_is(r, keys, k) == Some(false))
+            }
+            _ => false,
+        }
+    }
+
+    /// Costs what `key_record_holds` costs per session key for a key record, a comparison
+    /// otherwise. Whether the session or another open vault holds the secret of record `i` of open
+    /// vault `id`, a key's, a passphrase's kept alone or a codex32 share's: the same secret, not
+    /// one of the same name. A key's record is held where its words are and, where it stores a
+    /// passphrase, that passphrase with them.
+    pub fn held_beside(&self, c: &Compute, keys: &Keys, id: VaultId, i: usize) -> bool {
+        let Some(r) = self.slot(id).and_then(|s| s.records.get(i)) else {
+            return false;
+        };
+        let view = RecordView::of(r);
+        let secrets: &[u8] = match r.kind {
+            kind::KEY => &[
+                field::KEY,
+                field::KEY_ELECTRUM,
+                field::KEY_PASSPHRASE,
+                field::KEY_EXTENSION,
+            ],
+            kind::PASSPHRASE => &[field::PASSPHRASE_KEY, field::PASSPHRASE],
+            kind::CODEX32_SHARE => &[field::CODEX32_KEY, field::CODEX32_STRING],
+            _ => return false,
+        };
+        let here = match r.kind {
+            kind::KEY => {
+                let with = view.has(field::KEY_PASSPHRASE) || view.has(field::KEY_EXTENSION);
+                (0..keys.len()).any(|k| self.key_record_holds(c, keys, id, (i, view), k, with))
+            }
+            kind::PASSPHRASE => view
+                .public(field::PASSPHRASE_KEY)
+                .and_then(|fp| keys.position_of(<[u8; 4]>::try_from(fp).ok()?))
+                .is_some_and(|k| self.passphrase_record_is(view, keys, k)),
+            _ => view
+                .public(field::CODEX32_KEY)
+                .and_then(|fp| keys.position_of(<[u8; 4]>::try_from(fp).ok()?))
+                .is_some_and(|k| string_is(view, keys, k) == Some(true)),
+        };
+        let same = |o: &Record| {
+            o.kind == r.kind
+                && secrets.iter().all(|&f| match (r.field(f), o.field(f)) {
+                    (None, _) => true,
+                    (Some(a), Some(b)) if f == field::CODEX32_STRING => a.eq_ignore_ascii_case(b),
+                    (a, b) => a == b,
+                })
+        };
+        here || self
+            .slots
+            .iter()
+            .filter(|s| s.id != id)
+            .any(|s| s.records.iter().any(same))
+    }
+
     /// Costs a parse of each open vault's key records' words (see
     /// `word_count`). Whether any key record of any open vault holds the
     /// words of session key `i`, as the payload a key record keeps.
@@ -1625,4 +1695,16 @@ impl OpenVaults {
         let r = self.slot(id)?.records.get(i)?;
         Some(crate::texts::wiped(r.text(field::PASSPHRASE)?))
     }
+}
+
+/// Whether codex32 share record `r` is the string session key `k` holds at its place of the same
+/// set (threshold and identifier); `None` where the session holds none there.
+fn string_is(r: RecordView<'_>, keys: &Keys, k: usize) -> Option<bool> {
+    let (threshold, id, index) = codex32_share_header(r)?;
+    let set = keys.info(k)?.codex32.as_ref()?;
+    if set.threshold != threshold || !set.identifier.eq_ignore_ascii_case(&id) {
+        return None;
+    }
+    let string = r.raw().field(field::CODEX32_STRING)?;
+    keys.codex32_reads_as(k, index.to_ascii_lowercase(), string)
 }

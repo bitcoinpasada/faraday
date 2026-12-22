@@ -3,7 +3,7 @@
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::{
-    BackupLock, BackupRefusal, BackupSave, Change, Close, LockRefused, LockVault, Need, Part,
+    BackupLock, BackupRefusal, BackupSave, Bars, Change, Close, LockRefused, LockVault, Need, Part,
     SaveFrom, wallet_same,
 };
 use faraday_kernel::{AnyChange, ChangeId, Ctx, Feature, Line};
@@ -341,6 +341,8 @@ fn key_save(id: VaultId, fp: Fingerprint, with: bool) -> BackupSave {
             },
             SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, with),
         )],
+        bars: Bars::default(),
+        replace: false,
         wrote: Vec::new(),
         without: Vec::new(),
         plan: None,
@@ -369,6 +371,8 @@ fn lock_of(state: &State, save: &BackupSave) -> BackupLock {
             number: 0,
             id: state.open.store.vault_id(save.vault).expect("open"),
             needs: save.parts.iter().map(|p| p.0.clone()).collect(),
+            bars: Bars::default(),
+            wrote: Vec::new(),
         }],
         plan: {
             let (policy, shape) = plan_wallet();

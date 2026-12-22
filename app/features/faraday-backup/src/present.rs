@@ -76,6 +76,12 @@ impl Worded for Refusal {
             Refusal::VaultTaken(v) => {
                 Line::Filled(Text::fill(EN.backup_vault_taken, &[&*text!("{}", v + 1)]))
             }
+            Refusal::VaultHoldsAnothers(into) => {
+                Line::Filled(Text::fill(EN.vault_item_holds_another, &[into.as_str()]))
+            }
+            Refusal::VaultHolds(v) => {
+                Line::Filled(Text::fill(EN.backup_vault_holds, &[&*text!("{}", v + 1)]))
+            }
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
             Refusal::NoVaultOpen => Line::Fixed(EN.vault_no_vault_is_open),
             Refusal::VaultNotSaved(r) => Line::Filled(Text::fill(
@@ -285,6 +291,29 @@ impl ShowFlow for BackUp {
         })
     }
 
+    /// Whether to replace the strings a vault holds under the names of the plan's: a set made anew
+    /// under its old identifier, whose strings do not go together with the old ones.
+    fn question(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::Question<Press>> {
+        let asked = self.replacing()?;
+        let line = |&j: &usize| {
+            let letter = faraday_present::vault_put::string_letter(j);
+            Text::fill(EN.backup_replace_string, &[letter.as_str()])
+        };
+        Some(faraday_present::Question {
+            head: Line::Filled(Text::fill(EN.backup_replace_title, &[asked.into.as_str()])),
+            lines: asked.strings.iter().map(line).collect(),
+            answers: vec![
+                (EN.backup_replace_keep, Press::Replace(false)),
+                (EN.backup_replace_yes, Press::Replace(true)),
+            ],
+            close: Press::Replace(false),
+        })
+    }
+
     /// Blank template's sheet on the quick paper backup.
     fn sheet<'s>(
         &'s self,
@@ -416,9 +445,9 @@ impl crate::BackUp {
             Some(name) => Shown::made(Text::fill(EN.vault_item_into, &[name.as_str()])),
             None => Shown::plain(EN.vault_item_into_vault),
         };
-        let line = |headline: Shown<'s>, saved: bool| RowModel {
+        let line = |headline: Shown<'s>, supporting: &'static str| RowModel {
             headline,
-            supporting: Shown::plain(if saved { EN.backup_done } else { "" }),
+            supporting: Shown::plain(supporting),
             trailing: None,
             offered: Offered::No,
             chosen: false,
@@ -428,11 +457,17 @@ impl crate::BackUp {
         let needs = self.want(v);
         let mut rows: Vec<RowModel<'s, Press2>> = needs
             .iter()
-            .map(|n| line(self.part_shown(n), done))
+            .map(|n| line(self.part_shown(n), if done { EN.backup_done } else { "" }))
             .collect();
         if !needs.iter().any(|n| n.part == Part::Plan) {
-            rows.push(line(Shown::plain(EN.vault_item_plan_not_kept), false));
+            rows.push(line(Shown::plain(EN.vault_item_plan_not_kept), ""));
         }
+        // What the vault holds beside it, which no save takes out.
+        let stays = self.staying_needs(v);
+        let stays = stays
+            .iter()
+            .map(|n| line(self.part_shown(n), EN.vault_item_stays));
+        rows.extend(stays);
         vec![Block::Heading(head), Block::Rows(rows)]
     }
 
@@ -477,7 +512,11 @@ fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_
             &[faraday_present::vault_put::string_letter(j).as_str()],
         ),
         BackupRefusal::Lacks(Part::Share(_)) => Text::of(EN.backup_sheets_rebuild_another),
-        BackupRefusal::Lacks(_) => Text::of(EN.backup_vault_key_not_here),
+        BackupRefusal::Lacks(Part::Seed(_) | Part::Passphrase(_)) => {
+            Text::of(EN.backup_vault_key_not_here)
+        }
+        BackupRefusal::Lacks(Part::Wallet | Part::Plan) => Text::of(EN.vaults_cannot_write),
+        BackupRefusal::Holds => Text::of(EN.backup_vault_still_holds),
     }
 }
 

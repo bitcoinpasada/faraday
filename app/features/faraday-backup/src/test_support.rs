@@ -27,6 +27,10 @@ pub struct Said {
     pub board: Option<crate::board::BoardView>,
     /// The seeds' question before a save is up (what their records keep).
     pub asks: bool,
+    /// The question whether to replace strings is up.
+    pub replaces: bool,
+    /// What each vault of the plan holds beside the plan, as its item names it.
+    pub stays: Vec<(usize, Vec<faraday_kernel::vaults::Part>)>,
     /// Continue as it is offered now.
     pub onward: Onward<Refusal>,
 }
@@ -46,6 +50,10 @@ pub fn said(state: &State, view: &View<'_>) -> Said {
         saved_into: b.saved_into().iter().map(|s| (s.id, s.number)).collect(),
         board: b.view().cloned(),
         asks: b.keeping().is_some(),
+        replaces: b.replacing().is_some(),
+        stays: (0..b.vaults_planned())
+            .map(|v| (v, b.staying_needs(v).iter().map(|n| n.part).collect()))
+            .collect(),
         onward: b.onward(view),
     }
 }
