@@ -24,6 +24,4 @@ core/faraday-pgp/tests/verify.rs
 core/faraday-strings/src/bip.rs
 core/faraday-strings/src/lib.rs
 core/faraday-core-wallet/src/normal.rs
-core/faraday-samples/tests/all/published.rs
-core/faraday-samples/tests/all/vectors.rs
 kit/faraday-tokens/src/theme.rs

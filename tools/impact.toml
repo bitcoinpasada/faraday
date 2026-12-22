@@ -343,8 +343,6 @@ when = [
   "core/faraday-plan/src/lib.rs",
   "core/faraday-plan/src/slip39.rs",
   "core/faraday-plan/src/xor.rs",
-  "core/faraday-samples/tests/all/published.rs",
-  "core/faraday-samples/tests/all/vectors.rs",
   "kit/faraday-draw/src/ease.rs",
   "kit/faraday-draw/src/shapes.rs",
   "kit/faraday-draw/src/text.rs",
