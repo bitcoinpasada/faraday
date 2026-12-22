@@ -1016,7 +1016,13 @@ impl Model {
                 .filter(|&i| free(&&look.open[i]))
                 .collect();
             if free.is_empty() {
-                n % look.open.len()
+                // None is left that the plan's vault may be: the person makes one.
+                let id = 0x80 | (self.steps % 0x7f) as u8;
+                let name = format!("new{}.kdbx", self.steps);
+                let bytes = crate::truth::vault(&self.truth, &format!("New {id}"), id, &[]);
+                self.m.act(Do::Bring(Text::of(&name), bytes));
+                self.unlock(&name);
+                return;
             } else {
                 free[n % free.len()]
             }
@@ -1104,7 +1110,14 @@ impl Model {
                 let row = row.split('(').next().unwrap_or_default().to_string();
                 let line = self.told.last().cloned().unwrap_or_default();
                 let flow = look.flow.as_ref().map(|f| f.step);
-                self.fault(5, format!("stuck at {row}, flow {flow:?}: {line}"));
+                let why = match &look.said.onward {
+                    faraday_kernel::Onward::Hidden => "nothing to press".to_string(),
+                    faraday_kernel::Onward::Ready => "a press offered".to_string(),
+                    faraday_kernel::Onward::Refused(r) => {
+                        format!("refused {:?}", std::mem::discriminant(r))
+                    }
+                };
+                self.fault(5, format!("stuck at {row}, flow {flow:?}, {why}: {line}"));
                 return;
             }
             // Refused where it stands: the board again, its checklist made again, and in the end

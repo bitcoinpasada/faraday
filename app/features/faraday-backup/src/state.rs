@@ -736,6 +736,15 @@ impl BackUp {
         };
         let (xor, slip39) = self.set_facts(&cx.view);
         sets::sync_placed(&mut answers, &self.shape, &xor, &slip39);
+        if had_plan {
+            // A stored plan puts in its vaults only seeds whose keys were here when it was made: a
+            // vault is to hold each of them whether or not its key is loaded now.
+            let mut kept = self.kept.clone();
+            for (i, seed) in kept.seeds.iter_mut().enumerate() {
+                seed.here |= answers.vaults.iter().any(|row| row.get(i) == Some(&true));
+            }
+            self.kept.set(kept);
+        }
         self.answers.set(answers);
         self.rebuild(cx);
         // Make a new wallet's and Restore's single key backed up as words opens on the quick
