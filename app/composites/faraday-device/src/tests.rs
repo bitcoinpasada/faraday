@@ -9,6 +9,7 @@ use faraday_text::secret::SecretText;
 
 use crate::{CameraChild, Device, Msg, Out, State};
 
+mod card_ways;
 mod convert_scan;
 mod decode_scan;
 mod key_copy;
@@ -18,6 +19,14 @@ mod sweep_scan;
 mod vault_changed;
 mod vault_offers;
 mod word_list_keys;
+
+/// The camera's answer to the scan's `n`th ask: `stream` runs.
+fn camera_on(n: u32, stream: faraday_port::AskId) -> Msg {
+    Msg::Scan(faraday_scan::Msg::Answered(
+        faraday_app_test::nth_ticket(n),
+        Ok(stream),
+    ))
+}
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
 fn settle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<Out> {
@@ -1812,11 +1821,7 @@ fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {
         generation: 1,
         n: 2,
     };
-    let _ = settle(
-        &mut state,
-        Msg::Scan(faraday_scan::Msg::Streaming(stream)),
-        &cx,
-    );
+    let _ = settle(&mut state, camera_on(1, stream), &cx);
     let code = |stream| {
         Msg::CameraFact(CameraFact::Code {
             stream,

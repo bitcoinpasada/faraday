@@ -484,6 +484,19 @@ impl Root for Device {
         )))
     }
 
+    /// A setup code scanned on another page: the frame shows Vaults, whose owner then takes the
+    /// code into the vault named.
+    fn setup_code(
+        &self,
+        text: ScanText,
+        into: faraday_kernel::feature::SetupInto,
+    ) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            Addr::Vaults(faraday_vaults::Msg::SetupCode(text, into)),
+        ]
+    }
+
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
     /// that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(

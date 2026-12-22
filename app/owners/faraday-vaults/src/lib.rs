@@ -39,6 +39,7 @@ mod save;
 mod save_tests;
 mod sealed;
 mod seals;
+mod setup;
 mod shown;
 mod signed;
 #[cfg(test)]

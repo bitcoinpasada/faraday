@@ -49,6 +49,15 @@ pub(crate) fn held(
         .then(Msg::Files(faraday_files_area::Msg::camera(now)))
 }
 
+/// A camera that came on for an ask ended since: the order goes out only while no child holds the
+/// camera, as it would end the holder's stream too.
+pub(crate) fn late(state: &State) -> Effects<Msg, Out> {
+    if state.camera.is_some() {
+        return Effects::none();
+    }
+    Effects::none().order(faraday_port::Order::CameraOff)
+}
+
 /// What the child the camera was taken from is told: its camera is off, with no order.
 fn taken_from(child: CameraChild) -> Msg {
     match child {

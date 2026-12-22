@@ -3,6 +3,20 @@
 
 use crate::State;
 
+/// Costs a PSBT's parse and what a script's derivation costs. The name of the loaded wallet the PSBT
+/// `code` spends from.
+#[must_use]
+pub fn spends_from(cx: &faraday_kernel::Ctx<'_>, code: &[u8]) -> Option<faraday_text::Text> {
+    faraday_spend::spends_from(cx, code)
+}
+
+/// Whether Sign a message has a wallet to offer now: single-key, its key loaded and not waiting for
+/// its backup (`main`'s `message_offered`). A lookup.
+#[must_use]
+pub fn offers_message(view: &faraday_kernel::View<'_>) -> bool {
+    faraday_messages::offers(view)
+}
+
 impl State {
     /// Whether Spend is in progress: a transaction read, or something in on What do you have.
     #[must_use]

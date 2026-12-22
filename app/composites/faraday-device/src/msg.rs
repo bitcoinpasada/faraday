@@ -125,6 +125,9 @@ pub enum Msg {
     /// which child holds it (06 §6.2), the stick visit holds a stick back while any does, and a
     /// change goes up.
     Camera(crate::CameraChild, bool),
+    /// A camera came on for a child's ask that ended before it answered: it is turned off, unless
+    /// a child holds the camera now, whose it is.
+    CameraLate,
     /// A camera fact of the running stream, from the root: it goes to the child that holds the
     /// camera, and is dropped where none does. Withheld: a frame.
     #[withheld]
@@ -190,6 +193,11 @@ pub enum Msg {
     /// that asked is told so, and the way goes to the area that takes it.
     #[withheld]
     ScanWay(faraday_scan::Gone),
+    /// The scan is to show a code on the read card and asks, by this ticket, what the device knows
+    /// around it (the spend under way, the wallets a message is signed by, who asked). Withheld:
+    /// it may be a secret.
+    #[withheld]
+    CardFor(faraday_kernel::Ticket, faraday_scan::Whole),
 }
 
 impl Press {

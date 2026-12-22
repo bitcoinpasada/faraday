@@ -14,7 +14,7 @@ use crate::Press;
 
 /// The product on the small panel with the test vault in the Inbox as `test.kdbx`, as a stick
 /// brings it, and no stick in.
-fn with_the_vault_in() -> Run {
+pub(super) fn with_the_vault_in() -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(faraday_port::storage::Carry {

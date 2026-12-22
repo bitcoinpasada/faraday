@@ -18,6 +18,7 @@ mod update;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
+pub use flows::{offers_message, spends_from};
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};
 pub use present::{body, over};

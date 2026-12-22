@@ -393,6 +393,10 @@ pub enum SignOwn {
     /// The session owner's answer to the signing, its refusal worded here.
     /// It carries the ticket of the ask it answers.
     Signed(u32, Result<Signature, SignRefusal>),
+    /// A read card's **Sign this message**: begins afresh with the text as the message. Withheld:
+    /// it is what a scan read.
+    #[withheld]
+    Text(SecretText),
     /// Files' **Sign this message** on a text file of the Inbox: begins afresh and reads the file,
     /// its words the message.
     File(FileId),
@@ -462,6 +466,12 @@ pub(crate) fn offered(view: &View<'_>) -> Vec<WalletId> {
         .filter(|w| w.policy.single_key() && key_loaded(view, w) && !waits(view, w))
         .map(|w| w.id)
         .collect()
+}
+
+/// Whether Sign a message has a wallet to offer. A lookup.
+#[must_use]
+pub fn offers(view: &View<'_>) -> bool {
+    !offered(view).is_empty()
 }
 
 /// Whether the wallet is listed when Sign a message is opened from a key's details: only the
@@ -1002,7 +1012,7 @@ impl StepFlow for SignFlow {
     fn begins(m: &SignOwn) -> bool {
         matches!(
             m,
-            SignOwn::Begin { .. } | SignOwn::At { .. } | SignOwn::File(_)
+            SignOwn::Begin { .. } | SignOwn::At { .. } | SignOwn::File(_) | SignOwn::Text(_)
         )
     }
 
@@ -1119,6 +1129,10 @@ impl StepFlow for SignFlow {
         match m {
             SignOwn::Begin { wallet, of_key } => self.begin(wallet, of_key, cx),
             SignOwn::File(id) => return self.ask_file(id, cx),
+            SignOwn::Text(text) => {
+                self.begin(None, None, cx);
+                self.fill(text, cx);
+            }
             SignOwn::Read(ticket, id, done) => self.read(ticket, id, done, cx),
             SignOwn::At(at) => self.begin_at(at, cx),
             // Choosing a wallet leaves an address a check found.
@@ -1249,6 +1263,7 @@ impl StepFlow for SignFlow {
             | SignOwn::Read(..)
             | SignOwn::Index(_)
             | SignOwn::Scanned(_)
+            | SignOwn::Text(_)
             | SignOwn::Field(_)
             | SignOwn::Signed(..)
             | SignOwn::Placed(..)

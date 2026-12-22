@@ -70,6 +70,13 @@ pub enum Msg {
     ImportNotOpened(FileId, faraday_kernel::feature::UnlockAnswer),
     /// A vault file of the list is opened.
     OpenFile(FileId, Text),
+    /// A setup code or entries a scan read on another page go into the vault named
+    /// (`Top::SetupCode`). Withheld: they are secrets.
+    #[withheld]
+    SetupCode(
+        faraday_text::secret::SecretText,
+        faraday_kernel::feature::SetupInto,
+    ),
     /// A vault file's line in Files asks for the vault on that file (`Top::VaultFile`): the file,
     /// the name Files shows it under, and what is asked.
     FileAsked(FileId, Text, faraday_kernel::feature::VaultAsk),

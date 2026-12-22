@@ -20,6 +20,7 @@ mod plan_seals;
 mod put_every;
 mod save_panel;
 mod sealed_at_lock;
+mod setup_code;
 mod stick_gate;
 mod unlock_waits;
 

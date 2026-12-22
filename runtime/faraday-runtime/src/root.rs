@@ -178,6 +178,16 @@ pub trait Root: Sized + 'static {
     fn stick_out(&self) -> Option<Addr<Self>> {
         None
     }
+    /// A setup code a scan read elsewhere goes into a vault (`Top::SetupCode`): the messages that
+    /// show the vault pages and give the vault owner the code, in order. Default none: the code is
+    /// dropped, and wiped.
+    fn setup_code(
+        &self,
+        _text: faraday_kernel::feature::ScanText,
+        _into: faraday_kernel::feature::SetupInto,
+    ) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// A vault file's line in Files asks the vault owner for the vault on that file
     /// (`Top::VaultFile`): the messages that show the vault pages and give the vault owner the
     /// ask, in order. Default none: the ask is dropped.

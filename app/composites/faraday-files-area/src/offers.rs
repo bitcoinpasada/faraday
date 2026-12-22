@@ -71,6 +71,44 @@ pub enum Offer {
     LoadTogether(FileId),
 }
 
+/// The flow a read card's way takes a public code to, once it is filed (`Msg::TakeFor`): the offer
+/// that opens it on the file.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum FiledFor {
+    /// Sign the PSBT.
+    Sign,
+    /// Decode the transaction.
+    Decode,
+    /// Load the wallet it describes.
+    LoadWallet,
+    /// Restore the wallet from its split sheets, with those held.
+    RestoreShares,
+    /// Check the signed message.
+    CheckMessage,
+    /// Make a wallet with the account key.
+    UseKey,
+    /// Restore the GPG key from its paperkey.
+    RestoreGpg,
+    /// Keep the text in the open vault as a note.
+    AddToVault,
+}
+
+impl FiledFor {
+    /// The offer, on the file the code became.
+    pub(crate) fn offer(self, file: FileId) -> Offer {
+        match self {
+            FiledFor::Sign => Offer::Sign(file),
+            FiledFor::Decode => Offer::Decode(file),
+            FiledFor::LoadWallet => Offer::LoadWallet(file),
+            FiledFor::RestoreShares => Offer::RestoreShares,
+            FiledFor::CheckMessage => Offer::CheckMessage(file),
+            FiledFor::UseKey => Offer::UseKey(file),
+            FiledFor::RestoreGpg => Offer::RestoreGpg(file),
+            FiledFor::AddToVault => Offer::AddToVault(file),
+        }
+    }
+}
+
 impl Offer {
     /// The file the offer is for, if it is for one.
     pub(crate) fn file(self) -> Option<FileId> {

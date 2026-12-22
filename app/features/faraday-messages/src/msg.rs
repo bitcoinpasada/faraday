@@ -31,6 +31,13 @@ impl Msg {
         Msg::Sign(FlowMsg::Own(SignOwn::Scanned(text)))
     }
 
+    /// A read card's **Sign this message**: Sign a message begins afresh with this text, as it was
+    /// scanned, as the message.
+    #[must_use]
+    pub fn sign_text(text: SecretText) -> Msg {
+        Msg::Sign(FlowMsg::Own(SignOwn::Text(text)))
+    }
+
     /// Files' **Sign this message** on a text file of the Inbox: Sign a message begins afresh and
     /// takes the file's words as the message.
     #[must_use]

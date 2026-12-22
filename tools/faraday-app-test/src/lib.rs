@@ -1431,6 +1431,17 @@ pub fn work_stopped<M: Message>(job: Job<M>) -> (JobKind, M) {
     (parts.kind, message)
 }
 
+/// The ticket a feature's `Waiting` gives its `n`th ask (from 1), for a test that drives a parent
+/// by messages and answers a child's ask whose reply it does not hold.
+#[must_use]
+pub fn nth_ticket(n: u32) -> faraday_kernel::Ticket {
+    let mut waiting = faraday_kernel::Waiting::default();
+    for _ in 1..n {
+        let _ = waiting.begin();
+    }
+    waiting.begin()
+}
+
 /// Answers an ask as an adapter would.
 #[must_use]
 pub fn answer<M: Message>(ask: AskFor<M>, a: port::Answer) -> M {

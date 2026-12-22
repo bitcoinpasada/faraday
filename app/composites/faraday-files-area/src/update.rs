@@ -470,9 +470,31 @@ impl Feature for Files {
                     fx
                 }
             }
-            Msg::ScannedPut(_, Err(why)) | Msg::PublicKeyPut(_, Err(why)) => {
-                Effects::none().note(Refusal::NotKept(why))
+            Msg::TakeFor(name, bytes, offer) => {
+                let asked = name.clone();
+                Effects::none().change(
+                    PutInbox { name, bytes },
+                    (asked, offer),
+                    |(asked, offer), done| {
+                        Msg::TakenFor(
+                            asked,
+                            offer,
+                            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                        )
+                    },
+                )
             }
+            Msg::TakenFor(asked, offer, Ok(arrived)) => {
+                let fx = Effects::none().out(Out::Open(offer.offer(arrived.file)));
+                if arrived.how == Arrival::Renamed {
+                    fx.note(Refusal::KeptAs(asked, arrived.name))
+                } else {
+                    fx
+                }
+            }
+            Msg::ScannedPut(_, Err(why))
+            | Msg::PublicKeyPut(_, Err(why))
+            | Msg::TakenFor(_, _, Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::TakePublicKey(name, bytes) => {
                 let asked = name.clone();
                 Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
@@ -701,6 +723,8 @@ impl Feature for Files {
             | Msg::KeepScanned(..)
             | Msg::ScannedKept(_)
             | Msg::TakePublicKey(..)
+            | Msg::TakeFor(..)
+            | Msg::TakenFor(..)
             | Msg::PublicKeyPut(..)
             | Msg::TogetherRead(..)
             | Msg::TogetherAdded(..)

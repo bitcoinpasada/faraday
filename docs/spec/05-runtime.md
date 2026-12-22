@@ -114,6 +114,9 @@ pub trait Root: Sized + 'static {
     /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
     /// the Files area by the ticket. Default `None`: the answer is dropped.
     fn unlock_answered(&self, ticket: Ticket, answer: feature::UnlockAnswer) -> Option<Addr<Self>> { None }
+    /// A setup code a scan read elsewhere goes into a vault (`Top::SetupCode`): the messages given
+    /// in turn, the app's Vaults page and the owner's ask. Default empty: the code is wiped.
+    fn setup_code(&self, text: feature::ScanText, into: feature::SetupInto) -> Vec<Addr<Self>> { Vec::new() }
     /// A vault file's line in Files asks the vault owner for the vault on that file
     /// (`Top::VaultFile`): the messages given in turn, the app's Vaults page and the owner's ask.
     /// Default empty: the ask is dropped.
@@ -303,6 +306,10 @@ pub enum Top {
     /// open the Vaults page and give the owner the ask on that file. A spend short of a key asks with
     /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again.
     VaultFile(FileId, UnlockName, VaultAsk),
+    /// A TOTP setup code or vault entries a scan read on another page (the read card's **Add to
+    /// {vault}** and **Unlock {vault}**): the open vault, or the vault file unlocked first, that the
+    /// button named. The owner carries the code through that Unlock alone. Withheld: a secret.
+    SetupCode(ScanText, SetupInto),
     /// The Unlock asked for with `VaultAsk::UnlockAndBack` was left with the vault locked (Back,
     /// Escape, Keep locked): `Root::unlock_left`'s message to the app shows again the page that
     /// asked.

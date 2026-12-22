@@ -101,4 +101,30 @@ impl Msg {
             )),
         ))
     }
+
+    /// The Lightning node key page takes LND's aezeed a scan read, by these messages in turn: the
+    /// source picked, then the words put in as typed; the passphrase is still to type.
+    #[must_use]
+    pub fn lightning_aezeed(words: SecretText) -> [Msg; 2] {
+        use faraday_lightning::{LightningOwn, NodeSource};
+        [
+            LightningOwn::Pick(NodeSource::Aezeed),
+            LightningOwn::Words(faraday_text_field::Msg::Fill(words)),
+        ]
+        .map(|own| {
+            Msg::Lightning(faraday_lightning::Msg::Lightning(
+                faraday_kernel::FlowMsg::Own(own),
+            ))
+        })
+    }
+
+    /// Decode a Lightning invoice takes the invoice or offer a scan read, and decodes it.
+    #[must_use]
+    pub fn invoice_text(text: &str) -> Msg {
+        Msg::Lightning(faraday_lightning::Msg::Invoice(
+            faraday_kernel::FlowMsg::Own(faraday_lightning::InvoiceOwn::Brought(
+                faraday_text::Text::of(text),
+            )),
+        ))
+    }
 }

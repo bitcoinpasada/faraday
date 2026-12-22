@@ -33,6 +33,7 @@ mod step;
 mod tests;
 mod update;
 mod wallet_key;
+mod ways;
 
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;

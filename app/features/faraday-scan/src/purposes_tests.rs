@@ -29,9 +29,7 @@ fn read(view: &TestView, ask: ScanFor, code: &[u8]) -> Vec<Out> {
         generation: 1,
         n: 1,
     };
-    for msg in [Msg::Ask(ask), Msg::Streaming(stream)] {
-        let _ = seen(route::<Scan>(&mut s, msg, &cx));
-    }
+    let _ = crate::tests::begun(&mut s, view, Msg::Ask(ask), stream);
     let code = Bytes::new(code.to_vec());
     seen(route::<Scan>(&mut s, Msg::Code { stream, code }, &cx)).outs
 }
@@ -46,6 +44,8 @@ fn up(outs: &[Out]) -> Option<Vec<u8>> {
         | Out::TypeWords
         | Out::Closed
         | Out::Received(_)
+        | Out::Card(..)
+        | Out::Late
         | Out::Hide => None,
     })
 }

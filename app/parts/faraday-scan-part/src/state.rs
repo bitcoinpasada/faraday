@@ -192,19 +192,20 @@ enum Secrets {
     /// Home's Scan and a new wallet's key slot: a seed in any form, a share, an xprv, an aezeed, vault entries and a setup
     /// code come back whole, for the owner to route; the others are named and refused.
     Routed,
+    /// A flow's scan for one public kind (a PSBT, a wallet description, a cosigner's key): a secret
+    /// with a way over (a seed, a private key, an aezeed) comes back whole, for the read card
+    /// (`main`'s `read_card_here`); the others are named and refused.
+    Carded,
     /// A scan for a key or for text to compare: every kind comes back whole.
     Whole,
 }
 
 fn secrets_of(ask: ScanFor) -> Secrets {
     match ask {
+        ScanFor::Psbt | ScanFor::Wallet | ScanFor::Cosigner | ScanFor::Xpub(_) => Secrets::Carded,
         ScanFor::File
-        | ScanFor::Psbt
         | ScanFor::CheckSent
         | ScanFor::CheckReturned
-        | ScanFor::Wallet
-        | ScanFor::Cosigner
-        | ScanFor::Xpub(_)
         | ScanFor::Krux
         | ScanFor::Address
         | ScanFor::Invoice
@@ -251,6 +252,11 @@ fn names(how: Secrets, kind: Kind) -> bool {
     );
     match how {
         Secrets::Whole => false,
+        Secrets::Carded => {
+            named
+                && !matches!(kind, Kind::SeedQr | Kind::CompactSeedQr | Kind::SeedWords)
+                && !matches!(kind, Kind::Wif | Kind::Xprv | Kind::Aezeed)
+        }
         Secrets::Named => named,
         Secrets::Sweep => kind.secret() && kind != Kind::Wif,
         // `main` named every secret the message scan classified.
@@ -389,15 +395,17 @@ impl State {
     }
 
     /// Puts the card up for `whole`, with the line cleared (the camera is off behind it).
-    pub fn show(&mut self, c: &Compute, whole: Whole, around: &crate::Around) {
-        self.card = Some(Card::of(c, whole, around));
+    pub fn show(&mut self, c: &Compute, whole: Whole, around: crate::Around) {
+        let own = self.scanned_own(whole.bytes());
+        self.card = Some(Card::of(c, whole, own, around));
+        self.single = None;
         self.note = None;
     }
 
     /// Puts the card up for what a code held, read as `kind` with the camera never asked (the
     /// contents of a Krux code opened elsewhere, `main`'s `kef_road_after_seed`), with the line
-    /// cleared. Only the ways over in `taken` stay: the owner routes no other.
-    pub fn show_held(&mut self, c: &Compute, kind: Kind, code: &[u8], taken: &[crate::Way]) {
+    /// cleared.
+    pub fn show_held(&mut self, c: &Compute, kind: Kind, code: &[u8], around: crate::Around) {
         let whole = Whole {
             kind,
             named: None,
@@ -405,8 +413,7 @@ impl State {
             data: Zeroizing::new(code.to_vec()),
             held: false,
         };
-        let mut card = Card::of(c, whole, &crate::Around::none());
-        card.keep_ways(taken);
+        let card = Card::of(c, whole, code.to_vec(), around);
         self.single = None;
         self.card = Some(card);
         self.note = None;
@@ -535,9 +542,13 @@ impl State {
                         | ScanFor::Home
                         | ScanFor::HomeForSlot
                         | ScanFor::SlotKey(_)
+                        | ScanFor::Psbt
+                        | ScanFor::Wallet
+                        | ScanFor::Cosigner
+                        | ScanFor::Xpub(_)
                 ) && faraday_intake::compact_seedqr(code).is_some()
                 {
-                    // A scan that loads a seed takes a CompactSeedQR's entropy as read: the
+                    // A scan that loads a seed, or cards one, takes a CompactSeedQR's entropy as read: the
                     // lossy text above changes each byte that is no UTF-8, and the seed with it.
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if ask == ScanFor::OtsHeader && core::str::from_utf8(code).is_err() {
@@ -548,7 +559,8 @@ impl State {
                     // above would sign something else.
                     return self.refuse(Why::NotHere(Kind::Unreadable));
                 } else {
-                    self.single = Some(Bytes::new(code.to_vec()));
+                    // Receive takes the whole code at once and reads nothing of it back.
+                    self.single = (ask != ScanFor::Transfer).then(|| Bytes::new(code.to_vec()));
                     let mut arrived = faraday_intake::arrival(faraday_qr::classify_text(&text));
                     // A signed message keeps the bytes as they were read: its text may end in the
                     // white space the trimmed text drops, and that is part of what was signed.
@@ -621,9 +633,15 @@ impl State {
         })
     }
 
-    /// The line about the last code goes, where something else is to be said in its place.
+    /// The line about the last code goes, where why there is no picture is to be said in its place.
+    /// Why a wallet did not load, and where Receive put a file, are said nowhere else: they stay.
     pub fn drop_line(&mut self) {
-        self.note = None;
+        if !matches!(
+            self.note,
+            Some(Note::Refused(Why::NotLoaded(_)) | Note::Receive(_))
+        ) {
+            self.note = None;
+        }
     }
 
     /// Receive's own line under the picture, until the next code is read.
@@ -695,7 +713,9 @@ impl State {
 fn secret_of(c: &Compute, how: Secrets, code: &[u8]) -> Option<Kind> {
     match how {
         Secrets::Message => message_secret_kind(c, code),
-        Secrets::Named | Secrets::Sweep | Secrets::Routed | Secrets::Whole => secret_kind(c, code),
+        Secrets::Named | Secrets::Sweep | Secrets::Routed | Secrets::Carded | Secrets::Whole => {
+            secret_kind(c, code)
+        }
     }
 }
 

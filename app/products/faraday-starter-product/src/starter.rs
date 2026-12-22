@@ -536,6 +536,21 @@ impl Root for Starter {
         Some(Addr::Vaults(faraday_vaults::Msg::seeds(wallet)))
     }
 
+    /// A setup code scanned on another page: the frame shows Vaults, whose owner then takes the
+    /// code into the vault named.
+    fn setup_code(
+        &self,
+        text: ScanText,
+        into: faraday_kernel::feature::SetupInto,
+    ) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(faraday_online::Msg::Open(faraday_online::Page::Vaults(
+                faraday_vaults::Page::Vaults,
+            ))),
+            Addr::Vaults(faraday_vaults::Msg::SetupCode(text, into)),
+        ]
+    }
+
     /// A vault file's line in Files: the online app shows Vaults, whose owner then opens the
     /// vault on that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(

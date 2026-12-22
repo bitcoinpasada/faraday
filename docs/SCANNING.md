@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy), the two asked wider than this document gives them (What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT, a GPG public key, filed as `{name}-{fp8}.asc`; an account key while a slot of a wallet being made waits for one) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy), the two asked wider than this document gives them (What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT, a GPG public key, filed as `{name}-{fp8}.asc`; an account key while a slot of a wallet being made waits for one) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, the ways over (§5.3) and §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -251,7 +251,7 @@ Scan a cosigner's key goes to that slot. A public kind with a secret beside it (
 seed's words or an `nsec1` key, a link over an armoured private key) goes nowhere and is named as not
 taken; a file sent in Faraday's envelope is filed as it was sent. An aezeed, and a code still sealed (past the
 depth, or after **Not encrypted**, read as an unknown code), stand as the read card in the
-sheet's place, offering only the ways over the device takes; any other kind with no place there
+sheet's place, with the ways over any scanner's card has; any other kind with no place there
 is named as not taken, on the sheet ("A private key is not taken here.", `docs/KEF.md` §6), as is
 an account key opened from What do you have?.
 
@@ -389,6 +389,15 @@ wipes what it takes. **Scan again**, **Cancel**, a press beside
 the sheet, the Back key, a lock and the idle lock wipe it. Nothing on
 the card is filed until the way over is pressed; **Keep in Files**
 files a public kind.
+
+What the ways depend on is asked as the card is made: the vault open and the first vault file held
+are the session's to say, and whether a PSBT is of the spend under way, the wallet it spends from and whether Sign a
+message has a wallet to offer come from the device (`faraday_scan::Beside`). Each
+way names the very vault or file it is for, and each has its route in the device
+(`app/composites/faraday-device/src/ways.rs`), which the compiler holds complete. A public kind's
+way files the code, then opens the flow on that file as Files' own offer does. **Sign this message**
+signs the code's own bytes, white space at its ends kept; a code whose bytes are no text has no such
+way.
 
 A way over from inside a flow leaves the flow in progress (F41): its
 lead tile and Flows in progress carry it back.

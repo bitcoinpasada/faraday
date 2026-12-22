@@ -8,12 +8,12 @@ use faraday_port::Order;
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
 use faraday_port::camera;
-use faraday_scan_part::{Around, Fed, asked, loads_a_key};
+use faraday_scan_part::{Around, Fed, Kind, VaultWay, Way, asked, loads_a_key};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::qr::Fault;
-use crate::{Msg, Out, Press, Scan, State};
+use crate::{Beside, Msg, Out, Press, Scan, State};
 
 /// What a scan took in: a code the decoder read, or the clipboard's text.
 enum Input {
@@ -37,7 +37,6 @@ fn ask_camera(state: &mut State, running: bool, cx: &Ctx<'_>) -> Effects<Msg, Ou
         Effects::none()
     };
     state.stream = None;
-    state.starting = true;
     state.failed = None;
     state.silent = false;
     state.asked_ms = now_ms;
@@ -59,7 +58,6 @@ fn camera_off(state: &mut State) -> Effects<Msg, Out> {
         return Effects::none();
     }
     state.stream = None;
-    state.starting = false;
     state.asking.forget();
     state.drop_picture();
     Effects::none()
@@ -73,11 +71,15 @@ fn camera_gone(state: &mut State, why: camera::Failure) -> Effects<Msg, Out> {
     if !state.open() || !state.camera_on() {
         return Effects::none();
     }
+    camera_lost(state, why)
+}
+
+/// The same, for a camera known to have been the scan's until now.
+fn camera_lost(state: &mut State, why: camera::Failure) -> Effects<Msg, Out> {
     if state.stream.take().is_some() {
         // The line about the last code read gives way to why the picture stopped.
         state.part.drop_line();
     }
-    state.starting = false;
     state.asking.forget();
     state.failed = Some(why);
     state.silent = false;
@@ -99,6 +101,8 @@ fn choose_camera(state: &mut State, i: usize, cx: &Ctx<'_>) -> Effects<Msg, Out>
     }
     state.chosen = Some(info.id.clone());
     let running = state.camera_on();
+    // The last camera's line is no line of this one's, whether it starts or not.
+    state.part.drop_line();
     ask_camera(state, running, cx)
 }
 
@@ -282,6 +286,8 @@ pub enum Said {
 pub enum Refusal {
     /// A way that loads a key, or Scan again, while a stick is in: the stick comes out first.
     StickIn,
+    /// Add to {vault} where the vault is open to read only.
+    ReadOnly,
 }
 
 /// A new scan starts afresh: the last one's parts, card and stream are gone, and its camera, if it
@@ -310,15 +316,23 @@ impl Feature for Scan {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Ask(ask) => begin(state, ask, cx),
-            Msg::Held(ask, kind, code, taken) => {
+            Msg::Held(ask, kind, code, beside) => {
                 // The card stands where a picture would, and no camera is asked for it.
                 let off = camera_off(state);
                 state.end();
                 state.ask = Some(ask);
+                let around = around(kind, code.expose(), beside, cx);
                 state
                     .part
-                    .show_held(cx.compute, kind, code.expose(), &taken);
+                    .show_held(cx.compute, kind, code.expose(), around);
                 off
+            }
+            Msg::Card(ticket, whole, beside) => {
+                if state.carding.take(ticket) {
+                    let around = around(whole.kind(), whole.bytes(), beside, cx);
+                    state.part.show(cx.compute, whole, around);
+                }
+                Effects::none()
             }
             Msg::Refused(ask, why) => {
                 let fx = begin(state, ask, cx);
@@ -341,30 +355,15 @@ impl Feature for Scan {
             Msg::Answered(ticket, answer) => {
                 let live = state.asking.take(ticket);
                 match answer {
-                    Ok(stream) if live => Effects::none().then(Msg::Streaming(stream)),
-                    Err(why) if live => Effects::none().then(Msg::Unstarted(why)),
-                    // The camera that came on late runs for nobody, unless the scan has asked for
-                    // it again since: the order that ended the late ask turned that one off.
-                    // Nor is one turned off that another holder took: the camera is that one's now.
-                    Ok(_) if !state.camera_on() && state.failed != Some(camera::Failure::InUse) => {
-                        Effects::none().order(Order::CameraOff)
+                    Ok(stream) if live => {
+                        state.stream = Some(stream);
+                        Effects::none()
                     }
+                    Err(why) if live => camera_lost(state, why),
+                    // The camera that came on late runs for nobody here, unless the scan has asked
+                    // for it again since: the order that ended the late ask turned that one off.
+                    Ok(_) if !state.camera_on() => Effects::none().out(Out::Late),
                     Ok(_) | Err(_) => Effects::none(),
-                }
-            }
-            Msg::Streaming(stream) => {
-                if state.open() && state.starting {
-                    state.starting = false;
-                    state.stream = Some(stream);
-                    Effects::none()
-                } else if state.camera_on() {
-                    // A stream of an ask before the one the scan waits on or reads: the order that
-                    // ended that ask turned it off.
-                    Effects::none()
-                } else {
-                    // The scan ended or the camera went before the answer: the stream is turned
-                    // off and not kept.
-                    Effects::none().order(Order::CameraOff)
                 }
             }
             Msg::Unstarted(why) => camera_gone(state, why),
@@ -498,6 +497,11 @@ impl Feature for Scan {
             Press::Go(i) => {
                 let card = state.part.card()?;
                 let way = card.ways().get(*i)?;
+                if let Way::AddTo(vault, _) = way
+                    && view.vaults.open().read_only(*vault).is_some()
+                {
+                    return Some(Refusal::ReadOnly);
+                }
                 (way.loads_a_key() && !facts.may_load_keys()).then_some(Refusal::StickIn)
             }
             Press::Again => {
@@ -530,6 +534,62 @@ pub(crate) fn message_waits(f: &FileView, held: &HeldFiles) -> bool {
 /// The file of the Outbox with this handle.
 fn outbox_file<'v>(view: &View<'v>, id: FileId) -> Option<&'v FileView> {
     view.session.outbox().iter().find(|f| f.id == id)
+}
+
+/// Costs, for a GPG file, a read of its certificate, and for a seed what [`key`] costs. What the card's ways over `code` depend on:
+/// what the parent said (`beside`), the vault open or, with none, the first vault file held, and
+/// whether a GPG key's restore opens from it (never in Practice, which restores none).
+fn around(kind: Kind, code: &[u8], beside: Beside, cx: &Ctx<'_>) -> Around {
+    let view = &cx.view;
+    let open = view.vaults.current();
+    let vault = match open {
+        Some(id) => VaultWay::AddTo(id, named(view.vaults.name_of(id))),
+        None => match faraday_present::vault_keys::locked(view)
+            .1
+            .into_iter()
+            .next()
+        {
+            Some(locked) => VaultWay::Unlock(locked.file, named(Some(&locked.name))),
+            None => VaultWay::Make,
+        },
+    };
+    Around {
+        vault,
+        vault_open: open.is_some(),
+        key: key(kind, code, cx),
+        spends_from: beside.spends_from,
+        same_spend: beside.same_spend,
+        signs_messages: beside.signs_messages,
+        // A seed check's own scans take a key line themselves (`asked`), so none is carded there.
+        seed_check: false,
+        gpg_restorable: kind == Kind::Gpg
+            && !view.mode.practice
+            && faraday_paperkey::RestoreFrom::read(code).is_ok(),
+    }
+}
+
+/// Costs a PBKDF2 (a BIP-39 seed) or a codex32 parse, and a key derivation. The key a seed read
+/// makes with no passphrase, by its fingerprint, as the seed sheet shows it (`main`'s
+/// `read_key_fact`); `None` for any other kind.
+fn key(kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Option<Text> {
+    let c = cx.compute;
+    let fingerprint = if kind == Kind::Codex32Secret {
+        let part = faraday_intake::codex32::read(core::str::from_utf8(code).ok()?.trim())?;
+        let seed = faraday_keys::operations::codex32_seed(&[part]).ok()?;
+        faraday_keys::identity::fingerprint_of_seed(c, &seed)?
+    } else if kind.seed() {
+        let words = faraday_intake::seed_in_code(c, code)?;
+        faraday_keys::identity::fingerprint_of_words(c, &words, "").ok()?
+    } else {
+        return None;
+    };
+    Some(faraday_text::text!("{}", fingerprint))
+}
+
+/// A vault's name as a way over says it: its file's, without the extension.
+fn named(name: Option<&Text>) -> Text {
+    let name = name.map_or("", |n| n.as_str());
+    Text::of(name.strip_suffix(".kdbx").unwrap_or(name))
 }
 
 /// One code of the scan's stream: the part puts it together and says what it is; a whole code
@@ -602,8 +662,7 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
                     let off = camera_off(state);
                     // A Paste asked for the picture is no answer to the card.
                     state.pasting.forget();
-                    state.part.show(cx.compute, whole, &Around::none());
-                    off
+                    off.out(Out::Card(state.carding.begin(), whole))
                 }
             }
         }

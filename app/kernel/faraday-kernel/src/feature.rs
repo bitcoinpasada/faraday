@@ -183,6 +183,17 @@ pub enum UnlockWhy {
     Stopped(faraday_vault::file::Error, Option<u32>),
 }
 
+/// The vault a setup code read elsewhere goes into (`Top::SetupCode`), as the read card's way
+/// named it.
+#[derive(Message)]
+pub enum SetupInto {
+    /// **Add to {vault}**: this open vault.
+    Open(faraday_keys::vault::VaultId),
+    /// **Unlock {vault}**: the vault on this file, by the name Files shows it under, once it is
+    /// unlocked; the code waits for that and no longer.
+    Locked(crate::FileId, UnlockName),
+}
+
 /// What a vault file's line in Files asks of the vault owner (`Top::VaultFile`). Each ask is one
 /// arm of the vault owner's answer, so a new line of Files that reaches the vault on a file is a
 /// new value here and its arm there.
@@ -337,6 +348,12 @@ pub enum Top {
     /// and what is asked. The runtime gives each message of `Root::vault_file` in turn, the app's
     /// page and the vault owner's ask; with none, the ask is dropped.
     VaultFile(crate::FileId, UnlockName, VaultAsk),
+    /// A TOTP setup code or vault entries a scan read elsewhere go into a vault, by a way over of
+    /// the read card: the vault owner's own edit, in the vault the way named. The runtime gives
+    /// each message of `Root::setup_code` in turn, the app's Vaults page and the vault owner's
+    /// ask; with none, the text is dropped, and wiped. Withheld: the text is a secret.
+    #[withheld]
+    SetupCode(ScanText, SetupInto),
     /// A Tools tile that opens a vault page (TOTP codes, Diceware passphrase, GPG key, KeePass
     /// export) was pressed: the runtime gives each message of `Root::vault_tool` in turn, the
     /// app's Vaults page and the vault owner's open of the tile; with none, the press is dropped.

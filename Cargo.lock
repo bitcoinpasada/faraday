@@ -2458,8 +2458,11 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
+ "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
+ "faraday-paperkey",
  "faraday-port",
  "faraday-present",
  "faraday-qr",
@@ -2490,6 +2493,7 @@ dependencies = [
  "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
+ "faraday-vault",
 ]
 
 [[package]]

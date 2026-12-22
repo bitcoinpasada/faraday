@@ -29,7 +29,7 @@ use faraday_port::values::Anchor;
 pub use faraday_stick_visit::in_the_way;
 pub use model::{Body, Model, Over};
 pub use msg::{FilesPress, KeyFor, Msg, Out, Press, ReadBy};
-pub use offers::Offer;
+pub use offers::{FiledFor, Offer};
 pub use present::{anchor, body, over};
 
 /// The one offer a held file has as its row button in the session pane, with its words, for a

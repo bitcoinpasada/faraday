@@ -528,6 +528,11 @@ impl<R: Root> Runtime<R> {
                 let told = self.root.stick_out();
                 self.tell(told);
             }
+            Top::SetupCode(text, into) => {
+                for addr in self.root.setup_code(text, into) {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::VaultFile(file, name, ask) => {
                 for addr in self.root.vault_file(file, name, ask) {
                     self.queue.push(Item::Msg(addr));

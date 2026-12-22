@@ -27,7 +27,7 @@ pub fn way(way: &Way, s: &'static Strings) -> Text {
         Way::Share => Text::of(s.read_go_share),
         Way::Sweep => Text::of(s.catalog_sweep_key),
         Way::Lightning => Text::of(s.read_go_lightning),
-        Way::AddTo(v) => Text::fill(s.read_go_vault, &[v]),
+        Way::AddTo(_, v) => Text::fill(s.read_go_vault, &[v]),
         Way::Unlock(_, v) => Text::fill(s.read_go_unlock, &[v]),
         Way::MakeVault => Text::of(s.read_go_make_vault),
         Way::Sign => Text::of(s.read_go_sign),
@@ -49,6 +49,20 @@ pub fn way(way: &Way, s: &'static Strings) -> Text {
 /// A line of fact on the card.
 pub fn fact(fact: &Fact, s: &'static Strings) -> Text {
     match fact {
+        Fact::Key(fp) => Text::fill(s.read_key_fact, &[fp]),
+        Fact::Totp(issuer, account) => Text::fill(s.read_totp_fact, &[issuer, account]),
+        Fact::Psbt(inputs, wallet) => {
+            let inputs = if *inputs == 1 {
+                Text::of(s.read_psbt_input)
+            } else {
+                Text::fill(s.read_psbt_inputs, &[&Text::num(*inputs as u64)])
+            };
+            match wallet {
+                Some(name) => Text::fill(s.read_psbt_fact, &[&inputs, name]),
+                None => inputs,
+            }
+        }
+        Fact::Wallet(shape) => shape.clone(),
         Fact::Share { index, id, needed } => Text::fill(s.read_share_fact, &[index, id, needed]),
         Fact::Account {
             master,
