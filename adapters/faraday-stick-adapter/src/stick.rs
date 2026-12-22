@@ -1248,7 +1248,7 @@ mod tests {
     }
 
     /// Invariant: A touch raises the CPU's lowest clock as it is taken in, before the frame it causes is drawn.
-    /// Regression: The clock was raised only after a frame that moved was drawn, so the first frame after a touch was drawn at the idle clock, slowly.
+    /// Regression: The clock is left at the governor's idle speed, or raised only after a frame that moved was drawn, so what follows a touch is drawn slowly (main 53bb0130f).
     /// Owner: adapter
     #[test]
     fn a_touch_raises_the_clock_before_its_frame() {

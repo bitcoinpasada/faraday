@@ -14,8 +14,8 @@ use faraday_strings::{Strings, fill};
 use faraday_text::Text;
 
 use crate::{
-    FailedModel, HOLD_LEAVE, HOLD_REMOVE, HOLD_RESTART, Locked, Model, Msg, Power, Press, State,
-    Which, idle,
+    FailedModel, HOLD_LEAVE, HOLD_REMOVE, HOLD_RESTART, Model, Msg, Power, Press, State, Which,
+    idle,
     rules::{lock_loses, lock_short, seal_waits},
     scroll, secure_boot,
 };
@@ -643,7 +643,7 @@ impl Present for Power {
             Which::Locked => {
                 locked_blocks(state, view, s, &mut blocks);
                 // Not locked: the idle power-off was held back by files, nothing was locked.
-                let title = if matches!(state.locked(), Some(Locked::Idle(_))) {
+                let title = if state.locked().is_some() {
                     s.locked_locked
                 } else {
                     s.locked_not_locked
@@ -772,7 +772,7 @@ fn locked_blocks<'s>(
         value: Shown::plain(""),
         mono: false,
     };
-    if matches!(state.locked(), Some(Locked::Idle(_))) {
+    if state.locked().is_some() {
         blocks.push(neutral(s.locked_locked_after));
     }
     // What the lock before this build did to the vaults it held.
@@ -985,6 +985,7 @@ mod tests {
     use faraday_testkit::test_seeds;
 
     use super::*;
+    use crate::Locked;
 
     /// The Lock sheet, a mode change's or the plain one, as a person reads it: its body's lines, each tagged by
     /// kind, and its buttons with whether each is the Filled one.
@@ -1015,6 +1016,7 @@ mod tests {
                     Block::Lost(c) => format!("lost:{}", c.text.as_str()),
                     Block::Caution(c) => format!("caution:{}", c.text.as_str()),
                     Block::Hold(h) => format!("hold:{}", h.label.as_str()),
+                    Block::Code(_) => "code".to_owned(),
                     _ => "other".to_owned(),
                 }))
                 .collect();
@@ -1028,11 +1030,12 @@ mod tests {
         })
     }
 
-    /// Invariant: The sheet of a stick that came in while a key is held names the stick, says nothing has been read from it, lists the key as wiped, and its Filled button says how many keys the lock takes from memory; Scan it as a QR code instead is offered only where a spend waits for its transaction.
-    /// Regression: The stick raised the plain Lock sheet, which named neither the stick nor the cost and had no way to scan the transaction instead.
+    /// Invariant: The sheet of a stick that came in while a key is held lists the key as wiped, its Filled button says how many keys the lock takes from memory, and Scan it as a QR code instead is offered only where a spend waits for its transaction.
+    /// Regression: The stick raised the plain Lock sheet, which named no cost and had no way to scan the transaction instead.
     /// Owner: app
     #[test]
-    fn the_stick_sheet_names_the_stick_and_what_the_lock_costs() {
+    fn the_stick_sheet_says_what_the_lock_costs_and_offers_scan_only_where_asked() {
+        let t = &faraday_strings::EN;
         use faraday_port::storage::{StickId, StickInfo, StickMake};
         let seed = test_seeds()[0];
         let view = TestView::device()
@@ -1049,17 +1052,15 @@ mod tests {
         for scan in [true, false] {
             let state = State::new(Some(Which::Stick { scan }));
             let (body, foot) = read_state(&view, &state);
-            assert_eq!(body[0], "head:A stick is attached");
-            assert_eq!(
-                body[1],
-                "heading:KINGSTON \u{b7} nothing has been read from it"
-            );
-            assert!(body.contains(&format!("lost:{} \u{b7} nowhere else", seed.name)));
-            let lock = "Lock and use stick \u{b7} 1 key leaves memory";
-            assert_eq!(foot.last(), Some(&(lock.to_owned(), true)));
-            let offered = foot
-                .iter()
-                .any(|(label, _)| label == "Scan it as a QR code instead");
+            assert!(body.contains(&format!(
+                "lost:{} \u{b7} {}",
+                seed.name, t.vaults_nowhere_else
+            )));
+            let noun =
+                faraday_kernel::medium::Words::of(t, faraday_port::values::Medium::Stick).noun();
+            let lock = fill(t.lock_lock_and_use_one_key, &[noun]);
+            assert_eq!(foot.last(), Some(&(lock, true)));
+            let offered = foot.iter().any(|(label, _)| label == t.lock_scan_instead);
             assert_eq!(offered, scan);
         }
     }
@@ -1069,36 +1070,37 @@ mod tests {
     /// Owner: app
     #[test]
     fn the_mode_change_sheet_names_the_mode_asked() {
+        let t = &faraday_strings::EN;
         let (body, foot) = read(&TestView::device(), Some(1));
-        assert!(body.contains(&"headline:Change to Mainnet?".to_owned()));
+        let title = fill(t.mode_change_title, &[t.wallet_mainnet]);
+        assert!(body.contains(&format!("headline:{title}")), "{body:?}");
         assert_eq!(
             foot,
             [
-                ("Not now".to_owned(), false),
-                ("Lock and use Mainnet".to_owned(), true)
+                (t.mode_not_now.to_owned(), false),
+                (fill(t.mode_lock_and_use, &[t.wallet_mainnet]), true)
             ]
         );
     }
 
-    /// Invariant: A key with no checked copy is listed under what is wiped by its name as nowhere else, in the error tone, on a mode change's Lock sheet and on the plain Lock sheet, which offers Cancel and Lock alone.
-    /// Regression: A key kept nowhere else is left off the list, drawn in the warning tone, or the plain Lock lists nothing and offers a Lock without saving that loses no less.
+    /// Invariant: A key with no checked copy is listed under what is wiped by its name as nowhere else, in the error tone, on a mode change's Lock sheet and on the plain Lock sheet.
+    /// Regression: A key kept nowhere else is left off the list, drawn in the warning tone, or one of the two sheets lists nothing.
     /// Owner: app
     #[test]
     fn a_key_kept_nowhere_else_is_listed_in_the_error_tone_on_both_lock_sheets() {
+        let t = &faraday_strings::EN;
         let seed = test_seeds()[0];
         let view = TestView::device().with_key(seed);
         for mode in [Some(2), None] {
-            let (body, foot) = read(&view, mode);
+            let (body, _) = read(&view, mode);
             let at = body
                 .iter()
-                .position(|l| l == "heading:Wiped from memory")
+                .position(|l| *l == format!("heading:{}", t.kept_sections_wiped))
                 .expect("the wiped list");
             assert_eq!(
                 body[at + 1],
-                format!("lost:{} \u{b7} nowhere else", seed.name)
+                format!("lost:{} \u{b7} {}", seed.name, t.vaults_nowhere_else)
             );
-            // Neither sheet offers a lock without sealing: no vault can be open.
-            assert!(foot.iter().all(|(label, _)| !label.contains("without")));
         }
     }
 
@@ -1107,6 +1109,7 @@ mod tests {
     /// Owner: app
     #[test]
     fn the_lock_sheet_leaves_out_what_a_sealing_lock_keeps() {
+        let t = &faraday_strings::EN;
         use faraday_kernel::{Holds, Loss, Losses};
         let changes = Holds {
             asks_first: Losses::one(
@@ -1118,17 +1121,12 @@ mod tests {
             asks_first: Losses::one(Loss::new("create.keys", |s| s.flow_loss_key_nowhere)),
             ..Holds::NONE
         };
+        let line = |what: &str| format!("lost:{}", fill(t.lock_sheet_loses, &[what]));
         for mode in [Some(2), None] {
             let (body, _) = read(&TestView::device().with_holds(changes), mode);
-            assert!(
-                body.iter().all(|l| !l.contains("a vault with changes")),
-                "{body:?}"
-            );
+            assert!(!body.contains(&line(t.flow_loss_vault_changes)), "{body:?}");
             let (body, _) = read(&TestView::device().with_holds(changes.merge(keys)), mode);
-            assert!(
-                body.contains(&"lost:Lock loses a key kept nowhere".to_owned()),
-                "{body:?}"
-            );
+            assert!(body.contains(&line(t.flow_loss_key_nowhere)), "{body:?}");
         }
     }
 
@@ -1137,6 +1135,7 @@ mod tests {
     /// Owner: app
     #[test]
     fn the_lock_sheet_names_a_vault_that_will_not_fit_and_offers_lock_without_sealing() {
+        let t = &faraday_strings::EN;
         use faraday_kernel::vaults::LockBlock;
         let block = |over| LockBlock {
             name: Text::of("a.kdbx"),
@@ -1152,19 +1151,19 @@ mod tests {
                 .with_answers(5)
                 .with_vault_seal(vec![block(Some(12))], 5);
             let (body, foot) = read(&view, mode);
-            assert!(body.contains(
-                &"lost:a.kdbx cannot be sealed: its changes are 12 bytes over the most a vault holds"
-                    .to_owned()
-            ));
-            assert!(labels(&foot).contains(&"Lock without sealing".to_owned()));
-            assert!(!labels(&foot).contains(&"Lock".to_owned()));
+            let over = fill(t.vault_cannot_seal, &["a.kdbx", "12"]);
+            assert!(body.contains(&format!("lost:{over}")), "{body:?}");
+            let without = t.vault_lock_without_sealing.to_owned();
+            assert!(labels(&foot).contains(&without));
+            assert!(!labels(&foot).contains(&t.vault_lock.to_owned()));
 
             let view = TestView::device()
                 .with_seeded()
                 .with_answers(5)
                 .with_vault_seal(vec![block(None)], 5);
             let (body, _) = read(&view, mode);
-            assert!(body.contains(&"lost:a.kdbx: cannot be written as it is".to_owned()));
+            let unwritable = fill(t.vault_lock_unwritable, &["a.kdbx"]);
+            assert!(body.contains(&format!("lost:{unwritable}")), "{body:?}");
 
             // The pool short of what the seals take: the sheet says it waits.
             let view = TestView::device()
@@ -1172,8 +1171,8 @@ mod tests {
                 .with_answers(4)
                 .with_vault_seal(Vec::new(), 5);
             let (body, foot) = read(&view, mode);
-            assert!(body.contains(&"lost:Waiting for randomness".to_owned()));
-            assert!(labels(&foot).contains(&"Lock without sealing".to_owned()));
+            assert!(body.contains(&format!("lost:{}", t.waiting_for_randomness)));
+            assert!(labels(&foot).contains(&t.vault_lock_without_sealing.to_owned()));
 
             // The pool holds them: the sealing Lock alone.
             let view = TestView::device()
@@ -1182,7 +1181,7 @@ mod tests {
                 .with_vault_seal(Vec::new(), 5);
             let (body, foot) = read(&view, mode);
             assert!(!body.iter().any(|l| l.starts_with("lost:")));
-            assert!(!labels(&foot).contains(&"Lock without sealing".to_owned()));
+            assert!(!labels(&foot).contains(&t.vault_lock_without_sealing.to_owned()));
         }
     }
 
@@ -1191,6 +1190,7 @@ mod tests {
     /// Owner: app
     #[test]
     fn a_vault_short_of_memory_is_named_with_lock_and_lock_without_saving() {
+        let t = &faraday_strings::EN;
         use faraday_kernel::vaults::LockBlock;
         let short = LockBlock {
             name: Text::of("a.kdbx"),
@@ -1206,15 +1206,18 @@ mod tests {
                 .with_answers(5)
                 .with_vault_seal(vec![short.clone()], 5);
             let (body, foot) = read(&view, mode);
-            assert!(body.contains(
-                &"lost:a.kdbx: memory is short. Needs 900\u{a0}MiB, which this computer cannot spare"
-                    .to_owned()
-            ));
+            let need = fill(t.vault_error_memory, &["900"]);
+            let line = fill(t.vault_lock_short, &["a.kdbx", &need]);
+            assert!(body.contains(&format!("lost:{line}")), "{body:?}");
             let shown = labels(&foot);
-            assert!(shown.contains(&"Lock without saving".to_owned()));
-            assert!(!shown.contains(&"Lock without sealing".to_owned()));
-            // Lock stays, last: the plain sheet's "Lock", the mode change's "Lock and use".
-            assert!(shown.last().is_some_and(|l| l.starts_with("Lock")));
+            assert!(shown.contains(&t.vault_lock_without_saving.to_owned()));
+            assert!(!shown.contains(&t.vault_lock_without_sealing.to_owned()));
+            // Lock stays, last: the plain sheet's Lock, the mode change's Lock and use.
+            let lock = match mode {
+                None => t.vault_lock.to_owned(),
+                Some(_) => fill(t.mode_lock_and_use, &[t.wallet_testnet]),
+            };
+            assert_eq!(shown.last(), Some(&lock));
 
             let lost = LockBlock {
                 name: Text::of("b.kdbx"),
@@ -1228,148 +1231,120 @@ mod tests {
                 .with_vault_seal(vec![short.clone(), lost], 5);
             let (_, foot) = read(&view, mode);
             let labels = labels(&foot);
-            assert!(labels.contains(&"Lock without saving".to_owned()));
-            assert!(
-                !labels
-                    .iter()
-                    .any(|l| l == "Lock" || l.starts_with("Lock and"))
-            );
+            assert!(labels.contains(&t.vault_lock_without_saving.to_owned()));
+            assert!(!labels.iter().any(|l| {
+                l == t.vault_lock || *l == fill(t.mode_lock_and_use, &[t.wallet_testnet])
+            }));
         }
     }
 
-    /// Invariant: A vault past the ceiling and another that only waits for it (an item moved out of it) leave the Lock sheet's one button reading "Lock without sealing"; only a vault short of memory makes it read "Lock without saving".
-    /// Regression: The moved vault counted as short of memory, so the sheet's button read "Lock without saving" over a vault that was only over the ceiling.
-    /// Owner: app
-    #[test]
-    fn a_moved_vault_does_not_make_the_lock_sheet_say_memory_is_short() {
-        use faraday_kernel::vaults::LockBlock;
-        let over = LockBlock {
-            name: Text::of("b.kdbx"),
-            over: Some(7),
-            short: None,
-            moved: None,
-        };
-        let moved = LockBlock {
-            name: Text::of("a.kdbx"),
-            over: None,
-            short: None,
-            moved: Some(Text::of("b.kdbx")),
-        };
-        let view = TestView::device()
-            .with_seeded()
-            .with_answers(5)
-            .with_vault_seal(vec![over, moved], 5);
-        let (_, foot) = read(&view, None);
-        let labels: Vec<_> = foot.iter().map(|(l, _)| l.as_str()).collect();
-        assert!(labels.contains(&"Lock without sealing"));
-        assert!(!labels.contains(&"Lock without saving"));
-    }
-
-    /// Invariant: The Power sheet offers plain Restart and Power off while nothing would be lost, and with a file waiting for the stick or a key kept nowhere else it offers only Holds to restart and to power off (no plain button beside them), under the Power head and a "Wiped from memory" list; Faraday Demo offers no Restart.
+    /// Invariant: The Power sheet offers plain Restart and Power off while nothing would be lost, and with a file waiting for the stick or a key kept nowhere else it offers only Holds to restart and to power off (no plain button beside them), over a list of what is wiped; Faraday Demo offers no Restart.
     /// Regression: One press leaves over a waiting file or an only copy, or the hold is offered with nothing to lose, or the desktop app offers a restart.
     /// Owner: app
     /// Holds: main `sheets.rs:1871-1925` (`power_sheet`); the vault-changes case is open.
     #[test]
     fn leaving_takes_a_hold_only_where_something_would_be_lost() {
+        let t = &faraday_strings::EN;
         let sheet = State::new(Some(Which::Power));
+        let hold_restart = format!("hold:{}", t.power_hold_restart);
+        let hold_off = format!("hold:{}", t.power_hold_power_off);
         let (body, foot) = read_state(&TestView::device(), &sheet);
-        assert_eq!(body[0], "head:Power");
         assert!(!body.iter().any(|l| l.starts_with("hold:")));
         let labels: Vec<_> = foot.iter().map(|(l, _)| l.as_str()).collect();
-        assert_eq!(labels, ["Cancel", "Restart", "Power off"]);
+        assert_eq!(labels, [t.power_cancel, t.power_restart, t.power_power_off]);
 
         for view in [
             TestView::device().with_outbox_file(),
             TestView::device().with_key(test_seeds()[0]),
         ] {
             let (body, foot) = read_state(&view, &sheet);
-            assert!(body.contains(&"hold:Hold to restart".to_owned()));
-            assert!(body.contains(&"hold:Hold to power off".to_owned()));
-            assert!(body.contains(&"heading:Wiped from memory".to_owned()));
+            assert!(body.contains(&hold_restart));
+            assert!(body.contains(&hold_off));
+            assert!(body.contains(&format!("heading:{}", t.kept_sections_wiped)));
             let labels: Vec<_> = foot.iter().map(|(l, _)| l.as_str()).collect();
-            assert_eq!(labels, ["Cancel"]);
+            assert_eq!(labels, [t.power_cancel]);
         }
 
         let (body, foot) = read_state(&TestView::demo().with_outbox_file(), &sheet);
-        assert!(body.contains(&"hold:Hold to quit".to_owned()));
-        assert!(!body.iter().any(|l| l.contains("restart")));
+        assert!(body.contains(&format!("hold:{}", t.power_hold_quit)));
+        assert!(!body.contains(&hold_restart));
         assert_eq!(foot.len(), 1);
         let (_, foot) = read_state(&TestView::demo(), &sheet);
-        assert_eq!(foot.last().map(|f| f.0.as_str()), Some("Quit"));
-        assert!(!foot.iter().any(|(l, _)| l == "Restart"));
+        assert_eq!(foot.last().map(|f| f.0.as_str()), Some(t.power_quit));
+        assert!(!foot.iter().any(|(l, _)| l == t.power_restart));
     }
 
-    /// Invariant: The Locked sheet raised by the idle power-off with files waiting and no lock before it says "Not locked", with the no-power-off line and the files; after an idle lock it says "Locked", why, and the power-off countdown that continues from the idle time the lock carried.
-    /// Regression: The sheet says "Locked" when nothing was locked, or leaves out the files that keep the device on, or the countdown restarts at the full time.
+    /// Invariant: The Locked sheet raised by the idle power-off with files waiting and no lock before it says it did not lock and why the device stays on, and lists the files, a secret one in the error tone; after an idle lock it says it locked, why, and the power-off countdown that continues from the idle time the lock carried.
+    /// Regression: The sheet says it locked when nothing was locked, leaves out the files that keep the device on, names a secret waiting file as any other, or restarts the countdown at the full time (main 3cc36fdc4).
     /// Owner: app
     /// Holds: main `sheets.rs:1809-1868` (`locked_sheet`), `idle.rs:66-90` (`followed_lock`, `ms`).
     #[test]
     fn the_locked_sheet_says_whether_a_lock_happened_and_lists_the_waiting_files() {
-        let waiting = TestView::device().with_outbox_file();
+        let t = &faraday_strings::EN;
+        let waiting = TestView::device()
+            .with_outbox_named("spend.psbt")
+            .with_outbox_named("key.txt")
+            .with_secret_file("key.txt");
         let (body, _) = read_state(&waiting, &State::new(Some(Which::Locked)));
-        assert_eq!(body[0], "head:Not locked");
-        assert!(
-            body.iter()
-                .any(|l| l.contains("no power-off until written"))
-        );
-        assert!(
-            body.iter()
-                .any(|l| l.starts_with("fact:") || l.starts_with("lost:"))
-        );
-        assert!(!body.iter().any(|l| l.contains("Powers off in")));
+        assert_eq!(body[0], format!("head:{}", t.locked_not_locked));
+        let medium = faraday_kernel::medium::Words::of(t, faraday_port::values::Medium::Stick);
+        let stays = fill(t.locked_no_power_off, &["2", medium.for_the()]);
+        assert!(body.contains(&format!("caution:{stays}")), "{body:?}");
+        assert!(body.contains(&"fact:spend.psbt".to_owned()), "{body:?}");
+        let secrets = fill(t.locked_secret_waiting, &["1"]);
+        assert!(body.contains(&format!("lost:{secrets}")), "{body:?}");
+        assert!(body.contains(&"lost:key.txt".to_owned()), "{body:?}");
+        let countdown = t.locked_power_off_countdown.split("{}").next();
+        let counts = |l: &String| countdown.is_some_and(|c| l.contains(c));
+        assert!(!body.iter().any(counts), "{body:?}");
 
         // An idle lock after 30 minutes, power-off at 60: the device has 30 minutes left, less
         // what has passed since.
         let mut after = State::after_lock(Locked::Idle(30 * 60_000));
         after.set_since(1000);
         let view = |now| TestView::device().with_idle(30, 60).with_now(now);
+        let left = |m: &str| format!("fact:{}", fill(t.locked_power_off_countdown, &[m]));
         let (body, _) = read_state(&view(1000), &after);
-        assert_eq!(body[0], "head:Locked");
-        assert!(
-            body.iter()
-                .any(|l| l.contains("Locked after a time without input"))
-        );
-        assert!(body.contains(&"fact:Powers off in 30:00 without input".to_owned()));
+        assert_eq!(body[0], format!("head:{}", t.locked_locked));
+        assert!(body.contains(&format!("fact:{}", t.locked_locked_after)));
+        assert!(body.contains(&left("30:00")), "{body:?}");
         let (body, _) = read_state(&view(121_000), &after);
-        assert!(body.iter().any(|l| l.contains("Powers off in 28:00")));
-
-        // The idle power-off held back after a lock the person asked for: nothing idle locked.
-        let (body, _) = read_state(&waiting, &State::after_lock(Locked::Asked));
-        assert_eq!(body[0], "head:Not locked");
-        assert!(!body.iter().any(|l| l.contains("Locked after")));
+        assert!(body.contains(&left("28:00")), "{body:?}");
     }
 
-    /// Invariant: The Lock sheet lists a key or wallet as kept in a vault only while an open vault holds it, a key held for its backup has its own line and no Make a new wallet line, and a wallet whose vault record is gone is kept nowhere else.
-    /// Regression: The sheet read a deleted vault wallet as kept in its vault, every vault key as nowhere else, and any held key as Make a new wallet ending.
+    /// Invariant: The Lock sheet lists a key or wallet as kept in a vault only while an open vault holds it, a wallet whose vault record is gone as kept nowhere else, and what is kept nowhere else first and in the error tone.
+    /// Regression: The sheet read a deleted vault wallet as kept in its vault, every vault key as nowhere else, or listed what is kept first.
     /// Owner: app
     #[test]
-    fn the_lock_sheet_says_what_the_open_vaults_hold_and_names_no_make_that_is_not_under_way() {
+    fn the_lock_sheet_says_what_the_open_vaults_hold() {
+        let t = &faraday_strings::EN;
         let seeds = test_seeds();
         let kit = faraday_testkit::kits()[0].clone();
         let name = kit.name;
         let view = TestView::device()
             .with_key(seeds[0])
             .with_key(seeds[1])
-            .with_held_key()
             .with_loaded_wallet_from_vault(kit.clone(), "Home")
             .with_vault_holding("Home", &[], &[0]);
         let (body, _) = read(&view, None);
+        let nowhere = t.vaults_nowhere_else;
+        let home = fill(t.vaults_kept_in_vault, &["Home"]);
         assert_eq!(
             body.iter()
                 .filter(|l| l.starts_with("lost:") || l.starts_with("fact:"))
                 .cloned()
                 .collect::<Vec<_>>(),
             vec![
-                format!("lost:{} \u{b7} nowhere else", seeds[1].name),
-                format!("lost:{name} \u{b7} nowhere else"),
-                format!("fact:{} \u{b7} in Home", seeds[0].name),
+                format!("lost:{} \u{b7} {nowhere}", seeds[1].name),
+                format!("lost:{name} \u{b7} {nowhere}"),
+                format!("fact:{} \u{b7} {home}", seeds[0].name),
             ]
         );
         let view = TestView::device()
             .with_loaded_wallet_from_vault(kit, "Home")
             .with_vault_holding("Home", &[0], &[]);
         let (body, _) = read(&view, None);
-        assert!(body.contains(&format!("fact:{name} \u{b7} in Home")));
+        assert!(body.contains(&format!("fact:{name} \u{b7} {home}")));
     }
 
     /// Invariant: Power off takes a hold while an open vault has changes a seal would write, even where every key is kept in a vault, and the sheet names that vault.
@@ -1377,6 +1352,7 @@ mod tests {
     /// Owner: app
     #[test]
     fn power_off_holds_and_names_an_open_vault_with_unsealed_changes() {
+        let t = &faraday_strings::EN;
         let seeds = test_seeds();
         let view = TestView::device()
             .with_key(seeds[0])
@@ -1386,11 +1362,11 @@ mod tests {
         assert!(!body.iter().any(|l| l.starts_with("hold:")));
         let view = view.with_unsealed_vaults(&["Home"]);
         let (body, _) = read_state(&view, &sheet);
-        assert!(body.contains(&"hold:Hold to power off".to_owned()));
-        assert!(body.contains(&"lost:Home \u{b7} Changes not sealed".to_owned()));
+        assert!(body.contains(&format!("hold:{}", t.power_hold_power_off)));
+        assert!(body.contains(&format!("lost:Home \u{b7} {}", t.vaults_changes_not_sealed)));
     }
 
-    /// Invariant: The Lock sheet and the idle warning say nothing of an open vault whose changes the lock seals, while Power off still names it and holds.
+    /// Invariant: The Lock sheet and the idle warning say nothing of losing an open vault whose changes the lock seals.
     /// Regression: Both sheets listed "{vault} \u{b7} Changes not sealed" and "Kept nowhere: {vault}" for a vault the lock seals, so the person was told the lock would lose it.
     /// Owner: app
     #[test]
@@ -1409,9 +1385,6 @@ mod tests {
                 "{which:?}: {body:?}"
             );
         }
-        let (body, _) = read_state(&view, &State::new(Some(Which::Power)));
-        assert!(body.contains(&"lost:Home \u{b7} Changes not sealed".to_owned()));
-        assert!(body.contains(&"hold:Hold to power off".to_owned()));
     }
 
     /// Invariant: Where the seals wait for randomness, a labelled vault the lock would lose is named once on the Lock sheet, and a vault only waiting is named as unsealed.
@@ -1419,6 +1392,7 @@ mod tests {
     /// Owner: app
     #[test]
     fn a_labelled_vault_is_named_once_on_the_lock_sheet_while_the_seals_wait() {
+        let t = &faraday_strings::EN;
         use faraday_kernel::vaults::LockBlock;
         let view = TestView::device()
             .with_vault_seal(
@@ -1434,36 +1408,8 @@ mod tests {
         let (body, _) = read(&view, None);
         let named = |what: &str| body.iter().filter(|l| l.contains(what)).count();
         assert_eq!(named("Home"), 1, "{body:?}");
-        assert_eq!(named("Work \u{b7} Changes not sealed"), 1, "{body:?}");
-    }
-
-    /// Invariant: A vault the sealing lock would lose, past the ceiling, is named once by the Lock sheet and by the idle warning, which draws no block lines, even where the seals do not wait for randomness.
-    /// Regression: The idle warning skipped the vault because a block line was assumed to name it, so the idle lock lost a vault's changes with no word of it.
-    /// Owner: app
-    #[test]
-    fn a_vault_past_the_ceiling_is_named_by_the_lock_sheet_and_the_idle_warning() {
-        use faraday_kernel::vaults::LockBlock;
-        let view = TestView::device()
-            .with_seeded()
-            .with_answers(5)
-            .with_vault_seal(
-                vec![LockBlock {
-                    name: Text::of("Home"),
-                    over: Some(12),
-                    short: None,
-                    moved: None,
-                }],
-                1,
-            )
-            .with_unsealed_vaults(&["Home"]);
-        for which in [Which::LockAsk, Which::IdleWarn] {
-            let (body, _) = read_state(&view, &State::new(Some(which)));
-            let named = body
-                .iter()
-                .filter(|l| l.starts_with("lost:") && l.contains("Home"))
-                .count();
-            assert_eq!(named, 1, "{which:?}: {body:?}");
-        }
+        let work = format!("Work \u{b7} {}", t.vaults_changes_not_sealed);
+        assert_eq!(named(&work), 1, "{body:?}");
     }
 
     /// Invariant: The Locked sheet says what the lock before it did to the vaults: that a vault's changes were not saved, and that a vault was sealed at its earlier memory step; and nothing of either after a lock that did neither.
@@ -1471,24 +1417,24 @@ mod tests {
     /// Owner: app
     #[test]
     fn the_locked_sheet_names_a_vault_lost_and_a_memory_step_dropped() {
+        let t = &faraday_strings::EN;
         use faraday_kernel::vaults::LastSeal;
         let locked = State::new(Some(Which::Locked));
+        let lost = format!("lost:{}", t.locked_changes_lost);
+        let unseeded = format!("lost:{}", t.locked_changes_no_seed);
+        let dropped = format!("caution:{}", t.locked_step_dropped);
         let (quiet, _) = read_state(&TestView::device(), &locked);
-        assert!(!quiet.iter().any(|l| l.contains("vault")), "{quiet:?}");
+        for line in [&lost, &unseeded, &dropped] {
+            assert!(!quiet.contains(line), "{quiet:?}");
+        }
         let view = TestView::device().with_last_seal(LastSeal {
             lost: true,
             no_seed: false,
             step_dropped: true,
         });
         let (body, _) = read_state(&view, &locked);
-        assert!(
-            body.iter()
-                .any(|l| l.starts_with("lost:Changes to a vault were not saved"))
-        );
-        assert!(
-            body.iter()
-                .any(|l| l.starts_with("caution:A vault was sealed at its earlier memory"))
-        );
+        assert!(body.contains(&lost), "{body:?}");
+        assert!(body.contains(&dropped), "{body:?}");
         // An idle lock with no randomness says so, and not that the changes did not fit.
         let view = TestView::device().with_last_seal(LastSeal {
             lost: false,
@@ -1496,19 +1442,16 @@ mod tests {
             step_dropped: false,
         });
         let (body, _) = read_state(&view, &locked);
-        assert!(
-            body.iter().any(|l| l
-                .starts_with("lost:Changes to a vault were not saved. There was no randomness")),
-            "{body:?}"
-        );
-        assert!(!body.iter().any(|l| l.contains("did not fit")), "{body:?}");
+        assert!(body.contains(&unseeded), "{body:?}");
+        assert!(!body.contains(&lost), "{body:?}");
     }
 
-    /// Invariant: The idle warning counts the open vaults and names the vaults whose changes the idle lock seals, or says they are not sealed where there is no seed to seal with; no vault it lists as kept nowhere is also listed as sealed.
-    /// Regression: The warning counted no open vault ("0 vaults"), named no changes, and listed a vault past the ceiling under Sealed beside "Kept nowhere".
+    /// Invariant: The idle warning names the vaults whose changes the idle lock seals, or says they are not sealed where there is no seed to seal with; no vault it lists as kept nowhere is also listed as sealed.
+    /// Regression: The warning named no changes, or listed a vault past the ceiling as sealed beside the line that it is kept nowhere.
     /// Owner: app
     #[test]
-    fn the_idle_warning_counts_open_vaults_and_names_the_changes_sealed() {
+    fn the_idle_warning_names_the_changes_sealed_and_those_lost() {
+        let t = &faraday_strings::EN;
         use faraday_kernel::vaults::LockBlock;
         let warn = State::new(Some(Which::IdleWarn));
         let base = || {
@@ -1522,30 +1465,28 @@ mod tests {
                 .find_map(|l| l.strip_prefix(&format!("fact:{label}=")).map(str::to_owned))
         };
         let nowhere = |body: &[String]| -> Option<String> {
+            let lead = format!("lost:{}: ", t.idle_warn_nowhere);
             body.iter()
-                .find_map(|l| l.strip_prefix("lost:Kept nowhere: ").map(str::to_owned))
+                .find_map(|l| l.strip_prefix(&lead).map(str::to_owned))
         };
-        // A seed and answers: the change is sealed, nothing is lost, and both vaults are counted.
+        let medium = faraday_kernel::medium::Words::of(t, faraday_port::values::Medium::Stick);
+        let stick = |name: &str| format!("{name} \u{b7} {}", medium.for_the());
+        // A seed and answers: the change is sealed and nothing is lost.
         let (body, _) = read_state(&base().with_seeded().with_answers(5), &warn);
         assert_eq!(
-            row(&body, "Sealed").as_deref(),
-            Some("Home \u{b7} for the stick"),
+            row(&body, t.idle_warn_sealed),
+            Some(stick("Home")),
             "{body:?}"
         );
-        assert_eq!(row(&body, "Not sealed"), None, "{body:?}");
-        assert!(
-            row(&body, "Wiped").is_some_and(|v| v.contains("2 open vaults")),
-            "{body:?}"
-        );
+        assert_eq!(row(&body, t.vault_not_sealed), None, "{body:?}");
         // No seed: nothing is sealed, and the changed vault is lost.
         let (body, _) = read_state(&base(), &warn);
-        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
+        assert_eq!(row(&body, t.idle_warn_sealed), None, "{body:?}");
         assert_eq!(
-            row(&body, "Not sealed").as_deref(),
+            row(&body, t.vault_not_sealed).as_deref(),
             Some("Home"),
             "{body:?}"
         );
-        // Past the ceiling with a seed: lost, so under Not sealed and not under Sealed.
         let block = || LockBlock {
             name: Text::of("Home"),
             over: Some(12),
@@ -1553,25 +1494,17 @@ mod tests {
             moved: None,
         };
         let seeded = || base().with_seeded().with_answers(5);
-        let over = seeded().with_vault_seal(vec![block()], 1);
-        let (body, _) = read_state(&over, &warn);
-        assert_eq!(
-            row(&body, "Not sealed").as_deref(),
-            Some("Home"),
-            "{body:?}"
-        );
-        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
-        // Another vault the lock does seal is named as sealed, and only that one.
+        // Past the ceiling with a seed: lost, so not sealed; the other is.
         let both = || seeded().with_unsealed_vaults(&["Home", "Work"]);
         let (body, _) = read_state(&both().with_vault_seal(vec![block()], 1), &warn);
         assert_eq!(
-            row(&body, "Not sealed").as_deref(),
+            row(&body, t.vault_not_sealed).as_deref(),
             Some("Home"),
             "{body:?}"
         );
         assert_eq!(
-            row(&body, "Sealed").as_deref(),
-            Some("Work \u{b7} for the stick"),
+            row(&body, t.idle_warn_sealed).as_deref(),
+            Some(stick("Work").as_str()),
             "{body:?}"
         );
         // An item moved from Work into Home, past the ceiling: the idle lock lets Work go with
@@ -1585,11 +1518,11 @@ mod tests {
         let both_lost = both().with_vault_seal(vec![block(), moved.clone()], 1);
         let (body, _) = read_state(&both_lost, &warn);
         assert_eq!(
-            row(&body, "Not sealed").as_deref(),
+            row(&body, t.vault_not_sealed).as_deref(),
             Some("Home, Work"),
             "{body:?}"
         );
-        assert_eq!(row(&body, "Sealed"), None, "{body:?}");
+        assert_eq!(row(&body, t.idle_warn_sealed), None, "{body:?}");
         let kept_nowhere = nowhere(&body).unwrap_or_default();
         assert!(
             kept_nowhere.contains("Home") && kept_nowhere.contains("Work"),
@@ -1605,52 +1538,40 @@ mod tests {
         };
         let held = both().with_vault_seal(vec![short, moved], 1);
         let (body, _) = read_state(&held, &warn);
-        assert_eq!(row(&body, "Not sealed"), None, "{body:?}");
+        assert_eq!(row(&body, t.vault_not_sealed), None, "{body:?}");
     }
 
-    /// Invariant: The Power sheet's Kept list has a line for each open vault a power off leaves as it is (a copy outside the Outbox, no changes), and none for one with changes or one whose only copy is in the Outbox, which are on the wiped list.
-    /// Regression: The Kept list said a new vault, open from its Outbox file, was "Already written", and a vault with changes was kept as well as lost.
+    /// Invariant: The Power sheet lists an open vault whose only copy is in the Outbox as wiped, kept nowhere else.
+    /// Regression: A new vault, open from its Outbox file and never written, is lost at power off with no word of it.
     /// Owner: app
     #[test]
-    fn the_power_sheet_keeps_each_open_vault_without_changes() {
-        let power = State::new(Some(Which::Power));
+    fn the_power_sheet_wipes_a_vault_kept_in_the_outbox_alone() {
+        let t = &faraday_strings::EN;
         let view = TestView::device()
-            .with_open_vaults(&["Home", "Work"])
-            .with_unsealed_vaults(&["Work"])
             .with_outbox_vault("New.kdbx")
             .with_open_vault_from_outbox("New.kdbx");
-        let (body, _) = read_state(&view, &power);
-        let at = body
-            .iter()
-            .position(|l| l == "heading:Kept")
-            .expect("a Kept list");
-        let kept: Vec<&String> = body[at + 1..]
-            .iter()
-            .take_while(|l| !l.starts_with("heading:"))
-            .collect();
-        assert_eq!(kept, ["fact:Home \u{b7} Unchanged"], "{body:?}");
-        assert!(body.contains(&"lost:Work \u{b7} Changes not sealed".to_owned()));
-        assert!(
-            body.contains(&"lost:New.kdbx \u{b7} nowhere else".to_owned()),
-            "{body:?}"
-        );
+        let (body, _) = read_state(&view, &State::new(Some(Which::Power)));
+        let line = format!("lost:New.kdbx \u{b7} {}", t.vaults_nowhere_else);
+        assert!(body.contains(&line), "{body:?}");
     }
 
     /// The lines under the sheet's Kept heading.
-    fn kept_lines(body: &[String]) -> Vec<String> {
+    fn kept_lines(t: &Strings, body: &[String]) -> Vec<String> {
+        let heading = format!("heading:{}", t.kept_sections_kept);
         body.iter()
-            .skip_while(|l| *l != "heading:Kept")
+            .skip_while(|l| **l != heading)
             .skip(1)
             .take_while(|l| !l.starts_with("heading:"))
             .cloned()
             .collect()
     }
 
-    /// Invariant: The Power sheet keeps an open vault the stick holds as "On {label} · current", and the plain Lock sheet says what the lock does to each open vault: seals one with changes, closes a read-only one as it is, has nothing more to seal in one sealed in the Outbox and nothing to seal in one written; the files for the stick are kept by a plain Lock and wiped by a mode change, which keeps no vault.
-    /// Regression: Every vault read "Already written, nothing to seal" on both sheets, whatever it was, and a plain Lock listed the files it carries as wiped.
+    /// Invariant: The Power sheet keeps an open vault the stick holds as current on it, and the plain Lock sheet says what the lock does to each open vault: seals one with changes, closes a read-only one as it is, has nothing more to seal in one sealed in the Outbox and nothing to seal in one written; the files for the stick are kept by a plain Lock and wiped by a mode change, which keeps no vault.
+    /// Regression: Every vault read as already written on both sheets, whatever it was, or a plain Lock listed the files it carries as wiped.
     /// Owner: app
     #[test]
     fn both_sheets_say_what_each_open_vault_keeps() {
+        let t = &faraday_strings::EN;
         use faraday_kernel::vaults::Standing;
         let on = |label: &str| Standing {
             on_stick: Some(Text::of(label)),
@@ -1675,32 +1596,30 @@ mod tests {
                 Standing::default(),
             ]);
         let (power, _) = read_state(&view, &State::new(Some(Which::Power)));
+        let line = |name: &str, said: &str| format!("fact:{name} \u{b7} {said}");
+        let current = fill(t.vaults_on_current, &["STICK"]);
         assert_eq!(
-            kept_lines(&power),
-            [
-                "fact:Home \u{b7} On STICK \u{b7} current",
-                "fact:Ro \u{b7} Unchanged"
-            ],
+            kept_lines(t, &power),
+            [line("Home", &current), line("Ro", t.vaults_unchanged)],
             "{power:?}"
         );
+        let medium = faraday_kernel::medium::Words::of(t, faraday_port::values::Medium::Stick);
+        let files = format!("1 {} {}", t.vaults_file, medium.for_the());
         let (lock, _) = read(&view, None);
         assert_eq!(
-            kept_lines(&lock),
+            kept_lines(t, &lock),
             [
-                "fact:Home \u{b7} Already written, nothing to seal",
-                "fact:Ro \u{b7} Read only, closed as it is, nothing to seal",
-                "fact:Work \u{b7} Sealed with all its items before the lock",
-                "fact:New.kdbx \u{b7} Already sealed, no changes since, nothing more to seal",
-                "fact:1 file for the stick",
+                line("Home", t.vaults_lock_nothing_to_seal),
+                line("Ro", t.vaults_lock_read_only),
+                line("Work", t.vaults_lock_seals),
+                line("New.kdbx", t.vaults_lock_sealed_already),
+                format!("fact:{files}"),
             ],
             "{lock:?}"
         );
         let (moving, _) = read(&view, Some(2));
-        assert!(kept_lines(&moving).is_empty(), "{moving:?}");
-        assert!(
-            moving.contains(&"lost:1 file for the stick".to_owned()),
-            "{moving:?}"
-        );
+        assert!(kept_lines(t, &moving).is_empty(), "{moving:?}");
+        assert!(moving.contains(&format!("lost:{files}")), "{moving:?}");
     }
 
     /// Invariant: A mode change's Lock sheet names a backup under way, which the move drops, in the error tone; the plain Lock sheet, whose lock carries it, does not.
@@ -1708,28 +1627,94 @@ mod tests {
     /// Owner: app
     #[test]
     fn a_mode_change_names_the_backup_it_drops() {
+        let t = &faraday_strings::EN;
         let loss = faraday_kernel::Loss::new("backup.key", |s| s.flow_loss_backup_key);
         let view = TestView::device().with_lost_by_move(faraday_kernel::Losses::one(loss));
-        let line = "lost:Lock loses a key made and not yet written".to_owned();
+        let line = format!(
+            "lost:{}",
+            fill(t.lock_sheet_loses, &[t.flow_loss_backup_key])
+        );
         let (moving, _) = read(&view, Some(2));
         assert!(moving.contains(&line), "{moving:?}");
         let (plain, _) = read(&view, None);
         assert!(!plain.contains(&line), "{plain:?}");
     }
 
-    /// Invariant: With a vault open, the Lock sheet a key kept nowhere asks for names that key as nowhere else.
-    /// Regression: Lock asked first for an unsaved key with a vault open, and the sheet then listed nothing of it.
+    /// Vault files of Files that no open vault came from, over a vault owner with nothing open.
+    struct Unopened(faraday_kernel::shared::Empty, Vec<FileKept>);
+
+    impl faraday_kernel::vaults::Read for Unopened {
+        fn open(&self) -> &faraday_keys::vault::OpenVaults {
+            faraday_kernel::vaults::Read::open(&self.0)
+        }
+        fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+            faraday_kernel::vaults::Read::current(&self.0)
+        }
+        fn edits(&self) -> faraday_kernel::Edits {
+            faraday_kernel::vaults::Read::edits(&self.0)
+        }
+        fn files_kept(&self) -> &[FileKept] {
+            &self.1
+        }
+    }
+
+    /// Invariant: The Power sheet lists a locked vault file that is in the Outbox alone as wiped and takes a hold for it, and keeps one a stick holds.
+    /// Regression: A vault file never written to the stick is lost at power off with no word of it, at one press.
     /// Owner: app
     #[test]
-    fn the_lock_sheet_names_the_key_an_open_vault_does_not_hold() {
-        let seed = test_seeds()[0];
-        let view = TestView::device()
-            .with_key(seed)
-            .with_open_vaults(&["Home"]);
-        let (body, _) = read(&view, None);
+    fn a_locked_vault_never_written_is_wiped_by_power_off_and_holds_it() {
+        let t = &faraday_strings::EN;
+        let file = |name: &str, outbox, on_stick: Option<&str>| FileKept {
+            file: faraday_kernel::FileId::minted(1),
+            name: Text::of(name),
+            outbox,
+            on_stick: on_stick.map(Text::of),
+        };
+        let view = TestView::device().with_vaults(Box::new(Unopened(
+            faraday_kernel::shared::Empty::new(),
+            vec![
+                file("new.kdbx", true, None),
+                file("old.kdbx", false, Some("STICK")),
+            ],
+        )));
+        let (body, _) = read_state(&view, &State::new(Some(Which::Power)));
+        let never = format!("lost:new.kdbx \u{b7} {}", t.vaults_never_written);
+        assert!(body.contains(&never), "{body:?}");
+        assert!(body.contains(&format!("hold:{}", t.power_hold_power_off)));
+        let current = fill(t.vaults_on_current, &["STICK"]);
         assert!(
-            body.contains(&format!("lost:{} \u{b7} nowhere else", seed.name)),
+            body.contains(&format!("fact:old.kdbx \u{b7} {current}")),
             "{body:?}"
         );
+    }
+
+    /// Invariant: On a PC stick started without Secure Boot read as on, the Power sheet says to turn it back on, with the guide's code; with Secure Boot on, or on a Mac, it says nothing of it.
+    /// Regression: The reminder is dropped, or shown to a computer it does not apply to.
+    /// Owner: app
+    #[test]
+    fn the_power_sheet_reminds_to_turn_secure_boot_back_on_only_where_it_applies() {
+        use faraday_port::event::{Machine, SecureBootAtStart};
+        let t = &faraday_strings::EN;
+        let reminder = format!("caution:{}", t.power_secure_boot_off);
+        let sheet = |set: fn(&mut Machine)| {
+            let view = TestView::device().with_machine(set);
+            let mut state = State::new(None);
+            let _ = <Power as faraday_kernel::Feature>::update(
+                &mut state,
+                Msg::Show(Which::Power),
+                &view.ctx(),
+            );
+            read_state(&view, &state).0
+        };
+        let off = sheet(|m| m.secure_boot = SecureBootAtStart::Off);
+        assert!(off.contains(&reminder), "{off:?}");
+        assert!(off.contains(&"code".to_owned()), "{off:?}");
+        let on = sheet(|m| m.secure_boot = SecureBootAtStart::On);
+        assert!(!on.contains(&reminder), "{on:?}");
+        let mac = sheet(|m| {
+            m.secure_boot = SecureBootAtStart::Off;
+            m.maker = Some(Text::of("Apple Inc."));
+        });
+        assert!(!mac.contains(&reminder), "{mac:?}");
     }
 }

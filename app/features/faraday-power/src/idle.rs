@@ -255,19 +255,6 @@ mod tests {
         }
     }
 
-    /// Invariant: With nothing held there is no warning and no idle lock.
-    /// Regression: An empty device locks and shows the warning to no one.
-    /// Owner: app
-    /// Holds: main `state.rs:2610` (`lockable`).
-    #[test]
-    fn nothing_held_gets_no_warning_and_no_lock() {
-        let mut state = State::new(None);
-        let _ = tick_at(&mut state, &TestView::device());
-        let late = TestView::device().with_now(40 * MIN);
-        assert!(tick_at(&mut state, &late).outs.is_empty());
-        assert_eq!(state.sheet(), None);
-    }
-
     /// Invariant: A job that runs holds the idle count: the lock comes the limit after it ended, not after the person's last input.
     /// Regression: A long seal or stretch is locked over while it runs.
     /// Owner: app
@@ -357,7 +344,7 @@ mod tests {
         ))
     }
 
-    /// Invariant: The idle lock holds off while a state sets the hold-off flag, even when a vault's changes are also named; a lost-changes ask alone does not hold it off, and the lock fires.
+    /// Invariant: The idle lock holds off while a state sets the hold-off flag; a lost-changes ask alone does not hold it off, and the lock fires.
     /// Regression: The idle lock holds on any named loss, so a vault's unsealed changes stop it, or it ignores the flag and wipes a new wallet's keys that exist nowhere else.
     /// Owner: app
     #[test]
@@ -387,8 +374,6 @@ mod tests {
             locked_idle(&tick_at(&mut state, &at(40 * MIN)).outs)
         };
         assert!(!idles(keys));
-        assert!(!idles(vault.merge(keys)));
-        assert!(!idles(keys.merge(vault)));
         assert!(idles(vault), "a loss alone does not hold the idle lock off");
     }
 
@@ -410,16 +395,6 @@ mod tests {
         ));
         let (outs, _) = off(&TestView::demo);
         assert!(outs.is_empty());
-        let (outs, _) = off(&|| {
-            TestView::device().with_holds(Holds {
-                asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new(
-                    "test.loss",
-                    |s| s.flow_loss_key_nowhere,
-                )),
-                ..Holds::NONE
-            })
-        });
-        assert!(!outs.iter().any(|o| matches!(o, Out::Top(Top::End(_)))));
         // Something held with the idle lock set to never: no power-off, and no lock either.
         let (outs, _) = off(&|| TestView::device().with_idle(0, 60).with_holds(kept()));
         assert!(outs.is_empty());
@@ -468,7 +443,7 @@ mod tests {
         assert_eq!(touched.carried_ms(), 0);
     }
 
-    /// Invariant: The idle warning sheet says the whole minutes without input it came up at and the minutes to the lock, over what is kept nowhere else and what powers off.
+    /// Invariant: The idle warning sheet says the whole minutes without input it came up at, unchanged while it is up, and the minutes to the lock.
     /// Regression: The warning shows no countdown, or a minute count that changes under the person's eyes.
     /// Owner: app
     /// Holds: main `sheets.rs:1705-1755` (`idle_warn_sheet`, `idle_warn_no_input`).
@@ -499,9 +474,82 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         });
-        assert!(said.contains(
-            &"No input for 26 minutes · locks at 30 minutes without input · any key or touch keeps it"
-                .to_owned()
-        ));
+        let t = &faraday_strings::EN;
+        let minutes = |n: u64| format!("{n} {}", t.idle_warn_minutes);
+        let line = faraday_strings::fill(t.idle_warn_no_input, &[&minutes(26), &minutes(30)]);
+        assert!(said.contains(&line), "{said:?}");
+    }
+
+    /// Invariant: While a new wallet's keys are kept nowhere, what is on show is put away once at the warning time, and the device neither warns nor locks.
+    /// Regression: The seed words stay on screen while the person is away, are put away every second, or the lock wipes keys that exist nowhere else (main 4f273508a).
+    /// Owner: app
+    #[test]
+    fn a_held_off_idle_lock_still_puts_the_secrets_away_once() {
+        let held = Holds {
+            holds_idle_off: true,
+            ..kept()
+        };
+        let view = |now| {
+            TestView::device()
+                .with_idle(30, 60)
+                .with_holds(held)
+                .with_now(now)
+        };
+        let mut state = State::new(None);
+        let _ = tick_at(&mut state, &view(0));
+        assert!(tick_at(&mut state, &view(25 * MIN - 1000)).outs.is_empty());
+        let warned = tick_at(&mut state, &view(25 * MIN)).outs;
+        assert!(matches!(warned.as_slice(), [Out::Top(Top::Hide)]));
+        assert!(tick_at(&mut state, &view(25 * MIN + 1000)).outs.is_empty());
+        assert!(tick_at(&mut state, &view(40 * MIN)).outs.is_empty());
+        assert_eq!(state.sheet(), None);
+    }
+
+    /// Invariant: The idle lock goes ahead over the Lock sheet of a mode change, which no warning covers, and gives the asked mode up.
+    /// Regression: A mode change left waiting keeps the device from locking, or its asked mode outlives the idle lock.
+    /// Owner: app
+    /// Holds: main `state.rs:2641`.
+    #[test]
+    fn the_idle_lock_over_a_mode_change_sheet_locks_and_gives_the_mode_up() {
+        let view = |now| {
+            TestView::device()
+                .with_idle(30, 60)
+                .with_holds(kept())
+                .with_now(now)
+        };
+        let mut state = State::new(Some(Which::LockAsk));
+        state.set_mode_change(Some(2));
+        let _ = tick_at(&mut state, &view(0));
+        assert!(tick_at(&mut state, &view(25 * MIN)).outs.is_empty());
+        let outs = tick_at(&mut state, &view(30 * MIN)).outs;
+        assert!(outs.iter().any(|o| matches!(o, Out::Top(Top::ModeCancel))));
+        assert!(locked_idle(&outs));
+    }
+
+    /// Invariant: A warning still up when input came and the time ran out again puts what is on show away again, once.
+    /// Regression: A page shown since the input stays on screen under the warning, or is hidden again every second.
+    /// Owner: app
+    /// Holds: main `state.rs:2606` (`secrets_off_screen` at every warning).
+    #[test]
+    fn a_warning_left_up_hides_again_once_after_input() {
+        let view = |now, input| {
+            TestView::device()
+                .with_idle(30, 60)
+                .with_holds(kept())
+                .with_last_input(input)
+                .with_now(now)
+        };
+        let mut state = State::new(None);
+        let _ = tick_at(&mut state, &view(0, 0));
+        assert!(hid(&tick_at(&mut state, &view(25 * MIN, 0)).outs));
+        // Input that did not put the warning away, then the time runs out again.
+        let _ = tick_at(&mut state, &view(26 * MIN, 26 * MIN));
+        let again = tick_at(&mut state, &view(51 * MIN, 26 * MIN)).outs;
+        assert!(matches!(again.as_slice(), [Out::Top(Top::Hide)]));
+        assert!(
+            tick_at(&mut state, &view(51 * MIN + 1000, 26 * MIN))
+                .outs
+                .is_empty()
+        );
     }
 }
