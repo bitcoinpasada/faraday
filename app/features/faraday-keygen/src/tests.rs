@@ -6,7 +6,7 @@ use faraday_app_test::{TestView, changed, seen};
 use faraday_forms::Form;
 use faraday_kernel::reveal::Answer as Cleared;
 use faraday_kernel::session::{AddKey, Change, Done, KeyInput, NoRandomness};
-use faraday_kernel::shared::AnyChange;
+use faraday_kernel::shared::{AnyChange, Changed};
 use faraday_kernel::{
     AtLock, Carried, Done as Answer, Ending, Feature, FlowMsg, Gate, Handout, Holds, KeyId, Notice,
     Onward, PracticeSamples, StepFlow, route,
@@ -159,7 +159,10 @@ impl Walk {
 
 /// On the Entries card for a key of 12 words made by `way`.
 fn at_entries(way: Way) -> Walk {
-    let mut w = Walk::on(view());
+    entries(Walk::on(view()), way)
+}
+
+fn entries(mut w: Walk, way: Way) -> Walk {
     let _ = w.start(Start::Make(Form::Words));
     let _ = w.making(Making::Words(12));
     let _ = w.making(Making::Way(way.index()));
@@ -169,7 +172,12 @@ fn at_entries(way: Way) -> Walk {
 
 /// On the Key card, 12 words made from 128 coins that all fell tails.
 fn at_key() -> Walk {
-    let mut w = at_entries(Way::Coins);
+    key_card(Walk::on(view()))
+}
+
+/// From Start to the Key card.
+fn key_card(w: Walk) -> Walk {
+    let mut w = entries(w, Way::Coins);
     for _ in 0..128 {
         let _ = w.making(Making::Flip(false));
     }
@@ -212,7 +220,11 @@ fn at_result() -> Walk {
 
 /// 2 of 3 SLIP-39 shares dealt from coins and written down: on the quiz of the first.
 fn at_share_quiz() -> Walk {
-    let mut w = Walk::on(view());
+    share_quiz(Walk::on(view()))
+}
+
+/// From Start to the quiz of the first share.
+fn share_quiz(mut w: Walk) -> Walk {
     let _ = w.start(Start::Make(Form::Slip39));
     let _ = w.next();
     let _ = w.making(Making::Way(Way::Coins.index()));
@@ -419,6 +431,47 @@ fn a_refusal_goes_with_the_words_it_was_of() {
     assert!(!failure(&w));
 }
 
+/// Invariant: Why the session refused a key goes with a change of form: neither the quiz that adds shares dealt after refused words, nor the Key card of words made after refused shares, says it.
+/// Regression: The words of a key already loaded were refused, shares were made next, and their quiz opened with "already loaded", naming the first key, before anything was sent.
+/// Owner: app
+#[test]
+fn a_refusal_goes_with_a_change_of_form() {
+    let fp = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let refuse = |w: &mut Walk, sent: Seen| {
+        let _ = w.session(sent, Done::AddKey(Err(KeyRefusal::Duplicate(fp))));
+        assert!(failure(w));
+        let _ = w.send(FlowMsg::Open(Step::Start));
+        assert!(w.at() == Step::Start);
+    };
+    let mut w = at_key();
+    let sent = w.press(Press::Lock);
+    refuse(&mut w, sent);
+    let mut w = share_quiz(w);
+    assert!(!failure(&w));
+
+    let _ = w.making(Making::Skip);
+    let _ = w.making(Making::Skip);
+    let sent = w.next();
+    refuse(&mut w, sent);
+    let w = key_card(w);
+    assert!(!failure(&w));
+}
+
+/// Invariant: "Already loaded" is said only while the keys it was said beside are the ones loaded.
+/// Regression: The key it named was removed, and the card still called the words already loaded.
+/// Owner: app
+#[test]
+fn a_refusal_goes_with_the_loaded_keys_it_was_said_beside() {
+    let mut w = at_key();
+    let sent = w.press(Press::Lock);
+    let fp = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let _ = w.session(sent, Done::AddKey(Err(KeyRefusal::Duplicate(fp))));
+    assert!(failure(&w));
+    let gone = Changed::Session(faraday_kernel::session::Changed::KeyGone(KeyId::minted(0)));
+    let _ = <KeyGen as Feature>::notice(&mut w.flow, &Notice::Shared(&gone), &w.view.ctx());
+    assert!(!failure(&w));
+}
+
 /// Two samples of 12 words as Practice hands them out, the first by the fingerprint of the test's
 /// key of `abandon` words, so a session that holds that key has the first loaded.
 static HANDOUTS: PracticeSamples = PracticeSamples {
@@ -486,6 +539,31 @@ fn practice_locks_in_the_next_sample_by_the_button_and_by_enter() {
             assert!(matches!(lock, Some(Refusal::Lock(r)) if r == why));
         }
     }
+}
+
+/// Invariant: The strip says a sample was added only once the session has added it: beside a refusal it says what Lock in adds, as before the press.
+/// Regression: The strip read "Added sample" beside the reason the session gave for not adding it.
+/// Owner: app
+#[test]
+fn a_sample_is_said_added_only_once_it_is() {
+    let strip = |w: &Walk| -> Vec<String> {
+        w.view.showing(|view, show| {
+            let aids = ShowFlow::aids(w.kg(), view, show);
+            aids.lines().iter().map(|l| l.as_str().to_owned()).collect()
+        })
+    };
+    let mut w = at_key();
+    w.view = TestView::demo()
+        .with_samples(&HANDOUTS)
+        .with_selftest_passed();
+    let before = strip(&w);
+    let sent = w.press(Press::Lock);
+    let _ = w.session(sent, Done::AddKey(Err(KeyRefusal::Moving)));
+    assert!(failure(&w) && before.len() == 1);
+    assert_eq!(strip(&w), before);
+    let sent = w.press(Press::Lock);
+    let _ = w.session(sent, Done::AddKey(Ok(KeyId::minted(0))));
+    assert!(strip(&w).len() == 1 && strip(&w) != before);
 }
 
 /// Invariant: Once the key is added no card up to Key opens again, by Back or from Your choices; the quiz begins on one draw of the session's randomness, and coming back from Words asks no other.

@@ -1,4 +1,5 @@
-use faraday_kernel::session::Hold;
+use faraday_kernel::session::{self, Hold};
+use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss, Notice, Onward,
     Public, StepFlow, Steps, View,
@@ -100,6 +101,8 @@ impl KeyGen {
                 if self.making.shares() != shares {
                     self.making.set_shares(shares);
                     self.passed = crate::state::Passed::default();
+                    // The key the session refused went with the form it was made in.
+                    self.failed = None;
                 }
                 self.at = Step::Length;
                 FlowFx::<KeyGen>::none()
@@ -672,6 +675,7 @@ impl StepFlow for KeyGen {
             Own::Added(Ok(key)) => self.added(key),
             Own::Added(Err(why)) => {
                 self.adding = false;
+                self.handed = None;
                 self.failed = Some(Why::of(&why));
                 FlowFx::<KeyGen>::none()
             }
@@ -712,10 +716,14 @@ impl StepFlow for KeyGen {
 
     /// A page left keeps the words and entries until a lock (A13); the words' ask is dropped, so
     /// an answer after Left opens nothing, and the reveal's count of asks goes on, so a late
-    /// answer is never taken for a later ask's.
+    /// answer is never taken for a later ask's. A key that comes or goes takes the session's refusal
+    /// with it, which was said beside the keys loaded then.
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
             Notice::Left => self.reveal.forget(),
+            Notice::Shared(Changed::Session(
+                session::Changed::KeyCame(_) | session::Changed::KeyGone(_),
+            )) => self.failed = None,
             Notice::Hide | Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
         }
         FlowFx::<KeyGen>::none()
