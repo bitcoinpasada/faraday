@@ -127,20 +127,22 @@ pub(crate) struct Want {
 }
 
 /// What the plan puts in each of its vaults, by the vault's number.
-pub(crate) fn wants(shape: &Shape, answers: &Answers) -> Vec<Want> {
+/// A seed's passphrase goes only into the vaults the plan keeps it in, whatever another one holds.
+pub(crate) fn wants(shape: &Shape, answers: &Answers, mapped: &Mapped) -> Vec<Want> {
     let n = answers
         .vaults_made(shape)
         .into_iter()
         .max()
         .map_or(0, |v| v + 1);
     (0..n)
-        .map(|v| Want {
+        .map(|v| (v, mapped.vault_pass(v)))
+        .map(|(v, passes)| Want {
             seeds: answers
                 .vault_seeds(shape, v)
                 .into_iter()
                 .map(|i| {
                     let pass = shape.seeds.get(i).is_some_and(|s| s.passphrase);
-                    (i, pass && answers.pass_in_vault(i))
+                    (i, pass && passes.contains(&i))
                 })
                 .collect(),
             wallet: answers.wallet_in_vault(v),

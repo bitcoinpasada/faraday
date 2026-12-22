@@ -124,11 +124,16 @@ impl OpenVaults {
     }
 
     /// Whether key record `r` stores a passphrase as session key `k` has
-    /// one: the same passphrase, or none for a key with none.
+    /// one: the same passphrase, or none for a key with none. An Electrum
+    /// key's extension counts as its passphrase: a record of its master
+    /// seed alone does not store it.
     fn stores_passphrase_as(&self, r: RecordView<'_>, keys: &Keys, k: usize) -> bool {
         match r.raw().text(field::KEY_PASSPHRASE) {
             Some(p) => keys.passphrase_matches(k, p),
-            None => keys.info(k).is_some_and(|key| !key.has_passphrase),
+            None => {
+                keys.info(k).is_some_and(|key| !key.has_passphrase)
+                    && (!keys.has_extension(k) || r.has(field::KEY_EXTENSION))
+            }
         }
     }
 

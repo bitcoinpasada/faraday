@@ -1,12 +1,12 @@
 //! What Lock and write hands the backup flow of the wallet's vaults and seeds, for the copy into a
 //! vault added after the lock (`docs/BACKUP-FLOW.md` §15.8).
 
-use faraday_app_test::{TestView, seen, test_compute};
+use faraday_app_test::{TestView, changed, seen, test_compute};
 use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{WalletSource, WalletView};
-use faraday_kernel::vaults::{BackupRefusal, BackupRefused, PutRefusal};
-use faraday_kernel::{Ctx, StepFlow, WalletId};
+use faraday_kernel::vaults::{BackupRefusal, BackupRefused, Change, PutRefusal};
+use faraday_kernel::{AnyChange, Ctx, StepFlow, WalletId};
 use faraday_keys::{Keys, fp_text};
 use faraday_plan::{Answers, At, Item, Spot, Tag, What};
 use faraday_text::Text;
@@ -66,21 +66,33 @@ fn wallet_record(policy: &WalletPolicy) -> Record {
 
 /// The checklist of [`in_vaults`]' plan, as an open vault saved it.
 fn planned(held: &Held, n: usize) -> BackUp {
+    planned_as(held, &in_vaults(n))
+}
+
+fn planned_as(held: &Held, answers: &Answers) -> BackUp {
     let policy = &held.wallets_ref()[0].policy;
     let saved = TestView::device()
         .with_selftest_passed()
-        .with_vaults(Box::new(shelf(policy, &in_vaults(n))));
-    let flow = checklist(&on(&saved, held));
-    assert!(flow.rows().iter().any(|r| r.item == Item::Vault(n - 1)));
-    flow
+        .with_vaults(Box::new(shelf(policy, answers)));
+    checklist(&on(&saved, held))
 }
 
-/// Save into on plan vault `v`, answered `done`.
-fn save_into(flow: &mut BackUp, v: usize, done: Result<(), BackupRefused>, cx: &Ctx<'_>) {
+/// Save into on plan vault `v`, answered `done`: whether each key sent goes with its passphrase.
+fn save_into(
+    flow: &mut BackUp,
+    v: usize,
+    done: Result<(), BackupRefused>,
+    cx: &Ctx<'_>,
+) -> Vec<bool> {
     let _ = flow.own(Own::Open(Item::Vault(v)), cx);
-    let asked = seen(flow.forward(cx).expect("Save into"));
+    let mut asked = seen(flow.forward(cx).expect("Save into"));
     assert_eq!(asked.changes.len(), 1);
+    let (change, _) = changed(asked.changes.remove(0));
+    let AnyChange::Vaults(Change::BackupSave(save)) = change else {
+        panic!("a save asked")
+    };
     let _ = flow.own(Own::VaultSaved(done), cx);
+    save.keys.iter().map(|k| k.2).collect()
 }
 
 /// The envelopes made ready, then Lock and write.
@@ -106,7 +118,7 @@ fn the_handover_names_each_seed_without_its_passphrase() {
         .with_vaults(Box::new(shelf_with(Vec::new())));
     let cx = on(&view, &held);
     let mut flow = planned(&held, 1);
-    save_into(&mut flow, 0, Ok(()), &cx);
+    let _ = save_into(&mut flow, 0, Ok(()), &cx);
     let handed = lock_and_write(&mut flow, &cx).expect("handed over");
     let mut bare = Keys::on(Network::Testnet, true);
     let words = faraday_testkit::test_seeds()[0].words;
@@ -138,9 +150,9 @@ fn a_vault_is_handed_over_with_what_it_held_before_the_first_save() {
         vault: Text::of("Home"),
         why: BackupRefusal::Put(PutRefusal::NoRoom),
     };
-    save_into(&mut flow, 0, Err(refused), &on(&first, &held));
+    let _ = save_into(&mut flow, 0, Err(refused), &on(&first, &held));
     let cx = on(&then, &held);
-    save_into(&mut flow, 0, Ok(()), &cx);
+    let _ = save_into(&mut flow, 0, Ok(()), &cx);
     let handed = lock_and_write(&mut flow, &cx).expect("handed over");
     let vault = handed.opens.first().expect("the plan's vault");
     assert_eq!(vault.before, vec![Text::of(&format!("w{}", other.checksum()))]);
@@ -157,10 +169,28 @@ fn two_vaults_of_the_plan_are_never_one_open_vault() {
         .with_vaults(Box::new(shelf_with(Vec::new())));
     let cx = on(&view, &held);
     let mut flow = planned(&held, 2);
-    save_into(&mut flow, 0, Ok(()), &cx);
-    save_into(&mut flow, 1, Ok(()), &cx);
+    let _ = save_into(&mut flow, 0, Ok(()), &cx);
+    let _ = save_into(&mut flow, 1, Ok(()), &cx);
     assert!(matches!(
         lock_and_write(&mut flow, &cx),
         Err(Refusal::UnlockFirst)
     ));
+}
+
+/// Invariant: Save into sends a seed with its passphrase only for the vault the plan keeps the passphrase in, and alone for another vault of the same seed.
+/// Regression: A passphrase in one vault of the plan was saved into every vault that holds the seed, so whoever opens the second can spend alone, against the plan.
+/// Owner: app
+#[test]
+fn a_passphrase_is_saved_only_into_the_vault_the_plan_keeps_it_in() {
+    let held = with_a_passphrase();
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(shelf_with(Vec::new())));
+    let cx = on(&view, &held);
+    let mut answers = in_vaults(2);
+    let second = answers.map.iter_mut().flatten().nth(1).expect("Vault 2");
+    second.holds[0].0 = What::Seed(0);
+    let mut flow = planned_as(&held, &answers);
+    let sent = [0, 1].map(|v| save_into(&mut flow, v, Ok(()), &cx));
+    assert_eq!(sent, [vec![true], vec![false]]);
 }

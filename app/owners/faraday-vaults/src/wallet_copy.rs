@@ -52,6 +52,8 @@ struct Want {
 struct Copy<'a> {
     ask: &'a WalletCopy,
     c: &'a Compute,
+    /// The plan mapped.
+    map: &'a Mapped,
     /// The open vaults that hold the keys.
     holders: Vec<VaultId>,
     /// The records of each open vault of the plan.
@@ -81,11 +83,11 @@ impl Copy<'_> {
         Some((name, base.unwrap_or(name)))
     }
 
-    /// Seed `s` as the plan wants it: with its passphrase, or its words alone where the plan keeps
-    /// that apart.
-    fn want(&self, s: usize) -> Option<Want> {
+    /// Seed `s` as the plan wants it in its vault `n`: with its passphrase, or its words alone
+    /// where the plan keeps that out of this vault, whatever another vault holds.
+    fn want(&self, n: usize, s: usize) -> Option<Want> {
         let (name, base) = self.names(s)?;
-        let pass = self.ask.shape.seeds.get(s)?.passphrase && self.ask.answers.pass_in_vault(s);
+        let pass = self.ask.shape.seeds.get(s)?.passphrase && self.map.vault_pass(n).contains(&s);
         Some(Want {
             fp: if pass { name } else { base },
             pass,
@@ -125,9 +127,10 @@ pub(crate) fn copy(
     ask: &WalletCopy,
     cx: &Ctx<'_>,
 ) -> (Result<WalletCopied, CopyStop>, Effects<Msg, Out>) {
-    match gather(state, ask, cx) {
+    let map = Mapped::of(cx.compute, &ask.shape, &ask.answers);
+    match gather(state, ask, &map, cx) {
         Ok((copied, work)) => {
-            let fx = write(state, ask, work, cx);
+            let fx = write(state, ask, &map, work, cx);
             (Ok(copied), fx)
         }
         Err(why) => (Err(why), Effects::none()),
@@ -151,6 +154,7 @@ fn stop(state: &State, v: VaultId, why: PutRefusal) -> CopyStop {
 fn gather(
     state: &mut State,
     ask: &WalletCopy,
+    map: &Mapped,
     cx: &Ctx<'_>,
 ) -> Result<(WalletCopied, Vec<Work>), CopyStop> {
     let c = cx.compute;
@@ -163,6 +167,7 @@ fn gather(
     let mut copy = Copy {
         ask,
         c,
+        map,
         holders,
         reads: Vec::new(),
     };
@@ -196,7 +201,6 @@ fn gather(
             copy.reads.push((id, read));
         }
     }
-    let map = Mapped::of(c, &ask.shape, &ask.answers);
     let mut copied = WalletCopied {
         before: Vec::new(),
         others: Vec::new(),
@@ -262,8 +266,8 @@ fn seeds(
     let here = ask.answers.vault_seeds(&ask.shape, n);
     let wanted: Vec<(usize, Want)> = here
         .into_iter()
-        .filter_map(|s| Some((s, copy.want(s)?)))
-        .collect();
+        .map(|s| Ok((s, copy.want(n, s).ok_or(CopyStop::OnPaper(s))?)))
+        .collect::<Result<_, CopyStop>>()?;
     let of_wallet: Vec<Fingerprint> = (0..ask.shape.seeds.len())
         .filter_map(|s| copy.names(s))
         .flat_map(|(name, base)| [name, base])
@@ -295,7 +299,8 @@ fn seeds(
 }
 
 /// The record of seed `s` as wanted, from a vault that holds it or from the added vault `v` itself,
-/// its passphrase taken off where the plan keeps that apart.
+/// its passphrase taken off where the plan keeps that apart. An Electrum seed's extension goes with
+/// Electrum's words, which without it make another seed: its master seed alone is left.
 fn from_vaults(
     state: &State,
     copy: &Copy<'_>,
@@ -314,7 +319,11 @@ fn from_vaults(
             .find_map(|r| {
                 let mut without = left.to_vec();
                 if r.pass && !want.pass {
-                    without.push(field::KEY_PASSPHRASE);
+                    without.extend([
+                        field::KEY_PASSPHRASE,
+                        field::KEY_EXTENSION,
+                        field::KEY_ELECTRUM,
+                    ]);
                 }
                 state
                     .open
@@ -341,7 +350,10 @@ fn from_session(
         session
             .keys()
             .all()
-            .any(|k| k.fingerprint == fp && (k.has_words() || !seed_pass))
+            .any(|k| {
+                let words = k.has_words() || k.electrum.is_some();
+                k.fingerprint == fp && (words || !seed_pass)
+            })
     };
     let fp = [Some(want.fp), (!want.pass).then_some(name)]
         .into_iter()
@@ -424,7 +436,7 @@ fn description(state: &State, copy: &Copy<'_>, n: usize, w: &mut Work) -> Result
 /// The plan goes with the keys, so the next backup finds it: the holder's record whole. A record
 /// of the wallet in this key order is the vault's own and stays; with one in another order, the
 /// vault's records of the wallet all go and the holder's takes their place, whether or not the
-/// wallet is loaded. A vault the plan leaves out of keeping it is given none.
+/// wallet is loaded. A vault the plan leaves out of keeping it is given none, and those it kept go.
 fn plan_record(
     state: &State,
     copy: &Copy<'_>,
@@ -434,12 +446,13 @@ fn plan_record(
 ) {
     let ours = |p: &WalletPolicy| copy.ours(p);
     let there = places(&state.open.store, copy.c, w.vault, policy, &ours);
-    let other_order = there.iter().any(|(_, other)| *other);
-    if other_order {
+    let keeps = copy.ask.answers.keeps_plan(n);
+    let stale = !keeps || there.iter().any(|(_, other)| *other);
+    if stale {
         w.out.extend(there.iter().map(|(at, _)| *at));
     }
-    if (there.is_empty() || other_order)
-        && copy.ask.answers.keeps_plan(n)
+    if (there.is_empty() || stale)
+        && keeps
         && let Some(record) = faraday_keys::vault::RecordView::of(record).to_public()
     {
         w.add.push(Add {
@@ -462,10 +475,16 @@ fn asks(copy: &Copy<'_>, work: &[Work]) -> Vec<CopyAsk> {
             .into_iter()
             .filter(|&n| r.has(n))
             .collect();
-        if fields.is_empty()
-            || copy.ask.asked.iter().any(|(f, _)| *f == fp)
-            || out.iter().any(|a| a.fingerprint == fp)
-        {
+        if fields.is_empty() || copy.ask.asked.iter().any(|(f, _)| *f == fp) {
+            continue;
+        }
+        // Another record of the seed in another vault: one ask, for what either holds.
+        if let Some(ask) = out.iter_mut().find(|a| a.fingerprint == fp) {
+            for n in fields {
+                if !ask.fields.contains(&n) {
+                    ask.fields.push(n);
+                }
+            }
             continue;
         }
         out.push(CopyAsk {
@@ -582,11 +601,18 @@ fn fits(state: &mut State, copy: &Copy<'_>, work: &[Work]) -> Result<(), CopySto
 /// What was gathered, written: in each added vault the records that go, then those that come; then
 /// the plan of every open vault of the plan says the answers as they are now. Each vault changed is
 /// told once.
-fn write(state: &mut State, ask: &WalletCopy, work: Vec<Work>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn write(
+    state: &mut State,
+    ask: &WalletCopy,
+    map: &Mapped,
+    work: Vec<Work>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     let c = cx.compute;
     let copy = Copy {
         ask,
         c,
+        map,
         holders: Vec::new(),
         reads: Vec::new(),
     };

@@ -22,7 +22,7 @@ pub struct HeldRecord {
     pub kind: u8,
     /// A key record's own fingerprint, its stored passphrase applied and no other.
     pub fp: Option<Fingerprint>,
-    /// A key record stores its passphrase.
+    /// A key record stores its passphrase, or an Electrum seed's extension.
     pub pass: bool,
     /// The wallet a wallet's, a plan's or a wallet share's record describes.
     pub policy: Option<WalletPolicy>,
@@ -41,7 +41,7 @@ pub fn read_vault(store: &OpenVaults, c: &Compute, network: Network, v: VaultId)
             fp: (r.kind() == kind::KEY)
                 .then(|| key_identity(c, network, r).map(|(fp, _)| fp))
                 .flatten(),
-            pass: r.has(field::KEY_PASSPHRASE),
+            pass: r.has(field::KEY_PASSPHRASE) || r.has(field::KEY_EXTENSION),
             policy: described(c, r),
         })
         .collect()

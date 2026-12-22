@@ -1234,7 +1234,8 @@ filled, sealed and written (§10.2), in a round of the flow
   no vault, has its words alone saved to the vault added. A vault that
   keeps the wallet's plan for the other key order has it replaced by the
   holder's record in whole (extras and notes kept), whether or not a
-  wallet is loaded; the copy is refused only where that record holds
+  wallet is loaded; one the plan leaves out of keeping it ends with no
+  plan of the wallet, in either order; the copy is refused only where that record holds
   shares the holder's description does not read. That refusal and an
   added vault still locked are looked for over every vault added before
   any vault asks for a codex32 share or typed words, so nothing is asked
@@ -1505,7 +1506,10 @@ or the stick of public files, and `Seed(i)` in a vault
   passphrase dropped into a vault becomes `SeedPassphrase(i)` there when
   the vault holds its seed; a vault that does not hold the seed does not
   take the passphrase (there is no record for a passphrase alone), and
-  its zone is not edged for it.
+  its zone is not edged for it. The passphrase is in the vaults it was
+  dropped into and in no other: a second vault that keeps the same seed
+  is saved, and copied after the lock, with its words alone. An Electrum
+  seed's extension is its passphrase here.
 - **A vault at several places** is one vault: what it holds is drawn in
   its zone at every place that keeps its stick, with a link mark (DESIGN
   §4.17), and a drop into it at one place is in it at all of them.

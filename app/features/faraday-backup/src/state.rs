@@ -796,7 +796,7 @@ impl BackUp {
             .map(|i| faraday_plan::codex32::paper_strings(&self.answers, &mapped, i))
             .collect();
         let copies = self.copy_asks(&mapped, &cx.view);
-        let wants = checklist::wants(&self.shape, &self.answers);
+        let wants = checklist::wants(&self.shape, &self.answers, &mapped);
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
         let asks = checklist::Asks {
             parts: &self.parts,

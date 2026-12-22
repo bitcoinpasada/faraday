@@ -7,10 +7,10 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::vaults::{
     self, Change, CopyStop, CopyVault, PutRefusal, WalletCopied, WalletCopy,
 };
-use faraday_kernel::{AnyChange, ChangeId, Ctx, Done, Feature};
+use faraday_kernel::{AnyChange, ChangeId, Ctx, Done, KeyId, route};
 use faraday_keys::fp_text;
-use faraday_keys::vault::{VaultId, key_identity};
-use faraday_plan::{Answers, Seed, Shape, seeds, wallet};
+use faraday_keys::vault::{Staged, VaultId, key_identity};
+use faraday_plan::{Answers, At, Seed, Shape, Spot, Tag, What, seeds, wallet};
 use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind, words_payload};
@@ -203,12 +203,31 @@ impl Round {
             n: 1,
         };
         let change = AnyChange::Vaults(Change::WalletCopy(Box::new(ask)));
-        let mut fx = seen(Vaults::update(&mut self.state, Msg::Given(id, change), cx));
+        let mut fx = seen(route::<Vaults>(
+            &mut self.state,
+            Msg::Given(id, change),
+            cx,
+        ));
         let Some((_, Done::Vaults(vaults::Done::WalletCopy(answer)))) = fx.dones.drain(..).next()
         else {
             panic!("a copy is answered once")
         };
         answer
+    }
+
+    /// Whether each key record of added vault `n` has each of `fields`.
+    fn keys_with<const N: usize>(&self, n: usize, fields: [u8; N]) -> Vec<[bool; N]> {
+        let records = self.state.open.store.records(self.added[n]);
+        records
+            .of(kind::KEY)
+            .map(|(_, r)| fields.map(|f| r.has(f)))
+            .collect()
+    }
+
+    /// The flow put everything added vault `n` holds into it.
+    fn held_nothing_before(&mut self, n: usize) {
+        let id = self.state.open.store.vault_id(self.added[n]);
+        self.ask.before.push((id.expect("open"), Vec::new()));
     }
 
     fn versions(&self) -> Vec<u64> {
@@ -318,6 +337,7 @@ fn a_plan_in_another_key_order_is_replaced_by_the_holders() {
     let (at, _) = store.records(holder).of(kind::PLAN).next().expect("a plan");
     assert!(store.set_public_all(holder, at, field::PLAN_HOLDS, &[b"Dropped work"]));
     assert!(store.set_public_all(holder, at, field::PLAN_NOTE, &[b"A note"]));
+    assert!(store.set_public_all(holder, at, field::PLAN_PLACE, &[b"Home", b"Office"]));
     let stale = plan(&wallets().1, &round.ask.answers);
     round.holds(0, stale);
     assert!(round.copy(&cx).is_ok());
@@ -326,10 +346,15 @@ fn a_plan_in_another_key_order_is_replaced_by_the_holders() {
         records
             .of(kind::PLAN)
             .map(|(_, r)| {
-                [field::PLAN_WALLET, field::PLAN_HOLDS, field::PLAN_NOTE]
-                    .into_iter()
-                    .flat_map(|n| r.public_all(n).map(<[u8]>::to_vec))
-                    .collect()
+                [
+                    field::PLAN_WALLET,
+                    field::PLAN_HOLDS,
+                    field::PLAN_NOTE,
+                    field::PLAN_PLACE,
+                ]
+                .into_iter()
+                .flat_map(|n| r.public_all(n).map(<[u8]>::to_vec))
+                .collect()
             })
             .collect()
     };
@@ -419,4 +444,226 @@ fn a_seeds_codex32_set_is_asked_about_and_left_out() {
         .map(|(_, r)| r.has(field::KEY_CODEX32))
         .collect();
     assert_eq!(sets, vec![false]);
+}
+
+/// What the added vault's one key record keeps of an Electrum seed with an extension (Electrum's
+/// words, the extension), the extension in the plan's vault or kept `apart`; the seed loaded, or
+/// in the holder with its extension.
+fn electrum_copied(apart: bool, loaded: bool) -> Vec<[bool; 2]> {
+    const WORDS: &str = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let with = TestView::device()
+        .with_selftest_passed()
+        .with_electrum_key(WORDS, PASSPHRASE);
+    let without = TestView::device().with_selftest_passed();
+    let mut round = Round::new(&with, &[1], true);
+    let cx = with.ctx();
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    round.ask.base[1] = fp_text(fp);
+    let seed = &mut round.ask.shape.seeds[1];
+    (seed.name, seed.electrum) = (fp_text(fp), true);
+    *round.ask.answers.pass[1].last_mut().expect("a vault") = !apart;
+    if !loaded {
+        let record = crate::save::key_record(KeyId::minted(0), fp, true, &[], &cx);
+        let staged = Staged::Held(record.expect("a record"));
+        let holder = round.holder;
+        round.state.open.store.insert(holder, staged).expect("room");
+    }
+    let view = if loaded { &with } else { &without };
+    assert!(round.copy(&view.ctx()).is_ok());
+    round.keys_with(0, [field::KEY_ELECTRUM, field::KEY_EXTENSION])
+}
+
+/// Invariant: an Electrum seed whose extension the plan keeps with it goes into the added vault with Electrum's words and the extension, from the key loaded and from a vault that holds it.
+/// Regression: only a BIP-39 passphrase was read as one, so the copy said the seed was kept only on paper while an open vault held it.
+/// Owner: app
+#[test]
+fn an_electrum_seed_is_copied_with_the_extension_the_plan_keeps_with_it() {
+    assert_eq!(electrum_copied(false, true), vec![[true, true]]);
+    assert_eq!(electrum_copied(false, false), vec![[true, true]]);
+}
+
+/// Invariant: an Electrum seed whose extension the plan keeps apart goes into the added vault as its master seed alone, from the key loaded and from a vault that holds it with the extension.
+/// Regression: the extension was copied from the vault that held it, against the plan.
+/// Owner: app
+#[test]
+fn an_electrum_extension_kept_apart_is_not_copied() {
+    assert_eq!(electrum_copied(true, true), vec![[false, false]]);
+    assert_eq!(electrum_copied(true, false), vec![[false, false]]);
+}
+
+/// Invariant: a passphrase goes only into the added vault the plan keeps it in: another one given the same seed takes its words alone.
+/// Regression: a passphrase in any vault of the plan was written into every vault that takes the seed, so whoever opens the second can spend alone.
+/// Owner: app
+#[test]
+fn a_passphrase_goes_only_into_the_vault_the_plan_keeps_it_in() {
+    let zebra = faraday_testkit::test_seeds()[1];
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key_under(zebra, PASSPHRASE);
+    let mut round = Round::new(&view, &[1, 1], true);
+    let vaults = [
+        vec![What::Seed(0), What::Wallet],
+        vec![What::SeedPassphrase(1)],
+        vec![What::Seed(1)],
+    ];
+    let spot = |at, holds: Vec<What>| Spot {
+        at,
+        holds: holds.into_iter().map(|w| (w, Tag::Sealed)).collect(),
+    };
+    let sticks = (0..vaults.len()).map(|v| spot(At::Place(v), vec![What::VaultStick(v)]));
+    round.ask.answers.places = vaults.len();
+    round.ask.answers.map = Some(
+        sticks
+            .chain(vaults.iter().enumerate().map(|(v, h)| spot(At::Vault(v), h.clone())))
+            .collect(),
+    );
+    assert!(round.copy(&view.ctx()).is_ok());
+    assert_eq!(round.keys_with(0, [field::KEY_PASSPHRASE]), vec![[true]]);
+    assert_eq!(round.keys_with(1, [field::KEY_PASSPHRASE]), vec![[false]]);
+}
+
+/// Invariant: a key this flow put into an added vault, which the plan no longer puts there, is taken out of it.
+/// Regression: what the flow said the vault held before it was not read, so its own record counted as the person's and the key stayed where the plan does not show it.
+/// Owner: app
+#[test]
+fn a_key_the_flow_put_there_goes_when_the_plan_no_longer_does() {
+    let view = TestView::device().with_selftest_passed();
+    let mut round = Round::new(&view, &[0], false);
+    round.holds(0, key(2, None));
+    round.held_nothing_before(0);
+    assert!(round.copy(&view.ctx()).is_ok());
+    assert_eq!(round.keys_with(0, [field::KEY]).len(), 1);
+}
+
+/// Invariant: a key the plan no longer puts in an added vault stays while the vault keeps a record of another wallet.
+/// Regression: the key was taken out though the other wallet's keys may come from it, and that wallet could no longer be signed for.
+/// Owner: app
+#[test]
+fn a_key_stays_while_the_vault_keeps_another_wallet() {
+    let view = TestView::device().with_selftest_passed();
+    let mut round = Round::new(&view, &[0], false);
+    round.holds(0, key(2, None));
+    let other = faraday_testkit::kits().remove(1);
+    let text = Record::new(kind::WALLET).with(field::WALLET, other.descriptor.as_bytes());
+    round.holds(0, text);
+    round.held_nothing_before(0);
+    assert!(round.copy(&view.ctx()).is_ok());
+    assert_eq!(round.keys_with(0, [field::KEY]).len(), 2);
+}
+
+/// Invariant: after the copy every vault of the plan that keeps it says the plan as it is now, the vaults that held the keys included.
+/// Regression: the vaults kept the plan from before the vault was added, so the next backup began from a plan without it.
+/// Owner: app
+#[test]
+fn every_vaults_plan_says_the_answers_as_they_are_now() {
+    let view = TestView::device().with_selftest_passed();
+    let mut round = Round::new(&view, &[0], false);
+    round.ask.answers.form = [false, true];
+    let now = round.ask.answers.to_text();
+    assert!(round.copy(&view.ctx()).is_ok());
+    for v in [round.holder, round.added[0]] {
+        let records = round.state.open.store.records(v);
+        let says: Vec<_> = records
+            .of(kind::PLAN)
+            .map(|(_, r)| r.public_text(field::PLAN_ANSWERS))
+            .collect();
+        assert_eq!(says, vec![Some(now.as_str())]);
+    }
+}
+
+/// Invariant: a vault that would take the copy but not the seal counts its plan is given at the lock leaves every vault as it was.
+/// Regression: the copy was written and the lock could then not seal the vault, too full for its own plan.
+/// Owner: app
+#[test]
+fn a_vault_with_no_room_for_the_seal_counts_leaves_every_vault_unchanged() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    // More in the added vault than the holder has, by more than the counts take.
+    let round = |view: &TestView| {
+        let mut round = Round::new(view, &[0], false);
+        let note = Record::new(kind::NOTE).with(field::NOTE, &vec![b'x'; 4096]);
+        round.holds(0, note);
+        round
+    };
+    let mut free = round(&view);
+    assert!(free.copy(&cx).is_ok());
+    let store = &mut free.state.open.store;
+    store.lower_limit(1);
+    let filled = store.records(free.added[0]).counted(cx.compute);
+    let mut full = round(&view);
+    full.state.open.store.lower_limit(filled.expect("a count") + 16);
+    let name = full.state.open.label_of(full.added[0]).expect("open");
+    full.stops(&cx, &CopyStop::Vault(name, PutRefusal::NoRoom));
+}
+
+/// Invariant: two records of one seed for two added vaults are one question, naming what either would hold.
+/// Regression: only the first was asked about, and what the second held beside it was written unasked.
+/// Owner: app
+#[test]
+fn two_records_of_one_seed_are_asked_about_together() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut round = Round::new(&view, &[1, 2], true);
+    // Seed 3 is seed 2's words under another passphrase; both are kept apart.
+    let network = cx.view.session.keys().network();
+    let other = key(1, Some("another"));
+    let read = faraday_keys::vault::RecordView::of(&other);
+    let (fp, _) = key_identity(cx.compute, network, read).expect("a key");
+    let seed = &mut round.ask.shape.seeds[2];
+    (seed.name, seed.passphrase) = (fp_text(fp), true);
+    round.ask.base[2] = round.ask.base[1].clone();
+    let set = faraday_vault::codex32::set_payload(&faraday_vault::codex32::SetFacts {
+        threshold: 2,
+        identifier: *b"name",
+        length: 74,
+        unknown: 2,
+        strings: Vec::new(),
+    });
+    let child = faraday_vault::child::payload(&faraday_vault::child::ChildOf {
+        parent: [1; 4],
+        language: 0,
+        words: 24,
+        index: 0,
+    });
+    let holder = round.holder;
+    for record in [
+        key(1, Some(PASSPHRASE)).with(field::KEY_CODEX32, &set.expect("a set")),
+        other.with(field::KEY_CHILD, &child.expect("a child")),
+    ] {
+        round.state.open.store.insert(holder, record).expect("room");
+    }
+    let answer = round.copy(&cx);
+    let Err(CopyStop::Asks(asks)) = answer else {
+        panic!("the copy asks first: {answer:?}")
+    };
+    let asked: Vec<_> = asks.into_iter().map(|a| a.fields).collect();
+    assert_eq!(asked, vec![vec![field::KEY_CODEX32, field::KEY_CHILD]]);
+}
+
+/// Invariant: a seed whose name does not read as a key's fingerprint stops the copy as one no open vault holds.
+/// Regression: the seed was passed over and the copy answered as done without it.
+/// Owner: app
+#[test]
+fn a_seed_that_cannot_be_told_stops_the_copy() {
+    let view = TestView::device().with_selftest_passed();
+    let mut round = Round::new(&view, &[1], false);
+    round.ask.shape.seeds[1].name = Text::of("Seed");
+    round.stops(&view.ctx(), &CopyStop::OnPaper(1));
+}
+
+/// Invariant: an added vault the plan leaves out of keeping it is left with no plan of the wallet, in this key order or in another.
+/// Regression: a plan in this key order stayed and was written again, while one in another order went.
+/// Owner: app
+#[test]
+fn a_vault_left_out_of_keeping_the_plan_is_left_with_none() {
+    let view = TestView::device().with_selftest_passed();
+    for policy in [wallets().0, wallets().1] {
+        let mut round = Round::new(&view, &[0], false);
+        round.ask.answers.set_keeps_plan(1, false);
+        let kept = plan(&policy, &round.ask.answers);
+        round.holds(0, kept);
+        assert!(round.copy(&view.ctx()).is_ok());
+        let records = round.state.open.store.records(round.added[0]);
+        assert_eq!(records.of(kind::PLAN).count(), 0);
+    }
 }

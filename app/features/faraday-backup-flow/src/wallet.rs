@@ -33,8 +33,7 @@ const PASS_ALONE_MARK: usize = 5_000_000;
 /// What plan `a`, mapped as `m`, puts in its vault `v`, a mark for each thing: a vault whose marks
 /// are not those it was sealed with is filled again (§15.8).
 pub(crate) fn sealed_marks(m: &Mapped, shape: &Shape, a: &Answers, v: usize) -> Vec<usize> {
-    let seeds = a.vault_seeds(shape, v);
-    let mut marks = seeds.clone();
+    let mut marks = a.vault_seeds(shape, v);
     if a.wallet_in_vault(v) {
         marks.push(WALLET_MARK);
     }
@@ -45,9 +44,9 @@ pub(crate) fn sealed_marks(m: &Mapped, shape: &Shape, a: &Answers, v: usize) -> 
         marks.push(OMIT_MARK + a.omit);
     }
     marks.extend(
-        seeds
+        m.vault_pass(v)
             .into_iter()
-            .filter(|&s| shape.seeds.get(s).is_some_and(|x| x.passphrase) && a.pass_in_vault(s))
+            .filter(|&s| shape.seeds.get(s).is_some_and(|x| x.passphrase))
             .map(|s| PASS_MARK + s),
     );
     marks.extend(
