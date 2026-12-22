@@ -27,6 +27,8 @@ pub enum Refusal {
     /// The file is the `.keyx` of a made key still pending on a vault whose seal is under way:
     /// it stays listed (`main`'s `outbox_may_remove`).
     KeyPending,
+    /// Practice restores no key: Restore from its paperkey is dimmed (`docs/DEMO.md` §4).
+    Practice,
     /// The session did not remove the file, and why in words.
     NotRemoved(Text),
     /// The session did not keep a file that came in, and why in words.
@@ -297,9 +299,9 @@ pub(crate) fn offered(view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
 }
 
 /// [`offered`], and for a public key read as its menu opened, Restore from its paperkey, where
-/// Faraday restores its key. Practice restores none.
+/// Faraday restores its key.
 pub(crate) fn offered_in(menus: &Menus, view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
-    let restores = menus.restores == Some(id) && !view.mode.practice;
+    let restores = menus.restores == Some(id);
     offered(view, id)
         .into_iter()
         .chain(restores.then_some(crate::Offer::RestoreGpg(id)))
@@ -570,8 +572,12 @@ impl Feature for Files {
                 // A line the file's menu does not draw is refused, as is a share set with no
                 // share file.
                 FilesPress::Offer(offer) => match offer.file() {
-                    Some(id) => (!offered_in(&state.menus, view, id).contains(offer))
-                        .then_some(Refusal::Gone),
+                    Some(id) if !offered_in(&state.menus, view, id).contains(offer) => {
+                        Some(Refusal::Gone)
+                    }
+                    // Practice restores no GPG key: the line is dimmed, as in a vault's contents.
+                    Some(_) => (matches!(offer, crate::Offer::RestoreGpg(_)) && view.mode.practice)
+                        .then_some(Refusal::Practice),
                     None => (crate::offers::share_files(view) == 0).then_some(Refusal::Gone),
                 },
                 // A row the panel does not draw is refused, and a seed's Load while keys cannot

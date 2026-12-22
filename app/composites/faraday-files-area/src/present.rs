@@ -37,6 +37,7 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Refusal::KeyPending => Line::Fixed(EN.files_area_key_pending),
+            Refusal::Practice => Line::Fixed(EN.gpg_practice_restores_nothing),
             Refusal::Gone => Line::Fixed(EN.wallet_no_such_file),
             Refusal::NotRemoved(why) | Refusal::NotKept(why) => Line::Filled(why.clone()),
             Refusal::KeptAs(asked, kept) => Line::Filled(Text::fill(

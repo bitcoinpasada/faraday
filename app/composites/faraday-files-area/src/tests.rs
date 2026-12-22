@@ -11,6 +11,7 @@ use crate::names::{NameRefusal, checked};
 use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
 mod add_to_vault;
+mod gpg_restore_offer;
 mod rows_say;
 mod scanned_hold;
 mod together_load;

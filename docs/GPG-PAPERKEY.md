@@ -316,7 +316,7 @@ afresh and matched.
 | A secret that does not read | "The paperkey's secret does not read" |
 | A secret that does not make the public key | "The secret does not match the public key" |
 | A signature of the key's that Faraday does not make the same | "Not a certificate Faraday made for this key" |
-| The key already in an open vault | "This key is in {vault}" |
+| The key already in an open vault | "{vault} already holds this key" |
 
 Each is an error line (DESIGN §4.3) under what it is about: the
 certificate's card, the line, or the step's button.

@@ -1891,6 +1891,7 @@ dependencies = [
  "faraday-add-key",
  "faraday-addresses",
  "faraday-app-test",
+ "faraday-backup-flow",
  "faraday-bip",
  "faraday-bip85",
  "faraday-codec",

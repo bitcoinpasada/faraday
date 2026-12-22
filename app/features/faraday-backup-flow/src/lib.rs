@@ -45,7 +45,7 @@ mod kept_tests;
 mod lock_tests;
 #[cfg(test)]
 mod screen_tests;
-#[cfg(feature = "test-support")]
+#[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 #[cfg(test)]
 mod tests;

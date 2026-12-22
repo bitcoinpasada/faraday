@@ -12,6 +12,7 @@ use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
 
+use super::backup_flow_made::keys_listed;
 use super::backup_flow_make::{flow, forward, is_own, two_vault_files, unlock};
 use super::backup_flow_way_in::{backup_flow_page, drawn};
 use super::{Contents, Run, contents, gpg, open_the_vault};
@@ -132,20 +133,24 @@ pub(super) fn restored_into(n: usize) -> String {
 }
 
 /// Restore the key pressed: the flow goes on to its Lock card, and Back of it is the Make card,
-/// which says of each of the plan's `vaults` that the key was restored into it.
-pub(super) fn restored(run: &mut Run, vaults: usize) {
+/// which says of each of the plan's `N` vaults that the key was restored into it. Each vault,
+/// opened, lists the key beside those it had.
+pub(super) fn restored<const N: usize>(run: &mut Run) {
     forward(run);
     assert!(drawn(run, EN.backup_flow_card_lock), "{:?}", run.texts());
     run.input(Input::Back);
     run.rest();
     let lines = run.page_lines();
-    for n in 1..=vaults {
+    for n in 1..=N {
         let said = restored_into(n);
         assert!(lines.contains(&said), "{said}: {lines:?}");
     }
+    assert!(!run.draws_where(is_own(|b| matches!(b, B::NextLine | B::LineAgain(_)))));
+    // The second vault, gpg.kdbx, holds a GPG key of its own.
+    assert_eq!(keys_listed::<N>(run, 4), core::array::from_fn(|v| 1 + v));
 }
 
-/// Invariant: A GPG key's paperkey typed back line by line on its restore's Make card, then Restore the key, keeps the key in every vault of the plan and goes on to the lock: the card, shown again by Back, says so of each vault, and no line is left to type.
+/// Invariant: A GPG key's paperkey typed back line by line on its restore's Make card, then Restore the key, keeps the key in every vault of the plan and goes on to the lock: each vault lists it among its GPG keys, and the card, shown again by Back, says so of each and leaves no line to type.
 /// Regression: The restore began on the GPG keys' page and kept its key in the one vault shown, so it was lost with that vault's stick, though its public key's plan had more.
 /// Owner: app
 #[test]
@@ -158,8 +163,7 @@ fn a_paperkey_typed_back_keeps_its_key_in_every_vault_of_the_plan() {
         run.texts()
     );
     type_back(&mut run, &paperkey);
-    restored(&mut run, 2);
-    assert!(!run.draws_where(is_own(|b| matches!(b, B::NextLine | B::LineAgain(_)))));
+    restored::<2>(&mut run);
 }
 
 /// The lines the restore page draws that name the paperkey's line being typed ("Line 1 of 24").

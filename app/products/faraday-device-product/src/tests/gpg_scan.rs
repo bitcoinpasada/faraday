@@ -50,7 +50,7 @@ fn scan_the_paperkey_opens_the_camera_and_its_code_restores_the_key() {
             !lines.iter().any(|l| l == EN.gpg_restore_next),
             "every line came from the code: {lines:?}"
         );
-        restored(&mut run, 1);
+        restored::<1>(&mut run);
     }
 }
 

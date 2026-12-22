@@ -222,15 +222,17 @@ fn a_new_vault_is_not_the_one_taken_away() {
     }
 }
 
-/// How many keys of the contents' `kind` each of the two open vaults lists, in the order of their
-/// tabs.
-fn keys_listed(run: &mut Run, kind: usize) -> [usize; 2] {
+/// How many keys of the contents' `kind` each of the `N` open vaults lists, in the order of their
+/// tabs; one vault open alone has no tabs.
+pub(super) fn keys_listed<const N: usize>(run: &mut Run, kind: usize) -> [usize; N] {
     to_vaults(run);
     open_the_vault(run);
     run.rest();
-    [0, 1].map(|v| {
-        run.touch_where(contents(move |c| matches!(c, Contents::Tab(t) if *t == v)));
-        run.rest();
+    core::array::from_fn(|v| {
+        if N > 1 {
+            run.touch_where(contents(move |c| matches!(c, Contents::Tab(t) if *t == v)));
+            run.rest();
+        }
         let of_kind = contents(move |c| matches!(c, Contents::Kind(k) if *k == kind));
         run.scroll_where(&of_kind);
         // A kind the vault holds nothing of has no row.

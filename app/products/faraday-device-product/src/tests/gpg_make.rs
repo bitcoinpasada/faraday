@@ -69,10 +69,12 @@ fn a_key_whose_backup_waits_has_back_up_first_on_its_page() {
     assert!(!run.draws_where(|p| *p == gpg(faraday_gpg::Press::Renew)));
     run.touch(&gpg(faraday_gpg::Press::ExportPublic));
     run.rest();
+    // What the line says between the file's name and where it waits.
+    let waits = EN.toast_out_waits.split("{}").nth(1).unwrap_or_default();
     assert!(
         run.texts()
             .iter()
-            .any(|t| t.contains("make-test-") && t.contains("wait")),
+            .any(|t| t.contains("make-test-") && t.contains(waits)),
         "the public key waits: {:?}",
         run.texts()
     );
