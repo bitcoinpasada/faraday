@@ -37,11 +37,6 @@ test partition="":
 test-quick *crates="--workspace":
     python3 -I -B tools/skips.py cargo nextest run --profile quick --locked --no-fail-fast {{crates}}
 
-# The tests that assert a wall-clock limit, alone and one at a time: outside the check, since on a loaded machine they fail with
-# no regression (07 §1.4, rewrite category W2). Each moves into its crate's judgement.
-test-wall-clock:
-    python3 -I -B tools/skips.py cargo nextest run --profile wall-clock --workspace --locked --no-fail-fast
-
 # The hostile-input sweeps alone, every case of each (07 §7.4): the run before a release, beside the fuzz run.
 # Every push runs a fraction of them among the tests.
 test-hostile:
