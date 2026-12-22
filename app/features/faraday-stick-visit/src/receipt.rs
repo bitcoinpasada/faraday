@@ -6,8 +6,14 @@ use faraday_port::storage::Sha256;
 use crate::state::{Ask, Receipt, Receipted, State, Why};
 
 /// A write's answer for a file. The first answer of a write opens its receipt, which replaces the
-/// last one; the rest add their rows.
-pub(crate) fn add(state: &mut State, ask: &Ask, sha: &Sha256, failed: Option<Why>, cx: &Ctx<'_>) {
+/// last one; the rest add their rows. `by_flow` is whether a take-away's write sent it.
+pub(crate) fn add(
+    state: &mut State,
+    ask: &Ask,
+    sha: &Sha256,
+    (by_flow, failed): (bool, Option<Why>),
+    cx: &Ctx<'_>,
+) {
     let fresh = state
         .receipt
         .as_ref()
@@ -27,7 +33,7 @@ pub(crate) fn add(state: &mut State, ask: &Ask, sha: &Sha256, failed: Option<Why
             label,
             at: cx.view.clock.checked(),
             files: Vec::new(),
-            by_flow: state.write_by_flow,
+            by_flow,
         });
     }
     if let Some(r) = state.receipt.as_mut() {

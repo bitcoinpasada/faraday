@@ -5,7 +5,7 @@ use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
 use crate::kept::{LOOKED, Looked};
-use crate::state::{Origin, Sheet};
+use crate::state::{Origin, Reading, Sheet};
 use crate::wait::{WRITE_WAITING, WriteWait};
 use crate::{
     Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, stick_name, ticks, write,
@@ -99,10 +99,11 @@ impl Feature for StickVisit {
             Msg::Put {
                 ask,
                 own,
+                load,
                 size,
                 from,
                 kept,
-            } => copy::put_answer(state, &ask, own, size, from, kept, cx),
+            } => copy::put_answer(state, &Reading { ask, own, load }, size, from, kept, cx),
             Msg::Marked => Effects::none(),
             Msg::Removed { keys } => Effects::none().note(Refusal::Removed {
                 medium: cx.view.facts.medium,
@@ -143,9 +144,7 @@ impl Feature for StickVisit {
                 file_menu::close(state);
                 // A page left with the Write out sheet up gives its kept write up.
                 write::drop_wait(state);
-                state.taken.clear();
-                state.scope = None;
-                state.expect.clear();
+                write::close_taken(state);
                 Effects::none()
             }
             // No secret is shown by this feature.
@@ -392,9 +391,8 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         // From Add a key, Import is for the key file: it loads at the pull.
         Press::Copy if state.for_key => copy::copy_load(state, cx),
         Press::Copy => {
-            state.load_names.clear();
             state.sign = None;
-            copy::copy(state, cx)
+            copy::copy(state, false, cx)
         }
         Press::CopyLoad => copy::copy_load(state, cx),
         Press::Write => write::ask(state, cx, None),
@@ -413,11 +411,7 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                     state.sheet = None;
                     return Effects::none().out(Out::PullGivenUp);
                 }
-                Some(Sheet::Taken) => {
-                    state.taken.clear();
-                    write::give_up(state);
-                    state.sheet = None;
-                }
+                Some(Sheet::Taken) => write::close_taken(state),
                 Some(Sheet::WriteOut) => {
                     // A lock cancelled writes nothing by itself later.
                     write::give_up(state);

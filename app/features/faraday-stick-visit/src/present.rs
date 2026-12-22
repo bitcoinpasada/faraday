@@ -427,7 +427,11 @@ fn stick_column(
                 Text::of(s.visit_settings)
             } else if let Some(u) = unread {
                 Text::of(words::unread(s, u))
-            } else if state.reading.contains(name) {
+            } else if state
+                .reading
+                .iter()
+                .any(|r| r.ask.stick == st.id && r.ask.name == *name)
+            {
                 Text::fill(s.visit_being_read, &[&words::size_text(s, *size)])
             } else {
                 text!(

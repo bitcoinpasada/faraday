@@ -39,9 +39,13 @@ fn file<'a>(cx: &'a Ctx<'_>, name: &str, inbox: bool) -> Option<&'a FileView> {
 
 /// The files the visit's Write sends: each chosen Outbox file, then each chosen Inbox file, with
 /// whether it came from the Inbox. A take-away's `scope` (`State::scope`) limits it to its own
-/// names and no Inbox file.
+/// names and no Inbox file. A file already on its way to the stick shown is not sent again: its
+/// second copy would go beside the first.
 fn files<'a>(state: &State, cx: &'a Ctx<'_>) -> Vec<(&'a FileView, bool)> {
     let scope = state.scope.as_deref();
+    let to = shown(state, cx).map(|s| &s.id);
+    let on_its_way =
+        |f: &FileView| (state.sending.iter()).any(|s| s.id == f.id && Some(&s.ask.stick) == to);
     let out = cx
         .view
         .session
@@ -60,7 +64,7 @@ fn files<'a>(state: &State, cx: &'a Ctx<'_>) -> Vec<(&'a FileView, bool)> {
         .filter(|_| scope.is_none())
         .filter(|f| state.from_inbox.contains(&f.name))
         .map(|f| (f, true));
-    out.chain(inbox).collect()
+    out.chain(inbox).filter(|(f, _)| !on_its_way(f)).collect()
 }
 
 /// The files the write would write whose names are taken on the stick shown, each with the name
@@ -98,18 +102,29 @@ pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>, scope: Option<Vec<Text>>) -> 
         state.sheet = Some(Sheet::WriteOut);
         return Effects::none();
     }
-    if shown(state, cx).is_none() {
+    let Some(on) = shown(state, cx).map(|s| s.id.clone()) else {
         state.expect.clear();
         return Effects::none();
-    }
+    };
     state.scope = scope;
     let rows = taken_rows(state, cx);
     if rows.is_empty() {
         return send(state, cx, false);
     }
     state.taken = rows;
+    state.taken_on = Some(on);
     state.sheet = Some(Sheet::Taken);
     Effects::none()
+}
+
+/// The Already on the stick sheet goes unanswered, and the write it asked about is given up.
+pub(crate) fn close_taken(state: &mut State) {
+    if state.sheet == Some(Sheet::Taken) {
+        state.sheet = None;
+    }
+    state.taken.clear();
+    state.taken_on = None;
+    give_up(state);
 }
 
 /// Replace or Keep both, with the sheet that asks: a second press on its last frame has nothing
@@ -124,6 +139,7 @@ pub(crate) fn answer_taken(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx
 
 /// Sends every chosen file: its bytes are asked of the session first.
 fn send(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
+    state.taken_on = None;
     if !cx.view.facts.clean {
         state.taken.clear();
         state.scope = None;
@@ -248,7 +264,7 @@ pub(crate) fn settings_written(
     }
     match how {
         Wrote::As(wrote_as) => {
-            crate::receipt::add(state, ask, sha, None, cx);
+            crate::receipt::add(state, ask, sha, (false, None), cx);
             state.settings = None;
             state.log.push(Logged::Wrote {
                 name: ask.name.clone(),
@@ -269,13 +285,13 @@ pub(crate) fn settings_written(
         }
         // The disk process writes the settings over the settings; a name taken is no write.
         Wrote::Taken { .. } => {
-            crate::receipt::add(state, ask, sha, Some(Why::Other), cx);
+            crate::receipt::add(state, ask, sha, (false, Some(Why::Other)), cx);
             state
                 .log
                 .push(Logged::NotWritten(ask.name.clone(), Why::Other));
         }
         Wrote::Failed(why) => {
-            crate::receipt::add(state, ask, sha, Some(why), cx);
+            crate::receipt::add(state, ask, sha, (false, Some(why)), cx);
             state.log.push(Logged::NotWritten(ask.name.clone(), why));
         }
     }
@@ -381,12 +397,10 @@ fn go(
     } else {
         Vec::new()
     };
-    state
-        .sending
-        .retain(|s| !(s.name == ask.name && s.id == send.id));
     state.sending.push(Sending {
-        name: ask.name.clone(),
+        ask: ask.clone(),
         id: send.id,
+        by_flow: state.write_by_flow,
         inbox: send.inbox,
         sha,
         size: bytes.expose().len() as u64,
@@ -403,11 +417,7 @@ fn go(
             on_taken,
         },
         Sent {
-            ask: Ask {
-                ticket: ask.ticket,
-                stick: ask.stick.clone(),
-                name: ask.name.clone(),
-            },
+            ask: ask.clone(),
             file: send.id,
         },
         |sent, answer| Msg::Wrote {
@@ -421,23 +431,21 @@ fn go(
     )
 }
 
-/// A write's answer. One of another write, or for a file not sent, is dropped.
+/// A write's answer, whichever Write sent the file: what is on the stick is there. One for a file
+/// that is not on its way is dropped.
 pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) -> Fx {
     let ask = &sent.ask;
-    if ask.ticket != state.write_ticket {
-        return Effects::none();
-    }
     let Some(at) = state
         .sending
         .iter()
-        .position(|s| s.name == ask.name && s.id == sent.file)
+        .position(|s| s.ask == *ask && s.id == sent.file)
     else {
         return Effects::none();
     };
     let flight = state.sending.remove(at);
     match how {
         Wrote::As(wrote_as) => {
-            crate::receipt::add(state, ask, &flight.sha, None, cx);
+            crate::receipt::add(state, ask, &flight.sha, (flight.by_flow, None), cx);
             // A secret written is left on the stick, named by the name the stick keeps it under;
             // a file that is none, written over a secret's name, takes that secret's place.
             let list = if flight.inbox {
@@ -484,6 +492,11 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
                 )
             }
         }
+        // Its stick went before the answer: there is nothing to ask about.
+        Wrote::Taken { .. } if !(cx.view.facts.sticks.listed.iter()).any(|s| s.id == ask.stick) => {
+            state.log.push(Logged::Given(ask.name.clone()));
+            Effects::none()
+        }
         Wrote::Taken { on_stick, sha } => {
             // What the sheet says of the file is said only where the session has seen both the
             // bytes sent and the file as copies of two different vaults.
@@ -511,7 +524,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             Effects::none()
         }
         Wrote::Failed(why) => {
-            crate::receipt::add(state, ask, &flight.sha, Some(why), cx);
+            crate::receipt::add(state, ask, &flight.sha, (flight.by_flow, Some(why)), cx);
             state.log.push(Logged::NotWritten(ask.name.clone(), why));
             Effects::none()
         }

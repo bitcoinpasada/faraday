@@ -56,8 +56,18 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     }
     state.same.keep(&ids);
     state.unprotected.retain(|u| ids.contains(&u.stick));
-    if state.shown >= ids.len() {
-        state.shown = 0;
+    // Nor is a file read from a stick that left waited for: its answer may come after another
+    // stick, or the same one, is in its place.
+    state.reading.retain(|r| ids.contains(&r.ask.stick));
+    // The stick shown stays shown, wherever the listing has it now.
+    let was = before.get(state.shown);
+    state.shown = was
+        .and_then(|w| ids.iter().position(|i| i == w))
+        .unwrap_or(0);
+    // The Already on the stick sheet goes with the stick it asks about: its answer would be for
+    // the files of another.
+    if state.taken_on.as_ref().is_some_and(|t| !ids.contains(t)) {
+        crate::write::close_taken(state);
     }
     let names: Vec<&Text> = facts
         .listed
@@ -121,7 +131,6 @@ fn nothing_in_the_way(state: &mut State, had: bool, cx: &Ctx<'_>) -> Fx {
         // began on, loads what Import and load brought, and says "Stick removed" with the keys
         // the pull loaded (`Msg::Removed`).
         let mut load = std::mem::take(&mut state.load_after);
-        state.load_names.clear();
         // Keys may load only once the self-test has passed: what Import and load brought waits
         // for it, and loads then (`load_waiting`), rather than staying in the Inbox unloaded.
         if !matches!(cx.view.facts.selftest, SelfTest::Passed) {
@@ -205,8 +214,11 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
     {
         state.visited.push(boot.id.clone());
     }
-    // What a visit ticks on its own.
-    state.out = crate::ticks::default_out(state, cx);
+    // What a visit ticks on its own; the Already on the stick sheet, while it is up, is answered
+    // for the files it asked about.
+    if state.sheet != Some(Sheet::Taken) {
+        state.out = crate::ticks::default_out(state, cx);
+    }
     if let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) {
         state.inn = crate::ticks::default_in(cx, stick);
         state.inn_own.clear();

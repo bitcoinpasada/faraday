@@ -134,8 +134,8 @@ pub(crate) struct TextAsk {
     pub(crate) code: Bytes,
 }
 
-/// What an answer is for: the batch that asked, the stick and the file. An answer of another
-/// batch is dropped.
+/// What an answer is for: the batch that asked, the stick and the file. An answer to an ask that
+/// is no longer waited for is dropped.
 #[derive(Public, PartialEq, Eq)]
 pub struct Ask {
     /// The ticket of the batch that asked.
@@ -144,6 +144,18 @@ pub struct Ask {
     pub stick: StickId,
     /// The file's name.
     pub name: Text,
+}
+
+/// A stick file asked for and not yet answered, with what the press that asked it wanted: the
+/// ticks may have changed, or another stick be shown, by the time it is answered.
+#[derive(Public)]
+pub(crate) struct Reading {
+    /// What was asked, which the answer carries.
+    pub(crate) ask: Ask,
+    /// The person ticked the file themselves.
+    pub(crate) own: bool,
+    /// Import and load asked for it: it loads at the pull.
+    pub(crate) load: bool,
 }
 
 /// A file written and the ask that wrote it: the answer finds the file in flight by its handle,
@@ -213,10 +225,12 @@ pub enum Answer {
 /// A file of the write under way: where it is held and the hash of the bytes sent.
 #[derive(Public, PartialEq, Eq)]
 pub struct Sending {
-    /// The file's name.
-    pub name: Text,
+    /// The ask that wrote it, which the answer carries.
+    pub ask: Ask,
     /// The file's handle.
     pub id: FileId,
+    /// The write was a take-away's, for its receipt.
+    pub by_flow: bool,
     /// Whether the file is the Inbox's copy.
     pub inbox: bool,
     /// The SHA-256 of the bytes sent.
@@ -444,10 +458,6 @@ pub struct State {
     /// The stick files the person ticked themselves, as opposed to the visit's defaults.
     #[lock(public)]
     pub(crate) inn_own: Vec<Text>,
-    /// The stick files the last Import and load copies, by name: those the Inbox keeps load at
-    /// the pull.
-    #[lock(public)]
-    pub(crate) load_names: Vec<Text>,
     /// The Inbox files Import and load brought, loaded when the last stick goes.
     #[lock(public)]
     pub(crate) load_after: Vec<FileId>,
@@ -468,9 +478,9 @@ pub struct State {
     /// write's ticket, the stick shown then and the file's name.
     #[lock(public)]
     pub(crate) settings_write: Option<Ask>,
-    /// Stick files asked for and not yet answered, by name.
+    /// Stick files asked for and not yet answered, of the sticks still in.
     #[lock(public)]
-    pub(crate) reading: Vec<Text>,
+    pub(crate) reading: Vec<Reading>,
     /// Inbox files chosen to write.
     #[lock(public)]
     pub(crate) from_inbox: Vec<Text>,
@@ -487,22 +497,26 @@ pub struct State {
     /// The files the write would write whose names are taken, while the sheet asks.
     #[lock(public)]
     pub(crate) taken: Vec<Taken>,
+    /// The stick that sheet asks about: it goes with it.
+    #[lock(public)]
+    pub(crate) taken_on: Option<StickId>,
     /// The vault writes refused for their names; the first is on the sheet.
     #[lock(public)]
     pub(crate) names: VecDeque<NameTaken>,
     /// The names the write under way wrote, for the free name the sheet offers.
     #[lock(public)]
     pub(crate) wrote: Vec<Text>,
-    /// The batch of reads that asked: an answer carrying another is dropped.
+    /// The batch of reads that asked, which tells one ask of a file from another.
     #[lock(public)]
     pub(crate) ticket: u32,
-    /// The batch of writes that asked, likewise.
+    /// The batch of writes that asked: bytes taken for another are not written.
     #[lock(public)]
     pub(crate) write_ticket: u32,
     /// The write of that batch is a take-away's, for its receipt.
     #[lock(public)]
     pub(crate) write_by_flow: bool,
-    /// The write under way: each file sent, to find it again when its answer comes.
+    /// The files sent to a stick and not yet answered, whichever Write sent them: one of them is
+    /// not sent again to that stick meanwhile.
     #[lock(public)]
     pub(crate) sending: Vec<Sending>,
     /// The kernel shows storage attached, listed or not.
@@ -633,7 +647,6 @@ impl State {
             out: Vec::new(),
             inn: Vec::new(),
             inn_own: Vec::new(),
-            load_names: Vec::new(),
             load_after: Vec::new(),
             load_waits: Vec::new(),
             pictures: faraday_scan_part::State::new(),
@@ -647,6 +660,7 @@ impl State {
             unprotected: Vec::new(),
             receipt: None,
             taken: Vec::new(),
+            taken_on: None,
             names: VecDeque::new(),
             wrote: Vec::new(),
             ticket: 0,

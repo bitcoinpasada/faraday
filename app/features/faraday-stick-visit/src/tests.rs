@@ -115,6 +115,15 @@ fn read_answered(ask: faraday_kernel::AskFor<Msg>, bytes: &[u8]) -> Msg {
     faraday_app_test::answer(ask, answer)
 }
 
+/// The codes an ask waits for answered: the picture and what each of its codes holds.
+fn codes_answered(ask: faraday_kernel::AskFor<Msg>, codes: &[&[u8]]) -> Msg {
+    let answer = Answer::Storage(StorageAnswer::Codes(Ok(Codes {
+        picture: Bytes::new(vec![9; 9]),
+        codes: codes.iter().map(|c| Bytes::new(c.to_vec())).collect(),
+    })));
+    faraday_app_test::answer(ask, answer)
+}
+
 /// The Inbox's answer to a put: a new file, listed as `file` under the name it came with.
 fn put_answered(change: faraday_kernel::ChangeFor<Msg>, file: FileId) -> Msg {
     let (what, reply) = changed(change);
@@ -148,6 +157,11 @@ fn answered(change: faraday_kernel::ChangeFor<Msg>, bytes: &[u8]) -> Msg {
     ));
     let done = Done::Session(session::Done::TakeFile(Ok(Bytes::new(bytes.to_vec()))));
     reply(done).0
+}
+
+/// What an ask asks of the disk process.
+fn asked_of(ask: faraday_kernel::AskFor<Msg>) -> PortAsk {
+    asked(ask).0
 }
 
 /// The write an ask carries: the file's name, whether it replaces, and what a taken name does.
@@ -360,65 +374,114 @@ fn leaving_the_page_gives_the_kept_write_up() {
     assert!(carried.take::<WriteWait>(crate::WRITE_WAITING).is_none());
 }
 
-/// Invariant: A picture holding a SeedQR comes in only on the person's own tick: another is dropped, left listed, and said so; an answer of another batch is dropped whatever it holds.
-/// Regression: A picture of a seed's code was copied into the Inbox from a default tick or a late answer (main 658c5f846).
+/// Invariant: A picture holding a SeedQR comes in only on the person's own tick: another is dropped, left listed, and said so.
+/// Regression: A picture of a seed's code was copied into the Inbox from a default tick (main 658c5f846).
 /// Owner: app
 #[test]
 fn a_pictures_secret_codes_come_in_only_on_the_persons_own_tick() {
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("seed.png", 9)])]);
-    let picture = |ticket: u32| Msg::Codes {
-        ask: ask(ticket, "a", "seed.png"),
-        codes: Ok(Codes {
-            picture: Bytes::new(vec![9; 9]),
-            codes: vec![Bytes::new(seedqr())],
-        }),
-    };
     let mut state = State::new(None);
-    state.ticket = 1;
-    state.reading.push(Text::of("seed.png"));
-    state.inn.push(Text::of("seed.png"));
-    let dropped = run(&mut state, &view, picture(1));
-    assert_eq!(copied(&mut state, &view, dropped), None);
+    let _ = facts(&mut state, &view);
+    let import = |state: &mut State| {
+        let mut pressed = run(state, &view, Msg::Press(Press::Copy));
+        let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
+        let read = run(state, &view, answer);
+        copied(state, &view, read)
+    };
+    assert_eq!(import(&mut state), None);
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
-    state.reading.push(Text::of("seed.png"));
-    state.inn_own.push(Text::of("seed.png"));
-    let own = run(&mut state, &view, picture(1));
-    assert_eq!(copied(&mut state, &view, own), Some(true));
-    state.reading.push(Text::of("seed.png"));
-    state.inn_own.push(Text::of("seed.png"));
-    let late = run(&mut state, &view, picture(2));
-    assert_eq!(copied(&mut state, &view, late), None);
+    let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
+    assert_eq!(import(&mut state), Some(true));
 }
 
-/// Invariant: A read answered after its stick was pulled, or for a file not being read, copies nothing.
-/// Regression: A late read answer put a pulled stick's file into the Inbox.
+/// Invariant: Whose tick a file was asked on is what it was when Import was pressed: a default tick on one stick is not made the person's own by a tick of the same name on the stick shown since, and the person's own tick is kept though another stick came in.
+/// Regression: The tick was looked up by the file's name when the read was answered, among the ticks of the stick shown then, so a picture of a seed came in unasked, or one asked for was refused.
 /// Owner: app
 #[test]
-fn a_read_for_a_pulled_stick_or_an_unasked_file_is_dropped() {
-    let view = TestView::device().with_sticks(vec![stick("a", false, &[("n.txt", 3)])]);
-    let read = |stick: &str, name: &str| Msg::Read {
-        ask: ask(1, stick, name),
-        bytes: Ok(Bytes::new(b"abc".to_vec())),
-    };
-    for (stick, name, comes) in [
-        ("gone", "n.txt", false),
-        ("a", "other.txt", false),
-        ("a", "n.txt", true),
-    ] {
-        let mut state = State::new(None);
-        state.ticket = 1;
-        state.reading.push(Text::of("n.txt"));
-        let answer = run(&mut state, &view, read(stick, name));
-        let got = copied(&mut state, &view, answer);
-        assert_eq!(got.is_some(), comes, "{stick} {name}");
+fn a_file_being_read_keeps_the_tick_it_was_asked_on() {
+    let picture = [("IMG_0001.png", 9)];
+    let a = TestView::device().with_sticks(vec![stick("a", false, &picture)]);
+    let both = TestView::device().with_sticks(vec![
+        stick("a", false, &picture),
+        stick("b", false, &picture),
+    ]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &both);
+    let mut pressed = run(&mut state, &both, Msg::Press(Press::Copy));
+    let _ = run(&mut state, &both, Msg::Press(Press::Stick(1)));
+    let _ = run(&mut state, &both, Msg::Press(Press::InAll));
+    let _ = run(&mut state, &both, Msg::Press(Press::In(0)));
+    let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
+    let read = run(&mut state, &both, answer);
+    assert_eq!(copied(&mut state, &both, read), None);
+    assert_eq!(state.inn.len(), 1, "the other stick's tick stays");
+
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &a);
+    let _ = run(&mut state, &a, Msg::Press(Press::InAll));
+    let _ = run(&mut state, &a, Msg::Press(Press::In(0)));
+    let mut pressed = run(&mut state, &a, Msg::Press(Press::Copy));
+    let _ = facts(&mut state, &both);
+    let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
+    let read = run(&mut state, &both, answer);
+    assert_eq!(copied(&mut state, &both, read), Some(true));
+}
+
+/// Invariant: Import pressed again while its files are being read loses none of them: none is asked twice, each answer brings its file in, and with Import and load pressed the second time they load at the pull.
+/// Regression: A second press made the first one's answers stale and left the files marked as being read, so they never came in and could not be asked for again.
+/// Owner: app
+#[test]
+fn a_second_import_loses_no_file_being_read() {
+    let view =
+        TestView::device().with_sticks(vec![stick("a", false, &[("one.txt", 3), ("two.txt", 3)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    let pressed = run(&mut state, &view, Msg::Press(Press::Copy));
+    assert_eq!(pressed.asks.len(), 2);
+    let again = run(&mut state, &view, Msg::Press(Press::CopyLoad));
+    assert!(again.asks.is_empty(), "both are being read");
+    let files = [FileId::minted(1), FileId::minted(2)];
+    for (ask, file) in pressed.asks.into_iter().zip(files) {
+        let mut read = run(&mut state, &view, read_answered(ask, b"abc"));
+        let put = put_answered(read.changes.remove(0), file);
+        let _ = run(&mut state, &view, put);
     }
+    let pulled = facts(&mut state, &TestView::device().with_selftest_passed());
+    assert!((pulled.outs.iter()).any(|o| matches!(o, Out::Pulled { load, .. } if *load == files)));
+}
+
+/// Invariant: A file read from a stick that has been pulled since does not come in, though a stick is in that place again; the file is asked for anew by the next Import.
+/// Regression: A late read answer put a pulled stick's file into the Inbox, as the file of the stick put in after it.
+/// Owner: app
+#[test]
+fn a_read_asked_before_a_pull_brings_nothing_in_after_it() {
+    let view = TestView::device().with_sticks(vec![stick("a", false, &[("n.txt", 3)])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    let mut first = run(&mut state, &view, Msg::Press(Press::Copy));
+    let _ = facts(&mut state, &TestView::device());
+    let _ = facts(&mut state, &view);
+    let mut second = run(&mut state, &view, Msg::Press(Press::Copy));
+    let late = run(
+        &mut state,
+        &view,
+        read_answered(first.asks.remove(0), b"old"),
+    );
+    assert!(late.changes.is_empty());
+    let now = run(
+        &mut state,
+        &view,
+        read_answered(second.asks.remove(0), b"new"),
+    );
+    assert_eq!(copied(&mut state, &view, now), Some(true));
 }
 
 /// The session's answer to a file the visit put in the Inbox, as the visit is told it.
-fn put_msg(ticket: u32, own: bool, file: FileId, name: &str, new: bool) -> Msg {
+fn put_msg(own: bool, file: FileId, name: &str, new: bool) -> Msg {
     Msg::Put {
-        ask: ask(ticket, "a", "n.txt"),
+        ask: ask(1, "a", "n.txt"),
         own,
+        load: false,
         size: 3,
         from: crate::Putting::File,
         kept: Some(crate::Kept {
@@ -436,17 +499,16 @@ fn put_msg(ticket: u32, own: bool, file: FileId, name: &str, new: bool) -> Msg {
 fn a_copied_file_kept_under_another_name_is_said() {
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("n.txt", 3)])]);
     let mut state = State::new(None);
-    state.ticket = 1;
     let _ = run(
         &mut state,
         &view,
-        put_msg(1, true, FileId::minted(1), "n.txt", true),
+        put_msg(true, FileId::minted(1), "n.txt", true),
     );
     assert!(state.log.is_empty());
     let _ = run(
         &mut state,
         &view,
-        put_msg(1, true, FileId::minted(2), "n-2.txt", true),
+        put_msg(true, FileId::minted(2), "n-2.txt", true),
     );
     let [Logged::KeptAs(asked, kept)] = state.log.as_slice() else {
         panic!("the rename is not logged");
@@ -464,7 +526,7 @@ fn removed(s: Seen<Msg, Out>, id: FileId) -> bool {
     })
 }
 
-/// Invariant: A copied file the Inbox reads as a secret stays only when the person ticked it themselves: any other is taken out of the Inbox again and said not copied, a secret that was listed already is left, and the removal is asked whichever batch the answer is for.
+/// Invariant: A copied file the Inbox reads as a secret stays only when the person ticked it themselves: any other is taken out of the Inbox again and said not copied, and a secret that was listed already is left.
 /// Regression: Copied files all went into the Inbox, so a seed file left on a stick by default tick was held in the session (main d5e312cf7).
 /// Owner: app
 #[test]
@@ -475,39 +537,36 @@ fn a_copied_secret_stays_only_on_the_persons_own_tick() {
         .with_secret_file("n.txt");
     let file = view.ctx().view.session.inbox()[0].id;
     let mut state = State::new(None);
-    state.ticket = 1;
-    let out = run(&mut state, &view, put_msg(1, false, file, "n.txt", true));
+    let out = run(&mut state, &view, put_msg(false, file, "n.txt", true));
     assert!(removed(out, file));
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
     state.log.clear();
-    let own = run(&mut state, &view, put_msg(1, true, file, "n.txt", true));
+    let own = run(&mut state, &view, put_msg(true, file, "n.txt", true));
     assert!(!removed(own, file) && state.log.is_empty());
-    let listed = run(&mut state, &view, put_msg(1, false, file, "n.txt", false));
+    let listed = run(&mut state, &view, put_msg(false, file, "n.txt", false));
     assert!(!removed(listed, file));
-    let late = run(&mut state, &view, put_msg(0, false, file, "n.txt", true));
-    assert!(removed(late, file) && state.log.is_empty());
     let plain = TestView::device()
         .with_sticks(vec![stick("a", false, &[("n.txt", 3)])])
         .with_inbox_file("n.txt", session::FileKind::Other);
     let file = plain.ctx().view.session.inbox()[0].id;
-    let kept = run(&mut state, &plain, put_msg(1, false, file, "n.txt", true));
+    let kept = run(&mut state, &plain, put_msg(false, file, "n.txt", true));
     assert!(!removed(kept, file));
 }
 
-/// Invariant: A copied file is known the same as the stick's only under the name it came with: one the Inbox kept under another name, or one not kept, is not, and an answer of another batch marks nothing.
+/// Invariant: A copied file is known the same as the stick's only under the name it came with: one the Inbox kept under another name, or one not kept, is not.
 /// Regression: A copied file was marked the same on the stick before the Inbox answered, so a file the Inbox renamed or refused showed as held.
 /// Owner: app
 #[test]
 fn a_copied_file_is_the_same_only_under_the_name_it_came_with() {
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("n.txt", 3)])]);
     let mut state = State::new(None);
-    state.ticket = 1;
     let file = FileId::minted(100);
-    let _ = run(&mut state, &view, put_msg(1, false, file, "n-2.txt", true));
+    let _ = run(&mut state, &view, put_msg(false, file, "n-2.txt", true));
     assert!(state.same.find(&id("a"), "n.txt").is_none());
     let none = Msg::Put {
         ask: ask(1, "a", "n.txt"),
         own: false,
+        load: false,
         size: 3,
         from: crate::Putting::File,
         kept: None,
@@ -518,9 +577,7 @@ fn a_copied_file_is_the_same_only_under_the_name_it_came_with() {
         state.log.as_slice(),
         [Logged::KeptAs(..), Logged::NotRead(..)]
     ));
-    let _ = run(&mut state, &view, put_msg(0, false, file, "n.txt", true));
-    assert!(state.same.find(&id("a"), "n.txt").is_none());
-    let _ = run(&mut state, &view, put_msg(1, false, file, "n.txt", true));
+    let _ = run(&mut state, &view, put_msg(false, file, "n.txt", true));
     assert_eq!(state.same.find(&id("a"), "n.txt").map(|m| m.size), Some(3));
 }
 
@@ -795,39 +852,74 @@ fn a_pill_plugs_a_folder_in_only_where_sticks_are_folders() {
     ));
 }
 
-/// Invariant: A write answered after a newer write began, or for a file not sent, changes nothing: no log line, no file leaves the Outbox; the answer of the write under way marks its file written.
-/// Regression: A late write answer marked a file written that the new write had not sent.
+/// Invariant: Write pressed again while a file is on its way to the stick does not send it a second time, and its answer, whichever Write sent it, is told once: the file leaves the Outbox, and a secret written is named in the stick's notice.
+/// Regression: The second Write made the first one's answer stale and sent the file again, so the stick held the file and a copy beside it, with no word of the first, a secret's included.
 /// Owner: app
 #[test]
-fn a_late_write_answer_changes_nothing() {
+fn a_file_on_its_way_is_sent_once_and_its_answer_counts() {
     let view = TestView::device()
         .with_sticks(vec![stick("a", false, &[])])
-        .with_outbox_named("out.txt");
-    let file = view.ctx().view.session.outbox()[0].id;
-    let wrote = |ticket: u32| Msg::Wrote {
+        .with_outbox_named("sec.txt")
+        .with_secret_file("sec.txt");
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    let _ = run(&mut state, &view, Msg::Press(Press::Out(0)));
+    let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
+    let take = answered(pressed.changes.remove(0), b"words");
+    let mut sent = run(&mut state, &view, take);
+    let again = run(&mut state, &view, Msg::Press(Press::Write));
+    assert!(again.changes.is_empty(), "it is on its way");
+    let answer = || Msg::Wrote {
         sent: Sent {
-            ask: ask(ticket, "a", "out.txt"),
-            file,
+            ask: ask(1, "a", "sec.txt"),
+            file: view.ctx().view.session.outbox()[0].id,
         },
-        how: Wrote::As(Text::of("out.txt")),
+        how: Wrote::As(Text::of("sec.txt")),
+    };
+    let wrote = run(&mut state, &view, write_answered(sent.asks.remove(0)));
+    assert_eq!(wrote.changes.len(), 1, "marked written");
+    assert!(state.out.is_empty() && state.wrote("sec.txt"));
+    assert_eq!(state.unprotected[0].names, [Text::of("sec.txt")]);
+    let twice = run(&mut state, &view, answer());
+    assert!(twice.changes.is_empty());
+}
+
+/// Invariant: The Already on the stick sheet is answered for its own stick and files alone: it goes when that stick is pulled, though another is in, and Replace then writes nothing; another stick put in meanwhile changes neither the stick nor the files.
+/// Regression: The sheet stood after its stick was pulled and Replace wrote over the file of that name on the other stick, which nobody was asked about.
+/// Owner: app
+#[test]
+fn the_taken_sheet_goes_with_its_stick() {
+    let files = [("out.txt", 1)];
+    let with = |sticks: &[&str]| {
+        TestView::device()
+            .with_sticks(sticks.iter().map(|s| stick(s, false, &files)).collect())
+            .with_outbox_named("out.txt")
+            .with_outbox_named("other.txt")
+    };
+    let asked = |state: &mut State, view: &TestView| {
+        let _ = facts(state, view);
+        state.out = vec![Text::of("out.txt")];
+        let _ = run(state, view, Msg::Press(Press::Write));
+        assert_eq!(state.sheet, Some(Sheet::Taken));
     };
     let mut state = State::new(None);
-    state.write_ticket = 2;
-    let unsent = run(&mut state, &view, wrote(2));
-    assert!(unsent.changes.is_empty() && state.log.is_empty());
-    state.sending.push(Sending {
-        name: Text::of("out.txt"),
-        id: view.ctx().view.session.outbox()[0].id,
-        inbox: false,
-        sha: sha(b"x"),
-        size: 1,
-        vault: false,
-    });
-    let late = run(&mut state, &view, wrote(1));
-    assert!(late.changes.is_empty() && state.log.is_empty() && state.sending.len() == 1);
-    let current = run(&mut state, &view, wrote(2));
-    assert_eq!(current.changes.len(), 1);
-    assert!(matches!(state.log.as_slice(), [Logged::Wrote { .. }]));
+    asked(&mut state, &with(&["a", "b"]));
+    let _ = facts(&mut state, &with(&["b"]));
+    assert!(state.sheet.is_none());
+    let replace = run(&mut state, &with(&["b"]), Msg::Press(Press::Replace));
+    assert!(replace.changes.is_empty());
+
+    let mut state = State::new(None);
+    asked(&mut state, &with(&["b"]));
+    let _ = facts(&mut state, &with(&["a", "b"]));
+    let mut replace = run(&mut state, &with(&["a", "b"]), Msg::Press(Press::Replace));
+    assert_eq!(replace.changes.len(), 1, "the file it asked about");
+    let take = answered(replace.changes.remove(0), b"x");
+    let mut then = run(&mut state, &with(&["a", "b"]), take);
+    let PortAsk::Storage(StorageAsk::Write { stick, .. }) = asked_of(then.asks.remove(0)) else {
+        panic!("a write to the stick");
+    };
+    assert_eq!(stick, id("b"));
 }
 
 /// Invariant: A take-away's Write from a process that is not clean keeps, through the lock, exactly its own ticked files by name and SHA-256 and the stick shown, and the lock that follows carries them.
@@ -991,14 +1083,8 @@ fn an_unticked_picture_is_not_the_persons_own_tick_after_another_stick_arrives()
     ]);
     let _ = facts(&mut state, &two);
     assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
-    let _ = run(&mut state, &two, Msg::Press(Press::Copy));
-    let answer = Msg::Codes {
-        ask: ask(state.ticket, "a", "IMG_0001.png"),
-        codes: Ok(Codes {
-            picture: Bytes::new(vec![9; 9]),
-            codes: vec![Bytes::new(seedqr())],
-        }),
-    };
+    let mut pressed = run(&mut state, &two, Msg::Press(Press::Copy));
+    let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
     let out = run(&mut state, &two, answer);
     assert_eq!(copied(&mut state, &two, out), None);
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
@@ -1022,14 +1108,8 @@ fn a_tick_made_on_a_pulled_stick_is_not_the_persons_own_on_the_next() {
     let only_a = TestView::device().with_sticks(vec![stick("a", false, &[("IMG_0001.png", 9)])]);
     let _ = facts(&mut state, &only_a);
     assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
-    let _ = run(&mut state, &only_a, Msg::Press(Press::Copy));
-    let answer = Msg::Codes {
-        ask: ask(state.ticket, "a", "IMG_0001.png"),
-        codes: Ok(Codes {
-            picture: Bytes::new(vec![9; 9]),
-            codes: vec![Bytes::new(seedqr())],
-        }),
-    };
+    let mut pressed = run(&mut state, &only_a, Msg::Press(Press::Copy));
+    let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
     let out = run(&mut state, &only_a, answer);
     assert_eq!(copied(&mut state, &only_a, out), None);
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
@@ -1046,14 +1126,8 @@ fn a_picture_the_person_unticks_and_reticks_comes_in_as_their_own_tick() {
     let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
     let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
     assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
-    let _ = run(&mut state, &view, Msg::Press(Press::Copy));
-    let answer = Msg::Codes {
-        ask: ask(state.ticket, "a", "IMG_0001.png"),
-        codes: Ok(Codes {
-            picture: Bytes::new(vec![9; 9]),
-            codes: vec![Bytes::new(seedqr())],
-        }),
-    };
+    let mut pressed = run(&mut state, &view, Msg::Press(Press::Copy));
+    let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
     let out = run(&mut state, &view, answer);
     assert_eq!(copied(&mut state, &view, out), Some(true));
 }
@@ -1320,10 +1394,10 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
     };
     for (file, inbox) in [(in_id, true), (out_id, false)] {
         let mut state = State::new(None);
-        state.write_ticket = 1;
         state.sending.push(Sending {
-            name: Text::of("v.kdbx"),
+            ask: ask(1, "a", "v.kdbx"),
             id: file,
+            by_flow: false,
             inbox,
             sha: sha(b"bytes"),
             size: 5,
@@ -1439,6 +1513,38 @@ fn a_vault_over_four_mib_is_not_ticked() {
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
     assert_eq!(state.inn, vec![Text::of("small.kdbx")]);
+}
+
+/// Invariant: A name-taken answer that comes once its stick has been pulled asks nothing: the write is given up and said so.
+/// Regression: The name-taken sheet came up for a stick that was no longer in.
+/// Owner: app
+#[test]
+fn a_name_taken_on_a_pulled_stick_asks_nothing() {
+    let view = TestView::device().with_outbox_named("v.kdbx");
+    let file = view.ctx().view.session.outbox()[0].id;
+    let mut state = State::new(None);
+    state.sending.push(Sending {
+        ask: ask(1, "a", "v.kdbx"),
+        id: file,
+        by_flow: false,
+        inbox: false,
+        sha: sha(b"bytes"),
+        size: 5,
+        vault: true,
+    });
+    let taken = Msg::Wrote {
+        sent: Sent {
+            ask: ask(1, "a", "v.kdbx"),
+            file,
+        },
+        how: Wrote::Taken {
+            on_stick: Text::of("v.kdbx"),
+            sha: sha(b"on stick"),
+        },
+    };
+    let _ = run(&mut state, &view, taken);
+    assert!(state.sheet.is_none() && state.names.is_empty());
+    assert!(matches!(state.log.as_slice(), [Logged::Given(_)]));
 }
 
 /// Invariant: A name-taken question for a stick that is pulled is given up, and the sheet closes.
@@ -2009,20 +2115,11 @@ fn a_part_read_from_a_picture_is_held() {
     let part = encoder.next_part();
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("part.png", 9)])]);
     let mut state = State::new(None);
-    state.ticket = 1;
-    state.reading.push(Text::of("part.png"));
+    let _ = facts(&mut state, &view);
+    let mut pressed = run(&mut state, &view, Msg::Press(Press::Copy));
     assert!(!state.holds().typed);
-    let _ = run(
-        &mut state,
-        &view,
-        Msg::Codes {
-            ask: ask(1, "a", "part.png"),
-            codes: Ok(Codes {
-                picture: Bytes::new(vec![9; 9]),
-                codes: vec![Bytes::new(part.as_bytes().to_vec())],
-            }),
-        },
-    );
+    let answer = codes_answered(pressed.asks.remove(0), &[part.as_bytes()]);
+    let _ = run(&mut state, &view, answer);
     assert!(state.holds().typed, "the part is not held");
     state.at_lock();
     assert!(!state.holds().typed, "the lock left the part");

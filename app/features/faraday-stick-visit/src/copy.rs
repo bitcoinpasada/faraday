@@ -12,7 +12,7 @@ use faraday_text::Text;
 
 use crate::arrive::Fx;
 use crate::msg::{Kept, Putting};
-use crate::state::{Ask, Logged, State, TextAsk, Why};
+use crate::state::{Ask, Logged, Reading, State, TextAsk, Why};
 use crate::{Msg, Out};
 
 /// What a failure is, as the person is told.
@@ -40,9 +40,9 @@ fn is_picture(name: &str) -> bool {
     name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".png")
 }
 
-/// The ticked files of the stick shown are asked for, one by one, a picture for its codes. Only
-/// the files not already being read.
-pub(crate) fn copy(state: &mut State, cx: &Ctx<'_>) -> Fx {
+/// The ticked files of the stick shown are asked for, one by one, a picture for its codes. A file
+/// of it already being read is not asked again: its answer is for this press too.
+pub(crate) fn copy(state: &mut State, load: bool, cx: &Ctx<'_>) -> Fx {
     let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) else {
         return Effects::none();
     };
@@ -58,15 +58,23 @@ pub(crate) fn copy(state: &mut State, cx: &Ctx<'_>) -> Fx {
             state.inn.retain(|n| *n != name);
             continue;
         }
-        if state.reading.contains(&name) {
-            continue;
-        }
-        state.reading.push(name.clone());
+        let own = state.inn_own.contains(&name);
         let ask = Ask {
             ticket: state.ticket,
             stick: stick.id.clone(),
             name: name.clone(),
         };
+        let asked = |r: &&mut Reading| r.ask.stick == ask.stick && r.ask.name == ask.name;
+        if let Some(r) = state.reading.iter_mut().find(asked) {
+            r.own |= own;
+            r.load |= load;
+            continue;
+        }
+        state.reading.push(Reading {
+            ask: ask.clone(),
+            own,
+            load,
+        });
         fx = if is_picture(&name) {
             fx.ask(
                 ReadCodes {
@@ -99,49 +107,38 @@ pub(crate) fn copy_load(state: &mut State, cx: &Ctx<'_>) -> Fx {
         .filter(|_| !state.for_key)
         .cloned()
         .zip(shown.map(crate::arrive::identity));
-    let load = match sign {
-        Some(_) => Vec::new(),
-        None => state.inn.clone(),
-    };
-    let fx = copy(state, cx);
-    state.load_names = load;
+    let fx = copy(state, sign.is_none(), cx);
     state.sign = sign;
     fx
 }
 
-/// Whether this answer is for the batch asked last and a file still being read; the name's wait
-/// ends with it.
-fn asked(state: &mut State, ask: &Ask) -> bool {
-    if ask.ticket != state.ticket || !state.reading.contains(&ask.name) {
-        return false;
+/// The read this answer is for, which ends with it: none where it is not waited for (answered
+/// already, or its stick went, whatever came in its place). The file's tick goes, on its own stick.
+fn asked(state: &mut State, ask: &Ask, cx: &Ctx<'_>) -> Option<Reading> {
+    let at = state.reading.iter().position(|r| r.ask == *ask)?;
+    let shown = cx.view.facts.sticks.listed.get(state.shown);
+    if shown.is_some_and(|s| s.id == ask.stick) {
+        state.inn.retain(|n| *n != ask.name);
+        state.inn_own.retain(|n| *n != ask.name);
     }
-    state.reading.retain(|n| *n != ask.name);
-    true
+    Some(state.reading.remove(at))
 }
 
 /// The Inbox is asked to hold the file, as the session names it; its answer says what became of it.
-fn put(ask: &Ask, own: bool, bytes: Bytes) -> Fx {
-    put_as(ask, own, ask.name.clone(), bytes, Putting::File)
+fn put(read: &Reading, bytes: Bytes) -> Fx {
+    put_as(read, read.ask.name.clone(), bytes, Putting::File)
 }
 
-/// The Inbox is asked to hold `bytes` under `name`, what the stick's file `ask` gave as `from`.
-fn put_as(ask: &Ask, own: bool, name: Text, bytes: Bytes, from: Putting) -> Fx {
+/// The Inbox is asked to hold `bytes` under `name`, what the stick's file `read` gave as `from`.
+fn put_as(read: &Reading, name: Text, bytes: Bytes, from: Putting) -> Fx {
     let size = bytes.expose().len() as u64;
     Effects::none().change(
         PutInbox { name, bytes },
-        (
-            Ask {
-                ticket: ask.ticket,
-                stick: ask.stick.clone(),
-                name: ask.name.clone(),
-            },
-            own,
-            size,
-            from,
-        ),
-        |(ask, own, size, from), done| Msg::Put {
+        (read.ask.clone(), read.own, read.load, size, from),
+        |(ask, own, load, size, from), done| Msg::Put {
             ask,
             own,
+            load,
             size,
             from,
             kept: done.ok().map(|a| Kept {
@@ -154,24 +151,21 @@ fn put_as(ask: &Ask, own: bool, name: Text, bytes: Bytes, from: Putting) -> Fx {
 }
 
 /// The Inbox's answer to a file put there. A file that reads as a secret and was not ticked by
-/// the person is taken out again, whichever batch asked; the rest of the answer is for the batch
-/// asked last only. The same file is marked the same as the stick's only under its own name.
+/// the person is taken out again. The same file is marked the same as the stick's only under its
+/// own name.
 pub(crate) fn put_answer(
     state: &mut State,
-    ask: &Ask,
-    own: bool,
+    read: &Reading,
     size: u64,
     from: Putting,
     kept: Option<Kept>,
     cx: &Ctx<'_>,
 ) -> Fx {
-    let current = ask.ticket == state.ticket;
+    let (ask, own) = (&read.ask, read.own);
     let Some(kept) = kept else {
-        if current {
-            state
-                .log
-                .push(Logged::NotRead(ask.name.clone(), Why::Other));
-        }
+        state
+            .log
+            .push(Logged::NotRead(ask.name.clone(), Why::Other));
         return Effects::none();
     };
     let secret = cx
@@ -183,12 +177,12 @@ pub(crate) fn put_answer(
     // A picture's codes said what it holds before it was put: one held as a secret only because
     // nothing can be said of it (no code, a part, text) came in as a file, and stays.
     if from == Putting::Picture {
-        if current && kept.new && kept.name != ask.name {
+        if kept.new && kept.name != ask.name {
             state
                 .log
                 .push(Logged::KeptAs(ask.name.clone(), kept.name.clone()));
         }
-        if current && kept.name == ask.name {
+        if kept.name == ask.name {
             state.same.put(&ask.stick, &ask.name, size, false);
         }
         return Effects::none();
@@ -199,30 +193,24 @@ pub(crate) fn put_answer(
         crate::left::on(state, cx, &ask.stick, &ask.name);
     }
     if from != Putting::File {
-        return read_from_picture(state, ask, own, secret, from, &kept, cx);
+        return read_from_picture(state, read, secret, from, &kept, cx);
     }
     if !own && kept.new && secret {
-        if current {
-            state.log.push(Logged::NotCopied(ask.name.clone()));
-        }
+        state.log.push(Logged::NotCopied(ask.name.clone()));
         return Effects::none().change(RemoveFile(kept.file), (), |(), _done| Msg::Marked);
     }
     // The Inbox held a different file of the name: this one is kept beside it, and said so.
-    if current && kept.new && kept.name != ask.name {
+    if kept.new && kept.name != ask.name {
         state
             .log
             .push(Logged::KeptAs(ask.name.clone(), kept.name.clone()));
     }
-    if current && kept.name == ask.name {
+    if kept.name == ask.name {
         state.same.put(&ask.stick, &ask.name, size, false);
     }
     // A file Import and load copied loads at the pull, whatever name the Inbox kept it under; a
     // secret only on the person's own tick, as for a new file, though the Inbox already held it.
-    if current
-        && (own || !secret)
-        && state.load_names.contains(&ask.name)
-        && !state.load_after.contains(&kept.file)
-    {
+    if read.load && (own || !secret) && !state.load_after.contains(&kept.file) {
         state.load_after.push(kept.file);
     }
     // Import and sign: the one PSBT it copied is in, and the Inbox reads it as one: its review
@@ -233,30 +221,23 @@ pub(crate) fn put_answer(
         .inbox()
         .iter()
         .any(|f| f.id == kept.file && f.kind == FileKind::Psbt);
-    if let Some((_, from)) = state
-        .sign
-        .take_if(|(name, _)| current && psbt && *name == ask.name)
-    {
+    if let Some((_, from)) = state.sign.take_if(|(name, _)| psbt && *name == ask.name) {
         return Effects::none().out(Out::Sign(kept.file, from));
     }
     Effects::none()
 }
 
-/// The Inbox's answer to what a picture's codes held, put in Files, for the batch asked last: it
-/// is said with the name the Inbox gave it, and loads at the pull where it is a SeedQR's words
+/// The Inbox's answer to what a picture's codes held, put in Files: it is said with the name the Inbox gave it, and loads at the pull where it is a SeedQR's words
 /// (whichever button copied it, as `main` loaded it) or what Import and load copied.
 fn read_from_picture(
     state: &mut State,
-    ask: &Ask,
-    own: bool,
+    read: &Reading,
     secret: bool,
     from: Putting,
     kept: &Kept,
     cx: &Ctx<'_>,
 ) -> Fx {
-    if ask.ticket != state.ticket {
-        return Effects::none();
-    }
+    let ask = &read.ask;
     let load = match from {
         Putting::Words => {
             state
@@ -268,7 +249,7 @@ fn read_from_picture(
             state
                 .log
                 .push(Logged::ReadInto(ask.name.clone(), kept.name.clone()));
-            (own || !secret) && state.load_names.contains(&ask.name)
+            (read.own || !secret) && read.load
         }
         Putting::File | Putting::Picture => false,
     };
@@ -288,34 +269,23 @@ fn read_from_picture(
     Effects::none()
 }
 
-/// A file's bytes, or why not. A stick no longer listed, or another batch, is dropped.
+/// A file's bytes, or why not. An answer no longer waited for is dropped.
 pub(crate) fn read(
     state: &mut State,
     ask: &Ask,
     bytes: Result<Bytes, Failure>,
     cx: &Ctx<'_>,
 ) -> Fx {
-    if !asked(state, ask)
-        || !cx
-            .view
-            .facts
-            .sticks
-            .listed
-            .iter()
-            .any(|s| s.id == ask.stick)
-    {
+    let Some(read) = asked(state, ask, cx) else {
         return Effects::none();
-    }
-    let own = state.inn_own.contains(&ask.name);
-    state.inn.retain(|n| *n != ask.name);
-    state.inn_own.retain(|n| *n != ask.name);
+    };
     match bytes {
         // A vault read: the vault owner keeps the stick its bytes are on (`main`'s `vault-from`).
         Ok(bytes) if faraday_codec::vault_file::is_vault_file(bytes.expose()) => {
             let sha = faraday_crypto::sha256_whole(cx.compute, bytes.expose());
-            crate::on_stick::told(&ask.stick, sha, cx).and(put(ask, own, bytes))
+            crate::on_stick::told(&ask.stick, sha, cx).and(put(&read, bytes))
         }
-        Ok(bytes) => put(ask, own, bytes),
+        Ok(bytes) => put(&read, bytes),
         Err(failure) => {
             state
                 .log
@@ -337,20 +307,10 @@ pub(crate) fn codes(
     codes: Result<Codes, Failure>,
     cx: &Ctx<'_>,
 ) -> Fx {
-    if !asked(state, ask)
-        || !cx
-            .view
-            .facts
-            .sticks
-            .listed
-            .iter()
-            .any(|s| s.id == ask.stick)
-    {
+    let Some(of) = asked(state, ask, cx) else {
         return Effects::none();
-    }
-    let own = state.inn_own.contains(&ask.name);
-    state.inn.retain(|n| *n != ask.name);
-    state.inn_own.retain(|n| *n != ask.name);
+    };
+    let own = of.own;
     let read = match codes {
         Ok(read) => read,
         Err(failure) => {
@@ -374,7 +334,7 @@ pub(crate) fn codes(
     }
     if read.codes.is_empty() {
         state.log.push(Logged::NoCode(ask.name.clone()));
-        return put_as(ask, own, ask.name.clone(), read.picture, Putting::Picture);
+        return put_as(&of, ask.name.clone(), read.picture, Putting::Picture);
     }
     let stem = stem(&ask.name);
     let mut made: Vec<(Text, Bytes, Putting)> = Vec::new();
@@ -386,11 +346,7 @@ pub(crate) fn codes(
         // picture being a file until then.
         if faraday_intake::is_compact_text(payload) {
             state.asks.push(TextAsk {
-                of: Ask {
-                    ticket: ask.ticket,
-                    stick: ask.stick.clone(),
-                    name: ask.name.clone(),
-                },
+                of: ask.clone(),
                 code: Bytes::new(payload.clone()),
             });
             asked = true;
@@ -438,10 +394,10 @@ pub(crate) fn codes(
     }
     let mut fx = Effects::none();
     for (name, bytes, from) in made {
-        fx = fx.and(put_as(ask, own, name, bytes, from));
+        fx = fx.and(put_as(&of, name, bytes, from));
     }
     let name = ask.name.clone();
-    fx.and(put_as(ask, own, name, read.picture, Putting::Picture))
+    fx.and(put_as(&of, name, read.picture, Putting::Picture))
 }
 
 /// The answer to the first code waiting (`main`'s `text_seed_answer`): Load puts its words in
@@ -451,14 +407,18 @@ pub(crate) fn text_answer(state: &mut State, load: bool) -> Fx {
     if state.asks.is_empty() {
         return Effects::none();
     }
-    let TextAsk { mut of, code } = state.asks.remove(0);
+    let TextAsk { of, code } = state.asks.remove(0);
     match seedqr_words(code.expose()).filter(|_| load) {
         Some(words) => {
             let name = Text::fill("{}-words.txt", &[stem(&of.name)]);
-            // The answer is the person's, whichever batch is asked since.
-            of.ticket = state.ticket;
             let bytes = Bytes::new(words.as_bytes().to_vec());
-            put_as(&of, true, name, bytes, Putting::Words)
+            // The person's own word.
+            let read = Reading {
+                ask: of,
+                own: true,
+                load: true,
+            };
+            put_as(&read, name, bytes, Putting::Words)
         }
         None => {
             state.log.push(Logged::Left(of.name));

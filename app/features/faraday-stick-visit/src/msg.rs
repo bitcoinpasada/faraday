@@ -114,6 +114,8 @@ pub enum Msg {
         ask: Ask,
         /// The person ticked the file themselves.
         own: bool,
+        /// Import and load asked for the file: it loads at the pull.
+        load: bool,
         /// The file's length, for marking it the same as the stick's.
         size: u64,
         /// What was put: the stick's file, or what its picture's codes held.
