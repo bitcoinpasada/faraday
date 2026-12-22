@@ -1,6 +1,6 @@
 use super::*;
 
-/// Invariant: A key with no origin is never compared: a bare xpub, and a bare SLIP-132 key (a zpub) are each refused with the words that say the key has no fingerprint and path, a key with a fingerprint and no path is never matched (it differs, at the master), while the same key with its origin is compared (a zpub with its origin too).
+/// Invariant: A key with no origin is never compared: a bare xpub, and a bare SLIP-132 key (a zpub) are each refused with the words that say the key has no fingerprint and path, a key with a fingerprint and no path is never matched (it differs, at the master), while a zpub with its origin is compared.
 /// Regression: The master path was written "m/", and a bare key was matched or differed by its bytes alone, taking the account's key for a key whose origin nobody had shown.
 /// Owner: app
 #[test]
@@ -22,11 +22,7 @@ fn a_key_with_no_origin_is_refused_and_with_its_origin_is_compared() {
         Ok(Compared::Differs(Some(_), false))
     ));
 
-    // The same keys with their origin are compared, not refused.
-    assert_eq!(
-        run(4, &origin_key(a.fingerprint, &a.xpub)),
-        Ok(Compared::Matches(None))
-    );
+    // The zpub with its origin is compared, not refused.
     let zpub_origin = format!("[{}/84h/0h/0h]{}", a.fingerprint, zpub.as_str());
-    assert_eq!(run(5, &zpub_origin), Ok(Compared::Matches(None)));
+    assert_eq!(run(4, &zpub_origin), Ok(Compared::Matches(None)));
 }

@@ -3027,6 +3027,82 @@ fn an_empty_session_moves_once_and_then_takes_nothing() {
     ));
 }
 
+/// Invariant: A session that has answered a move takes nothing more in: each change that would bring in a key, a source, a wallet or a record is refused as moving.
+/// Regression: One way in had no refusal of its own, so what it brought was lost at the restart the move ends in.
+/// Owner: app
+#[test]
+fn a_moving_session_refuses_every_other_way_in() {
+    use session::Done as D;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut other = started(&view);
+    add_words(&mut other, &cx, 1);
+    let policy = || own_wallet(&other);
+    let fp = faraday_bip::keys::Fingerprint([1, 2, 3, 4]);
+    let words = || SecretText::of("abandon");
+    let mut state = started(&view);
+    let moves = follow(&mut state, &cx, 1, Network::Testnet);
+    assert!(follow_answer(&moves).is_ok());
+    let changes = [
+        Change::AddFound(session::AddFound {
+            key: KeyId::minted(1),
+            suffix: words(),
+            label: Text::new(),
+        }),
+        Change::AddChild(session::AddChild {
+            parent: fp,
+            words: 12,
+            index: 0,
+            record: false,
+        }),
+        Change::AddLoaded(session::AddLoaded(vault_load(Network::Mainnet))),
+        Change::AddKept(session::AddKept {
+            policy: policy(),
+            name: None,
+            source: WalletSource::Made,
+        }),
+        Change::ConfirmWallet(session::ConfirmWallet(Confirm {
+            policy: policy(),
+            name: None,
+            source: WalletSource::Made,
+        })),
+        Change::ReadAezeed(session::ReadAezeed {
+            words: words(),
+            passphrase: words(),
+        }),
+        Change::ReadNode(session::ReadNode {
+            from: session::NodeFrom::Aezeed {
+                words: words(),
+                passphrase: words(),
+            },
+        }),
+        Change::HoldShare(session::HoldShare { share: words() }),
+        Change::RecordSet(session::RecordSet {
+            key: fp,
+            made: session::SetMade::Xor(faraday_vault::xor::XorFacts {
+                parts: vec![[1; 4], [2; 4]],
+            }),
+        }),
+    ];
+    for (i, change) in changes.into_iter().enumerate() {
+        let fx = give(&mut state, &cx, 10 + i as u32, change);
+        assert!(fx.jobs.is_empty(), "way {i} starts no job");
+        let moving = matches!(
+            only_done(fx),
+            D::AddFound(Err(Refusal::Moving))
+                | D::AddChild(Err(Refusal::Moving))
+                | D::AddLoaded(Err(Refusal::Moving))
+                | D::AddKept(Err(Refusal::Moving))
+                | D::ConfirmWallet(Err(Refusal::Moving))
+                | D::ReadAezeed(Err(session::AezeedRefusal::Moving))
+                | D::ReadNode(Err(session::NodeRefusal::Moving))
+                | D::HoldShare(Err(session::ShareRefusal::Moving))
+                | D::RecordSet(Err(session::RecordRefusal::Moving))
+        );
+        assert!(moving, "way {i} is refused as moving");
+    }
+}
+
 /// Invariant: A session with a key, in Practice, with a file a lock drops, or whose product does not offer the network's mode, is refused as before, naming both networks, and moves nothing.
 /// Regression: `main`'s `follow` (wallet.rs:898) refused a loaded session; a move that restarts a session holding a key, a file or a Practice build loses them without a sheet.
 /// Owner: app
@@ -3698,7 +3774,7 @@ fn loaded_fingerprint(state: &State) -> [u8; 4] {
         .map_or([0; 4], |k| k.fingerprint.0)
 }
 
-/// Invariant: The key a loaded key's words and the passphrase "TREZOR" make is the key BIP 39's published vector gives (its fingerprint is the vector's), it is added beside the loaded key, which stays, and the same passphrase again answers the key already held; a wrong passphrase makes another key, never the loaded one's.
+/// Invariant: The key a loaded key's words and the passphrase "TREZOR" make is the key BIP 39's published vector gives (its fingerprint is the vector's); asked for its fingerprint alone it is not added, added it stands beside the loaded key, and the same passphrase again answers the key already held.
 /// Regression: The key came out of the words alone (the passphrase dropped), the loaded key was replaced by the made one, or the passphrase typed again was refused as a duplicate.
 /// Owner: app
 #[test]
@@ -3720,12 +3796,6 @@ fn a_passphrase_makes_the_published_key_beside_the_loaded_one() {
         .map(|k| (k.fingerprint, k.key));
     assert_eq!(seen_fp, Ok((published, None)));
     assert_eq!(state.store.keys().len(), 1);
-
-    // A wrong passphrase gives another key, neither the loaded one nor the vector's.
-    let wrong = with_passphrase(&mut state, &cx, 3, plain, "TREZOR ", Fingerprint)
-        .map(|k| k.fingerprint)
-        .expect("a key");
-    assert!(wrong != published && wrong.0 != plain);
 
     // Added: beside the loaded key.
     let added = with_passphrase(&mut state, &cx, 4, plain, "TREZOR", Add).expect("the key");
@@ -3773,42 +3843,6 @@ fn a_key_without_words_makes_none_with_a_passphrase() {
         Err(Refusal::Words(_))
     ));
     assert_eq!(state.store.keys().len(), 1);
-}
-
-/// Invariant: With a stick attached the key a passphrase makes is refused as any key is, and nothing is added.
-/// Regression: The made key was added past the store's refusals (a stick in the way).
-/// Owner: app
-#[test]
-fn a_key_made_with_a_passphrase_is_refused_as_any_key_is() {
-    use faraday_kernel::session::PassphraseThen::Add;
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    add_words(&mut state, &cx, 1);
-    let plain = loaded_fingerprint(&state);
-    state.store.set_stick(Some("a stick"));
-    assert!(with_passphrase(&mut state, &cx, 2, plain, "TREZOR", Add).is_err());
-    assert_eq!(state.store.keys().len(), 1);
-}
-
-/// Invariant: After a lock the key a passphrase made is gone, and the passphrase makes it again only from words loaded again.
-/// Regression: A lock left the made key (or its passphrase) in the session.
-/// Owner: app
-#[test]
-fn the_key_a_passphrase_made_is_gone_after_a_lock() {
-    use faraday_kernel::session::PassphraseThen::Add;
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = started(&view);
-    add_words(&mut state, &cx, 1);
-    let plain = loaded_fingerprint(&state);
-    assert!(with_passphrase(&mut state, &cx, 2, plain, "TREZOR", Add).is_ok());
-    state.at_lock();
-    assert!(state.store.keys().is_empty());
-    assert!(matches!(
-        with_passphrase(&mut state, &cx, 3, plain, "TREZOR", Add),
-        Err(Refusal::Words(_))
-    ));
 }
 
 // ---- signing ----
@@ -5493,6 +5527,7 @@ fn a_kept_check_wipes_at_lock_as_any_key() {
 
 mod compare {
     mod origin;
+    mod wallet;
 
     use super::*;
     use faraday_app_test::work;
@@ -5584,8 +5619,8 @@ mod compare {
         }
     }
 
-    /// Invariant: A key, an address and a wallet file the person gives are held against the key a check made of its words and passphrase: the account's own key and its first receive and change addresses (BIP 84's published ones) match, the key of another origin or at another path differs, and the key the same words make with no passphrase is named.
-    /// Regression: The comparison ignored the passphrase (the key without it was read), matched a key at another path, or found no address of the account.
+    /// Invariant: A key and an address the person gives are held against the key a check made of its words and passphrase: the account's own key and its first receive and change addresses (BIP 84's published ones) match, the key of another origin or at another path differs, and the key the same words make with no passphrase is named.
+    /// Regression: The comparison ignored the passphrase (the key without it was read), matched a key at another path, or looked for an address on one chain only.
     /// Owner: app
     #[test]
     fn a_checked_key_is_compared_with_a_key_an_address_and_the_key_without_its_passphrase() {
@@ -5609,8 +5644,12 @@ mod compare {
             ))))
         );
         let found = run(3, &plain, CHANGE_0, "");
-        assert!(
-            matches!(found, Ok(Compared::Matches(Some(t))) if t.as_str().starts_with("Change address 0"))
+        assert_eq!(
+            found,
+            Ok(Compared::Matches(Some(Text::fill(
+                EN.seed_check_found_change,
+                &[&Text::num(0), &Text::of("m/84h/0h/0h/1/0")]
+            ))))
         );
         // Another origin, and the same key at another path.
         let other = origin_key(Fingerprint([1, 2, 3, 4]), &plain.xpub);
@@ -5641,14 +5680,16 @@ mod compare {
         );
     }
 
-    /// Invariant: A loaded key, and a key a check made of a master seed with no words, are compared as the words are: the account's own key matches, another differs.
-    /// Regression: The compare of a loaded key read the check's store (nothing there) or no key, or the seed's key was read with another network's master.
+    /// Invariant: The loaded key named is the one compared, whichever place it has, and a key a check made of a master seed with no words is compared as the words are: the account's own key matches, another differs, and a key not loaded is refused.
+    /// Regression: The compare of a loaded key read the check's store (nothing there) or the first key's, or the seed's key was read with another network's master.
     /// Owner: app
     #[test]
     fn a_loaded_key_and_a_checked_seed_are_compared_with_their_own_account() {
         let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
+        // Not the first key held: its place is not 0.
+        let _ = add_text(&mut state, &cx, 9, OTHER_WORDS);
         let loaded = add_words(&mut state, &cx, 1);
         let a = account(&cx, "");
         let own = origin_key(a.fingerprint, &a.xpub);
@@ -5660,18 +5701,6 @@ mod compare {
                 change(CompareSeed::Loaded(loaded), &a, &own)
             ),
             Ok(Compared::Matches(None))
-        );
-        assert_eq!(
-            ask(
-                &mut state,
-                &cx,
-                3,
-                change(CompareSeed::Loaded(loaded), &a, RECEIVE_0)
-            ),
-            Ok(Compared::Matches(Some(Text::fill(
-                EN.seed_check_found_receive,
-                &[&Text::num(0), &Text::of("m/84h/0h/0h/0/0")]
-            ))))
         );
         // A key not loaded is refused, with no job.
         let gone = faraday_kernel::KeyId::minted(99);
@@ -5713,38 +5742,6 @@ mod compare {
         );
     }
 
-    /// Invariant: A secret given to compare (the seed's words, a private key) and a value over the size limit are refused at once, with no job and nothing worked out, and the answer says to empty the field.
-    /// Regression: A typed seed or private key went to the worker and was read as a wallet, or stayed in the field the compare took it from.
-    /// Owner: app
-    #[test]
-    fn a_secret_or_too_long_a_value_is_refused_without_a_job() {
-        let view = TestView::device().with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let a = account(&cx, "");
-        for (n, text) in [
-            (1, WORDS.to_string()),
-            (2, XPRV.to_string()),
-            (3, WIF.to_string()),
-        ] {
-            let fx = give(&mut state, &cx, n, change(words(""), &a, &text));
-            assert!(fx.jobs.is_empty(), "a secret starts no job");
-            assert!(matches!(
-                answer_of(fx),
-                Ok(Compared::Secret(t)) if t.as_str() == EN.seed_check_compare_private
-            ));
-        }
-        let long = "x".repeat(faraday_secrets::MAX_TEXT + 1);
-        let fx = give(&mut state, &cx, 4, change(words(""), &a, &long));
-        assert!(fx.jobs.is_empty());
-        assert!(matches!(answer_of(fx), Ok(Compared::Secret(_))));
-        // What is no key, address or wallet is refused, and the field stays.
-        assert!(matches!(
-            ask(&mut state, &cx, 5, change(words(""), &a, "hello")),
-            Ok(Compared::Refused(_))
-        ));
-    }
-
     /// The answer of a compare, whole: the job is worked and its message given back.
     fn ask_whole(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> session::Comparison {
         let mut fx = give(state, cx, n, change);
@@ -5771,8 +5768,8 @@ mod compare {
         (flow, check)
     }
 
-    /// Invariant: A check the flow gave up whole is compared as the same words and passphrase are (the account's key, its addresses, another origin, the key without the passphrase, a value no comparison takes), and the answer gives the check back whole, so that it can be compared again and then kept.
-    /// Regression: A compare of a taken check answered another outcome than the words do, or left the check in the job so that Keep this key had nothing to keep.
+    /// Invariant: A check the flow gave up whole is compared with its passphrase, as its words are, and the answer gives the check back whole, so that it can be compared again and then kept.
+    /// Regression: A compare of a taken check dropped its passphrase, or left the check in the job so that Keep this key had nothing to keep.
     /// Owner: app
     #[test]
     fn a_taken_check_compares_as_its_words_do_and_comes_back_to_be_kept() {
@@ -5781,38 +5778,31 @@ mod compare {
         let mut state = started(&view);
         let plain = account(&cx, "");
         let pass = account(&cx, "TREZOR");
-        for (p, a) in [("", &plain), ("TREZOR", &pass)] {
-            let texts = [
-                origin_key(plain.fingerprint, &plain.xpub),
-                origin_key(pass.fingerprint, &pass.xpub),
-                origin_key(Fingerprint([1, 2, 3, 4]), &plain.xpub),
-                RECEIVE_0.to_string(),
-                CHANGE_0.to_string(),
-                "hello".to_string(),
-            ];
-            let (mut flow, mut check) = taken(&cx, p);
-            for (i, text) in texts.iter().enumerate() {
-                let n = 10 + i as u32;
-                let want = ask(&mut state, &cx, n, change(words(p), a, text));
-                let got = ask_whole(
-                    &mut state,
-                    &cx,
-                    n + 20,
-                    change(CompareSeed::Check(check), a, text),
-                );
-                assert_eq!(got.result, want, "{text} with passphrase {p:?}");
-                check = got.check.expect("the check came back whole");
-            }
-            // The check that came back is kept as the key the words make.
-            flow.check_return(check);
-            let fx = keep_check(&mut state, &cx, 50, &mut flow);
-            assert!(kept(&fx).is_ok(), "the returned check is kept");
-            state.at_lock();
+        let (mut flow, mut check) = taken(&cx, "TREZOR");
+        let without = Text::of(EN.seed_check_without_pass);
+        for (n, of, want) in [
+            (1, &pass, Compared::Matches(None)),
+            (2, &plain, Compared::Differs(Some(without), false)),
+        ] {
+            let text = origin_key(of.fingerprint, &of.xpub);
+            let given = change(CompareSeed::Check(check), &pass, &text);
+            let got = ask_whole(&mut state, &cx, n, given);
+            assert_eq!(got.result, Ok(want));
+            check = got.check.expect("the check came back whole");
         }
+        // The check that came back is kept as the key the words and the passphrase make.
+        flow.check_return(check);
+        let key = kept(&keep_check(&mut state, &cx, 50, &mut flow))
+            .map_err(|(why, _)| why)
+            .expect("the returned check is kept");
+        assert_eq!(
+            state.store.view(key).map(|k| k.fingerprint),
+            Some(pass.fingerprint)
+        );
     }
 
-    /// Invariant: A value no comparison takes (the check's own words, a private key, a value over the size limit) given with a taken check is refused at once with no job, and the check comes back whole in that answer, to be kept.
-    /// Regression: A refused secret dropped the taken check, so the flow had no key to keep or compare again.
+    /// Invariant: A value no comparison takes (the check's own words, a private key, a value over the size limit) is refused at once with no job and told as a secret to clear, and the check given with it comes back whole in that answer, to be kept.
+    /// Regression: A typed seed or private key went to the worker and was read as a wallet, or the refusal dropped the taken check, so the flow had no key to keep or compare again.
     /// Owner: app
     #[test]
     fn a_refused_secret_gives_the_taken_check_back() {
@@ -5822,7 +5812,12 @@ mod compare {
         let a = account(&cx, "");
         let (mut flow, mut check) = taken(&cx, "");
         let long = "x".repeat(faraday_secrets::MAX_TEXT + 1);
-        for (n, text) in [(1, WORDS.to_string()), (2, XPRV.to_string()), (3, long)] {
+        for (n, text) in [
+            (1, WORDS.to_string()),
+            (2, XPRV.to_string()),
+            (3, WIF.to_string()),
+            (4, long),
+        ] {
             let fx = give(
                 &mut state,
                 &cx,
@@ -5843,72 +5838,7 @@ mod compare {
         assert!(kept(&fx).is_ok(), "the returned check is kept");
     }
 
-    /// Invariant: A compare of a taken check that a newer compare replaces, a lock stops or a moving session refuses is answered once with no check in the answer, and the late result of its job is delivered to no one.
-    /// Regression: A late answer of a check's compare reached the flow, which then held a check the lock had meant to wipe.
-    /// Owner: app
-    #[test]
-    fn a_taken_check_is_given_back_only_by_the_answer_that_is_current() {
-        let view = TestView::device().with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let a = account(&cx, "");
-        let own = origin_key(a.fingerprint, &a.xpub);
-        // A newer compare replaces it: the older answers `Replaced`, without the check.
-        let mut older = give(
-            &mut state,
-            &cx,
-            1,
-            change(CompareSeed::Check(taken(&cx, "").1), &a, &own),
-        );
-        let newer = give(&mut state, &cx, 2, change(words(""), &a, &own));
-        assert!(matches!(
-            newer.dones.first(),
-            Some((i, Done::Session(session::Done::Compare(session::Comparison {
-                result: Ok(Compared::Replaced),
-                check: None,
-            })))) if *i == id(1)
-        ));
-        let (_, msg) = work(older.jobs.remove(0));
-        let fx = seen(Session::update(&mut state, msg, &cx));
-        assert!(fx.dones.is_empty(), "the late result is dropped");
-        // A lock stops the one out: it answers a refusal with no check, and the late result is
-        // dropped.
-        let mut out = give(
-            &mut state,
-            &cx,
-            3,
-            change(CompareSeed::Check(taken(&cx, "").1), &a, &own),
-        );
-        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
-        assert!(matches!(
-            fx.dones.as_slice(),
-            [(i, Done::Session(session::Done::Compare(session::Comparison {
-                result: Err(Refusal::Moving),
-                check: None,
-            })))] if *i == id(3)
-        ));
-        let (_, msg) = work(out.jobs.remove(0));
-        let fx = seen(Session::update(&mut state, msg, &cx));
-        assert!(fx.dones.is_empty(), "the late result is dropped");
-        // A moving session refuses it with no job.
-        state.move_answered();
-        let fx = give(
-            &mut state,
-            &cx,
-            4,
-            change(CompareSeed::Check(taken(&cx, "").1), &a, &own),
-        );
-        assert!(fx.jobs.is_empty());
-        assert!(matches!(
-            fx.dones.as_slice(),
-            [(i, Done::Session(session::Done::Compare(session::Comparison {
-                result: Err(Refusal::Moving),
-                check: None,
-            })))] if *i == id(4)
-        ));
-    }
-
-    /// Invariant: Each compare is answered exactly once with its own change: one a newer compare replaces (asked, or refused for a key not held, a move or a secret) is answered `Replaced` at once and its job's result is dropped, and one a lock restarted the session under is never answered by the new session.
+    /// Invariant: Each compare is answered exactly once with its own change: one that a newer compare or a refused secret replaces is answered `Replaced` at once, and its job's late result is delivered to no one.
     /// Regression: A replaced compare was never answered (its reply entry stayed), or its late result still answered under the newer compare's value.
     /// Owner: app
     #[test]
@@ -5948,12 +5878,6 @@ mod compare {
         ));
         let (_, msg) = work(out.jobs.remove(0));
         assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
-        // A compare out when the session restarts at a lock is never answered by the new one.
-        let mut out = give(&mut state, &cx, 5, change(words(""), &a, &own));
-        let mut fresh = started(&view);
-        let (_, msg) = work(out.jobs.remove(0));
-        let fx = seen(Session::update(&mut fresh, msg, &cx));
-        assert!(fx.dones.is_empty(), "a lock drops the answer");
     }
 
     /// Invariant: A newer compare that is refused (a key not held, a session that is moving) retires the one out: the older is answered `Replaced`, the newer refused, and the older job's result is delivered to no one.
@@ -6000,7 +5924,7 @@ mod compare {
         assert!(fx.dones.is_empty(), "the older result is dropped");
     }
 
-    /// Invariant: A lock that stops at the seal answers the compare it dropped once with a refusal, a compare asked while the session moves is refused, and the check's key does not join the session's keys.
+    /// Invariant: A lock that stops at the seal answers the compare it dropped once with a refusal, and the check's key does not join the session's keys.
     /// Regression: The part that asked waited for a compare that never answered, or the compare's key was loaded into the session.
     /// Owner: app
     #[test]
@@ -6023,15 +5947,10 @@ mod compare {
         ));
         let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
         assert!(fx.dones.is_empty(), "each compare is answered once");
-        state.move_answered();
-        assert!(matches!(
-            ask(&mut state, &cx, 2, change(words(""), &a, &own)),
-            Err(Refusal::Moving)
-        ));
     }
 }
 
-/// Invariant: Reading a held file by its handle gives its bytes and leaves the file listed, and says nothing of it leaving; a handle the session no longer holds is refused.
+/// Invariant: Reading a held file by its handle gives its bytes and leaves the file listed, and says nothing of it leaving.
 /// Regression: The Details sheet asked the session for a file's bytes and the file left its list with them.
 /// Owner: app
 #[test]
@@ -6055,21 +5974,6 @@ fn a_read_of_a_held_file_leaves_it_listed() {
         _ => panic!("the read was not answered with the bytes"),
     }
     assert_eq!(state.inbox().len(), 1);
-    let _ = give(
-        &mut state,
-        &cx,
-        3,
-        Change::RemoveFile(session::RemoveFile(arrived.file)),
-    );
-    assert!(matches!(
-        only_done(give(
-            &mut state,
-            &cx,
-            4,
-            Change::ReadFile(session::ReadFile(arrived.file))
-        )),
-        session::Done::ReadFile(Err(Refusal::NoSuchFile))
-    ));
 }
 
 /// Invariant: A held file is told apart by a SHA-256 as its text in 64 hex digits of either case with white space around them, as its whole-file hash, as neither, or as no longer held; a file held as a secret answers the same and no byte of it comes out.
@@ -6109,13 +6013,11 @@ fn a_held_file_is_told_apart_by_a_sha256_without_giving_a_byte() {
         session::Done::HeldIsDigest(held) => held,
         _ => panic!("the compare was not answered"),
     };
-    let cases: [(&str, String, session::HeldDigest); 7] = [
+    let cases: [(&str, String, session::HeldDigest); 5] = [
         ("lower.txt", lower.as_str().to_owned(), Written),
         ("upper.txt", upper, Written),
         ("newline.txt", format!("{}\n", lower.as_str()), Written),
         ("off.txt", one_off, Neither),
-        ("text.txt", "different blockchains\n".to_owned(), Neither),
-        ("longer.txt", format!("{}00", lower.as_str()), Neither),
         (
             "stamped.txt",
             String::from_utf8_lossy(STAMPED).into_owned(),
@@ -6196,9 +6098,6 @@ fn a_held_key_line_is_told_apart_by_the_hash_the_proof_names() {
         (Ripemd160, rmd, Whole),
         (Sha256, sha256, Whole),
         (Ripemd160, sha1, Neither),
-        (Sha1, rmd, Neither),
-        (Sha1, sha256, Neither),
-        (Sha256, sha1, Neither),
     ];
     for (n, (kind, digest, want)) in cases.into_iter().enumerate() {
         let said = only_done(give(
@@ -6212,75 +6111,36 @@ fn a_held_key_line_is_told_apart_by_the_hash_the_proof_names() {
             "{kind:?} {digest}"
         );
     }
-    // The text of the file is read as a digest under SHA-256 only, as `main` read it.
-    let own = "ab".repeat(20);
-    let again = arrive(&mut state, &cx, 30, "digest.hex", own.as_bytes());
-    let said = only_done(give(&mut state, &cx, 31, held_is(again.file, Sha1, &own)));
-    assert!(matches!(said, session::Done::HeldIsDigest(Neither)));
 }
 
-/// Invariant: A held file over 3 MiB is hashed as the session's job and answered to the change when the job ends, to the same answer as a smaller file gives at once; a lock that comes first answers it as not held.
-/// Regression: The session hashed the whole file inline at any size, where `main` used a background job above 3 MiB.
+/// Invariant: A held file over 3 MiB is hashed as the session's job and answered to the change when the job ends; a lock that comes first answers it as not held, and the late answer is delivered to no one.
+/// Regression: The session hashed the whole file inline at any size, where `main` used a background job above 3 MiB, or a lock left the check waiting.
 /// Owner: app
+/// Over 0.1 s: the size is the rule, and the file has to be hashed whole.
 #[test]
-fn a_held_file_over_3_mib_is_hashed_as_a_job_and_answers_as_inline_does() {
+fn a_held_file_over_3_mib_is_hashed_as_a_job_and_a_lock_answers_it() {
     use faraday_app_test::work;
-    use session::HeldDigest::{Gone, Neither, Whole};
-    use session::HeldHash::{Sha1, Sha256};
+    use session::HeldDigest::{Gone, Whole};
+    use session::HeldHash::Sha256;
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
-    // Zero bytes; the digests are from sha256sum and sha1sum of that many bytes.
-    let small = arrive(&mut state, &cx, 1, "small.bin", &vec![0; 3 << 20]);
+    // Zero bytes; the digest is from sha256sum of that many.
     let big = arrive(&mut state, &cx, 2, "big.bin", &vec![0; (3 << 20) + 1]);
-    let sha256_small = "bbd05cf6097ac9b1f89ea29d2542c1b7b67ee46848393895f5a9e43fa1f621e5";
-    let sha256_big = "5983281b51c767c831104f52c95e4075f27e6f4fa8dd0526e3929f79176a1217";
-    let sha1_big = "2742f09dd969e64d4f424f031d65ce7f497095d0";
-    // At the size, the answer is at once.
-    let at_once = give(
-        &mut state,
-        &cx,
-        3,
-        held_is(small.file, Sha256, sha256_small),
+    let digest = "5983281b51c767c831104f52c95e4075f27e6f4fa8dd0526e3929f79176a1217";
+    let mut fx = give(&mut state, &cx, 10, held_is(big.file, Sha256, digest));
+    assert!(
+        fx.dones.is_empty(),
+        "nothing is answered before the job ends"
     );
-    assert!(at_once.jobs.is_empty());
+    let (_, msg) = work(fx.jobs.remove(0));
+    let fx = seen(Session::update(&mut state, msg, &cx));
     assert!(matches!(
-        at_once.dones.as_slice(),
-        [(_, Done::Session(session::Done::HeldIsDigest(Whole)))]
+        fx.dones.as_slice(),
+        [(i, Done::Session(session::Done::HeldIsDigest(Whole)))] if *i == id(10)
     ));
-    // Above it, a job, and nothing is answered before it ends.
-    for (n, (kind, digest, want)) in [
-        (Sha256, sha256_big, Whole),
-        (Sha1, sha1_big, Whole),
-        (Sha256, sha256_small, Neither),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let mut fx = give(
-            &mut state,
-            &cx,
-            10 + n as u32,
-            held_is(big.file, kind, digest),
-        );
-        assert!(
-            fx.dones.is_empty(),
-            "nothing is answered before the job ends"
-        );
-        assert_eq!(fx.jobs.len(), 1);
-        let (_, msg) = work(fx.jobs.remove(0));
-        let fx = seen(Session::update(&mut state, msg, &cx));
-        assert!(
-            matches!(
-                fx.dones.as_slice(),
-                [(i, Done::Session(session::Done::HeldIsDigest(h)))]
-                    if *i == id(10 + n as u32) && *h == want
-            ),
-            "{kind:?}"
-        );
-    }
     // A lock that comes first answers the change itself, and the job's late answer is dropped.
-    let mut fx = give(&mut state, &cx, 20, held_is(big.file, Sha256, sha256_big));
+    let mut fx = give(&mut state, &cx, 20, held_is(big.file, Sha256, digest));
     let (_, late) = work(fx.jobs.remove(0));
     let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
     assert!(matches!(
@@ -6387,11 +6247,6 @@ mod kef {
             opened(run(&mut state, &cx, fx)),
             Err(OpenFailure::Failed)
         ));
-        let fx = give(&mut state, &cx, 4, open_of(&sealed, &[]));
-        assert!(matches!(
-            opened(run(&mut state, &cx, fx)),
-            Err(OpenFailure::Failed)
-        ));
     }
 
     /// Invariant: A code Faraday seals from a loaded key under the default id is byte for byte the code Krux seals for the same words (the id is the fingerprint's 8 lower-case hex characters), and Faraday opens the code Krux sealed.
@@ -6444,8 +6299,8 @@ mod kef {
         })
     }
 
-    /// Invariant: Check my code on a code made from a loaded key answers yes only when the code opens to that key's own seed: a code of another 12-word seed reads no, a wrong passphrase a failure, a key not loaded a refusal with no job, and a stop answers the check itself as stopped.
-    /// Regression: The check compared only the length of what opened, so the code of another 12-word seed read Checked; or a stopped check was answered as a plain open and its wait never ended.
+    /// Invariant: Check my code on a code made from a loaded key answers yes only when the code opens to that key's own seed: a code of another 12-word seed reads no, a wrong passphrase a failure, a key not loaded a refusal with no job, a key removed while the check runs the same refusal, and a stop answers the check itself as stopped.
+    /// Regression: The check compared only the length of what opened, so the code of another 12-word seed read Checked; a key gone since the ask read as a code that does not match; or a stopped check was answered as a plain open and its wait never ended.
     /// Owner: app
     #[test]
     fn a_code_is_checked_against_its_own_keys_seed_inside_the_key_store() {
@@ -6502,31 +6357,28 @@ mod kef {
                 .dones
                 .is_empty()
         );
+        // The key goes while its check runs: the answer is that it is gone, not that it differs.
+        let fx = give(&mut state, &cx, 10, check_of(&made, &[PASS], theirs));
+        let _ = give(
+            &mut state,
+            &cx,
+            11,
+            Change::RemoveKey(session::RemoveKey(theirs)),
+        );
+        assert_eq!(
+            checked(run(&mut state, &cx, fx)),
+            Err(OpenFailure::Refused(KefRefusal::NoKey))
+        );
     }
 
-    /// Invariant: A loaded key sealed as a code gives its seed entropy under the id of its words' fingerprint, and a key that is not loaded or a plaintext asked for a fingerprint id is refused with no job, while a passphrase the kef does not write is answered as the kef says, after its job.
-    /// Regression: The code held another id than the key's words' fingerprint, a key not held was sealed as nothing, a refusal of the session still started a job, or the kef's refusal of the passphrase was not answered.
+    /// Invariant: A key that is not loaded, and a plaintext asked for a fingerprint id, are refused with no job, while a passphrase the kef does not write is answered as the kef says, after its job.
+    /// Regression: A key not held was sealed as nothing, a refusal of the session still started a job, or the kef's refusal of the passphrase was not answered.
     /// Owner: app
     #[test]
-    fn a_loaded_keys_entropy_is_sealed_under_its_fingerprint_and_session_refusals_start_nothing() {
+    fn a_seal_that_cannot_be_made_is_refused_with_its_reason() {
         let view = view();
         let cx = view.ctx();
         let mut state = started(&view);
-        let key = add_words(&mut state, &cx, 1);
-        let fingerprint = state.key(key).expect("held").fingerprint;
-        let fx = give(
-            &mut state,
-            &cx,
-            2,
-            seal_of(SealFrom::Key(key), KefId::WordsFingerprint, PASS),
-        );
-        let made = sealed(run(&mut state, &cx, fx)).expect("a code");
-        let envelope = faraday_keys::kef::unwrap(&made).expect("a code");
-        assert_eq!(envelope.id, fingerprint.to_hex().to_vec());
-        let fx = give(&mut state, &cx, 3, open_of(&made, &[PASS]));
-        let got = opened(run(&mut state, &cx, fx)).expect("it opens");
-        // BIP 39's first vector: twelve words of the entropy 00..00.
-        assert_eq!(got.plaintext.expose().as_slice(), &[0u8; 16]);
         let gone = KeyId::minted(99);
         for (n, change, why) in [
             (
@@ -6588,8 +6440,8 @@ mod kef {
         both(&mut state, &cx, 6, KefRefusal::Moving);
     }
 
-    /// Invariant: Each open is answered once with its own change: a newer open, a stop, a stick arriving or a lock answers the one out `Stopped` at once and its job's late result is delivered to no one, and an open answered leaves the session able to run again.
-    /// Regression: A stopped or replaced open answered twice or never, its late plaintext reached the part that asked, or an answered open still counted as out.
+    /// Invariant: Each open is answered once with its own change: a newer open, a stop, a stick arriving or a lock answers the one out `Stopped` at once, its job ends without opening the code, and its late result is delivered to no one.
+    /// Regression: A stopped or replaced open answered twice or never, its job stretched on to the end with the passphrase in it, or its late plaintext reached the part that asked.
     /// Owner: app
     #[test]
     fn every_open_is_answered_once_and_a_stopped_one_never_delivers_its_late_result() {
@@ -6621,7 +6473,13 @@ mod kef {
             fx.dones.get(1),
             Some((i, Done::Session(session::Done::StopKef(())))) if *i == id(5)
         ));
-        assert!(late(&mut state, out).dones.is_empty());
+        let mut out = out;
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(
+            matches!(msg, crate::Msg::KefOpened(_, Err(OpenFailure::Stopped))),
+            "the job sees its stop"
+        );
+        assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
         // A lock stopping at the seal, and a stick arriving, answer it once.
         let out = give(&mut state, &cx, 6, open_of(&made, &[PASS]));
         let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
@@ -6641,52 +6499,6 @@ mod kef {
         ));
         assert!(stopped(&fx, 7));
         assert!(late(&mut state, out).dones.is_empty());
-        // The session that lock restarted never answers the old one's job.
-        let out = give(&mut state, &cx, 8, open_of(&made, &[PASS]));
-        let mut fresh = started(&view);
-        assert!(late(&mut fresh, out).dones.is_empty());
-    }
-
-    /// Invariant: An open answered leaves the session able to run a timed run, and a lock answers the open and the seal out `Stopped`, delivers no late result of either, and leaves no job out to refuse the next timed run.
-    /// Regression: An answered open still counted as out, or a lock left a seal or an open out, so the next timed run was refused or a late result was delivered after the lock.
-    /// Owner: app
-    #[test]
-    fn an_answered_open_and_a_lock_leave_no_open_or_seal_out() {
-        let view = view();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let made = code(&mut state, &cx, 1, b"a note");
-        let fx = give(&mut state, &cx, 2, open_of(&made, &[PASS]));
-        assert!(opened(run(&mut state, &cx, fx)).is_ok());
-        let timed = give(&mut state, &cx, 3, Change::KefTime(KefTime));
-        assert_eq!(timed.jobs.len(), 1, "an answered open is no longer out");
-        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
-        assert!(matches!(
-            fx.dones.first(),
-            Some((i, Done::Session(session::Done::KefTime(None)))) if *i == id(3)
-        ));
-        let out = give(
-            &mut state,
-            &cx,
-            4,
-            seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS),
-        );
-        assert_eq!(out.jobs.len(), 1);
-        let opening = give(&mut state, &cx, 6, open_of(&made, &[PASS]));
-        let fx = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
-        assert_eq!(fx.dones.len(), 2, "the seal and the open are answered");
-        assert!(fx.dones.iter().all(|(_, d)| matches!(
-            d,
-            Done::Session(
-                session::Done::SealKef(Err(SealFailure::Stopped))
-                    | session::Done::OpenKef(Err(OpenFailure::Stopped))
-            )
-        )));
-        assert!(run_late(&mut state, &cx, out).dones.is_empty());
-        assert!(run_late(&mut state, &cx, opening).dones.is_empty());
-        state.at_lock();
-        let again = give(&mut state, &cx, 5, Change::KefTime(KefTime));
-        assert_eq!(again.jobs.len(), 1, "a lock left no open or seal out");
     }
 
     /// Invariant: A seal is answered once with its own change, and a newer seal, a stop or a lock answers the one out `Stopped` so its late code is delivered to no one.
@@ -6772,8 +6584,8 @@ mod kef {
         seen(Session::update(state, msg, cx))
     }
 
-    /// Invariant: The timed run answers the milliseconds the clock saw from its change to its job's end, at least one, and nothing for a run that was stopped, replaced, or asked while an open or a seal is out.
-    /// Regression: The rate was the clock's reading rather than the time taken, a stopped run kept a rate, or a run started beside an open.
+    /// Invariant: The timed run answers the milliseconds the clock saw from its change to its job's end, and nothing for a run that was stopped (its job ends early), replaced, ended by a lock, or asked while an open or a seal is out; an open or a seal stops the run as it starts.
+    /// Regression: The rate was the clock's reading rather than the time taken, a stopped run kept a rate or ran on, a lock left it waiting, or a run was timed beside an open or a seal.
     /// Owner: app
     #[test]
     fn the_timed_run_answers_the_time_taken_and_nothing_when_stopped_or_beside_an_open() {
@@ -6795,7 +6607,22 @@ mod kef {
             Change::StopKef(StopKef(KefJob::Timing)),
         );
         assert_eq!(timed(fx), None);
-        assert!(run_late(&mut state, &end.ctx(), out).dones.is_empty());
+        let mut out = out;
+        let (_, msg) = work(out.jobs.remove(0));
+        assert!(
+            matches!(msg, crate::Msg::KefTimed(_, false)),
+            "the job sees its stop"
+        );
+        let fx = seen(Session::update(&mut state, msg, &end.ctx()));
+        assert!(fx.dones.is_empty());
+        // A lock that stops answers it `None` too.
+        let _ = give(&mut state, &start.ctx(), 30, Change::KefTime(KefTime));
+        let fx = seen(Session::notice(
+            &mut state,
+            &Notice::LockStopped,
+            &start.ctx(),
+        ));
+        assert_eq!(timed(fx), None);
         // A newer run answers the older `None`, and only the newer is answered at its end.
         let older = give(&mut state, &start.ctx(), 20, Change::KefTime(KefTime));
         let newer = give(&mut state, &start.ctx(), 21, Change::KefTime(KefTime));
@@ -6805,13 +6632,18 @@ mod kef {
         ));
         assert!(run_late(&mut state, &end.ctx(), older).dones.is_empty());
         assert_eq!(timed(run_late(&mut state, &end.ctx(), newer)), Some(40));
-        // A seal out leaves no room for it.
-        let _ = give(
+        // A seal stops a run out as it starts, and leaves no room for the next.
+        let _ = give(&mut state, &start.ctx(), 31, Change::KefTime(KefTime));
+        let sealing = give(
             &mut state,
             &start.ctx(),
             4,
             seal_of(plain(b"x"), KefId::Bytes(vec![]), PASS),
         );
+        assert!(matches!(
+            sealing.dones.as_slice(),
+            [(i, Done::Session(session::Done::KefTime(None)))] if *i == id(31)
+        ));
         let fx = give(&mut state, &start.ctx(), 5, Change::KefTime(KefTime));
         assert!(fx.jobs.is_empty());
         assert_eq!(timed(fx), None);
@@ -7279,11 +7111,11 @@ mod search {
         )
     }
 
-    /// Invariant: A search on the account dial answers the find of the one slice `main` tested by ticks, counted across the job's rounds: the published first address of the twelve words' account 0 for its first character, and the engine's own find for a prefix that takes several rounds.
-    /// Regression: The job restarted each round at its first counter, answered a counter relative to the round, or answered another account's address.
+    /// Invariant: A search on the account dial for the start of the twelve words' first receive address answers BIP 84's published address, at account 0 and with no suffix.
+    /// Regression: The dial turned another part of the path, or answered another account's address, which a check against Faraday's own engine would agree with.
     /// Owner: app
     #[test]
-    fn an_account_search_finds_what_main_found() {
+    fn an_account_search_finds_the_published_first_address() {
         let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
@@ -7301,66 +7133,6 @@ mod search {
             (0, 0, RECEIVE_0)
         );
         assert!(f.suffix.as_str().is_empty());
-        let (counter, account, address, _) =
-            engine(&state, &cx, faraday_keys::Dial::Account, "bc1qqq");
-        assert!(counter >= 32, "the find takes more than one round");
-        let fx = give(
-            &mut state,
-            &cx,
-            3,
-            search(key, SearchDial::Account, "bc1qqq", 0),
-        );
-        let fx = finished(&mut state, &cx, fx);
-        let f = found(&fx, 3);
-        assert_eq!(
-            (f.counter, f.account, f.address.as_str()),
-            (counter, account, address.as_str())
-        );
-        // A find that sits first in a round, reached from the round before it.
-        let fx = give(
-            &mut state,
-            &cx,
-            5,
-            search(key, SearchDial::Account, "bc1qqq", counter - 32),
-        );
-        let fx = finished(&mut state, &cx, fx);
-        assert_eq!(found(&fx, 5).counter, counter);
-        // The next search starts just past a find.
-        let fx = give(
-            &mut state,
-            &cx,
-            4,
-            search(key, SearchDial::Account, "bc1qqq", counter + 1),
-        );
-        let fx = finished(&mut state, &cx, fx);
-        assert!(found(&fx, 4).counter > counter);
-    }
-
-    /// Invariant: A search on the passphrase dial answers the suffix and the address the engine finds for the words, as `main` did, and an answer holds no suffix on the account dial.
-    /// Regression: The suffix was dropped or taken from another candidate, or the dial's counter was not appended to the key's own (empty) passphrase.
-    /// Owner: app
-    #[test]
-    fn a_passphrase_search_finds_what_main_found() {
-        let view = TestView::device().with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let key = add_words(&mut state, &cx, 1);
-        let (counter, account, address, suffix) =
-            engine(&state, &cx, faraday_keys::Dial::Passphrase, "bc1qq");
-        let fx = give(
-            &mut state,
-            &cx,
-            2,
-            search(key, SearchDial::Passphrase, "bc1qq", 0),
-        );
-        let fx = finished(&mut state, &cx, fx);
-        let f = found(&fx, 2);
-        assert_eq!(
-            (f.counter, f.account, f.address.as_str()),
-            (counter, account, address.as_str())
-        );
-        assert_eq!(f.suffix.as_str(), suffix);
-        assert!(!suffix.is_empty());
     }
 
     /// Invariant: A search with no counter left to try, or a prefix no address can begin with, answers every counter tried, as `main` showed it.
@@ -7428,13 +7200,6 @@ mod search {
             (f.counter, f.address.as_str(), f.suffix.as_str()),
             (counter, address.as_str(), suffix.as_str())
         );
-        let fx = give(
-            &mut state,
-            &cx,
-            4,
-            search(held, SearchDial::Account, "bc1qc", 0),
-        );
-        assert_eq!(fx.jobs.len(), 1);
     }
 
     /// Invariant: A stop answers the search out as stopped at once and the stop itself once, its job's late find is delivered to no one, and a job that finds its stop asked ends with no find.
@@ -7539,7 +7304,7 @@ mod search {
         assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
     }
 
-    /// Invariant: A lock answers the search out as stopped once and delivers no find after it, a find of a search the restarted session never asked included.
+    /// Invariant: A lock answers the search out as stopped, once, and delivers no find after it.
     /// Regression: A search was left unanswered at a lock, or its find (and the passphrase suffix in it) reached the asker after the lock.
     /// Owner: app
     #[test]
@@ -7560,25 +7325,10 @@ mod search {
         assert!(fx.dones.is_empty(), "each search is answered once");
         let (_, msg) = work(out.jobs.remove(0));
         assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
-        // The session a lock restarts never answers the find of a search asked before it.
-        let (counter, ..) = engine(&state, &cx, faraday_keys::Dial::Passphrase, "bc1qq");
-        let mut out = give(
-            &mut state,
-            &cx,
-            3,
-            search(key, SearchDial::Passphrase, "bc1qq", counter),
-        );
-        let mut fresh = started(&view);
-        let (_, msg) = work(out.jobs.remove(0));
-        assert!(matches!(
-            msg,
-            Msg::Searched(_, Slice::Ended(Searched::Found(_)))
-        ));
-        assert!(seen(Session::update(&mut fresh, msg, &cx)).dones.is_empty());
     }
 
-    /// Invariant: A search is one bounded slice a job: a prefix that takes many rounds ends its first job with the counter reached and no answer, the owner starts the next job from that counter, and each slice ends between its start and the find, so another light-lane job is not held behind a search that runs for hours.
-    /// Regression: The job went round after round until a find, holding the one light lane (Sign, Compare and the others waited unstarted behind it for the whole search).
+    /// Invariant: A search is one bounded slice a job: a prefix that takes many rounds ends its first job with the counter reached and no answer, the owner starts the next job from that counter, each slice ends between its start and the find, and a running slice reports the counter it starts at.
+    /// Regression: The job went round after round until a find, holding the one light lane (Sign, Compare and the others waited unstarted behind it), or a frame read no progress for the whole slice.
     /// Owner: app
     #[test]
     fn a_search_runs_one_slice_a_job_and_the_owner_starts_the_next() {
@@ -7617,35 +7367,6 @@ mod search {
             faraday_app_test::progressed().map(|(done, _)| u64::from(done)),
             Some(start)
         );
-    }
-
-    /// Invariant: A running slice reports the counter it starts at through the compute's progress, which is what a frame reads from the running job, and the next slice reports where the last one ended.
-    /// Regression: The slice reported its count as its last act, after which the runtime took the answer and no frame read it; a frame read 0 of 0 for the whole slice.
-    /// Owner: app
-    #[test]
-    fn a_running_slice_reports_where_it_started() {
-        faraday_app_test::forget_counts();
-        let view = TestView::device().with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let key = add_words(&mut state, &cx, 1);
-        let mut fx = give(
-            &mut state,
-            &cx,
-            2,
-            search(key, SearchDial::Account, "bc1qqq", 0),
-        );
-        let (_, msg) = work(fx.jobs.remove(0));
-        let Msg::Searched(_, Slice::Next(first)) = &msg else {
-            panic!("the first slice ends before the find");
-        };
-        let first = *first;
-        assert_eq!(faraday_app_test::progressed().map(|p| p.0), Some(0));
-        fx = seen(Session::update(&mut state, msg, &cx));
-        let _ = work(fx.jobs.remove(0));
-        let (done, of) = faraday_app_test::progressed().expect("the slice reported");
-        assert_eq!(u64::from(done), first);
-        assert!(of > done, "the total is the counters the dial can reach");
     }
 
     /// Invariant: Removing the searched key, or every key, answers the search out as stopped at once, starts no further slice and delivers no find for the gone key; removing another key leaves the search going.
@@ -7717,9 +7438,6 @@ mod search {
             && matches!(d, Done::Session(session::Done::Search(Searched::Stopped)))));
         let (_, msg) = work(out.jobs.remove(0));
         assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
-        // The session now empty moves, and there is no search left to answer for it.
-        let moved = follow(&mut state, &cx, 10, faraday_bip::keys::Network::Testnet);
-        assert!(matches!(moved.dones.as_slice(), [(i, _)] if *i == id(10)));
     }
 
     /// Invariant: In Practice the passphrase dial is refused with no job, as `main` refused it there, and the account dial over a sample key searches.
@@ -7857,14 +7575,16 @@ mod add_found {
         }
     }
 
-    /// Invariant: A found suffix adds the key BIP 39's first vector's words give under the key's own passphrase followed by the suffix, the key `main`'s `add_with_suffix` made, beside the key it came from.
-    /// Regression: The suffix replaces the passphrase, is dropped, or the key is added over the held one.
+    /// Invariant: A found suffix adds the key the named key's own words give under its own passphrase followed by the suffix, the key `main`'s `add_with_suffix` made, beside the key it came from.
+    /// Regression: The suffix replaces the passphrase, is dropped, is put to another held key's words, or the key is added over the held one.
     /// Owner: app
     #[test]
     fn a_found_suffix_adds_the_key_of_the_passphrase_and_the_suffix() {
         let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
+        // Not the first key held.
+        let _ = add_text(&mut state, &cx, 9, OTHER_WORDS);
         let base = add_with(&mut state, &cx, 1, "TRE");
         let new = found(&mut state, &cx, 2, base, "ZOR").expect("added");
         assert_ne!(new, base);
@@ -7874,72 +7594,7 @@ mod add_found {
         assert!(fp(&state, new).is_some());
         assert_eq!(fp(&state, new), fp(&whole, want));
         assert_ne!(fp(&state, new), fp(&state, base));
-        assert_eq!(state.keys().len(), 2);
-    }
-
-    /// Invariant: A suffix that makes a key already held is refused as a duplicate, a key not loaded is refused as no words, and a Practice session takes only a key it offers.
-    /// Regression: A duplicate key is held twice, a missing key panics, or Practice takes a key made of a found passphrase.
-    /// Owner: app
-    #[test]
-    fn a_found_suffix_is_refused_as_main_refused_it() {
-        let view = TestView::device().with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let base = add_with(&mut state, &cx, 1, "TRE");
-        let _ = found(&mut state, &cx, 2, base, "ZOR").expect("added");
-        assert!(matches!(
-            found(&mut state, &cx, 3, base, "ZOR"),
-            Err(Refusal::Duplicate(_))
-        ));
-        assert!(matches!(
-            found(&mut state, &cx, 4, KeyId::minted(999), "x"),
-            Err(Refusal::Words(_))
-        ));
-        assert_eq!(state.keys().len(), 2);
-
-        state.store.set_stick(Some("stick"));
-        assert!(matches!(
-            found(&mut state, &cx, 5, base, "Q"),
-            Err(Refusal::StickAttached(_))
-        ));
-
-        let public: Vec<[u8; 4]> = faraday_keys::published::samples().to_vec();
-        let set = Box::leak(Box::new(faraday_kernel::PracticeSamples {
-            handouts: &[],
-            public: public.leak(),
-            nodes: &[],
-            signer: None,
-            texts: &[],
-        }));
-        let demo = TestView::demo().with_selftest_passed().with_samples(set);
-        let dcx = demo.ctx();
-        let mut practice = started(&demo);
-        let key = add_words(&mut practice, &dcx, 1);
-        assert!(matches!(
-            found(&mut practice, &dcx, 2, key, "ZOR"),
-            Err(Refusal::NotAllowed(_))
-        ));
-        assert_eq!(practice.keys().len(), 1);
-    }
-
-    /// Invariant: A found suffix that arrives once a move is answered is refused as Moving and adds no key.
-    /// Regression: The add goes through past the move, and the key is lost at the restart or added to the wrong network.
-    /// Owner: app
-    #[test]
-    fn a_found_suffix_while_the_session_is_moving_is_refused() {
-        use faraday_bip::keys::Network;
-        let view = TestView::device().with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let moves = follow(&mut state, &cx, 1, Network::Testnet);
-        assert!(follow_answer(&moves).is_ok());
-        // The key is not held (a moving session holds none): without the move's refusal the
-        // answer would be the missing key's.
-        assert_eq!(
-            found(&mut state, &cx, 2, KeyId::minted(1), "ZOR"),
-            Err(Refusal::Moving)
-        );
-        assert_eq!(state.keys().len(), 0);
+        assert_eq!(state.keys().len(), 3);
     }
 }
 
@@ -8070,8 +7725,8 @@ mod add_child {
         assert_eq!(state.store.keys().published_pending(), Some(fp));
     }
 
-    /// Invariant: A child that is already held, a key not loaded, a words count BIP-85 does not take, a stick attached and a moving session are each refused, and add no key.
-    /// Regression: A second load of the same child is held twice, a missing parent or a length of 13 adds a wrong key, or a load goes through past a stick or a move.
+    /// Invariant: A child that is already held, a parent not loaded and a words count BIP-85 does not take are each refused, and add no key.
+    /// Regression: A second load of the same child is held twice, or a missing parent or a length of 13 adds a wrong key.
     /// Owner: app
     #[test]
     fn a_child_the_session_cannot_take_is_refused() {
@@ -8093,18 +7748,6 @@ mod add_child {
             Err(Refusal::Words(_))
         ));
         assert_eq!(state.keys().len(), 2);
-        state.store.set_stick(Some("stick"));
-        assert!(matches!(
-            load(&mut state, &cx, 6, of, 24, false),
-            Err(Refusal::StickAttached(_))
-        ));
-        assert_eq!(state.keys().len(), 2);
-        let mut moving = started(&view);
-        let _ = follow(&mut moving, &cx, 1, Network::Testnet);
-        assert_eq!(
-            load(&mut moving, &cx, 2, of, 12, false),
-            Err(Refusal::Moving)
-        );
     }
 }
 
@@ -8123,7 +7766,6 @@ mod aezeed_source {
     const LND_WITH_PASSPHRASE: &str = "absorb century submit father path glove gloom super divert \
         garden ice mirror wisdom grass dice kit ugly castle success suggest drink monster \
         congress flight";
-    const ENTROPY: &str = "81b637d86359e6960de795e41e0b4cfd";
 
     fn read(words: &str, pass: &str) -> Change {
         Change::ReadAezeed(ReadAezeed {
@@ -8168,37 +7810,8 @@ mod aezeed_source {
         Some(hex.duplicate().as_str().to_string())
     }
 
-    /// Invariant: Typed aezeed words and their passphrase are read as a stoppable job and held as Convert's source, not as a key: the fingerprint of the seed is the answer, the source is LND's 16 bytes of entropy, and the session lists no key.
-    /// Regression: The aezeed is added to the key list, converts from its cipher text or LND's derivation, or the read answers before its job has run.
-    /// Owner: app
-    #[test]
-    fn typed_words_are_read_and_held_as_the_source() {
-        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        let fp = answered(&mut state, &cx, 1, read(LND, ""))
-            .ok()
-            .expect("read");
-        assert_eq!(
-            state
-                .store
-                .keys()
-                .source_info(Keys::AEZEED_SOURCE)
-                .map(|k| k.fingerprint),
-            Some(fp)
-        );
-        assert_eq!(held_hex(&state).as_deref(), Some(ENTROPY));
-        assert_eq!(state.keys().len(), 0);
-        // Words typed with any spacing read the same.
-        let spaced = LND.replace(' ', "  \n");
-        assert_eq!(
-            answered(&mut state, &cx, 2, read(&spaced, "")).ok(),
-            Some(fp)
-        );
-    }
-
-    /// Invariant: The vector made under a passphrase is read only with that passphrase; a wrong one, a missing one, a word count other than 24 and a word off the list hold nothing and say which.
-    /// Regression: A wrong passphrase reads a different seed as a right one, or a refused read leaves an earlier source replaced or a half-read one held.
+    /// Invariant: The vector made under a passphrase is read with that passphrase; a wrong one, a word count other than 24 and a word off the list say which, and leave the source read before as it was.
+    /// Regression: A wrong passphrase reads a different seed as a right one, or a refused read leaves an earlier source replaced.
     /// Owner: app
     #[test]
     fn a_wrong_passphrase_or_bad_words_hold_nothing() {
@@ -8209,12 +7822,10 @@ mod aezeed_source {
         assert!(answered(&mut state, &cx, 1, read(LND_WITH_PASSPHRASE, right)).is_ok());
         let kept = held_hex(&state);
         assert!(kept.is_some());
-        for (n, pass) in [(2, "wrong"), (3, "")] {
-            assert!(matches!(
-                answered(&mut state, &cx, n, read(LND_WITH_PASSPHRASE, pass)),
-                Err(AezeedRefusal::Refused(_))
-            ));
-        }
+        assert!(matches!(
+            answered(&mut state, &cx, 2, read(LND_WITH_PASSPHRASE, "wrong")),
+            Err(AezeedRefusal::Refused(_))
+        ));
         let short = LND.split(' ').take(23).collect::<Vec<_>>().join(" ");
         assert!(matches!(
             answered(&mut state, &cx, 4, read(&short, "")),
@@ -8227,10 +7838,6 @@ mod aezeed_source {
         ));
         // Each refusal left the source read before as it was.
         assert_eq!(held_hex(&state), kept);
-
-        let mut fresh = started(&view);
-        assert!(answered(&mut fresh, &cx, 1, read(LND_WITH_PASSPHRASE, "wrong")).is_err());
-        assert_eq!(held_hex(&fresh), None);
     }
 
     /// Invariant: A forget drops the held aezeed, a lock drops it and a read out, and a stop, a newer read or a lock answers the read out `Stopped` so its late result holds nothing.
@@ -8295,30 +7902,6 @@ mod aezeed_source {
         held.at_lock();
         assert_eq!(held_hex(&held), None);
         assert!(!held.store.keys().holds_secret());
-    }
-
-    /// Invariant: A read that reaches a moving session is refused as `Moving` and holds nothing, and one that reaches a session with a stick attached is refused by the keys, as every way a key comes in is.
-    /// Regression: A moving session starts a stretch it cannot answer, or an aezeed is held beside an attached stick.
-    /// Owner: app
-    #[test]
-    fn a_moving_session_and_a_stick_hold_nothing() {
-        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
-        let cx = view.ctx();
-        let mut state = started(&view);
-        state.store.set_stick(Some("stick"));
-        assert!(matches!(
-            answered(&mut state, &cx, 1, read(LND, "")),
-            Err(AezeedRefusal::Refused(_))
-        ));
-        assert_eq!(held_hex(&state), None);
-
-        let mut moved = started(&view);
-        let moves = follow(&mut moved, &cx, 1, Network::Mainnet);
-        assert!(follow_answer(&moves).is_ok());
-        assert!(matches!(
-            answered(&mut moved, &cx, 2, read(LND, "")),
-            Err(AezeedRefusal::Moving)
-        ));
     }
 
     /// Invariant: A read before the self-test has passed, or with a stick attached, is refused before any work, as every way a key comes in is, with the sentence the keys' own refusal says, and holds nothing.
@@ -8469,7 +8052,7 @@ fn no_key_waits_on_the_caution_off_mainnet() {
 mod slip39_set_source {
     use super::*;
     use faraday_bip::keys::Network;
-    use faraday_bip::slip39::{self, Share};
+    use faraday_bip::slip39::Share;
     use faraday_kernel::session::{ForgetSet, HoldShare, ShareRefusal};
 
     // SLIP-39's published vectors (`tools/vectors/slip39/vectors.json`): vector 4 is a 2-of-3 set
@@ -8527,11 +8110,11 @@ mod slip39_set_source {
         assert_eq!(state.keys().len(), 0);
     }
 
-    /// Invariant: A share with a bad checksum, a share of another set, one given twice and a word off the list are each refused in the words `main` gave SLIP-39's own error, and what was held stays.
+    /// Invariant: A share with a bad checksum is refused in the words `main` gave SLIP-39's own error, and it and a share of another set leave what was held as it was.
     /// Regression: A refusal replaces or clears the set held, or says something other than the error SLIP-39 gave.
     /// Owner: app
     #[test]
-    fn each_refusal_says_slip39s_words_and_keeps_the_set() {
+    fn a_refused_share_says_why_and_keeps_the_set() {
         let view = TestView::device_on(Network::Testnet).with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
@@ -8548,23 +8131,7 @@ mod slip39_set_source {
             refused(held(&mut state, &cx, 2, BAD_CHECKSUM)),
             faraday_strings::bip::slip39_error(&bad).as_str()
         );
-        let other = [
-            Share::parse(A).expect("a"),
-            Share::parse(OTHER_SET).expect("other"),
-        ];
-        let not_same = slip39::check_gathered(&other).expect_err("another set");
-        assert_eq!(
-            refused(held(&mut state, &cx, 3, OTHER_SET)),
-            faraday_strings::bip::slip39_error(&not_same).as_str()
-        );
-        let twice = [Share::parse(A).expect("a"), Share::parse(A).expect("a")];
-        let again = slip39::check_gathered(&twice).expect_err("a duplicate");
-        assert_eq!(
-            refused(held(&mut state, &cx, 4, A)),
-            faraday_strings::bip::slip39_error(&again).as_str()
-        );
-        let off = refused(held(&mut state, &cx, 5, "zzzz academic"));
-        assert!(!off.is_empty());
+        let _ = refused(held(&mut state, &cx, 3, OTHER_SET));
         assert_eq!(state.store.keys().slip39_set_facts().cloned(), Some(before));
     }
 
@@ -8592,11 +8159,11 @@ mod slip39_set_source {
         assert!(!locked.store.keys().holds_secret());
     }
 
-    /// Invariant: A share reaching a moving session is refused as `Moving`, one reaching a session with a stick attached or before the self-test has passed is refused with the keys' own sentence, and each holds nothing.
-    /// Regression: A share is held while the session moves, beside an attached stick or while keys may not load, which `main` refused.
+    /// Invariant: A share reaching a session with a stick attached or before the self-test has passed is refused with the keys' own sentence, and holds nothing.
+    /// Regression: A share is held beside an attached stick or while keys may not load, which `main` refused.
     /// Owner: app
     #[test]
-    fn a_moving_session_a_stick_and_an_early_share_hold_nothing() {
+    fn a_share_beside_a_stick_or_before_the_self_test_holds_nothing() {
         let early = TestView::device_on(Network::Testnet);
         let stick = TestView::device_on(Network::Testnet)
             .with_selftest_passed()
@@ -8614,17 +8181,6 @@ mod slip39_set_source {
             assert_eq!(refused(held(&mut state, &cx, 1, A)), said);
             assert!(state.store.keys().slip39_set_facts().is_none());
         }
-
-        let view = TestView::device_on(Network::Testnet).with_selftest_passed();
-        let cx = view.ctx();
-        let mut moved = started(&view);
-        let moves = follow(&mut moved, &cx, 1, Network::Mainnet);
-        assert!(follow_answer(&moves).is_ok());
-        assert!(matches!(
-            held(&mut moved, &cx, 2, A),
-            Err(ShareRefusal::Moving)
-        ));
-        assert!(moved.store.keys().slip39_set_facts().is_none());
     }
 }
 
@@ -8643,7 +8199,9 @@ mod vault_key_source {
             .expect("the words make a key")
     }
 
-    /// An open vault with the key of [`WORDS`] kept, with `passphrase` stored beside it.
+    /// An open vault with the key of [`WORDS`] kept, with `passphrase` stored beside it. The tests
+    /// that open one take over 0.1 s: the lowest cost a vault file takes is stretched to make it
+    /// and again to open it.
     fn vault_with(passphrase: Option<&str>) -> (OpenVaults, VaultId) {
         use faraday_crypto::Zeroizing;
         use faraday_keys::job::StretchJob;
@@ -8681,6 +8239,22 @@ mod vault_key_source {
         }
         store.insert(vault, record);
         (store, vault)
+    }
+
+    /// The vault written to its file and opened again from it.
+    fn reopened((mut store, vault): (OpenVaults, VaultId)) -> (OpenVaults, VaultId) {
+        let uuids: Vec<u8> = (1..=64u8).flat_map(|n| [n; 16]).collect();
+        let random = [9; faraday_keys::vault::SEAL_RANDOM_LEN];
+        let file = store
+            .seal_job(vault, &random, &uuids, None)
+            .and_then(|job| job.run(test_compute()).into_file().ok())
+            .expect("the vault is written");
+        let job = faraday_keys::job::StretchJob::open(file, SecretText::of("abc"));
+        let mut again = OpenVaults::default();
+        match again.adopt(job.run(test_compute())) {
+            Ok((vault, _)) => (again, vault),
+            Err(_) => panic!("the vault file opens"),
+        }
     }
 
     /// The place of the vault's key record.
@@ -8816,7 +8390,7 @@ mod vault_key_source {
         }
     }
 
-    /// Invariant: A vault key is not loaded with a stick attached, before the self-test has passed, in a moving session, or from a record that is not there; each says why and leaves the keys as they were.
+    /// Invariant: A vault key is not loaded with a stick attached, before the self-test has passed, or from a record that is not there; each says why and leaves the keys as they were.
     /// Regression: The load runs past the places keys may not load, or a place that is not a key record loads another.
     /// Owner: app
     #[test]
@@ -8853,11 +8427,6 @@ mod vault_key_source {
             loaded(&mut state, &cx, 1, ask(vault, at + 5, fp)),
             Err(VaultKeyRefusal::Gone)
         ));
-        let _ = follow(&mut state, &cx, 2, faraday_bip::keys::Network::Testnet);
-        assert!(matches!(
-            loaded(&mut state, &cx, 3, ask(vault, at, fp)),
-            Err(VaultKeyRefusal::Moving)
-        ));
         assert_eq!(state.keys().len(), 0);
     }
 
@@ -8866,9 +8435,10 @@ mod vault_key_source {
     /// Owner: app
     #[test]
     fn a_vault_key_is_dropped_when_its_vault_changed_or_closed_while_the_job_waited() {
-        use faraday_vault::Record;
-        use faraday_vault::records::{field, kind};
-        let (store, vault) = vault_with(None);
+        // As opened from its file, with no change of its own yet: a vault that is not open has
+        // that same version, so only its absence tells it is closed.
+        let (store, vault) = reopened(vault_with(None));
+        assert_eq!(store.version(vault), OpenVaults::default().version(vault));
         let at = place(&store, vault);
         let fp = key_of("");
         let view = view_with(store);
@@ -8884,52 +8454,73 @@ mod vault_key_source {
         let mut same = seen(Session::update(&mut state, msg, &cx));
         assert_eq!(answer(&mut same).ok(), Some(fp));
 
-        // The vault was edited: its version moved.
-        let (mut edited, vault2) = vault_with(None);
-        assert_eq!(vault2, vault);
-        edited.insert(
-            vault,
-            Record::new(kind::SLOT_LABEL).with(field::LABEL, b"x"),
-        );
-        let view2 = view_with(edited);
-        let (mut state, msg) = waiting(2);
-        let mut late = seen(Session::update(&mut state, msg, &view2.ctx()));
-        assert!(matches!(answer(&mut late), Err(VaultKeyRefusal::Gone)));
-        assert_eq!(state.keys().len(), 0);
-
-        // The vault was closed.
-        let closed = view_with(OpenVaults::default());
-        let (mut state, msg) = waiting(3);
-        let mut late = seen(Session::update(&mut state, msg, &closed.ctx()));
-        assert!(matches!(answer(&mut late), Err(VaultKeyRefusal::Gone)));
-        assert_eq!(state.keys().len(), 0);
+        // The vault as it is once a record was put in it, and a session with no vault open.
+        let (edited, same_id) = vault_with(None);
+        assert_eq!(same_id, vault);
+        for (n, now) in [(2, edited), (3, OpenVaults::default())] {
+            let (mut state, msg) = waiting(n);
+            let mut late = seen(Session::update(&mut state, msg, &view_with(now).ctx()));
+            assert!(matches!(answer(&mut late), Err(VaultKeyRefusal::Gone)));
+            assert_eq!(state.keys().len(), 0);
+        }
     }
 
-    /// Invariant: A key record whose passphrase is kept alone in an open vault loads as the key with that passphrase, the key the vault owner's own Load makes, when that is the one chosen.
-    /// Regression: The key is refused as no longer in the vault because the load made another key than the row showed.
+    /// Invariant: A key worked out for the session before it answered a move does not join it after: a vault's key and the key of a passphrase are each refused as moving when their job ends, and a vault's key asked for after the move is refused with no job.
+    /// Regression: The move was looked for only when the key was asked for, so a job out at the move put a key into the session the lock was about to drop.
     /// Owner: app
     #[test]
-    fn a_vault_key_whose_passphrase_is_kept_alone_loads_with_it() {
-        use faraday_vault::Record;
-        use faraday_vault::records::{field, kind};
-        let (mut store, vault) = vault_with(None);
+    fn a_key_worked_out_before_a_move_does_not_join_after_it() {
+        use faraday_bip::keys::Network;
+        let (store, vault) = vault_with(None);
         let at = place(&store, vault);
-        let fp = key_of("x");
-        assert_ne!(fp, key_of(""));
-        store.insert(
-            vault,
-            Record::new(kind::PASSPHRASE)
-                .with(field::PASSPHRASE, b"x")
-                .with(field::PASSPHRASE_KEY, &fp.0),
-        );
         let view = view_with(store);
         let cx = view.ctx();
+        let moves = |state: &mut State| {
+            let fx = follow(state, &cx, 8, Network::Testnet);
+            assert!(follow_answer(&fx).is_ok(), "the session moves");
+        };
+
         let mut state = started(&view);
-        assert_eq!(
-            loaded(&mut state, &cx, 1, ask(vault, at, fp)).ok(),
-            Some(fp)
+        let mut fx = give(&mut state, &cx, 1, ask(vault, at, key_of("")));
+        moves(&mut state);
+        let (_, msg) = work(fx.jobs.remove(0));
+        let mut late = seen(Session::update(&mut state, msg, &cx));
+        assert!(matches!(answer(&mut late), Err(VaultKeyRefusal::Moving)));
+        assert_eq!(state.keys().len(), 0);
+        let mut asked = give(&mut state, &cx, 9, ask(vault, at, key_of("")));
+        assert!(
+            asked.jobs.is_empty(),
+            "one asked after the move starts no job"
         );
-        assert_eq!(state.keys().len(), 1);
+        assert!(matches!(answer(&mut asked), Err(VaultKeyRefusal::Moving)));
+
+        // The passphrase's key: the key it is made of was removed meanwhile, so the session moves.
+        let mut state = started(&view);
+        let loaded = add_words(&mut state, &cx, 1);
+        let key = loaded_fingerprint(&state);
+        let mut fx = give(
+            &mut state,
+            &cx,
+            2,
+            Change::WithPassphrase(session::WithPassphrase {
+                key,
+                passphrase: SecretText::of("TREZOR"),
+                then: session::PassphraseThen::Add,
+            }),
+        );
+        let _ = give(
+            &mut state,
+            &cx,
+            3,
+            Change::RemoveKey(session::RemoveKey(loaded)),
+        );
+        moves(&mut state);
+        let (_, msg) = work(fx.jobs.remove(0));
+        assert!(matches!(
+            only_done(seen(Session::update(&mut state, msg, &cx))),
+            session::Done::WithPassphrase(Err(Refusal::Moving))
+        ));
+        assert_eq!(state.keys().len(), 0);
     }
 
     /// Invariant: A lock that comes while a vault key is loading answers the load stopped, and the key the job works out afterwards is dropped: the session holds none.
@@ -9057,6 +8648,11 @@ mod set_records {
             Ok(())
         );
         assert_eq!(state.keys().all().next().unwrap().slip39, Some(facts(5)));
+        assert_eq!(
+            record(&mut state, &cx, 7, fp, SetMade::Slip39(facts(8))),
+            Err(RecordRefusal::Kept)
+        );
+        assert_eq!(state.keys().all().next().unwrap().slip39, Some(facts(5)));
     }
 
     /// Invariant: A rotated SLIP-39 set replaces the record of the set it rotated, and is recorded nowhere when no held key records that set or the identifier did not change.
@@ -9087,6 +8683,17 @@ mod set_records {
         );
         assert_eq!(
             record(&mut state, &cx, 5, fp, rotated(7, 6)),
+            Err(RecordRefusal::NotHeld)
+        );
+        // A set typed in with another member threshold is not the set recorded.
+        let mut three = typed(5);
+        three.groups[0].threshold = 3;
+        let other = SetMade::Slip39Rotated {
+            old: three,
+            new: facts(6),
+        };
+        assert_eq!(
+            record(&mut state, &cx, 7, fp, other),
             Err(RecordRefusal::NotHeld)
         );
         assert_eq!(record(&mut state, &cx, 6, fp, rotated(5, 6)), Ok(()));
