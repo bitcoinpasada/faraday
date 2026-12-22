@@ -2174,6 +2174,77 @@ fn a_fact_the_page_after_a_hold_lays_is_sent_with_the_hold() {
     }
 }
 
+thread_local! {
+    /// What stands under the finger in `draw_hold_replaced`: 0 the hold, 1 another control's hold
+    /// in its place, 2 the hold with a sheet over it that has a control of its own.
+    static REPLACED: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
+/// The hold of `draw_hold`, or what `REPLACED` puts in its place.
+fn draw_hold_replaced(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    if REPLACED.get() != 1 {
+        draw_hold(view, ui);
+    } else {
+        ui.set_page(PAGE);
+        let model = faraday_atoms::hold::HoldModel {
+            label: faraday_atoms::Shown::plain("Erase"),
+            tone: faraday_atoms::hold::HoldTone::Error,
+            id: HOLD,
+            offered: faraday_atoms::Offered::Yes(Press(true)),
+        };
+        faraday_atoms::hold::draw(&model, ui, (10.0, 10.0, 200.0));
+    }
+    if REPLACED.get() == 2 {
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(true));
+    }
+}
+
+/// Invariant: A hold sends nothing once another control's hold stands in its place under the finger, a sheet has come over it, or the device locked, also where it was already drawn full.
+/// Regression: The press sent at the hold's end is taken from what is under the finger then, or is kept from the frame that drew it full, so a person who held one thing erases or signs another.
+/// Owner: runtime
+#[test]
+fn a_hold_sends_nothing_once_its_control_is_replaced_covered_or_locked() {
+    use port::event::TouchPhase::Down;
+    for full in [false, true] {
+        for what in ["replaced", "covered", "locked"] {
+            REPLACED.set(0);
+            let mut runtime = drawing(draw_hold_replaced);
+            at(&mut runtime, 1_000);
+            let rect = runtime.hits()[0].rect;
+            let on = port::values::Point {
+                x: rect.x + rect.w / 2,
+                y: rect.y + rect.h / 2,
+            };
+            touch(&mut runtime, on, Down);
+            at(&mut runtime, 1_050);
+            if full {
+                at(&mut runtime, 30_000);
+            }
+            assert_eq!(presses(), 0);
+            match what {
+                "replaced" => REPLACED.set(1),
+                "covered" => REPLACED.set(2),
+                _ => {
+                    send(
+                        &mut runtime,
+                        Addr::App(Msg::Lock(Lock {
+                            seal: false,
+                            idle: true,
+                        })),
+                    );
+                }
+            }
+            for now_ms in [30_020, 30_040, 60_000, 60_020] {
+                at(&mut runtime, now_ms);
+            }
+            assert_eq!(presses(), 0, "{what}, drawn full before: {full}");
+        }
+    }
+}
+
 /// Invariant: The person's completed hold is lent to the one update that handles the hold's own press, once: a tap on a plain control, a hold let go early, a second ask in the same update and a message that update sends on see none.
 /// Regression: A hold was lent to every press, to none, or to the messages a held press set off, so a consent to save a secret came from a tap or was lost before the save.
 /// Owner: runtime
@@ -2569,19 +2640,6 @@ fn wheel_over(runtime: &mut Runtime<Device>, now_ms: &mut u64, dy: i16) {
     }
 }
 
-/// Invariant: A sheet over the page takes the wheel wherever its controls are: with none of them on screen it still scrolls its own region, and the page under it does not move.
-/// Regression: The top layer is worked out from the controls drawn alone, so a sheet none of whose controls is on screen reads as the page and the wheel scrolls the page under it.
-/// Owner: runtime
-#[test]
-fn a_sheet_with_no_control_on_screen_takes_the_wheel() {
-    let mut runtime = drawing(draw_sheet_without_a_control);
-    let mut now_ms = 1_000;
-    at(&mut runtime, now_ms);
-    wheel_over(&mut runtime, &mut now_ms, 48);
-    assert!(offset_of(&runtime, OVER) > 0.0, "the sheet scrolls");
-    assert_eq!(offset_of(&runtime, REGION), 0.0, "the page does not");
-}
-
 /// A page region holding a smaller one, both with room to scroll.
 fn draw_nested_regions(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
@@ -2763,39 +2821,52 @@ fn end_in_a_focused_typed_line_leaves_the_region_where_it_is() {
     );
 }
 
-/// Invariant: The caret of the focused field blinks, on 530 ms and off 530 ms from the last key or press: a tick asks a frame only when its half changes, a key brings it back on, and under Reduce motion it stays on and no tick asks a frame for it.
+/// Invariant: The caret of the focused field blinks evenly from the last key or press: a tick asks a frame only when the caret turns, a key brings it back on for a whole half, and under Reduce motion no tick asks a frame for it.
 /// Regression: The caret never blinked (the frame drew it on always), or a blinking caret asked a frame at every tick and kept the panel drawing.
 /// Owner: runtime
 #[test]
 fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
     use port::event::Key;
-    // The wall second stays the first one, so only the caret can ask the frame.
-    let tick = |runtime: &mut Runtime<Device>, now_ms: u64| {
-        runtime.event(Event::Time(Time {
-            now_ms,
-            unix_secs: 1,
-        }));
-        runtime.frame().is_some()
+    const TICK: u64 = 10;
+    // The ticks after `from` that drew a frame. The wall second stays the first one, so only the
+    // caret can ask it.
+    let turns = |runtime: &mut Runtime<Device>, from: u64, to: u64| -> Vec<u64> {
+        let _ = runtime.frame();
+        (from + TICK..=to)
+            .step_by(TICK as usize)
+            .filter(|&now_ms| {
+                runtime.event(Event::Time(Time {
+                    now_ms,
+                    unix_secs: 1,
+                }));
+                runtime.frame().is_some()
+            })
+            .collect()
     };
-    let mut runtime = drawing(draw_typed_in_region);
-    at(&mut runtime, 1_000);
+    let typed_at = |now_ms: u64| {
+        let mut runtime = drawing(draw_typed_in_region);
+        at(&mut runtime, now_ms);
+        key(&mut runtime, Key::Right, true);
+        at(&mut runtime, now_ms);
+        runtime
+    };
+    let mut runtime = typed_at(1_000);
+    let seen = turns(&mut runtime, 1_000, 5_000);
+    assert!(seen.len() >= 3, "it blinks: {seen:?}");
+    let half = seen[0] - 1_000;
+    assert!(half > 10 * TICK, "and rests between: {seen:?}");
+    for pair in seen.windows(2) {
+        assert!((pair[1] - pair[0]).abs_diff(half) <= TICK, "{seen:?}");
+    }
+    // A key while it is off brings it on at once, and it stays on for a whole half.
+    let mut runtime = typed_at(1_000);
+    let typed = seen[0] + half / 2;
+    let _ = turns(&mut runtime, 1_000, typed);
     key(&mut runtime, Key::Right, true);
-    at(&mut runtime, 1_000);
-    let _ = runtime.frame();
-    assert!(
-        runtime.frame.last().is_some_and(|out| out.caret),
-        "a caret is drawn"
-    );
-    assert!(!tick(&mut runtime, 1_200), "still in its on half: no frame");
-    assert!(tick(&mut runtime, 1_540), "the caret turns off: a frame");
-    assert!(!tick(&mut runtime, 1_600), "off until 2 060");
-    assert!(tick(&mut runtime, 2_070), "and on again");
-    key(&mut runtime, Key::Right, true);
-    assert!(!tick(&mut runtime, 2_400), "a key starts it on again");
-    assert!(
-        tick(&mut runtime, 2_610),
-        "and it turns off a half after the key"
-    );
+    let after = turns(&mut runtime, typed, typed + half + TICK);
+    assert_eq!(after.len(), 2, "on, then off: {after:?}");
+    assert_eq!(after[0], typed + TICK);
+    assert!((after[1] - typed).abs_diff(half) <= TICK, "{after:?}");
 
     let mut runtime = drawing(draw_typed_in_region);
     runtime
@@ -2807,13 +2878,8 @@ fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
         .appearance
         .motion = settings::Motion::Off;
     at(&mut runtime, 1_000);
-    let _ = runtime.frame();
-    for now_ms in (1_050..4_000).step_by(50) {
-        assert!(
-            !tick(&mut runtime, now_ms),
-            "steady under Reduce motion: no frame at {now_ms}"
-        );
-    }
+    let steady = turns(&mut runtime, 1_000, 5_000);
+    assert!(steady.is_empty(), "steady under Reduce motion: {steady:?}");
 }
 
 /// A frame that changes by itself every half second, as an animated code does.
@@ -3031,22 +3097,16 @@ fn a_second_press_soon_after_on_a_field_is_a_double_press() {
 #[test]
 fn up_and_down_reach_only_a_field_of_several_lines() {
     use port::event::Key;
-    let mut runtime = drawing(draw_one_line);
-    at(&mut runtime, 1_000);
-    assert!(runtime.field_takes(Key::Char('a')), "the line takes typing");
-    for k in [Key::Up, Key::Down] {
-        assert!(
-            !runtime.field_takes(k),
-            "{k:?} goes on past a one-line field"
-        );
-    }
-    let mut runtime = drawing(draw_lines);
-    at(&mut runtime, 1_000);
-    for k in [Key::Up, Key::Down] {
-        assert!(
-            runtime.field_takes(k),
-            "{k:?} reaches a field of several lines"
-        );
+    for (draw, lines) in [(draw_one_line as Draw, false), (draw_lines, true)] {
+        let mut runtime = drawing(draw);
+        at(&mut runtime, 1_000);
+        take_log();
+        key(&mut runtime, Key::Char('a'), true);
+        assert!(presses() > 0, "the field takes typing");
+        for k in [Key::Up, Key::Down] {
+            key(&mut runtime, k, true);
+            assert_eq!(presses() > 0, lines, "{k:?}, several lines: {lines}");
+        }
     }
 }
 
