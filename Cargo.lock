@@ -2161,6 +2161,7 @@ name = "faraday-payload"
 version = "0.2.0"
 dependencies = [
  "base16ct",
+ "faraday-test-support",
  "lzma-rust2",
  "sha2",
 ]
@@ -2392,20 +2393,15 @@ version = "0.2.0"
 dependencies = [
  "bip39",
  "faraday-bip",
- "faraday-codec",
  "faraday-crypto",
  "faraday-forms",
  "faraday-intake",
  "faraday-keys",
- "faraday-ots",
  "faraday-psbt",
  "faraday-strings",
- "faraday-testkit",
  "faraday-text",
- "faraday-vault",
  "serde_json",
  "unicode-normalization",
- "zeroize",
 ]
 
 [[package]]

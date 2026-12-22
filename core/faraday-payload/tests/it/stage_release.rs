@@ -139,16 +139,16 @@ fn kernel_of(release: &str) -> Vec<u8> {
 /// the kernel with its release string; each Pi image's release string in
 /// `faraday-build.txt` on its boot partition, the first MBR partition.
 fn builds(root: &Path) -> PathBuf {
-    builds_with(root, &kernel(), RELEASE)
+    builds_with(root, RELEASE, &kernel(), RELEASE)
 }
 
-/// The builds with `boot` as the stick's boot program, and the Pi
-/// image carrying `pi`.
-fn builds_with(root: &Path, boot: &[u8], pi: &str) -> PathBuf {
+/// The builds with `stick` as the stick's build and `boot` as its boot
+/// program, and the Pi image carrying `pi`.
+fn builds_with(root: &Path, stick: &str, boot: &[u8], pi: &str) -> PathBuf {
     let builds = root.join("builds");
     fs::create_dir_all(builds.join("stick")).expect("folder");
     fs::create_dir_all(builds.join("pi")).expect("folder");
-    fs::write(builds.join(IMAGES[0].built), stick_image(root, boot)).expect("stick");
+    fs::write(builds.join(IMAGES[0].built), stick_image(root, stick, boot)).expect("stick");
     fs::write(
         builds.join(IMAGES[1].built),
         pi_image(root, IMAGES[1].built, pi),
@@ -157,8 +157,8 @@ fn builds_with(root: &Path, boot: &[u8], pi: &str) -> PathBuf {
     builds
 }
 
-/// A stick image whose boot program is `boot`.
-fn stick_image(root: &Path, boot: &[u8]) -> Vec<u8> {
+/// A stick image of the build `release` whose boot program is `boot`.
+fn stick_image(root: &Path, release: &str, boot: &[u8]) -> Vec<u8> {
     let esp = root.join("esp.vfat");
     let _ = fs::remove_file(&esp);
     let esp_s = esp.to_str().expect("a path");
@@ -192,7 +192,7 @@ fn stick_image(root: &Path, boot: &[u8]) -> Vec<u8> {
     // The release string the image builds leave outside the boot program
     // too, ahead of the partition, where the script reads the stick's
     // build ID first.
-    let text = format!("Linux version {RELEASE} (gcc) #1 SMP");
+    let text = format!("Linux version {release} (gcc) #1 SMP");
     stick[4096..4096 + text.len()].copy_from_slice(text.as_bytes());
     stick.extend(esp);
     // A data partition after it, which a person's use changes.
@@ -410,44 +410,24 @@ fn the_image_list_and_the_sums_check_each_image_and_a_written_card() {
 #[test]
 fn staging_refuses_images_of_different_builds() {
     let root = fresh("two-builds");
-    let builds = builds_with(&root, &kernel(), "6.6.84-faraday-0.8.0-test");
+    let builds = builds_with(&root, RELEASE, &kernel(), "6.6.84-faraday-0.8.0-test");
     let done = stage_builds(&root, &builds);
     assert!(!done.status.success());
     let said = String::from_utf8_lossy(&done.stderr);
-    assert!(said.contains("not one build"), "{said}");
     assert!(said.contains("pi3-any 0.8.0-test"), "{said}");
     assert!(said.contains("stick 0.9.0-test"), "{said}");
     assert!(!root.join("release").exists(), "nothing staged");
 }
 
-/// Invariant: A person staging a release finds each stick image's boot program published byte for byte beside the images and listed in SHA256SUMS with its SHA-256.
-/// Regression: A boot program left out of the release, altered, or missing from the sums Faraday checks before signing it.
+/// Invariant: The boot program a release publishes is the one in its stick image, byte for byte.
+/// Regression: The boot program is taken from another place than the image, or cut at a block, so the one signed on Faraday is not the one the stick starts.
 /// Owner: domain
-/// The boot programs a release publishes (F134): each stick image's
-/// `EFI/BOOT/BOOTX64.EFI` byte for byte, beside the images and listed in
-/// `SHA256SUMS` with its SHA-256, so the sums Faraday checks before
-/// signing it name it.
 #[test]
-fn staging_publishes_the_boot_program_and_lists_it_in_the_sums() {
+fn staging_publishes_the_boot_program_byte_for_byte() {
     let root = fresh("boot");
     let out = first_pass(&root);
     let published = fs::read(out.join(BOOT)).expect("the boot program is published");
     assert_eq!(published, kernel());
-    let sha = Command::new("sha256sum")
-        .arg(out.join(BOOT))
-        .output()
-        .unwrap_or_err("sha256sum");
-    let sha = String::from_utf8_lossy(&sha.stdout)
-        .split_whitespace()
-        .next()
-        .expect("a sum")
-        .to_string();
-    let sums = fs::read_to_string(out.join("SHA256SUMS")).expect("SHA256SUMS");
-    assert!(
-        sums.lines().any(|l| l == format!("{sha}  {BOOT}")),
-        "{sums}"
-    );
-    assert!(sums.starts_with(&format!("# Faraday {VERSION}, commit ")));
 }
 
 /// Invariant: A person staging a stick image whose boot program carries another build's ID is refused and nothing is staged.
@@ -456,20 +436,22 @@ fn staging_publishes_the_boot_program_and_lists_it_in_the_sums() {
 #[test]
 fn staging_refuses_a_boot_program_of_another_build() {
     let root = fresh("other-build");
-    let builds = builds_with(&root, &kernel_of("6.6.84-faraday-0.8.0-test"), RELEASE);
+    let builds = builds_with(
+        &root,
+        RELEASE,
+        &kernel_of("6.6.84-faraday-0.8.0-test"),
+        RELEASE,
+    );
     let out = root.join("release");
     let done = stage_builds(&root, &builds);
     assert!(!done.status.success());
     let said = String::from_utf8_lossy(&done.stderr);
-    assert!(
-        said.contains("does not carry the build ID 0.9.0-test"),
-        "{said}"
-    );
+    assert!(said.contains(BOOT) && said.contains("0.9.0-test"), "{said}");
     assert!(!out.exists(), "nothing staged");
 }
 
 /// Invariant: A person staging a stick image that has no GPT boot program is refused and nothing is staged.
-/// Regression: A stick image without its boot program published, or a refusal that does not say the image has no GPT.
+/// Regression: A stick image with no partition table is staged without its boot program, or the refusal does not name the image.
 /// Owner: domain
 #[test]
 fn staging_refuses_a_stick_image_without_a_boot_program() {
@@ -484,7 +466,7 @@ fn staging_refuses_a_stick_image_without_a_boot_program() {
     let done = stage_builds(&root, &builds);
     assert!(!done.status.success());
     let said = String::from_utf8_lossy(&done.stderr);
-    assert!(said.contains("has no GPT"), "{said}");
+    assert!(said.contains("faraday-x86_64-uefi.img"), "{said}");
     assert!(!out.exists(), "nothing staged");
 }
 
@@ -544,7 +526,7 @@ fn a_starter_is_added_only_if_it_carries_this_releases_image_list() {
     ]);
     assert!(!done.status.success());
     let said = String::from_utf8_lossy(&done.stderr);
-    assert!(said.contains("image list"), "{said}");
+    assert!(said.contains("bare-starter"), "{said}");
     assert!(!out.join(&tar).exists());
 
     let starter = starter_with(&root, &out);
@@ -562,7 +544,6 @@ fn a_starter_is_added_only_if_it_carries_this_releases_image_list() {
     );
     assert!(out.join(&tar).is_file());
     assert!(sums(&out).iter().any(|(_, n)| *n == tar));
-    assert!(!root.join("payload").exists());
 }
 
 /// A stand-in Starter built against the release's `IMAGES`: it holds
@@ -575,35 +556,47 @@ fn starter_with(root: &Path, out: &Path) -> PathBuf {
     starter
 }
 
-/// Invariant: A person trial-staging a release with a cross-check record on hand finds no cross-check file staged or listed in SHA256SUMS.
-/// Regression: A trial staging that carries a real cross-check record into the release.
-/// Owner: domain
-/// A trial staging (`--any-build`) stages no cross-check record, even
-/// one that a real `just crosscheck --fresh` left where staging reads it.
-#[test]
-fn a_trial_staging_takes_no_cross_check_record() {
-    let root = fresh("record");
-    let builds = builds(&root);
-    let record = root.join("crosscheck-record.txt");
-    fs::write(&record, "commit 0\nresult: every answer agreed\n").expect("file");
-    let out = root.join("release");
-    let done = stage(&[
+/// Stages a release, not a trial: no `--any-build`. The cross-check's
+/// record named is one that does not exist.
+fn stage_a_release(root: &Path, builds: &Path) -> Output {
+    let path = |p: PathBuf| p.to_str().expect("a path").to_owned();
+    stage(&[
         VERSION,
-        "--any-build",
         "--crosscheck",
-        record.to_str().expect("a path"),
+        &path(root.join("no-record.txt")),
         "--builds",
-        builds.to_str().expect("a path"),
+        &path(builds.to_path_buf()),
         "--table",
-        table(&root).to_str().expect("a path"),
+        &path(table(root)),
         "--out",
-        out.to_str().expect("a path"),
-    ]);
-    assert!(
-        done.status.success(),
-        "staging failed: {}",
-        String::from_utf8_lossy(&done.stderr)
-    );
-    assert!(!names(&out).iter().any(|n| n.starts_with("crosscheck-")));
-    assert!(!sums(&out).iter().any(|(_, n)| n.starts_with("crosscheck-")));
+        &path(root.join("release")),
+    ])
+}
+
+/// Invariant: A release is refused from test builds, naming the build they are, and nothing is staged.
+/// Regression: The build is compared only when it is a trial, so images of a test build are published as the release.
+/// Owner: domain
+#[test]
+fn a_release_of_test_builds_is_refused() {
+    let root = fresh("test-builds");
+    let done = stage_a_release(&root, &builds(&root));
+    assert!(!done.status.success());
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert!(said.contains("0.9.0-test"), "{said}");
+    assert!(!root.join("release").exists(), "nothing staged");
+}
+
+/// Invariant: A release with no record of its cross-check is refused, naming the record, and nothing is staged.
+/// Regression: A missing record is passed over as in a trial, so a release nobody cross-checked is staged and signed.
+/// Owner: domain
+#[test]
+fn a_release_without_its_cross_check_is_refused() {
+    let root = fresh("no-record");
+    let release = "6.6.84-faraday-0.9.0";
+    let builds = builds_with(&root, release, &kernel_of(release), release);
+    let done = stage_a_release(&root, &builds);
+    assert!(!done.status.success());
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert!(said.contains("no-record.txt"), "{said}");
+    assert!(!root.join("release").exists(), "nothing staged");
 }

@@ -1652,7 +1652,7 @@ Faraday Demo, removes an earlier one that answers as Faraday's under
 either name, with its cache, and leaves somebody else's
 (`faraday/shells/starter/tests/all/install.rs`, `windows.rs`); staging
 needs no Faraday Demo build and puts none in the release
-(`core/faraday-payload/tests/stage_release.rs`).
+(`core/faraday-payload/tests/it/stage_release.rs`).
 
 ### 5.4 Uninstalling
 

@@ -1,7 +1,7 @@
 """The master fingerprints of the SLIP-39 vectors that recover, with no
 passphrase, worked out by python-shamir-mnemonic (Trezor's reference) and
 btclib, neither written by Faraday. They are the pins `SLIP39_PLAIN` in
-`faraday/faraday-samples/tests/all/published.rs` holds, in the vectors'
+`core/faraday-samples/tests/it/published.rs` holds, in the vectors'
 order. Run: `python3 -B tools/crosscheck/slip39_plain_pins.py` from the
 repository root; it prints the pins as Rust, to compare by hand with the
 pins the Rust test holds."""

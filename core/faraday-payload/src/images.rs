@@ -16,7 +16,6 @@
 //! again as it is written ([`crate::write_payload`]'s rule), so a file
 //! that changed after it was hashed is refused there.
 
-use core::fmt;
 use std::io::{self, Read};
 
 use sha2::{Digest, Sha256};
@@ -114,27 +113,6 @@ pub enum ImageListFault {
     /// The list names no images.
     NoImages,
 }
-
-impl fmt::Display for ImageListError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let what = match self.fault {
-            ImageListFault::NotText => "not UTF-8 text",
-            ImageListFault::Header => "not an image list header",
-            ImageListFault::EmptyLine => "empty line",
-            ImageListFault::FieldCount(_) => "not nine tab-separated fields",
-            ImageListFault::Name => "bad file name",
-            ImageListFault::Sum => "bad SHA-256",
-            ImageListFault::Field => "bad platform, screen or board",
-            ImageListFault::Size => "bad size",
-            ImageListFault::BuildId => "bad build ID",
-            ImageListFault::Duplicate => "file named twice",
-            ImageListFault::NoImages => "no images",
-        };
-        write!(f, "IMAGES line {}: {what}", self.line)
-    }
-}
-
-impl std::error::Error for ImageListError {}
 
 /// What a file's name says about the list.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

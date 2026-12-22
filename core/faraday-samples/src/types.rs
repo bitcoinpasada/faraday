@@ -6,9 +6,7 @@
 //! parses or derives; the fingerprints are literals that this crate's
 //! tests check against the code that derives them.
 
-use faraday_bip::keys::Fingerprint;
 use faraday_forms::{Form, Passphrase};
-use faraday_text::Text;
 
 /// The passphrase of every sample that has one: the backup, the vault, and
 /// the second fingerprint of each key that takes a passphrase
@@ -236,39 +234,4 @@ pub struct Samples {
     pub wallets: &'static [SampleWallet],
     /// The other inputs.
     pub inputs: SampleInputs,
-}
-
-/// The phrase of a words sample made of one word: `word` `count` times.
-pub fn repeated(word: &str, count: u8) -> Text {
-    let mut out = Text::new();
-    for i in 0..count {
-        if i > 0 {
-            out.push(' ');
-        }
-        out.push_str(word);
-    }
-    out
-}
-
-impl Samples {
-    /// Every fingerprint Practice takes: each key's with none, and each key
-    /// that takes a passphrase with `faraday` too. Allocates a list.
-    pub fn public(&self) -> Vec<Fingerprint> {
-        self.keys
-            .iter()
-            .flat_map(|k| [k.plain, k.with_passphrase])
-            .flatten()
-            .map(Fingerprint)
-            .collect()
-    }
-
-    /// The Lightning node ids Practice takes. Allocates a short list.
-    pub fn nodes(&self) -> Vec<[u8; 33]> {
-        self.keys
-            .iter()
-            .filter_map(|k| k.node)
-            .chain(self.inputs.hsm.iter().map(|h| h.node))
-            .chain(self.inputs.hsm_words_nodes.iter().copied())
-            .collect()
-    }
 }
