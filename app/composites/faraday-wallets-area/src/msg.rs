@@ -195,6 +195,16 @@ impl Msg {
         Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
     }
 
+    /// A cosigner's key a Krux code read on the Scan of key slot `slot` (from 0) of Make a new
+    /// wallet held: it goes to that slot, as a key read there does.
+    #[must_use]
+    pub fn slot_key(slot: u8, key: &str) -> Msg {
+        Msg::Create(faraday_kernel::FlowMsg::Own(faraday_create::Own::Offered(
+            slot,
+            faraday_text::Text::of(key),
+        )))
+    }
+
     /// The seed a Krux code read by the key scanner of `wallet` held: it goes on as a SeedQR read
     /// there does ([`Msg::wallet_seed`]).
     #[must_use]

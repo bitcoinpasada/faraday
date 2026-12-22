@@ -23,7 +23,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use faraday_scan_part::{
-    Gone, Kind, OpenedFile, Route, Way, opened_file, opened_kind, said, unknown_kind,
+    Gone, Kind, OpenedFile, Route, Way, on_chain, opened_file, opened_kind, said, unknown_kind,
 };
 pub use model::Model;
 pub use msg::{Msg, Out, Press};

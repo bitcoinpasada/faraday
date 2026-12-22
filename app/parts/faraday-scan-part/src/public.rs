@@ -245,37 +245,60 @@ pub struct OpenedFile {
     pub data: Bytes,
 }
 
-/// Costs what one read of a scan for a key costs, and a `classify`. What the contents of a Krux
-/// code opened are as a file, where they are a public kind Files knows or a file sent as one in
-/// Faraday's envelope (`main`'s `file_scanned` and `scanned_secret`). None for a secret, a key or a
-/// wallet file with secret text beside it included, and for what Files files as no kind: an
-/// address, an invoice, plain text, a code still sealed.
+/// Costs what one read of a scan for a key costs, a `classify`, and for text a check of each line.
+/// What the contents of a Krux code opened are as a file, where they are a public kind Files knows,
+/// text that names something (an invoice, a silent payments address, labels, a web address) or a
+/// file sent as one in Faraday's envelope (`main`'s `file_scanned` and `scanned_secret`). None for
+/// a secret, a key or a wallet file with secret text beside it included, for text that names
+/// nothing and for a code still sealed. An address on chain is no file either ([`on_chain`]).
 pub fn opened_file(c: &Compute, code: &[u8]) -> Option<OpenedFile> {
     let Fed::Whole(whole) = State::new().feed(c, ScanFor::Key, code) else {
         return None;
     };
-    let secret = whole.kind().secret();
+    let kind = whole.kind();
+    if kind.secret() || on_chain(kind, code) {
+        return None;
+    }
     let (named, ext, mut data) = whole.into_parts();
-    let known = matches!(
-        crate::classify(c, "", &data),
+    let text = matches!(
+        kind,
+        Kind::Invoice | Kind::SilentAddress | Kind::PaymentRequest | Kind::Labels | Kind::Web
+    ) && core::str::from_utf8(&data)
+        .is_ok_and(|t| !lines_hold_secret(c, &t.lines().collect::<Vec<_>>()));
+    let known = match crate::classify(c, "", &data) {
+        FileKind::Text => text,
         FileKind::Psbt
-            | FileKind::Wallet
-            | FileKind::Transaction
-            | FileKind::Message
-            | FileKind::Key
-            | FileKind::Share
-            | FileKind::Gpg
-            | FileKind::Sheet
-            | FileKind::Vault
-            | FileKind::EfiImage
-            | FileKind::Kdbx
-            | FileKind::KdbxOther
-            | FileKind::CoreWallet
-            | FileKind::Pdf
-    );
-    (!secret && (known || named.is_some())).then(|| OpenedFile {
+        | FileKind::Wallet
+        | FileKind::Transaction
+        | FileKind::Message
+        | FileKind::Key
+        | FileKind::Share
+        | FileKind::Gpg
+        | FileKind::Sheet
+        | FileKind::Vault
+        | FileKind::EfiImage
+        | FileKind::Kdbx
+        | FileKind::KdbxOther
+        | FileKind::CoreWallet
+        | FileKind::Pdf => true,
+        _ => false,
+    };
+    (known || named.is_some()).then(|| OpenedFile {
         named,
         ext,
         data: Bytes::new(core::mem::take(&mut *data)),
     })
+}
+
+/// A lookup. Whether a code read as `kind` is an address on chain, or a payment request to one:
+/// what `main`'s `address_read` took to the address check, and filed nothing of.
+pub fn on_chain(kind: Kind, code: &[u8]) -> bool {
+    match kind {
+        Kind::Address => true,
+        Kind::PaymentRequest => core::str::from_utf8(code)
+            .ok()
+            .and_then(faraday_intake::pays_to)
+            .is_some_and(|pays| pays.on_chain),
+        _ => false,
+    }
 }

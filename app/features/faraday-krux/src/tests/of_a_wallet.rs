@@ -160,8 +160,8 @@ fn a_silent_wallet_that_shows_no_address_makes_no_code() {
     assert_eq!(pressed(&with(1)), (true, false), "contradicted");
 }
 
-/// Invariant: A wallet removed after it was picked makes no code: Make seals nothing and the card says why.
-/// Regression: The descriptor kept from the pick is sealed for a wallet no longer loaded.
+/// Invariant: A wallet removed after it was picked makes no code: Make seals nothing and the card says why, and Contents, with nothing else held, offers to type the text instead.
+/// Regression: The descriptor kept from the pick is sealed for a wallet no longer loaded, or Contents draws nothing to go on with.
 /// Owner: app
 #[test]
 fn a_wallet_gone_since_the_pick_is_not_sealed() {
@@ -181,4 +181,8 @@ fn a_wallet_gone_since_the_pick_is_not_sealed() {
     assert!(fx.changes.is_empty());
     assert!(k.said == Some(Said::NoWallet));
     assert!(drawn(&k, &gone).iter().any(|d| matches!(d, Drawn::Lost(_))));
+    k.at = Step::Contents;
+    let typed = button_press(&k, &gone, faraday_strings::EN.kef_tool_type);
+    let _ = press(&mut k, &gone, typed);
+    assert!(drawn(&k, &gone).contains(&Drawn::Pass), "the text's field");
 }

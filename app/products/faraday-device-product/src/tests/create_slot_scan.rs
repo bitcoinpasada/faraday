@@ -225,3 +225,30 @@ fn a_krux_note_used_as_a_passphrase_keeps_the_key_slot() {
         );
     }
 }
+
+/// Invariant: A cosigner's account key a Krux code held, read on Key 2's Scan of Make a new wallet, stands in Key 2 with Key 1 still waiting; one opened on Add a key's Krux code form while the wallet waits for a key goes to the wallet too, in the first slot that waits.
+/// Regression: The key was only filed, or read on Key 2's Scan it filled Key 1, the first slot that waited (main's `create_scan_arrived`).
+/// Owner: app
+#[test]
+fn an_account_key_a_krux_code_held_on_a_key_slots_scan_fills_that_slot() {
+    let mut run = on_key_2();
+    let held = super::krux_contents::sealed(super::spend_backup::COSIGNERS[0].as_bytes());
+    scan(&mut run, &create_press(C::Scan(1)), &held);
+    krux_sheet::opened_with(&mut run, krux_sheet::PASSPHRASE);
+    assert!(
+        slot_row(&run, "2").contains("e3648d1b"),
+        "the cosigner's key stands in Key 2: {:?}",
+        run.texts()
+    );
+    assert!(!slot_row(&run, "1").contains("e3648d1b"), "Key 1 waits");
+
+    let mut run = on_key_2();
+    super::krux_contents::to_the_form(&mut run);
+    super::krux_contents::scanned_there(&mut run, super::spend_backup::COSIGNERS[0].as_bytes());
+    krux_sheet::opened_with(&mut run, krux_sheet::PASSPHRASE);
+    assert!(
+        slot_row(&run, "1").contains("e3648d1b"),
+        "the wallet has the key: {:?}",
+        run.texts()
+    );
+}

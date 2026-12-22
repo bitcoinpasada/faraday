@@ -940,7 +940,7 @@ fn receive_keeps_what_every_other_scan_refuses_and_marks_a_secret() {
     }
 }
 
-/// Invariant: What a Krux code held is a file for Files only where Files knows it as public: an account key is, and an address, a private key, a code still sealed and an account key with a secret beside it are not.
+/// Invariant: What a Krux code held is a file for Files only where it is public and no address on chain: an account key, an invoice, a silent payments address, labels and a web address are, and an address, a payment request to one, plain text, a private key, a code still sealed, and an account key or a link with a secret beside it are not.
 /// Regression: An export with a seed or a private key beside its account key has the kind of a plain key, and was put in Files with the secret in it.
 /// Owner: app
 #[test]
@@ -956,10 +956,22 @@ fn only_a_public_kind_a_code_held_is_a_file() {
         .filter_map(|g| std::str::from_utf8(g).ok())
         .collect();
     let with_groups = format!("{XPUB}\n{}\n", groups.join("\n"));
-    let file = crate::opened_file(c, XPUB.as_bytes()).expect("an account key");
-    assert_eq!(file.data.expose(), XPUB.as_bytes());
+    for held in [
+        XPUB,
+        "lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq",
+        "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv",
+        r#"{"type":"addr","ref":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq","label":"rent"}"#,
+        "https://example.com/watch",
+    ] {
+        let file = crate::opened_file(c, held.as_bytes()).expect(held);
+        assert_eq!(file.data.expose(), held.as_bytes());
+    }
+    let link = format!("https://example.com/watch\n{WORDS}\n");
     for held in [
         "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq".as_bytes(),
+        "bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.1".as_bytes(),
+        b"a plain note of no kind",
+        link.as_bytes(),
         WIF.as_bytes(),
         XPRV.as_bytes(),
         WORDS.as_bytes(),

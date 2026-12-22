@@ -5,8 +5,8 @@
 //! where Home's Scan takes them (F356 points 2 and 3), an address to Check an address. An
 //! aezeed, and a code still sealed (past the depth, or after Not encrypted), stand as the read
 //! card, with only the ways over the device routes, as `main` opened its scanner on them. Any
-//! other public kind Files knows (an account key, a GPG public key, a signed message) is filed and
-//! said or landed on, as `main` filed it. What is left (a private key of no form, an invoice) is named as
+//! other public kind (an account key, a GPG public key, a signed message, an invoice) is filed and
+//! said or landed on, as `main` filed it. What is left (a private key of no form) is named as
 //! not taken, on the sheet or the tool that opened it; nothing of it is filed or shown.
 
 use faraday_files_area::ReadBy;
@@ -34,13 +34,24 @@ pub(crate) fn landed(
         Some(KruxFor::SeedCard) => part(kind, code.expose()).map(|(_, part)| {
             Effects::none().then(Msg::Checks(faraday_checks_area::Msg::SeedPartOpened(part)))
         }),
-        // A key slot of Make a new wallet: a part opens Add a key's form for the slot; any other
-        // kind goes as from any page, since no form of Add a key stands open for the slot.
+        // A key slot of Make a new wallet: a part opens Add a key's form for the slot, and a
+        // cosigner's key, or a description that holds one the slot can take, fills it, as one read
+        // on its Scan does; any other kind goes as from any page, since no form of Add a key
+        // stands open for the slot.
         Some(KruxFor::Slot(slot)) => match part(kind, code.expose()) {
             Some((form, part)) => Some(Effects::none().then(Msg::Keys(
                 faraday_keys_area::Msg::SlotPart(slot, form.code(), part),
             ))),
-            None => elsewhere(state, kind, code.expose(), (false, true), cx),
+            None => match core::str::from_utf8(code.expose()) {
+                Ok(key)
+                    if kind == Kind::AccountKey
+                        || kind == Kind::Wallet && state.wallets.awaits_key_of(key, cx) =>
+                {
+                    let fill = faraday_wallets_area::Msg::slot_key(slot, key.trim());
+                    Some(Effects::none().then(Msg::Wallets(fill)))
+                }
+                _ => elsewhere(state, kind, code.expose(), (false, true), cx),
+            },
         },
         // Add a key's own form: what it was begun for is kept.
         Some(KruxFor::AddKey) => elsewhere(state, kind, code.expose(), (true, true), cx),
@@ -61,7 +72,7 @@ pub(crate) fn landed(
     taken
         .or_else(|| {
             (!kept)
-                .then(|| filed(state, kind, code.expose(), cx))
+                .then(|| filed(state, to, kind, code.expose(), cx))
                 .flatten()
         })
         .unwrap_or_else(|| not_taken(state, to.is_some(), kind, code))
@@ -69,10 +80,17 @@ pub(crate) fn landed(
 
 /// Costs a read of the contents as a file. A public kind no form or page takes, as `main`'s scanner
 /// for anything took it (`file_scanned`, `scan_landed`): filed, a PSBT landed on where Home
-/// shows its row, any other in Files, whose page opens and says its name; a cosigner's key while a wallet being
+/// shows its row, any other in Files, said by its name, and Files opens but over a
+/// spend or Spend from a backup; a cosigner's key while a wallet being
 /// made waits for one, filed and in its slot; an address, which is no file, to Check an address.
-fn filed(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Option<Effects<Msg, Out>> {
-    if matches!(kind, Kind::Address | Kind::PaymentRequest) {
+fn filed(
+    state: &State,
+    to: Option<KruxFor>,
+    kind: Kind,
+    code: &[u8],
+    cx: &Ctx<'_>,
+) -> Option<Effects<Msg, Out>> {
+    if faraday_scan::on_chain(kind, code) {
         let text = SecretText::of(core::str::from_utf8(code).ok()?.trim());
         let page = crate::Page::Wallets(faraday_wallets_area::Page::CheckAddress);
         return Some(
@@ -92,16 +110,20 @@ fn filed(state: &State, kind: Kind, code: &[u8], cx: &Ctx<'_>) -> Option<Effects
         ));
     }
     let name = crate::home_scan::file_name(kind, file.named, file.ext, file.data.expose());
-    Some(if kind == Kind::Psbt {
-        Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(
-            name, file.data,
-        )))
-    } else {
-        Effects::none()
-            .out(Out::Open(crate::Page::FILES))
-            .then(Msg::Files(faraday_files_area::Msg::KeepScanned(
+    if kind == Kind::Psbt {
+        return Some(
+            Effects::none().then(Msg::Files(faraday_files_area::Msg::TakeScanned(
                 name, file.data,
-            )))
+            ))),
+        );
+    }
+    let kept = Effects::none().then(Msg::Files(faraday_files_area::Msg::KeepScanned(
+        name, file.data,
+    )));
+    // A spend under way, and Spend from a backup, stay on show (`main`'s `scan_landed`).
+    Some(match to {
+        Some(KruxFor::Wallet(_) | KruxFor::Intake) => kept,
+        _ => kept.out(Out::Open(crate::Page::FILES)),
     })
 }
 

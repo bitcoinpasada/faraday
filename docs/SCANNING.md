@@ -244,8 +244,9 @@ camera closes and the sheet asks the passphrase, as the Krux scanner's does. Wha
 that is no seed and no note goes where its kind goes for the page that asked (a share or a
 codex32 string to its form, an extended private key to Add a key's form of its kind, a wallet
 description and a PSBT as Home's Scan takes them, an address to Check an address). Any other
-public kind Files knows (an account key, a GPG public key, a signed message) is filed, and Files
-opens and says its name. An aezeed, and a code still sealed (past the
+public kind (an account key, a GPG public key, a signed message, an invoice) is filed and said by
+its name; Files opens, but over a spend and Spend from a backup, which stay on show. On a key slot's
+Scan a cosigner's key goes to that slot. An aezeed, and a code still sealed (past the
 depth, or after **Not encrypted**, read as an unknown code), stand as the read card in the
 sheet's place, offering only the ways over the device takes; any other kind with no place there
 is named as not taken, on the sheet ("A private key is not taken here.", `docs/KEF.md` §6), as is

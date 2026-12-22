@@ -625,13 +625,26 @@ fn krux_code_carded(size: (u16, u16, u16), code: &[u8]) -> Run {
     run
 }
 
-/// Invariant: A Krux code read by Scan a key on Signers stands as its card, and Open on the card asks its passphrase and loads the key it held for that wallet, the camera on for the next key, as a SeedQR read there does.
-/// Regression: The card had no way on, so a key kept in a Krux code could not be scanned for a spend; or its seed opened the seed sheet for no wallet.
+/// Invariant: A Krux code read by Scan a key on Signers stands as its card, and Open on the card asks its passphrase: Cancel there comes back to Signers with nothing loaded, and the passphrase loads the key it held for that wallet, the camera on for the next key, as a SeedQR read there does.
+/// Regression: The card had no way on, so a key kept in a Krux code could not be scanned for a spend; or its seed opened the seed sheet for no wallet (main 30d954098).
 /// Owner: app
 #[test]
 fn a_krux_code_scanned_from_signers_opens_from_its_card() {
     for size in SIZES {
         let mut run = krux_code_carded(size, &super::krux_sheet::code());
+        run.touch_where(way_over(1));
+        run.rest();
+        run.touch_where(super::krux_sheet::sheet(|k| {
+            *k == faraday_krux::Press::CancelRead
+        }));
+        run.rest();
+        assert_eq!(run.page(), spend_page(), "{size:?}: Cancel");
+        assert!(run.draws_where(own(words())), "{size:?}: still on Signers");
+        assert!(!shows(&run, EN.step_signs_here), "{:?}", run.texts());
+        run.bring_where(own(S::Ways(W::Scan)));
+        run.rest();
+        run.fixtures.camera_sees_qr(&super::krux_sheet::code());
+        run.rest();
         run.touch_where(way_over(1));
         run.rest();
         super::krux_sheet::opened_with(&mut run, super::krux_sheet::PASSPHRASE);
@@ -665,4 +678,20 @@ fn a_krux_code_said_not_encrypted_is_carded_as_unknown() {
     let said = faraday_strings::fill(EN.scanned_is_in_files, &["scanned.txt"]);
     assert!(run.texts().contains(&said), "{:?}", run.texts());
     assert_eq!(run.page(), spend_page());
+}
+
+/// Invariant: A public key a Krux code held, opened from Signers' key scanner, is filed and said by its name, and the spend stays on show, still on Signers.
+/// Regression: Filing the key opened Files, so the person was taken out of the spend (main's `scan_landed` stayed on it).
+/// Owner: app
+#[test]
+fn a_public_key_a_code_held_leaves_the_spend_on_show() {
+    let held = super::krux_contents::sealed(super::spend_backup::COSIGNERS[0].as_bytes());
+    let mut run = krux_code_carded(SIZES[0], &held);
+    run.touch_where(way_over(1));
+    run.rest();
+    super::krux_sheet::opened_with(&mut run, super::krux_sheet::PASSPHRASE);
+    let said = faraday_strings::fill(EN.scanned_is_in_files, &["scanned.txt"]);
+    assert!(run.texts().contains(&said), "{:?}", run.texts());
+    assert_eq!(run.page(), spend_page());
+    assert!(run.draws_where(own(words())), "still on Signers");
 }

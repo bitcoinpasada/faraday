@@ -674,7 +674,9 @@ impl Krux {
         let mut blocks = Vec::new();
         // The loaded keys and wallets are the step's pick (`ShowFlow::pick`); Type it stands in
         // the card.
-        if crate::state::any_held(view) {
+        // It stands too where what was picked is gone with nothing else held, so the text can be
+        // typed instead.
+        if crate::state::any_held(view) || self.source != Source::Typed {
             blocks.push(Block::Buttons(vec![button(
                 self,
                 view,
