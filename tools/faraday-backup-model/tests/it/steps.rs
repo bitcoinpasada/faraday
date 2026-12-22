@@ -38,6 +38,9 @@ pub enum Step {
     Shift(u32, u32),
     /// Take a placed thing off.
     Off(u32),
+    /// Put each thing of the list on the paper of the first place: what a person does who is told
+    /// that something is kept nowhere.
+    AllOnPaper,
     /// Keep a seed's passphrase in a vault and its words on paper alone.
     Apart(u32),
     /// Add a vault to the plan, with a stick at a place.

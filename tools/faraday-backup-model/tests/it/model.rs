@@ -1067,6 +1067,12 @@ impl Model {
                     presses.push(BoardPress::MenuTo(to[z]));
                 }
             }
+            Step::AllOnPaper => {
+                for chip in list {
+                    presses.push(BoardPress::Menu(chip));
+                    presses.extend(paper.first().copied().map(BoardPress::MenuTo));
+                }
+            }
             Step::Shift(a, z) => {
                 if let (Some(a), Some(z)) = (at(a, placed.len()), at(z, to.len())) {
                     presses.push(BoardPress::Menu(placed[a]));
@@ -1513,6 +1519,9 @@ impl Model {
             // a ready plan.
             if same == 5 || same == 10 {
                 self.step(Step::Change);
+            }
+            if same == 7 && look.said.planning {
+                self.step(Step::AllOnPaper);
             }
             if same == 8 && look.said.planning {
                 // A ready plan places words, which a seed in strings has none of: Back up is begun
