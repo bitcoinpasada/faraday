@@ -27,7 +27,7 @@ const KEY_C: &str = "xpub6EvbTisSw8RtWaatFV6xEgY1v1TymXwGfu4kn8PfYcdbPthFWK8McYn
 const PATH: &str = "m/48'/0'/0'/2'";
 
 /// The three keys of a 2 of 3 as a share of the keys at `which`.
-fn share(which: &[usize]) -> String {
+pub(crate) fn share(which: &[usize]) -> String {
     let keys = [("9a6a2580", KEY), ("5d388376", KEY_B), ("cf2e083d", KEY_C)];
     let mut s = "# Partial\nName: T\nPolicy: 2 of 3\nFormat: P2WSH\n".to_owned();
     for &i in which {

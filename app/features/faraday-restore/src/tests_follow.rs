@@ -194,3 +194,33 @@ fn load_the_wallet_reads_the_files_description() {
     assert_eq!(flow.inner().at, Step::Kind);
     assert!(flow.inner().described.is_none());
 }
+
+/// Invariant: Files' Restore from share files reads each in turn: the sheets of one wallet are put together and open its slots, a sheet of another wallet between them is passed over; and where the files give nothing (the only one is gone, or no text), Restore says so.
+/// Regression: One file that does not fit ends the reading, so the sheets after it are never read, or a file gone leaves Description with no word of why nothing came.
+/// Owner: app
+#[test]
+fn share_files_are_read_in_turn_and_a_file_gone_is_said() {
+    use crate::tests::share;
+    let tv = TestView::device();
+    let read = |files: Vec<Result<String, faraday_keys::Refusal>>| {
+        let mut flow = started(&tv);
+        let ids = (0..files.len()).map(|i| FileId::minted(100 + i as u32));
+        let mut fx = say(&mut flow, &tv, Own::Sheets(ids.collect()));
+        let mut said = Vec::new();
+        for file in files {
+            let given = file.map(|t| Bytes::new(t.into_bytes()));
+            fx = answer(&mut flow, &tv, &mut fx, Done::ReadFile(given)).1;
+            said.extend(noted(&tv, &fx));
+        }
+        assert!(fx.changes.is_empty(), "nothing more is asked");
+        (flow, said)
+    };
+    let other = share(&[2]).replace("Name: T", "Name: U");
+    let (flow, said) = read(vec![Ok(share(&[0, 1])), Ok(other), Ok(share(&[1, 2]))]);
+    assert!(said.is_empty(), "{said:?}");
+    assert_eq!(flow.inner().at, Step::Seeds);
+    assert_eq!(described_slots(&flow), Some(3));
+    let (flow, said) = read(vec![Err(faraday_keys::Refusal::NoSuchFile)]);
+    assert_eq!(said, [faraday_strings::EN.restore_scan_not_description]);
+    assert_eq!(flow.inner().at, Step::Description);
+}

@@ -12,6 +12,7 @@ use faraday_kernel::{CarryName, CarryValue, Ctx, FileId, FlowFx, FlowMsg, Losses
 use faraday_port::bytes::Bytes;
 use faraday_text::{Text, text};
 
+use crate::config::Unread;
 use crate::{NotRead, Out, Own, Restore, Step};
 
 /// What a move carries of Restore: put only in the build that answered `Moves`.
@@ -187,12 +188,17 @@ impl Restore {
         let text = got
             .as_ref()
             .and_then(|b| core::str::from_utf8(b.expose()).ok());
-        let fx = match text.map(|t| self.read_description(t, cx)) {
-            Some(Err(why)) if self.sheets.is_empty() && self.pieces.keys().is_empty() => {
+        // A file gone, or bytes that are no text, are no sheet.
+        let read = match text {
+            Some(text) => self.read_description(text, cx),
+            None => Err(Unread::Piece(faraday_codec::pieces::Refusal::NotAPiece)),
+        };
+        let fx = match read {
+            Err(why) if self.sheets.is_empty() && self.pieces.keys().is_empty() => {
                 FlowFx::<Restore>::none().note(NotRead::from(why))
             }
-            Some(Ok(Read::Elsewhere(net, kept))) => return self.follow(net, kept),
-            Some(Ok(Read::Taken) | Err(_)) | None => FlowFx::<Restore>::none(),
+            Ok(Read::Elsewhere(net, kept)) => return self.follow(net, kept),
+            Ok(Read::Taken) | Err(_) => FlowFx::<Restore>::none(),
         };
         fx.and(self.next_sheet())
     }
