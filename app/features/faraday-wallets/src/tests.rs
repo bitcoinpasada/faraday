@@ -913,7 +913,7 @@ fn a_passphrase_answer_after_leaving_or_a_lock_is_dropped() {
 }
 
 /// Invariant: A check's answer belongs to the chart that asked: Escape gives the check up, and a chart opened after it does not take its answer.
-/// Regression: Escape left the check taking effect (main f1a755273), or ticket numbers restarted with each chart, so an old answer marked a new chart's line.
+/// Regression: Escape left the check taking effect, or ticket numbers restarted with each chart, so an old answer marked a new chart's line (main f1a755273).
 /// Owner: app
 #[test]
 fn an_answer_of_an_earlier_chart_is_not_taken_by_the_next() {

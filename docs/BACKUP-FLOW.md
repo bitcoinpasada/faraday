@@ -664,8 +664,8 @@ and matched. A write made on the stick visit page does not count
   since it was opened or not; and of each file a lock writes (§15.8). An
   open vault that already is one vault of the plan is refused for
   another ("The open vault is Vault 1 of the plan: open or make another").
-  A wallet is the same one whatever order a `sortedmulti`'s keys are
-  written in, and the plan is held only where the record says the plan as
+  A wallet is the same one whatever order the keys of a `sortedmulti` or
+  a `sortedmulti_a` are written in, and the plan is held only where the record says the plan as
   it is now (`plan_digest`: every answer, not the `seals` and `held`
   lines, nor a row with nothing ticked): **Lock and write** saves
   it first into each vault that keeps one. A save of the plan that

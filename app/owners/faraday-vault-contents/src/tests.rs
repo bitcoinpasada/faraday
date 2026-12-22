@@ -2603,6 +2603,7 @@ fn delete_drops_only_its_own_vaults_load() {
     let mut state = open(&h);
     let sheet = |vault| Load {
         vault,
+        version: 0,
         name: Text::of("v"),
         wallets: Vec::new(),
         left_out: false,
