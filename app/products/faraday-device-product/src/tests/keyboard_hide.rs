@@ -13,9 +13,9 @@ use crate::{AppPress, Press};
 
 /// The passphrase keyboard's key `a`.
 fn a_key(p: &Press) -> bool {
-    seed_press(|p| {
-        matches!(p, Seed::Key(Field::Pass, t) if t.by == KeyBy::Screen && t.key == Key::Char('a'))
-    })(p)
+    seed_press(
+        |p| matches!(p, Seed::Key(Field::Pass, t) if t.by == KeyBy::Screen && t.key == Key::Char('a')),
+    )(p)
 }
 
 /// Presses Show or Hide keyboard: the bar's button, or the ⋮'s row where it went in there.
@@ -73,7 +73,9 @@ fn explores_path_keyboard_comes_up_by_show_keyboard() {
     run.touch_where(path_key);
     run.rest();
     assert!(
-        run.texts().iter().any(|t| t.ends_with('7') && !before.contains(t)),
+        run.texts()
+            .iter()
+            .any(|t| t.ends_with('7') && !before.contains(t)),
         "the path took the key: {:?}",
         run.texts()
     );

@@ -183,7 +183,11 @@ fn make_asks_for_the_time_first() {
     run.touch(&Press::Settings(faraday_settings::Press::SetTimeBack));
     run.rest();
     assert_eq!(run.page(), backup_flow_page(), "Back shows the flow again");
-    assert!(drawn(&run, "Make Test"), "the name stands: {:?}", run.texts());
+    assert!(
+        drawn(&run, "Make Test"),
+        "the name stands: {:?}",
+        run.texts()
+    );
     assert!(
         drawn(&run, EN.backup_flow_not_made),
         "nothing was made: {:?}",

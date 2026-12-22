@@ -15,9 +15,9 @@ use crate::{AppPress, Press};
 
 /// The passphrase keyboard's key `c`, as drawn now.
 fn key(c: char) -> impl Fn(&Press) -> bool {
-    seed_press(move |p| {
-        matches!(p, Seed::Key(Field::Pass, t) if t.by == KeyBy::Screen && t.key == Key::Char(c))
-    })
+    seed_press(
+        move |p| matches!(p, Seed::Key(Field::Pass, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
+    )
 }
 
 /// Invariant: On the on-screen keyboard Shift makes one letter a capital: a passphrase typed with Shift and two letters is a capital then a small one.

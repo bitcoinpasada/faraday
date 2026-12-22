@@ -683,7 +683,9 @@ pub fn draw<'s, R: Pressed, O>(
     // window while the bar's keyboard button has it up (K20), of the kind
     // that field takes: the runtime lends what the last frame's focused field took, so the page
     // is given what that keyboard leaves before it is drawn.
-    let rises = ui.typing().is_some_and(faraday_atoms::KeyKind::rises_by_itself);
+    let rises = ui
+        .typing()
+        .is_some_and(faraday_atoms::KeyKind::rises_by_itself);
     let osk = frame.keyboard.as_ref().filter(|k| {
         k.always || (ui.compact && rises && !k.down) || (k.up && ui.typing().is_some())
     });
@@ -1693,7 +1695,10 @@ mod tests {
         // The menu has come up by the second frame, long after the first.
         draw_in(&m, None, 0);
         let out = draw_in(&m, None, 10_000);
-        assert!(out.hits.iter().any(|h| h.press == P(10)), "Hide, in the menu");
+        assert!(
+            out.hits.iter().any(|h| h.press == P(10)),
+            "Hide, in the menu"
+        );
         assert!(!out.hits.iter().any(|h| h.press == P(11)));
     }
 }

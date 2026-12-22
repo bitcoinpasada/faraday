@@ -60,9 +60,8 @@ impl Addresses {
                     error,
                     press,
                 } => {
-                    let typing = faraday_organisms::Typing::Public(
-                        faraday_organisms::PublicField::Address,
-                    );
+                    let typing =
+                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Address);
                     let keys = match press {
                         ExplorePress::QueryBox(_) => faraday_organisms::KeyFn::new(typing, |t| {
                             Press::Explore(ExplorePress::QueryKey(t))
