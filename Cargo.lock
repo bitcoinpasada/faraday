@@ -2166,6 +2166,7 @@ dependencies = [
  "faraday-crypto",
  "faraday-leak-scan",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-tokens",
  "zeroize",
 ]

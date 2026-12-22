@@ -171,6 +171,48 @@ mod tests {
         );
     }
 
+    /// Invariant: A card recorded with no number is kept back by its name alone, whatever number the kernel gives.
+    /// Regression: A record with no number matches no disk, so the card the machine started from is handed out.
+    /// Owner: domain
+    #[test]
+    fn a_card_recorded_without_a_number_is_known_by_its_name() {
+        let r = Record::card("/dev/mmcblk0p2\n", "");
+        assert!(r.is_boot_disk(["mmcblk0p1", "mmcblk0p2"], "6"));
+        assert!(!r.is_boot_disk(["mmcblk1p1", "mmcblk1p2"], "6"));
+    }
+
+    /// Invariant: The medium's record is read as what init wrote (a medium found, none, two), and as not found yet when it says anything else.
+    /// Regression: A record cut short or with a number that is not one reads as a medium found, so a stick is handed out before the boot medium is known.
+    /// Owner: domain
+    #[test]
+    fn a_record_that_says_anything_else_waits() {
+        for (text, partition, diskseq) in [
+            ("/dev/sdb2 7\n", "sdb2", Some("7")),
+            ("/dev/mmcblk0p2\n", "mmcblk0p2", None),
+        ] {
+            let found = Record::Found {
+                partition: partition.to_string(),
+                diskseq: diskseq.map(str::to_string),
+            };
+            assert_eq!(Record::parse(text), found);
+            assert_eq!(found.text(), text);
+        }
+        assert_eq!(Record::parse("none\n"), Record::NotFound);
+        assert_eq!(Record::parse("two\n"), Record::Two);
+        for text in [
+            "",
+            "layout\n",
+            "sdb2 7\n",
+            "/dev/ 7\n",
+            "/dev/disk/sdb2 7\n",
+            "/dev/sdb2 x7\n",
+            "/dev/sdb2 7 8\n",
+            "two 7\n",
+        ] {
+            assert_eq!(Record::parse(text), Record::Waiting, "{text:?}");
+        }
+    }
+
     /// Invariant: Only the Pi's own card is recorded with a sequence number, and any other boot medium waits.
     /// Regression: A boot stick's record is overwritten as a card's.
     /// Owner: domain
@@ -178,5 +220,6 @@ mod tests {
     fn only_the_pis_own_card_is_recorded_this_way() {
         assert_eq!(Record::card("layout\n", "5"), Record::Waiting);
         assert_eq!(Record::card("/dev/sdb2 7\n", "5"), Record::Waiting);
+        assert_eq!(Record::card("/dev/sdb2\n", "5"), Record::Waiting);
     }
 }

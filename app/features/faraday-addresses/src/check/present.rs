@@ -121,9 +121,11 @@ impl Check {
         let s = show.strings();
         let (typed, edit) = crate::drawn::drawn(self);
         let mut blocks = vec![Block::AddressField(FieldModel {
-            keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
-                faraday_organisms::PublicField::Address,
-            ))
+            keys: faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Address),
+                |t| FlowPress::Own(CheckPress::Key(t)),
+            )
+            .of(faraday_organisms::KeyKind::Address)
             .placed(|p| {
                 FlowPress::Own(CheckPress::Field(faraday_text_field::Press::placed(
                     p.to, p.double, p.drag,

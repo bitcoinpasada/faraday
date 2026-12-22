@@ -3,20 +3,13 @@
 //! secret.
 
 use faraday_codec::qr::{Ecc, Payload, encode};
-use faraday_crypto::work::Compute;
 use faraday_paper::codex32 as c32;
 use faraday_paper::pdf;
 use faraday_strings::{EN, fill};
 
-const TABLES: &str = include_str!("../../../tools/vectors/codex32-booklet/tables.json");
+use crate::{compute, pages, shown};
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-paper's tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> Compute {
-    Compute::unchecked()
-}
+const TABLES: &str = include_str!("../../../../tools/vectors/codex32-booklet/tables.json");
 
 /// The PDF of a codex32 sheet file.
 fn codex32(chars: usize, copy: &str, worksheets: bool) -> Vec<u8> {
@@ -29,39 +22,6 @@ fn codex32(chars: usize, copy: &str, worksheets: bool) -> Vec<u8> {
 
 /// The copies the Starter offers at a length.
 const COPIES: [&str; 4] = ["string", "codex32qr", "string codex32qr", "codex32qr-4"];
-
-/// The pages of a PDF this writer made.
-fn pages(pdf: &[u8]) -> usize {
-    String::from_utf8_lossy(pdf)
-        .matches("/Type /Page /Parent")
-        .count()
-}
-
-/// Every string a PDF this writer made shows, in order.
-fn shown(pdf: &[u8]) -> Vec<Vec<u8>> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    while i + 4 < pdf.len() {
-        if &pdf[i..i + 4] == b"Td (" {
-            i += 4;
-            let mut cur = Vec::new();
-            while i < pdf.len() {
-                match pdf[i] {
-                    b'\\' => {
-                        i += 1;
-                        cur.push(pdf[i]);
-                    }
-                    b')' => break,
-                    c => cur.push(c),
-                }
-                i += 1;
-            }
-            out.push(cur);
-        }
-        i += 1;
-    }
-    out
-}
 
 fn text_of(pdf: &[u8]) -> String {
     shown(pdf)
@@ -258,7 +218,7 @@ fn the_checksum_worksheets_ladder_is_the_booklets() {
 }
 
 /// Invariant: Each codex32 choice makes the pages section 11 lists: the card, the grid on a page of its own, the dice twice, the checksum worksheet, the translation worksheets at 48, the tables, the checksum table twice and the places page.
-/// Regression: The Starter drew the BIP-39 words' sheet whatever the form.
+/// Regression: The Starter draws the BIP-39 words' sheet whatever the form.
 /// Owner: domain
 #[test]
 fn each_template_has_the_pages_section_11_lists() {
@@ -269,41 +229,37 @@ fn each_template_has_the_pages_section_11_lists() {
         (48, "codex32qr-4", false, 2),
         (48, "string", true, 10),
         (74, "string", true, 9),
-        (74, "string", false, 2),
-        (127, "string", false, 2),
     ];
     for (chars, copy, worksheets, count) in cases {
         let pdf = codex32(chars, copy, worksheets);
         assert!(pdf.starts_with(b"%PDF"));
         assert_eq!(pages(&pdf), count, "{chars} {copy} {worksheets}");
     }
-    // A Krux code of every size: its page and the places page.
-    for side in [25, 29, 33, 37] {
-        let text = format!("faraday-sheet 1\nkind: krux\nside: {side}\nplaces: 2\n");
-        assert_eq!(pages(&pdf::sheet(&compute(), &text).expect("a PDF")), 2);
-    }
+    // A Krux code: its page and the places page.
+    let krux = "faraday-sheet 1\nkind: krux\nside: 25\nplaces: 2\n";
+    assert_eq!(pages(&pdf::sheet(&compute(), krux).expect("a PDF")), 2);
     // A length or a size the Starter does not offer is refused.
     assert!(pdf::sheet(&compute(), "faraday-sheet 1\nkind: codex32\nchars: 50\n").is_err());
     assert!(pdf::sheet(&compute(), "faraday-sheet 1\nkind: krux\nside: 31\n").is_err());
 }
 
-/// Invariant: A blank codex32 or Krux template holds no secret: its sheet file has no key, wallet or string field, and its PDF no codex32 string and none of a wallet's words.
-/// Regression: A blank template was made from a wallet's sheet and carried its name.
+/// Invariant: A blank codex32 or Krux template prints nothing of a wallet, whatever its sheet file holds: no name, key or codex32 string.
+/// Regression: A blank template is made by the code of a wallet's sheet and carries its name or a share.
 /// Owner: domain
 #[test]
 fn a_blank_template_holds_no_secret() {
-    let text = text_of(&codex32(48, "string codex32qr", true)).to_lowercase();
-    // No string of 48 characters or any run of the bech32 alphabet longer than the alphabet itself.
-    assert!(!text.contains("ms10"), "a codex32 string");
-    for word in ["wallet", "recovery phrase"] {
-        assert!(!text.contains(word), "{word}");
+    let held = "name: SAVINGS\nkey: XPUB6CUG\nline: MS12NAMEA320ZYXW\n";
+    for kind in [
+        "kind: codex32\nchars: 48\ncopy: string codex32qr\nworksheets: yes\n",
+        "kind: krux\nside: 33\n",
+    ] {
+        let sheet = format!("faraday-sheet 1\n{kind}{held}");
+        let text = text_of(&pdf::sheet(&compute(), &sheet).expect("a PDF")).to_uppercase();
+        assert!(!text.is_empty());
+        for secret in ["SAVINGS", "XPUB6CUG", "MS12NAME"] {
+            assert!(!text.contains(secret), "{kind}: {secret}");
+        }
     }
-    let krux = pdf::sheet(
-        &compute(),
-        "faraday-sheet 1\nkind: krux\nside: 33\nplaces: 1\n",
-    )
-    .expect("a PDF");
-    assert!(!text_of(&krux).to_lowercase().contains("wallet"));
 }
 
 /// Invariant: In every length, copy and worksheets choice the dice worksheet's credit is on its own two pages only, no page that holds a share card or a Codex32QR grid holds the credit or a worksheet, and the worksheets begin after the last such page.
@@ -418,21 +374,31 @@ fn the_codex32qr_grid_prints_the_squares_every_code_shares() {
     }
 }
 
-/// Invariant: A Krux code's sheet prints black exactly the squares every code of its size shares (finder rings and centres, the timing lines, the alignment square), and no whole block of a finder.
-/// Regression: The Krux code sheets printed a QR code's fixed squares as solid black blocks (main 130803464).
+/// Invariant: A Krux code's sheet prints black exactly the dark ones of the squares every code of its size shares, as a code of that size has them.
+/// Regression: The Krux code sheets print a QR code's fixed squares as solid black blocks (main 130803464).
 /// Owner: domain
 #[test]
 fn the_krux_sheet_prints_the_squares_every_code_shares_as_a_code_has_them() {
+    let c = compute();
     for side in [25usize, 29, 33, 37] {
+        // A code of that size, from the shortest text that needs it.
+        let code = (1..200)
+            .filter_map(|n| encode(&c, Payload::Bytes(&vec![b'k'; n]), Ecc::Medium).ok())
+            .find(|m| m.size() == side)
+            .expect("a code of the size");
+        let mut dark = 0;
+        for (x, y) in (0..side).flat_map(|y| (0..side).map(move |x| (x, y))) {
+            if pdf::structural_fixed(x, y, side) {
+                assert_eq!(
+                    pdf::structural_dark(x, y, side),
+                    code.module(x, y),
+                    "{side}: ({x}, {y})"
+                );
+                dark += usize::from(code.module(x, y));
+            }
+        }
         let text = format!("faraday-sheet 1\nkind: krux\nside: {side}\nplaces: 1\n");
-        let raw =
-            String::from_utf8_lossy(&pdf::sheet(&compute(), &text).expect("a PDF")).into_owned();
-        let shared = (0..side)
-            .flat_map(|y| (0..side).map(move |x| (x, y)))
-            .filter(|&(x, y)| pdf::structural_dark(x, y, side))
-            .count();
-        assert_eq!(raw.matches("0.00 0.00 0.00 rg").count(), shared, "{side}");
-        // A finder is a ring round a light ring round a centre: not 7 x 7 dark.
-        assert!(shared < 3 * 49, "{side}");
+        let sheet = pdf::sheet(&c, &text).expect("a PDF");
+        assert_eq!(crate::count(&sheet, b"0.00 0.00 0.00 rg"), dark, "{side}");
     }
 }

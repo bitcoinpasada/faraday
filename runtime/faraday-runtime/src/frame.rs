@@ -2218,6 +2218,19 @@ impl<R: Root> Runtime<R> {
         self.queue.push(Item::Msg(R::press(press)));
     }
 
+    /// A control of the last frame pressed: its press, and after it the one the on-screen
+    /// keyboard put behind that key (Shift going off after a letter).
+    fn pressed_control(&mut self, press: R::Press) {
+        let then = self.frame.out.as_ref().and_then(|out| {
+            let (_, then) = out.keyboard_follows.iter().find(|(key, _)| *key == press)?;
+            Some(then.clone())
+        });
+        self.pressed(press);
+        if let Some(then) = then {
+            self.pressed(then);
+        }
+    }
+
     /// The press of a hold held to its end, sent as any press is, and handled with the person's
     /// completed hold lent (`Ctx::hold`, 05 R21a).
     fn pressed_held(&mut self, press: R::Press) {
@@ -2413,7 +2426,7 @@ impl<R: Root> Runtime<R> {
                         self.frame.placed_last = Some((up.clone(), now));
                     }
                     self.mark_place(&up);
-                    self.pressed(up);
+                    self.pressed_control(up);
                     if let Some(place) = place {
                         self.pressed(place);
                     }
@@ -2484,7 +2497,9 @@ impl<R: Root> Runtime<R> {
                 Some(press) if self.frame.is_hold(&press) => {}
                 // Enter, or Space on a control that is not a typed line, presses it (§12.6.7
                 // step 2); Space on a line with no route is its page's, through the root.
-                Some(press) if key == Key::Enter || !self.is_typed(&press) => self.pressed(press),
+                Some(press) if key == Key::Enter || !self.is_typed(&press) => {
+                    self.pressed_control(press);
+                }
                 _ => self.root_input(&Input::Key(key)),
             },
             Key::Left | Key::Right => {

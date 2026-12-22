@@ -22,6 +22,9 @@ pub struct DeviceApp {
     /// (04 §12.6.7, K20); it is put away by leaving that page.
     #[lock(session)]
     keyboard_up: KeyboardUp,
+    /// The small panel's Hide keyboard was pressed, and no field or Show since.
+    #[lock(session)]
+    keyboard_down: bool,
     /// The flow page a stick's visit left for Files, shown again when the stick is pulled with
     /// Files still shown (FLOWS, "Pulling the stick"). A lock builds the app again without it.
     #[lock(public)]
@@ -88,6 +91,7 @@ impl DeviceApp {
             osk_symbols: false,
             open_row: OpenRow::default(),
             keyboard_up: KeyboardUp::default(),
+            keyboard_down: false,
             after_visit: faraday_device::AfterVisit::default(),
             after_set_time: None,
             after_unlock: None,
@@ -237,6 +241,10 @@ impl DeviceApp {
         self.osk_shift = !self.osk_shift;
     }
 
+    pub(crate) fn shift_off(&mut self) {
+        self.osk_shift = false;
+    }
+
     pub(crate) fn toggle_symbols(&mut self) {
         self.osk_symbols = !self.osk_symbols;
     }
@@ -247,8 +255,29 @@ impl DeviceApp {
         matches!(self.keyboard_up, KeyboardUp::On(page) if page == self.frame.nav().shown())
     }
 
+    /// A page left: the keyboard brought up by hand is put away, and the next one comes up with
+    /// its letters and Shift off.
     pub(crate) fn put_keyboard_away(&mut self) {
         self.keyboard_up = KeyboardUp::Away;
+        self.keyboard_down = false;
+        self.osk_shift = false;
+        self.osk_symbols = false;
+    }
+
+    /// Whether the small panel's Hide keyboard holds.
+    #[must_use]
+    pub fn keyboard_down(&self) -> bool {
+        self.keyboard_down
+    }
+
+    /// The small panel's Hide keyboard (`hide`), or its Show keyboard.
+    pub(crate) fn hide_keyboard(&mut self, hide: bool) {
+        self.keyboard_down = hide;
+        self.keyboard_up = if hide {
+            KeyboardUp::Away
+        } else {
+            KeyboardUp::On(self.frame.nav().shown())
+        };
     }
 
     pub(crate) fn toggle_keyboard(&mut self) {
