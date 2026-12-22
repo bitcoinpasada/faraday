@@ -505,7 +505,7 @@ changed = [
     "`Cargo.toml`: zeroize and libc from the workspace's dependencies; the `[package.metadata.faraday]` block",
     "`src/lib.rs`: a failure carries next's `Kind` (`failed`, `kind_of`)",
     "`src/main.rs`: the test token minted with `Compute::new(HOOKS)`, and `failed` at the failure sites",
-    "`tests/disks.rs`: matches on `Failed { .. }`; each test has its header; four tests of the binary over its pipes: a listing and a piece read in next's frames, and a write that does not fit, a read over the limit and a read on a stick that is not FAT, each sent back with its kind",
+    "`tests/it/`: the tests of `tests/disks.rs`, judged by docs/spec/07-tests.md §1, by subject (`listing`, `writes`, `node`, `process`); matches on `Failed { .. }`; each test has its header; a failure keeps its kind",
 ]
 
 [[module]]
