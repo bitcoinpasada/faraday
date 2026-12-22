@@ -55,7 +55,7 @@ use faraday_port::values::Anchor;
 
 pub use flow::{BackupFlow, Dropped};
 pub use gpg_name::{is_public_key, scanned_gpg_name};
-pub use handed::{Handed, Marked};
+pub use handed::{Handed, HandedVault, Marked};
 pub use holds::{HOLDS, Hold, Holds};
 pub use kept::{KEPT, Kept};
 pub use key_backup::KeyBackup;

@@ -8,11 +8,14 @@
 use faraday_backup::Press as BackUp;
 use faraday_backup::board::{BoardPress, Ready, Thing, Zone};
 use faraday_plan::Item;
+use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_port::event::{Input, Key};
+use faraday_port::storage::StickId;
 use faraday_present::FlowPress;
 use faraday_strings::EN;
+use faraday_text::Text;
 
-use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
+use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn, kept_by};
 use super::backup_vault_save::at_the_plan_from;
 use super::{ORDINARY, Run, back_up, back_up_continue};
 use crate::Press;
@@ -110,4 +113,37 @@ fn lock_and_write_hands_the_checklist_to_the_backup_flow() {
         "a row for the vault's stick at its place: {:?}",
         next.texts()
     );
+}
+
+/// Invariant: After Back up's Lock and write, a stick put in at Write and confirmed as the plan's takes the vault's file, which is then listed as written.
+/// Regression: The flow kept only the vault's number over the lock, not which vault it was, so no sealed file was found for it and its stick could never be written.
+/// Owner: app
+#[test]
+fn the_vault_of_the_plan_is_written_to_its_stick_after_the_lock() {
+    let mut run = at_write_to_sticks();
+    forward(&mut run);
+    let kit = super::Kit::with_an_empty_stick();
+    let mut fixtures = Fixtures::device(&kit.0);
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(kept_by(&run));
+    let mut next = Run::start_with(fixtures, 480, 640);
+    let stick = || StickId(Text::of("stick"));
+    next.fixtures.input(&[Scripted::Stick(stick(), false)]);
+    next.settle();
+    next.watch_text();
+    next.fixtures.input(&[Scripted::Stick(stick(), true)]);
+    next.settle();
+    next.rest();
+    super::backup_flow_make::forward(&mut next);
+    for _ in 0..20 {
+        next.settle();
+        next.rest();
+    }
+    let vaults = next
+        .fixtures
+        .written()
+        .iter()
+        .filter(|(_, name, _)| name.as_str().ends_with(".kdbx"))
+        .count();
+    assert_eq!(vaults, 1, "the vault's file: {:?}", next.texts());
 }

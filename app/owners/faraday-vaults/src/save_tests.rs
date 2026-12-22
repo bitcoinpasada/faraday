@@ -320,6 +320,37 @@ fn a_backup_save_into_a_full_vault_is_refused_naming_it() {
     );
 }
 
+/// Invariant: A backup's Save into a vault that holds everything already leaves the vault to be sealed by the lock that follows, which its sticks are written from.
+/// Regression: Nothing was written, so the lock let the vault go as it was with no sealed file, and the plan's stick could not be written.
+/// Owner: app
+#[test]
+fn a_backup_save_that_writes_nothing_still_has_the_vault_sealed() {
+    use faraday_kernel::vaults::BackupSave;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    assert!(!state.open.changed(id));
+    let _ = Vaults::update(
+        &mut state,
+        Msg::Given(
+            ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            AnyChange::Vaults(Change::BackupSave(Box::new(BackupSave {
+                vault: id,
+                keys: Vec::new(),
+                without: Vec::new(),
+                wallet: None,
+                plan: None,
+            }))),
+        ),
+        &cx,
+    );
+    assert!(state.open.changed(id));
+}
+
 /// Invariant: A backup's Save into writes a seed's record without what the person left out of it, and whole where nothing was left out.
 /// Regression: The choice made on the sheet dropped on its way, so the codex32 set went into the vault all the same.
 /// Owner: app

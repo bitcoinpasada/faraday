@@ -8,7 +8,7 @@
 
 use faraday_bip::policy::WalletId;
 use faraday_kernel::Public;
-use faraday_plan::{Answers, Seed, Shape};
+use faraday_plan::{Answers, Mapped, Seed, Shape};
 use faraday_text::{Text, text};
 
 use crate::handed::Marked;
@@ -16,6 +16,48 @@ use crate::kept::{clean, hex, hex_array};
 
 /// The most seeds a kept shape may name; more is a corrupt state.
 const MAX_SEEDS: usize = 64;
+
+/// A mark, among what a vault was sealed with, for the wallet's description. A seed's mark is its
+/// number. The marks are `main`'s, which a kept flow holds.
+const WALLET_MARK: usize = 1_000_000;
+/// Seed `s`'s passphrase with its seed: this plus `s`.
+const PASS_MARK: usize = 2_000_000;
+/// Wallet share `j`: this plus `j`.
+const SHARE_MARK: usize = 3_000_000;
+/// The keys left off each share, where the vault keeps one: this plus their number.
+const OMIT_MARK: usize = 4_000_000;
+/// Seed `s`'s passphrase kept alone: this plus `s`. A codex32 string's mark is above these
+/// (`Mapped::string_marks`).
+const PASS_ALONE_MARK: usize = 5_000_000;
+
+/// What plan `a`, mapped as `m`, puts in its vault `v`, a mark for each thing: a vault whose marks
+/// are not those it was sealed with is filled again (§15.8).
+pub(crate) fn sealed_marks(m: &Mapped, shape: &Shape, a: &Answers, v: usize) -> Vec<usize> {
+    let seeds = a.vault_seeds(shape, v);
+    let mut marks = seeds.clone();
+    if a.wallet_in_vault(v) {
+        marks.push(WALLET_MARK);
+    }
+    let shares = m.vault_shares(v);
+    marks.extend(shares.iter().map(|j| SHARE_MARK + j));
+    if !shares.is_empty() {
+        // Another number of keys left off makes each share another text (§17.7).
+        marks.push(OMIT_MARK + a.omit);
+    }
+    marks.extend(
+        seeds
+            .into_iter()
+            .filter(|&s| shape.seeds.get(s).is_some_and(|x| x.passphrase) && a.pass_in_vault(s))
+            .map(|s| PASS_MARK + s),
+    );
+    marks.extend(
+        m.vault_passphrases(v)
+            .into_iter()
+            .map(|s| PASS_ALONE_MARK + s),
+    );
+    marks.extend(m.string_marks(a, v));
+    marks
+}
 
 /// A wallet flow's kept part.
 #[derive(Public)]
@@ -32,7 +74,7 @@ pub struct WalletPart {
     pub(crate) name: Text,
     /// The fingerprints, as text, of the keys that spend nothing until the last stick is written.
     pub(crate) held: Vec<Text>,
-    /// The seeds each vault of the plan was sealed with, by vault.
+    /// What each vault of the plan was sealed with, by vault, as [`sealed_marks`] tells it.
     pub(crate) sealed: Vec<(usize, Vec<usize>)>,
     /// What each vault held before this flow first put anything in it, by the vault's salt.
     pub(crate) before: Vec<([u8; 32], Vec<Text>)>,

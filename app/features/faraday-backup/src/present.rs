@@ -65,6 +65,7 @@ impl Worded for Refusal {
             Refusal::SetNeedsVault => Line::Fixed(EN.c32_set_needs_vault),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
             Refusal::PlansDiffer => Line::Fixed(EN.backup_plans_differ),
+            Refusal::UnlockFirst => Line::Fixed(EN.backup_flow_unlock_first),
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
             Refusal::NoVaultOpen => Line::Fixed(EN.vault_no_vault_is_open),
             Refusal::VaultNotSaved(r) => Line::Filled(Text::fill(

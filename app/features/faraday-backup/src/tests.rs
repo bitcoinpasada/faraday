@@ -22,6 +22,7 @@ mod codex32_set;
 // The Krux code on Paper presses the container's Continue, as the quick paper backup's tests do.
 #[cfg(test)]
 mod kef_paper;
+mod handover;
 mod lock_over_other_order;
 mod marks_kept;
 #[cfg(test)]
@@ -84,6 +85,11 @@ impl Held {
     /// The session's keys.
     pub(crate) fn keys_ref(&self) -> &Keys {
         &self.keys
+    }
+
+    /// The session's wallets.
+    pub(crate) fn wallets_ref(&self) -> &[WalletView] {
+        &self.wallets
     }
 
     /// The session's keys, to load or remove one as a stick's pull would.

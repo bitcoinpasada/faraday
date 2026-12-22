@@ -5,7 +5,9 @@
 
 use faraday_kernel::vaults::{BackupRefused, BackupSave};
 use faraday_kernel::{Ctx, FlowFx, Public, View};
+use faraday_keys::vault::VaultId;
 use faraday_present::keep::KeepAsk;
+use faraday_secrets::{read_vault, vault_tokens};
 use faraday_text::Text;
 use faraday_vault::records::kind;
 
@@ -23,10 +25,58 @@ pub(crate) struct Keeping {
     pub(crate) asks: Vec<KeepAsk>,
 }
 
+/// A Save into that waits for its answer: the plan's vault, what was sent and the identifier of the
+/// open vault it was sent to.
+pub(crate) type Saving = (usize, crate::checklist::Want, Option<[u8; 32]>);
+
+/// An open vault Save into was pressed for in this backup, by its identifier.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct SavedInto {
+    /// The vault's identifier.
+    pub(crate) id: [u8; 32],
+    /// The plan's vault it is, once the vault owner took the save.
+    pub(crate) number: Option<usize>,
+    /// What it held before this backup first sent a save to it (`faraday_secrets::vault_tokens`),
+    /// so that a change of the plan after the lock never takes it out (§15.8).
+    pub(crate) before: Vec<Text>,
+}
+
 impl BackUp {
+    /// Costs a PBKDF2 per key record of the vault, the first time in a backup. What open vault
+    /// `vault` holds is kept as it is before the first save sent to it, whether or not that save
+    /// is taken whole.
+    fn note_before(&mut self, vault: VaultId, cx: &Ctx<'_>) -> Option<[u8; 32]> {
+        let store = cx.view.vaults.open();
+        let id = store.vault_id(vault)?;
+        if self.saved_into().iter().any(|s| s.id == id) {
+            return Some(id);
+        }
+        let network = cx.view.session.keys().network();
+        let read = read_vault(store, cx.compute, network, vault);
+        let before = vault_tokens(store, vault, &read);
+        self.saved_into_mut().push(SavedInto {
+            id,
+            number: None,
+            before,
+        });
+        Some(id)
+    }
+
+    /// The open vault with identifier `id` took what the plan puts in its vault `v`: it is that
+    /// vault, and no other of the plan's.
+    fn is_vault(&mut self, v: usize, id: [u8; 32]) {
+        for s in self.saved_into_mut().iter_mut() {
+            if s.id == id {
+                s.number = Some(v);
+            } else if s.number == Some(v) {
+                s.number = None;
+            }
+        }
+    }
+
     /// The open vault a vault item saves into: the current one. This backup is begun outside a
     /// wallet's flow, which has no vault set up for a plan vault of its own.
-    pub(crate) fn vault_target(view: &View<'_>) -> Option<faraday_keys::vault::VaultId> {
+    pub(crate) fn vault_target(view: &View<'_>) -> Option<VaultId> {
         view.vaults.current()
     }
 
@@ -117,7 +167,8 @@ impl BackUp {
             wallet: want.wallet.then_some(wallet.id),
             plan: want.plan.then(|| self.plan_save(wallet, cx)),
         };
-        self.set_saving_vault(Some((v, want)));
+        let id = self.note_before(vault, cx);
+        self.set_saving_vault(Some((v, want, id)));
         Ok(FlowFx::<BackUp>::none().change(save, false, |_, done| {
             faraday_kernel::FlowMsg::Own(Own::VaultSaved(done))
         }))
@@ -162,7 +213,7 @@ impl BackUp {
     /// The vault owner's answer: the item is done with what was saved; a refusal is said, naming
     /// the vault, and the item stays to do.
     pub(crate) fn vault_saved(&mut self, done: Result<(), BackupRefused>) -> FlowFx<BackUp> {
-        let Some((v, want)) = self.saving_vault().cloned() else {
+        let Some((v, want, id)) = self.saving_vault().cloned() else {
             return FlowFx::<BackUp>::none();
         };
         self.set_saving_vault(None);
@@ -175,6 +226,9 @@ impl BackUp {
                 let marks = self.marks_mut();
                 marks.vaults.retain(|(u, _)| *u != v);
                 marks.vaults.push((v, want));
+                if let Some(id) = id {
+                    self.is_vault(v, id);
+                }
                 self.remark();
                 FlowFx::<BackUp>::none()
             }

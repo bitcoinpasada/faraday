@@ -51,7 +51,6 @@ mod tests;
 mod ticks;
 #[cfg(test)]
 mod ticks_tests;
-mod tokens;
 mod update;
 mod wallet_copy;
 

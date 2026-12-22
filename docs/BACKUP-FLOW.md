@@ -1213,7 +1213,12 @@ filled, sealed and written (§10.2), in a round of the flow
   whether it is here, has a passphrase, is kept as shares, and is
   Electrum's, `faraday-backup-flow`'s `SeedKept`) and its answers, so an
   Electrum seed's copy stays its words on paper (`docs/KEY-FORMS.md`
-  §8.4). **Open:** on next nothing after the lock reads the kept shape
+  §8.4). Beside them it keeps each seed's fingerprint without its
+  passphrase and, of each vault of the plan, its identifier, what it held
+  before the backup first saved into it and the keys another wallet's
+  record in it names: all read before the lock wipes them. Lock and write
+  is refused while a vault of the plan is not open, or is the open vault
+  another of the plan's is ("Unlock every vault first"). **Open:** on next nothing after the lock reads the kept shape
   yet but the check that its answers read for it; a change of the plan
   there is not taken from the board. **Copy the key** is built for a
   GPG key's and Secure Boot keys' round: their record is copied from an

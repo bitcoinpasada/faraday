@@ -471,6 +471,8 @@ fn an_electrum_seeds_plan_is_its_own_words_after_the_lock() {
             id: WalletId::from_hex(&"ab".repeat(32)).expect("hex"),
             name: t("Electrum"),
             held: Vec::new(),
+            base: Vec::new(),
+            opens: Vec::new(),
             marks: crate::Marked::default(),
         },
         faraday_app_test::test_compute(),

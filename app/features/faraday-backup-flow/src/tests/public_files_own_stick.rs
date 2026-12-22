@@ -50,6 +50,8 @@ fn handed(files: Vec<(What, Tag)>) -> Handed {
         id: WalletId::from_hex(&"ab".repeat(32)).expect("hex"),
         name: t("Savings"),
         held: Vec::new(),
+        base: Vec::new(),
+        opens: Vec::new(),
         marks: Marked::default(),
     }
 }

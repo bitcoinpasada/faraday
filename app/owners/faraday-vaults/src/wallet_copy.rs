@@ -13,6 +13,7 @@ use faraday_kernel::{Ctx, Effects};
 use faraday_keys::fp_text;
 use faraday_keys::vault::{Staged, VaultId};
 use faraday_plan::Mapped;
+use faraday_secrets::{HeldRecord, read_vault, vault_others, vault_token, vault_tokens};
 use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
@@ -21,7 +22,6 @@ use faraday_vault_seal::plan::refused;
 use faraday_vault_seal::plan_copy::{answers_over, held_plan, places, room_for_seals};
 
 use crate::save::key_record;
-use crate::tokens::{self, Read};
 use crate::update::{put_refusal, put_told};
 use crate::{Msg, Out, State};
 
@@ -55,7 +55,7 @@ struct Copy<'a> {
     /// The open vaults that hold the keys.
     holders: Vec<VaultId>,
     /// The records of each open vault of the plan.
-    reads: Vec<(VaultId, Vec<Read>)>,
+    reads: Vec<(VaultId, Vec<HeldRecord>)>,
 }
 
 impl Copy<'_> {
@@ -67,7 +67,7 @@ impl Copy<'_> {
         }
     }
 
-    fn reads(&self, v: VaultId) -> &[Read] {
+    fn reads(&self, v: VaultId) -> &[HeldRecord] {
         self.reads
             .iter()
             .find(|(id, _)| *id == v)
@@ -192,7 +192,7 @@ fn gather(
     let network = cx.view.session.keys().network();
     for v in &ask.vaults {
         if let Some(id) = open_as(state, &v.id) {
-            let read = tokens::read(&state.open.store, c, network, id);
+            let read = read_vault(&state.open.store, c, network, id);
             copy.reads.push((id, read));
         }
     }
@@ -217,9 +217,9 @@ fn gather(
         let kept = ask.before.iter().find(|(salt, _)| *salt == v.id);
         let before = match kept {
             Some((_, tokens)) => tokens.clone(),
-            None => tokens::held(&state.open.store, id, copy.reads(id)),
+            None => vault_tokens(&state.open.store, id, copy.reads(id)),
         };
-        let others = tokens::others(copy.reads(id), &|p| copy.ours(p));
+        let others = vault_others(copy.reads(id), &|p| copy.ours(p));
         seeds(state, &copy, v.number, &mut w, cx)?;
         description(state, &copy, v.number, &mut w)?;
         // Only what this flow put into the vault is taken out: never what it held before, never a
@@ -227,7 +227,7 @@ fn gather(
         let records = state.open.store.records(id);
         w.out.retain(|&at| {
             copy.reads(id).iter().find(|r| r.at == at).is_some_and(|r| {
-                let token = records.get(at).and_then(|x| tokens::token(x, r));
+                let token = records.get(at).and_then(|x| vault_token(x, r));
                 !token.is_some_and(|t| before.contains(&t))
                     && !(r.kind == kind::KEY && !others.is_empty())
             })
@@ -269,7 +269,7 @@ fn seeds(
         .flat_map(|(name, base)| [name, base])
         .collect();
     let own = copy.reads(w.vault);
-    let is = |r: &Read, want: Want| r.fp == Some(want.fp) && r.pass == want.pass;
+    let is = |r: &HeldRecord, want: Want| r.fp == Some(want.fp) && r.pass == want.pass;
     w.out.extend(
         own.iter()
             .filter(|r| r.fp.is_some_and(|fp| of_wallet.contains(&fp)))

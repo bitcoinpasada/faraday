@@ -14,7 +14,7 @@ use faraday_text::{Text, text};
 use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::plan::{Plan, PublicOn, Target, VaultPlan, stick_target};
-use crate::wallet::{SeedKept, ShapeKept, WalletPart};
+use crate::wallet::{SeedKept, ShapeKept, WalletPart, sealed_marks};
 
 /// The wallet's checklist as Back up hands it over at its Lock and write.
 pub struct Handed {
@@ -30,8 +30,27 @@ pub struct Handed {
     pub name: Text,
     /// The keys the session holds for their backup, of this wallet's seeds kept on a stick.
     pub held: Vec<Fingerprint>,
+    /// Each seed of the shape without its passphrase, by its number: the fingerprint of its words
+    /// alone, else the seed's name.
+    pub base: Vec<Text>,
+    /// The open vault each vault of the plan is.
+    pub opens: Vec<HandedVault>,
     /// What the person marked done on the checklist.
     pub marks: Marked,
+}
+
+/// The open vault that is one of the plan's, which the lock seals: public facts only.
+pub struct HandedVault {
+    /// The plan's vault.
+    pub number: usize,
+    /// Its identifier.
+    pub id: [u8; 32],
+    /// The file it was opened from.
+    pub file: Text,
+    /// What it held before the backup first saved into it.
+    pub before: Vec<Text>,
+    /// The keys, by fingerprint, another wallet's record in it names.
+    pub others: Vec<Text>,
 }
 
 impl core::fmt::Debug for Handed {
@@ -334,6 +353,15 @@ impl BackupFlow {
                 *vp = old.clone();
             }
         }
+        for o in &h.opens {
+            if let Some(vp) = plan.vaults.get_mut(o.number)
+                && vp.salt != Some(o.id)
+            {
+                vp.existing = vp.salt.is_none();
+                vp.salt = Some(o.id);
+                vp.file = Some(o.file.clone());
+            }
+        }
         self.plan = plan;
         self.sync_slots();
         let used = h.answers.vaults_made(&h.shape);
@@ -369,9 +397,17 @@ impl BackupFlow {
                 part.held.push(t);
             }
         }
+        part.base = h.base;
+        for o in h.opens {
+            if !part.before.iter().any(|(id, _)| *id == o.id) {
+                part.before.push((o.id, o.before));
+            }
+            part.others.retain(|(id, _)| *id != o.id);
+            part.others.push((o.id, o.others));
+        }
         part.sealed = used
             .iter()
-            .map(|&v| (v, h.answers.vault_seeds(&h.shape, v)))
+            .map(|&v| (v, sealed_marks(&m, &h.shape, &h.answers, v)))
             .collect();
         part.marks = h.marks;
         self.subject = Some(crate::sticks::Subject {

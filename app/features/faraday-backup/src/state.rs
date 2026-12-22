@@ -191,7 +191,10 @@ pub struct BackUp {
     wants: Lost<Vec<checklist::Want>>,
     /// The vault item whose Save into waits for the vault owner's answer, with what it sent.
     #[lock(session)]
-    saving_vault: Lost<Option<(usize, checklist::Want)>>,
+    saving_vault: Lost<Option<crate::vault::Saving>>,
+    /// The open vaults Save into was pressed for in this backup, each with what it held before.
+    #[lock(session)]
+    saved_into: Lost<Vec<crate::vault::SavedInto>>,
     /// The sheet over a vault item whose Save into waits for what the seeds' records keep.
     #[lock(session)]
     keeping: Lost<Option<crate::vault::Keeping>>,
@@ -291,6 +294,7 @@ impl BackUp {
             copies: Lost::new(Vec::new),
             wants: Lost::new(Vec::new),
             saving_vault: Lost::new(|| None),
+            saved_into: Lost::new(Vec::new),
             keeping: Lost::new(|| None),
             keeps: Lost::new(faraday_present::keep::KeepLeft::default),
             codex: Codex::default(),
@@ -901,12 +905,21 @@ impl BackUp {
     }
 
     /// The vault item whose Save into waits for its answer, with what it sent.
-    pub(crate) fn saving_vault(&self) -> Option<&(usize, checklist::Want)> {
+    pub(crate) fn saving_vault(&self) -> Option<&crate::vault::Saving> {
         self.saving_vault.as_ref()
     }
 
-    pub(crate) fn set_saving_vault(&mut self, to: Option<(usize, checklist::Want)>) {
+    pub(crate) fn set_saving_vault(&mut self, to: Option<crate::vault::Saving>) {
         self.saving_vault.set(to);
+    }
+
+    /// The open vaults Save into was pressed for in this backup.
+    pub(crate) fn saved_into(&self) -> &[crate::vault::SavedInto] {
+        &self.saved_into
+    }
+
+    pub(crate) fn saved_into_mut(&mut self) -> &mut Lost<Vec<crate::vault::SavedInto>> {
+        &mut self.saved_into
     }
 
     /// The sheet that asks what the seeds' records keep, while the vault item it is over is open.

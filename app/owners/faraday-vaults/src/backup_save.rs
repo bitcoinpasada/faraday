@@ -61,6 +61,11 @@ pub(crate) fn save(
         }
         None => Ok(()),
     });
+    // The lock that follows seals the vault for the plan's sticks, one that held everything already
+    // too: a vault with no change is let go as it is, with no file to write (`main`'s `bump`).
+    if result.is_ok() {
+        state.open.edited(v);
+    }
     let fx = if wrote {
         put_told(state, Some(v), cx)
     } else {

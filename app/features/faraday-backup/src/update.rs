@@ -69,6 +69,9 @@ pub enum Refusal {
     /// is kept in each vault that keeps it, and no stick is written from one copy while another
     /// says otherwise.
     PlansDiffer,
+    /// Lock and write while a vault of the plan is not open, or is the open vault another of the
+    /// plan's is: each is sealed by the lock, as a vault of its own.
+    UnlockFirst,
     /// The plan was not written into the open vaults: nothing is changed in any of them.
     PlanNotSaved(faraday_kernel::vaults::PlanRefusal),
     /// A vault item's Save into with no vault open.

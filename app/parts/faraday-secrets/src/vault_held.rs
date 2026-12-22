@@ -1,5 +1,5 @@
-//! What a wallet's Copy the key reads of an open vault (`docs/BACKUP-FLOW.md` §15.8), each record
-//! once: the fingerprint of a key record, the wallet another names, and the tokens that tell what
+//! What a wallet's backup reads of an open vault, before it first saves there and at its Copy the
+//! key (`docs/BACKUP-FLOW.md` §15.8), each record once: the fingerprint of a key record, the wallet another names, and the tokens that tell what
 //! a vault held before the flow. Public facts only.
 
 use faraday_bip::keys::{Fingerprint, Network};
@@ -15,26 +15,27 @@ use faraday_vault::records::{field, kind};
 const OTHER_WALLET: &str = "*";
 
 /// One record of an open vault, read.
-pub(crate) struct Read {
+pub struct HeldRecord {
     /// Its place in the vault.
-    pub(crate) at: usize,
+    pub at: usize,
     /// Its type.
-    pub(crate) kind: u8,
+    pub kind: u8,
     /// A key record's own fingerprint, its stored passphrase applied and no other.
-    pub(crate) fp: Option<Fingerprint>,
+    pub fp: Option<Fingerprint>,
     /// A key record stores its passphrase.
-    pub(crate) pass: bool,
+    pub pass: bool,
     /// The wallet a wallet's, a plan's or a wallet share's record describes.
-    pub(crate) policy: Option<WalletPolicy>,
+    pub policy: Option<WalletPolicy>,
 }
 
 /// Costs a PBKDF2 and two elliptic-curve multiplications per key record, and a description read
 /// per wallet, plan and share record. The records of open vault `v`.
-pub(crate) fn read(store: &OpenVaults, c: &Compute, network: Network, v: VaultId) -> Vec<Read> {
+#[must_use]
+pub fn read_vault(store: &OpenVaults, c: &Compute, network: Network, v: VaultId) -> Vec<HeldRecord> {
     store
         .records(v)
         .iter()
-        .map(|(at, r)| Read {
+        .map(|(at, r)| HeldRecord {
             at,
             kind: r.kind(),
             fp: (r.kind() == kind::KEY)
@@ -63,7 +64,8 @@ fn described(c: &Compute, r: RecordView<'_>) -> Option<WalletPolicy> {
 /// What tells record `r` of an open vault, read as `read`, from another: `k` and the fingerprint
 /// for a key's words alone, `p` for one with its passphrase, `a` for a passphrase kept alone, `w`
 /// and the checksum for a wallet, `s` with the wallet's id and the number for a wallet's share.
-pub(crate) fn token(r: RecordView<'_>, read: &Read) -> Option<Text> {
+#[must_use]
+pub fn vault_token(r: RecordView<'_>, read: &HeldRecord) -> Option<Text> {
     match read.kind {
         kind::KEY => {
             let fp = fp_text(read.fp?);
@@ -86,18 +88,20 @@ pub(crate) fn token(r: RecordView<'_>, read: &Read) -> Option<Text> {
     }
 }
 
-/// Everything open vault `v`, read as `reads`, holds, as [`token`]s.
-pub(crate) fn held(store: &OpenVaults, v: VaultId, reads: &[Read]) -> Vec<Text> {
+/// Everything open vault `v`, read as `reads`, holds, as [`vault_token`]s.
+#[must_use]
+pub fn vault_tokens(store: &OpenVaults, v: VaultId, reads: &[HeldRecord]) -> Vec<Text> {
     let records = store.records(v);
     let all = reads
         .iter()
-        .filter_map(|x| token(records.get(x.at)?, x))
+        .filter_map(|x| vault_token(records.get(x.at)?, x))
         .collect();
     sorted(all)
 }
 
 /// The keys, by fingerprint, that a record of a wallet other than the one `ours` tells names.
-pub(crate) fn others(reads: &[Read], ours: &dyn Fn(&WalletPolicy) -> bool) -> Vec<Text> {
+#[must_use]
+pub fn vault_others(reads: &[HeldRecord], ours: &dyn Fn(&WalletPolicy) -> bool) -> Vec<Text> {
     let mut out = Vec::new();
     for p in reads.iter().filter_map(|x| x.policy.as_ref()) {
         if ours(p) {

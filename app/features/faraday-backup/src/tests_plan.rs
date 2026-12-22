@@ -96,6 +96,15 @@ fn shelf_named(policy: &WalletPolicy, answers: &faraday_plan::Answers, names: &[
     Shelf(store, id)
 }
 
+/// The same vault holding `records`: every call opens the one vault, by its identifier.
+pub(crate) fn shelf_with(records: Vec<Record>) -> Shelf {
+    let Shelf(mut store, id) = empty_shelf();
+    for r in records {
+        assert!(store.insert(id, r).is_some());
+    }
+    Shelf(store, id)
+}
+
 /// An open vault holding two copies of `policy`'s plan, with these answers each: copies that
 /// differ where `a` and `b` do.
 pub(crate) fn shelf_twice(
