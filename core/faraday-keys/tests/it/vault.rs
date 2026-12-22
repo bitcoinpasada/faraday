@@ -2765,6 +2765,25 @@ fn an_electrum_key_in_a_vault_loads_with_its_words_extension_and_type() {
     }
 }
 
+/// Invariant: A vault's record of an Electrum key's master seed alone is the key but does not hold its extension; one with the extension holds both.
+/// Regression: Only a BIP-39 passphrase was asked for, so a backup that keeps the extension in the vault wrote nothing where the seed alone was there.
+/// Owner: domain
+#[test]
+fn a_record_without_the_extension_does_not_hold_it() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    keys.add_electrum(&c, ELECTRUM_SEGWIT, HORROR, "Electrum")
+        .expect("an Electrum seed");
+    for kept in [false, true] {
+        let (_, store, id) = electrum_saved(&c, HORROR, kept);
+        let r = store.records(id).of(kind::KEY).next().expect("the key");
+        assert!(store.key_record_holds(&c, &keys, id, r, 0, false));
+        assert_eq!(store.key_record_holds(&c, &keys, id, r, 0, true), kept);
+        // Loaded from either, it is the same key, so neither leaves the key nowhere else.
+        assert!(store.key_record_is(&c, &keys, id, r, 0));
+    }
+}
+
 /// Invariant: An Electrum key's extension is saved only when the person keeps it; a key whose extension is not kept is saved as its master seed alone, which loads as the same key with no Electrum words, since its words without the extension make another seed.
 /// Regression: The extension is written to the vault though the person chose not to keep it, or the words are saved without it and the record no longer reads.
 /// Owner: domain

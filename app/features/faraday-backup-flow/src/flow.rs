@@ -436,11 +436,13 @@ impl BackupFlow {
     /// that Back up's Lock and write handed over, which the lock it asked sealed (the bytes are
     /// read when its stick is written).
     pub(crate) fn vault_sealed(&self, v: usize) -> bool {
+        // A vault whose contents changed since is not the one sealed: it left `made_in`.
         self.sealed_of(v).is_some()
-            || self
-                .wallet
-                .as_ref()
-                .is_some_and(|w| w.sealed.iter().any(|(u, _)| *u == v))
+            || self.made_in.contains(&v)
+                && self
+                    .wallet
+                    .as_ref()
+                    .is_some_and(|w| w.sealed.iter().any(|(u, _)| *u == v))
     }
 
     /// The cards the flow draws: a card a plan skips is not drawn and not counted. A plan with no
@@ -742,7 +744,7 @@ impl BackupFlow {
     /// Continue on the card: from Where on to Bring in the sticks; from a later card after a
     /// change, to what the change asks for. Refused (silently, as `main`) below the fewest places.
     ///
-    /// A wallet's own change after the key is made (its sealed marks) is the wallet part's.
+    /// A wallet's own change after the key is made (its sealed marks) is `wallet_plan`'s.
     pub(crate) fn continue_plan(&mut self) -> bool {
         self.sync_slots();
         if !edit::can_continue(&self.plan, self.kind) || self.on_no_stick().is_some() {

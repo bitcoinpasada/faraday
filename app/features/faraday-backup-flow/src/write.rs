@@ -159,7 +159,6 @@ impl BackupFlow {
     /// one: that is refused with the secret file's name.
     pub(crate) fn sends(&self, slot: usize, view: &View<'_>) -> Result<Vec<Sending>, Problem> {
         let mut out = Vec::new();
-        let at_lock = view.vaults.sealed_at_lock();
         for v in self.vaults_of(slot) {
             let new = self.plan.vaults.get(v).is_some_and(|p| !p.existing);
             let taking = if new { Taking::Beside } else { Taking::Ask };
@@ -170,19 +169,9 @@ impl BackupFlow {
                     len: s.len as u64,
                     taking,
                 });
-            } else if let Some(c) = self
-                .plan
-                .vaults
-                .get(v)
-                .and_then(|p| p.file.as_ref())
-                .and_then(|f| at_lock.iter().find(|c| c.name == *f))
-            {
-                out.push(Sending {
-                    name: c.name.clone(),
-                    sealed: Some(c.sha),
-                    len: outbox_len(&c.name, view),
-                    taking,
-                });
+            } else if let Some(w) = self.wallet.as_ref().filter(|_| self.kind.is_wallet()) {
+                let lacks = w.lacks.iter().find(|(u, _)| *u == v);
+                return Err(Problem::NotWhole(v, lacks.map(|(_, lack)| lack.clone())));
             } else {
                 return Err(Problem::NoVault(v));
             }
@@ -746,10 +735,21 @@ impl BackupFlow {
         };
         if let Some(at) = w.pending.iter().position(|(n, _)| *n == meant) {
             let (_, sha) = w.pending.remove(at);
-            w.done.push((name, sha));
+            w.done.push((name.clone(), sha));
         }
-        w.queue.remove(0);
+        let (slot, len) = (w.slot, w.queue.remove(0).len);
         w.vaults_open.retain(|n| *n != meant);
+        // The stick is known again with the file this flow put on it, whatever name the vault has
+        // when it is sealed once more.
+        let bound = self.slots.get_mut(slot).and_then(|s| s.bound.as_mut());
+        let read = self.live.reading.as_mut().filter(|r| r.id == stick);
+        for listing in [bound.map(|b| &mut b.listing), read.map(|r| &mut r.listing)]
+            .into_iter()
+            .flatten()
+        {
+            listing.retain(|(n, _)| *n != name);
+            listing.push((name.clone(), len));
+        }
         self.next_file(cx)
     }
 

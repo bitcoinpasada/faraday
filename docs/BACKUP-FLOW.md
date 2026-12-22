@@ -363,7 +363,8 @@ stick of public files:
   file it will hold: "{vault file} · {size}", the public files.
 - **Checks** on arrival:
   - a stick bound at step 2 must read as it did then (label, serial,
-    listing, the vault files' SHA-256): else "Not the stick read for
+    listing, the vault files' SHA-256, with what this flow wrote to it
+    since): else "Not the stick read for
     Vault 2 (Place 2)", and **Use another stick**, which checks a new
     stick as step 2 does and writes the vault beside what it holds (a file
     under its name is the question, F203);
@@ -651,9 +652,58 @@ and matched. A write made on the stick visit page does not count
   **Restore** takes its seed into memory. Neither writes to a vault.
   `Item::Vault(v)` is done when the open vault set up for plan vault `v`
   holds what the plan puts in it, and its **Save into {vault}** puts
-  there each seed, its passphrase where the plan puts it, the wallet
-  description where the plan puts it, and a copy of the plan, in one
-  press (the vault owner's `BackupSave`); a refusal names the vault.
+  there each seed, its passphrase with it or alone as the plan puts it,
+  each codex32 string, each share of the description or the whole of
+  it, and a copy of the plan, in one press (the vault owner's
+  `BackupSave`); a refusal names the vault. One rule says what the plan
+  puts in a vault and what is missing (the kernel's `vault_needs` and
+  `first_missing`), asked of the records the vault holds at that moment:
+  for the item, whenever a vault changes; at Lock and write
+  (`BackupLock`), which is refused while a vault is not open or lacks
+  something, and has the lock write every vault of the plan, changed
+  since it was opened or not; and of each file a lock writes (§15.8). An
+  open vault that already is one vault of the plan is refused for
+  another ("The open vault is Vault 1 of the plan: open or make another").
+  A wallet is the same one whatever order a `sortedmulti`'s keys are
+  written in, and the plan is held only where the record says the plan as
+  it is now (`plan_digest`: every answer, not the `seals` and `held`
+  lines, nor a row with nothing ticked): **Lock and write** saves
+  it first into each vault that keeps one. A save of the plan that
+  changed a vault is told as an edit of it, and Back up reads the copies
+  again. A record is told by its name (`Name`) and by what is known of its
+  secret (`Known`): that it is the plan's, another, or not known. A
+  codex32 string and a passphrase kept alone are compared with the
+  session's own, or a string proved with the others its key holds
+  (`docs/CODEX32.md` §9.5): another one under the same name is not the
+  plan's, and Save into asks before it replaces a string; one not known is
+  not held, and the refusal says why and what to do.
+- **The plan is asked whether it keeps every secret** (`kept_nowhere`) of
+  each key that was here in this backup, loaded now or not: at Make the
+  checklist, at Lock and write and before a checklist ends, with the same
+  words, as a key may come or go in between.
+- **What a vault may not hold** (`vault_bars`). Save into is refused, and
+  the item and Lock and write with it, for an open vault that holds a seed
+  or a passphrase only another vault of the plan is to hold ("Home holds
+  another vault's seed"), but for one this backup itself put there. Once
+  a save lacks nothing, it takes out what this backup put there and the
+  plan no longer does, and the codex32 strings another vault is to hold
+  (`docs/CODEX32.md` §9.5), each only while the session or another open
+  vault holds the same secret; a key stays while the vault keeps another
+  wallet's record, and a string while another wallet's plan there keeps
+  it. A string of a set rotated away goes once its key is loaded, whatever
+  holds it, and stays, named, while it is not (F361). What stays is
+  named on the item ("Also in this vault, not in the plan for it"), as is
+  a passphrase stored with words the plan wants alone, and a string that
+  has the name of one another vault is to hold while its key is not
+  loaded, so that nothing says whether it is that one.
+- **A seed whose key was removed** keeps, in Back up, the passphrase and
+  the kind it had, or those the stored plan gives it: the plan does not
+  change because a key is gone. Nor because one came: a row the stored
+  plan has not, of a vault or of a passphrase, has nothing ticked.
+- **A key made here is held** until the last stick while the plan keeps
+  any piece of it in a vault or on a stick, a passphrase kept alone and a
+  codex32 string too (`seed_on_stick`); one kept only on paper is let go
+  with the last item before the sticks.
   The vault saved into is the current open vault: no plan vault is set
   up outside a wallet's flow, so none is chosen per item. A seed to be saved that has a codex32 set or a BIP-85
   origin first opens the Keep sheet (`docs/VAULT.md` §7), no step of its
@@ -1094,8 +1144,9 @@ it into the whole description.
   VAULT.md says so, as F32 did for type 7's new fields.
 - **Saving.** The checklist's vault item (**Save into {vault}**) saves
   each share the map puts in that vault as a type 13 record, beside the
-  seeds and the whole description it saves today, and is done only when
-  the open vault holds every one. Saved twice, a share is kept once (same
+  seeds and the whole description, and is done only when the open vault
+  holds every one, each with its text: a share of another split is
+  another text. Saved twice, a share is kept once (same
   wallet, same share number).
 - **Reading.** The open vault's contents list a share as "{wallet} ·
   Share 2 of 3". Restore's shares (`restore_pool`, kept by what it is worked out from) take the
@@ -1203,38 +1254,61 @@ filled, sealed and written (§10.2), in a round of the flow
   name is not here", with **Type share D from its copy**: the codex32
   form of Add a key takes that string, checked against the share the
   plan keeps there, and the copy goes on (`docs/CODEX32.md` §9.5).
+- A vault's file counts as sealed for the backup only where it holds
+  everything the plan puts in the vault, read from its records as they
+  were sealed (`vaults::SealedCopy`, the flow's `sealings.rs`). One
+  sealed without something, a key deleted from the vault after Lock and
+  write, is written to no stick, its sticks count as not written, so no
+  held key is released, and the stick put in says "Vault 1 was locked
+  without this: Seed b2e35a7d. Unlock it, put that back in and lock it
+  again", which is the way on.
 - Then the flow goes on to its lock and writes those vaults' sticks
   again. A lock during the round resumes on its Vaults card (§9).
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
-  person's marks: Back up opened again after the lock reads them done.
+  person's marks: Back up opened again after the lock reads them done. A
+  vault the lock sealed without something is not among them: its item is
+  to do, and its Save into puts back what it lacks.
 - The plan such a change is read against is the one the flow keeps
   across the lock: the shape Lock and write handed over (each seed with
   whether it is here, has a passphrase, is kept as shares, and is
   Electrum's, `faraday-backup-flow`'s `SeedKept`) and its answers, so an
   Electrum seed's copy stays its words on paper (`docs/KEY-FORMS.md`
-  §8.4). **Open:** on next nothing after the lock reads the kept shape
-  yet but the check that its answers read for it; a change of the plan
-  there is not taken from the board. **Copy the key** is built for a
+  §8.4). Beside them it keeps each seed's fingerprint without its
+  passphrase and, of each vault of the plan, its identifier, what it held
+  before the backup first saved into it and the keys another wallet's
+  record in it names: all read before the lock wipes them. Lock and write
+  is refused while a vault of the plan is not open ("Unlock every vault
+  first") or lacks something the plan puts in it (§10.2). The flow keeps
+  a digest of each share of the description a vault keeps, and nothing
+  of its text: a plan that splits it another way after the lock drops
+  them, and a vault that takes such a share is not sealed for the backup
+  until the copy tells them again. **Open:** on
+  next the flow takes such a change (`faraday-backup-flow`'s
+  `wallet_edit.rs`: `Own::Plan`, with the refusals below), and no board
+  sends one yet. **Copy the key** is built for a
   GPG key's and Secure Boot keys' round: their record is copied from an
   open vault the key was made in into the round's vaults, every one or
-  none (`vaults::PutEvery` with `EveryKey::From`); a wallet's round
-  (its seeds' parts, "{seed} is kept only on paper", **Add the key from
-  its copy**, **Type share D**) is not. The rules of that round, main's
-  fixes carried over to whoever builds it: a passphrase seed kept apart,
-  loaded here with its passphrase and held by no vault, has its words alone
-  saved to the vault added (it is not "kept only on paper"; the match by
-  fingerprint falls back to the seed's name where no passphrase is wanted);
-  a vault that keeps the wallet's plan for the other key order has it
-  replaced by the holder's plan in whole (extras and notes kept), whether or
-  not a wallet is loaded, and the copy is refused only where that record
-  holds shares the holder's description does not read; that refusal runs
-  over every vault added, a locked one included, before any vault asks for a
-  codex32 share or typed words, so nothing is asked and nothing written, and
-  its words say what is so (the vault keeps the plan in another order or
-  with damaged or missing answers) and offer copying into another vault,
-  never telling the person to load the wallet, which the round after the lock
-  cannot do.
+  none (`vaults::PutEvery` with `EveryKey::From`). For a wallet's round
+  the vault owner's half is built (`vaults::WalletCopy`: each seed, the
+  description and the plan, into every added vault or none), and no card
+  gives it yet; its shares, passphrases kept alone and codex32 strings,
+  "{seed} is kept only on paper", **Add the key from its copy** and
+  **Type share D** are not built.
+- What the copy of a wallet does (`faraday-vaults` `wallet_copy.rs`): a
+  passphrase seed kept apart, loaded here with its passphrase and held by
+  no vault, has its words alone saved to the vault added. A vault that
+  keeps the wallet's plan for the other key order has it replaced by the
+  holder's record in whole (extras and notes kept), whether or not a
+  wallet is loaded; one the plan leaves out of keeping it ends with no
+  plan of the wallet, in either order; the copy is refused only where that record holds
+  shares the holder's description does not read. That refusal and an
+  added vault still locked are looked for over every vault added before
+  any vault asks for a codex32 share or typed words, so nothing is asked
+  and nothing written. The refusal's words say what is so (the vault keeps
+  the plan in another order or with damaged or missing answers) and offer
+  copying into another vault, never telling the person to load the wallet,
+  which the round after the lock cannot do.
 
 A vault already on a stick and not set up before the keys is never
 brought in here (§4.8, §17.21 item 5).
@@ -1496,9 +1570,11 @@ or the stick of public files, and `Seed(i)` in a vault
   passphrase stored with it, the description as its wallet record, a
   share as its share record (§15.6). No file goes into a vault. A
   passphrase dropped into a vault becomes `SeedPassphrase(i)` there when
-  the vault holds its seed; a vault that does not hold the seed does not
-  take the passphrase (there is no record for a passphrase alone), and
-  its zone is not edged for it.
+  the vault holds its seed, and is kept alone, in a record of its own
+  (§17.12 item 6), where it does not. The passphrase is in the vaults it was
+  dropped into and in no other: a second vault that keeps the same seed
+  is saved, and copied after the lock, with its words alone. An Electrum
+  seed's extension is its passphrase here.
 - **A vault at several places** is one vault: what it holds is drawn in
   its zone at every place that keeps its stick, with a link mark (DESIGN
   §4.17), and a drop into it at one place is in it at all of them.

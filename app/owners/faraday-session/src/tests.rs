@@ -45,6 +45,7 @@ mod key_offers;
 mod node;
 mod passphrase_new;
 mod shares;
+mod strings_kept;
 
 mod seen_type {
     pub(super) type Seen = faraday_app_test::Seen<crate::Msg, crate::Out>;
@@ -1398,6 +1399,46 @@ fn a_wallet_of_several_keys_comes_in_only_through_its_sheet() {
         fp = fingerprint(&state),
     ));
     assert!(wallet_answer(add_wallet(&mut state, &cx, 6, own)).is_ok());
+}
+
+/// Invariant: The sheet of a wallet held back is given the name the wallet is then held under: a long name cut, and none for a name that reads as a seed.
+/// Regression: The sheet showed the whole name a description carried, a seed phrase in it included, and the wallet added had another.
+/// Owner: app
+#[test]
+fn the_sheet_of_a_held_wallet_has_the_name_it_is_held_under() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let long = "Savings ".repeat(20);
+    let seed = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    for (given, kept) in [(long.as_str(), true), (seed, false)] {
+        let mut state = started(&view);
+        add_words(&mut state, &cx, 1);
+        let policy = read(&format!(
+            "wsh(sortedmulti(1,[{}/48'/0'/0'/2']{}/0/*,[deadbeef/48'/0'/1'/2']{}/0/*))",
+            fingerprint(&state),
+            xpub(&state, "m/48'/0'/0'/2'"),
+            xpub(&state, "m/48'/0'/1'/2'"),
+        ));
+        let add = AddWallet {
+            policy,
+            name: Some(Text::of(given)),
+            source: WalletSource::Made,
+        };
+        let Err(AddRefusal::Unconfirmed(sheet)) =
+            wallet_answer(give(&mut state, &cx, 2, Change::AddWallet(add)))
+        else {
+            panic!("the wallet waits for its sheet");
+        };
+        let shown = sheet.name.clone().unwrap_or_default();
+        assert!(shown.as_str() != given && shown.is_empty() != kept);
+        let _ = give(
+            &mut state,
+            &cx,
+            3,
+            Change::ConfirmWallet(session::ConfirmWallet(sheet)),
+        );
+        assert_eq!(state.wallets()[0].name, shown);
+    }
 }
 
 /// Invariant: A Taproot wallet a key not of its own spends alone waits for its sheet, though every key it lists is the person's.

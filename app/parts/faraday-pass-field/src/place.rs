@@ -27,7 +27,9 @@ pub enum Where {
     SeedCheck,
     /// A passphrase on paper typed back for Check my copy.
     CopyCheck,
-    /// The Inbox's possible wallet (the wallet chart's check of a key's passphrase).
+    /// The Inbox's possible wallet: the passphrase of the seed it is made of, and the one again.
+    InboxWallet,
+    /// The wallet chart's check of a key's passphrase.
     WalletChart,
     /// Lightning: the aezeed's, or the `hsm_secret`'s, passphrase.
     Lightning,

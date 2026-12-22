@@ -61,8 +61,13 @@ impl Worded for Refusal {
             Refusal::BootImport(r) => r.words(show),
             Refusal::Zeroing(r) => r.words(show),
             Refusal::Keys(r) => r.words(show),
-            Refusal::TogetherLoaded(label) => {
-                Line::Filled(Text::fill(EN.inbox_together_loaded, &[label.as_str()]))
+            Refusal::TogetherLoaded(label, key) => {
+                let mut named = label.clone();
+                if let Some(fp) = key {
+                    named.push_str(" · ");
+                    named.push_str(&faraday_keys::fp_text(*fp));
+                }
+                Line::Filled(Text::fill(EN.inbox_together_loaded, &[named.as_str()]))
             }
             Refusal::TogetherNotLoaded(None) => Line::Fixed(EN.inbox_together_not_loaded),
             Refusal::TogetherNotLoaded(Some(why)) => Line::Filled(Text::fill(
@@ -73,6 +78,14 @@ impl Worded for Refusal {
                 EN.vaults_refused,
                 &[name.as_str(), why.as_str()],
             )),
+            Refusal::KeyWithWallet(fp) => {
+                Line::Filled(Text::fill(EN.inbox_loaded_with_wallet, &[fp.as_str()]))
+            }
+            Refusal::IsAWallet(name) => {
+                Line::Filled(Text::fill(EN.inbox_is_a_wallet, &[name.as_str()]))
+            }
+            Refusal::PassphrasesDiffer => Line::Fixed(EN.pass_pair_differ),
+            Refusal::NothingToMake => Line::Fixed(EN.flow_refused_not_offered),
             Refusal::KeyAdded(fp) => {
                 Line::Filled(Text::fill(EN.load_key_key_added, &[fp.as_str()]))
             }
@@ -474,6 +487,14 @@ pub fn over<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Vec<(Anch
         .map(|dialog| (crate::ANCHORS[1], Over::File(dialog)))
         .into_iter()
         .collect();
+    // A wallet made of a seed or an account key, from its row of the Found panel.
+    if let Some(p) = &state.menus.potential {
+        let dialog = crate::potential_sheet::sheet(state, p, view);
+        let pass = p
+            .takes
+            .map(|_| p.pass.read(faraday_pass_field::Which::First, true, view));
+        sheets.push((crate::ANCHORS[4], Over::Potential(Box::new(dialog), pass)));
+    }
     // The stick visit's sheet, at its own anchor (Taken, NameTaken, WriteOut, Pull, a file's
     // menu).
     if let Some((anchor, dialog)) = faraday_stick_visit::sheet(&state.stick_visit, view, show) {
@@ -553,6 +574,14 @@ impl<'s> Hands<'s, Press> for Over<'s> {
         match self {
             // A file's and a stick visit's dialogs are no feature's page.
             Over::File(dialog) => Aids::of_no_page(dialog),
+            Over::Potential(dialog, pass) => {
+                let mut aids = Aids::of_no_page(dialog.as_ref());
+                if let Some(pass) = pass {
+                    let press = Press::Files(FilesPress::UseFaraday);
+                    aids.pass_chip(pass, Offered::Yes(press), show);
+                }
+                aids
+            }
             Over::Visit(dialog) => Aids::of_no_page(dialog),
             Over::Import(model) => {
                 <faraday_boot_import::BootImport as faraday_present::Present>::aids(

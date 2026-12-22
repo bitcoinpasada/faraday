@@ -13,6 +13,7 @@ use faraday_text::Text;
 use faraday_zeroing::Zeroing;
 
 use crate::names;
+use crate::potential;
 use crate::rename;
 use crate::state::{Detailing, Menus, Renaming};
 use crate::{Files, FilesPress, Msg, Out, Press, State};
@@ -70,14 +71,23 @@ pub enum Refusal {
     /// No key loads now (the self-test not passed, a stick in the way): the Found panel's Load of
     /// a seed several files make waits, as Add a key does.
     Keys(faraday_present::session_press::SessionRefusal),
-    /// That seed loaded, by the name the panel lists it under: said.
-    TogetherLoaded(Text),
+    /// That seed loaded, by the name the panel lists it under, and the key that came: said.
+    TogetherLoaded(Text, Option<faraday_bip::keys::Fingerprint>),
     /// That seed did not load: a file of it could not be read or the session refused the key, why
     /// in words where they are known.
     TogetherNotLoaded(Option<Text>),
     /// A key or a wallet the Inbox's loader read did not load: its name and why, in words (a
     /// file not read, a file that reads as no wallet, the session's refusal).
     NotLoaded(Text, Text),
+    /// The key of this fingerprint loaded, and the wallets here that name it.
+    KeyWithWallet(Text),
+    /// A wallet was made of a seed or an account key, by its name.
+    IsAWallet(Text),
+    /// The two passphrases on the sheet that makes a wallet of a seed differ.
+    PassphrasesDiffer,
+    /// That sheet has nothing to make yet: its seed is not read, the key the passphrase makes is
+    /// not worked out, or a passphrase a hardware keyboard typed was not shown once.
+    NothingToMake,
     /// A file's Load loaded the key of this fingerprint.
     KeyAdded(Text),
     /// A wallet held back for its sheet was added by the hold, outside an import's toast: its
@@ -491,9 +501,18 @@ impl Feature for Files {
                 }
             }
             Msg::LoadKey(id) => state.loader.load_key(id, &cx.view),
-            Msg::LoadTogether(first) => state.together.start(first, &cx.view),
+            Msg::MakeWallet(id, of) => potential::open_seed(state, id, of, &cx.view),
+            Msg::MakeWatchOnly(id) => {
+                potential::open_account(state, id, &cx.view);
+                Effects::none()
+            }
+            Msg::PotentialRead(ticket, answer) => potential::read(state, ticket, answer),
+            Msg::PotentialWorked(ticket, made) => potential::worked(state, ticket, made),
+            Msg::PotentialKey(ticket, done) => potential::key_added(state, ticket, done, cx),
+            Msg::PotentialWallet(ticket, done) => potential::wallet_added(state, ticket, done, cx),
+            Msg::LoadTogether(of) => state.together.start(of, &cx.view),
             Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
-            Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer),
+            Msg::TogetherAdded(ticket, answer) => state.together.added(ticket, answer, &cx.view),
             // A page of the area was left: each built child hears it, and then a hide, the one
             // place what a page left showed comes off the screen; what it holds stays (03 A13).
             Msg::Left => {
@@ -512,7 +531,14 @@ impl Feature for Files {
             Notice::Left => state.menus.close(),
             // Only a change of the sticks moves the tab: the clock's tick, the display and the
             // other facts leave the person's choice alone.
-            Notice::Facts(FactsChanged::Sticks) => state.follow_sticks(&cx.view),
+            Notice::Facts(FactsChanged::Sticks) => {
+                let came = state.follow_sticks(&cx.view);
+                // No seed and no passphrase stands beside a stick.
+                let of_seed = |p: &potential::Potential| p.of_seed();
+                if came && state.menus.potential.as_ref().is_some_and(of_seed) {
+                    state.menus.close();
+                }
+            }
             Notice::Facts(_) => {}
             Notice::Hide | Notice::LockStopped => {}
             Notice::Shared(Changed::Session(session::Changed::FileGone(id))) => {
@@ -592,19 +618,11 @@ impl Feature for Files {
                         .then_some(Refusal::Practice),
                     None => (crate::offers::share_files(view) == 0).then_some(Refusal::Gone),
                 },
-                // A row the panel does not draw is refused, and a seed's Load while keys cannot
-                // load (the session pane's own gate for Add a key).
+                // A row the panel does not draw is refused.
                 FilesPress::Found(offer) => {
-                    if !crate::panel::rows(view)
-                        .iter()
-                        .any(|r| r.offer == Some(*offer))
-                    {
-                        Some(Refusal::Gone)
-                    } else if matches!(offer, crate::Offer::LoadTogether(_)) {
-                        keys_wait(view)
-                    } else {
-                        None
-                    }
+                    let rows = crate::panel::rows(view);
+                    let drawn = rows.iter().any(|r| r.offer == Some(*offer));
+                    (!drawn).then_some(Refusal::Gone)
                 }
                 // The row of a vault open now, from a file still in the lists.
                 FilesPress::Vault(id) => (held(view, *id).is_none()
@@ -624,6 +642,26 @@ impl Feature for Files {
                 FilesPress::AddGo => match state.menus.adding {
                     Some(id) if offered(view, id).contains(&crate::Offer::AddToVault(id)) => None,
                     _ => Some(Refusal::Gone),
+                },
+                FilesPress::Kind(_)
+                | FilesPress::Pass(_)
+                | FilesPress::PassKey(_)
+                | FilesPress::UseFaraday => {
+                    state.menus.potential.is_none().then_some(Refusal::Gone)
+                }
+                FilesPress::LoadAlone => match &state.menus.potential {
+                    Some(p) if p.loads_alone() => keys_wait(view),
+                    Some(_) => Some(Refusal::NothingToMake),
+                    None => Some(Refusal::Gone),
+                },
+                FilesPress::Make => match &state.menus.potential {
+                    None => Some(Refusal::Gone),
+                    Some(p) => p
+                        .of_seed()
+                        .then(|| keys_wait(view))
+                        .flatten()
+                        .or_else(|| p.differs().then_some(Refusal::PassphrasesDiffer))
+                        .or_else(|| p.waits().then_some(Refusal::NothingToMake)),
                 },
                 FilesPress::Close
                 | FilesPress::Field
@@ -655,6 +693,8 @@ impl Feature for Files {
                 )
                 .map(Refusal::BootImport)
             }
+            // The sheet that makes a wallet takes the keys.
+            Msg::Key(_) if state.menus.potential.is_some() => None,
             // A key with no popup of Files' own goes to the visit's: Enter renames there.
             Msg::Key(key) if state.menus.rename.is_none() => {
                 visit_refuses(state, &faraday_stick_visit::Msg::Key(*key), view)
@@ -704,6 +744,10 @@ impl Feature for Files {
             | Msg::PublicKeyPut(..)
             | Msg::TogetherRead(..)
             | Msg::TogetherAdded(..)
+            | Msg::PotentialRead(..)
+            | Msg::PotentialWorked(..)
+            | Msg::PotentialKey(..)
+            | Msg::PotentialWallet(..)
             | Msg::Arrived(_)
             | Msg::Removed(_)
             | Msg::Left => None,
@@ -711,8 +755,17 @@ impl Feature for Files {
                 Some((false, _)) => keys_wait(view),
                 _ => Some(Refusal::Gone),
             },
+            Msg::MakeWallet(id, of) => {
+                if potential::has_seed(view, *id, *of) {
+                    keys_wait(view)
+                } else {
+                    Some(Refusal::Gone)
+                }
+            }
+            // A watch-only wallet holds nothing secret: a stick may stay in.
+            Msg::MakeWatchOnly(id) => (!potential::has_account(view, *id)).then_some(Refusal::Gone),
             // The seed is no longer listed with several files and not loaded, or keys cannot load.
-            Msg::LoadTogether(first) => match crate::together_load::files_of(view, *first) {
+            Msg::LoadTogether(of) => match crate::together_load::seed_of(view, *of) {
                 None => Some(Refusal::Gone),
                 Some(_) => keys_wait(view),
             },
@@ -722,7 +775,7 @@ impl Feature for Files {
 
 /// Why no key can load now (the self-test not passed, a stick in the way), as the session pane's
 /// Add a key is refused: the session would refuse the key, so the files are not read for it.
-fn keys_wait(view: &View<'_>) -> Option<Refusal> {
+pub(crate) fn keys_wait(view: &View<'_>) -> Option<Refusal> {
     faraday_present::SessionPress::AddKey
         .refuses(view)
         .map(Refusal::Keys)
@@ -771,6 +824,12 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
         FilesPress::Account(account) => return state.loader.account(account),
         FilesPress::AccountCancel => return state.loader.account_cancel(),
         FilesPress::RenameGo => return rename_go(state, cx),
+        FilesPress::Kind(kind) => potential::kind(state, kind),
+        FilesPress::Pass(p) => return potential::pressed(state, p, cx),
+        FilesPress::PassKey(t) => return potential::typed(state, t, cx),
+        FilesPress::UseFaraday => return potential::sample(state, cx),
+        FilesPress::Make => return potential::make(state, cx),
+        FilesPress::LoadAlone => return potential::load_alone(state),
         FilesPress::Details(id) => {
             menus.close();
             menus.details = Some(Detailing {
@@ -900,6 +959,10 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // the keys.
     if state.boot_import.passphrase_up() {
         return Effects::none().then(Msg::BootImport(faraday_boot_import::Msg::Key(key)));
+    }
+    if state.menus.potential.is_some() {
+        let by = faraday_port::event::KeyBy::Hardware;
+        return potential::typed(state, faraday_port::event::Typed { key, by }, cx);
     }
     if state.menus.rename.is_none() {
         return Effects::none().then(Msg::StickVisit(faraday_stick_visit::Msg::Key(key)));

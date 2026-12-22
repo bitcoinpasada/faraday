@@ -1,12 +1,16 @@
 use faraday_kernel::medium::Words;
+use faraday_kernel::vaults::{Gap, Need, Part, Unread};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
+use faraday_organisms::board::BoardModel;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, RevealForm, RowModel, Shown, Style};
 use faraday_plan::Item;
-use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow};
+use faraday_present::vault_put::string_letter;
+use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow, board};
 use faraday_strings::EN;
-use faraday_text::Text;
+use faraday_text::{Text, text};
 
+use crate::board::BoardView;
 use crate::checklist::{Kind, Row, Title};
 use crate::codex32::C32Onward;
 use crate::kef::KefOnward;
@@ -65,6 +69,20 @@ impl Worded for Refusal {
             Refusal::SetNeedsVault => Line::Fixed(EN.c32_set_needs_vault),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
             Refusal::PlansDiffer => Line::Fixed(EN.backup_plans_differ),
+            Refusal::UnlockFirst => Line::Fixed(EN.backup_flow_unlock_first),
+            Refusal::PastLock => Line::Fixed(EN.backup_flow_past_lock),
+            Refusal::VaultLacks(v) => {
+                Line::Filled(Text::fill(EN.backup_vault_lacks, &[&*text!("{}", v + 1)]))
+            }
+            Refusal::VaultTaken(v) => {
+                Line::Filled(Text::fill(EN.backup_vault_taken, &[&*text!("{}", v + 1)]))
+            }
+            Refusal::VaultHoldsAnothers(into) => {
+                Line::Filled(Text::fill(EN.vault_item_holds_another, &[into.as_str()]))
+            }
+            Refusal::VaultHolds(v) => {
+                Line::Filled(Text::fill(EN.backup_vault_holds, &[&*text!("{}", v + 1)]))
+            }
             Refusal::PlanNotSaved(why) => Line::Fixed(plan_refusal_words(*why)),
             Refusal::NoVaultOpen => Line::Fixed(EN.vault_no_vault_is_open),
             Refusal::VaultNotSaved(r) => Line::Filled(Text::fill(
@@ -274,6 +292,29 @@ impl ShowFlow for BackUp {
         })
     }
 
+    /// Whether to replace the strings a vault holds under the names of the plan's: a set made anew
+    /// under its old identifier, whose strings do not go together with the old ones.
+    fn question(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::Question<Press>> {
+        let asked = self.replacing()?;
+        let line = |&j: &usize| {
+            let letter = faraday_present::vault_put::string_letter(j);
+            Text::fill(EN.backup_replace_string, &[letter.as_str()])
+        };
+        Some(faraday_present::Question {
+            head: Line::Filled(Text::fill(EN.backup_replace_title, &[asked.into.as_str()])),
+            lines: asked.strings.iter().map(line).collect(),
+            answers: vec![
+                (EN.backup_replace_keep, Press::Replace(false)),
+                (EN.backup_replace_yes, Press::Replace(true)),
+            ],
+            close: Press::Replace(false),
+        })
+    }
+
     /// Blank template's sheet on the quick paper backup.
     fn sheet<'s>(
         &'s self,
@@ -295,7 +336,7 @@ impl ShowFlow for BackUp {
         }
         let v = self.view()?;
         Some(Content(vec![Block::Part(Organism::Board(
-            crate::board::screen::model(v, self.board(), &self.naming(view)),
+            self.board_model(v, view),
         ))]))
     }
 
@@ -319,11 +360,7 @@ impl ShowFlow for BackUp {
                 let mut blocks = vec![heading];
                 // The board: the plan as it stands, drawn once the backup is begun.
                 if let Some(v) = self.view() {
-                    blocks.push(Block::Part(Organism::Board(crate::board::screen::model(
-                        v,
-                        self.board(),
-                        &self.naming(view),
-                    ))));
+                    blocks.push(Block::Part(Organism::Board(self.board_model(v, view))));
                 }
                 Content(blocks)
             }
@@ -380,6 +417,25 @@ impl ShowFlow for BackUp {
     }
 }
 
+impl BackUp {
+    /// The board drawn from the view `v`, as the plan stage and beside the checklist show it.
+    fn board_model<'s>(
+        &'s self,
+        v: &'s BoardView,
+        view: &View<'_>,
+    ) -> BoardModel<'s, FlowPress<Step, Press>> {
+        board::model(
+            v,
+            self.board(),
+            Some(&self.naming(view)),
+            &board::Presses {
+                board: |p| FlowPress::Own(Press::Board(Box::new(p))),
+                passphrase: Some(|| FlowPress::Own(Press::AddPassphrase)),
+            },
+        )
+    }
+}
+
 impl crate::BackUp {
     /// A vault item's body (`docs/BACKUP-FLOW.md` §10.2): the vault it saves into, then a row for
     /// each seed (with its passphrase where the plan keeps it there), the wallet's description
@@ -390,42 +446,45 @@ impl crate::BackUp {
             Some(name) => Shown::made(Text::fill(EN.vault_item_into, &[name.as_str()])),
             None => Shown::plain(EN.vault_item_into_vault),
         };
-        let Some(want) = self.want(v) else {
-            return vec![Block::Heading(head)];
-        };
-        let line = |headline: Shown<'s>, saved: bool| RowModel {
+        let line = |headline: Shown<'s>, supporting: &'static str| RowModel {
             headline,
-            supporting: Shown::plain(if saved { EN.backup_done } else { "" }),
+            supporting: Shown::plain(supporting),
             trailing: None,
             offered: Offered::No,
             chosen: false,
             whole: false,
             chevron: false,
         };
-        let mut rows: Vec<RowModel<'s, Press2>> = want
-            .seeds
+        let needs = self.want(v);
+        let mut rows: Vec<RowModel<'s, Press2>> = needs
             .iter()
-            .map(|&(i, with)| {
-                let name = self
-                    .fingerprint_of(i)
-                    .map_or_else(Text::new, |fp| faraday_organisms::fp_text(fp.0));
-                let words = if with {
-                    EN.vault_item_seed_passphrase
-                } else {
-                    EN.vault_item_seed
-                };
-                line(Shown::made(Text::fill(words, &[name.as_str()])), done)
-            })
+            .map(|n| line(self.part_shown(n), if done { EN.backup_done } else { "" }))
             .collect();
-        if want.wallet {
-            rows.push(line(Shown::plain(EN.vault_item_wallet_description), done));
+        if !needs.iter().any(|n| n.part == Part::Plan) {
+            rows.push(line(Shown::plain(EN.vault_item_plan_not_kept), ""));
         }
-        rows.push(if want.plan {
-            line(Shown::plain(EN.board_keeps_plan), done)
-        } else {
-            line(Shown::plain(EN.vault_item_plan_not_kept), false)
-        });
+        // What the vault holds beside it, which no save takes out.
+        let stays = self.staying_needs(v);
+        let stays = stays
+            .iter()
+            .map(|n| line(self.part_shown(n), EN.vault_item_stays));
+        rows.extend(stays);
         vec![Block::Heading(head), Block::Rows(rows)]
+    }
+
+    /// One thing the plan puts in a vault, as its item's card names it.
+    fn part_shown<'s>(&self, need: &Need) -> Shown<'s> {
+        let name = |i: usize| {
+            self.fingerprint_of(i)
+                .map_or_else(Text::new, |fp| faraday_organisms::fp_text(fp.0))
+        };
+        if need.part == Part::Plan {
+            return Shown::plain(EN.board_keeps_plan);
+        }
+        let keys = self.shape().keys;
+        Shown::made(faraday_present::vault_put::part_words(
+            &EN, need, &name, keys,
+        ))
     }
 
     /// An item's own line under its title while it is not done: a Krux code item says whether
@@ -449,6 +508,32 @@ fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_
     match why {
         BackupRefusal::Put(put) => faraday_present::vault_put::put_words(show.strings(), put, None),
         BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
+        BackupRefusal::Lacks(gap) => gap_words(gap),
+        BackupRefusal::Holds => Text::of(EN.backup_vault_still_holds),
+    }
+}
+
+/// Why a vault does not hold one thing the plan puts there, and what to do.
+fn gap_words(gap: Gap) -> Text {
+    match gap {
+        Gap::Unknown(Part::String(_, j), why) => Text::fill(
+            match why {
+                Unread::NoKey => EN.backup_vault_string_no_key,
+                Unread::FewStrings => EN.backup_vault_string_unproved,
+            },
+            &[string_letter(j).as_str()],
+        ),
+        Gap::Missing(Part::String(_, j)) => Text::fill(
+            EN.backup_vault_string_not_here,
+            &[string_letter(j).as_str()],
+        ),
+        Gap::Missing(Part::Share(_)) => Text::of(EN.backup_sheets_rebuild_another),
+        Gap::Missing(Part::Seed(_) | Part::Passphrase(_)) | Gap::Unknown(..) => {
+            Text::of(EN.backup_vault_key_not_here)
+        }
+        Gap::Missing(Part::Wallet | Part::Plan | Part::OldString(..)) => {
+            Text::of(EN.vaults_cannot_write)
+        }
     }
 }
 

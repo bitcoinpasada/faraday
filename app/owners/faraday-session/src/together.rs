@@ -7,7 +7,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
 use faraday_kernel::FileId;
-use faraday_kernel::session::{FileKind, FileView};
+use faraday_kernel::session::{FileKind, FileView, passphrase_file};
 use faraday_keys::identity::fp_text;
 use faraday_port::bytes::Bytes;
 use faraday_strings::EN;
@@ -64,12 +64,6 @@ impl Together {
     }
 }
 
-/// The fingerprint a passphrase file's name carries: `passphrase-` and eight hex digits, `.txt`.
-fn named_fingerprint(name: &str) -> Option<Text> {
-    let fp = name.strip_prefix("passphrase-")?.strip_suffix(".txt")?;
-    (fp.len() == 8 && fp.bytes().all(|b| b.is_ascii_hexdigit())).then(|| Text::ascii_lowercase(fp))
-}
-
 /// The passphrase a file holds: its text without the one line end the editor adds.
 fn passphrase_of(bytes: &[u8]) -> Text {
     let text = Text::from_utf8_lossy(bytes);
@@ -86,7 +80,10 @@ pub(crate) fn read(c: &Compute, files: &[(&FileView, &Bytes)]) -> Together {
     let mut out = Together::default();
     let passphrases: Vec<(&FileView, &Bytes, Text)> = files
         .iter()
-        .filter_map(|(v, b)| Some((*v, *b, named_fingerprint(v.name.as_str())?)))
+        .filter_map(|(v, b)| {
+            let named = passphrase_file(v.name.as_str())?;
+            Some((*v, *b, Text::ascii_lowercase(named)))
+        })
         .collect();
     let (mut tried, mut untried) = (0usize, 0usize);
     for (view, bytes) in files.iter().filter(|(v, _)| v.kind == FileKind::Words) {

@@ -225,7 +225,7 @@ impl StepFlow for BackupFlow {
         let sealed = SealedFile::at_lock(&cx.view);
         let (flow, dropped) = carried
             .take::<Kept>(KEPT)
-            .map_or((None, 0), |k| k.flow(&sealed));
+            .map_or((None, 0), |k| k.flow(&sealed, cx.compute));
         let mut fx = if dropped > 0 {
             FlowFx::<BackupFlow>::none().note(Said::Dropped)
         } else {
@@ -432,6 +432,18 @@ impl StepFlow for BackupFlow {
                 fx.note(Said::PastLock)
             };
         }
+        if let Own::Plan(to) = m {
+            let was = self.step;
+            return match self.wallet_plan(&to, cx.compute) {
+                Ok(()) => {
+                    if self.step != was {
+                        self.open_card(self.step);
+                    }
+                    fx
+                }
+                Err(why) => fx.note(Said::Stays(why)),
+            };
+        }
         // Back up begun on a wallet: the marks this wallet's flow carried across its lock go back
         // to it where the flow is past the lock; nothing here changes, under a write too.
         if let Own::BackUpBegun { wallet, checksum } = m {
@@ -557,6 +569,7 @@ impl StepFlow for BackupFlow {
             Own::Begin(_)
             | Own::Resume(..)
             | Own::Wallet(_)
+            | Own::Plan(_)
             | Own::BackUpBegun { .. }
             | Own::Deleted { .. }
             | Own::Emptied { .. }
@@ -640,7 +653,7 @@ impl StepFlow for BackupFlow {
             // its write (BACKUP-FLOW §4.6).
             Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
             Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => {
-                self.closed_one(*id, &cx.view);
+                self.closed_one(*id, cx);
             }
             Notice::Shared(Changed::Vaults(vaults::Changed::Edited(id))) => {
                 self.vault_edited(*id, &cx.view);
@@ -749,6 +762,7 @@ fn gated(m: &Own) -> Gated {
         | Own::PaperkeyScanned(_)
         | Own::ShowVault(_)
         | Own::Wallet(_)
+        | Own::Plan(_)
         | Own::BackUpBegun { .. }
         | Own::Deleted { .. }
         | Own::Emptied { .. }

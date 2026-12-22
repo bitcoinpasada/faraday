@@ -197,7 +197,7 @@ pub(crate) fn pasted(
         .position(|w| grid::typed_index(language, &w.to_lowercase()).is_none())
     {
         state.problem = Some(Problem::NotInList {
-            at: u16::try_from(at).unwrap_or(u16::MAX),
+            at: u16::try_from(at + 1).unwrap_or(u16::MAX),
             language: state.ways.grid().language_at(),
         });
         return Effects::none();

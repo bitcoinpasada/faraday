@@ -123,12 +123,37 @@ impl OpenVaults {
         (words || seed) && (!with_pass || self.stores_passphrase_as(view, keys, k))
     }
 
+    /// Costs what `word_count` costs. Whether key record `r` of open vault
+    /// `id` is session key `k`: loaded from the record, it is the same key.
+    /// An Electrum key's master seed alone is (`docs/KEY-FORMS.md` §8.4),
+    /// though it keeps no words and no extension; BIP-39 words without
+    /// their passphrase are another key.
+    pub fn key_record_is(
+        &self,
+        c: &Compute,
+        keys: &Keys,
+        id: VaultId,
+        r: (usize, RecordView<'_>),
+        k: usize,
+    ) -> bool {
+        self.key_record_holds(c, keys, id, r, k, false)
+            && match r.1.raw().text(field::KEY_PASSPHRASE) {
+                Some(p) => keys.passphrase_matches(k, p),
+                None => keys.info(k).is_some_and(|key| !key.has_passphrase),
+            }
+    }
+
     /// Whether key record `r` stores a passphrase as session key `k` has
-    /// one: the same passphrase, or none for a key with none.
+    /// one: the same passphrase, or none for a key with none. An Electrum
+    /// key's extension counts as its passphrase: a record of its master
+    /// seed alone does not store it.
     fn stores_passphrase_as(&self, r: RecordView<'_>, keys: &Keys, k: usize) -> bool {
         match r.raw().text(field::KEY_PASSPHRASE) {
             Some(p) => keys.passphrase_matches(k, p),
-            None => keys.info(k).is_some_and(|key| !key.has_passphrase),
+            None => {
+                keys.info(k).is_some_and(|key| !key.has_passphrase)
+                    && (!keys.has_extension(k) || r.has(field::KEY_EXTENSION))
+            }
         }
     }
 
@@ -151,12 +176,101 @@ impl OpenVaults {
     }
 
     /// Whether passphrase record `r` (type 14) holds the passphrase of
-    /// session key `k`; a record with none holds that of a key with none.
+    /// session key `k`, or an Electrum key's extension; a record with none
+    /// holds that of a key with none.
     pub fn passphrase_record_is(&self, r: RecordView<'_>, keys: &Keys, k: usize) -> bool {
         match r.raw().text(field::PASSPHRASE) {
-            Some(t) => keys.passphrase_matches(k, t),
+            Some(t) => keys.passphrase_or_extension_is(k, t),
             None => keys.info(k).is_some_and(|key| !key.has_passphrase),
         }
+    }
+
+    /// Costs a comparison, and for a codex32 string the session does not hold what
+    /// `Keys::codex32_of_seed` costs. What is known of the secret of record `i` of open vault `id`,
+    /// a passphrase kept alone (type 14) or a codex32 share (type 15), which its name does not
+    /// tell: a set made anew under the old one's identifier has strings of the same names. It is
+    /// compared with the session's; a string the session does not hold is proved with the others it
+    /// holds of the key's set, never with the vaults', whose old strings rebuild the same seed
+    /// among themselves. Where neither can be, it is what the last comparison of that very record
+    /// found. `None` for any other record.
+    pub fn secret_is(&self, c: &Compute, keys: &Keys, id: VaultId, i: usize) -> Option<SecretIs> {
+        let s = self.slot(id)?;
+        let r = RecordView::of(s.records.get(i)?);
+        let at = |f: u8| {
+            let fp = <[u8; 4]>::try_from(r.public(f)?).ok()?;
+            keys.position_of(fp)
+        };
+        let (key, found) = match r.kind() {
+            kind::PASSPHRASE => {
+                let key = at(field::PASSPHRASE_KEY);
+                (key, key.map(|k| self.passphrase_record_is(r, keys, k)))
+            }
+            kind::CODEX32_SHARE => {
+                let key = at(field::CODEX32_KEY);
+                (key, key.and_then(|k| string_is_of(c, r, keys, k)))
+            }
+            _ => return None,
+        };
+        let last = s.compared.get(i)?;
+        if found.is_some() {
+            last.set(found);
+        }
+        Some(match (last.get(), key) {
+            (Some(true), _) => SecretIs::TheKeys,
+            (Some(false), _) => SecretIs::Another,
+            (None, None) => SecretIs::NoKey,
+            (None, Some(_)) => SecretIs::FewStrings,
+        })
+    }
+
+    /// Costs what `key_record_holds` costs per session key for a key record, a comparison
+    /// otherwise. Whether the session or another open vault holds the secret of record `i` of open
+    /// vault `id`, a key's, a passphrase's kept alone or a codex32 share's: the same secret, not
+    /// one of the same name. A key's record is held where its words are and, where it stores a
+    /// passphrase, that passphrase with them.
+    pub fn held_beside(&self, c: &Compute, keys: &Keys, id: VaultId, i: usize) -> bool {
+        let Some(r) = self.slot(id).and_then(|s| s.records.get(i)) else {
+            return false;
+        };
+        let view = RecordView::of(r);
+        let secrets: &[u8] = match r.kind {
+            kind::KEY => &[
+                field::KEY,
+                field::KEY_ELECTRUM,
+                field::KEY_PASSPHRASE,
+                field::KEY_EXTENSION,
+            ],
+            kind::PASSPHRASE => &[field::PASSPHRASE_KEY, field::PASSPHRASE],
+            kind::CODEX32_SHARE => &[field::CODEX32_KEY, field::CODEX32_STRING],
+            _ => return false,
+        };
+        let here = match r.kind {
+            kind::KEY => {
+                let with = view.has(field::KEY_PASSPHRASE) || view.has(field::KEY_EXTENSION);
+                (0..keys.len()).any(|k| self.key_record_holds(c, keys, id, (i, view), k, with))
+            }
+            kind::PASSPHRASE => view
+                .public(field::PASSPHRASE_KEY)
+                .and_then(|fp| keys.position_of(<[u8; 4]>::try_from(fp).ok()?))
+                .is_some_and(|k| self.passphrase_record_is(view, keys, k)),
+            _ => view
+                .public(field::CODEX32_KEY)
+                .and_then(|fp| keys.position_of(<[u8; 4]>::try_from(fp).ok()?))
+                .is_some_and(|k| string_is(view, keys, k) == Some(true)),
+        };
+        let same = |o: &Record| {
+            o.kind == r.kind
+                && secrets.iter().all(|&f| match (r.field(f), o.field(f)) {
+                    (None, _) => true,
+                    (Some(a), Some(b)) if f == field::CODEX32_STRING => a.eq_ignore_ascii_case(b),
+                    (a, b) => a == b,
+                })
+        };
+        here || self
+            .slots
+            .iter()
+            .filter(|s| s.id != id)
+            .any(|s| s.records.iter().any(same))
     }
 
     /// Costs a parse of each open vault's key records' words (see
@@ -1599,4 +1713,42 @@ impl OpenVaults {
         let r = self.slot(id)?.records.get(i)?;
         Some(crate::texts::wiped(r.text(field::PASSPHRASE)?))
     }
+}
+
+/// What is known of the secret of a passphrase kept alone or a codex32 share
+/// ([`OpenVaults::secret_is`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretIs {
+    /// The one its key has: compared with the session's, or proved to rebuild the key.
+    TheKeys,
+    /// Another of the same name.
+    Another,
+    /// Not known: its key is not loaded.
+    NoKey,
+    /// Not known: its key is loaded without that string, and without enough others to prove it.
+    FewStrings,
+}
+
+/// Costs what `Keys::codex32_of_seed` costs where the session does not hold the string. Whether
+/// codex32 share record `r` is of session key `k`'s set: the string the key holds at its place, or
+/// one that rebuilds the key with those it holds; `None` where it can be neither compared nor
+/// proved.
+fn string_is_of(c: &Compute, r: RecordView<'_>, keys: &Keys, k: usize) -> Option<bool> {
+    string_is(r, keys, k).or_else(|| {
+        let text = r.raw().text(field::CODEX32_STRING)?;
+        let string = faraday_bip::codex32::Codex32::parse(text).ok()?;
+        keys.codex32_of_seed(c, k, &string, &[])
+    })
+}
+
+/// Whether codex32 share record `r` is the string session key `k` holds at its place of the same
+/// set (threshold and identifier); `None` where the session holds none there.
+fn string_is(r: RecordView<'_>, keys: &Keys, k: usize) -> Option<bool> {
+    let (threshold, id, index) = codex32_share_header(r)?;
+    let set = keys.info(k)?.codex32.as_ref()?;
+    if set.threshold != threshold || !set.identifier.eq_ignore_ascii_case(&id) {
+        return None;
+    }
+    let string = r.raw().field(field::CODEX32_STRING)?;
+    keys.codex32_reads_as(k, index.to_ascii_lowercase(), string)
 }

@@ -90,7 +90,7 @@ impl State {
             return *page;
         }
         match going {
-            Going::Create => Page::Wallets(W::Create),
+            Going::Create => Page::Wallets(self.wallets.make_page()),
             Going::Restore => Page::Wallets(W::Restore),
             Going::Backup => Page::Wallets(W::Backup),
             Going::Keys => Page::Wallets(W::BackupFlow),

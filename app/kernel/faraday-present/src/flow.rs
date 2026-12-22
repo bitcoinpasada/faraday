@@ -687,7 +687,7 @@ where
 
 /// The step's pick as the fill builds it, from the step's own state, for a feature's tests: the
 /// press of each row as the flow's gate offers it.
-#[cfg(any(test, feature = "test-support"))]
+#[cfg(feature = "test-support")]
 pub(crate) fn pick_of<'s, F: ShowFlow>(
     inner: &'s F,
     at: F::Step,

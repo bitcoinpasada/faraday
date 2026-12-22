@@ -7,6 +7,7 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_intake::rebuild::{self, Rebuilt};
+use faraday_text::Text;
 
 use super::Inputs;
 use super::backing::Backing;
@@ -96,6 +97,35 @@ fn config_name(name: &str) -> String {
 /// A fingerprint as a sheet's `key:` line shows it, dashes where it is not known.
 fn fp_of(fp: Option<Fingerprint>) -> String {
     fp.map_or_else(|| String::from("--------"), |f| format!("{f}"))
+}
+
+/// Costs what [`Backing::sheets_rebuild`] costs. The split shares of the wallet `inp` describes as
+/// a vault keeps them (`docs/BACKUP-FLOW.md` §15.6), `inp`'s number of keys left off each: none
+/// where they do not rebuild the wallet, so that none is ever written for another.
+#[must_use]
+pub fn vault_shares(c: &Compute, inp: &Inputs) -> Vec<faraday_kernel::vaults::ShareText> {
+    let built = Built::of(inp);
+    let (m, n) = inp.quorum();
+    let plan = built.split_plan(n, m, inp.omit().unwrap_or(0));
+    if !built.sheets_rebuild(c, inp.network(), &plan) {
+        return Vec::new();
+    }
+    let text = |row: &Vec<usize>| built.split_share(row);
+    let Some(texts) = plan.iter().map(text).collect::<Option<Vec<String>>>() else {
+        return Vec::new();
+    };
+    let of = u8::try_from(texts.len()).unwrap_or(u8::MAX);
+    texts
+        .iter()
+        .zip(1..)
+        .map(|(text, number)| faraday_kernel::vaults::ShareText {
+            text: Text::of(text),
+            number,
+            of,
+            name: Text::of(inp.name()),
+            wallet: inp.policy().to_descriptor_checksummed(),
+        })
+        .collect()
 }
 
 impl Backing for Built<'_> {
