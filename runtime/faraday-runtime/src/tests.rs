@@ -85,6 +85,10 @@ enum Msg {
     Typed(bool),
     /// An update that moves the focus to the place the test draws as `HOLD`.
     FocusHold,
+    /// An update that brings the place the test draws as `HOLD` into view, and one that takes the
+    /// region back to its top.
+    RevealHold,
+    TopRegion,
     Look,
     Loop,
     Job,
@@ -473,6 +477,8 @@ impl<P: Place> Feature for Probe<P> {
                 Effects::none()
             }
             Msg::FocusHold => Effects::none().view(faraday_kernel::ViewOrder::Focus(HOLD)),
+            Msg::RevealHold => Effects::none().view(faraday_kernel::ViewOrder::Reveal(HOLD)),
+            Msg::TopRegion => Effects::none().view(faraday_kernel::ViewOrder::Top(REGION)),
             Msg::Look => {
                 log(format!(
                     "{name}:Look session seeded={}",
@@ -1188,6 +1194,28 @@ fn an_answer_that_comes_during_a_lock_is_given_only_if_the_lock_stops() {
     locking(&mut runtime);
     answer_close(&mut runtime, vaults::Closed::Stopped);
     assert_eq!(given(take_log()), 0);
+}
+
+/// Invariant: No touch and no key does anything while the scope locks; they work again once the lock stops.
+/// Regression: Input is read against the last frame through a lock that waits for a seal, so a press on a page the person can no longer see signs or opens something.
+/// Owner: runtime
+#[test]
+fn no_input_does_anything_while_the_scope_locks() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_two_buttons);
+    at(&mut runtime, 1_000);
+    let inputs = |runtime: &mut Runtime<Device>, now_ms| {
+        let before = ROOT_INPUTS.with(std::cell::Cell::get);
+        tap(runtime, 0, now_ms);
+        key(runtime, Key::Char('a'), true);
+        (presses(), ROOT_INPUTS.with(std::cell::Cell::get) - before)
+    };
+    locking(&mut runtime);
+    assert_eq!(inputs(&mut runtime, 1_100), (0, 0));
+    answer_close(&mut runtime, vaults::Closed::Stopped);
+    at(&mut runtime, 1_200);
+    take_log();
+    assert_eq!(inputs(&mut runtime, 1_300), (1, 1));
 }
 
 /// Invariant: A camera that starts while the scope locks is the part's running stream once the lock stops, and is turned off by a lock that goes on and by an end.
@@ -2655,6 +2683,61 @@ fn draw_nested_regions(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     );
 }
 
+/// A region with a smaller one in it, and in the inner one the place `HOLD`, far down.
+fn draw_far_place(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.region(
+        faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 400)),
+        |ui| {
+            ui.region(
+                faraday_atoms::region::Region::new(
+                    INNER,
+                    faraday_draw::geom::Rect::new(20, 20, 160, 160),
+                ),
+                |ui| {
+                    let place = ui.rect(20.0, 420.0, 100.0, 40.0);
+                    ui.anchor_at(HOLD, place);
+                    800.0_f32
+                },
+            );
+            800.0_f32
+        },
+    );
+}
+
+/// Invariant: An update that asks for a place out of sight brings it into view by moving the region it is in, and no region round that one; one that asks for a region's top takes it there.
+/// Regression: The order is kept and never carried out, or moves the page and not the list in it, so what a press opened stays out of sight.
+/// Owner: runtime
+#[test]
+fn a_place_asked_for_is_brought_into_view() {
+    let mut runtime = drawing(draw_far_place);
+    at(&mut runtime, 1_000);
+    let seen = |runtime: &Runtime<Device>| {
+        let out = runtime.frame.last().expect("a frame");
+        let (_, place) = out
+            .anchors
+            .iter()
+            .find(|(a, _)| *a == HOLD)
+            .expect("the place");
+        place.y >= 20 && place.y < 180
+    };
+    assert!(!seen(&runtime), "out of sight at first");
+    send(&mut runtime, Addr::App(Msg::RevealHold));
+    for i in 1..=100 {
+        at(&mut runtime, 1_000 + 16 * i);
+    }
+    assert!(seen(&runtime));
+    assert_eq!(offset_of(&runtime, REGION), 0.0, "the page stands");
+
+    let mut runtime = drawing(draw_region);
+    at(&mut runtime, 1_000);
+    scroll(&mut runtime, 60);
+    assert!(region_state(&runtime).0 > 0.0);
+    send(&mut runtime, Addr::App(Msg::TopRegion));
+    at(&mut runtime, 1_100);
+    assert_eq!(region_state(&runtime).0, 0.0);
+}
+
 /// Invariant: The wheel over a region inside another goes to the inner one while it can still move that way, and to the one outside it once the inner is at its end; turned back, it goes to the inner one again.
 /// Regression: The wheel goes to the innermost region with any room even at its end, so a worksheet with its own scroll area keeps the page from moving.
 /// Owner: runtime
@@ -3155,6 +3238,32 @@ fn a_frame_drawn_again_frosts_the_page_as_it_then_is() {
     TOLD.set(2);
     at(&mut fresh, 2_000);
     assert!(shown == pixels(&mut fresh), "the page under the sheet");
+}
+
+/// Invariant: Once a lock has dropped the scope, nothing of the last frame is left in the frame buffer.
+/// Regression: The states are wiped and the picture of them is not, so what the last page showed stays in memory while the carry is kept.
+/// Owner: runtime
+#[test]
+fn the_frame_buffer_is_blank_once_a_lock_dropped_the_scope() {
+    let mut runtime = drawing(draw_sheet_over_secret);
+    runtime.facts.facts.abilities.lock_ends_process = true;
+    at(&mut runtime, 1_000);
+    assert!(
+        pixels(&mut runtime).iter().any(|&b| b != 0),
+        "the page is drawn"
+    );
+    // A frame the shell has not taken when the lock comes.
+    at(&mut runtime, 2_000);
+    let effects = send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: true,
+            idle: false,
+        })),
+    );
+    assert!(keep_asked(effects).is_some());
+    let left = pixels(&mut runtime);
+    assert!(!left.is_empty() && left.iter().all(|&b| b == 0));
 }
 
 /// Invariant: No frost is kept of a page that shows a secret, and none outlives a lock.
