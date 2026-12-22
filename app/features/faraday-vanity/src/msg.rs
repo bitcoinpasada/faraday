@@ -74,11 +74,15 @@ pub enum Press {
     Code,
     /// The Characters field's box: typing goes to it.
     Field(faraday_text_field::Press),
+    /// A key typed in the Characters field, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    FieldKey(faraday_port::event::Typed),
 }
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
+            Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
             Press::Field(p) => Own::Field(faraday_text_field::Msg::Press(p)),
             other => Own::Press(other),
         }

@@ -6,12 +6,20 @@ use faraday_app_test::{TestView, seen};
 use faraday_kernel::session::FileKind;
 use faraday_kernel::{AtLock, Carried, Effects, FactsChanged, Feature, Notice};
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_port::storage::{Codes, StickId, StickInfo, StickMake, StorageAnswer, StorageAsk};
 use faraday_port::{Answer, Ask, Failure, Text};
 
 use crate::state::Staged;
 use crate::{BootImport, Msg, Out, Press, Reading, Refusal, State};
+
+/// A key of the computer's keyboard, as the field's route brings it.
+fn hardware(key: Key) -> Typed {
+    Typed {
+        key,
+        by: KeyBy::Hardware,
+    }
+}
 
 const SETTINGS: &str = "faraday-settings.txt";
 /// SeedSigner's worked example of a 12-word SeedQR: its digits (docs/seed_qr/README.md).
@@ -470,7 +478,7 @@ fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
     assert!(BootImport::refuses(&state, &submit, &ready.ctx().view).is_none());
     // Typed with the stick out, handed on whole.
     for c in "pass".chars() {
-        let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
+        let _ = deliver(&mut state, &ready, Msg::Key(hardware(Key::Char(c))));
     }
     // Before the self-test has passed Enter is refused as the button is.
     let early = TestView::device();
@@ -478,9 +486,9 @@ fn a_vault_waits_for_its_passphrase_until_the_stick_is_pulled() {
         BootImport::refuses(&state, &submit, &early.ctx().view),
         Some(Refusal::SelfTest)
     ));
-    let s = deliver(&mut state, &early, Msg::Key(Key::Enter));
+    let s = deliver(&mut state, &early, Msg::Key(hardware(Key::Enter)));
     assert!(s.outs.is_empty());
-    let s = deliver(&mut state, &ready, Msg::Key(Key::Enter));
+    let s = deliver(&mut state, &ready, Msg::Key(hardware(Key::Enter)));
     let Some(Out::Unlock(unlock)) = s.outs.into_iter().next() else {
         panic!("the vault is handed to be unlocked");
     };
@@ -549,7 +557,7 @@ fn a_wrong_passphrase_is_said_under_the_import_field_and_the_vault_stays_offered
     // A try: the text goes out whole, and no line of an earlier try is left.
     let tried = |state: &mut State| {
         for c in "pass".chars() {
-            let _ = deliver(state, &ready, Msg::Key(Key::Char(c)));
+            let _ = deliver(state, &ready, Msg::Key(hardware(Key::Char(c))));
         }
         let s = press(state, &ready, Press::Submit);
         assert!(matches!(s.outs.as_slice(), [Out::Unlock(_)]));
@@ -679,7 +687,7 @@ fn a_lock_leaves_nothing_of_the_import() {
         &pulled.ctx(),
     ));
     for c in "pass".chars() {
-        let _ = deliver(&mut state, &pulled, Msg::Key(Key::Char(c)));
+        let _ = deliver(&mut state, &pulled, Msg::Key(hardware(Key::Char(c))));
     }
     assert_eq!(state.pass.bytes(), 4, "the passphrase is typed");
     assert!(!state.load_after.is_empty());
@@ -830,7 +838,7 @@ fn a_stick_arriving_empties_the_passphrase() {
         &ready.ctx(),
     ));
     for c in "hunter2".chars() {
-        let _ = deliver(&mut state, &ready, Msg::Key(Key::Char(c)));
+        let _ = deliver(&mut state, &ready, Msg::Key(hardware(Key::Char(c))));
     }
     assert_eq!(state.pass.bytes(), 7);
     let other = with(stick("sdc1", false, &[("x.txt", 1)], &[]));

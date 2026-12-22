@@ -2112,7 +2112,7 @@ fn unlock_on_a_vault_the_inbox_refused_ends_the_try_at_once() {
         let _ = send(&mut state, &pulled, msg);
     }
     for c in "pass".chars() {
-        let key = Msg::BootImport(faraday_boot_import::Msg::Key(Key::Char(c)));
+        let key = Msg::BootImport(faraday_boot_import::Msg::Key(hardware(Key::Char(c))));
         let _ = send(&mut state, &pulled, key);
     }
     let fx = pumped(
@@ -2340,7 +2340,7 @@ fn vault_bytes() -> Vec<u8> {
 /// The passphrase typed again on the import's page and Unlock pressed: the ticket of the ask that goes up.
 fn unlock_asked(state: &mut State, view: &TestView) -> faraday_kernel::Ticket {
     for c in "pass".chars() {
-        let key = Msg::BootImport(faraday_boot_import::Msg::Key(Key::Char(c)));
+        let key = Msg::BootImport(faraday_boot_import::Msg::Key(hardware(Key::Char(c))));
         let _ = send(state, view, key);
     }
     let fx = pumped(state, view, boot_press(faraday_boot_import::Press::Submit));
@@ -2382,7 +2382,7 @@ fn a_renamed_vault_the_import_brought_unlocks_as_the_file_the_inbox_kept() {
         let _ = send(&mut state, &pulled, msg);
     }
     for c in "pass".chars() {
-        let key = Msg::BootImport(faraday_boot_import::Msg::Key(Key::Char(c)));
+        let key = Msg::BootImport(faraday_boot_import::Msg::Key(hardware(Key::Char(c))));
         let _ = send(&mut state, &pulled, key);
     }
     let fx = pumped(
@@ -2685,7 +2685,11 @@ fn at_the_boot_imports_passphrase_step_its_sheet_takes_the_keys_typed_on_files()
     let texts = page_texts(&state, &pulled);
     assert!(!texts.iter().any(|t| t == "This session"), "{texts:?}");
     for c in "pass".chars() {
-        let _ = pumped(&mut state, &pulled, Msg::Key(Key::Char(c)));
+        let _ = pumped(
+            &mut state,
+            &pulled,
+            Msg::BootImport(faraday_boot_import::Msg::Key(hardware(Key::Char(c)))),
+        );
     }
     let fx = pumped(&mut state, &pulled, Msg::Press(submit));
     let typed: Vec<&str> = fx
@@ -3097,4 +3101,12 @@ fn a_file_already_in_files_is_not_counted_as_come_in() {
         panic!("the toast is not a filled line");
     };
     assert_eq!(said.as_str(), "Imported 0 wallets · 0 keys · 1 file");
+}
+
+/// A key of the computer's keyboard, as the field's route brings it.
+fn hardware(key: Key) -> faraday_port::event::Typed {
+    faraday_port::event::Typed {
+        key,
+        by: faraday_port::event::KeyBy::Hardware,
+    }
 }

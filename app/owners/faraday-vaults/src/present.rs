@@ -118,6 +118,9 @@ fn dice<'s>(
         &faraday_randomness::Ask {
             wrap: faraday_vault_list::Rolling::press,
             on_rolls: rolling.on_rolls(),
+            keys: faraday_randomness::rolls_keys(|t| {
+                faraday_vault_list::Rolling::press(faraday_randomness::Pad::Key(t))
+            }),
             roller: state.dice.roller_offered(view),
             cost_bits: rolling.cost_bits,
         },

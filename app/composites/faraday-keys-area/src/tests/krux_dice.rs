@@ -9,7 +9,7 @@ use faraday_port::event::Key;
 use faraday_randomness::Pad;
 use faraday_text::secret::SecretText;
 
-use crate::{Keys, Msg, Page, State};
+use crate::{Keys, Msg, State};
 
 /// Gives `msg` and every message it leads to; what goes up is not this file's.
 fn drive(state: &mut State, msg: Msg, cx: &Ctx<'_>) {
@@ -18,6 +18,14 @@ fn drive(state: &mut State, msg: Msg, cx: &Ctx<'_>) {
 
 fn own(own: Own) -> Msg {
     Msg::Krux(FlowMsg::Own(own))
+}
+
+/// A 1 typed in the rolls' box, as its route brings it.
+fn one() -> Pad {
+    Pad::Key(faraday_port::event::Typed {
+        key: Key::Char('1'),
+        by: faraday_port::event::KeyBy::Hardware,
+    })
 }
 
 /// The Krux tool's Make card with Generate with dice pressed and three rolls in.
@@ -31,8 +39,8 @@ fn rolling(cx: &Ctx<'_>) -> State {
         Msg::Krux(FlowMsg::Forward),
         own(Own::from(Press::Dice)),
         own(Own::from(Press::Pad(Pad::Face(1)))),
-        Msg::Key(Page::KefTool, Key::Char('1')),
-        Msg::Key(Page::KefTool, Key::Char('1')),
+        own(Own::from(Press::Pad(one()))),
+        own(Own::from(Press::Pad(one()))),
     ] {
         drive(&mut state, msg, cx);
     }

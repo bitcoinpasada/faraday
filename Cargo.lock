@@ -1392,11 +1392,13 @@ dependencies = [
  "faraday-backups-list",
  "faraday-bip",
  "faraday-bip85",
+ "faraday-boot-import",
  "faraday-calculators",
  "faraday-checks-area",
  "faraday-codec",
  "faraday-codex-shares",
  "faraday-convert",
+ "faraday-core-import",
  "faraday-create",
  "faraday-crypto",
  "faraday-decode",
@@ -1419,6 +1421,7 @@ dependencies = [
  "faraday-lightning",
  "faraday-messages",
  "faraday-organisms",
+ "faraday-ots-check",
  "faraday-pass-field",
  "faraday-pgp",
  "faraday-plan",
@@ -1482,6 +1485,7 @@ name = "faraday-dice"
 version = "0.0.0"
 dependencies = [
  "faraday-entropy",
+ "faraday-port",
  "serde_json",
  "zeroize",
 ]

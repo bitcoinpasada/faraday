@@ -120,7 +120,12 @@ fn set_the_time_from_the_sign_sheet_comes_back_to_it_with_the_files_ticked() {
         ("Back", |run| {
             run.touch(&Press::Settings(faraday_settings::Press::SetTimeBack));
         }),
-        ("Escape", |run| run.input(Input::Key(Key::Escape))),
+        // The first Escape leaves the field the page opened on.
+        ("Escape", |run| {
+            run.input(Input::Key(Key::Escape));
+            run.rest();
+            run.input(Input::Key(Key::Escape));
+        }),
         // Keep this time and Set are drawn once a zone is chosen.
         ("Keep this time", |run| {
             let list = Press::Settings(faraday_settings::Press::ZoneList(true));

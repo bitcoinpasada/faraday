@@ -192,6 +192,29 @@ fn a_typed_hash_is_exactly_32_bytes_of_hex() {
     assert!(unhex(&digest, 32).is_some());
 }
 
+/// Invariant: Enter in the hash's field takes what is typed, as Use does: a whole hash is the file's digest, and part of one is refused.
+/// Regression: The keyboard's Enter, and so the on-screen keyboard's Done, did nothing in the field.
+/// Owner: app
+#[test]
+fn enter_in_the_hashs_field_takes_what_is_typed() {
+    let v = view();
+    let cx = v.ctx();
+    let mut f = OtsCheck::new();
+    let enter = || {
+        Own::from(Press::FieldKey(faraday_port::event::Typed {
+            key: faraday_port::event::Key::Enter,
+            by: faraday_port::event::KeyBy::Screen,
+        }))
+    };
+    let _ = f.own(Own::Focus(Field::Hash), &cx);
+    let _ = f.own(edit(Field::Hash, "ab"), &cx);
+    let _ = f.own(enter(), &cx);
+    assert_eq!(f.refused[1], Some(Why::NotAHash));
+    let _ = f.own(edit(Field::Hash, &"ab".repeat(32)), &cx);
+    let _ = f.own(enter(), &cx);
+    assert!(f.file.as_ref().is_some_and(|g| g.name == Named::Typed));
+}
+
 /// Invariant: Editing a field drops the value it gave and the Result; text typed into a field that has no focus is not taken.
 /// Regression: A Result stayed on the card after the hash it came from was edited.
 /// Owner: app

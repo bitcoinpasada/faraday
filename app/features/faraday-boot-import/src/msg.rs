@@ -4,7 +4,7 @@ use faraday_pass_field as pass;
 use faraday_port::Failure;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::Typed;
 use faraday_port::storage::{Codes, StickId};
 use faraday_present::Pressed;
 
@@ -21,10 +21,10 @@ pub struct Reading {
 pub enum Msg {
     /// A press on a drawn control of the list tile or a sheet.
     Press(Press),
-    /// A key of the computer's keyboard, for the vault's passphrase. The character is a secret,
+    /// A key typed for the vault's passphrase. The character is a secret,
     /// so the variant is withheld from the log.
     #[withheld]
-    Key(Key),
+    Key(Typed),
     /// A file Import asked for, read or not.
     #[withheld]
     Read(Reading, Result<Bytes, Failure>),
@@ -49,7 +49,10 @@ pub enum Msg {
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        Msg::Press(press)
+        match press {
+            Press::PassKey(t) => Msg::Key(t),
+            other => Msg::Press(other),
+        }
     }
 }
 
@@ -174,6 +177,9 @@ pub enum Press {
     Cancel,
     /// The passphrase's box and eye.
     Pass(pass::Press),
+    /// A key typed in the passphrase's box, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    PassKey(Typed),
     /// Load a picture's code as a key.
     Load,
     /// Leave a picture's code as a file.

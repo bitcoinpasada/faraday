@@ -22,6 +22,10 @@ pub struct OnlineApp {
     online: State,
     #[lock(public)]
     frame: Frame<Page>,
+    /// The on-screen keyboard's layers, and whether it was brought up or put away by hand
+    /// (04 §12.6.7, K20).
+    #[lock(session)]
+    osk: faraday_device::Osk,
     /// The page a stick's visit left for Files, shown again when the stick is pulled with Files
     /// still shown (FLOWS, "Pulling the stick"). A lock builds the app again without it.
     #[lock(public)]
@@ -84,6 +88,7 @@ impl OnlineApp {
                 transfer,
             },
             frame: Frame::new(Page::Device(faraday_device::Page::Home)),
+            osk: faraday_device::Osk::default(),
             after_visit: faraday_device::AfterVisit::default(),
             after_set_time: None,
             after_unlock: None,
@@ -97,6 +102,16 @@ impl OnlineApp {
             .and(strip_fx.lift(Msg::Strip, crate::update::strip_out))
             .and(transfer_fx.lift(Msg::Transfer, crate::update::transfer_out));
         (app, effects)
+    }
+
+    /// The on-screen keyboard's state.
+    #[must_use]
+    pub fn osk(&self) -> &faraday_device::Osk {
+        &self.osk
+    }
+
+    pub(crate) fn osk_mut(&mut self) -> &mut faraday_device::Osk {
+        &mut self.osk
     }
 
     /// The row whose details stand open on the page shown, if one does.

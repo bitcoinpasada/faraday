@@ -258,8 +258,9 @@ impl MakeWallet {
         if self.at != Step::Keys {
             return FlowFx::<MakeWallet>::none();
         }
+        // The typed xpub's box takes its keys by its own route; one it did not take is not typed.
         if self.draft.xpub_slot.is_some() {
-            return self.xpub_msg(faraday_text_field::Msg::Key(key), cx);
+            return FlowFx::<MakeWallet>::none();
         }
         let press = self
             .card

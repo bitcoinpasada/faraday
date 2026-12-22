@@ -647,14 +647,6 @@ impl Feature for Files {
             }
             Msg::StickVisit(m) => visit_refuses(state, m, view),
             // A key for the boot import's passphrase is the import's to refuse.
-            Msg::Key(key) if state.boot_import.passphrase_up() => {
-                faraday_boot_import::BootImport::refuses(
-                    &state.boot_import,
-                    &faraday_boot_import::Msg::Key(*key),
-                    view,
-                )
-                .map(Refusal::BootImport)
-            }
             // A key with no popup of Files' own goes to the visit's: Enter renames there.
             Msg::Key(key) if state.menus.rename.is_none() => {
                 visit_refuses(state, &faraday_stick_visit::Msg::Key(*key), view)
@@ -893,13 +885,12 @@ fn read(
 }
 
 /// A key while the Rename popup is up: its characters go into the name, Enter renames, Escape
-/// closes. With the boot import's passphrase sheet up, a key goes to its field; with no popup of
-/// the page's own, to the stick visit, whose Rename popup of a stick's file takes it the same way.
+/// closes. With no popup of the page's own it goes to the stick visit, whose Rename popup of a stick's file takes it the same way.
 fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    // The boot import's passphrase sheet stands over every popup of the page: its field takes
-    // the keys.
+    // The boot import's passphrase sheet stands over every popup of the page: its field takes its
+    // keys by its own route, and one it did not take goes to no popup under it.
     if state.boot_import.passphrase_up() {
-        return Effects::none().then(Msg::BootImport(faraday_boot_import::Msg::Key(key)));
+        return Effects::none();
     }
     if state.menus.rename.is_none() {
         return Effects::none().then(Msg::StickVisit(faraday_stick_visit::Msg::Key(key)));
