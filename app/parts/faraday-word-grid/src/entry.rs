@@ -7,7 +7,7 @@
 //! array of keys. Nothing here names the kit: the keys that are live are given as characters
 //! ([`Live`]), which the feature's `present` maps to the keyboard's own mask.
 
-use faraday_bip::bip39::{self, Language, Script, Typed};
+use faraday_bip::bip39::{self, Language, Typed};
 use faraday_bip::kana;
 use faraday_bip::slip39;
 use zeroize::Zeroize;
@@ -271,11 +271,6 @@ impl WordEntry {
         self.lang
     }
 
-    /// The count the entry was made for.
-    pub fn count(&self) -> u8 {
-        self.count
-    }
-
     /// The words taken after a word opened again for an edit, held aside: drawn after it in
     /// their cells.
     pub fn held_indices(&self) -> impl Iterator<Item = u16> + '_ {
@@ -448,16 +443,6 @@ impl WordEntry {
     pub fn candidates(&self) -> impl Iterator<Item = u16> {
         let (buf, n) = self.candidate_page();
         buf.into_iter().take(n.min(self.capacity()))
-    }
-
-    /// Whether more candidates than the strip holds match.
-    pub fn more(&self) -> bool {
-        self.candidate_page().1 > self.capacity()
-    }
-
-    /// Whether one candidate is left, which the strip outlines.
-    pub fn accepting(&self) -> bool {
-        self.candidate_page().1 == 1
     }
 
     /// Whether a reading is being typed and its tone has not been pressed yet. A syllable without
@@ -929,11 +914,6 @@ impl WordEntry {
                 .typed(only)
                 .is_none_or(|t| t.same_keys(&self.prefix))
         })
-    }
-
-    /// Whether the entry's list reads rather than spells (Chinese): its words are one character.
-    pub fn script(&self) -> Script {
-        self.lang.script()
     }
 }
 
