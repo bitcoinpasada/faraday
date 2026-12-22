@@ -32,3 +32,13 @@ fn a_drop_is_checked_for_its_own_blocks_only() {
     assert!(Leak::drop_checked(SECRET.to_vec()));
     drop(other);
 }
+
+/// Invariant: `wiped` refuses a value that never held the form, on a thread the test armed itself too.
+/// Regression: The scan counts its own copy of the form as the value's, so a value that holds no secret passes its wipe test.
+/// Owner: app
+#[test]
+#[should_panic(expected = "never held the planted form")]
+fn a_value_that_never_held_the_form_is_refused_on_an_armed_thread() {
+    Leak::arm();
+    let _ = Leak::wiped(SECRET, || 7u32);
+}
