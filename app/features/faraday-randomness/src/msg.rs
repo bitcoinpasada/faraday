@@ -67,7 +67,9 @@ impl Msg {
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        if press.secret() {
+        if let Press::RollKey(t) | Press::Dice(Pad::Key(t)) = press {
+            Msg::Key(t.key)
+        } else if press.secret() {
             Msg::Typed(press)
         } else {
             Msg::Press(press)
@@ -114,6 +116,9 @@ pub enum Press {
     Frame,
     /// Dice: the rolls are typed (`true`) or pressed as buttons.
     Typing(bool),
+    /// A key typed in the box of rolls, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    RollKey(faraday_port::event::Typed),
     /// Take back the batch's last entry.
     Undo,
     /// Forget the batch.
@@ -139,7 +144,8 @@ impl Press {
                 | Press::Flip(_)
                 | Press::Rank(_)
                 | Press::Suit(_)
-                | Press::Dice(Pad::Face(_))
+                | Press::RollKey(_)
+                | Press::Dice(Pad::Face(_) | Pad::Key(_))
         )
     }
 }

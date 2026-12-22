@@ -228,11 +228,11 @@ fn a_page_change_moves_the_open_guide_to_the_flows_own_page() {
     assert!(create_page(&run), "the guide shows the flow's own page");
 }
 
-/// Invariant: With the pane open, typing into Find goes to Find once it is pressed, and Escape clears what is typed before it puts the pane away.
+/// Invariant: With the pane open, typing into Find goes to Find once it is pressed, and Escape leaves Find, then clears what is typed, then puts the pane away.
 /// Regression: The root sent the guide no keys, so Find took no typing beside a page and Escape went back a page instead of putting the pane away.
 /// Owner: app
 #[test]
-fn find_takes_typing_beside_the_page_and_escape_clears_then_closes() {
+fn find_takes_typing_beside_the_page_and_escape_leaves_clears_then_closes() {
     use faraday_port::event::{Input, Key};
     let mut run = Run::start_at(1920, 1080, 160);
     run.watch_text();
@@ -249,8 +249,14 @@ fn find_takes_typing_beside_the_page_and_escape_clears_then_closes() {
     run.input(Input::Key(Key::Escape));
     run.rest();
     assert!(
+        run.texts().iter().any(|t| t.contains("zqx")),
+        "the first Escape leaves the field"
+    );
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(
         run.draws_where(guide(closes)),
-        "the first Escape clears Find only"
+        "the second Escape clears Find only"
     );
     assert!(
         !run.texts().iter().any(|t| t.contains("zqx")),
@@ -260,6 +266,6 @@ fn find_takes_typing_beside_the_page_and_escape_clears_then_closes() {
     run.rest();
     assert!(
         !run.draws_where(guide(closes)),
-        "the second Escape puts the pane away"
+        "the third Escape puts the pane away"
     );
 }

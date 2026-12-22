@@ -16,9 +16,6 @@ pub enum Msg {
     OtsCheck(faraday_ots_check::Msg),
     /// A press on a drawn hit.
     Press(Press),
-    /// A key typed on a page of the area: the page's feature takes it for its field.
-    #[withheld]
-    Key(Page, faraday_port::event::Key),
     /// A child's reveal or scan on its way up: the composite records the child, then asks.
     Asked(Ask),
     /// The device check cleared a gate: Lightning is told if it asked under it.

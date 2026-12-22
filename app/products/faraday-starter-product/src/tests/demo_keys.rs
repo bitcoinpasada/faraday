@@ -99,6 +99,8 @@ fn set_the_time_in_the_demo_takes_digits_and_escape_returns_to_settings() {
     let before = run.texts();
     typed(&mut run, "7");
     assert!(run.texts() != before, "{before:?}");
+    // The first Escape leaves the field, the next one the page.
+    run.key(Key::Escape);
     run.key(Key::Escape);
     assert!(run.on_screen_where(|p| *p == open), "back on Settings");
 }

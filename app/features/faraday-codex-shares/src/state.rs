@@ -53,6 +53,12 @@ impl State {
         self.open
     }
 
+    /// Whether the worksheet is up on its identifier, whose box takes its keys by its own route.
+    #[must_use]
+    pub fn identifying(&self) -> bool {
+        self.open && self.make.identifying()
+    }
+
     /// Whether the dice column stands: the worksheet is up and the key is made by dice, so the
     /// column keeps the supporting pane's place and the guide is the sheet there.
     #[must_use]

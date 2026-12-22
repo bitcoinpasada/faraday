@@ -137,9 +137,11 @@ impl Bip85 {
     fn index_card<'s>(&'s self, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
-                    faraday_organisms::PublicField::Number,
-                )),
+                keys: faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Public(faraday_organisms::PublicField::Number),
+                    |t| FlowPress::Own(Press::FieldKey(t)),
+                )
+                .of(faraday_organisms::KeyKind::Text),
                 label: Some(Shown::plain(s.bip85_index)),
                 text: Shown::made(self.index.clone()),
                 focused: true,
@@ -147,7 +149,7 @@ impl Bip85 {
                     .index()
                     .is_none()
                     .then(|| Shown::plain(s.bip85_index_limits)),
-                offered: Offered::No,
+                offered: Offered::Yes(FlowPress::Own(Press::Field)),
                 edit: None,
             }),
             Block::Buttons(vec![

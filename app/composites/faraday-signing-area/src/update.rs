@@ -123,8 +123,8 @@ fn scanned(state: &mut State, who: Asker, text: SecretText, cx: &Ctx<'_>) -> Eff
     }
 }
 
-/// A key typed on a page goes to the feature whose field that page holds: Decode's field, Sign a
-/// message's message, and the register sheet's name on Spend. No other page has a field.
+/// A key typed on a page goes to the feature whose field that page holds: the register sheet's
+/// name on Spend. No other page's field takes its keys by page.
 fn typed(
     state: &mut State,
     page: Page,
@@ -133,11 +133,12 @@ fn typed(
 ) -> Effects<Msg, Out> {
     let msg = match page {
         Page::Spend => Msg::Spend(FlowMsg::Own(faraday_spend::Own::Key(key))),
-        Page::Decode => Msg::Decode(faraday_decode::Msg::key(key)),
-        Page::Message => Msg::Messages(faraday_messages::Msg::Sign(FlowMsg::Own(
-            faraday_messages::SignOwn::Field(faraday_text_field::Msg::Key(key)),
-        ))),
-        Page::NonceCheck | Page::SignerCheck | Page::CheckMessage => return Effects::none(),
+        // Decode's and Sign a message's fields take their keys by their own route.
+        Page::Decode
+        | Page::Message
+        | Page::NonceCheck
+        | Page::SignerCheck
+        | Page::CheckMessage => return Effects::none(),
     };
     Signing::update(state, msg, cx)
 }
