@@ -217,7 +217,7 @@ fn family() -> (Family, VaultId) {
     (Family(store, Text::of("Family")), id)
 }
 
-/// Invariant: A vault chosen for the wallet that closes takes its answer with it: Make the wallet asks the session for nothing until the question is answered again.
+/// Invariant: A vault chosen for the wallet that closes takes its answer with it: a wallet waiting on its confirmation sheet is not added, and Make the wallet asks the session for nothing until the question is answered again.
 /// Regression: Make the wallet adds a wallet whose vault answer is gone (main 0e1315252).
 /// Owner: app
 #[test]
@@ -238,8 +238,14 @@ fn a_vault_that_closed_is_no_answer_to_make_the_wallet_with() {
         )
     };
     assert!(live(&flow, &tv));
+    super::stands::held_back(&mut flow, &tv);
+    let sheet = |flow: &State, tv: &TestView| {
+        tv.showing(|view, show| ShowFlow::confirm_line(flow.inner(), view, show).is_some())
+    };
+    assert!(sheet(&flow, &tv));
     let closed = TestView::device();
     let _ = <Restore as Feature>::notice(&mut flow, &Notice::Hide, &closed.ctx());
+    assert!(!sheet(&flow, &closed), "the sheet went with the answer");
     assert!(!live(&flow, &closed));
     let refused = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &closed.ctx()));
     assert!(refused.changes.is_empty());

@@ -55,6 +55,8 @@ Each key asks its own question, **Where does Key 1 come from?**, then Key 2 and 
 
 Shows the wallet that was made, for you to compare with the backup sheet or the software that holds its history. **Make the wallet first** stands in until the wallet exists.
 
+A wallet of several keys with one not loaded here is shown on a sheet before it is made: each key in full, with **Yours, can sign** or **Not checked**. Pressing a key marks it as compared with its own device. **Hold to add this wallet** adds it; **Cancel** adds nothing.
+
 The descriptor and the first addresses are shown. **It matches** closes the card. A wallet made from the seeds alone also says the kind, account and path it assumed, and the button reads **It matches my record**, beside **I have nothing to compare**.
 
 ## Done

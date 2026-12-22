@@ -438,10 +438,70 @@ impl WalletConfirm {
     }
 }
 
+/// The sheet as the flow that declares it keeps it while it stands: the wallet held back and the
+/// keys the person ticked on it (F286). Make a new wallet's and Restore's.
+pub struct Standing {
+    sheet: WalletConfirm,
+    ticks: Vec<bool>,
+}
+
+/// What a hold on the sheet vouched for, kept until the session answers it.
+#[derive(Default)]
+pub struct Vouched {
+    /// How many keys of the wallet nothing vouches for: the count its "added" line says.
+    pub unchecked: usize,
+    /// The wallet the sheet listed and one flag per key of it, where the person ticked one.
+    pub ticked: Option<(Box<WalletPolicy>, Vec<bool>)>,
+}
+
+impl Standing {
+    /// The sheet as it comes up: nothing ticked.
+    #[must_use]
+    pub fn of(sheet: WalletConfirm) -> Standing {
+        Standing {
+            ticks: vec![false; sheet.keys().len()],
+            sheet,
+        }
+    }
+
+    /// A lookup. A press on the key at place `i`, as [`WalletConfirm::tick`] takes it.
+    pub fn tick(&mut self, i: usize) {
+        self.sheet.tick(&mut self.ticks, i);
+    }
+
+    /// A lookup. The sheet as the flow declares it, with the flow's own presses.
+    pub fn line<P>(&self, hold: P, cancel: P, press: fn(usize) -> P) -> crate::ConfirmLine<'_, P> {
+        crate::ConfirmLine {
+            sheet: &self.sheet,
+            hold,
+            cancel,
+            ticks: Some(crate::ConfirmTicks {
+                ticked: &self.ticks,
+                press,
+            }),
+        }
+    }
+
+    /// The hold: the wallet the sheet listed, for the session to check again, and what vouches
+    /// for its keys.
+    #[must_use]
+    pub fn held(self) -> (Confirm, Vouched) {
+        let unchecked = self.sheet.unchecked(&self.ticks);
+        let confirm = self.sheet.into_confirm();
+        let ticked = self
+            .ticks
+            .contains(&true)
+            .then(|| (Box::new(confirm.policy.clone()), self.ticks));
+        (confirm, Vouched { unchecked, ticked })
+    }
+}
+
 /// What a wallet added through its confirmation sheet's hold is told as: "{name} added", and where
-/// keys of it nothing vouches for, how many (`main`'s `toast_added`). A lookup.
+/// keys of it nothing vouches for, how many (`main`'s `toast_added`); a wallet with no name is told
+/// under the default one, as the pane shows it. A lookup.
 #[must_use]
 pub fn added_words(s: &'static Strings, name: &str, unchecked: usize) -> Text {
+    let name = crate::pick::name_or_default(name, s);
     match unchecked {
         0 => Text::fill(s.wallet_confirm_added, &[name]),
         1 => Text::fill(s.keycheck_added_one, &[name]),

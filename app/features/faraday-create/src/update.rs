@@ -502,7 +502,7 @@ impl MakeWallet {
             Press::Decline => self.confirm = None,
             Press::Tick(n) => {
                 if let Some(standing) = self.confirm.as_mut() {
-                    standing.sheet.tick(&mut standing.ticks, usize::from(n));
+                    standing.sheet.tick(usize::from(n));
                 }
             }
             Press::NoticeOk => {
