@@ -10,6 +10,7 @@ use faraday_create::Press as Make;
 use faraday_files_area::FilesPress as Files;
 use faraday_guide_sheet::Press as Guide;
 use faraday_kernel::Tool;
+use faraday_ots_check::Press as Ots;
 use faraday_port::event::{Input, Key, KeyBy, Typed};
 use faraday_present::{FlowPress as F, Pressed as _};
 use faraday_randomness::Pad;
@@ -266,27 +267,22 @@ fn a_tools_pages_field_raises_the_keyboard_and_takes_its_keys() {
     run.watch_text();
     open_keys_page(&mut run, Tool::CheckTimestamp);
     // The file's step, which has the field, comes after the proof's.
-    let pick = tools(|t| {
-        matches!(
-            t,
-            Tools::OtsCheck(F::Own(faraday_ots_check::Press::Pick(
-                faraday_ots_check::Which::Proof,
-                _
-            )))
-        )
-    });
+    let ots =
+        |is: fn(&Ots) -> bool| tools(move |t| matches!(t, Tools::OtsCheck(F::Own(o)) if is(o)));
+    let pick = ots(|o| matches!(o, Ots::Pick(faraday_ots_check::Which::Proof, _)));
+    let hash = ots(|o| *o == Ots::Focus(faraday_ots_check::Field::Hash));
     if run.draws_where(&pick) {
         run.touch_where(&pick);
         run.rest();
     }
-    run.bring_where(tools(|t| {
-        matches!(
-            t,
-            Tools::OtsCheck(F::Own(faraday_ots_check::Press::Focus(
-                faraday_ots_check::Field::Hash
-            )))
-        )
-    }));
+    for _ in 0..20 {
+        if run.draws_where(&hash) {
+            break;
+        }
+        run.wheel(40);
+    }
+    assert!(run.draws_where(&hash), "the file's step: {:?}", run.texts());
+    run.touch_where(&hash);
     run.rest();
     types(
         &mut run,

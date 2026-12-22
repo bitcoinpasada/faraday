@@ -36,6 +36,12 @@ impl<'s> Read<'s> {
         &self.state.text.as_str()[w.from..w.to]
     }
 
+    /// The characters in view with the hidden ones drawn as marks, one mark for one character: what
+    /// a field draws beside [`Read::window_edit`]'s caret.
+    pub fn shown_window(&self) -> Cow<'s, str> {
+        visible(self.window())
+    }
+
     /// The characters of the text before the window.
     pub fn first(&self) -> usize {
         self.state.window.first
