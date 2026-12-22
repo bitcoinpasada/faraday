@@ -8811,6 +8811,8 @@ functions = [
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::stage_passphrase",
   "core/faraday-keys/src/session.rs::Keys::passphrase_record",
   "app/kernel/faraday-kernel/src/shared/vaults/held.rs::share_digest",
+  "app/kernel/faraday-kernel/src/shared/vaults/held.rs::wallet_same",
+  "core/faraday-plan/src/text.rs::plan_digest",
 ]
 code = ["core/faraday-keys/src/vault/edits.rs::OpenVaults::insert"]
 novel_rank = 2
@@ -8892,6 +8894,7 @@ functions = [
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::holds_session_words",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::record_id",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::key_record_holds",
+  "core/faraday-keys/src/vault/reveals.rs::OpenVaults::held_beside",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::key_record_is",
   "core/faraday-keys/src/vault/mod.rs::key_identity",
   "core/faraday-keys/src/vault/mod.rs::share_record_id",

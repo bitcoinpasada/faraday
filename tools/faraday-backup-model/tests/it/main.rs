@@ -140,11 +140,41 @@ fn runs(next: &AtomicU64, last: u64, until: Instant, sum: &Mutex<Sum>) {
     }
 }
 
+/// The runs the push's check makes: a set made anew under its old name beside the old one's strings
+/// (21), two seeds of a wallet in one vault (5), and a key removed in the middle of its backup with
+/// the plan changed after (130).
+const FIXED: [u64; 3] = [5, 21, 130];
+
+/// Invariant: In each of a few orders of ordinary steps (a key removed, a vault locked, the plan changed, an older copy opened) no backup says it is done, sealed or written without what its plan puts there, none lets a key go early, deletes the last copy of a secret or keeps one where the plan does not, and each reaches its end.
+/// Regression: Three reviews each found orders nobody had thought of: a save that deleted a key held nowhere else, a stick written with an old set's string, a vault with another vault's seed.
+/// Owner: app
+#[test]
+fn a_backup_holds_in_the_fixed_orders_of_steps() {
+    std::thread::scope(|s| {
+        let run = |seed| {
+            s.spawn(move || {
+                let (setup, steps) = drawn(seed);
+                let model = Model::run(&setup, &steps, false);
+                let faults = model.faults.iter().map(|f| (f.rule, f.at, f.what.clone()));
+                (seed, faults.collect::<Vec<_>>(), model.finished)
+            })
+        };
+        for run in FIXED.map(run) {
+            let (seed, faults, finished) = run.join().expect("a run without a panic");
+            assert!(faults.is_empty() && finished, "seed {seed}: {faults:?}");
+        }
+    });
+}
+
+/// Invariant: As [`a_backup_holds_in_the_fixed_orders_of_steps`], in every order drawn while it runs.
+/// Regression: The orders that broke a backup were ones nobody had thought of, so a fixed set finds only the ones known.
+/// Owner: app
+///
 /// By hand: `BACKUP_MODEL_SECS` seconds of runs, or `BACKUP_MODEL_RUNS` of them, from seed
 /// `BACKUP_MODEL_FROM`, on `BACKUP_MODEL_THREADS` threads. Each rule broken is printed once, with its
 /// first seed; with `BACKUP_MODEL_FEWEST` set, with the fewest steps that break it and what each did.
 #[test]
-#[ignore = "by hand"]
+#[ignore = "drawn runs for as long as asked, by hand: just backup-model"]
 fn long() {
     if std::env::var("BACKUP_MODEL_TRACE").is_ok() {
         let (setup, steps) = drawn(asked("BACKUP_MODEL_TRACE", 0));
@@ -193,6 +223,7 @@ fn long() {
             }
         });
     }
+    assert!(sum.found.is_empty(), "rules broken: {}", sum.found.len());
 }
 
 fn back(own: Own) -> AreaMsg {

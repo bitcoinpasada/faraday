@@ -320,7 +320,12 @@ fn said(t: &str) -> Vec<Text> {
             };
             let mut holds: Vec<&str> = holds.split(' ').collect();
             holds.sort_unstable();
-            text!("spot {at} {}", &*holds.join(" "))
+            let mut out = text!("spot {at}");
+            for what in holds {
+                out.push(' ');
+                out.push_str(what);
+            }
+            out
         })
         .collect();
     lines.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
