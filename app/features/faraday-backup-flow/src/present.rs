@@ -605,7 +605,8 @@ impl BackupFlow {
     }
 
     /// The vaults the key goes in (BACKUP-FLOW §4.3), each on its own row: where it is kept, or
-    /// that it is unlocked. At the step an existing vault not open offers the vault files to try
+    /// that it is unlocked. At the step a new vault of the plan offers **Make {vault}**; an existing
+    /// vault, or one made here, that is not open offers the vault files to try
     /// it with, then **Open {file}**, its passphrase and **Unlock {file}**, and **I do not have
     /// its passphrase**; why its last unlock left it locked shows under it.
     fn vaults_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
@@ -632,12 +633,28 @@ impl BackupFlow {
                 value: Shown::made(value),
                 mono: false,
             });
-            let existing = self.plan.vaults.get(v).is_some_and(|vp| vp.existing);
             if self.step != Step::Vaults
-                || !existing
                 || self.vault_open(v)
                 || self.live.unlocking == Some(v)
             {
+                continue;
+            }
+            // A new vault has no file to try: it is made first, and unlocked from its file after.
+            let made = self.plan.vaults.get(v).is_some_and(|p| p.existing || p.found());
+            if !made {
+                blocks.push(Block::Buttons(vec![button(
+                    Shown::made(Text::fill(
+                        s.backup_flow_create_vault,
+                        &[vault_name(s, v).as_str()],
+                    )),
+                    Style::Tonal,
+                    if self.can_create(v) {
+                        Offered::Yes(own(Press::Create(v)))
+                    } else {
+                        Offered::No
+                    },
+                    false,
+                )]));
                 continue;
             }
             blocks.extend(self.vault_row(v, &files, view, s));

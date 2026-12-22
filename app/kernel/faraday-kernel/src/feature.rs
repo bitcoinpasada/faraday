@@ -349,6 +349,11 @@ pub enum Top {
     /// Escape, Keep locked): the runtime gives `Root::unlock_left`'s message to the app, which
     /// shows again the page that asked; with none, the person stays on the vaults.
     UnlockLeft,
+    /// The vault owner opened Make a new vault for the page shown (`vaults::FlowCreate`): the
+    /// runtime gives `Root::vaults_and_back`'s message to the app, which keeps that page and shows
+    /// Vaults, and shows the page again when the vault is open or `UnlockLeft` is told; with none,
+    /// the page stays.
+    VaultsAndBack,
     /// **Load with a passphrase**, from a page short of a key of this wallet: the vault owner's
     /// sheet of the seeds the open vaults keep with no passphrase opens over that page. The
     /// runtime gives `Root::vault_seeds`'s message to the vault owner; with none, no sheet opens.

@@ -1,17 +1,20 @@
 //! The Vaults card's presses (`docs/BACKUP-FLOW.md` §4.3): each existing vault of the plan is
 //! tried with a vault file of the inbox or the outbox, opened, and unlocked by the vault owner
 //! with the passphrase typed (`vaults::FlowUnlock`); the step goes on once every vault the plan
-//! uses is open.
+//! round needs is open. A new vault of the plan is made with Make a new vault
+//! (`vaults::FlowCreate`), and a vault unlocked anywhere is open for the flow too.
 
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::session::FileKind;
-use faraday_kernel::vaults::FlowUnlock;
+use faraday_kernel::vaults::{FlowCreate, FlowCreated, FlowUnlock};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, View};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::event::Typed;
+use faraday_strings::EN;
 use faraday_text::Text;
 
+use crate::wallet::gives;
 use crate::{BackupFlow, Own, Step};
 
 /// The vault files of the inbox and the outbox, by handle and name: what a vault of the plan can
@@ -50,9 +53,109 @@ impl BackupFlow {
         self.open_id(v).is_some()
     }
 
-    /// Every vault the plan uses is open: the Vaults card goes on.
+    /// Every vault the next step needs is open: the Vaults card goes on.
     pub(crate) fn vaults_open(&self) -> bool {
-        self.plan.used_vaults().iter().all(|&v| self.vault_open(v))
+        self.needed_vaults().iter().all(|&v| self.vault_open(v))
+    }
+
+    /// The vaults that must be open for the key to be
+    /// made or copied (`main`'s `flow_needed_vaults`): every one the plan uses; in the round, those
+    /// added and, of those the key is in, one that holds it. For a wallet, those that hold what the
+    /// added ones take: `main` counts the seeds, and here everything the plan puts in a vault does.
+    pub(crate) fn needed_vaults(&self) -> Vec<usize> {
+        let used = self.plan.used_vaults();
+        if !self.adding {
+            return used;
+        }
+        let (holders, mut need): (Vec<usize>, Vec<usize>) =
+            used.into_iter().partition(|v| self.made_in.contains(v));
+        let open_first = || {
+            let (open, shut): (Vec<usize>, Vec<usize>) =
+                holders.iter().partition(|&&v| self.vault_open(v));
+            open.into_iter().chain(shut)
+        };
+        let Some(part) = self.wallet.as_ref() else {
+            need.extend(open_first().next());
+            return need;
+        };
+        let mut want: Vec<usize> = part
+            .takes
+            .iter()
+            .filter(|(v, _)| need.contains(v))
+            .flat_map(|(_, marks)| marks.iter().copied())
+            .collect();
+        for v in open_first() {
+            let had = part.sealed.iter().find(|(u, _)| *u == v);
+            let had = had.map_or(&[][..], |(_, marks)| marks.as_slice());
+            let before = want.len();
+            want.retain(|&mark| !gives(had, mark));
+            if want.len() < before {
+                need.push(v);
+            }
+        }
+        need
+    }
+
+    /// **Make {vault}**: Make a new vault opens under the plan's name for vault `v`, which is not
+    /// made yet. One is made at a time, and none while an unlock runs.
+    pub(crate) fn create_vault(&mut self, v: usize) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        if !self.can_create(v) {
+            return none;
+        }
+        self.live.creating = Some(v);
+        let name = Text::fill(EN.backup_flow_vault_n, &[&Text::num(v as u64 + 1)]);
+        none.change(FlowCreate { name }, v, |v, made| {
+            FlowMsg::Own(Own::VaultMade(v, made))
+        })
+    }
+
+    /// Whether vault `v` is one of the plan's to make now.
+    pub(crate) fn can_create(&self, v: usize) -> bool {
+        self.step == Step::Vaults
+            && self.live.unlocking.is_none()
+            && self.plan.used_vaults().contains(&v)
+            && self
+                .plan
+                .vaults
+                .get(v)
+                .is_some_and(|vp| !vp.existing && !vp.found())
+    }
+
+    /// The vault owner's answer to vault `v`'s **Make {vault}**: the plan knows the vault made by
+    /// its file and identifier from now, and it is open once unlocked (`vault_opened`).
+    pub(crate) fn vault_made(&mut self, v: usize, made: Option<FlowCreated>) {
+        if self.live.creating != Some(v) {
+            return;
+        }
+        self.live.creating = None;
+        let (Some(made), Some(vp)) = (made, self.plan.vaults.get_mut(v)) else {
+            return;
+        };
+        if !vp.existing && !vp.found() {
+            vp.file = Some(made.file);
+            vp.salt = Some(made.id);
+        }
+    }
+
+    /// Open vault `id` was unlocked, here or on another page: it is open for the flow whose plan
+    /// has it.
+    pub(crate) fn vault_opened(&mut self, id: VaultId, view: &View<'_>) {
+        let Some(salt) = view.vaults.open().vault_id(id) else {
+            return;
+        };
+        let Some(v) = (0..self.plan.vaults.len()).find(|&v| self.plan.vaults[v].salt == Some(salt))
+        else {
+            return;
+        };
+        self.live.opened.retain(|(s, _)| *s != salt);
+        self.live.opened.push((salt, id));
+        // Its own unlock under way answers for itself (`unlocked`).
+        if self.live.opening == Some(v) && self.live.unlocking.is_none() {
+            self.live.opening = None;
+            self.live.pass = None;
+            self.live.vault_why = None;
+        }
     }
 
     /// **Use {file} for {vault}**: vault `v` is tried with that vault file of the inbox or the

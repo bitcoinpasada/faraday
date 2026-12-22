@@ -225,6 +225,11 @@ impl StepFlow for BackupFlow {
         if let Some(holds) = carried.take::<Holds>(HOLDS) {
             flow.take_holds(holds);
         }
+        // What a wallet's round fills is worked out again: only the plan is kept.
+        flow.round_again(cx.compute);
+        for f in &mut flow.beside {
+            f.round_again(cx.compute);
+        }
         // The lines of a restore are asked for again after a lock.
         flow.restore_ready();
         // A stick already in when the flow comes back at Write is read as one put in.
@@ -616,6 +621,11 @@ impl StepFlow for BackupFlow {
             Own::PublicPut(ticket, done) => return self.public_put(ticket, done, &cx.view),
             // Each answers with the unlock it asks the vault owner for, where it asks one.
             Own::Unlock(v) => return self.unlock(v, cx),
+            Own::Create(v) => return self.create_vault(v),
+            Own::VaultMade(v, made) => {
+                self.vault_made(v, made);
+                Ok(Dropped::default())
+            }
             Own::Key(key) => return self.pass_key(key, cx),
             // Each answers with the next ask of the key's making, where there is one.
             Own::EntryKey(key) => return self.entry_key(key, cx),
@@ -641,6 +651,12 @@ impl StepFlow for BackupFlow {
             Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
             Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => {
                 self.closed_one(*id, cx);
+            }
+            Notice::Shared(Changed::Vaults(vaults::Changed::Opened(id))) => {
+                self.vault_opened(*id, &cx.view);
+                for f in &mut self.beside {
+                    f.vault_opened(*id, &cx.view);
+                }
             }
             Notice::Shared(Changed::Vaults(vaults::Changed::Edited(id))) => {
                 self.vault_edited(*id, &cx.view);
@@ -766,6 +782,7 @@ fn gated(m: &Own) -> Gated {
         | Own::Pass(_)
         | Own::Key(_)
         | Own::Unlocked(..)
+        | Own::VaultMade(..)
         | Own::Entry(..)
         | Own::EntryKey(_)
         | Own::Term(_)
@@ -782,6 +799,7 @@ fn gated(m: &Own) -> Gated {
         | Own::UseFile(..)
         | Own::Open(_)
         | Own::Unlock(_)
+        | Own::Create(_)
         | Own::NoPassphrase(_)
         | Own::AddPlace
         | Own::RemovePlace(_)

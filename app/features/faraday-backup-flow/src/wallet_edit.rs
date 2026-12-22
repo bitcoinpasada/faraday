@@ -172,7 +172,30 @@ impl BackupFlow {
         self.live.reading = None;
         self.unseal_changed(&shape, to, &now);
         self.made_plan_changed(false);
+        self.round_takes(&shape, to, &now);
         Ok(())
+    }
+
+    /// Costs a map of the plan for a wallet's flow in its round: what each vault the round fills
+    /// takes, worked out again at a start.
+    pub(crate) fn round_again(&mut self, c: &Compute) {
+        let kept = self.wallet.as_ref().filter(|_| self.adding);
+        if let Some((shape, a)) = kept.and_then(|w| Some((w.shape.shape(), w.answers()?))) {
+            let m = Mapped::of(c, &shape, &a);
+            self.round_takes(&shape, &a, &m);
+        }
+    }
+
+    /// What each vault the round fills takes of the plan `a`, mapped as `m`.
+    fn round_takes(&mut self, shape: &Shape, a: &Answers, m: &Mapped) {
+        let takes = self
+            .round_vaults()
+            .into_iter()
+            .map(|v| (v, sealed_marks(m, shape, a, v)))
+            .collect();
+        if let Some(w) = self.wallet.as_mut() {
+            w.takes = takes;
+        }
     }
 
     /// The plan drawn from the answers `a` mapped as `m`: what the flow knows of each vault stays,

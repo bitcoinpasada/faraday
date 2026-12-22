@@ -22,7 +22,9 @@ pub(crate) fn asked(
     }
     state.flow_create = Some(id);
     let form = Msg::List(faraday_vault_list::Msg::CreateNamed(ask.name));
-    ended.and(Vaults::update(state, form, cx))
+    ended
+        .and(Vaults::update(state, form, cx))
+        .out(Out::VaultsAndBack)
 }
 
 /// The vault asked for is made: the flow is told which it is, before its one unlock. `None` where

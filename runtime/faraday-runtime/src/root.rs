@@ -207,6 +207,11 @@ pub trait Root: Sized + 'static {
     fn unlock_left(&self) -> Option<Addr<Self>> {
         None
     }
+    /// The vault owner opened Make a new vault for the page shown (`Top::VaultsAndBack`): the
+    /// message that keeps the page and shows Vaults. Default `None`: the page stays.
+    fn vaults_and_back(&self) -> Option<Addr<Self>> {
+        None
+    }
     /// A page short of a key of this wallet asks for the seeds the open vaults keep with no
     /// passphrase (`Top::VaultSeeds`): the message that opens the vault owner's sheet of them over
     /// the page. Default `None`: no sheet opens.

@@ -530,6 +530,12 @@ impl Root for Starter {
         Some(Addr::App(faraday_online::Msg::UnlockDone))
     }
 
+    /// Make a new vault for a backup's plan: the page that asked is kept, to be shown again when
+    /// the vault is open.
+    fn vaults_and_back(&self) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::UnlockAndBack))
+    }
+
     /// Load with a passphrase from a page short of a key: the vault owner's sheet of the seeds
     /// kept with no passphrase opens over that page.
     fn vault_seeds(&self, wallet: faraday_kernel::WalletId) -> Option<Addr<Self>> {

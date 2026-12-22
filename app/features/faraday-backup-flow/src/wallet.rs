@@ -91,6 +91,17 @@ pub(crate) fn sealed_marks(m: &Mapped, shape: &Shape, a: &Answers, v: usize) -> 
     marks
 }
 
+/// Whether a vault sealed with the marks `had` holds what `mark` stands for: the thing itself, a
+/// passphrase kept alone also from the seed kept with it, a share also from the description.
+pub(crate) fn gives(had: &[usize], mark: usize) -> bool {
+    had.contains(&mark)
+        || match Mark::of(mark) {
+            Mark::PassAlone(s) => had.contains(&(PASS_MARK + s)),
+            Mark::Share(_) => had.contains(&WALLET_MARK),
+            Mark::Seed(_) | Mark::Wallet | Mark::Pass(_) | Mark::Other => false,
+        }
+}
+
 /// A wallet flow's kept part.
 #[derive(Public)]
 pub struct WalletPart {
@@ -122,6 +133,9 @@ pub struct WalletPart {
     /// What each vault was last sealed without, by the plan's number, as this start saw it: for the
     /// Write card's words alone, so not kept over the next lock.
     pub(crate) lacks: Vec<(usize, Need)>,
+    /// What the plan as it is now puts in each vault the round fills, as [`sealed_marks`] tells it:
+    /// worked out at each change and each start (`BackupFlow::round_takes`), so not kept.
+    pub(crate) takes: Vec<(usize, Vec<usize>)>,
     /// What Make a new wallet or Restore keeps while the vaults are set up across a lock.
     pub(crate) again: Option<Again>,
     /// What each picture the write step puts on a stick must read back as, by its name.
@@ -251,6 +265,7 @@ impl WalletPart {
             base: Vec::new(),
             shares: Vec::new(),
             lacks: Vec::new(),
+            takes: Vec::new(),
             again: None,
             readback: Vec::new(),
             marks: Marked::default(),

@@ -248,7 +248,7 @@ impl BackupFlow {
     }
 
     /// The vaults the round puts the key into: those the plan uses that it is not in.
-    fn round_vaults(&self) -> Vec<usize> {
+    pub(crate) fn round_vaults(&self) -> Vec<usize> {
         self.plan
             .used_vaults()
             .into_iter()

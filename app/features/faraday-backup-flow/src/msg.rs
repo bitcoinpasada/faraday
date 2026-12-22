@@ -1,6 +1,6 @@
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::vaults::PutEveryRefused;
+use faraday_kernel::vaults::{FlowCreated, PutEveryRefused};
 use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, ScanFor, Ticket, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
@@ -91,6 +91,10 @@ pub enum Own {
     Key(Typed),
     /// The vault owner's answer to vault `v`'s unlock: the vault opened, or why it stays locked.
     Unlocked(usize, Result<VaultId, UnlockAnswer>),
+    /// **Make {vault}** on vault `v`'s row: Make a new vault opens for it.
+    Create(usize),
+    /// The vault owner's answer to it: the vault made, or none.
+    VaultMade(usize, Option<FlowCreated>),
     /// A press on the GPG key's name or email on the Make card: typing goes to it, its caret
     /// where the press placed it (the text field's press), else at its end.
     Entry(Entry, Option<faraday_text_field::Press>),
@@ -375,6 +379,8 @@ pub enum Press {
     UseFile(usize, FileId),
     /// **Open {vault}** on vault `v`'s row.
     Open(usize),
+    /// **Make {vault}** on vault `v`'s row.
+    Create(usize),
     /// A press on the passphrase field.
     Pass(pass::Press),
     /// **Unlock {vault}** on vault `v`'s row.
@@ -434,6 +440,7 @@ impl core::convert::From<Press> for Own {
             Press::UseBoot(s) => Own::UseBoot(s),
             Press::UseFile(v, file) => Own::UseFile(v, file),
             Press::Open(v) => Own::Open(v),
+            Press::Create(v) => Own::Create(v),
             Press::Pass(p) => Own::Pass(p),
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
