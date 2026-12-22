@@ -153,6 +153,8 @@ mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
 #[cfg(test)]
+mod keyboard_shift;
+#[cfg(test)]
 mod keys_as_us;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
@@ -4253,9 +4255,9 @@ fn the_on_screen_keyboard_types_into_the_focused_field() {
         run.draws_where(key('Q')) && !run.draws_where(key('q')),
         "Shift gives capitals"
     );
-    // The node's words are kept in small letters: the two keys typed are in the field.
+    // The node's words are kept in small letters: the two keys typed are in the field. The
+    // capital was the one letter Shift made.
     run.touch_where(key('Q'));
-    run.touch(&Press::App(AppPress::Shift));
     run.touch_where(key('w'));
     run.rest();
     assert!(shows(&run, "qw"), "{:?}", run.texts());

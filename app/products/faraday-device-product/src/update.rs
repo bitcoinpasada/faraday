@@ -317,6 +317,10 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.toggle_shift();
             Effects::none()
         }
+        Msg::Press(AppPress::ShiftOff) => {
+            state.shift_off();
+            Effects::none()
+        }
         Msg::Press(AppPress::Keyboard) => {
             state.toggle_keyboard();
             Effects::none()

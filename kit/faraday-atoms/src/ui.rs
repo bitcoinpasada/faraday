@@ -185,6 +185,8 @@ pub struct Ui<'f, A: Pressed> {
     pub focus_keys: Option<crate::field::KeyFn<A>>,
     /// The field the on-screen keyboard types into and its keys' indices in `hits`.
     pub(crate) keyboard: Option<(A, core::ops::Range<usize>)>,
+    /// Keys of the on-screen keyboard that send a second press after their own, and that press.
+    pub(crate) keyboard_follows: Vec<(A, A)>,
     /// The top of the keyboard standing over the page (the wide window's), pixels.
     pub(crate) keyboard_top: Option<i32>,
     /// What the field typing went to in the frame before takes, when one was focused: the
@@ -340,6 +342,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_action: None,
             focus_keys: None,
             keyboard: None,
+            keyboard_follows: Vec::new(),
             keyboard_top: None,
             typing: None,
             tip: None,
@@ -434,6 +437,12 @@ impl<'f, A: Pressed> Ui<'f, A> {
     /// it focused, so the keys follow the focus ring (04 §12.6.7). The screen template's only.
     pub fn keyboard_types_into(&mut self, field: A, from: usize) {
         self.keyboard = Some((field, from..self.hits.len()));
+    }
+
+    /// `key`, a key of the on-screen keyboard, is followed by `then`: a tap on it, or the
+    /// keyboard's Enter on it, sends its own press and then that one.
+    pub fn keyboard_follows(&mut self, key: A, then: A) {
+        self.keyboard_follows.push((key, then));
     }
 
     /// The on-screen keyboard stands over the page with its top at `y` units, set before the page
@@ -565,6 +574,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_at,
             bring,
             keyboard: self.keyboard,
+            keyboard_follows: self.keyboard_follows,
             keyboard_top: self.keyboard_top,
             tips: self.tips,
             holds: self.keeps.holds,
@@ -700,6 +710,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             focus_action: None,
             focus_keys: None,
             keyboard: None,
+            keyboard_follows: Vec::new(),
             keyboard_top: self.keyboard_top,
             typing: None,
             tip: None,

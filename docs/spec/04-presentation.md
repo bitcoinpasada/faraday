@@ -1730,12 +1730,14 @@ A key goes, in order:
   in an app crate and each call of `pass_model(` (the passphrase wrapper that declares no route)
   is a field off the route.
   **Open:** the pages still on `KeyFn::root()` or `pass_model(` route by page through
-  `Root::input`; the on-screen keyboard's Shift stays on until pressed again, not for one letter
-  (the product learns of no letter typed without carrying it).
+  `Root::input`.
 - **Rule K20.** The on-screen keyboard is drawn by the screen template alone. On the one-column
   layouts it rises while the focus is on a field that takes typing, and on a press on a bar that
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
-  whose state the frame keeps. It is put away by its button or by leaving the page. Its keys are
+  whose state the frame keeps. It is put away by its button or by leaving the page, and a page left
+  puts Shift off and the letters back. A letter typed with Shift on turns it off
+  (`Keys::press`): the keyboard sends its own press after the field's (`Ui::keyboard_follows`);
+  the address keyboard's Shift, which is base58, stays on. Its keys are
   the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
   kind (path, address, passphrase, the words of each list) that field's, dimmed by the field's live keys, and the page has the room that kind leaves
   (the runtime lends the last frame's `KeyKind`). While it is drawn, the field it types into is

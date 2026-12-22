@@ -237,6 +237,10 @@ impl DeviceApp {
         self.osk_shift = !self.osk_shift;
     }
 
+    pub(crate) fn shift_off(&mut self) {
+        self.osk_shift = false;
+    }
+
     pub(crate) fn toggle_symbols(&mut self) {
         self.osk_symbols = !self.osk_symbols;
     }
@@ -247,8 +251,12 @@ impl DeviceApp {
         matches!(self.keyboard_up, KeyboardUp::On(page) if page == self.frame.nav().shown())
     }
 
+    /// A page left: the keyboard brought up by hand is put away, and the next one comes up with
+    /// its letters and Shift off.
     pub(crate) fn put_keyboard_away(&mut self) {
         self.keyboard_up = KeyboardUp::Away;
+        self.osk_shift = false;
+        self.osk_symbols = false;
     }
 
     pub(crate) fn toggle_keyboard(&mut self) {

@@ -79,6 +79,7 @@ impl Msg {
             | AppPress::Forward
             | AppPress::Keyboard
             | AppPress::Shift
+            | AppPress::ShiftOff
             | AppPress::Symbols => Msg::Press(press),
         }
     }
@@ -114,6 +115,8 @@ pub enum AppPress {
     Keyboard,
     /// The on-screen keyboard's Shift: the next letter is a capital.
     Shift,
+    /// A letter was typed on the on-screen keyboard with Shift on: Shift goes off.
+    ShiftOff,
     /// The on-screen keyboard's symbol layer.
     Symbols,
 }
