@@ -5,7 +5,7 @@
 use faraday_port::event::Input;
 use faraday_strings::EN;
 
-use super::lock_truth::{after_the_lock, after_the_lock_with, press_lock};
+use super::lock_truth::{after_the_lock, after_the_lock_at, press_lock};
 use super::{Run, go_to, has, set_time_page, with_a_vault_given};
 use crate::{AppPress, Press};
 
@@ -33,7 +33,12 @@ fn set_the_time(p: &Press) -> bool {
 /// this process, and the next one starts in that mode from what the lock kept (the vault file
 /// with it), given `random` as its randomness. The test vaults' wallets are testnet ones, which a
 /// Mainnet device would not keep.
-pub(super) fn on_testnet(mut run: Run, random: Option<[u8; 32]>) -> Run {
+pub(super) fn on_testnet(run: Run, random: Option<[u8; 32]>) -> Run {
+    on_testnet_at(run, random, (480, 640, 286))
+}
+
+/// [`on_testnet`], the next process on a display of `size`.
+pub(super) fn on_testnet_at(mut run: Run, random: Option<[u8; 32]>, size: (u16, u16, u16)) -> Run {
     let settings = Press::App(AppPress::Open(crate::Page::Settings(
         faraday_settings::Page::Settings,
     )));
@@ -59,7 +64,7 @@ pub(super) fn on_testnet(mut run: Run, random: Option<[u8; 32]>) -> Run {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
         faraday_power::Press::Lock,
     ))));
-    after_the_lock_with(&run, random)
+    after_the_lock_at(&run, random, size)
 }
 
 /// The vault in the session unlocked from Vaults (its last copy listed), all its Load sheet

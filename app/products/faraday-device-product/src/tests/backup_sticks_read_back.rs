@@ -6,7 +6,7 @@
 #![cfg(test)]
 
 use faraday_backup::Press as BackUp;
-use faraday_backup::board::{BoardPress, Chip, Ready, Thing, Zone};
+use faraday_backup::board::{BoardPress, Chip, Ready, Thing, Verb, Zone};
 use faraday_create::Press as Create;
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_pass_field::{Press as PassPress, Which};
@@ -79,6 +79,13 @@ fn with_a_passphrase(mut run: Run) -> Run {
 fn add(run: &mut Run, thing: Thing, zone: Zone) {
     board(run, BoardPress::Menu(Chip::List(thing)));
     board(run, BoardPress::MenuTo(zone));
+}
+
+/// `thing` moved from place `p`'s paper into the plan's vault, by its chip's menu.
+fn move_into_the_vault(run: &mut Run, p: usize, thing: Thing) {
+    board(run, BoardPress::Menu(Chip::Placed(Zone::Paper(p), thing)));
+    board(run, BoardPress::MenuVerb(Verb::Move));
+    board(run, BoardPress::MenuTo(Zone::Vault(0, 0, 0)));
 }
 
 /// The passphrase and the wallet sheets taken off the two places' paper: the words alone are left.
@@ -251,9 +258,7 @@ fn two_vaults_that_differ_in_the_passphrase_are_each_on_their_stick() {
     )));
     board(&mut run, BoardPress::Plan(Ready::TwoVaults));
     board(&mut run, BoardPress::Customize);
-    eprintln!("DBG two {:?}", run.texts());
     add(&mut run, Thing::Pass(0), Zone::Vault(0, 0, 0));
-    eprintln!("DBG two after {:?}", run.texts());
     for place in 0..2 {
         for thing in [Thing::Pass(0), Thing::Whole] {
             let off = own(BackUp::Board(Box::new(BoardPress::Off(
@@ -290,7 +295,7 @@ fn two_vaults_that_differ_in_the_passphrase_are_each_on_their_stick() {
 fn a_share_of_the_description_is_on_the_stick() {
     let [wallet, _] = faraday_testkit::other_order_vaults().unwrap_or_default();
     let run = super::with_vaults_given(vec![("wallet.kdbx", wallet)], WIDE, None);
-    let mut run = super::coins_moved::on_testnet(run, Some([7; 32]));
+    let mut run = super::coins_moved::on_testnet_at(run, Some([7; 32]), WIDE);
     super::coins_moved::the_card_from_the_vault(&mut run);
     let begin = super::electrum_copy::backs_up;
     run.wheel_until(&begin, 40);
@@ -303,17 +308,17 @@ fn a_share_of_the_description_is_on_the_stick() {
     if has(&run, &keep) {
         press(&mut run, &keep);
     }
-    eprintln!("DBG share {:?}", run.texts());
-    // The small panel keeps the list behind Add.
-    let list = own(BackUp::Board(Box::new(BoardPress::OpenList)));
-    run.scroll_to(&list);
-    if has(&run, &list) {
-        press(&mut run, &list);
+    move_into_the_vault(&mut run, 0, Thing::Share(1));
+    for (place, thing) in [
+        (0, Thing::Whole),
+        (1, Thing::Whole),
+        (2, Thing::Whole),
+        (1, Thing::Share(0)),
+        (2, Thing::Share(2)),
+    ] {
+        board(&mut run, BoardPress::Off(Zone::Paper(place), thing));
     }
-    add(&mut run, Thing::Share(0), Zone::Vault(0, 0, 0));
-    eprintln!("DBG share after {:?}", run.texts());
     forward(&mut run);
-    eprintln!("DBG share list {:?}", run.texts());
     super::backup_other_order::templates_and_copy(&mut run);
     let stick = saved_and_written(&mut run);
     let shares = stick.iter().filter(|l| l.starts_with("share ")).count();
@@ -341,18 +346,37 @@ fn a_codex32_string_is_on_the_stick() {
     super::create_codex32::typing(&mut run, HAND_MADE[1]);
     run.input(Input::Key(Key::Enter));
     run.rest();
-    eprintln!("DBG codex made {:?}", run.texts());
-    press(&mut run, &create_flow(FlowPress::continue_hit()));
-    super::make_a_backup_plan(&mut run);
-    eprintln!("DBG codex plan {:?}", run.texts());
-    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    let plan = own(BackUp::Board(Box::new(BoardPress::Plan(
+        Ready::PaperAndVault,
+    ))));
+    for _ in 0..4 {
+        let on = create_flow(FlowPress::continue_hit());
+        if !has(&run, &plan) && has(&run, &on) {
+            press(&mut run, &on);
+        }
+    }
     board(&mut run, BoardPress::Customize);
-    eprintln!("DBG codex board {:?}", run.texts());
-    let vault = Zone::Vault(0, 0, 0);
-    add(&mut run, Thing::String(0, 29), vault);
-    eprintln!("DBG codex board after {:?}", run.texts());
+    board(&mut run, BoardPress::AddVault);
+    // The vault's stick at place 1.
+    board(&mut run, BoardPress::Chip(Chip::List(Thing::Vault(0))));
+    board(&mut run, BoardPress::Zone(Zone::NewStick(0)));
+    move_into_the_vault(&mut run, 0, Thing::String(0, 29));
+    for place in 0..2 {
+        board(&mut run, BoardPress::Off(Zone::Paper(place), Thing::Whole));
+    }
     forward(&mut run);
-    eprintln!("DBG codex list {:?}", run.texts());
+    open(&mut run, Item::Templates);
+    forward(&mut run);
+    open(&mut run, Item::Codex32(0));
+    // Share C alone on paper proves nothing by itself: its check is skipped.
+    press(&mut run, &own(BackUp::OpenString(24)));
+    for _ in 0..2 {
+        let skip = own(BackUp::StringSkip);
+        if has(&run, &skip) {
+            press(&mut run, &skip);
+        }
+    }
+    forward(&mut run);
     let stick = saved_and_written(&mut run);
     let string = format!("string {}", HAND_MADE[0]);
     assert!(stick.contains(&string), "{stick:?}");
@@ -392,7 +416,6 @@ fn at_the_plan_of_electrum() -> Run {
     run.rest();
     board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
     board(&mut run, BoardPress::Customize);
-    eprintln!("DBG electrum {:?}", run.texts());
     run
 }
 
@@ -404,7 +427,6 @@ fn electrum_words_and_extension_together_are_on_the_stick() {
     let mut run = at_the_plan_of_electrum();
     add(&mut run, Thing::Pass(0), Zone::Vault(0, 0, 0));
     off_the_paper(&mut run);
-    eprintln!("DBG electrum after {:?}", run.texts());
     electrum_words_checked(&mut run);
     let stick = saved_and_written(&mut run);
     let key = format!("words {SEGWIT} + {PASS}");
@@ -430,10 +452,8 @@ fn an_electrum_extension_kept_alone_is_on_the_stick() {
 /// From the plan of [`at_the_plan_of_electrum`]: on to the checklist, and its words typed back.
 fn electrum_words_checked(run: &mut Run) {
     forward(run);
-    eprintln!("DBG electrum list {:?}", run.texts());
     open(run, Item::Copy(0));
     forward(run);
-    eprintln!("DBG electrum step {:?}", run.texts());
     run.typed(SEGWIT);
     run.input(Input::Key(Key::Enter));
     run.rest();
