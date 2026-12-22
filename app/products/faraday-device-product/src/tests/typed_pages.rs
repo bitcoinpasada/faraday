@@ -357,13 +357,8 @@ fn the_message_to_sign_is_typed_on_the_on_screen_keyboard() {
 #[test]
 fn a_seed_in_files_takes_its_passphrase_from_the_on_screen_keyboard() {
     let seed = ("seed.txt", ORDINARY.as_bytes());
-    let mut run = super::files_menu_offers::on_files_at(
-        (480, 640, 286),
-        "typed-seed",
-        &[seed],
-        &[],
-        &[],
-    );
+    let mut run =
+        super::files_menu_offers::on_files_at((480, 640, 286), "typed-seed", &[seed], &[], &[]);
     run.watch_text();
     let press = super::files_press;
     run.bring_where(press(|p| {
@@ -373,7 +368,9 @@ fn a_seed_in_files_takes_its_passphrase_from_the_on_screen_keyboard() {
     run.bring_where(press(|p| {
         matches!(
             p,
-            Files::Pass(faraday_pass_field::Press::Box(faraday_pass_field::Which::First))
+            Files::Pass(faraday_pass_field::Press::Box(
+                faraday_pass_field::Which::First
+            ))
         )
     }));
     run.rest();
