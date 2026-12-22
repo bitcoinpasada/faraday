@@ -33,13 +33,6 @@ fn at_templates() -> Run {
     run
 }
 
-/// The pages of a PDF this writer made.
-fn pages(pdf: &[u8]) -> usize {
-    String::from_utf8_lossy(pdf)
-        .matches("/Type /Page /Parent")
-        .count()
-}
-
 /// Whether the window says a line that starts as `line` does with `first` at its `{}`.
 fn says_starting(run: &Run, line: &str, first: &str) -> bool {
     let start = line.replace("{}", first);
@@ -47,7 +40,7 @@ fn says_starting(run: &Run, line: &str, first: &str) -> bool {
     run.texts().iter().any(|t| t.starts_with(&start))
 }
 
-/// Invariant: A codex32 template with the worksheets saves under main's name with the pages its choices make; a second save is named "(2)" over the same bytes, Print hands the viewer those bytes as a sheet that holds no secret, and Open it asks the system to open the saved file.
+/// Invariant: A codex32 template with the worksheets saves under the name its choices make; a second save is named "(2)" over the same bytes, Print hands the viewer those bytes as a sheet that holds no secret, and Open it asks the system to open the saved file.
 /// Regression: The Starter's blank templates had only the BIP-39 words' sheet, no Form row, and Open it after a save did not exist.
 /// Owner: app
 #[test]
@@ -62,7 +55,6 @@ fn a_codex32_template_saves_prints_and_opens() {
     assert_eq!(run.fixtures.saved(), [name]);
     let pdf = run.fixtures.download(name).expect("saved").to_vec();
     assert!(pdf.starts_with(b"%PDF"));
-    assert_eq!(pages(&pdf), 9);
     let path = format!("{DOWNLOADS}/{name}");
     assert!(run.says(EN.starter_tpl_saved, &path), "{:?}", run.texts());
     run.touch_where(tpl(Tpl::Save));

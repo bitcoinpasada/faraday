@@ -2538,3 +2538,52 @@ fn a_share_sent_again_after_a_yes_is_written_once() {
     ));
     assert_eq!(state.open.store.records(id).len(), held + 1);
 }
+
+/// Invariant: An open vault's contents say their press draws the system's randomness while the vault holds changes not yet sealed, and not while a form stands over the entry.
+/// Regression: The small panel's menu offered no Add randomness before the seal of a changed vault drew its nonce.
+/// Owner: app
+#[test]
+fn a_changed_vaults_contents_draw_at_their_press() {
+    use faraday_vault::records::{field, kind};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    drive(
+        &mut state,
+        Msg::Opened(Box::new(opened_of("a.kdbx", 7, 1))),
+        &cx,
+    );
+    let id = state.open.each()[0].id;
+    let entry = state
+        .open
+        .store
+        .insert(id, Record::new(kind::ENTRY).with(field::TITLE, b"Bank"))
+        .expect("inserted");
+    drive(
+        &mut state,
+        Msg::Contents(faraday_vault_contents::Msg::Refresh),
+        &cx,
+    );
+    let draws = |state: &State| crate::to_the_frame(Some(state), true).3;
+    assert!(!draws(&state), "nothing to seal");
+    for press in [
+        faraday_vault_contents::Press::Kind(2),
+        faraday_vault_contents::Press::Item(entry),
+        faraday_vault_contents::Press::Edit,
+    ] {
+        drive(&mut state, contents(press), &cx);
+    }
+    typed(&mut state, "2", &cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::FormSave),
+        &cx,
+    );
+    assert!(draws(&state), "a change waits for its seal");
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Edit),
+        &cx,
+    );
+    assert!(!draws(&state), "a form is up");
+}

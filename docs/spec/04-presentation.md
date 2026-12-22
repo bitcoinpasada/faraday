@@ -1304,6 +1304,7 @@ pub struct More<'s, A> {
   rightmost of them), then the mode pill at the end of the first line. It is drawn where `first`
   or `last` has a row or a tool went in, and not otherwise. A tool goes in, in the order of
   `goes`, while the bar's tools would reach the way back's target, the mode pill keeping its room;
+  a tool marked `folds` is in the menu even where it fits;
   in the menu the tools that went in stand between `first` and `last`, in their order in `tools`.
   Its press and its rows are the model's; only which tools went in is the kit's. Held by the
   model's types and kit tests of the top app bar (a tool that does not fit is a row of the menu

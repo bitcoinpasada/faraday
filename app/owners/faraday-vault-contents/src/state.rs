@@ -505,6 +505,12 @@ impl State {
         self.place.up && !self.place.each.is_empty()
     }
 
+    /// A form, a saving panel or signing stands over the item.
+    #[must_use]
+    pub fn aside(&self) -> bool {
+        self.place.aside
+    }
+
     /// The vault the next record goes to: the one shown.
     pub fn current(&self) -> Option<VaultId> {
         self.place.each.get(self.place.at).map(|e| e.0)
