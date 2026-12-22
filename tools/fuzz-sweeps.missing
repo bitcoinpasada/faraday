@@ -5,7 +5,6 @@ bip39_words
 classify_file
 core_text
 core_wallet_records
-decode_tx
 edid
 image_list
 inbox_found

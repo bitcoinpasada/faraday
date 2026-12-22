@@ -28,6 +28,7 @@ crosscheck = []
 [dev-dependencies]
 faraday-kernel = { path = "../../kernel/faraday-kernel", features = ["testkit"] }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
+faraday-test-support = { path = "../../../tools/faraday-test-support" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
