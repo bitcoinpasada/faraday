@@ -473,6 +473,7 @@ impl Model {
         }
         if said.begun && !said.planning {
             let plan = self.plan(&said.answers);
+            let mut ids: Vec<Id> = Vec::new();
             for (item, done) in &said.rows {
                 let Item::Vault(v) = *item else { continue };
                 if !done {
@@ -484,6 +485,12 @@ impl Model {
                     let is = |s: &&(Id, Option<usize>)| s.1 == Some(v);
                     said.saved_into.iter().find(is).map(|s| s.0)
                 };
+                if let Some(id) = id {
+                    if ids.contains(&id) {
+                        self.fault(1, "One vault file is done as two of the plan's".into());
+                    }
+                    ids.push(id);
+                }
                 match id.and_then(|id| self.closed.get(&id)).cloned() {
                     Some(holds) => {
                         let says = if said.past_lock {
@@ -1011,6 +1018,9 @@ impl Model {
     pub fn finish(&mut self) {
         let mut same = 0;
         let mut last = String::new();
+        // In every other run a vault is locked by itself once only the sticks are left: unlocked
+        // again it holds the same, and the lock is to write its file all the same.
+        let mut alone = self.steps % 2 == 1;
         for turn in 0..160u32 {
             let look = self.m.look();
             if look.flow.as_ref().is_some_and(|f| f.step == FlowStep::Done) {
@@ -1046,6 +1056,15 @@ impl Model {
                 if !look.keys.iter().any(|k| k.1 == self.truth.seeds[i].fp) {
                     self.step(Step::Load(i as u32));
                 }
+            }
+            let left = look.said.rows.iter().filter(|r| !r.1);
+            let ready = look.said.begun && !look.said.planning && !look.said.past_lock;
+            if ready && !alone && left.map(|r| r.0).eq([Item::Sticks]) {
+                alone = true;
+                for n in 0..look.open.len() {
+                    self.step(Step::LockOne(n as u32));
+                }
+                continue;
             }
             let open = look.open.len();
             for n in 0..self.newest.len().saturating_sub(open) {
