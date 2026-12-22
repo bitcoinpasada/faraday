@@ -2546,7 +2546,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
- "faraday-copy-check",
  "faraday-crypto",
  "faraday-forms",
  "faraday-intake",

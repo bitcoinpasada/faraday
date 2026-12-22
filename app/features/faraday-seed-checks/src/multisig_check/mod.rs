@@ -18,9 +18,6 @@ use faraday_text::Text;
 pub use judge::{SeedIs, held_in};
 pub(crate) use result::{Read, Worked};
 
-/// The cards of Check a multisig setup's seed check: the Seed and Passphrase cards only.
-pub const CARDS: usize = 2;
-
 /// What the seed given to Check a seed against it is to the setup.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SeedAnswer {

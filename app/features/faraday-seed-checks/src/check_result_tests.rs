@@ -12,6 +12,7 @@ use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_strings::EN;
+use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::flow::step;
@@ -69,7 +70,7 @@ fn each_kind_shows_cores_checksum_holding_and_its_first_address() {
         let checksum = descriptor.rsplit('#').next().expect("a checksum");
         assert_eq!(
             fact(&d, EN.mscheck_checksum),
-            Some(format!("{checksum} · holds").as_str()),
+            Some(Text::fill(EN.mscheck_checksum_holds, &[checksum]).as_str()),
             "{name}"
         );
         assert_eq!(
@@ -77,12 +78,12 @@ fn each_kind_shows_cores_checksum_holding_and_its_first_address() {
             Some(address.as_str()),
             "{name}"
         );
-        assert!(
-            d.controls.iter().any(|(l, _)| l.starts_with("Key 3 · ")
-                || (name.contains("miniscript") && l.starts_with("Key 2 · "))),
-            "{name}: {:?}",
-            d.controls.iter().map(|c| &c.0).collect::<Vec<_>>()
-        );
+        // Each key's row names it by its fingerprint.
+        for key in keys_of(&descriptor) {
+            let fp = &key[key.find('[').expect("an origin") + 1..][..8];
+            let row = d.controls.iter().any(|(l, _)| l.contains(fp));
+            assert!(row, "{name}: no row for {fp}");
+        }
     }
 }
 
@@ -97,7 +98,7 @@ fn a_setup_with_no_checksum_reads_it_as_worked_out() {
     let d = drawn(&checked(&view, bare), &view);
     assert_eq!(
         fact(&d, EN.mscheck_checksum),
-        Some(format!("{checksum} · worked out here, none given").as_str())
+        Some(Text::fill(EN.mscheck_checksum_worked_out, &[checksum]).as_str())
     );
 }
 
@@ -122,20 +123,24 @@ fn a_tree_and_a_miniscript_show_quorum_and_ways_and_a_sortedmulti_neither() {
     for setup in [by("wsh miniscript"), tree] {
         let d = drawn(&checked(&view, &setup), &view);
         assert!(d.refused.is_empty(), "{setup}: {:?}", d.refused);
-        assert_eq!(fact(&d, EN.mscheck_quorum), Some("1 of 2 seeds"), "{setup}");
+        let quorum = Text::fill(EN.mscheck_quorum_seeds, &["1", "2"]);
+        assert_eq!(
+            fact(&d, EN.mscheck_quorum),
+            Some(quorum.as_str()),
+            "{setup}"
+        );
         assert!(d.headings.iter().any(|h| h == EN.mscheck_ways), "{setup}");
-        assert!(
-            d.headings.iter().any(|h| h == "Key 1 · any time"),
-            "{:?}",
-            d.headings
-        );
-        assert!(
-            d.headings
-                .iter()
-                .any(|h| h == "Key 2 · 144 blocks after each coin arrives · about 1 days"),
-            "{:?}",
-            d.headings
-        );
+        let key = |n: &str| Text::fill(EN.mscheck_key, &[n]);
+        let wait = Text::fill(EN.mscheck_wait_blocks, &["144", "1"]);
+        let first = Text::fill(EN.mscheck_way_any_time, &[key("1").as_str()]);
+        let second = Text::fill(EN.mscheck_way_wait, &[key("2").as_str(), wait.as_str()]);
+        for way in [first, second] {
+            assert!(
+                d.headings.iter().any(|h| h == way.as_str()),
+                "{:?}",
+                d.headings
+            );
+        }
     }
     for plain in [by("wsh sortedmulti 2 of 3"), by("tr sortedmulti_a 2 of 3")] {
         let d = drawn(&checked(&view, &plain), &view);
@@ -161,7 +166,7 @@ fn a_bip129_records_address_reads_as_the_record_states() {
     assert!(d.refused.is_empty(), "{:?}", d.refused);
     assert_eq!(
         fact(&d, EN.mscheck_first_receive),
-        Some(format!("{address} · as the record states").as_str())
+        Some(Text::fill(EN.mscheck_as_record_states, &[address]).as_str())
     );
 }
 
@@ -217,13 +222,8 @@ fn a_seed_given_reads_as_its_cosigner_or_not_and_is_not_kept() {
     seed_given(&mut s, &view, ABOUT, "");
     let d = drawn(&s, &view);
     assert_eq!(s.flow().map(|f| f.open_card()), Some(step::RESULT));
-    assert!(
-        d.good
-            .iter()
-            .any(|g| g == "This seed is key 2 of this wallet"),
-        "{:?}",
-        d.good
-    );
+    let second = Text::fill(EN.mscheck_seed_is_key, &["2"]);
+    assert!(d.good.iter().any(|g| g == second.as_str()), "{:?}", d.good);
     assert_eq!(
         d.good.iter().filter(|g| *g == EN.mscheck_this_seed).count(),
         1
@@ -268,41 +268,54 @@ fn a_seed_given_reads_as_its_cosigner_or_not_and_is_not_kept() {
     assert!(lost(&s).is_empty());
 }
 
-/// Invariant: Add this wallet sends the wallet to the session and adds nothing itself, and no second Add is offered while the first is out.
-/// Regression: Add this wallet added the wallet itself, past the session and its confirmation sheet, or sent it twice.
+/// Invariant: Add this wallet sends the setup's wallet to the session once, named by its file; held back for its sheet, no press under the sheet does anything, and the sheet's hold sends the wallet it shows.
+/// Regression: The wallet was sent twice, or a press under the sheet changed the setup so that the hold added another wallet than the one shown.
 /// Owner: app
 #[test]
-fn add_this_wallet_asks_the_session_and_adds_nothing_itself() {
-    let view = TestView::device().with_selftest_passed();
-    let c: serde_json::Value = serde_json::from_str(COMPARE).expect("the vectors");
-    let mut s = checked(&view, c["wallet"].as_str().expect("the wallet"));
-    let fx = {
-        let found = drawn(&s, &view)
-            .controls
-            .into_iter()
-            .find(|(l, _)| l == EN.mscheck_add)
-            .map(|(_, o)| o);
-        let Some(Offered::Yes(p)) = found else {
-            panic!("no Add this wallet on the Result");
-        };
-        seen(<SeedChecks as Feature>::update(
-            &mut s,
-            Msg::from(p),
-            &view.ctx(),
-        ))
+fn add_this_wallet_is_sent_once_and_nothing_under_its_sheet_is_pressed() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("savings-wallet.txt", FileKind::Wallet);
+    let refused = |s: &State, p: Press| {
+        <SeedChecks as Feature>::refuses(s, &Msg::Own(Own::Press(p)), &view.ctx().view).is_some()
     };
-    assert!(fx.outs.is_empty(), "nothing leaves the flow");
-    assert!(
-        view.ctx().view.session.wallets().is_empty(),
-        "nothing added"
+    let mut s = begun(&view, true);
+    let (_, read) = sent(&mut s, &view, Press::SetupFile(FileId::minted(100)));
+    let bytes = Bytes::new(SETUP.as_bytes().to_vec());
+    send(
+        &mut s,
+        read(Done::Session(session::Done::TakeFile(Ok(bytes)))).0,
+        &view,
     );
-    assert!(
-        !drawn(&s, &view)
-            .controls
-            .iter()
-            .any(|(l, _)| l == EN.mscheck_add),
-        "no second add while the first is out"
-    );
+    let (asked, reply) = sent(&mut s, &view, Press::Add);
+    let AnyChange::Session(session::Change::AddWallet(add)) = asked else {
+        panic!("Add this wallet asks the session");
+    };
+    assert_eq!(add.name.as_ref().map(|n| n.as_str()), Some("Savings"));
+    assert!(refused(&s, Press::Add), "one Add at a time");
+
+    let policy = add.policy.clone();
+    let held = session::AddRefusal::Unconfirmed(session::Confirm {
+        policy: add.policy,
+        name: add.name,
+        source: add.source,
+    });
+    let answer = Done::Session(session::Done::AddWallet(Err(held)));
+    send(&mut s, reply(answer).0, &view);
+    for under in [
+        Press::AnotherSetup,
+        Press::CheckSeed,
+        Press::Add,
+        Press::Done,
+    ] {
+        assert!(refused(&s, under));
+    }
+    let (asked, _) = sent(&mut s, &view, Press::Confirm);
+    let AnyChange::Session(session::Change::ConfirmWallet(confirmed)) = asked else {
+        panic!("the hold adds the wallet");
+    };
+    assert!(confirmed.0.policy == policy);
+    assert!(refused(&s, Press::Confirm), "the sheet is gone");
 }
 
 /// What a press of the page's own did, and the one change it sent with its reply.

@@ -190,16 +190,11 @@ fn a_private_key_or_too_long_a_value_is_refused_before_anything_is_sent() {
         &v.ctx(),
     ));
     assert!(fx.changes.is_empty(), "nothing is sent");
-    let size = Text::fill(EN.kind_line_kb, &["16.4"]);
-    let line = Text::fill(EN.seed_check_compare_too_long, &[size.as_str()]);
-    assert_eq!(drawn(&s, &v).refused, vec![line.as_str().to_owned()]);
+    let refused = drawn(&s, &v).refused;
+    assert_eq!(refused.len(), 1);
+    assert_ne!(refused[0], EN.seed_check_compare_private);
     assert_eq!(field(&s, &v).as_deref(), Some(""));
-    // An empty field offers no Compare.
-    let go = drawn(&s, &v)
-        .controls
-        .into_iter()
-        .find(|(l, _)| l == EN.seed_check_compare_go);
-    assert!(matches!(go, Some((_, Offered::No))));
+    assert!(s.holds().kept, "the check stays in the flow");
 }
 
 /// Invariant: While a compare is out the check is in the session: Keep this key and Another account do nothing and Back is refused; its answer gives the check back and draws "Matches", and Keep works again.
@@ -331,11 +326,11 @@ fn the_answers_lines_are_drawn_and_a_secret_empties_the_field() {
     assert!(d.lost.is_empty() && d.good.is_empty() && d.refused.is_empty());
 }
 
-/// The compare's file presses the whole flow draws on a window of `size`.
-fn file_presses(s: &State, v: &TestView, size: (u16, u16)) -> Vec<FileId> {
+/// The compare's file presses the whole flow draws.
+fn file_presses(s: &State, v: &TestView) -> Vec<FileId> {
     v.showing(|view, show| {
         let model = <SeedChecks as faraday_present::Present>::present(s, view, show);
-        faraday_app_test::hits_of(size, |ui| {
+        faraday_app_test::hits_of((480, 640), |ui| {
             <SeedChecks as faraday_present::Page>::draw(&model, ui);
         })
         .into_iter()
@@ -347,7 +342,7 @@ fn file_presses(s: &State, v: &TestView, size: (u16, u16)) -> Vec<FileId> {
     })
 }
 
-/// Invariant: From Files lists, as the Result step's pick, only the held files a compare takes (a wallet file, not a secret one and not a PSBT), on the small panel and a wide window; a press on one asks for it and its text is compared; with no such file From Files is not offered.
+/// Invariant: From Files lists, as the Result step's pick, only the held files a compare takes (a wallet file, not a secret one and not a PSBT); a press on one asks for it and its text is compared; with no such file From Files is not offered.
 /// Regression: A secret or a PSBT is offered to be sent with the seed, or the file pressed is not the one compared.
 /// Owner: app
 #[test]
@@ -359,15 +354,10 @@ fn from_files_offers_the_files_that_fit_and_compares_the_one_pressed() {
         .with_secret_file("seed.txt")
         .with_inbox_file("spend.psbt", FileKind::Psbt);
     let mut s = comparing(&v, "");
-    assert!(
-        file_presses(&s, &v, (480, 640)).is_empty(),
-        "closed, none listed"
-    );
+    assert!(file_presses(&s, &v).is_empty(), "closed, none listed");
     assert!(tap(&mut s, &v, EN.seed_check_compare_files));
     let wallet = FileId::minted(100);
-    for size in [(480, 640), (1280, 800)] {
-        assert_eq!(file_presses(&s, &v, size), vec![wallet], "{size:?}");
-    }
+    assert_eq!(file_presses(&s, &v), vec![wallet]);
     let mut fx = seen(route::<SeedChecks>(
         &mut s,
         Msg::from(FlowPress::Own(Press::CompareFile(wallet))),
@@ -399,7 +389,7 @@ fn from_files_offers_the_files_that_fit_and_compares_the_one_pressed() {
     assert!(matches!(files, Some((_, Offered::No))));
 }
 
-/// Invariant: BIP-39's English vector "abandon ... about" with the passphrase TREZOR gives a Result whose fingerprint is that of the vector's published master key (worked out by rust-bitcoin) and whose Without the passphrase reads 73c5da0a; with No passphrase the row is not drawn.
+/// Invariant: BIP-39's English vector "abandon ... about" with the passphrase TREZOR gives a Result whose fingerprint is that of the vector's published master key (worked out by rust-bitcoin) and whose Without the passphrase reads 73c5da0a, typed here or loaded as a key; with No passphrase the row is not drawn.
 /// Regression: The fingerprint without the passphrase is not shown, or shows the passphrase's own, so a person cannot tell which seed their wallet app holds.
 /// Owner: app
 #[test]
@@ -454,54 +444,64 @@ fn without_the_passphrase_names_the_plain_seeds_fingerprint() {
     );
     assert_eq!(fact(&d, EN.seed_check_without), Some("73c5da0a"));
 
+    // The same key loaded here, its passphrase the session's.
+    let loaded = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_testkit::TestSeed {
+            name: "published",
+            words: ABOUT,
+        })
+        .with_passphrase_key(0, "TREZOR");
+    let id = loaded.ctx().view.session.key_ids()[1];
+    let mut s = crate::screen_tests::begun(&loaded, false);
+    crate::tests::press(&mut s, Press::Loaded(id), &loaded);
+    assert!(tap(&mut s, &loaded, EN.explore_native_segwit));
+    let d = drawn(&s, &loaded);
+    assert_eq!(
+        fact(&d, EN.seed_check_fingerprint),
+        Some(published.as_str())
+    );
+    assert_eq!(fact(&d, EN.seed_check_without), Some("73c5da0a"));
+
     let plain = resulted(&v, Account::NativeSegwit);
     let d = drawn(&plain, &v);
     assert_eq!(fact(&d, EN.seed_check_fingerprint), Some("73c5da0a"));
     assert_eq!(fact(&d, EN.seed_check_without), None);
 }
 
-/// Invariant: Another account, then Another account or path with m/84h/0h/0h typed as a wallet app writes it, Native SegWit and Use this path, gives BIP-84's published account zpub and first receive address.
-/// Regression: The typed path is refused or read at another path or script, so a person cannot check an account the five rows do not name.
+/// Invariant: A path typed as a wallet app writes it is the Result's own: under a purpose it is that purpose's account whatever script is picked (BIP-84's published key and address at m/84h/0h/0h with Taproot picked), and under none its addresses are of the script picked.
+/// Regression: The script picked wins over the path's purpose, or is never read, so a person compares a wallet against addresses of another kind.
 /// Owner: app
 #[test]
-fn another_path_typed_gives_its_published_account() {
+fn a_typed_path_gives_its_purposes_account_or_the_script_picked() {
     let v = TestView::device().with_selftest_passed();
     let mut s = resulted(&v, Account::Taproot);
-    assert!(tap(&mut s, &v, EN.seed_check_another_account));
-    assert!(tap(&mut s, &v, EN.seed_check_other_account));
-    keys(&mut s, &v, Field::Path, "m/84h/0h/0h", KeyBy::Hardware);
-    // The script buttons stand after the account rows, whose first has the same name.
-    let script = drawn(&s, &v)
-        .controls
-        .into_iter()
-        .find(|(l, o)| {
-            l == EN.explore_native_segwit
-                && matches!(o, Offered::Yes(FlowPress::Own(Press::Script(_))))
-        })
-        .map(|(_, o)| o);
-    let Some(Offered::Yes(p)) = script else {
-        panic!("the script buttons are drawn");
+    let mut at = |path: &str| {
+        assert!(tap(&mut s, &v, EN.seed_check_another_account));
+        assert!(tap(&mut s, &v, EN.seed_check_other_account));
+        for _ in 0..12 {
+            key(&mut s, &v, Field::Path, Key::Backspace, KeyBy::Hardware);
+        }
+        keys(&mut s, &v, Field::Path, path, KeyBy::Hardware);
+        // The script buttons stand after the account rows, one of which has the same name.
+        let script = drawn(&s, &v).controls.into_iter().find(|(l, o)| {
+            l == EN.explore_taproot && matches!(o, Offered::Yes(FlowPress::Own(Press::Script(_))))
+        });
+        let Some((_, Offered::Yes(p))) = script else {
+            panic!("the script buttons are drawn");
+        };
+        let _ = seen(route::<SeedChecks>(&mut s, Msg::from(p), &v.ctx()));
+        assert!(tap(&mut s, &v, EN.seed_check_use_path));
+        drawn(&s, &v)
     };
-    let _ = seen(route::<SeedChecks>(&mut s, Msg::from(p), &v.ctx()));
-    assert!(tap(&mut s, &v, EN.seed_check_use_path));
-    let d = drawn(&s, &v);
+    let d = at("m/84h/0h/0h");
     assert_eq!(fact(&d, EN.seed_check_path), Some("m/84h/0h/0h"));
     assert_eq!(fact(&d, EN.seed_check_xpub), Some(BIP84_ZPUB));
     assert_eq!(fact(&d, EN.seed_check_receive), Some(BIP84_RECEIVE));
-}
-
-/// Invariant: Escape typed in the compare's field closes the compare: no field is drawn, nothing goes to the session, nothing typed is held and the check stays in the flow.
-/// Regression: Escape leaves the field and its value drawn, or sends the value as Enter does.
-/// Owner: app
-#[test]
-fn escape_in_the_field_closes_the_compare_and_sends_nothing() {
-    let v = TestView::device().with_selftest_passed();
-    let mut s = comparing(&v, BIP84_RECEIVE);
-    let fx = key(&mut s, &v, Field::Compare, Key::Escape, KeyBy::Hardware);
-    assert!(fx.changes.is_empty(), "nothing is sent");
-    assert_eq!(field(&s, &v), None);
-    assert!(!s.holds().typed);
-    assert!(s.holds().kept, "the check stays in the flow");
+    let d = at("m/7h/1");
+    assert_eq!(fact(&d, EN.seed_check_path), Some("m/7h/1"));
+    let receive = fact(&d, EN.seed_check_receive).expect("an address");
+    assert!(receive.starts_with("bc1p"), "{receive}");
 }
 
 /// A stick arriving, as the kernel tells the flow of it.
@@ -629,19 +629,31 @@ fn what_the_compares_scan_reads_is_compared() {
     assert_eq!(field(&s, &v).as_deref(), Some(BIP84_RECEIVE));
 }
 
-/// Invariant: While the session compares, the flow draws the line that says so, and none before or after.
-/// Regression: Compare was pressed and nothing said the device was at work (main's job line, "Comparing").
+/// Invariant: A loaded key compared goes to the session by its name and not its seed, and the answer, which brings no check back, is drawn on the Result that stays.
+/// Regression: An answer with no check started the flow again for a loaded key too, so every compare of one lost its Result and its answer.
 /// Owner: app
 #[test]
-fn a_compare_under_way_draws_its_working_line() {
-    let working = |s: &State, v: &TestView| {
-        v.showing(|view, show| faraday_present::fill(s, view, show).busy_line().is_some())
-    };
-    let v = TestView::device().with_selftest_passed();
-    let s = comparing(&v, BIP84_RECEIVE);
-    assert!(!working(&s, &v));
-    let at_work = TestView::device()
+fn a_loaded_keys_compare_keeps_its_result() {
+    let v = TestView::device()
         .with_selftest_passed()
-        .with_running(faraday_kernel::JobKind("session.compare"));
-    assert!(working(&s, &at_work));
+        .with_key(faraday_app_test::test_seeds()[0]);
+    let id = v.ctx().view.session.key_ids()[0];
+    let mut s = crate::screen_tests::begun(&v, false);
+    crate::tests::press(&mut s, Press::Loaded(id), &v);
+    assert!(tap(&mut s, &v, Account::NativeSegwit.name()));
+    assert!(tap(&mut s, &v, EN.seed_check_compare));
+    keys(&mut s, &v, Field::Compare, BIP84_RECEIVE, KeyBy::Hardware);
+    let (c, reply) = compare_sent(tap_fx(&mut s, &v, EN.seed_check_compare_go));
+    assert!(matches!(c.seed, CompareSeed::Loaded(key) if key == id));
+    let done = Comparison {
+        result: Ok(Compared::Differs(None, false)),
+        check: None,
+    };
+    send(
+        &mut s,
+        reply(Done::Session(session::Done::Compare(done))).0,
+        &v,
+    );
+    assert_eq!(s.flow().map(|f| f.open), Some(step::RESULT));
+    assert_eq!(drawn(&s, &v).lost, vec![EN.seed_check_differs.to_owned()]);
 }

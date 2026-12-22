@@ -1386,3 +1386,8 @@ held = "device: a Pi on the 2.8-inch panel and on HDMI shows red as red and blue
 [[fix]]
 commit = "a263c8523"
 held = "compiler: a file read reaches the app only as faraday_port's `Bytes`, a `Secret<Vec<u8>>` that wipes when it is dropped (adapters/faraday-storage/src/disk.rs, `DiskSticks::read`, whose `accept_part` reserves the whole size at the first piece)"
+
+# A loaded key's passphrase sheet was titled as if a SeedQR had been read.
+[[fix]]
+commit = "9e43e0584"
+held = "read: app/features/faraday-seeds/src/present.rs, `read`: a sheet whose source is `Source::Loaded` takes the passphrase's own title, and a source read takes how it was read (`read_as`: a SeedQR, a CompactSeedQR or words)"
