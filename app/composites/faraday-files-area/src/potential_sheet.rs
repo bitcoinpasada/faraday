@@ -6,7 +6,9 @@
 use faraday_kernel::View;
 use faraday_organisms::content::Block;
 use faraday_organisms::sheet::DialogModel;
-use faraday_organisms::{ButtonModel, KeyFn, PassModel, Shown, Style, Typing};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, KeyFn, PassModel, Shown, Style, Typing,
+};
 use faraday_pass_field::{Refused, Which};
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -28,17 +30,21 @@ fn field<'s>(p: &'s Potential, which: Which, view: &View<'s>) -> Block<'s, Press
     Block::Pass(model)
 }
 
+/// Why nothing is made, under what it is about.
+fn lost<'s>(text: Shown<'s>) -> Block<'s, Press> {
+    let size = CautionSize::Body;
+    Block::Lost(CautionModel { text, size })
+}
+
 /// The four kinds, the one chosen marked.
 fn kinds<'s>(state: &State, view: &View<'_>, p: &Potential) -> Block<'s, Press> {
     Block::Buttons(
         Kind::ALL
             .into_iter()
-            .map(|kind| ButtonModel {
-                label: Shown::plain(words::kind_name(kind)),
-                style: Style::Outlined,
-                offered: gate(state, view, FilesPress::Kind(kind)),
-                chosen: p.kind == kind,
-                icon: None,
+            .map(|kind| {
+                let label = Shown::plain(words::kind_name(kind));
+                let offered = gate(state, view, FilesPress::Kind(kind));
+                ButtonModel::new(label, Style::Outlined, offered).chosen(p.kind == kind)
             })
             .collect(),
     )
@@ -84,7 +90,7 @@ pub(crate) fn sheet<'s>(
                 blocks.push(Block::Heading(Shown::plain(EN.vault_passphrase_again)));
                 blocks.push(field(p, Which::Again, view));
                 if p.pass.differs_now() {
-                    blocks.push(Block::Refused(Shown::plain(EN.pass_pair_differ)));
+                    blocks.push(lost(Shown::plain(EN.pass_pair_differ)));
                 }
             }
             if let Some(with) = p.with {
@@ -136,8 +142,8 @@ pub(crate) fn sheet<'s>(
         }
     }
     match &p.problem {
-        Some(Problem::Said(why)) => blocks.push(Block::Refused(Shown::made(why.clone()))),
-        Some(Problem::Typing(why)) => blocks.push(Block::Refused(Shown::plain(match why {
+        Some(Problem::Said(why)) => blocks.push(lost(Shown::made(why.clone()))),
+        Some(Problem::Typing(why)) => blocks.push(lost(Shown::plain(match why {
             Refused::Ascii => EN.passphrase_ascii_only,
             Refused::TooLong => EN.passphrase_too_long,
             // The sheet ends as a stick comes in, so no key is refused for one.
@@ -145,16 +151,11 @@ pub(crate) fn sheet<'s>(
         }))),
         None => {}
     }
-    let make = ButtonModel {
-        label: match matched {
-            Some(wallet) => Shown::made(Text::fill(EN.potential_load, &[wallet.as_str()])),
-            None => Shown::plain(EN.potential_make_wallet),
-        },
-        style: Style::Filled,
-        offered: gate(state, view, FilesPress::Make),
-        chosen: false,
-        icon: None,
+    let label = match matched {
+        Some(wallet) => Shown::made(Text::fill(EN.potential_load, &[wallet.as_str()])),
+        None => Shown::plain(EN.potential_make_wallet),
     };
-    foot.push(make);
+    let offered = gate(state, view, FilesPress::Make);
+    foot.push(ButtonModel::new(label, Style::Filled, offered));
     dialog(blocks, foot)
 }

@@ -11,7 +11,7 @@ use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    AddKey, AddRefusal, AddWallet, FileKind, FoundSeed, ReadFile, WalletSource,
+    AddKey, AddRefusal, AddWallet, FileKind, FoundSeed, KeyInput, ReadFile, WalletSource,
 };
 use faraday_kernel::{
     AtLock, Ctx, Effects, FileId, Job, JobKind, KeyId, Public, Ticket, View, Waiting, WalletId,
@@ -209,33 +209,32 @@ fn wallet_of(view: &View<'_>, fp: Fingerprint) -> Option<Text> {
         .map(|w| w.name.clone())
 }
 
-/// The job's input, wiped as it ends.
+/// The job's input, wiped as it ends: the key as Make would ask the session for it.
 struct Work {
     ticket: Ticket,
-    takes: Takes,
-    seed: Vec<SecretText>,
-    passphrase: SecretText,
+    asked: AddKey,
 }
 
 /// Costs a PBKDF2 (SLIP-39's Feistel rounds of it for shares) and an elliptic-curve
 /// multiplication.
 fn work(w: Work, c: &Compute) -> Msg {
-    let pass = w.passphrase.as_str();
-    let made = match w.takes {
-        Takes::Bip39 => {
-            let words = w.seed.first().map_or("", |t| t.as_str());
-            identity::fingerprint_of_words(c, words, pass)
-        }
-        Takes::Slip39 => {
+    let pass = w.asked.passphrase.as_ref().map_or("", |p| p.as_str());
+    let made = match &w.asked.key {
+        KeyInput::Words(words) => identity::fingerprint_of_words(c, words.as_str(), pass),
+        KeyInput::Shares(shares) => {
             let share = |t: &SecretText| match faraday_intake::part_of(t.as_str()) {
                 Some(faraday_intake::Part::Slip39(share)) => Some(share),
                 _ => None,
             };
-            let shares: Option<Vec<_>> = w.seed.iter().map(share).collect();
+            let shares: Option<Vec<_>> = shares.iter().map(share).collect();
             let network = faraday_bip::keys::Network::Mainnet;
             shares
                 .and_then(|s| identity::fingerprint(c, Material::Slip39(&s), pass, network))
                 .ok_or_else(Text::new)
+        }
+        // A key of these takes no passphrase, so none is worked out.
+        KeyInput::Seed(_) | KeyInput::Xprv(_) | KeyInput::Electrum(_) | KeyInput::Codex32(_) => {
+            Err(Text::new())
         }
     };
     Msg::PotentialWorked(w.ticket, made)
@@ -323,6 +322,17 @@ impl Potential {
         })
     }
 
+    /// The key the sheet stands for: the seed's files with the passphrase typed, or where none is
+    /// with the one kept in a file beside the words.
+    fn asked(&self) -> AddKey {
+        let (key, kept) = key_of(self.parts.clone(), copies(&self.read));
+        let typed = (self.takes.is_some() && !self.pass.is_empty()).then(|| self.pass.job_copy());
+        AddKey {
+            key,
+            passphrase: typed.or(kept),
+        }
+    }
+
     /// The passphrase changed: the key shown is the one what stands in the first field makes. One
     /// job runs at a time, and runs again if more was typed meanwhile.
     fn refresh(&mut self) -> Effects<Msg, Out> {
@@ -340,15 +350,12 @@ impl Potential {
             self.again = true;
             return Effects::none();
         }
-        let Some(takes) = self.takes.filter(|_| self.whole()) else {
+        if self.takes.is_none() || !self.whole() {
             return Effects::none();
-        };
-        let work_in = Work {
-            ticket: self.working.begin(),
-            takes,
-            seed: copies(&self.read),
-            passphrase: self.pass.job_copy(),
-        };
+        }
+        let asked = self.asked();
+        let ticket = self.working.begin();
+        let work_in = Work { ticket, asked };
         Effects::none().job(Job::new(WITH_PASSPHRASE, work_in, work))
     }
 
@@ -390,12 +397,8 @@ impl Potential {
             let descriptor = self.kind.descriptor(key.as_str());
             return self.add_wallet(name, &descriptor, words::account_source(), cx);
         }
-        let (key, kept) = key_of(self.parts.clone(), copies(&self.read));
-        // The one typed, or where none is the one kept in a file beside the words.
-        let typed = (self.takes.is_some() && !self.pass.is_empty()).then(|| self.pass.job_copy());
-        let passphrase = typed.or(kept);
         let ticket = self.making.begin();
-        Effects::none().change(AddKey { key, passphrase }, ticket, Msg::PotentialKey)
+        Effects::none().change(self.asked(), ticket, Msg::PotentialKey)
     }
 
     /// Costs a parse of the descriptor. The wallet is asked of the session.

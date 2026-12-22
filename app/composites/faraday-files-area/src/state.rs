@@ -218,15 +218,18 @@ impl State {
     }
 
     /// A look at the sticks: one more than before brings On the stick forward, the last one going
-    /// brings In Faraday; with none in before and none now, the tab the person chose stays.
-    pub(crate) fn follow_sticks(&mut self, view: &faraday_kernel::View<'_>) {
+    /// brings In Faraday; with none in before and none now, the tab the person chose stays. Whether
+    /// one came.
+    pub(crate) fn follow_sticks(&mut self, view: &faraday_kernel::View<'_>) -> bool {
         let now = sticks_in(view);
-        if now > self.sticks {
+        let came = now > self.sticks;
+        if came {
             self.stick_tab = true;
         } else if now == 0 && self.sticks > 0 {
             self.stick_tab = false;
         }
         self.sticks = now;
+        came
     }
 }
 

@@ -98,9 +98,8 @@ fn sheet(state: &State, view: &TestView, cx: &Ctx<'_>) -> Option<(Vec<String>, V
                 };
                 for block in &dialog.sheet.body.0 {
                     match block {
-                        Block::Headline(t) | Block::Heading(t) | Block::Refused(t) => {
-                            lines.push(t.as_str().to_owned());
-                        }
+                        Block::Headline(t) | Block::Heading(t) => lines.push(t.as_str().to_owned()),
+                        Block::Lost(m) => lines.push(m.text.as_str().to_owned()),
                         Block::Fact { value, .. } => lines.push(value.as_str().to_owned()),
                         Block::Pass(_) => lines.push("field".to_owned()),
                         Block::Buttons(all) => all.iter().for_each(&mut offered),

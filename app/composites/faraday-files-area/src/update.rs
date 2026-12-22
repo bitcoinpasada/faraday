@@ -532,10 +532,10 @@ impl Feature for Files {
             // Only a change of the sticks moves the tab: the clock's tick, the display and the
             // other facts leave the person's choice alone.
             Notice::Facts(FactsChanged::Sticks) => {
-                state.follow_sticks(&cx.view);
+                let came = state.follow_sticks(&cx.view);
                 // No seed and no passphrase stands beside a stick.
                 let of_seed = |p: &potential::Potential| p.of_seed();
-                if cx.view.facts.stick_in() && state.menus.potential.as_ref().is_some_and(of_seed) {
+                if came && state.menus.potential.as_ref().is_some_and(of_seed) {
                     state.menus.close();
                 }
             }
