@@ -137,8 +137,19 @@ struct Codex {
     secret: bool,
 }
 
+/// Whether two files hold the same share: its letters, whatever their case and spacing.
+fn same_share(a: &str, b: &str) -> bool {
+    fn letters(t: &str) -> impl Iterator<Item = char> + '_ {
+        t.chars()
+            .filter(|ch| !ch.is_whitespace())
+            .map(|ch| ch.to_ascii_lowercase())
+    }
+    letters(a).eq(letters(b))
+}
+
 /// SLIP-39 shares by their identifier and codex32 strings by theirs: a seed where there are
-/// enough, else a line saying how many of how many.
+/// enough, else a line saying how many of how many. A copy of a share already read counts for
+/// nothing: a set with one share twice is refused where it is put together.
 fn split_seeds(
     c: &Compute,
     files: &[(&FileView, &Bytes)],
@@ -147,10 +158,15 @@ fn split_seeds(
 ) {
     let mut slip: Vec<Slip> = Vec::new();
     let mut codex: Vec<Codex> = Vec::new();
+    let mut read: Vec<&str> = Vec::new();
     for (view, bytes) in files.iter().filter(|(v, _)| v.kind == FileKind::SeedPart) {
         let Ok(text) = core::str::from_utf8(bytes.expose()) else {
             continue;
         };
+        if read.iter().any(|r| same_share(r, text)) {
+            continue;
+        }
+        read.push(text);
         match faraday_intake::part_of(text) {
             Some(faraday_intake::Part::Slip39(s)) => {
                 match slip.iter_mut().find(|g| g.id == s.identifier()) {

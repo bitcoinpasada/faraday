@@ -6764,6 +6764,46 @@ fn a_codex32_set_is_a_waiting_line_until_its_strings_are_enough() {
     assert!(state.found().seeds.is_empty());
 }
 
+/// Invariant: A second copy of a share in the Inbox counts for nothing, for SLIP-39 and codex32 alike: one share twice is still one of two, and with the other share the set is its seed, listed by one file of each share.
+/// Regression: The copies were put together with the set, which refuses a share given twice, so a person with a share on two sticks was told they had two of two and got no seed.
+/// Owner: app
+#[test]
+fn a_share_kept_twice_counts_once() {
+    // SLIP-39's published vector 4 (2 of 3) and BIP-93's vector 2, two shares of each.
+    let slip = [
+        "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang \
+         wrist rescue view short owner flip making coding armed",
+        "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip \
+         twice unkind craft early superior advocate guest smoking",
+    ];
+    let codex = [
+        "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
+        "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
+    ];
+    let s = &faraday_strings::EN;
+    for ([one, two], line, label) in [
+        (slip, s.inbox_slip_39_shares, s.inbox_slip_39_seed),
+        (codex, s.inbox_codex32_shares_inline, s.inbox_codex32_seed),
+    ] {
+        let view = TestView::device().with_selftest_passed();
+        let cx = view.ctx();
+        let mut state = started(&view);
+        let first = arrive(&mut state, &cx, 1, "one.txt", one.as_bytes()).file;
+        let copy = format!("{}\n", one.to_uppercase());
+        let _ = arrive(&mut state, &cx, 2, "copy.txt", copy.as_bytes());
+        assert!(state.found().seeds.is_empty());
+        let short = Text::fill(line, &[&Text::num(1), &Text::num(2)]);
+        assert_eq!(state.found().waiting, vec![short]);
+        let second = arrive(&mut state, &cx, 3, "two.txt", two.as_bytes()).file;
+        assert!(state.found().waiting.is_empty(), "the set is whole");
+        let [seed] = state.found().seeds.as_slice() else {
+            panic!("the two shares are one seed");
+        };
+        assert_eq!(seed.label.as_str(), label);
+        assert_eq!(seed.files, vec![first, second]);
+    }
+}
+
 /// Invariant: A words file and the passphrase file kept beside it (named for the fingerprint the two make) are listed once, as the seed they make together; the words alone are not a seed of their own, and a passphrase file that does not make its named fingerprint pairs with nothing.
 /// Regression: A seed kept with its passphrase was listed as the seed of its words alone, so it loaded as a different key than the one the passphrase file names.
 /// Owner: app
