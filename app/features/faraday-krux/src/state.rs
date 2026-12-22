@@ -113,7 +113,16 @@ impl OfWallet {
     }
 }
 
-faraday_kernel::reset_at_lock!(OfWallet => OfWallet::none());
+/// Generate with dice's place on the Make card (`main`'s `kef_form`): whether the entry stands in
+/// place of the passphrase and the options. The entry, its rolls and its words are the
+/// randomness feature's, hosted by the composite; nothing of them is here.
+#[derive(Public, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Dice {
+    pub(crate) open: bool,
+}
+
+// A lock wipes the entry where it is held, so the card goes back to the passphrase.
+faraday_kernel::reset_at_lock!(OfWallet => OfWallet::none(), Dice => Dice::default());
 
 /// The flow's own state: the read, the text, the passphrases and the options. Every typed secret
 /// is held by a passphrase field (A3) or by the read.
@@ -135,6 +144,8 @@ pub struct Krux {
     pub(crate) text: Pass,
     #[lock(typed)]
     pub(crate) make_pass: Pass,
+    #[lock(session)]
+    pub(crate) dice: Dice,
     /// The version, low error correction and id chosen. Its count is never read: the count is
     /// the Rounds field's (`Krux::options`), so a lock cannot leave the two apart.
     #[lock(public)]
@@ -274,6 +285,7 @@ impl Krux {
             read_pass: Pass::new(Kind::KefRead, Where::KefRead),
             text: Pass::new(Kind::Vault, Where::KefText),
             make_pass: Pass::pair(Kind::KefMake, Where::KefMake),
+            dice: Dice::default(),
             options: Options::default(),
             file: Waiting::default(),
             not_code: false,

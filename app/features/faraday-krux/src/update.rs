@@ -1,3 +1,4 @@
+use faraday_dice::Pad;
 use faraday_kernel::session::{
     CheckKef, Draw, KefId, KefJob, KefOpened, KefTime, NoRandomness, OpenKef, PlacedPair,
     SealFailure, SealFrom, SealKef, StopKef, TakeFile,
@@ -9,6 +10,7 @@ use faraday_kernel::{
 use faraday_kernel::shared::silent::{RecordCheck, record_check};
 use faraday_kernel::{ScanFor, Ticket};
 use faraday_keys::kef::WRITTEN_VERSIONS;
+use faraday_text::secret::SecretText;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
@@ -130,7 +132,7 @@ impl Krux {
                         .is_some_and(|r| r.stage() == crate::read::Stage::Ask)
             }
             Slot::Text => self.at == Step::Contents && !self.making(),
-            Slot::Make => self.at == Step::Make && !self.making(),
+            Slot::Make => self.at == Step::Make && !self.making() && !self.dice.open,
             Slot::Check => self.at == Step::Code && self.check.asking(),
         }
     }
@@ -404,6 +406,15 @@ impl Krux {
                 );
                 none
             }
+            Press::Dice => {
+                if self.at != Step::Make || self.making() || cx.view.facts.stick_in() {
+                    return none;
+                }
+                self.dice.open = true;
+                self.typing = None;
+                none.out(Out::Dice)
+            }
+            Press::Pad(pad) => self.pad(pad),
             Press::Pass(slot, p) => self.pass_msg(slot, faraday_pass_field::Msg::Press(p), cx),
             Press::Key(slot, t) => {
                 self.pass_msg(slot, faraday_pass_field::Msg::Key(t.key, t.by.into()), cx)
@@ -938,6 +949,61 @@ impl Krux {
         FlowFx::<Krux>::none()
     }
 
+    /// Whether the dice entry stands on the card on show, so it is drawn and has the keys.
+    #[must_use]
+    pub fn rolling(&self) -> bool {
+        self.dice.open && self.at == Step::Make && !self.making()
+    }
+
+    /// Whether the dice entry is open, shown or behind another step: the composite puts the entry
+    /// it hosts away once it is not.
+    #[must_use]
+    pub fn dice_open(&self) -> bool {
+        self.dice.open
+    }
+
+    /// The bits the rounds add to each guess at the passphrase (`docs/KEF.md` §12), for the dice
+    /// entry's strength line.
+    #[must_use]
+    pub fn cost_bits(&self) -> f32 {
+        (self.rounds.count().max(1) as f32).log2()
+    }
+
+    /// A press on the dice entry goes to the composite that hosts it; Cancel puts it away here
+    /// too, with nothing filled.
+    fn pad(&mut self, pad: Pad) -> FlowFx<Krux> {
+        let none = FlowFx::<Krux>::none();
+        if !self.rolling() {
+            return none;
+        }
+        if pad == Pad::Close {
+            self.dice.open = false;
+        }
+        none.out(Out::Pad(pad))
+    }
+
+    /// Use on the dice entry: its words fill the passphrase and its repeat, and the entry goes.
+    /// Practice puts its public passphrase in their place (`docs/DEMO.md` §5.2). Rolls that made
+    /// no word fill nothing (`main`'s `use_words`).
+    fn rolled(&mut self, words: &SecretText, cx: &Ctx<'_>) -> FlowFx<Krux> {
+        let none = FlowFx::<Krux>::none();
+        if !self.rolling() {
+            return none;
+        }
+        self.dice.open = false;
+        self.typing = None;
+        if words.as_str().is_empty() {
+            return none;
+        }
+        let phrase = if cx.view.mode.practice {
+            SecretText::of(faraday_pass_field::SAMPLE)
+        } else {
+            SecretText::of(words.as_str())
+        };
+        let fill = faraday_pass_field::Msg::Fill(phrase);
+        self.pass_msg(Slot::Make, fill, cx)
+    }
+
     /// The options as Make seals them: the version, low error correction and id chosen, and
     /// the count the Rounds field says, its one home.
     pub(crate) fn options(&self) -> crate::rules::Options {
@@ -1119,11 +1185,12 @@ impl StepFlow for Krux {
     }
 
     fn begun(&self) -> bool {
-        self.read.is_some() || !self.text.is_empty() || self.make_pass.holds_any()
+        self.read.is_some() || self.dice.open || !self.text.is_empty() || self.make_pass.holds_any()
     }
 
     fn cancel(&self) -> CancelOffer {
-        if self.text.holds_any()
+        if self.dice.open
+            || self.text.holds_any()
             || self.make_pass.holds_any()
             || self.read_pass.holds_any()
             || self.check_pass.holds_any()
@@ -1142,6 +1209,10 @@ impl StepFlow for Krux {
         // A code on show: the container's Done closes it, as the read's own Done did.
         if self.at == Step::Read && self.showing_code() {
             return Ok(self.press(Press::CancelRead, cx));
+        }
+        // Make is not there while the dice entry stands in the card's place.
+        if self.rolling() {
+            return Ok(FlowFx::<Krux>::none());
         }
         if let Some(why) = self.forward_refusal(&cx.view) {
             return Err(why);
@@ -1162,6 +1233,9 @@ impl StepFlow for Krux {
     }
 
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
+        if self.rolling() {
+            return Onward::Hidden;
+        }
         Onward::of(self.forward_refusal(view))
     }
 
@@ -1197,6 +1271,8 @@ impl StepFlow for Krux {
         match m {
             Own::Press(p) => self.press(p, cx),
             Own::Pass(slot, msg) => self.pass_msg(slot, msg, cx),
+            Own::Pad(pad) => self.pad(pad),
+            Own::Rolled(words) => self.rolled(&words, cx),
             Own::Taken { ticket, got } => self.taken(ticket, got),
             Own::Opened { ticket, got } => self.opened(ticket, got, cx),
             Own::Drawn { ticket, got } => self.drawn(ticket, got, cx),
@@ -1248,6 +1324,7 @@ impl StepFlow for Krux {
                 self.save.forget();
                 self.check = Check::Idle;
                 self.copying = false;
+                self.dice.open = false;
                 self.read = None;
                 self.handed = None;
                 self.reveal.forget();
@@ -1270,6 +1347,7 @@ impl StepFlow for Krux {
 
     fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
         match m {
+            Own::Press(Press::Dice) | Own::Pad(_) if view.facts.stick_in() => Some(Refusal::Stick),
             Own::Press(Press::Open) if !view.facts.may_load_keys() => Some(Refusal::Stick),
             Own::Press(Press::Version(v)) if !WRITTEN_VERSIONS.contains(v) => {
                 Some(Refusal::Options(Problem::Version))
@@ -1292,6 +1370,8 @@ impl StepFlow for Krux {
             }
             Own::Press(_)
             | Own::Pass(..)
+            | Own::Pad(_)
+            | Own::Rolled(_)
             | Own::Taken { .. }
             | Own::Opened { .. }
             | Own::Ended

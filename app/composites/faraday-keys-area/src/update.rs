@@ -114,8 +114,12 @@ impl Feature for Keys {
                 route::<AddKey>(&mut state.add_key, m, cx).lift(Msg::AddKey, out)
             }),
             Msg::Krux(m) => when(built::KRUX, || {
-                route::<Krux>(&mut state.krux, m, cx).lift(Msg::Krux, krux_out)
+                let fx = route::<Krux>(&mut state.krux, m, cx).lift(Msg::Krux, krux_out);
+                fx.and(krux_dice_settled(state, cx))
             }),
+            Msg::KruxDice(m) => {
+                route::<Randomness>(&mut state.krux_dice, m, cx).lift(Msg::KruxDice, krux_dice_out)
+            }
             Msg::KruxSheet(m) => {
                 let file = matches!(&m, FlowMsg::Own(faraday_krux::Own::Taken { .. }));
                 let fx = route::<Krux>(&mut state.krux_sheet, m, cx)
@@ -683,6 +687,9 @@ impl Feature for Keys {
                 AddKey::refuses(&state.add_key, m, view).map(Refusal::AddKey)
             }
             Msg::Krux(m) if built::KRUX => Krux::refuses(&state.krux, m, view).map(Refusal::Krux),
+            Msg::KruxDice(m) => {
+                Randomness::refuses(&state.krux_dice, m, view).map(Refusal::Randomness)
+            }
             Msg::KruxSheet(m) => Krux::refuses(&state.krux_sheet, m, view).map(Refusal::Krux),
             Msg::Bip85(m) if built::BIP85 => {
                 Bip85::refuses(&state.bip85, m, view).map(Refusal::Bip85)
@@ -794,6 +801,12 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         Page::KeyGen => Keys::update(
             state,
             Msg::KeyGen(FlowMsg::Own(faraday_keygen::Own::Key(key))),
+            cx,
+        ),
+        // The dice entry is the tool's one field with no route of its own; Escape is not its key.
+        Page::KefTool if state.krux.inner().rolling() && key != Key::Escape => Keys::update(
+            state,
+            Msg::KruxDice(faraday_randomness::Msg::Key(key)),
             cx,
         ),
         Page::KefTool => Effects::none(),
@@ -1174,7 +1187,18 @@ fn tell(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>, all: bool) -> Effe
         <AddKey as Feature>::notice(&mut state.add_key, notice, cx).lift(Msg::AddKey, add_key_out)
     }))
     .and(when(built::KRUX, || {
-        <Krux as Feature>::notice(&mut state.krux, notice, cx).lift(Msg::Krux, krux_out)
+        let fx = <Krux as Feature>::notice(&mut state.krux, notice, cx).lift(Msg::Krux, krux_out);
+        // The roller's die lands as time goes on, never with a stick in. The page left keeps the
+        // rolls with the passphrase they are for (A13), so the entry hears of nothing else.
+        let rolled = if matches!(notice, Notice::Facts(faraday_kernel::FactsChanged::Time))
+            && !cx.view.facts.stick_in()
+        {
+            <Randomness as Feature>::notice(&mut state.krux_dice, notice, cx)
+                .lift(Msg::KruxDice, krux_dice_out)
+        } else {
+            Effects::none()
+        };
+        fx.and(rolled).and(krux_dice_settled(state, cx))
     }))
     .and(
         <Krux as Feature>::notice(&mut state.krux_sheet, notice, cx)
@@ -1206,8 +1230,41 @@ fn krux_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Carry(note) => Route::To(Msg::KruxCarried { sheet: false, note }),
         K::Forget => Route::Up(Out::Forget),
         K::Contents(code) => Route::Up(Out::KruxContents(None, code)),
+        K::Dice => Route::To(Msg::KruxDice(
+            faraday_randomness::Press::DiceOpen(KRUX_DICE).into(),
+        )),
+        K::Pad(pad) => Route::To(Msg::KruxDice(faraday_randomness::Press::Dice(pad).into())),
         K::Write(names) => Route::Up(Out::Write(names)),
     }
+}
+
+/// The tag of the Krux tool's dice entry: the tool has one passphrase to make.
+const KRUX_DICE: usize = 0;
+
+/// What the Krux tool's dice entry tells its host: Use's words go into the passphrase. Add
+/// randomness's page, which takes the camera, is not shown here.
+fn krux_dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
+    match out {
+        faraday_randomness::Out::Used { phrase, .. } => {
+            Route::To(Msg::Krux(FlowMsg::Own(faraday_krux::Own::Rolled(phrase))))
+        }
+        // The area holds no camera for it: one it asked for is told to be off.
+        faraday_randomness::Out::Camera(_) => {
+            Route::To(Msg::KruxDice(faraday_randomness::Msg::Taken))
+        }
+        // quiet: Back of Add randomness's own page, which the tool does not draw.
+        faraday_randomness::Out::Left => Route::Drop,
+    }
+}
+
+/// The dice entry goes with the card it was opened on: once the tool holds it shut (a stick, a
+/// Discard, Make another code), its rolls are wiped.
+fn krux_dice_settled(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !state.krux_dice.entry().0.is_open() || state.krux.inner().dice_open() {
+        return Effects::none();
+    }
+    let close = faraday_randomness::Press::Dice(faraday_randomness::Pad::Close);
+    route::<Randomness>(&mut state.krux_dice, close.into(), cx).lift(Msg::KruxDice, krux_dice_out)
 }
 
 /// What the sheet that opens a Krux code asks of the composite: its scan and reveal come back to
@@ -1222,6 +1279,8 @@ fn krux_sheet_out(out: faraday_krux::Out) -> Route<Msg, Out> {
         K::Seed(seed) => Route::To(Msg::KruxHeld(Box::new(seed_opening(seed)))),
         K::Contents(code) => Route::To(Msg::KruxContents(code)),
         K::Carry(note) => Route::To(Msg::KruxCarried { sheet: true, note }),
+        // quiet: the sheet makes no code, so it draws no dice.
+        K::Dice | K::Pad(_) => Route::Drop,
         K::Forget | K::Write(_) => krux_out(out),
     }
 }

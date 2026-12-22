@@ -1,6 +1,7 @@
 use faraday_kernel::session::{
     KefOpened, NoRandomness, OpenFailure as OpenFailed, PlacedPair, SealFailure,
 };
+use faraday_dice::Pad;
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, Public, ScanFor, Ticket};
 use faraday_pass_field::{Msg as PassMsg, Press as PassPress};
 use faraday_port::bytes::Bytes;
@@ -31,6 +32,12 @@ pub enum Own {
     /// secret.
     #[withheld]
     Pass(Slot, PassMsg),
+    /// A press on the dice entry or its roller. Withheld: a face is a roll.
+    #[withheld]
+    Pad(Pad),
+    /// The words the dice entry's Use made, for the passphrase. Withheld: they are it.
+    #[withheld]
+    Rolled(SecretText),
     /// The session's answer to a file asked for, with the ticket of the ask that made it.
     /// Withheld: the bytes are a code, and a lock must not find them in a log.
     #[withheld]
@@ -136,6 +143,11 @@ pub enum Out {
     /// secret.
     #[withheld]
     Contents(faraday_port::bytes::Bytes),
+    /// Generate with dice pressed: the composite opens the dice entry it hosts.
+    Dice,
+    /// A press on that entry, for the composite to give it. Withheld: a face is a roll.
+    #[withheld]
+    Pad(Pad),
     /// The take-away's Write: the files of the code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),
@@ -201,6 +213,10 @@ pub enum Press {
     CancelRead,
     /// Cancel on Make while the bytes are drawn or the seal runs: stops the seal.
     CancelMake,
+    /// Generate with dice: the entry opens in the card's place; pressed again, it takes the keys.
+    Dice,
+    /// A press on the dice entry or its roller.
+    Pad(Pad),
     /// A press of a passphrase field.
     Pass(Slot, PassPress),
     /// A key typed in a passphrase field, from the route the runtime sends keys through
@@ -241,12 +257,26 @@ pub enum Press {
     Typed(Field, faraday_port::event::Typed),
 }
 
+impl Press {
+    /// The list the dice entry reads (its place among the entry's lists) and the place of the word
+    /// pressed, where this press is a word the rolls made: the frame opens the word list at it.
+    #[must_use]
+    pub fn dice_word(&self) -> Option<(u8, u16)> {
+        match self {
+            Press::Pad(Pad::Word(list, word)) => Some((*list, *word)),
+            _ => None,
+        }
+    }
+}
+
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
             Press::Pass(slot, p) => Own::Pass(slot, PassMsg::Press(p)),
             // A typed key can be a secret: it becomes the part's withheld message.
             Press::Key(slot, t) => Own::Pass(slot, PassMsg::Key(t.key, t.by.into())),
+            // A face is a roll: it becomes the withheld message.
+            Press::Pad(pad) => Own::Pad(pad),
             Press::Field(f, p) => Own::Field(f, faraday_text_field::Msg::Press(p)),
             Press::Typed(f, t) => Own::Field(f, faraday_text_field::Msg::Key(t.key)),
             other => Own::Press(other),

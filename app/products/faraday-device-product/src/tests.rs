@@ -157,6 +157,7 @@ mod keys_as_us;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod krux_contents;
+mod krux_dice;
 mod krux_of_a_wallet;
 mod krux_reads;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.

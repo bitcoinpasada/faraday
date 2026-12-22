@@ -410,8 +410,21 @@ impl Krux {
                 false,
             )])];
         }
+        // The dice entry stands in the card's place while it is open: the composite that hosts it
+        // fills its blocks in.
+        if self.rolling() {
+            return Vec::new();
+        }
         let o = &self.options;
         let mut blocks = vec![
+            Block::Buttons(vec![button(
+                self,
+                view,
+                s.kef_form_dice,
+                Style::Tonal,
+                Press::Dice,
+                false,
+            )]),
             Block::Heading(Shown::plain(s.kef_passphrase)),
             pass(self, Slot::Make, Which::First, view),
             Block::Heading(Shown::plain(s.kef_passphrase_again)),

@@ -40,11 +40,39 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         Page::KeyGen => Body::KeyGen(KeyGen::present(&state.keygen, view, show)),
         Page::Randomness => Body::Randomness(Randomness::present(&state.randomness, view, show)),
         Page::Entry => Body::Entry(AddKey::present(&state.add_key, view, show)),
-        Page::KefTool => Body::KefTool(Krux::present(&state.krux, view, show)),
+        Page::KefTool => {
+            let mut model = Krux::present(&state.krux, view, show);
+            // The card is the dice entry's while it is open (`main`'s `dice_view`).
+            model.fill_card(|_| false, krux_dice(state, view));
+            Body::KefTool(model)
+        }
         Page::Bip85 => Body::Bip85(Bip85::present(&state.bip85, view, show)),
         Page::Convert => Body::Convert(Convert::present(&state.convert, view, show)),
         Page::Vanity => Body::Vanity(Vanity::present(&state.vanity, view, show)),
     }
+}
+
+/// Generate with dice's blocks while the entry stands on the Krux tool's card: none with a stick
+/// in, which the rolls and the words they make are kept from.
+fn krux_dice<'s>(
+    state: &'s State,
+    view: &View<'_>,
+) -> Vec<faraday_organisms::content::Block<'s, faraday_present::PressOf<Krux>>> {
+    let krux = state.krux.inner();
+    if !krux.rolling() || view.facts.stick_in() {
+        return Vec::new();
+    }
+    let (entry, part) = state.krux_dice.entry();
+    faraday_randomness::dice_entry_blocks(
+        entry,
+        part,
+        &faraday_randomness::Ask {
+            wrap: |pad| faraday_present::FlowPress::Own(faraday_krux::Press::Pad(pad)),
+            on_rolls: faraday_present::FlowPress::Own(faraday_krux::Press::Dice),
+            roller: state.krux_dice.roller_offered(view),
+            cost_bits: krux.cost_bits(),
+        },
+    )
 }
 
 /// The page's anchor: its child's.
