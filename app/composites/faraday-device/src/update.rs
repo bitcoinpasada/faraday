@@ -351,6 +351,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Scan(m) => {
             route::<faraday_scan::Scan>(&mut state.scan, m, cx).lift(Msg::Scan, scan_out)
         }
+        Msg::AddRandomness => {
+            Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::Randomness)))
+        }
         Msg::AreaAsked(who, Ask::Reveal(gate)) => {
             state.waiting.ask_reveal(who);
             <Device as Feature>::update(state, Msg::Devices(faraday_devices::Msg::Reveal(gate)), cx)

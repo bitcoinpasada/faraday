@@ -1178,3 +1178,29 @@ fn make_share_is_drawn_refused_over_a_plan_of_the_other_key_order() {
         Some(crate::Refusal::OtherKeyOrder)
     ));
 }
+
+/// Invariant: Only a rotation at the new set's threshold and strings, whose Make the new set draws, says its press draws the system's randomness.
+/// Regression: The small panel's menu offered no Add randomness before a new set was drawn.
+/// Owner: feature
+#[test]
+fn only_a_rotation_making_its_new_set_draws_at_its_press() {
+    let view = vault_view();
+    let held = held(SEED);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(Own::SetRotate, &cx);
+    for mark in [(A, Mark::Lost)] {
+        let _ = flow.own(
+            Own::SetMark {
+                j: mark.0,
+                mark: mark.1,
+            },
+            &cx,
+        );
+    }
+    let _ = flow.own(Own::SetCounted, &cx);
+    assert!(!flow.draws_at_press(), "{:?}", set_of(&flow));
+    let _ = flow.own(Own::SetDestroyed(C), &cx);
+    assert_eq!(*set_of(&flow), SetStep::Scheme(2, 2));
+    assert!(flow.draws_at_press());
+}

@@ -58,7 +58,7 @@ fn at_the_vaults_card() -> Run {
 }
 
 /// Vault 1 tried with the test vault and unlocked.
-fn unlock(run: &mut Run) {
+pub(super) fn unlock(run: &mut Run) {
     run.scroll_where(is_own(|b| matches!(b, B::UseFile(0, _))));
     let file = run
         .runtime

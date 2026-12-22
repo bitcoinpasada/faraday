@@ -495,8 +495,6 @@ Built (the device product): `AppPress::More` and `AppPress::Lock`, `FrameSheet::
 
 **Built:** on the small panel the keyboard's button is a bar tool while typing goes somewhere and a ⋮ row, Show keyboard or Hide keyboard, where the bar has no room (`keyboard_tool`). `main`'s Show sheets and Hide sheets rows have no place on `next`: Make codex32 shares is a sheet, whose eye stands in its own head row and which has no ⋮.
 
-**Open:** the ⋮'s Add randomness row on the small panel, on a step whose press draws the system's randomness (`main`'s `overflow_sheet`, `compact/mod.rs:431`, `held.own`; the Add randomness feature is built, `faraday-randomness`, and reaches a step through its Randomness row, which only the Secure Boot keys sheet draws, a sheet with no ⋮): a person on the small panel misses it.
-
 ## 5. Each product
 
 ### 5.1 The device app

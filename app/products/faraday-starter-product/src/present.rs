@@ -128,7 +128,12 @@ pub(crate) fn demo_screen<'s>(
         menu.then_some(&find),
         (owned, owner_title),
         sheet_up,
-        faraday_vaults::to_the_frame(vaults, matches!(shown, P::Vaults(_))),
+        // The Starter draws no key material and has no Add randomness (OWN-RANDOMNESS §8.1).
+        {
+            let (flows, typing, alone, _) =
+                faraday_vaults::to_the_frame(vaults, matches!(shown, P::Vaults(_)));
+            (flows, typing, alone, false)
+        },
         view,
         show,
         Press::App,

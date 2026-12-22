@@ -390,6 +390,7 @@ pub(crate) fn tools(m: &Make) -> Vec<BarTool<'static, Press>> {
         press: Press::Eye,
         lit: !masked,
         goes: 0,
+        folds: false,
     }]
 }
 
