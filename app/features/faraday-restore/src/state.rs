@@ -92,6 +92,9 @@ pub struct Restore {
     pub(crate) sheets: Vec<faraday_kernel::FileId>,
     /// Why the first of the share files read gave nothing, said once all were read.
     pub(crate) sheet_unread: Option<crate::NotRead>,
+    /// What the open vaults' share sheets say beside the pieces, worked out from them
+    /// (`ask_vaults`) and never put among them.
+    pub(crate) from_vaults: crate::vault_sheets::FromVaults,
     /// A Coldcard export of a single-sig and a silent payments account waits for the account
     /// sheet: which loads. Public: the scan key sees payments and spends none.
     pub(crate) account_ask: Option<faraday_present::account::AccountAsk>,
@@ -309,6 +312,7 @@ impl Restore {
             file_name: None,
             sheets: Vec::new(),
             sheet_unread: None,
+            from_vaults: Default::default(),
             account_ask: None,
             following: false,
             moved: None,

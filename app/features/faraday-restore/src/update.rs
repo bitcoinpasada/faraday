@@ -308,6 +308,7 @@ impl Restore {
             self.taken.clear();
             self.done[Step::Description.index()] = false;
         }
+        self.from_vaults = Default::default();
         self.pieces = faraday_codec::pieces::Pieces::new();
     }
 
@@ -384,7 +385,10 @@ impl Restore {
             text
         };
         match self.read_description(text, given, cx) {
-            Ok(Read::Taken) => FlowFx::<Restore>::none(),
+            Ok(Read::Taken) => match self.ask_vaults(cx) {
+                Some(why) => FlowFx::<Restore>::none().note(why),
+                None => FlowFx::<Restore>::none(),
+            },
             Ok(Read::Elsewhere(net, kept)) => self.follow(net, kept),
             Err(why) => FlowFx::<Restore>::none().note(NotRead::from(why)),
         }
@@ -1245,6 +1249,14 @@ impl StepFlow for Restore {
         }
         // A vault chosen that closed takes its answer with it.
         self.settle(&cx.view);
+        // The files still being read come first: the vaults are asked once they are in.
+        if matches!(n, Notice::Shared(Changed::Vaults(_)))
+            && self.sheets.is_empty()
+            && !self.reading.live()
+            && let Some(why) = self.ask_vaults(cx)
+        {
+            return FlowFx::<Restore>::none().note(why);
+        }
         FlowFx::<Restore>::none()
     }
 

@@ -14,6 +14,7 @@ use faraday_ways_in::{Opening, SlotRefusal, Way};
 
 use crate::msg::{Count, Then};
 use crate::state::{Mark, Typing};
+use crate::vault_sheets::{FromVaults, Tie};
 use crate::{Answer, NotRead, Own, Press, Refusal, Restore, Step};
 
 /// What a refusal says.
@@ -84,9 +85,7 @@ fn not_read_line(why: &NotRead, s: &'static Strings) -> Line {
         NotRead::Ambiguous => Line::Fixed(s.restore_scan_ambiguous),
         NotRead::TooManyKeys => Line::Fixed(s.restore_scan_too_many),
         NotRead::Kind => Line::Fixed(s.restore_scan_kind),
-        NotRead::TwoWallets(one, other) => {
-            Line::Filled(Text::fill(s.restore_two_wallets, &[one, other]))
-        }
+        NotRead::TwoWallets(tie) => Line::Filled(two_wallets(tie, s)),
         NotRead::NotAKey => Line::Fixed(s.restore_xpub_not_a_key),
         NotRead::OtherPath(its, kinds) => {
             Line::Filled(Text::fill(s.restore_xpub_other_path, &[its, kinds]))
@@ -100,6 +99,36 @@ fn not_read_line(why: &NotRead, s: &'static Strings) -> Line {
 }
 
 /// What the slots said of the last key.
+/// Two wallets the sheets make, each by its name; where they have one name, by its keys too, and
+/// where those are the same by its checksum. With what ends it, where opening one vault does.
+fn two_wallets(tie: &Tie, s: &Strings) -> Text {
+    let name = |told: &crate::vault_sheets::Told| {
+        if told.name.is_empty() {
+            Text::of(s.wallet_default_name)
+        } else {
+            told.name.clone()
+        }
+    };
+    let (one, other) = (name(&tie.one), name(&tie.other));
+    let (one, other) = if one != other {
+        (one, other)
+    } else if tie.one.keys != tie.other.keys {
+        let with =
+            |keys: &Text| Text::formatted(format_args!("{} ({})", one.as_str(), keys.as_str()));
+        (with(&tie.one.keys), with(&tie.other.keys))
+    } else {
+        let with =
+            |sum: &Text| Text::formatted(format_args!("{} (#{})", one.as_str(), sum.as_str()));
+        (with(&tie.one.checksum), with(&tie.other.checksum))
+    };
+    let mut out = Text::fill(s.restore_two_wallets, &[&one, &other]);
+    if tie.one_vault_ends {
+        out.push(' ');
+        out.push_str(s.restore_two_wallets_vault);
+    }
+    out
+}
+
 fn slot_text(why: SlotRefusal, s: &Strings) -> &'static str {
     match why {
         SlotRefusal::NotAKey => s.app_not_wallet_key,
@@ -287,13 +316,13 @@ impl Restore {
         };
         let mut blocks = Vec::new();
         // Pieces of a description in hand that do not say all of it: how many keys, of how many.
-        let keys = self.pieces.keys();
+        // The keys an open vault's share sheets know of the same wallet count with them.
+        let keys: Vec<&str> = match &self.from_vaults {
+            FromVaults::Short(known) => known.iter().map(Text::as_str).collect(),
+            _ => self.pieces.keys().iter().map(|k| k.fingerprint()).collect(),
+        };
         if !keys.is_empty() {
-            let have = keys
-                .iter()
-                .map(|k| k.fingerprint())
-                .collect::<Vec<_>>()
-                .join(" ");
+            let have = keys.join(" ");
             let of = self.pieces.quorum().map_or(keys.len(), |(_, n)| n);
             blocks.push(Block::Heading(Shown::made(Text::fill(
                 s.restore_description_progress,

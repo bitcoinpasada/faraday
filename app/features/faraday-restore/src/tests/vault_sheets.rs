@@ -2,21 +2,21 @@
 
 use faraday_app_test::{Seen, TestView, changed, seen, test_compute};
 use faraday_kernel::session::{self, Done};
-use faraday_kernel::shared::{AnyChange, Done as Reply, vaults};
-use faraday_kernel::{Edits, FileId, FlowMsg, route};
+use faraday_kernel::shared::{AnyChange, Changed, Done as Reply, vaults};
+use faraday_kernel::{Edits, Feature, FileId, FlowMsg, Notice, route};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_port::bytes::Bytes;
 use faraday_strings::EN;
-use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use super::{KEY, KEY_B, KEY_C, noted, share, started};
+use crate::vault_sheets::FromVaults;
 use crate::{Msg, Out, Own, Restore, State};
 
-/// One open vault with these records in it.
+/// The open vaults of a test.
 struct Open(OpenVaults);
 
 impl vaults::Read for Open {
@@ -35,18 +35,24 @@ impl vaults::Read for Open {
     clippy::disallowed_methods,
     reason = "a test opens its own vault; the owner builds the job in the app"
 )]
-fn vault(records: Vec<Record>) -> Open {
+fn open_vaults(each: Vec<Vec<Record>>) -> Open {
     let file = faraday_testkit::test_vault().expect("the test vault");
     let mut store = OpenVaults::default();
-    let stretched = StretchJob::open(file, SecretText::of(faraday_testkit::VAULT_PASSPHRASE))
-        .run(test_compute());
-    let Ok((id, _)) = store.adopt(stretched) else {
-        panic!("the vault opens");
-    };
-    for record in records {
-        store.insert(id, record);
+    for records in each {
+        let pass = SecretText::of(faraday_testkit::VAULT_PASSPHRASE);
+        let stretched = StretchJob::open(file.clone(), pass).run(test_compute());
+        let Ok((id, _)) = store.adopt(stretched) else {
+            panic!("the vault opens");
+        };
+        for record in records {
+            store.insert(id, record);
+        }
     }
     Open(store)
+}
+
+fn vault(records: Vec<Record>) -> Open {
+    open_vaults(vec![records])
 }
 
 /// The 2 of 3 `share` splits, its third key under the fingerprint `third`.
@@ -90,6 +96,14 @@ fn restored(sheet: &str, open: &Open) -> (State, Vec<String>) {
     (flow, said)
 }
 
+/// The keys an open vault's sheets know with those in hand, of a wallet still short.
+fn known(flow: &State) -> Vec<String> {
+    match &flow.inner().from_vaults {
+        FromVaults::Short(keys) => keys.iter().map(|k| k.to_lowercase()).collect(),
+        _ => Vec::new(),
+    }
+}
+
 fn slots(flow: &State) -> Option<usize> {
     let described = flow.inner().described.as_ref();
     described.map(|d| d.policy.keys().len())
@@ -115,7 +129,8 @@ fn the_sheets_of_an_open_vault_go_with_the_share_files() {
     let open = vault(vec![kept("T", &share(&[1]), &whole)]);
     let (flow, _) = restored(&share(&[0]), &open);
     assert_eq!(slots(&flow), None);
-    assert_eq!(flow.inner().pieces.keys().len(), 2);
+    assert_eq!(flow.inner().pieces.keys().len(), 1, "what the person gave");
+    assert_eq!(known(&flow), ["9a6a2580", "5d388376"]);
 
     let (flow, _) = restored(&share(&[0]), &vault(Vec::new()));
     assert_eq!(flow.inner().pieces.keys().len(), 1);
@@ -134,30 +149,39 @@ fn another_wallet_of_the_same_name_gives_no_key() {
     let third = share(&[2]).replace("cf2e083d", "0e0f1011");
     let other = || kept("T", &third, &theirs);
     let (flow, _) = restored(&share(&[0]), &vault(vec![other()]));
-    assert_eq!(flow.inner().pieces.keys().len(), 1);
+    assert!(known(&flow).is_empty());
 
     let open = vault(vec![other(), kept("T", &share(&[1]), &mine)]);
     let (flow, _) = restored(&share(&[0]), &open);
-    let keys = flow.inner().pieces.keys().iter();
-    let had: Vec<String> = keys.map(|k| k.fingerprint().to_lowercase()).collect();
-    assert_eq!(had, ["9a6a2580", "5d388376"]);
+    assert_eq!(known(&flow), ["9a6a2580", "5d388376"]);
 }
 
-/// Invariant: Where the vaults' sheets make two wallets whole with those in hand, Restore names both and takes neither.
-/// Regression: The first of the two was restored, so a person was shown the addresses of a wallet that is not the one they hold the sheet of.
+/// Invariant: Where opening one of the open vaults alone ends a tie of two wallets, the line says so, and where one vault makes both it does not; closing one of the two takes the wallet left.
+/// Regression: The line named two wallets and no way on, or Restore stood on the tie after the vault that made it had closed.
 /// Owner: app
 #[test]
-fn two_wallets_the_sheets_both_make_are_neither_taken() {
+fn a_tie_says_the_one_vault_that_ends_it_and_ends_as_a_vault_closes() {
     let (one, two) = (descriptor("cf2e083d"), descriptor("0a0b0c0d"));
     let third = share(&[2]).replace("cf2e083d", "0a0b0c0d");
-    let open = vault(vec![
-        kept("Savings", &share(&[1]), &one),
-        kept("Savings", &share(&[2]), &one),
-        kept("Travel", &third, &two),
-    ]);
-    let (flow, said) = restored(&share(&[0]), &open);
+    let first = || vec![kept("T", &share(&[1, 2]), &one)];
+    let other = || vec![kept("T", &share(&[1]), &two), kept("T", &third, &two)];
+    let ends = |said: &[String]| said[0].contains(EN.restore_two_wallets_vault);
+
+    let both = first().into_iter().chain(other()).collect();
+    let (_, said) = restored(&share(&[0]), &vault(both));
+    assert_eq!((said.len(), ends(&said)), (1, false));
+
+    let open = open_vaults(vec![first(), other()]);
+    let (mut flow, said) = restored(&share(&[0]), &open);
+    assert!(ends(&said));
     assert_eq!(slots(&flow), None);
     assert_eq!(flow.inner().pieces.keys().len(), 1);
-    let named = Text::fill(EN.restore_two_wallets, &["Savings", "Travel"]);
-    assert_eq!(said, [named.as_str()]);
+    let tv = TestView::device();
+    let mut cx = tv.ctx();
+    let left = vault(first());
+    cx.view.vaults = &left;
+    let gone = left.0.ids().next().expect("a vault");
+    let closed = Changed::Vaults(vaults::Changed::Closed(gone));
+    let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&closed), &cx);
+    assert_eq!(slots(&flow), Some(3));
 }

@@ -115,7 +115,8 @@ fn a_shared_wallet_is_added_only_by_the_hold_on_the_sheet_of_its_keys() {
 fn a_wallet_an_open_vaults_share_sheet_completes_is_shown_on_the_sheet_too() {
     use faraday_fixture_adapters::Fixtures;
     use faraday_port::bytes::Bytes;
-    let vault = faraday_testkit::share_vault(ORDINARY_TOO, &share_sheet(&[2]), DESCRIPTION);
+    let kept = share_sheet(&[2]);
+    let vault = faraday_testkit::share_vault(ORDINARY_TOO, &[("Kept", &kept, DESCRIPTION)]);
     let mut fixtures = Fixtures::device(std::path::Path::new(""));
     fixtures.display_of(1920, 1080, 160);
     fixtures.carrying(faraday_port::storage::Carry {

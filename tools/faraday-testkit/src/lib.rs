@@ -418,10 +418,10 @@ pub fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, KitError> 
     Ok(vault::wallet_vault(words, descriptor)?)
 }
 
-/// A vault labelled "Share vault" under the test vault's passphrase holding the key of `words` and
-/// one share sheet, `sheet`, of the wallet of `descriptor`.
-pub fn share_vault(words: &str, sheet: &str, descriptor: &str) -> Result<Vec<u8>, KitError> {
-    Ok(vault::share_vault(words, sheet, descriptor)?)
+/// A vault labelled "Share vault" under the test vault's passphrase holding the key of `words` and a
+/// share record for each of `shares`: the wallet's name, the sheet and the wallet's description.
+pub fn share_vault(words: &str, shares: &[(&str, &str, &str)]) -> Result<Vec<u8>, KitError> {
+    Ok(vault::share_vault(words, shares)?)
 }
 
 /// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
