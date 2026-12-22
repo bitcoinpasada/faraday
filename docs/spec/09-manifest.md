@@ -505,7 +505,7 @@ and what the row adds.
 | `faraday-pass-field` | the passphrase field and its eye, the one holder of a typed passphrase (A3) | bip, keys, text, text-field | `secrets.md` (the field) |
 | `faraday-text-field` | a text field, its caret and selection, invisible characters | text, forms | `typing.md` |
 | `faraday-word-grid` | the on-screen word grid and the wordlist pick | text, bip | `add-key.md` (the grid) |
-| `faraday-copy-check` | Check my copy's typed check (the words, a passphrase on paper, a value typed back whole) and the SeedQR a copy was drawn from, which the wallet backup and the seed checks share | bip, keys, strings, text, pass-field, word-grid | `wallet-backup.md` (Check my copy) |
+| `faraday-copy-check` | Check my copy's typed check (the words, a passphrase on paper) and the SeedQR a copy was drawn from, which the wallet backup and the seed checks share | bip, keys, strings, text, pass-field, word-grid | `wallet-backup.md` (Check my copy) |
 | `faraday-paperkey` | a GPG key's paperkey typed back against its public key: what the certificate states, the lines typed and checked, and why one was not taken, for the GPG keys' page and the backup flow (a card's blocks of them are `faraday_present::paperkey`) | crypto, keys, pgp, text-field | `gpg-keys.md` (the restore) |
 | `faraday-ways-in` | the ways in to a key (Scan, From Files, Type), the key-form pick and the parts of a key typed one at a time (`Parts`: SLIP-39 shares, codex32 strings, Seed XOR parts) | bip, entropy, keys, text, forms, intake, text-field, word-grid | `add-key.md` (the ways in) |
 | `faraday-dice` | the computer's dice: the one-die and the five-dice roller (logic and timing; the drawing is the host feature's) | entropy | `randomness.md` (the rollers) |
