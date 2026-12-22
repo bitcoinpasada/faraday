@@ -1,6 +1,6 @@
-//! The line `--version` prints and how it is read back.
+//! The line `--version` prints and how it is read back, and how one build stands against another.
 
-use faraday_paper::build::{Program, parse_version_output, version_line};
+use faraday_paper::build::{Fit, Program, compare, parse_version_output, version_line};
 use faraday_strings::EN;
 
 /// Invariant: A `--version` output is a Faraday program's only when its first line is the program's name, a space and a build string, under the name now or an earlier one.
@@ -34,5 +34,30 @@ fn only_a_line_of_our_own_name_and_a_build_is_a_version_output() {
         "Some other program 1.0".to_string(),
     ] {
         assert_eq!(parse_version_output(&refused), None, "{refused:?}");
+    }
+}
+
+/// Invariant: A build written over a stick is told as the same, as older than what the stick holds, by the version's numbers, or as a dev build over a stick that holds none.
+/// Regression: Versions are compared as text, so 0.10.0 reads as older than 0.9.0 and a stick is taken back without the warning.
+/// Owner: domain
+#[test]
+fn a_build_is_compared_with_what_the_stick_holds() {
+    let release = "0.9.0+4d0680b1a2b3";
+    for (held, source, want) in [
+        (Some(release), release, Fit::Same),
+        (Some("0.10.0+ef24784b48d8"), release, Fit::Newer),
+        (Some(release), "0.10.0+ef24784b48d8", Fit::Fits),
+        // Another build of the same version, and a stick that names none.
+        (Some("0.9.0+ef24784b48d8.test"), release, Fit::Fits),
+        (None, release, Fit::Fits),
+        (Some(release), "0.10.0+ef24784b48d8.dev", Fit::Dev),
+        (None, "0.10.0+ef24784b48d8.dev", Fit::Dev),
+        (
+            Some("0.9.0+4d0680b1a2b3.dev"),
+            "0.10.0+ef24784b48d8.dev",
+            Fit::Fits,
+        ),
+    ] {
+        assert_eq!(compare(held, source), want, "{source} over {held:?}");
     }
 }
