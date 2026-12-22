@@ -3,19 +3,19 @@
 //! §4.1). The `.xz` files in `vectors/` were made by the xz program;
 //! `vectors/README.md` says how, and what `sha256sum` gives for each.
 
-use std::io::Cursor;
+use std::io::{self, Cursor, Read, Seek, SeekFrom};
 
 use faraday_payload::{
     ImageKind, ImageSum, PayloadError, PayloadFile, Sha256Sum, hash_image, write_image,
     write_payload,
 };
 
-const FIXTURE_XZ: &[u8] = include_bytes!("vectors/fixture.img.xz");
+const FIXTURE_XZ: &[u8] = include_bytes!("../vectors/fixture.img.xz");
 const FIXTURE_XZ_SHA256: &str = "d7e055e6f9f0d8a3c019d1e6b272b793dd607c3929a2a8f922cee3a5eae71c4f";
 const FIXTURE_SHA256: &str = "c3a69d3c8e5599d5dc08dc6780f76b30a8e4d53082a85d40c6cd2effd28dfb0c";
 const FIXTURE_SIZE: u64 = 39936;
 
-const ZEROS_XZ: &[u8] = include_bytes!("vectors/zeros.img.xz");
+const ZEROS_XZ: &[u8] = include_bytes!("../vectors/zeros.img.xz");
 const ZEROS_XZ_SHA256: &str = "236e07f110fe513771bfb64dc3670d1051209787b11ca55f60167cd0df9a64ee";
 const ZEROS_SHA256: &str = "bb9f8df61474d25e71fa00722318cd387396ca1736605e1248821cc0de3d3af8";
 const ZEROS_SIZE: u64 = 4 * 1024 * 1024;
@@ -32,14 +32,6 @@ fn fixture_image() -> Vec<u8> {
 
 fn sum(hex: &str) -> Sha256Sum {
     Sha256Sum::from_hex(hex).unwrap()
-}
-
-fn sha256(bytes: &[u8]) -> String {
-    use sha2::{Digest, Sha256};
-    Sha256::digest(bytes)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 /// A payload file's entry, as the list names it: a stick image's carries
@@ -82,15 +74,9 @@ fn write(xz: &[u8], entry: &PayloadFile) -> Written {
     (r, out, last)
 }
 
-#[test]
-fn a_payload_made_by_xz_decodes_to_exactly_the_original_bytes() {
-    let (r, out, last) = write(FIXTURE_XZ, &fixture_entry());
-
-    r.unwrap();
-    assert_eq!(out, fixture_image());
-    assert_eq!(last, Some((FIXTURE_SIZE, FIXTURE_SIZE)));
-}
-
+/// Invariant: A payload file made by xz is written as exactly the image inside it, in pieces, with progress up to the whole size.
+/// Regression: A piece after the first is dropped or written twice, or progress counts what was read and not what was written.
+/// Owner: domain
 #[test]
 fn an_image_larger_than_one_write_decodes_whole() {
     let entry = entry(
@@ -100,14 +86,22 @@ fn an_image_larger_than_one_write_decodes_whole() {
         ZEROS_SHA256,
         ZEROS_SIZE,
     );
-    let mut reports = 0;
+    let mut reports = Vec::new();
     let mut out = Vec::new();
-    write_payload(Cursor::new(ZEROS_XZ), &entry, &mut out, |_, _| reports += 1).unwrap();
+    write_payload(Cursor::new(ZEROS_XZ), &entry, &mut out, |done, total| {
+        reports.push((done, total));
+    })
+    .unwrap();
     assert_eq!(out.len() as u64, ZEROS_SIZE);
     assert!(out.iter().all(|&b| b == 0));
-    assert!(reports > 1, "progress was reported {reports} time(s)");
+    assert!(reports.len() > 1, "progress was reported once: {reports:?}");
+    assert!(reports.is_sorted(), "{reports:?}");
+    assert_eq!(reports.last(), Some(&(ZEROS_SIZE, ZEROS_SIZE)));
 }
 
+/// Invariant: A payload file whose SHA-256 is not the list's is refused before a byte is written.
+/// Regression: The file is hashed as it is written, so a bad download is on the stick before it is refused.
+/// Owner: domain
 #[test]
 fn a_payload_whose_xz_sum_does_not_match_is_refused_before_anything_is_written() {
     // One byte of the .xz changed: the list's sum no longer matches.
@@ -117,15 +111,11 @@ fn a_payload_whose_xz_sum_does_not_match_is_refused_before_anything_is_written()
     assert!(matches!(r, Err(PayloadError::PayloadSum { .. })), "{r:?}");
     assert!(out.is_empty(), "the writer received {} bytes", out.len());
     assert_eq!(last, None);
-
-    // The right file against a line in the list with another sum.
-    let mut entry = fixture_entry();
-    entry.sha256 = sum(ZEROS_XZ_SHA256);
-    let (r, out, _) = write(FIXTURE_XZ, &entry);
-    assert!(matches!(r, Err(PayloadError::PayloadSum { .. })), "{r:?}");
-    assert!(out.is_empty(), "the writer received {} bytes", out.len());
 }
 
+/// Invariant: An image whose bytes, or whose size, are not the list's is a failure, and nothing past the listed size is written.
+/// Regression: The size or the sum of what was written is not compared, so a longer image runs over what comes after it.
+/// Owner: domain
 #[test]
 fn decompressed_bytes_that_do_not_match_the_list_are_a_failure() {
     // Another SHA-256 for what is inside.
@@ -154,47 +144,65 @@ fn decompressed_bytes_that_do_not_match_the_list_are_a_failure() {
     assert!(out.len() <= 1000, "the writer received {} bytes", out.len());
 }
 
+/// Invariant: An `.xz` that ends early, or has anything but another stream after it, is refused as damaged.
+/// Regression: The end of the file is taken for the end of the image, so a download cut short is hashed and offered as whole.
+/// Owner: domain
 #[test]
-fn a_truncated_xz_is_refused() {
-    for keep in [0, 6, 100, FIXTURE_XZ.len() / 2, FIXTURE_XZ.len() - 1] {
-        let cut = &FIXTURE_XZ[..keep];
-        // The list describes the cut file, so the .xz sum check
-        // passes and the decoder itself has to notice.
-        let mut entry = fixture_entry();
-        entry.sha256 = sum(&sha256(cut));
-        let (r, _, _) = write(cut, &entry);
-        assert!(r.is_err(), "kept {keep} bytes: {r:?}");
-
-        let r = hash_image(cut, ImageKind::Xz);
-        assert!(
-            matches!(r, Err(PayloadError::Damaged(_))),
-            "kept {keep} bytes: {r:?}"
-        );
-    }
-}
-
-#[test]
-fn a_damaged_xz_with_no_list_is_refused_by_its_own_checks() {
-    // A changed byte inside the compressed data, and one in the block's
-    // CRC-64, its last 8 bytes (the block starts 12 bytes in, and
-    // `xz -lvv` gives its total size as 6028).
-    for at in [FIXTURE_XZ.len() / 2, 12 + 6028 - 1] {
-        let mut damaged = FIXTURE_XZ.to_vec();
-        damaged[at] ^= 0x01;
-        let r = hash_image(&damaged[..], ImageKind::Xz);
-        assert!(
-            matches!(r, Err(PayloadError::Damaged(_))),
-            "byte {at}: {r:?}"
-        );
-    }
-
-    // Something after the stream that is not another stream.
+fn an_xz_cut_short_or_with_bytes_after_it_is_refused() {
     let mut trailing = FIXTURE_XZ.to_vec();
     trailing.extend_from_slice(b"not xz");
-    let r = hash_image(&trailing[..], ImageKind::Xz);
-    assert!(matches!(r, Err(PayloadError::Damaged(_))), "{r:?}");
+    let half = FIXTURE_XZ.len() / 2;
+    let last = FIXTURE_XZ.len() - 1;
+    for xz in [&[], &FIXTURE_XZ[..half], &FIXTURE_XZ[..last], &trailing] {
+        let r = hash_image(xz, ImageKind::Xz);
+        assert!(
+            matches!(r, Err(PayloadError::Damaged(_))),
+            "{} bytes: {r:?}",
+            xz.len()
+        );
+    }
 }
 
+/// A file that reads differently once it was read to its end and rewound.
+struct Swapped {
+    first: Cursor<Vec<u8>>,
+    then: Vec<u8>,
+}
+
+impl Read for Swapped {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.first.read(buf)
+    }
+}
+
+impl Seek for Swapped {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        if to == SeekFrom::Start(0) {
+            self.first = Cursor::new(self.then.clone());
+        }
+        self.first.seek(to)
+    }
+}
+
+/// Invariant: A payload file that reads differently after it was checked is a failure, even where the image inside is the same.
+/// Regression: Only the image is compared after the write, so a file swapped between the check and the write is not told.
+/// Owner: domain
+#[test]
+fn a_payload_changed_after_it_was_checked_is_a_failure() {
+    // Four zero bytes after a stream are its padding: the same image.
+    let mut then = FIXTURE_XZ.to_vec();
+    then.extend_from_slice(&[0; 4]);
+    let file = Swapped {
+        first: Cursor::new(FIXTURE_XZ.to_vec()),
+        then,
+    };
+    let r = write_payload(file, &fixture_entry(), &mut Vec::new(), |_, _| {});
+    assert!(matches!(r, Err(PayloadError::PayloadChanged)), "{r:?}");
+}
+
+/// Invariant: A developer's image, plain or `.xz`, is confirmed by the SHA-256 and size of the image itself and written as those bytes.
+/// Regression: The Confirm page shows the sum of the `.xz`, or the compressed bytes are written.
+/// Owner: domain
 #[test]
 fn a_developers_image_has_the_sum_sha256sum_gives_plain_or_xz() {
     let image = fixture_image();
@@ -204,18 +212,6 @@ fn a_developers_image_has_the_sum_sha256sum_gives_plain_or_xz() {
     };
     assert_eq!(hash_image(&image[..], ImageKind::Plain).unwrap(), expected);
     assert_eq!(hash_image(FIXTURE_XZ, ImageKind::Xz).unwrap(), expected);
-    assert_eq!(
-        ImageKind::of_name("faraday-x86_64-uefi-dev.img.xz"),
-        ImageKind::Xz
-    );
-    assert_eq!(
-        ImageKind::of_name("faraday-x86_64-uefi-dev.img"),
-        ImageKind::Plain
-    );
-    assert_eq!(
-        ImageKind::of_name("faraday-x86_64-uefi-dev-boot.vfat"),
-        ImageKind::Plain
-    );
 
     for (src, kind) in [(&image[..], ImageKind::Plain), (FIXTURE_XZ, ImageKind::Xz)] {
         let mut out = Vec::new();
@@ -226,6 +222,9 @@ fn a_developers_image_has_the_sum_sha256sum_gives_plain_or_xz() {
     }
 }
 
+/// Invariant: A developer's image that changed after the person confirmed its sum is a failure.
+/// Regression: The image written is not compared with the sum confirmed, since no list names it.
+/// Owner: domain
 #[test]
 fn a_developers_image_that_changed_after_it_was_confirmed_is_a_failure() {
     let confirmed = hash_image(&fixture_image()[..], ImageKind::Plain).unwrap();

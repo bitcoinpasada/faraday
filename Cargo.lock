@@ -2161,6 +2161,7 @@ name = "faraday-payload"
 version = "0.2.0"
 dependencies = [
  "base16ct",
+ "faraday-test-support",
  "lzma-rust2",
  "sha2",
 ]
