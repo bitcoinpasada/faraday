@@ -1620,7 +1620,9 @@ impl Notes {
 
 impl<R: Root> Runtime<R> {
     /// After an event: a frame when anything was dispatched or one is wanted (§2.5), and the
-    /// laid facts it made handled as one event after, with at most one more frame.
+    /// laid facts it made handled as one event after, with at most one more frame. A hold found
+    /// held to its end has its press handled here too, and the frame that press leads to is a
+    /// frame of its own, its facts sent and settled the same way.
     pub(crate) fn draw_after(&mut self) {
         if self.mode.is_none() {
             return;
@@ -1638,34 +1640,46 @@ impl<R: Root> Runtime<R> {
         {
             return;
         }
-        let mut laid = self.draw(true);
+        let mut laid = self.draw_and_follow(true);
+        // A hold held to its end sends its press as any press is sent (V24's mark included),
+        // behind what its frame laid.
+        if let Some(press) = self.frame.hold_ready.take() {
+            let before = self.queue.dispatched;
+            self.push_laid(laid);
+            self.pressed_held(press);
+            self.drain();
+            if self.queue.dispatched == before {
+                return;
+            }
+            laid = self.draw_and_follow(true);
+        }
+        if laid.is_empty() {
+            return;
+        }
+        let before = self.queue.dispatched;
+        self.push_laid(laid);
+        self.drain();
+        if self.queue.dispatched > before {
+            self.draw_and_follow(false);
+        }
+    }
+
+    /// A frame, drawn again where its region keeps its place, and what follows a frame.
+    fn draw_and_follow(&mut self, send: bool) -> Vec<R::Press> {
+        let mut laid = self.draw(send);
         if self.keep_place() {
-            laid.extend(self.draw(true));
+            laid.extend(self.draw(send));
         }
         self.osk_follow();
         self.bring_follow();
         self.carry_views();
-        // A hold held to its end sends its press as any press is sent (V24's mark included).
-        let held = self.frame.hold_ready.take();
-        if laid.is_empty() && held.is_none() {
-            return;
-        }
+        laid
+    }
+
+    /// The laid facts of a frame, each as its message.
+    fn push_laid(&mut self, laid: Vec<R::Press>) {
         for press in laid {
             self.queue.push(Item::Msg(R::press(press)));
-        }
-        if let Some(press) = held {
-            self.pressed_held(press);
-        }
-        let before = self.queue.dispatched;
-        self.drain();
-        if self.queue.dispatched > before {
-            self.draw(false);
-            if self.keep_place() {
-                self.draw(false);
-            }
-            self.osk_follow();
-            self.bring_follow();
-            self.carry_views();
         }
     }
 
