@@ -8,8 +8,8 @@
 //! Public data only: strings, bytes and fingerprints, in the shapes
 //! [`types`] defines. This crate parses nothing and derives
 //! nothing, so no key material is in it or reaches it. Its tests check
-//! every value against the testkit, the published vectors and another
-//! implementation.
+//! the keys, the wallets and the nodes against the published vectors and
+//! another implementation.
 //!
 //! Only Faraday Demo depends on this crate: the desktop app, and the
 //! Starter through it, since Faraday Demo runs in the Starter's window

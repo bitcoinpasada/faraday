@@ -9,21 +9,16 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-# The shapes of the data (`types`), and nothing else.
-faraday-bip = { path = "../faraday-bip" }
+# The forms a sample key is read in (`types`), and nothing else.
 faraday-forms = { path = "../faraday-forms" }
-faraday-text = { path = "../faraday-text" }
 
 [dev-dependencies]
 # The code that derives what the data states. The data itself derives nothing.
-# The test wallets the samples are checked against come from `faraday-testkit`.
-faraday-testkit = { path = "../../tools/faraday-testkit" }
+faraday-bip = { path = "../faraday-bip" }
 faraday-keys = { path = "../faraday-keys" }
 faraday-psbt = { path = "../faraday-psbt" }
-faraday-codec = { path = "../faraday-codec" }
-faraday-vault = { path = "../faraday-vault" }
 faraday-intake = { path = "../faraday-intake" }
-faraday-ots = { path = "../faraday-ots" }
+faraday-text = { path = "../faraday-text" }
 faraday-crypto = { path = "../faraday-crypto", features = ["unchecked"] }
 # The wording the Lightning sample's refusal is checked against.
 faraday-strings = { path = "../faraday-strings" }
@@ -31,7 +26,6 @@ faraday-strings = { path = "../faraday-strings" }
 bip39.workspace = true
 serde_json = { workspace = true, features = ["std"] }
 unicode-normalization.workspace = true
-zeroize.workspace = true
 
 [lints]
 workspace = true
