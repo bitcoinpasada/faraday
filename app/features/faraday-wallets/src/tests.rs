@@ -654,6 +654,21 @@ fn the_small_panel_lists_keys_with_no_wallet_and_each_makes_one() {
     assert!(matches!(fx.outs.as_slice(), [Out::CreateFromKey(f)] if *f == loose));
 }
 
+/// Invariant: The key of a silent payments wallet held is a key a wallet uses: Wallets start does not offer to make a wallet from it, and a press that would is refused.
+/// Regression: A silent payments wallet states no key in its policy, so its key was listed under Keys with no wallet beside the wallet made from it.
+/// Owner: app
+#[test]
+fn a_silent_payments_wallets_key_is_not_a_key_with_no_wallet() {
+    let keys = demo_with(&[0, 1]).with_display(500, 400).with_dpi(160);
+    let (used, loose) = (seed_fp(&keys, 0), seed_fp(&keys, 1));
+    let view = keys.with_silent_wallet(silent_wallet(used));
+    let cx = view.ctx();
+    let mut state = came(&cx);
+    assert!(keys_offered(&state, &cx) == [Press::FromKey(loose)]);
+    let fx = press(&mut state, &cx, Press::FromKey(used));
+    assert!(!fx.refused.is_empty() && fx.outs.is_empty());
+}
+
 /// The keys Wallets start offers to make a wallet from.
 fn keys_offered(state: &State, cx: &Ctx<'_>) -> Vec<Press> {
     let built = Ways {

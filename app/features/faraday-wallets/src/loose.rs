@@ -2,6 +2,7 @@
 //! and what Make a wallet from this key is offered for.
 
 use faraday_kernel::View;
+use faraday_kernel::session::seeds_of;
 
 /// The keys held that no wallet held uses, in the session's order (`main`'s `loose_keys`).
 pub(crate) fn loose_keys<'s>(view: &View<'s>) -> Vec<&'s faraday_keys::KeyInfo> {
@@ -10,12 +11,10 @@ pub(crate) fn loose_keys<'s>(view: &View<'s>) -> Vec<&'s faraday_keys::KeyInfo> 
         .keys()
         .all()
         .filter(|k| {
-            !held.iter().any(|w| {
-                w.policy
-                    .keys()
-                    .iter()
-                    .any(|wk| wk.fingerprint() == Some(k.fingerprint))
-            })
+            // A silent payments wallet states no key of its own: its seed is the record's.
+            !held
+                .iter()
+                .any(|w| seeds_of(&w.policy).contains(&k.fingerprint))
         })
         .collect()
 }
