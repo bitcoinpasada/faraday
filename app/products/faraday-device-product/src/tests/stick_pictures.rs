@@ -80,16 +80,16 @@ fn visit(is: impl Fn(&Visit) -> bool) -> impl Fn(&Press) -> bool {
 
 /// The stick's file in the first row ticked by the person.
 fn tick_first(run: &mut Run) {
-    run.touch_where(visit(|p| matches!(p, Visit::In(0))));
+    run.touch_where(visit(|p| matches!(p, Visit::In(..))));
     run.rest();
 }
 
 /// Import, or Import and load with `load`, pressed and its reads answered.
 fn import(run: &mut Run, load: bool) {
     if load {
-        run.touch_where(visit(|p| matches!(p, Visit::CopyLoad)));
+        run.touch_where(visit(|p| matches!(p, Visit::CopyLoad(_))));
     } else {
-        run.touch_where(visit(|p| matches!(p, Visit::Copy)));
+        run.touch_where(visit(|p| matches!(p, Visit::Copy(_))));
     }
     run.rest();
 }
@@ -156,12 +156,12 @@ fn kept_of(tag: &str, pictures: &[(&str, Vec<u8>)]) -> (Vec<String>, Carry) {
     files.push(("z-note.txt", b"a short note".to_vec()));
     let kit = kit(tag, &files);
     let mut run = on_files(&kit);
-    for i in 0..pictures.len() {
-        let row = u16::try_from(i).expect("a row");
+    for (name, _) in pictures {
+        let tick = || visit(|p| matches!(p, Visit::In(_, n) if n.as_str() == *name));
         // The visit ticks them by itself: its tick is taken off, then the person's put on.
-        run.touch_where(visit(|p| *p == Visit::In(row)));
+        run.touch_where(tick());
         run.rest();
-        run.touch_where(visit(|p| *p == Visit::In(row)));
+        run.touch_where(tick());
         run.rest();
     }
     import(&mut run, false);
@@ -336,15 +336,18 @@ fn a_wallets_picture_outlives_a_lock_and_a_seedqrs_does_not() {
     let other = kit("pictures-lock-next", &[]);
     let mut next = next_process(&other, kept);
     assert!(shows(&next, "a-wallet.png"), "{:?}", next.texts());
-    let row = (0..8)
-        .map(Visit::Inbox)
-        .filter(|p| next.draws_where(visit(|q| q == p)))
-        .collect::<Vec<_>>();
-    for p in row {
+    let rows = std::cell::RefCell::new(Vec::new());
+    let _ = next.draws_where(visit(|p| {
+        if matches!(p, Visit::Inbox(_)) {
+            rows.borrow_mut().push(p.clone());
+        }
+        false
+    }));
+    for p in rows.into_inner() {
         next.touch_where(visit(|q| *q == p));
         next.rest();
     }
-    next.touch_where(visit(|p| matches!(p, Visit::Write)));
+    next.touch_where(visit(|p| matches!(p, Visit::Write(_))));
     next.settle();
     next.rest();
     let wrote = next

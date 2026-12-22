@@ -8,7 +8,10 @@ use faraday_kernel::session::FileKind;
 use faraday_present::Present as _;
 use faraday_text::Text;
 
-use super::{answered, facts, put_answered, read_answered, run, stick, write_answered};
+use super::{
+    answered, facts, press_on, put_answered, read_answered, run, stick, tick, tick_out,
+    write_answered,
+};
 use crate::{Msg, Press, State, StickVisit};
 
 /// The notice lines the stick's card draws.
@@ -27,23 +30,21 @@ fn names_only(notices: &[String], secret: &str, public: &str) -> bool {
     matches!(notices, [line] if line.contains(secret) && !line.contains(public))
 }
 
-/// The Outbox row of the file `name`, as Press::Out takes it.
-fn out_row(view: &TestView, name: &str) -> u16 {
-    let at = view
-        .ctx()
+/// The Outbox row of the file `name`.
+fn out_row(view: &TestView, name: &str) -> usize {
+    view.ctx()
         .view
         .session
         .outbox()
         .iter()
         .position(|f| f.name.as_str() == name)
-        .expect("the file waits in the Outbox");
-    u16::try_from(at).expect("a row")
+        .expect("the file waits in the Outbox")
 }
 
 /// Write is pressed with the files ticked: every file's bytes are taken and every write answered
 /// as written under its own name.
 fn press_write(state: &mut State, view: &TestView) {
-    let pressed = run(state, view, Msg::Press(Press::Write));
+    let pressed = press_on(state, view, Press::Write);
     for change in pressed.changes {
         let took = run(state, view, answered(change, b"the file's bytes"));
         for ask in took.asks {
@@ -65,11 +66,7 @@ fn a_secret_the_visit_writes_is_named_in_the_sticks_notice() {
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
     assert!(notices(&state, &view).is_empty());
-    let _ = run(
-        &mut state,
-        &view,
-        Msg::Press(Press::Out(out_row(&view, "seed.txt"))),
-    );
+    tick_out(&mut state, &view, out_row(&view, "seed.txt"));
     press_write(&mut state, &view);
     assert!(names_only(&notices(&state, &view), "seed.txt", "pub.psbt"));
 }
@@ -99,11 +96,11 @@ fn a_secret_the_visit_copies_in_is_named_in_the_sticks_notice() {
         let mut state = State::new(None);
         let _ = facts(&mut state, &arrival);
         if own {
-            let _ = run(&mut state, &arrival, Msg::Press(Press::InAll));
-            let _ = run(&mut state, &arrival, Msg::Press(Press::In(0)));
-            let _ = run(&mut state, &arrival, Msg::Press(Press::In(1)));
+            let _ = press_on(&mut state, &arrival, Press::InAll);
+            tick(&mut state, &arrival, 0);
+            tick(&mut state, &arrival, 1);
         }
-        let pressed = run(&mut state, &arrival, Msg::Press(Press::Copy));
+        let pressed = press_on(&mut state, &arrival, Press::Copy);
         assert_eq!(pressed.asks.len(), 2, "both files are read");
         for (ask, file) in pressed.asks.into_iter().zip(inbox.iter()) {
             let mut read = run(&mut state, &arrival, read_answered(ask, b"some words"));

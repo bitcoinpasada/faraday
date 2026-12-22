@@ -6,7 +6,7 @@ use faraday_kernel::FileId;
 use faraday_kernel::session::FileKind;
 use faraday_present::Present as _;
 
-use super::{facts, put_answered, read_answered, run, stick};
+use super::{facts, press_on, put_answered, read_answered, run, stick, tick};
 use crate::{Msg, Out, Press, State, StickVisit};
 
 /// The lines of text the stick's card draws on a wide panel.
@@ -44,7 +44,7 @@ fn import_first(
     held: &TestView,
     file: FileId,
 ) -> Seen<Msg, Out> {
-    let mut pressed = run(state, arrival, Msg::Press(Press::CopyLoad));
+    let mut pressed = press_on(state, arrival, Press::CopyLoad);
     let mut read = run(
         state,
         arrival,
@@ -74,7 +74,7 @@ fn one_psbt_ticked_alone_is_imported_and_its_review_opens() {
     // The PSBT ticked alone: Import and sign, and its review opens once it is in.
     let mut state = State::new(None);
     let _ = facts(&mut state, &arrival);
-    let _ = run(&mut state, &arrival, Msg::Press(Press::In(1)));
+    tick(&mut state, &arrival, 1);
     let drawn = stick_card_texts(&state, &arrival);
     assert_eq!(named(&drawn), 2, "its row and the button");
     assert_eq!(
@@ -85,7 +85,7 @@ fn one_psbt_ticked_alone_is_imported_and_its_review_opens() {
     let mut added = State::new(None);
     let _ = facts(&mut added, &arrival);
     let _ = run(&mut added, &arrival, Msg::ForKey);
-    let _ = run(&mut added, &arrival, Msg::Press(Press::In(1)));
+    tick(&mut added, &arrival, 1);
     assert!(signs(&import_first(&mut added, &arrival, &held, file)).is_empty());
     // A second answer for it opens nothing more.
     assert!(state.sign.is_none());

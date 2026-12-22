@@ -43,7 +43,7 @@ fn arrived(view: &TestView) -> State {
 
 /// The presses of the top layer drawn, at this size: the sheet on show, else the two cards one
 /// under the other, as the Files page stands them on a small panel.
-fn drawn(state: &State, view: &TestView, size: (u16, u16)) -> Vec<Press> {
+pub(crate) fn drawn(state: &State, view: &TestView, size: (u16, u16)) -> Vec<Press> {
     view.showing(|v, show| {
         let sheet = crate::sheet(state, v, show);
         let (faraday, stick) = StickVisit::present(state, v, show).into_cards();
@@ -90,16 +90,19 @@ fn snap(s: &State) -> Snap {
 #[test]
 fn every_control_the_page_draws_does_something() {
     let v = view();
+    let a = || StickId(Text::of("a"));
+    let out = v.ctx().view.session.outbox()[0].id;
+    let inbox = v.ctx().view.session.inbox()[0].id;
     for size in [(1400, 3000), (480, 3000)] {
         let presses = drawn(&arrived(&v), &v, size);
         for want in [
-            Press::Out(0),
-            Press::Inbox(0),
-            Press::In(0),
-            Press::Copy,
-            Press::Write,
+            Press::Out(out),
+            Press::Inbox(inbox),
+            Press::In(a(), Text::of("a.txt")),
+            Press::Copy(a()),
+            Press::Write(a()),
             Press::OutAll,
-            Press::InAll,
+            Press::InAll(a()),
         ] {
             assert!(presses.contains(&want), "{size:?} draws every control");
         }
@@ -131,7 +134,8 @@ fn a_stick_in_with_a_secret_held_draws_lock_and_no_import() {
     let v = view().with_holds(held);
     let presses = drawn(&arrived(&v), &v, (1400, 3000));
     assert!(presses.contains(&Press::Lock));
-    assert!(!presses.contains(&Press::Copy) && !presses.contains(&Press::Write));
+    let acts = |p: &Press| matches!(p, Press::Copy(_) | Press::Write(_));
+    assert!(!presses.iter().any(acts));
 }
 
 /// Invariant: The Already on the stick sheet draws Replace, Keep both and Cancel, and only those take presses while it stands.
@@ -141,14 +145,16 @@ fn a_stick_in_with_a_secret_held_draws_lock_and_no_import() {
 fn the_taken_sheet_takes_only_its_own_presses() {
     let v = view();
     let mut state = arrived(&v);
+    let a = || StickId(Text::of("a"));
     state.sheet = Some(Sheet::Taken);
+    state.taken_on = Some(a());
     state.taken = vec![Taken {
         name: Text::of("x.txt"),
         keep_as: Text::of("x-2.txt"),
     }];
     let presses = drawn(&state, &v, (1400, 3000));
-    assert!(presses.contains(&Press::Replace) && presses.contains(&Press::KeepBoth));
-    assert!(!presses.contains(&Press::Write));
+    assert!(presses.contains(&Press::Replace(a())) && presses.contains(&Press::KeepBoth(a())));
+    assert!(!presses.contains(&Press::Write(a())));
 }
 
 /// Invariant: The name-taken sheet draws the Overwrite hold only when the hash of the file on the stick is known, and always Save beside and Cancel.
@@ -175,8 +181,10 @@ fn name_taken_draws_overwrite_only_with_the_hash() {
             other: None,
         });
         let presses = drawn(&state, &v, (1400, 3000));
-        assert_eq!(presses.contains(&Press::Overwrite), hold);
-        assert!(presses.contains(&Press::Beside) && presses.contains(&Press::Cancel));
+        let overwrite = |p: &Press| matches!(p, Press::Overwrite(..));
+        let beside = |p: &Press| matches!(p, Press::Beside(..));
+        assert_eq!(presses.iter().any(overwrite), hold);
+        assert!(presses.iter().any(beside) && presses.contains(&Press::Cancel));
     }
 }
 
@@ -209,11 +217,17 @@ fn a_file_is_tagged_on_the_stick_only_while_it_is_that_file() {
     };
     let on = [("x.txt", 5)];
     let both = ["y.txt", "x.txt"];
-    let mut state = arrived(&v(&on, &both));
-    // x.txt is the second file the session holds.
-    let file = faraday_kernel::FileId::minted(1);
-    let id = StickId(Text::of("a"));
-    state.same.written(&id, "x.txt", 5, file);
+    // x.txt, the second file the session holds, is written, and the stick then lists it.
+    let before = v(&[], &both);
+    let mut state = arrived(&before);
+    let mut send =
+        |msg| faraday_app_test::seen(route::<StickVisit>(&mut state, msg, &before.ctx()));
+    let _ = send(Msg::Press(Press::Out(
+        before.ctx().view.session.outbox()[0].id,
+    )));
+    let mut write = send(Msg::Press(Press::Write(StickId(Text::of("a")))));
+    let mut sent = send(crate::tests::answered(write.changes.remove(0), b"bytes"));
+    let _ = send(crate::tests::write_answered(sent.asks.remove(0)));
     let [here, there] = tags(&state, &v(&on, &both), "x.txt");
     let [waits, _] = tags(&state, &v(&on, &both), "y.txt");
     assert!(here != waits && there.is_some());
@@ -299,6 +313,7 @@ fn a_file_in_a_backup_is_drawn_tagged_and_not_counted_by_select_all() {
     let free = rows.iter().find(|r| r.0 == "free.psbt").expect("row");
     assert!(!kept.2 && free.2 && kept.1 != free.1);
     let every = select_all_label(&state, &v);
-    let _ = route::<StickVisit>(&mut state, Msg::Press(Press::Out(1)), &v.ctx());
+    let free = v.ctx().view.session.outbox()[1].id;
+    let _ = route::<StickVisit>(&mut state, Msg::Press(Press::Out(free)), &v.ctx());
     assert_ne!(every, select_all_label(&state, &v), "one is unticked");
 }

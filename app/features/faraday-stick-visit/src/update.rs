@@ -103,7 +103,15 @@ impl Feature for StickVisit {
                 size,
                 from,
                 kept,
-            } => copy::put_answer(state, &Reading { ask, own, load }, size, from, kept, cx),
+            } => {
+                let read = Reading {
+                    ask,
+                    own,
+                    load,
+                    unticked: false,
+                };
+                copy::put_answer(state, &read, size, from, kept, cx)
+            }
             Msg::Marked => Effects::none(),
             Msg::Removed { keys } => Effects::none().note(Refusal::Removed {
                 medium: cx.view.facts.medium,
@@ -177,7 +185,7 @@ impl Feature for StickVisit {
         }
     }
 
-    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
             Msg::Visit(origin) => {
                 if view.facts.sticks.listed.is_empty() {
@@ -188,15 +196,11 @@ impl Feature for StickVisit {
             }
             // Delete files is offered on a usable stick only: no key or secret held, nothing
             // typed, a clean process (the visit's own `usable`).
-            Msg::Press(Press::DeleteFiles | Press::DeleteOne) => {
-                let stick = view.facts.sticks.listed.get(state.shown);
-                let held = view.facts.holds.kept || view.facts.holds.typed;
-                if stick.is_none() {
-                    Some(Refusal::NoStick)
-                } else {
-                    (held || !view.facts.clean).then_some(Refusal::SecretHeld)
-                }
+            Msg::Press(Press::DeleteFiles(stick)) => {
+                let is_in = view.facts.sticks.listed.iter().any(|s| s.id == *stick);
+                unusable(is_in, view)
             }
+            Msg::Press(Press::DeleteOne) => unusable(!view.facts.sticks.listed.is_empty(), view),
             Msg::Press(_)
             | Msg::ForKey
             | Msg::Pull
@@ -238,6 +242,15 @@ impl Feature for StickVisit {
     }
 }
 
+/// Why nothing is deleted from a stick, which `is_in` or not; none where it may be.
+fn unusable(is_in: bool, view: &View<'_>) -> Option<Refusal> {
+    let held = view.facts.holds.kept || view.facts.holds.typed;
+    if !is_in {
+        return Some(Refusal::NoStick);
+    }
+    (held || !view.facts.clean).then_some(Refusal::SecretHeld)
+}
+
 /// A file of `stick` is gone: it leaves the notice of the secret files left on that stick, and,
 /// when that is the stick shown, it is no longer chosen to copy or ticked by the person (`main`
 /// kept a tick of the same name on another stick).
@@ -261,46 +274,33 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
                 None => Effects::none(),
             }
         }
-        Press::In(i) => {
+        Press::In(stick, name) => {
             // A file that is not read cannot be ticked.
-            let name = cx.view.facts.sticks.listed.get(state.shown).and_then(|s| {
-                let (n, size) = s.files.get(usize::from(i))?;
-                crate::ticks::unread_why(s, n, *size)
-                    .is_none()
-                    .then(|| n.clone())
+            let read = ticks::shown(state, &stick, cx).is_some_and(|s| {
+                let file = s.files.iter().find(|(n, _)| *n == name);
+                file.is_some_and(|(n, size)| ticks::unread_why(s, n, *size).is_none())
             });
-            if let Some(name) = name {
-                // The two lists stay paired: a file leaving `inn` leaves `inn_own`, and one
-                // coming in enters both.
-                if state.inn.contains(&name) {
-                    state.inn.retain(|n| *n != name);
-                    state.inn_own.retain(|n| *n != name);
-                } else {
-                    state.inn.push(name.clone());
-                    state.inn_own.push(name);
-                }
+            if read {
+                let on = !state.inn.contains(&name);
+                ticks::tick(state, &stick, &name, on);
             }
             Effects::none()
         }
-        Press::Out(i) => {
+        Press::Out(file) => {
             // A file in a backup is listed and not ticked (`main`'s `in_the_backup`).
-            if let Some(f) = cx
-                .view
-                .session
-                .outbox()
-                .get(usize::from(i))
-                .filter(|f| !cx.view.facts.held_files.holds(&f.name))
+            let outbox = cx.view.session.outbox();
+            if let Some(f) = (outbox.iter())
+                .filter(|f| f.id == file)
+                .find(|f| !cx.view.facts.held_files.holds(&f.name))
             {
                 toggle(&mut state.out, &f.name);
             }
             Effects::none()
         }
-        Press::Stick(k) => {
-            let k = usize::from(k);
-            if let Some(stick) = cx.view.facts.sticks.listed.get(k) {
-                state.shown = k;
-                state.inn = ticks::default_in(cx, stick);
-                state.inn_own.clear();
+        Press::Stick(stick) => {
+            let listed = &cx.view.facts.sticks.listed;
+            if let Some(at) = listed.iter().position(|s| s.id == stick) {
+                ticks::show(state, cx, at);
                 return same_ask::ask(state, cx);
             }
             Effects::none()
@@ -316,18 +316,22 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             }
             Effects::none()
         }
-        Press::InAll => {
-            state.inn.clear();
-            state.inn_own.clear();
+        Press::InAll(stick) => {
+            if ticks::shown(state, &stick, cx).is_some() {
+                for name in state.inn.clone() {
+                    ticks::tick(state, &stick, &name, false);
+                }
+            }
             Effects::none()
         }
-        Press::Inbox(i) => {
+        Press::Inbox(file) => {
             let held = ticks::held_on_stick(state, &cx.view);
             let name = cx
                 .view
                 .session
                 .inbox()
-                .get(usize::from(i))
+                .iter()
+                .find(|f| f.id == file)
                 .filter(|f| !f.secret && !held.contains(&f.name))
                 .map(|f| f.name.clone());
             if let Some(name) = name {
@@ -338,21 +342,14 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Lock => Effects::none().out(Out::Lock),
         Press::SignAnother => Effects::none().out(Out::Files),
         Press::PowerOff => Effects::none().out(Out::PowerOff),
-        Press::DeleteFiles => cx
-            .view
-            .facts
-            .sticks
-            .listed
-            .get(state.shown)
-            .map_or_else(Effects::none, |s| {
-                Effects::none().out(Out::DeleteFiles(s.id.clone(), Vec::new()))
-            }),
+        // Refused where the stick is not in.
+        Press::DeleteFiles(stick) => Effects::none().out(Out::DeleteFiles(stick, Vec::new())),
         Press::FileMenu(id) => Effects::none().out(Out::FileMenu(id)),
         Press::FileFirst(id) => Effects::none().out(Out::FileFirst(id)),
-        Press::Menu(i, pressed) => {
+        Press::Menu(on, i, pressed) => {
             // The settings file has no menu; a place the listing gave no file, or has since given
             // another file, opens nothing (F328 point 9).
-            let stick = cx.view.facts.sticks.listed.get(state.shown);
+            let stick = cx.view.facts.sticks.listed.iter().find(|s| s.id == on);
             let file = stick.and_then(|s| Some((s, &s.files.get(usize::from(i))?.0)));
             let same = |n: &Text| *n == pressed && !crate::arrive::is_settings(n);
             if let Some((stick, name)) = file.filter(|(_, n)| same(n)) {
@@ -384,23 +381,23 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         }
         Press::RenameKey(t) => file_menu::typed(state, t.key, cx),
         Press::RenameGo => file_menu::go(state, cx),
-        Press::StickName => stick_name::open(state, cx),
+        Press::StickName(stick) => stick_name::open(state, &stick, cx),
         Press::StickNameField => Effects::none(),
         Press::StickNameKey(t) => stick_name::typed(state, t.key, cx),
         Press::StickNameGo => stick_name::go(state, cx),
         Press::Details => file_menu::open_details(state, cx),
         // From Add a key, Import is for the key file: it loads at the pull.
-        Press::Copy if state.for_key => copy::copy_load(state, cx),
-        Press::Copy => {
+        Press::Copy(stick) if state.for_key => copy::copy_load(state, &stick, cx),
+        Press::Copy(stick) => {
             state.sign = None;
-            copy::copy(state, false, cx)
+            copy::copy(state, &stick, false, cx)
         }
-        Press::CopyLoad => copy::copy_load(state, cx),
-        Press::Write => write::ask(state, cx, None),
-        Press::Replace => write::answer_taken(state, cx, true),
-        Press::KeepBoth => write::answer_taken(state, cx, false),
-        Press::Overwrite => write::answer_name(state, true, cx),
-        Press::Beside => write::answer_name(state, false, cx),
+        Press::CopyLoad(stick) => copy::copy_load(state, &stick, cx),
+        Press::Write(stick) => write::ask(state, &stick, cx, None),
+        Press::Replace(stick) => write::answer_taken(state, &stick, cx, true),
+        Press::KeepBoth(stick) => write::answer_taken(state, &stick, cx, false),
+        Press::Overwrite(stick, file) => write::answer_name(state, (&stick, file), true, cx),
+        Press::Beside(stick, file) => write::answer_name(state, (&stick, file), false, cx),
         Press::LoadText => copy::text_answer(state, true),
         Press::LeaveText => copy::text_answer(state, false),
         Press::Cancel => {

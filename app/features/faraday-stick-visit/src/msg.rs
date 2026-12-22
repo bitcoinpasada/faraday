@@ -275,59 +275,60 @@ pub enum Out {
 pub enum Press {
     /// A pill of Faraday Demo's strip.
     Pill(u8),
-    /// Tick or untick the stick's file in this row.
-    In(u16),
-    /// Tick or untick the Outbox's file in this row.
-    Out(u16),
-    /// Copy the ticked stick files into the Inbox.
-    Copy,
+    /// Tick or untick this file of this stick. A press that acts on a stick names it, and its
+    /// file: another may be shown, or the listing be another, than when the press was drawn.
+    In(StickId, Text),
+    /// Tick or untick this file of the Outbox.
+    Out(FileId),
+    /// Copy the ticked files of this stick into the Inbox.
+    Copy(StickId),
     /// Import and load: copy the ticked stick files into the Inbox, and load the keys and wallets
     /// among them once the stick is pulled (`main`'s `VisitCopyAndLoad`). With one PSBT alone
     /// ticked it is Import and sign: that file is copied and its review opens once the Inbox
     /// holds it (`main`'s `VisitCopyAndSign`, drawn in Import and load's place).
-    CopyLoad,
-    /// Write the ticked files to the stick.
-    Write,
-    /// Already on the stick: Replace.
-    Replace,
-    /// Already on the stick: Keep both.
-    KeepBoth,
-    /// The name is taken: Overwrite, held.
-    Overwrite,
-    /// The name is taken: Beside.
-    Beside,
+    CopyLoad(StickId),
+    /// Write the ticked files to this stick.
+    Write(StickId),
+    /// Already on the stick: Replace, on the stick the sheet asks about.
+    Replace(StickId),
+    /// Already on the stick: Keep both, on the stick the sheet asks about.
+    KeepBoth(StickId),
+    /// The name is taken on this stick: Overwrite with this file, held.
+    Overwrite(StickId, FileId),
+    /// The name is taken on this stick: this file Beside.
+    Beside(StickId, FileId),
     /// Cancel the sheet that asks.
     Cancel,
     /// Load a picture's code as a key: it comes in as its words.
     LoadText,
     /// Leave a picture's code as a file: nothing is loaded.
     LeaveText,
-    /// Show this stick, by its place in the listing.
-    Stick(u8),
+    /// Show this stick.
+    Stick(StickId),
     /// Select all of In Faraday, or unselect it when every one is selected.
     OutAll,
     /// Tick or untick the settings file's row, which stands while a choice differs from the boot
     /// stick's file: Write then writes the settings file too (`main`'s `VisitSettings`).
     Settings,
-    /// Tick or untick the Inbox's file in this row.
-    Inbox(u16),
-    /// Unselect every file of the stick.
-    InAll,
+    /// Tick or untick this file of the Inbox.
+    Inbox(FileId),
+    /// Unselect every file of this stick.
+    InAll(StickId),
     /// Lock, from the Lock card, the Write out sheet or the end card.
     Lock,
     /// The end card's Sign another.
     SignAnother,
     /// The end card's Power off.
     PowerOff,
-    /// **Delete files** of the stick shown, drawn on its card while it is usable.
-    DeleteFiles,
+    /// **Delete files** of this stick, drawn on its card while it is usable.
+    DeleteFiles(StickId),
     /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.
     FileMenu(FileId),
     /// The button of a file In Faraday, which the parent fills in ([`crate::Model::fill_buttons`]).
     FileFirst(FileId),
-    /// The ⋮ of the stick's file in this row, with the file's name (F54; F328 point 9: a ⋮ whose
+    /// The ⋮ of this stick's file in this row, with the file's name (F54; F328 point 9: a ⋮ whose
     /// place the listing has since given another file opens nothing).
-    Menu(u16, Text),
+    Menu(StickId, u16, Text),
     /// The menu's **Delete from the stick**: the Delete sheet with that file alone ticked.
     DeleteOne,
     /// The menu's **Rename**: the popup opens on the file's name before its extension.
@@ -341,8 +342,8 @@ pub enum Press {
     RenameKey(Typed),
     /// The Rename popup's **Rename**: the disk process is asked to rename the file.
     RenameGo,
-    /// **Rename stick**: the popup for the stick's own name opens.
-    StickName,
+    /// **Rename stick**: the popup for this stick's own name opens.
+    StickName(StickId),
     /// The stick name popup's field, pressed.
     StickNameField,
     /// A key typed while the stick name popup is up.

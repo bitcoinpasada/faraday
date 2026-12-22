@@ -119,7 +119,7 @@ fn files_carries_the_count_of_the_files_the_inbox_holds() {
         "nothing in the Inbox: no badge"
     );
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     run.touch(&home());

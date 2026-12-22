@@ -26,6 +26,11 @@ fn shown<'a>(state: &State, cx: &'a Ctx<'_>) -> Option<&'a StickInfo> {
     cx.view.facts.sticks.listed.get(state.shown)
 }
 
+/// The stick `id`, while it is in.
+fn listed<'a>(id: &StickId, cx: &'a Ctx<'_>) -> Option<&'a StickInfo> {
+    cx.view.facts.sticks.listed.iter().find(|s| s.id == *id)
+}
+
 /// A file of this name in the box, as FAT compares names.
 fn file<'a>(cx: &'a Ctx<'_>, name: &str, inbox: bool) -> Option<&'a FileView> {
     let list = if inbox {
@@ -39,13 +44,12 @@ fn file<'a>(cx: &'a Ctx<'_>, name: &str, inbox: bool) -> Option<&'a FileView> {
 
 /// The files the visit's Write sends: each chosen Outbox file, then each chosen Inbox file, with
 /// whether it came from the Inbox. A take-away's `scope` (`State::scope`) limits it to its own
-/// names and no Inbox file. A file already on its way to the stick shown is not sent again: its
+/// names and no Inbox file. A file already on its way to the stick `to` is not sent again: its
 /// second copy would go beside the first.
-fn files<'a>(state: &State, cx: &'a Ctx<'_>) -> Vec<(&'a FileView, bool)> {
+fn files<'a>(state: &State, to: &StickId, cx: &'a Ctx<'_>) -> Vec<(&'a FileView, bool)> {
     let scope = state.scope.as_deref();
-    let to = shown(state, cx).map(|s| &s.id);
     let on_its_way =
-        |f: &FileView| (state.sending.iter()).any(|s| s.id == f.id && Some(&s.ask.stick) == to);
+        |f: &FileView| (state.sending.iter()).any(|s| s.id == f.id && s.ask.stick == *to);
     let out = cx
         .view
         .session
@@ -67,15 +71,12 @@ fn files<'a>(state: &State, cx: &'a Ctx<'_>) -> Vec<(&'a FileView, bool)> {
     out.chain(inbox).filter(|(f, _)| !on_its_way(f)).collect()
 }
 
-/// The files the write would write whose names are taken on the stick shown, each with the name
-/// Keep both writes it under. A vault is not listed: the disk process asks about its name.
-fn taken_rows(state: &State, cx: &Ctx<'_>) -> Vec<Taken> {
-    let Some(stick) = shown(state, cx) else {
-        return Vec::new();
-    };
+/// The files the write would write whose names are taken on `stick`, each with the name Keep both
+/// writes it under. A vault is not listed: the disk process asks about its name.
+fn taken_rows(state: &State, stick: &StickInfo, cx: &Ctx<'_>) -> Vec<Taken> {
     let mut names: Vec<Text> = stick.files.iter().map(|(n, _)| n.clone()).collect();
     let mut rows = Vec::new();
-    for (f, _) in files(state, cx) {
+    for (f, _) in files(state, &stick.id, cx) {
         let on = stick
             .files
             .iter()
@@ -93,26 +94,26 @@ fn taken_rows(state: &State, cx: &Ctx<'_>) -> Vec<Taken> {
     rows
 }
 
-/// The visit's Write: the sheet first when a file's name is taken and the choice decides what
+/// The visit's Write to the stick `to`: the sheet first when a file's name is taken and the choice decides what
 /// becomes of it; otherwise written at once. A process that is not clean asks to lock first, as
 /// the disk process would refuse the write.
-pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>, scope: Option<Vec<Text>>) -> Fx {
+pub(crate) fn ask(state: &mut State, to: &StickId, cx: &Ctx<'_>, scope: Option<Vec<Text>>) -> Fx {
     if !cx.view.facts.clean {
         state.expect.clear();
         state.sheet = Some(Sheet::WriteOut);
         return Effects::none();
     }
-    let Some(on) = shown(state, cx).map(|s| s.id.clone()) else {
+    let Some(stick) = listed(to, cx) else {
         state.expect.clear();
         return Effects::none();
     };
     state.scope = scope;
-    let rows = taken_rows(state, cx);
+    let rows = taken_rows(state, stick, cx);
     if rows.is_empty() {
-        return send(state, cx, false);
+        return send(state, to, cx, false);
     }
     state.taken = rows;
-    state.taken_on = Some(on);
+    state.taken_on = Some(to.clone());
     state.sheet = Some(Sheet::Taken);
     Effects::none()
 }
@@ -127,18 +128,20 @@ pub(crate) fn close_taken(state: &mut State) {
     give_up(state);
 }
 
-/// Replace or Keep both, with the sheet that asks: a second press on its last frame has nothing
-/// left to answer.
-pub(crate) fn answer_taken(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
-    if state.sheet != Some(Sheet::Taken) {
+/// Replace or Keep both, with the sheet that asks, on the stick it asks about and no other,
+/// whichever is shown: a second press on its last frame has nothing left to answer, nor has one
+/// drawn for the sheet of another stick.
+pub(crate) fn answer_taken(state: &mut State, to: &StickId, cx: &Ctx<'_>, replace: bool) -> Fx {
+    if state.sheet != Some(Sheet::Taken) || state.taken_on.as_ref() != Some(to) {
         return Effects::none();
     }
     state.sheet = None;
-    send(state, cx, replace)
+    send(state, to, cx, replace)
 }
 
-/// Sends every chosen file: its bytes are asked of the session first.
-fn send(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
+/// Sends every chosen file to the stick `to`: its bytes are asked of the session first. Nothing is
+/// sent where that stick is not in.
+fn send(state: &mut State, to: &StickId, cx: &Ctx<'_>, replace: bool) -> Fx {
     state.taken_on = None;
     if !cx.view.facts.clean {
         state.taken.clear();
@@ -155,7 +158,7 @@ fn send(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
         .map(|t| t.name)
         .collect();
     let expect = std::mem::take(&mut state.expect);
-    let Some(stick) = shown(state, cx) else {
+    let Some(stick) = listed(to, cx) else {
         state.scope = None;
         return Effects::none();
     };
@@ -165,7 +168,7 @@ fn send(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
     state.write_ticket = state.write_ticket.wrapping_add(1);
     state.write_by_flow = state.scope.is_some();
     let mut fx = Effects::none();
-    for (f, inbox) in files(state, cx) {
+    for (f, inbox) in files(state, to, cx) {
         let vault = f.kind == FileKind::Vault;
         // A vault goes over the same vault on the stick only from the Outbox: a copy from Files
         // that the session did not write could be older than what the stick holds.
@@ -192,7 +195,7 @@ fn send(state: &mut State, cx: &Ctx<'_>, replace: bool) -> Fx {
     // The settings file, where its row stands and is ticked, and never by a take-away's write:
     // its text is the parent's to give (the settings owner holds it).
     state.settings_write = None;
-    if state.scope.is_none() && state.settings_on(&cx.view) {
+    if state.scope.is_none() && state.settings_for(&cx.view, Some(stick)) {
         state.settings_write = Some(Ask {
             ticket: state.write_ticket,
             stick: id.clone(),
@@ -214,14 +217,10 @@ pub(crate) fn settings_text(state: &mut State, text: &str, cx: &Ctx<'_>) -> Fx {
     let Some(ask) = state.settings_write.take_if(|a| a.ticket == last) else {
         return Effects::none();
     };
-    let listed = cx
-        .view
-        .facts
-        .sticks
-        .listed
-        .iter()
-        .any(|s| s.id == ask.stick);
-    if !listed || !cx.view.facts.clean || !text.starts_with(SETTINGS_HEADER) {
+    if listed(&ask.stick, cx).is_none()
+        || !cx.view.facts.clean
+        || !text.starts_with(SETTINGS_HEADER)
+    {
         state.log.push(Logged::Given(ask.name));
         return Effects::none();
     }
@@ -250,8 +249,8 @@ pub(crate) fn settings_text(state: &mut State, text: &str, cx: &Ctx<'_>) -> Fx {
     )
 }
 
-/// The settings file's write answered: a row of the write's receipt and a line of its log, and
-/// the row unticked once written. An answer of another write is dropped.
+/// The settings file's write answered, whichever Write followed it: a row of the write's receipt
+/// and a line of its log, and the row unticked once written.
 pub(crate) fn settings_written(
     state: &mut State,
     ask: &Ask,
@@ -259,9 +258,6 @@ pub(crate) fn settings_written(
     how: Wrote,
     cx: &Ctx<'_>,
 ) -> Fx {
-    if ask.ticket != state.write_ticket {
-        return Effects::none();
-    }
     match how {
         Wrote::As(wrote_as) => {
             crate::receipt::add(state, ask, sha, (false, None), cx);
@@ -272,14 +268,7 @@ pub(crate) fn settings_written(
             });
             // The boot stick now holds the settings as they are: the owner stops offering the
             // file's row. A file on any other stick says nothing of the boot stick's.
-            let boot = cx
-                .view
-                .facts
-                .sticks
-                .listed
-                .iter()
-                .any(|s| s.id == ask.stick && s.boot);
-            if boot {
+            if listed(&ask.stick, cx).is_some_and(|s| s.boot) {
                 return Effects::none().out(Out::SettingsWritten);
             }
         }
@@ -397,6 +386,12 @@ fn go(
     } else {
         Vec::new()
     };
+    let held = if send.inbox {
+        cx.view.session.inbox()
+    } else {
+        cx.view.session.outbox()
+    };
+    let file = held.iter().find(|f| f.id == send.id);
     state.sending.push(Sending {
         ask: ask.clone(),
         id: send.id,
@@ -405,6 +400,8 @@ fn go(
         sha,
         size: bytes.expose().len() as u64,
         vault,
+        // One no longer listed is not known to be none.
+        secret: file.is_none_or(|f| f.secret),
     });
     Effects::none().ask(
         Write {
@@ -448,12 +445,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             crate::receipt::add(state, ask, &flight.sha, (flight.by_flow, None), cx);
             // A secret written is left on the stick, named by the name the stick keeps it under;
             // a file that is none, written over a secret's name, takes that secret's place.
-            let list = if flight.inbox {
-                cx.view.session.inbox()
-            } else {
-                cx.view.session.outbox()
-            };
-            if list.iter().any(|f| f.id == flight.id && f.secret) {
+            if flight.secret {
                 crate::left::on(state, cx, &ask.stick, &wrote_as);
             } else {
                 crate::left::gone(state, &ask.stick, &wrote_as);
@@ -471,7 +463,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
                     .same
                     .written(&ask.stick, &wrote_as, flight.size, flight.id);
             }
-            state.wrote.push(wrote_as.clone());
+            state.wrote.push((ask.stick.clone(), wrote_as.clone()));
             state.log.push(Logged::Wrote {
                 name: ask.name.clone(),
                 wrote_as,
@@ -493,7 +485,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             }
         }
         // Its stick went before the answer: there is nothing to ask about.
-        Wrote::Taken { .. } if !(cx.view.facts.sticks.listed.iter()).any(|s| s.id == ask.stick) => {
+        Wrote::Taken { .. } if listed(&ask.stick, cx).is_none() => {
             state.log.push(Logged::Given(ask.name.clone()));
             Effects::none()
         }
@@ -532,26 +524,30 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
 }
 
 /// The free names of the queue worked out again: beside what each stick lists and what this write
-/// wrote.
+/// wrote there.
 fn refresh(state: &mut State, cx: &Ctx<'_>) {
-    let listed = &cx.view.facts.sticks.listed;
-    let wrote = state.wrote.clone();
     for t in &mut state.names {
-        let mut taken: Vec<Text> = listed
-            .iter()
-            .find(|s| s.id == t.stick)
+        let mut taken: Vec<Text> = listed(&t.stick, cx)
             .map(|s| s.files.iter().map(|(n, _)| n.clone()).collect())
             .unwrap_or_default();
-        taken.extend(wrote.iter().cloned());
+        let here = state.wrote.iter().filter(|(on, _)| *on == t.stick);
+        taken.extend(here.map(|(_, name)| name.clone()));
         t.beside = free_name(&taken, &t.name);
     }
 }
 
 /// The first name-taken entry answered with Save beside, or with Overwrite (held) where `over`:
 /// the write is sent again, the bytes as the first send had them (their SHA-256 is checked when
-/// they come). Overwrite is only with the SHA-256 of the file on the stick, else Beside.
-pub(crate) fn answer_name(state: &mut State, over: bool, cx: &Ctx<'_>) -> Fx {
-    if state.names.is_empty() {
+/// they come). Overwrite is only with the SHA-256 of the file on the stick, else Beside. A press
+/// drawn for another entry than the first, by its stick and its file, answers nothing.
+pub(crate) fn answer_name(
+    state: &mut State,
+    (stick, file): (&StickId, FileId),
+    over: bool,
+    cx: &Ctx<'_>,
+) -> Fx {
+    let first = state.names.front();
+    if !first.is_some_and(|t| t.stick == *stick && t.id == file) {
         return Effects::none();
     }
     if !cx.view.facts.clean {
@@ -619,22 +615,16 @@ fn next_name(state: &mut State, cx: &Ctx<'_>) {
     }
 }
 
-/// Entries for a stick no longer attached are cancelled.
-pub(crate) fn pulled(state: &mut State, listed: &[StickId]) -> Fx {
-    let gone: Vec<NameTaken> = {
-        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut state.names)
-            .into_iter()
-            .partition(|t| !listed.contains(&t.stick));
-        state.names = kept.into();
-        gone
-    };
-    for t in gone {
-        state.log.push(Logged::Given(t.name));
-    }
+/// Entries for a stick no longer attached are cancelled: what is said of them.
+pub(crate) fn pulled(state: &mut State, is_in: impl Fn(&StickId) -> bool) -> Vec<Logged> {
+    let (kept, gone): (Vec<_>, Vec<_>) = std::mem::take(&mut state.names)
+        .into_iter()
+        .partition(|t| is_in(&t.stick));
+    state.names = kept.into();
     if state.names.is_empty() && state.sheet == Some(Sheet::NameTaken) {
         state.sheet = None;
     }
-    Effects::none()
+    gone.into_iter().map(|t| Logged::Given(t.name)).collect()
 }
 
 /// "Lock and write" was pressed before the lock: the files For the stick are written to the stick
@@ -654,18 +644,11 @@ pub(crate) fn write_waiting(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let Some(named) = &wait.stick else {
         return Effects::none();
     };
-    let Some(at) = cx
-        .view
-        .facts
-        .sticks
-        .listed
-        .iter()
-        .position(|s| identity(s) == *named)
-    else {
+    let sticks = &cx.view.facts.sticks.listed;
+    let Some(at) = sticks.iter().position(|s| identity(s) == *named) else {
         state.write_waiting = Some(wait);
         return Effects::none();
     };
-    state.shown = at;
     let kept: Vec<(Text, [u8; 32])> = wait
         .names
         .into_iter()
@@ -675,15 +658,19 @@ pub(crate) fn write_waiting(state: &mut State, cx: &Ctx<'_>) -> Fx {
     if kept.is_empty() {
         return Effects::none();
     }
+    // Shown only now that it has a file to write: with none, the page stays as it is.
+    if at != state.shown {
+        crate::ticks::show(state, cx, at);
+    }
     let names: Vec<Text> = kept.iter().map(|(n, _)| n.clone()).collect();
     state.out = names.clone();
     state.from_inbox.clear();
     state.expect = kept;
     state.signed_end = wait.spend;
-    ask(state, cx, Some(names))
+    ask(state, &sticks[at].id, cx, Some(names))
 }
 
-/// The take-away's Write, with the names its flow offers now: those that wait in the Outbox are
+/// The take-away's Write to the stick shown (its page names none), with the names its flow offers now: those that wait in the Outbox are
 /// ticked and written, and only these. A process that is not clean locks first, and the lock
 /// keeps exactly these names (each with its hash) for the write that follows; with no stick shown
 /// nothing waits.
@@ -716,7 +703,8 @@ pub(crate) fn take_write(state: &mut State, offered: &[Text], cx: &Ctx<'_>) -> F
         };
     }
     if cx.view.facts.clean {
-        return ask(state, cx, Some(names));
+        let to = shown(state, cx).map(|s| s.id.clone());
+        return to.map_or_else(Effects::none, |to| ask(state, &to, cx, Some(names)));
     }
     state.expect.clear();
     drop_wait(state);

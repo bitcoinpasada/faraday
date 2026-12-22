@@ -6,13 +6,13 @@ use faraday_kernel::session::{Arrival, FileKind, PutInbox, RemoveFile};
 use faraday_kernel::{Ctx, Effects, ScanFor};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{Codes, Read, ReadCodes};
+use faraday_port::storage::{Codes, Read, ReadCodes, StickId};
 use faraday_scan_part::{Fed, Why as Refused};
 use faraday_text::Text;
 
 use crate::arrive::Fx;
 use crate::msg::{Kept, Putting};
-use crate::state::{Ask, Logged, Reading, State, TextAsk, Why};
+use crate::state::{Ask, Logged, Reading, Signing, State, TextAsk, Why};
 use crate::{Msg, Out};
 
 /// What a failure is, as the person is told.
@@ -40,10 +40,11 @@ fn is_picture(name: &str) -> bool {
     name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".png")
 }
 
-/// The ticked files of the stick shown are asked for, one by one, a picture for its codes. A file
-/// of it already being read is not asked again: its answer is for this press too.
-pub(crate) fn copy(state: &mut State, load: bool, cx: &Ctx<'_>) -> Fx {
-    let Some(stick) = cx.view.facts.sticks.listed.get(state.shown) else {
+/// The ticked files of `on`, the stick shown, are asked for, one by one, a picture for its codes. A
+/// file of it already being read is not asked again: its answer is for this press too. Nothing is
+/// asked where another stick is shown by now: the ticks are that one's.
+pub(crate) fn copy(state: &mut State, on: &StickId, load: bool, cx: &Ctx<'_>) -> Fx {
+    let Some(stick) = crate::ticks::shown(state, on, cx) else {
         return Effects::none();
     };
     state.ticket = state.ticket.wrapping_add(1);
@@ -74,6 +75,7 @@ pub(crate) fn copy(state: &mut State, load: bool, cx: &Ctx<'_>) -> Fx {
             ask: ask.clone(),
             own,
             load,
+            unticked: false,
         });
         fx = if is_picture(&name) {
             fx.ask(
@@ -101,13 +103,18 @@ pub(crate) fn copy(state: &mut State, load: bool, cx: &Ctx<'_>) -> Fx {
 /// Import and load: the ticked files are copied, and the keys and wallets among them load once
 /// the stick is pulled. One PSBT ticked alone is Import and sign: it loads nothing, and its
 /// review opens once the Inbox holds it (`put_answer`); a visit from Add a key signs nothing.
-pub(crate) fn copy_load(state: &mut State, cx: &Ctx<'_>) -> Fx {
-    let shown = cx.view.facts.sticks.listed.get(state.shown);
+pub(crate) fn copy_load(state: &mut State, on: &StickId, cx: &Ctx<'_>) -> Fx {
+    let Some(stick) = crate::ticks::shown(state, on, cx) else {
+        return Effects::none();
+    };
     let sign = crate::ticks::sign_one(&state.inn)
         .filter(|_| !state.for_key)
-        .cloned()
-        .zip(shown.map(crate::arrive::identity));
-    let fx = copy(state, sign.is_none(), cx);
+        .map(|name| Signing {
+            stick: stick.id.clone(),
+            name: name.clone(),
+            from: crate::arrive::identity(stick),
+        });
+    let fx = copy(state, on, sign.is_none(), cx);
     state.sign = sign;
     fx
 }
@@ -213,16 +220,17 @@ pub(crate) fn put_answer(
     if read.load && (own || !secret) && !state.load_after.contains(&kept.file) {
         state.load_after.push(kept.file);
     }
-    // Import and sign: the one PSBT it copied is in, and the Inbox reads it as one: its review
-    // opens on it, once.
+    // Import and sign: the one PSBT it copied, of the stick it was pressed on, is in, and the
+    // Inbox reads it as one: its review opens on it, once.
     let psbt = cx
         .view
         .session
         .inbox()
         .iter()
         .any(|f| f.id == kept.file && f.kind == FileKind::Psbt);
-    if let Some((_, from)) = state.sign.take_if(|(name, _)| psbt && *name == ask.name) {
-        return Effects::none().out(Out::Sign(kept.file, from));
+    let this = |s: &mut Signing| psbt && s.stick == ask.stick && s.name == ask.name;
+    if let Some(sign) = state.sign.take_if(this) {
+        return Effects::none().out(Out::Sign(kept.file, sign.from));
     }
     Effects::none()
 }
@@ -269,14 +277,15 @@ fn read_from_picture(
     Effects::none()
 }
 
-/// A file's bytes, or why not. An answer no longer waited for is dropped.
+/// A file's bytes, or why not. An answer no longer waited for is dropped, and so is that of a file
+/// the person has unticked since.
 pub(crate) fn read(
     state: &mut State,
     ask: &Ask,
     bytes: Result<Bytes, Failure>,
     cx: &Ctx<'_>,
 ) -> Fx {
-    let Some(read) = asked(state, ask, cx) else {
+    let Some(read) = asked(state, ask, cx).filter(|r| !r.unticked) else {
         return Effects::none();
     };
     match bytes {
@@ -300,7 +309,7 @@ pub(crate) fn read(
 /// visit's own scan, where a transfer in parts may span several pictures, and what comes whole is
 /// put in Files named after the picture. The picture itself comes in too, as it came. A picture
 /// whose codes hold a secret comes in only on the person's own tick: another is dropped, with all
-/// its codes made, left listed.
+/// its codes made, left listed. One the person has unticked since is dropped whatever it holds.
 pub(crate) fn codes(
     state: &mut State,
     ask: &Ask,
@@ -314,9 +323,11 @@ pub(crate) fn codes(
     let read = match codes {
         Ok(read) => read,
         Err(failure) => {
-            state
-                .log
-                .push(Logged::NotRead(ask.name.clone(), why(&failure)));
+            if !of.unticked {
+                state
+                    .log
+                    .push(Logged::NotRead(ask.name.clone(), why(&failure)));
+            }
             return Effects::none();
         }
     };
@@ -330,6 +341,9 @@ pub(crate) fn codes(
     }
     if seed && !own {
         state.log.push(Logged::NotCopied(ask.name.clone()));
+        return Effects::none();
+    }
+    if of.unticked {
         return Effects::none();
     }
     if read.codes.is_empty() {
@@ -417,6 +431,7 @@ pub(crate) fn text_answer(state: &mut State, load: bool) -> Fx {
                 ask: of,
                 own: true,
                 load: true,
+                unticked: false,
             };
             put_as(&read, name, bytes, Putting::Words)
         }

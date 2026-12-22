@@ -381,7 +381,7 @@ fn an_original_brought_in_while_the_review_is_open_adds_the_result() {
     );
     run.rest();
     run.bring_where(super::files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     stick(&mut run, false);

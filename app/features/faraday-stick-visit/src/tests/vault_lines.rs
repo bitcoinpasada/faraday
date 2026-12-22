@@ -9,7 +9,8 @@ use faraday_port::{Answer, Ask as PortAsk};
 use faraday_text::Text;
 
 use super::{
-    Knows, answered, facts, id, read_answered, run, sha, stick, vault_bytes, write_answered,
+    Knows, answered, facts, id, press_on, read_answered, run, sha, stick, vault_bytes,
+    write_answered,
 };
 use crate::{Msg, Out, Press, State};
 
@@ -20,7 +21,7 @@ fn rename_copies(view: &TestView) -> Vec<Vec<Sha256>> {
     let _ = run(
         &mut state,
         view,
-        Msg::Press(Press::Menu(0, Text::of("note.txt"))),
+        Msg::Press(Press::Menu(id("a"), 0, Text::of("note.txt"))),
     );
     let _ = run(&mut state, view, Msg::Press(Press::Rename));
     for k in [faraday_port::event::Key::Backspace; 4] {
@@ -68,7 +69,7 @@ fn name_taken_says(vaults: Knows, on_stick: Sha256) -> Vec<String> {
         .with_vaults(Box::new(vaults));
     let mut state = State::new(None);
     state.from_inbox.push(Text::of("v.kdbx"));
-    let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
+    let mut pressed = press_on(&mut state, &view, Press::Write);
     let take = answered(pressed.changes.remove(0), &vault_bytes(1));
     let mut then = run(&mut state, &view, take);
     let (_, reply) = asked(then.asks.remove(0));
@@ -130,7 +131,7 @@ fn a_vault_written_or_read_is_told_to_the_vault_owner() {
         let view = TestView::device().with_sticks(vec![on]);
         let mut state = State::new(None);
         let _ = facts(&mut state, &view);
-        let mut pressed = run(&mut state, &view, Msg::Press(Press::Copy));
+        let mut pressed = press_on(&mut state, &view, Press::Copy);
         let read = read_answered(pressed.asks.remove(0), &bytes);
         let read = told(run(&mut state, &view, read));
 
@@ -141,7 +142,7 @@ fn a_vault_written_or_read_is_told_to_the_vault_owner() {
             .with_outbox_named("v.kdbx");
         let mut state = State::new(None);
         let _ = facts(&mut state, &view);
-        let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
+        let mut pressed = press_on(&mut state, &view, Press::Write);
         let take = answered(pressed.changes.remove(0), &bytes);
         let mut then = run(&mut state, &view, take);
         let wrote = write_answered(then.asks.remove(0));

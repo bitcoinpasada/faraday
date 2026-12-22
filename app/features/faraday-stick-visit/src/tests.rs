@@ -30,6 +30,8 @@ mod settings_file;
 #[cfg(test)]
 mod spend_lock_write;
 #[cfg(test)]
+mod two_sticks;
+#[cfg(test)]
 mod vault_lines;
 
 fn stick(id: &str, boot: bool, files: &[(&str, u64)]) -> StickInfo {
@@ -50,6 +52,31 @@ fn id(s: &str) -> StickId {
 
 fn run(state: &mut State, view: &TestView, msg: Msg) -> Seen<Msg, Out> {
     seen(route::<StickVisit>(state, msg, &view.ctx()))
+}
+
+/// A press the stick's card or Write draws for the stick shown.
+fn press_on(state: &mut State, view: &TestView, press: fn(StickId) -> Press) -> Seen<Msg, Out> {
+    let shown = view.ctx().view.facts.sticks.listed[state.shown].id.clone();
+    run(state, view, Msg::Press(press(shown)))
+}
+
+/// A press on the tick of the file in this row of the stick shown.
+fn tick(state: &mut State, view: &TestView, row: usize) {
+    let stick = view.ctx().view.facts.sticks.listed[state.shown].clone();
+    let press = Press::In(stick.id, stick.files[row].0.clone());
+    let _ = run(state, view, Msg::Press(press));
+}
+
+/// A press on the tick of the file in this row of the Outbox.
+fn tick_out(state: &mut State, view: &TestView, row: usize) {
+    let file = view.ctx().view.session.outbox()[row].id;
+    let _ = run(state, view, Msg::Press(Press::Out(file)));
+}
+
+/// A press on the chip of the stick in this place of the listing.
+fn show(state: &mut State, view: &TestView, at: usize) {
+    let stick = view.ctx().view.facts.sticks.listed[at].id.clone();
+    let _ = run(state, view, Msg::Press(Press::Stick(stick)));
 }
 
 fn facts(state: &mut State, view: &TestView) -> Seen<Msg, Out> {
@@ -141,7 +168,7 @@ fn put_answered(change: faraday_kernel::ChangeFor<Msg>, file: FileId) -> Msg {
 }
 
 /// The write an ask carries answered as written, under the name it was sent with.
-fn write_answered(ask: faraday_kernel::AskFor<Msg>) -> Msg {
+pub(crate) fn write_answered(ask: faraday_kernel::AskFor<Msg>) -> Msg {
     let (what, reply) = asked(ask);
     let PortAsk::Storage(StorageAsk::Write { name, .. }) = what else {
         panic!("a write to the stick");
@@ -151,7 +178,7 @@ fn write_answered(ask: faraday_kernel::AskFor<Msg>) -> Msg {
 }
 
 /// A TakeFile change answered with these bytes.
-fn answered(change: faraday_kernel::ChangeFor<Msg>, bytes: &[u8]) -> Msg {
+pub(crate) fn answered(change: faraday_kernel::ChangeFor<Msg>, bytes: &[u8]) -> Msg {
     let (what, reply) = changed(change);
     assert!(matches!(
         what,
@@ -400,14 +427,14 @@ fn a_pictures_secret_codes_come_in_only_on_the_persons_own_tick() {
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
     let import = |state: &mut State| {
-        let mut pressed = run(state, &view, Msg::Press(Press::Copy));
+        let mut pressed = press_on(state, &view, Press::Copy);
         let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
         let read = run(state, &view, answer);
         copied(state, &view, read)
     };
     assert_eq!(import(&mut state), None);
     assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
-    let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
+    tick(&mut state, &view, 0);
     assert_eq!(import(&mut state), Some(true));
 }
 
@@ -424,10 +451,10 @@ fn a_file_being_read_keeps_the_tick_it_was_asked_on() {
     ]);
     let mut state = State::new(None);
     let _ = facts(&mut state, &both);
-    let mut pressed = run(&mut state, &both, Msg::Press(Press::Copy));
-    let _ = run(&mut state, &both, Msg::Press(Press::Stick(1)));
-    let _ = run(&mut state, &both, Msg::Press(Press::InAll));
-    let _ = run(&mut state, &both, Msg::Press(Press::In(0)));
+    let mut pressed = press_on(&mut state, &both, Press::Copy);
+    show(&mut state, &both, 1);
+    let _ = press_on(&mut state, &both, Press::InAll);
+    tick(&mut state, &both, 0);
     let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
     let read = run(&mut state, &both, answer);
     assert_eq!(copied(&mut state, &both, read), None);
@@ -435,9 +462,9 @@ fn a_file_being_read_keeps_the_tick_it_was_asked_on() {
 
     let mut state = State::new(None);
     let _ = facts(&mut state, &a);
-    let _ = run(&mut state, &a, Msg::Press(Press::InAll));
-    let _ = run(&mut state, &a, Msg::Press(Press::In(0)));
-    let mut pressed = run(&mut state, &a, Msg::Press(Press::Copy));
+    let _ = press_on(&mut state, &a, Press::InAll);
+    tick(&mut state, &a, 0);
+    let mut pressed = press_on(&mut state, &a, Press::Copy);
     let _ = facts(&mut state, &both);
     let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
     let read = run(&mut state, &both, answer);
@@ -453,9 +480,9 @@ fn a_second_import_loses_no_file_being_read() {
         TestView::device().with_sticks(vec![stick("a", false, &[("one.txt", 3), ("two.txt", 3)])]);
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
-    let pressed = run(&mut state, &view, Msg::Press(Press::Copy));
+    let pressed = press_on(&mut state, &view, Press::Copy);
     assert_eq!(pressed.asks.len(), 2);
-    let again = run(&mut state, &view, Msg::Press(Press::CopyLoad));
+    let again = press_on(&mut state, &view, Press::CopyLoad);
     assert!(again.asks.is_empty(), "both are being read");
     let files = [FileId::minted(1), FileId::minted(2)];
     for (ask, file) in pressed.asks.into_iter().zip(files) {
@@ -475,10 +502,10 @@ fn a_read_asked_before_a_pull_brings_nothing_in_after_it() {
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("n.txt", 3)])]);
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
-    let mut first = run(&mut state, &view, Msg::Press(Press::Copy));
+    let mut first = press_on(&mut state, &view, Press::Copy);
     let _ = facts(&mut state, &TestView::device());
     let _ = facts(&mut state, &view);
-    let mut second = run(&mut state, &view, Msg::Press(Press::Copy));
+    let mut second = press_on(&mut state, &view, Press::Copy);
     let late = run(
         &mut state,
         &view,
@@ -491,6 +518,25 @@ fn a_read_asked_before_a_pull_brings_nothing_in_after_it() {
         read_answered(second.asks.remove(0), b"new"),
     );
     assert_eq!(copied(&mut state, &view, now), Some(true));
+}
+
+/// Invariant: A pull says of each file still being read from that stick that it was not read, with another stick still in too, and says nothing of one the person had unticked.
+/// Regression: The files were dropped with nothing said, so an Import cut short by a pull looked done.
+/// Owner: app
+#[test]
+fn a_pull_says_which_files_were_being_read() {
+    let a = stick("a", false, &[("one.txt", 3), ("two.txt", 3)]);
+    let both = TestView::device().with_sticks(vec![a, stick("b", false, &[])]);
+    let left = TestView::device().with_sticks(vec![stick("b", false, &[])]);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &both);
+    let _ = press_on(&mut state, &both, Press::Copy);
+    tick(&mut state, &both, 1);
+    let _ = facts(&mut state, &left);
+    assert!(matches!(
+        state.log.as_slice(),
+        [Logged::NotRead(name, crate::Why::Gone)] if name.as_str() == "one.txt"
+    ));
 }
 
 /// The session's answer to a file the visit put in the Inbox, as the visit is told it.
@@ -620,10 +666,11 @@ fn overwrite_is_only_with_the_hash_of_the_file_on_the_stick() {
         other: None,
     };
     let known = Some(sha(b"on stick"));
+    let overwrite = || Press::Overwrite(id("a"), sent_id);
     for (press, on_stick, expect) in [
-        (Press::Overwrite, known, OnTaken::Over(sha(b"on stick"))),
-        (Press::Overwrite, None, OnTaken::Beside),
-        (Press::Beside, known, OnTaken::Beside),
+        (overwrite(), known, OnTaken::Over(sha(b"on stick"))),
+        (overwrite(), None, OnTaken::Beside),
+        (Press::Beside(id("a"), sent_id), known, OnTaken::Beside),
     ] {
         let mut state = State::new(None);
         state.names.push_back(entry(on_stick));
@@ -637,7 +684,7 @@ fn overwrite_is_only_with_the_hash_of_the_file_on_the_stick() {
     }
     let mut state = State::new(None);
     state.names.push_back(entry(Some(sha(b"on stick"))));
-    let mut pressed = run(&mut state, &view, Msg::Press(Press::Overwrite));
+    let mut pressed = run(&mut state, &view, Msg::Press(overwrite()));
     let take = answered(pressed.changes.remove(0), b"changed since");
     let then = run(&mut state, &view, take);
     assert!(then.asks.is_empty());
@@ -655,14 +702,14 @@ fn replace_and_keep_both_act_only_with_their_sheet() {
     let mut state = State::new(None);
     state.out.push(Text::of("out.txt"));
     for press in [Press::Replace, Press::KeepBoth] {
-        let none = run(&mut state, &view, Msg::Press(press));
+        let none = press_on(&mut state, &view, press);
         assert!(none.changes.is_empty() && none.asks.is_empty());
     }
-    let ask_first = run(&mut state, &view, Msg::Press(Press::Write));
+    let ask_first = press_on(&mut state, &view, Press::Write);
     assert!(ask_first.changes.is_empty());
     assert_eq!(state.sheet, Some(Sheet::Taken));
     assert_eq!(state.taken.len(), 1);
-    let keep = run(&mut state, &view, Msg::Press(Press::KeepBoth));
+    let keep = press_on(&mut state, &view, Press::KeepBoth);
     assert_eq!(keep.changes.len(), 1);
     assert!(state.sheet.is_none());
 }
@@ -678,7 +725,7 @@ fn an_unclean_process_writes_nothing() {
         .with_unclean();
     let mut state = State::new(None);
     state.out.push(Text::of("out.txt"));
-    let sent = run(&mut state, &view, Msg::Press(Press::Write));
+    let sent = press_on(&mut state, &view, Press::Write);
     assert!(sent.changes.is_empty() && sent.asks.is_empty());
     assert_eq!(state.sheet, Some(Sheet::WriteOut));
 }
@@ -880,11 +927,11 @@ fn a_file_on_its_way_is_sent_once_and_its_answer_counts() {
         .with_secret_file("sec.txt");
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
-    let _ = run(&mut state, &view, Msg::Press(Press::Out(0)));
-    let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
+    tick_out(&mut state, &view, 0);
+    let mut pressed = press_on(&mut state, &view, Press::Write);
     let take = answered(pressed.changes.remove(0), b"words");
     let mut sent = run(&mut state, &view, take);
-    let again = run(&mut state, &view, Msg::Press(Press::Write));
+    let again = press_on(&mut state, &view, Press::Write);
     assert!(again.changes.is_empty(), "it is on its way");
     let answer = || Msg::Wrote {
         sent: Sent {
@@ -915,21 +962,23 @@ fn the_taken_sheet_goes_with_its_stick() {
     };
     let asked = |state: &mut State, view: &TestView| {
         let _ = facts(state, view);
-        state.out = vec![Text::of("out.txt")];
-        let _ = run(state, view, Msg::Press(Press::Write));
+        tick_out(state, view, 1);
+        let _ = press_on(state, view, Press::Write);
         assert_eq!(state.sheet, Some(Sheet::Taken));
     };
     let mut state = State::new(None);
     asked(&mut state, &with(&["a", "b"]));
     let _ = facts(&mut state, &with(&["b"]));
     assert!(state.sheet.is_none());
-    let replace = run(&mut state, &with(&["b"]), Msg::Press(Press::Replace));
-    assert!(replace.changes.is_empty());
+    for stick in ["a", "b"] {
+        let press = Msg::Press(Press::Replace(id(stick)));
+        assert!(run(&mut state, &with(&["b"]), press).changes.is_empty());
+    }
 
     let mut state = State::new(None);
     asked(&mut state, &with(&["b"]));
     let _ = facts(&mut state, &with(&["a", "b"]));
-    let mut replace = run(&mut state, &with(&["a", "b"]), Msg::Press(Press::Replace));
+    let mut replace = press_on(&mut state, &with(&["a", "b"]), Press::Replace);
     assert_eq!(replace.changes.len(), 1, "the file it asked about");
     let take = answered(replace.changes.remove(0), b"x");
     let mut then = run(&mut state, &with(&["a", "b"]), take);
@@ -1063,7 +1112,7 @@ fn the_sheet_answers_only_for_the_files_that_asked() {
     let asked_sheet = run(&mut state, &view, Msg::TakeWrite(vec![Text::of("a.txt")]));
     assert_eq!(state.sheet, Some(Sheet::Taken));
     assert!(asked_sheet.changes.is_empty());
-    let replace = run(&mut state, &view, Msg::Press(Press::Replace));
+    let replace = press_on(&mut state, &view, Press::Replace);
     assert_eq!(replace.changes.len(), 1, "b.txt is not the take-away's");
     // A kept write: the name is taken, so it asks; the file written is the one hashed.
     let mut state = State::new(Some(WriteWait {
@@ -1076,7 +1125,7 @@ fn the_sheet_answers_only_for_the_files_that_asked() {
     let arrived = facts(&mut state, &view);
     assert!(arrived.changes.is_empty());
     assert_eq!(state.sheet, Some(Sheet::Taken));
-    let mut replace = run(&mut state, &view, Msg::Press(Press::Replace));
+    let mut replace = press_on(&mut state, &view, Press::Replace);
     assert_eq!(replace.changes.len(), 1);
     let changed_since = answered(replace.changes.remove(0), b"changed");
     let then = run(&mut state, &view, changed_since);
@@ -1094,14 +1143,14 @@ fn a_tick_made_on_a_pulled_stick_is_not_the_persons_own_on_the_next() {
     ]);
     let mut state = State::new(None);
     let _ = facts(&mut state, &both);
-    let _ = run(&mut state, &both, Msg::Press(Press::Stick(1)));
-    let _ = run(&mut state, &both, Msg::Press(Press::InAll));
-    let _ = run(&mut state, &both, Msg::Press(Press::In(0)));
+    show(&mut state, &both, 1);
+    let _ = press_on(&mut state, &both, Press::InAll);
+    tick(&mut state, &both, 0);
     assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
     let only_a = TestView::device().with_sticks(vec![stick("a", false, &[("IMG_0001.png", 9)])]);
     let _ = facts(&mut state, &only_a);
     assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
-    let mut pressed = run(&mut state, &only_a, Msg::Press(Press::Copy));
+    let mut pressed = press_on(&mut state, &only_a, Press::Copy);
     let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
     let out = run(&mut state, &only_a, answer);
     assert_eq!(copied(&mut state, &only_a, out), None);
@@ -1116,10 +1165,10 @@ fn a_picture_the_person_unticks_and_reticks_comes_in_as_their_own_tick() {
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("IMG_0001.png", 9)])]);
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
-    let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
-    let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
+    tick(&mut state, &view, 0);
+    tick(&mut state, &view, 0);
     assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
-    let mut pressed = run(&mut state, &view, Msg::Press(Press::Copy));
+    let mut pressed = press_on(&mut state, &view, Press::Copy);
     let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
     let out = run(&mut state, &view, answer);
     assert_eq!(copied(&mut state, &view, out), Some(true));
@@ -1252,7 +1301,8 @@ fn a_vault_sent_again_replaces_only_from_the_outbox() {
             other: None,
         });
         state.sheet = Some(Sheet::NameTaken);
-        let mut pressed = run(&mut state, &view, Msg::Press(Press::Overwrite));
+        let press = Press::Overwrite(entry.stick.clone(), sent_id);
+        let mut pressed = run(&mut state, &view, Msg::Press(press));
         let take = answered(pressed.changes.remove(0), &vault_bytes(1));
         let mut then = run(&mut state, &view, take);
         let (_, replace, _) = written(then.asks.remove(0)).expect("a write");
@@ -1332,7 +1382,7 @@ fn inbox_vault_replaces(knows: bool, receipt: Option<crate::Receipt>) -> bool {
     let mut state = State::new(None);
     state.from_inbox.push(Text::of("v.kdbx"));
     state.receipt = receipt;
-    let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
+    let mut pressed = press_on(&mut state, &view, Press::Write);
     let take = answered(pressed.changes.remove(0), &vault_bytes(1));
     let mut then = run(&mut state, &view, take);
     written(then.asks.remove(0))
@@ -1343,6 +1393,7 @@ fn inbox_vault_replaces(knows: bool, receipt: Option<crate::Receipt>) -> bool {
 fn receipt_of(by_flow: bool, failed: Option<crate::Why>) -> crate::Receipt {
     crate::Receipt {
         ticket: 1,
+        stick: id("s"),
         label: Text::of("a"),
         at: None,
         files: vec![crate::Receipted {
@@ -1395,6 +1446,7 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
             sha: sha(b"bytes"),
             size: 5,
             vault: true,
+            secret: false,
         });
         let taken = Msg::Wrote {
             sent: Sent {
@@ -1408,7 +1460,8 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
         };
         let _ = run(&mut state, &view, taken);
         assert_eq!(state.sheet, Some(Sheet::NameTaken));
-        let mut pressed = run(&mut state, &view, Msg::Press(Press::Beside));
+        let press = Press::Beside(id("a"), file);
+        let mut pressed = run(&mut state, &view, Msg::Press(press));
         let (what, _) = changed(pressed.changes.remove(0));
         let AnyChange::Session(session::Change::TakeFile(take)) = what else {
             panic!("the bytes were not asked for");
@@ -1429,7 +1482,7 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
         other: None,
     });
     state.sheet = Some(Sheet::NameTaken);
-    let pressed = run(&mut state, &gone, Msg::Press(Press::Beside));
+    let pressed = run(&mut state, &gone, Msg::Press(Press::Beside(id("a"), in_id)));
     assert!(pressed.changes.is_empty());
     assert!(matches!(state.log.as_slice(), [Logged::Given(_)]));
 }
@@ -1479,11 +1532,11 @@ fn a_file_over_the_read_limit_is_not_ticked_or_copied() {
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
     assert_eq!(state.inn, vec![Text::of("ok.txt")]);
-    let _ = run(&mut state, &view, Msg::Press(Press::In(0)));
+    tick(&mut state, &view, 0);
     assert_eq!(state.inn, vec![Text::of("ok.txt")]);
     state.inn.push(Text::of("big.bin"));
     state.inn.retain(|n| n.as_str() != "ok.txt");
-    let copy = run(&mut state, &view, Msg::Press(Press::Copy));
+    let copy = press_on(&mut state, &view, Press::Copy);
     assert!(copy.asks.is_empty() && state.inn.is_empty());
 }
 
@@ -1524,6 +1577,7 @@ fn a_name_taken_on_a_pulled_stick_asks_nothing() {
         sha: sha(b"bytes"),
         size: 5,
         vault: true,
+        secret: false,
     });
     let taken = Msg::Wrote {
         sent: Sent {
@@ -1596,12 +1650,12 @@ fn a_file_in_a_backup_is_not_ticked_to_go_out() {
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
     assert_eq!(state.out, vec![Text::of("free.psbt")]);
-    let _ = run(&mut state, &view, Msg::Press(Press::Out(0)));
+    tick_out(&mut state, &view, 0);
     assert_eq!(state.out, vec![Text::of("free.psbt")]);
     state.out.clear();
     let _ = run(&mut state, &view, Msg::Press(Press::OutAll));
     assert_eq!(state.out, vec![Text::of("free.psbt")]);
-    let _ = run(&mut state, &view, Msg::Press(Press::Out(1)));
+    tick_out(&mut state, &view, 1);
     assert!(state.out.is_empty());
 }
 
@@ -1667,9 +1721,10 @@ fn an_inbox_secret_is_not_ticked() {
         .with_secret_file("sec.txt");
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
-    let _ = run(&mut state, &view, Msg::Press(Press::Inbox(0)));
+    let inbox = [0, 1].map(|at| view.ctx().view.session.inbox()[at].id);
+    let _ = run(&mut state, &view, Msg::Press(Press::Inbox(inbox[0])));
     assert!(state.from_inbox.is_empty());
-    let _ = run(&mut state, &view, Msg::Press(Press::Inbox(1)));
+    let _ = run(&mut state, &view, Msg::Press(Press::Inbox(inbox[1])));
     assert_eq!(state.from_inbox, vec![Text::of("pub.txt")]);
     state.from_inbox.clear();
     let _ = run(&mut state, &view, Msg::Press(Press::OutAll));
@@ -1730,7 +1785,7 @@ fn a_vault_is_written_with_the_copies_the_vault_owner_knows() {
         } else {
             state.from_inbox.push(Text::of(name));
         }
-        let mut pressed = run(&mut state, view, Msg::Press(Press::Write));
+        let mut pressed = press_on(&mut state, view, Press::Write);
         let take = answered(pressed.changes.remove(0), bytes);
         let mut then = run(&mut state, view, take);
         sent_write(then.asks.remove(0)).expect("a write")
@@ -1781,7 +1836,7 @@ fn an_outbox_and_an_inbox_file_of_one_name_are_both_answered() {
     let mut state = State::new(None);
     state.out.push(Text::of("v.kdbx"));
     state.from_inbox.push(Text::of("v.kdbx"));
-    let pressed = run(&mut state, &view, Msg::Press(Press::Write));
+    let pressed = press_on(&mut state, &view, Press::Write);
     assert_eq!(pressed.changes.len(), 2);
     let mut writes = Vec::new();
     for change in pressed.changes {
@@ -1889,7 +1944,7 @@ fn a_stale_files_menu_press_opens_nothing() {
     let first = TestView::device().with_sticks(vec![stick("a", false, &[("old.txt", 3)])]);
     let mut state = State::new(None);
     let _ = facts(&mut state, &first);
-    let drawn = Press::Menu(0, Text::of("old.txt"));
+    let drawn = Press::Menu(id("a"), 0, Text::of("old.txt"));
     let relisted = TestView::device().with_sticks(vec![stick("a", false, &[("new.txt", 3)])]);
     let _ = facts(&mut state, &relisted);
     let _ = run(&mut state, &relisted, Msg::Press(drawn));
@@ -1898,7 +1953,7 @@ fn a_stale_files_menu_press_opens_nothing() {
     let _ = run(
         &mut state,
         &relisted,
-        Msg::Press(Press::Menu(0, Text::of("new.txt"))),
+        Msg::Press(Press::Menu(id("a"), 0, Text::of("new.txt"))),
     );
     assert!(state.sheet == Some(Sheet::File));
 }
@@ -1924,7 +1979,7 @@ fn a_stick_files_rename_asks_only_while_its_stick_lists_it() {
         let _ = run(
             state,
             &view,
-            Msg::Press(Press::Menu(0, Text::of("note.txt"))),
+            Msg::Press(Press::Menu(id("a"), 0, Text::of("note.txt"))),
         );
         let _ = run(state, &view, Msg::Press(Press::Rename));
         for k in [faraday_port::event::Key::Backspace; 4] {
@@ -1961,7 +2016,11 @@ fn a_late_hash_of_a_closed_details_is_dropped() {
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
     let details = |state: &mut State, place: u16, name: &str| {
-        let _ = run(state, &view, Msg::Press(Press::Menu(place, Text::of(name))));
+        let _ = run(
+            state,
+            &view,
+            Msg::Press(Press::Menu(id("a"), place, Text::of(name))),
+        );
         run(state, &view, Msg::Press(Press::Details))
     };
     let mut first = details(&mut state, 0, "one.txt");
@@ -2004,7 +2063,7 @@ fn a_rename_answer_moves_ticks_only_on_its_own_stick() {
 
     state.inn = vec![Text::of("note.txt")];
     state.inn_own = vec![Text::of("note.txt")];
-    let _ = run(&mut state, &view, Msg::Press(Press::Stick(1)));
+    show(&mut state, &view, 1);
     state.inn = vec![Text::of("note.txt")];
     state.inn_own = vec![Text::of("note.txt")];
     let _ = run(&mut state, &view, renamed("a"));
@@ -2078,7 +2137,7 @@ fn a_held_signed_message_is_not_written() {
             let s = seen(route::<StickVisit>(&mut state, msg, &cx));
             (s.changes.len(), s.notes.len())
         };
-        let (write, _) = send(Msg::Press(Press::Write));
+        let (write, _) = send(Msg::Press(Press::Write(id("s"))));
         let (taken, why) = send(Msg::TakeWrite(vec![Text::of("signed.txt")]));
         (write, taken, why)
     };
@@ -2101,7 +2160,7 @@ fn a_part_read_from_a_picture_is_held() {
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("part.png", 9)])]);
     let mut state = State::new(None);
     let _ = facts(&mut state, &view);
-    let mut pressed = run(&mut state, &view, Msg::Press(Press::Copy));
+    let mut pressed = press_on(&mut state, &view, Press::Copy);
     assert!(!state.holds().typed);
     let answer = codes_answered(pressed.asks.remove(0), &[part.as_bytes()]);
     let _ = run(&mut state, &view, answer);

@@ -9,7 +9,7 @@ use faraday_port::storage::StorageAsk;
 use faraday_present::Present as _;
 use faraday_text::Text;
 
-use super::{stick, write_answered};
+use super::{id, stick, write_answered};
 use crate::{Msg, Out, Press, State, StickVisit};
 
 /// The settings file's text, as the settings owner writes it.
@@ -95,7 +95,7 @@ fn the_settings_row_is_drawn_with_its_tick_and_writes_nothing_unticked() {
         let mut state = arrived(cx);
         assert!(drawn(&state, cx).contains(&Press::Settings));
         assert!(!state.settings_on(&cx.view), "another stick: not ticked");
-        assert!(!asked_text(&press(&mut state, cx, Press::Write)));
+        assert!(!asked_text(&press(&mut state, cx, Press::Write(id("a")))));
         assert!(given(&mut state, cx).asks.is_empty());
     });
 }
@@ -110,7 +110,7 @@ fn write_with_the_settings_row_ticked_writes_the_settings_file() {
         let mut state = arrived(cx);
         let _ = press(&mut state, cx, Press::Settings);
         assert!(state.settings_on(&cx.view));
-        assert!(asked_text(&press(&mut state, cx, Press::Write)));
+        assert!(asked_text(&press(&mut state, cx, Press::Write(id("a")))));
         let mut write = given(&mut state, cx);
         assert_eq!(write.asks.len(), 1);
         assert!(
@@ -127,9 +127,9 @@ fn write_with_the_settings_row_ticked_writes_the_settings_file() {
     with_settings(&view, true, |cx| {
         let mut state = arrived(cx);
         let _ = press(&mut state, cx, Press::Settings);
-        assert!(asked_text(&press(&mut state, cx, Press::Write)));
+        assert!(asked_text(&press(&mut state, cx, Press::Write(id("a")))));
         let _ = press(&mut state, cx, Press::Settings);
-        assert!(!asked_text(&press(&mut state, cx, Press::Write)));
+        assert!(!asked_text(&press(&mut state, cx, Press::Write(id("a")))));
         assert!(
             given(&mut state, cx).asks.is_empty(),
             "the Write that asked was followed by one that did not"
@@ -138,7 +138,7 @@ fn write_with_the_settings_row_ticked_writes_the_settings_file() {
     with_settings(&view, true, |cx| {
         let mut state = arrived(cx);
         let _ = press(&mut state, cx, Press::Settings);
-        assert!(asked_text(&press(&mut state, cx, Press::Write)));
+        assert!(asked_text(&press(&mut state, cx, Press::Write(id("a")))));
         let mut write = given(&mut state, cx);
         let wrote = write_answered(write.asks.remove(0));
         let _ = seen(route::<StickVisit>(&mut state, wrote, cx));
@@ -164,7 +164,7 @@ fn no_settings_row_where_no_choice_differs() {
         assert!(!drawn(&state, cx).contains(&Press::Settings));
         let _ = press(&mut state, cx, Press::Settings);
         assert!(!state.settings_on(&cx.view));
-        assert!(!asked_text(&press(&mut state, cx, Press::Write)));
+        assert!(!asked_text(&press(&mut state, cx, Press::Write(id("a")))));
     });
 }
 
@@ -180,7 +180,7 @@ fn a_settings_file_written_to_the_boot_stick_ends_its_row() {
             if !boot {
                 let _ = press(&mut state, cx, Press::Settings);
             }
-            let _ = press(&mut state, cx, Press::Write);
+            let _ = press(&mut state, cx, Press::Write(id("a")));
             let mut write = given(&mut state, cx);
             let ask = write.asks.remove(0);
             let msg = if fails {
@@ -203,6 +203,39 @@ fn a_settings_file_written_to_the_boot_stick_ends_its_row() {
     assert!(!wrote(true, true), "a write that failed holds nothing");
 }
 
+/// Invariant: Where the person has not set the settings file's row, it goes with a Write to the boot stick alone, whichever stick is shown when the press is taken.
+/// Regression: The row's default was the shown stick's, so a Write drawn for another stick put the settings file on it.
+/// Owner: app
+#[test]
+fn the_settings_file_goes_of_itself_to_the_boot_stick_alone() {
+    let both = vec![stick("a", true, &[]), stick("b", false, &[])];
+    let view = TestView::device().with_sticks(both);
+    with_settings(&view, true, |cx| {
+        let mut state = arrived(cx);
+        assert!(!asked_text(&press(&mut state, cx, Press::Write(id("b")))));
+        assert!(asked_text(&press(&mut state, cx, Press::Write(id("a")))));
+    });
+}
+
+/// Invariant: What became of the settings file's write is told though another Write followed it before the answer: the write's receipt names the file and the parent is told the boot stick holds it.
+/// Regression: The later Write made the answer stale, so the file was on the stick with no word of it and its row still offered it.
+/// Owner: app
+#[test]
+fn a_settings_write_is_told_though_another_write_followed() {
+    let boot = TestView::device().with_sticks(vec![stick("a", true, &[])]);
+    with_settings(&boot, true, |cx| {
+        let mut state = arrived(cx);
+        let _ = press(&mut state, cx, Press::Write(id("a")));
+        let mut write = given(&mut state, cx);
+        let _ = press(&mut state, cx, Press::Settings);
+        let _ = press(&mut state, cx, Press::Write(id("a")));
+        let wrote = write_answered(write.asks.remove(0));
+        let told = seen(route::<StickVisit>(&mut state, wrote, cx));
+        assert!(matches!(told.outs.as_slice(), [Out::SettingsWritten]));
+        assert!(state.wrote(crate::SETTINGS_FILE));
+    });
+}
+
 /// Invariant: On the boot stick the settings file's row is ticked of itself while a choice differs, so Write writes it, and the person's own untick keeps it out.
 /// Regression: The visit never ticked the row, so a changed setting was not written to the boot stick unless the person found the row, where `main` ticked it by default there (`visit_settings_on`).
 /// Owner: app
@@ -212,12 +245,12 @@ fn the_settings_row_is_ticked_of_itself_on_the_boot_stick() {
     with_settings(&boot, true, |cx| {
         let mut state = arrived(cx);
         assert!(state.settings_on(&cx.view));
-        assert!(asked_text(&press(&mut state, cx, Press::Write)));
+        assert!(asked_text(&press(&mut state, cx, Press::Write(id("a")))));
     });
     with_settings(&boot, true, |cx| {
         let mut state = arrived(cx);
         let _ = press(&mut state, cx, Press::Settings);
         assert!(!state.settings_on(&cx.view), "the person's untick");
-        assert!(!asked_text(&press(&mut state, cx, Press::Write)));
+        assert!(!asked_text(&press(&mut state, cx, Press::Write(id("a")))));
     });
 }

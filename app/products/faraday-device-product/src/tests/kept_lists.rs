@@ -156,7 +156,7 @@ fn the_power_sheet_keeps_a_vault_by_the_stick_it_came_from_and_wipes_its_changes
     ))));
     run.rest();
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     run.fixtures.input(&[Scripted::Stick(
@@ -215,7 +215,7 @@ fn the_sheets_name_a_vault_file_that_is_not_open() {
     ))));
     run.rest();
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     run.fixtures.input(&[Scripted::Stick(
