@@ -16,7 +16,7 @@ use faraday_present::FlowPress;
 use faraday_pass_field::{Press as PassPress, Which};
 use faraday_text::Text;
 
-use super::backup_flow_way_in::kept_by;
+use super::backup_flow_way_in::{backup_flow_page, kept_by};
 use super::backup_vault_save::at_the_plan_from;
 use super::{
     ORDINARY, Run, back_up, back_up_continue, create_flow, has,
@@ -117,6 +117,17 @@ pub(super) fn a_stick_put_in(run: &Run) -> (super::Kit, Run) {
     next.fixtures.input(&[Scripted::Stick(stick(), false)]);
     next.settle();
     next.watch_text();
+    // A lock from another page comes back on Home, with the backup's row there, under Unlock for the
+    // vault that waits.
+    if next.page() != backup_flow_page() {
+        while !next.draws_where(super::home_jobs::resume) {
+            next.input(Input::Back);
+            next.rest();
+        }
+        next.touch_where(super::home_jobs::resume);
+        next.rest();
+        assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
+    }
     next.fixtures.input(&[Scripted::Stick(stick(), true)]);
     next.settle();
     next.rest();

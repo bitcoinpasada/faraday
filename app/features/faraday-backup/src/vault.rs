@@ -10,7 +10,7 @@ use faraday_kernel::vaults::{
 use faraday_kernel::{Ctx, FlowFx, Public, View};
 use faraday_keys::fp_text;
 use faraday_keys::vault::VaultId;
-use faraday_plan::{Item, Mapped};
+use faraday_plan::Mapped;
 use faraday_present::keep::KeepAsk;
 use faraday_text::Text;
 use faraday_vault::records::kind;
@@ -191,8 +191,9 @@ impl BackUp {
         Some(view.vaults.name_of(v).cloned().unwrap_or_default())
     }
 
-    /// Why Save into is not offered: no vault is open.
-    pub(crate) fn vault_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+    /// Why Save into is not offered for plan vault `v`: no vault is open, or the open one is another
+    /// of the plan's.
+    pub(crate) fn vault_refusal(&self, v: usize, view: &View<'_>) -> Option<Refusal> {
         // A vault open keeps the wallet's plan for the other key order: nothing is written into
         // any vault, whether or not it keeps the plan (`main` 4911dc5c9).
         if self.other_order() {
@@ -201,10 +202,7 @@ impl BackUp {
         if Self::vault_target(view).is_none() {
             return Some(Refusal::NoVaultOpen);
         }
-        match self.item_open() {
-            Some(Item::Vault(v)) => self.taken_by(v, view).map(Refusal::VaultTaken),
-            _ => None,
-        }
+        self.taken_by(v, view).map(Refusal::VaultTaken)
     }
 
     /// A Save into waits for its answer.
@@ -222,7 +220,7 @@ impl BackUp {
         if self.vault_saving() || self.keeping().is_some() {
             return Ok(FlowFx::<BackUp>::none());
         }
-        if let Some(why) = self.vault_refusal(&cx.view) {
+        if let Some(why) = self.vault_refusal(v, &cx.view) {
             return Err(why);
         }
         let vault = Self::vault_target(&cx.view).ok_or(Refusal::NoVaultOpen)?;

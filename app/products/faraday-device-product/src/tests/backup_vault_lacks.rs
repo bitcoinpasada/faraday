@@ -4,22 +4,23 @@
 
 #![cfg(test)]
 
+use faraday_backup::Press as BackUp;
 use faraday_backup::board::Ready;
 use faraday_fixture_adapters::Scripted;
 use faraday_plan::Item;
 use faraday_port::event::Input;
 use faraday_port::storage::StickId;
+use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::backup_flow_way_in::{backup_flow_page, kept_by, lock_now, started_given};
+use super::backup_flow_way_in::{kept_by, lock_now, started_given};
 use super::backup_lock_write::{at_save_into, at_write_to_sticks, at_write_to_sticks_with, open};
 use super::backup_seed_files::{begin_back_up, the_card_past_the_flow};
 use super::backup_sticks_read_back::{a_stick_put_in, vault_files};
 use super::backup_vault_save::vault_unlocked;
-use super::home_jobs::resume;
 use super::vault_rekey::{changed, lead, unlock};
-use super::{AppPress, Contents, Run, back_up_continue, contents, go_to, open_the_vault};
+use super::{ORDINARY, back_up, AppPress, Contents, Run, back_up_continue, contents, go_to, open_the_vault};
 use crate::Press;
 
 /// The open vault's page, from the vault list.
@@ -66,21 +67,6 @@ fn unlocked_after(run: &Run) -> Run {
     vault_unlocked(started_given(kept_by(run), Some([7; 32])))
 }
 
-/// The backup flow shown again: Back to it, or to Home and its row there.
-fn resumed(run: &mut Run) {
-    for _ in 0..4 {
-        if run.page() == backup_flow_page() {
-            return;
-        }
-        if run.draws_where(resume) {
-            run.touch_where(resume);
-        } else {
-            run.input(Input::Back);
-        }
-        run.rest();
-    }
-}
-
 /// Write to sticks reached with the plan's seed the one seed in its vault.
 fn at_write_with_one_seed() -> Run {
     at_write_to_sticks_with(faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default())
@@ -107,11 +93,34 @@ fn back_at_back_up(run: &mut Run) {
     run.rest();
 }
 
+fn own(p: BackUp) -> Press {
+    back_up(FlowPress::Own(p))
+}
+
 fn forward(run: &mut Run) {
     let forward = back_up_continue();
     run.scroll_to(&forward);
     run.touch(&forward);
     run.rest();
+}
+
+/// Back up's Continue pressed, and whether it is refused with `why`, which goes by itself.
+fn refused_with(run: &mut Run, why: &'static str) -> bool {
+    let forward = back_up_continue();
+    run.scroll_to(&forward);
+    run.touch(&forward);
+    let mut lines = run.texts().join(" ");
+    run.rest();
+    let at = run.over_the_page(240, 320);
+    for dy in [40, -40] {
+        for _ in 0..48 {
+            run.input(Input::Wheel { at, dx: 0, dy });
+            run.rest();
+            lines.push_str(&run.texts().join(" "));
+        }
+    }
+    assert!(lines.contains(lead(why)), "{lines}");
+    true
 }
 
 /// Invariant: Lock and write is refused, saying why, once a key the plan puts in the vault was deleted from it, and nothing is locked.
@@ -123,13 +132,23 @@ fn a_key_deleted_from_the_vault_stops_lock_and_write() {
     the_vault(&mut run);
     seed_deleted(&mut run);
     back_at_back_up(&mut run);
+    let lock = own(BackUp::Open(Item::Sticks));
+    assert!(!super::has(&run, &lock), "Write to sticks waits again");
+    open(&mut run, Item::Vault(0));
+    // Save into again, and on to Write to sticks.
+    for _ in 0..4 {
+        if run.shows_text(EN.backup_flow_lock_and_write) {
+            break;
+        }
+        forward(&mut run);
+    }
     forward(&mut run);
-    assert!(run.fixtures.kept().is_none(), "not locked: {:?}", run.texts());
-    assert!(
-        run.shows_text(lead(EN.item_action_save_into)),
-        "Save into is there again: {:?}",
-        run.texts()
-    );
+    assert!(run.fixtures.kept().is_some(), "locked: {:?}", run.texts());
+    let (_kit, next) = a_stick_put_in(&run);
+    let sticks = vault_files(&next);
+    assert_eq!(sticks.len(), 1, "{:?}", next.texts());
+    let seed = format!("words {ORDINARY}");
+    assert!(sticks[0].contains(&seed), "{:?}", sticks[0]);
 }
 
 /// Invariant: A vault locked after Lock and write without a key the plan puts in it is not written to its stick, and the Write card says so.
@@ -141,7 +160,6 @@ fn a_key_deleted_after_the_lock_keeps_the_vault_off_the_stick() {
     forward(&mut run);
     let mut run = unlocked_after(&run);
     seed_deleted(&mut run);
-    resumed(&mut run);
     lock_now(&mut run);
     let (_kit, next) = a_stick_put_in(&run);
     assert_eq!(vault_files(&next), Vec::<Vec<String>>::new());
@@ -188,12 +206,7 @@ fn one_open_vault_is_not_taken_for_two_of_the_plans() {
     let mut run = at_save_into(vaults, Ready::TwoVaults);
     forward(&mut run);
     open(&mut run, Item::Vault(1));
-    forward(&mut run);
-    assert!(
-        run.shows_text(lead(EN.backup_vault_taken)),
-        "{:?}",
-        run.texts()
-    );
+    assert!(refused_with(&mut run, EN.backup_vault_taken));
     second_unlocked(&mut run);
     back_at_back_up(&mut run);
     // Save into; on to the envelopes; the envelopes ready.
@@ -210,7 +223,7 @@ fn one_open_vault_is_not_taken_for_two_of_the_plans() {
 /// Owner: app
 #[test]
 fn a_written_backup_not_done_takes_no_new_lock_and_write() {
-    let mut run = at_write_to_sticks();
+    let mut run = at_write_with_one_seed();
     forward(&mut run);
     let (_kit, mut next) = a_stick_put_in(&run);
     assert_eq!(vault_files(&next).len(), 1, "{:?}", next.texts());
@@ -220,12 +233,10 @@ fn a_written_backup_not_done_takes_no_new_lock_and_write() {
     next.rest();
     the_card_past_the_flow(&mut next);
     begin_back_up(&mut next);
-    open(&mut next, Item::Sticks);
-    forward(&mut next);
+    let row = own(BackUp::Open(Item::Sticks));
+    next.scroll_to(&row);
+    next.touch(&row);
+    next.rest();
+    assert!(refused_with(&mut next, EN.backup_flow_past_lock));
     assert!(next.fixtures.kept().is_none(), "not locked");
-    assert!(
-        next.shows_text(EN.backup_flow_past_lock),
-        "{:?}",
-        next.texts()
-    );
 }

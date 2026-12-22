@@ -320,11 +320,11 @@ impl StepFlow for BackUp {
                     }
                 }
                 // Save into waits for a vault to be open, and for the answer to the last.
-                Some(Item::Vault(_)) if !self.rows().get(n).is_some_and(|r| r.done) => {
+                Some(Item::Vault(v)) if !self.rows().get(n).is_some_and(|r| r.done) => {
                     if self.vault_saving() {
                         Onward::Hidden
                     } else {
-                        Onward::of(self.vault_refusal(view))
+                        Onward::of(self.vault_refusal(v, view))
                     }
                 }
                 // The words are compared as the last is typed: the check has no Continue.
