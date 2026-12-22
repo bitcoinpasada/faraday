@@ -123,8 +123,18 @@ impl Restore {
         if kind.all_sign() {
             self.m = self.n;
         }
-        self.problem = None;
+        self.wallet_changed();
         self.next(crate::Step::Kind);
+    }
+
+    /// What the wallet is made of changed (its kind, quorum, account, path or a slot): a wallet
+    /// waiting for its confirmation was made of what stood before, and so was why the last make or
+    /// key was refused, so all go. Called wherever one of them changes, so Make the wallet never
+    /// confirms another wallet than the one shown.
+    pub(crate) fn wallet_changed(&mut self) {
+        self.confirm = None;
+        self.failed = None;
+        self.problem = None;
     }
 
     /// The fewest keys the wallet takes: as many as the seeds taken, and two for a multisig
@@ -159,6 +169,7 @@ impl Restore {
         if self.kind.all_sign() {
             self.m = self.n;
         }
+        self.wallet_changed();
     }
 
     /// The signatures stepped: from 1 to the keys; every key for MuSig2.
@@ -171,6 +182,7 @@ impl Restore {
             Count::More => self.m.saturating_add(1),
         }
         .clamp(1, self.n.max(1));
+        self.wallet_changed();
     }
 
     /// The seeds make the wallet: nothing comes from a description. The seeds taken so far go
@@ -179,7 +191,7 @@ impl Restore {
         self.forget_description();
         self.taken.clear();
         self.xpubs.clear();
-        self.problem = None;
+        self.wallet_changed();
         self.done[crate::Step::Seeds.index()] = false;
         self.next(crate::Step::Description);
     }
@@ -229,6 +241,7 @@ impl Restore {
         }
         if !self.taken.contains(&fp) {
             self.taken.push(fp);
+            self.wallet_changed();
         }
         self.problem = None;
         self.slot_forms = false;
@@ -303,7 +316,7 @@ impl Restore {
             && let Some(mark) = d.marks.iter_mut().find(|m| **m == Mark::Empty)
         {
             *mark = Mark::Away;
-            self.problem = None;
+            self.wallet_changed();
         }
     }
 
@@ -316,6 +329,7 @@ impl Restore {
             .filter(|m| **m == Mark::Away)
         {
             *mark = Mark::Empty;
+            self.wallet_changed();
         }
     }
 
@@ -404,7 +418,8 @@ impl Restore {
         self.close_field();
         self.pieces = faraday_codec::pieces::Pieces::new();
         self.taken.clear();
-        self.problem = None;
+        self.xpubs.clear();
+        self.wallet_changed();
         self.account_open = false;
         self.more_kinds = false;
         // The Vault question is done only once it is answered: a description read first waits
@@ -460,7 +475,7 @@ impl Restore {
         match self.cosigner(text, cx) {
             Ok(key) => {
                 self.xpubs.push(key);
-                self.problem = None;
+                self.wallet_changed();
                 FlowFx::<Restore>::none()
             }
             Err(why) => FlowFx::<Restore>::none().note(why),
@@ -560,6 +575,7 @@ impl Restore {
         // The cosigners' keys were taken at the account's path.
         if by.is_some() {
             self.xpubs.clear();
+            self.wallet_changed();
         }
     }
 
@@ -618,6 +634,7 @@ impl Restore {
         };
         self.asking = true;
         self.failed = None;
+        self.problem = None;
         // The session names the wallet and checks it against its keys and network.
         let add = session::AddWallet {
             policy,
@@ -1126,7 +1143,11 @@ impl StepFlow for Restore {
         // A key removed from the session is no seed Restore holds: its slot is open again.
         if let Notice::Shared(Changed::Session(session::Changed::KeyGone(_))) = n {
             let keys = cx.view.session.keys();
+            let held = self.taken.len();
             self.taken.retain(|fp| keys.position_of(fp.0).is_some());
+            if self.taken.len() < held {
+                self.wallet_changed();
+            }
             if let Some(d) = self.described.as_mut() {
                 for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
                     if *mark == Mark::Seed && !self.taken.contains(&slot.fingerprint) {

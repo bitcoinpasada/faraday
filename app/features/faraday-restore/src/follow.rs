@@ -147,6 +147,7 @@ impl Restore {
         }
         self.account_ask = None;
         self.close_field();
+        self.wallet_changed();
         if self.vault.answer().is_some() {
             self.at = Step::Description;
         }

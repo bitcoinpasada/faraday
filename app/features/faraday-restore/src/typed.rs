@@ -106,7 +106,7 @@ impl Restore {
                 Ok(key) => {
                     self.close_field();
                     self.xpubs.push(key);
-                    self.problem = None;
+                    self.wallet_changed();
                 }
                 Err(why) => self.field_note = Some(why),
             },
@@ -122,7 +122,6 @@ impl Restore {
         self.custom = custom;
         self.account_open = false;
         self.xpubs.clear();
-        self.confirm = None;
-        self.failed = None;
+        self.wallet_changed();
     }
 }
