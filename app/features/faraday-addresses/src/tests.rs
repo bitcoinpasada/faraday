@@ -185,6 +185,7 @@ fn leaving_stops_the_look_where_it_is() {
 /// Invariant: With no key and no wallet loaded no address is searched for, one typed or several of a file: the page says to load one, and no answer opens.
 /// Regression: An address checked with no wallet loaded read as "Not found".
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn nothing_is_searched_without_a_key_or_a_wallet() {
     let holding = view();
@@ -210,6 +211,7 @@ fn nothing_is_searched_without_a_key_or_a_wallet() {
 /// Invariant: Text that holds a secret, pasted or read from a file, is refused naming it, and the field is emptied so nothing of it or of the address before it stays.
 /// Regression: A pasted seed's words stayed in the field, or a file of words was read for addresses.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn a_secret_is_refused_and_the_field_emptied() {
     let (view, file, _) = with_files(view());
@@ -232,6 +234,7 @@ fn a_secret_is_refused_and_the_field_emptied() {
 /// Invariant: After a lock the typed text is gone and nothing of it is held.
 /// Regression: A lock left an address, or a secret mistyped into the field, in the state.
 /// Owner: app
+/// Slow (over 0.1 s): the wallet the view holds is loaded, and the text read for every kind of secret.
 #[test]
 fn a_lock_wipes_the_typed_text() {
     let view = view();
@@ -245,6 +248,7 @@ fn a_lock_wipes_the_typed_text() {
 /// Invariant: Once a character of a checked address is typed or erased its answer is gone, and Continue checks the text as it now stands.
 /// Regression: An edited address kept the answer of the one before it, so another address read as the wallet's own.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn an_edited_address_loses_its_answer() {
     let view = view();
@@ -359,6 +363,7 @@ fn each_address_of_a_files_list_is_drawn_whole() {
 /// Invariant: With a key loaded and no wallet, an address of the key's standard account (BIP-84 account 0, the published first receive address of the abandon-about words) is found and named as the key's account, not as a wallet.
 /// Regression: A loaded key with no wallet was told to load a wallet, or its standard accounts were not searched.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn a_loaded_keys_standard_account_is_found() {
     let view = abandon();
@@ -518,6 +523,7 @@ fn a_makes_answer_is_worded_in_its_own_check_and_a_new_make_clears_the_refusal()
 /// Invariant: Make from a find is refused, as Explore's is, when the key of the account is no longer loaded: nothing is sent to the session and the page says to load a key.
 /// Regression: Make added a "made here" wallet of a key that had left the session, with no check of the key or its first address.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn a_make_of_a_key_that_left_is_refused_before_the_session() {
     let with_key = abandon();
@@ -557,6 +563,7 @@ fn a_file_rows_find_offers_no_way_over() {
 /// Invariant: A find in a loaded wallet opens that wallet and offers no Make; a find in a key's account no wallet is made from makes one of that very account; once that wallet is loaded the find opens it.
 /// Regression: A find offered no way over, Make sent another account than the one found, or Make was still offered after the wallet was made.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
     let ways = |view: &TestView, state: &State| -> Vec<Press> {
@@ -606,6 +613,7 @@ fn a_find_opens_its_wallet_or_makes_one_of_its_account() {
 /// Invariant: Your choices names where the checked text came from (typed, scanned, a file by its name); Back from the Result keeps the text and Continue opens the same answer without checking again; Done on the Result ends the flow.
 /// Regression: Back from the Result emptied the field and lost the answer, or a file's or a scan's address was named as typed.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn the_result_names_its_source_and_back_keeps_the_text() {
     let (view, file, _) = with_files(view());
@@ -735,6 +743,7 @@ fn a_find_no_loaded_key_signs_for_offers_no_sign() {
 /// Invariant: An address of another network in a file's list is refused on its row, which opens no answer, while the others are checked.
 /// Regression: An address of another network read as not found, or its row opened an empty answer.
 /// Owner: app
+/// Slow (over 0.1 s): each check derives the first addresses of what is loaded.
 #[test]
 fn a_lists_address_of_another_network_opens_no_answer() {
     let (view, file, _) = with_files(view());

@@ -50,7 +50,8 @@ pub fn pasted_secret(c: &Compute, text: &str) -> Option<Secret> {
         TextCheck::SeedHex => return Some(Secret::Words),
     };
     Some(match kind {
-        K::SeedWords => Secret::Words,
+        // Words that fail their checksum, a node's words and a seed in a UR code are a seed too.
+        K::SeedWords | K::BadChecksum | K::Aezeed | K::UrSeed => Secret::Words,
         K::SeedQr | K::CompactSeedQr => Secret::SeedQr,
         K::Codex32Secret | K::Codex32Share | K::Slip39Share => Secret::Share,
         _ => Secret::PrivateKey,

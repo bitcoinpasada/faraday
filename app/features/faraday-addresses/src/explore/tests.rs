@@ -441,6 +441,7 @@ fn paste(state: &mut State, view: &TestView, text: &str) {
 /// Invariant: A paste into the search is reduced to its address from a payment link and taken; one that is empty, holds a secret (in a link's message too), has other characters or is over ninety characters is refused with its reason and leaves the box as it was.
 /// Regression: A pasted seed's words went into the search box, or a link was cut to its address before the check, so the words in its message were never reported.
 /// Owner: app
+/// Slow (over 0.1 s): each paste is read for every kind of secret.
 #[test]
 fn a_paste_into_the_search_is_checked() {
     let view = desktop();
@@ -448,13 +449,13 @@ fn a_paste_into_the_search_is_checked() {
     paste(&mut state, &view, "bitcoin:tb1qxyz?amount=1");
     assert_eq!(state.explore().query_field().secret().as_str(), "tb1qxyz");
     assert!(state.explore().note().is_none());
-    let secret: fn(Why) -> bool = |w| matches!(w, Why::Secret(_));
+    let words: fn(Why) -> bool = |w| w == Why::Secret(crate::Secret::Words);
     let nothing: fn(Why) -> bool = |w| w == Why::PastedNothing;
     let other: fn(Why) -> bool = |w| w == Why::NotSearchable;
     for (text, why) in [
         ("  ".to_owned(), nothing),
-        (WORDS.to_owned(), secret),
-        (format!("bitcoin:tb1qxyz?message={WORDS}"), secret),
+        (WORDS.to_owned(), words),
+        (format!("bitcoin:tb1qxyz?message={WORDS}"), words),
         ("not an address".to_owned(), other),
         ("a".repeat(91), other),
     ] {
@@ -467,6 +468,7 @@ fn a_paste_into_the_search_is_checked() {
 /// Invariant: Make a wallet is offered at a standard account of a loaded key and sends one AddWallet that, answered, shows the wallet made; it is not offered at the other network's coin type, and an answer to an earlier ask is dropped.
 /// Regression: A wallet was offered at a path that is no standard account, or an answer after a leave was taken as the made wallet.
 /// Owner: app
+/// Slow (over 0.1 s): each Make derives the account and its first address.
 #[test]
 fn a_wallet_is_made_only_at_a_standard_account() {
     let spending = kits().into_iter().find(|k| k.id == "spending").unwrap();
@@ -572,6 +574,7 @@ fn a_script_button_sets_the_script_it_names() {
 /// Invariant: The made wallet's note opens the wallet it names, and the page's own Open opens the wallet of the account shown; with no wallet made the note's Open sends nothing, and when the path moves to an account a wallet of which exists each button opens its own.
 /// Regression: The note's Open sent the wallet of the path shown now, so after a path change it opened another wallet than the note named.
 /// Owner: app
+/// Slow (over 0.1 s): two wallets and a key are loaded, then an account is made.
 #[test]
 fn the_made_wallet_is_opened_from_explore() {
     let kit = |id: &str| kits().into_iter().find(|k| k.id == id).unwrap();
@@ -725,22 +728,39 @@ fn a_refused_make_is_said_of_its_own_account_alone() {
     assert!(state.explore().make_error().is_none());
 }
 
-/// Invariant: When the key explored leaves the session Explore goes on with the first key loaded, showing its address and nothing of the key that left.
-/// Regression: Explore asked for a key to be loaded while another one was, with no way to choose it on a narrow page.
+/// Invariant: When the key explored leaves the session, one chosen or the first one loaded, Explore goes on with the first key still loaded: its address is shown, nothing of either key is on show, and an eye pressed before opens nothing.
+/// Regression: Explore asked for a key to be loaded while another one was, or drew the words of the key left for an eye opened on the one that went.
 /// Owner: app
 #[test]
 fn a_key_that_leaves_hands_explore_to_the_first_one_loaded() {
-    let two = view().with_key(faraday_testkit::test_seeds()[0]);
-    let gone = two.ctx().view.session.key_ids()[1];
-    let one = view();
-    let mut state = opened(&two);
-    let _ = press(&mut state, &two, X::Key(1));
-    assert!(!has(&shown(&two, &state), FIRST));
-    eye(&mut state, &two, Eye::Xprv);
-    let change = faraday_kernel::shared::Changed::Session(session::Changed::KeyGone(gone));
-    let _ = notice(&mut state, &one, Notice::Shared(&change));
-    let rows = shown(&one, &state);
-    assert!(has(&rows, FIRST) && !has(&rows, "xprv"));
+    let bacon = faraday_testkit::test_seeds()[0];
+    let without_abandon = TestView::device_on(Network::Mainnet)
+        .with_selftest_passed()
+        .with_key(bacon);
+    let two = view().with_key(bacon);
+    let ids = two.ctx().view.session.key_ids();
+    let address = |view: &TestView, state: &State| {
+        let rows = shown(view, state).into_iter();
+        rows.map(|(_, v)| v).find(|v| v.starts_with("bc1q"))
+    };
+    for (chosen, gone, rest) in [(Some(1), ids[1], view()), (None, ids[0], without_abandon)] {
+        let mut state = opened(&two);
+        if let Some(i) = chosen {
+            let _ = press(&mut state, &two, X::Key(i));
+        }
+        eye(&mut state, &two, Eye::Secret);
+        assert!(state.explore().shown().any());
+        let asked = press(&mut state, &two, X::Eye(Eye::Xprv));
+        let change = faraday_kernel::shared::Changed::Session(session::Changed::KeyGone(gone));
+        let _ = notice(&mut state, &rest, Notice::Shared(&change));
+        answered(&mut state, &rest, &asked);
+        let rows = shown(&rest, &state);
+        for secret in ["abandon", "bacon", "xprv"] {
+            assert!(!has(&rows, secret), "{secret}");
+        }
+        assert_eq!(address(&rest, &state), address(&rest, &opened(&rest)));
+        assert!(address(&rest, &state).is_some());
+    }
 }
 
 /// Invariant: The path box holds the path the page reads, before it is touched as after a key typed in it.
