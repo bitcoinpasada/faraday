@@ -8,8 +8,8 @@ use faraday_plan::{Answers, Mapped, Shape};
 use faraday_text::Text;
 
 use super::held::{
-    beside_token, is_record, key_token, loaded_token, passphrase_token, plan_token, set_token,
-    share_token, string_token, wallet_token,
+    beside_token, is_record, key_token, loaded_token, other_token, passphrase_token, plan_token,
+    set_token, share_token, string_token, unread_token, wallet_token,
 };
 use crate::message::Public;
 
@@ -204,10 +204,11 @@ pub fn vault_bars(p: &Planned<'_>, v: usize) -> Bars {
 
 impl Bars {
     /// The first thing a vault holding `held` holds that only another vault of the plan is to
-    /// hold, but for what this backup itself wrote there (`wrote`), which a save takes out.
+    /// hold, but for what this backup itself wrote there (`wrote`), which a save takes out. A
+    /// passphrase told by its name alone counts: its key's fingerprint is of that passphrase.
     #[must_use]
     pub fn taken(&self, held: &[Text], wrote: &[Text]) -> Option<Part> {
-        let theirs = |t: &Text| held.contains(t) && !wrote.contains(t);
+        let theirs = |t: &Text| (held.contains(t) || is_unsure(t, held)) && !wrote.contains(t);
         self.others.iter().find(|(_, t)| theirs(t)).map(|x| x.0)
     }
 
@@ -227,6 +228,12 @@ impl Bars {
         out.retain(|t| old(t) || moved(t));
         out
     }
+}
+
+/// Whether a vault that holds `held` holds a string or a passphrase named as `token` that was never
+/// compared with the plan's, its key not loaded: it may be the one of that name or another.
+fn is_unsure(token: &str, held: &[Text]) -> bool {
+    held.contains(&unread_token(token)) && held.contains(&other_token(token))
 }
 
 /// What a save into a vault that holds `held` takes out of it, of what the plan does not put
@@ -267,7 +274,7 @@ pub fn first_barred(
 
 /// What a vault that holds `held` holds beside what the plan puts there, which no save takes out
 /// and its item names: a passphrase stored with words the plan wants alone, a string another vault
-/// is to hold and nothing else has, and what this backup wrote and nothing else has now, or another
+/// is to hold and nothing else has, or one of that name whose key is not loaded, and what this backup wrote and nothing else has now, or another
 /// wallet there needs.
 #[must_use]
 pub fn stays(needs: &[Need], bars: &Bars, held: &[Text], wrote: &[Text]) -> Vec<Stays> {
@@ -277,7 +284,8 @@ pub fn stays(needs: &[Need], bars: &Bars, held: &[Text], wrote: &[Text]) -> Vec<
         (Part::Seed(s), Some(more)) if kept(more) => Some(Stays::WithWords(s)),
         _ => None,
     });
-    let strings = bars.strings.iter().filter(|(_, t)| kept(t));
+    let strings = bars.strings.iter();
+    let strings = strings.filter(|(_, t)| kept(t) || is_unsure(t, held));
     let strings = strings.map(|(part, _)| Stays::Part(*part));
     let more = |t: &Text| needs.iter().any(|n| n.more.as_ref() == Some(t));
     let barred = |t: &Text| bars.others.iter().chain(&bars.strings).any(|(_, x)| x == t);

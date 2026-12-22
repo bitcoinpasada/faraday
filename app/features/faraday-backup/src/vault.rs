@@ -583,11 +583,13 @@ impl BackUp {
 /// What a vault holds, read as `now` after it was read as `was`. A string or a passphrase kept alone
 /// is told by its name, and is the plan's only once it was compared with the session's: read while
 /// its key is not loaded, it is what the last comparison in this opening of the vault (`same`) found
-/// it, and another one than the plan's where there was none.
-fn compared(now: &[Text], was: &[Text], same: bool) -> Vec<Text> {
+/// it, and another one than the plan's where there was none: its unread token stays beside it, so
+/// that its item can name what may be another vault's.
+pub(crate) fn compared(now: &[Text], was: &[Text], same: bool) -> Vec<Text> {
     let known = |t: &Text| same && was.contains(t);
     let unread = |t: &Text| now.contains(&unread_token(t)) && !known(t);
-    let tokens = now.iter().filter(|t| !t.starts_with('?'));
+    let still = |t: &Text| t.strip_prefix('?').is_none_or(|of| !known(&Text::of(of)));
+    let tokens = now.iter().filter(|t| still(t));
     tokens
         .map(|t| if unread(t) { other_token(t) } else { t.clone() })
         .collect()

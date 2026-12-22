@@ -4,7 +4,7 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::StepFlow;
-use faraday_kernel::vaults::{BackupSaved, Part};
+use faraday_kernel::vaults::{BackupSaved, Bars, Part, Stays, stays, string_token, unread_token};
 use faraday_keys::vault::IntoRecord;
 use faraday_keys::{Part as Kept, Reveal};
 use faraday_plan::{Answers, At, Item, Spot, Tag, What};
@@ -12,6 +12,7 @@ use faraday_vault::Record;
 
 use super::handover::{in_vaults, planned_as, with_a_passphrase};
 use super::on;
+use crate::vault::compared;
 use crate::tests_plan::shelf_with;
 use crate::{Own, Refusal};
 
@@ -86,4 +87,25 @@ fn a_passphrase_beside_words_wanted_alone_is_named() {
     let _ = flow.own(Own::VaultSaved(done), &cx);
     let named: Vec<Part> = flow.staying_needs(0).iter().map(|n| n.part).collect();
     assert_eq!(named, [Part::Passphrase(0)]);
+}
+
+/// Invariant: A codex32 string of the name of one another vault of the plan is to hold is named on the item of the vault that has it while its key is not loaded, and no longer once the key says it is another string.
+/// Regression: Read with its key gone the string counted as another than the plan's and nothing named it, so the item was done over what may be another vault's string.
+/// Owner: app
+#[test]
+fn a_string_told_by_its_name_alone_is_named() {
+    let string = string_token("73c5da0a", 2, *b"cash", b'c');
+    let bars = Bars {
+        strings: vec![(Part::String(0, 2), string.clone())],
+        ..Bars::default()
+    };
+    let named = |now: &[faraday_text::Text]| {
+        let holds = compared(now, &[], true);
+        let named = stays(&[], &bars, &holds, &[]).into_iter();
+        named
+            .filter(|s| matches!(s, Stays::Part(Part::String(0, 2))))
+            .count()
+    };
+    assert_eq!(named(&[string.clone(), unread_token(&string)]), 1);
+    assert_eq!(named(&[faraday_kernel::vaults::other_token(&string)]), 0);
 }
