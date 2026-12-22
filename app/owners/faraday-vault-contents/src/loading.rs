@@ -724,19 +724,3 @@ fn opens(state: &State, press: crate::Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         _ => Effects::none(),
     }
 }
-
-/// For a test: the seeds sheet put up for a seed of vault `id`.
-#[cfg(test)]
-pub(crate) fn put_seeds_for_test(state: &mut State, id: VaultId) {
-    put_seeds(
-        state,
-        (Text::of("w"), crate::tests::savings_policy()),
-        Vec::new(),
-        vec![PassSeed {
-            vault: id,
-            record: 0,
-            vault_name: Text::of("v"),
-            line: Text::of("l"),
-        }],
-    );
-}

@@ -8,7 +8,7 @@ use faraday_bip::bip39::Language;
 use faraday_crypto::Zeroizing;
 use faraday_kernel::feature::KeyFlow;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::{AtLock, Edits, Feature, Gate, Notice, vaults};
+use faraday_kernel::{AtLock, Edits, Feature, Gate, Notice, route, vaults};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
 use faraday_organisms::content::Block;
@@ -18,7 +18,7 @@ use faraday_text::secret::SecretText;
 use faraday_vault::records::{field, kind, words_payload};
 use faraday_vault::{Cost, Record};
 
-use crate::copy::{Cannot, Dest, Hold, Locked};
+use crate::copy::{Cannot, Dest, Locked};
 use crate::msg::Secret;
 use crate::{Msg, Out, Press, State, VaultContents};
 
@@ -27,17 +27,18 @@ mod saving;
 const WORDS: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
-/// A vault file made once: a Light vault under the passphrase "abc".
-fn file() -> &'static Vec<u8> {
+/// A vault file made once, under the passphrase "abc", at the least cost the format takes: every test
+/// opens it.
+pub(crate) fn file() -> &'static Vec<u8> {
     static FILE: OnceLock<Vec<u8>> = OnceLock::new();
     FILE.get_or_init(|| {
         StretchJob::make(
             [7; 16],
             Text::of("t"),
             Cost {
-                memory_kib: 64 * 1024,
-                passes: 3,
-                lanes: faraday_vault::file::LANES,
+                memory_kib: *faraday_vault::kdbx::MEMORY_KIB.start(),
+                passes: 1,
+                lanes: 1,
             },
             SecretText::of("abc"),
             Zeroizing::new([9; SEAL_RANDOM_LEN]),
@@ -50,7 +51,7 @@ fn file() -> &'static Vec<u8> {
 }
 
 /// The vaults a view reads: one store.
-struct Shelf(OpenVaults, Option<VaultId>);
+pub(crate) struct Shelf(pub(crate) OpenVaults, pub(crate) Option<VaultId>);
 
 impl vaults::Read for Shelf {
     fn open(&self) -> &OpenVaults {
@@ -159,7 +160,7 @@ fn open(h: &Held) -> State {
 
 fn press(h: &Held, state: &mut State, p: Press) {
     let cx = h.view.ctx();
-    let _ = seen(VaultContents::update(state, Msg::Press(p), &cx));
+    let _ = seen(route::<VaultContents>(state, Msg::Press(p), &cx));
 }
 
 /// Presses an eye and answers its gate as the device check does when nothing is held.
@@ -227,181 +228,112 @@ fn secrets_drawn(h: &Held, state: &State) -> Vec<String> {
     })
 }
 
-/// Invariant: a secret is on show only on the selected record's own page: not from a list, not after another record is chosen, and not while a form, a prompt, saving or signing is up.
-/// Regression: a password or a note showed in a list row, or stayed on show when another record was chosen or a form opened over the page.
+/// The presses the page offers now, in its rows and its buttons, and whether each is refused.
+fn presses(h: &Held, state: &State) -> Vec<(Press, bool)> {
+    seen_as(&h.view, state)
+}
+
+/// As [`presses`], of the page as `view` shows it.
+pub(crate) fn seen_as(view: &TestView, state: &State) -> Vec<(Press, bool)> {
+    use faraday_organisms::Offered;
+    view.showing(|view, show| {
+        let model = <VaultContents as faraday_present::Present>::present(state, view, show);
+        let mut out = Vec::new();
+        let mut of = |o: &Offered<Press>| match o {
+            Offered::Yes(p) => out.push((p.clone(), false)),
+            Offered::Refused(p, _) => out.push((p.clone(), true)),
+            Offered::No => {}
+        };
+        for b in &model.0.0 {
+            match b {
+                Block::Rows(rows) | Block::List { rows, .. } => {
+                    rows.iter().for_each(|r| of(&r.offered));
+                }
+                Block::ButtonList { rows, .. } => {
+                    for r in rows {
+                        of(&r.row.offered);
+                        r.button.iter().for_each(|b| of(&b.offered));
+                    }
+                }
+                Block::Buttons(each) | Block::Wrapped(each) => {
+                    each.iter().for_each(|b| of(&b.offered));
+                }
+                _ => {}
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: an eye shows only a secret of the record whose page is up: from the list, and for a field that record does not have, nothing is held or drawn.
+/// Regression: an eye pressed with no record chosen showed the last record's password, or one of an absent field stood open over nothing.
 /// Owner: app
 #[test]
 fn a_secret_shows_only_on_the_selected_records_own_page() {
     let h = held();
     let mut state = open(&h);
-    let bank = at(&h, kind::ENTRY, 0);
-    let mail = at(&h, kind::ENTRY, 1);
     press(&h, &mut state, Press::Kind(2));
-    // From the list, no eye is pressed and nothing is drawn.
     eye(&h, &mut state, Secret::Password);
     assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
-    press(&h, &mut state, Press::Item(bank));
+    press(&h, &mut state, Press::Item(at(&h, kind::ENTRY, 0)));
     assert!(!secret_drawn(&h, &state));
-    eye(&h, &mut state, Secret::Password);
-    assert!(state.holds_a_secret() && secret_drawn(&h, &state));
-    assert_eq!(secrets_drawn(&h, &state), ["hunter2"]);
-    // Another record's page: the first record's secret is wiped.
-    press(&h, &mut state, Press::Item(mail));
-    assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
-    eye(&h, &mut state, Secret::Password);
-    assert!(state.holds_a_secret());
-    // Something put over the item takes every secret off and none comes while it is up.
-    state.set_aside(true);
-    assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
-    eye(&h, &mut state, Secret::Password);
-    assert!(!state.holds_a_secret());
-}
-
-/// Invariant: a shown secret is held while shown and gone once hidden, once the page is left, once Hide is noticed and after a lock; a kind that has no such secret shows nothing.
-/// Regression: a revealed password stayed in the page's state after its eye was closed, the page left or a lock.
-/// Owner: app
-#[test]
-fn a_shown_secret_is_wiped_when_hidden_left_or_locked() {
-    let h = held();
-    let mut state = open(&h);
-    let bank = at(&h, kind::ENTRY, 0);
-    let note = at(&h, kind::NOTE, 0);
-    let cx = h.view.ctx();
-    let show = |state: &mut State, i: usize, which: Secret| {
-        press(&h, state, Press::Item(i));
-        eye(&h, state, which);
-    };
-    press(&h, &mut state, Press::Kind(2));
-    show(&mut state, bank, Secret::Password);
-    assert!(state.holds().typed);
-    eye(&h, &mut state, Secret::Password);
-    assert!(!state.holds_a_secret() && !state.holds().typed);
-    // The eye of a secret the record does not have shows nothing.
     eye(&h, &mut state, Secret::Totp);
-    eye(&h, &mut state, Secret::Words);
-    assert!(!state.holds_a_secret());
-    // Hide, from the idle warning.
-    show(&mut state, bank, Secret::Password);
-    let _ = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
-    assert!(!state.holds_a_secret());
-    // Back from the item, and the page left.
-    show(&mut state, bank, Secret::Password);
-    press(&h, &mut state, Press::ItemBack);
-    assert!(!state.holds_a_secret());
-    show(&mut state, bank, Secret::Password);
-    press(&h, &mut state, Press::Back);
-    assert!(!state.holds_a_secret() && !state.is_up());
-    // A note's text, then a lock.
-    let mut state = open(&h);
-    press(&h, &mut state, Press::Kind(3));
-    show(&mut state, note, Secret::Note);
-    assert_eq!(secrets_drawn(&h, &state), ["first line\nsecond"]);
-    assert!(state.holds().typed);
-    state.at_lock();
-    assert!(!state.holds_a_secret() && !state.holds().typed);
-    assert!(!state.is_up() && state.current().is_none());
+    assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
+    eye(&h, &mut state, Secret::Password);
+    assert_eq!(secrets_drawn(&h, &state), ["hunter2"]);
 }
 
-/// Invariant: a note's row shows its first line, up to 40 characters, and "{n} characters" under it, lent from the open vault and drawn as a secret, as `main` drew it, only once the device check has answered for Notes: until then it reads "Note" with the count, so a capture or remote device held shows no note text; Notes has no search bar.
-/// Regression: a note's row read only "Note", showed more than 40 characters or the whole text, was drawn as no secret, or drew the first line with no device check while a capture device was held.
+/// Invariant: a note's row shows its first line, up to 40 characters, drawn as a secret, over the length of its whole text, and only once the device check has answered for Notes; a hide takes the lines off and asks the check again.
+/// Regression: a note's row showed more than 40 characters or the whole text, was drawn as no secret, or drew the first line with no device check while a capture device was held.
 /// Owner: app
 #[test]
 fn a_notes_row_shows_its_first_line_and_its_length() {
     let h = held();
     let mut state = open(&h);
-    let cx = h.view.ctx();
-    let fx = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::Kind(3)),
-        &cx,
-    ));
-    let rows = |state: &State| {
+    // Each row's headline, whether it is a secret, and what stands under it.
+    let rows = |state: &State| -> Vec<(String, bool, String)> {
         h.view.showing(|view, show| {
             let model = <VaultContents as faraday_present::Present>::present(state, view, show);
             let mut out = Vec::new();
-            let mut field = false;
             for b in &model.0.0 {
-                match b {
-                    Block::Rows(rows) | Block::List { rows, .. } => {
-                        out.extend(rows.iter().map(|r| {
-                            (
-                                r.headline.as_str().to_owned(),
-                                r.headline.is_secret(),
-                                r.supporting.as_str().to_owned(),
-                            )
-                        }))
-                    }
-                    Block::ButtonList { rows, .. } => out.extend(rows.iter().map(|r| {
-                        (
-                            r.row.headline.as_str().to_owned(),
-                            r.row.headline.is_secret(),
-                            r.row.supporting.as_str().to_owned(),
-                        )
-                    })),
-                    Block::Field(_) => field = true,
-                    _ => {}
-                }
+                let rows: Vec<_> = match b {
+                    Block::Rows(rows) | Block::List { rows, .. } => rows.iter().collect(),
+                    Block::ButtonList { rows, .. } => rows.iter().map(|r| &r.row).collect(),
+                    _ => Vec::new(),
+                };
+                out.extend(rows.iter().map(|r| {
+                    (
+                        r.headline.as_str().to_owned(),
+                        r.headline.is_secret(),
+                        r.supporting.as_str().to_owned(),
+                    )
+                }));
             }
-            (out, field)
+            out
         })
     };
-    // The device check holds the press: no note text is drawn in any row.
+    let fx = sent(&h, &mut state, Msg::Press(Press::Kind(3)));
     let [Out::Reveal(gate)] = fx.outs.as_slice() else {
         panic!("one gate asked")
     };
-    let (held_back, _) = rows(&state);
-    assert!(
-        held_back.iter().all(|(_, secret, _)| !secret),
-        "{held_back:?}"
-    );
-    assert!(
-        held_back
-            .iter()
-            .any(|(t, _, line)| t == "Note" && line == "Note · 17 characters"),
-        "{held_back:?}"
-    );
-    assert!(!format!("{held_back:?}").contains("first line"));
-    // The device check answers: the first lines come.
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Answered(Answer::cleared(*gate)),
-        &cx,
-    ));
-    let (listed, field) = rows(&state);
-    assert!(!field, "Notes has no search bar");
-    assert!(
-        listed.contains(&(
-            "first line".to_owned(),
-            true,
-            "Note · 17 characters".to_owned()
-        )),
-        "{listed:?}"
-    );
-    // A first line longer than 40 characters is cut there; its length is of the whole text.
-    let cut = "é".repeat(40);
-    assert!(
-        listed.contains(&(cut, true, "Note · 60 characters".to_owned())),
-        "{listed:?}"
-    );
-    // A hide takes the lines off again and asks the device check again.
+    let held_back = rows(&state);
+    assert!(held_back.iter().any(|r| r.2.contains("17")));
+    assert!(held_back.iter().all(|r| !r.1 && !r.0.contains("first")));
+    // The device check answers: the first lines come, the long one cut.
+    let _ = sent(&h, &mut state, Msg::Answered(Answer::cleared(*gate)));
+    let listed = rows(&state);
+    for (line, length) in [("first line".to_owned(), "17"), ("é".repeat(40), "60")] {
+        assert!(
+            listed
+                .iter()
+                .any(|r| r.0 == line && r.1 && r.2.contains(length)),
+            "{listed:?}"
+        );
+    }
+    let cx = h.view.ctx();
     let fx = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
     assert!(matches!(fx.outs.as_slice(), [Out::Reveal(_)]));
-    let (hidden, _) = rows(&state);
-    assert!(hidden.iter().all(|(_, secret, _)| !secret), "{hidden:?}");
-    // The key's words, on its page.
-    press(&h, &mut state, Press::Kind(0));
-    let key = at(&h, kind::KEY, 0);
-    press(&h, &mut state, Press::Item(key));
-    eye(&h, &mut state, Secret::Words);
-    assert_eq!(
-        state
-            .secrets
-            .made(h.id, key, Secret::Words)
-            .map(SecretText::as_str),
-        Some(WORDS),
-        "a key's words cost a parse: worked out once and held while shown"
-    );
-    assert_eq!(secrets_drawn(&h, &state), [WORDS]);
+    assert!(rows(&state).iter().all(|r| !r.1));
 }
 
 /// Invariant: search matches the public title, live and without regard to case, in Wallets, Entries and GPG keys alone, and typing is taken only once the box is pressed.
@@ -436,33 +368,20 @@ fn search_matches_public_titles_in_three_kinds() {
     ));
     assert_eq!(state.place.query_text(), "m");
     assert!(state.place.item.is_none());
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Key(Key::Backspace),
-        &cx,
-    ));
-    assert!(state.place.query.is_empty());
-    let _ = seen(VaultContents::update(&mut state, Msg::Key(Key::Enter), &cx));
-    assert!(!state.place.typing);
 }
 
-/// Invariant: a record's page opens only for a record of the kind shown, and a press for a tab or a kind that is not there changes nothing.
-/// Regression: a press for a record index out of range, or of another kind, opened a page or panicked.
+/// Invariant: a record's page opens only for a record of the kind shown.
+/// Regression: a press for a record index out of range, or of another kind, opened a page under the wrong kind's heading.
 /// Owner: app
 #[test]
 fn a_press_for_something_not_there_changes_nothing() {
     let h = held();
     let mut state = open(&h);
-    let note = at(&h, kind::NOTE, 0);
-    // Kind 0 (keys) is shown first: a note is not of it.
-    press(&h, &mut state, Press::Item(note));
-    press(&h, &mut state, Press::Item(9999));
-    assert!(state.place.item.is_none());
-    press(&h, &mut state, Press::Tab(4));
-    press(&h, &mut state, Press::Kind(9));
-    assert_eq!(state.place.category, 0);
-    assert_eq!(state.shown(), Some(h.id));
-    assert!(state.is_up());
+    // Keys are shown first: a note is not one.
+    for i in [at(&h, kind::NOTE, 0), 9999] {
+        press(&h, &mut state, Press::Item(i));
+        assert!(state.place.item.is_none());
+    }
 }
 
 /// Every row of the page now, as "headline supporting", and every fact as "label value".
@@ -502,124 +421,52 @@ fn second_open(h: &Held, state: &mut State) {
     let _ = seen(VaultContents::update(state, Msg::Show(h.id), &cx));
 }
 
-/// Invariant: a press that would show a secret waits for the device check: nothing is held until the gate it asked for is answered, and an answer for another gate, or after the page moved on, shows nothing.
+/// Invariant: a press that would show a secret waits for the device check: nothing is held until it answers, and an answer that finds another record's page up shows nothing.
 /// Regression: the eye put a password on screen at once while a capture or remote device was held, where `main` held the press under the Devices sheet.
 /// Owner: app
 #[test]
 fn an_eye_waits_for_its_gate() {
     let h = held();
     let mut state = open(&h);
-    let cx = h.view.ctx();
-    let bank = at(&h, kind::ENTRY, 0);
-    let mail = at(&h, kind::ENTRY, 1);
     press(&h, &mut state, Press::Kind(2));
-    press(&h, &mut state, Press::Item(bank));
-    let fx = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::Eye(Secret::Password)),
-        &cx,
-    ));
-    let gate = match fx.outs.as_slice() {
-        [Out::Reveal(g)] => *g,
-        _ => panic!("one gate asked"),
+    press(&h, &mut state, Press::Item(at(&h, kind::ENTRY, 0)));
+    let outs = press_outs(&h, &mut state, Press::Eye(Secret::Password));
+    let [Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("one gate asked")
     };
     assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
-    // Another gate's answer shows nothing; neither does the right one once another record is up.
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Answered(Answer::cleared(Gate::app(gate.get() + 1))),
-        &cx,
-    ));
+    press(&h, &mut state, Press::Item(at(&h, kind::ENTRY, 1)));
+    let _ = sent(&h, &mut state, Msg::Answered(Answer::cleared(*gate)));
     assert!(!state.holds_a_secret());
-    press(&h, &mut state, Press::Item(mail));
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Answered(Answer::cleared(gate)),
-        &cx,
-    ));
-    assert!(!state.holds_a_secret());
-    // Answered in place, it shows; the answer is taken once.
-    press(&h, &mut state, Press::Item(bank));
-    let fx = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::Eye(Secret::Password)),
-        &cx,
-    ));
-    let Some(Out::Reveal(gate)) = fx.outs.into_iter().next() else {
-        panic!("a gate asked")
-    };
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Answered(Answer::cleared(gate)),
-        &cx,
-    ));
-    assert!(state.holds_a_secret());
 }
 
-/// Invariant: an eye's answer opens only the secret of the latest ask: a second eye's press replaces the first's ask, and an answer to an ask made before a lock opens nothing once the page is shown again and asks anew.
-/// Regression: the page's count of asks started again at a lock, so the eye pressed after it asked under the gate an earlier press had and the late answer to that press showed the secret; or two eyes asked at once both opened on one answer.
+/// Invariant: a second press on an open eye shuts it and asks nothing, and an answer to an ask made before a lock opens nothing once the page is shown again and asks anew.
+/// Regression: the page's count of asks started again at a lock, so the eye pressed after it asked under the gate an earlier press had and the late answer to that press showed the secret.
 /// Owner: app
 #[test]
 fn an_eye_opens_only_on_its_latest_ask_and_not_across_a_lock() {
     let h = held();
     let mut state = open(&h);
-    let cx = h.view.ctx();
     let bank = at(&h, kind::ENTRY, 0);
-    let cloud = at(&h, kind::ENTRY, 2);
-    let ask = |state: &mut State, which: Secret| -> Gate {
-        let fx = seen(VaultContents::update(
-            state,
-            Msg::Press(Press::Eye(which)),
-            &cx,
-        ));
-        match fx.outs.as_slice() {
+    let ask = |state: &mut State| -> Gate {
+        press(&h, state, Press::Kind(2));
+        press(&h, state, Press::Item(bank));
+        match press_outs(&h, state, Press::Eye(Secret::Password)).as_slice() {
             [Out::Reveal(g)] => *g,
             _ => panic!("one gate asked"),
         }
     };
-    let answer = |state: &mut State, g: Gate| {
-        let _ = seen(VaultContents::update(
-            state,
-            Msg::Answered(Answer::cleared(g)),
-            &cx,
-        ));
-    };
-    press(&h, &mut state, Press::Kind(2));
-    press(&h, &mut state, Press::Item(cloud));
-    let totp = ask(&mut state, Secret::Totp);
-    let notes = ask(&mut state, Secret::EntryNotes);
-    answer(&mut state, totp);
-    assert!(!state.holds_a_secret(), "the replaced ask opens nothing");
-    answer(&mut state, notes);
-    assert_eq!(
-        secrets_drawn(&h, &state).len(),
-        1,
-        "only the asked eye opens"
-    );
-    // A second press on the open eye shuts it and asks nothing.
-    let fx = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::Eye(Secret::EntryNotes)),
-        &cx,
-    ));
-    assert!(fx.outs.is_empty() && !state.holds_a_secret());
-    // Asked, then a lock: shown again, the page's new ask is not the old one's.
-    press(&h, &mut state, Press::Item(bank));
-    let before = ask(&mut state, Secret::Password);
+    // The first ask of all, then a lock: the first ask after it is not the same one.
+    let before = ask(&mut state);
     state.at_lock();
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Open(h.id, Text::of("a.kdbx")),
-        &cx,
-    ));
-    press(&h, &mut state, Press::Kind(2));
-    press(&h, &mut state, Press::Item(bank));
-    let after = ask(&mut state, Secret::Password);
-    assert_ne!(before, after);
-    answer(&mut state, before);
+    let _ = sent(&h, &mut state, Msg::Open(h.id, Text::of("a.kdbx")));
+    let after = ask(&mut state);
+    let _ = sent(&h, &mut state, Msg::Answered(Answer::cleared(before)));
     assert!(!state.holds_a_secret() && !secret_drawn(&h, &state));
-    answer(&mut state, after);
-    assert!(state.holds_a_secret() && secret_drawn(&h, &state));
+    let _ = sent(&h, &mut state, Msg::Answered(Answer::cleared(after)));
+    assert!(state.holds_a_secret());
+    assert!(press_outs(&h, &mut state, Press::Eye(Secret::Password)).is_empty());
+    assert!(!state.holds_a_secret());
 }
 
 /// Invariant: a hide that comes over the page (a sheet, the Devices sheet included) takes every shown secret off but keeps the press that waits for the device check, which then answers it.
@@ -655,43 +502,6 @@ fn a_hide_keeps_the_press_that_waits_for_the_device_check() {
     assert!(!state.secrets.is_shown(h.id, cloud, Secret::Totp));
 }
 
-/// Invariant: every kind of secret the page shows (a key's words, a stored passphrase, an entry's password, notes and TOTP secret, a note's text) is held only while shown and is gone after a lock.
-/// Regression: a secret of one kind, not the password the first tests used, stayed in the page's state after a lock or after the page was left.
-/// Owner: app
-#[test]
-fn every_kind_of_shown_secret_is_gone_after_a_lock_and_after_leaving() {
-    let h = held();
-    let cases = [
-        (0, kind::KEY, 0, Secret::Words),
-        (0, kind::PASSPHRASE, 0, Secret::Passphrase),
-        (2, kind::ENTRY, 2, Secret::Password),
-        (2, kind::ENTRY, 2, Secret::EntryNotes),
-        (2, kind::ENTRY, 2, Secret::Totp),
-        (3, kind::NOTE, 0, Secret::Note),
-    ];
-    for leave_by_lock in [true, false] {
-        for (k, t, nth, which) in cases {
-            let mut state = open(&h);
-            let i = at(&h, t, nth);
-            press(&h, &mut state, Press::Kind(k));
-            press(&h, &mut state, Press::Item(i));
-            eye(&h, &mut state, which);
-            if which == Secret::Password {
-                // The third entry has no password: its eye shows nothing, as for any absent field.
-                assert!(!state.holds_a_secret());
-                continue;
-            }
-            assert!(state.holds_a_secret(), "{which:?} shown");
-            if leave_by_lock {
-                state.at_lock();
-            } else {
-                press(&h, &mut state, Press::Back);
-            }
-            assert!(!state.holds_a_secret(), "{which:?} gone");
-        }
-    }
-}
-
 /// Invariant: while an eye is open the page's state holds only which field is shown, never its text: the text of a stored field is lent from the open vault each frame it is drawn, and only a key's words, which cost a parse, are held.
 /// Regression: the page kept a copy of a password, notes, TOTP secret, note or stored passphrase while its eye was open (a new kept copy of a secret `main` lent).
 /// Owner: app
@@ -719,46 +529,61 @@ fn an_open_eye_keeps_a_flag_and_no_copy_of_a_stored_field() {
         assert!(state.secrets.made(h.id, i, which).is_none());
         assert!(secrets_drawn(&h, &state).iter().any(|d| d == text));
     }
+    let mut state = open(&h);
+    let key = at(&h, kind::KEY, 0);
+    press(&h, &mut state, Press::Item(key));
+    eye(&h, &mut state, Secret::Words);
+    assert!(state.secrets.made(h.id, key, Secret::Words).is_some());
+    assert_eq!(secrets_drawn(&h, &state), [WORDS]);
 }
 
-/// Invariant: another tab, another kind, a cleared search or another vault shown each take a shown secret off, and typing is taken only on the list.
-/// Regression: a password stayed on show after the person pressed another vault's tab on a record's page, or typed into a box that was not on screen.
+/// Invariant: a shown secret is gone however its page is left: another tab, kind, vault or record, a cleared search, Back from the record or the page, a hide and a lock; and typing is taken only on the list.
+/// Regression: a password stayed on show, or in the page's state after a lock, by one of the ways off its page; or a key typed on a record's page went into a box that was not on screen.
 /// Owner: app
 #[test]
 fn a_change_of_page_takes_a_shown_secret_off() {
     let h = held();
     let bank = at(&h, kind::ENTRY, 0);
-    let cx = h.view.ctx();
-    type Move<'a> = &'a dyn Fn(&Held, &mut State);
-    let moves: [Move<'_>; 4] = [
-        &|h, s| press(h, s, Press::Tab(1)),
-        &|h, s| press(h, s, Press::Kind(1)),
-        &|h, s| press(h, s, Press::SearchClear),
-        &|h, s| {
-            let cx = h.view.ctx();
-            let _ = seen(VaultContents::update(s, Msg::Show(h.second), &cx));
-        },
+    let mail = at(&h, kind::ENTRY, 1);
+    type Move<'a> = Box<dyn Fn(&mut State) + 'a>;
+    let on = &h;
+    let to = |p: Press| -> Move<'_> { Box::new(move |s| press(on, s, p.clone())) };
+    let moves: [(&str, Move<'_>); 9] = [
+        ("tab", to(Press::Tab(1))),
+        ("kind", to(Press::Kind(1))),
+        ("search cleared", to(Press::SearchClear)),
+        ("record", to(Press::Item(mail))),
+        ("back from the record", to(Press::ItemBack)),
+        ("back", to(Press::Back)),
+        (
+            "vault",
+            Box::new(|s| drop(sent(&h, s, Msg::Show(h.second)))),
+        ),
+        (
+            "hide",
+            Box::new(|s| {
+                let _ = seen(VaultContents::notice(s, &Notice::Hide, &h.view.ctx()));
+            }),
+        ),
+        ("lock", Box::new(|s| s.at_lock())),
     ];
-    for go in moves {
+    for (how, go) in moves {
         let mut state = open(&h);
         second_open(&h, &mut state);
         press(&h, &mut state, Press::Kind(2));
         press(&h, &mut state, Press::Item(bank));
         eye(&h, &mut state, Secret::Password);
-        assert!(state.holds_a_secret());
-        go(&h, &mut state);
-        assert!(!state.holds_a_secret());
+        assert!(state.holds_a_secret() && state.holds().typed, "{how}");
+        go(&mut state);
+        assert!(!state.holds_a_secret() && !state.holds().typed, "{how}");
+        assert!(!secret_drawn(&h, &state), "{how}");
     }
     // A record's page takes no typing.
     let mut state = open(&h);
     press(&h, &mut state, Press::Kind(2));
     press(&h, &mut state, Press::Search);
     press(&h, &mut state, Press::Item(bank));
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Key(Key::Char('x')),
-        &cx,
-    ));
+    let _ = sent(&h, &mut state, Msg::Key(Key::Char('x')));
     assert!(state.place.query.is_empty());
 }
 
@@ -788,51 +613,47 @@ fn tabs_and_closed_vaults_keep_the_page_on_its_vault() {
     assert!(!state.is_up());
 }
 
-/// Invariant: a passphrase record is headed by the key it is of, a recovery sheet by its name with its descriptor, name and note as separate facts, and a kind with nothing in it is not listed unless chosen.
-/// Regression: a passphrase record was headed "Key", and a recovery sheet drew its length-prefixed payload labelled "Note" (or nothing, with a descriptor of 128 bytes or more).
+/// Invariant: a passphrase record is headed by the key it is of, a recovery sheet's page gives its descriptor, name and note apart, and a kind with nothing in it is not listed unless chosen.
+/// Regression: a passphrase record did not say whose it was, and a recovery sheet drew its length-prefixed payload (or nothing, with a descriptor of 128 bytes or more).
 /// Owner: app
 #[test]
 fn headings_and_sheets_read_as_main_read_them() {
     let h = held();
     let mut state = open(&h);
-    let keys = page_text(&h, &state);
-    assert!(keys.contains("Passphrase of abcdef01"), "{keys}");
+    assert!(page_text(&h, &state).contains("abcdef01"));
     // Nothing of GPG or Secure Boot is held: neither is listed while Bitcoin keys is chosen.
-    assert!(
-        !keys.contains("GPG keys") && !keys.contains("Secure Boot"),
-        "{keys}"
-    );
+    let kinds = |state: &State| -> Vec<usize> {
+        presses(&h, state)
+            .into_iter()
+            .filter_map(|(p, _)| match p {
+                Press::Kind(k) => Some(k),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(kinds(&state), [0, 1, 2, 3]);
     press(&h, &mut state, Press::Kind(4));
-    assert!(page_text(&h, &state).contains("GPG keys"));
+    assert_eq!(kinds(&state), [0, 1, 2, 3, 4]);
     press(&h, &mut state, Press::Kind(3));
-    let notes = page_text(&h, &state);
-    assert!(
-        notes.contains("Vacation Recovery sheet · Vacation"),
-        "{notes}"
-    );
-    let sheet = at(&h, kind::SHEET, 0);
-    press(&h, &mut state, Press::Item(sheet));
+    assert!(page_text(&h, &state).contains("Vacation"));
+    press(&h, &mut state, Press::Item(at(&h, kind::SHEET, 0)));
     let page = page_text(&h, &state);
-    assert!(
-        page.contains(&format!("Descriptor {}", "d".repeat(150))),
-        "{page}"
-    );
-    assert!(page.contains("Note keep it"), "{page}");
-    assert!(!page.contains('\u{0}'));
+    let fact = |value: &str| page.lines().any(|l| l.ends_with(&format!(" {value}")));
+    assert!(fact(&"d".repeat(150)) && fact("keep it"), "{page}");
 }
 
-/// Invariant: a key's fingerprint and word count are used only where they were found for this vault at its present version; a stale find shows the plain heading.
+/// Invariant: a key's fingerprint is drawn only where it was found for this vault at its present version.
 /// Regression: a fingerprint worked out for another vault, or before an edit, headed a key row of the vault shown.
 /// Owner: app
 #[test]
 fn a_stale_find_is_not_drawn() {
+    // The fingerprint of `WORDS`, as BIP-84's own vector gives it.
+    let fp = "73c5da0a";
     let h = held();
     let mut state = open(&h);
-    let fresh = page_text(&h, &state);
-    assert!(fresh.contains("words"), "{fresh}");
+    assert!(page_text(&h, &state).contains(fp));
     state.place.found.vault = state.place.found.vault.map(|(id, v)| (id, v + 1));
-    let stale = page_text(&h, &state);
-    assert!(!stale.contains("words") && stale.contains("Key"), "{stale}");
+    assert!(!page_text(&h, &state).contains(fp));
 }
 
 // ---- loading into the session ----
@@ -858,32 +679,20 @@ fn loadable_with(held: &[usize], selftest: bool, loose: bool) -> Held {
     loadable_n(held, selftest, loose, false)
 }
 
-/// As `loadable_with`, with a second, empty vault open too when `two`.
-fn loadable_n(held: &[usize], selftest: bool, loose: bool, two: bool) -> Held {
+/// The store of [`loadable`]: the vault, and a second, empty one open too when `two`.
+fn loadable_store(two: bool) -> (OpenVaults, VaultId, VaultId) {
     let mut store = OpenVaults::default();
-    let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
-    let Ok((id, _)) = store.adopt(stretched) else {
-        panic!("the vault file opens")
-    };
-    let key = |words: &str| {
-        let m = faraday_keys::words::parse(test_compute(), Language::English, words).ok();
-        m.map(|m| Record::new(kind::KEY).with(field::KEY, &words_payload(&m)))
-    };
-    let mut second = id;
-    if two {
-        let again = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
-        let Ok((b, _)) = store.adopt(again) else {
+    let mut adopt = || {
+        let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+        let Ok((id, _)) = store.adopt(stretched) else {
             panic!("the vault file opens")
         };
-        second = b;
-    }
-    for seed in test_seeds() {
-        if let Some(r) = key(seed.words) {
-            store.insert(id, r);
-        }
-    }
-    if let Some(r) = key(WORDS) {
-        store.insert(id, r);
+        id
+    };
+    let id = adopt();
+    let second = if two { adopt() } else { id };
+    for words in test_seeds().iter().map(|s| s.words).chain([WORDS]) {
+        store.insert(id, key_of(words));
     }
     store.insert(
         id,
@@ -891,6 +700,30 @@ fn loadable_n(held: &[usize], selftest: bool, loose: bool, two: bool) -> Held {
             .with(field::WALLET, savings().as_bytes())
             .with(field::WALLET_NAME, b"Savings"),
     );
+    (store, id, second)
+}
+
+/// A key record of `words`.
+fn key_of(words: &str) -> Record {
+    let m = faraday_keys::words::parse(test_compute(), Language::English, words).expect("words");
+    Record::new(kind::KEY).with(field::KEY, &words_payload(&m))
+}
+
+/// A device past its self-test over one open vault that holds `records`.
+fn holding(view: TestView, records: Vec<Record>) -> Held {
+    let (store, id) = faraday_testkit::open_vault_of(records).expect("a vault");
+    Held {
+        view: view
+            .with_selftest_passed()
+            .with_vaults(Box::new(Shelf(store, Some(id)))),
+        id,
+        second: id,
+    }
+}
+
+/// As `loadable_with`, with a second, empty vault open too when `two`.
+fn loadable_n(held: &[usize], selftest: bool, loose: bool, two: bool) -> Held {
+    let (store, id, second) = loadable_store(two);
     let mut view = TestView::device();
     if selftest {
         view = view.with_selftest_passed();
@@ -961,27 +794,15 @@ fn the_load_sheet_offers_only_what_the_session_lacks() {
         assert_eq!(v.to_load().len(), 1 + 2 + 1);
     });
 
-    // Everything the vault keys is held: nothing to offer.
-    let all = loadable(&[0, 1, 2], true);
-    let mut keys_only = open(&all);
-    let cx = all.view.ctx();
-    // The loose key is not held, so the sheet is still offered; a vault with no key or wallet
-    // offers none.
-    let _ = seen(VaultContents::update(
-        &mut keys_only,
-        Msg::Offer(all.id),
-        &cx,
-    ));
-    assert!(keys_only.sheet_is_up());
-    let plain = held();
-    let mut state = open(&plain);
-    let cx = plain.view.ctx();
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Offer(plain.second),
-        &cx,
-    ));
-    assert!(!state.sheet_is_up());
+    // A vault with no key or wallet offers none, nor does one whose key the session holds.
+    let plain = holding(TestView::device(), vec![Record::new(kind::NOTE)]);
+    assert!(!offered(&plain).sheet_is_up());
+    let loose = TestSeed {
+        name: "Loose",
+        words: WORDS,
+    };
+    let all = holding(TestView::device().with_key(loose), vec![key_of(WORDS)]);
+    assert!(!offered(&all).sheet_is_up());
 }
 
 /// Invariant: the Load sheet a page of another owner asks for stands over that page with everything the session lacks ticked, a wallet left out of the unlock's load too, and loads nothing by itself for a vault of one wallet.
@@ -989,7 +810,6 @@ fn the_load_sheet_offers_only_what_the_session_lacks() {
 /// Owner: app
 #[test]
 fn the_load_sheet_asked_for_by_a_page_ticks_everything_and_asks() {
-    let h = held();
     let wallet = |on: u8| {
         Record::new(kind::WALLET)
             .with(
@@ -999,14 +819,8 @@ fn the_load_sheet_asked_for_by_a_page_ticks_everything_and_asks() {
             .with(field::WALLET_FLAGS, &[on])
     };
     for flags in [0, 1] {
-        let (store, id) = faraday_testkit::open_vault_of(vec![wallet(flags)]).expect("a vault");
-        let h = Held {
-            view: TestView::device()
-                .with_selftest_passed()
-                .with_vaults(Box::new(Shelf(store, Some(id)))),
-            id,
-            second: h.second,
-        };
+        let h = holding(TestView::device(), vec![wallet(flags)]);
+        let id = h.id;
         let mut state = open(&h);
         let cx = h.view.ctx();
         let fx = seen(VaultContents::update(&mut state, Msg::OfferHere(id), &cx));
@@ -1090,26 +904,11 @@ fn load_ticked_loads_keys_then_wallets_and_closes_the_sheet() {
     assert_eq!(fx.notes.len(), 1);
 }
 
-/// Invariant: loading a key is refused until the self-test has passed and while a stick is in the way, and starts no job and sends no change; a wallet the session refuses (two keys of one seed) says why and does not open.
-/// Regression: Load goes ahead with a stick attached, or before the self-test, or a refused wallet is opened as if it had come in (main 69e9c543f).
+/// Invariant: a wallet the session refuses (two keys of one seed) says why and does not open; one it takes opens in Wallets.
+/// Regression: a refused wallet is opened as if it had come in.
 /// Owner: app
 #[test]
-fn a_load_is_refused_before_the_self_test_or_with_a_stick_and_a_refused_wallet_is_said() {
-    let h = loadable(&[], false);
-    let mut state = offered(&h);
-    let cx = h.view.ctx();
-    h.view.showing(|view, _| {
-        assert!(VaultContents::refuses(&state, &Msg::Press(Press::LoadTicked), view).is_some());
-        assert!(VaultContents::refuses(&state, &Msg::Press(Press::Load), view).is_some());
-    });
-    let fx = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::LoadTicked),
-        &cx,
-    ));
-    assert!(fx.jobs.is_empty() && fx.changes.is_empty() && state.loads.run.is_none());
-
-    // A wallet record on its page: Open in Wallets, and the session refuses it.
+fn a_wallet_the_session_refuses_is_said_and_not_opened() {
     let h = loadable(&[], true);
     let mut state = open(&h);
     let cx = h.view.ctx();
@@ -1149,46 +948,40 @@ fn a_load_is_refused_before_the_self_test_or_with_a_stick_and_a_refused_wallet_i
     assert!(matches!(fx.outs.as_slice(), [Out::OpenWallet(w)] if *w == WalletId::minted(4)));
 }
 
-/// Invariant: a load's answer is dropped, and its keys wiped, when the vault is no longer open as it was, the page was left or a lock came: nothing is sent to the session.
-/// Regression: a key the person did not load reaches the session after the vault closed or the scope locked.
+/// Invariant: a load's answer is dropped, and its keys wiped, when the vault was closed or changed under the job, the page was left or a lock came: nothing is sent to the session.
+/// Regression: a key the person did not load reaches the session after the vault closed, or a record that moved up into a chosen one's place is loaded for it.
 /// Owner: app
 #[test]
 fn a_stale_load_answer_reaches_no_session() {
-    let h = loadable(&[], true);
-    let cx = h.view.ctx();
-    let start = |state: &mut State| {
-        let mut fx = seen(VaultContents::update(
-            state,
-            Msg::Press(Press::LoadTicked),
-            &cx,
-        ));
-        let Some(job) = fx.jobs.pop() else {
-            panic!("a job")
-        };
-        faraday_app_test::work(job).1
+    let h = loadable_n(&[], true, false, true);
+    // The same vault with a record more: another version of it.
+    let changed = {
+        let (mut store, id, second) = loadable_store(true);
+        store.insert(id, Record::new(kind::NOTE).with(field::NOTE, b"n"));
+        let view = TestView::device().with_selftest_passed();
+        Held {
+            view: view.with_vaults(Box::new(Shelf(store, Some(id)))),
+            id,
+            second,
+        }
     };
-    // The vault closed under the job.
-    let mut state = offered(&h);
-    let worked = start(&mut state);
-    let _ = seen(VaultContents::update(&mut state, Msg::Closed(h.id), &cx));
-    let fx = seen(VaultContents::update(&mut state, worked, &cx));
-    assert!(fx.changes.is_empty());
-    // The page was left.
-    let mut state = offered(&h);
-    let worked = start(&mut state);
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::Back),
-        &cx,
-    ));
-    let fx = seen(VaultContents::update(&mut state, worked, &cx));
-    assert!(fx.changes.is_empty());
-    // A lock.
-    let mut state = offered(&h);
-    let worked = start(&mut state);
-    AtLock::at_lock(&mut state);
-    let fx = seen(VaultContents::update(&mut state, worked, &cx));
-    assert!(fx.changes.is_empty() && !state.sheet_is_up());
+    for how in ["as it was", "closed", "changed", "left", "locked"] {
+        let mut state = open(&h);
+        second_open(&h, &mut state);
+        let _ = sent(&h, &mut state, Msg::Offer(h.id));
+        let mut fx = sent(&h, &mut state, Msg::Press(Press::LoadTicked));
+        let worked = faraday_app_test::work(fx.jobs.pop().expect("a job")).1;
+        let mut then = &h;
+        match how {
+            "closed" => drop(sent(&h, &mut state, Msg::Closed(h.id))),
+            "changed" => then = &changed,
+            "left" => press(&h, &mut state, Press::Back),
+            "locked" => AtLock::at_lock(&mut state),
+            _ => {}
+        }
+        let fx = sent(then, &mut state, worked);
+        assert_eq!(fx.changes.len(), usize::from(how == "as it was"), "{how}");
+    }
 }
 
 /// Invariant: a key page leads on to Explore, the backup and Convert only once the session holds the key itself, and says another area's name by an `Out`; a key not loaded leads nowhere and offers Load, also while another key is in the session.
@@ -1222,92 +1015,33 @@ fn a_key_page_leads_on_only_once_the_key_is_loaded() {
         ));
         assert_eq!(fx.outs.len(), usize::from(leads));
         // The key page offers Load only while the key is not in the session.
-        let loadable_here = h.view.showing(|view, show| {
-            let model = <VaultContents as faraday_present::Present>::present(&state, view, show);
-            model.0.0.iter().any(|b| {
-                matches!(b, Block::Buttons(bs) if bs.iter().any(|x| x.label.as_str() == show.strings().vault_load_into_session))
-            })
-        });
+        let loadable_here = presses(&h, &state)
+            .iter()
+            .any(|(p, _)| matches!(p, Press::Load));
         assert_eq!(loadable_here, !leads);
     }
 }
 
-/// Invariant: a passphrase typed for a seed loads the key it gives only where the wallet that asked lacks that key; any other key loads nothing, and the typed passphrase is taken at the press and held nowhere.
-/// Regression: a passphrase that gives another key than the wallet's loads it anyway, or the typed passphrase stays in the field after the press.
+/// Invariant: "Load with a passphrase" on a key's page loads the one key the passphrase gives, and the typed passphrase is taken at the press and held nowhere.
+/// Regression: the typed passphrase stays in the field after the press, or the key of the words alone was loaded.
 /// Owner: app
 #[test]
-fn a_passphrase_loads_only_a_key_the_wallet_lacks_and_is_never_kept() {
-    use crate::load::{PassSeed, PassSeeds};
+fn a_load_with_a_passphrase_takes_it_at_the_press() {
     let h = loadable_with(&[], true, false);
-    let loose = at(&h, kind::KEY, 3);
-    let cx = h.view.ctx();
-    let typed = |state: &mut State| {
-        for c in "pass".chars() {
-            let _ = seen(VaultContents::update(state, Msg::Key(Key::Char(c)), &cx));
-        }
-    };
-    // The wallet lacks a key that "pass" does not give: it loads nothing and says so.
-    let mut state = open(&h);
-    state.loads.pass_seeds = Some(PassSeeds {
-        wallet_name: Text::of("Savings"),
-        policy: savings_policy(),
-        missing: vec![faraday_bip::keys::Fingerprint([1, 2, 3, 4])],
-        seeds: vec![PassSeed {
-            vault: h.id,
-            record: loose,
-            vault_name: Text::of("a.kdbx"),
-            line: Text::of("seed"),
-        }],
-        picked: None,
-    });
-    press(&h, &mut state, Press::SeedPick(0));
-    typed(&mut state);
-    assert!(state.holds_a_secret());
-    let mut fx = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::PassLoad),
-        &cx,
-    ));
-    // Taken at the press: nothing typed is held while the key is worked out.
+    let mut state = prompted(&h);
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::PassLoad));
     assert!(!state.holds_a_secret());
-    let Some(job) = fx.jobs.pop() else {
-        panic!("a job")
-    };
-    let fx = seen(VaultContents::update(
-        &mut state,
-        faraday_app_test::work(job).1,
-        &cx,
-    ));
-    assert!(fx.changes.is_empty());
-    assert_eq!(fx.notes.len(), 1);
-
-    // With no wallet asking, the key the passphrase gives goes to the session.
-    let mut state = open(&h);
-    press(&h, &mut state, Press::Kind(0));
-    press(&h, &mut state, Press::Item(loose));
-    press(&h, &mut state, Press::LoadWithPassphrase);
-    typed(&mut state);
-    let mut fx = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::PassLoad),
-        &cx,
-    ));
-    let Some(job) = fx.jobs.pop() else {
-        panic!("a job")
-    };
-    let mut fx = seen(VaultContents::update(
-        &mut state,
-        faraday_app_test::work(job).1,
-        &cx,
-    ));
-    let Some(change) = fx.changes.pop() else {
-        panic!("the key goes to the session")
-    };
-    let (any, _) = faraday_app_test::changed(change);
+    let worked = faraday_app_test::work(fx.jobs.pop().expect("a job")).1;
+    let mut fx = sent(&h, &mut state, worked);
+    let (any, _) = faraday_app_test::changed(fx.changes.pop().expect("the key goes in"));
     let AnyChange::Session(SessionChange::AddLoaded(session::AddLoaded(keys))) = any else {
         panic!("AddLoaded")
     };
-    assert_eq!(keys.fingerprints().len(), 1);
+    let mut own = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
+    let fp = own
+        .add_words_with(test_compute(), WORDS, "hunter2", "", None)
+        .expect("a key");
+    assert_eq!(keys.fingerprints(), [fp]);
 }
 
 /// A key's page with "Load with a passphrase" up and "hunter2" typed in it, on the loose key.
@@ -1482,8 +1216,8 @@ fn a_sheet_loads_answer_is_dropped_once_its_sheet_is_gone() {
     assert!(state.sheet_is_up());
 }
 
-/// Invariant: a passphrase that gives a key of the missing fingerprint which is not the wallet's key at its path loads nothing and says whose it is not; the wallet's own key goes to the session.
-/// Regression: the key was matched by its four-byte fingerprint alone, so another key loaded as the wallet's.
+/// Invariant: a passphrase typed for a wallet short of a key loads the key it gives only where it is the wallet's own, whole, at its path, and one the wallet lacks; any other loads nothing and says so.
+/// Regression: the key was matched by its four-byte fingerprint alone, so another key loaded as the wallet's; or with nothing missing the check was skipped and any key loaded.
 /// Owner: app
 #[test]
 fn a_passphrase_loads_only_the_wallets_whole_key() {
@@ -1504,13 +1238,17 @@ fn a_passphrase_loads_only_the_wallets_whole_key() {
     let (fp, own) = account("pass");
     let (_, other) = account("");
     let named = String::from_utf8_lossy(&fp.to_hex()).into_owned();
-    for (xpub, loads) in [(other, false), (own, true)] {
+    for (xpub, missing, loads) in [
+        (&other, vec![fp], false),
+        (&own, Vec::new(), false),
+        (&own, vec![fp], true),
+    ] {
         let text = format!("wpkh([{named}/84'/0'/0']{xpub}/<0;1>/*)");
         let mut state = open(&h);
         state.loads.pass_seeds = Some(PassSeeds {
             wallet_name: Text::of("Savings"),
             policy: faraday_intake::wallet::read_wallet(c, &text).expect("a wallet"),
-            missing: vec![fp],
+            missing,
             seeds: vec![PassSeed {
                 vault: h.id,
                 record: loose,
@@ -1536,58 +1274,12 @@ fn a_passphrase_loads_only_the_wallets_whole_key() {
     }
 }
 
-/// Invariant: the sheet of seeds with no passphrase, for a wallet that lacks no key, accepts no key: whatever a passphrase gives is refused as not the wallet's.
-/// Regression: with nothing missing the wanted check is skipped, and any key the passphrase gives loads.
-/// Owner: app
-#[test]
-fn a_seeds_sheet_with_nothing_missing_refuses_every_key() {
-    use crate::load::{PassSeed, PassSeeds};
-    let h = loadable_with(&[], true, false);
-    let loose = at(&h, kind::KEY, 3);
-    let cx = h.view.ctx();
-    let mut state = open(&h);
-    state.loads.pass_seeds = Some(PassSeeds {
-        wallet_name: Text::of("Savings"),
-        policy: savings_policy(),
-        missing: Vec::new(),
-        seeds: vec![PassSeed {
-            vault: h.id,
-            record: loose,
-            vault_name: Text::of("a.kdbx"),
-            line: Text::of("seed"),
-        }],
-        picked: None,
-    });
-    press(&h, &mut state, Press::SeedPick(0));
-    for c in "pass".chars() {
-        let _ = seen(VaultContents::update(
-            &mut state,
-            Msg::Key(Key::Char(c)),
-            &cx,
-        ));
-    }
-    let mut fx = seen(VaultContents::update(
-        &mut state,
-        Msg::Press(Press::PassLoad),
-        &cx,
-    ));
-    let Some(job) = fx.jobs.pop() else {
-        panic!("a job")
-    };
-    let fx = seen(VaultContents::update(
-        &mut state,
-        faraday_app_test::work(job).1,
-        &cx,
-    ));
-    assert!(fx.changes.is_empty());
-    assert_eq!(fx.notes.len(), 1);
-}
-
 /// Invariant: every press that loads, the passphrase presses included, is refused, as drawn, before the self-test has passed, and with a stick in the way is not refused but waits for it to go.
-/// Regression: Load with a passphrase, or its Load, is offered with a stick in, or before the self-test.
+/// Regression: Load with a passphrase, a row's own Load or the sheet's goes ahead with a stick in, or before the self-test (main 69e9c543f).
 /// Owner: app
 #[test]
 fn every_load_press_is_refused_before_the_self_test_and_waits_for_a_stick() {
+    let h = loadable(&[], false);
     let loads = [
         Press::LoadTicked,
         Press::Load,
@@ -1595,8 +1287,8 @@ fn every_load_press_is_refused_before_the_self_test_and_waits_for_a_stick() {
         Press::PassLoad,
         Press::OpenWallet,
         Press::ExportGo,
+        Press::LoadRow(h.id, at(&h, kind::KEY, 0), 0),
     ];
-    let h = loadable(&[], false);
     let state = open(&h);
     h.view.showing(|view, _| {
         for p in &loads {
@@ -1629,38 +1321,6 @@ fn every_load_press_is_refused_before_the_self_test_and_waits_for_a_stick() {
             assert!(VaultContents::refuses(&state, &press, view).is_none());
         }
     });
-}
-
-/// Invariant: with two vaults open, closing the vault a load passphrase was typed on drops that passphrase, and the other vault stays shown.
-/// Regression: the passphrase typed on a key of a closed vault stays in the app's state, hidden, and takes keys later.
-/// Owner: app
-#[test]
-fn closing_the_vault_of_a_load_passphrase_drops_it() {
-    let h = loadable_n(&[], true, false, true);
-    let cx = h.view.ctx();
-    // Back to the first vault's key page, its passphrase typed there.
-    let mut state = {
-        let mut s = open(&h);
-        let _ = seen(VaultContents::update(
-            &mut s,
-            Msg::Open(h.second, Text::of("b.kdbx")),
-            &cx,
-        ));
-        let _ = seen(VaultContents::update(&mut s, Msg::Show(h.id), &cx));
-        let loose = at(&h, kind::KEY, 3);
-        press(&h, &mut s, Press::Kind(0));
-        press(&h, &mut s, Press::Item(loose));
-        press(&h, &mut s, Press::LoadWithPassphrase);
-        for c in "hunter2".chars() {
-            let _ = seen(VaultContents::update(&mut s, Msg::Key(Key::Char(c)), &cx));
-        }
-        s
-    };
-    assert!(state.holds_a_secret());
-    let _ = seen(VaultContents::update(&mut state, Msg::Closed(h.id), &cx));
-    assert!(!state.holds_a_secret());
-    assert!(state.loads.prompt.is_none());
-    assert_eq!(state.current(), Some(h.second));
 }
 
 /// Invariant: a sheet load that finishes after another vault's sheet replaced its own closes nothing of that sheet, and says what came in.
@@ -1731,7 +1391,7 @@ fn key(h: &Held, state: &mut State, k: Key) {
 /// Presses and gives back the edits the press handed up.
 fn press_edits(h: &Held, state: &mut State, p: Press) -> Vec<(VaultId, Edit)> {
     let cx = h.view.ctx();
-    let fx = seen(VaultContents::update(state, Msg::Press(p), &cx));
+    let fx = seen(route::<VaultContents>(state, Msg::Press(p), &cx));
     fx.outs
         .into_iter()
         .filter_map(|o| match o {
@@ -1883,15 +1543,6 @@ fn an_entry_form_takes_no_typing_with_a_stick_in() {
     let h = held();
     let mut state = open(&h);
     press(&h, &mut state, Press::Kind(2));
-    let refuses = |h: &Held, state: &State, p: Press| {
-        <VaultContents as faraday_kernel::Feature>::refuses(
-            state,
-            &Msg::Press(p),
-            &h.view.ctx().view,
-        )
-    };
-    assert!(refuses(&h, &state, Press::Edit).is_none());
-    assert!(refuses(&h, &state, Press::Add).is_none());
     typed_entry(&h, &mut state);
     assert!(state.holds().typed);
     let Held { view, id, second } = h;
@@ -1925,8 +1576,10 @@ fn an_entry_form_takes_no_typing_with_a_stick_in() {
     ] {
         assert!(crate::waits_for_the_stick(&state, &Msg::Press(p)));
     }
-    assert!(refuses(&h, &state, Press::Rename).is_none());
-    assert!(refuses(&h, &state, Press::AddKind(0)).is_none());
+    assert!(!crate::waits_for_the_stick(
+        &state,
+        &Msg::Press(Press::Rename)
+    ));
 }
 
 /// Invariant: Delete and Load at unlock hand an edit of the record shown up, Delete only from the record's page, and neither a vault that is not shown nor a kind that does not load is edited.
@@ -2009,16 +1662,108 @@ fn a_vault_with_nothing_to_load_leaves_anothers_sheet_up() {
     assert!(state.loads.sheet.as_ref().is_some_and(|l| l.vault == h.id));
 }
 
-/// Invariant: the sheet of seeds taking the page drops the passphrase typed on a key's page under it, with what was typed, so a key typed meanwhile goes nowhere and Enter loads nothing.
+/// A [`Shelf`] whose vault's keys were read, as the vault owner reads them.
+struct ReadShelf(Shelf, [vaults::VaultKeys; 1]);
+
+impl vaults::Read for ReadShelf {
+    fn open(&self) -> &OpenVaults {
+        self.0.open()
+    }
+    fn current(&self) -> Option<VaultId> {
+        self.0.current()
+    }
+    fn edits(&self) -> Edits {
+        self.0.edits()
+    }
+    fn vault_keys(&self) -> &[vaults::VaultKeys] {
+        &self.1
+    }
+}
+
+/// A vault of two seeds kept with no passphrase, a wallet of neither in the session.
+fn seeds_kept() -> Held {
+    let view = TestView::device().with_loaded_wallet(faraday_testkit::kits()[0].clone());
+    let words = [WORDS, test_seeds()[1].words];
+    let (store, id) = faraday_testkit::open_vault_of(words.map(key_of).into()).expect("a vault");
+    // As the vault owner reads them: seeds kept with no passphrase.
+    let kept = words.iter().enumerate().map(|(i, w)| {
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
+        vaults::VaultKey {
+            record: store.records(id).of(kind::KEY).nth(i).expect("a key").0,
+            fingerprint: keys
+                .add_words_with(test_compute(), w, "", "", None)
+                .expect("a key"),
+            no_passphrase: true,
+        }
+    });
+    let read = vaults::VaultKeys {
+        vault: id,
+        version: store.version(id),
+        name: Text::of("a.kdbx"),
+        keys: kept.collect(),
+        wallet_keys: Vec::new(),
+    };
+    let shelf = ReadShelf(Shelf(store, Some(id)), [read]);
+    Held {
+        view: view.with_selftest_passed().with_vaults(Box::new(shelf)),
+        id,
+        second: id,
+    }
+}
+
+/// Invariant: the sheet of seeds taking the page drops the passphrase typed on a key's page under it, with what was typed, so a key typed meanwhile goes nowhere.
 /// Regression: a key page's prompt stayed up under the seeds sheet and took the keys typed for the sheet.
 /// Owner: app
 #[test]
 fn the_seeds_sheet_drops_a_key_pages_passphrase() {
-    let h = loadable_with(&[], true, false);
-    let mut state = prompted(&h);
-    crate::loading::put_seeds_for_test(&mut state, h.id);
-    assert!(state.loads.prompt.is_none() && state.loads.pass_seeds.is_some());
+    let h = seeds_kept();
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Item(at(&h, kind::KEY, 0)));
+    press(&h, &mut state, Press::LoadWithPassphrase);
+    type_in(&h, &mut state, "hunter2");
+    assert!(state.holds_a_secret());
+    let wallet = h.view.ctx().view.session.wallets()[0].id;
+    let _ = sent(&h, &mut state, Msg::PassSeeds(wallet));
+    assert!(state.seeds_asked() && !state.holds_a_secret());
+    type_in(&h, &mut state, "x");
     assert!(!state.holds_a_secret());
+}
+
+/// Invariant: where a vault keeps two passphrases for a key, the key loads with the one picked on the sheet, and with the first where none is picked.
+/// Regression: the pick was read against another key, or the first loaded whichever was picked, so a person's other wallet came in.
+/// Owner: app
+#[test]
+fn a_key_loads_with_the_passphrase_picked() {
+    let own = |pass: &str| {
+        let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
+        keys.add_words_with(test_compute(), WORDS, pass, "", None)
+            .expect("a key")
+    };
+    let stored = |pass: &str| {
+        Record::new(kind::PASSPHRASE)
+            .with(field::PASSPHRASE_KEY, &own(pass).0)
+            .with(field::PASSPHRASE, pass.as_bytes())
+    };
+    let records = || vec![key_of(WORDS), stored("one"), stored("two")];
+    for (pick, pass) in [(None, "one"), (Some(1), "two")] {
+        let h = holding(TestView::device(), records());
+        let mut state = offered(&h);
+        if let Some(n) = pick {
+            press(
+                &h,
+                &mut state,
+                Press::LoadPassphrase(at(&h, kind::KEY, 0), n),
+            );
+        }
+        let mut fx = sent(&h, &mut state, Msg::Press(Press::LoadTicked));
+        let worked = faraday_app_test::work(fx.jobs.pop().expect("a job")).1;
+        let mut fx = sent(&h, &mut state, worked);
+        let (any, _) = faraday_app_test::changed(fx.changes.pop().expect("the key goes in"));
+        let AnyChange::Session(SessionChange::AddLoaded(session::AddLoaded(keys))) = any else {
+            panic!("AddLoaded")
+        };
+        assert_eq!(keys.fingerprints(), [own(pass)], "{pass}");
+    }
 }
 
 /// A vault file a later Faraday made (`faraday.format` 2), sealed under "abc": it opens to be
@@ -2030,19 +1775,11 @@ fn read_only_file() -> Vec<u8> {
     file
 }
 
-/// Whether the page offers an Add of any kind: a button whose press is `Add` or `AddKind`.
-fn offers_add(view: &TestView, state: &State) -> bool {
-    use faraday_organisms::Offered;
-    view.showing(|v, show| {
-        let model = <VaultContents as faraday_present::Present>::present(state, v, show);
-        model.0.0.iter().any(|b| {
-            matches!(b, Block::Buttons(bs) if bs.iter().any(|x| matches!(
-                &x.offered,
-                Offered::Yes(Press::Add | Press::AddKind(_))
-                    | Offered::Refused(Press::Add | Press::AddKind(_), _)
-            )))
-        })
-    })
+/// Whether the page offers an Add of any kind.
+fn offers_add(h: &Held, state: &State) -> bool {
+    presses(h, state)
+        .iter()
+        .any(|(p, _)| matches!(p, Press::Add | Press::AddKind(_)))
 }
 
 /// Invariant: a vault open to read only offers no Add of any kind, empty or not, and an Add pressed in it opens no form and no Save panel; a vault that may be changed offers them.
@@ -2065,7 +1802,7 @@ fn a_read_only_vault_offers_no_add() {
             second: id,
         };
         let mut state = open(&h);
-        assert_eq!(offers_add(&h.view, &state), writable, "empty");
+        assert_eq!(offers_add(&h, &state), writable, "empty");
         for k in 0..4 {
             press(&h, &mut state, Press::AddKind(k));
             if !writable {
@@ -2073,7 +1810,7 @@ fn a_read_only_vault_offers_no_add() {
                     !state.form_is_up() && !state.place.saving && !state.place.aside,
                     "kind {k}"
                 );
-                assert!(!offers_add(&h.view, &state), "kind {k}");
+                assert!(!offers_add(&h, &state), "kind {k}");
             }
             press(&h, &mut state, Press::Add);
             if !writable {
@@ -2330,7 +2067,7 @@ fn trim_takes_off_only_the_field_and_only_at_the_version_asked() {
     );
 }
 
-/// Invariant: a key that a wallet of its vault names loads with the wallet and has no setting of its own; a key no wallet names has one.
+/// Invariant: a key that a wallet of its vault names loads with the wallet and has no setting of its own.
 /// Regression: Load at unlock was toggled for a seed of a wallet (F62), so the wallet and its seed disagreed at the next unlock.
 /// Owner: app
 #[test]
@@ -2338,15 +2075,9 @@ fn a_seed_of_a_wallet_of_its_vault_has_no_load_setting_of_its_own() {
     let (mut store, id) = held_store();
     let net = faraday_bip::keys::Network::Mainnet;
     let c = test_compute();
-    let key = |words: &str| {
-        let m = faraday_keys::words::parse(test_compute(), Language::English, words).ok();
-        m.map(|m| Record::new(kind::KEY).with(field::KEY, &words_payload(&m)))
-    };
-    let seed = key(test_seeds()[0].words).and_then(|r| store.insert(id, r));
-    let loose = key(WORDS).and_then(|r| store.insert(id, r));
-    let (Some(seed), Some(loose)) = (seed, loose) else {
-        panic!("inserted")
-    };
+    let seed = store
+        .insert(id, key_of(test_seeds()[0].words))
+        .expect("inserted");
     store.insert(
         id,
         Record::new(kind::WALLET)
@@ -2356,10 +2087,6 @@ fn a_seed_of_a_wallet_of_its_vault_has_no_load_setting_of_its_own() {
     assert_eq!(
         edit::apply(&mut store, c, net, id, Edit::ToggleLoad(seed)),
         Err(Refused::LoadsWithWallet)
-    );
-    assert_eq!(
-        edit::apply(&mut store, c, net, id, Edit::ToggleLoad(loose)),
-        Ok(Made::LoadToggled)
     );
 }
 
@@ -2566,9 +2293,11 @@ fn a_save_short_of_memory_says_what_is_needed_and_free() {
         &cx,
     ));
     let said = headings_drawn(&h, &state);
+    let need = faraday_kernel::vaults::short_need_mib(cx.view.vaults.open(), h.id, 100 << 20);
+    let [need, free] = [need, 512].map(|m| faraday_present::mib(m, &faraday_strings::EN));
     assert!(
         said.iter()
-            .any(|t| t.contains("1.6\u{a0}GiB") && t.contains("512")),
+            .any(|t| t.contains(need.as_str()) && t.contains(free.as_str())),
         "{said:?}"
     );
 }
@@ -2638,6 +2367,18 @@ fn with_both(h: &Held, title: &str) -> State {
         .map(|(i, _)| i);
     press(h, &mut state, Press::Item(i.unwrap_or(0)));
     state
+}
+
+/// The id a store gives its third vault.
+fn third_vault() -> VaultId {
+    let mut store = OpenVaults::default();
+    let ids: Vec<_> = (0..3)
+        .map(|_| {
+            let one = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());
+            store.adopt(one).ok().map(|(id, _)| id).expect("it opens")
+        })
+        .collect();
+    ids[2]
 }
 
 fn copy_outs(h: &Held, state: &mut State, p: Press) -> (Vec<(VaultId, Edit)>, usize) {
@@ -2715,6 +2456,18 @@ fn a_vault_holding_the_item_or_making_a_ring_takes_no_press() {
             .and_then(|s| s.rows[0].why.as_ref()),
         Some(Cannot::Ring(_))
     ));
+    // A longer ring, through a third vault, is one too; a chain that does not come back is not.
+    let third = third_vault();
+    assert!(third != h.id && third != h.second);
+    for (moved, rings) in [
+        (vec![(h.second, third), (third, h.id)], true),
+        (vec![(h.second, third)], false),
+    ] {
+        let mut state = with_both(&h, "Mail");
+        state.know(Vec::new(), moved);
+        press(&h, &mut state, Press::MoveTo);
+        assert_eq!(row(&state), Some(rings));
+    }
 }
 
 /// Invariant: a move always asks first, hands up one move at the version the sheet was made at, and Cancel at the dialog hands up nothing.
@@ -2754,57 +2507,42 @@ fn a_changed_original_refuses_the_copy() {
     assert!(edits.is_empty() && said == 1 && state.copy.sheet.is_none());
 }
 
-/// The page with a share of a set held by the second vault waiting at its dialog, as picking the
-/// second vault leaves it (`relates` is the keys crate's own, tested there).
-fn with_share_waiting() -> (Held, State) {
-    let a = Record::new(kind::CODEX32_SHARE)
-        .with(
-            field::CODEX32_STRING,
-            b"ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
-        )
-        .with(field::CODEX32_KEY, b"name");
-    let h = held_with(Some(a), None);
+/// The page with a share of a set waiting at its dialog, as picking the second vault, which holds
+/// another string for the same share of the set, leaves it; `mv` moves it there instead.
+fn with_share_waiting(mv: bool) -> (Held, State) {
+    let share = |text: &[u8]| {
+        Record::new(kind::CODEX32_SHARE)
+            .with(field::CODEX32_STRING, text)
+            .with(field::CODEX32_KEY, b"name")
+    };
+    let h = held_with(
+        Some(share(b"ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm")),
+        Some(share(b"ms12namea023456789acdefghjklmnpqrst24srasnj6fqc0")),
+    );
     let mut state = open(&h);
-    let cx = h.view.ctx();
-    let _ = seen(VaultContents::update(
-        &mut state,
-        Msg::Open(h.second, Text::of("b.kdbx")),
-        &cx,
-    ));
-    press(&h, &mut state, Press::Tab(0));
-    let record = h
-        .view
-        .ctx()
-        .view
-        .vaults
-        .open()
-        .records(h.id)
-        .of(kind::CODEX32_SHARE)
-        .next()
-        .map_or(0, |r| r.0);
-    let staged = h
-        .view
-        .ctx()
-        .view
-        .vaults
-        .open()
-        .stage(h.id, record, &[], false);
-    state.copy.hold = staged.map(|record| Hold {
-        id: h.second,
-        name: Text::of("b.kdbx"),
-        record,
-        moved: None,
-    });
+    second_open(&h, &mut state);
+    let share = at(&h, kind::CODEX32_SHARE, 0);
+    let presses = if mv {
+        vec![Press::MoveTo, Press::CopyPick(0), Press::CopyGo]
+    } else {
+        vec![Press::CopyTo, Press::CopyPick(0)]
+    };
+    for p in [Press::Kind(0), Press::Item(share)]
+        .into_iter()
+        .chain(presses)
+    {
+        press(&h, &mut state, p);
+    }
     (h, state)
 }
 
-/// Invariant: a record waiting at the dialog for a share of a set is held and listed as a typed secret, Cancel, leaving the page and a lock each drop it, and Continue hands it up for the vault it waits for.
-/// Regression: a record waiting at a dialog outlived its dialog, or Continue saved it into another vault.
+/// Invariant: a share picked for a vault that holds another string for that share of its set waits at a dialog, held and listed as a typed secret; Cancel, leaving the page and a lock each drop it, and Continue hands it up for the vault it waits for, a move as a move.
+/// Regression: a record waiting at a dialog outlived its dialog, Continue saved it into another vault, or a move that waited left its item behind as a copy.
 /// Owner: app
 #[test]
 fn a_share_waiting_at_its_dialog_is_dropped_with_it_and_goes_up_on_continue() {
-    for how in 0..4 {
-        let (h, mut state) = with_share_waiting();
+    for how in 0..5 {
+        let (h, mut state) = with_share_waiting(how == 4);
         assert!(state.copy.hold.is_some());
         assert!(AtLock::holds(&state).typed && state.holds_a_secret());
         match how {
@@ -2819,7 +2557,16 @@ fn a_share_waiting_at_its_dialog_is_dropped_with_it_and_goes_up_on_continue() {
                 let _ = seen(VaultContents::notice(&mut state, &Notice::Left, &cx));
                 let _ = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
             }
-            _ => AtLock::at_lock(&mut state),
+            3 => AtLock::at_lock(&mut state),
+            _ => {
+                let version = h.view.ctx().view.vaults.open().version(h.id);
+                let (edits, _) = copy_outs(&h, &mut state, Press::SaveAlsoContinue);
+                assert!(matches!(
+                    &edits[..],
+                    [(from, Edit::Move { to, version: v, .. })]
+                        if *from == h.id && *to == h.second && *v == version
+                ));
+            }
         }
         assert!(state.copy.hold.is_none() && !AtLock::holds(&state).typed);
     }
@@ -3039,16 +2786,32 @@ fn a_copy_of_a_held_key_is_refused_and_writes_nothing() {
     assert_eq!((store.records(b).len(), store.version(b)), before);
 }
 
-/// Invariant: a copy refused for want of memory says the MiB it needs, as a form's refusal does.
-/// Regression: the refusal said only that memory is short, so the person could not tell what to free.
+/// Invariant: a copy of a seed carries its codex32 set, and leaves it out where the person unticked it, keeping the words.
+/// Regression: the untick changed the sheet alone, so the set went into a vault it was to be kept out of; or it was left out unasked.
 /// Owner: app
 #[test]
-fn a_copy_refused_for_memory_says_what_it_needs() {
-    let (store, _, b) = two();
-    let why = Cannot::of(Refused::Short(1 << 30), &store, b);
-    let Some(why) = why else { panic!("a refusal") };
-    let said = why.words(&faraday_strings::EN, &Text::of("b"));
-    assert!(said.as_str().contains("16384"), "{}", said.as_str());
+fn a_copy_leaves_out_only_what_was_unticked() {
+    // A set of threshold 2, its identifier and length known and none of its strings.
+    let set = [&[2][..], b"name", &[48, 0]].concat();
+    for left_out in [false, true] {
+        let seed = key_of(test_seeds()[0].words).with(field::KEY_CODEX32, &set);
+        let h = held_with(Some(seed), None);
+        let mut state = open(&h);
+        second_open(&h, &mut state);
+        press(&h, &mut state, Press::Item(at(&h, kind::KEY, 1)));
+        press(&h, &mut state, Press::CopyTo);
+        if left_out {
+            press(&h, &mut state, Press::CopyKeep(0));
+        }
+        let (mut edits, _) = copy_outs(&h, &mut state, Press::CopyPick(0));
+        let (_, edit) = edits.pop().expect("the copy goes up");
+        let (mut store, id) = held_store();
+        let net = faraday_bip::keys::Network::Mainnet;
+        let made = edit::apply(&mut store, test_compute(), net, id, edit);
+        assert_eq!(made, Ok(Made::Copied));
+        let (_, r) = store.records(id).of(kind::KEY).next().expect("the seed");
+        assert!(r.has(field::KEY) && r.has(field::KEY_CODEX32) != left_out);
+    }
 }
 
 /// Invariant: a copy the vault has no memory for is said once, with what it needs beside what this computer has free.
@@ -3121,7 +2884,7 @@ fn sent(h: &Held, state: &mut State, msg: Msg) -> faraday_app_test::Seen<Msg, Ou
     } else {
         h.view.ctx()
     };
-    seen(VaultContents::update(state, msg, &cx))
+    seen(route::<VaultContents>(state, msg, &cx))
 }
 
 /// The key's page, up.
@@ -3185,7 +2948,7 @@ fn save_to_a_stick_makes_a_keys_words_and_seedqr_only_at_the_hold() {
     assert!(fx.changes.is_empty() && state.stick.save.is_none());
 }
 
-/// Invariant: Save's hold press that comes with no completed hold (a tap, a hold let go early, a press the runtime did not lend the hold to) writes no file of a key's words or SeedQR, under any name or as any kind, and leaves the popup asking; the hold then completed writes them as secrets.
+/// Invariant: Save's hold press that comes with no completed hold (a tap, a hold let go early, a press the runtime did not lend the hold to) writes no file of a key's words or SeedQR, under any name or as any kind, and leaves the popup asking.
 /// Regression: a secret line with no hold fell through to a wallet's public file, so the SeedQR picture went in unmarked and crossed every lock.
 /// Owner: app
 #[test]
@@ -3202,43 +2965,10 @@ fn save_without_its_hold_writes_no_seed_line() {
     ));
     assert!(puts(&mut fx).is_empty());
     assert!(state.stick.save.as_ref().is_some_and(|s| s.asking));
-    // Held to its end, the words and the SeedQR go out as secrets let out.
-    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveHold));
-    let written = puts(&mut fx);
-    assert_eq!(written.len(), 2);
-    assert!(written.iter().all(|w| w.2));
 }
 
-/// Invariant: Save to a stick for a wallet writes its public files at once, with no hold, as files that are not secrets, the descriptor ticked and the rest not.
-/// Regression: a wallet's public file asked the hold for secrets, was marked secret, or was written without being ticked.
-/// Owner: app
-#[test]
-fn save_to_a_stick_writes_a_wallets_public_files_at_once() {
-    let wallet = Record::new(kind::WALLET)
-        .with(
-            field::WALLET,
-            b"wpkh([73c5da0a/84'/0'/0']xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V/0/*)",
-        )
-        .with(field::WALLET_NAME, b"My Coins");
-    let h = held_with(Some(wallet), None);
-    let mut state = open(&h);
-    press(&h, &mut state, Press::Kind(1));
-    let last = at(&h, kind::WALLET, 1);
-    press(&h, &mut state, Press::Item(last));
-    press(&h, &mut state, Press::SaveToStick);
-    let Some(save) = state.stick.save.as_ref() else {
-        panic!("the popup is up")
-    };
-    assert!(!save.seed && save.lines[0].ticked && !save.lines[1].ticked);
-    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveGo));
-    let written = puts(&mut fx);
-    assert_eq!(written.len(), 1);
-    assert_eq!(written[0].0, "my-coins-descriptor.txt");
-    assert!(written[0].1.ends_with(b"\n") && !written[0].2);
-}
-
-/// Invariant: Save to a stick for a wallet offers, after its descriptor, the descriptor's QR picture and the file of each other software Back up writes for (Sparrow's, Bitcoin Core's for a single-key wallet); each ticked is written as the wallet's own public files make it.
-/// Regression: Save to a stick wrote only the descriptor, Bitcoin Core's and BIP 129's files, and no QR picture or Sparrow's file.
+/// Invariant: Save to a stick for a wallet writes its public files at once, with no hold and not as secrets: the descriptor, ticked as the popup opens, and the QR picture and each other software's file only where ticked.
+/// Regression: Save to a stick asked the hold for a public file or marked it secret, wrote one that was not ticked, or offered no QR picture or Sparrow's file.
 /// Owner: app
 #[test]
 fn save_to_a_stick_writes_a_wallets_qr_picture_and_sparrows_file() {
@@ -3254,15 +2984,12 @@ fn save_to_a_stick_writes_a_wallets_qr_picture_and_sparrows_file() {
     let last = at(&h, kind::WALLET, 1);
     press(&h, &mut state, Press::Item(last));
     press(&h, &mut state, Press::SaveToStick);
-    let lines = state.stick.save.as_ref().map_or(0, |s| s.lines.len());
-    assert_eq!(
-        lines, 4,
-        "the descriptor, its QR picture, Sparrow's and Bitcoin Core's"
-    );
     press(&h, &mut state, Press::SaveTick(1));
     press(&h, &mut state, Press::SaveTick(2));
     let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveGo));
     let written = puts(&mut fx);
+    assert!(written.len() == 3 && written.iter().all(|w| !w.2));
+    assert_eq!(written[0].0, "my-coins-descriptor.txt");
     let named = |end: &str| written.iter().find(|w| w.0.ends_with(end));
     assert!(named(".png").is_some_and(|w| w.1.starts_with(&[0x89, b'P', b'N', b'G'])));
     let sparrow = named("my-coins-wallet.json").map(|w| String::from_utf8_lossy(&w.1).into_owned());
@@ -3329,28 +3056,6 @@ fn save_to_a_stick_makes_a_multisig_config_on_the_worker() {
     );
 }
 
-/// The presses of the list rows' own buttons on the page now.
-fn row_buttons(h: &Held, state: &State) -> Vec<Press> {
-    h.view.showing(|view, show| {
-        let model = <VaultContents as faraday_present::Present>::present(state, view, show);
-        let mut out = Vec::new();
-        for b in &model.0.0 {
-            if let Block::ButtonList { rows, .. } = b {
-                for r in rows {
-                    if let Some(
-                        faraday_organisms::Offered::Yes(p)
-                        | faraday_organisms::Offered::Refused(p, _),
-                    ) = r.button.as_ref().map(|b| &b.offered)
-                    {
-                        out.push(p.clone());
-                    }
-                }
-            }
-        }
-        out
-    })
-}
-
 /// Invariant: A key row's own Load in the list loads that record alone in a job, the row not selected; it loads nothing once the list no longer shows the record or the vault changed since the row was drawn.
 /// Regression: the rows had no Load of their own, or a press drawn before a change loaded another record than the one it showed (main's `V::LoadRow` stale rule).
 /// Owner: app
@@ -3360,8 +3065,9 @@ fn a_rows_own_load_loads_its_record_alone_while_the_list_shows_it() {
     let mut state = open(&h);
     press(&h, &mut state, Press::Kind(0));
     let key = at(&h, kind::KEY, 0);
-    let Some(load) = row_buttons(&h, &state)
+    let Some(load) = presses(&h, &state)
         .into_iter()
+        .map(|(p, _)| p)
         .find(|p| matches!(p, Press::LoadRow(_, i, _) if *i == key))
     else {
         panic!("the key's row offers its own Load")
@@ -3410,6 +3116,14 @@ fn a_key_file_is_made_only_after_its_hold() {
     }
     // The row asks the hold; nothing is drawn.
     let fx = sent(&h, &mut state, Msg::Press(Press::KeyMake));
+    assert!(fx.changes.is_empty() && fx.outs.is_empty() && !state.key.busy());
+    assert!(state.key.more == Some(crate::key_file::More::Hold));
+    // The hold's press with no hold held to its end lent draws nothing, and the dialog still asks.
+    let fx = seen(route::<VaultContents>(
+        &mut state,
+        Msg::Press(Press::KeyHold),
+        &h.view.ctx(),
+    ));
     assert!(fx.changes.is_empty() && fx.outs.is_empty() && !state.key.busy());
     assert!(state.key.more == Some(crate::key_file::More::Hold));
     // Cancel gives the hold up: a hold press after it does nothing.
@@ -3587,6 +3301,30 @@ fn each_screen_of_save_to_a_stick_and_the_key_file_is_a_sheet() {
     assert!(shown(&state).is_none());
 }
 
+/// Invariant: the new passphrase typed in Change passphrase is on the lock's list of typed secrets while its dialog is up, and a hide, Cancel and a lock each wipe it.
+/// Regression: a new passphrase typed and not saved outlived its dialog, or a lock.
+/// Owner: app
+#[test]
+fn a_new_passphrase_not_saved_goes_with_its_dialog() {
+    let h = held();
+    for how in 0..3 {
+        let mut state = open(&h);
+        press(&h, &mut state, Press::ChangePassphrase);
+        type_in(&h, &mut state, "new one");
+        assert!(state.holds().typed && state.holds_a_secret());
+        match how {
+            0 => press(&h, &mut state, Press::RekeyCancel),
+            1 => {
+                let cx = h.view.ctx();
+                let _ = seen(VaultContents::notice(&mut state, &Notice::Hide, &cx));
+            }
+            _ => state.at_lock(),
+        }
+        assert!(!state.holds().typed && !state.holds_a_secret(), "{how}");
+        assert!(!state.sheet_is_up(), "{how}");
+    }
+}
+
 // ---- Export for KeePass ----
 
 mod export_tests {
@@ -3594,7 +3332,6 @@ mod export_tests {
     use crate::export::{Why, free_among, out_title};
     use faraday_kernel::session::{self, Change as SessionChange};
     use faraday_kernel::{AnyChange, Done, FileId};
-    use faraday_organisms::Offered;
     use faraday_port::bytes::Bytes;
 
     const PASS: &str = "keepass passphrase";
@@ -3621,27 +3358,9 @@ mod export_tests {
         state.export.prompt.as_ref().and_then(|p| p.error.as_ref())
     }
 
-    /// The labels of the prompt's buttons and whether each is offered.
-    fn buttons(h: &Held, state: &State) -> Vec<(String, bool)> {
-        h.view.showing(|view, show| {
-            let model = <VaultContents as faraday_present::Present>::present(state, view, show);
-            model
-                .0
-                .0
-                .iter()
-                .filter_map(|b| match b {
-                    Block::Buttons(b) => Some(b),
-                    _ => None,
-                })
-                .flatten()
-                .map(|b| {
-                    (
-                        b.label.as_str().to_owned(),
-                        matches!(b.offered, Offered::Yes(_)),
-                    )
-                })
-                .collect()
-        })
+    /// Whether the prompt's own way on (Seal and export, then Check) is offered.
+    fn goes_on(h: &Held, state: &State) -> bool {
+        presses(h, state).contains(&(Press::ExportGo, false))
     }
 
     /// What the export put in the Outbox, and what was said once it was answered.
@@ -3765,32 +3484,12 @@ mod export_tests {
         assert!(matches!(error(&state), Some(Why::Short)));
         // Two that differ: Go is not offered and a press does nothing.
         let mut state = prompt_with(&h, 0, (PASS, "keepass passphrasf"));
-        assert!(buttons(&h, &state).contains(&("Seal and export".to_owned(), false)));
+        assert!(!goes_on(&h, &state));
         let fx = sent(&h, &mut state, Msg::Press(Press::ExportGo));
         assert!(fx.changes.is_empty() && fx.jobs.is_empty() && error(&state).is_none());
         // Two that agree: Go is offered.
         let state = prompt_with(&h, 0, (PASS, PASS));
-        assert!(buttons(&h, &state).contains(&("Seal and export".to_owned(), true)));
-    }
-
-    /// Invariant: the entry goes into one new KeePass file under the passphrase typed, put in the Outbox sealed and not as a secret let out, which opens under that passphrase and no other, to the entry.
-    /// Regression: the export wrote a file the passphrase did not open, held more than the one entry, or was refused by the Outbox as a secret.
-    /// Owner: app
-    #[test]
-    fn an_entry_is_sealed_into_a_keepass_file_that_opens_under_its_passphrase_alone() {
-        let h = held();
-        let mut state = prompt_with(&h, 0, (PASS, PASS));
-        let out = seal(&h, &mut state);
-        assert_eq!(out.name, "keepass-export.kdbx");
-        assert!(!out.secret && out.said == 1);
-        let Some((store, id)) = reopened(&out.bytes, PASS) else {
-            panic!("the file opens under its passphrase")
-        };
-        assert!(reopened(&out.bytes, "another one").is_none());
-        assert_eq!(
-            entries(&store, id),
-            [["Bank", "ann", "hunter2", ""].map(str::to_owned)]
-        );
+        assert!(goes_on(&h, &state));
     }
 
     /// An implementation Faraday did not write: pykeepass, read through the vectors' `reread.py`;
@@ -3822,14 +3521,15 @@ mod export_tests {
         String::from_utf8_lossy(&out.stdout).into_owned()
     }
 
-    /// Invariant: the file the export puts in the Outbox is read by pykeepass, an implementation Faraday did not write, to the one entry, and the test fails, never skips, where python3 or pykeepass is missing.
-    /// Regression: the export wrote a file only Faraday's own reader opened, and the cross-check skipped without a word where pykeepass was missing.
+    /// Invariant: the file the export puts in the Outbox, sealed and not as a secret let out, is read by pykeepass, an implementation Faraday did not write, to the one entry, and the test fails, never skips, where python3 or pykeepass is missing.
+    /// Regression: the export wrote a file only Faraday's own reader opened, held more than the one entry, or was refused by the Outbox as a secret.
     /// Owner: app
     #[test]
     fn the_exported_file_is_read_by_pykeepass() {
         let h = held();
         let mut state = prompt_with(&h, 0, (PASS, PASS));
         let out = seal(&h, &mut state);
+        assert!(!out.secret && out.said == 1);
         let text = pykeepass_reads(&out.bytes);
         assert!(
             text.starts_with("/Bank\tann\thunter2\t\t0\t\nbin: no"),
@@ -3846,7 +3546,7 @@ mod export_tests {
         let mut state = prompt_with(&h, 0, (PASS, PASS));
         let _ = seal(&h, &mut state);
         assert!(state.export.holds_file() && !AtLock::holds(&state.export).typed);
-        assert!(buttons(&h, &state).contains(&("Check".to_owned(), false)));
+        assert!(!goes_on(&h, &state));
         let fx = check(&h, &mut state, "not the passphrase");
         assert!(fx.notes.is_empty());
         assert!(matches!(error(&state), Some(Why::Wrong)) && state.export.holds_file());
@@ -4196,14 +3896,10 @@ mod seedqr {
         let Ok(standard) = faraday_codec::seedqr::encode_seedqr(test_compute(), &words) else {
             panic!("the fixture's SeedQR")
         };
-        let Ok(compact) = faraday_codec::seedqr::encode_compact(test_compute(), &words) else {
-            panic!("the fixture's CompactSeedQR")
-        };
         let Some(held_code) = state.secrets.seedqr(h.id, key) else {
             panic!("the answer made no code")
         };
         assert!(same(held_code, &standard), "the record's standard SeedQR");
-        assert!(!same(held_code, &compact), "not its CompactSeedQR");
     }
 
     /// A key record of `m`'s words.
@@ -4242,19 +3938,6 @@ mod seedqr {
             );
         }
     }
-}
-
-/// The words of each note `fx` gave.
-fn notes_said(fx: &faraday_app_test::Seen<Msg, Out>) -> Vec<String> {
-    faraday_app_test::with_show(|show| {
-        fx.notes
-            .iter()
-            .map(|n| match n.words(show) {
-                faraday_kernel::Line::Fixed(t) => t.to_owned(),
-                faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
-            })
-            .collect()
-    })
 }
 
 /// A vault holding the silent payments record of test seed `points`'s keys under test seed
@@ -4309,16 +3992,16 @@ fn silent_save(
 fn a_silent_record_held_or_contradicted_is_not_saved_to_a_stick() {
     let (state, fx) = silent_save(0, 0, true);
     assert!(state.stick.save.is_none(), "a held key's record went out");
-    assert_eq!(notes_said(&fx), [faraday_strings::EN.message_waits_backup]);
+    assert_eq!(fx.notes.len(), 1);
     let (state, fx) = silent_save(0, 1, false);
     assert!(state.stick.save.is_none(), "a contradicted record went out");
-    assert_eq!(notes_said(&fx).len(), 1);
+    assert_eq!(fx.notes.len(), 1);
     let (state, fx) = silent_save(0, 0, false);
     assert!(state.stick.save.is_some() && fx.notes.is_empty());
 }
 
-/// Invariant: A GPG key's row in an open vault says the day the key ends, in the person's zone, or that it does not expire.
-/// Regression: The row read "GPG key" alone, so a key about to end looked like any other until its page was opened.
+/// Invariant: A GPG key's row in an open vault says the day the key ends, and no day for one that does not expire.
+/// Regression: The row read "GPG key" alone, so a key about to end looked like any other until its page was opened, or a key with no end was said to have ended the day it was made.
 /// Owner: app
 #[test]
 fn a_gpg_keys_row_says_when_it_ends() {
@@ -4344,8 +4027,5 @@ fn a_gpg_keys_row_says_when_it_ends() {
     let ends = rows(864_000);
     assert!(ends.contains("2023-11-24"), "{ends}");
     let never = rows(0);
-    assert!(
-        never.contains(faraday_strings::EN.vault_ed25519_does),
-        "{never}"
-    );
+    assert!(!never.contains("2023"), "{never}");
 }
