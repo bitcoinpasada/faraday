@@ -55,6 +55,8 @@ macro_rules! words_create {
     /// Why, in `create_scan_not_in_slot`. `{}`: the key's path, the kind's name.
     create_scan_not_for: "its key at m/{} is not for {}",
     /// Why, in `create_scan_not_in_slot`.
+    create_scan_being_made: "a key is being made there",
+    /// Why, in `create_scan_not_in_slot`.
     create_scan_coin: "its path's coin type is not its key's network",
     /// Why, in `create_scan_not_in_slot`. `{}`: the kind's name.
     create_scan_no_key: "none of its keys is for {}",
@@ -96,6 +98,13 @@ macro_rules! words_create {
     create_it_matches: "It matches",
     /// Use vaults, closed before it is answered.
     create_not_answered: "Not answered",
+    /// Why Make the wallet is refused: a passphrase is typed in the boxes and not added.
+    create_not_passphrase: "The passphrase typed is not added: add it, or empty both boxes",
+    /// Why Make the wallet is refused: a key is being made for a slot that holds another. `{}`: the
+    /// slot's number.
+    create_not_being_made: "Key {} is still being made: finish it, or press Change to put it away",
+    /// Why Make the wallet is refused: a vault's key is loading for the slot. `{}`: its number.
+    create_not_loading: "Key {} is still loading from its vault",
 
         }
     };

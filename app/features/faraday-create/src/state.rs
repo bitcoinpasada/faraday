@@ -5,7 +5,7 @@ use faraday_keys::Refusal as KeyRefusal;
 use crate::draft::{Draft, Paths};
 use crate::kept::Offered;
 use crate::keyfile::{CosignerRefusal, XPUB_MOST};
-use crate::refusal::Refusal;
+use crate::refusal::{MadeOf, Reason, Refusal};
 use crate::steps::Step;
 
 /// The Lock sheet's line for a creation whose keys are kept nowhere (`main`'s `lock_held`).
@@ -134,10 +134,11 @@ pub struct MakeWallet {
     /// The xpub typed into the open slot's field.
     pub(crate) xpub: faraday_text_field::State,
     /// Why the last key typed or offered was refused.
-    pub(crate) xpub_note: Option<CosignerRefusal>,
+    pub(crate) xpub_note: Option<Reason<CosignerRefusal>>,
     pub(crate) flight: Flight,
-    /// The last refusal the session gave: shown on the card the person is on.
-    pub(crate) failed: Option<Refusal>,
+    /// The last refusal given: shown on the card the person is on, while what it was given for
+    /// stands.
+    pub(crate) failed: Option<Reason<Refusal>>,
     /// The wallet the session held back for its sheet (F254), while the slots hold what it
     /// lists.
     pub(crate) confirm: Option<Standing>,
@@ -184,6 +185,24 @@ impl MakeWallet {
         flow.draft.vault = faraday_present::vault_first::VaultFirst::without();
         flow.at = Step::Kind;
         flow
+    }
+
+    /// Something was refused: why is kept with what the wallet is made of once this message is done.
+    pub(crate) fn refuse(&mut self, why: Refusal) {
+        self.failed = Some(Reason::new(why));
+    }
+
+    /// What the wallet is made of now, and the slot whose key is asked for.
+    pub(crate) fn made_of(&self) -> MadeOf {
+        let d = &self.draft;
+        MadeOf {
+            kind: d.kind,
+            quorum: (d.m, d.n),
+            account: d.account,
+            bip87: d.at_bip87(),
+            slots: d.slots.clone(),
+            asked: self.pick_slot(),
+        }
     }
 
     /// The creation is under way and its keys are kept nowhere: a kind was chosen, a key was

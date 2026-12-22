@@ -150,31 +150,32 @@ fn a_key_of_another_coin_or_script_fills_no_slot() {
     assert_ne!(coin, key.as_str());
     let script = format!("[73c5da0a/48h/0h/0h/2h]{ZPUB}");
     let nested = format!("sh(wsh(sortedmulti(1,{}/<0;1>/*)))", key.as_str());
-    type Why = fn(&CosignerRefusal) -> bool;
-    let of_coin: Why = |r| matches!(r, CosignerRefusal::OtherCoin);
-    let of_script: Why = |r| matches!(r, CosignerRefusal::OtherScript { .. });
-    // The reader of the version refuses a zpub at a multisig's path before the slot's rule does.
-    let of_version: Why = |_| true;
-    let of_path: Why = |r| matches!(r, CosignerRefusal::OtherPath { .. });
+    let coin_type = faraday_strings::EN.create_scan_coin.to_string();
+    let not_for = |path: &str| {
+        let words = faraday_strings::EN.create_scan_not_for;
+        let head = words.split("{}").next().unwrap_or_default();
+        format!("{head}{path} ")
+    };
     let legacy = Session::of(&[1]).text(0, NewKind::Legacy, 0);
-    let cases: [(String, Why); 5] = [
+    let cases: [(String, String); 5] = [
         (
             format!("wsh(sortedmulti(1,{}/<0;1>/*))", legacy.as_str()),
-            of_path,
+            not_for("44h/0h/0h"),
         ),
-        (coin.clone(), of_coin),
-        (format!("wsh(sortedmulti(1,{coin}/<0;1>/*))"), of_coin),
-        (script, of_version),
-        (nested, of_script),
+        (coin.clone(), coin_type.clone()),
+        (format!("wsh(sortedmulti(1,{coin}/<0;1>/*))"), coin_type),
+        // The reader of the version refuses a zpub at a multisig's path before the slot's rule does.
+        (script, String::new()),
+        (nested, not_for("48h/0h/0h/2h")),
     ];
     for (i, (text, why)) in cases.into_iter().enumerate() {
         let mut f = two_keys(&tv, &s);
         assert!(!scanned(&mut f, &c, 0, &text), "case {i} is not followed");
         assert!(rows(&f, &tv, &s).is_empty(), "case {i} fills nothing");
-        assert!(said(&f, &tv, &s).is_some(), "case {i} is said");
+        let said = said(&f, &tv, &s).expect("the step says why");
         assert!(
-            matches!(&f.inner().failed, Some(Refusal::Cosigner(r)) if why(r)),
-            "case {i} for its own reason"
+            said.starts_with(&why),
+            "case {i} for its own reason: {said}"
         );
     }
 }
@@ -232,7 +233,7 @@ fn a_codex32_sets_key_fills_the_slot_that_asked_for_it() {
         assert_eq!(matches!(fx.thens.as_slice(), [FlowMsg::Forward]), taken);
         if taken {
             let _ = make(&mut f, &tv, &s);
-            assert_eq!(f.inner().at, Step::Check);
+            assert_eq!(StepFlow::at(f.inner()), Step::Check);
             assert_eq!(set(&f), !by_hand);
         }
     }
@@ -320,7 +321,7 @@ fn a_key_removed_after_the_make_leaves_its_slot_empty_once_taken_back() {
         &faraday_kernel::Notice::Shared(&gone),
         &c,
     ));
-    assert_eq!(f.inner().at, Step::Check);
+    assert_eq!(StepFlow::at(f.inner()), Step::Check);
     let mut fx = card(&mut f, &tv, &fewer, Press::TakeBack);
     let _ = reply(
         &mut f,
@@ -424,4 +425,53 @@ fn a_made_wallet_removed_elsewhere_is_no_longer_made() {
         assert_eq!(f.inner().at, at);
     }
     assert_eq!(rows(&f, &tv, &s).len(), 2);
+}
+
+/// Invariant: New wallet from a wallet at BIP-87's path says of a cosigner's key which xpub it needs, at BIP-87 and the account; from one at a path with no account (m/45') the cosigner's own key, which still fits, fills its slot, and another kind and back brings it again. Where the kind chosen has no account and the key does not fit it, none is named.
+/// Regression: The row names the account and not BIP-87, so the cosigner gives the key at BIP-48, which the slot refuses; or it asks at an account of a path that has none, for the key the wallet already holds.
+/// Owner: app
+#[test]
+fn a_waiting_cosigners_line_names_the_path_its_key_is_at() {
+    let both = Session::of(&[0, 1]);
+    let at = |path: &str, i: usize| {
+        let spec = faraday_keys::Spec::Path(path.parse().expect("a path"));
+        let text = both.keys.key_text(test_compute(), i, &spec);
+        text.expect("a key").expect("its text")
+    };
+    let from = |kind: NewKind, path: &str| {
+        let mut held = both.wallet(7, kind, &[0, 1], 2, 0);
+        let texts = [at(path, 0), at(path, 1)];
+        held.policy =
+            WalletPolicy::parse_any(test_compute(), &kind.descriptor(2, &texts)).expect("a policy");
+        let (tv, s) = (view(), Session::of(&[0]).with_wallets(vec![held]));
+        let mut f = begun(&cx(&tv, &s));
+        let own = FlowMsg::Own(Own::From(WalletId::minted(7)));
+        let _ = seen(route::<MakeWallet>(&mut f, own, &cx(&tv, &s)));
+        (tv, s, f)
+    };
+    let (tv, s, f) = from(NewKind::Multi, "m/87'/0'/0'");
+    let needs = faraday_strings::EN.create_needs_xpub_bip87_account;
+    assert_eq!(
+        rows(&f, &tv, &s)[1],
+        Text::fill(needs, &["2", "1"]).as_str()
+    );
+
+    let (tv, s, mut f) = from(NewKind::MultiLegacy, "m/45'");
+    let cosigner = at("m/45'", 1);
+    assert_eq!(rows(&f, &tv, &s)[1], cosigner.as_str());
+    let choose = |(tv, s, f): (&TestView, &Session, &mut Run), kind: NewKind| {
+        let _ = send(f, &cx(tv, s), FlowPress::Open(Step::Kind));
+        if !drawn_presses(f.inner(), tv, s).contains(&Press::Kind(kind.index())) {
+            let _ = card(f, tv, s, Press::MoreKinds);
+        }
+        let _ = card(f, tv, s, Press::Kind(kind.index()));
+    };
+    for kind in [NewKind::Multi, NewKind::MultiLegacy] {
+        choose((&tv, &s, &mut f), kind);
+    }
+    assert_eq!(rows(&f, &tv, &s)[1], cosigner.as_str(), "back at m/45'");
+    let (tv, s, mut f) = from(NewKind::Multi, "m/48'/0'/0'/2'");
+    choose((&tv, &s, &mut f), NewKind::MultiLegacy);
+    let someone = faraday_strings::EN.create_someone_else;
+    assert_eq!(rows(&f, &tv, &s)[1], someone, "no account is named");
 }

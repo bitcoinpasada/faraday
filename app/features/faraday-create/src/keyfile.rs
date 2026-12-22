@@ -52,6 +52,8 @@ pub enum CosignerRefusal {
     },
     /// Two slots hold the same key, whatever their origins.
     SameKeyTwice,
+    /// A key is being made for the only slot that waits: its rolls or words are kept.
+    BeingMade,
 }
 
 /// A cosigner's account key as typed or pasted: `[fingerprint/path]xpub` or the xpub alone, in

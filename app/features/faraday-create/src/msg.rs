@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::session::{AddRefusal, Followed, VaultKeyRefusal};
+use faraday_kernel::session::{AddRefusal, Followed, PassphrasedKey, VaultKeyRefusal};
 use faraday_kernel::{Ending, FileId, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
@@ -85,7 +85,7 @@ pub enum Own {
     /// The session's answer to the slot's key with the passphrase: the key it made, or why not.
     SlotPassed(
         faraday_kernel::Ticket,
-        Result<Fingerprint, faraday_keys::Refusal>,
+        Result<PassphrasedKey, faraday_keys::Refusal>,
     ),
     /// Make codex32 shares' Lock in for a single key's slot: the key loaded and its set's plain
     /// facts.
@@ -295,25 +295,6 @@ pub enum Press {
     Tick(u8),
     /// The BIP-85 child seed notice's OK (F166).
     NoticeOk,
-}
-
-impl Press {
-    /// Whether the press changes what the wallet is made of: its kind, quorum, account, path or a
-    /// slot. A reason the last make or key was refused for stands beside what it was given for, so
-    /// it goes at such a press.
-    pub(crate) fn changes_the_wallet(&self) -> bool {
-        matches!(
-            self,
-            Press::Kind(_)
-                | Press::M(_)
-                | Press::N(_)
-                | Press::Account(_)
-                | Press::Path(_)
-                | Press::SlotHere(..)
-                | Press::SlotLater(_)
-                | Press::SlotClear(_)
-        )
-    }
 }
 
 impl core::convert::From<Press> for Own {

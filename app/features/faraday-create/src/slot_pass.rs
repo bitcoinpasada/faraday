@@ -6,7 +6,7 @@
 //! change and nothing of it stays.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{PassphraseThen, WithPassphrase};
+use faraday_kernel::session::{Hold, PassphraseThen, PassphrasedKey, WithPassphrase};
 use faraday_kernel::{AtLock, Ctx, FlowFx, FlowMsg, Ticket};
 
 use crate::draft::Source;
@@ -40,6 +40,11 @@ impl MakeWallet {
             Some(_) if !self.flight.passes.live() && !self.draft.built() => None,
             _ => Some(Refusal::NotOffered),
         }
+    }
+
+    /// A passphrase is typed in the slot's fields, in one or both, and not added.
+    pub(crate) fn pass_typed(&self) -> bool {
+        self.slot_pass.as_ref().is_some_and(|p| p.field.holds_any())
     }
 
     /// A key or a press on the fields.
@@ -83,7 +88,7 @@ impl MakeWallet {
             then: PassphraseThen::Add,
         };
         FlowFx::<MakeWallet>::none().change(change, ticket, |ticket, done| {
-            FlowMsg::Own(Own::SlotPassed(ticket, done.map(|k| k.fingerprint)))
+            FlowMsg::Own(Own::SlotPassed(ticket, done))
         })
     }
 
@@ -105,18 +110,31 @@ impl MakeWallet {
     }
 
     /// The session's answer: the key made takes the slot and the fields close; a refusal stays
-    /// on the card, with the fields open again. An answer to an ask no longer out is dropped.
+    /// on the card, with the fields open again. An answer to an ask no longer out fills nothing.
+    /// The passphrase exists nowhere else, so a key new to the session is held until its backup is
+    /// written (WALLETS §13), whatever became of the ask.
     pub(crate) fn slot_passed(
         &mut self,
         ticket: Ticket,
-        done: Result<Fingerprint, faraday_keys::Refusal>,
+        done: Result<PassphrasedKey, faraday_keys::Refusal>,
         cx: &Ctx<'_>,
-    ) {
+    ) -> FlowFx<MakeWallet> {
+        let mut fx = FlowFx::<MakeWallet>::none();
+        if let Ok(PassphrasedKey {
+            key: Some(id),
+            new: true,
+            ..
+        }) = &done
+        {
+            fx = fx.change(Hold(*id), false, |_, ()| FlowMsg::Own(Own::Held));
+        }
         if !self.flight.passes.take(ticket) || self.slot_pass.is_none() {
-            return;
+            return fx;
         }
         match done {
-            Ok(fp) => {
+            Ok(PassphrasedKey {
+                fingerprint: fp, ..
+            }) => {
                 self.slot_pass = None;
                 if let Some(slot) = self.draft.slots.first_mut() {
                     *slot = Source::Here(fp);
@@ -126,7 +144,8 @@ impl MakeWallet {
                     crate::from::free_account(self.draft.kind, &[fp], cx.view.session.wallets());
                 self.draft.refresh_from();
             }
-            Err(why) => self.failed = Some(Refusal::Keys(why)),
+            Err(why) => self.refuse(Refusal::Keys(why)),
         }
+        fx
     }
 }

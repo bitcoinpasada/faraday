@@ -25,6 +25,7 @@ use faraday_forms::Form;
 
 mod card_making;
 mod elsewhere;
+mod in_front;
 mod in_place;
 mod key_out;
 mod made_of;
@@ -371,7 +372,7 @@ fn a_bare_xpub_without_its_origin_is_refused() {
     let fx = seen(StepFlow::own(&mut f, Own::Offered(0, bare), &c));
     assert!(fx.changes.is_empty(), "no key is followed or taken");
     assert!(matches!(
-        f.failed,
+        f.failed.as_ref().map(|r| &r.why),
         Some(Refusal::Cosigner(CosignerRefusal::OriginMissing))
     ));
     assert_eq!(f.draft.filled(), 0);
@@ -569,7 +570,7 @@ fn a_multisig_is_walked_by_what_the_container_draws() {
     let _ = tap(&mut flow, Press::N(-1));
     let _ = tap_continue(&mut flow);
     assert_eq!(flow.inner().at, Step::Keys);
-    let make = faraday_strings::EN.create_make_the_wallet;
+    let make = faraday_strings::EN.create_make_the_wallet_button;
     assert_eq!(
         drawn_continue(flow.inner(), &tv, &s),
         Some((make.into(), "refused"))
@@ -1052,7 +1053,7 @@ fn an_offered_key_fills_a_slot_only_at_the_kinds_derivation_and_one_key() {
     let fx = seen(StepFlow::own(&mut f, Own::Offered(0, off_path), &c));
     assert!(fx.changes.is_empty(), "no key is followed or taken");
     assert!(matches!(
-        f.failed,
+        f.failed.as_ref().map(|r| &r.why),
         Some(Refusal::Cosigner(CosignerRefusal::OtherPath { .. }))
     ));
     assert_eq!(f.draft.filled(), 0);
@@ -1061,7 +1062,7 @@ fn an_offered_key_fills_a_slot_only_at_the_kinds_derivation_and_one_key() {
     let fx = seen(StepFlow::own(&mut f, Own::Offered(0, Text::of(&two)), &c));
     assert!(fx.changes.is_empty(), "no key is followed or taken");
     assert!(matches!(
-        f.failed,
+        f.failed.as_ref().map(|r| &r.why),
         Some(Refusal::Cosigner(CosignerRefusal::NotOneKey { holds: 2 }))
     ));
     assert_eq!(f.draft.filled(), 0);

@@ -448,7 +448,10 @@ fn a_cosigner_of_another_network_over_rolls_is_not_carried() {
 fn an_xpub_field_off_the_slot_drawn_takes_no_key() {
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
-    let rolled = |f: &Run| f.inner().card.as_ref().map(|k| k.making.progress().0);
+    let one = Text::fill(
+        faraday_strings::EN.keygen_entry_count_unit,
+        &["1", "70", faraday_strings::EN.keygen_rolls_inline],
+    );
     let digit = |f: &mut Run| {
         let own = FlowMsg::Own(Own::Key(Key::Char('3')));
         let _ = seen(faraday_kernel::route::<MakeWallet>(f, own, &c));
@@ -472,6 +475,11 @@ fn an_xpub_field_off_the_slot_drawn_takes_no_key() {
         let _ = card(&mut f, &tv, &s, Press::Making(P::Words(12)));
         let _ = card(&mut f, &tv, &s, Press::Making(P::Typing(false)));
         digit(&mut f);
-        assert_eq!(rolled(&f), Some(1), "a single key: {single}");
+        let drawn = super::elsewhere::counted(&f, &tv, &s);
+        assert_eq!(
+            drawn.as_deref(),
+            Some(one.as_str()),
+            "a single key: {single}"
+        );
     }
 }

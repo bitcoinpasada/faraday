@@ -5,7 +5,9 @@ use faraday_kernel::session::AddRefusal;
 use faraday_key_making::LockRefusal;
 use faraday_text::Text;
 
+use crate::draft::Source;
 use crate::keyfile::CosignerRefusal;
+use crate::kind::NewKind;
 
 /// Why a step or a message is refused. Worded by `present`.
 #[derive(Public)]
@@ -24,6 +26,13 @@ pub enum Refusal {
     SlotLater(u8),
     /// The make with a chosen key no longer in the session: its slot.
     KeyGone(u8),
+    /// The make, or a key made on the card, while a passphrase typed for the slot's key is not
+    /// added.
+    PassphraseTyped,
+    /// The make while a key is being made on the card for slot `n` (from 0), which holds another.
+    BeingMade(u8),
+    /// The make while an open vault's key loads for slot `n` (from 0), which holds another.
+    Loading(u8),
     /// A key held in another slot is not offered in this one: the slot it is in.
     KeyTaken {
         /// The slot that was asked for.
@@ -57,6 +66,52 @@ pub enum Refusal {
     Made,
     /// A press the card never draws: a replayed message, or a slot that is not there.
     NotOffered,
+}
+
+/// What the wallet is made of and the key asked for: what a refusal is given for.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct MadeOf {
+    pub(crate) kind: NewKind,
+    /// The quorum: signatures needed, of the keys.
+    pub(crate) quorum: (usize, usize),
+    pub(crate) account: u32,
+    pub(crate) bip87: bool,
+    pub(crate) slots: Vec<Source>,
+    /// The slot whose key is asked for.
+    pub(crate) asked: Option<usize>,
+}
+
+/// Why something was refused, kept with what it was refused for: it stands while that does.
+pub(crate) struct Reason<T> {
+    pub(crate) why: T,
+    /// Set after the message that gave it; none until then.
+    given_for: Option<MadeOf>,
+}
+
+impl<T> Reason<T> {
+    pub(crate) fn new(why: T) -> Reason<T> {
+        Reason {
+            why,
+            given_for: None,
+        }
+    }
+
+    /// The reason stands for what the wallet is made of after this message too.
+    pub(crate) fn stands_on(&mut self) {
+        self.given_for = None;
+    }
+
+    /// After every message and notice: a reason just given is kept with `now`, and one given for
+    /// anything else goes.
+    pub(crate) fn settle(kept: &mut Option<Reason<T>>, now: &MadeOf) {
+        if let Some(reason) = kept.as_mut() {
+            if reason.given_for.as_ref().is_some_and(|of| of != now) {
+                *kept = None;
+            } else {
+                reason.given_for = Some(now.clone());
+            }
+        }
+    }
 }
 
 /// What the flow says in passing: a note the frame shows, whatever page is on.

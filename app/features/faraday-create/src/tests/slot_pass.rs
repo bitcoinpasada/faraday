@@ -9,14 +9,14 @@ use faraday_pass_field::{Press as Pp, Which};
 use faraday_port::event::{Key, KeyBy, Typed};
 
 /// The page opened on the session's key `i` with the passphrase's two boxes.
-fn opened(f: &mut Run, c: &Ctx<'_>, s: &Session, i: usize) {
+pub(super) fn opened(f: &mut Run, c: &Ctx<'_>, s: &Session, i: usize) {
     let own = FlowMsg::Own(Own::AddPassphrase(s.fp(i)));
     let fx = seen(route::<MakeWallet>(f, own, c));
     assert!(matches!(fx.outs.as_slice(), [Out::Open]));
 }
 
 /// The same passphrase typed in both boxes on the on-screen keyboard.
-fn typed(f: &mut Run, tv: &TestView, s: &Session) {
+pub(super) fn typed(f: &mut Run, tv: &TestView, s: &Session) {
     for which in [Which::First, Which::Again] {
         let _ = card(f, tv, s, Press::SlotPass(Pp::Box(which)));
         for ch in "correct horse".chars() {
@@ -40,22 +40,31 @@ fn added(f: &mut Run, tv: &TestView, s: &Session) -> ChangeReply<FlowMsg<Step, O
     reply
 }
 
-/// The session answers with the key the passphrase made.
+/// The session answers with key `i` of `s` as the one the passphrase made, `new` to it or held
+/// before: the keys the flow then asks it to hold for their backup.
 fn made(
     f: &mut Run,
-    c: &Ctx<'_>,
+    (c, s): (&Ctx<'_>, &Session),
     reply: ChangeReply<FlowMsg<Step, Own>>,
-    fingerprint: Fingerprint,
-) {
+    (i, new): (usize, bool),
+) -> Vec<KeyId> {
     let (msg, _) = reply(session_done(Done::WithPassphrase(Ok(PassphrasedKey {
-        fingerprint,
-        key: None,
+        fingerprint: s.fp(i),
+        key: Some(s.id(i)),
+        new,
     }))));
-    let _ = seen(route::<MakeWallet>(f, msg, c));
+    let fx = seen(route::<MakeWallet>(f, msg, c));
+    fx.changes
+        .into_iter()
+        .map(|asked| match changed(asked).0 {
+            AnyChange::Session(session::Change::Hold(hold)) => hold.0,
+            _ => panic!("nothing else is asked"),
+        })
+        .collect()
 }
 
 /// The fingerprints Your choices draws under Keys, and how many passphrase boxes the card draws.
-fn shown(f: &Run, tv: &TestView, s: &Session) -> (Vec<String>, usize) {
+pub(super) fn shown(f: &Run, tv: &TestView, s: &Session) -> (Vec<String>, usize) {
     let c = cx(tv, s);
     faraday_app_test::with_show(|show| {
         let rows = f.inner().rows_under(Step::Keys, &c.view, show);
@@ -75,7 +84,7 @@ fn shown(f: &Run, tv: &TestView, s: &Session) -> (Vec<String>, usize) {
     })
 }
 
-fn fp_shown(fp: Fingerprint) -> Vec<String> {
+pub(super) fn fp_shown(fp: Fingerprint) -> Vec<String> {
     vec![faraday_organisms::fp_text(fp.0).as_str().to_string()]
 }
 
@@ -105,7 +114,7 @@ fn a_late_passphrase_key_never_replaces_the_key_in_the_slot() {
             0
         };
         assert_eq!(shown(&f, &tv, &s), (fp_shown(s.fp(1)), boxes));
-        made(&mut f, &c, reply, s.fp(2));
+        let _ = made(&mut f, (&c, &s), reply, (2, true));
         assert_eq!(
             shown(&f, &tv, &s),
             (fp_shown(s.fp(1)), boxes),
@@ -127,7 +136,7 @@ fn the_wallet_waits_for_the_key_with_its_passphrase() {
     let reply = added(&mut f, &tv, &s);
     let early = seen(route::<MakeWallet>(&mut f, FlowMsg::Forward, &c));
     assert!(early.changes.is_empty(), "no wallet is made meanwhile");
-    made(&mut f, &c, reply, s.fp(1));
+    let _ = made(&mut f, (&c, &s), reply, (1, true));
     assert_eq!(shown(&f, &tv, &s), (fp_shown(s.fp(1)), 0));
     let fx = run::onward(&mut f, &tv, &s);
     let (change, _) = changed(fx.changes.into_iter().next().expect("the wallet"));
@@ -170,4 +179,34 @@ fn a_stick_put_in_empties_the_boxes_and_drops_the_show_asked() {
     ));
     AtLock::stick_arrived(&mut x);
     assert!(AtLock::holds(&x).typed, "the xpub typed stays");
+}
+
+/// Invariant: A key made here by adding a passphrase is held until its backup is written from the moment the session has it, also where its answer comes to boxes that have closed or to a creation since cancelled; a key the session held before is not.
+/// Regression: The passphrase is written nowhere and nothing says so: the wallet shows addresses and the key signs with no backup, and the money is lost with the passphrase.
+/// Owner: app
+#[test]
+fn a_key_made_with_a_passphrase_is_held_for_its_backup() {
+    let (tv, s) = (view(), Session::of(&[0, 1, 2]));
+    let c = cx(&tv, &s);
+    let asked = |new: bool, then: &dyn Fn(&mut Run)| {
+        let mut f = begun(&c);
+        opened(&mut f, &c, &s, 0);
+        typed(&mut f, &tv, &s);
+        let reply = added(&mut f, &tv, &s);
+        then(&mut f);
+        made(&mut f, (&c, &s), reply, (1, new))
+    };
+    assert_eq!(asked(true, &|_| ()), [s.id(1)]);
+    assert_eq!(asked(false, &|_| ()), [], "held before");
+    let closed = |f: &mut Run| {
+        let _ = card(f, &tv, &s, Press::SlotPick(0));
+        let _ = card(f, &tv, &s, Press::SlotHere(0, s.fp(2)));
+    };
+    assert_eq!(asked(true, &closed), [s.id(1)], "the boxes closed");
+    let cancelled = |f: &mut Run| {
+        for msg in [FlowMsg::Cancel, FlowMsg::CancelSure] {
+            let _ = seen(route::<MakeWallet>(f, msg, &c));
+        }
+    };
+    assert_eq!(asked(true, &cancelled), [s.id(1)], "cancelled");
 }

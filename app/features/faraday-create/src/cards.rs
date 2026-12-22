@@ -17,7 +17,7 @@ use crate::draft::Source;
 use crate::kept::Offered;
 use crate::keyfile::{CosignerRefusal, key_for_slot, key_of_wallet, network_of_text, typed_key};
 use crate::msg::{Out, Own, Press};
-use crate::refusal::{Refusal, Told};
+use crate::refusal::{Reason, Refusal, Told};
 use crate::state::{KEYS_KEPT_NOWHERE, MakeWallet, OnCard, Shows};
 use crate::steps::Step;
 
@@ -107,6 +107,14 @@ impl MakeWallet {
         {
             self.card = Some(OnCard::placed(slot));
         }
+    }
+
+    /// A key is being made on the card for slot `slot`: it holds rolls, words or a passphrase, or
+    /// the session's answer to the key is awaited.
+    pub(crate) fn being_made(&self, slot: u8) -> bool {
+        self.card
+            .as_ref()
+            .is_some_and(|c| c.slot == slot && (c.adding || c.making.entered_any()))
     }
 
     /// Whether opening another slot as `opening` asks first, and if so asks: the making on the
@@ -429,7 +437,7 @@ impl MakeWallet {
                 self.follow(slot, key, net)
             }
             Err(why) => {
-                self.xpub_note = Some(why);
+                self.xpub_note = Some(Reason::new(why));
                 FlowFx::<MakeWallet>::none()
             }
         }
@@ -446,7 +454,7 @@ impl MakeWallet {
         cx: &Ctx<'_>,
     ) -> Result<FlowFx<MakeWallet>, CosignerRefusal> {
         if self.draft.holds_key(slot) {
-            self.failed = Some(Refusal::SlotFilled(slot));
+            self.refuse(Refusal::SlotFilled(slot));
             return Ok(FlowFx::<MakeWallet>::none());
         }
         let (key, net) = self.cosigner_for(text, cx)?;
@@ -473,7 +481,7 @@ impl MakeWallet {
         let bytes = match read {
             Ok(bytes) => bytes,
             Err(why) => {
-                self.failed = Some(Refusal::Keys(why));
+                self.refuse(Refusal::Keys(why));
                 return FlowFx::<MakeWallet>::none();
             }
         };
@@ -487,7 +495,7 @@ impl MakeWallet {
                 .find(|f| f.id == id)
                 .map(|f| f.name.clone())
                 .unwrap_or_default();
-            self.failed = Some(Refusal::FileNotInSlot(name, slot, why));
+            self.refuse(Refusal::FileNotInSlot(name, slot, why));
             FlowFx::<MakeWallet>::none()
         })
     }
@@ -550,7 +558,7 @@ impl MakeWallet {
         match answer {
             Ok(Followed::Same) => {
                 if self.draft.holds_key(slot) && !self.draft.built() {
-                    self.failed = Some(Refusal::SlotFilled(slot));
+                    self.refuse(Refusal::SlotFilled(slot));
                 } else if self.draft.takes_cosigner(slot) {
                     self.draft.set_slot(slot, Source::Cosigner(key));
                     self.close_card_of(slot);
@@ -565,7 +573,7 @@ impl MakeWallet {
             Ok(Followed::Moves(_)) => {
                 self.moved = Some(Offered::of(&self.draft, self.at, slot, key));
             }
-            Err(why) => self.failed = Some(Refusal::Keys(why)),
+            Err(why) => self.refuse(Refusal::Keys(why)),
         }
         fx
     }
@@ -576,7 +584,7 @@ impl MakeWallet {
         match self.cosigner_for(key, cx) {
             Ok((key, net)) => self.follow(slot, key, net),
             Err(why) => {
-                self.failed = Some(Refusal::Cosigner(why));
+                self.refuse(Refusal::Cosigner(why));
                 FlowFx::<MakeWallet>::none()
             }
         }
