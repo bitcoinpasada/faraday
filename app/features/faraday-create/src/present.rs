@@ -942,7 +942,20 @@ impl ShowFlow for MakeWallet {
             .filter_map(|(i, src)| {
                 let (fingerprint, name) = match src {
                     Source::Empty => return None,
-                    Source::Later => (Text::of(""), Text::of(s.create_someone_else)),
+                    // Left for a cosigner whose key the wallet it was started from has at another
+                    // account: the account its xpub is needed at (WALLETS §14).
+                    Source::Later => (
+                        Text::of(""),
+                        self.slot_needs(i).map_or_else(
+                            || Text::of(s.create_someone_else),
+                            |account| {
+                                Text::fill(
+                                    s.create_needs_xpub_account,
+                                    &[&num(i + 1), &Text::num(u64::from(account))],
+                                )
+                            },
+                        ),
+                    ),
                     Source::Here(fp) => (
                         Text::of(&faraday_organisms::fp_text(fp.0)),
                         keys.position(*fp)

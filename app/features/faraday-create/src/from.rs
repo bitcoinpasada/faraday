@@ -148,8 +148,7 @@ impl MakeWallet {
 
     /// The account a slot left for a cosigner needs its xpub at, when the creation was started
     /// from a wallet that has the cosigner's key at another account or script type.
-    #[must_use]
-    pub fn slot_needs(&self, slot: usize) -> Option<u32> {
+    pub(crate) fn slot_needs(&self, slot: usize) -> Option<u32> {
         let from = self.draft.from.as_ref()?;
         if self.draft.slots.get(slot)? != &Source::Later {
             return None;

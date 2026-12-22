@@ -27,6 +27,7 @@ mod card_making;
 mod elsewhere;
 mod in_place;
 mod key_out;
+mod made_of;
 mod names;
 mod scan_slot;
 mod slot_file;
