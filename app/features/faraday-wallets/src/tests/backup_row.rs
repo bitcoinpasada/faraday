@@ -82,6 +82,7 @@ fn drawn(
         let [
             Block::Part(Organism::WalletCard(card)),
             Block::Part(Organism::Chart(chart)),
+            ..
         ] = content.0.as_slice()
         else {
             panic!("a card, then its chart");

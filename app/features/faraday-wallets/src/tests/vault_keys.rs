@@ -66,8 +66,8 @@ fn offered(state: &State, tv: &TestView, key: usize) -> Vec<(String, Press)> {
         let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
-        let Some(Block::Part(Organism::Chart(chart))) = content.0.last() else {
-            panic!("the card ends with its chart");
+        let [_, Block::Part(Organism::Chart(chart)), ..] = content.0.as_slice() else {
+            panic!("a card, then its chart");
         };
         chart.rows[1][key]
             .lines
@@ -84,7 +84,12 @@ fn shown(tv: &TestView, wallet: WalletId) -> State {
     let cx = tv.ctx();
     let mut state = State::new();
     let policy = &cx.view.session.wallets()[0].policy;
-    state.came(wallet, policy, cx.view.session.keys(), test_compute());
+    state.came(
+        wallet,
+        (policy, faraday_bip::keys::Network::Testnet),
+        cx.view.session.keys(),
+        test_compute(),
+    );
     state.show_wallet(wallet);
     state
 }
