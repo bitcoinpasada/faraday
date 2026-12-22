@@ -627,6 +627,7 @@ impl StepFlow for MakeWallet {
             || f.following
             || f.marking
             || f.removing
+            || f.passes.live()
             || self
                 .card
                 .as_ref()
@@ -826,6 +827,9 @@ impl StepFlow for MakeWallet {
             let again = card.in_place.then_some(card.slot);
             self.card = again.map(OnCard::placed);
         }
+        if let Some(p) = self.slot_pass.as_mut() {
+            AtLock::at_lock(&mut p.field);
+        }
         self.reveal.forget();
         self.close_xpub();
     }
@@ -897,7 +901,7 @@ impl StepFlow for MakeWallet {
             | Own::Added(..)
             | Own::VaultLoaded(..)
             | Own::Held
-            | Own::SlotPassed(_)
+            | Own::SlotPassed(..)
             | Own::WalletAdded(_)
             | Own::Confirmed(_)
             | Own::Marked(_)
@@ -953,8 +957,8 @@ impl MakeWallet {
                 FlowFx::<MakeWallet>::none().out(Out::Open)
             }
             Own::SlotPass(msg) => self.slot_pass_msg(msg, cx),
-            Own::SlotPassed(done) => {
-                self.slot_passed(done, cx);
+            Own::SlotPassed(ticket, done) => {
+                self.slot_passed(ticket, done, cx);
                 FlowFx::<MakeWallet>::none()
             }
             // A Tools tile of one kind of wallet: the kind is taken on its Kind card, and held
@@ -1046,6 +1050,7 @@ impl MakeWallet {
     fn settle(&mut self, view: &View<'_>) {
         self.draft.vault.settle(view);
         self.void_stale_load();
+        self.close_stale_slot_pass();
         // A line about a slot goes once the slot is past it.
         let stale = match self.failed {
             Some(Refusal::SlotFilled(k)) => !self.draft.holds_key(k),

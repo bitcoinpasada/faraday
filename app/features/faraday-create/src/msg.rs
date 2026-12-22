@@ -83,7 +83,7 @@ pub enum Own {
     #[withheld]
     SlotPass(faraday_pass_field::Msg),
     /// The session's answer to the slot's key with the passphrase: the key it made, or why not.
-    SlotPassed(Result<Fingerprint, faraday_keys::Refusal>),
+    SlotPassed(faraday_kernel::Ticket, Result<Fingerprint, faraday_keys::Refusal>),
     /// Make codex32 shares' Lock in for a single key's slot: the key loaded and its set's plain
     /// facts.
     Codex32Made(SharesMade),

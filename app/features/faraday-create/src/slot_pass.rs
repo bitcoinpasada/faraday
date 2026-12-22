@@ -7,7 +7,7 @@
 
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{PassphraseThen, WithPassphrase};
-use faraday_kernel::{Ctx, FlowFx, FlowMsg};
+use faraday_kernel::{AtLock, Ctx, FlowFx, FlowMsg, Ticket};
 
 use crate::draft::Source;
 use crate::{MakeWallet, Own, Refusal};
@@ -18,8 +18,6 @@ pub(crate) struct SlotPass {
     pub(crate) key: Fingerprint,
     /// The two fields.
     pub(crate) field: faraday_pass_field::State,
-    /// The session's answer is awaited.
-    pub(crate) asking: bool,
 }
 
 impl MakeWallet {
@@ -33,14 +31,13 @@ impl MakeWallet {
                 faraday_pass_field::Where::MakeSlot,
             )
             .waiting_for_eye(),
-            asking: false,
         });
     }
 
     /// Why the slot's passphrase fields take nothing: none are open, or the answer is awaited.
     pub(crate) fn refuses_slot_pass(&self) -> Option<Refusal> {
         match self.slot_pass.as_ref() {
-            Some(p) if !p.asking && !self.draft.built() => None,
+            Some(_) if !self.flight.passes.live() && !self.draft.built() => None,
             _ => Some(Refusal::NotOffered),
         }
     }
@@ -79,28 +76,45 @@ impl MakeWallet {
         let Some(p) = self.slot_pass.as_mut() else {
             return FlowFx::<MakeWallet>::none();
         };
-        p.asking = true;
+        let ticket = self.flight.passes.begin();
         let change = WithPassphrase {
             key: p.key.0,
             passphrase: p.field.take(),
             then: PassphraseThen::Add,
         };
-        FlowFx::<MakeWallet>::none().change(change, false, |_, done| {
-            FlowMsg::Own(Own::SlotPassed(done.map(|k| k.fingerprint)))
+        FlowFx::<MakeWallet>::none().change(change, ticket, |ticket, done| {
+            FlowMsg::Own(Own::SlotPassed(ticket, done.map(|k| k.fingerprint)))
         })
     }
 
-    /// The session's answer: the key made takes the slot and the fields close; a refusal stays
-    /// on the card, with the fields open again.
-    pub(crate) fn slot_passed(
-        &mut self,
-        done: Result<Fingerprint, faraday_keys::Refusal>,
-        cx: &Ctx<'_>,
-    ) {
+    /// The fields stand while the single key's slot holds the key they were opened on. Another key
+    /// there, none, a multisig or the wallet made closes them, what was typed wiped, and an answer
+    /// still out then fills nothing. Run after every message and notice.
+    pub(crate) fn close_stale_slot_pass(&mut self) {
         let Some(p) = self.slot_pass.as_mut() else {
             return;
         };
-        p.asking = false;
+        let stands = !self.draft.built()
+            && !self.draft.kind.multi()
+            && self.draft.slots.first() == Some(&Source::Here(p.key));
+        if !stands {
+            AtLock::at_lock(&mut p.field);
+            self.slot_pass = None;
+            self.flight.passes.forget();
+        }
+    }
+
+    /// The session's answer: the key made takes the slot and the fields close; a refusal stays
+    /// on the card, with the fields open again. An answer to an ask no longer out is dropped.
+    pub(crate) fn slot_passed(
+        &mut self,
+        ticket: Ticket,
+        done: Result<Fingerprint, faraday_keys::Refusal>,
+        cx: &Ctx<'_>,
+    ) {
+        if !self.flight.passes.take(ticket) || self.slot_pass.is_none() {
+            return;
+        }
         match done {
             Ok(fp) => {
                 self.slot_pass = None;

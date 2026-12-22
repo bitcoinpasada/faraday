@@ -30,6 +30,7 @@ mod key_out;
 mod names;
 mod scan_slot;
 mod slot_file;
+mod slot_pass;
 mod vault_first;
 
 /// The session a test reads: seeds added as keys, wallets given, and the keys it holds until

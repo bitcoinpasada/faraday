@@ -1,0 +1,139 @@
+//! Add a passphrase to the key in a single key's slot, opened from Back up's passphrase line
+//! (`docs/BACKUP-FLOW.md` §10.3). Every press is one the card draws, sent through the runner.
+
+use super::run::{Run, begun, card, send};
+use super::*;
+use faraday_kernel::session::PassphrasedKey;
+use faraday_kernel::{ChangeReply, route};
+use faraday_pass_field::{Press as Pp, Which};
+use faraday_port::event::{Key, KeyBy, Typed};
+
+/// The page opened on the session's key `i` with the passphrase's two boxes.
+fn opened(f: &mut Run, c: &Ctx<'_>, s: &Session, i: usize) {
+    let own = FlowMsg::Own(Own::AddPassphrase(s.fp(i)));
+    let fx = seen(route::<MakeWallet>(f, own, c));
+    assert!(matches!(fx.outs.as_slice(), [Out::Open]));
+}
+
+/// The same passphrase typed in both boxes on the on-screen keyboard.
+fn typed(f: &mut Run, tv: &TestView, s: &Session) {
+    for which in [Which::First, Which::Again] {
+        let _ = card(f, tv, s, Press::SlotPass(Pp::Box(which)));
+        for ch in "correct horse".chars() {
+            let key = Typed {
+                key: Key::Char(ch),
+                by: KeyBy::Screen,
+            };
+            let _ = send(f, &cx(tv, s), FlowPress::Own(Press::SlotPassKey(key)));
+        }
+    }
+}
+
+/// Add a passphrase pressed: the session's answer to it, to be given later.
+fn added(f: &mut Run, tv: &TestView, s: &Session) -> ChangeReply<FlowMsg<Step, Own>> {
+    let mut fx = card(f, tv, s, Press::SlotPassAdd);
+    let (change, reply) = changed(fx.changes.remove(0));
+    assert!(matches!(
+        some_change(&change),
+        session::Change::WithPassphrase(_)
+    ));
+    reply
+}
+
+/// The session answers with the key the passphrase made.
+fn made(
+    f: &mut Run,
+    c: &Ctx<'_>,
+    reply: ChangeReply<FlowMsg<Step, Own>>,
+    fingerprint: Fingerprint,
+) {
+    let (msg, _) = reply(session_done(Done::WithPassphrase(Ok(PassphrasedKey {
+        fingerprint,
+        key: None,
+    }))));
+    let _ = seen(route::<MakeWallet>(f, msg, c));
+}
+
+/// The fingerprints Your choices draws under Keys, and how many passphrase boxes the card draws.
+fn shown(f: &Run, tv: &TestView, s: &Session) -> (Vec<String>, usize) {
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        let rows = f.inner().rows_under(Step::Keys, &c.view, show);
+        let keys = rows
+            .into_iter()
+            .map(|row| match row.fingerprint {
+                faraday_kernel::Line::Fixed(t) => t.to_string(),
+                faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+            })
+            .collect();
+        let blocks = f.inner().card(&c.view, show).0;
+        let boxes = blocks
+            .iter()
+            .filter(|b| matches!(b, Block::Pass(_)))
+            .count();
+        (keys, boxes)
+    })
+}
+
+fn fp_shown(fp: Fingerprint) -> Vec<String> {
+    vec![faraday_organisms::fp_text(fp.0).as_str().to_string()]
+}
+
+/// Invariant: The key a typed passphrase makes takes the slot only of the creation that asked, while the slot holds the key it was asked on: a key the person chose for the slot meanwhile stays, its boxes gone with what was typed, and so does the key of a creation opened since on another key, its own boxes open.
+/// Regression: The answer, which a heavy job makes late, fills the first slot whatever it holds by then, so the wallet is made of a key the person did not choose there.
+/// Owner: app
+#[test]
+fn a_late_passphrase_key_never_replaces_the_key_in_the_slot() {
+    let (tv, s) = (view(), Session::of(&[0, 1, 2]));
+    let c = cx(&tv, &s);
+    for another in [false, true] {
+        let mut f = begun(&c);
+        opened(&mut f, &c, &s, 0);
+        typed(&mut f, &tv, &s);
+        assert!(AtLock::holds(f.inner()).typed);
+        let reply = added(&mut f, &tv, &s);
+        let boxes = if another {
+            opened(&mut f, &c, &s, 1);
+            assert!(!AtLock::holds(f.inner()).typed, "what was typed is gone");
+            typed(&mut f, &tv, &s);
+            let _ = added(&mut f, &tv, &s);
+            2
+        } else {
+            let _ = card(&mut f, &tv, &s, Press::SlotPick(0));
+            let _ = card(&mut f, &tv, &s, Press::SlotHere(0, s.fp(1)));
+            assert!(!AtLock::holds(f.inner()).typed, "what was typed is gone");
+            0
+        };
+        assert_eq!(shown(&f, &tv, &s), (fp_shown(s.fp(1)), boxes));
+        made(&mut f, &c, reply, s.fp(2));
+        assert_eq!(
+            shown(&f, &tv, &s),
+            (fp_shown(s.fp(1)), boxes),
+            "opened on another key: {another}"
+        );
+    }
+}
+
+/// Invariant: While the key a passphrase makes is worked out, Make the wallet waits; the answer then puts that key in the slot and closes the boxes, and the wallet made is of it.
+/// Regression: The wallet is made from the key without its passphrase while the person waits for the one with it.
+/// Owner: app
+#[test]
+fn the_wallet_waits_for_the_key_with_its_passphrase() {
+    let (tv, s) = (view(), Session::of(&[0, 1]));
+    let c = cx(&tv, &s);
+    let mut f = begun(&c);
+    opened(&mut f, &c, &s, 0);
+    typed(&mut f, &tv, &s);
+    let reply = added(&mut f, &tv, &s);
+    let early = seen(route::<MakeWallet>(&mut f, FlowMsg::Forward, &c));
+    assert!(early.changes.is_empty(), "no wallet is made meanwhile");
+    made(&mut f, &c, reply, s.fp(1));
+    assert_eq!(shown(&f, &tv, &s), (fp_shown(s.fp(1)), 0));
+    let fx = run::onward(&mut f, &tv, &s);
+    let (change, _) = changed(fx.changes.into_iter().next().expect("the wallet"));
+    let session::Change::AddWallet(add) = some_change(&change) else {
+        panic!("the wallet is added");
+    };
+    let of: Vec<_> = add.policy.keys().iter().map(|k| k.fingerprint()).collect();
+    assert_eq!(of, [Some(s.fp(1))]);
+}

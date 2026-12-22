@@ -104,6 +104,8 @@ pub(crate) struct Flight {
     /// The loads' tickets: kept over a lock and a Cancel, so an answer to a load asked before
     /// them never matches one asked after.
     pub(crate) loads: faraday_kernel::Waiting,
+    /// The tickets of the slot's passphrase asks: kept as the loads' are.
+    pub(crate) passes: faraday_kernel::Waiting,
     /// The key file scanned elsewhere that waits for `Follow`: its slot and its name, for the note.
     pub(crate) scanned: Option<(u8, faraday_text::Text)>,
     /// The key last made on the Keys card: a single key that is it is checked as it is made.
@@ -238,8 +240,11 @@ impl AtLock for MakeWallet {
         let reveal = core::mem::replace(&mut self.reveal, Reveal::new(0));
         let mut loads = core::mem::take(&mut self.flight.loads);
         AtLock::at_lock(&mut loads);
+        let mut passes = core::mem::take(&mut self.flight.passes);
+        AtLock::at_lock(&mut passes);
         *self = MakeWallet::new();
         self.reveal = reveal;
         self.flight.loads = loads;
+        self.flight.passes = passes;
     }
 }
