@@ -34,7 +34,8 @@ pub struct DiskSticks {
     seq: u32,
     /// The reader has ended: nothing more is read, so nothing more is written. Every ask fails.
     dead: bool,
-    ids: Vec<StickId>,
+    /// The sticks the last listing that was answered found.
+    listed: Vec<StickInfo>,
     problems: Vec<(StickId, bool)>,
     /// The sticks the last listing found not handed out yet.
     waiting: Vec<StickId>,
@@ -86,7 +87,7 @@ impl DiskSticks {
             answers,
             seq,
             dead: false,
-            ids: Vec::new(),
+            listed: Vec::new(),
             problems: Vec::new(),
             waiting: Vec::new(),
         })
@@ -141,9 +142,14 @@ fn hashes(of: &[Sha256]) -> Vec<[u8; 32]> {
 }
 
 impl Sticks for DiskSticks {
+    /// The sticks last listed where the disk process errs, is slow or is being started again: a
+    /// look that failed says nothing of what is in, and the next one answered does. Once its
+    /// answers can no longer be read (`dead`), none.
     fn list(&mut self, _: &Compute) -> Vec<StickInfo> {
-        let Ok(Response::Sticks(sticks)) = self.ask(&Request::List) else {
-            return Vec::new();
+        let sticks = match self.ask(&Request::List) {
+            Ok(Response::Sticks(sticks)) => sticks,
+            _ if self.dead => Vec::new(),
+            _ => return self.listed.clone(),
         };
         self.problems = sticks
             .iter()
@@ -157,7 +163,7 @@ impl Sticks for DiskSticks {
             .filter(|s| s.problem == Some(Problem::NotYet))
             .map(|s| StickId(s.id.clone()))
             .collect();
-        let found: Vec<StickInfo> = sticks
+        self.listed = sticks
             .into_iter()
             .map(|s| StickInfo {
                 id: StickId(s.id),
@@ -173,8 +179,7 @@ impl Sticks for DiskSticks {
                 },
             })
             .collect();
-        self.ids = found.iter().map(|s| s.id.clone()).collect();
-        found
+        self.listed.clone()
     }
 
     fn problems(&mut self) -> Vec<(StickId, bool)> {
@@ -374,7 +379,7 @@ impl Sticks for DiskSticks {
     }
 
     fn has(&self, stick: &StickId) -> bool {
-        self.ids.contains(stick)
+        self.listed.iter().any(|s| s.id == *stick)
     }
 }
 
@@ -405,6 +410,8 @@ fn accept_part(out: &mut Vec<u8>, known: u64, total: u64, part: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use faraday_text::Text;
+
     use super::*;
 
     /// Invariant: a read piece of the wrong length, or that states another total than the first, is refused.
@@ -420,6 +427,63 @@ mod tests {
         assert!(accept_part(&mut out, 0, 2, b"ab"));
         assert!(!accept_part(&mut out, 2, 9, b"c"), "another total");
         assert_eq!(out, b"ab");
+    }
+
+    /// Invariant: A look at the sticks that fails leaves them as last listed, with what was wrong with each; once the disk process's answers can no longer be read, none are listed.
+    /// Regression: An error reads as an empty list, so the sticks leave the screen until the next look, or sticks that can never be read again stay on it.
+    /// Owner: adapter
+    #[test]
+    fn a_failed_look_leaves_the_sticks_as_last_listed() {
+        let stick = |id: &str, problem| proto::Stick {
+            id: Text::of(id),
+            label: Text::of(id),
+            boot: false,
+            serial: None,
+            files: Vec::new(),
+            vaults: Vec::new(),
+            problem,
+            make: proto::Make::default(),
+        };
+        let (answers, taken) = mpsc::channel();
+        let mut disk = DiskSticks {
+            tx: fs::OpenOptions::new()
+                .write(true)
+                .open("/dev/null")
+                .unwrap(),
+            answers: taken,
+            seq: 0,
+            dead: false,
+            listed: Vec::new(),
+            problems: Vec::new(),
+            waiting: Vec::new(),
+        };
+        // The answers to the three looks after it, in order: the sticks, a failure, and a frame
+        // that is not one.
+        let found = Response::Sticks(vec![
+            stick("good", None),
+            stick("bad", Some(Problem::NotFat)),
+            stick("late", Some(Problem::NotYet)),
+        ]);
+        let failed = Response::Failed {
+            kind: Kind::Gone,
+            why: Text::new(),
+        };
+        for (seq, frame) in [(1, found.encode()), (2, failed.encode()), (3, vec![9, 9])] {
+            answers.send((seq, Zeroizing::new(frame))).unwrap();
+        }
+        let id = |id: &str| StickId(Text::of(id));
+        let c = crate::worker::mint();
+        for look in 1..=3 {
+            let ids: Vec<StickId> = disk.list(&c).into_iter().map(|s| s.id).collect();
+            assert_eq!(ids, [id("good"), id("bad"), id("late")], "look {look}");
+            assert!(disk.has(&id("good")), "look {look}");
+            assert_eq!(disk.problems(), [(id("bad"), false)], "look {look}");
+            assert_eq!(disk.waiting(), [id("late")], "look {look}");
+        }
+        drop(answers);
+        assert!(disk.list(&c).is_empty());
+        assert!(!disk.has(&id("good")));
+        assert!(disk.problems().is_empty() && disk.waiting().is_empty());
     }
 
     /// Invariant: each failure kind the disk process reports reaches the app as the port's failure of that name.

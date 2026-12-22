@@ -1,7 +1,9 @@
 //! The line `--version` prints and how it is read back, and how one build stands against another.
 
-use faraday_paper::build::{Fit, Program, compare, parse_version_output, version_line};
-use faraday_strings::EN;
+use faraday_paper::build::{
+    Fit, Program, compare, describe, parse_version_output, version, version_line,
+};
+use faraday_strings::{EN, fill};
 
 /// Invariant: A `--version` output is a Faraday program's only when its first line is the program's name, a space and a build string, under the name now or an earlier one.
 /// Regression: A file of another program, a name with no build, a name that only starts like ours or a later line is taken as one of ours, so the Starter replaces or trusts a file that is not its own.
@@ -60,4 +62,40 @@ fn a_build_is_compared_with_what_the_stick_holds() {
     ] {
         assert_eq!(compare(held, source), want, "{source} over {held:?}");
     }
+}
+
+/// Invariant: A build is told by its version, its commit and the changes it was built with, as a release, a test release or a dev build, and one of a form not known is told as it is.
+/// Regression: A test or dev build is told as a release, or one built with changes as its commit alone.
+/// Owner: domain
+#[test]
+fn a_build_is_described_as_what_it_is() {
+    let (n, commit, changes) = ("0.1.0", "ef24784b48d8", "3fa9c1d2");
+    for (kind, short, long) in [
+        ("test", EN.build_test_release_short, EN.build_test_release),
+        ("dev", EN.build_dev, EN.build_dev_changes),
+    ] {
+        assert_eq!(
+            describe(&format!("{n}+{commit}.{kind}")),
+            fill(short, &[n, commit])
+        );
+        assert_eq!(
+            describe(&format!("{n}+{commit}.dirty-{changes}.{kind}")),
+            fill(long, &[n, commit, changes])
+        );
+    }
+    assert_eq!(describe(n), n);
+    for rest in [
+        commit.to_string(),
+        format!("{commit}.dirty"),
+        format!("{commit}.{changes}.test"),
+        format!("{commit}.beta"),
+    ] {
+        assert_eq!(describe(&format!("{n}+{rest}")), format!("{n} ({rest})"));
+    }
+    // A stick's release string holds the build after its mark; an older stick's names none.
+    assert_eq!(version(Some("6.6.84-faraday-0.1.0")), n);
+    assert_ne!(
+        version(Some("6.6.84")),
+        version(Some("6.6.84-faraday-0.1.0"))
+    );
 }
