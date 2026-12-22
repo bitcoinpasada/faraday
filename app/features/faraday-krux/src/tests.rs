@@ -15,6 +15,7 @@ use faraday_pass_field::Msg as PassMsg;
 use faraday_present::ShowFlow;
 use faraday_text::secret::SecretText;
 
+mod of_a_wallet;
 mod on_the_pick;
 
 fn unhex(s: &str) -> Vec<u8> {

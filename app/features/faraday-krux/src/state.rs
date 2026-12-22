@@ -1,6 +1,6 @@
 use faraday_kernel::View;
 use faraday_kernel::reveal::Reveal;
-use faraday_kernel::{AtLock, Flow, KeyId, Public, Waiting};
+use faraday_kernel::{AtLock, Flow, KeyId, Public, Waiting, WalletId};
 use faraday_keys::kef::SealError;
 use faraday_pass_field::{Kind, State as Pass, Where};
 use faraday_text_field::{Rules, State as TextField};
@@ -53,9 +53,9 @@ pub(crate) fn key_offered(
         .then(|| (fp.0, if info.word_count == Some(12) { 16 } else { 32 }))
 }
 
-/// A key is loaded.
-pub(crate) fn any_key(view: &View<'_>) -> bool {
-    !view.session.key_ids().is_empty()
+/// A key or a wallet is loaded: Contents has something to pick beside Type it.
+pub(crate) fn any_held(view: &View<'_>) -> bool {
+    !view.session.key_ids().is_empty() || !view.session.wallets().is_empty()
 }
 
 /// Which of the Options' typed fields a message or a press is for.
@@ -90,7 +90,30 @@ pub enum Source {
     Typed,
     /// A loaded key's seed entropy, read inside the session's key store and never given out.
     Key(KeyId, [u8; 4]),
+    /// A loaded wallet's checksummed descriptor, which is public.
+    Wallet(WalletId),
 }
+
+/// What a loaded wallet gives a code, worked out once as it is picked: its name, its descriptor
+/// and the fingerprint offered as the id where it has one key. All public; a lock empties it with
+/// the wallets it came from.
+pub(crate) struct OfWallet {
+    pub(crate) name: faraday_text::Text,
+    pub(crate) text: faraday_text::Text,
+    pub(crate) fp: Option<[u8; 4]>,
+}
+
+impl OfWallet {
+    pub(crate) fn none() -> OfWallet {
+        OfWallet {
+            name: faraday_text::Text::new(),
+            text: faraday_text::Text::new(),
+            fp: None,
+        }
+    }
+}
+
+faraday_kernel::reset_at_lock!(OfWallet => OfWallet::none());
 
 /// The flow's own state: the read, the text, the passphrases and the options. Every typed secret
 /// is held by a passphrase field (A3) or by the read.
@@ -144,6 +167,9 @@ pub struct Krux {
     /// The name of the key picked, carried with the pick for the closed Contents line.
     #[lock(public)]
     pub(crate) key_name: faraday_text::Text,
+    /// The wallet picked, as its descriptor: emptied when something else is picked.
+    #[lock(session)]
+    pub(crate) of_wallet: OfWallet,
     /// The short timed run asked of the session, awaited.
     #[lock(session)]
     pub(crate) timing: Waiting,
@@ -215,6 +241,8 @@ pub enum Said {
     Stick,
     /// The key the code was to be made of is gone or has no 12 or 24 English words.
     NoKey,
+    /// The wallet the code was to be made of is gone, or its address waits for its key's backup.
+    NoWallet,
     /// The session is moving or the self-test is not passed.
     Held,
 }
@@ -257,6 +285,7 @@ impl Krux {
             handed: None,
             source: Source::Typed,
             key_name: faraday_text::Text::of(""),
+            of_wallet: OfWallet::none(),
             timing: Waiting::default(),
             rate: None,
             rounds: Rounds::new(),

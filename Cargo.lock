@@ -1858,6 +1858,7 @@ name = "faraday-krux"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
+ "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
  "faraday-intake",
@@ -1873,6 +1874,7 @@ dependencies = [
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
 ]

@@ -4,14 +4,15 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Onward,
-    Public, StepFlow, Steps, View,
+    Public, StepFlow, Steps, View, WalletId,
 };
+use faraday_kernel::shared::silent::{RecordCheck, record_check};
 use faraday_kernel::{ScanFor, Ticket};
 use faraday_keys::kef::WRITTEN_VERSIONS;
 
 use crate::read::{Go, Landing, OpenFailure, Read, Stage};
 use crate::rules::{Code, IdChoice, Problem, sizes};
-use crate::state::{Check, Field, Made, Said, Slot, Source, key_offer};
+use crate::state::{Check, Field, Made, OfWallet, Said, Slot, Source, key_offer};
 use crate::{Compared, Krux, Out, Own, Press, Sealed, Seed};
 
 /// What Cancel in the Krux flow loses.
@@ -47,6 +48,12 @@ pub enum Refusal {
     TooLong,
     /// A key that is not loaded or has no 12 or 24 English words, picked or sent on.
     NoKey,
+    /// A silent payments wallet whose key waits for its backup: its descriptor is its address.
+    NoAddress,
+    /// A silent payments record the loaded key with this fingerprint contradicts.
+    Differs(faraday_text::Text),
+    /// The wallet picked is no longer loaded.
+    NoWallet,
     /// The Check my code passphrase is empty or one Faraday does not write.
     Check,
     /// Next on Make with no passphrase, or two that differ.
@@ -62,6 +69,8 @@ pub enum Answer {
     Typed(usize),
     /// A loaded key's words, by its master fingerprint: never the words.
     Key(faraday_text::Text, [u8; 4]),
+    /// A loaded wallet's descriptor, by the wallet's name.
+    Wallet(faraday_text::Text),
 }
 
 /// What a toast says: the one every maker of a code says.
@@ -77,6 +86,7 @@ impl Krux {
         match self.source {
             Source::Typed => self.text.bytes(),
             Source::Key(id, _) => key_offer(view, id).map_or(0, |(_, n)| n),
+            Source::Wallet(_) => self.of_wallet.text.len(),
         }
     }
 
@@ -103,6 +113,7 @@ impl Krux {
             Step::Contents => match self.source {
                 Source::Typed => self.contents_ok(),
                 Source::Key(..) => true,
+                Source::Wallet(_) => !self.of_wallet.text.is_empty(),
             },
             Step::Make | Step::Code => false,
         }
@@ -187,10 +198,63 @@ impl Krux {
                             return Some(Refusal::NoKey);
                         }
                     }
+                    Source::Wallet(id) => {
+                        if let Some(why) = self.wallet_refusal(id, view) {
+                            return Some(why);
+                        }
+                    }
                 }
                 view.facts.stick_in().then_some(Refusal::Stick)
             }
             Step::Make => self.make_refusal(view),
+        }
+    }
+
+    /// Why the wallet picked makes no code now: it is gone, a lock emptied what it gave, or its
+    /// address waits for its key's backup.
+    fn wallet_refusal(&self, id: WalletId, view: &View<'_>) -> Option<Refusal> {
+        if self.of_wallet.text.is_empty() || view.session.wallet(id).is_none() {
+            return Some(Refusal::NoWallet);
+        }
+        wallet_waits(id, view).then_some(Refusal::NoAddress)
+    }
+
+    /// Costs `record_check`'s derivations for a silent payments wallet. A loaded wallet is picked:
+    /// its checksummed descriptor, public, and the fingerprint offered as the id where it has one
+    /// key (`main`'s `wallet_text`). A silent payments wallet's descriptor is its address: none
+    /// where a loaded key contradicts the record.
+    fn pick_wallet(&mut self, id: WalletId, cx: &Ctx<'_>) -> FlowFx<Krux> {
+        let none = FlowFx::<Krux>::none();
+        let Some(w) = cx.view.session.wallet(id) else {
+            return none;
+        };
+        if let Some(record) = w.policy.silent()
+            && record_check(cx.compute, cx.view.session.keys(), record) == RecordCheck::Differs
+        {
+            let fp = faraday_keys::fp_text(record.fingerprint);
+            return none.note(Refusal::Differs(faraday_text::Text::of(fp.as_str())));
+        }
+        let fp = match w.policy.keys() {
+            [k] => k.fingerprint().map(|f| f.0),
+            _ => None,
+        };
+        self.of_wallet = OfWallet {
+            name: w.name.clone(),
+            text: w.policy.to_descriptor_checksummed(),
+            fp,
+        };
+        self.id_of_another();
+        self.source = Source::Wallet(id);
+        none
+    }
+
+    /// The id was the fingerprint of what the code was made of before: the default stands again.
+    fn id_of_another(&mut self) {
+        if matches!(
+            self.options.id,
+            IdChoice::WordsFingerprint | IdChoice::Fingerprint(_)
+        ) {
+            self.options.id = IdChoice::Random(faraday_keys::kef::DEFAULT_ID_LEN);
         }
     }
 
@@ -374,11 +438,8 @@ impl Krux {
                     return none;
                 }
                 match source {
-                    Source::Typed => {
-                        if self.options.id == IdChoice::WordsFingerprint {
-                            self.options.id = IdChoice::Random(faraday_keys::kef::DEFAULT_ID_LEN);
-                        }
-                    }
+                    Source::Typed => self.id_of_another(),
+                    Source::Wallet(id) => return self.pick_wallet(id, cx),
                     Source::Key(id, fp) => {
                         if key_offer(&cx.view, id).map(|(f, _)| f) != Some(fp) {
                             return none;
@@ -390,12 +451,18 @@ impl Krux {
                     }
                 }
                 self.source = source;
+                self.of_wallet = OfWallet::none();
                 none
             }
             Press::IdKey => {
-                if self.at == Step::Make && !self.making() && matches!(self.source, Source::Key(..))
-                {
-                    self.options.id = IdChoice::WordsFingerprint;
+                if self.at == Step::Make && !self.making() {
+                    match (self.source, self.of_wallet.fp) {
+                        (Source::Key(..), _) => self.options.id = IdChoice::WordsFingerprint,
+                        (Source::Wallet(_), Some(fp)) => {
+                            self.options.id = IdChoice::Fingerprint(fp);
+                        }
+                        (Source::Wallet(_), None) | (Source::Typed, _) => {}
+                    }
                 }
                 none
             }
@@ -710,17 +777,27 @@ impl Krux {
                     KefId::WordsFingerprint,
                     faraday_keys::kef::count_with_change(self.rounds.count(), number),
                 ),
-                Source::Typed => {
+                Source::Typed | Source::Wallet(_) => {
                     self.said = Some(Said::Id);
                     return none;
                 }
             },
         };
+        // The wallet the code is made of may have been removed, or its key held, since the pick.
+        if let Source::Wallet(id) = self.source
+            && self.wallet_refusal(id, &cx.view).is_some()
+        {
+            self.said = Some(Said::NoWallet);
+            return none;
+        }
         let from = match self.source {
             Source::Typed => SealFrom::Plaintext(faraday_port::bytes::Bytes::new(
                 self.text.secret().as_str().as_bytes().to_vec(),
             )),
             Source::Key(id, _) => SealFrom::Key(id),
+            Source::Wallet(_) => SealFrom::Plaintext(faraday_port::bytes::Bytes::new(
+                self.of_wallet.text.as_bytes().to_vec(),
+            )),
         };
         let ticket = self.seal.begin();
         none.change(
@@ -894,12 +971,14 @@ impl Krux {
         self.check = Check::Comparing;
         let ticket = self.compare.begin();
         match self.source {
-            Source::Typed => none.change(OpenKef { envelope, forms }, ticket, |ticket, got| {
-                FlowMsg::Own(Own::Compared {
-                    ticket,
-                    got: Compared::Text(got),
+            Source::Typed | Source::Wallet(_) => {
+                none.change(OpenKef { envelope, forms }, ticket, |ticket, got| {
+                    FlowMsg::Own(Own::Compared {
+                        ticket,
+                        got: Compared::Text(got),
+                    })
                 })
-            }),
+            }
             // A key's seed never leaves the key store: it opens the code and compares there.
             Source::Key(key, _) => none.change(
                 CheckKef {
@@ -926,7 +1005,11 @@ impl Krux {
         }
         let same = match got {
             Compared::Text(got) => got.map(|opened| {
-                opened.plaintext.expose().as_slice() == self.text.secret().as_str().as_bytes()
+                let made_of = match self.source {
+                    Source::Wallet(_) => self.of_wallet.text.as_bytes(),
+                    Source::Typed | Source::Key(..) => self.text.secret().as_str().as_bytes(),
+                };
+                opened.plaintext.expose().as_slice() == made_of
             }),
             Compared::Key(got) => got,
         };
@@ -960,6 +1043,14 @@ impl Krux {
         }
         FlowFx::<Krux>::none()
     }
+}
+
+/// Whether the wallet is a silent payments one whose key waits for its backup: its descriptor is
+/// its address, which is not shown until then.
+fn wallet_waits(id: WalletId, view: &View<'_>) -> bool {
+    view.session
+        .wallet(id)
+        .is_some_and(|w| faraday_present::wallet_files::address_waits(w, view))
 }
 
 /// A fingerprint as Krux writes it as a code's id: its 8 lower-case hex characters as text.
@@ -1007,7 +1098,10 @@ impl StepFlow for Krux {
             Step::Contents => match self.source {
                 Source::Typed if self.contents_ok() => Some(Answer::Typed(self.text.bytes())),
                 Source::Key(_, fp) => Some(Answer::Key(self.key_name.clone(), fp)),
-                Source::Typed => None,
+                Source::Wallet(_) if !self.of_wallet.text.is_empty() => {
+                    Some(Answer::Wallet(self.of_wallet.name.clone()))
+                }
+                Source::Typed | Source::Wallet(_) => None,
             },
             Step::Read | Step::Make | Step::Code => None,
         }
@@ -1192,6 +1286,9 @@ impl StepFlow for Krux {
                 if key_offer(view, *id).map(|(f, _)| f) != Some(*fp) =>
             {
                 Some(Refusal::NoKey)
+            }
+            Own::Press(Press::Source(Source::Wallet(id))) if wallet_waits(*id, view) => {
+                Some(Refusal::NoAddress)
             }
             Own::Press(_)
             | Own::Pass(..)

@@ -25,6 +25,11 @@ impl Worded for Refusal {
         Line::Fixed(match self {
             Refusal::Stick => s.read_need_no_stick,
             Refusal::NoKey => s.kef_tool_not_this_key,
+            Refusal::NoAddress => s.code_view_no_address,
+            Refusal::Differs(fp) => {
+                return Line::Filled(Text::fill(s.wallet_silent_differs, &[fp.as_str()]));
+            }
+            Refusal::NoWallet => s.code_view_that_wallet,
             Refusal::Check => s.kef_refuse_passphrase,
             Refusal::Empty => s.kef_refuse_empty,
             Refusal::TooLong => s.krux_text_too_long,
@@ -461,16 +466,20 @@ impl Krux {
                 o.id == IdChoice::Random(16),
             ),
         ];
-        match self.source {
-            Source::Key(..) => ids.push(button(
+        let fingerprint = match self.source {
+            Source::Key(..) => true,
+            Source::Wallet(_) => self.of_wallet.fp.is_some(),
+            Source::Typed => false,
+        };
+        if fingerprint {
+            ids.push(button(
                 self,
                 view,
                 s.kef_opt_id_fingerprint,
                 Style::Tonal,
                 Press::IdKey,
-                o.id == IdChoice::WordsFingerprint,
-            )),
-            Source::Typed => {}
+                matches!(o.id, IdChoice::WordsFingerprint | IdChoice::Fingerprint(_)),
+            ));
         }
         let labelled = matches!(o.id, IdChoice::Label(_));
         ids.push(button(
@@ -543,6 +552,7 @@ fn lost_filled<'s>(said: Said, s: &'static Strings) -> Block<'s, Pressed> {
         )),
         Said::Stick => Shown::plain(s.read_need_no_stick),
         Said::NoKey => Shown::plain(s.kef_not_offered),
+        Said::NoWallet => Shown::plain(s.code_view_that_wallet),
         Said::Held => Shown::plain(s.krux_held),
     };
     Block::Lost(CautionModel {
@@ -624,7 +634,7 @@ impl Krux {
                     Check::Failed => blocks.push(lost(s.krux_check_failed)),
                     // A key's code that opened to another seed says so, as `main`'s did.
                     Check::Other => blocks.push(lost(match self.source {
-                        Source::Typed => s.krux_check_other,
+                        Source::Typed | Source::Wallet(_) => s.krux_check_other,
                         Source::Key(..) => s.check_made_other_seed,
                     })),
                     Check::Idle | Check::Asking | Check::Comparing | Check::Checked => {}
@@ -644,7 +654,7 @@ impl Krux {
 }
 
 impl Krux {
-    /// The Contents card: what the code is made of (typed text, or a loaded key's words), and the
+    /// The Contents card: what the code is made of (typed text, or what the pick took), and the
     /// text's field when it is typed.
     fn contents_card<'s>(
         &'s self,
@@ -652,8 +662,9 @@ impl Krux {
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressed>> {
         let mut blocks = Vec::new();
-        // The loaded keys are the step's pick (`ShowFlow::pick`); Type it stands in the card.
-        if crate::state::any_key(view) {
+        // The loaded keys and wallets are the step's pick (`ShowFlow::pick`); Type it stands in
+        // the card.
+        if crate::state::any_held(view) {
             blocks.push(Block::Buttons(vec![button(
                 self,
                 view,
@@ -668,7 +679,7 @@ impl Krux {
                 blocks.push(Block::Heading(Shown::plain(s.kef_tool_text)));
                 blocks.push(pass(self, Slot::Text, Which::First, view));
             }
-            Source::Key(..) => {}
+            Source::Key(..) | Source::Wallet(_) => {}
         }
         blocks
     }
@@ -678,8 +689,9 @@ impl ShowFlow for Krux {
     type Press = Press;
 
     /// The Read step takes a held file that may be a code (From Files), the Contents step a
-    /// loaded key (04 §12.6.10). A file reads only while keys may load; a key with no 12 or 24
-    /// English words stays, with why.
+    /// loaded key or a loaded wallet (04 §12.6.10). A file reads only while keys may load; a key
+    /// with no 12 or 24 English words stays, with why, as does a silent payments wallet whose key
+    /// waits for its backup.
     fn pick<'s>(
         &'s self,
         at: Step,
@@ -706,11 +718,11 @@ impl ShowFlow for Krux {
                         }),
                 )
             }
-            Step::Contents if crate::state::any_key(view) => {
+            Step::Contents if crate::state::any_held(view) => {
                 let session = view.session;
                 let source = self.source;
                 let none = said(Refusal::NoKey.words(show));
-                Some(PickDecl::new(s.kef_tool_which).keys(move |id, k| {
+                let pick = PickDecl::new(s.kef_tool_which).keys(move |id, k| {
                     let fp = k.fingerprint.0;
                     let take = PickTake::of(
                         source == Source::Key(id, fp),
@@ -724,6 +736,15 @@ impl ShowFlow for Krux {
                         Some(_) => take,
                         None => take.refused(none.duplicate()),
                     }]
+                });
+                Some(pick.wallets_in(move |w, view, show| {
+                    let of = Source::Wallet(w.id);
+                    let take = PickTake::of(source == of, Press::Source(of));
+                    Some(if faraday_present::wallet_files::address_waits(w, view) {
+                        take.refused_by(Refusal::NoAddress.words(show))
+                    } else {
+                        take
+                    })
                 }))
             }
             _ => None,
@@ -765,6 +786,14 @@ impl ShowFlow for Krux {
                 s.kef_tool_key_sum,
                 &[name, &Text::of(&faraday_crypto::hex::encode_string(fp))],
             )),
+            Answer::Wallet(name) => {
+                let name = if name.is_empty() {
+                    s.wallet_default_name
+                } else {
+                    name.as_str()
+                };
+                Line::Filled(Text::fill(s.kef_tool_wallet_sum, &[name]))
+            }
         })
     }
 
