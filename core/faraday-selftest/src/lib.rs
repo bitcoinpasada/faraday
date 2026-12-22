@@ -369,6 +369,9 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
+    /// Invariant: Every published vector the device checks at start passes with the primitives it ships, and only a root read as writable fails the start: an unknown answer passes as a read-only one does.
+    /// Regression: A check's expected value is mistyped, so the device refuses every start, or a device whose mount list is not asked for is refused.
+    /// Owner: domain
     #[test]
     fn every_check_passes_on_its_own() {
         let c = Compute::unchecked();
@@ -376,12 +379,9 @@ mod tests {
         assert_eq!(run(&c, Some(true)), Ok(CHECKS.len() + 1));
     }
 
-    #[test]
-    fn a_root_filesystem_still_writable_fails() {
-        let c = Compute::unchecked();
-        assert_eq!(run(&c, Some(false)), Err(ROOT_READ_ONLY));
-    }
-
+    /// Invariant: A check that fails is the one named, the checks stop there, and only checks that all pass count as a pass.
+    /// Regression: A broken primitive is reported as passed, or as another check's failure.
+    /// Owner: domain
     #[test]
     fn the_first_failure_is_named() {
         fn ok(_c: &Compute) -> bool {

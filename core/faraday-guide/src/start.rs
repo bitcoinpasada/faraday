@@ -113,14 +113,15 @@ pub fn page(id: &str) -> Option<&'static Page> {
 
 #[cfg(test)]
 mod tests {
-    use super::{BOOT, OWN, page};
+    use super::{BOOT, page};
+    use crate::MAKERS;
 
-    /// Invariant: Every id the Starter lists or links to has its page, with a title and at least one section.
-    /// Regression: A start guide's link opened nothing because its page was missing from the table.
+    /// Invariant: Every guide the Starter lists, and every maker's guide a computer is sent to, has its page, with a title and at least one section.
+    /// Regression: A maker or a listed guide is added without its page, so its link opens nothing and the list silently drops it.
     /// Owner: domain
     #[test]
     fn every_listed_guide_has_a_page() {
-        for id in BOOT.iter().copied().chain(OWN.iter().map(|(i, _)| *i)) {
+        for id in BOOT.iter().copied().chain(MAKERS.iter().map(|m| m.id)) {
             let p = page(id);
             assert!(
                 p.is_some_and(|p| !p.title.is_empty() && !p.sections.is_empty()),
