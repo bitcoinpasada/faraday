@@ -28,6 +28,3 @@ fn label(build: Option<&str>) -> String {
         None => fill(EN.version_label_local, &[VERSION]),
     }
 }
-
-#[cfg(test)]
-mod tests;

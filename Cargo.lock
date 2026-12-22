@@ -2629,7 +2629,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-fat",
  "faraday-kernel",
- "faraday-keys",
  "faraday-organisms",
  "faraday-paper",
  "faraday-port",
