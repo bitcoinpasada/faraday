@@ -1,7 +1,7 @@
 # Home at each layout
 
 **Kind:** Spec
-**Open:** A locked vault's Unlock with a stick in is drawn dimmed, not opening the Pull sheet (F357). On next also: main's text, not yet checked against next's features, but for §1's Pi list, §6.2 and §7.1, which are checked against next's Pi Home with its floating Scan: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit. On next also: the wallet card's First receive address line, and the code it opens, are not built.
+**Open:** A locked vault's Unlock with a stick in is drawn dimmed, not opening the Pull sheet (F357). On next also: main's text, not yet checked against next's features, but for §1's Pi list, §6.2 and §7.1, which are checked against next's Pi Home with its floating Scan: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Home is the first page after the self-test and after every lock (bar a boot stick holding a file
 to bring in: its import's list opens Files at the first look, F328), and

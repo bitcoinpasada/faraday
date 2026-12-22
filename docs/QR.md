@@ -1,7 +1,7 @@
 # QR transfer and scanning
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features, except §4 item 4's rows of a wallet's Public files sheet (the descriptor, the multisig config, the BSMS record, Specter DIY's command and a cosigner's key), checked against that sheet, and §8 item 4's picture, its Enlarge and its camera list, checked against next's scan sheet: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit. On next also: the wallet card's First receive address line, and the code it opens, are not built.
+**Open:** main's text, not yet checked against next's features, except §4 item 4's rows of a wallet's Public files sheet (the descriptor, the multisig config, the BSMS record, Specter DIY's command and a cosigner's key), checked against that sheet, and §8 item 4's picture, its Enlarge and its camera list, checked against next's scan sheet: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Faraday has one scanner and one QR sender, shared by the Wallets tab
 and the QR transfer tab. The sender's codes are made by `faraday-qr`'s
