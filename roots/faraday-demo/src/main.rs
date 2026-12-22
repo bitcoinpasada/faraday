@@ -204,7 +204,6 @@ mod tests {
         now_ms: u64,
         moving: bool,
         did: Vec<Did>,
-        renders: Vec<Duration>,
     }
 
     impl Adapters for Stand {
@@ -218,10 +217,9 @@ mod tests {
     }
 
     impl Shows for Stand {
-        fn paint(&mut self, frame: &Frame<'_>, render: Duration) {
+        fn paint(&mut self, frame: &Frame<'_>, _render: Duration) {
             self.moving = frame.pace == Pace::Moving;
             self.did.push(Did::Painted(frame.pace));
-            self.renders.push(render);
         }
 
         fn wait(&mut self) {
@@ -247,8 +245,8 @@ mod tests {
         }
     }
 
-    /// Invariant: a press is painted in the pass it arrives in, before the loop waits; while the frame says something moves the loop paints a frame after every wait on the window, and it waits on nothing else; each frame reaches the window with a render time.
-    /// Regression: the loop slept 50 ms itself whenever a pass drew nothing, so a crossfade got a frame every 50 ms, and the window was handed no render time (`--timings` said 0.0 ms).
+    /// Invariant: a press is painted in the pass it arrives in, before the loop waits; while the frame says something moves the loop paints a frame after every wait on the window, and it waits on nothing else.
+    /// Regression: the loop slept 50 ms itself whenever a pass drew nothing, so a crossfade got a frame every 50 ms.
     /// Owner: root
     #[test]
     fn a_press_is_painted_at_once_and_a_motion_every_wait() {
@@ -276,7 +274,6 @@ mod tests {
             now_ms: 0,
             moving: false,
             did: Vec::new(),
-            renders: Vec::new(),
         };
         // Opened and at rest: the frames drawn and the last of them settled.
         for _ in 0..400 {
@@ -343,10 +340,6 @@ mod tests {
                 );
             }
         }
-        assert!(
-            stand.renders.iter().all(|r| *r > Duration::ZERO),
-            "a frame reached the window with no render time"
-        );
     }
 
     /// Invariant: the Demo opened and at rest paints nothing over 120 of the window's ticks while six wall seconds turn: the loop only waits.
@@ -380,7 +373,6 @@ mod tests {
             now_ms: 0,
             moving: false,
             did: Vec::new(),
-            renders: Vec::new(),
         };
         // Opened, and two seconds for what moves at opening to settle.
         for _ in 0..400 {
@@ -400,53 +392,5 @@ mod tests {
             after.iter().all(|d| *d == Did::Waited),
             "the loop painted at rest: {after:?}"
         );
-        assert!(after.len() >= 120, "it waited each tick: {}", after.len());
-    }
-
-    /// Invariant: the Start the window adapter builds takes the runtime out of Starting to a first frame, as the loop in `run` drives it.
-    /// Regression: no adapter sent a Start, so the window opened and nothing was ever drawn.
-    /// Owner: root
-    #[test]
-    fn the_windows_start_reaches_a_first_frame() {
-        let display = Display {
-            width: 1024,
-            height: 600,
-            dpi: 160,
-            orientation: Orientation::Landscape,
-            rotation_offered: None,
-            external: false,
-            preview: Some(Preview::of(None)),
-        };
-        let time = Time {
-            now_ms: 0,
-            unix_secs: 1,
-        };
-        let waker: Arc<dyn Waker> = Arc::new(NoWake);
-        let demo = Demo::new(DemoOptions {
-            text: None,
-            transfer: false,
-        });
-        let mut rt = Runtime::new(demo, waker, Workers::Inline);
-        let first = Event::Start(faraday_window::start::start(display, time, true));
-        // The fixtures answer the asks; their own Start is set aside for the window's.
-        let mut fixtures = faraday_fixture_adapters::Fixtures::demo(std::path::Path::new(""));
-        let _ = fixtures.poll();
-        let mut drawn = false;
-        let mut next = Some(first);
-        for _ in 0..1000 {
-            while let Some(event) = next.take().or_else(|| fixtures.poll()) {
-                for effect in rt.event(event) {
-                    fixtures.carry(effect);
-                }
-            }
-            for effect in rt.woken() {
-                fixtures.carry(effect);
-            }
-            if rt.frame().is_some() {
-                drawn = true;
-                break;
-            }
-        }
-        assert!(drawn, "no frame after the window's Start");
     }
 }

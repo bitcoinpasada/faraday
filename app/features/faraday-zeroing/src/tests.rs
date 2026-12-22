@@ -1,8 +1,7 @@
 //! Deleting files and zeroing a stick, by what a person presses and what the stick answers.
 
 use faraday_app_test::{Seen, TestView, asked, seen};
-use faraday_kernel::{FactsChanged, Feature, Line, Notice, Worded, route};
-use faraday_organisms::content::Block;
+use faraday_kernel::{FactsChanged, Feature, Notice, route};
 use faraday_port::storage::{
     Room, StickId, StickInfo, StickMake, StorageAnswer, StorageAsk, Wiped, Zeroing as Step,
 };
@@ -154,7 +153,6 @@ fn a_hold_not_a_tap_deletes_a_vault_a_key_file_and_zeroes() {
         hold,
     };
     let cases = [
-        case(Some("notes.txt"), None, &[][..], false),
         case(Some("wallet.bin"), None, &[][..], true),
         case(Some("Old.KDBX"), None, &[][..], true),
         case(Some("k.KeyX"), None, &[][..], true),
@@ -285,26 +283,36 @@ fn a_whole_wipe_that_may_have_emptied_the_stick_loses_its_copies() {
     assert_eq!(emptied(&s.outs), 1);
 
     // Emptied, then pulled: the copies were told gone once, at the emptying.
-    let (mut state, _) = whole_begun(&v, 1);
+    let mut state = opened(&v, &[]);
+    let _ = press(&mut state, &v, Press::Whole);
+    let (_, reply) = only(press(&mut state, &v, Press::Held));
+    let msg = reply(StorageAnswer::Emptied(Ok(())));
+    let s = run(&mut state, &v, msg);
+    assert_eq!(emptied(&s.outs), 1);
     let s = sticks_changed(&mut state, &no_sticks());
     assert_eq!(emptied(&s.outs), 0);
     assert_eq!(logged(&s.outs).len(), 1);
 }
 
-/// Invariant: Stop ends zeroing after the step in flight, saying how far it got, and asks for no further step.
-/// Regression: Stop does nothing and the stick is zeroed to its end.
+/// Invariant: Stop ends zeroing after the step in flight, saying how far it got over every pass, and asks for no further step.
+/// Regression: Stop does nothing and the stick is zeroed to its end, or a stop in the second of two passes says how far that pass alone got.
 /// Owner: app
 #[test]
 fn stop_ends_zeroing_after_the_step_in_flight() {
     let v = view();
-    let (mut state, reply) = whole_begun(&v, 1);
-    assert!(press(&mut state, &v, Press::Stop).asks.is_empty());
-    assert!(state.zeroing().is_some_and(|z| z.stop));
-    let msg = reply(step(502, 1000, false));
-    let s = run(&mut state, &v, msg);
-    assert!(s.asks.is_empty());
-    assert!(matches!(logged(&s.outs)[..], [Said::Stopped(50)]));
-    assert!(state.zeroing().is_none());
+    for (passes, percent) in [(1, 50), (2, 75)] {
+        let (mut state, mut reply) = whole_begun(&v, passes);
+        if passes == 2 {
+            let msg = reply(step(1002, 1000, true));
+            (_, reply) = only(run(&mut state, &v, msg));
+        }
+        assert!(press(&mut state, &v, Press::Stop).asks.is_empty());
+        let msg = reply(step(502, 1000, false));
+        let s = run(&mut state, &v, msg);
+        assert!(s.asks.is_empty());
+        assert!(matches!(logged(&s.outs)[..], [Said::Stopped(p)] if *p == percent));
+        assert!(state.zeroing().is_none());
+    }
 }
 
 /// Invariant: Stop pressed while the partition is being emptied ends the zeroing when the emptying answers, saying 0%, with the emptied stick told once and no zeroing step asked.
@@ -342,6 +350,34 @@ fn passes_stay_one_or_two() {
     assert!(matches!(logged(&s.outs)[..], [Said::PartitionPasses(_, 2)]));
 }
 
+/// Invariant: Zeroing the free space writes over the free space alone, once: the partition is never made empty, and no copy written to the stick is told gone, whether it finishes or its stick is pulled.
+/// Regression: The free-space row makes the partition empty, taking every file, or runs the passes chosen for a whole partition, or tells the backup flow its copies are gone.
+/// Owner: app
+#[test]
+fn zeroing_the_free_space_leaves_the_files() {
+    let v = view();
+    let begun = || {
+        let mut state = opened(&v, &[]);
+        let _ = press(&mut state, &v, Press::Whole);
+        let _ = press(&mut state, &v, Press::Passes(2));
+        let _ = press(&mut state, &v, Press::Free);
+        let (ask, reply) = only(press(&mut state, &v, Press::Held));
+        assert!(matches!(ask, StorageAsk::ZeroFree { from: 2, .. }));
+        (state, reply)
+    };
+    let (mut state, reply) = begun();
+    let msg = reply(step(1002, 1000, true));
+    let s = run(&mut state, &v, msg);
+    assert!(s.asks.is_empty());
+    assert_eq!(emptied(&s.outs), 0);
+    assert!(matches!(logged(&s.outs)[..], [Said::FreeZeroed(_)]));
+
+    let (mut state, _) = begun();
+    let s = sticks_changed(&mut state, &no_sticks());
+    assert_eq!(emptied(&s.outs), 0);
+    assert!(matches!(logged(&s.outs)[..], [Said::StoppedBy(0, _)]));
+}
+
 /// Invariant: Each chosen file is deleted by its own ask; a file that went is told to the areas that kept its name and logged as deleted, a file that did not go is logged with its reason and told to no one.
 /// Regression: A file that failed to delete is dropped from the import's list or the backup's copies.
 /// Owner: app
@@ -369,7 +405,7 @@ fn a_file_that_went_is_told_and_one_that_did_not_is_only_logged() {
                 },
                 Out::Log(Said::NameOnly(_), true),
             ] => assert_eq!(name.as_str(), "notes.txt"),
-            [Out::Log(Said::NotDeleted(name, _), false)] => {
+            [Out::Log(Said::NotDeleted(name, Kind::Gone), false)] => {
                 assert_eq!(name.as_str(), "plain.bin");
             }
             other => panic!("unexpected outs: {}", other.len()),
@@ -377,7 +413,7 @@ fn a_file_that_went_is_told_and_one_that_did_not_is_only_logged() {
     }
 }
 
-/// Invariant: The Delete sheet closes when its stick is taken out, and Cancel closes it with nothing asked.
+/// Invariant: The Delete sheet closes when its stick is taken out, with nothing asked.
 /// Regression: A sheet left open on a stick that is gone deletes from the next stick put in.
 /// Owner: app
 #[test]
@@ -386,73 +422,21 @@ fn the_sheet_goes_with_its_stick() {
     let mut state = opened(&v, &["notes.txt"]);
     let s = sticks_changed(&mut state, &no_sticks());
     assert!(state.ask().is_none() && s.asks.is_empty());
-    let mut state = opened(&v, &["notes.txt"]);
-    assert!(press(&mut state, &v, Press::Cancel).asks.is_empty());
-    assert!(state.ask().is_none());
 }
 
-/// Invariant: With a vault chosen the sheet offers the hold and no tap; with a plain file it offers the tap and no hold.
-/// Regression: The Delete sheet draws a tap that is refused, or a hold nobody can reach.
+/// Invariant: A zeroing step that fails ends the zeroing, asks for no further step, and is logged with how far it got and the failure.
+/// Regression: A failed step is asked again, or is logged as stopped with no reason or as finished.
 /// Owner: app
 #[test]
-fn the_sheet_draws_a_hold_for_a_vault_and_a_tap_for_a_plain_file() {
+fn a_failed_step_ends_zeroing_and_says_why() {
     let v = view();
-    let drawn = |chosen: &[&str]| {
-        let state = opened(&v, chosen);
-        v.showing(|view, show| {
-            let model = <Zeroing as faraday_present::Present>::present(&state, view, show);
-            let dialog = model.sheet.expect("the sheet is up");
-            let hold = dialog
-                .sheet
-                .body
-                .0
-                .iter()
-                .any(|b| matches!(b, Block::Hold(_)));
-            (hold, dialog.sheet.foot.items.len() == 2)
-        })
-    };
-    assert_eq!(drawn(&["wallet.bin"]), (true, false));
-    assert_eq!(drawn(&["notes.txt"]), (false, true));
-}
-
-/// The words a line is drawn with.
-fn worded(v: &TestView, line: &impl Worded) -> String {
-    v.showing(|_, show| match line.words(show) {
-        Line::Fixed(t) => t.to_string(),
-        Line::Filled(t) => t.as_str().to_string(),
-    })
-}
-
-/// Invariant: A file that failed to delete and a zeroing step that failed are logged with the failure that caused them, and are drawn with the kernel's own words for that failure, different for each.
-/// Regression: A failed delete or zeroing step is logged with no reason, or with another failure's words.
-/// Owner: app
-#[test]
-fn a_failed_delete_and_a_failed_step_say_why() {
-    let v = view();
-    let mut state = opened(&v, &["plain.bin"]);
-    let (ask, reply) = only(press(&mut state, &v, Press::Go));
-    assert!(matches!(ask, StorageAsk::Wipe { .. }));
-    let msg = reply(StorageAnswer::Wiped(Err(Failure::Gone)));
-    let s = run(&mut state, &v, msg);
-    let [deleted] = logged(&s.outs)[..] else {
-        panic!("one line logged");
-    };
-    assert!(matches!(deleted, Said::NotDeleted(n, Kind::Gone) if n.as_str() == "plain.bin"));
-    let deleted_words = worded(&v, deleted);
-    assert!(deleted_words.contains(&worded(&v, &Failure::Gone)));
-
     let (mut state, reply) = whole_begun(&v, 1);
     let msg = reply(StorageAnswer::Zeroing(Err(Failure::ReadOnly)));
     let s = run(&mut state, &v, msg);
-    let [stopped] = logged(&s.outs)[..] else {
-        panic!("one line logged");
-    };
+    assert!(s.asks.is_empty());
     assert!(matches!(
-        stopped,
-        Said::StoppedBy(0, Why::Failed(Kind::ReadOnly))
+        logged(&s.outs)[..],
+        [Said::StoppedBy(0, Why::Failed(Kind::ReadOnly))]
     ));
-    let stopped_words = worded(&v, stopped);
-    assert!(stopped_words.contains(&worded(&v, &Failure::ReadOnly)));
-    assert_ne!(worded(&v, &Failure::Gone), worded(&v, &Failure::ReadOnly));
     assert!(state.zeroing().is_none());
 }

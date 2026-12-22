@@ -1,22 +1,18 @@
-use faraday_kernel::{AtLock, WalletId};
+use faraday_kernel::{AtLock, Ticket, Waiting, WalletId};
 
 use faraday_plan::Item;
 
-use crate::{CodeRow, PublicFile};
-
 #[derive(AtLock)]
-/// The feature's own state: the wallet whose sheet is up and the kind being made. Everything is
+/// The feature's own state: the wallet whose sheet is up and what is being made. Everything is
 /// public (a wallet's public files are made from its public policy), so a lock keeps nothing.
 pub struct State {
     /// The wallet whose Public files sheet is up.
     #[lock(public)]
     open: Option<WalletId>,
-    /// The kind being made, while its worker runs.
+    /// The file or the code being made for the last press, while its worker runs: the sheet put
+    /// away or opened again waits for it no longer.
     #[lock(public)]
-    making: Option<PublicFile>,
-    /// The row whose code is being made, while its worker runs.
-    #[lock(public)]
-    coding: Option<CodeRow>,
+    making: Waiting,
     /// The wallet's keys loaded here as the sheet opened: the fingerprint of each and whether it
     /// has a signed record.
     #[lock(public)]
@@ -37,8 +33,7 @@ impl State {
     pub(crate) fn new() -> State {
         State {
             open: None,
-            making: None,
-            coding: None,
+            making: Waiting::default(),
             keys: Vec::new(),
             more: false,
             quiet: false,
@@ -54,8 +49,7 @@ impl State {
 
     pub(crate) fn set_open(&mut self, id: Option<WalletId>, keys: Vec<([u8; 4], bool)>) {
         self.open = id;
-        self.making = None;
-        self.coding = None;
+        self.making.forget();
         self.keys = keys;
         self.more = false;
         self.quiet = false;
@@ -73,15 +67,17 @@ impl State {
 
     /// Whether a file or a code is being made for the sheet: one at a time.
     pub(crate) fn busy(&self) -> bool {
-        self.making.is_some() || self.coding.is_some()
+        self.making.live()
     }
 
-    pub(crate) fn coding(&self) -> Option<CodeRow> {
-        self.coding
+    /// The ticket of what a press has made for the open wallet.
+    pub(crate) fn begin(&mut self) -> Ticket {
+        self.making.begin()
     }
 
-    pub(crate) fn set_coding(&mut self, row: Option<CodeRow>) {
-        self.coding = row;
+    /// Whether an answer is the one the last press waits for: once.
+    pub(crate) fn take(&mut self, ticket: Ticket) -> bool {
+        self.making.take(ticket)
     }
 
     pub(crate) fn keys(&self) -> &[([u8; 4], bool)] {
@@ -94,14 +90,6 @@ impl State {
 
     pub(crate) fn show_more(&mut self) {
         self.more = true;
-    }
-
-    pub(crate) fn making(&self) -> Option<PublicFile> {
-        self.making
-    }
-
-    pub(crate) fn set_making(&mut self, what: Option<PublicFile>) {
-        self.making = what;
     }
 
     pub(crate) fn listing(&self) -> Option<(WalletId, Item)> {
