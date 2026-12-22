@@ -1,6 +1,7 @@
 //! What a lock did with each open vault, kept for the next scope (05 §7.4, "vault summaries"):
 //! public facts only (a name, a count, a digest), never a record or a key.
 
+use faraday_kernel::vaults::KnownRecord;
 use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_keys::vault::VaultId;
 use faraday_port::bytes::Bytes;
@@ -58,6 +59,18 @@ pub struct Outcome {
     pub name: Text,
     /// How it ended.
     pub how: How,
+    /// What the file written holds; `None` where none was written, or its contents were not read.
+    pub kept: Option<Kept>,
+}
+
+/// What a sealed file holds, read from the records it was sealed from: public facts only.
+#[derive(Public, PartialEq, Eq)]
+pub struct Kept {
+    /// The vault it is a copy of: the root group's UUID in hex.
+    pub vault: [u8; 32],
+    /// What it holds (`faraday_kernel::vaults::vault_holds`), which a backup asks whether
+    /// everything its plan puts in the vault is there, with what was known of each secret then.
+    pub holds: Vec<KnownRecord>,
 }
 
 /// The outcomes of one lock, in the order the vaults were met.
@@ -74,13 +87,12 @@ impl Outcomes {
 impl CarryValue for Outcomes {
     /// Per outcome: the name (its length in four bytes, then its bytes), a tag, and the tag's
     /// fields. Sealed: the count in eight bytes and the digest. A reason: its tag, and for Full
-    /// and Memory the figure in eight bytes.
+    /// and Memory the figure in eight bytes. Last what the file holds: a 0, or a 1, the vault in 32
+    /// bytes, the number of records in four and each as the name is (`KnownRecord::to_text`).
     fn encode(&self) -> Bytes {
         let mut out = Vec::new();
         for o in &self.0 {
-            let name = o.name.as_str().as_bytes();
-            out.extend_from_slice(&(name.len() as u32).to_le_bytes());
-            out.extend_from_slice(name);
+            put_text(&mut out, &o.name);
             match o.how {
                 How::Sealed {
                     count,
@@ -101,6 +113,18 @@ impl CarryValue for Outcomes {
                     put_why(&mut out, why);
                 }
             }
+            match &o.kept {
+                Some(kept) => {
+                    out.push(1);
+                    out.extend_from_slice(&kept.vault);
+                    out.extend_from_slice(&(kept.holds.len() as u32).to_le_bytes());
+                    for h in &kept.holds {
+                        let t = &h.to_text();
+                        put_text(&mut out, t);
+                    }
+                }
+                None => out.push(0),
+            }
         }
         Bytes::new(out)
     }
@@ -108,10 +132,7 @@ impl CarryValue for Outcomes {
     fn decode(mut bytes: &[u8]) -> Option<Self> {
         let mut all = Vec::new();
         while !bytes.is_empty() {
-            let (len, rest) = bytes.split_first_chunk::<4>()?;
-            let len = u32::from_le_bytes(*len) as usize;
-            let (name, rest) = rest.split_at_checked(len)?;
-            let name = Text::of(core::str::from_utf8(name).ok()?);
+            let (name, rest) = take_text(bytes)?;
             let (tag, rest) = rest.split_first()?;
             let (how, rest) = match tag {
                 0 | 4 => {
@@ -145,14 +166,46 @@ impl CarryValue for Outcomes {
                 }
                 _ => return None,
             };
+            let (kept, rest) = take_kept(rest)?;
             all.push(Outcome {
                 id: None,
                 name,
                 how,
+                kept,
             });
             bytes = rest;
         }
         Some(Outcomes(all))
+    }
+}
+
+fn put_text(out: &mut Vec<u8>, text: &str) {
+    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
+    out.extend_from_slice(text.as_bytes());
+}
+
+fn take_text(bytes: &[u8]) -> Option<(Text, &[u8])> {
+    let (len, rest) = bytes.split_first_chunk::<4>()?;
+    let (text, rest) = rest.split_at_checked(u32::from_le_bytes(*len) as usize)?;
+    Some((Text::of(core::str::from_utf8(text).ok()?), rest))
+}
+
+fn take_kept(bytes: &[u8]) -> Option<(Option<Kept>, &[u8])> {
+    match bytes.split_first()? {
+        (0, rest) => Some((None, rest)),
+        (1, rest) => {
+            let (vault, rest) = rest.split_first_chunk::<32>()?;
+            let (n, mut rest) = rest.split_first_chunk::<4>()?;
+            let mut holds = Vec::new();
+            for _ in 0..u32::from_le_bytes(*n) {
+                let (text, after) = take_text(rest)?;
+                holds.push(KnownRecord::read(&text)?);
+                rest = after;
+            }
+            let vault = *vault;
+            Some((Some(Kept { vault, holds }), rest))
+        }
+        _ => None,
     }
 }
 

@@ -1,13 +1,13 @@
 //! What a product's test starts from: a backup kept in the carry, as a lock leaves it.
 
-use faraday_kernel::CarryValue;
+use faraday_kernel::{CarryValue, View};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 
 use crate::BackupFlow;
 use crate::kept::{KEPT_NAME, Kept};
 use crate::kind::{Kind, Step};
-use crate::sticks::{Sealed, Subject, Written};
+use crate::sticks::{Problem, Sealed, Subject, Written};
 
 /// The carry's kept entry, name and body, of one Secure Boot keys flow on screen at its Lock
 /// card: two places, each keeping Vault 1's stick, the keys made in Vault 1 and sealed there.
@@ -141,4 +141,57 @@ pub fn kept_gpg_round() -> (Text, Bytes) {
     f.adding = true;
     f.step = Step::Vaults;
     (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
+}
+
+/// A stick's files as the flow says it wrote them: each name and the SHA-256 of its bytes.
+pub type WroteFiles = Vec<(Text, [u8; 32])>;
+
+/// What a wallet's backup flow tells the person now, for the backup model test
+/// (`tools/faraday-backup-model`), which holds it against its own reading of the sticks.
+pub struct WalletSaid {
+    /// Where the flow is.
+    pub step: Step,
+    /// The plan's answers, as text.
+    pub answers: Text,
+    /// The files each stick said to be written holds, by name and SHA-256; `None` for a stick
+    /// still to write.
+    pub sticks: Vec<Option<WroteFiles>>,
+    /// The keys, by fingerprint, that wait for the last stick.
+    pub held: Vec<Text>,
+    /// What each vault was last sealed without is named on the card, by the plan's number.
+    pub lacks: Vec<usize>,
+    /// Why each stick cannot be written now; `None` for one that can.
+    pub why: Vec<Option<Problem>>,
+    /// The stick that is written next, by its place in `sticks`.
+    pub next: Option<usize>,
+    /// What is amiss with the stick that is in.
+    pub amiss: Option<Problem>,
+}
+
+/// What `state`'s wallet flow says; `None` with none in progress.
+#[must_use]
+pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> {
+    let f = state.inner();
+    let f = core::iter::once(f)
+        .chain(&f.beside)
+        .find(|f| f.kind == Kind::Wallet && f.wallet.is_some())?;
+    let w = f.wallet.as_ref()?;
+    Some(WalletSaid {
+        step: f.step,
+        answers: w.answers.clone(),
+        sticks: f
+            .slots
+            .iter()
+            .map(|s| s.written.as_ref().map(|w| w.files.clone()))
+            .collect(),
+        held: w.held.clone(),
+        lacks: w.lacks.iter().map(|l| l.0).collect(),
+        why: (0..f.slots.len()).map(|s| f.sends(s, view).err()).collect(),
+        next: f.write_slot(),
+        amiss: f
+            .live
+            .reading
+            .as_ref()
+            .map_or_else(|| f.live.problem.clone(), |r| r.problem.clone()),
+    })
 }

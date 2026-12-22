@@ -70,6 +70,12 @@ vet:
     cargo vet --locked --manifest-path fuzz/Cargo.toml --store-path supply-chain
     cargo vet --locked --manifest-path fuzz/faraday/Cargo.toml --store-path supply-chain
 
+# The backup model for `seconds`: Back up, its flow, the vaults and the session driven through
+# drawn orders of steps, each rule broken printed with its seed. BACKUP_MODEL_TRACE=<seed> prints
+# one run, BACKUP_MODEL_FEWEST=1 the fewest steps that break each rule.
+backup-model seconds="60" threads=num_cpus():
+    BACKUP_MODEL_SECS={{seconds}} BACKUP_MODEL_THREADS={{threads}} cargo nextest run --locked -p faraday-backup-model --run-ignored only --no-capture -E 'test(=long)'
+
 # The test kit's sticks (10 §6) under `out`, one folder each (`out/test/` is the test stick), on testnet unless
 # `network` names another; an unknown name is refused.
 testkit-sticks out="out/testkit" network="testnet":

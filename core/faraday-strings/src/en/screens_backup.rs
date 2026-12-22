@@ -295,6 +295,36 @@ macro_rules! words_screens_backup {
     vault_item_seed: "Seed {}",
     /// Text in `vault_item`.
     vault_item_wallet_description: "Descriptor",
+    /// A vault item's row: a share of the wallet's description, its number and how many.
+    vault_item_share: "Descriptor, share {} of {}",
+    /// A vault item's Save into stopped, after the vault's name: a seed or passphrase is not loaded.
+    backup_vault_key_not_here: "the key is not loaded",
+    /// A vault item's Save into stopped, after the vault's name: the codex32 string of this index.
+    backup_vault_string_not_here: "share {} is not here: type it in its Codex32 strings item first",
+    /// A vault item's Save into stopped, after the vault's name: the vault has a codex32 string of
+    /// this index that was compared with nothing, its key not loaded.
+    backup_vault_string_no_key: "share {} in it may be an older set's: load its key",
+    /// The same with its key loaded without that string and with too few others to prove it.
+    backup_vault_string_unproved: "share {} in it may be an older set's: type it in its Codex32 strings item, or load its key from its strings",
+    /// Refusal of Lock and write: the plan's vault of this number lost something since its save.
+    backup_vault_lacks: "Vault {} no longer holds everything the plan puts in it: save into it again",
+    /// Refusal of Save into: the open vault is the plan's vault of this number.
+    backup_vault_taken: "The open vault is Vault {} of the plan: open or make another",
+    /// Refusal of Lock and write: the plan's vault of this number holds what the plan keeps out of it.
+    backup_vault_holds: "Vault {} holds what the plan keeps in another vault: save into it again",
+    /// A vault item's Save into stopped, after the vault's name: a seed or passphrase another vault
+    /// of the plan is to hold stays there, as no other open vault nor the session holds it.
+    backup_vault_still_holds: "it holds a seed another vault is to hold: load its key and save again, or delete it there",
+    /// A vault item's row for a thing the vault holds and the plan does not put there.
+    vault_item_stays: "Also in this vault, not in the plan for it",
+    /// The question before Save into replaces strings. `{}`: the vault's name.
+    backup_replace_title: "Replace strings in {}?",
+    /// One of its lines. `{}`: the string's letter.
+    backup_replace_string: "String {} there is another one of the same name. Replace deletes it",
+    /// Its answer that changes nothing.
+    backup_replace_keep: "Keep",
+    /// Its answer that replaces them.
+    backup_replace_yes: "Replace",
     // ----- seed_files (faraday-core/src/screens/backup.rs) -----
     /// Text in `seed_files`.
     seed_files_not_made: "Not made",

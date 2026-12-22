@@ -7,8 +7,11 @@
 //! with the passphrase, or the shares. Nothing of a file is kept past that ask, and nothing is
 //! kept of a load a lock, a read refused or a second load ends.
 
-use faraday_kernel::shared::session::{AddKey, FileKind, FoundSeed, KeyInput, ReadFile};
-use faraday_kernel::{AtLock, Effects, FileId, Public, Ticket, View, Waiting};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::shared::session::{
+    AddKey, FileKind, FoundSeed, KeyInput, ReadFile, passphrase_file,
+};
+use faraday_kernel::{AtLock, Effects, FileId, KeyId, Public, Ticket, View, Waiting};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -32,15 +35,34 @@ pub(crate) enum Part {
 /// The files of one way to a seed, each with what it holds.
 pub(crate) type Way = Vec<(FileId, Part)>;
 
-/// The ways to the seed the Found panel lists with `first` among its files: `None` where no seed of
-/// several files has it, or the seed is loaded already. Compares only.
-pub(crate) fn files_of(view: &View<'_>, first: FileId) -> Option<Vec<Way>> {
+/// The seed of several files the Found panel lists with the fingerprint `of`, by its name, and the
+/// ways to it: `None` where there is none, or it is loaded already. By its fingerprint and never by
+/// a file: one words file with two passphrase files is in two seeds. Compares only.
+pub(crate) fn seed_of(view: &View<'_>, of: Fingerprint) -> Option<(Text, Vec<Way>)> {
     let found = view.session.found();
     let seed = found
         .seeds
         .iter()
-        .find(|s| s.files().count() > 1 && !s.loaded && s.files().any(|f| f == first))?;
-    Some(ways_of(view, seed)).filter(|ways| !ways.is_empty())
+        .find(|s| s.fingerprint == of && s.files().count() > 1 && !s.loaded)?;
+    let ways = opened_ways(view, seed);
+    (!ways.is_empty()).then(|| (seed.label.clone(), ways))
+}
+
+/// The ways to a seed the person opened from its row: [`ways_of`], or, for one held only as key
+/// lines, each of those, which load when the person opens them (KEY-FORMS §6.3). Compares only.
+pub(crate) fn opened_ways(view: &View<'_>, seed: &FoundSeed) -> Vec<Way> {
+    let ways = ways_of(view, seed);
+    if !ways.is_empty() {
+        return ways;
+    }
+    let line = |id: &FileId| {
+        let mut inbox = view.session.inbox().iter();
+        inbox.any(|f| f.id == *id && f.kind == FileKind::KeyLine)
+    };
+    seed.files()
+        .filter(line)
+        .map(|id| vec![(id, Part::Line)])
+        .collect()
 }
 
 /// The ways to a seed the session lists, in its order, each loaded by itself: those of shares
@@ -66,7 +88,7 @@ fn parts_of(view: &View<'_>, files: &[FileId]) -> Option<Way> {
         .map(|id| {
             let f = inbox.iter().find(|f| f.id == *id)?;
             let name = f.name.as_str();
-            let pass = name.starts_with("passphrase-") && name.ends_with(".txt");
+            let pass = passphrase_file(name).is_some();
             Some((*id, f.kind, pass))
         })
         .collect::<Option<_>>()?;
@@ -87,17 +109,6 @@ fn parts_of(view: &View<'_>, files: &[FileId]) -> Option<Way> {
         parts.push((*pass, Part::Passphrase));
     }
     Some(parts)
-}
-
-/// The seed's name in the panel, said when it loads.
-fn label_of(view: &View<'_>, first: FileId) -> Text {
-    view.session
-        .found()
-        .seeds
-        .iter()
-        .find(|s| s.files().any(|f| f == first))
-        .map(|s| s.label.clone())
-        .unwrap_or_default()
 }
 
 /// The passphrase a file holds: its text without the one line end an editor adds (as the session
@@ -210,15 +221,16 @@ impl TogetherLoad {
         self.label = Text::new();
     }
 
-    /// The Found panel's load of the seed `first` is a file of: every file of its first way read,
-    /// then one `AddKey`; a way that is refused gives its place to the next. A load under way is given up for it. Nothing for a seed no longer listed (the
-    /// message is refused before it comes here).
-    pub(crate) fn start(&mut self, first: FileId, view: &View<'_>) -> Effects<Msg, Out> {
+    /// The Found panel's load of the seed with the fingerprint `of`: every file of its first way
+    /// read, then one `AddKey`; a way that is refused gives its place to the next. A load under way
+    /// is given up for it. Nothing for a seed no longer listed (the message is refused before it
+    /// comes here).
+    pub(crate) fn start(&mut self, of: Fingerprint, view: &View<'_>) -> Effects<Msg, Out> {
         self.clear();
-        let Some(mut ways) = files_of(view, first) else {
+        let Some((label, mut ways)) = seed_of(view, of) else {
             return Effects::none();
         };
-        self.label = label_of(view, first);
+        self.label = label;
         self.left = ways.remove(0);
         self.ways = ways;
         self.next()
@@ -282,7 +294,7 @@ impl TogetherLoad {
         let (key, passphrase) = key_of(parts, std::mem::take(&mut self.read));
         let ticket = self.ask.begin();
         Effects::none().change(AddKey { key, passphrase }, ticket, |ticket, done| {
-            Msg::TogetherAdded(ticket, done.map(|_| ()).map_err(|r| r.file_text()))
+            Msg::TogetherAdded(ticket, done.map_err(|r| r.file_text()))
         })
     }
 
@@ -291,16 +303,19 @@ impl TogetherLoad {
     pub(crate) fn added(
         &mut self,
         ticket: Ticket,
-        answer: Result<(), Option<Text>>,
+        answer: Result<KeyId, Option<Text>>,
+        view: &View<'_>,
     ) -> Effects<Msg, Out> {
         if !self.ask.take(ticket) {
             return Effects::none();
         }
         match answer {
-            Ok(()) => {
+            Ok(id) => {
                 let label = std::mem::take(&mut self.label);
                 self.clear();
-                Effects::none().note(Refusal::TogetherLoaded(label))
+                // The key that came, not the one asked for, names itself.
+                let key = view.session.key(id).map(|k| k.fingerprint);
+                Effects::none().note(Refusal::TogetherLoaded(label, key))
             }
             Err(why) => self.refused(why),
         }

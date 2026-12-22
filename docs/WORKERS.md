@@ -62,7 +62,7 @@ The jobs on next, by kind (`JobKind`, "<feature>.<job>", a constant of the crate
 | A slow kind of a wallet's files for a vault's Save to a stick (a multisig config, whose making rebuilds the wallet) | `vault-contents.stick-files` | light |
 | A seed's words stretched from a vault record into a master key | `session.vault_key` | heavy |
 | The fingerprints of an open vault's key records | `vaults.keys_read` | light, quiet |
-| A key worked out from words and a passphrase | `seeds.work`, `session.with_passphrase`, `session.pass_check` | light |
+| A key worked out from words and a passphrase | `seeds.work`, `files.with_passphrase`, `session.with_passphrase`, `session.pass_check` | light |
 | An aezeed's passphrase stretched (scrypt) | `session.aezeed` | light |
 | A Krux code sealed or opened, and the timed run that tells the read card how long its count takes | `session.kef_seal`, `session.kef_open`, `session.kef_time` | light; the timed run quiet |
 | A PSBT signed, a message signed | `session.sign`, `session.sign_message` | light |

@@ -35,7 +35,7 @@ pub(crate) struct Detailing {
 }
 
 /// What the file rows' menus hold between presses: the menu open, the rename in progress and the
-/// details shown, each by the file's handle. At most one of the three is up.
+/// details shown, each by the file's handle, and the other sheets of a file. At most one is up.
 #[derive(AtLock)]
 pub(crate) struct Menus {
     #[lock(public)]
@@ -58,6 +58,12 @@ pub(crate) struct Menus {
     /// The Inbox file whose Add to vault sheet is up: its **Add to vault** sends it to the vault.
     #[lock(public)]
     pub(crate) adding: Option<FileId>,
+    /// The sheet that makes a wallet of a seed or an account key of the Inbox, while it is up.
+    #[lock(session)]
+    pub(crate) potential: Option<crate::potential::Potential>,
+    /// The waits of that sheet while none is up, their counts carried from one to the next.
+    #[lock(session)]
+    pub(crate) waits: crate::potential::Waits,
     /// The rename the session has been asked and not answered.
     #[lock(session)]
     pub(crate) waiting: Waiting,
@@ -77,6 +83,8 @@ impl Menus {
             restores: None,
             deleting: None,
             adding: None,
+            potential: None,
+            waits: Default::default(),
             waiting: Waiting::default(),
             reading: Waiting::default(),
         }
@@ -90,15 +98,22 @@ impl Menus {
         self.details = None;
         self.deleting = None;
         self.adding = None;
+        if let Some(sheet) = self.potential.take() {
+            self.waits = sheet.into_waits();
+        }
         self.waiting.forget();
         self.reading.forget();
     }
 
-    /// Whether any of the three is up for this file.
+    /// Whether any of them is up for this file.
     pub(crate) fn is_for(&self, id: FileId) -> bool {
         self.menu == Some(id)
             || self.deleting == Some(id)
             || self.adding == Some(id)
+            || self
+                .potential
+                .as_ref()
+                .is_some_and(|p| p.files.contains(&id))
             || self.details.as_ref().is_some_and(|d| d.file == id)
             || self.rename.as_ref().is_some_and(|r| r.file == id)
     }
@@ -202,15 +217,18 @@ impl State {
     }
 
     /// A look at the sticks: one more than before brings On the stick forward, the last one going
-    /// brings In Faraday; with none in before and none now, the tab the person chose stays.
-    pub(crate) fn follow_sticks(&mut self, view: &faraday_kernel::View<'_>) {
+    /// brings In Faraday; with none in before and none now, the tab the person chose stays. Whether
+    /// one came.
+    pub(crate) fn follow_sticks(&mut self, view: &faraday_kernel::View<'_>) -> bool {
         let now = sticks_in(view);
-        if now > self.sticks {
+        let came = now > self.sticks;
+        if came {
             self.stick_tab = true;
         } else if now == 0 && self.sticks > 0 {
             self.stick_tab = false;
         }
         self.sticks = now;
+        came
     }
 }
 

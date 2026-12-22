@@ -379,6 +379,39 @@ pub fn key_vault(words: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::key_vault(words)?)
 }
 
+/// A vault labelled `label` under the test passphrase, its identifier made of `id`, holding what
+/// `fill` puts in it, at the test cost; `fill` answers whether all of it went in.
+pub fn vault_filled(
+    label: &str,
+    id: u8,
+    fill: impl FnOnce(&mut faraday_keys::vault::OpenVaults, faraday_keys::vault::VaultId) -> bool,
+) -> Result<Vec<u8>, KitError> {
+    let file = vault::filled_vault(label, VAULT_PASSPHRASE, id, Some(fill))?;
+    Ok(vault::at_test_cost(&file)?)
+}
+
+/// An empty vault labelled `label` under the test vault's passphrase, its identifier made of `id`.
+pub fn empty_vault(label: &str, id: u8) -> Result<Vec<u8>, KitError> {
+    Ok(vault::empty_vault(label, id)?)
+}
+
+/// A vault labelled `label` under the test passphrase, its identifier made of `id`, that holds codex32
+/// string `string` of the key of fingerprint `key`.
+pub fn string_vault(label: &str, id: u8, string: &str, key: [u8; 4]) -> Result<Vec<u8>, KitError> {
+    use faraday_vault::records::{field, kind};
+    let record = faraday_vault::Record::new(kind::CODEX32_SHARE)
+        .with(field::CODEX32_STRING, string.as_bytes())
+        .with(field::CODEX32_KEY, &key);
+    vault_filled(label, id, |store, v| store.insert(v, record).is_some())
+}
+
+/// What vault file `file` under the test vault's passphrase keeps of a backup, a line for each
+/// record as the file holds it, sorted: `words` (then `+` and the passphrase or extension stored
+/// with them), `passphrase`, `string`, `share`, `wallet`, `plan`.
+pub fn backup_lines(file: &[u8]) -> Result<Vec<String>, KitError> {
+    Ok(vault::backup_lines(file)?)
+}
+
 /// A vault labelled "Wallet vault" under the test vault's passphrase holding the key of `words` and
 /// the wallet of `descriptor`.
 pub fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, KitError> {

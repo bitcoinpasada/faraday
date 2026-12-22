@@ -7,6 +7,7 @@
 use faraday_boot_import::Press as Import;
 use faraday_codex_shares::Press as Sheet;
 use faraday_create::Press as Make;
+use faraday_files_area::FilesPress as Files;
 use faraday_guide_sheet::Press as Guide;
 use faraday_kernel::Tool;
 use faraday_port::event::{Input, Key, KeyBy, Typed};
@@ -348,6 +349,33 @@ fn the_message_to_sign_is_typed_on_the_on_screen_keyboard() {
             |s| matches!(s, F::Own(faraday_messages::SignPress::FieldKey(t)) if osk(t, 'h')),
         ),
     );
+}
+
+/// Invariant: On the Pi's panel the passphrase of a wallet made from a seed in Files raises the on-screen keyboard once its box is pressed, a key pressed on it types in the box, and Make is in reach over it.
+/// Regression: The sheet's boxes raised no keyboard, so the passphrase could not be typed on a panel with no other keyboard.
+/// Owner: app
+#[test]
+fn a_seed_in_files_takes_its_passphrase_from_the_on_screen_keyboard() {
+    let seed = ("seed.txt", ORDINARY.as_bytes());
+    let mut run = super::files_menu_offers::on_files("typed-seed", &[seed], &[], &[]);
+    let press = super::files_press;
+    run.touch_where(press(|p| {
+        matches!(p, Files::Found(faraday_files_area::Offer::MakeWallet(..)))
+    }));
+    run.rest();
+    run.touch_where(press(|p| {
+        matches!(
+            p,
+            Files::Pass(faraday_pass_field::Press::Box(faraday_pass_field::Which::First))
+        )
+    }));
+    run.rest();
+    types(
+        &mut run,
+        "a seed in Files",
+        press(|p| matches!(p, Files::PassKey(t) if osk(t, 'q'))),
+    );
+    assert!(run.draws_where(press(|p| *p == Files::Make)));
 }
 
 /// A press of the boot import whose press `is`.

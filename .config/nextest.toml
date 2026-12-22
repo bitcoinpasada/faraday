@@ -77,3 +77,8 @@ filter = '''
     (package(faraday-scanner) & test(a_stop_during_a_crafted_frame_ends_soon))
 '''
 test-group = 'wall-clock'
+
+# `just backup-model <seconds>`: drawn runs for as long as asked, by hand, which end by themselves.
+[[profile.default.overrides]]
+filter = 'package(faraday-backup-model) & test(=long)'
+slow-timeout = { period = "60s", terminate-after = 240 }

@@ -45,6 +45,7 @@ mod key_offers;
 mod node;
 mod passphrase_new;
 mod shares;
+mod strings_kept;
 
 mod seen_type {
     pub(super) type Seen = faraday_app_test::Seen<crate::Msg, crate::Out>;

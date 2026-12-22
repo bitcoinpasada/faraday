@@ -56,8 +56,13 @@ pub(super) fn type_in(run: &mut Run, e: Entry, text: &str) {
     run.typed(text);
 }
 
+/// The flow's Continue.
+pub(super) fn forward_press() -> Press {
+    flow(FlowPress::continue_hit())
+}
+
 pub(super) fn forward(run: &mut Run) {
-    run.touch(&flow(FlowPress::continue_hit()));
+    run.touch(&forward_press());
     run.rest();
 }
 
