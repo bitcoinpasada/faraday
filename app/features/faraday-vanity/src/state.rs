@@ -158,6 +158,8 @@ impl Vanity {
             .as_ref()
             .map_or(0, |f| f.counter.saturating_add(1));
         self.found = None;
+        self.failed = None;
+        self.using = false;
         self.held = false;
         self.running = true;
         self.tried = 0;

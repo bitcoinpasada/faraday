@@ -868,3 +868,102 @@ fn a_lock_empties_the_steps_done() {
         assert!(!state.is_done(step), "{step:?} after the lock");
     }
 }
+
+/// Use pressed: the one change it asks of the session.
+fn used(state: &mut State, cx: &Ctx<'_>) -> (AnyChange, Reply) {
+    let m = FlowMsg::Own(Own::Press(Press::Use));
+    let mut fx = seen(faraday_kernel::route::<Vanity>(state, m, cx));
+    assert_eq!(fx.changes.len(), 1);
+    changed(fx.changes.remove(0))
+}
+
+/// The page left.
+fn left(state: &mut State, cx: &Ctx<'_>) {
+    let _ = <Vanity as Feature>::notice(state, &Notice::Left, cx);
+}
+
+/// The session's answer that a wallet was added.
+fn wallet_added() -> Done {
+    let id = faraday_kernel::WalletId::minted(0);
+    Done::Session(session::Done::AddWallet(Ok(id)))
+}
+
+/// Invariant: A Use the person went on from (another dial, a new search, Another, the page left) ends nothing when the session answers it, and the next find can be used.
+/// Regression: The late answer ended the flow begun again, or left the page the person had gone on to, or every later Use was refused as still waiting.
+/// Owner: app
+#[test]
+fn a_use_gone_on_from_ends_nothing() {
+    let view = view();
+    let cx = view.ctx();
+    let on: [fn(&mut State, &Ctx<'_>); 4] = [
+        |s, cx| {
+            press(s, cx, Press::Dial(1));
+        },
+        |s, cx| {
+            let _ = seen(faraday_kernel::route::<Vanity>(
+                s,
+                FlowMsg::Open(Step::Prefix),
+                cx,
+            ));
+            let _ = enter(s, cx);
+            press(s, cx, Press::Stop);
+        },
+        |s, cx| {
+            press(s, cx, Press::Another);
+        },
+        left,
+    ];
+    for go_on in on {
+        let mut state = ready(&view, 'q');
+        searched(&mut state, &cx, 0, "");
+        let (_, late) = used(&mut state, &cx);
+        go_on(&mut state, &cx);
+        assert!(
+            answer(&mut state, &cx, late, wallet_added())
+                .outs
+                .is_empty()
+        );
+        if state.inner().found_address().is_none() {
+            // Back at the characters, they are still typed.
+            if state.inner().at_step() != Step::Prefix {
+                press(&mut state, &cx, Press::Script(2));
+                key(&mut state, &cx, Key::Char('q'));
+            }
+            searched(&mut state, &cx, 0, "");
+        }
+        let _ = used(&mut state, &cx);
+    }
+}
+
+/// Invariant: Why a Use was refused is said of its own find: a new find's card does not say it.
+/// Regression: The refusal of the first find's wallet stood under the next find, whose Use had not been pressed.
+/// Owner: app
+#[test]
+fn a_refusal_goes_with_its_find() {
+    let view = view();
+    let cx = view.ctx();
+    for change in [None, Some(Press::Script(2))] {
+        let mut state = ready(&view, 'q');
+        searched(&mut state, &cx, 0, "");
+        let (_, reply) = used(&mut state, &cx);
+        let refused = session::AddRefusal::Refused(KeysRefusal::Moving);
+        let done = Done::Session(session::Done::AddWallet(Err(refused)));
+        answer(&mut state, &cx, reply, done);
+        assert!(state.inner().failed.is_some());
+        match change {
+            Some(p) => {
+                press(&mut state, &cx, p);
+                assert!(state.inner().failed.is_none());
+            }
+            None => {
+                let _ = seen(faraday_kernel::route::<Vanity>(
+                    &mut state,
+                    FlowMsg::Open(Step::Prefix),
+                    &cx,
+                ));
+                searched(&mut state, &cx, 9, "");
+                assert!(state.inner().failed.is_none());
+            }
+        }
+    }
+}
