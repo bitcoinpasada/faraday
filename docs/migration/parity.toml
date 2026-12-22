@@ -1391,3 +1391,8 @@ held = "compiler: a file read reaches the app only as faraday_port's `Bytes`, a 
 [[fix]]
 commit = "9e43e0584"
 held = "read: app/features/faraday-seeds/src/present.rs, `read`: a sheet whose source is `Source::Loaded` takes the passphrase's own title, and a source read takes how it was read (`read_as`: a SeedQR, a CompactSeedQR or words)"
+
+# The Wallets list pane headed its wallets "Wallets" under the top app bar that names the page.
+[[fix]]
+commit = "ffdcf6e1c"
+held = "read: app/features/faraday-wallets/src/present.rs, `page`: the pair's tile lists the wallets in one `Section` whose `label` is `None`, with the keys in no wallet not in it"
