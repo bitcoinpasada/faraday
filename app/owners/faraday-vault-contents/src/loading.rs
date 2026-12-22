@@ -567,6 +567,7 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
             pass: PassField::new(Kind::Bip39, faraday_pass_field::Where::VaultPrompt),
             vault,
             record,
+            version: cx.view.vaults.open().version(vault),
             key,
             for_wallet: false,
         });
@@ -574,7 +575,9 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
 }
 
 /// Load with the passphrase typed: the key it gives loads only where the load allows it; the
-/// passphrase is taken at the press and never kept.
+/// passphrase is taken at the press and never kept. The key is named by its place, so where the
+/// vault changed since, nothing is loaded and that is said; the sheet of seeds, whose list is as
+/// old, closes with it.
 fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if !may_load(&cx.view) || state.loads.run.is_some() {
         return Effects::none();
@@ -585,6 +588,12 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if prompt.pass.is_empty() {
         state.loads.prompt = Some(prompt);
         return Effects::none();
+    }
+    if cx.view.vaults.open().version(prompt.vault) != prompt.version {
+        if prompt.for_wallet {
+            state.loads.pass_seeds = None;
+        }
+        return Effects::none().note(Said::LoadChanged);
     }
     let (wanted, policy, wallet_name, from_seeds) = match state.loads.pass_seeds.as_ref() {
         Some(p) => (
@@ -639,6 +648,7 @@ fn pick_seed(state: &mut State, k: usize) {
         pass: PassField::new(Kind::Bip39, faraday_pass_field::Where::VaultPrompt),
         vault: seed.vault,
         record: seed.record,
+        version: seed.version,
         key: None,
         for_wallet: true,
     });
@@ -668,6 +678,7 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
             line: faraday_keys::key_line(row.fingerprint, row.label.as_str()),
             vault: row.vault,
             record: row.record,
+            version: cx.view.vaults.open().version(row.vault),
             vault_name: row.vault_name,
         })
         .collect();

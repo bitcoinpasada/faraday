@@ -23,6 +23,7 @@ mod put_every;
 mod save_panel;
 mod sealed_at_lock;
 mod stick_gate;
+mod stopped_lock;
 mod unlock_waits;
 mod wallet_copy;
 

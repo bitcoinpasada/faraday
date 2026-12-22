@@ -39,6 +39,7 @@ pub(crate) fn why(s: &'static Strings, refused: Refused) -> &'static str {
         Refused::Full => s.vaults_slot_too_small,
         Refused::Unwritable | Refused::Locked => s.vaults_cannot_write,
         Refused::Short(_) => s.vaults_memory_short,
+        Refused::Changed => s.vault_save_changed,
         Refused::Kind
         | Refused::NoRecord
         | Refused::LoadsWithWallet

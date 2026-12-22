@@ -215,7 +215,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
                     }
                 }
             }
-            Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => {}
+            Notice::LockStopped => stopped(state, cx),
+            Notice::Shared(_) | Notice::Facts(_) => {}
         }
         Effects::none()
     }
@@ -489,11 +490,27 @@ fn find(state: &mut State, cx: &Ctx<'_>) {
     follow(state, id, cx);
 }
 
+/// Costs what [`find`] costs. A lock stopped: what it wrote into the vault shown before it sealed
+/// anything (the nonce history) may have moved the records. The page is read again, and a record's
+/// page goes back to the list, or on with its key where a passphrase is typed for that key.
+fn stopped(state: &mut State, cx: &Ctx<'_>) {
+    let read = state.place.found.vault;
+    let asked = state.prompt_shown();
+    find(state, cx);
+    if state.place.found.vault == read {
+        return;
+    }
+    state.hide_secrets();
+    let prompt = state.loads.prompt.as_ref();
+    state.place.item = prompt.filter(|p| asked && !p.for_wallet).map(|p| p.record);
+}
+
 /// The vault shown was read at a new version: a passphrase kept off the screen for one of its
 /// records (A13) names it by its place, which may have moved. A key's goes on to where the key
 /// is now, and goes where it is no more; the KeePass export's goes where another entry stands.
 fn follow(state: &mut State, id: VaultId, cx: &Ctx<'_>) {
     let found = &state.place.found;
+    let version = cx.view.vaults.open().version(id);
     if let Some((p, key)) = state
         .loads
         .prompt
@@ -501,8 +518,9 @@ fn follow(state: &mut State, id: VaultId, cx: &Ctx<'_>) {
         .filter(|p| p.vault == id)
         .and_then(|p| p.key.map(|key| (p, key)))
     {
-        match found.keys.iter().find(|k| k.3 == key) {
-            Some(k) => p.record = k.0,
+        // A record of the key with no words loads nothing: the passphrase is never given to it.
+        match found.keys.iter().find(|k| k.3 == key && k.2.is_some()) {
+            Some(k) => (p.record, p.version) = (k.0, version),
             None => state.loads.prompt = None,
         }
     }

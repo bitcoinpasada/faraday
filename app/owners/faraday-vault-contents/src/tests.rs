@@ -1252,6 +1252,7 @@ fn a_passphrase_loads_only_the_wallets_whole_key() {
             seeds: vec![PassSeed {
                 vault: h.id,
                 record: loose,
+                version: cx.view.vaults.open().version(h.id),
                 vault_name: Text::of("a.kdbx"),
                 line: Text::of("seed"),
             }],
@@ -1606,6 +1607,7 @@ fn save_hands_one_edit_up_and_the_form_waits_for_the_answer() {
             at,
             kind: k,
             fields,
+            ..
         },
     )) = edits.pop()
     else {
@@ -1976,9 +1978,11 @@ fn held_store() -> (OpenVaults, VaultId) {
     (store, id)
 }
 
-fn form_of(k: u8, at: Option<usize>, fields: &[(u8, &str)]) -> Edit {
+/// A form's edit: over record `at` of the vault as it was at a version, or a new one.
+fn form_of(k: u8, at: Option<(usize, u64)>, fields: &[(u8, &str)]) -> Edit {
     Edit::Form {
-        at,
+        at: at.map(|a| a.0),
+        version: at.map_or(0, |a| a.1),
         kind: k,
         fields: fields
             .iter()
@@ -2077,26 +2081,50 @@ fn a_form_is_saved_only_as_vault_form_save_saved_it() {
             .with(field::TOTP, b"not a key!"),
     );
     let Some(odd) = odd else { panic!("inserted") };
+    let version = store.version(id);
     let again = refused(
         &mut store,
         form_of(
             kind::ENTRY,
-            Some(odd),
+            Some((odd, version)),
             &[(field::TITLE, "Old"), (field::TOTP, "not a key!")],
         ),
     );
     assert!(matches!(again, Ok(Made::Saved { was: true, .. })));
+    let version = store.version(id);
     assert_eq!(
         refused(
             &mut store,
             form_of(
                 kind::ENTRY,
-                Some(odd),
+                Some((odd, version)),
                 &[(field::TITLE, "Old"), (field::TOTP, "another!")]
             ),
         ),
         Err(Refused::NotATotpKey)
     );
+}
+
+/// Invariant: a form over a record is refused where the vault is not as it was when the form opened, and where no record is in its place, and writes nothing: not over the record there, and not as a new one.
+/// Regression: Save wrote the form over whichever record had moved into its place, or, past the last record, added it again.
+/// Owner: app
+#[test]
+fn a_form_over_a_record_is_refused_once_its_place_may_be_anothers() {
+    let (mut store, id) = held_store();
+    let entry = Record::new(kind::ENTRY).with(field::TITLE, b"Bank");
+    let at = store.insert(id, entry).expect("room");
+    let (version, len) = (store.version(id), store.records(id).len());
+    for place in [(at, version.wrapping_sub(1)), (len, version)] {
+        let made = edit::apply(
+            &mut store,
+            test_compute(),
+            faraday_bip::keys::Network::Mainnet,
+            id,
+            form_of(kind::ENTRY, Some(place), &[(field::TITLE, "Mail")]),
+        );
+        assert_eq!(made, Err(Refused::Changed));
+        assert_eq!((store.version(id), store.records(id).len()), (version, len));
+    }
 }
 
 /// Invariant: the vault's name is trimmed, cut to 64 bytes on a character, put first and replaced, and an empty one takes it away; Delete of a place that is not there and Load at unlock of a note are refused, and a key that loads with a wallet of its vault has no setting of its own.

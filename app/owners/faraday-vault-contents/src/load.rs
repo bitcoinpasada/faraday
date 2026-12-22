@@ -77,6 +77,8 @@ pub(crate) struct PassSeeds {
 pub(crate) struct PassSeed {
     pub(crate) vault: VaultId,
     pub(crate) record: usize,
+    /// The vault's version when the seeds were listed: `record` is a place in it.
+    pub(crate) version: u64,
     pub(crate) vault_name: Text,
     pub(crate) line: Text,
 }

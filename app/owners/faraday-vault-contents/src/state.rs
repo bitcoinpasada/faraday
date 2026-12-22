@@ -314,6 +314,8 @@ pub(crate) struct Prompt {
     pub(crate) pass: PassField,
     pub(crate) vault: VaultId,
     pub(crate) record: usize,
+    /// The vault's version `record` is a place in: at another, nothing is loaded with it.
+    pub(crate) version: u64,
     /// The key's master id, on its own page: it finds the key again where the records moved.
     pub(crate) key: Option<[u8; 32]>,
     /// Asked by the sheet of seeds for a wallet, not by a key's page: the page's changes do not

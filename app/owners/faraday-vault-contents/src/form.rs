@@ -285,6 +285,7 @@ impl Form {
             .collect();
         Edit::Form {
             at: self.record,
+            version: self.version,
             kind: self.kind,
             fields,
         }

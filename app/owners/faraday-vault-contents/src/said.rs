@@ -166,6 +166,8 @@ pub enum Said {
     /// The vault changed under the Save to a stick popup, or the record lost its words: nothing
     /// was saved.
     SaveChanged,
+    /// The vault changed since the passphrase was asked for: nothing was loaded with it.
+    LoadChanged,
     /// The session gave no randomness for a key file.
     NoRandomness,
     /// A key file change was made: the next seal writes it.
@@ -284,6 +286,7 @@ impl Worded for Said {
             | Said::Put { .. }
             | Said::SavedToStick { .. }
             | Said::SaveChanged
+            | Said::LoadChanged
             | Said::NoRandomness
             | Said::KeyFileNextSeal
             | Said::KeyNotKept
@@ -375,6 +378,7 @@ impl Worded for Said {
                 }
             }
             Said::SaveChanged => Text::of(s.vault_save_changed),
+            Said::LoadChanged => Text::of(s.vault_load_changed),
             Said::NoRandomness => Text::of(s.no_randomness),
             Said::KeyFileNextSeal => Text::of(s.vault_key_file_next_seal),
             Said::KeyNotKept => Text::of(s.vault_key_file_not_kept_open),
