@@ -17,6 +17,9 @@ pub struct State {
     pub(crate) stream: Option<AskId>,
     /// The scan asked `camera::On` and the camera has not answered.
     pub(crate) starting: bool,
+    /// The camera's answer to the scan's last `camera::On`, awaited: one to an ask before it is
+    /// late.
+    pub(crate) asking: Waiting,
     /// The camera did not start, or its stream ended, or another holder took it, and why: the
     /// scan goes on with Paste and Cancel and its line says why there is no picture.
     pub(crate) failed: Option<Failure>,
@@ -63,6 +66,7 @@ impl State {
             ask: None,
             stream: None,
             starting: false,
+            asking: Waiting::default(),
             failed: None,
             asked_ms: 0,
             silent: false,
@@ -144,6 +148,7 @@ impl State {
         self.ask = None;
         self.stream = None;
         self.starting = false;
+        self.asking.forget();
         self.failed = None;
         self.silent = false;
         self.enlarged = false;

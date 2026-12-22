@@ -37,6 +37,7 @@ fn cosigner_words(why: &CosignerRefusal, s: &'static Strings) -> Text {
         CosignerRefusal::OtherPath { path, kind } | CosignerRefusal::OtherScript { path, kind } => {
             Text::fill(s.create_scan_not_for, &[path, full_name(*kind)])
         }
+        CosignerRefusal::BeingMade => Text::of(s.create_scan_being_made),
         CosignerRefusal::OtherCoin => Text::of(s.create_scan_coin),
         CosignerRefusal::NotOneKey { holds } => Text::fill(s.create_scan_keys, &[&num(*holds)]),
         CosignerRefusal::SameKeyTwice => Text::fill(s.create_scan_keys, &[&num(2)]),
@@ -53,6 +54,11 @@ impl Refusal {
             | Refusal::KeyGone(_)
             | Refusal::KeyTaken { .. }
             | Refusal::NotHeld => Text::of(s.create_not_chosen),
+            Refusal::PassphraseTyped => Text::of(s.create_not_passphrase),
+            Refusal::BeingMade(k) => {
+                Text::fill(s.create_not_being_made, &[&num(usize::from(*k) + 1)])
+            }
+            Refusal::Loading(k) => Text::fill(s.create_not_loading, &[&num(usize::from(*k) + 1)]),
             Refusal::Derive(t) => Text::fill(s.create_not_a_derivation, &[t]),
             Refusal::Policy(_) => Text::of(s.create_not_made_yet),
             Refusal::VaultUnanswered => Text::of(s.create_not_answered),
@@ -70,7 +76,7 @@ impl Refusal {
             Refusal::Keys(why) => faraday_present::refused::refusal_words(s, why),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
             Refusal::Made => Text::of(s.create_made_already),
-            Refusal::NotOffered | Refusal::NotBuilt => Text::of(s.keygen_not_yet),
+            Refusal::NotOffered => Text::of(s.keygen_not_yet),
         }
     }
 }
@@ -591,7 +597,7 @@ impl MakeWallet {
                 error: self
                     .xpub_note
                     .as_ref()
-                    .map(|why| Shown::made(cosigner_words(why, s))),
+                    .map(|r| Shown::made(cosigner_words(&r.why, s))),
                 offered: Offered::No,
             }));
             blocks.push(self.buttons(
@@ -942,7 +948,23 @@ impl ShowFlow for MakeWallet {
             .filter_map(|(i, src)| {
                 let (fingerprint, name) = match src {
                     Source::Empty => return None,
-                    Source::Later => (Text::of(""), Text::of(s.create_someone_else)),
+                    // Left for a cosigner whose key the wallet it was started from has at another
+                    // account: the path's kind, where it is BIP-87's, and the account its xpub is
+                    // needed at (WALLETS §14).
+                    Source::Later => (
+                        Text::of(""),
+                        self.slot_needs(i).map_or_else(
+                            || Text::of(s.create_someone_else),
+                            |account| {
+                                let needs = if self.draft.at_bip87() {
+                                    s.create_needs_xpub_bip87_account
+                                } else {
+                                    s.create_needs_xpub_account
+                                };
+                                Text::fill(needs, &[&num(i + 1), &Text::num(u64::from(account))])
+                            },
+                        ),
+                    ),
                     Source::Here(fp) => (
                         Text::of(&faraday_organisms::fp_text(fp.0)),
                         keys.position(*fp)
@@ -1030,7 +1052,7 @@ impl ShowFlow for MakeWallet {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
-            Step::Keys => s.create_make_the_wallet,
+            Step::Keys => s.create_make_the_wallet_button,
             Step::Check if self.draft.made.as_ref().is_some_and(|m| m.checked) => {
                 s.wallet_done_back_up_now
             }
@@ -1076,7 +1098,7 @@ impl ShowFlow for MakeWallet {
     /// template stands it at the step's foot.
     fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
         let s = show.strings();
-        let own = || self.failed.as_ref().map(|why| Line::Filled(why.text(s)));
+        let own = || self.failed.as_ref().map(|r| Line::Filled(r.why.text(s)));
         match self.at {
             Step::Keys => self
                 .card

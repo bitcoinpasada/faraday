@@ -272,6 +272,8 @@ pub struct State {
     pub(crate) single: Option<Bytes>,
     pub(crate) card: Option<Card>,
     pub(crate) note: Option<Note>,
+    /// A UR message under way was replaced by another before it was whole.
+    pub(crate) replaced: bool,
     /// Codes read so far.
     pub(crate) reads: usize,
     /// Passes in a row that found a code too fine to read.
@@ -298,6 +300,7 @@ impl State {
             single: None,
             card: None,
             note: None,
+            replaced: false,
             reads: 0,
             too_fine: 0,
             fed: None,
@@ -320,7 +323,6 @@ impl State {
     /// A code that loads a key came while a stick is in: it is dropped, wiped with what the
     /// scan held of it, and the line says the stick comes out first. The camera stays on.
     pub fn refuse_stick(&mut self) {
-        self.single = None;
         let _ = self.refuse(Why::StickIn);
     }
 
@@ -328,13 +330,11 @@ impl State {
     /// shows no card (Home's Scan, for a kind with no destination yet): it is dropped, wiped with
     /// what the scan held of it, and the line names it. The camera stays on.
     pub fn refuse_kind(&mut self, kind: Kind) {
-        self.single = None;
         let _ = self.refuse(Why::NotHere(kind));
     }
 
     /// The wallet description the last scan read was not loaded: the line says why, in words.
     pub fn refuse_loaded(&mut self, why: Text) {
-        self.single = None;
         let _ = self.refuse(Why::NotLoaded(why));
     }
 
@@ -467,8 +467,12 @@ impl State {
         }
         if item.is_none() && ur::is_ur(&text) {
             let message = match parts::ur_feed(&mut self.parts.decoder, &text) {
-                Ok(UrFed::Whole(m)) => m,
+                Ok(UrFed::Whole { message, restarted }) => {
+                    self.replaced |= restarted;
+                    message
+                }
                 Ok(UrFed::More { restarted }) => {
+                    self.replaced |= restarted;
                     self.note = Some(if restarted {
                         Note::NewUr
                     } else {
@@ -617,6 +621,11 @@ impl State {
         })
     }
 
+    /// The line about the last code goes, where something else is to be said in its place.
+    pub fn drop_line(&mut self) {
+        self.note = None;
+    }
+
     /// Receive's own line under the picture, until the next code is read.
     pub fn say(&mut self, line: Receive) {
         self.note = Some(Note::Receive(line));
@@ -674,7 +683,9 @@ impl State {
         self.feed(c, ask, t.as_bytes())
     }
 
+    /// A code refused is wiped: nothing of it is held beside the line that names it.
     fn refuse(&mut self, why: Why) -> Fed {
+        self.single = None;
         self.note = Some(Note::Refused(why.clone()));
         Fed::Refused(why)
     }

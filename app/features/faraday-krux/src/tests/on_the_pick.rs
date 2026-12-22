@@ -7,16 +7,17 @@ use faraday_kernel::{FileId, StepFlow};
 use faraday_organisms::content::Block;
 use faraday_present::ShowFlow;
 
-use super::{Drawn, drawn, picked, press};
-use crate::{Krux, Press, Step};
+use super::{Drawn, State, drawn, forward, picked, press, started};
+use crate::Press;
 
 /// Twelve Spanish words: a key whose words a code cannot hold.
 const SPANISH: &str = "ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco ábaco abierto";
 
 /// What the Read step's pick draws, as lines of text, on a window of 800 by 600.
-fn pick_texts(k: &Krux, v: &TestView) -> Vec<String> {
+fn pick_texts(k: &State, v: &TestView) -> Vec<String> {
     v.showing(|view, show| {
-        let Some(pick) = faraday_present::pick_of(k, StepFlow::at(k), view, show) else {
+        let Some(pick) = faraday_present::pick_of(k.inner(), StepFlow::at(k.inner()), view, show)
+        else {
             return Vec::new();
         };
         faraday_app_test::texts_of((800, 600), |ui| {
@@ -33,14 +34,14 @@ fn pick_texts(k: &Krux, v: &TestView) -> Vec<String> {
 fn with_nothing_in_files_the_read_pick_says_so() {
     let strings = &faraday_strings::EN;
     let v = TestView::device().with_selftest_passed();
-    let k = Krux::new();
+    let k = started(&v);
     let texts = pick_texts(&k, &v);
     assert!(
         texts.iter().any(|t| t == strings.kef_no_file_in_files),
         "{texts:?}"
     );
     let lists = v.showing(|view, show| {
-        ShowFlow::card(&k, view, show)
+        ShowFlow::card(k.inner(), view, show)
             .0
             .iter()
             .filter(|b| matches!(b, Block::List { .. }))
@@ -59,7 +60,7 @@ fn the_read_pick_names_each_file_by_its_id() {
         .with_inbox_file("a.psbt", FileKind::Psbt)
         .with_inbox_file("code.kef", FileKind::KruxCode);
     let (psbt, code) = (FileId::minted(100), FileId::minted(101));
-    let mut k = Krux::new();
+    let mut k = started(&v);
     let rows = picked(&k, &v);
     assert_eq!(rows.len(), 1, "the PSBT is no code");
     assert_eq!(rows[0].0, "code.kef");
@@ -83,8 +84,8 @@ fn a_key_a_code_cannot_hold_is_refused_in_the_pick_alone() {
     seed.name = "Spanish";
     seed.words = SPANISH;
     let v = TestView::device().with_selftest_passed().with_key(seed);
-    let mut k = Krux::new();
-    k.at = Step::Contents;
+    let mut k = started(&v);
+    let _ = forward(&mut k, &v);
     let rows = picked(&k, &v);
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0].1, strings.kef_tool_not_this_key, "the row says why");

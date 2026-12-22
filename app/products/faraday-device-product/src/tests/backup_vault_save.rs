@@ -10,7 +10,7 @@ use faraday_create::Press as Create;
 use faraday_pass_field::{Press as PassPress, Which};
 use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
-use faraday_present::FlowPress;
+use faraday_present::{FlowPress, Pressed as _};
 use faraday_strings::EN;
 use faraday_vault_contents::Press as Contents;
 
@@ -150,8 +150,8 @@ fn save_into_writes_the_plans_things_into_the_open_vault() {
     );
 }
 
-/// Invariant: Back up's plan for a key with no passphrase says a passphrase kept apart is recommended and offers Add a passphrase; the press opens Make a new wallet on that key with two boxes, and the typed passphrase added makes a key with a passphrase and closes the boxes.
-/// Regression: The line missing, the button routed nowhere, or Add taking the passphrase but leaving the slot on the key without one.
+/// Invariant: Back up's plan for a key with no passphrase says a passphrase kept apart is recommended and offers Add a passphrase; the press opens Make a new wallet on that key with two boxes, and the typed passphrase added makes a key with a passphrase and closes the boxes; the wallet made of that key says to back it up before it receives.
+/// Regression: The line missing, the button routed nowhere, or Add taking the passphrase but leaving the slot on the key without one; or the wallet shows its addresses with the passphrase written nowhere.
 /// Owner: app
 #[test]
 fn add_a_passphrase_on_the_plan_opens_create_and_adds_it() {
@@ -200,6 +200,10 @@ fn add_a_passphrase_on_the_plan_opens_create_and_adds_it() {
     assert_eq!(boxes(&run), 0, "the boxes are gone: {:?}", run.texts());
     let after = fingerprints(&run);
     assert_ne!(before, after, "the slot reads another key");
+    run.touch_where(|p| p.kind() == "faraday-present.Forward");
+    run.rest();
+    run.watch_text();
+    assert!(shows(&run, EN.glance_back_up_before), "{:?}", run.texts());
 }
 
 fn pass_box(which: Which) -> impl Fn(&Press) -> bool {

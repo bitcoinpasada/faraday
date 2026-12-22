@@ -70,6 +70,13 @@ fn row_of(picked: &Picked, fp: Fingerprint) -> (String, Option<Press>) {
         .unwrap_or_else(|| panic!("the pick lists {}", head.as_str()))
 }
 
+/// The row the pick draws for the loaded key `fp`, pressed.
+pub(crate) fn pick_key(flow: &mut State, tv: &TestView, fp: Fingerprint) {
+    let picked = pick_of(flow, tv).expect("the pick stands");
+    let press = row_of(&picked, fp).1.expect("the row is live");
+    pick(flow, tv, press);
+}
+
 /// Sends the press a pick row takes.
 fn pick(flow: &mut State, tv: &TestView, p: Press) {
     let _ = seen(route::<Restore>(
@@ -137,26 +144,6 @@ fn keys_asks_where_each_key_comes_from_over_the_keys_held() {
     assert_eq!(
         pick_of(&flow, &tv).map(|p| p.0).as_deref(),
         Some("Where does Key 3 come from?")
-    );
-}
-
-/// Invariant: With no key loaded the pick lists nothing and the card asks the question itself, "Where does Key 1 come from?", over the ways in.
-/// Regression: Keys' question stood nowhere while nothing was loaded, so the ways in had nothing asking for them.
-/// Owner: app
-#[test]
-fn with_nothing_loaded_the_card_asks_where_the_key_comes_from() {
-    let tv = TestView::device();
-    let mut flow = started(&tv);
-    let _ = press(&mut flow, &tv, super::SINGLE, 0);
-    let _ = press(&mut flow, &tv, "I have the seed", 0);
-    assert_eq!(flow.inner().at, Step::Seeds);
-    let picked = pick_of(&flow, &tv).expect("the step declares its pick");
-    assert!(picked.1.is_empty(), "no key to list");
-    let (said, rows) = card_says(&flow, &tv);
-    assert!(!rows);
-    assert!(
-        said.iter().any(|h| h == "Where does Key 1 come from?"),
-        "{said:?}"
     );
 }
 

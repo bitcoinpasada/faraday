@@ -1,11 +1,6 @@
 //! Every file of `tools/vectors/interop/` (other wallets' own test files) through the file
 //! classification and the wallet reader, each held to what `outcomes.txt` says it comes to.
 
-#![expect(
-    clippy::disallowed_methods,
-    reason = "a test reads the repository's vector files"
-)]
-
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 

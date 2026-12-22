@@ -139,14 +139,14 @@ impl MakeWallet {
         }
     }
 
-    /// The load still out fills nothing (another way chosen for its slot, Make the wallet).
+    /// The load still out fills nothing: another way was chosen for its slot.
     pub(crate) fn void_load(&mut self) {
         self.flight.load = None;
         self.flight.loads.forget();
     }
 
     /// The session's answer to a vault key's load: the key fills the slot, or the card says why
-    /// it was not loaded. An answer to a load no longer out (voided by `void_stale_load`, Make,
+    /// it was not loaded. An answer to a load no longer out (voided by `void_stale_load`,
     /// Cancel or a lock, or asked again since) is dropped.
     pub(crate) fn vault_key_loaded(
         &mut self,
@@ -166,12 +166,19 @@ impl MakeWallet {
         let slot = ask.slot;
         match done {
             Ok(fp) if fp == ask.fp && !self.draft.built() && self.slot_in(slot) => {
+                let asked = self.pick_slot();
                 self.draft.set_slot(slot, Source::Here(fp));
+                // The key came by itself: a reason given for another slot still asked stands.
+                if self.pick_slot() == asked
+                    && let Some(reason) = self.failed.as_mut()
+                {
+                    reason.stands_on();
+                }
             }
             Ok(_) | Err(VaultKeyRefusal::Moving | VaultKeyRefusal::Stopped) => {}
-            Err(VaultKeyRefusal::Gone) => self.failed = Some(Refusal::KeyGone(slot)),
-            Err(VaultKeyRefusal::SelfTest) => self.failed = Some(Refusal::NotOffered),
-            Err(VaultKeyRefusal::Keys(why)) => self.failed = Some(Refusal::Keys(why)),
+            Err(VaultKeyRefusal::Gone) => self.refuse(Refusal::KeyGone(slot)),
+            Err(VaultKeyRefusal::SelfTest) => self.refuse(Refusal::NotOffered),
+            Err(VaultKeyRefusal::Keys(why)) => self.refuse(Refusal::Keys(why)),
         }
     }
 }
