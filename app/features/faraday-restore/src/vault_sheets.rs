@@ -13,7 +13,7 @@ use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 
 /// What the vaults' sheets add to those in hand.
-pub(crate) enum Added {
+pub(crate) enum FromVaults {
     /// The sheets that go with those in hand, each as its record holds it: none where no vault has
     /// any, and where several wallets fit and none comes out whole.
     Sheets(Vec<Text>),
@@ -55,7 +55,7 @@ impl Named {
 /// Costs a parse of each share record's sheet and of the description beside it, and of each wallet
 /// that comes out whole. What the share records of the vaults `open` add to `hand`, the pieces
 /// read so far.
-pub(crate) fn of_vaults(c: &Compute, open: &OpenVaults, hand: &Pieces) -> Added {
+pub(crate) fn of_vaults(c: &Compute, open: &OpenVaults, hand: &Pieces) -> FromVaults {
     let mut wallets: Vec<Named> = Vec::new();
     let mut sheets: Vec<Sheet> = Vec::new();
     for vault in open.ids() {
@@ -118,12 +118,12 @@ pub(crate) fn of_vaults(c: &Compute, open: &OpenVaults, hand: &Pieces) -> Added 
         }
     }
     match (whole.len(), part.len()) {
-        (1, _) => Added::Sheets(whole.remove(0).1),
-        (0, 1) => Added::Sheets(part.remove(0)),
-        (0, _) => Added::Sheets(Vec::new()),
+        (1, _) => FromVaults::Sheets(whole.remove(0).1),
+        (0, 1) => FromVaults::Sheets(part.remove(0)),
+        (0, _) => FromVaults::Sheets(Vec::new()),
         _ => {
             let name = |n: usize| wallets[whole[n].0].name.clone();
-            Added::Two(name(0), name(1))
+            FromVaults::Two(name(0), name(1))
         }
     }
 }

@@ -19,6 +19,7 @@ mod copy_in;
 mod kinds;
 mod made_of;
 pub(crate) mod pick;
+mod sheet;
 mod stands;
 mod vault_first;
 mod vault_sheets;
@@ -683,9 +684,14 @@ fn a_wallet_waiting_for_its_confirmation_shows_no_old_reason_and_ends_on_check()
     );
     assert_eq!(flow.inner().at, Step::Seeds, "it waits for the hold");
     let id = faraday_kernel::WalletId::minted(0);
-    let asked = answer(&mut flow, session::Done::ConfirmWallet(Ok(id)));
+    let mut asked = say(&mut flow, &tv, Own::Confirm);
+    let (change, reply) = faraday_app_test::changed(asked.changes.remove(0));
+    let (msg, _) = reply(faraday_kernel::shared::Done::Session(
+        session::Done::ConfirmWallet(Ok(id)),
+    ));
+    let _ = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
     assert!(matches!(
-        asked,
+        change,
         faraday_kernel::shared::AnyChange::Session(session::Change::ConfirmWallet(_))
     ));
     assert_eq!(flow.inner().at, Step::Check);

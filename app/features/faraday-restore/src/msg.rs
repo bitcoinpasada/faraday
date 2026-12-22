@@ -48,6 +48,14 @@ pub enum Own {
     Then(Then),
     /// The session's answer to the wallet added.
     WalletAdded(Result<WalletId, Box<AddRefusal>>),
+    /// The confirmation sheet's hold, Hold to add this wallet (F254): the session checks the
+    /// wallet again and adds it.
+    Confirm,
+    /// The confirmation sheet's Cancel, and closing it: the wallet is not added.
+    Decline,
+    /// A press on key `n` (from 0) of the confirmation sheet: the person compared it with its own
+    /// device, or takes that back (F286).
+    Tick(u8),
     /// The session's answer to the wallet the person confirmed.
     Confirmed(Result<WalletId, faraday_keys::Refusal>),
     /// The session's answer to the wallet marked checked.
@@ -93,9 +101,9 @@ pub enum Own {
         /// The file's bytes, none where the file is gone.
         got: Option<Bytes>,
     },
-    /// The session's answer to `Follow` for a whole description of another network: its
-    /// descriptor and name, as the move would carry them.
-    Followed(Text, Option<Text>, Result<Followed, faraday_keys::Refusal>),
+    /// The session's answer to `Follow` for a whole description of another network: what
+    /// the move would carry of it.
+    Followed(crate::follow::Kept, Result<Followed, faraday_keys::Refusal>),
     /// Not here: the first empty slot of a description is filled without its seed.
     NotHere,
     /// A slot marked Not here, pressed: it is empty again.
@@ -170,6 +178,16 @@ pub enum Out {
     Slot(Slot),
     /// A public value to show as a code: the wallet's descriptor.
     Code(CodeOf, Text),
+    /// The wallet the confirmation sheet's hold added, with the keys the person ticked there: its
+    /// key checks (F286).
+    Ticked {
+        /// The wallet added.
+        wallet: WalletId,
+        /// The wallet the sheet listed.
+        from: Box<faraday_bip::policy::WalletPolicy>,
+        /// One flag per key of `from`.
+        ticks: Vec<bool>,
+    },
     /// Back up begins on the wallet restored.
     BackUp(WalletId),
     /// Make a new wallet begins from the wallet restored, at its next account.
@@ -235,6 +253,12 @@ pub enum Press {
     Which(Account),
     /// The account sheet's Cancel, and closing it.
     WhichNot,
+    /// The confirmation sheet's hold.
+    Confirm,
+    /// The confirmation sheet's Cancel, and closing it.
+    Decline,
+    /// A key of the confirmation sheet, by its place.
+    Tick(u8),
     /// A key typed while Keys' field is focused, by the route from the root.
     FieldKey(faraday_port::event::Typed),
     /// A press on Keys' field.
@@ -268,6 +292,9 @@ impl core::convert::From<Press> for Own {
             Press::UseTyped => Own::UseTyped,
             Press::Which(a) => Own::Which(a),
             Press::WhichNot => Own::WhichNot,
+            Press::Confirm => Own::Confirm,
+            Press::Decline => Own::Decline,
+            Press::Tick(n) => Own::Tick(n),
             Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
             Press::FieldAt(p) => Own::Field(faraday_text_field::Msg::Press(p)),
         }
@@ -278,6 +305,11 @@ impl core::convert::From<Press> for Own {
 /// session's own refusal, worded where it is shown.
 #[derive(Public)]
 pub struct NotAdded(pub(crate) Box<faraday_keys::Refusal>);
+
+/// The wallet the confirmation sheet's hold added: its name and how many of its keys nothing
+/// vouches for.
+#[derive(Public)]
+pub struct Added(pub(crate) Text, pub(crate) usize);
 
 /// Why a scanned text gives no description: each a sentence the frame's note shows.
 #[derive(Public, PartialEq, Eq)]

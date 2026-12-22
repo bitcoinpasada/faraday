@@ -10,10 +10,11 @@ use faraday_bip::keys::Network;
 use faraday_kernel::session::{Follow, Followed, ReadFile};
 use faraday_kernel::{CarryName, CarryValue, Ctx, FileId, FlowFx, FlowMsg, Losses, Public, Ticket};
 use faraday_port::bytes::Bytes;
+use faraday_present::confirm::given_checksum;
 use faraday_text::{Text, text};
 
 use crate::config::Unread;
-use crate::vault_sheets::Added;
+use crate::vault_sheets::FromVaults;
 use crate::{NotRead, Out, Own, Restore, Step};
 
 /// What a move carries of Restore: put only in the build that answered `Moves`.
@@ -24,11 +25,13 @@ const VERSION: &str = "wallet\t1";
 
 /// A whole description of another network, as a move carries it: public values only.
 #[derive(Public, PartialEq, Eq)]
-pub(crate) struct Kept {
+pub struct Kept {
     /// The wallet's descriptor with its checksum: public keys and their origins.
     pub(crate) descriptor: Text,
     /// The name the description carried.
     pub(crate) name: Option<Text>,
+    /// The checksum the description gave, which its confirmation sheet shows as given.
+    pub(crate) given: Option<Text>,
 }
 
 /// A field the entry can hold: no tab and no line break.
@@ -48,6 +51,9 @@ impl CarryValue for Kept {
         if let Some(name) = self.name.as_deref().and_then(field) {
             out.push_str(&text!("\nname\t{name}"));
         }
+        if let Some(given) = self.given.as_deref().and_then(field) {
+            out.push_str(&text!("\ngiven\t{given}"));
+        }
         out.push_str("\n");
         Bytes::new(out.as_bytes().to_vec())
     }
@@ -58,17 +64,19 @@ impl CarryValue for Kept {
         if lines.next()? != VERSION {
             return None;
         }
-        let (mut descriptor, mut name) = (None, None);
+        let (mut descriptor, mut name, mut given) = (None, None, None);
         for line in lines {
             match line.split_once('\t')? {
                 ("descriptor", d) if descriptor.is_none() => descriptor = Some(Text::of(field(d)?)),
                 ("name", n) if name.is_none() => name = Some(Text::of(field(n)?)),
+                ("given", g) if given.is_none() => given = Some(Text::of(field(g)?)),
                 _ => return None,
             }
         }
         Some(Kept {
             descriptor: descriptor?,
             name,
+            given,
         })
     }
 }
@@ -134,6 +142,7 @@ impl Restore {
             self.begin_again();
         }
         self.account_ask = None;
+        self.confirm = None;
         self.close_field();
         self.problem = None;
         self.at = Step::Seeds;
@@ -196,11 +205,11 @@ impl Restore {
         }
         let open = cx.view.vaults.open();
         match crate::vault_sheets::of_vaults(cx.compute, open, &self.pieces) {
-            Added::Two(one, other) => Some(NotRead::TwoWallets(one, other)),
-            Added::Sheets(texts) => {
+            FromVaults::Two(one, other) => Some(NotRead::TwoWallets(one, other)),
+            FromVaults::Sheets(texts) => {
                 for text in texts {
                     // quiet: each was put with the pieces in hand already, to be told of them.
-                    let _ = self.read_description(&text, cx);
+                    let _ = self.read_description(&text, given_checksum(&text), cx);
                 }
                 None
             }
@@ -224,7 +233,7 @@ impl Restore {
             .and_then(|b| core::str::from_utf8(b.expose()).ok());
         // A file gone, or bytes that are no text, are no sheet.
         let read = match text {
-            Some(text) => self.read_description(text, cx),
+            Some(text) => self.read_description(text, given_checksum(text), cx),
             None => Err(Unread::Piece(faraday_codec::pieces::Refusal::NotAPiece)),
         };
         match read {
@@ -265,11 +274,9 @@ impl Restore {
     /// when it holds none).
     pub(crate) fn follow(&mut self, net: Network, kept: Kept) -> FlowFx<Restore> {
         self.following = true;
-        FlowFx::<Restore>::none().change(
-            Follow(net, Losses::NONE),
-            (kept.descriptor, kept.name),
-            |(descriptor, name), done| FlowMsg::Own(Own::Followed(descriptor, name, done)),
-        )
+        FlowFx::<Restore>::none().change(Follow(net, Losses::NONE), kept, |kept, done| {
+            FlowMsg::Own(Own::Followed(kept, done))
+        })
     }
 
     /// The session answered `Follow`: on `Same` the description is read; on `Moves` it is kept
@@ -277,16 +284,15 @@ impl Restore {
     /// wallet is of another network.
     pub(crate) fn followed(
         &mut self,
-        descriptor: Text,
-        name: Option<Text>,
+        kept: Kept,
         answer: Result<Followed, faraday_keys::Refusal>,
         cx: &Ctx<'_>,
     ) -> FlowFx<Restore> {
         self.following = false;
         match answer {
-            Ok(Followed::Same) => self.read_followed(&descriptor, name, cx),
+            Ok(Followed::Same) => self.read_followed(kept, cx),
             Ok(Followed::Moves(_)) => {
-                self.moved = Some(Kept { descriptor, name });
+                self.moved = Some(kept);
                 FlowFx::<Restore>::none()
             }
             Err(_) => FlowFx::<Restore>::none().note(NotRead::Network),
@@ -295,18 +301,13 @@ impl Restore {
 
     /// A description the session follows now: read, and never followed again, so a session that
     /// answers `Same` and still differs refuses it.
-    fn read_followed(
-        &mut self,
-        descriptor: &str,
-        name: Option<Text>,
-        cx: &Ctx<'_>,
-    ) -> FlowFx<Restore> {
-        match self.read_description(descriptor, cx) {
+    fn read_followed(&mut self, kept: Kept, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        match self.read_description(&kept.descriptor, kept.given, cx) {
             Ok(Read::Taken) => {
                 if let Some(d) = self.described.as_mut()
                     && d.name.is_none()
                 {
-                    d.name = name;
+                    d.name = kept.name;
                 }
                 FlowFx::<Restore>::none()
             }
@@ -336,7 +337,7 @@ impl Restore {
         // A flow carried across a move asks the Vault question first, as every way in does; the
         // description it carries is read and kept for the answer.
         let fx = FlowFx::<Restore>::none().out(Out::Open);
-        let again = match flow.read_description(&kept.descriptor, cx) {
+        let again = match flow.read_description(&kept.descriptor, kept.given, cx) {
             Ok(Read::Taken) => {
                 if let Some(d) = flow.described.as_mut()
                     && d.name.is_none()
