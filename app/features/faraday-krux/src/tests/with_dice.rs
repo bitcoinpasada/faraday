@@ -6,7 +6,7 @@ use faraday_pass_field::Msg as PassMsg;
 use faraday_text::secret::SecretText;
 
 use super::{button_press, drawn, forward, give, on_make, press};
-use crate::{Own, Slot};
+use crate::{Field, Own, Slot};
 
 /// Invariant: The words the dice made fill the passphrase and its repeat, in Practice the public passphrase in their place, and rolls that made no word leave the passphrase as it was.
 /// Regression: The words fill one box, so Make stays refused, or a rolled secret is kept in Practice, which makes none.
@@ -26,6 +26,21 @@ fn rolled_words_fill_the_passphrase() {
         assert!(!k.dice_open());
         assert!(k.pass(Slot::Make).ready(), "both boxes agree");
         assert_eq!(k.pass(Slot::Make).secret().as_str(), want);
+    }
+}
+
+/// Invariant: The strength the dice entry reads counts the rounds only where Make takes them: a count it refuses, over or under its range, adds nothing.
+/// Regression: Ten million rounds typed add bits no code can be sealed with, and a passphrase is chosen by that figure.
+/// Owner: app
+#[test]
+fn rounds_make_refuses_add_no_strength() {
+    let v = TestView::device().with_selftest_passed();
+    let mut k = on_make(&v);
+    assert!(k.cost_bits() > 0.0);
+    for refused in ["9999999", "500001", "9999", ""] {
+        let typed = faraday_text_field::Msg::Fill(SecretText::of(refused));
+        let _ = give(&mut k, &v, Own::Field(Field::Rounds, typed));
+        assert!(k.cost_bits() <= 0.0, "{refused}");
     }
 }
 

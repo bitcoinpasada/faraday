@@ -249,8 +249,9 @@ pub struct OpenedFile {
 /// What the contents of a Krux code opened are as a file, where they are a public kind Files knows,
 /// text that names something (an invoice, a silent payments address, labels, a web address) or a
 /// file sent as one in Faraday's envelope (`main`'s `file_scanned` and `scanned_secret`). None for
-/// a secret, a key or a wallet file with secret text beside it included, for text that names
-/// nothing and for a code still sealed. An address on chain is no file either ([`on_chain`]).
+/// a secret, a key or a wallet file beside secret text `classify` knows included, for text that
+/// names nothing and for a code still sealed. `classify` does not know every secret: the caller
+/// asks `faraday_secrets::check` first. An address on chain is no file either ([`on_chain`]).
 pub fn opened_file(c: &Compute, code: &[u8]) -> Option<OpenedFile> {
     let Fed::Whole(whole) = State::new().feed(c, ScanFor::Key, code) else {
         return None;

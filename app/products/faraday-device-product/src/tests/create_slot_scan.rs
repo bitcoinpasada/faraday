@@ -252,3 +252,20 @@ fn an_account_key_a_krux_code_held_on_a_key_slots_scan_fills_that_slot() {
         run.texts()
     );
 }
+
+/// Invariant: A cosigner's account key with a Nostr private key under it, held in a Krux code and opened on Add a key while a wallet being made waits for a key, is said not to be taken, on the sheet, which stays up; the private key is not shown.
+/// Regression: The two went to the wallet's slot, and the text was filed in Files as a public key with the private key in it.
+/// Owner: app
+#[test]
+fn an_account_key_with_a_secret_under_it_is_not_the_waiting_slots() {
+    use super::krux_contents::{not_taken, scanned_there, to_the_form};
+    let secret = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+    let held = format!("{}\n{secret}\n", super::spend_backup::COSIGNERS[0]);
+    let mut run = on_key_2();
+    to_the_form(&mut run);
+    scanned_there(&mut run, held.as_bytes());
+    krux_sheet::opened_with(&mut run, krux_sheet::PASSPHRASE);
+    let texts = run.texts();
+    assert!(texts.contains(&not_taken(EN.read_account_key)), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains("nsec1")), "{texts:?}");
+}

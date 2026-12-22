@@ -160,6 +160,27 @@ fn a_silent_wallet_that_shows_no_address_makes_no_code() {
     assert_eq!(pressed(&with(1)), (true, false), "contradicted");
 }
 
+/// Invariant: A silent payments wallet whose key began to wait for its backup after the pick makes no code at Make, and the card says there is no address to show.
+/// Regression: The card says the wallet is no longer loaded, while it is.
+/// Owner: app
+#[test]
+fn a_silent_wallet_held_since_the_pick_is_refused_by_its_reason() {
+    let v = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_app_test::test_seeds()[0])
+        .with_silent_wallet(silent(0));
+    let mut k = picked_wallet(&v);
+    let _ = forward(&mut k, &v);
+    let (_, answer) = asked(forward(&mut k, &v));
+    let fx = give(
+        &mut k,
+        &v.with_held_key(),
+        answer(Done::Draw(Ok(Bytes::new((1..=24).collect())))),
+    );
+    assert!(fx.changes.is_empty());
+    assert!(k.said == Some(Said::NoAddress));
+}
+
 /// Invariant: A wallet removed after it was picked makes no code: Make seals nothing and the card says why, and Contents, with nothing else held, offers to type the text instead.
 /// Regression: The descriptor kept from the pick is sealed for a wallet no longer loaded, or Contents draws nothing to go on with.
 /// Owner: app

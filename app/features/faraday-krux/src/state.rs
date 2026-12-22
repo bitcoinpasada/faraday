@@ -252,8 +252,10 @@ pub enum Said {
     Stick,
     /// The key the code was to be made of is gone or has no 12 or 24 English words.
     NoKey,
-    /// The wallet the code was to be made of is gone, or its address waits for its key's backup.
+    /// The wallet the code was to be made of is gone.
     NoWallet,
+    /// The address the code was to be made of waits for its key's backup.
+    NoAddress,
     /// The session is moving or the self-test is not passed.
     Held,
 }

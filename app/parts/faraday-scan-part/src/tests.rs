@@ -940,6 +940,39 @@ fn receive_keeps_what_every_other_scan_refuses_and_marks_a_secret() {
     }
 }
 
+/// Invariant: The read card of a Krux code names its version, its id and its count, whatever the count; one above what Krux writes is said to be.
+/// Regression: The line about a high count took the version's place, so the card of such a code did not say which version it is.
+/// Owner: app
+#[test]
+fn a_krux_codes_card_names_its_version_at_any_count() {
+    use crate::Fact;
+    let mut code = faraday_testkit::krux_code(b"inside", "krux test", b"id").expect("it is sealed");
+    let facts = |code: &[u8]| {
+        let whole = whole(State::new().feed(test_compute(), ScanFor::Any, code));
+        crate::Card::of(test_compute(), whole, &around())
+            .facts()
+            .to_vec()
+    };
+    let [
+        Fact::KruxVersion(20, _),
+        Fact::KruxId(id),
+        Fact::KruxCount(_),
+    ] = &facts(&code)[..]
+    else {
+        panic!("{:?}", facts(&code))
+    };
+    // The header is the id's length, the id, the version and three bytes of the count.
+    code[4..7].copy_from_slice(&[0x09, 0x27, 0xc0]);
+    assert_eq!(
+        facts(&code),
+        [
+            Fact::KruxVersionId(20, id.clone()),
+            Fact::KruxCount(600_000),
+            Fact::KruxHigh
+        ]
+    );
+}
+
 /// Invariant: What a Krux code held is a file for Files only where it is public and no address on chain: an account key, an invoice, a silent payments address, labels and a web address are, and an address, a payment request to one, plain text, a private key, a code still sealed, and an account key or a link with a secret beside it are not.
 /// Regression: An export with a seed or a private key beside its account key has the kind of a plain key, and was put in Files with the secret in it.
 /// Owner: app

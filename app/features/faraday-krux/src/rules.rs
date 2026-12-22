@@ -67,11 +67,16 @@ pub enum Problem {
     Version,
 }
 
+/// Whether Make takes `count` rounds: the range Krux's own setting has (`docs/KEF.md` §10).
+pub fn count_taken(count: u32) -> bool {
+    (COUNT_MIN..=COUNT_SETTING_MAX).contains(&count)
+}
+
 impl Options {
     /// What a count, id or version wrong in these options is, if any
     /// (`worker/kef_make.rs:74-87`): the count first, then the id, then the version.
     pub fn problem(&self) -> Option<Problem> {
-        if !(COUNT_MIN..=COUNT_SETTING_MAX).contains(&self.count) {
+        if !count_taken(self.count) {
             return Some(Problem::Count);
         }
         let bad_id = match &self.id {

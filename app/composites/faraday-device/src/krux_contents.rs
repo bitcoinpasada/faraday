@@ -6,8 +6,9 @@
 //! aezeed, and a code still sealed (past the depth, or after Not encrypted), stand as the read
 //! card, with only the ways over the device routes, as `main` opened its scanner on them. Any
 //! other public kind (an account key, a GPG public key, a signed message, an invoice) is filed and
-//! said or landed on, as `main` filed it. What is left (a private key of no form) is named as
-//! not taken, on the sheet or the tool that opened it; nothing of it is filed or shown.
+//! said or landed on, as `main` filed it. What is left (a private key of no form, and a public kind
+//! with a secret beside it) is named as not taken, on the sheet or the tool that opened it;
+//! nothing of it is filed or shown.
 
 use faraday_files_area::ReadBy;
 use faraday_kernel::{Ctx, Effects};
@@ -18,8 +19,8 @@ use faraday_text::secret::SecretText;
 
 use crate::{Msg, Out, State};
 
-/// Costs a read of the contents as a scan for a key. The contents of a code opened for `to` (none
-/// for the Krux codes tool's own read), taken where their kind goes.
+/// Costs a read of the contents as a scan for a key and a `faraday_secrets::check`. The contents of
+/// a code opened for `to` (none for the Krux codes tool's own read), taken where their kind goes.
 pub(crate) fn landed(
     state: &mut State,
     to: Option<KruxFor>,
@@ -27,6 +28,10 @@ pub(crate) fn landed(
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     let kind = faraday_scan::opened_kind(cx.compute, code.expose());
+    // Before any road, as more than one files what it takes.
+    if secret_beside(kind, code.expose(), cx) {
+        return not_taken(state, to.is_some(), kind, code);
+    }
     let taken = match to {
         // What do you have? takes what its own scanner takes, each kind to its card.
         Some(KruxFor::Intake) => intake(kind, code.expose()),
@@ -76,6 +81,24 @@ pub(crate) fn landed(
                 .flatten()
         })
         .unwrap_or_else(|| not_taken(state, to.is_some(), kind, code))
+}
+
+/// Costs a `faraday_secrets::check`. Whether text of a public kind has a secret in it: a key, a
+/// link or a wallet description with a seed or a private key beside it, which the file
+/// classifier does not know in every form (an `nsec1` key, an Electrum seed, an armoured key), so
+/// Files would keep it as public. A file sent in Faraday's envelope is base64 here, and goes on
+/// as it was sent.
+fn secret_beside(kind: Kind, code: &[u8], cx: &Ctx<'_>) -> bool {
+    use faraday_secrets::TextCheck;
+    if kind.secret() {
+        return false;
+    }
+    core::str::from_utf8(code).is_ok_and(|text| {
+        matches!(
+            faraday_secrets::check(cx.compute, text),
+            TextCheck::Secret(_) | TextCheck::Inside(_)
+        )
+    })
 }
 
 /// Costs a read of the contents as a file. A public kind no form or page takes, as `main`'s scanner

@@ -246,7 +246,9 @@ codex32 string to its form, an extended private key to Add a key's form of its k
 description and a PSBT as Home's Scan takes them, an address to Check an address). Any other
 public kind (an account key, a GPG public key, a signed message, an invoice) is filed and said by
 its name; Files opens, but over a spend and Spend from a backup, which stay on show. On a key slot's
-Scan a cosigner's key goes to that slot. An aezeed, and a code still sealed (past the
+Scan a cosigner's key goes to that slot. A public kind with a secret beside it (an account key over a
+seed's words or an `nsec1` key, a link over an armoured private key) goes nowhere and is named as not
+taken; a file sent in Faraday's envelope is filed as it was sent. An aezeed, and a code still sealed (past the
 depth, or after **Not encrypted**, read as an unknown code), stand as the read card in the
 sheet's place, offering only the ways over the device takes; any other kind with no place there
 is named as not taken, on the sheet ("A private key is not taken here.", `docs/KEF.md` §6), as is

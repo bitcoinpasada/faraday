@@ -137,6 +137,9 @@ pub enum Fact {
     },
     /// "Version 20 · AES-GCM": a Krux code's version and its name.
     KruxVersion(u8, &'static str),
+    /// "Version 20 · Id 73c5da0a": a Krux code's version and its id on one line, where the line
+    /// about a high count takes the room of the version's name.
+    KruxVersionId(u8, Text),
     /// "Id 73c5da0a": a Krux code's id, as [`krux_id`] writes it.
     KruxId(Text),
     /// "100000 rounds": a Krux code's count.
@@ -171,14 +174,16 @@ pub fn krux_id(id: &[u8]) -> Text {
 
 /// Costs, for base43 text, a base43 decoding of up to 8,192 characters. The facts a Krux code's
 /// header gives (`main`'s `facts`), none where `code` is no such code: public, read with no
-/// passphrase. The line about a high count takes the version's room.
+/// passphrase. The line about a high count takes the room of the version's name.
 fn krux_facts(code: &[u8]) -> Option<Vec<Fact>> {
     let envelope = crate::public::krux(code)?;
-    let id = Fact::KruxId(krux_id(&envelope.id));
+    let id = krux_id(&envelope.id);
     let count = Fact::KruxCount(envelope.count);
     if envelope.count > KRUX_COUNT_ASKED {
-        return Some(vec![id, count, Fact::KruxHigh]);
+        let version = Fact::KruxVersionId(envelope.version, id);
+        return Some(vec![version, count, Fact::KruxHigh]);
     }
+    let id = Fact::KruxId(id);
     let name = faraday_codec::kef::spec_of(envelope.version).map_or("", |s| s.name);
     Some(vec![Fact::KruxVersion(envelope.version, name), id, count])
 }

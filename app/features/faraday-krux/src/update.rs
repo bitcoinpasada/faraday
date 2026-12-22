@@ -797,9 +797,12 @@ impl Krux {
         };
         // The wallet the code is made of may have been removed, or its key held, since the pick.
         if let Source::Wallet(id) = self.source
-            && self.wallet_refusal(id, &cx.view).is_some()
+            && let Some(why) = self.wallet_refusal(id, &cx.view)
         {
-            self.said = Some(Said::NoWallet);
+            self.said = Some(match why {
+                Refusal::NoAddress => Said::NoAddress,
+                _ => Said::NoWallet,
+            });
             return none;
         }
         let from = match self.source {
@@ -964,10 +967,15 @@ impl Krux {
     }
 
     /// The bits the rounds add to each guess at the passphrase (`docs/KEF.md` §12), for the dice
-    /// entry's strength line.
+    /// entry's strength line: none for a count Make refuses, which no code is sealed with.
     #[must_use]
     pub fn cost_bits(&self) -> f32 {
-        (self.rounds.count().max(1) as f32).log2()
+        let count = self.rounds.count();
+        if crate::rules::count_taken(count) {
+            (count as f32).log2()
+        } else {
+            0.0
+        }
     }
 
     /// A press on the dice entry goes to the composite that hosts it; Cancel puts it away here

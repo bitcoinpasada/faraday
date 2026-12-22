@@ -563,6 +563,7 @@ fn lost_filled<'s>(said: Said, s: &'static Strings) -> Block<'s, Pressed> {
         Said::Stick => Shown::plain(s.read_need_no_stick),
         Said::NoKey => Shown::plain(s.kef_not_offered),
         Said::NoWallet => Shown::plain(s.code_view_that_wallet),
+        Said::NoAddress => Shown::plain(s.code_view_no_address),
         Said::Held => Shown::plain(s.krux_held),
     };
     Block::Lost(CautionModel {
