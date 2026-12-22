@@ -348,7 +348,9 @@ impl Loads {
     }
 
     /// The records of vault `id` moved (a Delete, a Rename), or it closed: what names one of its
-    /// records by place is dropped, and a load of another vault goes on.
+    /// records by place is dropped, and a load of another vault goes on. The sheet of seeds goes
+    /// whole, with the passphrase typed on it, whichever vault's seed that is for: nothing typed
+    /// is held where no page shows it (`main`'s `pass_seeds_close`).
     pub(crate) fn drop_vault(&mut self, id: VaultId) {
         if self.sheet.as_ref().is_some_and(|l| l.vault == id) {
             self.sheet = None;
@@ -359,6 +361,7 @@ impl Loads {
             .is_some_and(|p| p.seeds.iter().any(|s| s.vault == id))
         {
             self.pass_seeds = None;
+            self.prompt = self.prompt.take().filter(|p| !p.for_wallet);
         }
         if self.prompt.as_ref().is_some_and(|p| p.vault == id) {
             self.prompt = None;
@@ -589,9 +592,16 @@ impl State {
         }
     }
 
-    /// The form, or Add's panel, is given up: what was typed in the form is wiped, and nothing is
-    /// put over the item.
+    /// The form, or Add's panel, goes for something else than its own Save or Cancel: as
+    /// [`State::end_form`], and where something was typed in it that is said (`say_lost`).
     pub(crate) fn drop_form(&mut self, cx: Option<&faraday_kernel::Ctx<'_>>) {
+        self.forms.lost |= self.forms.form.as_ref().is_some_and(|f| f.typed);
+        self.end_form(cx);
+    }
+
+    /// The form, or Add's panel, is done with: what was typed in the form is wiped, and nothing is
+    /// put over the item.
+    pub(crate) fn end_form(&mut self, cx: Option<&faraday_kernel::Ctx<'_>>) {
         self.forms.close_form(cx);
         self.place.saving = false;
         self.place.aside = false;

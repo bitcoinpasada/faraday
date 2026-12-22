@@ -6,6 +6,7 @@ use faraday_kernel::vaults::{Change, Close, NonceEntry, NoteNonces};
 use faraday_kernel::{Feature, Notice};
 use faraday_keys::vault::VaultId;
 use faraday_organisms::content::Block;
+use faraday_port::event::Key;
 use faraday_strings::EN;
 use faraday_testkit::test_seeds;
 use faraday_vault::Record;
@@ -16,6 +17,8 @@ use super::{contents, drive, opened_of, read_keys, start, typed};
 use crate::{Model, Msg, State, Vaults};
 
 const TX: [u8; 32] = [9; 32];
+const ABANDON: &str =
+    "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
 fn entry(msg: u8) -> NonceEntry {
     NonceEntry {
@@ -262,4 +265,45 @@ fn a_load_passphrase_up_at_a_stopped_lock_never_loads_another_key() {
     let (answers, notes) = asked(&mut state, contents(P::PassLoad), &cx);
     assert_eq!((answers.len(), notes), (0, 1));
     assert!(!state.contents.seeds_asked() && !state.contents.holds_a_secret());
+}
+
+/// Invariant: the sheet of seeds that a vault closed by a stopped lock takes with it takes the passphrase typed on it too, for whichever vault's seed: nothing typed is held, and a key typed over the next sheet, before a seed is picked, goes nowhere.
+/// Regression: the passphrase typed for a seed of the vault still open stayed, on no page, and took the keys typed over the next sheet; Enter tried the seed picked before with them.
+/// Owner: app
+#[test]
+fn a_seeds_passphrase_goes_with_the_sheet_a_closed_vault_takes() {
+    let view = TestView::device()
+        .with_loaded_wallet(faraday_testkit::kits()[0].clone())
+        .with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let of_b = [test_seeds()[1].words, test_seeds()[2].words];
+    for (name, file, seeds) in [("a.kdbx", 1, &[ABANDON][..]), ("b.kdbx", 2, &of_b)] {
+        let opened = Box::new(opened_of(name, 6 + file, file.into()));
+        drive(&mut state, Msg::Opened(opened), &cx);
+        let id = state.open.each().last().expect("open").id;
+        for seed in seeds {
+            state.open.store.insert(id, key_of(seed)).expect("room");
+        }
+    }
+    keys_read(&mut state, &cx);
+    let wallet = cx.view.session.wallets()[0].id;
+    drive(&mut state, Msg::Contents(C::PassSeeds(wallet)), &cx);
+    // The first of the vault still open.
+    drive(&mut state, contents(P::SeedPick(1)), &cx);
+    typed(&mut state, "hunter2", &cx);
+    assert!(state.contents.holds_a_secret());
+    // The lock closed the first vault, then stopped.
+    let a = state.open.each()[0].id;
+    state.open.store.close(a);
+    let _ = state.open.sync();
+    let _ = seen(Vaults::notice(&mut state, &Notice::LockStopped, &cx));
+    assert!(!state.contents.seeds_asked() && !state.contents.holds_a_secret());
+    keys_read(&mut state, &cx);
+    drive(&mut state, Msg::Contents(C::PassSeeds(wallet)), &cx);
+    assert!(state.contents.seeds_asked());
+    typed(&mut state, "x", &cx);
+    assert!(!state.contents.holds_a_secret());
+    let enter = Msg::Contents(C::Key(Key::Enter));
+    assert_eq!(asked(&mut state, enter, &cx).0.len(), 0);
 }

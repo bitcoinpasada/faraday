@@ -982,6 +982,9 @@ macro_rules! words_vault {
     /// Toast when Save to a stick writes nothing because the vault changed under its popup; and the
     /// line under an entry's or a note's form when its Save writes nothing for that reason.
     vault_save_changed: "Nothing was saved. The vault changed.",
+    /// Toast when an entry, a note or a vault's name half typed goes because something else was
+    /// opened or its vault closed.
+    vault_typed_lost: "What was typed was not saved.",
     /// Toast when a passphrase typed for a key loads nothing because the vault changed meanwhile.
     vault_load_changed: "Nothing was loaded. The vault changed.",
     /// Toast after an entry is added.

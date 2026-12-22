@@ -1508,6 +1508,103 @@ fn a_form_left_is_up_again_and_never_over_another_record() {
     }
 }
 
+/// The notes `fx` left, as they are shown.
+fn notes_of(fx: &faraday_app_test::Seen<Msg, Out>) -> Vec<String> {
+    faraday_app_test::with_show(|show| {
+        let notes = fx.notes.iter().map(|n| match n.words(show) {
+            faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+            faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        });
+        notes.collect()
+    })
+}
+
+/// A way a form goes: what it does to the page.
+type Way<'a> = &'a dyn Fn(&mut State) -> faraday_app_test::Seen<Msg, Out>;
+
+/// Invariant: a form that goes with something typed in it, by neither its Save nor its Cancel, is said to have gone, once: another vault or kind shown, Add pressed again, a stick put in, its vault closed, the vault changed under a record's form; where nothing was typed nothing is said.
+/// Regression: an entry half typed was gone when the person came back to it, with nothing said (A13).
+/// Owner: app
+#[test]
+fn a_form_that_goes_with_what_was_typed_is_said_to_have_gone() {
+    let h = held();
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let stick = held_in(view, None, None);
+    let ways: [(&str, Way<'_>); 5] = [
+        ("another vault", &|s| sent(&h, s, Msg::Show(h.second))),
+        ("another kind", &|s| sent(&h, s, Msg::Press(Press::Kind(3)))),
+        ("Add", &|s| sent(&h, s, Msg::Press(Press::AddKind(2)))),
+        ("its vault closed", &|s| sent(&h, s, Msg::Closed(h.id))),
+        ("a stick", &|s| {
+            let sticks = Notice::Facts(faraday_kernel::FactsChanged::Sticks);
+            seen(VaultContents::notice(s, &sticks, &stick.view.ctx()))
+        }),
+    ];
+    for (way, go) in ways {
+        for typed in [true, false] {
+            let mut state = open(&h);
+            let _ = sent(&h, &mut state, Msg::OpenAside(h.second, Text::of("b.kdbx")));
+            if typed {
+                typed_entry(&h, &mut state);
+            } else {
+                press(&h, &mut state, Press::AddKind(2));
+            }
+            let said = notes_of(&go(&mut state));
+            let lost = [faraday_strings::EN.vault_typed_lost.to_owned()];
+            assert_eq!(said, &lost[..usize::from(typed)], "{way}, typed: {typed}");
+            assert!(!state.holds_a_secret(), "{way}");
+        }
+    }
+    // Its own Cancel says nothing.
+    let mut state = open(&h);
+    typed_entry(&h, &mut state);
+    assert!(notes_of(&sent(&h, &mut state, Msg::Press(Press::FormCancel))).is_empty());
+    // Edit opened and nothing changed: its going is no loss.
+    let [h, moved] = moved_up();
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(2));
+    press(&h, &mut state, Press::Item(at(&h, kind::ENTRY, 0)));
+    press(&h, &mut state, Press::Edit);
+    let fx = left_and_back(&moved, &mut state);
+    assert!(!state.form_is_up() && fx.notes.is_empty());
+}
+
+/// Invariant: a form that names no record by its place (a new entry's, the vault's name) is up again, with what was typed, also where a backup took records out of the vault while the page was left.
+/// Regression: a backup that let go of the vault, or any change of it, gave the form up.
+/// Owner: app
+#[test]
+fn a_form_with_no_record_outlives_a_backups_change_of_its_vault() {
+    let [h, moved] = moved_up();
+    for name in [false, true] {
+        let mut state = open(&h);
+        if name {
+            press(&h, &mut state, Press::Rename);
+            type_in(&h, &mut state, "Home");
+        } else {
+            typed_entry(&h, &mut state);
+        }
+        press(&h, &mut state, Press::Back);
+        let taken = sent(&moved, &mut state, Msg::Edited(h.id, Ok(Made::TakenOut)));
+        assert!(taken.notes.is_empty());
+        assert!(left_and_back(&moved, &mut state).notes.is_empty());
+        let edits = press_edits(&moved, &mut state, Press::FormSave);
+        assert!(match &edits[..] {
+            [(_, Edit::Rename(to))] => name && to.as_str().ends_with("Home"),
+            [
+                (
+                    _,
+                    Edit::Form {
+                        at: None, fields, ..
+                    },
+                ),
+            ] => !name && fields.iter().any(|f| &f.1[..] == b"pw1"),
+            _ => false,
+        });
+    }
+}
+
 /// Invariant: a passphrase kept for a key's load, or for an entry's export, is on that key's or entry's page alone, also where the records of its vault moved while the page was left.
 /// Regression: the passphrase was kept for a place in the vault, so after a backup took a record out it stood on the next key's page and loaded that key with it.
 /// Owner: app

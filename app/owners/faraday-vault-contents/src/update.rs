@@ -51,7 +51,7 @@ impl Feature for VaultContents {
         crate::code_row::refresh(state, cx, cx.compute);
         saving::refresh(state, cx);
         export::settle(state);
-        fx
+        fx.and(say_lost(state))
     }
 
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -60,13 +60,22 @@ impl Feature for VaultContents {
         // Each wall second moves the seconds left on, and a turned period makes the code again.
         crate::code_row::refresh(state, cx, cx.compute);
         saving::refresh(state, cx);
-        fx
+        fx.and(say_lost(state))
     }
 
     /// Loading a key is allowed only once the self-test has passed: before it the buttons that load
     /// are drawn as refused. With a stick in they are pressed, and wait (`waits_for_the_stick`).
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         refused(state, msg, view)
+    }
+}
+
+/// A form that went with something typed in it is said to have gone, once.
+fn say_lost(state: &mut State) -> Effects<Msg, Out> {
+    if std::mem::take(&mut state.forms.lost) {
+        Effects::none().note(crate::said::Said::TypedLost)
+    } else {
+        Effects::none()
     }
 }
 
@@ -339,18 +348,21 @@ fn tab(state: &mut State, id: VaultId, name: Text) -> usize {
 
 /// The `at`th vault's page is up, at its first kind, with nothing chosen; or on the form of that
 /// vault kept when the page was left (A13), where it was opened. A form filled from a record names
-/// it by its place, so it is kept only while the vault is as it was, and its going is said.
+/// it by its place, so it is kept only while the vault is as it was; where something was typed in
+/// it, its going is said, and so is that of another vault's form.
 fn shown(state: &mut State, at: usize, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.hide_secrets();
     state.loads.put_aside();
     let id = state.place.each.get(at).map(|e| e.0);
     let form = state.forms.form.as_ref().filter(|f| Some(f.vault) == id);
-    let stale = form
-        .is_some_and(|f| f.record.is_some() && f.version != cx.view.vaults.open().version(f.vault));
+    let stale = form.is_some_and(|f| f.stale(cx.view.vaults.open()));
+    let changed = stale && form.is_some_and(|f| f.typed);
     let kept = form
         .filter(|_| !stale)
         .map(|f| (kinds::kind_of(f.kind), f.record));
-    if kept.is_none() {
+    if stale {
+        state.end_form(None);
+    } else if kept.is_none() {
         state.drop_form(None);
     }
     state.forms.trim = None;
@@ -368,7 +380,7 @@ fn shown(state: &mut State, at: usize, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     p.forget_query();
     p.typing = false;
     p.aside = kept.is_some();
-    if stale {
+    if changed {
         Effects::none().note(crate::said::Said::SaveChanged)
     } else {
         Effects::none()
