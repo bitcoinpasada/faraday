@@ -2175,6 +2175,7 @@ dependencies = [
  "ed25519-dalek",
  "faraday-crypto",
  "faraday-leak-scan",
+ "faraday-test-support",
  "faraday-text",
  "sha1",
  "sha2",

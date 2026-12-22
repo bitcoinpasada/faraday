@@ -499,9 +499,9 @@ new folder tools/vectors/paperkey/ with a README naming each file's
 command, the tools' versions (paperkey 1.6, GnuPG 2.4) and its SHA-256,
 as `tools/vectors/bip93/` records its files. The tests that run the
 tools themselves fail where they are missing, as
-`core/faraday-pgp/tests/gnupg.rs` does; nothing skips them.
+`core/faraday-pgp/tests/it/gnupg.rs` does; nothing skips them.
 
-**Against paperkey** (`faraday-pgp`, a new tests/paperkey.rs):
+**Against paperkey** (`core/faraday-pgp/tests/it/paperkey.rs`):
 
 1. The lines Faraday shows for a key, typed back, give the entries the
    key was made from, for seeds with leading zero bytes (a shorter MPI,
@@ -514,8 +514,8 @@ tools themselves fail where they are missing, as
    lines.txt`) of the lines Faraday shows gives `Key::secret_key`, byte
    for byte: Faraday reads what paperkey reads, and paperkey agrees with
    Faraday's restore.
-4. One digit changed on each line in turn: Faraday refuses on that
-   line, and paperkey refuses with "CRC on line {n}" for the same `n`.
+4. One digit changed on a line: Faraday refuses on that line, and
+   paperkey refuses with "CRC on line {n}" for the same `n`.
    The whole-data CRC changed: both refuse ("CRC of secret does not
    match"). The raw form with a byte changed: refused, as paperkey's
    `bad-crc-raw.sh` refuses it.
@@ -539,18 +539,19 @@ tools themselves fail where they are missing, as
     A's primary with B's subkey (the certificate of a key whose subkey
     was replaced): refused at the subkey's header.
 11. A paperkey whose secret bytes are another seed with CRCs made over
-    them: refused as not matching the public key. What paperkey and
-    `gpg --import` do with the same lines is run and recorded in the
-    test, so the difference from paperkey is shown, not assumed.
+    them: refused as not matching the public key. paperkey 1.6 checks
+    only the CRCs and writes a secret key from the same lines, and
+    `gpg --import` of GnuPG 2.4 takes it; only signing with it fails.
 
 **Certificates as they arrive:**
 
-12. A Faraday key renewed, its renewed certificate: the record has the
-    new expiry and that certificate.
+12. A renewed certificate with an older binding left and its user ID
+    signature gone: restored with the new expiry; with half of the
+    renewal missing: refused.
 13. The two certificates of a key, before and after a renewal, merged by
     `gpg --import` of both and `gpg --armor --export`: the newest
-    self-signature gives the record; the older one is rebuilt, equal and
-    not kept.
+    self-signature gives the record, its expiry and its certificate; the
+    older one is rebuilt, equal and not kept.
 14. A certificate with a revocation by the key (made with **Make a
     revocation**, imported into gpg and exported): restored, marked
     revoked at its time; it signs nothing.

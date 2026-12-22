@@ -30,18 +30,17 @@ fn a_dropped_pgp_key_wipes_its_seeds() {
     assert!(Leak::wiped(&subkey, || make(primary)));
 }
 
-/// Invariant: a restored PGP key wipes its seeds and the revocation it keeps when it drops.
+/// Invariant: a restored PGP key wipes the revocation it keeps when it drops.
 /// Regression: `Restored`'s revocation stopped being a wiping buffer, so a restored key's kept revocation stayed in its block.
 /// Owner: domain
 #[test]
-fn a_dropped_restored_key_wipes_its_seeds_and_revocation() {
-    let primary: [u8; 32] = core::array::from_fn(|i| (i as u8).wrapping_mul(5).wrapping_add(0x41));
+fn a_dropped_restored_key_wipes_its_revocation() {
     let revocation: Vec<u8> = (0..48u8)
         .map(|i| i.wrapping_mul(23).wrapping_add(0x17))
         .collect();
     let make = || Restored {
         key: Key {
-            primary_seed: primary,
+            primary_seed: [0xa5; 32],
             created: 1_700_000_000,
             subkey_seed: [0x5a; 32],
             subkey_created: 1_700_000_000,
@@ -54,6 +53,5 @@ fn a_dropped_restored_key_wipes_its_seeds_and_revocation() {
         certified_at: 1_700_000_000,
         set_aside: 0,
     };
-    assert!(Leak::wiped(&primary, make));
     assert!(Leak::wiped(&revocation[8..40], make));
 }

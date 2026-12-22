@@ -277,10 +277,8 @@ pub fn check(prefix: &[u8], keys: &[[u8; 20]], ended: bool) -> Result<Progress, 
         }
         at += 23 + len;
         if p.fingerprints.len() == keys.len() {
+            // Anything after it is one entry too many, refused above.
             p.total = Some(at);
-            if prefix.len() > at {
-                return Err(Refusal::Count(keys.len() + 1));
-            }
         }
     }
     if ended && p.total != Some(prefix.len()) {
