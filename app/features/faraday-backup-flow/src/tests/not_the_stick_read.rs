@@ -25,7 +25,7 @@ fn a_stick_not_read_for_the_place_is_refused() {
 }
 
 /// Invariant: A stick this backup wrote is written again when its vault was locked anew under another file name: the file written before does not make it another stick.
-/// Regression: The stick was compared with what it held before the first write, so its own vault file made it "Not the stick read for" its place, as any other stick was, and the backup could not be finished.
+/// Regression: The stick was compared with what it held before the first write, so its own vault file made it "Not the stick read for" its place, and only another stick could be used.
 /// Owner: app
 #[test]
 fn a_stick_written_once_is_known_for_the_vaults_next_file() {
