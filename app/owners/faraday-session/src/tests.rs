@@ -3745,6 +3745,8 @@ fn a_key_without_words_makes_none_with_a_passphrase() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
+    // A key with words stands first, so one that is not loaded cannot pass for a wordless one.
+    let first = add_words(&mut state, &cx, 9);
     let fx = give(
         &mut state,
         &cx,
@@ -3758,7 +3760,11 @@ fn a_key_without_words_makes_none_with_a_passphrase() {
         fx.dones.as_slice(),
         [(_, Done::Session(session::Done::AddKey(Ok(_))))]
     ));
-    let seed = loaded_fingerprint(&state);
+    let seed = state
+        .store
+        .infos()
+        .find(|(key, _)| *key != first)
+        .map_or([0; 4], |(_, k)| k.fingerprint.0);
     assert!(matches!(
         with_passphrase(&mut state, &cx, 2, seed, "TREZOR", Add),
         Err(Refusal::Words(_))
@@ -3767,7 +3773,7 @@ fn a_key_without_words_makes_none_with_a_passphrase() {
         with_passphrase(&mut state, &cx, 3, [1, 2, 3, 4], "TREZOR", Add),
         Err(Refusal::Words(_))
     ));
-    assert_eq!(state.store.keys().len(), 1);
+    assert_eq!(state.store.keys().len(), 2);
 }
 
 // ---- signing ----
