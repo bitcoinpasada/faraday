@@ -77,7 +77,7 @@ fn copied_from_a_stick(name: &str, body: &[u8]) -> (Run, Kit) {
     );
     run.rest();
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     (run, kit)

@@ -68,7 +68,7 @@ pub(super) fn in_the_inbox(
         matches!(
             p,
             Press::App(AppPress::Device(faraday_device::Press::Files(
-                faraday_files_area::Press::StickVisit(faraday_stick_visit::Press::Copy)
+                faraday_files_area::Press::StickVisit(faraday_stick_visit::Press::Copy(_))
             )))
         )
     });

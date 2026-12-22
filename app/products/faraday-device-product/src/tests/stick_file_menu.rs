@@ -53,7 +53,7 @@ fn drawn(run: &Run, text: &str) -> bool {
 /// The menu of the stick's file `name`, then its line `then`.
 fn from_menu(run: &mut Run, name: &str, then: impl Fn(&Visit) -> bool) {
     run.touch_where(visit(
-        |p| matches!(p, Visit::Menu(_, n) if n.as_str() == name),
+        |p| matches!(p, Visit::Menu(_, _, n) if n.as_str() == name),
     ));
     assert_eq!(run.sheets(), 1, "the menu is up: {:?}", run.texts());
     run.touch_where(visit(then));
@@ -209,7 +209,7 @@ fn the_settings_row_ends_once_written_to_the_boot_stick() {
         "a choice differs: the row, ticked of itself on the boot stick: {:?}",
         run.texts()
     );
-    run.touch_where(visit(|p| matches!(p, Visit::Write)));
+    run.touch_where(visit(|p| matches!(p, Visit::Write(_))));
     run.rest();
     assert!(
         !run.runtime.hits().iter().any(|h| row(&h.press)),

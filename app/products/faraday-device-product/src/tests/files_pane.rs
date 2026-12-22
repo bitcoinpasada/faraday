@@ -28,7 +28,7 @@ fn with_a_file_in_faraday(kit: &Kit, size: (u16, u16, u16)) -> Run {
     );
     run.rest();
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     run.fixtures

@@ -85,7 +85,7 @@ fn asks(run: &Run) -> bool {
 fn deleting_a_vault_changed_since_the_write_names_the_stick() {
     let kit = kit("files-delete-since", &[]);
     let mut run = on_files(&kit, 1);
-    run.touch_where(files_press_visit(|p| matches!(p, Visit::Write)));
+    run.touch_where(files_press_visit(|p| matches!(p, Visit::Write(_))));
     run.settle();
     run.rest();
     assert!(
@@ -133,7 +133,7 @@ fn a_vault_a_stick_holds_goes_with_no_question() {
         );
         let mut run = on_files(&kit, 0);
         if held {
-            run.touch_where(files_press_visit(|p| matches!(p, Visit::Copy)));
+            run.touch_where(files_press_visit(|p| matches!(p, Visit::Copy(_))));
             run.settle();
             run.rest();
         }

@@ -65,7 +65,7 @@ fn answered(run: &mut Run) {
 
 /// The popup, opened by its button, holding the label `stick` and emptied.
 fn opened_empty(run: &mut Run) {
-    run.touch_where(visit(|p| matches!(p, Visit::StickName)));
+    run.touch_where(visit(|p| matches!(p, Visit::StickName(_))));
     run.rest();
     assert_eq!(run.sheets(), 1, "the popup is up: {:?}", run.texts());
     for _ in 0.."stick".len() {
