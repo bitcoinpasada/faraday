@@ -123,6 +123,26 @@ impl OpenVaults {
         (words || seed) && (!with_pass || self.stores_passphrase_as(view, keys, k))
     }
 
+    /// Costs what `word_count` costs. Whether key record `r` of open vault
+    /// `id` is session key `k`: loaded from the record, it is the same key.
+    /// An Electrum key's master seed alone is (`docs/KEY-FORMS.md` §8.4),
+    /// though it keeps no words and no extension; BIP-39 words without
+    /// their passphrase are another key.
+    pub fn key_record_is(
+        &self,
+        c: &Compute,
+        keys: &Keys,
+        id: VaultId,
+        r: (usize, RecordView<'_>),
+        k: usize,
+    ) -> bool {
+        self.key_record_holds(c, keys, id, r, k, false)
+            && match r.1.raw().text(field::KEY_PASSPHRASE) {
+                Some(p) => keys.passphrase_matches(k, p),
+                None => keys.info(k).is_some_and(|key| !key.has_passphrase),
+            }
+    }
+
     /// Whether key record `r` stores a passphrase as session key `k` has
     /// one: the same passphrase, or none for a key with none. An Electrum
     /// key's extension counts as its passphrase: a record of its master

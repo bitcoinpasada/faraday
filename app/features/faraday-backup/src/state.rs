@@ -194,7 +194,7 @@ pub struct BackUp {
     /// Each seed without its passphrase, by its number: the fingerprint of its words alone, the
     /// seed's name where it is not known. Kept once known, whatever becomes of the key.
     #[lock(session)]
-    bases: Lost<Vec<Text>>,
+    bases: Lost<Vec<faraday_text::Text>>,
     /// The vault item whose Save into waits for the vault owner's answer, with what it sent.
     #[lock(session)]
     saving_vault: Lost<Option<crate::vault::Saving>>,
@@ -971,7 +971,7 @@ impl BackUp {
     }
 
     /// Each seed without its passphrase, by its number.
-    pub(crate) fn bases(&self) -> &[Text] {
+    pub(crate) fn bases(&self) -> &[faraday_text::Text] {
         &self.bases
     }
 

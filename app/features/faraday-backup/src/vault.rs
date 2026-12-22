@@ -310,7 +310,7 @@ impl BackUp {
                 let set = self.answers().c32(i)?;
                 let keys = session.keys();
                 let held = keys.info(keys.position(fp)?)?.codex32.as_ref()?;
-                (held.k == set.k && held.identifier.eq_ignore_ascii_case(&set.identifier))
+                (held.threshold == set.k && held.identifier.eq_ignore_ascii_case(&set.identifier))
                     .then(|| u8::try_from(faraday_plan::codex32::index_char(j)).ok())
                     .flatten()
                     .map(|index| SaveFrom::String(fp, index))

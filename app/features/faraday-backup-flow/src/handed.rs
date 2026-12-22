@@ -293,9 +293,11 @@ impl BackupFlow {
                 .is_some_and(|c| c.as_str() == checksum)
     }
 
-    /// A backup of this wallet is past its lock and not done.
+    /// A backup of this wallet is past its lock and not done (`main`'s `backup_locked_flow`): every
+    /// stick written included, until Done is pressed, and a change of its plan under way. One still
+    /// on Lock was never locked, or its lock was stopped, and takes a new Lock and write.
     fn past_lock(&self) -> bool {
-        self.made && matches!(self.step, Step::Write) && !self.all_written()
+        self.made && !matches!(self.step, Step::Lock | Step::Done)
     }
 
     /// What the person marked done on the checklist of the wallet with this checksum, where its
