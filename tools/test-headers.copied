@@ -9,5 +9,4 @@ core/faraday-guide/src/guide.rs
 core/faraday-guide/tests/constructions.rs
 core/faraday-strings/src/bip.rs
 core/faraday-strings/src/lib.rs
-core/faraday-core-wallet/src/normal.rs
 kit/faraday-tokens/src/theme.rs

@@ -1135,7 +1135,9 @@ dependencies = [
  "faraday-leak-scan",
  "faraday-sqlite",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
+ "serde_json",
  "zeroize",
 ]
 
