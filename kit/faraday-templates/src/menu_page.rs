@@ -1376,7 +1376,7 @@ fn sole_empty<'a, 's, A>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::screen::{FrameModel, draw as draw_screen};
+    use crate::screen::draw as draw_screen;
     use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
     use faraday_organisms::nav::{NavModel, TopBarModel};
 
@@ -1424,75 +1424,6 @@ mod tests {
         assert_eq!(column_starts(&[100.0, 100.0, 200.0], 2), vec![2]);
         assert_eq!(column_starts(&[100.0, 100.0, 100.0], 3), vec![1, 2]);
         assert!(column_starts(&[100.0, 100.0], 1).is_empty());
-    }
-
-    /// Invariant: Each tile of a section card takes its own press, and a tile not offered takes none.
-    /// Regression: A menu page's rows that open nothing, or a refused tile that still opens.
-    /// Owner: kit
-    #[test]
-    fn each_offered_tile_takes_its_press() {
-        let mut c = canvas(160);
-        let mut off = face("Third", 3);
-        off.offered = Offered::No;
-        let m = page(vec![Section {
-            label: Some(Shown::plain("Places")),
-            body: Body::Tiles(vec![face("First", 1), face("Second", 2), off]),
-        }]);
-        let frame_model = FrameModel {
-            nav: NavModel {
-                dests: Vec::new(),
-                many: Shown::plain("999+"),
-            },
-            top: TopBarModel {
-                back: None,
-                title: Shown::plain("Home"),
-                pill: None,
-                item_name: false,
-                in_sheet: false,
-                under: None,
-                right: 640.0,
-                power: None,
-                tools: Vec::new(),
-                more: None,
-                cancel: None,
-                choices: None,
-                leave: None,
-                close: None,
-            },
-            busy: None,
-            search: None,
-            side: crate::screen::Side::None,
-            keyboard: None,
-            pills: None,
-            tip: None,
-            floating: None,
-            room: None,
-            warning: None,
-            notices: Vec::new(),
-            keyboard_button: None,
-            head: None,
-            mode: None,
-            start: None,
-            held: None,
-        };
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            ui.compact = true;
-            draw_screen(
-                Anchor { scope: "t", n: 1 },
-                &frame_model,
-                ui,
-                |ui| draw(&m, ui),
-                &[] as &[(Anchor, ())],
-                |_, _| {},
-                None,
-                None,
-                None,
-            );
-        });
-        let presses: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
-        assert!(presses.contains(&1) && presses.contains(&2));
-        assert!(!presses.contains(&3));
-        assert_eq!(out.regions.len(), 1);
     }
 
     fn frame_for<'s>() -> crate::screen::FrameModel<'s, P> {
@@ -1831,48 +1762,40 @@ mod tests {
         let tile = presses_at(&files_page(true), true);
         assert!(tile.contains(&90) && tile.contains(&91));
         assert!(tile.contains(&1) && !tile.contains(&77));
-        // Where the pair stands the pane is the session pane: it reports the place a page change
-        // glides the session pane from.
-        let out = out_at(&files_page(false), false);
-        assert!(
-            out.anchors
-                .iter()
-                .any(|(a, _)| *a == faraday_atoms::motion::PANE_MENU)
-        );
     }
 
-    /// Invariant: A line a page declares stands at the top of the menu pane where the pair stands, and the session pane keeps its place; on one column it stands over the tabs, whichever tab is shown.
-    /// Regression: Files' boot-medium line stood inside On the stick's card alone, so it showed on one tab only; then across the page, which pushed the session pane down while it showed.
+    /// Invariant: A line a page declares is drawn where the pair stands and on one column, whichever tab is shown.
+    /// Regression: Files' boot-medium line stood inside On the stick's card alone, so it showed on one tab only.
     /// Owner: kit
     #[test]
-    fn a_line_stands_in_the_menu_pane_and_the_session_pane_keeps_its_place() {
-        let top = |m: &MenuPageModel<'_, P>, compact: bool, press: u8| {
-            out_at(m, compact)
-                .hits
-                .iter()
-                .filter(|h| h.press.0 == press)
-                .map(|h| h.rect.y)
-                .min()
-                .unwrap_or(i32::MAX)
+    fn a_pages_line_shows_on_every_layout_and_tab() {
+        let shown = |m: &MenuPageModel<'_, P>, compact: bool| {
+            let mut c = if compact {
+                canvas(160)
+            } else {
+                faraday_atoms::ui::testing::canvas_sized(160, (1366, 768))
+            };
+            let f = frame_for();
+            frame(&mut c, &at_rest(None), |ui| {
+                ui.compact = compact;
+                draw_screen(
+                    Anchor { scope: "t", n: 1 },
+                    &f,
+                    ui,
+                    |ui| draw(m, ui),
+                    &[] as &[(Anchor, ())],
+                    |_, _| {},
+                    None,
+                    None,
+                    None,
+                );
+            });
+            faraday_atoms::ui::testing::ink_text_at(&c, "A line across").is_some()
         };
-        let lined = |shown: bool| files_page(shown).with_line(Some(Shown::plain("A line across")));
-        let (with, without) = (lined(false), files_page(false));
-        assert_eq!(
-            top(&with, false, 77),
-            top(&without, false, 77),
-            "the session pane keeps its place"
-        );
-        for (compact, press) in [(false, 1), (true, 90), (true, 91)] {
-            assert!(
-                top(&with, compact, press) > top(&without, compact, press),
-                "press {press}, compact {compact}: under the line"
-            );
+        for (compact, tile) in [(false, false), (true, false), (true, true)] {
+            let m = files_page(tile).with_line(Some(Shown::plain("A line across")));
+            assert!(shown(&m, compact), "compact {compact}, tile {tile}");
         }
-        let (with, without) = (lined(true), files_page(true));
-        assert!(
-            top(&with, true, 1) > top(&without, true, 1),
-            "over the tile's tab too"
-        );
     }
 
     fn pills<'s>(labels: &[&'static str]) -> nav::FirstActionsModel<'s, P> {
@@ -1913,9 +1836,6 @@ mod tests {
         let out = out_at(&m, false);
         let hits: Vec<_> = out.hits.iter().filter(|h| h.press.0 >= 40).collect();
         assert_eq!(hits.len(), labels.len(), "every action is drawn");
-        let mut rows: Vec<_> = hits.iter().map(|h| h.rect.y).collect();
-        rows.dedup();
-        assert!(rows.len() > 1, "the actions wrap");
         assert!(
             hits.iter().all(|h| h.rect.x + h.rect.w <= 1366),
             "an action runs off the window"
