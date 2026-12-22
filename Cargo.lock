@@ -2230,6 +2230,7 @@ dependencies = [
  "faraday-codec",
  "faraday-guide",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",

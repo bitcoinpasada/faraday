@@ -70,10 +70,8 @@ impl State {
     /// The build that follows a lock: the Locked sheet up, and the idle time counted on.
     pub(crate) fn after_lock(locked: Locked) -> State {
         let mut state = State::new(Some(Which::Locked));
-        state.carried_ms = match locked {
-            Locked::Idle(ms) => ms,
-            Locked::Asked => 0,
-        };
+        let Locked::Idle(ms) = locked;
+        state.carried_ms = ms;
         state.locked = Some(locked);
         state
     }
