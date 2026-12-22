@@ -423,3 +423,65 @@ mod other {
         }
     }
 }
+
+#[cfg(test)]
+#[cfg(any(target_os = "linux", target_os = "windows"))]
+mod tests {
+    use super::*;
+    use std::cell::RefCell;
+
+    thread_local! {
+        /// What the stand-in cameras were told, in order.
+        static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn log(line: String) {
+        LOG.with_borrow_mut(|l| l.push(line));
+    }
+
+    /// Cameras that end at their first read.
+    struct Unplugged;
+
+    impl Backend for Unplugged {
+        type Session = String;
+
+        fn start(device: Option<&Path>) -> Result<String, Unavailable> {
+            let name = device.map_or_else(|| "first".into(), |d| d.display().to_string());
+            log(format!("start {name}"));
+            Ok(name)
+        }
+
+        fn stop(session: String) {
+            log(format!("stop {session}"));
+        }
+
+        fn poll(_: &mut String) -> Polled {
+            Polled::Ended(CameraFailure::Unavailable)
+        }
+    }
+
+    /// Invariant: A camera chosen while another runs takes its place, the first one closed before it opens; and a camera that ended by itself is closed, so that asking again opens it anew.
+    /// Regression: The camera that ended is still held as running, so asking for it again after it is plugged back in does nothing.
+    /// Owner: adapter
+    #[test]
+    fn a_camera_that_ended_is_opened_anew_and_one_chosen_takes_the_others_place() {
+        let mut camera: Shared<Unplugged> = Shared::new(None, false);
+        camera.on().unwrap();
+        // Asked again while it runs: nothing more is opened.
+        camera.on().unwrap();
+        camera.choose(PathBuf::from("second"));
+        assert!(matches!(camera.poll(), Some(Captured::Ended(_))));
+        assert!(camera.poll().is_none(), "the end is told once");
+        camera.on().unwrap();
+        assert_eq!(
+            LOG.take(),
+            [
+                "start first",
+                "stop first",
+                "start second",
+                "stop second",
+                "start second"
+            ]
+        );
+    }
+}

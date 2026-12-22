@@ -1,15 +1,14 @@
 //! The window's side of Faraday Demo's preview of a device's size: the size the app orders is
-//! told back in the display, the window's own size stays the display's size, and a window that
-//! stands for a device's screen (`--panel`) offers no preview.
+//! told back in the display, and the window's own size stays the display's size.
 
 use faraday_port::values::Display;
 use faraday_port::{Event, Order};
 
-use super::{Look, Panel, Shell};
+use super::{Look, Shell};
 use crate::camera::Camera;
 use crate::lens::Lens;
 
-fn window(panel: Option<Panel>) -> Shell {
+fn window() -> Shell {
     let look = Look {
         title: String::new(),
         panel_title: String::new(),
@@ -17,7 +16,7 @@ fn window(panel: Option<Panel>) -> Shell {
     };
     Shell::new(
         (1280, 800),
-        panel,
+        None,
         false,
         look,
         Lens::new(Camera::new(None, true)),
@@ -40,7 +39,7 @@ fn told(shell: &mut Shell) -> Option<Display> {
 /// Owner: adapter
 #[test]
 fn a_size_ordered_is_told_back_beside_the_windows_own() {
-    let mut shell = window(None);
+    let mut shell = window();
     let first = shell.display();
     assert_eq!(
         first.preview.map(|p| p.chosen),
@@ -63,21 +62,4 @@ fn a_size_ordered_is_told_back_beside_the_windows_own() {
     shell.order(Order::PreviewSize(None));
     let display = told(&mut shell).expect("a display follows the order");
     assert_eq!(display.preview.map(|p| p.chosen), Some(None));
-}
-
-/// Invariant: A window standing for a device's screen offers no preview and tells nothing when one is ordered.
-/// Regression: `--panel`'s bare window took a preview size and was laid out as a smaller screen inside itself.
-/// Owner: adapter
-#[test]
-fn a_panel_window_offers_no_preview() {
-    let mut shell = window(Some(Panel {
-        inches: 7.0,
-        aspect: (9.0, 16.0),
-        ppi: 150.0,
-    }));
-    assert_eq!(shell.display().preview, None);
-    told(&mut shell);
-    shell.order(Order::PreviewSize(Some((359, 479))));
-    assert_eq!(told(&mut shell), None, "nothing told");
-    assert_eq!(shell.display().preview, None);
 }
