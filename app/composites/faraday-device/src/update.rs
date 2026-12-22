@@ -361,6 +361,12 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 state.marked.forget();
             }
             let scan = crate::home_scan::ask_of(state, scan);
+            // The vault owner's sheet asks for the public key; the answer is the device's to file.
+            let who = if scan == faraday_kernel::ScanFor::GpgPublic {
+                Area::GpgPublic
+            } else {
+                who
+            };
             state.waiting.ask_scan(who);
             <Device as Feature>::update(state, Msg::Scan(faraday_scan::Msg::Ask(scan)), cx)
         }
@@ -394,9 +400,13 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 ),
                 // Nothing in the files area asks for a reveal (neither the boot import nor the
                 // stick visit sends one), nor does Home's Scan, so no answer is theirs.
-                Some(Area::Files | Area::Home | Area::WalletKey(_) | Area::KeyCopy(_)) => {
-                    Effects::none()
-                }
+                Some(
+                    Area::Files
+                    | Area::Home
+                    | Area::WalletKey(_)
+                    | Area::KeyCopy(_)
+                    | Area::GpgPublic,
+                ) => Effects::none(),
                 // The vault owner's reveal goes up by the gate; it asks for a scan only.
                 Some(Area::Vaults(_)) => Effects::none(),
                 None => Effects::none().out(Out::Top(Top::Cleared(gate))),
@@ -433,7 +443,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ),
             // Nothing in the files area asks for a scan (neither the boot import nor the stick
             // visit sends one), so no answer is its; Home's comes as `Read`, never as this.
-            Some(Area::Files | Area::Home | Area::WalletKey(_)) => Effects::none(),
+            Some(Area::Files | Area::Home | Area::WalletKey(_) | Area::GpgPublic) => {
+                Effects::none()
+            }
             // A key's copy is compared where it was read, and told.
             Some(Area::KeyCopy(fp)) => crate::key_copy::scanned(fp, text.as_str().as_bytes(), cx),
             // What the camera read goes up to the vault owner, with the ticket it asked with.
@@ -840,6 +852,7 @@ fn dropped_ask(state: &mut State) -> Effects<Msg, Out> {
             | Area::Home
             | Area::WalletKey(_)
             | Area::KeyCopy(_)
+            | Area::GpgPublic
             | Area::Vaults(_),
         )
         | None => Effects::none(),
@@ -1098,6 +1111,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
         W::SpendGone(ending) => Route::To(Msg::SpendGone(ending)),
         // As Home's lead: Spend opens on the file, and Review comes before its Sign.
+        W::PublicKeys => Route::Up(Out::Top(Top::RestoreGpg)),
         W::Vault(file, name, ask) => Route::Up(Out::Top(Top::VaultFile(file, name, ask))),
         W::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
@@ -1660,6 +1674,9 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
     match out {
         // What Home's Scan filed or loaded: Home, its row marked.
         F::Landed(what) => Route::To(Msg::Landed(what)),
+        F::PublicKeyFiled(file) => {
+            Route::To(Msg::Wallets(faraday_wallets_area::Msg::restore_gpg(file)))
+        }
         F::ScanRefused(by, why) => Route::To(Msg::ScanRefused(by, why)),
         // The keys ticked on a wallet's confirmation sheet are the wallet's key checks.
         F::Ticked {
@@ -1852,6 +1869,10 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         O::Restore(id) => Some((
             Some(Page::Wallets(faraday_wallets_area::Page::Restore)),
             Msg::Wallets(faraday_wallets_area::Msg::restore_seed_file(id)),
+        )),
+        O::RestoreGpg(id) => Some((
+            None,
+            Msg::Wallets(faraday_wallets_area::Msg::restore_gpg(id)),
         )),
         O::RestoreShares => Some((None, Msg::RestoreShares)),
         // Make a wallet (a seed file) has no page that takes its file yet: its offer is not drawn.

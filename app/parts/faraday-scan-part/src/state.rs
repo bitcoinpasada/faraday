@@ -195,6 +195,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::OtsHeader
         | ScanFor::OtsFileHash
         | ScanFor::MultisigSetup
+        | ScanFor::GpgPublic
         | ScanFor::SeedCompare => Secrets::Named,
         // A tool's field takes text, and 16 or 32 bytes of it are text, as the message's are.
         ScanFor::Message | ScanFor::CheckMessage | ScanFor::ToolText => Secrets::Message,
@@ -488,10 +489,13 @@ impl State {
                 if ask == ScanFor::Transfer && core::str::from_utf8(code).is_err() {
                     // Receive keeps bytes that are no text as they are.
                     (None, "bin", Zeroizing::new(code.to_vec()))
-                // A Krux encrypted code read as raw bytes keeps its bytes: the text above would
-                // change each one that is no UTF-8.
+                // A Krux encrypted code read as raw bytes keeps its bytes, and so do a paperkey in
+                // its raw form, which every scanner but its own names, and whatever Scan the
+                // paperkey reads: the text above would change each byte that is no UTF-8.
                 } else if core::str::from_utf8(code).is_err()
-                    && faraday_codec::kef::recognize(code).is_some()
+                    && (faraday_codec::kef::recognize(code).is_some()
+                        || ask == ScanFor::Paperkey
+                        || faraday_keys::gpg::is_paperkey(code))
                 {
                     (None, "txt", Zeroizing::new(code.to_vec()))
                 } else if matches!(ask, ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. })

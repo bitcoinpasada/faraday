@@ -69,6 +69,9 @@ pub enum Msg {
     /// The session answered whether the file whose menu opened is, byte for byte, what the last
     /// write wrote under its name.
     AsWritten(FileId, faraday_kernel::session::HeldDigest),
+    /// The GPG file whose menu opened, read: its menu offers the restore of its key where Faraday
+    /// restores it.
+    GpgRead(FileId, Result<Bytes, ()>),
     /// A file came in outside a stick visit (a scan, a file another feature made): the Inbox is
     /// asked to hold it. Withheld: the file may be a seed.
     #[withheld]
@@ -84,6 +87,13 @@ pub enum Msg {
     /// The session answered the file Home's Scan filed under this name: the file, or why not in the words a
     /// screen shows.
     ScannedPut(Text, Result<faraday_kernel::shared::session::Arrived, Text>),
+    /// Restore a GPG key's Scan the public key read one: the Inbox is asked to hold it under this
+    /// name, and its restore opens.
+    /// Withheld: the bytes are the scan's.
+    #[withheld]
+    TakePublicKey(Text, Bytes),
+    /// The session answered that public key: the file, or why not in the words a screen shows.
+    PublicKeyPut(Text, Result<faraday_kernel::shared::session::Arrived, Text>),
     /// The session answered an arrival: the name it came with and the name it was kept under
     /// when the Inbox had a different file under its own, nothing when it came as it was, or why
     /// not, in words, when the session did not take it.
@@ -197,6 +207,9 @@ pub enum Out {
     /// A file's menu opens another feature's page for the file: the parent routes it to the
     /// feature that answers.
     Open(Offer),
+    /// Restore a GPG key's Scan the public key was filed: the parent opens its restore, or the
+    /// sheet again where Faraday does not restore it.
+    PublicKeyFiled(FileId),
     /// A file's Load loaded its key: the parent shows the wallets.
     KeyLoaded,
     /// A stick came in and the visit is what Files shows: the parent shows the Files page.

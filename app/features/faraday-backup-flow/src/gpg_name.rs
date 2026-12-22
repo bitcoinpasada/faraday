@@ -1,4 +1,5 @@
-//! The name a scanned GPG public key is filed under, read as the restore reads it.
+//! A scanned GPG file: whether it is a public key, and the name it is filed under, read as the
+//! restore reads it.
 
 use faraday_text::Text;
 
@@ -9,4 +10,9 @@ pub fn scanned_gpg_name(code: &[u8]) -> Option<Text> {
     let cert = faraday_pgp::Certificate::read(code).ok()?;
     let id = cert.user_ids().first().map_or("", |u| u.as_str());
     Some(faraday_pgp::public_file_name(id, &cert.fingerprint()))
+}
+
+/// Whether a scanned GPG file is a public key in armour, whether or not Faraday restores its key.
+pub fn is_public_key(code: &[u8]) -> bool {
+    faraday_pgp::read_public_armor(code) == Some(faraday_pgp::Armor::PublicKey)
 }

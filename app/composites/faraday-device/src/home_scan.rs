@@ -55,6 +55,23 @@ pub(crate) fn read(
     }
 }
 
+/// Costs a SHA-1 of each key. Restore a GPG key's Scan the public key read a GPG file (`main`'s
+/// `gpg_restore_scanned`): a public key is filed and its restore opens; any other GPG file is not
+/// kept, and the scan opens again saying so.
+fn public_key(state: &mut State, code: &[u8]) -> Effects<Msg, Out> {
+    if !faraday_backup_flow::is_public_key(code) {
+        state.waiting.ask_scan(crate::Area::GpgPublic);
+        return Effects::none().then(Msg::Scan(faraday_scan::Msg::Refused(
+            ScanFor::GpgPublic,
+            Text::of(EN.gpg_restore_not_public),
+        )));
+    }
+    Effects::none().then(Msg::Files(faraday_files_area::Msg::TakePublicKey(
+        gpg_name(code),
+        Bytes::new(code.to_vec()),
+    )))
+}
+
 /// The name a GPG file scanned is filed under: a key Faraday restores under its own,
 /// `{name}-{fp8}.asc`, read as the backup flow's restore reads it, so two keys never clash; any
 /// other under one name.
@@ -184,6 +201,14 @@ pub(crate) fn key_read(state: &mut State, kind: Kind, code: &[u8]) -> Effects<Ms
 /// else to the area that asked.
 pub(crate) fn went(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match msg {
+        Msg::Read(_, text) if state.waiting.public_key_scan() => {
+            let _ = state.waiting.scanned();
+            public_key(state, text.as_str().as_bytes())
+        }
+        Msg::ReadCode(_, code) if state.waiting.public_key_scan() => {
+            let _ = state.waiting.scanned();
+            public_key(state, code.expose())
+        }
         // Spend from a backup's scanner takes what its cards name, each kind to its own place.
         Msg::Read(kind, text) if state.spend_scans() => {
             let _ = state.waiting.scanned();

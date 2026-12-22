@@ -299,6 +299,7 @@ impl Msg {
         Msg::Wallets(match flow {
             KeyFlow::Gpg => Area::back_up_gpg(),
             KeyFlow::GpgBackup(key) => Area::resume_backup(faraday_backup_flow::Kind::Gpg, &key),
+            KeyFlow::GpgRestore(file) => Area::restore_gpg(file),
             KeyFlow::SecureBoot => Area::back_up_secure_boot(),
         })
     }

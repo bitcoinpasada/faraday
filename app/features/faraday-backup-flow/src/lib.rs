@@ -54,7 +54,7 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use flow::{BackupFlow, Dropped};
-pub use gpg_name::scanned_gpg_name;
+pub use gpg_name::{is_public_key, scanned_gpg_name};
 pub use handed::{Handed, Marked};
 pub use holds::{HOLDS, Hold, Holds};
 pub use kept::{KEPT, Kept};
@@ -62,7 +62,7 @@ pub use key_backup::KeyBackup;
 pub use kind::{Kind, MIN_PLACES, Step};
 pub use make::{Entry, KeysNotMade, MAKE, MadeKeys, MakeWhy};
 pub use model::Model;
-pub use msg::{Msg, Out, Own, Press, RoomRead, Said, Wrote};
+pub use msg::{LinePress, Msg, Out, Own, Press, RoomRead, Said, Wrote};
 pub use pills::SticksWanted;
 pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_stick};
 pub use receipt::{Receipt, ReceiptFile};

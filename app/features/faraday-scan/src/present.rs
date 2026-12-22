@@ -45,6 +45,7 @@ fn title(ask: ScanFor, view: &View<'_>) -> Text {
         ScanFor::Message | ScanFor::CheckMessage => EN.message_scan_title,
         ScanFor::Entries => EN.scan_title_totp,
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
+        ScanFor::GpgPublic => EN.gpg_restore_scan,
         ScanFor::Text | ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. } => EN.scan_scan_your_copy,
         ScanFor::File => EN.scan_scan_what_you,
         ScanFor::Any

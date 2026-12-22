@@ -417,9 +417,9 @@ pub(crate) const RESTORE_SCROLL: Anchor = Anchor {
 };
 
 /// **Restore a GPG key** (`docs/GPG-PAPERKEY.md` §4.1), declared to the sheet organism: Files'
-/// public keys, a row each with its user ID and fingerprint, or where there is none the line that
-/// says how one comes in; Cancel at its foot and as its way out (Back and Escape). None while no
-/// restore was asked.
+/// public keys, a row each with its user ID and fingerprint, then those Faraday does not restore
+/// with why, or where none can be picked the line that says how one comes in; Cancel and **Scan
+/// the public key** at its foot; Back and Escape cancel. None while no restore was asked.
 pub fn sheet<'s>(
     state: &'s State,
     view: &View<'s>,
@@ -428,7 +428,8 @@ pub fn sheet<'s>(
     let sheet = state.sheet.as_ref()?;
     let s = show.strings();
     let mut body = Vec::new();
-    if sheet.rows.is_empty() {
+    let none = sheet.rows.iter().all(|r| r.refused.is_some());
+    if none {
         // The kit has no empty state yet: the line stands as a fact with no value.
         if sheet.pending.is_empty() {
             body.push(Block::Fact {
@@ -437,12 +438,20 @@ pub fn sheet<'s>(
                 mono: false,
             });
         }
-    } else {
+    }
+    if !sheet.rows.is_empty() {
         let rows = sheet
             .rows
             .iter()
             .enumerate()
             .map(|(k, r)| {
+                if let Some(why) = &r.refused {
+                    // Not restored here: it only says why.
+                    return RowModel::info(
+                        Shown::made(Text::of(r.user_id.as_str())),
+                        Shown::made(fault_text(s, why, &[])),
+                    );
+                }
                 let press = Press::Pick(k as u32);
                 RowModel::opens(
                     Shown::made(Text::of(r.user_id.as_str())),
@@ -460,6 +469,14 @@ pub fn sheet<'s>(
         Style::Outlined,
         Press::PickCancel,
     );
+    // The way on where no key can be picked; beside the rows, a second one.
+    let scan = button(
+        state,
+        view,
+        s.gpg_restore_scan,
+        if none { Style::Filled } else { Style::Tonal },
+        Press::ScanPublic,
+    );
     Some((
         RESTORE_SHEET,
         DialogModel {
@@ -470,7 +487,7 @@ pub fn sheet<'s>(
                     title: Shown::plain(s.gpg_restore_title),
                 }),
                 body: Content(body),
-                foot: ButtonsModel::row(vec![cancel]),
+                foot: ButtonsModel::row(vec![cancel, scan]),
                 beside: Some(Press::PickCancel),
                 close: Close::Press(Press::PickCancel),
                 scroll: RESTORE_SCROLL,

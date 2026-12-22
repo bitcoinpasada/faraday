@@ -225,6 +225,8 @@ impl StepFlow for BackupFlow {
         if let Some(holds) = carried.take::<Holds>(HOLDS) {
             flow.take_holds(holds);
         }
+        // The lines of a restore are asked for again after a lock.
+        flow.restore_ready();
         // A stick already in when the flow comes back at Write is read as one put in.
         let read = flow.sticks_at_write(cx);
         (flow, fx.and(read))
@@ -267,6 +269,12 @@ impl StepFlow for BackupFlow {
             // The Make card of the step makes the key, or copies it in the round; one looked at
             // again has none.
             Step::Make if self.step != Step::Make => Onward::Hidden,
+            // **Restore the key** is drawn once every line is checked; until then what stands in
+            // its way whatever is typed is said.
+            Step::Make if self.lines_missing() => match self.make_barred(view) {
+                Some(why) => Onward::Refused(why),
+                None => Onward::Hidden,
+            },
             Step::Make => Onward::of(self.make_refusal(view)),
             // Else Write waits for a stick.
             Step::Write => Onward::Refused(Refusal::Waiting),
@@ -516,6 +524,22 @@ impl StepFlow for BackupFlow {
             }
             Own::Restore(file) => return self.choose_restore(file),
             Own::RestoreRead(ticket, read) => return self.restore_read(ticket, read),
+            Own::Line(line) => {
+                self.line(line, cx);
+                Ok(Dropped::default())
+            }
+            Own::ScanPaperkey => return self.scan_paperkey(),
+            Own::ShowVault(id) => {
+                let vaults = cx.view.vaults;
+                return match (vaults.source_of(id), vaults.name_of(id)) {
+                    (Some(file), Some(name)) => fx.out(Out::ShowVault(file, name.clone())),
+                    _ => fx,
+                };
+            }
+            Own::PaperkeyScanned(text) => {
+                self.paperkey_scanned(&text, &cx.view);
+                Ok(Dropped::default())
+            }
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
@@ -611,7 +635,10 @@ impl StepFlow for BackupFlow {
                     f.vault_edited(*id, &cx.view);
                 }
             }
-            Notice::LockStopped => self.making_stopped(),
+            Notice::LockStopped => {
+                self.making_stopped();
+                self.restore_ready();
+            }
             _ => {}
         }
         FlowFx::<BackupFlow>::none()
@@ -635,6 +662,8 @@ impl StepFlow for BackupFlow {
             // It only shows the plan.
             Own::ChangePlan => None,
             Own::EntryKey(typed) => self.enter_refusal(typed, view),
+            Own::Line(_) => self.live.wait.live().then_some(Refusal::Making),
+            Own::ScanPaperkey => self.make_barred(view),
             m => (self.live.wait.live() && gated(m) == Gated::PlanPress).then_some(Refusal::Making),
         }
     }
@@ -702,6 +731,10 @@ fn gated(m: &Own) -> Gated {
         | Own::Resume(..)
         | Own::Restore(_)
         | Own::RestoreRead(..)
+        | Own::Line(_)
+        | Own::ScanPaperkey
+        | Own::PaperkeyScanned(_)
+        | Own::ShowVault(_)
         | Own::Wallet(_)
         | Own::BackUpBegun { .. }
         | Own::Deleted { .. }

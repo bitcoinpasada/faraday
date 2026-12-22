@@ -1964,6 +1964,8 @@ fn gpg_out(out: faraday_gpg::Out) -> Route<Msg, Out> {
         faraday_gpg::Out::Scan(scan) => Route::To(Msg::ScanAsked(Asker::Gpg, scan)),
         // The backup flow that made the key shown resumes where it stands.
         faraday_gpg::Out::Backup(key) => Route::Up(Out::KeyFlow(KeyFlow::GpgBackup(key))),
+        // The backup flow restores the key into every vault of its plan.
+        faraday_gpg::Out::Restore(file) => Route::Up(Out::KeyFlow(KeyFlow::GpgRestore(file))),
         // The public key is shown on the app's code sheet.
         faraday_gpg::Out::PublicCode(code) => Route::Up(Out::PublicCode(code)),
         // A revocation certificate goes to the app's Secret out sheet.

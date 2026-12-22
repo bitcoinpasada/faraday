@@ -408,6 +408,8 @@ pub enum KeyFlow {
     Gpg,
     /// The backup of the GPG key with this fingerprint: the flow that made it, on its step.
     GpgBackup([u8; 20]),
+    /// A GPG key restored from its paperkey, for the public key that is this file of Files.
+    GpgRestore(crate::FileId),
     /// Secure Boot keys.
     SecureBoot,
 }

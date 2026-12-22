@@ -109,6 +109,15 @@ pub fn kept_gpg_at_vaults(vaults: usize) -> (Text, Bytes) {
     (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
 }
 
+/// The same of a GPG key restored from its paperkey, for the armoured public key `cert`.
+#[must_use]
+pub fn kept_gpg_restore_at_vaults(cert: &[u8], vaults: usize) -> (Text, Bytes) {
+    let mut f = BackupFlow::with_plan(Kind::Gpg, existing_vaults(vaults));
+    f.restore = faraday_paperkey::RestoreFrom::read(cert).ok();
+    f.step = Step::Vaults;
+    (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
+}
+
 /// The carry's kept entry, name and body, of one GPG key flow on screen at its Vaults card in the
 /// round for a vault added after the key was made: two existing vaults at a place each, the key
 /// made in Vault 1 and known by the fingerprint of the test kit's GPG key (the one its GPG vault

@@ -5,7 +5,7 @@
 use faraday_keys::vault::VaultId;
 use faraday_organisms::content::Block;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, KeyFn, Offered, Shown, Style, Typing,
+    ButtonModel, CautionModel, CautionSize, KeyFn, KeyKind, Offered, Shown, Style, Typing,
 };
 use faraday_paperkey::{Fault, Live, RestoreFrom, local_secs};
 use faraday_pgp::{fingerprint_text, utc_date};
@@ -165,7 +165,7 @@ pub fn line_blocks<'s, A: Pressed>(
         focused,
         presses.line,
         presses.at,
-        KeyFn::new(Typing::Private, presses.key),
+        KeyFn::new(Typing::Private, presses.key).of(KeyKind::Hex),
     );
     line.error = live.error().map(|f| Shown::made(fault_text(s, f, names)));
     blocks.push(Block::Field(line));

@@ -536,13 +536,17 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
         Some(Fed::Whole(whole))
             if (matches!(
                 ask,
-                ScanFor::Home | ScanFor::HomeForSlot | ScanFor::CheckSeedQr { .. }
+                ScanFor::Home
+                    | ScanFor::HomeForSlot
+                    | ScanFor::CheckSeedQr { .. }
+                    | ScanFor::GpgPublic
             ) || matches!(ask, ScanFor::SlotKey(_)) && whole.kind().secret())
                 && !asked(ask, whole.kind()) =>
         {
             // So is a secret a key's slot does not take.
             // Home's Scan names a kind it has no destination for on its line, as Convert's
-            // Check my copy names what is not its SeedQR's form, and the camera stays on for the
+            // Check my copy names what is not its SeedQR's form and Restore a GPG key's Scan the
+            // public key what is no GPG file, and the camera stays on for the
             // next code (`docs/SCANNING.md` §4.3).
             let kind = whole.kind();
             drop(whole);

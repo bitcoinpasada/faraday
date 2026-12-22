@@ -323,7 +323,8 @@ impl Feature for Wallets {
                 None => Effects::none(),
             },
             // A binary code: the Sweep sheet's scan takes one (a PSBT), and Back up's Scan my
-            // copy (a Compact SeedQR's entropy); any other child's scan takes text, so its ask is
+            // copy (a Compact SeedQR's entropy), and a restore's Scan the paperkey (its raw form);
+            // any other child's scan takes text, so its ask is
             // done with and the code dropped.
             Msg::ScannedCode(code) => match state.asked.scanned() {
                 Some(Asker::Backup) => when(built::BACKUP, || {
@@ -341,6 +342,14 @@ impl Feature for Wallets {
                         cx,
                     )
                     .lift(Msg::Seeds, seeds_out)
+                }),
+                Some(Asker::BackupFlow) => when(built::BACKUP_FLOW, || {
+                    route::<faraday_backup_flow::BackupFlow>(
+                        &mut state.backup_flow,
+                        FlowMsg::Own(faraday_backup_flow::Own::PaperkeyScanned(code)),
+                        cx,
+                    )
+                    .lift(Msg::BackupFlow, backup_flow_out)
                 }),
                 Some(_) | None => Effects::none(),
             },
@@ -828,9 +837,18 @@ fn scanned(
             )
             .lift(Msg::Restore, restore_out)
         }),
-        Asker::Wallets | Asker::CoreImport | Asker::Silent | Asker::BackupFlow | Asker::Explore => {
-            Effects::none()
-        }
+        // Scan the paperkey, at a restore's Make card.
+        Asker::BackupFlow => when(built::BACKUP_FLOW, || {
+            route::<faraday_backup_flow::BackupFlow>(
+                &mut state.backup_flow,
+                FlowMsg::Own(faraday_backup_flow::Own::PaperkeyScanned(
+                    faraday_port::bytes::Bytes::new(text.as_str().as_bytes().to_vec()),
+                )),
+                cx,
+            )
+            .lift(Msg::BackupFlow, backup_flow_out)
+        }),
+        Asker::Wallets | Asker::CoreImport | Asker::Silent | Asker::Explore => Effects::none(),
         // A cosigner's account key for the wallet shaped by hand: public text.
         Asker::SpendBackup => when(built::SPEND_BACKUP, || {
             let text = faraday_text::Text::of(text.as_str());
@@ -1313,6 +1331,12 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
     match out {
         B::Leave(ending) => Route::Up(Out::Leave(ending)),
         B::Open => Route::Up(Out::Open(Page::BackupFlow)),
+        B::PublicKeys => Route::Up(Out::PublicKeys),
+        B::ShowVault(file, name) => Route::Up(Out::Vault(
+            file,
+            name,
+            faraday_kernel::feature::VaultAsk::ViewContents,
+        )),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::BackupFlow, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::BackupFlow, gate))),
         // A lock reaches the runtime only as the power feature's `Top::Lock` (05 R6): the Lock

@@ -14,7 +14,7 @@ use faraday_text::Text;
 use crate::offers;
 use crate::present::{gate, kind_name};
 use crate::rename;
-use crate::update::{Loss, held, loss, offered};
+use crate::update::{Loss, held, loss, offered_in};
 use crate::{FilesPress, Press, State};
 
 pub(crate) const HOLD: Anchor = Anchor {
@@ -210,7 +210,7 @@ pub(crate) fn sheet<'s>(state: &'s State, view: &View<'s>) -> Option<DialogModel
         FilesPress::Close,
     )];
     let shares = offers::share_files(view);
-    for offer in offered(view, id) {
+    for offer in offered_in(menus, view, id) {
         foot.push(ButtonModel {
             label: Shown::made(offers::label(offer, shares)),
             style: Style::Outlined,

@@ -203,6 +203,10 @@ impl BackupFlow {
         // by no other flow's; what it waited for is given up.
         self.live.wait = shown.live.wait.carry();
         shown.live.asked = None;
+        self.live.chosen = shown.live.chosen.carry();
+        // The lines typed for the restore left are wiped; the one shown asks for its own.
+        shown.live.restoring = None;
+        self.restore_ready();
         self.beside = core::mem::take(&mut shown.beside);
         self.holds = core::mem::take(&mut shown.holds);
         if faraday_kernel::StepFlow::begun(&shown) {
@@ -220,6 +224,7 @@ impl BackupFlow {
         fresh.on_screen = self.on_screen;
         // A key still being made for the flow cancelled comes to no one, and wipes.
         fresh.live.wait = self.live.wait.carry();
+        fresh.live.chosen = self.live.chosen.carry();
         *self = fresh;
     }
 

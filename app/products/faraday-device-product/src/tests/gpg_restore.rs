@@ -1,14 +1,25 @@
 //! A GPG key restored from its paperkey, by drawn presses alone: Restore from a paperkey under the
-//! vault's GPG keys, the public key picked on the sheet, the paperkey typed back and the key kept
-//! in the vault. The sheet is the sheet organism's, over the contents.
+//! vault's GPG keys, the public key picked on the sheet (the sheet organism's, over the contents),
+//! then the backup flow's cards: the paperkey typed back and the key kept in every vault of the
+//! plan.
 
 use std::path::Path;
 
+use faraday_backup_flow::test_support::kept_gpg_restore_at_vaults;
+use faraday_backup_flow::{Press as B, Step};
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::event::{Input, Key};
+use faraday_present::FlowPress;
+use faraday_strings::EN;
 
+use super::backup_flow_make::{flow, forward, is_own, two_vault_files, unlock};
+use super::backup_flow_way_in::{backup_flow_page, drawn};
 use super::{Contents, Run, contents, gpg, open_the_vault};
 use crate::{AppPress, Press};
+
+/// A public key GnuPG made with no subkey, which Faraday does not restore.
+pub(super) const NOT_RESTORED: &str =
+    include_str!("../../../../../tools/vectors/paperkey/gpg-no-subkey.asc");
 
 /// The product with the GPG test vault (one key, not `cert`'s) and `cert` in Files, the vault
 /// unlocked on the small panel, its Load sheet declined and its GPG keys shown.
@@ -23,12 +34,7 @@ pub(super) fn at_the_gpg_keys_with(name: &str, cert: Vec<u8>) -> Run {
 
 /// The same, with the Inbox holding each of `files`, by name and bytes.
 pub(super) fn at_the_gpg_keys_with_files(files: Vec<(&str, Vec<u8>)>) -> Run {
-    at_the_gpg_keys_on(Path::new(""), files)
-}
-
-/// The same, with the sticks of the folder `kit` pulled first.
-fn at_the_gpg_keys_on(kit: &Path, files: Vec<(&str, Vec<u8>)>) -> Run {
-    let mut fixtures = Fixtures::device(kit);
+    let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(480, 640, 286);
     fixtures.carrying(faraday_port::storage::Carry {
         inbox: files
@@ -47,16 +53,9 @@ fn at_the_gpg_keys_on(kit: &Path, files: Vec<(&str, Vec<u8>)>) -> Run {
         kept: Vec::new(),
     });
     let mut run = Run::start_with(fixtures, 480, 640);
-    if kit.as_os_str().is_empty() {
-        run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-            faraday_home::Press::Place(faraday_home::Place::Vaults),
-        ))));
-    } else {
-        // The pull brings up Unlock for the vault that waits: Back of it is the list of vaults.
-        super::backup_kef_paper::plug(&mut run, false);
-        run.input(Input::Back);
-        run.rest();
-    }
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
     open_the_vault(&mut run);
     run.typed(faraday_testkit::VAULT_PASSPHRASE);
     run.touch_where(|p| {
@@ -92,42 +91,75 @@ pub(super) fn key_rows(run: &Run) -> Vec<usize> {
         .collect()
 }
 
-/// Whether the vault's GPG keys list a key other than those in `before`, scrolled to as a person
-/// scrolls the list.
-fn another_key(run: &mut Run, before: &[usize]) -> bool {
-    let is = |p: &Press| match p {
-        Press::Vaults(faraday_vaults::Press::Contents(Contents::Item(i))) => !before.contains(i),
-        _ => false,
-    };
-    run.scroll_where(is);
-    run.draws_where(is)
+/// A key of the kit's restored: the flow its public key `cert` began, brought back by a lock on
+/// its Vaults card, its `vaults` vaults unlocked (the first test.kdbx, the next gpg.kdbx) and its
+/// Make card shown. The sticks of the folder `kit` are pulled first.
+pub(super) fn typing_back_on(kit: &Path, cert: &[u8], vaults: usize) -> Run {
+    let mut fixtures = Fixtures::device(kit);
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(two_vault_files(kept_gpg_restore_at_vaults(cert, vaults)));
+    let mut run = Run::start_with(fixtures, 480, 640);
+    run.watch_text();
+    if !kit.as_os_str().is_empty() {
+        super::backup_kef_paper::plug(&mut run, false);
+    }
+    assert_eq!(run.page(), backup_flow_page(), "the kept restore opens");
+    for v in 0..vaults {
+        unlock(&mut run, v, v);
+    }
+    forward(&mut run);
+    run
 }
 
-/// Invariant: A GPG key's public key in Files, picked on the sheet that Restore from a paperkey under the vault's GPG keys opens, and its paperkey typed back line by line, is kept in the open vault by Restore the key: its row is listed under the vault's GPG keys after Back, and no line or Restore is left to press.
-/// Regression: Nothing kept a restored key (the vault composite dropped it) while the page wiped the lines it was made from, or the sheet's list and its press were missing so no restore could begin.
-/// Owner: app
-#[test]
-fn a_paperkey_typed_back_keeps_its_key_in_the_vault() {
-    let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
-    let mut run = at_the_gpg_keys(cert);
-    let before = key_rows(&run);
-    assert!(!before.is_empty(), "the test vault holds another GPG key");
-    assert!(!another_key(&mut run, &before));
-    restore_begun(&mut run);
+/// The same with no stick about.
+pub(super) fn typing_back(cert: &[u8], vaults: usize) -> Run {
+    typing_back_on(Path::new(""), cert, vaults)
+}
+
+/// Every line of `paperkey` typed on the Make card, each ended by Enter.
+pub(super) fn type_back(run: &mut Run, paperkey: &str) {
     for line in paperkey.lines() {
         run.typed(line);
         run.input(Input::Key(Key::Enter));
     }
-    run.touch(&gpg(faraday_gpg::Press::Restore));
-    assert!(
-        !run.draws_where(|p| *p == gpg(faraday_gpg::Press::Restore)),
-        "the key is kept: nothing is left to restore"
-    );
+    run.rest();
+}
+
+/// "Restored into Vault {n}", as the Make card says it.
+pub(super) fn restored_into(n: usize) -> String {
+    EN.gpg_restore_into
+        .replace("{}", &EN.backup_flow_vault_n.replace("{}", &n.to_string()))
+}
+
+/// Restore the key pressed: the flow goes on to its Lock card, and Back of it is the Make card,
+/// which says of each of the plan's `vaults` that the key was restored into it.
+pub(super) fn restored(run: &mut Run, vaults: usize) {
+    forward(run);
+    assert!(drawn(run, EN.backup_flow_card_lock), "{:?}", run.texts());
     run.input(Input::Back);
+    run.rest();
+    let lines = run.page_lines();
+    for n in 1..=vaults {
+        let said = restored_into(n);
+        assert!(lines.contains(&said), "{said}: {lines:?}");
+    }
+}
+
+/// Invariant: A GPG key's paperkey typed back line by line on its restore's Make card, then Restore the key, keeps the key in every vault of the plan and goes on to the lock: the card, shown again by Back, says so of each vault, and no line is left to type.
+/// Regression: The restore began on the GPG keys' page and kept its key in the one vault shown, so it was lost with that vault's stick, though its public key's plan had more.
+/// Owner: app
+#[test]
+fn a_paperkey_typed_back_keeps_its_key_in_every_vault_of_the_plan() {
+    let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let mut run = typing_back(&cert, 2);
     assert!(
-        another_key(&mut run, &before),
-        "the restored key is listed in the vault"
+        line_shown(&run, 1),
+        "line 1 is asked for: {:?}",
+        run.texts()
     );
+    type_back(&mut run, &paperkey);
+    restored(&mut run, 2);
+    assert!(!run.draws_where(is_own(|b| matches!(b, B::NextLine | B::LineAgain(_)))));
 }
 
 /// The lines the restore page draws that name the paperkey's line being typed ("Line 1 of 24").
@@ -139,36 +171,28 @@ fn line_shown(run: &Run, n: u32) -> bool {
         .any(|t| t.starts_with(&at) || *t == alone)
 }
 
-/// Invariant: Back while a restore is under way ends it and forgets every line typed: the vault's GPG keys and Restore from a paperkey are drawn again, nothing is kept, and the restore begun again asks for line 1.
-/// Regression: Back left the restore page up over the contents, or the lines checked before it were kept and a restore begun again went on from them.
+/// Invariant: Back from a restore's Make card shows its Vaults card and keeps the lines checked: the Make card shown again asks for the next one.
+/// Regression: Back forgot every line typed, so a look at another card cost the person the whole paperkey.
 /// Owner: app
 #[test]
-fn back_ends_a_restore_under_way() {
+fn back_keeps_the_lines_checked() {
     let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
-    let mut run = at_the_gpg_keys(cert);
-    run.watch_text();
-    let before = key_rows(&run);
-    restore_begun(&mut run);
+    let mut run = typing_back(&cert, 1);
     // Line 1 typed whole ends by itself at its last digit.
     run.typed(paperkey.lines().next().unwrap_or_default());
+    run.rest();
     assert!(line_shown(&run, 2), "line 1 is checked: {:?}", run.texts());
     run.input(Input::Back);
-    assert!(
-        !line_shown(&run, 2),
-        "the lines are gone with the restore: {:?}",
-        run.texts()
-    );
-    assert!(run.draws_where(contents(|c| matches!(c, Contents::RestoreGpg))));
-    assert!(!another_key(&mut run, &before));
-    restore_begun(&mut run);
-    assert!(
-        line_shown(&run, 1) && !line_shown(&run, 2),
-        "the restore begun again asks for line 1: {:?}",
-        run.texts()
-    );
+    run.rest();
+    assert!(!line_shown(&run, 2), "another card: {:?}", run.texts());
+    run.touch(&flow(FlowPress::ChoicesOpen));
+    run.rest();
+    run.touch(&flow(FlowPress::Open(Step::Make)));
+    run.rest();
+    assert!(line_shown(&run, 2), "line 1 stays: {:?}", run.texts());
 }
 
-/// Invariant: Restore from a paperkey opens Restore a GPG key as a sheet over the vault's contents, which stay drawn under it; Cancel, Escape and Back each close it with the contents shown as they were, and a public key's row on it begins the restore of its key.
+/// Invariant: Restore from a paperkey opens Restore a GPG key as a sheet over the vault's contents, which stay drawn under it; Cancel, Escape and Back each close it with the contents shown as they were, and a public key's row on it opens the backup flow that restores its key, whose plan card starts with that key and line 1 of its paperkey.
 /// Regression: The sheet was drawn as a page in place of the contents, with a Cancel of its own and no way out by Escape, or a row of it began nothing.
 /// Owner: app
 #[test]
@@ -179,11 +203,7 @@ fn restore_a_gpg_key_is_a_sheet_over_the_contents() {
     let page = run.page();
     let restore = contents(|c| matches!(c, Contents::RestoreGpg));
     // The template takes the presses under a sheet away; what the contents draw stays.
-    let under = |run: &Run| {
-        run.texts()
-            .iter()
-            .any(|t| t == faraday_strings::EN.gpg_restore_action)
-    };
+    let under = |run: &Run| run.texts().iter().any(|t| t == EN.gpg_restore_action);
     let ways_out: [&dyn Fn(&mut Run); 3] = [
         &|run| run.touch(&gpg(faraday_gpg::Press::PickCancel)),
         &|run| run.input(Input::Key(Key::Escape)),
@@ -205,8 +225,13 @@ fn restore_a_gpg_key_is_a_sheet_over_the_contents() {
         assert!(run.draws_where(&restore));
     }
     restore_begun(&mut run);
+    run.rest();
     assert_eq!(run.sheets(), 0);
-    assert!(line_shown(&run, 1), "the restore asks for line 1");
+    assert_eq!(run.page(), backup_flow_page(), "the flow is shown");
+    for text in [EN.gpg_restore_title, EN.gpg_restore_line_one] {
+        let lines = run.page_lines();
+        assert!(lines.iter().any(|l| l.contains(text)), "{text}: {lines:?}");
+    }
 }
 
 /// Invariant: The paperkey line of a restore is a plain field of the text-field part with the paperkey's own rule on what goes in: hex digits come out in capitals, Left and Delete work at the caret, a press on the line places it, and a letter that is no hex digit is refused and the line kept.
@@ -215,9 +240,7 @@ fn restore_a_gpg_key_is_a_sheet_over_the_contents() {
 #[test]
 fn the_paperkey_line_takes_a_caret_a_delete_and_a_press() {
     let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
-    let mut run = at_the_gpg_keys(cert);
-    run.watch_text();
-    restore_begun(&mut run);
+    let mut run = typing_back(&cert, 1);
     run.typed("ab12");
     run.rest();
     assert!(run.texts().iter().any(|t| t == "AB12"), "{:?}", run.texts());
@@ -243,9 +266,7 @@ fn the_paperkey_line_takes_a_caret_a_delete_and_a_press() {
 fn a_stick_put_in_empties_the_paperkeys_line_and_keeps_the_lines_checked() {
     let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
     let kit = super::Kit::with_an_empty_stick();
-    let mut run = at_the_gpg_keys_on(&kit.0, vec![("restored.asc", cert)]);
-    run.watch_text();
-    restore_begun(&mut run);
+    let mut run = typing_back_on(&kit.0, &cert, 1);
     let mut lines = paperkey.lines();
     run.typed(lines.next().expect("line 1"));
     run.input(Input::Key(Key::Enter));
@@ -263,4 +284,33 @@ fn a_stick_put_in_empties_the_paperkeys_line_and_keeps_the_lines_checked() {
     run.input(Input::Key(Key::Enter));
     run.rest();
     assert!(line_shown(&run, 3), "line 2 is taken: {:?}", run.texts());
+}
+
+/// Invariant: A GPG public key in Files has Restore from its paperkey in its menu, which opens the flow that restores its key; a GPG file Faraday restores no key from has no such line.
+/// Regression: The file's menu offered nothing, so a public key in Files was restored from only through a vault's GPG keys.
+/// Owner: app
+#[test]
+fn a_public_key_in_files_is_restored_from_its_menu() {
+    use faraday_files_area::{FilesPress, Offer};
+    let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let cert = String::from_utf8(cert).expect("armour");
+    let restores = super::files_press(|f| matches!(f, FilesPress::Offer(Offer::RestoreGpg(_))));
+    for (text, offered) in [(cert.as_str(), true), (NOT_RESTORED, false)] {
+        let mut run =
+            super::restore_load_wallet::on_files_with((480, 3200, 286), "restored.asc", text);
+        run.watch_text();
+        run.touch_where(super::files_press(|f| matches!(f, FilesPress::Menu(_))));
+        run.rest();
+        assert_eq!(run.draws_where(&restores), offered);
+        if offered {
+            run.touch_where(&restores);
+            run.rest();
+            assert_eq!(run.page(), backup_flow_page(), "the flow is shown");
+            let lines = run.page_lines();
+            assert!(
+                lines.iter().any(|l| l == EN.gpg_restore_line_one),
+                "{lines:?}"
+            );
+        }
+    }
 }

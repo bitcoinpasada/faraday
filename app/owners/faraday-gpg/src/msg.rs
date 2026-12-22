@@ -105,6 +105,8 @@ pub enum Out {
     /// **Continue the backup** of the key shown, by its fingerprint: the backup flow that made it,
     /// where it stands.
     Backup([u8; 20]),
+    /// The public key chosen on the sheet, by its file: the backup flow that restores its key.
+    Restore(FileId),
     /// The public key of the key shown, as a code: the app's code sheet.
     PublicCode(Box<faraday_kernel::PublicCode>),
     /// The key's page is put away: its parent shows the item's page again.
@@ -165,6 +167,8 @@ pub enum Press {
     Restore,
     /// The public key listed at this place on the sheet: the restore begins from it.
     Pick(u32),
+    /// **Scan the public key** on that sheet: the camera reads one, which is filed in Files.
+    ScanPublic,
     /// Cancel on the sheet of public keys.
     PickCancel,
     /// The camera reads the paperkey's code.

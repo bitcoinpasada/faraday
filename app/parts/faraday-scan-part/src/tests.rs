@@ -749,6 +749,25 @@ fn only_add_a_keys_scan_takes_electrums_words() {
     assert!(!asked(ScanFor::File, w.kind()));
 }
 
+/// Invariant: A paperkey's code in its raw form goes up to Scan the paperkey byte for byte as read, one that does not check included, and every other scan names it a paperkey and keeps nothing.
+/// Regression: The code was read as text, which changed each byte that is no UTF-8, so a right paperkey was refused by its CRC and Files' scan did not name it.
+/// Owner: app
+#[test]
+fn a_raw_paperkey_goes_up_as_read_and_only_to_its_own_scan() {
+    let raw = include_bytes!("../../../../tools/vectors/paperkey/faraday-key.raw");
+    let mut wrong = raw.to_vec();
+    wrong[40] ^= 1;
+    let mut s = State::new();
+    for code in [raw.as_slice(), &wrong] {
+        let w = whole(s.feed(test_compute(), ScanFor::Paperkey, code));
+        assert_eq!(w.bytes(), code);
+    }
+    for ask in [ScanFor::File, ScanFor::Home] {
+        let why = refused(s.feed(test_compute(), ask, raw));
+        assert_eq!(why, Why::Secret(Kind::Paperkey));
+    }
+}
+
 /// Invariant: A backup copy's scan (`CheckCopy`) gives a Compact SeedQR up as the bytes the camera read, taken as a seed's copy, and takes every other kind whole as read (a master key, a WIF, an account key, plain text) for Back up's comparison; a text scan given the same bytes still files them as their text, as before.
 /// Regression: Scan my copy asked for text, so a Compact SeedQR's 32 bytes (no UTF-8) went up as lossy text that never matched the seed; or a copy check refused another kind onto the read card, which offers Sweep, Add this key or Keep in Files; or keeping the bytes for a copy check changed what a text scan gives up.
 /// Owner: app

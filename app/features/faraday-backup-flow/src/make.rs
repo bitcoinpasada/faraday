@@ -198,6 +198,14 @@ pub(crate) fn record_in(
         .map(|(i, _)| i)
 }
 
+/// Why no key is made now, whatever the plan: the self-test, then a stick in.
+fn key_refusal(view: &View<'_>) -> Option<Refusal> {
+    if !matches!(view.facts.selftest, SelfTest::Passed) {
+        return Some(Refusal::SelfTest);
+    }
+    stick_in_the_way(view.facts).map(|_| Refusal::PullFirst)
+}
+
 impl BackupFlow {
     /// The text typed in `e`.
     pub(crate) fn entry_text(&self, e: Entry) -> &str {
@@ -235,7 +243,7 @@ impl BackupFlow {
     }
 
     /// The vaults of the plan open, with the vault owner's handle of each, of those in `vaults`.
-    fn open_ids(&self, vaults: &[usize]) -> Option<Vec<VaultId>> {
+    pub(crate) fn open_ids(&self, vaults: &[usize]) -> Option<Vec<VaultId>> {
         vaults.iter().map(|&v| self.open_id(v)).collect()
     }
 
@@ -252,6 +260,19 @@ impl BackupFlow {
     /// check of every way to it: the button, as drawn and as pressed, and Enter in a field
     /// (`main`'s `flow_make_ask` and `flow_make_work`).
     pub(crate) fn make_refusal(&self, view: &View<'_>) -> Option<Refusal> {
+        self.plan_refusal(view)
+            .or_else(|| self.entries_refusal())
+            .or_else(|| key_refusal(view))
+    }
+
+    /// Why Make is refused whatever is typed on its card: said of a restore while its lines are
+    /// still being typed.
+    pub(crate) fn make_barred(&self, view: &View<'_>) -> Option<Refusal> {
+        self.plan_refusal(view).or_else(|| key_refusal(view))
+    }
+
+    /// Why the plan's vaults take no key now.
+    fn plan_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         // Practice makes no key of this kind a person could take away (A32, DEMO §4). A wallet's
         // keys are Make a new wallet's.
         if view.mode.practice && !self.kind.is_wallet() {
@@ -266,18 +287,17 @@ impl BackupFlow {
         if !self.vaults_open() {
             return Some(Refusal::UnlockFirst);
         }
-        self.entries_refusal().or_else(|| {
-            if !matches!(view.facts.selftest, SelfTest::Passed) {
-                return Some(Refusal::SelfTest);
-            }
-            stick_in_the_way(view.facts).map(|_| Refusal::PullFirst)
-        })
+        None
     }
 
     /// Why what is typed on the Make card makes no key; the round's copy asks for nothing.
     fn entries_refusal(&self) -> Option<Refusal> {
         if self.adding {
             return None;
+        }
+        if self.restoring() {
+            // The button is drawn once every line is checked (`onward`).
+            return self.lines_missing().then_some(Refusal::Waiting);
         }
         match self.kind {
             Kind::Gpg
@@ -305,6 +325,10 @@ impl BackupFlow {
         }
         if self.adding {
             return Ok(self.copy_key(cx));
+        }
+        // A restore's times are its certificate's: it asks for no clock.
+        if self.restoring() {
+            return Ok(self.restore_key(cx));
         }
         let Some(now) = cx.view.clock.checked() else {
             return Ok(FlowFx::<BackupFlow>::none().out(Out::SetTime));
@@ -618,6 +642,7 @@ impl BackupFlow {
             self.made = true;
             self.made_in = asked.into;
             self.subject = asked.subject;
+            self.live.restoring = None;
         }
         self.live.make_why = None;
         self.live.name = Entered::default();

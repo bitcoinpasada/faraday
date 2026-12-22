@@ -88,6 +88,10 @@ pub trait Read {
     fn name_of(&self, _vault: VaultId) -> Option<&Text> {
         None
     }
+    /// The file of Files open vault `vault` was opened from. `None` outside the vault owner.
+    fn source_of(&self, _vault: VaultId) -> Option<crate::FileId> {
+        None
+    }
     /// Each open vault's source file, in the order of `open_names`: a vault unlocked from a file
     /// in the Outbox has no other copy, and a power off wipes the Outbox.
     fn open_sources(&self) -> &[crate::FileId] {

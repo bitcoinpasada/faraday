@@ -26,6 +26,8 @@ pub enum Area {
     /// A key's details' Scan my copy, by the key's fingerprint: the SeedQR it reads is compared
     /// with that key's words and never loaded.
     KeyCopy([u8; 4]),
+    /// Restore a GPG key's Scan the public key: the key it reads is filed and its restore opens.
+    GpgPublic,
     /// The vault owner, which asked the camera for a paperkey's code, with its ticket: the code
     /// goes back to it with that ticket, and it takes it only for the ask it has out.
     Vaults(Ticket),
@@ -71,6 +73,11 @@ impl Waiting {
     /// Whether the scan in flight is Home's.
     pub(crate) fn home_scans(&self) -> bool {
         self.scan == Some(Area::Home)
+    }
+
+    /// Whether the scan in flight is Restore a GPG key's Scan the public key.
+    pub(crate) fn public_key_scan(&self) -> bool {
+        self.scan == Some(Area::GpgPublic)
     }
 
     /// Whether the scan in flight is the keys area's.

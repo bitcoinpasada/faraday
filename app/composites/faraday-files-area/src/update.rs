@@ -14,7 +14,7 @@ use faraday_zeroing::Zeroing;
 
 use crate::names;
 use crate::rename;
-use crate::state::{Detailing, Renaming};
+use crate::state::{Detailing, Menus, Renaming};
 use crate::{Files, FilesPress, Msg, Out, Press, State};
 
 /// Why a message is refused before `update` sees it.
@@ -296,6 +296,29 @@ pub(crate) fn offered(view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
         .collect()
 }
 
+/// [`offered`], and for a public key read as its menu opened, Restore from its paperkey, where
+/// Faraday restores its key. Practice restores none.
+pub(crate) fn offered_in(menus: &Menus, view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
+    let restores = menus.restores == Some(id) && !view.mode.practice;
+    offered(view, id)
+        .into_iter()
+        .chain(restores.then_some(crate::Offer::RestoreGpg(id)))
+        .collect()
+}
+
+/// The GPG file `id` of the Inbox, whose menu opens, is read for [`offered_in`]; nothing for any
+/// other file.
+fn gpg_read(view: &View<'_>, id: FileId) -> Effects<Msg, Out> {
+    let gpg = held(view, id)
+        .is_some_and(|(out, f)| !out && f.kind == session::FileKind::Gpg && !f.secret);
+    if !gpg {
+        return Effects::none();
+    }
+    Effects::none().change(session::ReadFile(id), id, |id, done| {
+        Msg::GpgRead(id, done.map_err(|_| ()))
+    })
+}
+
 impl Feature for Files {
     type State = State;
     type Msg = Msg;
@@ -363,6 +386,14 @@ impl Feature for Files {
                 }
                 Effects::none()
             }
+            Msg::GpgRead(id, answer) => {
+                if state.menus.is_for(id)
+                    && answer.is_ok_and(|b| faraday_paperkey::RestoreFrom::read(b.expose()).is_ok())
+                {
+                    state.menus.restores = Some(id);
+                }
+                Effects::none()
+            }
             Msg::Arrive(name, bytes) => {
                 let asked = name.clone();
                 Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
@@ -425,7 +456,26 @@ impl Feature for Files {
                     fx
                 }
             }
-            Msg::ScannedPut(_, Err(why)) => Effects::none().note(Refusal::NotKept(why)),
+            Msg::ScannedPut(_, Err(why)) | Msg::PublicKeyPut(_, Err(why)) => {
+                Effects::none().note(Refusal::NotKept(why))
+            }
+            Msg::TakePublicKey(name, bytes) => {
+                let asked = name.clone();
+                Effects::none().change(PutInbox { name, bytes }, asked, |asked, done| {
+                    Msg::PublicKeyPut(
+                        asked,
+                        done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                    )
+                })
+            }
+            Msg::PublicKeyPut(asked, Ok(arrived)) => {
+                let fx = Effects::none().out(Out::PublicKeyFiled(arrived.file));
+                if arrived.how == Arrival::Renamed {
+                    fx.note(Refusal::KeptAs(asked, arrived.name))
+                } else {
+                    fx
+                }
+            }
             Msg::LoadKey(id) => state.loader.load_key(id, &cx.view),
             Msg::LoadTogether(first) => state.together.start(first, &cx.view),
             Msg::TogetherRead(ticket, answer) => state.together.read(ticket, answer),
@@ -520,7 +570,8 @@ impl Feature for Files {
                 // A line the file's menu does not draw is refused, as is a share set with no
                 // share file.
                 FilesPress::Offer(offer) => match offer.file() {
-                    Some(id) => (!offered(view, id).contains(offer)).then_some(Refusal::Gone),
+                    Some(id) => (!offered_in(&state.menus, view, id).contains(offer))
+                        .then_some(Refusal::Gone),
                     None => (crate::offers::share_files(view) == 0).then_some(Refusal::Gone),
                 },
                 // A row the panel does not draw is refused, and a seed's Load while keys cannot
@@ -610,6 +661,7 @@ impl Feature for Files {
             | Msg::Renamed(..)
             | Msg::Read(..)
             | Msg::AsWritten(..)
+            | Msg::GpgRead(..)
             | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
@@ -628,6 +680,8 @@ impl Feature for Files {
             | Msg::Described(..)
             | Msg::TakeScanned(..)
             | Msg::ScannedPut(..)
+            | Msg::TakePublicKey(..)
+            | Msg::PublicKeyPut(..)
             | Msg::TogetherRead(..)
             | Msg::TogetherAdded(..)
             | Msg::Arrived(_)
@@ -662,7 +716,8 @@ fn file(state: &mut State, press: FilesPress, cx: &Ctx<'_>) -> Effects<Msg, Out>
             menus.close();
             menus.menu = Some(id);
             menus.as_written = None;
-            return as_written(state, &cx.view, id);
+            menus.restores = None;
+            return as_written(state, &cx.view, id).and(gpg_read(&cx.view, id));
         }
         FilesPress::Close => menus.close(),
         FilesPress::Rename(id) => {

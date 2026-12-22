@@ -300,7 +300,7 @@ impl Feature for Gpg {
                     None
                 }
             }
-            Msg::Begin(..) | Msg::Choose(..) | Msg::Press(Press::Pick(_)) => {
+            Msg::Begin(..) | Msg::Choose(..) | Msg::Press(Press::Pick(_) | Press::ScanPublic) => {
                 view.mode.practice.then_some(Refusal::Practice)
             }
             Msg::Make(_) => make_refusal(None, view),
@@ -414,12 +414,15 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 return Effects::none();
             };
             close_sheet(state);
-            let names = std::mem::take(&mut state.names);
-            choose(state, id, names)
+            Effects::none().out(Out::Restore(id))
         }
         Press::PickCancel => {
             close_sheet(state);
             Effects::none()
+        }
+        Press::ScanPublic => {
+            close_sheet(state);
+            Effects::none().out(Out::Scan(ScanFor::GpgPublic))
         }
         Press::Eye => {
             // On show, the eye closes it and asks nothing. Otherwise the device check is asked

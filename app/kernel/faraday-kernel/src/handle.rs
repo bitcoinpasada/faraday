@@ -252,6 +252,8 @@ pub enum ScanFor {
     /// Restore a GPG key's Scan the paperkey: every code goes to the restore to check, no Paste,
     /// and none is read while a stick is in.
     Paperkey,
+    /// Restore a GPG key's Scan the public key: a GPG file, filed, whose restore then opens.
+    GpgPublic,
     /// A copy's Scan my copy (Back up's SeedQR and Krux code items): a SeedQR, a CompactSeedQR,
     /// the seed's words or a Krux code, compared by the asker and never loaded or filed; a code
     /// that is no UTF-8 goes up as its bytes whole.

@@ -60,6 +60,18 @@ pub enum Own {
     /// The file of the public key chosen, for the ticket that asked: its restore's flow is shown.
     #[withheld]
     RestoreRead(Ticket, Result<Bytes, ()>),
+    /// A press or a key on the paperkey's lines at a restore's Make card. Withheld: a key is part
+    /// of the secret.
+    #[withheld]
+    Line(LinePress),
+    /// **Scan the paperkey** at a restore's Make card.
+    ScanPaperkey,
+    /// The camera's answer to it, the code's bytes: the lines paperkey prints, or its raw form.
+    /// Withheld: the paperkey is a secret.
+    #[withheld]
+    PaperkeyScanned(Bytes),
+    /// The open vault that already holds the key restored, pressed under why it was refused.
+    ShowVault(VaultId),
     /// **Use another** on the stick being read.
     UseAnother,
     /// Vault `v` is tried with this vault file of the inbox or the outbox.
@@ -251,6 +263,19 @@ pub enum RoomRead {
     Unreadable,
 }
 
+/// What is done to the paperkey's lines at a restore's Make card.
+#[derive(PartialEq)]
+pub enum LinePress {
+    /// The line's box pressed; its caret goes where the press placed it.
+    At(Option<faraday_text_field::Press>),
+    /// A key typed in it.
+    Key(Typed),
+    /// **Next line**: the line typed so far ends.
+    Next,
+    /// **Type line n again**: line `n` and those after it are cleared.
+    Again(u32),
+}
+
 /// What the flow tells its parent.
 #[derive(Message)]
 pub enum Out {
@@ -260,10 +285,15 @@ pub enum Out {
     Open,
     /// Ask for a scan.
     Scan(ScanFor),
+    /// The public key chosen to restore from is not one Faraday restores (a scanned one, filed):
+    /// the sheet of public keys lists it with why.
+    PublicKeys,
     /// A press that would show a secret.
     Reveal(Gate),
     /// Lock, and write on the other side of it: the Lock card's one press.
     LockAndWrite,
+    /// Show the open vault of this file of Files, by the name it shows.
+    ShowVault(FileId, Text),
     /// The Make card needs the time checked this power-on: Set the time is shown.
     SetTime,
     /// The Make card asks the Secure Boot feature for an owner's keys: `by` is the ask, which
@@ -358,6 +388,20 @@ pub enum Press {
     EntryKey(Typed),
     /// A term on the Make card, in years; 0 is **Never**.
     Term(u32),
+    /// The box of the paperkey's line being typed.
+    Line,
+    /// A press on that line placing its caret.
+    LineAt(faraday_text_field::Press),
+    /// A key typed in that line, by the field's own route.
+    LineKey(Typed),
+    /// **Next line**.
+    NextLine,
+    /// **Type line n again**.
+    LineAgain(u32),
+    /// **Scan the paperkey**.
+    ScanPaperkey,
+    /// The open vault that already holds the key, by its name.
+    ShowVault(VaultId),
 }
 
 impl core::convert::From<Press> for Own {
@@ -395,6 +439,13 @@ impl core::convert::From<Press> for Own {
             Press::EntryAt(e, p) => Own::Entry(e, Some(p)),
             Press::EntryKey(t) => Own::EntryKey(t),
             Press::Term(y) => Own::Term(y),
+            Press::Line => Own::Line(LinePress::At(None)),
+            Press::LineAt(p) => Own::Line(LinePress::At(Some(p))),
+            Press::LineKey(t) => Own::Line(LinePress::Key(t)),
+            Press::NextLine => Own::Line(LinePress::Next),
+            Press::LineAgain(n) => Own::Line(LinePress::Again(n)),
+            Press::ScanPaperkey => Own::ScanPaperkey,
+            Press::ShowVault(id) => Own::ShowVault(id),
         }
     }
 }

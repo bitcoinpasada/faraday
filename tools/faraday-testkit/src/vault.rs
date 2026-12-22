@@ -478,12 +478,26 @@ pub(crate) fn gpg_vault() -> Result<Vec<u8>, Text> {
 /// armoured as Files holds a public key, and its paperkey's text, one line per row, for a restore
 /// typed back.
 pub(crate) fn gpg_to_restore() -> Result<(Vec<u8>, String), Text> {
+    public_and_paperkey([0x51; 32], [0x62; 32], "Restored <restored@example.org>")
+}
+
+/// The same of the key [`gpg_vault`] holds.
+pub(crate) fn gpg_held_to_restore() -> Result<(Vec<u8>, String), Text> {
+    public_and_paperkey([0x31; 32], [0x42; 32], "Test <test@example.org>")
+}
+
+/// The armoured certificate and the paperkey of the key made at 1,700,000,000 of these seeds.
+fn public_and_paperkey(
+    primary: [u8; 32],
+    subkey: [u8; 32],
+    user_id: &str,
+) -> Result<(Vec<u8>, String), Text> {
     use faraday_keys::vault::IntoRecord;
     let made = faraday_keys::gpg::create(
-        &faraday_crypto::Zeroizing::new([0x51; 32]),
-        &faraday_crypto::Zeroizing::new([0x62; 32]),
+        &faraday_crypto::Zeroizing::new(primary),
+        &faraday_crypto::Zeroizing::new(subkey),
         1_700_000_000,
-        Text::of("Restored <restored@example.org>"),
+        Text::of(user_id),
         0,
     );
     let certificate = faraday_pgp::armor(faraday_pgp::Armor::PublicKey, &made.certificate)
