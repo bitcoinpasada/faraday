@@ -321,7 +321,6 @@ when = [
   "core/faraday-fat/src/lib.rs",
   "core/faraday-guide/src/guide.rs",
   "core/faraday-guide/tests/constructions.rs",
-  "core/faraday-kef/tests/kef.rs",
   "core/faraday-paper/tests/edid_size.rs",
   "core/faraday-strings/src/bip.rs",
   "core/faraday-strings/src/lib.rs",

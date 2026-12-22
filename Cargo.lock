@@ -1725,6 +1725,7 @@ dependencies = [
  "faraday-codec",
  "faraday-crypto",
  "faraday-leak-scan",
+ "faraday-test-support",
  "miniz_oxide 0.8.9",
  "serde_json",
  "sha2",

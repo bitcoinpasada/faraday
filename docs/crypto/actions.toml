@@ -6977,14 +6977,13 @@ decision = "F219"
 [action.checked]
 vectors = ["kef"]
 tests = [
-  "core/faraday-kef/tests/kef.rs::krux_ctr_code_opens_to_its_entropy",
-  "core/faraday-kef/tests/kef.rs::krux_gcm_code_opens_to_its_entropy",
-  "core/faraday-kef/tests/kef.rs::krux_gcm_code_with_a_wrong_passphrase_or_a_changed_byte_does_not_open",
-  "core/faraday-kef/tests/kef.rs::krux_version_5_code_opens_and_a_wrong_passphrase_that_passes_gives_other_bytes",
-  "core/faraday-kef/tests/kef.rs::every_version_opens_a_code_krux_made_and_the_two_written_match_it",
-  "core/faraday-kef/tests/kef.rs::only_versions_20_and_5_are_written",
-  "core/faraday-kef/tests/kef.rs::what_krux_refuses_to_write_is_refused_and_names_a_version_that_works",
-  "core/faraday-kef/tests/kef.rs::a_count_of_100_million_stops_when_told",
+  "core/faraday-kef/tests/it/kef.rs::the_codes_krux_publishes_open_to_their_entropy",
+  "core/faraday-kef/tests/it/kef.rs::a_changed_byte_in_a_code_of_any_version_does_not_open",
+  "core/faraday-kef/tests/it/kef.rs::krux_version_5_code_opens_and_a_wrong_passphrase_that_passes_gives_other_bytes",
+  "core/faraday-kef/tests/it/kef.rs::every_version_opens_a_code_krux_made_and_the_two_written_match_it",
+  "core/faraday-kef/tests/it/kef.rs::only_versions_20_and_5_are_written",
+  "core/faraday-kef/tests/it/kef.rs::what_krux_refuses_to_write_is_refused_and_names_a_version_that_works",
+  "core/faraday-kef/tests/it/kef.rs::a_count_of_100_million_stops_when_told",
   "core/faraday-keys/tests/it/operations.rs::kef_entropy::a_12_and_a_24_word_seed_give_16_and_32_bytes_of_entropy",
   "core/faraday-keys/tests/it/operations.rs::kef_entropy::a_seed_of_15_words_is_refused",
   "core/faraday-keys/tests/it/operations.rs::kef_entropy::another_reason_gets_nothing_and_this_one_lends_no_text",
