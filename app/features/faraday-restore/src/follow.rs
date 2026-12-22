@@ -153,15 +153,20 @@ impl Restore {
             self.at = Step::Description;
         }
         self.sheets = ids;
+        self.sheet_unread = None;
         self.next_sheet()
     }
 
     /// The next share file's bytes asked for; none once every one was read, or the pieces say the
-    /// whole wallet.
+    /// whole wallet. Where they do not, why the first file that gave nothing did not is said then.
     fn next_sheet(&mut self) -> FlowFx<Restore> {
         if self.sheets.is_empty() || self.described.is_some() {
             self.sheets.clear();
-            return FlowFx::<Restore>::none();
+            let fx = FlowFx::<Restore>::none();
+            return match self.sheet_unread.take() {
+                Some(why) if self.described.is_none() => fx.note(why),
+                _ => fx,
+            };
         }
         let id = self.sheets.remove(0);
         let ticket = self.reading.begin();
@@ -175,7 +180,7 @@ impl Restore {
 
     /// Costs a read of the text as a piece, and a parse of the wallet once the pieces say all of
     /// it. A share file's bytes: a sheet that agrees with those read before it is kept, one of
-    /// another wallet is passed over, said only where no sheet is in hand.
+    /// another wallet, gone or no text is passed over, and said once all were read.
     pub(crate) fn sheet_read(
         &mut self,
         ticket: Ticket,
@@ -193,37 +198,34 @@ impl Restore {
             Some(text) => self.read_description(text, cx),
             None => Err(Unread::Piece(faraday_codec::pieces::Refusal::NotAPiece)),
         };
-        let fx = match read {
-            Err(why) if self.sheets.is_empty() && self.pieces.keys().is_empty() => {
-                FlowFx::<Restore>::none().note(NotRead::from(why))
+        match read {
+            Err(why) => {
+                self.sheet_unread.get_or_insert(NotRead::from(why));
             }
             Ok(Read::Elsewhere(net, kept)) => return self.follow(net, kept),
-            Ok(Read::Taken) | Err(_) => FlowFx::<Restore>::none(),
-        };
-        fx.and(self.next_sheet())
+            Ok(Read::Taken) => {}
+        }
+        self.next_sheet()
     }
 
     /// Everything in hand goes: the flow stands on Kind as new, past the Vault question if it was
     /// answered (the answer kept), else on the question, which comes first as in every way in. What a move
-    /// would carry stays, and so do the file's tickets, so an earlier ask's answer is still
-    /// known as late.
+    /// would carry stays. No file read asked before is awaited any more, and its answer is known as
+    /// late.
     fn begin_again(&mut self) {
         let moved = self.moved.take();
-        let reading = core::mem::take(&mut self.reading);
         let vault = core::mem::take(&mut self.vault);
-        self.close_field();
-        *self = Restore::new();
+        self.end();
         self.moved = moved;
-        self.reading = reading;
         self.vault = vault;
         // An answer already given is not asked again; none is asked first, the description kept.
         self.past_vault();
     }
 
     /// The restore is over: Keys' field is wiped and everything in hand goes, the Vault question's
-    /// answer too. The file's tickets stay, so an earlier ask's answer is still known as late.
+    /// answer too. No file read asked before is awaited any more, and its answer is known as late.
     pub(crate) fn end(&mut self) {
-        let reading = core::mem::take(&mut self.reading);
+        let reading = self.reading.carry();
         self.close_field();
         *self = Restore::new();
         self.reading = reading;

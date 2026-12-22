@@ -8,8 +8,10 @@ use faraday_present::ShowFlow;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
+use crate::tests::pick::pick_key;
 use crate::tests::{
-    ABANDON, DESCRIPTION, MULTI, ORDINARY, at_seeds, drawn, press, refusals, say, started,
+    ABANDON, DESCRIPTION, MULTI, ORDINARY, at_seeds, drawn, press, refusals, row_heads, say,
+    started,
 };
 use crate::{Count, Own, Refusal, State, Step};
 
@@ -339,10 +341,10 @@ fn its_xpub_typed_fills_the_slot_at_the_path() {
         ("m/48'/0'/2'/2'", 1),
         ("m/48'/0'/1'/2'", 1),
     ] {
-        let _ = say(&mut flow, &tv, Own::CustomPath);
+        let _ = press(&mut flow, &tv, CHANGE, 0);
         typed(&mut flow, &tv, path);
         let _ = press(&mut flow, &tv, "Use this path", 0);
-        assert_eq!(flow.inner().filled().0, filled, "{path}");
+        assert_eq!(row_heads(&flow, &tv).len(), filled, "{path}");
     }
     for i in [1, 2] {
         let _ = press(&mut flow, &tv, en.create_type_xpub, 0);
@@ -404,17 +406,17 @@ fn a_typed_xpubs_field_closes_when_its_slot_is_filled() {
     let _ = press(&mut flow, &tv, MULTI, 0);
     let _ = seen(route::<crate::Restore>(&mut flow, FlowMsg::Forward, &cx));
     let _ = press(&mut flow, &tv, "I do not have it", 0);
-    let _ = say(&mut flow, &tv, Own::Loaded(fps[0]));
-    let _ = say(&mut flow, &tv, Own::Loaded(fps[1]));
+    pick_key(&mut flow, &tv, fps[0]);
+    pick_key(&mut flow, &tv, fps[1]);
     let _ = press(&mut flow, &tv, faraday_strings::EN.create_type_xpub, 0);
     typed(
         &mut flow,
         &tv,
         &described_key(1).replace("/1h/2h]", "/0h/2h]"),
     );
-    let _ = say(&mut flow, &tv, Own::Loaded(fps[2]));
+    pick_key(&mut flow, &tv, fps[2]);
     let _ = say(&mut flow, &tv, Own::UseTyped);
-    assert_eq!(flow.inner().filled(), (3, 3));
+    assert_eq!(row_heads(&flow, &tv).len(), 3);
     assert!(!AtLock::holds(flow.inner()).typed, "what was typed is gone");
 }
 

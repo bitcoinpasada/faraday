@@ -4,7 +4,7 @@
 use faraday_app_test::{Seen, TestView, changed, seen};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::shared::{AnyChange, Changed, Done as Reply};
-use faraday_kernel::{Feature, FileId, FlowMsg, KeyId, Notice, route, session};
+use faraday_kernel::{Feature, FileId, FlowMsg, KeyId, Notice, StepFlow, route, session};
 use faraday_port::bytes::Bytes;
 use faraday_testkit::{TestSeed, test_seeds};
 use faraday_text::Text;
@@ -129,7 +129,7 @@ fn a_wallet_held_back_goes_with_the_keys_it_was_made_of() {
     let _ = reply(&mut flow, &tv, &mut read, |_| {
         session::Done::ReadFile(Ok(Bytes::new(DESCRIPTION.as_bytes().to_vec())))
     });
-    assert_eq!(flow.inner().at, Step::Seeds);
+    assert_eq!(StepFlow::at(flow.inner()), Step::Seeds);
     for _ in 0..3 {
         let _ = press(&mut flow, &tv, "Not here", 0);
     }
@@ -197,7 +197,7 @@ fn nothing_changes_the_wallet_while_the_session_is_asked() {
     let _ = reply(&mut flow, &tv, &mut asked, |_| {
         session::Done::AddWallet(Ok(faraday_kernel::WalletId::minted(0)))
     });
-    assert_eq!(flow.inner().at, Step::Check);
+    assert_eq!(StepFlow::at(flow.inner()), Step::Check);
 }
 
 /// Invariant: A description kept for a move to its network goes when the move's lock stops: a lock that comes later carries nothing of it.
@@ -239,8 +239,8 @@ fn a_restore_ends_whole_at_cancel_and_with_its_wallet() {
     };
     let over = |flow: &State| {
         assert!(!flow.begun());
-        assert_eq!(flow.inner().at, Step::Vault);
-        assert!(faraday_kernel::StepFlow::answer(flow.inner(), Step::Kind).is_none());
+        assert_eq!(StepFlow::at(flow.inner()), Step::Vault);
+        assert!(StepFlow::answer(flow.inner(), Step::Kind).is_none());
         assert!(super::row_heads(flow, &tv).is_empty());
     };
     let mut flow = filled();
@@ -256,10 +256,10 @@ fn a_restore_ends_whole_at_cancel_and_with_its_wallet() {
         (faraday_kernel::WalletId::minted(8), Step::Check),
         (made, Step::Vault),
     ] {
-        assert_ne!(flow.inner().at, Step::Vault);
+        assert_ne!(StepFlow::at(flow.inner()), Step::Vault);
         let gone = Changed::Session(session::Changed::WalletGone(gone));
         let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&gone), &tv.ctx());
-        assert_eq!(flow.inner().at, at);
+        assert_eq!(StepFlow::at(flow.inner()), at);
     }
     over(&flow);
 }

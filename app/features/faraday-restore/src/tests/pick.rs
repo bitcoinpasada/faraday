@@ -70,6 +70,13 @@ fn row_of(picked: &Picked, fp: Fingerprint) -> (String, Option<Press>) {
         .unwrap_or_else(|| panic!("the pick lists {}", head.as_str()))
 }
 
+/// The row the pick draws for the loaded key `fp`, pressed.
+pub(crate) fn pick_key(flow: &mut State, tv: &TestView, fp: Fingerprint) {
+    let picked = pick_of(flow, tv).expect("the pick stands");
+    let press = row_of(&picked, fp).1.expect("the row is live");
+    pick(flow, tv, press);
+}
+
 /// Sends the press a pick row takes.
 fn pick(flow: &mut State, tv: &TestView, p: Press) {
     let _ = seen(route::<Restore>(

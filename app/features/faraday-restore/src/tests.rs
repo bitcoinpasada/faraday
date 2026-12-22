@@ -18,7 +18,7 @@ use crate::{Kind, tests_follow};
 mod copy_in;
 mod kinds;
 mod made_of;
-mod pick;
+pub(crate) mod pick;
 mod stands;
 mod vault_first;
 
@@ -501,7 +501,7 @@ fn a_taproot_wallet_rebuilt_from_share_sheets_keeps_its_name() {
 }
 
 /// Invariant: A seed taken for a described wallet reads as the key of every slot whose whole key it gives (the same seed at two accounts), Not here or empty; a slot that names its fingerprint over another key stays as it was.
-/// Regression: A seed loaded in Restore cleared Not here only on the first slot of its fingerprint (main 9288d196a), or stands as the key of a slot whose key only claims its fingerprint, so the wallet reads as one this seed signs for.
+/// Regression: A seed stands as the key of a slot whose key only claims its fingerprint, so the wallet reads as one this seed signs for; or one loaded in Restore clears Not here only on the first slot of its fingerprint (main 9288d196a).
 /// Owner: app
 #[test]
 fn a_seed_fills_every_slot_whose_key_it_gives() {
@@ -538,6 +538,34 @@ fn a_seed_fills_every_slot_whose_key_it_gives() {
     assert_eq!(away(&flow), [false, true, false]);
 }
 
+/// Invariant: A seed given for a described wallet that fills no slot is refused as no key of the wallet, also where it is the key of another slot filled before; one that fills a slot marked Not here is taken.
+/// Regression: The seed typed again for the second slot, whose key only names its fingerprint, is taken with nothing filled and nothing said.
+/// Owner: app
+#[test]
+fn a_seed_that_fills_no_slot_is_refused() {
+    let tv = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "ordinary",
+        words: ORDINARY,
+    });
+    let cx = tv.ctx();
+    let keys = cx.view.session.keys();
+    let fp = keys.all().next().expect("the key is loaded").fingerprint;
+    // Key 2 is a stranger's under this seed's fingerprint.
+    let text = DESCRIPTION.replace("c0344c97", "bf459b98");
+    let mut flow = started(&tv);
+    let _ = scanned(&mut flow, &tv, &text);
+    let _ = press(&mut flow, &tv, "Not here", 0);
+    let _ = say(&mut flow, &tv, Own::Took(fp));
+    assert_eq!(refusals(&flow, &tv), Vec::<String>::new(), "Key 1 is its");
+    assert_eq!(row_heads(&flow, &tv).len(), 1);
+    let _ = say(&mut flow, &tv, Own::Took(fp));
+    assert_eq!(
+        refusals(&flow, &tv),
+        [faraday_strings::EN.app_not_wallet_key]
+    );
+    assert_eq!(row_heads(&flow, &tv).len(), 1);
+}
+
 /// Invariant: Back from the slots of a description keeps it: the way forward opens Seeds again on the slots as they were filled.
 /// Regression: Back once from Seeds leaves no way to it but reading the description again or giving it up.
 /// Owner: app
@@ -548,13 +576,13 @@ fn the_way_forward_after_back_opens_the_descriptions_slots_again() {
     let _ = scanned(&mut flow, &tv, DESCRIPTION);
     let _ = press(&mut flow, &tv, "Not here", 0);
     let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
-    assert_eq!(flow.inner().at, Step::Description);
+    assert_eq!(StepFlow::at(flow.inner()), Step::Description);
     let _ = seen(route::<Restore>(
         &mut flow,
         FlowMsg::ForwardAgain,
         &tv.ctx(),
     ));
-    assert_eq!(flow.inner().at, Step::Seeds);
+    assert_eq!(StepFlow::at(flow.inner()), Step::Seeds);
     assert_eq!(row_heads(&flow, &tv).len(), 1);
 }
 

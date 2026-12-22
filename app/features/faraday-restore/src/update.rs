@@ -240,13 +240,20 @@ impl Restore {
         {
             return FlowFx::<Restore>::none().note(NotRead::InHand(slot));
         }
-        // A described wallet's seed fills every slot whose key it gives, Not here or empty.
+        // A described wallet's seed fills every slot whose key it gives, Not here or empty; one
+        // that fills none is refused, though it is the key of a slot filled before.
         if let Some(d) = self.described.as_mut() {
+            let mut fills = false;
             for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
                 let its = Wants::Described(vec![slot.clone()]);
-                if its.refusal(fp, Some(&key_at)).is_none() {
+                if *mark != Mark::Seed && its.refusal(fp, Some(&key_at)).is_none() {
                     *mark = Mark::Seed;
+                    fills = true;
                 }
+            }
+            if !fills {
+                self.problem = Some(faraday_ways_in::SlotRefusal::NotAKey);
+                return FlowFx::<Restore>::none();
             }
         }
         if !self.taken.contains(&fp) {

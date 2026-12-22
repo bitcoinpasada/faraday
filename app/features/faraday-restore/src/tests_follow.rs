@@ -5,9 +5,10 @@ use faraday_app_test::{Seen, TestView, changed, seen};
 use faraday_bip::keys::Network;
 use faraday_kernel::session::{Done, Follow, Followed};
 use faraday_kernel::shared::{AnyChange, Done as Reply};
-use faraday_kernel::{Carried, CarryValue, Feature, FileId, route, session};
+use faraday_kernel::{Carried, CarryValue, Feature, FileId, FlowMsg, StepFlow, route, session};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
 use crate::follow::{Kept, WALLET};
 use crate::tests::{
@@ -244,8 +245,8 @@ fn load_the_wallet_reads_the_files_description() {
     assert!(flow.inner().described.is_none());
 }
 
-/// Invariant: Files' Restore from share files reads each in turn: the sheets of one wallet are put together and open its slots, a sheet of another wallet between them is passed over; and where the files give nothing (the only one is gone, or no text), Restore says so.
-/// Regression: One file that does not fit ends the reading, so the sheets after it are never read, or a file gone leaves Description with no word of why nothing came.
+/// Invariant: Files' Restore from share files reads each in turn: the sheets of one wallet are put together and open its slots, a sheet of another wallet between them passed over; where they do not open them, Restore says once why a file gave nothing (gone, no text, another wallet's), also beside the pieces in hand, and a sheet in hand read again is no such file.
+/// Regression: One file that does not fit ends the reading, so the sheets after it are never read, or a file gone leaves Description, with or without pieces, with no word of why nothing came.
 /// Owner: app
 #[test]
 fn share_files_are_read_in_turn_and_a_file_gone_is_said() {
@@ -267,7 +268,7 @@ fn share_files_are_read_in_turn_and_a_file_gone_is_said() {
     let other = share(&[2]).replace("Name: T", "Name: U");
     let (flow, said) = read(vec![Ok(share(&[0, 1])), Ok(other), Ok(share(&[1, 2]))]);
     assert!(said.is_empty(), "{said:?}");
-    assert_eq!(flow.inner().at, Step::Seeds);
+    assert_eq!(StepFlow::at(flow.inner()), Step::Seeds);
     assert_eq!(described_slots(&flow), Some(3));
     // Another wallet's sheets over the description read: Restore begins again on them.
     let mut flow = flow;
@@ -276,5 +277,47 @@ fn share_files_are_read_in_turn_and_a_file_gone_is_said() {
     assert_eq!(described_slots(&flow), None);
     let (flow, said) = read(vec![Err(faraday_keys::Refusal::NoSuchFile)]);
     assert_eq!(said, [faraday_strings::EN.restore_scan_not_description]);
-    assert_eq!(flow.inner().at, Step::Description);
+    assert_eq!(StepFlow::at(flow.inner()), Step::Description);
+    // Beside a piece in hand: the first file that gave nothing is said, once.
+    let none = || Err(faraday_keys::Refusal::NoSuchFile);
+    let other = share(&[2]).replace("Name: T", "Name: U");
+    let (_, said) = read(vec![Ok(share(&[0])), Ok(other), none()]);
+    assert_eq!(said, [faraday_strings::EN.restore_scan_other_wallet]);
+    let (_, said) = read(vec![none(), Ok(share(&[0]))]);
+    assert_eq!(said, [faraday_strings::EN.restore_scan_not_description]);
+    let (_, said) = read(vec![Ok(share(&[0])), Ok(share(&[0]))]);
+    assert!(said.is_empty(), "{said:?}");
+}
+
+/// Invariant: A file read asked before Restore was cancelled, or before it began again on a description scanned, does nothing when its answer comes: nothing is read and nothing is said.
+/// Regression: The answer is taken for the restore on the screen, which then stands on a wallet the person had left, or says the file it never asked for is no description.
+/// Owner: app
+#[test]
+fn a_file_asked_before_cancel_or_a_new_description_answers_nothing() {
+    let tv = TestView::device();
+    for again in [false, true] {
+        for given in [
+            Ok(Bytes::new(crate::tests::share(&[0, 1]).into_bytes())),
+            Err(faraday_keys::Refusal::NoSuchFile),
+        ] {
+            let mut flow = started(&tv);
+            let mut asked = say(&mut flow, &tv, Own::File(FileId::minted(100)));
+            let (_, reply) = changed(asked.changes.remove(0));
+            if again {
+                let _ = say(&mut flow, &tv, Own::Described(SecretText::of(DESCRIPTION)));
+            } else {
+                let _ = seen(route::<crate::Restore>(
+                    &mut flow,
+                    FlowMsg::Cancel,
+                    &tv.ctx(),
+                ));
+            }
+            let stood = (StepFlow::at(flow.inner()), described_slots(&flow));
+            let (msg, _) = reply(Reply::Session(Done::ReadFile(given)));
+            let fx = seen(route::<crate::Restore>(&mut flow, msg, &tv.ctx()));
+            assert!(noted(&tv, &fx).is_empty(), "again: {again}");
+            assert!((StepFlow::at(flow.inner()), described_slots(&flow)) == stood);
+            assert_eq!(StepFlow::begun(flow.inner()), again);
+        }
+    }
 }
