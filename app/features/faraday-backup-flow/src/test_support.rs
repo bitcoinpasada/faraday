@@ -7,7 +7,7 @@ use faraday_text::Text;
 use crate::BackupFlow;
 use crate::kept::{KEPT_NAME, Kept};
 use crate::kind::{Kind, Step};
-use crate::sticks::{Sealed, Subject, Written};
+use crate::sticks::{Problem, Sealed, Subject, Written};
 
 /// The carry's kept entry, name and body, of one Secure Boot keys flow on screen at its Lock
 /// card: two places, each keeping Vault 1's stick, the keys made in Vault 1 and sealed there.
@@ -160,8 +160,8 @@ pub struct WalletSaid {
     pub held: Vec<Text>,
     /// What each vault was last sealed without is named on the card, by the plan's number.
     pub lacks: Vec<usize>,
-    /// Why each stick cannot be written now, as the flow's own code says; empty for one that can.
-    pub why: Vec<String>, // public text: a problem's own name
+    /// Why each stick cannot be written now; `None` for one that can.
+    pub why: Vec<Option<Problem>>,
 }
 
 /// What `state`'s wallet flow says; `None` with none in progress.
@@ -182,11 +182,6 @@ pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> 
             .collect(),
         held: w.held.clone(),
         lacks: w.lacks.iter().map(|l| l.0).collect(),
-        why: (0..f.slots.len())
-            .map(|s| match f.sends(s, view) {
-                Ok(_) => String::new(),
-                Err(why) => format!("{why:?}"),
-            })
-            .collect(),
+        why: (0..f.slots.len()).map(|s| f.sends(s, view).err()).collect(),
     })
 }
