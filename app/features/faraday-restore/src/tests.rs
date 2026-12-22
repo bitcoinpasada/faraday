@@ -557,36 +557,42 @@ fn a_taproot_wallet_rebuilt_from_share_sheets_keeps_its_name() {
     assert_eq!(add.name.as_ref().map(|n| n.as_str()), Some("Family trust"));
 }
 
-/// Invariant: A seed taken for a described wallet whose keys share its fingerprint (the same seed at two accounts) reads as the key of every one of those slots, Not here or empty, and Make is not refused for them.
-/// Regression: A seed loaded in Restore cleared Not here only on the first slot of its fingerprint (main 9288d196a).
+/// Invariant: A seed taken for a described wallet reads as the key of every slot whose whole key it gives (the same seed at two accounts), Not here or empty; a slot that names its fingerprint over another key stays as it was.
+/// Regression: A seed loaded in Restore cleared Not here only on the first slot of its fingerprint (main 9288d196a), or stands as the key of a slot whose key only claims its fingerprint, so the wallet reads as one this seed signs for.
 /// Owner: app
 #[test]
-fn a_seed_fills_every_slot_of_its_fingerprint() {
-    let tv = TestView::device();
+fn a_seed_fills_every_slot_whose_key_it_gives() {
+    let tv = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "ordinary",
+        words: ORDINARY,
+    });
+    let cx = tv.ctx();
+    let keys = cx.view.session.keys();
+    let fp = keys.all().next().expect("the key is loaded").fingerprint;
+    let at_0: faraday_bip::bitcoin::bip32::DerivationPath =
+        "m/48'/0'/0'/2'".parse().expect("a path");
+    let own = keys.xpub_at(cx.compute, 0, &at_0).expect("its key");
+    // Key 2 is a stranger's under this seed's fingerprint; Key 3 is the seed's at account 0.
+    let third = DESCRIPTION
+        .split([',', ')'])
+        .find(|p| p.starts_with("[3596be95"))
+        .expect("the third key");
+    let text = DESCRIPTION
+        .replace(third, &format!("[bf459b98/48h/0h/0h/2h]{own}/<0;1>/*"))
+        .replace("c0344c97", "bf459b98");
     let mut flow = started(&tv);
-    // The third key is the first key's seed at another account: the same fingerprint.
-    let _ = scanned(&mut flow, &tv, &DESCRIPTION.replace("3596be95", "bf459b98"));
+    let _ = scanned(&mut flow, &tv, &text);
     assert_eq!(described_slots(&flow), Some(3));
     for _ in 0..3 {
         let _ = press(&mut flow, &tv, "Not here", 0);
     }
-    assert!(
-        row_heads(&flow, &tv)
-            .iter()
-            .all(|r| r.ends_with("Not here"))
-    );
-    let fp = faraday_bip::keys::Fingerprint([0xbf, 0x45, 0x9b, 0x98]);
+    let away = |flow: &State| -> Vec<bool> {
+        let rows = row_heads(flow, &tv);
+        rows.iter().map(|r| r.ends_with("Not here")).collect()
+    };
+    assert_eq!(away(&flow), [true; 3]);
     let _ = say(&mut flow, &tv, Own::Took(fp));
-    let heads = row_heads(&flow, &tv);
-    assert!(
-        !heads[0].ends_with("Not here") && !heads[2].ends_with("Not here"),
-        "both slots of the seed read as its key: {heads:?}"
-    );
-    assert!(heads[1].ends_with("Not here"), "{heads:?}");
-    assert!(matches!(
-        StepFlow::onward(flow.inner(), &tv.ctx().view),
-        faraday_kernel::Onward::Ready
-    ));
+    assert_eq!(away(&flow), [false, true, false]);
 }
 
 /// Invariant: A wallet made from typed seeds takes no seed after it: a key that comes in once the wallet is made is none of its seeds, and its keys stay as they were.

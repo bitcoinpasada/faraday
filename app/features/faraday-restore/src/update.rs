@@ -5,7 +5,7 @@ use faraday_kernel::{
 };
 use faraday_present::vault_first::{Taken, VaultAnswer, VaultWhy};
 use faraday_text::Text;
-use faraday_ways_in::Opening;
+use faraday_ways_in::{Opening, Wants};
 
 use crate::config::{Export, Unread};
 use crate::follow::{Kept, Read};
@@ -215,16 +215,21 @@ impl Restore {
         }))
     }
 
-    /// Costs a key derivation for each seed taken, and one more. Add a key's answer: the seed
-    /// taken for a slot, unless the slots refuse it (`main`'s `restore_took`, with the fingerprint
-    /// alone: the whole key was matched before it loaded), or a cosigner's key in hand is this
-    /// seed's, by its fingerprint or by its key at the kind's path.
+    /// Costs a key derivation for each seed taken, one at each of the description's paths of the
+    /// seed's fingerprint, and one more. A key of the session for the open slot: Add a key's
+    /// answer, one picked in Your choices or one sent from This session. The slots take it or say
+    /// why not (`main`'s `restore_took`), a described slot only where its whole key at the slot's
+    /// path is the slot's, never by its fingerprint alone; and a key a cosigner's key in hand
+    /// already is (by its fingerprint or by its key at the kind's path) is refused.
     fn took(&mut self, fp: faraday_bip::keys::Fingerprint, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        let keys = cx.view.session.keys();
         // The wallet is made of the seeds it took: a key that comes in after is none of them.
-        if self.made.is_some() {
+        let (None, Some(i)) = (&self.made, keys.position(fp)) else {
             return FlowFx::<Restore>::none();
-        }
-        if let Some(why) = self.wants().refusal(fp, None) {
+        };
+        let key_at =
+            |path: &faraday_bip::bitcoin::bip32::DerivationPath| keys.xpub_at(cx.compute, i, path);
+        if let Some(why) = self.wants().refusal(fp, Some(&key_at)) {
             self.problem = Some(why);
             return FlowFx::<Restore>::none();
         }
@@ -235,10 +240,11 @@ impl Restore {
         {
             return FlowFx::<Restore>::none().note(NotRead::InHand(slot));
         }
-        // A described wallet's seed fills every slot of its fingerprint, Not here or empty.
+        // A described wallet's seed fills every slot whose key it gives, Not here or empty.
         if let Some(d) = self.described.as_mut() {
             for (slot, mark) in d.slots.iter().zip(d.marks.iter_mut()) {
-                if slot.fingerprint == fp {
+                let its = Wants::Described(vec![slot.clone()]);
+                if its.refusal(fp, Some(&key_at)).is_none() {
                     *mark = Mark::Seed;
                 }
             }
@@ -250,24 +256,6 @@ impl Restore {
         self.problem = None;
         self.slot_forms = false;
         FlowFx::<Restore>::none()
-    }
-
-    /// Costs a key derivation at each of the description's paths, and what `took` costs. A key
-    /// the session holds, picked in Your choices for the open slot: a described wallet's slot
-    /// takes it only where its whole key at the slot's path is the slot's, as Add a key checks a
-    /// seed typed; then it is taken as Add a key's answer is.
-    fn loaded(&mut self, fp: faraday_bip::keys::Fingerprint, cx: &Ctx<'_>) -> FlowFx<Restore> {
-        let keys = cx.view.session.keys();
-        let Some(i) = keys.position(fp) else {
-            return FlowFx::<Restore>::none();
-        };
-        let key_at =
-            |path: &faraday_bip::bitcoin::bip32::DerivationPath| keys.xpub_at(cx.compute, i, path);
-        if let Some(why) = self.wants().refusal(fp, Some(&key_at)) {
-            self.problem = Some(why);
-            return FlowFx::<Restore>::none();
-        }
-        self.took(fp, cx)
     }
 
     /// Costs a key derivation for each seed taken, and one more. The slot a cosigner's key of
@@ -1243,14 +1231,13 @@ impl Restore {
                     }
                 }
             }
-            Own::Loaded(fp) => return self.loaded(fp, cx),
             Own::Kind(i) => self.choose_kind(i),
             Own::MoreKinds => self.more_kinds = true,
             Own::Signatures(by) => self.step_signatures(by),
             Own::Keys(by) => self.step_keys(by),
             Own::Seeds => self.seeds_alone(),
             Own::Ways(p) => return self.way(p),
-            Own::Took(fp) => return self.took(fp, cx),
+            Own::Took(fp) | Own::Loaded(fp) => return self.took(fp, cx),
             Own::Account(by) => self.step_account(by),
             Own::NothingToCompare => {
                 if let Ok(fx) = self.check(false) {
