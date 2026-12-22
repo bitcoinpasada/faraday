@@ -73,7 +73,11 @@ impl Addresses {
                                 faraday_text_field::Press::placed(p.to, p.double, p.drag),
                             ))
                         }),
-                        _ => faraday_organisms::KeyFn::root(typing).placed(|p| {
+                        _ => faraday_organisms::KeyFn::new(typing, |t| {
+                            Press::Explore(ExplorePress::PathKey(t))
+                        })
+                        .of(faraday_organisms::KeyKind::PathByHand)
+                        .placed(|p| {
                             Press::Explore(ExplorePress::PathBox(
                                 faraday_text_field::Press::placed(p.to, p.double, p.drag),
                             ))

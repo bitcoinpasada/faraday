@@ -78,6 +78,8 @@ impl Msg {
             | AppPress::Back
             | AppPress::Forward
             | AppPress::Keyboard
+            | AppPress::KeyboardShow
+            | AppPress::KeyboardHide
             | AppPress::Shift
             | AppPress::ShiftOff
             | AppPress::Symbols => Msg::Press(press),
@@ -113,6 +115,10 @@ pub enum AppPress {
     Forward,
     /// The wide window's keyboard button: brings the on-screen keyboard up or puts it away.
     Keyboard,
+    /// The small panel's Show keyboard: up by hand, on the page shown.
+    KeyboardShow,
+    /// The small panel's Hide keyboard: down until a field is pressed or the page is left.
+    KeyboardHide,
     /// The on-screen keyboard's Shift: the next letter is a capital.
     Shift,
     /// A letter was typed on the on-screen keyboard with Shift on: Shift goes off.

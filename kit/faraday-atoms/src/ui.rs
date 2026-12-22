@@ -445,6 +445,16 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.keyboard_follows.push((key, then));
     }
 
+    /// A tap on any field drawn whose keyboard rises by itself sends `then` after it: what
+    /// brings a keyboard hidden on the small panel back.
+    pub fn keyboard_follows_fields(&mut self, then: &A) {
+        let fields = self.fields.iter();
+        let presses = fields
+            .filter(|f| f.keys.routed() && f.keys.kind().rises_by_itself())
+            .map(|f| (f.action.clone(), then.clone()));
+        self.keyboard_follows.extend(presses);
+    }
+
     /// The on-screen keyboard stands over the page with its top at `y` units, set before the page
     /// is drawn on the wide layout (a region whose view runs under it scrolls that much further),
     /// and before the sheets on the small panel, where it takes the foot: the runtime keeps the

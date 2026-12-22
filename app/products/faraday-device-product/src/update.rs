@@ -321,6 +321,12 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             state.shift_off();
             Effects::none()
         }
+        // Show and Hide are rows of the ⋮ too, which they put away (S17).
+        Msg::Press(press @ (AppPress::KeyboardShow | AppPress::KeyboardHide)) => {
+            state.parts().1.take_menus();
+            state.hide_keyboard(press == AppPress::KeyboardHide);
+            Effects::none()
+        }
         Msg::Press(AppPress::Keyboard) => {
             state.toggle_keyboard();
             Effects::none()

@@ -1735,7 +1735,11 @@ A key goes, in order:
   layouts it rises while the focus is on a field that takes typing, and on a press on a bar that
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
   whose state the frame keeps. It is put away by its button or by leaving the page, and a page left
-  puts Shift off and the letters back. A letter typed with Shift on turns it off
+  puts Shift off and the letters back. The one-column layouts carry the button too, as a bar tool
+  while typing goes somewhere, a ⋮ row (Show keyboard, Hide keyboard) where the bar has no room:
+  hidden there, it stays down until a field is pressed, Show keyboard is, or the page is left. A
+  path's keyboard that is never asked for (`KeyKind::PathByHand`, Explore's path box) comes up by
+  the button alone. A letter typed with Shift on turns it off
   (`Keys::press`): the keyboard sends its own press after the field's (`Ui::keyboard_follows`);
   the address keyboard's Shift, which is base58, stays on. Its keys are
   the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
@@ -1749,9 +1753,11 @@ A key goes, in order:
   whose view runs under it scrolls that much further; a scroll the person makes after is not
   undone (DESIGN §4's keyboard). It is not drawn over a sheet with no field of
   its own; under a dialog with a field of its own (on the small panel too, where it takes the foot)
-  the dialog stands in the room above it (`Ui::above_keyboard`), its actions within reach. Show and Hide press nothing on a field's keyboard; Shift and the symbol layer are the
-  product's. Built for the device product's wide layout: the screen template adds the bar's keyboard button
-  to the tools on the wide layout while typing goes somewhere, and draws it again in the top row over a
+  the dialog stands in the room above it (`Ui::above_keyboard`), its actions within reach. No key of a field's keyboard shows or hides it; Shift, the symbol layer
+  and the small panel's Show and Hide are the product's. Built for the device product: the screen
+  template adds the bar's keyboard button to the tools while typing goes somewhere (on the small
+  panel its press is Show or Hide, and its ⋮ row says which), and on the wide layout draws it again
+  in the top row over a
   sheet with a field of its own, left of the window's close, where the scrim covers the bar (Change
   passphrase's dialog); a lock puts the keyboard away too, and the field typing goes to is kept above it as on the small panel; not built: Faraday Demo's
   keyboard. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that

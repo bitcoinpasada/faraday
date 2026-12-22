@@ -378,18 +378,19 @@ pub(crate) fn tools(m: &Make) -> Vec<BarTool<'static, Press>> {
         return Vec::new();
     }
     let masked = m.masked();
-    let (label, icon) = if masked {
-        (EN.tip_show, Icon::Eye)
+    let (label, row, icon) = if masked {
+        (EN.tip_show, EN.bar_menu_show_sheets, Icon::Eye)
     } else {
-        (EN.tip_hide, Icon::EyeOff)
+        (EN.tip_hide, EN.bar_menu_hide_sheets, Icon::EyeOff)
     };
     vec![BarTool {
         icon: icon.into(),
         tip: Shown::plain(label),
-        row: Shown::plain(label),
+        row: Shown::plain(row),
         press: Press::Eye,
         lit: !masked,
-        goes: 0,
+        // Last into the ⋮: it hides a secret shown.
+        goes: u8::MAX,
     }]
 }
 
