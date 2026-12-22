@@ -10,14 +10,7 @@ core/faraday-boot/tests/layout.rs
 core/faraday-boot/tests/release.rs
 core/faraday-guide/src/guide.rs
 core/faraday-guide/tests/constructions.rs
-core/faraday-kef/tests/kef.rs
 core/faraday-paper/tests/edid_size.rs
-core/faraday-pgp/tests/lengths.rs
-core/faraday-pgp/tests/paperkey.rs
-core/faraday-pgp/tests/secret.rs
-core/faraday-pgp/tests/sequoia.rs
-core/faraday-pgp/tests/verify_refusals.rs
-core/faraday-pgp/tests/verify.rs
 core/faraday-strings/src/bip.rs
 core/faraday-strings/src/lib.rs
 core/faraday-core-wallet/src/normal.rs

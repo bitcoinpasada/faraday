@@ -33,8 +33,8 @@ with them. None of these keys guards anything.
 `make.sh` ends by running `gpg --verify` on the two signatures by the
 release key; both are good.
 
-The tests are `core/faraday-pgp/tests/verify.rs`,
-`core/faraday-pgp/tests/verify_refusals.rs`,
+The tests are `core/faraday-pgp/tests/it/verify.rs`,
+`core/faraday-pgp/tests/it/verify_refusals.rs`,
 `core/faraday-sb/tests/it/release.rs` and
 `app/features/faraday-secure-boot/src/tests.rs`; the fuzz targets
 `fuzz/fuzz_targets/pgp_verify.rs` and

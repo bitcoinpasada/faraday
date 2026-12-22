@@ -958,3 +958,84 @@ fn receive_keeps_what_every_other_scan_refuses_and_marks_a_secret() {
         }
     }
 }
+
+/// Invariant: The read card of a Krux code names its version, its id and its count, whatever the count; one above what Krux writes is said to be.
+/// Regression: The line about a high count took the version's place, so the card of such a code did not say which version it is.
+/// Owner: app
+#[test]
+fn a_krux_codes_card_names_its_version_at_any_count() {
+    use crate::Fact;
+    let mut code = faraday_testkit::krux_code(b"inside", "krux test", b"id").expect("it is sealed");
+    let facts = |code: &[u8]| {
+        let whole = whole(State::new().feed(test_compute(), ScanFor::Any, code));
+        crate::Card::of(test_compute(), whole, &around())
+            .facts()
+            .to_vec()
+    };
+    let [
+        Fact::KruxVersion(20, _),
+        Fact::KruxId(id),
+        Fact::KruxCount(_),
+    ] = &facts(&code)[..]
+    else {
+        panic!("{:?}", facts(&code))
+    };
+    // The header is the id's length, the id, the version and three bytes of the count.
+    code[4..7].copy_from_slice(&[0x09, 0x27, 0xc0]);
+    assert_eq!(
+        facts(&code),
+        [
+            Fact::KruxVersionId(20, id.clone()),
+            Fact::KruxCount(600_000),
+            Fact::KruxHigh
+        ]
+    );
+}
+
+/// Invariant: What a Krux code held is a file for Files only where it is public and no address on chain: an account key, an invoice, a silent payments address, labels and a web address are, and an address, a payment request to one, plain text, a private key, a code still sealed, and an account key or a link with a secret beside it are not.
+/// Regression: An export with a seed or a private key beside its account key has the kind of a plain key, and was put in Files with the secret in it.
+/// Owner: app
+#[test]
+fn only_a_public_kind_a_code_held_is_a_file() {
+    let c = test_compute();
+    let sealed = faraday_testkit::krux_code(b"inside", "krux test", b"id").expect("it is sealed");
+    let with_wif = format!("{XPUB}\n{WIF}\n");
+    let with_words = format!("{XPUB}\n{WORDS}\n");
+    // A private key written in groups of four, which no line shows whole.
+    let groups: Vec<&str> = XPRV
+        .as_bytes()
+        .chunks(4)
+        .filter_map(|g| std::str::from_utf8(g).ok())
+        .collect();
+    let with_groups = format!("{XPUB}\n{}\n", groups.join("\n"));
+    for held in [
+        XPUB,
+        "lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq",
+        "sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv",
+        r#"{"type":"addr","ref":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq","label":"rent"}"#,
+        "https://example.com/watch",
+    ] {
+        let file = crate::opened_file(c, held.as_bytes()).expect(held);
+        assert_eq!(file.data.expose(), held.as_bytes());
+    }
+    let link = format!("https://example.com/watch\n{WORDS}\n");
+    for held in [
+        "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq".as_bytes(),
+        "bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.1".as_bytes(),
+        b"a plain note of no kind",
+        link.as_bytes(),
+        WIF.as_bytes(),
+        XPRV.as_bytes(),
+        WORDS.as_bytes(),
+        &sealed,
+        with_wif.as_bytes(),
+        with_words.as_bytes(),
+        with_groups.as_bytes(),
+    ] {
+        assert!(
+            crate::opened_file(c, held).is_none(),
+            "{:?}",
+            crate::opened_kind(c, held)
+        );
+    }
+}

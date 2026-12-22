@@ -98,6 +98,11 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             if blocked {
                 return Effects::none();
             }
+            // A code said not to be encrypted is carded again as an unknown one, on this scanner.
+            if card.ways().get(i) == Some(&crate::Way::NotEncrypted) {
+                state.card = state.card.take().map(|card| card.not_encrypted(cx.compute));
+                return Effects::none();
+            }
             state.gone = state.card.take().and_then(|card| card.take_way(i));
         }
         Msg::Press(Press::Again) => {

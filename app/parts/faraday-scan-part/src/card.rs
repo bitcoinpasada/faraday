@@ -99,8 +99,6 @@ pub struct Around {
     pub seed_check: bool,
     /// An armoured GPG public key that Restore a GPG key opens from.
     pub gpg_restorable: bool,
-    /// A Krux code whose header reads: it is asked for its passphrase or let go on as it is.
-    pub krux_readable: bool,
 }
 
 impl Around {
@@ -113,7 +111,6 @@ impl Around {
             signs_messages: false,
             seed_check: false,
             gpg_restorable: false,
-            krux_readable: false,
         }
     }
 }
@@ -138,6 +135,57 @@ pub enum Fact {
         /// The account's path, if it has one.
         path: Option<Text>,
     },
+    /// "Version 20 · AES-GCM": a Krux code's version and its name.
+    KruxVersion(u8, &'static str),
+    /// "Version 20 · Id 73c5da0a": a Krux code's version and its id on one line, where the line
+    /// about a high count takes the room of the version's name.
+    KruxVersionId(u8, Text),
+    /// "Id 73c5da0a": a Krux code's id, as [`krux_id`] writes it.
+    KruxId(Text),
+    /// "100000 rounds": a Krux code's count.
+    KruxCount(u32),
+    /// The count is more than Krux writes ([`KRUX_COUNT_ASKED`]).
+    KruxHigh,
+}
+
+/// The most rounds Krux itself writes (`docs/KEF.md` §10): above it the person is asked once more
+/// before anything runs.
+pub const KRUX_COUNT_ASKED: u32 = 550_000;
+
+/// The most characters of a Krux code's id the card and the passphrase sheet show
+/// (`docs/KEF.md` §8).
+const KRUX_ID_SHOWN: usize = 24;
+
+/// A Krux code's id as a person reads it: its text, or `0x` and its hex where it is none, cut to
+/// its first 24 characters (`main`'s `id_shown`).
+#[must_use]
+pub fn krux_id(id: &[u8]) -> Text {
+    let whole = faraday_codec::kef::id_text(id).map_or_else(
+        || Text::fill("0x{}", &[&*faraday_crypto::hex::encode_string(id)]),
+        Text::of,
+    );
+    if whole.chars().count() <= KRUX_ID_SHOWN {
+        return whole;
+    }
+    let mut cut: Text = whole.chars().take(KRUX_ID_SHOWN).collect();
+    cut.push('\u{2026}');
+    cut
+}
+
+/// Costs, for base43 text, a base43 decoding of up to 8,192 characters. The facts a Krux code's
+/// header gives (`main`'s `facts`), none where `code` is no such code: public, read with no
+/// passphrase. The line about a high count takes the room of the version's name.
+fn krux_facts(code: &[u8]) -> Option<Vec<Fact>> {
+    let envelope = crate::public::krux(code)?;
+    let id = krux_id(&envelope.id);
+    let count = Fact::KruxCount(envelope.count);
+    if envelope.count > KRUX_COUNT_ASKED {
+        let version = Fact::KruxVersionId(envelope.version, id);
+        return Some(vec![version, count, Fact::KruxHigh]);
+    }
+    let id = Fact::KruxId(id);
+    let name = faraday_codec::kef::spec_of(envelope.version).map_or("", |s| s.name);
+    Some(vec![Fact::KruxVersion(envelope.version, name), id, count])
 }
 
 /// The read card.
@@ -217,13 +265,13 @@ impl Card {
                 facts.extend(crate::read_key(&text).and_then(|key| account_fact(&key)));
                 vec![Way::UseKey]
             }
-            k if k.route() == Route::Sheet => {
-                if around.krux_readable {
+            k if k.route() == Route::Sheet => match krux_facts(whole.bytes()) {
+                Some(lines) => {
+                    facts.extend(lines);
                     vec![Way::NotEncrypted, Way::Open]
-                } else {
-                    Vec::new()
                 }
-            }
+                None => Vec::new(),
+            },
             Kind::Invoice => vec![Way::Invoice],
             Kind::Message => vec![Way::Check],
             Kind::Gpg if around.gpg_restorable => vec![Way::RestoreGpg],
@@ -293,6 +341,18 @@ impl Card {
     /// Notes the Inbox file the code was put in.
     pub fn set_filed(&mut self, at: usize) {
         self.filed = Some(at);
+    }
+
+    /// Not encrypted pressed: the card of the same code gone on as an unknown one, which is never
+    /// offered to be opened again (`main`'s `read_go_kef`, `docs/KEF.md` §8).
+    pub(crate) fn not_encrypted(self, c: &Compute) -> Card {
+        let kind = crate::unknown_kind(self.code.expose());
+        let data = faraday_crypto::Zeroizing::new(self.code.expose().clone());
+        Card::of(
+            c,
+            Whole::card_of(kind, self.named, self.ext, data),
+            &Around::none(),
+        )
     }
 
     /// The eye: the masked text shown, or hidden again.

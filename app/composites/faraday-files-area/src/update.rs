@@ -37,6 +37,8 @@ pub enum Refusal {
     /// (the name it came with, the name it was kept under): said to the person (`main`'s
     /// `inbox_name_for`).
     KeptAs(Text, Text),
+    /// A code scanned is in Files under this name (`main`'s `scan_landed`).
+    InFiles(Text),
     /// What the boot import brought in, said (`main`'s `import_toast`).
     Imported {
         /// How many wallets came in.
@@ -450,6 +452,16 @@ impl Feature for Files {
                     )
                 })
             }
+            Msg::KeepScanned(name, bytes) => {
+                Effects::none().change(PutInbox { name, bytes }, (), |(), done| {
+                    Msg::ScannedKept(
+                        done.map(|arrived| arrived.name)
+                            .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+                    )
+                })
+            }
+            Msg::ScannedKept(Ok(name)) => Effects::none().note(Refusal::InFiles(name)),
+            Msg::ScannedKept(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::ScannedPut(asked, Ok(arrived)) => {
                 let fx = Effects::none().out(Out::Landed(Landed::File(arrived.file)));
                 if arrived.how == Arrival::Renamed {
@@ -686,6 +698,8 @@ impl Feature for Files {
             | Msg::Described(..)
             | Msg::TakeScanned(..)
             | Msg::ScannedPut(..)
+            | Msg::KeepScanned(..)
+            | Msg::ScannedKept(_)
             | Msg::TakePublicKey(..)
             | Msg::PublicKeyPut(..)
             | Msg::TogetherRead(..)

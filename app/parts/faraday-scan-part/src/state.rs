@@ -146,6 +146,22 @@ impl Whole {
         self.into_parts()
     }
 
+    /// The code a card holds, read as `kind` in place of what it was.
+    pub(crate) fn card_of(
+        kind: Kind,
+        named: Option<Text>,
+        ext: &'static str,
+        data: Zeroizing<Vec<u8>>,
+    ) -> Whole {
+        Whole {
+            kind,
+            named,
+            ext,
+            data,
+            held: false,
+        }
+    }
+
     pub(crate) fn into_parts(self) -> (Option<Text>, &'static str, Zeroizing<Vec<u8>>) {
         (self.named, self.ext, self.data)
     }
@@ -493,7 +509,7 @@ impl State {
                 // its raw form, which every scanner but its own names, and whatever Scan the
                 // paperkey reads: the text above would change each byte that is no UTF-8.
                 } else if core::str::from_utf8(code).is_err()
-                    && (faraday_codec::kef::recognize(code).is_some()
+                    && (crate::public::krux(code).is_some()
                         || ask == ScanFor::Paperkey
                         || faraday_keys::gpg::is_paperkey(code))
                 {

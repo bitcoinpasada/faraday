@@ -13,7 +13,7 @@ One card per step: the contents, the passphrase and its options, and the code. T
 
 Above the steps, **Open a Krux code** reads a code that exists instead: **Scan a Krux code** and **From Files** each ask its passphrase and load the key it holds. Choose what the code holds.
 
-**Type it** takes **Text**, hidden until the eye shows it, and **Continue** goes on once there is some. **A loaded wallet** lists the loaded wallets, each by name and shape, and the code holds the wallet's public descriptor; with none loaded, the card says so. **This key's words** is offered while a key is loaded: the only key that has 12 or 24 English words is chosen at once, and with several each is listed by name and fingerprint. The code holds the words as Krux reads them back, under the same passphrase. The key's own BIP-39 passphrase is not in it: the Code card says so for a key that has one.
+**Type it** takes **Text**, hidden until the eye shows it, and **Continue** goes on once there is some. **A loaded wallet** lists the loaded wallets, each by name, and the code holds the wallet's public descriptor. **This key's words** is offered while a key is loaded: the only key that has 12 or 24 English words is chosen at once, and with several each is listed by name and fingerprint. The code holds the words as Krux reads them back, under the same passphrase. The key's own BIP-39 passphrase is not in it: the Code card says so for a key that has one.
 
 ## Passphrase
 
@@ -35,6 +35,6 @@ The passphrase encrypts the code, and the same passphrase opens it again. Type i
 
 The code is shown with its version, rounds, id, **Size** and **By hand**: that size's sheet, or **No** with **Largest** 37 × 37.
 
-**Check my code** takes **Passphrase of the code**. **Check** opens the code with it and shows **Checked**; a wrong one can be retried. **Skip** closes the check. **Copy by hand** shows a grid to copy onto the sheet, columns numbered and rows lettered, the squares every code of that size shares already black. **Show the code** returns. **Make another code** returns to the passphrase. **Done** leaves.
+**Check my code** takes **Passphrase of the code**. **Check** opens the code with it and shows **Checked**; a wrong one can be retried. **Skip** closes the check. **Copy by hand** shows a grid to copy onto the sheet, columns numbered and rows lettered, the squares every code of that size shares already black. **Show the code** returns. **Make another code** starts the tool again. **Done** leaves.
 
 On a wide screen, **Take with you** lists the picture, if any, and file, ticked. Its button writes the ticked ones, after asking to lock. A removed file shows **Make the file**. Leaving closes the list, not removing files.

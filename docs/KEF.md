@@ -1,7 +1,7 @@
 # KEF: Krux's encrypted code, read in full and written in two versions
 
 **Kind:** Spec
-**Open:** the Make card of the Krux codes tool stacks the passphrase, the options and the act (F351, `docs/FLOW-CONTAINER.md` §8.1); On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice and the Contents pick of a wallet (section 09's `faraday-krux` Open line says what each needs), of the seed's Krux item of the backup checklist (§15.1) its stick files (which wait for the backup flow's stick writes), the foot's **Not on Paper** after three scans without a match, and a code closed before its check read back from its `.kef` file with the grid at its mark (the item keeps the code in the session and the grid opens at its first block; its check on Paper, by the camera listed, is built as §15.1 says), and the read card of a scanner for anything with its **Open** and **Not encrypted** (§8). What a code opened on its sheet or in the tool holds that the scanner reads and that is no seed goes where its kind goes (a share or a codex32 string to its form of Add a key, or to the Seed card's or What do you have?'s own parts; an extended private key to Add a key's form of its kind; a wallet description and a PSBT where Home's Scan takes them, landing on Home); an aezeed and a code still sealed stand as the read card, as on `main`, but with only the ways over the device takes (no **Use in Lightning**, no **Keep in Files**); any other kind with no place there is named as not taken on the sheet: a WIF, as `main` named it on its scanner's line, and an address, an account key or a GPG key, which `main` filed; a description that does not load, or that the session refuses at its confirmation sheet's hold, is said on the sheet, which stays up (F356 point 9); a code read by a wallet's **Scan a key** stops at its read card, which has no **Open** yet, and Restore's Seeds card has no scan of its own (§6).
+**Open:** the Make card of the Krux codes tool stacks the passphrase, the options and the act (F351, `docs/FLOW-CONTAINER.md` §8.1); On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are, of the seed's Krux item of the backup checklist (§15.1) its stick files (which wait for the backup flow's stick writes), the foot's **Not on Paper** after three scans without a match, and a code closed before its check read back from its `.kef` file with the grid at its mark (the item keeps the code in the session and the grid opens at its first block; its check on Paper, by the camera listed, is built as §15.1 says), and the read card on Home's Scan, which names a Krux code on its line (`docs/SCANNING.md`'s Open line). What a code opened on its sheet or in the tool holds that the scanner reads and that is no seed goes where its kind goes (a share or a codex32 string to its form of Add a key, or to the Seed card's or What do you have?'s own parts; an extended private key to Add a key's form of its kind; a wallet description and a PSBT where Home's Scan takes them, landing on Home; an address to Check an address); any other public kind (an account key, a GPG public key, a signed message, a split sheet, an invoice, labels) is filed and said by its name, Files opening but over a spend and Spend from a backup, which stay on show, while any public kind with a secret beside it (a key, a link or a wallet file with a seed or a private key in it) is named as not taken and goes nowhere; a file sent in Faraday's envelope is filed as it was sent, whatever it holds, and Files marks it as a secret where its classifier finds one; a cosigner's key goes to the slot of a wallet being made that waits for one; an aezeed and a code still sealed stand as the read card, as on `main`, but with only the ways over the device takes (no **Use in Lightning**); any other kind with no place there is named as not taken on the sheet: a WIF, as `main` named it on its scanner's line, and an account key opened from What do you have?; a description that does not load, or that the session refuses at its confirmation sheet's hold, is said on the sheet, which stays up (F356 point 9); Restore's Seeds card has no scan of its own (§6).
 
 KEF (Krux Encryption Format) is an envelope for encrypted bytes: a label,
 a version, a PBKDF2 count and an AES payload. It is one project's
@@ -293,8 +293,8 @@ passphrase is asked for. A hostile code can demand 100,000,000.
   reports its count, so the bar is determinate.
 - The screen shows the count and the estimated time here, from a short timed
   run on the worker (`docs/WORKERS.md` §2.1): the count shows alone until
-  the time comes, and pressing **Open** never waits for it. Over 550,000, the most Krux itself writes (§10), the card says so
-  and asks once more: a person who made this code on a Krux did not choose it.
+  the time comes, and pressing **Open** never waits for it. Over 550,000, the most Krux itself writes (§10), the read card says
+  so and the passphrase sheet asks once more before it opens: a person who made this code on a Krux did not choose it.
 
 ### 7.3 A wrong passphrase that passes
 
@@ -340,8 +340,9 @@ So KEF is **the classifier's last arm** (`core/faraday-codec/src/classify.rs`,
    Text forms in Krux's order (§5), each re-encoding to the same text.
 
 A match never runs anything. It gives a card naming the version, id and count
-with **Open** and **Not encrypted**, which sends it on as an unknown
-code. The cost of a false match is one extra press, which is why the arm may
+with **Open**, which asks the passphrase on the sheet for the page the scanner was opened
+for, and **Not encrypted**, which puts up the card of an unknown code on the same scanner,
+never offered to be opened again. The cost of a false match is one extra press, which is why the arm may
 be this loose: it must accept whatever Krux wrote.
 
 An id is shown as text when it is UTF-8 with no control characters, otherwise
@@ -821,9 +822,9 @@ The list below is the Make card as `main` draws it, which stacks them. It reads,
 - The shared dice entry is `DiceEntry` in `app/features/faraday-randomness/src/dice.rs`: it holds
   the rolls, the list and the roller, knows nothing of who opened it, and gives back from Use the
   phrase, its bits and the simulated marks. Create a vault holds it
-  (`app/owners/faraday-vault-list/src/dice.rs`). The Krux flow does not open it on `next`, so
-  **Generate with dice** of §15.3 is not there yet (the Krux row's Open line in
-  `docs/spec/09-manifest.md`).
+  (`app/owners/faraday-vault-list/src/dice.rs`), and `faraday-keys-area` holds one for the Krux
+  tool, which stands in the Make card's place while it is open and is wiped with it. Its strength
+  line adds the bits the rounds are worth (§12), where Create a vault's adds its unlock cost.
 
 ### 15.4 A code too large for one QR
 

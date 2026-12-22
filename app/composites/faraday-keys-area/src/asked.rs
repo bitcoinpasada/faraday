@@ -41,6 +41,8 @@ pub enum KruxFor {
     Slot(u8),
     /// Add a key's own Scan, with what Add a key was begun for kept.
     AddKey,
+    /// The key scanner of this wallet, opened by a spend short of a key.
+    Wallet(faraday_kernel::WalletId),
 }
 
 /// A child's ask, on its way up with the child that made it.

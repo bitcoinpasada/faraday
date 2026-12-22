@@ -55,6 +55,20 @@ pub fn fact(fact: &Fact, s: &'static Strings) -> Text {
             path: Some(path),
         } => Text::fill(s.read_account_fact, &[master, path]),
         Fact::Account { master, path: None } => master.clone(),
+        Fact::KruxVersion(version, name) => Text::fill(
+            s.kef_version_fact,
+            &[&Text::num(u64::from(*version)), *name],
+        ),
+        Fact::KruxVersionId(version, id) => Text::fill(
+            s.kef_version_fact,
+            &[
+                &Text::num(u64::from(*version)),
+                &Text::fill(s.kef_id_fact, &[id]),
+            ],
+        ),
+        Fact::KruxId(id) => Text::fill(s.kef_id_fact, &[id]),
+        Fact::KruxCount(count) => Text::fill(s.kef_count_only, &[&Text::num(u64::from(*count))]),
+        Fact::KruxHigh => Text::of(s.kef_count_high),
     }
 }
 

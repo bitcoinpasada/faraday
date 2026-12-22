@@ -84,6 +84,14 @@ pub enum Msg {
     /// Withheld: the bytes are the scan's.
     #[withheld]
     TakeScanned(Text, Bytes),
+    /// A public code of a kind Home has no row for (a read card's Keep, or what a Krux code held):
+    /// the Inbox is asked to hold it under this name, and the person is told it is in Files.
+    /// Withheld: the bytes are the scan's.
+    #[withheld]
+    KeepScanned(Text, Bytes),
+    /// The session answered that file: the name it is kept under, or why not in the words a
+    /// screen shows.
+    ScannedKept(Result<Text, Text>),
     /// The session answered the file Home's Scan filed under this name: the file, or why not in the words a
     /// screen shows.
     ScannedPut(Text, Result<faraday_kernel::shared::session::Arrived, Text>),

@@ -26,7 +26,7 @@ const END: &[u8] = b"-----END PGP PRIVATE KEY BLOCK-----";
 /// [`Key::secret_key`], self-signatures made at `at`) in ASCII armour, as
 /// bytes in memory that is wiped: the lines of 64 characters GnuPG writes,
 /// a CRC-24 line, and no headers; the reader allows them, as the
-/// bytes written are checked whole. [`read_secret`] takes it back.
+/// bytes written are checked whole. [`read_secret_at`] takes it back.
 pub fn armor_secret(key: &Key, at: u32) -> Zeroizing<Vec<u8>> {
     let packets = key.secret_key(at);
     let mut b64 = Zeroizing::new(alloc::vec![0u8; packets.len().div_ceil(3) * 4]);
@@ -197,10 +197,4 @@ pub fn read_secret_at(armored: &[u8]) -> Option<(Key, u32)> {
     key.primary_seed.copy_from_slice(&primary[..]);
     key.subkey_seed.copy_from_slice(&subkey[..]);
     bool::from(key.secret_key(at).ct_eq(&data[..])).then_some((key, at))
-}
-
-/// Costs Ed25519 signatures. The key `armored` holds, when it is exactly
-/// what [`armor_secret`] writes ([`read_secret_at`]); otherwise `None`.
-pub fn read_secret(armored: &[u8]) -> Option<Key> {
-    read_secret_at(armored).map(|(key, _)| key)
 }

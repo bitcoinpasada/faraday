@@ -43,8 +43,8 @@ fn half_typed(run: &mut Run, held: &[u8]) {
 /// Owner: app
 #[test]
 fn a_stick_put_in_closes_the_krux_sheet() {
-    // A public address, which no page takes from a Krux code.
-    const ADDRESS: &[u8] = b"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    // A private key in WIF, which no page takes from a Krux code.
+    let held = super::krux_contents::WIF.as_bytes();
     let plug = |run: &mut Run, put_in| {
         let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
         run.fixtures.input(&[Scripted::Stick(stick, put_in)]);
@@ -58,12 +58,12 @@ fn a_stick_put_in_closes_the_krux_sheet() {
         run.watch_text();
         if opened {
             to_the_form(&mut run);
-            scanned_there(&mut run, ADDRESS);
+            scanned_there(&mut run, held);
             opened_with(&mut run, PASSPHRASE);
             assert!(says_not_taken(&run.texts()), "{:?}", run.texts());
             assert!(up(&run), "the sheet says so");
         } else {
-            half_typed(&mut run, ADDRESS);
+            half_typed(&mut run, held);
         }
         plug(&mut run, true);
         assert!(!up(&run), "opened {opened}: {:?}", run.texts());

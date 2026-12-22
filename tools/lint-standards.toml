@@ -52,7 +52,7 @@ reason = "The Starter's SHA-256 of the images it writes (sha2); the sums are com
 
 [[uncovered]]
 crate = "core/faraday-pgp"
-reason = "OpenPGP keys, signatures, revocations and paperkey, judged end to end by real GnuPG and paperkey in its tests (`core/faraday-pgp/tests/gnupg.rs`, `paperkey.rs`), not by an F79 area."
+reason = "OpenPGP keys, signatures, revocations and paperkey, judged end to end by real GnuPG and paperkey in its tests (`core/faraday-pgp/tests/it/gnupg.rs`, `paperkey.rs`), not by an F79 area."
 
 [[uncovered]]
 crate = "core/faraday-sb"

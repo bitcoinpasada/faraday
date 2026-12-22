@@ -30,6 +30,7 @@ faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-keys = { path = "../../../core/faraday-keys" }
+faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 faraday-ways-in = { path = "../../parts/faraday-ways-in" }
 

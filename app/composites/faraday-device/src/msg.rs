@@ -412,6 +412,13 @@ impl From<Press> for Msg {
         if let Some(p) = session_of(&press) {
             return Msg::Session(p);
         }
+        // A word of the Krux tool's Generate with dice opens the word list at it, over the page.
+        if let Press::Keys(faraday_keys_area::Press::Krux(faraday_present::FlowPress::Own(p))) =
+            &press
+            && let Some((list, word)) = p.dice_word()
+        {
+            return Msg::dice_word(list, word);
+        }
         match press {
             Press::Home(p) => Msg::Home(p.into()),
             Press::Find(p) => Msg::Find(p),

@@ -47,7 +47,7 @@ pub mod verify;
 use length::{NewFormat, OldLength, Subpacket, Subpackets, new_format_whole, old_format};
 
 pub use certificate::{Certificate, Refusal, Restored, restore};
-pub use secret::{armor_secret, dearmor, read_secret, read_secret_at};
+pub use secret::{armor_secret, dearmor, read_secret_at};
 pub use verify::{Unverified, verify_detached};
 
 use alloc::vec::Vec;
@@ -785,24 +785,19 @@ pub fn read_public_armor(bytes: &[u8]) -> Option<Armor> {
     read_public(bytes).map(|p| p.kind)
 }
 
-/// The block [`read_block`] reads, only when its checksum is there and
+/// One ASCII-armoured block of public packets: what the reader below
+/// (`read_block_packets`) takes, and only when its checksum is there and
 /// right. Without it a file is not taken for public: GnuPG 2.4 writes the
 /// checksum, and RFC 9580 makes it optional for a reader, which is a
 /// reason to read the block and not a reason to take it for public.
 pub fn read_public(bytes: &[u8]) -> Option<PublicArmor> {
-    let (block, crc_ok) = read_block(bytes)?;
-    crc_ok.then_some(block)
+    let block = read_block_packets(bytes)?;
+    block.crc_ok.then_some(block.armor)
 }
 
-/// One ASCII-armoured block of public packets, and whether its checksum
-/// line is there and right: what the reader below (`read_block_packets`)
-/// takes, and nothing else.
-pub fn read_block(bytes: &[u8]) -> Option<(PublicArmor, bool)> {
-    read_block_packets(bytes).map(|b| (b.armor, b.crc_ok))
-}
-
-/// A block of public packets read in full: what [`read_block`] says of
-/// it, the packets' bytes, and each packet's tag and body.
+/// A block of public packets read in full: what it holds, whether its
+/// checksum line is there and right, the packets' bytes, and each packet's
+/// tag and body.
 pub(crate) struct Block {
     pub(crate) armor: PublicArmor,
     pub(crate) crc_ok: bool,

@@ -255,7 +255,16 @@ impl Root for Demo {
             Input::Key(Key::Backspace) if search_shown => Some(search(Key::Backspace)),
             // Typing on a page of the device app goes to the feature whose field it holds. Tab
             // and Shift-Tab stay with the focus ring.
-            Input::Key(k) if device_page.is_some_and(|page| device_takes(page, k)) => {
+            // The Krux tool's dice entry has Enter too, as Use; elsewhere on its page Enter is the
+            // focus ring's.
+            Input::Key(k)
+                if device_page.is_some_and(|page| {
+                    device_takes(page, k)
+                        || *k == Key::Enter
+                            && page == faraday_device::Page::Keys(faraday_keys_area::Page::KefTool)
+                            && app.device().keys().krux_rolling()
+                }) =>
+            {
                 device_page.map(|page| Addr::App(Msg::Device(faraday_device::Msg::Key(page, *k))))
             }
             _ => None,

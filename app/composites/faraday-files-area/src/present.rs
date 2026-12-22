@@ -40,6 +40,7 @@ impl Worded for Refusal {
             Refusal::Practice => Line::Fixed(EN.gpg_practice_restores_nothing),
             Refusal::Gone => Line::Fixed(EN.wallet_no_such_file),
             Refusal::NotRemoved(why) | Refusal::NotKept(why) => Line::Filled(why.clone()),
+            Refusal::InFiles(name) => Line::Filled(Text::fill(EN.scanned_is_in_files, &[name])),
             Refusal::KeptAs(asked, kept) => Line::Filled(Text::fill(
                 EN.storage_event_kept_as,
                 &[asked.as_str(), kept.as_str()],

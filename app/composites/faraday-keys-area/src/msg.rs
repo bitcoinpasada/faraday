@@ -17,6 +17,8 @@ pub enum Msg {
     AddKey(faraday_add_key::Msg),
     /// A message from the krux page.
     Krux(faraday_krux::Msg),
+    /// A message for the Krux tool's dice entry (Generate with dice), the randomness feature's.
+    KruxDice(faraday_randomness::Msg),
     /// A message from the sheet that opens a Krux code over any page.
     KruxSheet(faraday_krux::Msg),
     /// A page asks for a Krux code to be opened: the page it is for, and where the code is.
@@ -376,6 +378,10 @@ pub enum Out {
     /// Withheld: it is the seed.
     #[withheld]
     SlotSeed(u8, Box<faraday_seeds::Opening>),
+    /// The seed a Krux code read by a wallet's key scanner held: it is matched to that wallet's
+    /// missing keys. Withheld: it is the seed.
+    #[withheld]
+    WalletSeed(faraday_kernel::WalletId, Box<faraday_seeds::Opening>),
     /// The seed a Krux code read on Add a key's own Scan held: the seed sheet's choice goes back to
     /// Add a key. Withheld: it is the seed.
     #[withheld]

@@ -18,6 +18,10 @@ use faraday_strings::EN;
 use crate::update::{add_key_out, keygen_out};
 use crate::{Ask, Asker, Body, Keys, Msg, Out, Page, State, body};
 
+// Marked again so the layer lint reads it as test-only.
+#[cfg(test)]
+mod krux_dice;
+
 /// Invariant: A message to a child of the keys area that is not built is answered with nothing, so a press or a stray message never reaches a stub's `todo!()`.
 /// Regression: the composite routed every message to its child, and a message to New key panicked in its stub update.
 /// Owner: app

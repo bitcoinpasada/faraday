@@ -38,6 +38,10 @@ pub struct State {
     pub(crate) add_key: faraday_add_key::State,
     #[lock(kept)]
     pub(crate) krux: faraday_krux::State,
+    /// The Krux tool's dice entry, its rolls and roller: apart from Add randomness's page, whose
+    /// batch, focus and camera are its own.
+    #[lock(kept)]
+    pub(crate) krux_dice: faraday_randomness::State,
     /// The sheet that opens a Krux code over any page: a flow of its own that never leaves its
     /// Read step, so what it asks comes back to it and not to the tool.
     #[lock(kept)]
@@ -111,6 +115,12 @@ impl State {
         faraday_krux::up(&self.krux_sheet)
     }
 
+    /// Whether the Krux tool's dice entry is on its card, so the page's keys are its rolls.
+    #[must_use]
+    pub fn krux_rolling(&self) -> bool {
+        self.krux.inner().rolling()
+    }
+
     /// The Secure Boot keys sheet's state.
     #[must_use]
     pub fn secure_boot(&self) -> &faraday_secure_boot::State {
@@ -132,6 +142,11 @@ impl State {
             codex_shares: <faraday_codex_shares::CodexShares as Feature>::start(carried, cx).0,
             add_key: <faraday_add_key::AddKey as Feature>::start(carried, cx).0,
             krux: <faraday_krux::Krux as Feature>::start(carried, cx).0,
+            // The roller is Faraday Demo's, in Practice (`main`'s `set_roller_offered`).
+            krux_dice: faraday_randomness::State::new(faraday_randomness::Offers {
+                pointer_keys: false,
+                roller: cx.view.mode.online,
+            }),
             krux_sheet: <faraday_krux::Krux as Feature>::start(carried, cx).0,
             krux_for: crate::KruxFor::default(),
             bip85: <faraday_bip85::Bip85 as Feature>::start(carried, cx).0,
