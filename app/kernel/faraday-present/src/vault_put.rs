@@ -59,7 +59,7 @@ pub fn part_words(s: &Strings, need: &Need, seed: &dyn Fn(usize) -> Text, keys: 
 /// A codex32 string's share index as it is read, in upper case, by the string's number.
 #[must_use]
 pub fn string_letter(j: usize) -> Text {
-    Text::from_char(faraday_plan::codex32::index_char(j).to_ascii_uppercase())
+    Text::from_char(faraday_plan::codex32::index_char(j).to_ascii_uppercase()) // public text: a string's letter
 }
 
 /// What a put the vault refused says, naming the vault (`name`, or "vault" where it has none):

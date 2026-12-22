@@ -554,7 +554,7 @@ pub enum SaveFrom {
     /// The passphrase of the session key of this fingerprint, without its words.
     Passphrase(faraday_bip::keys::Fingerprint),
     /// The session key's codex32 string at this share index.
-    String(faraday_bip::keys::Fingerprint, u8),
+    String(faraday_bip::keys::Fingerprint, u8), // public text: a string named by its key and its letter
     /// A share of the wallet's description: public text.
     Share(Box<ShareText>),
     /// This session wallet's description.
