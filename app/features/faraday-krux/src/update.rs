@@ -304,7 +304,7 @@ impl Krux {
                 {
                     return none;
                 }
-                self.not_code = false;
+                self.not_taken_goes();
                 let ticket = self.file.begin();
                 none.change(TakeFile(id), ticket, |ticket, got| {
                     FlowMsg::Own(Own::Taken { ticket, got })
@@ -319,6 +319,7 @@ impl Krux {
                 {
                     return none;
                 }
+                self.not_taken_goes();
                 none.out(Out::Scan(ScanFor::Krux))
             }
             Press::NotEncrypted => {
@@ -599,6 +600,20 @@ impl Krux {
         FlowFx::<Krux>::none()
     }
 
+    /// What the Read step says of a file or a code that was not taken goes as another is asked for,
+    /// and as the step is left.
+    fn not_taken_goes(&mut self) {
+        self.not_code = false;
+        self.handed = None;
+    }
+
+    /// The step on show is left: what it said of what was asked on it goes with it.
+    fn step_left(&mut self) {
+        self.not_taken_goes();
+        self.said = None;
+        self.typing = None;
+    }
+
     /// The read ends with what it gave handed on: the read, the eye and the typed passphrase go.
     fn end_read(&mut self, cx: &Ctx<'_>) {
         self.read = None;
@@ -665,8 +680,8 @@ impl Krux {
         // opens nothing here.
         self.reveal.forget();
         match landing {
-            Landing::Note | Landing::Bytes => FlowFx::<Krux>::none(),
-            Landing::Deeper => {
+            // The passphrase opened the code and is of no more use.
+            Landing::Note | Landing::Bytes | Landing::Deeper => {
                 self.clear_read(cx);
                 FlowFx::<Krux>::none()
             }
@@ -713,6 +728,9 @@ impl Krux {
         };
         self.said = None;
         self.made = None;
+        // The files offered to write were the code's before.
+        self.took = None;
+        self.save.forget();
         let ticket = self.draw.begin();
         none.change(
             Draw {
@@ -1228,10 +1246,12 @@ impl StepFlow for Krux {
         }
         match self.at {
             Step::Read => {
+                self.step_left();
                 self.at = Step::Contents;
                 Ok(FlowFx::<Krux>::none())
             }
             Step::Contents => {
+                self.step_left();
                 self.at = Step::Make;
                 Ok(FlowFx::<Krux>::none())
             }
@@ -1257,7 +1277,7 @@ impl StepFlow for Krux {
                     self.copying = false;
                 }
                 self.at = STEPS[n - 1];
-                self.typing = None;
+                self.step_left();
                 Back::Stepped
             }
         }
@@ -1272,11 +1292,18 @@ impl StepFlow for Krux {
             return false;
         }
         self.at = s;
-        self.typing = None;
+        self.step_left();
         true
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Krux> {
+        // What Make said was wrong is said of the passphrase and the options as they stood.
+        if matches!(
+            m,
+            Own::Press(_) | Own::Pass(..) | Own::Field(..) | Own::Rolled(_)
+        ) {
+            self.said = None;
+        }
         match m {
             Own::Press(p) => self.press(p, cx),
             Own::Pass(slot, msg) => self.pass_msg(slot, msg, cx),
@@ -1332,10 +1359,11 @@ impl StepFlow for Krux {
                 self.compare.forget();
                 self.save.forget();
                 self.check = Check::Idle;
+                self.said = None;
+                self.not_taken_goes();
                 self.copying = false;
                 self.dice.open = false;
                 self.read = None;
-                self.handed = None;
                 self.reveal.forget();
                 self.made = None;
             }

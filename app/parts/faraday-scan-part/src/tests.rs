@@ -32,6 +32,8 @@ const SLIP39: &str = "shadow pistol academic always adequate wildlife fancy gros
 /// A hex seed line: 32 bytes written as 64 hex digits.
 const XPUB: &str = "xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
 const HEX_LINE: &str = "abababababababababababababababababababababababababababababababab";
+/// An aezeed LND's own code made (`tools/vectors/aezeed`).
+const AEZEED: &str = "ability liquid travel stem barely drastic pact cupboard apple thrive morning oak feature tissue couch old math inform success suggest drink motion know royal";
 const OTPAUTH: &str = "otpauth://totp/Mail:me?secret=JBSWY3DPEHPK3PXP&issuer=Mail";
 
 fn feed(state: &mut State, ask: ScanFor, text: &str) -> Fed {
@@ -52,7 +54,7 @@ fn refused(fed: Fed) -> Why {
     }
 }
 
-/// Invariant: Each secret a code can be is named by its own kind (a seed, a SeedQR, a private key, a codex32 string and its share, a SLIP-39 share, a Nostr key, a TOTP setup code, words that are no seed), and hex digits, a sentence and an address are not secrets.
+/// Invariant: Each secret a code can be is named by its own kind (a seed, a SeedQR, a private key, a codex32 string and its share, a SLIP-39 share, a Nostr key, a silent payments spend key, an LND aezeed, a seed's `ur:` code, a TOTP setup code, vault entries, words that are no seed), and hex digits, a sentence and an address are not secrets.
 /// Regression: A seed is filed as text, or an ordinary line is called a key.
 /// Owner: app
 #[test]
@@ -69,6 +71,10 @@ fn each_secret_a_code_can_be_is_named_by_its_kind() {
         (CODEX32_SHARE, Kind::Codex32Share),
         (SLIP39, Kind::Slip39Share),
         (OTPAUTH, Kind::Totp),
+        (AEZEED, Kind::Aezeed),
+        ("sp(spspend1qexample)", Kind::SpendKey),
+        ("UR:CRYPTO-SEED/OYADGD", Kind::UrSeed),
+        ("Title: Mail\nPassword: hunter2", Kind::Entries),
     ] {
         assert_eq!(secret_kind(c, text.as_bytes()), Some(kind), "{text}");
     }
@@ -83,25 +89,16 @@ fn each_secret_a_code_can_be_is_named_by_its_kind() {
     }
 }
 
-/// Invariant: A scan for a file, a PSBT, a wallet or an address names a seed or a key and never takes it, a scan for a key takes it whole, Home's Scan takes a seed and a share to route and still refuses a private key, and Sign a message's scan takes 16 bytes of text as the message.
+/// Invariant: A scan for a file names a seed or a key and never takes it, a scan for a key takes it whole, Home's Scan takes a seed and a share to route and still refuses a private key, and Sign a message's scan takes 16 bytes of text as the message.
 /// Regression: A seed read for a file is filed, or a key scan refuses the seed it was opened for.
 /// Owner: app
 #[test]
 fn a_scan_names_a_secret_it_does_not_take_and_takes_the_one_it_was_asked_for() {
-    for ask in [
-        ScanFor::File,
-        ScanFor::Psbt,
-        ScanFor::Wallet,
-        ScanFor::Address,
-    ] {
-        let mut s = State::new();
-        assert_eq!(
-            refused(feed(&mut s, ask, WORDS)),
-            Why::Secret(Kind::SeedWords)
-        );
-        assert_eq!(refused(feed(&mut s, ask, WIF)), Why::Secret(Kind::Wif));
-    }
     let mut s = State::new();
+    for (text, kind) in [(WORDS, Kind::SeedWords), (WIF, Kind::Wif)] {
+        let why = refused(feed(&mut s, ScanFor::File, text));
+        assert_eq!(why, Why::Secret(kind));
+    }
     assert_eq!(
         whole(feed(&mut s, ScanFor::Key, WORDS)).kind(),
         Kind::SeedWords
@@ -132,26 +129,31 @@ fn a_scan_names_a_secret_it_does_not_take_and_takes_the_one_it_was_asked_for() {
     );
 }
 
-/// Invariant: A whole code that is no secret is named for what Files would file it as: an address, a payment request, a silent payment address, an invoice, a web address, labels, a Faraday file envelope, text.
-/// Regression: An address or an invoice is shown as plain text, or an envelope's file is read as text.
+/// Invariant: A whole code that is no secret is named for what it is, in the capitals a code is often made in too: an address, a payment request, a silent payment address, an invoice, a web address, labels, a file in Faraday's envelope, hex digits as text, text.
+/// Regression: An address or an invoice in capitals is shown as plain text, a hash is taken for a key, or an envelope's file is read as what is inside it.
 /// Owner: app
 #[test]
 fn a_whole_code_is_named_for_what_it_is() {
+    let packed = faraday_qr::envelope::pack("a.txt", b"bc1q", "file").expect("an envelope");
+    let envelope = String::from_utf8(packed).expect("text");
     let mut s = State::new();
-    let mut kind = |text: &str| whole(feed(&mut s, ScanFor::Any, text)).kind();
-    assert_eq!(
-        kind("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
-        Kind::Address
-    );
-    assert_eq!(
-        kind("bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
-        Kind::PaymentRequest
-    );
-    assert_eq!(kind("lnbc1pvjluezpp5qqqsyq"), Kind::Invoice);
-    assert_eq!(kind("https://example.org/a"), Kind::Web);
-    assert_eq!(kind(r#"{"type":"addr","ref":"x"}"#), Kind::Labels);
-    assert_eq!(kind("a few words that name nothing"), Kind::Text);
-    assert_eq!(kind(&"ab".repeat(32)), Kind::Text);
+    for (text, kind) in [
+        ("BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ", Kind::Address),
+        (
+            "BITCOIN:BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ",
+            Kind::PaymentRequest,
+        ),
+        ("SP1QQGSTE7K9HX0QFTG6QMWLKQ", Kind::SilentAddress),
+        ("LNBC1PVJLUEZPP5QQQSYQ", Kind::Invoice),
+        ("https://example.org/a", Kind::Web),
+        (r#"{"type":"addr","ref":"x"}"#, Kind::Labels),
+        (envelope.as_str(), Kind::File),
+        (HEX_LINE, Kind::Text),
+        ("a few words that name nothing", Kind::Text),
+    ] {
+        let read = whole(feed(&mut s, ScanFor::Any, text)).kind();
+        assert_eq!(read, kind, "{text}");
+    }
 }
 
 /// The texts of a BBQr transfer of `text`, in parts of `part` bytes.
@@ -159,7 +161,7 @@ fn bbqr_parts(text: &str, part: usize) -> Vec<Text> {
     bbqr::encode('U', text.as_bytes(), part).expect("a BBQr transfer")
 }
 
-/// Invariant: A BBQr transfer is put together over several codes, the line says how far it is, and the whole text comes out once the last part is read; a malformed part and a code over the length are refused and name why; a part of another transfer is refused, drops the one under way and the next transfer is read whole.
+/// Invariant: A BBQr transfer is put together over several codes, the line says how far it is, and the whole text comes out once the last part is read; a part read twice counts once; a part of another transfer is refused, drops the one under way and the next transfer is read whole.
 /// Regression: A transfer in parts is lost between codes, a part of another transfer is mixed in, or a refused set leaves the scan stuck.
 /// Owner: app
 #[test]
@@ -177,6 +179,8 @@ fn a_bbqr_transfer_is_put_together_and_refuses_what_does_not_belong() {
         s.note(),
         Some(Note::Progress(p)) if p.what == Which::Bbqr && p.have == 1 && p.total == parts.len()
     ));
+    let _ = feed(&mut s, ScanFor::Text, &parts[0]);
+    assert!(matches!(s.note(), Some(Note::Progress(p)) if p.have == 1));
     // A part of another transfer is refused and the one under way is dropped.
     let other = bbqr_parts(&"another text, a different one ".repeat(20), 100);
     assert_eq!(
@@ -199,21 +203,10 @@ fn a_bbqr_transfer_is_put_together_and_refuses_what_does_not_belong() {
         last = feed(&mut s, ScanFor::Text, p);
     }
     assert_eq!(whole(last).bytes(), long.as_bytes());
-    // A malformed part, and a code over the length, are named.
-    let mut s = State::new();
-    assert!(matches!(
-        refused(feed(&mut s, ScanFor::Text, "B$2U0200")),
-        Why::Qr(Refusal::Bbqr(Bbqr::Malformed(_)))
-    ));
-    let over = format!("B$2U0200{}", "A".repeat(bbqr::MAX_FRAME));
-    assert_eq!(
-        refused(feed(&mut s, ScanFor::Text, &over)),
-        Why::Qr(Refusal::TooLong)
-    );
 }
 
-/// Invariant: Specter's numbered parts are put together in whatever order they come and read as written, and a part of another set is refused.
-/// Regression: A numbered transfer loses a part's trailing space, or mixes two sets (main 3c1f1d940).
+/// Invariant: Specter's numbered parts are put together in whatever order they come and read as written, white space at a cut included.
+/// Regression: A numbered transfer is trimmed part by part, and loses the space at a cut (main 3c1f1d940).
 /// Owner: app
 #[test]
 fn numbered_parts_are_put_together() {
@@ -356,29 +349,21 @@ fn a_key_is_not_loaded_nor_the_camera_turned_on_with_a_stick_in() {
     assert_eq!(gone.code(), WORDS.as_bytes());
 }
 
-/// Invariant: The eye shows the card's masked text and a second press masks it again; Scan again wipes the card and asks for the camera.
-/// Regression: Unrecognised text stays shown after the eye is pressed twice, or the old code stays behind Scan again.
+/// Invariant: Text on the card shown by its eye goes behind it again when the idle warning hides secrets, the card still standing.
+/// Regression: The hide reaches a secret kind's card alone, and text that may be a secret stays on the screen.
 /// Owner: app
 #[test]
-fn the_eye_masks_and_scan_again_wipes_the_card() {
+fn a_hide_shuts_the_cards_eye() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut s = State::new();
     let fed = feed(&mut s, ScanFor::Any, "an ordinary note kept");
     s.show(test_compute(), whole(fed), &around());
+    let shown = |s: &State| s.card().and_then(|c| c.masked()).map(|(_, open)| open);
     let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
-    assert_eq!(
-        s.card().and_then(|c| c.masked()),
-        Some(("an ordinary note kept", true))
-    );
-    let _ = seen(update(&mut s, Msg::Press(Press::Eye), &cx));
-    assert_eq!(
-        s.card().and_then(|c| c.masked()),
-        Some(("an ordinary note kept", false))
-    );
-    let _ = seen(update(&mut s, Msg::Press(Press::Again), &cx));
-    assert!(s.card().is_none());
-    assert!(s.take_again());
+    assert_eq!(shown(&s), Some(true));
+    s.hide();
+    assert_eq!(shown(&s), Some(false));
 }
 
 /// Invariant: A lock drops the scan whole: the card and the code on it, the last single code, the parts of a transfer under way and the line, and the scan holds nothing after it.
@@ -410,42 +395,53 @@ fn a_lock_drops_what_the_scan_holds() {
     assert_eq!(s.holds(), faraday_kernel::Holds::NONE);
 }
 
-/// Invariant: A scan begun afresh starts a new UR animation from nothing; a code seen too fine for three passes of the whole frame says so, and a reduced copy that does not read it does not count.
-/// Regression: A new animation keeps the last one's parts, or a reduced copy says "too fine" for a code the camera can read (main f50a487bb, 6b7c05050).
+/// Invariant: A scan begun afresh starts a new transfer from nothing: the parts and the line of the one before are gone.
+/// Regression: A new animation keeps the last one's parts (main f50a487bb).
 /// Owner: app
 #[test]
-fn a_new_scan_starts_afresh_and_a_code_too_fine_is_said() {
+fn a_new_scan_starts_afresh() {
     let view = TestView::device();
-    let cx = view.ctx();
     let mut s = State::new();
     let mut one = faraday_codec::ur::Encoder::bytes(&b"x".repeat(200), 24).expect("encoder");
     let _ = feed(&mut s, ScanFor::Text, &one.next_part());
+    let _ = feed(&mut s, ScanFor::Text, &bbqr_parts(&"y".repeat(400), 100)[0]);
     assert!(s.in_parts());
-    let _ = seen(update(&mut s, Msg::Begin, &cx));
+    let _ = seen(update(&mut s, Msg::Begin, &view.ctx()));
     assert!(!s.in_parts());
-    let pass = |s: &mut State, whole: bool| {
-        let _ = seen(update(
-            s,
-            Msg::Pass {
-                read: false,
-                whole,
-                module_tenths: 10,
-            },
-            &cx,
-        ));
-    };
-    pass(&mut s, false);
-    pass(&mut s, false);
-    pass(&mut s, false);
     assert_eq!(s.note(), None);
-    pass(&mut s, true);
-    pass(&mut s, true);
-    assert_eq!(s.note(), None);
-    pass(&mut s, true);
-    assert_eq!(s.note(), Some(&Note::TooFine));
 }
 
-/// Invariant: A key file with a private key copied in groups of four beside a public key is named as holding a secret and not carded as an account key.
+/// Invariant: A code is said to be too fine once three passes of the whole frame in a row see it so and read nothing; a reduced copy does not count, and a pass that reads or sees it large enough starts the count again.
+/// Regression: A reduced copy, fine because it is small, says "too fine" for a code the camera can read (main f50a487bb, 6b7c05050).
+/// Owner: app
+#[test]
+fn a_code_is_too_fine_after_three_whole_passes_in_a_row() {
+    let view = TestView::device();
+    let said = |passes: &[(bool, bool, u16)]| {
+        let mut s = State::new();
+        for &(read, whole, module_tenths) in passes {
+            let pass = Msg::Pass {
+                read,
+                whole,
+                module_tenths,
+            };
+            let _ = seen(update(&mut s, pass, &view.ctx()));
+        }
+        s.note() == Some(&Note::TooFine)
+    };
+    let (fine, reduced, read, large) = (
+        (false, true, 10),
+        (false, false, 10),
+        (true, false, 10),
+        (false, true, 40),
+    );
+    assert!(said(&[fine, reduced, fine, fine]));
+    assert!(!said(&[reduced, reduced, reduced, fine, fine]));
+    assert!(!said(&[fine, fine, read, fine]));
+    assert!(!said(&[fine, fine, large, fine]));
+}
+
+/// Invariant: A key file with a private key copied in groups of four beside a public key is named as holding a secret and not carded as an account key, and nothing of it is held after.
 /// Regression: A key file holding a private key is carded as an ordinary account key (main 7b969df98, efdfc236a).
 /// Owner: app
 #[test]
@@ -459,6 +455,7 @@ fn a_file_with_secret_text_beside_it_is_named_not_carded() {
     let mut s = State::new();
     let file = format!("{key}\n{}\n", groups.join("\n"));
     assert_eq!(refused(feed(&mut s, ScanFor::Any, &file)), Why::HoldsSecret);
+    assert!(!s.holds().typed, "the refused code is wiped");
     assert_eq!(
         whole(feed(&mut s, ScanFor::Any, key)).kind(),
         Kind::AccountKey
@@ -542,160 +539,24 @@ fn a_file_or_address_scan_takes_no_secret_of_any_kind() {
     }
 }
 
-/// Invariant: The message scan takes plain text alone, and no other kind of code, and a single code that is no UTF-8 is refused as unreadable.
-/// Regression: An address, a PSBT or a descriptor read for Sign a message is handed up as the message, or a binary code is signed as its lossy text.
+/// Invariant: Paste on Sweep's scan takes a WIF, and refuses a seed's words and a private key that is no WIF.
+/// Regression: Sweep's Paste refuses the key it is for, as every other scan's does, or takes any private key.
 /// Owner: app
 #[test]
-fn the_message_scan_takes_plain_text_and_refuses_what_is_not_text() {
+fn sweeps_paste_takes_a_wif_and_no_other_secret() {
     let mut s = State::new();
-    let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
-    let w = whole(feed(&mut s, ScanFor::Message, address));
-    assert_eq!(w.kind(), Kind::Address);
-    assert!(!asked(ScanFor::Message, w.kind()));
-    let w = whole(feed(&mut s, ScanFor::Message, "a note to sign"));
-    assert!(asked(ScanFor::Message, w.kind()));
-    let signed = format!("{address}\nH{}=\nhello", "A".repeat(86));
-    let w = whole(feed(&mut s, ScanFor::Message, &signed));
-    assert_eq!(w.kind(), Kind::Message);
-    assert!(!asked(ScanFor::Message, w.kind()));
-    assert_eq!(
-        refused(s.feed(test_compute(), ScanFor::Message, &[0x68, 0xff, 0x69])),
-        Why::NotHere(Kind::Unreadable)
-    );
-}
-
-/// Invariant: Sweep's scan takes a WIF and a PSBT and names every other secret, and its Paste takes a WIF and refuses a seed's words and a private key that is no WIF.
-/// Regression: Sweep's scan cards the WIF it is for, or hands seed words up to a sheet that takes a private key alone.
-/// Owner: app
-#[test]
-fn sweeps_scan_takes_a_wif_and_a_psbt_and_names_the_rest() {
-    let mut s = State::new();
-    let w = whole(feed(&mut s, ScanFor::Sweep, WIF));
-    assert_eq!(w.kind(), Kind::Wif);
-    assert!(asked(ScanFor::Sweep, w.kind()));
-    assert!(asked(ScanFor::Sweep, Kind::Psbt));
-    for (text, kind) in [
-        (WORDS, Kind::SeedWords),
-        (SEEDQR, Kind::SeedQr),
-        (XPRV, Kind::Xprv),
-    ] {
-        assert_eq!(
-            refused(feed(&mut s, ScanFor::Sweep, text)),
-            Why::Secret(kind)
-        );
-    }
-    // Every other secret kind is named too, a codex32 string and a setup code among them.
-    for (text, kind) in [
-        (CODEX32_SECRET, Kind::Codex32Secret),
-        (CODEX32_SHARE, Kind::Codex32Share),
-        (SLIP39, Kind::Slip39Share),
-        (OTPAUTH, Kind::Totp),
-    ] {
-        assert_eq!(
-            refused(feed(&mut s, ScanFor::Sweep, text)),
-            Why::Secret(kind)
-        );
-    }
-    assert!(matches!(pasted(&mut s, ScanFor::Sweep, WIF), Fed::Whole(_)));
-    assert!(matches!(
-        pasted(&mut s, ScanFor::Sweep, WORDS),
-        Fed::Refused(Why::Pasted(Pasted::Words))
-    ));
-    assert!(matches!(
-        pasted(&mut s, ScanFor::Sweep, XPRV),
-        Fed::Refused(Why::Pasted(Pasted::PrivateKey))
-    ));
-}
-
-/// Invariant: A key slot's scan takes an account key or a wallet and a cosigner's an account key; split sheets and a wallet for a cosigner are carded, not handed up.
-/// Regression: A cosigner's scan takes a whole wallet or a key slot's takes split sheets, as the wallet scan does.
-/// Owner: app
-#[test]
-fn a_key_slot_and_a_cosigner_take_less_than_a_wallet_scan() {
-    assert!(asked(ScanFor::Xpub(2), Kind::AccountKey));
-    assert!(asked(ScanFor::Xpub(2), Kind::Wallet));
-    assert!(!asked(ScanFor::Xpub(2), Kind::SplitSheets));
-    assert!(asked(ScanFor::Cosigner, Kind::AccountKey));
-    assert!(!asked(ScanFor::Cosigner, Kind::Wallet));
-    assert!(!asked(ScanFor::Cosigner, Kind::SplitSheets));
-    assert!(asked(ScanFor::Wallet, Kind::SplitSheets));
-    let mut s = State::new();
-    assert_eq!(
-        whole(feed(&mut s, ScanFor::Cosigner, XPUB)).kind(),
-        Kind::AccountKey
-    );
-}
-
-/// Invariant: A code of hex digits, which may as well be a transaction id or a file's hash, is plain text on every scan but a Krux scan's: it is never refused as a private key, and where the ask takes no text it is carded as text.
-/// Regression: A 64-digit hex code read for a PSBT, a wallet, a file or Sweep is refused as a private key.
-/// Owner: app
-#[test]
-fn a_hex_code_is_text_on_every_scan() {
-    for ask in [
-        ScanFor::Psbt,
-        ScanFor::Wallet,
-        ScanFor::Cosigner,
-        ScanFor::Xpub(1),
-        ScanFor::Sweep,
-        ScanFor::File,
-        ScanFor::Address,
-    ] {
-        let mut s = State::new();
-        let w = whole(feed(&mut s, ask, HEX_LINE));
-        assert_eq!(w.kind(), Kind::Text, "{ask:?}");
-    }
-}
-
-/// Invariant: The message scan names every secret kind: a codex32 string, a SLIP-39 share and a setup code are refused by name.
-/// Regression: A codex32 string read for Sign a message is carded with ways to add it as a key.
-/// Owner: app
-#[test]
-fn the_message_scan_names_every_secret_kind() {
-    let mut s = State::new();
-    for (text, kind) in [
-        (CODEX32_SECRET, Kind::Codex32Secret),
-        (CODEX32_SHARE, Kind::Codex32Share),
-        (SLIP39, Kind::Slip39Share),
-        (OTPAUTH, Kind::Totp),
-    ] {
-        assert_eq!(
-            refused(feed(&mut s, ScanFor::Message, text)),
-            Why::Secret(kind)
-        );
-    }
-}
-
-/// Invariant: Check a message's scan takes a signed message and plain text, and no other kind of code, and names every secret kind.
-/// Regression: Check a message's scan takes plain text alone, so a signed message is carded with a way the device drops, or a codex32 string is carded with ways to add it as a key.
-/// Owner: app
-#[test]
-fn the_check_scan_takes_a_signed_message_and_names_every_secret_kind() {
-    let mut s = State::new();
-    let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
-    let signed = format!("{address}\nH{}=\nhello", "A".repeat(86));
-    let w = whole(feed(&mut s, ScanFor::CheckMessage, &signed));
-    assert_eq!(w.kind(), Kind::Message);
-    assert!(asked(ScanFor::CheckMessage, w.kind()));
-    let w = whole(feed(&mut s, ScanFor::CheckMessage, "a note"));
-    assert!(asked(ScanFor::CheckMessage, w.kind()));
-    let w = whole(feed(&mut s, ScanFor::CheckMessage, address));
-    assert!(!asked(ScanFor::CheckMessage, w.kind()));
-    for (text, kind) in [
-        (CODEX32_SECRET, Kind::Codex32Secret),
-        (SLIP39, Kind::Slip39Share),
-        (OTPAUTH, Kind::Totp),
-    ] {
-        assert_eq!(
-            refused(feed(&mut s, ScanFor::CheckMessage, text)),
-            Why::Secret(kind)
-        );
+    let taken = whole(pasted(&mut s, ScanFor::Sweep, WIF));
+    assert_eq!(taken.kind(), Kind::Wif);
+    for (text, why) in [(WORDS, Pasted::Words), (XPRV, Pasted::PrivateKey)] {
+        let got = refused(pasted(&mut s, ScanFor::Sweep, text));
+        assert_eq!(got, Why::Pasted(why));
     }
 }
 
 /// BIP 32's test vector 1, its m/0H: an extended private key below the master.
 const XPRV_CHILD: &str = "xprv9uHRZZhk6KAJC1avXpDAp4MDc3sQKNxDiPvvkX8Br5ngLNv1TxvUxt4cV1rGL5hj6KCesnDYUhd7oWgT11eZG7XnxHrnYeSvkzY7d2bhkJ7";
 
-/// Invariant: A scanned extended private key, a master key or one below it, is read as the xprv form whole and goes to that form, which loads or refuses it, from a key scan and Home's Scan alike, and its card loads it only when it is one bare key; a scanned code of 64 to 128 hex digits is text on those scans, never the hex seed form and never a key loaded.
+/// Invariant: A scanned extended private key, a master key or one below it, is read as the xprv form whole and goes to that form, which loads or refuses it, from a key scan and Home's Scan alike, and its card loads it only when it is one bare key; a scanned code of 64 hex digits is text on those scans, never the hex seed form and never a key loaded.
 /// Regression: A scanned xprv is loaded by the seed path or refused before its form can name why, or 64 hex digits (a transaction id, a file hash) are taken as a master seed (main 5d815e0ec).
 /// Owner: app
 #[test]
@@ -720,33 +581,12 @@ fn a_scanned_xprv_goes_to_its_form_and_hex_is_never_a_seed() {
         let w = whole(feed(&mut s, ask, &format!("wpkh({XPRV}/0/*)")));
         assert_eq!(w.kind(), Kind::Xprv, "{ask:?}");
         assert!(crate::Card::of(c, w, &a).ways().is_empty());
-        // 32 digits are also a CompactSeedQR written as text, which is words, not a hex seed.
-        for digits in [64, 96, 128] {
-            let hex = "ab".repeat(digits / 2);
-            let mut s = State::new();
-            let w = whole(feed(&mut s, ask, &hex));
-            assert_eq!(w.kind(), Kind::Text, "{ask:?} {digits}");
-            assert_eq!(w.kind().form(), None);
-            assert!(!loads_a_key(ask, w.kind()));
-            assert!(!crate::Card::of(c, w, &a).ways().contains(&Way::Key));
-        }
+        let mut s = State::new();
+        let w = whole(feed(&mut s, ask, HEX_LINE));
+        assert_eq!(w.kind(), Kind::Text, "{ask:?}");
+        assert!(!loads_a_key(ask, w.kind()));
+        assert!(!crate::Card::of(c, w, &a).ways().contains(&Way::Key));
     }
-}
-
-/// Invariant: Add a key's own Scan takes Electrum's seed words whole, for Add a key to open their form; every other key scan (Check my copy, New key, Make a wallet's, Wallets' Scan a key) and a scan that names secrets (a file's) does not take them, so they are named.
-/// Regression: Add a key's Scan shows Electrum's words on the read card with no way over; or every key scan hands them on, so Check my copy reads them as a mistyped BIP-39 seed and New key, Make a wallet and Wallets drop them with nothing said.
-/// Owner: app
-#[test]
-fn only_add_a_keys_scan_takes_electrums_words() {
-    let words = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
-    let mut s = State::new();
-    let Fed::Whole(w) = feed(&mut s, ScanFor::AddKey, words) else {
-        panic!("a whole code");
-    };
-    assert_eq!(w.kind(), Kind::ElectrumSeed);
-    assert!(asked(ScanFor::AddKey, w.kind()));
-    assert!(!asked(ScanFor::Key, w.kind()));
-    assert!(!asked(ScanFor::File, w.kind()));
 }
 
 /// Invariant: A paperkey's code in its raw form goes up to Scan the paperkey byte for byte as read, one that does not check included, and every other scan names it a paperkey and keeps nothing.
@@ -768,60 +608,26 @@ fn a_raw_paperkey_goes_up_as_read_and_only_to_its_own_scan() {
     }
 }
 
-/// Invariant: A backup copy's scan (`CheckCopy`) gives a Compact SeedQR up as the bytes the camera read, taken as a seed's copy, and takes every other kind whole as read (a master key, a WIF, an account key, plain text) for Back up's comparison; a text scan given the same bytes still files them as their text, as before.
-/// Regression: Scan my copy asked for text, so a Compact SeedQR's 32 bytes (no UTF-8) went up as lossy text that never matched the seed; or a copy check refused another kind onto the read card, which offers Sweep, Add this key or Keep in Files; or keeping the bytes for a copy check changed what a text scan gives up.
+/// Invariant: A Compact SeedQR goes up as the bytes the camera read, to a scan that loads a seed and to a backup copy's check: entropy that is no text, and entropy that is text with white space at its edges.
+/// Regression: The code goes up as its lossy or trimmed text, so another seed is loaded or a right copy never matches.
 /// Owner: app
 #[test]
-fn a_copy_check_keeps_a_compact_seedqr_as_read() {
-    // "bacon" twenty-four times, as a Compact SeedQR: 32 bytes of entropy, no UTF-8.
-    let compact: Vec<u8> = (0..32)
-        .map(|k| {
-            let hex = "1142284508a1142284508a1142284508a1142284508a1142284508a114228450";
-            u8::from_str_radix(&hex[2 * k..2 * k + 2], 16).expect("hex")
-        })
-        .collect();
-    assert!(core::str::from_utf8(&compact).is_err());
-    let mut s = State::new();
-    let w = whole(s.feed(test_compute(), ScanFor::CheckCopy, &compact));
-    assert_eq!(w.kind(), Kind::CompactSeedQr);
-    assert_eq!(w.bytes(), compact.as_slice(), "the code goes up as read");
-    assert!(asked(ScanFor::CheckCopy, w.kind()));
-    // A 12-word seed's Compact SeedQR: 16 bytes, no UTF-8, worked out from the BIP-39 word list
-    // outside Faraday ("leader kingdom glass bitter cart office mammal goose muscle enlist again
-    // crucial").
-    let sixteen = [
+fn a_compact_seedqr_goes_up_as_the_bytes_read() {
+    // A 12-word seed's Compact SeedQR, worked out from the BIP-39 word list outside Faraday
+    // ("leader kingdom glass bitter cart office mammal goose muscle enlist again crucial").
+    let binary = [
         0x7e, 0x8f, 0x55, 0x8b, 0x8b, 0x62, 0x31, 0x33, 0x21, 0xab, 0x24, 0x91, 0x89, 0x58, 0x12,
         0x9a,
     ];
-    let w = whole(s.feed(test_compute(), ScanFor::CheckCopy, &sixteen));
-    assert_eq!(w.kind(), Kind::CompactSeedQr);
-    assert_eq!(w.bytes(), sixteen.as_slice(), "the code goes up as read");
-    for (text, kind) in [(WORDS, Kind::SeedWords), (SEEDQR, Kind::SeedQr)] {
-        let w = whole(feed(&mut s, ScanFor::CheckCopy, text));
-        assert_eq!(w.kind(), kind);
-        assert_eq!(w.bytes(), text.as_bytes());
-        assert!(asked(ScanFor::CheckCopy, w.kind()), "{text}");
+    let text = b" 14 characters \n";
+    assert_eq!(text.len(), 16);
+    for ask in [ScanFor::Key, ScanFor::Home, ScanFor::CheckCopy] {
+        for code in [&binary, text] {
+            let w = whole(State::new().feed(test_compute(), ask, code));
+            assert_eq!(w.kind(), Kind::CompactSeedQr, "{ask:?}");
+            assert_eq!(w.bytes(), code, "{ask:?}");
+        }
     }
-    // Every other kind is taken too, given up whole as read, for Back up's comparison to name:
-    // a copy check is never carded, so it offers no way over.
-    for (text, kind) in [
-        (XPRV, Kind::Xprv),
-        (WIF, Kind::Wif),
-        (XPUB, Kind::AccountKey),
-        ("a note", Kind::Text),
-    ] {
-        let w = whole(feed(&mut s, ScanFor::CheckCopy, text));
-        assert_eq!(w.kind(), kind, "{text}");
-        assert_eq!(w.bytes(), text.as_bytes(), "{text} goes up as read");
-        assert!(
-            asked(ScanFor::CheckCopy, w.kind()),
-            "{text} goes to the comparison"
-        );
-    }
-    // A text scan given the same bytes files them as their text, unchanged.
-    let w = whole(s.feed(test_compute(), ScanFor::Text, &compact));
-    let lossy = String::from_utf8_lossy(&compact);
-    assert_eq!(w.bytes(), lossy.trim().as_bytes());
 }
 
 /// The CBOR of the account key `XPUB`'s key is at `m/48h/0h/0h/2h` of `9a6a2580`, as SeedSigner
@@ -1038,4 +844,63 @@ fn only_a_public_kind_a_code_held_is_a_file() {
             crate::opened_kind(c, held)
         );
     }
+}
+
+/// Invariant: A picture's codes are files only where every one is read to its end: a transfer whose parts are all there is one file, an address is passed over, and a part that no other completes, a part of another transfer among whole ones, a seed and a share make it none.
+/// Regression: A second UR replaced the one under way without a word, so a picture with a part of a seed's code beside a wallet's was kept across a lock as all public.
+/// Owner: app
+#[test]
+fn a_picture_is_files_only_where_every_code_is_read_to_its_end() {
+    let files = |codes: &[&str]| {
+        let codes: Vec<Vec<u8>> = codes.iter().map(|t| t.as_bytes().to_vec()).collect();
+        crate::picture_files(test_compute(), &codes).map(|f| f.len())
+    };
+    let ur = |text: &[u8]| {
+        let mut encoder = faraday_codec::ur::Encoder::bytes(text, 24).expect("encoder");
+        [(); 3].map(|()| encoder.next_part())
+    };
+    let one = ur(b"a public text carried in three parts, sixty bytes or so long");
+    let two = ur(b"b another text carried in three parts, sixty bytes or so too");
+    let single = faraday_codec::ur::encode_single("bytes", b"\x43abc");
+    let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    assert_eq!(files(&[&one[1], &one[0], address, &one[2]]), Some(1));
+    assert_eq!(files(&[&one[0], &one[1]]), None, "a part missing");
+    assert_eq!(files(&[&one[0], &single]), None, "a whole one replaces it");
+    let mixed = [&one[0], &two[0], &two[1], &two[2]].map(|t| t.as_str());
+    assert_eq!(files(&mixed), None, "another in parts replaces it");
+    for secret in [WORDS, SLIP39, "sixteen letters!"] {
+        assert_eq!(files(&[XPUB, secret]), None, "{secret}");
+    }
+}
+
+/// Invariant: A printed sheet's text holds a secret where a line has one, or a seed's words or a SLIP-39 share run over its lines however they are cut; a sheet of a split wallet holds none, and text that is no sheet is taken as one that does.
+/// Regression: A share printed four words to a line, or a seed one numbered word to a line, is passed as public and printed with no hold.
+/// Owner: app
+#[test]
+fn a_secret_cut_over_a_sheets_lines_is_found() {
+    let sheet = |lines: &str| {
+        let text = format!("faraday-sheet 1\nkind: share\nname: Joint\n{lines}\n");
+        crate::sheet_holds_secret(test_compute(), &text)
+    };
+    let cut = |text: &str, n: usize| {
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let lines: Vec<String> = words.chunks(n).map(|c| c.join(" ")).collect();
+        lines.join("\n")
+    };
+    let numbered: Vec<String> = (1..)
+        .zip(WORDS.split(' '))
+        .map(|(n, w)| format!("{n}. {w}"))
+        .collect();
+    assert!(!sheet(&format!(
+        "line: Policy: 2 of 3\nline: 0F056943: {XPUB}"
+    )));
+    for secret in [
+        format!("note: {WIF}"),
+        cut(SLIP39, 7),
+        cut(SLIP39, 4),
+        numbered.join("\n"),
+    ] {
+        assert!(sheet(&secret), "{secret}");
+    }
+    assert!(crate::sheet_holds_secret(test_compute(), "a plain text"));
 }

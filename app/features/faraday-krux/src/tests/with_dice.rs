@@ -23,9 +23,9 @@ fn rolled_words_fill_the_passphrase() {
         let dice = button_press(&k, &v, faraday_strings::EN.kef_form_dice);
         let _ = press(&mut k, &v, dice);
         let _ = give(&mut k, &v, Own::Rolled(SecretText::of(words)));
-        assert!(!k.dice_open());
-        assert!(k.pass(Slot::Make).ready(), "both boxes agree");
-        assert_eq!(k.pass(Slot::Make).secret().as_str(), want);
+        assert!(!k.inner().dice_open());
+        assert!(k.inner().pass(Slot::Make).ready(), "both boxes agree");
+        assert_eq!(k.inner().pass(Slot::Make).secret().as_str(), want);
     }
 }
 
@@ -36,11 +36,11 @@ fn rolled_words_fill_the_passphrase() {
 fn rounds_make_refuses_add_no_strength() {
     let v = TestView::device().with_selftest_passed();
     let mut k = on_make(&v);
-    assert!(k.cost_bits() > 0.0);
+    assert!(k.inner().cost_bits() > 0.0);
     for refused in ["9999999", "500001", "9999", ""] {
         let typed = faraday_text_field::Msg::Fill(SecretText::of(refused));
         let _ = give(&mut k, &v, Own::Field(Field::Rounds, typed));
-        assert!(k.cost_bits() <= 0.0, "{refused}");
+        assert!(k.inner().cost_bits() <= 0.0, "{refused}");
     }
 }
 
@@ -55,11 +55,11 @@ fn make_waits_while_the_dice_are_out() {
     let _ = press(&mut k, &v, dice);
     assert!(drawn(&k, &v).is_empty());
     assert!(matches!(
-        StepFlow::onward(&k, &v.ctx().view),
+        StepFlow::onward(k.inner(), &v.ctx().view),
         Onward::Hidden
     ));
     assert!(forward(&mut k, &v).changes.is_empty());
     let typed = Own::Pass(Slot::Make, PassMsg::Fill(SecretText::of("two")));
     let _ = give(&mut k, &v, typed);
-    assert_eq!(k.pass(Slot::Make).secret().as_str(), "one");
+    assert_eq!(k.inner().pass(Slot::Make).secret().as_str(), "one");
 }

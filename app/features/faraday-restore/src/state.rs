@@ -87,6 +87,8 @@ pub struct Restore {
     pub(crate) file_name: Option<Text>,
     /// The share files of Files still to read, after the one being read.
     pub(crate) sheets: Vec<faraday_kernel::FileId>,
+    /// Why the first of the share files read gave nothing, said once all were read.
+    pub(crate) sheet_unread: Option<crate::NotRead>,
     /// A Coldcard export of a single-sig and a silent payments account waits for the account
     /// sheet: which loads. Public: the scan key sees payments and spends none.
     pub(crate) account_ask: Option<faraday_present::account::AccountAsk>,
@@ -298,6 +300,7 @@ impl Restore {
             reading: faraday_kernel::Waiting::default(),
             file_name: None,
             sheets: Vec::new(),
+            sheet_unread: None,
             account_ask: None,
             following: false,
             moved: None,

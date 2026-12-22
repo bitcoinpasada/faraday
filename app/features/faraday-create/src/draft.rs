@@ -46,7 +46,8 @@ impl FromWallet {
     /// What slot `slot` holds while the creation is a `kind` wallet at `account`, when the
     /// wallet's key there is a cosigner's xpub: that xpub at the wallet's own account, kind and
     /// path choice (`bip87`), which it gives and no other, and only when the xpub's own origin
-    /// is at that path; left for the cosigner otherwise. `None` for a slot whose key is held.
+    /// is at that path; left for the cosigner otherwise. A path with no account (`m/45'`) is the
+    /// same at any. `None` for a slot whose key is held.
     pub(crate) fn xpub_slot(
         &self,
         slot: usize,
@@ -55,9 +56,10 @@ impl FromWallet {
         bip87: bool,
     ) -> Option<Source> {
         let text = self.xpubs.get(slot)?.as_ref()?;
+        let same_account = account == self.account || !(kind.has_account() || bip87);
         Some(
             if kind == self.kind
-                && account == self.account
+                && same_account
                 && bip87 == self.bip87
                 && at_kind(kind, text, bip87)
             {
@@ -446,11 +448,14 @@ impl Draft {
         }
     }
 
-    /// Puts `source` in slot `slot`; the pick is made, and the next empty slot is the one open.
+    /// Puts `source` in slot `slot`; its pick is made, and the next empty slot is the one open. A
+    /// slot opened again keeps its pick while a key comes into another.
     pub(crate) fn set_slot(&mut self, slot: u8, source: Source) {
         if let Some(s) = self.slots.get_mut(usize::from(slot)) {
             *s = source;
-            self.pick = None;
+            if self.pick == Some(slot) {
+                self.pick = None;
+            }
         }
     }
 

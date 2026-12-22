@@ -84,6 +84,7 @@ pub(crate) fn made(
         PassphraseThen::Fingerprint => done(Ok(PassphrasedKey {
             fingerprint,
             key: None,
+            new: false,
         })),
         PassphraseThen::Add => {
             if state.moving() {
@@ -95,6 +96,7 @@ pub(crate) fn made(
                 let fx = done(Ok(PassphrasedKey {
                     fingerprint,
                     key: Some(key),
+                    new: true,
                 }));
                 return fx
                     .out(crate::update::said(session::Changed::KeyCame(key)))
@@ -105,6 +107,7 @@ pub(crate) fn made(
                 (Some(key), Some(Refusal::Duplicate(_))) => done(Ok(PassphrasedKey {
                     fingerprint,
                     key: Some(key),
+                    new: false,
                 })),
                 (_, Some(why)) => done(Err(why.clone())),
                 (_, None) => done(Err(Refusal::Words(Text::of("")))),
