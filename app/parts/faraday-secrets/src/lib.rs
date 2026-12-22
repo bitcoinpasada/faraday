@@ -31,5 +31,5 @@ pub use faraday_scan_part::{
 pub use kind::{Exposure, SecretKind, exposure, may_be_secret};
 pub use state::{Answer, Finished, InVault, Read, State};
 pub use text_check::{MAX_TEXT, TextCheck, check, without_invisible};
-pub use vault_held::{HeldRecord, read_vault, vault_others, vault_token, vault_tokens};
 pub use update::{Msg, Press, look_in_vault, update};
+pub use vault_held::{HeldRecord, read_vault, vault_others, vault_token, vault_tokens};

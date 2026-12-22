@@ -119,8 +119,13 @@ fn change(f: &mut BackupFlow, map: Vec<Holds>) -> Vec<String> {
 /// The change is refused as `why`, and the plan stays as it was.
 fn stays(mut f: BackupFlow, map: Vec<Holds>, why: Stays) {
     let kept = f.wallet.as_ref().map(|w| w.answers.clone());
-    assert_eq!(change(&mut f, map), vec![line(|s| Said::Stays(why).words(s))]);
+    let (plan, slots) = (f.plan.clone(), f.slots.clone());
+    assert_eq!(
+        change(&mut f, map),
+        vec![line(|s| Said::Stays(why).words(s))]
+    );
     assert_eq!(f.wallet.as_ref().map(|w| w.answers.clone()), kept);
+    assert!(f.plan == plan && f.slots == slots);
     assert_eq!(f.step, Step::Write);
 }
 

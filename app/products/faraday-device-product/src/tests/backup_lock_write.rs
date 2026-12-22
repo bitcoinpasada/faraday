@@ -7,8 +7,8 @@
 
 use faraday_backup::Press as BackUp;
 use faraday_backup::board::{BoardPress, Ready, Thing, Zone};
-use faraday_plan::Item;
 use faraday_fixture_adapters::{Fixtures, Scripted};
+use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::StickId;
 use faraday_present::FlowPress;

@@ -203,11 +203,7 @@ impl Round {
             n: 1,
         };
         let change = AnyChange::Vaults(Change::WalletCopy(Box::new(ask)));
-        let mut fx = seen(route::<Vaults>(
-            &mut self.state,
-            Msg::Given(id, change),
-            cx,
-        ));
+        let mut fx = seen(route::<Vaults>(&mut self.state, Msg::Given(id, change), cx));
         let Some((_, Done::Vaults(vaults::Done::WalletCopy(answer)))) = fx.dones.drain(..).next()
         else {
             panic!("a copy is answered once")
@@ -450,7 +446,8 @@ fn a_seeds_codex32_set_is_asked_about_and_left_out() {
 /// words, the extension), the extension in the plan's vault or kept `apart`; the seed loaded, or
 /// in the holder with its extension.
 fn electrum_copied(apart: bool, loaded: bool) -> Vec<[bool; 2]> {
-    const WORDS: &str = "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    const WORDS: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
     let with = TestView::device()
         .with_selftest_passed()
         .with_electrum_key(WORDS, PASSPHRASE);
@@ -514,7 +511,12 @@ fn a_passphrase_goes_only_into_the_vault_the_plan_keeps_it_in() {
     round.ask.answers.places = vaults.len();
     round.ask.answers.map = Some(
         sticks
-            .chain(vaults.iter().enumerate().map(|(v, h)| spot(At::Vault(v), h.clone())))
+            .chain(
+                vaults
+                    .iter()
+                    .enumerate()
+                    .map(|(v, h)| spot(At::Vault(v), h.clone())),
+            )
             .collect(),
     );
     assert!(round.copy(&view.ctx()).is_ok());
@@ -591,7 +593,10 @@ fn a_vault_with_no_room_for_the_seal_counts_leaves_every_vault_unchanged() {
     store.lower_limit(1);
     let filled = store.records(free.added[0]).counted(cx.compute);
     let mut full = round(&view);
-    full.state.open.store.lower_limit(filled.expect("a count") + 16);
+    full.state
+        .open
+        .store
+        .lower_limit(filled.expect("a count") + 16);
     let name = full.state.open.label_of(full.added[0]).expect("open");
     full.stops(&cx, &CopyStop::Vault(name, PutRefusal::NoRoom));
 }

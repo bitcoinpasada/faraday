@@ -14,8 +14,8 @@ use faraday_text::{Text, text};
 use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::plan::{Plan, PublicOn, Target, VaultPlan, stick_target};
-use crate::wallet_edit::has_pieces;
 use crate::wallet::{SeedKept, ShapeKept, WalletPart, sealed_marks};
+use crate::wallet_edit::has_pieces;
 
 /// The wallet's checklist as Back up hands it over at its Lock and write.
 pub struct Handed {

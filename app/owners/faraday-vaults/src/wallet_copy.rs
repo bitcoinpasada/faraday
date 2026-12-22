@@ -347,13 +347,10 @@ fn from_session(
     let seed_pass = copy.ask.shape.seeds.get(s)?.passphrase;
     let session = cx.view.session;
     let held = |fp: Fingerprint| {
-        session
-            .keys()
-            .all()
-            .any(|k| {
-                let words = k.has_words() || k.electrum.is_some();
-                k.fingerprint == fp && (words || !seed_pass)
-            })
+        session.keys().all().any(|k| {
+            let words = k.has_words() || k.electrum.is_some();
+            k.fingerprint == fp && (words || !seed_pass)
+        })
     };
     let fp = [Some(want.fp), (!want.pass).then_some(name)]
         .into_iter()

@@ -14,12 +14,12 @@ use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, pass_model_keye
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
+use crate::Stays;
 use crate::edit;
 use crate::kind::Kind;
 use crate::live::Purpose;
 use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
-use crate::Stays;
 use crate::sticks::Problem;
 use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
@@ -59,9 +59,8 @@ impl Worded for Said {
             Said::PastLock => Line::Fixed(show.strings().backup_flow_past_lock),
             Said::Stays(why) => {
                 let s = show.strings();
-                let of = |line, v: usize| {
-                    Line::Filled(Text::fill(line, &[&Text::num(v as u64 + 1)]))
-                };
+                let of =
+                    |line, v: usize| Line::Filled(Text::fill(line, &[&Text::num(v as u64 + 1)]));
                 match *why {
                     Stays::Files => Line::Fixed(s.backup_flow_files_after_lock),
                     Stays::Written => Line::Fixed(s.backup_flow_written_stays),

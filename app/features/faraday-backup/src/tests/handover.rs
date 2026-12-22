@@ -155,7 +155,10 @@ fn a_vault_is_handed_over_with_what_it_held_before_the_first_save() {
     let _ = save_into(&mut flow, 0, Ok(()), &cx);
     let handed = lock_and_write(&mut flow, &cx).expect("handed over");
     let vault = handed.opens.first().expect("the plan's vault");
-    assert_eq!(vault.before, vec![Text::of(&format!("w{}", other.checksum()))]);
+    assert_eq!(
+        vault.before,
+        vec![Text::of(&format!("w{}", other.checksum()))]
+    );
 }
 
 /// Invariant: Lock and write is refused while two vaults of the plan are one open vault, and says to unlock every vault.

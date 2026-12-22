@@ -549,7 +549,8 @@ impl StepFlow for BackupFlow {
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
-            | Own::Wallet(_) | Own::Plan(_)
+            | Own::Wallet(_)
+            | Own::Plan(_)
             | Own::BackUpBegun { .. }
             | Own::Deleted { .. }
             | Own::Emptied { .. }
@@ -741,7 +742,8 @@ fn gated(m: &Own) -> Gated {
         | Own::ScanPaperkey
         | Own::PaperkeyScanned(_)
         | Own::ShowVault(_)
-        | Own::Wallet(_) | Own::Plan(_)
+        | Own::Wallet(_)
+        | Own::Plan(_)
         | Own::BackUpBegun { .. }
         | Own::Deleted { .. }
         | Own::Emptied { .. }

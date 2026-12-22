@@ -31,7 +31,12 @@ pub struct HeldRecord {
 /// Costs a PBKDF2 and two elliptic-curve multiplications per key record, and a description read
 /// per wallet, plan and share record. The records of open vault `v`.
 #[must_use]
-pub fn read_vault(store: &OpenVaults, c: &Compute, network: Network, v: VaultId) -> Vec<HeldRecord> {
+pub fn read_vault(
+    store: &OpenVaults,
+    c: &Compute,
+    network: Network,
+    v: VaultId,
+) -> Vec<HeldRecord> {
     store
         .records(v)
         .iter()
