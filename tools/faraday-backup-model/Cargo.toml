@@ -1,0 +1,37 @@
+[package]
+name = "faraday-backup-model"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dev-dependencies]
+faraday-runtime = { path = "../../runtime/faraday-runtime", features = ["test-support"] }
+faraday-settings = { path = "../../app/owners/faraday-settings" }
+faraday-session = { path = "../../app/owners/faraday-session" }
+faraday-vaults = { path = "../../app/owners/faraday-vaults" }
+faraday-vault-unlock = { path = "../../app/owners/faraday-vault-unlock" }
+faraday-vault-contents = { path = "../../app/owners/faraday-vault-contents" }
+faraday-wallets-area = { path = "../../app/composites/faraday-wallets-area", features = ["test-support"] }
+faraday-backup = { path = "../../app/features/faraday-backup", features = ["test-support"] }
+faraday-backup-flow = { path = "../../app/features/faraday-backup-flow", features = ["test-support"] }
+faraday-kernel = { path = "../../app/kernel/faraday-kernel" }
+faraday-atoms = { path = "../../kit/faraday-atoms" }
+faraday-organisms = { path = "../../kit/faraday-organisms" }
+faraday-keys = { path = "../../core/faraday-keys", features = ["master-for-tests"] }
+faraday-vault = { path = "../../core/faraday-vault" }
+faraday-plan = { path = "../../core/faraday-plan" }
+faraday-bip = { path = "../../core/faraday-bip" }
+faraday-crypto = { path = "../../core/faraday-crypto" }
+faraday-port = { path = "../../core/faraday-port" }
+faraday-text = { path = "../../core/faraday-text" }
+faraday-fixture-adapters = { path = "../faraday-fixture-adapters" }
+faraday-app-test = { path = "../faraday-app-test" }
+faraday-testkit = { path = "../faraday-testkit" }
+
+[lints]
+workspace = true
+
+[package.metadata.faraday]
+layer = "tool"
+checks = "app"

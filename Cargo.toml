@@ -141,6 +141,7 @@ members = [
     "tools/crosscheck",
     "tools/faraday-alloc-count",
     "tools/faraday-app-test",
+    "tools/faraday-backup-model",
     "tools/faraday-fixture-adapters",
     "tools/faraday-leak-scan",
     "tools/faraday-leaks",

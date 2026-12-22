@@ -891,6 +891,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "faraday-backup-model"
+version = "0.0.0"
+dependencies = [
+ "faraday-app-test",
+ "faraday-atoms",
+ "faraday-backup",
+ "faraday-backup-flow",
+ "faraday-bip",
+ "faraday-crypto",
+ "faraday-fixture-adapters",
+ "faraday-kernel",
+ "faraday-keys",
+ "faraday-organisms",
+ "faraday-plan",
+ "faraday-port",
+ "faraday-runtime",
+ "faraday-session",
+ "faraday-settings",
+ "faraday-testkit",
+ "faraday-text",
+ "faraday-vault",
+ "faraday-vault-contents",
+ "faraday-vault-unlock",
+ "faraday-vaults",
+ "faraday-wallets-area",
+]
+
+[[package]]
 name = "faraday-backups-list"
 version = "0.0.0"
 dependencies = [

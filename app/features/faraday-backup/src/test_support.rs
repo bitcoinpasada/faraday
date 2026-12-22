@@ -1,0 +1,45 @@
+//! What Back up tells the person now, for the backup model test (`tools/faraday-backup-model`),
+//! which holds it against its own reading of the vaults.
+
+use faraday_plan::{Answers, Item};
+
+use crate::state::Stage;
+use crate::{Refusal, State};
+use faraday_kernel::{Onward, StepFlow, View};
+
+/// What Back up says.
+pub struct Said {
+    /// A backup is begun.
+    pub begun: bool,
+    /// The plan's page is up, not the checklist.
+    pub planning: bool,
+    /// The plan as the board leaves it.
+    pub answers: Answers,
+    /// The checklist's items, each with its done mark; none before Make the checklist.
+    pub rows: Vec<(Item, bool)>,
+    /// The item open.
+    pub open: Option<Item>,
+    /// The backup is past its lock.
+    pub past_lock: bool,
+    /// The vaults Save into was pressed for: each one's identifier and the plan's vault it is.
+    pub saved_into: Vec<([u8; 32], Option<usize>)>,
+    /// Continue as it is offered now.
+    pub onward: Onward<Refusal>,
+}
+
+/// What Back up says of `state` in `view`.
+#[must_use]
+pub fn said(state: &State, view: &View<'_>) -> Said {
+    let b = state.inner();
+    let open = b.open_row().and_then(|n| b.rows().get(n)).map(|r| r.item);
+    Said {
+        begun: b.begun(),
+        planning: b.stage() == Stage::Plan,
+        answers: b.answers().clone(),
+        rows: b.rows().iter().map(|r| (r.item, r.done)).collect(),
+        open,
+        past_lock: b.past_lock(),
+        saved_into: b.saved_into().iter().map(|s| (s.id, s.number)).collect(),
+        onward: b.onward(view),
+    }
+}
