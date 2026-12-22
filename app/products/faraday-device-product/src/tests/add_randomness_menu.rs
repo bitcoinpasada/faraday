@@ -45,7 +45,8 @@ pub(super) fn there_and_back(run: &mut Run) {
 /// Owner: app
 #[test]
 fn a_make_cards_menu_adds_randomness_and_keeps_the_name() {
-    let mut run = at_the_vaults_card(faraday_backup_flow::test_support::kept_secure_boot_at_vaults());
+    let mut run =
+        at_the_vaults_card(faraday_backup_flow::test_support::kept_secure_boot_at_vaults());
     run.watch_text();
     assert_eq!(run.page(), backup_flow_page());
     open_menu(&mut run);
@@ -61,7 +62,11 @@ fn a_make_cards_menu_adds_randomness_and_keeps_the_name() {
     type_in(&mut run, Entry::Name, "Ann");
     assert!(!run.draws_where(guide), "the ? left the bar");
     open_menu(&mut run);
-    assert!(run.draws_where(guide), "and is in the menu: {:?}", run.texts());
+    assert!(
+        run.draws_where(guide),
+        "and is in the menu: {:?}",
+        run.texts()
+    );
     run.touch(&Press::App(AppPress::Back));
     run.rest();
     there_and_back(&mut run);

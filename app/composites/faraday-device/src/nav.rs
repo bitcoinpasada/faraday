@@ -365,7 +365,10 @@ where
     // the ⋮, drawn there even where the tools fit, and the ? goes in with it
     // (`docs/OWN-RANDOMNESS.md` §8.3).
     let draws = small
-        && (owner_draws || shown.device().is_some_and(|page| device.draws_at_press(page)));
+        && (owner_draws
+            || shown
+                .device()
+                .is_some_and(|page| device.draws_at_press(page)));
     if let Some(more) = more.as_mut().filter(|_| draws) {
         let own = FramePress::Device(DevicePress::AddRandomness);
         more.first = vec![MenuLine::Item(

@@ -6367,9 +6367,17 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, (None, None), false, (0, None, false, false), v, show)
-                .busy
-                .map(|b| b.line().as_str().to_string())
+            crate::present::frame_model(
+                &app,
+                None,
+                (None, None),
+                false,
+                (0, None, false, false),
+                v,
+                show,
+            )
+            .busy
+            .map(|b| b.line().as_str().to_string())
         })
     };
     let making = TestView::device().with_running(faraday_vault_list::MAKE);
@@ -6395,10 +6403,18 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, (None, None), false, (0, None, false, false), v, show)
-                .top
-                .back
-                .map(|b| b.phrase.as_str().to_string())
+            crate::present::frame_model(
+                app,
+                None,
+                (None, None),
+                false,
+                (0, None, false, false),
+                v,
+                show,
+            )
+            .top
+            .back
+            .map(|b| b.phrase.as_str().to_string())
         })
     };
     assert_eq!(words(&app), None, "Home has no way back");
