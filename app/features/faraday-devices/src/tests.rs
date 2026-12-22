@@ -1,19 +1,24 @@
 //! The device check and the held-back inputs, by what a person or the adapter does.
 
 use faraday_app_test::{Seen, TestView, seen, with_show};
-use faraday_kernel::{AtLock, Carried, CarryValue, FrameSheet, Gate, Notice, route};
+use faraday_kernel::session::NoRandomness;
+use faraday_kernel::{AtLock, Carried, CarryValue, FactsChanged, FrameSheet, Gate, Notice, route};
 use faraday_organisms::content::{Block, Organism};
 use faraday_port::bytes::Bytes;
 use faraday_port::devices::{Edid, Interface, UsbDevice};
 use faraday_port::event::{Machine, Watched};
+use faraday_port::storage::{StickId, StickInfo, StickMake};
 use faraday_port::{Order, Text};
 
 use crate::inputs::Inputs;
 use crate::{
-    COUNTS, Counts, DeviceCheck, Devices, Hit, Msg, Out, Press, Refusal, Reminder, State,
+    Counts, DeviceCheck, Devices, Hit, Msg, Out, Press, Refusal, Reminder, State,
     WRONG_LETTERS_LIMIT,
 };
 use faraday_kernel::Feature;
+
+mod check;
+mod door;
 
 /// A machine with an ordinary monitor: its EDID settles that the screen is no TV.
 fn machine() -> Machine {
@@ -228,7 +233,7 @@ fn a_sheet_of_a_cleared_failure_goes_away_unless_a_press_waits() {
     assert!(state.devices_up());
 }
 
-/// Invariant: A screen whose EDID names a TV is held, and one swapped in after it was let through is held again.
+/// Invariant: A screen whose EDID names a TV is held, one swapped in after it was let through is held again, and an ordinary monitor put in its place ends the hold.
 /// Regression: A TV is let through once and then trusted for every screen after it.
 /// Owner: app
 #[test]
@@ -243,30 +248,51 @@ fn a_tv_screen_is_held_and_held_again_when_swapped() {
     assert!(!state.check().holding());
     let _ = run(&mut state, Msg::Screen(Some(edid("LG TV"))));
     assert!(state.check().holding());
+    // An ordinary monitor in its place ends it, with no Check again to press.
+    let _ = run(&mut state, Msg::Screen(Some(edid("Monitor"))));
+    assert!(!state.check().holding() && !state.devices_up());
 }
 
-/// Invariant: A new keyboard, pointer or touchscreen is held with no code until the session's randomness comes, and typing without a code counts for nothing.
+/// A new device of these kinds (keyboard, pointer, touchscreen), as the adapter announces it.
+fn new_input(id: u32, (keyboard, pointer, touch): (bool, bool, bool)) -> Msg {
+    Msg::NewInput {
+        id,
+        name: Text::of("Device"),
+        keyboard,
+        pointer,
+        touch,
+    }
+}
+
+/// Invariant: A new keyboard, pointer or touchscreen is held undecided and its randomness is asked for once, however often it is announced or acts; until that comes, typing counts for nothing.
 /// Regression: An unknown input is believed for the name it gives, or typing before the code counts toward the door.
 /// Owner: app
 #[test]
 fn an_unknown_input_is_held_and_typing_without_a_code_counts_nothing() {
-    let mut state = state_on(&machine());
-    state
-        .inputs_mut()
-        .admit(7, Text::of("Keyboard"), (true, false, false));
-    // The draw is on its way: the randomness has not answered.
-    state.ask(7, true);
-    assert!(state.inputs().needs_code(7));
-    for _ in 0..(WRONG_LETTERS_LIMIT + 5) {
-        let r = run(&mut state, Msg::Typed { id: 7, ch: 'a' });
-        assert!(
-            r.orders
-                .iter()
-                .all(|o| !matches!(o, Order::DecideInput { .. }))
-        );
+    for kinds in [
+        (true, false, false),
+        (false, true, false),
+        (false, false, true),
+    ] {
+        let mut state = state_on(&machine());
+        let r = run(&mut state, new_input(7, kinds));
+        assert!(draws(&r) && r.orders.is_empty());
+        let r = run(&mut state, new_input(7, kinds));
+        assert!(!draws(&r) && r.orders.is_empty());
+        for _ in 0..(WRONG_LETTERS_LIMIT + 5) {
+            let r = run(&mut state, Msg::Typed { id: 7, ch: 'a' });
+            assert!(!draws(&r));
+            assert!(
+                r.orders
+                    .iter()
+                    .all(|o| !matches!(o, Order::DecideInput { .. }))
+            );
+        }
+        assert!(state.inputs().is_held(7) && !state.inputs().closed());
+        // With its code there, no key asks for another.
+        drawn(&mut state, 7);
+        assert!(!draws(&run(&mut state, Msg::Typed { id: 7, ch: 'z' })));
     }
-    assert!(state.inputs().ignored().is_empty());
-    assert!(!state.inputs().closed());
 }
 
 fn drawn(state: &mut State, id: u32) {
@@ -280,11 +306,9 @@ fn drawn(state: &mut State, id: u32) {
     );
 }
 
-/// A held device with its code, as if the session's randomness had answered: the kernel's
-/// session changes are not built, so the draw itself is not asked here.
+/// A held device with its code: the session's randomness has answered.
 fn admit(state: &mut State, id: u32, kinds: (bool, bool, bool)) {
-    state.inputs_mut().admit(id, Text::of("Device"), kinds);
-    state.ask(id, true);
+    let _ = run(state, new_input(id, kinds));
     drawn(state, id);
 }
 
@@ -292,101 +316,75 @@ fn keyboard(state: &mut State, id: u32) {
     admit(state, id, (true, false, false));
 }
 
-/// Invariant: A keyboard that types the code shown is believed and the adapter is told so; one that types three codes' worth of letters without it is kept out, and the door closes after three.
+/// Invariant: A keyboard that types the code shown is believed and the adapter is told so; one that types three codes' worth of letters without it is kept out at the last of them.
 /// Regression: A keyboard is believed without the code, or may try codes one after another (main 7bf9d8633, fb272f048).
 /// Owner: app
 #[test]
 fn the_code_lets_a_keyboard_in_and_the_wrong_letters_keep_it_out() {
-    let mut state = state_on(&machine());
-    keyboard(&mut state, 1);
-    let mut believed = false;
-    for ch in "acdefh".chars() {
-        let r = run(&mut state, Msg::Typed { id: 1, ch });
-        believed |= r
-            .orders
-            .iter()
-            .any(|o| matches!(o, Order::DecideInput { believed: true, .. }));
-    }
-    assert!(believed);
-
-    for id in 2..5 {
-        keyboard(&mut state, id);
-        let mut out = false;
-        for _ in 0..18 {
-            let r = run(&mut state, Msg::Typed { id, ch: 'z' });
-            out |= r.orders.iter().any(|o| {
-                matches!(
-                    o,
-                    Order::DecideInput {
-                        believed: false,
-                        ..
-                    }
-                )
-            });
+    // The code, and three codes' worth of another letter: what each key led to.
+    let wrong = "z".repeat(18);
+    for (text, believed) in [("acdefh", true), (wrong.as_str(), false)] {
+        let mut state = state_on(&machine());
+        keyboard(&mut state, 1);
+        let mut told = Vec::new();
+        for ch in text.chars() {
+            let r = run(&mut state, Msg::Typed { id: 1, ch });
+            told.push(r.orders.iter().find_map(|o| match o {
+                Order::DecideInput { believed, .. } => Some(*believed),
+                _ => None,
+            }));
         }
-        assert!(out, "keyboard {id} is kept out after 18 wrong letters");
+        assert_eq!(told.pop(), Some(Some(believed)));
+        assert!(told.iter().all(Option::is_none));
     }
-    assert!(state.inputs().closed());
-    let r = run(
-        &mut state,
-        Msg::NewInput {
-            id: 9,
-            name: Text::of("Another"),
-            keyboard: true,
-            pointer: false,
-            touch: false,
-        },
-    );
-    assert!(r.orders.iter().any(|o| matches!(
-        o,
-        Order::DecideInput {
-            believed: false,
-            ..
-        }
-    )));
 }
 
-/// Invariant: A touchscreen is let in only by pressing its targets in a row; a press beside restarts the run and three beside keep it out.
-/// Regression: One lucky press lets a blind touchscreen in.
+/// Invariant: A touchscreen is let in only by pressing its targets in a row: a press on one it has already pressed counts for nothing, one beside starts the row again, and the third beside keeps it out.
+/// Regression: One lucky press lets a blind touchscreen in, or presses anywhere between the targets cost nothing.
 /// Owner: app
 #[test]
-fn a_touchscreen_needs_every_target_and_three_misses_keep_it_out() {
+fn a_touchscreen_needs_every_target_in_a_row_and_three_misses_keep_it_out() {
     let mut state = state_on(&machine());
     admit(&mut state, 3, (false, false, true));
     let _ = run(&mut state, Msg::Used(3));
     let _ = run(&mut state, Msg::Aimed(true));
-    let one = run(
-        &mut state,
-        Msg::Hit {
-            id: 3,
-            hit: Hit::Target { step: 0, of: 3 },
-        },
-    );
-    assert!(
-        one.orders
-            .iter()
-            .all(|o| !matches!(o, Order::DecideInput { .. }))
-    );
-    let mut kept = false;
-    for _ in 0..3 {
-        let r = run(
-            &mut state,
-            Msg::Hit {
-                id: 3,
-                hit: Hit::Beside,
-            },
-        );
-        kept |= r.orders.iter().any(|o| {
-            matches!(
-                o,
-                Order::DecideInput {
-                    believed: false,
-                    ..
-                }
-            )
+    let mut press = |hit| {
+        let r = run(&mut state, Msg::Hit { id: 3, hit });
+        r.orders.iter().find_map(|o| match o {
+            Order::DecideInput { believed, .. } => Some(*believed),
+            _ => None,
+        })
+    };
+    let target = |step| Hit::Target { step, of: 3 };
+    for hit in [
+        target(0),
+        target(1),
+        Hit::Beside,
+        target(2),
+        target(0),
+        target(0),
+        target(0),
+        target(1),
+        Hit::Beside,
+    ] {
+        assert_eq!(press(hit), None);
+    }
+    assert_eq!(press(Hit::Beside), Some(false));
+
+    // Another, with one slip: the whole row from its start lets it in.
+    admit(&mut state, 4, (false, false, true));
+    let _ = run(&mut state, Msg::Used(4));
+    let _ = run(&mut state, Msg::Aimed(true));
+    let mut last = None;
+    for hit in [target(0), Hit::Beside, target(0), target(1), target(2)] {
+        assert!(last.is_none());
+        let r = run(&mut state, Msg::Hit { id: 4, hit });
+        last = r.orders.iter().find_map(|o| match o {
+            Order::DecideInput { believed, .. } => Some(*believed),
+            _ => None,
         });
     }
-    assert!(kept);
+    assert_eq!(last, Some(true));
 }
 
 /// Invariant: A press that would show a secret clears at once with nothing held, waits for the Devices sheet while something is, and is answered when the item is pulled and checked again.
@@ -451,50 +449,53 @@ fn a_receiver_reminds_once() {
     assert_eq!(cleared(&out), Some(Gate::app(2)));
 }
 
-/// Invariant: A device kept out until it is unplugged is off the kept-out list after a lock.
-/// Regression: A lock leaves the names of kept-out devices on the list for the next person.
+/// Invariant: A held keyboard's code and what it typed are gone after a lock, and so are the names of the devices kept out.
+/// Regression: A code or a kept-out device's name outlives the lock, for the next person to see.
 /// Owner: app
 #[test]
-fn a_lock_empties_the_list_of_devices_kept_out() {
+fn a_lock_wipes_the_held_codes_and_the_devices_kept_out() {
     let mut state = state_on(&machine());
     keyboard(&mut state, 7);
-    assert!(state.inputs_mut().ignore(7));
+    let _ = run(&mut state, Msg::Press(Press::Ignore(7)));
     assert_eq!(state.inputs().ignored().len(), 1);
-    state.at_lock();
-    assert!(state.inputs().ignored().is_empty());
-}
-
-/// Invariant: A held keyboard's code and what it typed are gone after a lock, and a lock carries only the door's counts, clamped to their limits.
-/// Regression: A code outlives the lock, or an edited file raises a count past its limit.
-/// Owner: app
-#[test]
-fn a_lock_wipes_the_held_codes_and_carries_clamped_counts() {
-    let mut state = state_on(&machine());
     keyboard(&mut state, 1);
-    let _ = run(&mut state, Msg::Used(1));
     let _ = run(&mut state, Msg::Typed { id: 1, ch: 'a' });
     assert!(state.inputs().shown().is_some_and(|d| d.code().is_some()));
     assert!(state.holds().typed);
     state.at_lock();
     assert!(state.inputs().shown().is_none());
+    assert!(state.inputs().ignored().is_empty());
     assert!(!state.holds().typed);
+}
 
-    let big = Counts::decode(&[255, 255, 255]);
-    assert_eq!(
-        big.map(|c| (c.kept_out, c.beside, c.wrong)),
-        Some((3, 9, 54))
-    );
+/// Invariant: A lock does not clear the door's counts: each one carried to its limit keeps new keyboards out after it, one short of every limit does not, and a file that was edited can do no more than close the door.
+/// Regression: Three keyboards kept out before a lock get three more tries after it.
+/// Owner: app
+#[test]
+fn a_lock_does_not_open_the_door_again() {
+    let view = TestView::device();
+    let after_lock = |counts: Counts| {
+        let mut before = Inputs::default();
+        before.set_carry(counts);
+        let mut state = State::new(DeviceCheck::machine(true, &machine()), before);
+        let mut carried = Carried::empty();
+        Devices::carry(&mut state, &mut carried);
+        let (mut state, _) = Devices::start(&mut carried, &view.ctx());
+        let r = run(&mut state, new_input(9, (true, false, false)));
+        !r.orders.is_empty()
+    };
+    let counts = |kept_out, beside, wrong| Counts {
+        kept_out,
+        beside,
+        wrong,
+    };
+    assert!(!after_lock(counts(2, 8, 53)));
+    for full in [counts(3, 0, 0), counts(0, 9, 0), counts(0, 0, 54)] {
+        assert!(after_lock(full));
+    }
+    let edited = Counts::decode(&[255, 255, 255]);
+    assert!(edited == Some(counts(3, 9, 54)));
     assert!(Counts::decode(&[1, 2]).is_none());
-    let mut carried = Carried::empty();
-    let mut inputs = Inputs::default();
-    inputs.set_carry(Counts {
-        kept_out: 2,
-        beside: 4,
-        wrong: 6,
-    });
-    carried.put(COUNTS, &inputs.carry());
-    let back = carried.take::<Counts>(COUNTS);
-    assert_eq!(back.map(|c| c.kept_out), Some(2));
 }
 
 /// What the New input sheet says and offers for the device it shows, on a display `w` by `h`:
@@ -652,13 +653,24 @@ fn the_target_count_comes_from_the_whole_window_as_laid_out() {
         })
     };
     assert!(full_screen(&state));
-    // The room the count assumes for the target (not the window): the whole window less its
-    // padding, title and actions, four touches of lines and the target itself, 1611 by 600 on a
-    // 1024 by 600 display at 96 dpi; three in a row.
-    assert_eq!(step(&state, 1024, 600, 96), Some(3));
-    // The Pi's panel laid out at 214 dpi, 359 by 479 units: 263 by 79 for the target, eight in a
-    // row (five if it were worked out from its pixels).
-    assert_eq!(step(&state, 480, 640, 286), Some(8));
+    // The chance of a blind device over a session, from the room the count assumes, is no better
+    // than a keyboard's: the tries the door allows, against the 17 letters of its code.
+    let chance = |n: usize, w, h, dpi| {
+        let view = TestView::device().with_display(w, h).with_dpi(dpi);
+        let (rw, rh) = crate::assumed_room(&view.ctx().view);
+        let one = (48.0 / f64::from(rw)) * (48.0 / f64::from(rh));
+        9.0 * one.powi(i32::try_from(n).unwrap())
+    };
+    let keyboard = 39.0 / 17f64.powi(6);
+    for (w, h, dpi) in [(1024, 600, 96), (480, 640, 286)] {
+        let n = step(&state, w, h, dpi).unwrap();
+        assert!(chance(n, w, h, dpi) <= keyboard, "{n} on {w} by {h}");
+        assert!(chance(n - 1, w, h, dpi) > keyboard, "{n} on {w} by {h}");
+    }
+    // The Pi's panel at its own density has less room than its pixels alone would say.
+    assert!(step(&state, 480, 640, 286) > step(&state, 480, 640, 96));
+    // Room for no more than a touch: no target, rather than a count that does not hold.
+    assert_eq!(crate::target_count(48.0, 40.0, 48.0), None);
     // A keyboard is let in by its code, on a dialog.
     let mut keyboard = state_on(&machine());
     admit(&mut keyboard, 4, (true, false, false));
@@ -667,8 +679,8 @@ fn the_target_count_comes_from_the_whole_window_as_laid_out() {
     assert!(!full_screen(&keyboard));
 }
 
-/// Invariant: A held device's New input sheet is put away by name, so a sheet over it is never the one taken away; a lone pointer's sheet, with a trusted keyboard, says Enter lets it in.
-/// Regression: Front(None) took the top sheet, the idle warning or the Lock sheet, and left a stale New input entry that swallowed Back; the sheet did not say Enter lets the pointer in.
+/// Invariant: A held device's New input sheet is put away by name, so a sheet over it is never the one taken away.
+/// Regression: Front(None) took the top sheet, the idle warning or the Lock sheet, and left a stale New input entry that swallowed Back.
 /// Owner: app
 #[test]
 fn the_new_input_sheet_goes_by_name() {
@@ -679,11 +691,6 @@ fn the_new_input_sheet_goes_by_name() {
     assert!(
         out.iter()
             .any(|o| matches!(o, Out::Front(Some(FrameSheet::NewInput))))
-    );
-    let (said, _) = sheet_of(&state, 1024, 600);
-    assert!(
-        said.iter()
-            .any(|s| s == faraday_strings::EN.new_input_enter_also)
     );
     let out = run(&mut state, Msg::Gone(3)).outs;
     assert!(
@@ -758,11 +765,15 @@ fn a_held_keyboard_is_named_until_a_key_or_the_x() {
     assert_eq!(words(&state), None);
     assert!(state.inputs().is_held(7));
 
-    // A key typed on a keyboard closes it too.
+    // A key typed on a keyboard closes it too, for every keyboard it names.
     let mut typing = state_on(&machine());
     keyboard(&mut typing, 1);
+    keyboard(&mut typing, 2);
     assert!(words(&typing).is_some());
     let _ = run(&mut typing, Msg::Typed { id: 1, ch: 'a' });
+    assert_eq!(words(&typing), None);
+    let _ = run(&mut typing, Msg::Press(Press::Ignore(1)));
+    assert!(state.inputs().is_held(7) && typing.inputs().is_held(2));
     assert_eq!(words(&typing), None);
 }
 
@@ -771,7 +782,7 @@ fn a_held_keyboard_is_named_until_a_key_or_the_x() {
 /// Owner: app
 #[test]
 fn the_start_up_list_is_kept_once_per_power_on() {
-    use faraday_kernel::{FactsChanged, Started};
+    use faraday_kernel::Started;
     let words = |state: &State| {
         with_show(|show| Devices::boot_list(state, show).map(|t| t.as_str().to_string()))
     };
@@ -810,4 +821,112 @@ fn the_start_up_list_is_kept_once_per_power_on() {
     told(&mut closed, Started::Power, 0);
     let _ = run(&mut closed, Msg::Press(Press::CloseBootList));
     assert_eq!(words(&closed), None);
+}
+
+/// A stick the adapter lists.
+fn stick() -> StickInfo {
+    StickInfo {
+        id: StickId(Text::of("a")),
+        label: Text::of("a"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }
+}
+
+/// Whether `r` asks the session for a device's randomness, the one change the feature makes.
+fn draws(r: &Seen<Msg, Out>) -> bool {
+    !r.changes.is_empty()
+}
+
+/// Invariant: A stick that arrives while only a reminder holds a press takes the Devices sheet away with the press it drops; with a device still named the sheet stays for its buttons.
+/// Regression: The press was dropped and the sheet left standing with no item, no reminder and no button.
+/// Owner: app
+#[test]
+fn a_stick_arriving_takes_the_sheet_of_the_press_it_drops() {
+    let kvm = usb("PiKVM", 3, 0x1d6b, 0x0104);
+    let receiver = usb("Wireless Receiver", 3, 0x046d, 0xc52b);
+    for (device, stays) in [(receiver, false), (kvm, true)] {
+        let mut state = state_on(&machine());
+        let _ = run(&mut state, Msg::Usb(vec![device]));
+        let _ = run(&mut state, Msg::Reveal(Gate::app(1)));
+        assert!(state.devices_up());
+        let view = TestView::device().with_sticks(vec![stick()]);
+        let out = seen(<Devices as Feature>::notice(
+            &mut state,
+            &Notice::Facts(FactsChanged::Sticks),
+            &view.ctx(),
+        ))
+        .outs;
+        assert_eq!(cleared(&out), None);
+        assert_eq!(state.waiting(), None);
+        assert_eq!(state.devices_up(), stays);
+        let away = out
+            .iter()
+            .any(|o| matches!(o, Out::Away(FrameSheet::Devices)));
+        assert_eq!(away, !stays);
+    }
+}
+
+/// Invariant: A touchscreen whose draw was refused asks again at its next press on its sheet, which counts for nothing, and once the randomness comes its targets let it in.
+/// Regression: The seed came more than a minute late: a touchscreen on show never had a target, whatever it pressed, until it was unplugged.
+/// Owner: app
+#[test]
+fn a_press_asks_again_for_randomness_that_was_refused() {
+    let mut state = state_on(&machine());
+    let r = run(
+        &mut state,
+        Msg::NewInput {
+            id: 3,
+            name: Text::of("Panel"),
+            keyboard: false,
+            pointer: false,
+            touch: true,
+        },
+    );
+    assert!(draws(&r));
+    let _ = run(&mut state, Msg::Tapped { id: 3 });
+    let refused = Msg::Drawn {
+        id: 3,
+        bytes: Err(NoRandomness::System),
+    };
+    let _ = run(&mut state, refused);
+    let beside = || Msg::Hit {
+        id: 3,
+        hit: Hit::Beside,
+    };
+    let r = run(&mut state, beside());
+    assert!(draws(&r) && r.orders.is_empty());
+    // One is on its way: the next press asks for no other.
+    assert!(!draws(&run(&mut state, beside())));
+    drawn(&mut state, 3);
+    let _ = run(&mut state, Msg::Aimed(true));
+    let r = run(
+        &mut state,
+        Msg::Hit {
+            id: 3,
+            hit: Hit::Target { step: 0, of: 1 },
+        },
+    );
+    assert!(
+        r.orders
+            .iter()
+            .any(|o| matches!(o, Order::DecideInput { believed: true, .. }))
+    );
+}
+
+/// Invariant: A screen that gives no EDID, put in where one that settled it was, may be a TV: the secrets on show go off the screen and the next press that would show one waits for the reminder, as at start.
+/// Regression: The new screen took the last one's word that it is no TV, so a TV put in mid-session showed a secret with nothing said.
+/// Owner: app
+#[test]
+fn a_screen_without_an_edid_is_not_settled_by_the_one_before_it() {
+    let mut state = state_on(&machine());
+    let out = run(&mut state, Msg::Screen(None)).outs;
+    assert!(out.iter().any(|o| matches!(o, Out::Hide)));
+    let out = run(&mut state, Msg::Reveal(Gate::app(1))).outs;
+    assert_eq!(cleared(&out), None);
+    let out = run(&mut state, Msg::Press(Press::Understood)).outs;
+    assert_eq!(cleared(&out), Some(Gate::app(1)));
 }

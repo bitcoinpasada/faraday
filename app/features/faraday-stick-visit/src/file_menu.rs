@@ -141,6 +141,7 @@ pub(crate) fn renamed(
             }
             // A secret the stick's notice names is named as the stick keeps it now.
             crate::left::renamed(state, stick, &from, &to);
+            state.same.forget(stick, &from);
             Logged::Renamed(from, to)
         }
         Err(Unrenamed::Taken) => Logged::RenameTaken(to),

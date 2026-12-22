@@ -18,7 +18,7 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::NoStart | Refusal::NoLength => Line::Fixed(s.keygen_not_chosen),
+            Refusal::NoStart => Line::Fixed(s.keygen_not_chosen),
             Refusal::NotOffered => Line::Fixed(s.keygen_not_yet),
             Refusal::EntriesShort { have, need } => Line::Filled(Text::fill(
                 s.keygen_entry_count,
@@ -472,7 +472,7 @@ impl ShowFlow for KeyGen {
     fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
         let s = show.strings();
         let mut aids = Aids::new(view);
-        if let Some(h) = &self.handed {
+        if let Some(h) = self.handed.as_ref().filter(|_| !self.adding) {
             let (name, fp) = Self::handout_names(h, s);
             aids.line(Shown::made(Text::fill(
                 s.keygen_added_sample,

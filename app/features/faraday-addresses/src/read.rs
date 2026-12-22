@@ -50,7 +50,8 @@ pub fn pasted_secret(c: &Compute, text: &str) -> Option<Secret> {
         TextCheck::SeedHex => return Some(Secret::Words),
     };
     Some(match kind {
-        K::SeedWords => Secret::Words,
+        // Words that fail their checksum, a node's words and a seed in a UR code are a seed too.
+        K::SeedWords | K::BadChecksum | K::Aezeed | K::UrSeed => Secret::Words,
         K::SeedQr | K::CompactSeedQr => Secret::SeedQr,
         K::Codex32Secret | K::Codex32Share | K::Slip39Share => Secret::Share,
         _ => Secret::PrivateKey,
@@ -70,48 +71,4 @@ pub fn address_read(text: &str, net: Network) -> Option<Result<Address, Unread>>
             R::WrongNetwork { of, here } => Unread::WrongNetwork { of, here },
         }),
     )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    const ADDR: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
-
-    /// Invariant: an address of another network is refused naming both networks; a `bitcoin:` link gives its address; a checksum fault is told apart from text that is no address.
-    /// Regression: a wrong-network address checked as if it were the loaded network's.
-    /// Owner: app
-    #[test]
-    fn address_text_is_read_as_main_read_it() {
-        let main = Network::Mainnet;
-        assert!(matches!(address_read(ADDR, main), Some(Ok(_))));
-        let uri = format!("bitcoin:{ADDR}");
-        assert!(matches!(address_read(&uri, main), Some(Ok(_))));
-        assert!(matches!(
-            address_read(ADDR, Network::Testnet),
-            Some(Err(Unread::WrongNetwork {
-                of: Network::Mainnet,
-                here: Network::Testnet
-            }))
-        ));
-        let bad = format!("{}x", &ADDR[..ADDR.len() - 1]);
-        assert_eq!(
-            address_read(&bad, main).and_then(Result::err),
-            Some(Unread::ChecksumFails)
-        );
-        assert!(address_read("hello", main).is_none());
-    }
-
-    /// Invariant: Text of a seed's words or a private key is named as the secret it is, and an address is none.
-    /// Regression: The secret check answered nothing for a seed's words, so a pasted seed was read as an address.
-    /// Owner: app
-    #[test]
-    fn pasted_secrets_are_named() {
-        let c = faraday_app_test::test_compute();
-        let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-        assert_eq!(pasted_secret(c, words), Some(Secret::Words));
-        let wif = "5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ";
-        assert_eq!(pasted_secret(c, wif), Some(Secret::PrivateKey));
-        assert_eq!(pasted_secret(c, ADDR), None);
-    }
 }

@@ -1,6 +1,8 @@
 //! What Explore's pages say (04 §2): the model `present` works out from what Explore holds and the
 //! session shows. Drawing reads it and works nothing out.
 
+use std::borrow::Cow;
+
 use faraday_bip::bitcoin::bip32::DerivationPath;
 use faraday_bip::keys::ScriptType;
 use faraday_kernel::{CodeOf, KeyId, Show, View};
@@ -14,10 +16,10 @@ use faraday_text::Text;
 use faraday_text_field::State as Field;
 
 use super::shown::address_path;
-use super::state::{AccountOf, ListOf, MakeWhy, preset, script_of};
+use super::state::{AccountOf, ListOf, MakeWhy, preset};
 use super::update::{account_of, read_of};
 use super::{ExplorePress, PRESETS, Tab};
-use crate::path::{DEPTHS, PAGE, PathError, account_of as account_of_path, implied_script};
+use crate::path::{DEPTHS, PAGE, PathError, implied_script};
 use crate::{Addresses, Press, Script, State, Why};
 
 /// A secret text lent for one frame: held by Explore's eyes, or lent by the key store.
@@ -60,7 +62,7 @@ pub enum Item<'s> {
         /// Whether it is an address field: grouped, wrapping.
         grouped: bool,
         label: &'static str,
-        typed: &'s str,
+        typed: Cow<'s, str>,
         edit: FieldEdit,
         error: Option<Text>,
         press: ExplorePress,
@@ -304,22 +306,22 @@ fn path_page<'s>(
     of: Option<&AccountOf>,
 ) {
     let e = state.explore();
+    // Until it is touched the box holds the first preset, which the page reads.
     let (typed, edit) = if e.edited() {
-        window(e.path_field())
+        let (typed, edit) = window(e.path_field());
+        (Cow::Borrowed(typed), edit)
     } else {
-        ("", FieldEdit::default())
+        (Cow::Owned(preset(0, coin)), FieldEdit::default())
     };
-    let first = preset(0, coin);
     let path = e.path(coin);
     items.push(Item::Field {
         grouped: false,
         label: s.explore_path,
-        typed: if e.edited() { typed } else { "" },
+        typed,
         edit,
         error: path.as_ref().err().map(|p| path_error(s, *p)),
         press: ExplorePress::PathBox(faraday_text_field::Press::Field),
     });
-    let _ = first;
     items.push(Item::Buttons(vec![
         btn(s.explore_index_prev, ExplorePress::Index(-1), false),
         btn(s.explore_index_next, ExplorePress::Index(1), false),
@@ -569,7 +571,6 @@ fn addresses_page<'s>(
             });
         }
     }
-    let _ = account_of_path;
 }
 
 fn find_page<'s>(
@@ -590,7 +591,7 @@ fn find_page<'s>(
     items.push(Item::Field {
         grouped: true,
         label: s.explore_find,
-        typed,
+        typed: Cow::Borrowed(typed),
         edit,
         error: e.note().map(|w| why_words(s, w)),
         press: ExplorePress::QueryBox(faraday_text_field::Press::Field),
@@ -680,5 +681,4 @@ fn find_page<'s>(
         )]));
     }
     made_notes(items, s, state, view);
-    let _ = script_of;
 }

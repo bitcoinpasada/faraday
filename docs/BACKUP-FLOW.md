@@ -3273,7 +3273,10 @@ cards (wide) or pages (small) are the checklist's, as today.
    the plan**, Lock and Power off. One row is added on the short path:
    the wallet's first receive address ("First receive address · 0/0",
    pressable for its code, as on the wallet card): the key is released
-   at step 2, so this is the first screen that may show it. Today's end
+   at step 2, so this is the first screen that may show it. Where a key
+   of the wallet is still held for its backup (no copy of its passphrase
+   in the plan, another backup not yet written), the row is not drawn and
+   no code of the address opens (F31). Today's end
    card draws no address; this row is an addition. The one copy is read
    from the checks strip as it is today (§19.4).
 

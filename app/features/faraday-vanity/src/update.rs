@@ -2,8 +2,10 @@ use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_bip::policy::WalletPolicy;
 use faraday_bip::vanity::Kind;
 use faraday_kernel::session::{
-    AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch, WalletSource,
+    self, AddFound, AddRefusal, AddWallet, Hold, Search, SearchDial, Searched, StopSearch,
+    WalletSource,
 };
+use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     Allow, CancelOffer, Carried, CodeOf, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
     Onward, Public, StepFlow, Steps, View,
@@ -154,9 +156,12 @@ impl Vanity {
         let before = self.prefix().to_string(); // public text: the typed vanity prefix, before the edit
         let _ = faraday_text_field::update(&mut self.field, m, cx);
         let now = self.prefix().to_string(); // public text: the typed vanity prefix, after the edit
+        let mut dropped = Fx::none();
         if now != before {
             if self.accepts(&now, net) {
                 self.error = None;
+                // The find was made for the characters before.
+                dropped = self.drop_find();
             } else {
                 // Only a character typed can be named as one that cannot stand; an erase into the
                 // fixed part is put back with nothing said of it.
@@ -180,14 +185,14 @@ impl Vanity {
         }
         if enter && self.field.last() == Last::Enter {
             return match self.start_search(cx) {
-                Ok(fx) => fx,
+                Ok(fx) => dropped.and(fx),
                 Err(r) => {
                     self.error = Some(r);
-                    Fx::none()
+                    dropped
                 }
             };
         }
-        Fx::none()
+        dropped
     }
 
     /// Why Start is refused: no words for the passphrase dial, or nothing typed after the fixed part.
@@ -248,6 +253,23 @@ impl Vanity {
         self.running = false;
         self.waiting.forget();
         Fx::none().change(StopSearch, (), |(), ()| FlowMsg::Own(Own::Stopped))
+    }
+
+    /// What the session was asked for is let go: a search under way is stopped and a Use's answer
+    /// dropped, so it neither ends the flow nor speaks of what the person went on to.
+    fn let_go(&mut self) -> Fx {
+        let stopped = self.stop();
+        self.using = false;
+        self.waiting.forget();
+        stopped
+    }
+
+    /// The find goes, with what was said of it and what was asked for it: an earlier choice
+    /// changed.
+    fn drop_find(&mut self) -> Fx {
+        self.found = None;
+        self.failed = None;
+        self.let_go()
     }
 
     /// What the job's answer to the live search does to the card.
@@ -521,28 +543,25 @@ impl StepFlow for Vanity {
                     Press::Key(fp) => {
                         if cx.view.session.keys().position(fp).is_some() {
                             self.key = Some(fp);
-                            self.found = None;
                             self.at = Step::Dial;
-                            return self.stop();
+                            return self.drop_find();
                         }
                         Fx::none()
                     }
                     Press::Dial(i) => {
                         if let Some(d) = Dial::ALL.get(usize::from(i)) {
                             self.dial = *d;
-                            self.found = None;
                             self.at = Step::Script;
-                            return self.stop();
+                            return self.drop_find();
                         }
                         Fx::none()
                     }
                     Press::Script(i) => {
                         if usize::from(i) < Kind::ALL.len() {
                             self.script = i;
-                            self.found = None;
                             self.reset_prefix(cx);
                             self.at = Step::Prefix;
-                            return self.stop();
+                            return self.drop_find();
                         }
                         Fx::none()
                     }
@@ -662,10 +681,23 @@ impl StepFlow for Vanity {
                 }
             }
             // A page left stops the search and keeps the field, the prefix and a key found until
-            // a lock (A13); the ask out is dropped, so a late answer opens nothing.
+            // a lock (A13); every ask out is dropped, so a late answer opens nothing and ends no
+            // page the person went on to.
             Notice::Left => {
                 self.reveal.forget();
-                return self.stop();
+                return self.let_go();
+            }
+            // Why a Use was refused was said beside the keys loaded then. A key that comes takes
+            // nothing back: it may be the one this Use added, whose wallet was just refused.
+            Notice::Shared(Changed::Session(session::Changed::KeyGone(_))) => {
+                self.failed = None;
+                let keys = cx.view.session.keys();
+                if self.key.is_some_and(|fp| keys.position(fp).is_none()) {
+                    // The key searched for left, and the find was an address of it.
+                    self.key = None;
+                    self.at = Step::Key;
+                    return self.drop_find();
+                }
             }
             Notice::Hide
             | Notice::Shared(_)

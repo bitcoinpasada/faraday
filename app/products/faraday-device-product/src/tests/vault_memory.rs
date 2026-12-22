@@ -118,7 +118,7 @@ fn a_locked_vaults_card_says_to_remove_the_stick_first() {
     ))));
     run.rest();
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     let to_vaults = |run: &mut Run| {

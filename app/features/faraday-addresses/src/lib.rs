@@ -76,8 +76,6 @@ pub enum Why {
     NoneInFile,
     /// Explore's search takes letters and digits, at most 90: this paste is not an address to look for.
     NotSearchable,
-    /// The session did not make the wallet of the find's account.
-    NotMade,
 }
 
 /// The jobs this feature runs.

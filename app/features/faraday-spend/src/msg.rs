@@ -22,9 +22,18 @@ pub enum Own {
     /// As `File`, for a PSBT Import and sign brought in from the stick of this identity: with no
     /// stick in, Lock and write writes to that one (`main`'s `sign_from`).
     FileFrom(FileId, Text),
-    /// The held file's bytes (or why there are none).
+    /// The answer to a held file asked for to open as a spend.
     #[withheld]
-    Taken(FileId, Result<Bytes, KeyRefusal>),
+    Taken {
+        /// The ask it answers.
+        ticket: Ticket,
+        /// The file asked for.
+        file: FileId,
+        /// The stick Import and sign brought the file in from, by its identity.
+        stick: Option<Text>,
+        /// The file's bytes, or why there are none.
+        done: Result<Bytes, KeyRefusal>,
+    },
     /// A PSBT or finished transaction of Files read for the review's fee bump: what it spends
     /// (`docs/COMPARE.md` §4.1). Withheld: it carries the file's bytes.
     #[withheld]
@@ -47,9 +56,18 @@ pub enum Own {
         /// The PSBT's bytes.
         bytes: Bytes,
     },
-    /// The session's answer to following an offered PSBT's network: its name and bytes, as offered.
+    /// The session's answer to following an offered PSBT's network.
     #[withheld]
-    Followed(Text, Vec<u8>, Result<Followed, KeyRefusal>),
+    Followed {
+        /// The name of the file or scan it came from.
+        name: Text,
+        /// The stick Import and sign brought it in from, by its identity.
+        stick: Option<Text>,
+        /// The PSBT's bytes, as offered.
+        bytes: Vec<u8>,
+        /// Whether the session moves.
+        done: Result<Followed, KeyRefusal>,
+    },
     /// Another device's PSBT to merge into the spend: its name and bytes.
     #[withheld]
     Collect {
@@ -66,8 +84,6 @@ pub enum Own {
         /// The signed PSBT, or why nothing was signed.
         done: Result<Signed, NotSigned>,
     },
-    /// The nonce check holds the spend (or no longer does).
-    NonceHold(bool),
     /// Spend from a backup starts over or ends, and the spend goes with it: given up as Cancel
     /// does, with no page left.
     GivenUp,
@@ -98,6 +114,8 @@ pub enum Own {
     TakenBack,
     /// The vaults answered the note of what a signing stated.
     AmountsNoted,
+    /// The session marked the spend's wallet checked.
+    Marked,
     /// The vaults answered the note of the nonce check's entries.
     NoncesNoted,
     /// A key of the computer's keyboard while the register sheet's name is typed.
@@ -194,7 +212,10 @@ impl core::convert::From<Ending> for Out {
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
     /// Hold the holdable dangers on Review (F136).
-    Hold,
+    Hold {
+        /// Those the hold was drawn with: one under way when they change holds nothing.
+        shown: Vec<faraday_psbt::WarningKind>,
+    },
     /// Sign with the keys held here.
     SignHere,
     /// The signed PSBT to the Outbox.

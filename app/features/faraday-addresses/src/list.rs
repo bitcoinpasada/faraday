@@ -8,10 +8,9 @@ use faraday_bip::bitcoin::secp256k1::Secp256k1;
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
 use faraday_kernel::Public;
-use faraday_kernel::session::WalletView;
 use faraday_text::Text;
 
-use crate::accounts::Account;
+use crate::accounts::Places;
 use crate::look::Look;
 use crate::path::DEPTHS;
 use crate::read::{Unread, address_read};
@@ -45,22 +44,18 @@ pub struct Listed {
     pub shown: Option<usize>,
 }
 
-/// Costs `DEPTHS[0] + 1` address derivations for each chain of each wallet, then a read for each
-/// address. The rows of `addresses`: a text that is no address is no row.
-pub(crate) fn listed(
-    c: &Compute,
-    wallets: &[WalletView],
-    accounts: &[Account],
-    net: Network,
-    addresses: &[String],
-    total: usize,
-) -> Listed {
+/// The first addresses of every place, by script: the place, the chain and the index of each.
+type Owned = HashMap<Vec<u8>, (usize, bool, u32)>;
+
+/// Costs `DEPTHS[0] + 1` address derivations for each chain of each place.
+fn owned(c: &Compute, places: &Places<'_>) -> Owned {
     let secp = Secp256k1::verification_only();
-    let mut owned: HashMap<Vec<u8>, (usize, bool, u32)> = HashMap::new();
-    let policies = wallets
+    let mut owned = Owned::new();
+    let policies = places
+        .wallets
         .iter()
         .map(|w| &w.policy)
-        .chain(accounts.iter().map(|a| &a.policy));
+        .chain(places.accounts.iter().map(|a| &a.policy));
     for (place, policy) in policies.enumerate() {
         for index in 0..=DEPTHS[0] {
             for change in [false, true] {
@@ -72,33 +67,69 @@ pub(crate) fn listed(
             }
         }
     }
+    owned
+}
+
+/// What the address written as `text` comes to in `places`; none for a text that is no address.
+fn outcome(text: &str, net: Network, places: &Places<'_>, owned: &Owned) -> Option<Outcome> {
+    Some(match address_read(text, net)? {
+        Err(why) => Outcome::Unread(why),
+        Ok(addr) => {
+            let target = addr.script_pubkey().into_bytes();
+            let mut look = Look::new(Text::of(&addr.to_string()), target.clone(), places);
+            look.listed = true;
+            if let Some(&(place, change, index)) = owned.get(&target) {
+                look.found_at(place, change, index);
+            }
+            Outcome::Checked(Box::new(look))
+        }
+    })
+}
+
+/// Costs `DEPTHS[0] + 1` address derivations for each chain of each place, then a read for each
+/// address. The rows of `addresses`: a text that is no address is no row.
+pub(crate) fn listed(
+    c: &Compute,
+    places: &Places<'_>,
+    net: Network,
+    addresses: &[String],
+    total: usize,
+) -> Listed {
+    let owned = owned(c, places);
     let rows = addresses
         .iter()
         .filter_map(|text| {
-            let address = Text::of(text);
-            let outcome = match address_read(text, net)? {
-                Err(why) => Outcome::Unread(why),
-                Ok(addr) => {
-                    let target = addr.script_pubkey().into_bytes();
-                    let mut look = Look::new(
-                        Text::of(&addr.to_string()),
-                        target.clone(),
-                        wallets,
-                        accounts,
-                    );
-                    look.listed = true;
-                    if let Some(&(place, change, index)) = owned.get(&target) {
-                        look.found_at(place, change, index);
-                    }
-                    Outcome::Checked(Box::new(look))
-                }
-            };
-            Some(Row { address, outcome })
+            Some(Row {
+                address: Text::of(text),
+                outcome: outcome(text, net, places, &owned)?,
+            })
         })
         .collect();
     Listed {
         total,
         rows,
         shown: None,
+    }
+}
+
+impl Listed {
+    /// Whether an answer of the list no longer stands beside the keys and wallets loaded.
+    pub(crate) fn stale(&self) -> bool {
+        self.rows
+            .iter()
+            .any(|r| matches!(&r.outcome, Outcome::Checked(look) if look.stale()))
+    }
+
+    /// Costs what [`listed`] costs. The addresses whose answer no longer stands are looked for
+    /// again; the others keep theirs, a find past the first hundred too.
+    pub(crate) fn again(&mut self, c: &Compute, places: &Places<'_>, net: Network) {
+        let owned = owned(c, places);
+        for row in &mut self.rows {
+            if matches!(&row.outcome, Outcome::Checked(look) if look.stale())
+                && let Some(now) = outcome(row.address.as_str(), net, places, &owned)
+            {
+                row.outcome = now;
+            }
+        }
     }
 }

@@ -6,7 +6,7 @@ use faraday_kernel::FileId;
 use faraday_kernel::session::FileKind;
 use faraday_present::Present as _;
 
-use super::{facts, put_answered, read_answered, run, stick};
+use super::{facts, press_on, put_answered, read_answered, run, stick, tick};
 use crate::{Msg, Out, Press, State, StickVisit};
 
 /// The lines of text the stick's card draws on a wide panel.
@@ -17,6 +17,11 @@ fn stick_card_texts(state: &State, view: &TestView) -> Vec<String> {
             let _ = faraday_organisms::content::draw(&card, ui, (0.0, 0.0, 1400.0));
         })
     })
+}
+
+/// How many of the texts drawn name the PSBT.
+fn named(texts: &[String]) -> usize {
+    texts.iter().filter(|t| t.contains("b.psbt")).count()
 }
 
 /// The file whose review the visit asked the parent to open.
@@ -39,7 +44,7 @@ fn import_first(
     held: &TestView,
     file: FileId,
 ) -> Seen<Msg, Out> {
-    let mut pressed = run(state, arrival, Msg::Press(Press::CopyLoad));
+    let mut pressed = press_on(state, arrival, Press::CopyLoad);
     let mut read = run(
         state,
         arrival,
@@ -49,7 +54,7 @@ fn import_first(
     run(state, held, put)
 }
 
-/// Invariant: With one PSBT alone ticked on the stick, Import and load reads "Import and sign" with the PSBT's name, and once the Inbox holds the PSBT it brought the parent is asked to open its review on that file, once; with another file ticked beside it the button reads Import and load and no review opens.
+/// Invariant: With one PSBT alone ticked on the stick, Import and load's button names that PSBT, and once the Inbox holds the PSBT it brought the parent is asked to open its review on that file, once; with another file ticked beside it the button names no file and no review opens, nor does one on a visit from Add a key.
 /// Regression: Import and sign was never drawn, so a PSBT on a stick had to be brought in, found in Files and opened by hand, where `main` drew Import and sign in Import and load's place.
 /// Owner: app
 #[test]
@@ -64,20 +69,24 @@ fn one_psbt_ticked_alone_is_imported_and_its_review_opens() {
     let mut state = State::new(None);
     let _ = facts(&mut state, &arrival);
     let drawn = stick_card_texts(&state, &arrival);
-    assert!(drawn.iter().any(|t| t.contains("Import and load")));
-    assert!(!drawn.iter().any(|t| t.contains("Import and sign")));
+    assert_eq!(named(&drawn), 1, "its row alone");
     assert!(signs(&import_first(&mut state, &arrival, &held, file)).is_empty());
     // The PSBT ticked alone: Import and sign, and its review opens once it is in.
     let mut state = State::new(None);
     let _ = facts(&mut state, &arrival);
-    let _ = run(&mut state, &arrival, Msg::Press(Press::In(1)));
+    tick(&mut state, &arrival, 1);
     let drawn = stick_card_texts(&state, &arrival);
-    assert!(drawn.iter().any(|t| t.contains("Import and sign b.psbt")));
-    assert!(!drawn.iter().any(|t| t.contains("Import and load")));
+    assert_eq!(named(&drawn), 2, "its row and the button");
     assert_eq!(
         signs(&import_first(&mut state, &arrival, &held, file)),
         [file]
     );
+    // The same press on Add a key's visit signs nothing: that visit is for a key.
+    let mut added = State::new(None);
+    let _ = facts(&mut added, &arrival);
+    let _ = run(&mut added, &arrival, Msg::ForKey);
+    tick(&mut added, &arrival, 1);
+    assert!(signs(&import_first(&mut added, &arrival, &held, file)).is_empty());
     // A second answer for it opens nothing more.
     assert!(state.sign.is_none());
 }

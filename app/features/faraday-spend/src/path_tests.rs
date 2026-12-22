@@ -237,6 +237,31 @@ fn an_absolute_wait_is_met_only_by_the_locktime() {
     );
 }
 
+/// Invariant: A wait counted in time is met only by a transaction that counts time: a relative one by a sequence of 512-second intervals that reaches it, never by as many blocks, and an absolute one by a locktime that is a time.
+/// Regression: The unit of a wait is dropped as the numbers are compared, so a way that opens after a date is offered to a transaction locked to a block height, and the person signs what no node relays.
+/// Owner: app
+#[test]
+fn a_wait_in_time_is_met_only_by_time() {
+    const INTERVALS: u32 = 1 << 22;
+    let relative = format!("older({})", INTERVALS | 1000);
+    for (wait, sequence, locktime, met) in [
+        (relative.as_str(), INTERVALS | 1000, 0, true),
+        (relative.as_str(), INTERVALS | 999, 0, false),
+        (relative.as_str(), 1000, 0, false),
+        ("after(1700000000)", 0xffff_fffd, 1_700_000_000, true),
+        ("after(1700000000)", 0xffff_fffd, 800_000, false),
+        ("after(800000)", 0xffff_fffd, 1_700_000_000, false),
+    ] {
+        let kit = inheritance_with(wait);
+        let (tv, flow) = opened(&kit, spend_of(&kit, sequence, 2, locktime));
+        assert_eq!(
+            ways(&flow, &tv)[1].offered,
+            met,
+            "{wait} {sequence} {locktime}"
+        );
+    }
+}
+
 /// Invariant: The way chosen decides how many signatures are needed: a primary way of two seeds chosen on a wallet whose recovery way needs one leaves Signers short with one of two, never "Can spend".
 /// Regression: The count took the fewest seeds of any way, so one signature of a two-key primary read "Can spend" through a recovery way the transaction cannot take.
 /// Owner: app

@@ -139,6 +139,8 @@ pub enum Press {
     Open(WalletId),
     /// Open a silent payments wallet's page: its address, labels, scan key and `sp()` descriptor.
     Silent(WalletId),
+    /// Show the code of a wallet's first receive address, from its card.
+    Receive(WalletId),
     /// Scan a key for the wallet shown.
     ScanKey,
     /// Restore an existing wallet.

@@ -264,7 +264,7 @@ impl Work {
     }
 
     fn record(&mut self, piece: Piece, name: Text) {
-        // Put out again (Make again, a hold lifted): written to no stick yet.
+        // Put out again (Make again): written to no stick yet.
         self.writes.retain(|n| *n != name);
         let slot = match piece {
             Piece::Signed => &mut self.out_names.signed,

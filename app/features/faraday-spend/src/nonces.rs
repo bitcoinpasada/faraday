@@ -82,7 +82,7 @@ impl Spend {
         let Some(k) = w.nonce.as_mut() else {
             return none();
         };
-        let held = w.spend.nonce_hold || k.check.held_back();
+        let held = k.check.held_back();
         let entries = k.check.entries();
         let now = (k.check.tx, entries.len());
         // With the history off or no vault open nothing is noted; a vault opened later moves the
@@ -95,7 +95,11 @@ impl Spend {
                 entries,
             }
         });
-        let (taken_back, _) = w.apply_nonce_hold(held);
+        let taken_back = if held {
+            w.hold_for_nonces()
+        } else {
+            Vec::new()
+        };
         let fx = self.take_back(cx, &taken_back);
         match note {
             Some(note) => fx.change(note, (), |(), _| FlowMsg::Own(Own::NoncesNoted)),

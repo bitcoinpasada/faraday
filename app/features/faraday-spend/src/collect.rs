@@ -245,25 +245,6 @@ impl Spending {
         }
     }
 
-    /// Why the transaction cannot be finished yet, when it cannot.
-    /// `refused` is what [`Spending::refused`] said for this PSBT, kept where
-    /// the spend changes (`SpendState::refused`): a lookup, and costly
-    /// work of the finalize of a copy.
-    pub fn finish_reason(&self, refused: Option<&Cause>) -> Option<Cause> {
-        if self.nonce_hold {
-            return Some(Cause::NonceHeld);
-        }
-        if let Some(why) = refused {
-            return Some(why.clone());
-        }
-        let mut copy = self.psbt.clone();
-        match faraday_psbt::finalize(&mut copy) {
-            Ok(Some(_)) => None,
-            Ok(None) => Some(Cause::ScriptUnsatisfied),
-            Err(e) => Some(Cause::Sign(e)),
-        }
-    }
-
     /// The finished transaction as hex.
     pub fn finished_hex(&self) -> Option<Text> {
         self.finished

@@ -69,8 +69,10 @@ pub struct Vanity {
 pub type State = Flow<Vanity>;
 
 impl AtLock for Vanity {
-    // No passphrase field.
-    fn stick_arrived(&mut self) {}
+    /// The suffix's ask is dropped with the suffix, so an answer after the stick opens nothing.
+    fn stick_arrived(&mut self) {
+        self.reveal.stick_arrived();
+    }
 
     fn holds(&self) -> Holds {
         Holds {
@@ -158,6 +160,8 @@ impl Vanity {
             .as_ref()
             .map_or(0, |f| f.counter.saturating_add(1));
         self.found = None;
+        self.failed = None;
+        self.using = false;
         self.held = false;
         self.running = true;
         self.tried = 0;

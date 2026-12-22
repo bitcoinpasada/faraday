@@ -272,7 +272,7 @@ impl BackUp {
                 }
                 none
             }
-            QuickPress::Receive if at == QuickAt::End => {
+            QuickPress::Receive if at == QuickAt::End && !self.quick_receive_held(&cx.view) => {
                 match self.quick().and_then(|q| q.receive.clone()) {
                     Some(address) => none.out(Out::Code(faraday_kernel::CodeOf::Address, address)),
                     None => none,
@@ -320,6 +320,21 @@ impl BackUp {
     pub(crate) fn quick_seedqr_offered(&self, view: &View<'_>) -> bool {
         let of = Of::Words(0);
         !self.copy_forms(of).seedqr && self.copy_english(of, view) && !self.copy_electrum(of, view)
+    }
+
+    /// Whether a key of the backup's wallet made here still waits for its backup, as it does where
+    /// the plan keeps no copy of its passphrase: the end card shows no receive address then, nor
+    /// its code (F31; `main` draws the row only while none is held).
+    pub(crate) fn quick_receive_held(&self, view: &View<'_>) -> bool {
+        let held = faraday_present::confirm::held_keys(view);
+        self.wallet()
+            .and_then(|id| view.session.wallet(id))
+            .is_some_and(|w| {
+                w.policy
+                    .keys()
+                    .iter()
+                    .any(|k| k.fingerprint().is_some_and(|f| held.contains(&f)))
+            })
     }
 
     /// After a step: the seed's copy matched records the blank templates' and the envelopes'

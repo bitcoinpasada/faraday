@@ -9,7 +9,7 @@ use faraday_kernel::shared::session::{Change, Done};
 use faraday_kernel::shared::{AnyChange, Done as Reply};
 use faraday_kernel::{FileId, FlowMsg, StepFlow};
 use faraday_port::bytes::Bytes;
-use faraday_testkit::{kits, musig_unsigned, unsigned};
+use faraday_testkit::{kits, unsigned};
 
 use crate::collect::file_lies;
 use crate::spend::{Partial, Tally};
@@ -75,28 +75,6 @@ fn a_file_stating_another_output_for_an_input_is_refused() {
     own.unsigned_tx.input[0].previous_output.vout = 0;
     own.inputs[0].non_witness_utxo = Some(prev);
     assert_eq!(file_lies(&own, &file), Some((0, false)));
-}
-
-/// Invariant: No aggregate signature is written for a MuSig2 input where a participant has no partial signature in the file.
-/// Regression: The aggregate is made from the partials that are there, writes a signature that does not verify and the input reads as signed.
-/// Owner: app
-#[test]
-fn no_aggregate_is_written_for_a_round_missing_a_partial() {
-    let tv = TestView::device();
-    let cx = tv.ctx();
-    let mut s = Spend::new();
-    let _ = s.own(
-        Own::Offer {
-            name: faraday_port::Text::of("musig.psbt"),
-            bytes: Bytes::new(musig_unsigned().expect("the MuSig2 spend")),
-        },
-        &cx,
-    );
-    let o = s.open.as_mut().expect("opened");
-    let before = o.work.spend.psbt.clone();
-    let inspection = o.work.inspection.clone();
-    assert!(!o.work.spend.aggregate_musig(&cx, &inspection));
-    assert_eq!(o.work.spend.psbt, before);
 }
 
 /// The reads asked of the Outbox, each answered at once with `file`'s bytes (the answer the

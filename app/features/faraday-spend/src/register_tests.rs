@@ -202,9 +202,17 @@ fn a_registered_wallet_says_how_many_keys_are_not_checked() {
             faraday_kernel::Line::Filled(t) => t.to_string(),
         })
     };
-    assert_eq!(words(&said(0)), "Savings registered");
-    assert_eq!(words(&said(1)), "Savings registered · 1 key not checked");
-    assert_eq!(words(&said(2)), "Savings registered · 2 keys not checked");
+    let line = |line: &str, with: &[&str]| faraday_port::Text::fill(line, with).to_string();
+    let en = &faraday_strings::EN;
+    assert_eq!(words(&said(0)), line(en.register_added, &["Savings"]));
+    assert_eq!(
+        words(&said(1)),
+        line(en.keycheck_registered_one, &["Savings"])
+    );
+    assert_eq!(
+        words(&said(2)),
+        line(en.keycheck_registered_many, &["Savings", "2"])
+    );
 }
 
 /// What stands of the keys: each row's headline and state, and each whole extended key.

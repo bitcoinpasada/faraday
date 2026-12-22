@@ -5,7 +5,7 @@ use faraday_app_test::TestView;
 use faraday_kernel::FileId;
 use faraday_kernel::session::FileKind;
 use faraday_kernel::vaults::Standing;
-use faraday_port::storage::Sha256;
+use faraday_port::storage::{Sha256, StickId};
 use faraday_stick_visit::{Receipt, Receipted};
 use faraday_text::Text;
 
@@ -26,6 +26,7 @@ fn standing(changed: bool) -> Standing {
 fn wrote(name: &str, sha: [u8; 32]) -> Receipt {
     Receipt {
         ticket: 1,
+        stick: StickId(Text::of("stick")),
         label: Text::of("Stick"),
         at: None,
         files: vec![Receipted {

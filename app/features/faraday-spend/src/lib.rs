@@ -38,6 +38,8 @@ mod words;
 mod work;
 
 #[cfg(test)]
+mod collect_tests;
+#[cfg(test)]
 mod finish_tests;
 #[cfg(test)]
 mod nonce_tests;
@@ -57,6 +59,8 @@ mod round_tests;
 mod rule_tests;
 #[cfg(test)]
 mod sign_tests;
+#[cfg(test)]
+mod source_tests;
 #[cfg(test)]
 mod tests;
 

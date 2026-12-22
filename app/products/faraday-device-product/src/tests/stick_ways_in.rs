@@ -45,8 +45,8 @@ fn add_a_keys_import_loads_the_key_file_at_the_pull() {
     let files = faraday_device::anchor(faraday_device::Page::FILES);
     assert_eq!(run.page(), (files.scope, files.n));
     // A seed's file is ticked by the person alone.
-    run.touch_where(files_press_visit(|p| matches!(p, Visit::In(0))));
-    run.touch_where(files_press_visit(|p| matches!(p, Visit::Copy)));
+    run.touch_where(files_press_visit(|p| matches!(p, Visit::In(..))));
+    run.touch_where(files_press_visit(|p| matches!(p, Visit::Copy(_))));
     run.rest();
     plug(&mut run, false);
     run.rest();
@@ -134,8 +134,8 @@ fn import_and_pull(run: &mut Run) {
         (files.scope, files.n),
         "Files is up on the stick"
     );
-    run.touch_where(files_press_visit(|p| matches!(p, Visit::In(0))));
-    run.touch_where(files_press_visit(|p| matches!(p, Visit::Copy)));
+    run.touch_where(files_press_visit(|p| matches!(p, Visit::In(..))));
+    run.touch_where(files_press_visit(|p| matches!(p, Visit::Copy(_))));
     run.rest();
     plug(run, false);
     run.rest();

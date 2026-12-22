@@ -1343,7 +1343,9 @@ fn a_ticked_stick_file_is_read_and_put_in_the_inbox() {
     let mut fx = send(
         &mut state,
         &view,
-        Msg::Press(Press::StickVisit(faraday_stick_visit::Press::Copy)),
+        Msg::Press(Press::StickVisit(faraday_stick_visit::Press::Copy(
+            stick_id("a"),
+        ))),
     );
     assert!(!refused(&fx));
     assert_eq!(fx.asks.len(), 1);
@@ -1390,8 +1392,8 @@ fn sticks_changed(state: &mut State, view: &TestView) {
 fn copy_refused(state: &mut State, view: &TestView) -> bool {
     use faraday_stick_visit::{Msg as Visit, Press as VPress};
     let routes = [
-        Msg::Press(Press::StickVisit(VPress::Copy)),
-        Msg::StickVisit(Visit::Press(VPress::Copy)),
+        Msg::Press(Press::StickVisit(VPress::Copy(stick_id("boot")))),
+        Msg::StickVisit(Visit::Press(VPress::Copy(stick_id("boot")))),
     ];
     let said: Vec<bool> = routes
         .into_iter()
@@ -1423,7 +1425,7 @@ fn copy_in_is_refused_while_the_boot_imports_list_is_up_and_goes_on_after_later(
         &mut state,
         &view,
         Msg::StickVisit(faraday_stick_visit::Msg::Press(
-            faraday_stick_visit::Press::Copy,
+            faraday_stick_visit::Press::Copy(stick_id("boot")),
         )),
     );
     assert!(!refused(&fx) && fx.asks.len() == 1);
@@ -1460,7 +1462,7 @@ fn copy_in_is_refused_while_the_boot_imports_files_are_read() {
         &mut state,
         &view,
         Msg::StickVisit(faraday_stick_visit::Msg::Press(
-            faraday_stick_visit::Press::Copy,
+            faraday_stick_visit::Press::Copy(stick_id("boot")),
         )),
     );
     assert!(!refused(&fx));
@@ -1482,7 +1484,7 @@ fn a_second_stick_arriving_frees_copy_in_from_the_boot_imports_list() {
         &mut state,
         &both,
         Msg::StickVisit(faraday_stick_visit::Msg::Press(
-            faraday_stick_visit::Press::Copy,
+            faraday_stick_visit::Press::Copy(stick_id("boot")),
         )),
     );
     assert!(!refused(&fx));
@@ -1495,7 +1497,7 @@ fn a_second_stick_arriving_frees_copy_in_from_the_boot_imports_list() {
 fn a_held_secret_hides_the_boot_imports_list_from_copy_in() {
     let (state, view) = boot_listed(&[("n.txt", 3)]);
     let copy = Msg::StickVisit(faraday_stick_visit::Msg::Press(
-        faraday_stick_visit::Press::Copy,
+        faraday_stick_visit::Press::Copy(stick_id("boot")),
     ));
     assert!(matches!(
         Files::refuses(&state, &copy, &view.ctx().view),
@@ -1520,7 +1522,7 @@ fn a_held_secret_hides_the_boot_imports_list_from_copy_in() {
 fn the_imports_own_read_files_keep_copy_in_refused() {
     let (state, _) = boot_listed(&[("n.txt", 3)]);
     let copy = Msg::StickVisit(faraday_stick_visit::Msg::Press(
-        faraday_stick_visit::Press::Copy,
+        faraday_stick_visit::Press::Copy(stick_id("boot")),
     ));
     let reading = TestView::device()
         .with_sticks(vec![a_stick("boot", true, &[("n.txt", 3)])])
@@ -1539,12 +1541,9 @@ fn stick_id(id: &str) -> faraday_port::storage::StickId {
 }
 
 /// Delete files pressed on the stick visit's card, and what the visit tells carried on.
-fn open_delete(state: &mut State, view: &TestView) -> Fx {
-    let mut fx = send(
-        state,
-        view,
-        Msg::Press(Press::StickVisit(faraday_stick_visit::Press::DeleteFiles)),
-    );
+fn open_delete(state: &mut State, view: &TestView, on: &str) -> Fx {
+    let press = faraday_stick_visit::Press::DeleteFiles(stick_id(on));
+    let mut fx = send(state, view, Msg::Press(Press::StickVisit(press)));
     let thens = std::mem::take(&mut fx.thens);
     for then in thens {
         let more = send(state, view, then);
@@ -1596,11 +1595,11 @@ fn delete_files_is_drawn_on_the_visit_for_a_usable_stick_and_opens_the_shown_one
     ]);
     let mut state = start(&view);
     sticks_changed(&mut state, &view);
-    let del = faraday_stick_visit::Press::DeleteFiles;
+    let del = faraday_stick_visit::Press::DeleteFiles(stick_id("a"));
     assert!(visit_presses(&state, &view).contains(&del));
     assert!(sheet_presses(&state, &view).is_empty());
 
-    let mut fx = open_delete(&mut state, &view);
+    let mut fx = open_delete(&mut state, &view, "a");
     assert!(!refused(&fx));
     assert_eq!(fx.asks.len(), 1);
     let (request, _) = faraday_app_test::asked(fx.asks.remove(0));
@@ -1616,9 +1615,11 @@ fn delete_files_is_drawn_on_the_visit_for_a_usable_stick_and_opens_the_shown_one
     let _ = send(
         &mut state,
         &view,
-        Msg::Press(Press::StickVisit(faraday_stick_visit::Press::Stick(1))),
+        Msg::Press(Press::StickVisit(faraday_stick_visit::Press::Stick(
+            stick_id("b"),
+        ))),
     );
-    let mut fx = open_delete(&mut state, &view);
+    let mut fx = open_delete(&mut state, &view, "b");
     let (request, _) = faraday_app_test::asked(fx.asks.remove(0));
     assert!(matches!(
         request,
@@ -1643,7 +1644,7 @@ fn delete_files_is_drawn_on_the_visit_for_a_usable_stick_and_opens_the_shown_one
         let mut state = start(&unusable);
         sticks_changed(&mut state, &unusable);
         assert!(!visit_presses(&state, &unusable).contains(&del));
-        let fx = open_delete(&mut state, &unusable);
+        let fx = open_delete(&mut state, &unusable, "a");
         assert!(refused(&fx) && fx.asks.is_empty());
     }
 }
@@ -1698,7 +1699,7 @@ fn what_zeroing_says_reaches_the_visits_log() {
     ] {
         let mut state = start(&view);
         sticks_changed(&mut state, &view);
-        let _ = open_delete(&mut state, &view);
+        let _ = open_delete(&mut state, &view, "a");
         let _ = send(
             &mut state,
             &view,
@@ -1724,7 +1725,7 @@ fn what_zeroing_says_reaches_the_visits_log() {
     let gone = TestView::device().with_sticks(vec![]);
     let mut state = start(&view);
     sticks_changed(&mut state, &view);
-    let _ = open_delete(&mut state, &view);
+    let _ = open_delete(&mut state, &view, "a");
     let _ = send(&mut state, &view, sheet_press(faraday_zeroing::Press::Free));
     let _ = send(&mut state, &view, sheet_press(faraday_zeroing::Press::Held));
     let fx = seen(Files::notice(
@@ -1750,7 +1751,7 @@ fn a_tap_on_a_vault_chosen_to_delete_is_refused_by_the_composite() {
     let view = TestView::device().with_sticks(vec![a_stick("a", false, &[("w.kdbx", 3)])]);
     let mut state = start(&view);
     sticks_changed(&mut state, &view);
-    let _ = open_delete(&mut state, &view);
+    let _ = open_delete(&mut state, &view, "a");
     let _ = send(
         &mut state,
         &view,
@@ -1805,7 +1806,7 @@ fn what_the_boot_import_still_reads_is_not_deleted_or_zeroed() {
     }
 
     // The sheet opened with nothing chosen: zeroing the stick is refused too.
-    let _ = open_delete(&mut state, &view);
+    let _ = open_delete(&mut state, &view, "boot");
     let _ = send(
         &mut state,
         &view,
@@ -1834,7 +1835,7 @@ fn a_deleted_file_leaves_the_boot_imports_list() {
     use faraday_port::{Answer, Ask};
     let (mut state, view) = boot_listed(&[("a.txt", 3), ("b.txt", 3)]);
     assert_eq!(import_ticks(&state, &view), 2);
-    let _ = open_delete(&mut state, &view);
+    let _ = open_delete(&mut state, &view, "boot");
     let _ = send(
         &mut state,
         &view,
@@ -1867,12 +1868,12 @@ fn a_sheet_and_zeroing_end_when_the_page_is_left_or_the_stick_is_pulled() {
 
     let mut state = start(&view);
     sticks_changed(&mut state, &view);
-    let _ = open_delete(&mut state, &view);
+    let _ = open_delete(&mut state, &view, "a");
     assert!(!sheet_presses(&state, &view).is_empty());
     let _ = seen(Files::notice(&mut state, &Notice::Left, &view.ctx()));
     assert!(sheet_presses(&state, &view).is_empty());
 
-    let _ = open_delete(&mut state, &view);
+    let _ = open_delete(&mut state, &view, "a");
     let _ = send(
         &mut state,
         &view,
@@ -2490,7 +2491,11 @@ fn a_file_the_boot_import_still_reads_has_no_rename_or_details() {
     let (mut state, view) = boot_listed(&[("a.txt", 3), ("b.txt", 3)]);
     let menu = |name: &str| {
         let place = u16::from(name == "b.txt");
-        V::Press(P::Menu(place, faraday_text::Text::of(name)))
+        V::Press(P::Menu(
+            stick_id("boot"),
+            place,
+            faraday_text::Text::of(name),
+        ))
     };
     // A popup opened on b.txt before the import started to read it.
     let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
@@ -2579,7 +2584,11 @@ fn at_the_boot_imports_picture_step_its_sheet_is_drawn_and_a_file_still_read_kee
     let (mut state, view) = boot_listed(&[("a.png", 2000), ("b.txt", 3)]);
     let menu = |name: &str| {
         let place = u16::from(name == "b.txt");
-        V::Press(P::Menu(place, faraday_text::Text::of(name)))
+        V::Press(P::Menu(
+            stick_id("boot"),
+            place,
+            faraday_text::Text::of(name),
+        ))
     };
     // b.txt's Rename popup is up before the import reads it.
     let _ = send(&mut state, &view, Msg::StickVisit(menu("b.txt")));
@@ -2687,19 +2696,19 @@ fn at_the_boot_imports_passphrase_step_its_sheet_takes_the_keys_typed_on_files()
     assert_eq!(typed, ["pass"]);
 }
 
+/// A press of the stick's card, which names its stick.
+type OnStick = fn(faraday_port::storage::StickId) -> faraday_stick_visit::Press;
+
 /// A stick "a" holding `seed.txt` came in; the person ticked that file alone and pressed `press`
 /// on the stick's card, drawn; the read and the Inbox's put are answered, the file kept as `id`.
 /// Then the stick is pulled with the self-test passed: the effects of the pull, in the order the
 /// runtime takes them, and the view after it.
-fn copied_then_pulled(press: faraday_stick_visit::Press) -> (State, TestView, Fx) {
+fn copied_then_pulled(press: OnStick) -> (State, TestView, Fx) {
     copied_then_pulled_in(start(&TestView::device()), press)
 }
 
 /// [`copied_then_pulled`] in an area that already stands as `state`.
-fn copied_then_pulled_in(
-    mut state: State,
-    press: faraday_stick_visit::Press,
-) -> (State, TestView, Fx) {
+fn copied_then_pulled_in(mut state: State, press: OnStick) -> (State, TestView, Fx) {
     use faraday_kernel::session::{Arrival, Arrived};
     use faraday_port::Answer;
     use faraday_port::storage::StorageAnswer;
@@ -2713,12 +2722,24 @@ fn copied_then_pulled_in(
     let id = inbox(&view)[0];
     assert_eq!(inbox(&pulled), [id]);
     sticks_changed(&mut state, &view);
-    let _ = send(&mut state, &view, Msg::Press(Press::StickVisit(P::InAll)));
+    let _ = send(
+        &mut state,
+        &view,
+        Msg::Press(Press::StickVisit(P::InAll(stick_id("a")))),
+    );
     assert!(
-        !visit_presses(&state, &view).contains(&P::CopyLoad),
+        !visit_presses(&state, &view).contains(&P::CopyLoad(stick_id("a"))),
         "nothing ticked: Import and load takes no press"
     );
-    let _ = send(&mut state, &view, Msg::Press(Press::StickVisit(P::In(0))));
+    let _ = send(
+        &mut state,
+        &view,
+        Msg::Press(Press::StickVisit(P::In(
+            stick_id("a"),
+            faraday_text::Text::of("seed.txt"),
+        ))),
+    );
+    let press = press(stick_id("a"));
     assert!(visit_presses(&state, &view).contains(&press));
     let mut fx = send(&mut state, &view, Msg::Press(Press::StickVisit(press)));
     assert_eq!(fx.asks.len(), 1);
@@ -2848,7 +2869,7 @@ fn secret_loaded_or_not(already: bool, own: bool) -> (State, TestView, Fx) {
         // The visit ticks a new file by itself (the person clears it first); a case twin of a
         // held file it leaves unticked.
         assert_eq!(
-            visit_presses(&state, &arrival).contains(&P::InAll),
+            visit_presses(&state, &arrival).contains(&P::InAll(stick_id("a"))),
             !already,
             "In all is drawn for a ticked file"
         );
@@ -2856,27 +2877,31 @@ fn secret_loaded_or_not(already: bool, own: bool) -> (State, TestView, Fx) {
             let _ = send(
                 &mut state,
                 &arrival,
-                Msg::Press(Press::StickVisit(P::InAll)),
+                Msg::Press(Press::StickVisit(P::InAll(stick_id("a")))),
             );
         }
         assert!(
-            visit_presses(&state, &arrival).contains(&P::In(0)),
+            visit_presses(&state, &arrival)
+                .contains(&P::In(stick_id("a"), faraday_text::Text::of("seed.txt"))),
             "the file's tick is drawn"
         );
         let _ = send(
             &mut state,
             &arrival,
-            Msg::Press(Press::StickVisit(P::In(0))),
+            Msg::Press(Press::StickVisit(P::In(
+                stick_id("a"),
+                faraday_text::Text::of("seed.txt"),
+            ))),
         );
     }
     assert!(
-        visit_presses(&state, &arrival).contains(&P::CopyLoad),
+        visit_presses(&state, &arrival).contains(&P::CopyLoad(stick_id("a"))),
         "the file is ticked and Import and load drawn"
     );
     let mut fx = send(
         &mut state,
         &arrival,
-        Msg::Press(Press::StickVisit(P::CopyLoad)),
+        Msg::Press(Press::StickVisit(P::CopyLoad(stick_id("a")))),
     );
     assert_eq!(fx.asks.len(), 1);
     let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
@@ -2907,7 +2932,8 @@ fn import_and_load_loads_a_secret_only_on_the_persons_own_tick() {
     let (twin, arrival) = seed_stick_arrived(true);
     let drawn = visit_presses(&twin, &arrival);
     assert!(
-        drawn.contains(&P::In(0)) && !drawn.contains(&P::CopyLoad),
+        drawn.contains(&P::In(stick_id("a"), faraday_text::Text::of("seed.txt")))
+            && !drawn.contains(&P::CopyLoad(stick_id("a"))),
         "the case twin of a held file is listed and not ticked"
     );
     let (_, pulled, fx) = secret_loaded_or_not(false, false);
@@ -3001,8 +3027,12 @@ fn a_core_wallet_file_comes_in_from_a_stick_on_the_persons_own_tick() {
     let mut state = start(&TestView::device());
     sticks_changed(&mut state, &bare);
     // Ticked by the visit alone: read, put, and taken out again.
-    assert!(visit_presses(&state, &bare).contains(&P::Copy));
-    let fx = send(&mut state, &bare, Msg::Press(Press::StickVisit(P::Copy)));
+    assert!(visit_presses(&state, &bare).contains(&P::Copy(stick_id("a"))));
+    let fx = send(
+        &mut state,
+        &bare,
+        Msg::Press(Press::StickVisit(P::Copy(stick_id("a")))),
+    );
     let fx = copy_answered(&mut state, &bare, &held, fx, id);
     let removed = fx.changes.into_iter().any(|c| {
         matches!(
@@ -3012,8 +3042,19 @@ fn a_core_wallet_file_comes_in_from_a_stick_on_the_persons_own_tick() {
     });
     assert!(removed, "a secret the person did not tick is not kept");
     // Ticked by the person: kept.
-    let _ = send(&mut state, &held, Msg::Press(Press::StickVisit(P::In(0))));
-    let fx = send(&mut state, &held, Msg::Press(Press::StickVisit(P::Copy)));
+    let _ = send(
+        &mut state,
+        &held,
+        Msg::Press(Press::StickVisit(P::In(
+            stick_id("a"),
+            faraday_text::Text::of("wallet.dat"),
+        ))),
+    );
+    let fx = send(
+        &mut state,
+        &held,
+        Msg::Press(Press::StickVisit(P::Copy(stick_id("a")))),
+    );
     let fx = copy_answered(&mut state, &held, &held, fx, id);
     assert!(fx.changes.is_empty(), "nothing is taken out");
     let _ = send(
