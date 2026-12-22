@@ -1,7 +1,7 @@
+use faraday_dice::Pad;
 use faraday_kernel::session::{
     KefOpened, NoRandomness, OpenFailure as OpenFailed, PlacedPair, SealFailure,
 };
-use faraday_dice::Pad;
 use faraday_kernel::{Ending, FlowMsg, Gate, Message, Public, ScanFor, Ticket};
 use faraday_pass_field::{Msg as PassMsg, Press as PassPress};
 use faraday_port::bytes::Bytes;

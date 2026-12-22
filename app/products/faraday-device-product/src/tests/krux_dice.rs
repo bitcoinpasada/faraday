@@ -72,7 +72,11 @@ fn a_krux_passphrase_is_rolled_with_dice() {
     }));
     run.typed(&"abacus".repeat(6));
     onward(&mut run);
-    let checked = |run: &Run| run.texts().iter().any(|t| t == faraday_strings::EN.kef_checked);
+    let checked = |run: &Run| {
+        run.texts()
+            .iter()
+            .any(|t| t == faraday_strings::EN.kef_checked)
+    };
     for _ in 0..40 {
         if checked(&run) {
             break;

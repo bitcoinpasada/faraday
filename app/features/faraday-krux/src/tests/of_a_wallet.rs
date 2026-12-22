@@ -36,11 +36,7 @@ fn picked_wallet(v: &TestView) -> Krux {
 /// The seal Make asks for, once the draw is answered.
 fn seal_of(k: &mut Krux, v: &TestView) -> (KefId, Vec<u8>) {
     let (_, answer) = asked(forward(k, v));
-    let fx = give(
-        k,
-        v,
-        answer(Done::Draw(Ok(Bytes::new((1..=24).collect())))),
-    );
+    let fx = give(k, v, answer(Done::Draw(Ok(Bytes::new((1..=24).collect())))));
     let (change, sealed) = asked(fx);
     let Change::SealKef(seal) = change else {
         panic!("a seal")
@@ -184,9 +180,5 @@ fn a_wallet_gone_since_the_pick_is_not_sealed() {
     );
     assert!(fx.changes.is_empty());
     assert!(k.said == Some(Said::NoWallet));
-    assert!(
-        drawn(&k, &gone)
-            .iter()
-            .any(|d| matches!(d, Drawn::Lost(_)))
-    );
+    assert!(drawn(&k, &gone).iter().any(|d| matches!(d, Drawn::Lost(_))));
 }

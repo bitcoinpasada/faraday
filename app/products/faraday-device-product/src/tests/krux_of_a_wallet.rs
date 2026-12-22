@@ -46,9 +46,7 @@ fn a_loaded_wallet_is_made_a_code_that_checks() {
     run.rest();
     open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
     onward(&mut run);
-    run.touch_where(krux(|k| {
-        matches!(k, KruxPress::Source(Source::Wallet(_)))
-    }));
+    run.touch_where(krux(|k| matches!(k, KruxPress::Source(Source::Wallet(_)))));
     run.rest();
     onward(&mut run);
     typed_into(&mut run, Slot::Make, Which::First);

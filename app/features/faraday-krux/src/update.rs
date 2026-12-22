@@ -3,11 +3,11 @@ use faraday_kernel::session::{
     CheckKef, Draw, KefId, KefJob, KefOpened, KefTime, NoRandomness, OpenKef, PlacedPair,
     SealFailure, SealFrom, SealKef, StopKef, TakeFile,
 };
+use faraday_kernel::shared::silent::{RecordCheck, record_check};
 use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Notice, Onward,
     Public, StepFlow, Steps, View, WalletId,
 };
-use faraday_kernel::shared::silent::{RecordCheck, record_check};
 use faraday_kernel::{ScanFor, Ticket};
 use faraday_keys::kef::WRITTEN_VERSIONS;
 use faraday_text::secret::SecretText;
