@@ -178,10 +178,11 @@ fn make_the_key_keeps_the_key_of_the_randomness_drawn() {
     assert_eq!(put.vault, Some(h.id), "into the vault the form names");
     let facts = faraday_keys::vault::gpg_facts(faraday_keys::vault::RecordView::of(&put.record))
         .expect("a GPG record");
+    let want = made("Ann <ann@example.org>", 0).facts;
     assert_eq!(
-        facts.fingerprint,
-        fingerprint_of(&made("Ann <ann@example.org>", 0)),
-        "the key of the seeds drawn, made at the clock's time"
+        (facts.fingerprint, facts.subkey_fingerprint),
+        (want.fingerprint, want.subkey_fingerprint),
+        "both keys are of the seeds drawn, made at the clock's time"
     );
     assert_eq!(facts.created, THEN);
     assert_eq!(facts.expiry, 2 * YEAR);
@@ -229,7 +230,7 @@ fn make_the_key_keeps_the_key_of_the_randomness_drawn() {
     );
 }
 
-/// Invariant: a lock takes Make a key's form and what was typed in it away, and the randomness asked before the lock, or before Cancel, makes no key when it comes.
+/// Invariant: a lock takes Make a key's form and what was typed in it away, and the randomness asked before the lock, Cancel or the page left makes no key when it comes.
 /// Regression: a late answer to a draw asked before a lock made a key nobody saw, or the form's typing stayed after Lock.
 /// Owner: app
 #[test]
@@ -246,14 +247,21 @@ fn a_lock_wipes_the_form_and_a_late_draw_makes_no_key() {
     let fx = seen(route::<Gpg>(&mut state, drawn(reply, seeds()), &cx));
     assert!(fx.changes.is_empty(), "no key is made after the lock");
     assert!(!state.is_making());
-    // Cancel: the form goes, and its draw's answer makes nothing.
-    let mut state = State::new();
-    opened(&mut state, &cx, h.id);
-    let reply = asked_to_draw(&mut state, &cx);
-    drop(route::<Gpg>(&mut state, Press::MakeCancel.into(), &cx));
-    assert!(!state.is_making() && !state.holds().typed);
-    let fx = seen(route::<Gpg>(&mut state, drawn(reply, seeds()), &cx));
-    assert!(fx.changes.is_empty());
+    // Cancel, and the page left with the form kept: the draw's answer makes nothing.
+    for cancel in [true, false] {
+        let mut state = State::new();
+        opened(&mut state, &cx, h.id);
+        let reply = asked_to_draw(&mut state, &cx);
+        if cancel {
+            drop(route::<Gpg>(&mut state, Press::MakeCancel.into(), &cx));
+            assert!(!state.holds().typed);
+        } else {
+            super::state_left(&mut state, &cx);
+        }
+        assert_eq!(state.is_making(), !cancel);
+        let fx = seen(route::<Gpg>(&mut state, drawn(reply, seeds()), &cx));
+        assert!(fx.changes.is_empty());
+    }
 }
 
 /// Invariant: a key made here waits for its backup: until a lock it is refused Sign a file, Renew and its paperkey's eye, and a key not made here is not.
@@ -287,4 +295,37 @@ fn a_key_made_here_waits_for_its_backup() {
         Gpg::refuses(&other, &Msg::Press(Press::Sign), &at.view),
         None
     );
+}
+
+/// Invariant: a key whose backup flow has a place not yet written neither signs nor renews, and once every place is written it does; another key's backup holds nothing up.
+/// Regression: a key signed while its backup was still half written, or every key waited for the backup of one (F32).
+/// Owner: app
+#[test]
+fn a_key_with_a_backup_not_written_everywhere_waits() {
+    let key = made("Ann <ann@example.org>", 0);
+    let h = held(Some(&key), None);
+    let cx = checked_cx(&h, Some(THEN + 60));
+    let mut state = State::new();
+    drop(route::<Gpg>(&mut state, Msg::Show(h.id, h.at), &cx));
+    drop(route::<Gpg>(&mut state, Press::Term(1).into(), &cx));
+    let mine = fingerprint_of(&key);
+    for (fingerprint, all, waits) in [
+        (mine, false, true),
+        (mine, true, false),
+        ([9; 20], false, false),
+    ] {
+        let backup = vaults::GpgBackup {
+            fingerprint,
+            written: if all { 2 } else { 1 },
+            places: 2,
+            all,
+        };
+        drop(route::<Gpg>(&mut state, Msg::Backups(vec![backup]), &cx));
+        for press in [Press::Sign, Press::Renew] {
+            assert_eq!(
+                Gpg::refuses(&state, &Msg::Press(press), &cx.view),
+                waits.then_some(Refusal::WaitsForBackup)
+            );
+        }
+    }
 }

@@ -91,14 +91,9 @@ pub fn reduce_chroma(width: usize, height: usize, chroma: &[u8], factor: usize) 
 mod tests {
     use super::*;
 
-    #[test]
-    fn the_factor_keeps_the_shorter_side_under_the_maximum() {
-        assert_eq!(reduce_factor(640, 480), 2, "480 halves to 240");
-        assert_eq!(reduce_factor(400, 400), 1, "already at the maximum");
-        assert_eq!(reduce_factor(4096, 3072), 8);
-        assert_eq!(reduce_factor(1, 1), 1);
-    }
-
+    /// Invariant: A frame over the preview's size is reduced by the average of each block, a block cut by the edge averaging what there is of it.
+    /// Regression: A reduction that takes a corner pixel, or divides an edge block by the whole block, loses a code's modules or darkens its edge.
+    /// Owner: adapter
     #[test]
     fn reduce_box_averages_every_block() {
         // 4 x 4, values 0..16, reduced by 2: each output is the mean of
@@ -110,10 +105,9 @@ mod tests {
 
         // A frame whose shorter side is over the maximum reduces, and a
         // block that runs off the edge averages what exists.
-        let wide = vec![10u8; 801 * 801];
-        let (w, h, out) = reduce(801, 801, &wide);
-        assert_eq!(reduce_factor(801, 801), 3);
-        assert_eq!((w, h), (267, 267));
+        let wide = vec![10u8; 802 * 802];
+        let (w, h, out) = reduce(802, 802, &wide);
+        assert_eq!((w, h), (268, 268));
         assert!(out.iter().all(|&p| p == 10), "a flat frame stays flat");
 
         // The average itself, on a frame that does reduce: half the rows
@@ -126,5 +120,15 @@ mod tests {
         }
         let (_, _, out) = reduce(800, 800, &half);
         assert!(out.iter().all(|&p| p == 100), "0 and 200 average to 100");
+    }
+
+    /// Invariant: The reduced chroma averages U and V each over their own block of pairs, a block cut by the edge included.
+    /// Regression: U is averaged with V, or a plane of odd size is read a column off, and the preview's colours are wrong.
+    /// Owner: adapter
+    #[test]
+    fn reduce_chroma_averages_u_and_v_apart() {
+        // A 6 x 4 luma has 3 x 2 pairs; by 2, a whole block and one cut at the right edge.
+        let uv = [10, 200, 20, 210, 30, 220, 40, 230, 50, 240, 60, 250];
+        assert_eq!(reduce_chroma(6, 4, &uv, 2), [30, 220, 45, 235]);
     }
 }

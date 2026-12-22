@@ -624,6 +624,13 @@ impl TestView {
         });
     }
 
+    /// The computer the app runs on, as the system adapter reports it (`SystemFacts::computer`).
+    #[must_use]
+    pub fn with_computer(mut self, computer: faraday_port::system::Computer) -> Self {
+        self.facts.system.computer = Some(computer);
+        self
+    }
+
     /// The computer lists these disks (`SystemFacts::disks`).
     #[must_use]
     pub fn with_disks(mut self, disks: Vec<faraday_port::system::Disk>) -> Self {
