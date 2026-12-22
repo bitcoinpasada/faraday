@@ -1,8 +1,9 @@
-//! What a line about a refusal stands beside: it goes with it.
+//! What a line about a refusal, or a cosigner carried over a move, stands beside: it goes with it.
 
-use super::run::{begun, card, onward, reply};
+use super::run::{Run, begun, card, onward, reply};
 use super::scan_slot::{change, said};
 use super::*;
+use faraday_kernel::{Notice, route};
 use faraday_key_making::Press as P;
 
 fn refusal() -> faraday_keys::Refusal {
@@ -85,4 +86,31 @@ fn a_wallet_marked_checked_takes_down_the_refusal_before_it() {
     assert!(!answer(Done::AddWallet(Ok(WalletId::minted(0)))));
     assert!(answer(Done::MarkChecked(Err(refusal()))));
     assert!(!answer(Done::MarkChecked(Ok(()))));
+}
+
+/// Invariant: A cosigner kept for a move to its network goes when the move's lock stops: the session stays where it was, and a lock that comes later carries nothing of it.
+/// Regression: A plain lock long after opens Make a new wallet again on a key and slots the person had left.
+/// Owner: app
+#[test]
+fn a_move_that_stopped_leaves_no_cosigner_for_the_next_lock() {
+    let (tv, s) = (view(), Session::of(&[]));
+    let c = cx(&tv, &s);
+    let key = Session::of(&[2]).text(0, NewKind::Multi, 0);
+    for stopped in [false, true] {
+        let mut f: Run = begun(&c);
+        let _ = card(&mut f, &tv, &s, Press::Kind(NewKind::Multi.index()));
+        let _ = onward(&mut f, &tv, &s);
+        let own = FlowMsg::Own(Own::Offered(0, key.clone()));
+        let mut fx = seen(route::<MakeWallet>(&mut f, own, &c));
+        let moves = Done::Follow(Ok(Followed::Moves(Network::Testnet)));
+        let _ = reply(&mut f, &c, &mut fx, session_done(moves));
+        if stopped {
+            let _ =
+                <MakeWallet as faraday_kernel::Feature>::notice(&mut f, &Notice::LockStopped, &c);
+        }
+        let mut carried = faraday_kernel::Carried::empty();
+        <MakeWallet as faraday_kernel::Feature>::carry(&mut f, &mut carried);
+        let kept = carried.take::<crate::kept::Offered>(crate::kept::COSIGNER);
+        assert_eq!(kept.is_none(), stopped);
+    }
 }

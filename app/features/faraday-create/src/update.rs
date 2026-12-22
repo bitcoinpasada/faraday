@@ -1054,7 +1054,10 @@ impl MakeWallet {
             // A page left keeps the creation as it was until a lock (A13); the words' ask is
             // dropped, so an answer after the page was left opens nothing.
             Notice::Left => self.reveal.forget(),
-            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
+            // The move's lock stopped: the session stays on its network, and a plain lock later
+            // carries no cosigner across.
+            Notice::LockStopped => self.moved = None,
+            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) => {}
         }
         FlowFx::<MakeWallet>::none()
     }
