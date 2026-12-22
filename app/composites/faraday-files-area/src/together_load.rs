@@ -7,7 +7,7 @@
 //! with the passphrase, or the shares. Nothing of a file is kept past that ask, and nothing is
 //! kept of a load a lock, a read refused or a second load ends.
 
-use faraday_kernel::shared::session::{AddKey, FileKind, KeyInput, ReadFile};
+use faraday_kernel::shared::session::{AddKey, FileKind, FoundSeed, KeyInput, ReadFile};
 use faraday_kernel::{AtLock, Effects, FileId, Public, Ticket, View, Waiting};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
@@ -29,23 +29,37 @@ pub(crate) enum Part {
     Line,
 }
 
-/// The files of the seed the Found panel lists with `first` among them, each with what it holds:
-/// `None` where no seed of several files has it, or the seed is loaded already. Compares only.
-pub(crate) fn files_of(view: &View<'_>, first: FileId) -> Option<Vec<(FileId, Part)>> {
+/// The files of one way to a seed, each with what it holds.
+pub(crate) type Way = Vec<(FileId, Part)>;
+
+/// The ways to the seed the Found panel lists with `first` among its files: `None` where no seed of
+/// several files has it, or the seed is loaded already. Compares only.
+pub(crate) fn files_of(view: &View<'_>, first: FileId) -> Option<Vec<Way>> {
     let found = view.session.found();
     let seed = found
         .seeds
         .iter()
-        .find(|s| s.files.len() > 1 && !s.loaded && s.files.contains(&first))?;
-    parts_of(view, &seed.files)
+        .find(|s| s.files().count() > 1 && !s.loaded && s.files().any(|f| f == first))?;
+    Some(ways_of(view, seed)).filter(|ways| !ways.is_empty())
 }
 
-/// What the files of one seed the session lists are read as, in its order: the shares of a split
-/// seed where it has any; else its first words file, with the passphrase file paired with it
-/// (named `passphrase-<fingerprint>.txt`, as the session owner paired them, whatever its text
-/// reads as); none for a seed of key lines only, which loads only when the person opens one
+/// The ways to a seed the session lists, in its order, each loaded by itself: those of shares
+/// first, then its words files. Compares only.
+pub(crate) fn ways_of(view: &View<'_>, seed: &FoundSeed) -> Vec<Way> {
+    let mut ways: Vec<Way> = seed
+        .sets
+        .iter()
+        .filter_map(|set| parts_of(view, set))
+        .collect();
+    ways.sort_by_key(|way| way.iter().any(|(_, part)| *part != Part::Share));
+    ways
+}
+
+/// What the files of one way to a seed are read as: the shares of a split seed; else its words
+/// file, with the passphrase file paired with it (named `passphrase-<fingerprint>.txt`, as the session owner paired them, whatever its text
+/// reads as); none for a key line, which loads only when the person opens one
 /// (KEY-FORMS §6.3). Compares only.
-pub(crate) fn parts_of(view: &View<'_>, files: &[FileId]) -> Option<Vec<(FileId, Part)>> {
+fn parts_of(view: &View<'_>, files: &[FileId]) -> Option<Way> {
     let inbox = view.session.inbox();
     let held: Vec<(FileId, FileKind, bool)> = files
         .iter()
@@ -81,7 +95,7 @@ fn label_of(view: &View<'_>, first: FileId) -> Text {
         .found()
         .seeds
         .iter()
-        .find(|s| s.files.contains(&first))
+        .find(|s| s.files().any(|f| f == first))
         .map(|s| s.label.clone())
         .unwrap_or_default()
 }
@@ -167,7 +181,10 @@ pub(crate) struct TogetherLoad {
     ask: Waiting,
     /// The files still to read, in the panel's order.
     #[lock(public)]
-    left: Vec<(FileId, Part)>,
+    left: Way,
+    /// The seed's other ways, each tried once the one before it is refused.
+    #[lock(public)]
+    ways: Vec<Way>,
     /// The file being read now, with what it holds.
     #[lock(public)]
     reading: Option<(FileId, Part)>,
@@ -187,21 +204,38 @@ impl TogetherLoad {
     fn clear(&mut self) {
         AtLock::at_lock(self);
         self.left.clear();
+        self.ways.clear();
         self.parts.clear();
         self.reading = None;
         self.label = Text::new();
     }
 
-    /// The Found panel's load of the seed `first` is a file of: every file of it read, then one
-    /// `AddKey`. A load under way is given up for it. Nothing for a seed no longer listed (the
+    /// The Found panel's load of the seed `first` is a file of: every file of its first way read,
+    /// then one `AddKey`; a way that is refused gives its place to the next. A load under way is given up for it. Nothing for a seed no longer listed (the
     /// message is refused before it comes here).
     pub(crate) fn start(&mut self, first: FileId, view: &View<'_>) -> Effects<Msg, Out> {
         self.clear();
-        let Some(files) = files_of(view, first) else {
+        let Some(mut ways) = files_of(view, first) else {
             return Effects::none();
         };
         self.label = label_of(view, first);
-        self.left = files;
+        self.left = ways.remove(0);
+        self.ways = ways;
+        self.next()
+    }
+
+    /// The way under way is refused: what it read goes, wiped, and the seed's next way is begun, or
+    /// the load ends, said with why.
+    fn refused(&mut self, why: Option<Text>) -> Effects<Msg, Out> {
+        let mut ways = std::mem::take(&mut self.ways);
+        let label = std::mem::take(&mut self.label);
+        self.clear();
+        if ways.is_empty() {
+            return Effects::none().note(Refusal::TogetherNotLoaded(why));
+        }
+        self.left = ways.remove(0);
+        self.ways = ways;
+        self.label = label;
         self.next()
     }
 
@@ -219,7 +253,7 @@ impl TogetherLoad {
     }
 
     /// A file read back: its text is held as what it is, and the next is read. A refused read
-    /// ends the load, said; an answer of another ticket is dropped (its bytes wipe as they drop).
+    /// ends that way to the seed; an answer of another ticket is dropped (its bytes wipe as they drop).
     pub(crate) fn read(
         &mut self,
         ticket: Ticket,
@@ -233,11 +267,7 @@ impl TogetherLoad {
         };
         let bytes = match answer {
             Ok(bytes) => bytes,
-            Err(why) => {
-                self.clear();
-                let why = (!why.is_empty()).then_some(why);
-                return Effects::none().note(Refusal::TogetherNotLoaded(why));
-            }
+            Err(why) => return self.refused((!why.is_empty()).then_some(why)),
         };
         self.parts.push(part);
         self.read.push(held(part, &bytes));
@@ -266,11 +296,13 @@ impl TogetherLoad {
         if !self.ask.take(ticket) {
             return Effects::none();
         }
-        let label = std::mem::take(&mut self.label);
-        self.clear();
         match answer {
-            Ok(()) => Effects::none().note(Refusal::TogetherLoaded(label)),
-            Err(why) => Effects::none().note(Refusal::TogetherNotLoaded(why)),
+            Ok(()) => {
+                let label = std::mem::take(&mut self.label);
+                self.clear();
+                Effects::none().note(Refusal::TogetherLoaded(label))
+            }
+            Err(why) => self.refused(why),
         }
     }
 }

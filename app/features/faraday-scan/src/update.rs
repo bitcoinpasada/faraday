@@ -42,9 +42,9 @@ fn ask_camera(state: &mut State, running: bool, cx: &Ctx<'_>) -> Effects<Msg, Ou
     state.silent = false;
     state.asked_ms = now_ms;
     state.drop_picture();
-    fx.ask(camera::On { camera }, 0u8, |_, answer| match answer {
-        Ok(started) => Msg::Streaming(started.stream),
-        Err(why) => Msg::Unstarted(why),
+    let ticket = state.asking.begin();
+    fx.ask(camera::On { camera }, ticket, |ticket, answer| {
+        Msg::Answered(ticket, answer.map(|started| started.stream))
     })
     .out(Out::Camera(true))
 }
@@ -60,6 +60,7 @@ fn camera_off(state: &mut State) -> Effects<Msg, Out> {
     }
     state.stream = None;
     state.starting = false;
+    state.asking.forget();
     state.drop_picture();
     Effects::none()
         .order(Order::CameraOff)
@@ -72,8 +73,12 @@ fn camera_gone(state: &mut State, why: camera::Failure) -> Effects<Msg, Out> {
     if !state.open() || !state.camera_on() {
         return Effects::none();
     }
-    state.stream = None;
+    if state.stream.take().is_some() {
+        // The line about the last code read gives way to why the picture stopped.
+        state.part.drop_line();
+    }
     state.starting = false;
+    state.asking.forget();
     state.failed = Some(why);
     state.silent = false;
     state.drop_picture();
@@ -332,6 +337,21 @@ impl Feature for Scan {
                 state.end();
                 off.out(Out::Read(kind, text))
             }
+            // An answer to an ask before the one the scan waits on is no word on this one's camera.
+            Msg::Answered(ticket, answer) => {
+                let live = state.asking.take(ticket);
+                match answer {
+                    Ok(stream) if live => Effects::none().then(Msg::Streaming(stream)),
+                    Err(why) if live => Effects::none().then(Msg::Unstarted(why)),
+                    // The camera that came on late runs for nobody, unless the scan has asked for
+                    // it again since: the order that ended the late ask turned that one off.
+                    // Nor is one turned off that another holder took: the camera is that one's now.
+                    Ok(_) if !state.camera_on() && state.failed != Some(camera::Failure::InUse) => {
+                        Effects::none().order(Order::CameraOff)
+                    }
+                    Ok(_) | Err(_) => Effects::none(),
+                }
+            }
             Msg::Streaming(stream) => {
                 if state.open() && state.starting {
                     state.starting = false;
@@ -580,6 +600,8 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
                 _ => {
                     // The read card stands in place of the picture; the camera goes off.
                     let off = camera_off(state);
+                    // A Paste asked for the picture is no answer to the card.
+                    state.pasting.forget();
                     state.part.show(cx.compute, whole, &Around::none());
                     off
                 }

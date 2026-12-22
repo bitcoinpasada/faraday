@@ -2510,6 +2510,7 @@ dependencies = [
  "faraday-qr",
  "faraday-scan-part",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
 ]
@@ -2531,6 +2532,7 @@ dependencies = [
  "faraday-psbt",
  "faraday-qr",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
 ]
@@ -2671,6 +2673,7 @@ dependencies = [
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
  "faraday-vault",

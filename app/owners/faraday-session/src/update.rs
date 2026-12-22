@@ -16,6 +16,7 @@ use faraday_text::secret::SecretText;
 
 use crate::files::Files;
 use crate::random::{Mix, POOL, TAKE_MAX, answers};
+use crate::state::JobOut;
 use crate::{Msg, Out, Session, State};
 use faraday_kernel::medium::stick_in_the_way;
 
@@ -62,7 +63,18 @@ impl Feature for Session {
             Msg::Press(_) => Effects::none(),
             Msg::Given(id, change) => given(state, id, change, cx),
             Msg::Entropy(answer) => entropy(state, answer, cx),
-            Msg::PassChecked(id, matched) => answer(id, session::Done::CheckPassphrase(matched)),
+            Msg::PassChecked(id, matched) => {
+                if state.job_done(JobOut::PassCheck(id)) {
+                    let found = if matched {
+                        session::PassCheck::Matches
+                    } else {
+                        session::PassCheck::Differs
+                    };
+                    answer(id, session::Done::CheckPassphrase(found))
+                } else {
+                    Effects::none()
+                }
+            }
             Msg::Compared(id, answered, check) => {
                 crate::compare::compared(state, id, answered, check)
             }
@@ -79,7 +91,7 @@ impl Feature for Session {
             Msg::Passphrased(id, then, loaded) => {
                 crate::passphrase::made(state, id, then, loaded, cx)
             }
-            Msg::Signed(id, done) => crate::signing::signed(id, done),
+            Msg::Signed(id, done) => crate::signing::signed(state, id, done),
             Msg::MessageSigned(id, fingerprint, answered) => {
                 crate::signing::message_signed(state, id, fingerprint, answered)
             }
@@ -102,14 +114,16 @@ impl Feature for Session {
                 }
             }
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
-            Notice::LockStopped => crate::passphrase::stopped(state)
-                .and(crate::compare::stopped(state))
-                .and(crate::held::stopped(state))
-                .and(crate::search::stopped(state))
-                .and(crate::aezeed::stopped(state))
-                .and(crate::node::stopped(state))
-                .and(crate::vault_key::stopped(state))
-                .and(crate::kef::stopped(state)),
+            Notice::LockStopped => {
+                state.move_over();
+                crate::state::jobs_stopped(state)
+                    .and(crate::compare::stopped(state))
+                    .and(crate::search::stopped(state))
+                    .and(crate::aezeed::stopped(state))
+                    .and(crate::node::stopped(state))
+                    .and(crate::vault_key::stopped(state))
+                    .and(crate::kef::stopped(state))
+            }
             _ => Effects::none(),
         }
     }
@@ -488,17 +502,23 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .position_of(check.key)
                 .and_then(|i| state.store.keys().compare_view(Some(i)));
             match view {
-                None => answer(id, session::Done::CheckPassphrase(false)),
-                Some(keys) => Effects::none().job(Job::new(
-                    PASS_CHECK,
-                    PassCheck {
-                        id,
-                        fp: check.key,
-                        keys,
-                        typed: check.passphrase,
-                    },
-                    run_pass_check,
-                )),
+                None => answer(
+                    id,
+                    session::Done::CheckPassphrase(session::PassCheck::Differs),
+                ),
+                Some(keys) => {
+                    state.job_out(JobOut::PassCheck(id));
+                    Effects::none().job(Job::new(
+                        PASS_CHECK,
+                        PassCheck {
+                            id,
+                            fp: check.key,
+                            keys,
+                            typed: check.passphrase,
+                        },
+                        run_pass_check,
+                    ))
+                }
             }
         }
         Change::Compare(_) if state.moving() => crate::compare::replaced(state).and(answer(

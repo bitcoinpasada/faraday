@@ -11,6 +11,7 @@ use faraday_kernel::{ChangeId, Effects, Job, JobKind};
 use faraday_ots::HashOp;
 use faraday_port::bytes::Bytes;
 
+use crate::state::JobOut;
 use crate::{Msg, Out, State};
 
 /// The job that hashes a held file over `JOB_BYTES`.
@@ -87,7 +88,7 @@ pub(crate) fn start(
         Some(_) => match state.files.copy_for_job(file) {
             None => crate::update::answer(id, session::Done::HeldIsDigest(HeldDigest::Gone)),
             Some(bytes) => {
-                state.held_job_out(id);
+                state.job_out(JobOut::Held(id));
                 Effects::none().job(Job::new(
                     HELD_HASH,
                     Work {
@@ -103,21 +104,9 @@ pub(crate) fn start(
     }
 }
 
-/// A lock stopped at the seal: the jobs it dropped never answer, so each is answered here.
-pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
-    let mut fx = Effects::none();
-    for id in state.held_jobs_stopped() {
-        fx = fx.and(crate::update::answer(
-            id,
-            session::Done::HeldIsDigest(HeldDigest::Gone),
-        ));
-    }
-    fx
-}
-
 /// The job ended: answered unless a lock answered it already.
 pub(crate) fn compared(state: &mut State, id: ChangeId, held: HeldDigest) -> Effects<Msg, Out> {
-    if !state.held_job_done(id) {
+    if !state.job_done(JobOut::Held(id)) {
         return Effects::none();
     }
     crate::update::answer(id, session::Done::HeldIsDigest(held))
