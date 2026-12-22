@@ -309,6 +309,9 @@ impl StepFlow for Spend {
                     .and(self.files_out(cx))
                     .and(self.others_sync(cx));
             }
+            // The move's lock stopped: the session stays on its network, and a plain lock later
+            // carries no PSBT across.
+            Notice::LockStopped => self.moved = None,
             // Nothing else: leaving the page keeps the spend, a flow in progress, with its round
             // (A13), as the default `notice` does.
             _ => {}

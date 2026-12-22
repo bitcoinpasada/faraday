@@ -911,6 +911,7 @@ fn reply_passphrase(
             fingerprint: made,
             key: (with.then == faraday_kernel::session::PassphraseThen::Add)
                 .then(|| faraday_kernel::KeyId::minted(9)),
+            new: with.then == faraday_kernel::session::PassphraseThen::Add,
         }),
     };
     let (msg, _) = reply(Done::Session(SessionDone::WithPassphrase(answer)));

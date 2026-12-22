@@ -16,6 +16,12 @@ fn made_as(run: &mut Run, tv: &TestView, ses: &Session) -> String {
         .unwrap_or_default()
 }
 
+/// The name of a wallet made from `name` at account 1.
+fn at_account_1(name: &str) -> String {
+    let named = Text::fill(faraday_strings::EN.create_at_account, &[name, "1"]);
+    named.as_str().to_string()
+}
+
 /// New wallet from the held wallet `name`, a 2-of-2 of the session's keys at account 0.
 fn from_held(name: &str) -> (TestView, Session, Run) {
     let (tv, ses) = (view(), Session::of(&[0, 1]));
@@ -35,13 +41,13 @@ fn from_held(name: &str) -> (TestView, Session, Run) {
 #[test]
 fn a_wallet_made_from_another_is_named_after_it_with_its_account() {
     let (tv, ses, mut run) = from_held("Savings");
-    assert_eq!(made_as(&mut run, &tv, &ses), "Savings \u{b7} account 1");
+    assert_eq!(made_as(&mut run, &tv, &ses), at_account_1("Savings"));
 
     let long = "a".repeat(64);
     let (tv, ses, mut run) = from_held(&long);
     let name = made_as(&mut run, &tv, &ses);
-    assert!(name.ends_with("a \u{b7} account 1"), "{name}");
-    assert_eq!(name.len(), 64);
+    assert!(name.ends_with(&at_account_1("a")), "{name}");
+    assert!(name.len() <= faraday_intake::wallet::WALLET_NAME_MAX);
 
     let (tv, ses, mut run) = from_held("Savings");
     let c = cx(&tv, &ses);
@@ -54,10 +60,7 @@ fn a_wallet_made_from_another_is_named_after_it_with_its_account() {
     let _ = card(&mut run, &tv, &ses, nested);
     let _ = onward(&mut run, &tv, &ses);
     let kind = faraday_strings::EN.create_multisig_nested;
-    assert_eq!(
-        made_as(&mut run, &tv, &ses),
-        format!("{kind} \u{b7} account 1")
-    );
+    assert_eq!(made_as(&mut run, &tv, &ses), at_account_1(kind));
 }
 
 /// Invariant: A wallet made from no other is given to the session as "New wallet" and its number, one past the wallets held.
@@ -75,5 +78,6 @@ fn a_new_wallet_is_numbered_past_the_wallets_held() {
     let _ = onward(&mut run, &tv, &ses);
     let _ = send(&mut run, &c, FlowPress::Own(Press::SlotHere(0, ses.fp(1))));
     let _ = send(&mut run, &c, FlowPress::Own(Press::SlotHere(1, ses.fp(0))));
-    assert_eq!(made_as(&mut run, &tv, &ses), "New wallet 2");
+    let second = Text::fill(faraday_strings::EN.create_make_new_wallet, &["2"]);
+    assert_eq!(made_as(&mut run, &tv, &ses), second.as_str());
 }

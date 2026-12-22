@@ -1372,7 +1372,7 @@ functions = [
   "app/features/faraday-restore/src/state.rs::Custom::account",
   "app/features/faraday-restore/src/typed.rs::Restore::derivation",
   "app/features/faraday-restore/src/update.rs::Restore::in_hand",
-  "app/features/faraday-restore/src/update.rs::Restore::loaded",
+  "app/features/faraday-restore/src/update.rs::Restore::took",
   "app/features/faraday-create/src/kind.rs::bip87_key",
   "app/features/faraday-create/src/kind.rs::bip87_of",
   "core/faraday-keys/src/seed_check.rs::Keys::check_xpub_at",

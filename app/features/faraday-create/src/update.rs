@@ -12,7 +12,7 @@ use crate::draft::Source;
 use crate::kept::{COSIGNER, Offered};
 use crate::kind::{NewKind, backup_form};
 use crate::msg::{Out, Own, Press};
-use crate::refusal::Refusal;
+use crate::refusal::{Reason, Refusal};
 use crate::state::{MakeWallet, OnCard};
 use crate::steps::{Answer, Step};
 use crate::vault_keys::locked_vault;
@@ -182,6 +182,9 @@ impl MakeWallet {
                 if !self.slot_in(*k) || self.card.as_ref().is_some_and(|c| c.adding || c.slot == *k)
                 {
                     Some(Refusal::NotOffered)
+                } else if self.codex32_single() && self.pass_typed() {
+                    // The worksheet's key takes the slot from the key a passphrase is typed for.
+                    Some(Refusal::PassphraseTyped)
                 } else if !multi {
                     // Words are made on this card; codex32 shares on the worksheet's cards.
                     self.draft
@@ -198,6 +201,8 @@ impl MakeWallet {
                 Some(c) if !c.adding && !c.in_place => None,
                 _ => Some(Refusal::NotOffered),
             }),
+            // The key locked in takes the slot from the key a passphrase is typed for.
+            Press::Lock if self.pass_typed() => Some(Refusal::PassphraseTyped),
             Press::Lock => self.card_on_keys().or_else(|| match self.card.as_ref() {
                 Some(c) => faraday_key_making::lock_refusal(&c.making, view).map(Refusal::Lock),
                 None => Some(Refusal::NotOffered),
@@ -392,7 +397,7 @@ impl MakeWallet {
             Press::SlotFile(k, id) => return MakeWallet::read_file(k, id),
             Press::KeyOut(k, how) => match self.key_out(k, how, cx) {
                 Ok(fx) => return fx,
-                Err(why) => self.failed = Some(why),
+                Err(why) => self.refuse(why),
             },
             Press::XpubOpen(k) => {
                 if self.draft.xpub_slot == Some(k) {
@@ -542,6 +547,18 @@ impl MakeWallet {
         }
     }
 
+    /// The typed-xpub field is drawn only on the slot being picked, while it takes a cosigner's
+    /// key. Off it the field closes, what was typed forgotten, so it never takes the keys typed for
+    /// what is drawn.
+    fn close_xpub_off_pick(&mut self) {
+        let Some(slot) = self.draft.xpub_slot else {
+            return;
+        };
+        if self.pick_slot() != Some(usize::from(slot)) || !self.draft.takes_cosigner(slot) {
+            self.close_xpub();
+        }
+    }
+
     /// A slot filled another way puts away the card that was making its key.
     pub(crate) fn close_card_of(&mut self, slot: u8) {
         if self.card.as_ref().is_some_and(|c| c.slot == slot) {
@@ -627,6 +644,7 @@ impl StepFlow for MakeWallet {
             || f.following
             || f.marking
             || f.removing
+            || f.passes.live()
             || self
                 .card
                 .as_ref()
@@ -826,6 +844,9 @@ impl StepFlow for MakeWallet {
             let again = card.in_place.then_some(card.slot);
             self.card = again.map(OnCard::placed);
         }
+        if let Some(p) = self.slot_pass.as_mut() {
+            AtLock::at_lock(&mut p.field);
+        }
         self.reveal.forget();
         self.close_xpub();
     }
@@ -897,7 +918,7 @@ impl StepFlow for MakeWallet {
             | Own::Added(..)
             | Own::VaultLoaded(..)
             | Own::Held
-            | Own::SlotPassed(_)
+            | Own::SlotPassed(..)
             | Own::WalletAdded(_)
             | Own::Confirmed(_)
             | Own::Marked(_)
@@ -924,7 +945,7 @@ impl MakeWallet {
             Own::Making(msg) => self.making_msg(msg, cx),
             Own::Xpub(msg) => self.xpub_msg(msg, cx),
             Own::Offered(slot, text) => self.offered(slot, &text, cx).unwrap_or_else(|why| {
-                self.failed = Some(Refusal::Cosigner(why));
+                self.refuse(Refusal::Cosigner(why));
                 FlowFx::<MakeWallet>::none()
             }),
             Own::FileRead(slot, id, read) => self.file_read(slot, id, read, cx),
@@ -953,10 +974,7 @@ impl MakeWallet {
                 FlowFx::<MakeWallet>::none().out(Out::Open)
             }
             Own::SlotPass(msg) => self.slot_pass_msg(msg, cx),
-            Own::SlotPassed(done) => {
-                self.slot_passed(done, cx);
-                FlowFx::<MakeWallet>::none()
-            }
+            Own::SlotPassed(ticket, done) => self.slot_passed(ticket, done, cx),
             // A Tools tile of one kind of wallet: the kind is taken on its Kind card, and held
             // ticked under the Vault question, which moves on to it. A wallet already under way
             // keeps what it has.
@@ -1034,28 +1052,24 @@ impl MakeWallet {
             // A page left keeps the creation as it was until a lock (A13); the words' ask is
             // dropped, so an answer after the page was left opens nothing.
             Notice::Left => self.reveal.forget(),
-            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) | Notice::LockStopped => {}
+            // The move's lock stopped: the session stays on its network, and a plain lock later
+            // carries no cosigner across.
+            Notice::LockStopped => self.moved = None,
+            Notice::Facts(_) | Notice::Hide | Notice::Shared(_) => {}
         }
         FlowFx::<MakeWallet>::none()
     }
 
     /// After every message and notice: a vault key's load whose slot changed since it was asked
     /// is void, and so is the wallet confirmation sheet once a slot no longer holds what the
-    /// sheet lists; a making on a slot that is no longer the one drawn is put away, wiped; the
+    /// sheet lists, and why something was refused once what it was refused for has changed; a making on a slot that is no longer the one drawn is put away, wiped; the
     /// making stands in place on the slot that holds it (F282, Where).
     fn settle(&mut self, view: &View<'_>) {
         self.draft.vault.settle(view);
         self.void_stale_load();
-        // A line about a slot goes once the slot is past it.
-        let stale = match self.failed {
-            Some(Refusal::SlotFilled(k)) => !self.draft.holds_key(k),
-            Some(Refusal::FileNotInSlot(_, k, _)) => !self.draft.takes_cosigner(k),
-            _ => false,
-        };
-        if stale {
-            self.failed = None;
-        }
+        self.close_stale_slot_pass();
         self.close_card_off_pick();
+        self.close_xpub_off_pick();
         self.place_card(view);
         if self
             .confirm
@@ -1064,5 +1078,8 @@ impl MakeWallet {
         {
             self.confirm = None;
         }
+        let now = self.made_of();
+        Reason::settle(&mut self.failed, &now);
+        Reason::settle(&mut self.xpub_note, &now);
     }
 }

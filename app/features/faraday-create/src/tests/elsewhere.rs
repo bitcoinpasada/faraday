@@ -204,3 +204,64 @@ fn a_key_read_on_a_slots_scan_fills_that_slot_alone() {
         "the card says Key 1 was filled"
     );
 }
+
+/// The entries counted on the card's pad, as it draws them: "1 of 50 rolls".
+pub(super) fn counted(f: &Run, tv: &TestView, s: &Session) -> Option<String> {
+    use faraday_organisms::content::Organism;
+    let c = cx(tv, s);
+    faraday_app_test::with_show(|show| {
+        let drawn = faraday_present::ShowFlow::card(f.inner(), &c.view, show).0;
+        drawn.into_iter().find_map(|b| match b {
+            Block::Part(Organism::DiceCount(m)) => Some(m.line.as_str().to_string()),
+            _ => None,
+        })
+    })
+}
+
+/// Invariant: A cosigner's key scanned at Home goes to a slot nothing is being made for, and the rolls of another slot stay on it, also where that slot held a key and was opened again; where the only slot with no key has rolls, the key is not placed, the rolls stay and the note says why.
+/// Regression: The key scanned takes the slot the person is rolling a key for, and the rolls are gone.
+/// Owner: app
+#[test]
+fn a_key_scanned_at_home_never_wipes_a_key_being_made() {
+    use faraday_key_making::Press as P;
+    let other = Session::of(&[1, 2]);
+    let key = |i| other.text(i, NewKind::Multi, 0);
+    let (tv, ses) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &ses);
+    let roll = |f: &mut Run| {
+        let _ = card(f, &tv, &ses, Press::Making(P::Words(12)));
+        let _ = card(f, &tv, &ses, Press::Making(P::Typing(false)));
+        let _ = card(f, &tv, &ses, Press::Making(P::Roll(2)));
+        counted(f, &tv, &ses).expect("the pad counts it")
+    };
+    for held in [false, true] {
+        let mut f = on_keys(&tv, &ses);
+        if held {
+            let _ = card(&mut f, &tv, &ses, Press::SlotHere(0, ses.fp(0)));
+            change(&mut f, &tv, &ses, 0);
+            let _ = card(&mut f, &tv, &ses, Press::KeyOnCard(0));
+        }
+        let one = roll(&mut f);
+        for (i, number) in [(0, "2"), (1, "3")] {
+            assert!(f.inner().awaits_cosigner());
+            let mut fx = scanned(&mut f, &c, &key(i));
+            assert_eq!(
+                same(&mut f, &c, &mut fx),
+                Text::fill(EN.scanned_is_key, &[NAME, number]).as_str()
+            );
+            assert_eq!(counted(&f, &tv, &ses), Some(one.clone()), "held: {held}");
+        }
+        if held {
+            continue;
+        }
+        assert!(f.inner().awaits_cosigner(), "Home still sends the key here");
+        let fx = scanned(&mut f, &c, &key(0));
+        assert!(fx.changes.is_empty(), "nothing is followed for it");
+        let why = EN.create_scan_being_made;
+        assert_eq!(
+            noted(&fx),
+            Text::fill(EN.create_scan_not_in_slot, &[NAME, "1", why]).as_str()
+        );
+        assert_eq!(counted(&f, &tv, &ses), Some(one), "the roll stays");
+    }
+}

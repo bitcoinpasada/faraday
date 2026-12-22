@@ -145,7 +145,7 @@ impl MakeWallet {
         match done {
             Ok(name) => fx.note(Told::Waits(name, cx.view.facts.medium)),
             Err(why) => {
-                self.failed = Some(Refusal::Keys(why));
+                self.refuse(Refusal::Keys(why));
                 fx
             }
         }
