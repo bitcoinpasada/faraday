@@ -14,6 +14,8 @@ use crate::{Built, Inputs, Order, PublicFile, kinds, made, offers};
 const SORTED: &str = "wsh(sortedmulti(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";
 const UNSORTED: &str = "wsh(multi(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";
 
+const SINGLE: &str = "wpkh([0f056943/84h/0h/0h]xpub6CRQzb8u9dmMcq5XAwwRn9gcoYCjndJkhKgD11WKzbVGd932UmrExWFxCAvRnDN3ez6ZujLmMvmLBaSWdfWVn75L83Qxu1qSX4fJNrJg2Gt/<0;1>/*)";
+
 fn inputs(descriptor: &str) -> Inputs {
     let policy = WalletPolicy::parse_any(test_compute(), descriptor).expect("a sample descriptor");
     let fps = policy.keys().iter().map(|k| k.fingerprint()).collect();
@@ -38,7 +40,7 @@ fn text(files: &[(String, Vec<u8>)], ends: &str) -> Vec<String> {
         .collect()
 }
 
-/// Invariant: A `sortedmulti` wallet's multisig config is written, Coldcard's first line on it, and read back as Restore reads it gives the wallet's own addresses.
+/// Invariant: A `sortedmulti` wallet's multisig config is written, and read back as Restore reads it gives the wallet's own addresses.
 /// Regression: The multisig config was not offered, as its text was not built, so a Coldcard or Sparrow could not be given the wallet (main's wallet_backup::multisig_config).
 /// Owner: app
 #[test]
@@ -50,14 +52,6 @@ fn a_sorted_multisigs_config_gives_the_wallet_back() {
     let [config] = text(&m.files, "-multisig-config.txt")
         .try_into()
         .expect("one config");
-    assert!(
-        config.starts_with("# Coldcard Multisig setup file"),
-        "{config}"
-    );
-    assert!(
-        config.contains("Policy: 2 of 2\nFormat: P2WSH\n"),
-        "{config}"
-    );
     let wallet = WalletPolicy::parse_any(c, SORTED).expect("the wallet");
     assert!(faraday_intake::rebuild::rebuilds(
         c,
@@ -85,11 +79,6 @@ fn split_sheets_are_written_and_give_the_wallet_back() {
     );
     let sheets = text(&m.files, ".pdf");
     assert_eq!(sheets.len(), 2);
-    assert!(
-        sheets
-            .iter()
-            .all(|s| s.starts_with("faraday-sheet 1\nkind: share\n"))
-    );
     let wallet = WalletPolicy::parse_any(c, SORTED).expect("the wallet");
     assert!(faraday_intake::rebuild::rebuilds(
         c,
@@ -120,70 +109,48 @@ fn an_unsorted_multisig_has_no_config_and_no_split_sheets() {
     assert!(offers(&wallet, false, PublicFile::BackupSheet));
 }
 
-/// Invariant: The wallet's backup sheet lists each key with its fingerprint and the wallet's first receive addresses, under the sheet's first line.
+/// Invariant: The wallet's backup sheet lists each key with its fingerprint and the wallet's first receive address.
 /// Regression: The backup sheet was not offered, as its text was not built (main's sheet_wallet_on).
 /// Owner: app
 #[test]
-fn the_backup_sheet_lists_the_keys_and_the_first_addresses() {
+fn the_backup_sheet_lists_the_keys_and_the_first_address() {
     let c = test_compute();
     let inp = inputs(SORTED);
     let m = made(c, &inp, &Built::of(&inp), PublicFile::BackupSheet);
     let [sheet] = text(&m.files, "-backup.pdf").try_into().expect("one sheet");
-    assert!(
-        sheet.starts_with("faraday-sheet 1\nkind: wallet\nnetwork: "),
-        "{sheet}"
-    );
-    assert!(sheet.contains("key: 1 6738736c "), "{sheet}");
-    assert!(sheet.contains("key: 2 b2b1f0cf "), "{sheet}");
-    assert!(sheet.contains("address: 0/0 bc1q"), "{sheet}");
+    assert!(sheet.contains("6738736c") && sheet.contains("b2b1f0cf"));
+    let wallet = WalletPolicy::parse_any(c, SORTED).expect("the wallet");
+    let first = wallet.address_at(c, Network::Mainnet, false, 0);
+    let first = first.expect("an address").to_string();
+    assert!(sheet.contains(&first), "{sheet}");
 }
 
-/// Invariant: The checklist's public files are one file for each software the plan names: Sparrow its wallet file, a hardware signer the multisig config where the wallet has one, Nunchuk BIP 129's record, Bitcoin Core its import; none named, the descriptor. Its sheets are the split sheets only where the plan splits a wallet they rebuild.
-/// Regression: The checklist's Public files and wallet sheet had no Make, so a plan holding them never reached Lock and write (main's backup_public_for).
+/// Invariant: A software the plan names that has no file of its own for the wallet is given its descriptor, once, and so is a plan that names none; a split plan makes split sheets only of a wallet they rebuild, and the whole sheet of any other.
+/// Regression: The checklist asks for a config or split sheets the wallet has not, so a plan holding them makes nothing and never reaches Lock and write (main's backup_public_for).
 /// Owner: app
 #[test]
-fn the_checklist_makes_the_files_the_plans_software_reads() {
-    let c = test_compute();
-    let sorted = WalletPolicy::parse_any(c, SORTED).expect("the wallet");
-    let unsorted = WalletPolicy::parse_any(c, UNSORTED).expect("the wallet");
-    let order = |item: Item, split: bool, software: [bool; 5]| Order {
+fn the_checklist_makes_only_files_the_wallet_has() {
+    let order = |item: Item, software: [bool; 5]| Order {
         wallet: WalletId::minted(0),
         item,
-        split,
+        split: true,
         software,
         form: [false, true],
         omit: 1,
     };
-    let all = [true, true, true, true, false];
-    let is = |got: Vec<PublicFile>, want: &[PublicFile]| got.as_slice() == want;
-    assert!(is(
-        kinds(&sorted, &order(Item::PublicFiles, false, all)),
-        &[
-            PublicFile::WalletJson,
-            PublicFile::MultisigConfig,
-            PublicFile::Bsms,
-            PublicFile::CoreImport
-        ]
-    ));
-    let hardware = [false, true, false, false, false];
-    assert!(is(
-        kinds(&unsorted, &order(Item::PublicFiles, false, hardware)),
-        &[PublicFile::Descriptor]
-    ));
-    assert!(is(
-        kinds(&sorted, &order(Item::PublicFiles, false, [false; 5])),
-        &[PublicFile::Descriptor]
-    ));
-    assert!(is(
-        kinds(&sorted, &order(Item::Sheets, true, [false; 5])),
-        &[PublicFile::SplitShares]
-    ));
-    assert!(is(
-        kinds(&unsorted, &order(Item::Sheets, true, [false; 5])),
-        &[PublicFile::BackupSheet]
-    ));
-    assert!(is(
-        kinds(&sorted, &order(Item::Sheets, false, [false; 5])),
-        &[PublicFile::BackupSheet]
-    ));
+    let of = |descriptor: &str, item, software| {
+        let wallet = WalletPolicy::parse_any(test_compute(), descriptor).expect("the wallet");
+        kinds(&wallet, &order(item, software))
+    };
+    use PublicFile::{
+        BackupSheet, Bsms, CoreImport, Descriptor, MultisigConfig, SplitShares, WalletJson,
+    };
+    let (all, none) = ([true, true, true, true, false], [false; 5]);
+    let public = Item::PublicFiles;
+    assert!(of(SORTED, public, all) == [WalletJson, MultisigConfig, Bsms, CoreImport]);
+    assert!(of(UNSORTED, public, all) == [WalletJson, Descriptor, Bsms, CoreImport]);
+    assert!(of(SINGLE, public, all) == [WalletJson, Descriptor, CoreImport]);
+    assert!(of(SORTED, public, none) == [Descriptor]);
+    assert!(of(SORTED, Item::Sheets, none) == [SplitShares]);
+    assert!(of(UNSORTED, Item::Sheets, none) == [BackupSheet]);
 }

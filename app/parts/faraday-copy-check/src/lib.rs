@@ -1,11 +1,11 @@
 //! A copy of a seed by hand is checked by its form: the words are typed back, a SeedQR is
 //! scanned. The typed check and the rules for the SeedQR the copy was drawn from
 //! (`main`'s `copy_check.rs`). The words are typed through the word grid part, a passphrase
-//! on paper through the passphrase field, and a value of a backup typed back whole through a
-//! text of its own; each is held in a wiping type and gone when the check is dropped or locked.
+//! on paper through the passphrase field; each is held in a wiping type and gone when the check is
+//! dropped or locked.
 //! The presses that open, type into and compare the check are the wallet backup's. An application
-//! part, so that the wallet backup and the seed checks hold one check (01 Rule A1); the copy grid's
-//! mark, which the kit's grid counts, stays with the feature that draws it.
+//! part, so that the wallet backup and the seed checks hold one check (01 Rule A1); the copy grid,
+//! its size and its mark are the feature's that draws it.
 
 #![cfg_attr(
     not(test),
@@ -30,7 +30,7 @@ pub enum Typed {
     Nothing,
     /// The check closes.
     Close,
-    /// The passphrase or the value typed is compared.
+    /// The passphrase typed is compared.
     Compare,
     /// The words typed are compared once the last is taken.
     Words,
@@ -38,28 +38,6 @@ pub enum Typed {
 
 /// The scans without a match after which Keep the words only moves to the item's foot.
 pub const MISSES: u8 = 3;
-
-/// The last mark on a SeedQR grid copied by hand: block 35 of the largest, 29 by 29 (six blocks a
-/// side); a smaller grid's last is less, and [`pin_on`] keeps the mark on it.
-pub const PIN_MAX: usize = 35;
-
-/// The side of the SeedQR of a seed of `words` words, standard or compact: 25 or 29 squares
-/// standard, 21 or 25 compact.
-#[must_use]
-pub fn seedqr_side(words: u8, compact: bool) -> usize {
-    match (words > 12, compact) {
-        (false, false) | (true, true) => 25,
-        (true, false) => 29,
-        (false, true) => 21,
-    }
-}
-
-/// Whether `key` moves the copy grid's mark on a copy item: Up and Down always, Left and Right
-/// only block by block (not in rows mode).
-#[must_use]
-pub fn copy_key(on_copy_item: bool, rows: bool, key: Key) -> bool {
-    on_copy_item && (matches!(key, Key::Up | Key::Down) || !rows)
-}
 
 /// The words' BIP-39 numbers a drawn SeedQR holds, wiped when dropped, never copied or printed.
 pub struct Numbers(zeroize::Zeroizing<Vec<u16>>);
@@ -145,11 +123,9 @@ enum Into {
     Words(grid::State),
     /// A passphrase on paper, typed back whole in the passphrase field.
     Passphrase(pass::State),
-    /// Any printable value typed back whole.
-    Value(SecretText),
 }
 
-/// The typed check of a copy of the words, of a passphrase on paper or of a value, while it is
+/// The typed check of a copy of the words or of a passphrase on paper, while it is
 /// open: what is typed so far.
 #[derive(AtLock)]
 pub struct WordCheck {
@@ -162,9 +138,6 @@ pub struct WordCheck {
     /// The seed's word count.
     #[lock(public)]
     count: usize,
-    /// The check is of this Seed XOR part, by place, not of the seed.
-    #[lock(public)]
-    part: Option<usize>,
 }
 
 impl WordCheck {
@@ -176,7 +149,6 @@ impl WordCheck {
             into: Into::Words(grid::State::new(on_keys).hidden_once_taken()),
             error: None,
             count,
-            part: None,
         }
     }
 
@@ -192,7 +164,6 @@ impl WordCheck {
             ),
             error: None,
             count,
-            part: None,
         }
     }
 
@@ -207,7 +178,6 @@ impl WordCheck {
             )),
             error: None,
             count: 0,
-            part: None,
         }
     }
 
@@ -218,30 +188,7 @@ impl WordCheck {
             into: Into::Passphrase(pass::State::new(pass::Kind::Bip39, pass::Where::CopyCheck)),
             error: None,
             count: 0,
-            part: None,
         }
-    }
-
-    /// A check of any printable value typed back whole, with nothing typed.
-    #[must_use]
-    pub fn value() -> WordCheck {
-        WordCheck {
-            into: Into::Value(SecretText::new()),
-            error: None,
-            count: 0,
-            part: None,
-        }
-    }
-
-    /// The check is of Seed XOR part `k`.
-    pub fn of_part(&mut self, k: usize) {
-        self.part = Some(k);
-    }
-
-    /// The Seed XOR part checked, by place.
-    #[must_use]
-    pub fn part(&self) -> Option<usize> {
-        self.part
     }
 
     /// The seed's word count.
@@ -261,7 +208,7 @@ impl WordCheck {
     pub fn grid(&self) -> Option<&grid::State> {
         match &self.into {
             Into::Words(g) => Some(g),
-            Into::Passphrase(_) | Into::Value(_) => None,
+            Into::Passphrase(_) => None,
         }
     }
 
@@ -269,7 +216,7 @@ impl WordCheck {
     pub fn grid_mut(&mut self) -> Option<&mut grid::State> {
         match &mut self.into {
             Into::Words(g) => Some(g),
-            Into::Passphrase(_) | Into::Value(_) => None,
+            Into::Passphrase(_) => None,
         }
     }
 
@@ -278,7 +225,7 @@ impl WordCheck {
     pub fn pass(&self) -> Option<&pass::State> {
         match &self.into {
             Into::Passphrase(p) => Some(p),
-            Into::Words(_) | Into::Value(_) => None,
+            Into::Words(_) => None,
         }
     }
 
@@ -290,12 +237,11 @@ impl WordCheck {
         }
     }
 
-    /// What is typed back whole: the passphrase or the value; empty for the words.
+    /// The passphrase typed back whole; empty for the words.
     #[must_use]
     pub fn whole(&self) -> SecretText {
         match &self.into {
             Into::Passphrase(p) => p.job_copy(),
-            Into::Value(v) => SecretText::of(v.as_str()),
             Into::Words(_) => SecretText::new(),
         }
     }
@@ -312,7 +258,7 @@ impl WordCheck {
                     None => g.filled().saturating_sub(1),
                 }
             }
-            Into::Passphrase(_) | Into::Value(_) => 0,
+            Into::Passphrase(_) => 0,
         }
     }
 
@@ -322,12 +268,11 @@ impl WordCheck {
         match &self.into {
             Into::Words(g) => g.holds_any(),
             Into::Passphrase(p) => p.holds_any(),
-            Into::Value(v) => !v.is_empty(),
         }
     }
 
     /// One key typed into the check: the words go through the word grid, with a word's four-digit
-    /// number accepted, a passphrase into its field, a value as printable ASCII.
+    /// number accepted, a passphrase into its field.
     pub fn key(&mut self, key: Key, cx: &Ctx<'_>) -> Typed {
         match &mut self.into {
             Into::Words(g) => {
@@ -360,28 +305,6 @@ impl WordCheck {
                 }
                 Typed::Nothing
             }
-            Into::Value(v) => {
-                match key {
-                    // A value checked here is printable ASCII with no limit on its length: a copy
-                    // of a backup, not a passphrase.
-                    Key::Char(ch) if (' '..='~').contains(&ch) => {
-                        v.push(ch);
-                        self.error = None;
-                    }
-                    // Anything else is refused, and the check says so.
-                    Key::Char(ch) if !ch.is_control() => {
-                        self.error = Some(Text::of(EN.passphrase_ascii_only));
-                    }
-                    Key::Backspace | Key::Delete => {
-                        v.pop();
-                        self.error = None;
-                    }
-                    Key::Enter => return Typed::Compare,
-                    Key::Escape => return Typed::Close,
-                    _ => {}
-                }
-                Typed::Nothing
-            }
         }
     }
 
@@ -406,7 +329,7 @@ impl WordCheck {
     }
 }
 
-/// Words typed back, the passphrase typed back and a value typed back whole.
+/// Words typed back and the passphrase typed back.
 impl AtLock for Into {
     fn holds(&self) -> Holds {
         Holds {
@@ -414,7 +337,6 @@ impl AtLock for Into {
             typed: match self {
                 Into::Words(g) => g.holds_any(),
                 Into::Passphrase(p) => p.holds_any(),
-                Into::Value(v) => !v.is_empty(),
             },
             session: false,
             asks_first: faraday_kernel::Losses::NONE,
@@ -426,7 +348,6 @@ impl AtLock for Into {
         match self {
             Into::Words(g) => AtLock::hide(g),
             Into::Passphrase(p) => AtLock::hide(p),
-            Into::Value(_) => {}
         }
     }
 
@@ -434,7 +355,6 @@ impl AtLock for Into {
         match self {
             Into::Words(g) => AtLock::stick_arrived(g),
             Into::Passphrase(p) => AtLock::stick_arrived(p),
-            Into::Value(_) => {}
         }
     }
 
@@ -442,7 +362,6 @@ impl AtLock for Into {
         match self {
             Into::Words(g) => AtLock::at_lock(g),
             Into::Passphrase(p) => AtLock::at_lock(p),
-            Into::Value(v) => v.clear(),
         }
     }
 }

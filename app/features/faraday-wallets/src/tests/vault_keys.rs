@@ -2,129 +2,72 @@
 //! Load from vault for the wallet's own key while it is short, else Load with a passphrase where an
 //! open vault keeps a seed with none.
 
-use faraday_app_test::{TestView, seen, test_compute};
-use faraday_bip::keys::Fingerprint;
+use faraday_app_test::{TestView, changed};
+use faraday_kernel::AnyChange;
 use faraday_kernel::session::{Change, LoadVaultKey};
 use faraday_kernel::vaults::{VaultKey, VaultKeys};
-use faraday_kernel::{AnyChange, Feature, WalletId};
-use faraday_keys::vault::{OpenVaults, VaultId};
-use faraday_organisms::Offered;
-use faraday_testkit::{VAULT_PASSPHRASE, kits, test_seeds, test_vault};
+use std::rc::Rc;
 
-use crate::tests::Shelf;
-use crate::{Msg, Out, Press, State, Wallets};
+use super::{Shelf, came, id, offered, on_the_card, press, savings_policy, savings_with};
+use crate::{Out, Press};
 
-/// The Savings wallet with its first key loaded, short of a key, and an open vault that keeps a
-/// record of its second key's fingerprint: the wallet's own key (`own`) with its passphrase, or a
-/// seed kept with no passphrase that no wallet is known to use. The view, its vault, the
-/// fingerprint and the wallet.
-fn shelved(own: bool) -> (TestView, VaultId, Fingerprint, WalletId) {
-    shelved_beside(own, &[0])
-}
-
-/// As [`shelved`], with the keys of these test seeds loaded.
-fn shelved_beside(own: bool, loaded: &[usize]) -> (TestView, VaultId, Fingerprint, WalletId) {
-    let tv = || {
-        let tv = TestView::demo().with_selftest_passed();
-        let tv = loaded
-            .iter()
-            .fold(tv, |tv, i| tv.with_key(test_seeds()[*i]));
-        tv.with_loaded_wallet(kits()[0].clone())
-    };
-    let (wallet, fp) = {
-        let tv = tv();
-        let w = &tv.ctx().view.session.wallets()[0];
-        (w.id, w.policy.keys()[1].fingerprint().expect("an origin"))
-    };
-    let mut store = OpenVaults::default();
-    let file = test_vault().expect("the test vault");
-    let Ok((vault, _)) = store.unlock(test_compute(), file, VAULT_PASSPHRASE) else {
-        panic!("the vault opens")
-    };
+/// The Savings wallet with the keys of the first `loaded` seeds of 0 and 2, and an open vault that
+/// keeps a record of its second key's fingerprint: the wallet's own key (`own`), or a seed kept
+/// with no passphrase that no wallet is known to use. For one of its keys loaded, which leaves it
+/// short, and for two, with the ways in its second key's node offers; both read one opened vault,
+/// whose opening takes most of the time.
+fn offers(own: bool) -> [(TestView, Vec<Press>); 2] {
+    let (open, vault) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let fp = savings_policy().keys()[1].fingerprint().expect("an origin");
     let read = VaultKeys {
         vault,
-        version: store.version(vault),
+        version: open.version(vault),
         name: faraday_port::Text::of("Vault"),
         keys: vec![VaultKey {
             record: 0,
             fingerprint: fp,
             no_passphrase: !own,
         }],
-        wallet_keys: if own { vec![(0, wallet)] } else { Vec::new() },
+        wallet_keys: if own { vec![(0, id())] } else { Vec::new() },
     };
-    let tv = tv().with_vaults(Box::new(Shelf(store, vec![read])));
-    (tv, vault, fp, wallet)
-}
-
-/// The press offered on the lines of the chart's node of key `key`, with the line's text.
-fn offered(state: &State, tv: &TestView, key: usize) -> Vec<(String, Press)> {
-    use faraday_organisms::content::{Block, Organism};
-    use faraday_templates::menu_page::Body;
-    let cx = tv.ctx();
-    faraday_app_test::with_show(|show| {
-        let page = crate::page(
-            state,
-            crate::Page::Wallets,
-            crate::Ways::default(),
-            &cx.view,
-            show,
-        );
-        let Body::Block(content) = &page.page.sections()[0].body else {
-            panic!("the card is a block");
+    let open = Rc::new(open);
+    [&[0][..], &[0, 2]].map(|loaded| {
+        let shelf = Shelf {
+            open: open.clone(),
+            keys: vec![read.clone()],
+            plan: None,
         };
-        let [_, Block::Part(Organism::Chart(chart)), ..] = content.0.as_slice() else {
-            panic!("a card, then its chart");
-        };
-        chart.rows[1][key]
-            .lines
-            .iter()
-            .filter_map(|l| match &l.press {
-                Some(Offered::Yes(p)) => Some((l.text.as_str().to_owned(), p.clone())),
-                _ => None,
-            })
-            .collect()
+        let view = savings_with(loaded).with_vaults(Box::new(shelf));
+        let cx = view.ctx();
+        let mut ways = on_the_card(&came(&cx), &cx, |_, chart, _| offered(&chart.rows[1][1]));
+        ways.retain(|p| matches!(p, Press::LoadFromVault { .. } | Press::VaultSeeds(_)));
+        (view, ways)
     })
 }
 
-fn shown(tv: &TestView, wallet: WalletId) -> State {
-    let cx = tv.ctx();
-    let mut state = State::new();
-    let policy = &cx.view.session.wallets()[0].policy;
-    state.came(
-        wallet,
-        (policy, faraday_bip::keys::Network::Testnet),
-        cx.view.session.keys(),
-        test_compute(),
-    );
-    state.show_wallet(wallet);
-    state
-}
-
-/// Invariant: A wallet short of a key that an open vault keeps as the wallet's own offers Load from vault on that key's node, and its press asks the session for that record, for the wallet.
+/// Invariant: A wallet short of a key that an open vault keeps as the wallet's own offers Load from vault on that key's node, and its press asks the session for that record, for the wallet; a wallet that can spend without it does not.
 /// Regression: The chart offered no way to load a key the open vault kept, so a wallet short of it stayed short from its own page.
 /// Owner: app
 #[test]
 fn a_short_wallets_key_kept_in_a_vault_loads_from_its_node() {
-    let (tv, vault, fp, wallet) = shelved(true);
-    let mut state = shown(&tv, wallet);
-    let load = Press::LoadFromVault { wallet, key: fp };
-    let lines = offered(&state, &tv, 1);
-    assert!(
-        lines.iter().any(|(_, p)| *p == load),
-        "Load from vault is offered"
-    );
-    let fx = seen(Wallets::update(&mut state, Msg::Press(load), &tv.ctx()));
-    let asked = fx.changes.into_iter().next().expect("a change");
+    let [(short, ways), (_, enough)] = offers(true);
+    assert!(enough.is_empty());
+    let [Press::LoadFromVault { wallet, key }] = ways.as_slice() else {
+        panic!("Load from vault alone is offered")
+    };
+    let cx = short.ctx();
+    let mut fx = press(&mut came(&cx), &cx, ways[0].clone());
     let AnyChange::Session(Change::LoadVaultKey(LoadVaultKey {
-        vault: from,
+        vault,
+        record: 0,
         fingerprint,
-        wallet: of,
-        ..
-    })) = faraday_app_test::changed(asked).0
+        wallet: Some(asked_for),
+    })) = changed(fx.changes.pop().expect("a change")).0
     else {
         panic!("the session is asked for the key")
     };
-    assert_eq!((from, fingerprint, of), (vault, fp, Some(wallet)));
+    assert_eq!(Some(vault), cx.view.vaults.open().ids().next());
+    assert_eq!((fingerprint, asked_for, *wallet), (*key, id(), id()));
 }
 
 /// Invariant: A key not held, where an open vault keeps a seed with no passphrase that is not the wallet's own key, offers Load with a passphrase, whether or not the keys here are enough to sign (F362); its press opens the vaults' sheet of those seeds for the wallet.
@@ -132,27 +75,11 @@ fn a_short_wallets_key_kept_in_a_vault_loads_from_its_node() {
 /// Owner: app
 #[test]
 fn a_seed_kept_with_no_passphrase_is_offered_on_the_chart() {
-    for loaded in [&[0][..], &[0, 2]] {
-        let (tv, _, _, wallet) = shelved_beside(false, loaded);
-        let session = &tv.ctx().view.session;
-        assert_eq!(session.keys().all().count(), loaded.len());
-        let mut state = shown(&tv, wallet);
-        let lines = offered(&state, &tv, 1);
-        assert!(
-            lines.iter().any(|(_, p)| *p == Press::VaultSeeds(wallet)),
-            "Load with a passphrase is offered beside {} keys",
-            loaded.len()
-        );
-        assert!(
-            !lines
-                .iter()
-                .any(|(_, p)| matches!(p, Press::LoadFromVault { .. }))
-        );
-        let fx = seen(Wallets::update(
-            &mut state,
-            Msg::Press(Press::VaultSeeds(wallet)),
-            &tv.ctx(),
-        ));
-        assert!(matches!(fx.outs.as_slice(), [Out::VaultSeeds(w)] if *w == wallet));
+    for (view, ways) in offers(false) {
+        let keys = view.ctx().view.session.keys().all().count();
+        assert!(ways == [Press::VaultSeeds(id())], "beside {keys} keys");
+        let cx = view.ctx();
+        let fx = press(&mut came(&cx), &cx, ways[0].clone());
+        assert!(matches!(fx.outs.as_slice(), [Out::VaultSeeds(w)] if *w == id()));
     }
 }

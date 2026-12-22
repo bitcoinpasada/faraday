@@ -66,7 +66,8 @@ fn a_wallet_short_of_one_key_asks_for_that_key() {
         run.rest();
     }
     onward(&mut run);
-    onward(&mut run);
+    run.hold(&restore(faraday_restore::Press::Confirm));
+    run.rest();
 
     to_home(&mut run);
     run.rest();

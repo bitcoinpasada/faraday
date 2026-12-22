@@ -1,4 +1,4 @@
-use faraday_kernel::{CodeOf, Message, PublicCode, SecretOut, WalletId};
+use faraday_kernel::{CodeOf, Message, PublicCode, SecretOut, Ticket, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
@@ -66,11 +66,11 @@ pub enum Msg {
     /// A key's details' **Show xpub QR** or **Xpub file**: the account key of the key (by its
     /// fingerprint) of the wallet, shown as a code or put in the Outbox, with no sheet.
     OfKey(WalletId, [u8; 4], KeyOut),
-    /// A worker made the files of `what` for a wallet: the files, by name, and what the making
-    /// said where it refused.
-    Made(WalletId, PublicFile, Ready, Option<Text>),
-    /// A worker made the code of a row for a wallet, or its picture.
-    Coded(WalletId, CodeRow, Coded),
+    /// A worker made the files of a press on a kind: the files, by name, and what the making said
+    /// where it refused.
+    Made(Ticket, Ready, Option<Text>),
+    /// A worker made the code of a row, to show or as its picture, as the press asked.
+    Coded(Ticket, Coded),
     /// The session answered a file put in the Outbox: its name and whether it was put.
     Put(Text, bool),
     /// Back up's checklist asks for a wallet's sheets or public files (its **Make it** and

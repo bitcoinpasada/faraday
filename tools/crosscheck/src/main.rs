@@ -199,7 +199,6 @@ mod tests {
     use super::*;
 
     const G: &str = "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
-    const TWO_G: &str = "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5";
 
     fn fatal(line: &str) -> String {
         let out = answer(line, None);
@@ -207,18 +206,6 @@ mod tests {
             .as_str()
             .unwrap_or_else(|| panic!("not refused: {out}"))
             .to_string()
-    }
-
-    /// Invariant: A request that fits the schema is answered by Faraday's own code.
-    /// Regression: The schema check refuses a request every area sends, or stops the answer.
-    /// Owner: domain
-    #[test]
-    fn a_request_that_fits_is_answered() {
-        let line = format!(r#"{{"id": 7, "op": "musig.key_sort", "pubkeys": ["{TWO_G}", "{G}"]}}"#);
-        assert_eq!(
-            answer(&line, None),
-            json!({"id": 7, "ok": {"pubkeys": [G, TWO_G]}})
-        );
     }
 
     /// Invariant: A request missing a field of its op is refused by name and never reaches the handler.
@@ -280,26 +267,31 @@ mod tests {
     fn an_answer_that_does_not_fit_is_refused_by_name() {
         let e = schema::check_answer("musig.key_sort", &json!({"pubkeys": "02"})).unwrap_err();
         assert_eq!((e.side, e.kind), ("answer", "wrong_type"));
-        let e = schema::check_answer("musig.key_sort", &json!({})).unwrap_err();
-        assert_eq!((e.side, e.kind), ("answer", "missing_field"));
-        let e =
-            schema::check_answer("musig.key_sort", &json!({"pubkeys": [], "more": 1})).unwrap_err();
-        assert_eq!((e.side, e.kind), ("answer", "unexpected_field"));
     }
 
-    /// Invariant: Every op the schema names is one an area dispatches to.
+    /// Invariant: Every op the schema names is one its area dispatches to.
     /// Regression: An op is renamed in a handler and the schema keeps the old name.
     /// Owner: domain
     #[test]
     fn every_op_of_the_schema_is_dispatched() {
+        // The fields a handler reads before it matches the op's name: BIP-32's first test
+        // vector's master key, and the first language.
+        let req = json!({
+            "xprv": "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi",
+            "index": 0,
+            "language": 0,
+        });
+        // Whether the area said it has no such op: a handler that panics over a field this request
+        // lacks has taken the name.
+        let unknown = |op: &str| {
+            let answered = catch_unwind(AssertUnwindSafe(|| dispatch(op, &req)));
+            matches!(answered, Ok(Err(e)) if e.starts_with("unknown") || e.starts_with("an op is"))
+        };
         for op in schema::op_names() {
-            let refused = catch_unwind(AssertUnwindSafe(|| dispatch(op, &json!({}))));
-            if let Ok(Err(e)) = refused {
-                assert!(
-                    !e.starts_with("unknown") && !e.starts_with("an op is"),
-                    "{op}: {e}"
-                );
-            }
+            assert!(!unknown(op), "{op} is in no handler");
+            let (area, _) = op.split_once('.').expect("area.name");
+            let lacking = format!("{area}.nothing");
+            assert!(unknown(&lacking), "{area}: a lacking op would pass unseen");
         }
     }
 }

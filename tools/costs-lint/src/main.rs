@@ -30,7 +30,7 @@
 //! 1 when there is any.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 
 use costs_lint::walk::{crate_sources, flatten, is_test, last_ident, module_files, parse, rel};
@@ -56,27 +56,31 @@ const MINTS: &[(&str, &str)] = &[
 /// `Runtime::new` and handed to every `Ctx` (section 05 2.4, rule R10).
 const FIELDS: &[(&str, &str)] = &[("runtime/faraday-runtime/src/runtime.rs", "Runtime.compute")];
 
-fn main() -> ExitCode {
-    let root = PathBuf::from(".");
+/// Every finding over the tree under `root`.
+fn lint(root: &Path) -> Findings {
     let mut out = Findings::default();
 
     // Rules 1, 2, 3 and 4: the crate sources, test-only code left out.
-    for src in crate_sources(&root) {
-        for (file, test) in module_files(&root, &src) {
+    for src in crate_sources(root) {
+        for (file, test) in module_files(root, &src) {
             if test {
                 continue;
             }
-            check_source(&root, &file, &mut out);
+            check_source(root, &file, &mut out);
         }
     }
     // Rule 5: the secret types.
-    for (file, line, what) in costs_lint::secret_types::check(&root) {
+    for (file, line, what) in costs_lint::secret_types::check(root) {
         out.add(&file, line, "rule 5", what);
     }
 
     // Rule 2's held mints, a ceiling for each crate.
-    out.hold_mints(&root);
+    out.hold_mints(root);
+    out
+}
 
+fn main() -> ExitCode {
+    let out = lint(Path::new("."));
     if out.lines.is_empty() {
         println!("costs-lint: ok");
         ExitCode::SUCCESS
@@ -537,5 +541,138 @@ fn thread_local(src: &mut Source<'_>, m: &syn::Macro) {
             "rule 3",
             "a `thread_local!` keeps a `Compute`: a token is minted where it is used".into(),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tree of one crate under `core/` with these files, and the lint's findings over it.
+    fn findings(name: &str, files: &[(&str, &str)]) -> Vec<String> {
+        let root = std::env::temp_dir().join(format!("costs-lint-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let manifest = (
+            "core/faraday-x/Cargo.toml",
+            "[package]\nname = \"faraday-x\"\n",
+        );
+        let names = ("tools/secret-names.txt", "Secret\n");
+        for (path, text) in [manifest, names].iter().chain(files) {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder made");
+            std::fs::write(path, text).expect("a file written");
+        }
+        let found = lint(&root).lines.into_iter().collect();
+        let _ = std::fs::remove_dir_all(&root);
+        found
+    }
+
+    /// The findings of one rule, each as `path:line` and the rest of its line.
+    fn of<'a>(found: &'a [String], rule: &str) -> Vec<&'a str> {
+        let rule = format!(": {rule}: ");
+        found
+            .iter()
+            .filter(|l| l.contains(&rule))
+            .map(String::as_str)
+            .collect()
+    }
+
+    const LIB: &str = "core/faraday-x/src/lib.rs";
+
+    /// Invariant: A function of a shipped module that counts work and takes no `&Compute` is found, and one that takes it, or is compiled for tests, is not.
+    /// Regression: The walk stops at the crate's root file, or a count in a `match` arm or a macro is not read, so work is counted with no token and nothing says so.
+    /// Owner: domain
+    #[test]
+    fn work_counted_with_no_token_is_found() {
+        let found = findings(
+            "count",
+            &[
+                (
+                    LIB,
+                    "mod child;\n#[cfg(test)]\nmod tests { fn t(c: &C) { c.count(Work::A); } }\n",
+                ),
+                (
+                    "core/faraday-x/src/child.rs",
+                    "fn held(c: &Compute) { c.count(Work::A); }\n\
+                     fn method(c: &C) { c.count(Work::A); }\n\
+                     fn path() { assert!({ work::count(Work::B); true }); }\n",
+                ),
+            ],
+        );
+        let rule = of(&found, "rule 1");
+        assert_eq!(rule.len(), 2, "{found:?}");
+        assert!(
+            rule[0].contains("child.rs:2:") && rule[1].contains("child.rs:3:"),
+            "{rule:?}"
+        );
+    }
+
+    /// Invariant: A token made outside the licensed sites is found when its crate mints more than its held count, and a held count above what the crate mints is to be lowered.
+    /// Regression: A mint is taken as licensed by its function's name alone, or the held counts are not compared, so a crate makes its own token.
+    /// Owner: domain
+    #[test]
+    fn a_token_made_in_shipped_code_is_found() {
+        let found = findings("mint", &[(LIB, "fn lane() { let c = Compute::new(); }\n")]);
+        assert_eq!(of(&found, "rule 2").len(), 1, "{found:?}");
+        let held = |n| {
+            findings(
+                "held",
+                &[
+                    (LIB, "fn f() { let c = Compute::unchecked(); }\n"),
+                    ("tools/costs-lint.json", n),
+                ],
+            )
+        };
+        assert!(held("{\"core/faraday-x\": 1}").is_empty());
+        assert_eq!(held("{\"core/faraday-x\": 2}").len(), 1);
+    }
+
+    /// Invariant: A field, a `static` or a `thread_local!` that keeps a token is found, and a reference to one is not.
+    /// Regression: Only a struct's named fields are read, so a token is kept in an enum, a static or a thread's own storage.
+    /// Owner: domain
+    #[test]
+    fn a_token_kept_is_found() {
+        let found = findings(
+            "kept",
+            &[(
+                LIB,
+                "struct A<'a> { r: &'a Compute }\n\
+                 struct B { c: Option<Compute> }\n\
+                 enum C { D(Compute) }\n\
+                 static E: Compute = make();\n\
+                 thread_local!(static F: Compute = make());\n",
+            )],
+        );
+        assert_eq!(of(&found, "rule 3").len(), 4, "{found:?}");
+    }
+
+    /// Invariant: Drawing code, a `render` function or one that takes a `View` or a `&mut Ui`, that mints or names a token is found.
+    /// Regression: One of the three ways a function is taken as drawing is dropped, so a page does costly work as it is drawn.
+    /// Owner: domain
+    #[test]
+    fn a_token_taken_while_drawing_is_found() {
+        let found = findings(
+            "draw",
+            &[(
+                LIB,
+                "fn render_page(s: &S) { s.compute(); }\n\
+                 fn page(v: &View) { v.compute(); }\n\
+                 fn part(ui: &mut Ui) { Compute::check(ui); }\n\
+                 fn update(s: &S) { s.compute(); }\n",
+            )],
+        );
+        assert_eq!(of(&found, "rule 4").len(), 3, "{found:?}");
+    }
+
+    /// Invariant: The lint reads the tree's secret types: one that derives Clone fails it.
+    /// Regression: The secret-types check is no longer part of the run, or reads no file of the tree.
+    /// Owner: domain
+    #[test]
+    fn a_secret_type_in_the_tree_is_found() {
+        let found = findings(
+            "secret",
+            &[(LIB, "#[derive(Clone)]\nstruct A { s: Secret<u8> }\n")],
+        );
+        assert_eq!(of(&found, "rule 5").len(), 1, "{found:?}");
     }
 }
