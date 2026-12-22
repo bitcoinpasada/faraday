@@ -14,6 +14,7 @@ use faraday_text::{Text, text};
 use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::plan::{Plan, PublicOn, Target, VaultPlan, stick_target};
+use crate::wallet_edit::has_pieces;
 use crate::wallet::{SeedKept, ShapeKept, WalletPart, sealed_marks};
 
 /// The wallet's checklist as Back up hands it over at its Lock and write.
@@ -405,6 +406,7 @@ impl BackupFlow {
             part.others.retain(|(id, _)| *id != o.id);
             part.others.push((o.id, o.others));
         }
+        part.pieces = has_pieces(&m);
         part.sealed = used
             .iter()
             .map(|&v| (v, sealed_marks(&m, &h.shape, &h.answers, v)))

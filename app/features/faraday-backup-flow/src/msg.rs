@@ -122,6 +122,9 @@ pub enum Own {
     /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
+    /// The wallet's plan changed after its lock, on the board that shows it: the answers as the
+    /// change leaves them (§15.8).
+    Plan(Box<faraday_plan::Answers>),
     /// Back up begun on a wallet: where this wallet's flow is past its lock, the marks it carried
     /// go back to Back up (`Out::MarksKept`).
     BackUpBegun {
@@ -459,6 +462,8 @@ pub enum Said {
     CopyGone,
     /// Back up's Lock and write, refused: a backup of the wallet is past its lock and not done.
     PastLock,
+    /// A change of the wallet's plan after the lock, refused.
+    Stays(crate::Stays),
     /// A GPG key was made and its certificate waits in the Outbox for this medium.
     Certificate(faraday_port::values::Medium),
 }

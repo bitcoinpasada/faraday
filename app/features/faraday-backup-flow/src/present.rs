@@ -19,6 +19,7 @@ use crate::kind::Kind;
 use crate::live::Purpose;
 use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
+use crate::Stays;
 use crate::sticks::Problem;
 use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
@@ -56,6 +57,19 @@ impl Worded for Said {
             Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
             Said::CopyGone => Line::Fixed(show.strings().backup_flow_first_gone_toast),
             Said::PastLock => Line::Fixed(show.strings().backup_flow_past_lock),
+            Said::Stays(why) => {
+                let s = show.strings();
+                let of = |line, v: usize| {
+                    Line::Filled(Text::fill(line, &[&Text::num(v as u64 + 1)]))
+                };
+                match *why {
+                    Stays::Files => Line::Fixed(s.backup_flow_files_after_lock),
+                    Stays::Written => Line::Fixed(s.backup_flow_written_stays),
+                    Stays::Held => Line::Fixed(s.backup_flow_held_stays),
+                    Stays::HeldBefore(v) => of(s.backup_flow_held_before, v),
+                    Stays::OtherWallet(v) => of(s.backup_flow_other_wallet_key, v),
+                }
+            }
             Said::Certificate(medium) => Line::Filled(Text::fill(
                 show.strings().vaults_made_the_certificate,
                 &[show.medium(*medium).for_the()],

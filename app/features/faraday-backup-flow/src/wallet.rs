@@ -29,6 +29,38 @@ const OMIT_MARK: usize = 4_000_000;
 /// Seed `s`'s passphrase kept alone: this plus `s`. A codex32 string's mark is above these
 /// (`Mapped::string_marks`).
 const PASS_ALONE_MARK: usize = 5_000_000;
+/// The first mark past them.
+const STRING_MARK: usize = 6_000_000;
+
+/// What a sealed mark stands for.
+#[derive(Clone, Copy)]
+pub(crate) enum Mark {
+    /// This seed.
+    Seed(usize),
+    /// The wallet's description.
+    Wallet,
+    /// This seed's passphrase, with the seed.
+    Pass(usize),
+    /// This share of the wallet.
+    Share(usize),
+    /// This seed's passphrase, alone.
+    PassAlone(usize),
+    /// How the shares are split, or a codex32 string.
+    Other,
+}
+
+impl Mark {
+    pub(crate) fn of(mark: usize) -> Mark {
+        match mark {
+            0..WALLET_MARK => Mark::Seed(mark),
+            WALLET_MARK => Mark::Wallet,
+            PASS_MARK..SHARE_MARK => Mark::Pass(mark - PASS_MARK),
+            SHARE_MARK..OMIT_MARK => Mark::Share(mark - SHARE_MARK),
+            PASS_ALONE_MARK..STRING_MARK => Mark::PassAlone(mark - PASS_ALONE_MARK),
+            _ => Mark::Other,
+        }
+    }
+}
 
 /// What plan `a`, mapped as `m`, puts in its vault `v`, a mark for each thing: a vault whose marks
 /// are not those it was sealed with is filled again (§15.8).

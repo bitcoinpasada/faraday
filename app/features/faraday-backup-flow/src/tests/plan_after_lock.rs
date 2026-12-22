@@ -1,0 +1,207 @@
+//! A wallet's plan changed after its lock, by the answers the board sends (`docs/BACKUP-FLOW.md`
+//! §15.8): what goes into a vault and where its sticks are kept change, and nothing else.
+
+use faraday_app_test::{TestView, seen, with_show};
+use faraday_bip::policy::WalletId;
+use faraday_kernel::{Carried, Line, Show, StepFlow, Worded};
+use faraday_plan::{Answers, At, Seed, Shape, Spot, Tag, What};
+use faraday_text::Text;
+
+use crate::kind::{Kind, Step};
+use crate::sticks::Written;
+use crate::{BackupFlow, Handed, HandedVault, Marked, Own, Said, Stays};
+
+const SEEDS: [&str; 2] = ["b2e35a7d", "9a6a2580"];
+
+type Holds = (At, Vec<What>);
+
+/// The plan at the lock: seed 1 and the description in Vault 1 on a stick at Place 1, seed 2 on
+/// paper at Place 2.
+fn at_lock() -> Vec<Holds> {
+    vec![
+        (At::Place(0), Vec::new()),
+        (At::Stick(0, 0), vec![What::VaultStick(0)]),
+        (At::Place(1), vec![What::words(1)]),
+        (At::Vault(0), vec![What::Seed(0), What::Wallet]),
+    ]
+}
+
+/// A 2 of 2 of [`SEEDS`].
+fn shape() -> Shape {
+    let seed = |name| Seed {
+        name: Text::of(name),
+        here: true,
+        shares: false,
+        passphrase: false,
+        electrum: false,
+    };
+    Shape {
+        m: 2,
+        paths: Vec::new(),
+        keys: 2,
+        splits: false,
+        seeds: SEEDS.map(seed).into(),
+        vaults: 0,
+        seed_alone_fails: true,
+        text_files: false,
+        silent: false,
+        said: false,
+    }
+}
+
+fn answers(map: Vec<Holds>) -> Answers {
+    let spots = map.into_iter().map(|(at, holds)| Spot {
+        at,
+        holds: holds.into_iter().map(|w| (w, Tag::Sealed)).collect(),
+    });
+    let mut answers = Answers::defaults(&shape());
+    assert_eq!(answers.places, 2);
+    answers.map = Some(spots.collect());
+    answers
+}
+
+/// The flow after the lock its Lock and write asked, with what `with` changes of the handover.
+fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
+    let mut handed = Handed {
+        shape: shape(),
+        answers: answers(at_lock()),
+        checksum: Text::of("qwer1234"),
+        id: WalletId::from_hex(&"ab".repeat(32)).expect("hex"),
+        name: Text::of("Savings"),
+        held: Vec::new(),
+        base: SEEDS.map(Text::of).into(),
+        opens: vec![HandedVault {
+            number: 0,
+            id: [9; 32],
+            file: Text::of("home.kdbx"),
+            before: Vec::new(),
+            others: Vec::new(),
+        }],
+        marks: Marked::default(),
+    };
+    with(&mut handed);
+    let view = TestView::device();
+    let mut f = BackupFlow::new(Kind::Wallet);
+    let _ = f.own(Own::Wallet(Box::new(handed)), &view.ctx());
+    let mut carried = Carried::empty();
+    f.carry(&mut carried);
+    let (f, _) = <BackupFlow as StepFlow>::start(&mut carried, &view.ctx());
+    assert_eq!(f.step, Step::Write);
+    f
+}
+
+/// The stick of Vault 1 written.
+fn written(mut f: BackupFlow) -> BackupFlow {
+    f.slots[0].written = Some(Written {
+        label: Text::of("STICK"),
+        serial: Some(7),
+        stick: Text::of("id"),
+        time: None,
+        files: Vec::new(),
+    });
+    f
+}
+
+fn line(words: impl FnOnce(&Show<'_>) -> Line) -> String {
+    with_show(|show| match words(show) {
+        Line::Fixed(t) => t.to_owned(),
+        Line::Filled(t) => t.as_str().to_owned(),
+    })
+}
+
+/// The board's change to `map`, and what the flow says of it.
+fn change(f: &mut BackupFlow, map: Vec<Holds>) -> Vec<String> {
+    let view = TestView::device();
+    let fx = seen(f.own(Own::Plan(Box::new(answers(map))), &view.ctx()));
+    fx.notes.iter().map(|n| line(|s| n.words(s))).collect()
+}
+
+/// The change is refused as `why`, and the plan stays as it was.
+fn stays(mut f: BackupFlow, map: Vec<Holds>, why: Stays) {
+    let kept = f.wallet.as_ref().map(|w| w.answers.clone());
+    assert_eq!(change(&mut f, map), vec![line(|s| Said::Stays(why).words(s))]);
+    assert_eq!(f.wallet.as_ref().map(|w| w.answers.clone()), kept);
+    assert_eq!(f.step, Step::Write);
+}
+
+/// The plan at the lock with Vault 1 holding `holds`.
+fn vault_holding(holds: Vec<What>) -> Vec<Holds> {
+    let mut map = at_lock();
+    map[3].1 = holds;
+    map
+}
+
+/// Invariant: A vault added to the plan after the lock sends the flow to its Vaults card to fill it, and the vault written before it stays written.
+/// Regression: The plan was read-only after the lock, so a vault could never be added to a backup whose sticks were being written.
+/// Owner: app
+#[test]
+fn a_vault_added_after_the_lock_starts_the_round() {
+    let mut f = written(past_the_lock(|_| ()));
+    let mut map = at_lock();
+    map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+    map.push((At::Vault(1), vec![What::Seed(0)]));
+    assert!(change(&mut f, map).is_empty());
+    assert!(f.step == Step::Vaults && f.adding);
+    assert_eq!(f.made_in, vec![0]);
+    let sticks: Vec<bool> = f.slots.iter().map(|s| s.written.is_some()).collect();
+    assert_eq!(sticks, vec![true, false]);
+}
+
+/// Invariant: A vault given another seed after the lock is to be filled again, and its stick already written counts as not written.
+/// Regression: The stick stayed written with the vault as it was, so the backup ended without the seed the plan shows in it.
+/// Owner: app
+#[test]
+fn a_vault_whose_contents_change_is_written_again() {
+    let mut f = written(past_the_lock(|_| ()));
+    let map = vault_holding(vec![What::Seed(0), What::Seed(1), What::Wallet]);
+    assert!(change(&mut f, map).is_empty());
+    assert_eq!(f.step, Step::Vaults);
+    assert!(f.slots[0].written.is_none() && !f.vault_sealed(0));
+}
+
+/// Invariant: A change of what is on paper is refused after the lock.
+/// Regression: The plan said paper the person never made, or no longer said the paper they had.
+/// Owner: app
+#[test]
+fn paper_stays_as_made_after_the_lock() {
+    let mut map = at_lock();
+    map[2].1.push(What::words(0));
+    stays(past_the_lock(|_| ()), map, Stays::Files);
+}
+
+/// Invariant: A stick already written is not taken off the plan.
+/// Regression: The stick went from the plan while the person still had it, a copy of the keys nothing shows.
+/// Owner: app
+#[test]
+fn a_written_stick_stays_on_the_plan() {
+    let mut map = at_lock();
+    map[1].0 = At::Stick(1, 0);
+    stays(written(past_the_lock(|_| ())), map, Stays::Written);
+}
+
+/// Invariant: A key made here whose sticks are not all written is not taken off its last stick.
+/// Regression: The key was left in no backup while it still waited for one, and the lock had wiped it.
+/// Owner: app
+#[test]
+fn a_key_not_yet_written_stays_on_a_stick() {
+    let f = past_the_lock(|h| h.held = vec!["b2e35a7d".parse().expect("a fingerprint")]);
+    stays(f, vault_holding(vec![What::Wallet]), Stays::Held);
+}
+
+/// Invariant: A key its vault held before the backup is not taken out by a change of the plan.
+/// Regression: The round took out a key the person had put there themselves.
+/// Owner: app
+#[test]
+fn a_key_held_before_the_backup_stays_in_its_vault() {
+    let f = past_the_lock(|h| h.opens[0].before = vec![Text::of("kb2e35a7d")]);
+    stays(f, vault_holding(vec![What::Wallet]), Stays::HeldBefore(0));
+}
+
+/// Invariant: A key is not taken out of a vault that keeps a record of another wallet.
+/// Regression: The round took out a key the other wallet signs with.
+/// Owner: app
+#[test]
+fn a_key_stays_in_a_vault_another_wallet_uses() {
+    let f = past_the_lock(|h| h.opens[0].others = vec![Text::of("*")]);
+    stays(f, vault_holding(vec![What::Wallet]), Stays::OtherWallet(0));
+}

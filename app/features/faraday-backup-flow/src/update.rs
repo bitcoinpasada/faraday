@@ -419,6 +419,12 @@ impl StepFlow for BackupFlow {
                 fx.note(Said::PastLock)
             };
         }
+        if let Own::Plan(to) = m {
+            return match self.wallet_plan(&to, cx.compute) {
+                Ok(()) => fx,
+                Err(why) => fx.note(Said::Stays(why)),
+            };
+        }
         // Back up begun on a wallet: the marks this wallet's flow carried across its lock go back
         // to it where the flow is past the lock; nothing here changes, under a write too.
         if let Own::BackUpBegun { wallet, checksum } = m {
@@ -543,7 +549,7 @@ impl StepFlow for BackupFlow {
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
-            | Own::Wallet(_)
+            | Own::Wallet(_) | Own::Plan(_)
             | Own::BackUpBegun { .. }
             | Own::Deleted { .. }
             | Own::Emptied { .. }
@@ -735,7 +741,7 @@ fn gated(m: &Own) -> Gated {
         | Own::ScanPaperkey
         | Own::PaperkeyScanned(_)
         | Own::ShowVault(_)
-        | Own::Wallet(_)
+        | Own::Wallet(_) | Own::Plan(_)
         | Own::BackUpBegun { .. }
         | Own::Deleted { .. }
         | Own::Emptied { .. }

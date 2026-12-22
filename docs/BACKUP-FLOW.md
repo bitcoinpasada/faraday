@@ -1218,9 +1218,10 @@ filled, sealed and written (§10.2), in a round of the flow
   before the backup first saved into it and the keys another wallet's
   record in it names: all read before the lock wipes them. Lock and write
   is refused while a vault of the plan is not open, or is the open vault
-  another of the plan's is ("Unlock every vault first"). **Open:** on next nothing after the lock reads the kept shape
-  yet but the check that its answers read for it; a change of the plan
-  there is not taken from the board. **Copy the key** is built for a
+  another of the plan's is ("Unlock every vault first"). **Open:** on
+  next the flow takes such a change (`faraday-backup-flow`'s
+  `wallet_edit.rs`: `Own::Plan`, with the refusals below), and no board
+  sends one yet. **Copy the key** is built for a
   GPG key's and Secure Boot keys' round: their record is copied from an
   open vault the key was made in into the round's vaults, every one or
   none (`vaults::PutEvery` with `EveryKey::From`). For a wallet's round
