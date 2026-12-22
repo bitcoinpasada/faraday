@@ -1017,7 +1017,9 @@ pub mod session {
     pub struct FoundWallet { pub name: Text, pub descriptor: Text, pub files: Vec<FileId>,
                              pub keys: Vec<Fingerprint>, pub shape: Text, pub needed: usize,
                              pub seeds_here: usize, pub loaded: Option<WalletId> }
-    pub struct FoundSeed { pub fingerprint: Fingerprint, pub label: Text, pub files: Vec<FileId>,
+    pub struct FoundSeed { pub fingerprint: Fingerprint, pub label: Text,
+                           pub sets: Vec<Vec<FileId>>,     // the ways to it, each whole by itself: one loads
+                           pub beside: Vec<FileId>,        // their copies and spare shares, which nothing loads
                            pub loaded: bool }
     pub struct FoundXpub { pub key: Text, pub fingerprint: Fingerprint, pub path: Text,
                            pub files: Vec<FileId> }

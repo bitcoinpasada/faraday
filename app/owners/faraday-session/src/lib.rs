@@ -23,6 +23,7 @@ mod present;
 mod random;
 mod records;
 mod search;
+mod shares;
 mod signing;
 mod slip39_set;
 mod state;

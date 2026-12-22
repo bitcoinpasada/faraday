@@ -724,10 +724,21 @@ pub struct FoundSeed {
     pub fingerprint: Fingerprint,
     /// The file's name without its extension, or the loaded key's name.
     pub label: Text,
-    /// The files it comes from, the first the one used; none for a key the session holds.
-    pub files: Vec<FileId>,
+    /// The ways to it, the first the one used: each the files that make it by themselves (a words
+    /// file, one with its passphrase file, as many shares of one set as it needs). None for a key
+    /// the session holds.
+    pub sets: Vec<Vec<FileId>>,
+    /// The copies and the spare shares of those sets, which nothing loads.
+    pub beside: Vec<FileId>,
     /// The session has it already.
     pub loaded: bool,
+}
+
+impl FoundSeed {
+    /// Every file it comes from, the copies and spare shares last.
+    pub fn files(&self) -> impl Iterator<Item = FileId> + '_ {
+        self.sets.iter().flatten().chain(&self.beside).copied()
+    }
 }
 
 /// An account key in the Inbox that no wallet here uses.
@@ -752,10 +763,11 @@ impl Found {
             .and_then(|w| w.loaded)
     }
 
-    /// Whether the share file `id` is of a set whose held shares make its seed.
+    /// Whether the share file `id` is of a set whose held shares make its seed, a copy and a
+    /// spare share included.
     #[must_use]
     pub fn shares_enough(&self, id: FileId) -> bool {
-        self.seeds.iter().any(|s| s.files.contains(&id))
+        self.seeds.iter().any(|s| s.files().any(|f| f == id))
     }
 
     /// Seeds no wallet here names: potential wallets.

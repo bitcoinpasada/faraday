@@ -7,7 +7,7 @@ use faraday_kernel::session::{
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
     AnyChange, AtLock, Carried, CarriedFiles, ChangeId, Ctx, Done, Feature, KeyId, Notice, Top,
-    session::FilesOwner, session::Read,
+    route, session::FilesOwner, session::Read,
 };
 use faraday_keys::Refusal;
 use faraday_port::bytes::{Entropy, EntropyBytes, EntropySource};
@@ -32,7 +32,7 @@ fn entropy(byte: u8) -> Entropy {
 }
 
 fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::Seen {
-    seen(Session::update(
+    seen(route::<Session>(
         state,
         Msg::Given(id(n), AnyChange::Session(change)),
         cx,
@@ -43,6 +43,7 @@ mod device_own;
 mod hostile;
 mod key_offers;
 mod node;
+mod shares;
 
 mod seen_type {
     pub(super) type Seen = faraday_app_test::Seen<crate::Msg, crate::Out>;
@@ -4176,7 +4177,11 @@ mod signing {
         );
         for job in late {
             let (_, msg) = work(job);
-            assert!(seen(Session::update(&mut state, msg, &cx)).dones.is_empty());
+            assert!(
+                seen(route::<Session>(&mut state, msg, &cx))
+                    .dones
+                    .is_empty()
+            );
         }
     }
 
@@ -6554,11 +6559,11 @@ fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
     let seed = found
         .seeds
         .iter()
-        .find(|s| s.files.contains(&seed_file.file))
+        .find(|s| s.files().any(|f| f == seed_file.file))
         .expect("the words file makes a seed");
     assert!(!seed.loaded);
     assert_eq!(seed.label.as_str(), "other");
-    assert!(found.seeds.iter().any(|s| s.loaded && s.files.is_empty()));
+    assert!(found.seeds.iter().any(|s| s.loaded && s.sets.is_empty()));
     let _ = give(
         &mut state,
         &cx,
@@ -6570,7 +6575,7 @@ fn the_inbox_finds_what_its_files_give_and_forgets_it_with_them() {
             .found()
             .seeds
             .iter()
-            .all(|s| !s.files.contains(&seed_file.file))
+            .all(|s| !s.files().any(|f| f == seed_file.file))
     );
     let _ = arrive(&mut state, &cx, 6, "again.txt", OTHER_WORDS.as_bytes());
     assert!(state.found().seeds.iter().any(|s| !s.loaded));
@@ -6608,7 +6613,7 @@ fn a_codex32_set_is_a_waiting_line_until_its_strings_are_enough() {
         panic!("one seed of the two strings");
     };
     assert_eq!(seed.label.as_str(), faraday_strings::EN.inbox_codex32_seed);
-    assert_eq!(seed.files, vec![a.file, c.file]);
+    assert_eq!(seed.sets, vec![vec![a.file, c.file]]);
     let _ = give(
         &mut state,
         &cx,
@@ -6623,7 +6628,7 @@ fn a_codex32_set_is_a_waiting_line_until_its_strings_are_enough() {
     assert!(state.found().seeds.is_empty());
 }
 
-/// Invariant: A second copy of a share in the Inbox counts for nothing, for SLIP-39 and codex32 alike: one share twice is still one of two, and with the other share the set is its seed, listed by one file of each share.
+/// Invariant: A second copy of a share in the Inbox counts for nothing, however it is written, for SLIP-39 and codex32 alike: one share twice is still one of two, and with the other share the set is its seed, listed by one file of each share.
 /// Regression: The copies were put together with the set, which refuses a share given twice, so a person with a share on two sticks was told they had two of two and got no seed.
 /// Owner: app
 #[test]
@@ -6640,16 +6645,34 @@ fn a_share_kept_twice_counts_once() {
         "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
     ];
     let s = &faraday_strings::EN;
-    for ([one, two], line, label) in [
-        (slip, s.inbox_slip_39_shares, s.inbox_slip_39_seed),
-        (codex, s.inbox_codex32_shares_inline, s.inbox_codex32_seed),
+    // SLIP-39's words are read by their first four letters: the same share, other letters.
+    let short: Vec<&str> = slip[0]
+        .split_whitespace()
+        .map(|w| w.get(..4).unwrap_or(w))
+        .collect();
+    let short = short.join(" ");
+    for ([one, two], again, line, label) in [
+        (
+            slip,
+            short.as_str(),
+            s.inbox_slip_39_shares,
+            s.inbox_slip_39_seed,
+        ),
+        (
+            codex,
+            codex[0],
+            s.inbox_codex32_shares_inline,
+            s.inbox_codex32_seed,
+        ),
     ] {
         let view = TestView::device().with_selftest_passed();
         let cx = view.ctx();
         let mut state = started(&view);
         let first = arrive(&mut state, &cx, 1, "one.txt", one.as_bytes()).file;
         let copy = format!("{}\n", one.to_uppercase());
-        let _ = arrive(&mut state, &cx, 2, "copy.txt", copy.as_bytes());
+        let copy = arrive(&mut state, &cx, 2, "copy.txt", copy.as_bytes()).file;
+        let again = format!("{again}\n");
+        let again = arrive(&mut state, &cx, 4, "again.txt", again.as_bytes()).file;
         assert!(state.found().seeds.is_empty());
         let short = Text::fill(line, &[&Text::num(1), &Text::num(2)]);
         assert_eq!(state.found().waiting, vec![short]);
@@ -6659,7 +6682,9 @@ fn a_share_kept_twice_counts_once() {
             panic!("the two shares are one seed");
         };
         assert_eq!(seed.label.as_str(), label);
-        assert_eq!(seed.files, vec![first, second]);
+        assert_eq!(seed.sets, vec![vec![first, second]]);
+        // A copy is a file of a set that is whole: its row keeps its Restore button.
+        assert!(state.found().shares_enough(copy) && state.found().shares_enough(again));
     }
 }
 
@@ -6682,14 +6707,14 @@ fn a_words_file_and_its_passphrase_file_are_one_seed() {
         1,
         "a passphrase that makes another key pairs nothing"
     );
-    assert_eq!(state.found().seeds[0].files, vec![words.file]);
+    assert_eq!(state.found().seeds[0].sets, vec![vec![words.file]]);
     let name = format!("passphrase-{}.txt", faraday_keys::fp_text(with).as_str());
     let pass = arrive(&mut state, &cx, 3, &name, b"pw\n");
     let [seed] = state.found().seeds.as_slice() else {
         panic!("the pair is one seed");
     };
     assert_eq!(seed.fingerprint, with);
-    assert_eq!(seed.files, vec![words.file, pass.file]);
+    assert_eq!(seed.sets, vec![vec![words.file, pass.file]]);
     assert_eq!(seed.label.as_str(), "seed");
 }
 
@@ -6709,7 +6734,7 @@ fn a_key_line_file_is_listed_as_the_key_it_makes() {
         panic!("the key line is a seed");
     };
     assert_eq!(
-        (seed.fingerprint, seed.files.clone()),
+        (seed.fingerprint, seed.files().collect()),
         (fp, vec![line.file])
     );
     let _ = arrive(&mut state, &cx, 2, "short.txt", b"0707");
@@ -6722,7 +6747,7 @@ fn a_key_line_file_is_listed_as_the_key_it_makes() {
             .found()
             .seeds
             .iter()
-            .any(|s| s.fingerprint == made && s.files == vec![xprv.file])
+            .any(|s| s.fingerprint == made && s.sets == vec![vec![xprv.file]])
     );
 }
 
@@ -6838,7 +6863,7 @@ fn what_several_files_give_is_found_once() {
     let two = arrive(&mut state, &cx, 2, "b.txt", WORDS.as_bytes()).file;
     let _ = arrive(&mut state, &cx, 3, "own.txt", own("m/84'/0'/0'").as_bytes());
     let _ = arrive(&mut state, &cx, 4, "theirs.txt", foreign.as_bytes());
-    assert!(matches!(state.found().seeds.as_slice(), [s] if s.files == vec![one, two]));
+    assert!(matches!(state.found().seeds.as_slice(), [s] if s.sets == vec![vec![one], vec![two]]));
     // The seed's own account key is no wallet to make; the other one is.
     assert_eq!(state.found().xpubs.len(), 1);
     let pair = format!(
@@ -6875,7 +6900,7 @@ fn what_the_inbox_finds_follows_a_wallet_and_a_key_that_come_later() {
         .found()
         .seeds
         .iter()
-        .find(|s| s.files.contains(&words_file.file))
+        .find(|s| s.files().any(|f| f == words_file.file))
         .expect("the words file gives its seed");
     assert!(seed.loaded, "the key came after the file");
     let loaded = wallet_answer(add_wallet(&mut fresh, &cx, 5, read(&own))).ok();
