@@ -120,11 +120,18 @@ pub(super) fn a_stick_put_in(run: &Run) -> (super::Kit, Run) {
     // A lock from another page comes back on Home, with the backup's row there, under Unlock for the
     // vault that waits.
     if next.page() != backup_flow_page() {
-        while !next.draws_where(super::home_jobs::resume) {
-            next.input(Input::Back);
-            next.rest();
+        let resume = |p: &Press| {
+            let going = faraday_kernel::session::Going::Create;
+            super::session_press(p) == Some(&faraday_present::SessionPress::Resume(going))
+        };
+        for _ in 0..4 {
+            if !next.draws_where(resume) {
+                next.input(Input::Back);
+                next.rest();
+            }
         }
-        next.touch_where(super::home_jobs::resume);
+        assert!(next.draws_where(resume), "{:?}", next.texts());
+        next.touch_where(resume);
         next.rest();
         assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
     }
