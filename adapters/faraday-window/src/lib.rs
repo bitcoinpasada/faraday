@@ -818,6 +818,9 @@ impl ApplicationHandler for Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use faraday_port::AskId;
+    use faraday_port::camera::Failure as CameraFailure;
+    use faraday_port::event::CameraFact;
 
     /// A frame `w` x `h` saying it changed `changed`.
     fn frame<'a>(rgba: &'a [u8], (w, h): (u16, u16), changed: &'a [Rect]) -> Frame<'a> {
@@ -858,9 +861,9 @@ mod tests {
             let said: Vec<Rect> = rows
                 .iter()
                 .map(|&y| Rect {
-                    x: 0,
+                    x: 1,
                     y,
-                    w: 6,
+                    w: 1,
                     h: 1,
                 })
                 .collect();
@@ -883,5 +886,37 @@ mod tests {
         assert_eq!(held, small, "a new size");
         keep_into(&mut held, (4, 3), &frame(&picture, (w, h), &one));
         assert_eq!(held, picture, "the old size again");
+    }
+    /// Invariant: After a lock the window keeps nothing of the picture before it: a redraw the window system asks for shows nothing, and no frame of the camera still waiting reaches the app.
+    /// Regression: The kept frame outlives the lock, and the next redraw shows the screen from before it.
+    /// Owner: adapter
+    #[test]
+    fn a_lock_leaves_no_picture_to_show_again() {
+        let look = Look {
+            title: String::new(),
+            panel_title: String::new(),
+            icon: None,
+        };
+        let lens = Lens::new(camera::Camera::new(None, true));
+        let mut shell = Shell::new((4, 3), None, false, look, lens);
+        let display = shell.display();
+        let size = (display.width, display.height);
+        let rgba = vec![9u8; usize::from(size.0) * usize::from(size.1) * 4];
+        shell.paint(&frame(&rgba, size, &[]), Duration::ZERO);
+        shell.redraw_asked();
+        let shows = shell.shows;
+        assert_eq!(shows, 2, "shown, and shown again when asked");
+        shell.queue.push_back(Event::Camera(CameraFact::Ended {
+            stream: AskId {
+                generation: 0,
+                n: 1,
+            },
+            why: CameraFailure::Unavailable,
+        }));
+        shell.order(Order::Exit(Exit::Reset(1)));
+        assert!(!shell.queue.iter().any(|e| matches!(e, Event::Camera(_))));
+        shell.queue.clear();
+        shell.redraw_asked();
+        assert_eq!(shell.shows, shows, "nothing left to show");
     }
 }

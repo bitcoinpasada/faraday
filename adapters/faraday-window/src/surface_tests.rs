@@ -2,6 +2,8 @@
 //! surface only the rows it changed: a frame the window did not show (made before a change of
 //! scale reached the app, or held for the first redraw) leaves nothing behind
 //! (`docs/FRAMES.md` §1 step 4).
+//!
+//! Each test takes about a tenth of a second: it copies whole pictures of a window's real size.
 
 use std::time::Duration;
 

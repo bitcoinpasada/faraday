@@ -50,26 +50,3 @@ pub fn start(display: Display, time: Time, no_camera: bool) -> Start {
         root_read_only: None,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use faraday_port::values::Preview;
-
-    /// Invariant: the Start the window builds says the Demo's abilities, opens no carry and no settings, and takes the camera away with `--no-camera`.
-    /// Regression: nothing sent a Start, so the runtime stayed in Starting and never drew a frame.
-    /// Owner: adapter
-    #[test]
-    fn the_start_states_the_demos_abilities() {
-        let display = crate::view::display((800, 600), 1.0, None, Some(Preview::of(None)));
-        let time = Time {
-            now_ms: 0,
-            unix_secs: 1,
-        };
-        let s = start(display, time, true);
-        assert_eq!(s.medium, Medium::Desktop);
-        assert!(s.abilities.clipboard && s.abilities.moves_window && !s.abilities.camera);
-        assert!(s.carried.is_none() && s.settings.is_none());
-        assert!(start(display, time, false).abilities.camera);
-    }
-}

@@ -24,7 +24,7 @@
 # (build/image/panels/any/README.md).
 #
 # The paths below can be set by the environment so the choices can be
-# tested on a host (faraday/faraday-grant/tests/screen_probe.rs); the image sets
+# tested on a host (adapters/faraday-grant/tests/it/screen_probe.rs); the image sets
 # none of them.
 
 SYS=${FARADAY_SCREEN_SYS:-/sys}

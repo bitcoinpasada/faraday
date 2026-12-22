@@ -160,3 +160,32 @@ impl Lens {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use faraday_port::camera::Failure;
+
+    /// Invariant: An ask for the camera is told which cameras there are and then answered once, also when no camera starts.
+    /// Regression: A camera that does not start gives no answer, and the scan sheet waits on it.
+    /// Owner: adapter
+    #[test]
+    fn an_ask_for_a_camera_that_does_not_start_is_still_answered() {
+        let id = AskId {
+            generation: 0,
+            n: 1,
+        };
+        let mut lens = Lens::new(Camera::new(None, true));
+        let mut out = VecDeque::new();
+        lens.on(id, None, &mut out);
+        assert!(matches!(
+            out.pop_front(),
+            Some(Event::Camera(CameraFact::Listed(_)))
+        ));
+        assert!(matches!(
+            out.pop_front(),
+            Some(Event::Answer(at, Answer::Camera(Err(Failure::Unavailable)))) if at == id
+        ));
+        assert!(out.is_empty() && !lens.running());
+    }
+}

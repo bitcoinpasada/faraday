@@ -3597,7 +3597,7 @@ tests = [
   "core/faraday-entropy/src/camera.rs::a_frame_already_taken_is_refused",
 ]
 not_crosschecked = "Faraday's own specification of the camera-noise procedure; no other implementation exists to check against. It is held by the frozen vectors and the Rust tests that read them."
-fuzz_none = "Takes frames of luma from the camera and hashes them; no outside text is parsed. The frame reader's target, `v4l2_luma` of main, is not on next until the camera adapter's fuzz target is ported."
+fuzz_none = "Takes frames of luma from the camera and hashes them; no outside text is parsed. What turns a driver's buffer into a frame has its own target, `v4l2_luma` (`fuzz/faraday/`)."
 
 [action.secrets]
 reveal = "none"

@@ -24,6 +24,10 @@ const EVIOCGRAB: u32 = iow(b'E', 0x90, size_of::<libc::c_int>());
 /// `FBIO_WAITFORVSYNC`: `_IOW('F', 0x20, __u32)`, the framebuffer's wait for the vertical blank.
 const FBIO_WAITFORVSYNC: u32 = iow(b'F', 0x20, size_of::<u32>());
 
+// The kernel's own numbers (`linux/input.h`, `linux/fb.h`), checked as
+// this compiles: a wrong one fails on a device that has the call.
+const _: () = assert!(EVIOCGRAB == 0x4004_4590 && FBIO_WAITFORVSYNC == 0x4004_4620);
+
 /// Waits for the next vertical blank of the screen a framebuffer device shows on, and returns when
 /// it comes.
 ///
@@ -68,18 +72,4 @@ pub fn grab_input(device: &File) -> io::Result<()> {
         return Err(io::Error::last_os_error());
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Invariant: the request numbers are the kernel's (`linux/input.h`, `linux/fb.h`).
-    /// Regression: a mis-built `_IOW` makes the grab fail on a device that has it, and keys reach the console's buffer.
-    /// Owner: adapter
-    #[test]
-    fn the_request_numbers_are_the_kernels() {
-        assert_eq!(EVIOCGRAB, 0x4004_4590);
-        assert_eq!(FBIO_WAITFORVSYNC, 0x4004_4620);
-    }
 }

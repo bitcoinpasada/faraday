@@ -285,7 +285,6 @@ id = "tests.copied-header"
 title = "a change to a test file listed in tools/test-headers.copied changes the list (07 section 4.1)"
 source = ["docs/spec/07-tests.md §4.1"]
 when = [
-  "adapters/faraday-grant/tests/grant.rs",
   "adapters/faraday-scanner/src/lib.rs",
   "adapters/faraday-scanner/src/scan.rs",
   "adapters/faraday-stick-adapter/src/attached.rs",
