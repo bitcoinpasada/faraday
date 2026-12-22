@@ -1414,7 +1414,22 @@ fn session_pressed(
             Some(k) => Effects::none().out(Out::Top(Top::VaultSave(id, k.fingerprint))),
             None => Effects::none(),
         },
-        S::AddKey => Effects::none().out(Out::Open(Page::Keys(faraday_keys_area::Page::Entry))),
+        // The slot is worked out now, from the session as it is: a key may have come or gone since
+        // the row was drawn.
+        S::AddKey(id) => {
+            let Some(w) = view.session.wallet(id) else {
+                return Effects::none();
+            };
+            let held = |fp| view.session.keys().find(fp).is_some();
+            let msg = match faraday_kernel::session::one_empty_slot(&w.policy, held) {
+                Some(slot) => {
+                    let begun = faraday_add_key::Begin::for_empty_slot(id, slot);
+                    faraday_keys_area::Msg::ForSlot(begun, None)
+                }
+                None => faraday_keys_area::Msg::AddKeyForTool,
+            };
+            Effects::none().then(Msg::Keys(msg))
+        }
         S::Sign(id) => Effects::none().then(Msg::Offered(faraday_files_area::Offer::Sign(id))),
         S::Backups => Effects::none().out(Out::Open(Page::Wallets(
             faraday_wallets_area::Page::Backups,

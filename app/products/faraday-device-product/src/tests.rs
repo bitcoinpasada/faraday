@@ -102,6 +102,7 @@ mod domain_words;
 mod electrum_board;
 mod electrum_copy;
 mod electrum_offer;
+mod empty_slot;
 mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]

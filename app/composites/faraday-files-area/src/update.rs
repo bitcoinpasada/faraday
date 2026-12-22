@@ -829,9 +829,7 @@ impl Feature for Files {
 /// Why no key can load now (the self-test not passed, a stick in the way), as the session pane's
 /// Add a key is refused: the session would refuse the key, so the files are not read for it.
 pub(crate) fn keys_wait(view: &View<'_>) -> Option<Refusal> {
-    faraday_present::SessionPress::AddKey
-        .refuses(view)
-        .map(Refusal::Keys)
+    faraday_present::keys_wait(view).map(Refusal::Keys)
 }
 
 /// A press on the Files page.

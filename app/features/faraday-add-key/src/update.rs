@@ -88,7 +88,7 @@ impl Feature for Feat {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         // The eye of the passphrase closes; what was typed stays (a page left is hidden by its
         // area, and keeps it until a lock, A13).
         if let Notice::Hide = notice {
@@ -109,17 +109,38 @@ impl Feature for Feat {
         {
             state.reset(Begin::add_a_key());
         }
+        // A wallet's one empty slot is asked for only while it is one: its key come another way,
+        // or the wallet gone, Add a key takes any key and still ends where it was opened from.
+        if let Notice::Shared(_) = notice
+            && state.for_empty_slot()
+            && !state.adding()
+        {
+            let session = cx.view.session;
+            let come = |fp| session.keys().find(fp).is_some();
+            let gone = |w| session.wallet(w).is_none();
+            if state.begun.wanted.is_some_and(come) || state.begun.wallet.is_some_and(gone) {
+                state.forget_slot(Back::EmptySlot);
+            }
+        }
+        if let Notice::LockStopped = notice
+            && state.for_empty_slot()
+        {
+            state.forget_slot(Back::Nowhere);
+        }
         Effects::none()
     }
 
     fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         match msg {
-            // A key is checked against the fingerprint it is wanted for only for Restore's slot
-            // and Check a signer's seed step (`check::applies`): any other such begin is refused
-            // rather than taking any seed as given.
+            // A key is checked against the fingerprint it is wanted for only for Restore's slot,
+            // a wallet's one empty slot and Check a signer's seed step (`check::applies`): any other
+            // such begin is refused rather than taking any seed as given.
             Msg::Begin(begun)
                 if begun.wanted.is_some()
-                    && !matches!(begun.back, Back::Restore | Back::SignerCheck) =>
+                    && !matches!(
+                        begun.back,
+                        Back::Restore | Back::EmptySlot | Back::SignerCheck
+                    ) =>
             {
                 Some(Refusal::Unchecked)
             }

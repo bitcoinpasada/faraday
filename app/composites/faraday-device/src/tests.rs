@@ -423,26 +423,29 @@ fn a_tool_another_area_holds_opens_its_page() {
 #[test]
 fn the_session_panes_add_a_key_and_backups_open_their_pages() {
     use faraday_present::SessionPress as S;
-    let view = TestView::device().with_selftest_passed();
+    let view = TestView::demo()
+        .with_selftest_passed()
+        .with_loaded_wallet(faraday_testkit::kits()[0].clone());
     let cx = view.ctx();
+    let add = || Msg::Session(S::AddKey(cx.view.session.wallets()[0].id));
     let mut state = State::start(&mut Carried::empty(), &cx).0;
     let opened = |outs: &[Out]| match outs {
         [Out::Open(page)] => Some(*page),
         _ => None,
     };
     assert!(matches!(
-        opened(&settle(&mut state, Msg::Session(S::AddKey), &cx)),
+        opened(&settle(&mut state, add(), &cx)),
         Some(crate::Page::Keys(faraday_keys_area::Page::Entry))
     ));
     assert!(matches!(
         opened(&settle(&mut state, Msg::Session(S::Backups), &cx)),
         Some(crate::Page::Wallets(faraday_wallets_area::Page::Backups))
     ));
-    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &cx.view).is_none());
+    assert!(Device::refuses(&state, &add(), &cx.view).is_none());
     let stuck = TestView::device()
         .with_selftest_passed()
         .with_stick_attached();
-    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &stuck.ctx().view).is_some());
+    assert!(Device::refuses(&state, &add(), &stuck.ctx().view).is_some());
     assert!(Device::refuses(&state, &Msg::Session(S::Backups), &stuck.ctx().view).is_none());
 }
 

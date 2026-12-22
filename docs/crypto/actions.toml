@@ -7630,6 +7630,7 @@ screens = [
   "faraday-backup",
   "faraday-convert",
   "faraday-add-key",
+  "faraday-files-area",
   "faraday-seed-checks",
   "faraday-keygen",
   "faraday-spend-backup",

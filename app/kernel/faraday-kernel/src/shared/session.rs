@@ -541,6 +541,23 @@ pub fn wallet_key(
     Some((n, seeds_needed(policy).saturating_sub(here.len())))
 }
 
+/// The key of the wallet's one empty slot, as the wallet states it (its fingerprint, its path and
+/// the extended public key there): what Add a key on the wallet's row asks for (`main`'s
+/// `add_key_buttons`). None with several key slots empty, with none, or where the one empty slot
+/// states no origin, so no seed can be told to be its.
+#[must_use]
+pub fn one_empty_slot(
+    policy: &WalletPolicy,
+    held: impl Fn(Fingerprint) -> bool,
+) -> Option<(Fingerprint, Text, Text)> {
+    let keys = policy.keys();
+    let mut empty = keys.iter().filter(|k| !k.fingerprint().is_some_and(&held));
+    match (empty.next(), empty.next()) {
+        (Some(slot), None) => slot.stated(),
+        _ => None,
+    }
+}
+
 /// How many seeds a spend from `policy` needs: [`spend_ways`]' fewest, over the wallet's keys'
 /// own seeds.
 #[must_use]
