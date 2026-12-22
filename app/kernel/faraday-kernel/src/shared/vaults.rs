@@ -853,6 +853,9 @@ pub struct GpgEdit {
     pub vault: VaultId,
     /// The record's place in the vault.
     pub record: usize,
+    /// The fingerprint of the key the person was shown: another key in that place, where the
+    /// records moved since, is refused ([`GpgRefusal::NoRecord`]) and nothing is written.
+    pub fingerprint: [u8; 20],
     /// What is changed in the record.
     pub edit: GpgChange,
 }

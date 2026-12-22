@@ -165,15 +165,22 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::KeyRead(ticket, got) => return key_file::read(state, ticket, got),
             Msg::KeyPut(ticket, done) => return key_file::put(state, ticket, done),
             Msg::KeyApplied(ticket, done) => {
-                return if state.key.undoing(ticket) {
+                let fx = if state.key.undoing(ticket) {
                     key_file::undone(state, ticket)
                 } else {
                     key_file::applied(state, ticket, done, cx)
                 };
+                // A key file is a change of the vault that moves no record: what was read at the
+                // version before it (a passphrase typed for a load) goes on at the new one.
+                find(state, cx);
+                return fx;
             }
             Msg::StepRoom(free) => return rekey::room(state, free, cx),
             Msg::MemoryFree(free) => rekey::free(state, free),
-            Msg::Rekeyed(id, done) => rekey::answered(state, id, done),
+            Msg::Rekeyed(id, done) => {
+                rekey::answered(state, id, done);
+                find(state, cx);
+            }
             Msg::Keep(save) => saving::ask(state, *save, cx),
             Msg::Edited(id, done) => {
                 let fx = match copy::answered(state, id, &done, cx) {
