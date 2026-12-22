@@ -6,7 +6,7 @@ use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, Change, NodeFrom, NodeRefusal};
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::vaults;
-use faraday_kernel::{AtLock, Ctx, FileId, FlowMsg, StepFlow};
+use faraday_kernel::{AtLock, Ctx, FactsChanged, FileId, FlowMsg, Notice, StepFlow};
 use faraday_keys::lightning::Node;
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_port::event::Key;
@@ -244,4 +244,77 @@ fn save_and_out_carry_the_node_key_only_where_they_may() {
         .find_map(|l| l.strip_prefix("private key "))
         .expect("the private key's line");
     assert!(private.len() == 64 && private.bytes().all(|b| b.is_ascii_hexdigit()));
+}
+
+/// Invariant: A read whose words or passphrase were changed while it was out leaves no node: the node that comes is of what was typed before.
+/// Regression: Typing on while an aezeed was read drew the earlier words' node over the words now in the field.
+/// Owner: app
+#[test]
+fn a_node_read_of_words_changed_since_is_dropped() {
+    let view = view();
+    let cx = view.ctx();
+    let key = Key::Char('x');
+    for changed in [
+        LightningOwn::Words(faraday_text_field::Msg::Key(key)),
+        LightningOwn::Pass(faraday_pass_field::Msg::Key(
+            key,
+            faraday_pass_field::By::Screen,
+        )),
+    ] {
+        let mut flow = LightningFlow::new();
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Aezeed), &cx);
+        type_words(&mut flow, "above judge", &cx);
+        let fx = own(&mut flow, LightningOwn::Read, &cx);
+        let _ = flow.own(changed, &cx);
+        assert!(!flow.running());
+        answer(&mut flow, fx, Ok(ones()), &cx);
+        assert!(flow.node().is_none());
+        assert_eq!(flow.at(), LightningStep::Words);
+    }
+}
+
+/// Invariant: After a stick stopped the page waiting for a read and the person cancelled, the next read's own answer opens the Node card, whatever the earlier read answers late.
+/// Regression: Cancel counted the reads again from one, so the session's word that the earlier read was stopped ended the wait for the new one, and its node was dropped with nothing said.
+/// Owner: app
+#[test]
+fn a_read_after_a_cancel_is_not_ended_by_the_answer_of_the_one_before() {
+    let view = view();
+    let cx = view.ctx();
+    let mut flow = LightningFlow::new();
+    let read = |flow: &mut LightningFlow| {
+        let _ = flow.own(LightningOwn::Pick(NodeSource::Aezeed), &cx);
+        type_words(flow, "above judge", &cx);
+        own(flow, LightningOwn::Read, &cx)
+    };
+    let before = read(&mut flow);
+    let stuck = self::view().with_stick_attached();
+    let _ = flow.notice(&Notice::Facts(FactsChanged::Sticks), &stuck.ctx());
+    let _ = faraday_app_test::discarded(&mut flow);
+    let after = read(&mut flow);
+    answer(&mut flow, before, Err(NodeRefusal::Stopped), &cx);
+    assert!(flow.running(), "the new read is still waited for");
+    answer(&mut flow, after, Ok(ones()), &cx);
+    assert!(flow.node().is_some());
+    assert_eq!(flow.at(), LightningStep::Node);
+}
+
+/// Invariant: Typing goes to the box pressed last, and to the words again when another source is picked.
+/// Regression: With the passphrase's box pressed for one source, the next source's words were typed into its passphrase.
+/// Owner: app
+#[test]
+fn typing_goes_to_the_box_pressed_last_and_to_the_words_of_a_new_source() {
+    use faraday_pass_field::{Press, Which};
+    let view = view();
+    let cx = view.ctx();
+    let mut flow = LightningFlow::new();
+    let _ = flow.own(LightningOwn::Pick(NodeSource::CoreLightning), &cx);
+    let boxed = || LightningOwn::Pass(faraday_pass_field::Msg::Press(Press::Box(Which::First)));
+    let _ = flow.own(boxed(), &cx);
+    assert!(flow.pass_focus());
+    let words = faraday_text_field::Msg::Press(faraday_text_field::Press::Field);
+    let _ = flow.own(LightningOwn::Words(words), &cx);
+    assert!(!flow.pass_focus());
+    let _ = flow.own(boxed(), &cx);
+    let _ = flow.own(LightningOwn::Pick(NodeSource::Aezeed), &cx);
+    assert!(!flow.pass_focus());
 }
