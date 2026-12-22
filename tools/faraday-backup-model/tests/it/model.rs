@@ -12,8 +12,8 @@
 //! 5. From any state, with every key loaded and every vault unlocked, pressing what is offered
 //!    reaches the end.
 //! 6. Where the backup says it is done, or is locked to be written, its plan keeps each secret of
-//!    every key that is here or that it places in some place: the words or enough strings, and the
-//!    passphrase.
+//!    every key that was here since that backup was begun: the words or enough strings, and the
+//!    passphrase. Of a key that never came nothing says that it has a passphrase.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -175,6 +175,12 @@ pub struct Model {
     lost: bool,
     /// Asked for one string, the person types that one and no other, however often.
     pub sparing: bool,
+    /// The seeds whose keys were here since Back up was begun, each with whether its passphrase was;
+    /// and as they were at the last Lock and write.
+    met: BTreeMap<usize, bool>,
+    flow_met: BTreeMap<usize, bool>,
+    /// Back up is stuck and nothing is amiss with the sticks: the person goes on with them.
+    to_flow: bool,
     /// An older copy was locked by itself once past the lock, at the end.
     behind: bool,
 }
@@ -230,6 +236,9 @@ impl Model {
             tried: Vec::new(),
             lost: setup.lost,
             sparing: false,
+            met: BTreeMap::new(),
+            flow_met: BTreeMap::new(),
+            to_flow: false,
             behind: false,
         };
         for (name, bytes) in files {
@@ -359,6 +368,7 @@ impl Model {
         }
         let before = self.m.look();
         self.order_of(&before);
+        self.meet(&before);
         let had = self.places(&before);
         let heard = self.told.len();
         let accepted = self.apply(step, &before);
@@ -368,15 +378,17 @@ impl Model {
                 let of = |s: &(Id, Option<usize>)| s.1.map(|n| (n, s.0));
                 self.numbers = before.said.saved_into.iter().filter_map(of).collect();
                 self.flow_order = self.order.clone();
+                self.flow_met = self.met.clone();
             }
             self.new_process();
             after_lock = true;
             if accepted {
-                self.locked(&before.said.answers, &before.keys);
+                self.locked(&before.said.answers);
             }
         }
         let after = self.m.look();
         self.order_of(&after);
+        self.meet(&after);
         self.told.extend(root::take_told());
         let told = self.told[heard..].to_vec();
         let plan = after
@@ -486,9 +498,10 @@ impl Model {
     }
 
     /// Rules 1 and 4 of the files a Lock and write sealed.
-    fn locked(&mut self, answers: &Answers, keys: &[crate::look::Key]) {
+    fn locked(&mut self, answers: &Answers) {
         let plan = self.plan(answers);
-        self.keeps("Lock and write was taken", &plan, keys);
+        let met = self.flow_met.clone();
+        self.keeps("Lock and write was taken", &plan, &met);
         for &v in plan.vaults.keys() {
             let holds = self.numbers.get(&v).and_then(|id| self.closed.get(id));
             match holds.cloned() {
@@ -498,19 +511,28 @@ impl Model {
         }
     }
 
-    /// Rule 6: `says` it is done by `plan`, with `keys` here.
-    fn keeps(&mut self, says: &str, plan: &Plan, keys: &[crate::look::Key]) {
+    /// The keys here while Back up is begun are ones its plan is to keep; none once it is not.
+    fn meet(&mut self, look: &Look) {
+        if !look.said.begun {
+            self.met.clear();
+            return;
+        }
+        for (i, seed) in self.truth.seeds.iter().enumerate() {
+            let mut keys = look.keys.iter();
+            if let Some(k) = keys.find(|k| k.placed && k.fp == seed.fp) {
+                *self.met.entry(i).or_default() |= k.pass && !seed.pass.is_empty();
+            }
+        }
+    }
+
+    /// Rule 6: `says` it is done by `plan`, with the keys of `met` here since it was begun.
+    fn keeps(&mut self, says: &str, plan: &Plan, met: &BTreeMap<usize, bool>) {
         let was = self.faults.len();
-        for i in 0..self.truth.seeds.len() {
-            let here = keys
-                .iter()
-                .find(|k| k.placed && k.fp == self.truth.seeds[i].fp);
-            let words = plan.words.contains(&i);
-            if here.is_some() && !words {
+        for (i, pass) in met {
+            if !plan.words.contains(i) {
                 self.fault(6, format!("{says}, a seed kept nowhere"));
             }
-            let pass = here.is_some_and(|k| k.pass) || here.is_none() && words;
-            if pass && !self.truth.seeds[i].pass.is_empty() && !plan.passes.contains(&i) {
+            if *pass && !plan.passes.contains(i) {
                 self.fault(6, format!("{says}, a passphrase kept nowhere"));
             }
         }
@@ -685,7 +707,8 @@ impl Model {
             && matches!(said.onward, faraday_kernel::Onward::Ready)
         {
             let plan = self.plan(&said.answers);
-            self.keeps("The checklist is done", &plan, &after.keys);
+            let met = self.met.clone();
+            self.keeps("The checklist is done", &plan, &met);
         }
         self.let_go(before, after);
         self.flow_says(before, after);
@@ -813,7 +836,8 @@ impl Model {
             }
         }
         if flow.step == FlowStep::Done {
-            self.keeps("The flow is done", &plan, &[]);
+            let met = self.flow_met.clone();
+            self.keeps("The flow is done", &plan, &met);
             for v in plan.vaults.keys() {
                 if !on.contains(v) {
                     self.fault(1, "The flow is done, a vault on no stick".into());
@@ -973,6 +997,7 @@ impl Model {
 
     fn begin(&mut self, look: &Look) {
         if let Some(w) = look.wallets.first() {
+            self.met.clear();
             self.m.area(back(Own::Begin {
                 wallet: w.0,
                 from: faraday_backup::From::Wallet,
@@ -1097,7 +1122,7 @@ impl Model {
     /// The next thing the backup asks for. True where it was Lock and write.
     fn next(&mut self, a: u32, look: &Look) -> bool {
         let said = &look.said;
-        if (!said.begun || said.past_lock)
+        if (!said.begun || said.past_lock || self.to_flow)
             && let Some(flow) = &look.flow
             && flow.step != FlowStep::Done
         {
@@ -1267,8 +1292,10 @@ impl Model {
                 let Some((_, holds)) = self.file(&bytes) else {
                     continue;
                 };
+                // A passphrase beside its words is named and stays: such a copy is good.
+                let strays = plan.strays(&self.truth, v, &holds);
                 if !plan.lacks(&self.truth, v, &holds).is_empty()
-                    || !plan.strays(&self.truth, v, &holds).is_empty()
+                    || strays.iter().any(|s| !s.contains("beside"))
                 {
                     continue;
                 }
@@ -1334,7 +1361,11 @@ impl Model {
         let Some(flow) = &look.flow else { return };
         // A stick to write again is the one it was.
         match flow.sticks.iter().position(Option::is_none) {
-            Some(n) if self.stick != Some(n % STICKS.len()) => self.put_stick(n % STICKS.len()),
+            // Asked for while it is in: it is pulled and put in again. One whose vault was put right
+            // meanwhile is read only then.
+            Some(n) if self.to_flow || self.stick != Some(n % STICKS.len()) => {
+                self.put_stick(n % STICKS.len());
+            }
             Some(_) => {}
             None => self.pull_stick(),
         }
@@ -1436,6 +1467,7 @@ impl Model {
                 self.fault(5, format!("stuck at {row}, flow {flow:?}, {why}: {line}"));
                 return;
             }
+            self.to_flow = same >= 4;
             // Refused where it stands: the board again, its checklist made again, and in the end
             // a ready plan.
             if same == 5 || same == 10 {
