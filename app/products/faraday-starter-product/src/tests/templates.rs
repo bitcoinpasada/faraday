@@ -54,7 +54,7 @@ fn says_starting(run: &Run, line: &str, first: &str) -> bool {
 fn a_codex32_template_saves_prints_and_opens() {
     let mut run = at_templates();
     run.fixtures.opens(Ok(()));
-    run.touch_where(tpl(Tpl::Form(Template::Codex32)));
+    run.touch_where(tpl(Tpl::Template(Template::Codex32)));
     run.touch_where(tpl(Tpl::Length(74)));
     run.touch_where(tpl(Tpl::Worksheets(true)));
     run.touch_where(tpl(Tpl::Save));

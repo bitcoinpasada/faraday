@@ -5,17 +5,13 @@ use faraday_port::ask::PrintJob;
 use faraday_port::bytes::Bytes;
 use faraday_port::host::{Open, Openable, Save};
 
-use crate::{CodexCopy, CopyOnto, Msg, Out, Press, PrintTemplates, State, Template};
+use crate::{
+    CodexCopy, CopyOnto, LENGTHS, Msg, Out, Press, PrintTemplates, SIZES, State, Template,
+};
 
 /// The most places a template lists: the rows its places page holds (`faraday_paper::pdf`), so
 /// every place counted is printed.
 pub(crate) const PLACES_MAX: usize = faraday_paper::pdf::PLACES_MAX;
-
-/// The lengths of a codex32 template, in characters.
-pub(crate) const LENGTHS: [u8; 3] = [48, 74, 127];
-
-/// The sizes of a Krux code's template, in squares a side: QR versions 2 to 5.
-pub(crate) const SIZES: [u8; 4] = [25, 29, 33, 37];
 
 /// Why a message is refused before `update` sees it.
 #[derive(Public)]
@@ -89,7 +85,7 @@ impl CodexCopy {
         match self {
             CodexCopy::String => "string",
             CodexCopy::Codex32Qr => "codex32qr",
-            CodexCopy::Both => "string codex32qr",
+            CodexCopy::Both => "string codex32qr", // not wording: the sheet file's value
             CodexCopy::Grids => "codex32qr-4",
         }
     }
@@ -169,7 +165,7 @@ impl Feature for PrintTemplates {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         if let Msg::Press(
-            Press::Form(_)
+            Press::Template(_)
             | Press::Length(_)
             | Press::CodexCopy(_)
             | Press::Worksheets(_)
@@ -188,7 +184,7 @@ impl Feature for PrintTemplates {
                 state.open_failed = false;
                 Effects::none()
             }
-            Msg::Press(Press::Form(form)) => {
+            Msg::Press(Press::Template(form)) => {
                 state.form = form;
                 Effects::none()
             }

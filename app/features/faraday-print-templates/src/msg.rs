@@ -76,7 +76,7 @@ pub enum CodexCopy {
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
     /// Which form the template is for.
-    Form(Template),
+    Template(Template),
     /// A codex32 string's length in characters: 48, 74 or 127.
     Length(u8),
     /// What a codex32 card is copied onto.

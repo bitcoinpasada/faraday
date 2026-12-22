@@ -65,7 +65,7 @@ fn after(presses: &[Press]) -> State {
 #[test]
 fn a_length_that_no_longer_holds_a_choice_puts_it_back() {
     let both = [
-        Press::Form(Template::Codex32),
+        Press::Template(Template::Codex32),
         Press::CodexCopy(CodexCopy::Both),
         Press::Worksheets(true),
     ];
@@ -105,7 +105,7 @@ fn each_choice_makes_main_s_file_name() {
         name(&[Press::WordCount(12), Press::Copy(CopyOnto::Both)]),
         "faraday-blank-template-12-words-words-seedqr.pdf"
     );
-    let codex = Press::Form(Template::Codex32);
+    let codex = Press::Template(Template::Codex32);
     for (copy, part) in [
         (CodexCopy::String, "string"),
         (CodexCopy::Codex32Qr, "codex32qr"),
@@ -121,7 +121,7 @@ fn each_choice_makes_main_s_file_name() {
         name(&[codex, Press::Worksheets(true)]),
         "faraday-blank-template-codex32-48-chars-string-worksheets.pdf"
     );
-    let krux = Press::Form(Template::Krux);
+    let krux = Press::Template(Template::Krux);
     for side in [25, 29, 33, 37] {
         assert_eq!(
             name(&[krux.clone(), Press::Size(side)]),
@@ -152,13 +152,13 @@ fn each_form_makes_its_pdf() {
         pages(&faraday_paper::pdf::sheet(test_compute(), &sheet).expect("a PDF"))
     };
     assert_eq!(made(&[]), 3);
-    assert_eq!(made(&[Press::Form(Template::Krux)]), 2);
-    assert_eq!(made(&[Press::Form(Template::Codex32)]), 2);
+    assert_eq!(made(&[Press::Template(Template::Krux)]), 2);
+    assert_eq!(made(&[Press::Template(Template::Codex32)]), 2);
     // The choice is in the file made: no two sizes make the same one.
     let sizes: Vec<Vec<u8>> = [25, 29, 33, 37]
         .iter()
         .map(|&n| {
-            let sheet = after(&[Press::Form(Template::Krux), Press::Size(n)]).sheet();
+            let sheet = after(&[Press::Template(Template::Krux), Press::Size(n)]).sheet();
             faraday_paper::pdf::sheet(test_compute(), &sheet).expect("a PDF")
         })
         .collect();
@@ -180,7 +180,7 @@ fn what_was_said_of_a_save_goes_with_a_choice_or_a_new_visit() {
     };
     let saved = || Msg::Saved(Ok(Text::of("/downloads/a.pdf")));
     for next in [
-        Msg::Press(Press::Form(Template::Krux)),
+        Msg::Press(Press::Template(Template::Krux)),
         Msg::Press(Press::Size(29)),
         Msg::Press(Press::More),
         Msg::Shown,

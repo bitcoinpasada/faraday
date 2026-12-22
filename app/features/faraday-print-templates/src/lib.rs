@@ -33,6 +33,11 @@ pub enum Page {
     Templates,
 }
 
+/// The lengths of a codex32 template, in characters.
+pub(crate) const LENGTHS: [u8; 3] = [48, 74, 127];
+/// The sizes of a Krux code's template, in squares a side: QR versions 2 to 5.
+pub(crate) const SIZES: [u8; 4] = [25, 29, 33, 37];
+
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.

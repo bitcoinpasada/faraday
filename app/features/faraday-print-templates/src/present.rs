@@ -14,9 +14,9 @@ use faraday_strings::EN;
 use faraday_templates::menu_page::{Body, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::update::{LENGTHS, SIZES};
 use crate::{
-    CodexCopy, CopyOnto, Model, Msg, Press, PrintTemplates, Refusal, SCROLL, State, Template,
+    CodexCopy, CopyOnto, LENGTHS, Model, Msg, Press, PrintTemplates, Refusal, SCROLL, SIZES, State,
+    Template,
 };
 
 impl Worded for Refusal {
@@ -45,6 +45,30 @@ fn segmented<'s>(
         label_beside: true,
         dim: false,
     })
+}
+
+/// The blank template of a form, where it has one.
+fn template_of(form: Form) -> Option<Template> {
+    match form {
+        Form::Words => Some(Template::Words),
+        Form::Codex32 => Some(Template::Codex32),
+        Form::Krux => Some(Template::Krux),
+        _ => None,
+    }
+}
+
+/// The templates, in the forms registry's order (`Form::ALL`).
+fn templates() -> Vec<Template> {
+    Form::ALL.into_iter().filter_map(template_of).collect()
+}
+
+/// A template's name on its segment.
+fn template_name(template: Template) -> &'static str {
+    match template {
+        Template::Words => EN.starter_tpl_form_words,
+        Template::Codex32 => EN.starter_tpl_form_codex32,
+        Template::Krux => EN.starter_tpl_form_krux,
+    }
 }
 
 /// What the sheet copies for one of the registry's writings on paper; none for a writing a blank
@@ -215,27 +239,14 @@ impl Present for PrintTemplates {
             chosen: false,
             icon: None,
         };
+        let forms = templates();
         let form = segmented(
             EN.starter_tpl_form,
-            vec![
-                (
-                    Shown::plain(EN.starter_tpl_form_words),
-                    Press::Form(Template::Words),
-                ),
-                (
-                    Shown::plain(EN.starter_tpl_form_codex32),
-                    Press::Form(Template::Codex32),
-                ),
-                (
-                    Shown::plain(EN.starter_tpl_form_krux),
-                    Press::Form(Template::Krux),
-                ),
-            ],
-            Some(match state.form {
-                Template::Words => 0,
-                Template::Codex32 => 1,
-                Template::Krux => 2,
-            }),
+            forms
+                .iter()
+                .map(|&t| (Shown::plain(template_name(t)), Press::Template(t)))
+                .collect(),
+            forms.iter().position(|&t| t == state.form),
         );
         let places = Block::Fact {
             label: Shown::plain(EN.starter_tpl_places),
