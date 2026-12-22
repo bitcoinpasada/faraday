@@ -450,10 +450,23 @@ mod tests {
             let mut ui: Ui<'_, P> =
                 Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
             draw(&typed(offered), &mut ui, (0.0, 0.0, 400.0));
-            let out = ui.finish();
-            out.hits.len()
+            // Each cell's first place in the typed text and the edges between its characters.
+            let places: Vec<(usize, Vec<i32>)> = ui
+                .fields
+                .iter()
+                .map(|f| (f.first, f.edges.clone()))
+                .collect();
+            (ui.finish().hits.len(), places)
         };
-        assert_eq!(run(Offered::Yes(P(1))), 12);
-        assert_eq!(run(Offered::No), 0);
+        let (hits, places) = run(Offered::Yes(P(1)));
+        assert_eq!(hits, 12);
+        // "abandon" from the start and "ability" from the eighth place: seven characters each,
+        // so eight places, left to right.
+        assert_eq!(places.iter().map(|p| p.0).collect::<Vec<_>>(), [0, 8]);
+        for (_, edges) in &places {
+            assert_eq!(edges.len(), 8);
+            assert!(edges.windows(2).all(|w| w[0] < w[1]), "{edges:?}");
+        }
+        assert_eq!(run(Offered::No), (0, Vec::new()));
     }
 }

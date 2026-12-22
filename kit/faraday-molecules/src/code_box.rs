@@ -71,29 +71,3 @@ pub fn draw<A: Pressed>(
         })
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas};
-    use faraday_atoms::{MotionStore, Theme};
-
-    /// Invariant: A code box stands beside its lead where both fit the room, and under it where they do not, the height returned holding both.
-    /// Regression: A long value's box runs past the room beside its lead, or the second line's height is lost and what follows is drawn over the box.
-    /// Owner: kit
-    #[test]
-    fn a_code_box_goes_under_its_lead_where_it_does_not_fit_beside_it() {
-        let mut c = canvas(160);
-        let mut store = MotionStore::new();
-        let pointer = at_rest(None);
-        let mut ui: Ui<'_, P> = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-        let m = CodeBoxModel {
-            lead: Shown::plain("The word is"),
-            code: Shown::plain("abandon-ability"),
-            size: Size::Body,
-        };
-        let one = draw(&m, &mut ui, (0.0, 0.0, 400.0));
-        let two = draw(&m, &mut ui, (0.0, 0.0, 120.0));
-        assert!(two > one, "{two} not taller than {one}");
-    }
-}

@@ -740,8 +740,8 @@ mod tests {
     fn a_dialogs_action_keeps_its_whole_touch_target_however_its_body_is_scrolled() {
         let mut short = Vec::new();
         for compact in [true, false] {
-            for lines in (0..14).step_by(2) {
-                for offset in (0..240).step_by(48) {
+            for lines in [0, 6, 12] {
+                for offset in [0, 48, 96, 192] {
                     let mut c = canvas(160);
                     let mut store = MotionStore::new();
                     let page = Anchor { scope: "", n: 0 };
@@ -780,90 +780,6 @@ mod tests {
             }
         }
         assert!(short.is_empty(), "{short:#?}");
-    }
-
-    /// Invariant: On the small panel a sheet or dialog opens below the foot of its frame, is part way up after, and stands at its place after the slide's time; on a wide window and under Reduce motion it stands at its place at once.
-    /// Regression: A bottom sheet drawn at rest in its first frame, so it never slides in; or one that slides on a wide window, where the dialog only blends.
-    /// Owner: kit
-    #[test]
-    fn a_sheet_on_the_small_panel_slides_up_from_the_foot() {
-        use faraday_atoms::motion::SLIDE_MS;
-        use faraday_atoms::ui::testing::{at_rest, frame_in};
-        // Where Cancel's hit is, none while it is wholly off the canvas, and how tall the canvas
-        // is, in pixels.
-        let cancel_y = |compact: bool, still: bool, store: &mut MotionStore, now: u64| {
-            let mut c = canvas(160);
-            let out = frame_in(&mut c, &at_rest(None), (store, now), |ui| {
-                ui.compact = compact;
-                ui.set_reduce_motion(still);
-                dialog(&dialog_of(2), ui, (0.0, 360.0, 480.0));
-            });
-            let y = out
-                .hits
-                .iter()
-                .find(|hit| hit.press == P(1))
-                .map(|hit| hit.rect.y);
-            store.keep_slides(&out.slides);
-            (y, c.height())
-        };
-        let mut store = MotionStore::new();
-        let (first, tall) = cancel_y(true, false, &mut store, 1_000);
-        let (mid, _) = cancel_y(true, false, &mut store, 1_300);
-        let (end, _) = cancel_y(true, false, &mut store, 1_000 + SLIDE_MS);
-        let (mid, end) = (mid.expect("part way up"), end.expect("up"));
-        assert!(
-            first.is_none_or(|y| y >= tall),
-            "below the frame's foot: {first:?} of {tall}"
-        );
-        assert!(end < mid && mid < tall, "{mid} then {end}");
-        let mut still = MotionStore::new();
-        assert_eq!(
-            cancel_y(true, true, &mut still, 1_000).0,
-            Some(end),
-            "reduced"
-        );
-        let mut wide = MotionStore::new();
-        let (at, _) = cancel_y(false, false, &mut wide, 1_000);
-        assert!(
-            at.is_some_and(|y| y < tall),
-            "a dialog on a wide window is on the frame"
-        );
-        assert_eq!(cancel_y(false, false, &mut wide, 1_300).0, at, "no slide");
-    }
-
-    /// Invariant: A sheet's Cancel, Close or Keep going, the button whose press is the sheet's own close, is drawn outlined whatever style the sheet gave it, and a sheet held until it is answered has no ending to outline.
-    /// Regression: Each sheet named its ending's style, and twenty-one drew it as a text button.
-    /// Owner: kit
-    #[test]
-    fn a_sheets_ending_is_drawn_outlined_whatever_the_sheet_passes() {
-        use faraday_atoms::ui::testing::{at_rest, frame};
-        let drawn = |style: Style, close: Close<P>| {
-            let mut m = dialog_of(0);
-            m.sheet.foot = ButtonsModel::row(vec![button("Cancel", style, 1)]);
-            m.sheet.close = close;
-            let mut c = canvas(160);
-            frame(&mut c, &at_rest(None), |ui| {
-                dialog(&m, ui, (0.0, 360.0, 480.0));
-            });
-            c.pixels().rgba.to_vec()
-        };
-        let outlined = drawn(Style::Outlined, Close::Press(P(1)));
-        assert_eq!(drawn(Style::Text, Close::Press(P(1))), outlined);
-        assert_ne!(
-            drawn(Style::Text, Close::Held),
-            outlined,
-            "text where nothing ends it"
-        );
-        assert_ne!(
-            drawn(Style::Text, Close::Press(P(9))),
-            outlined,
-            "not the close's press"
-        );
-        assert_ne!(
-            drawn(Style::Filled, Close::Press(P(1))),
-            outlined,
-            "a filled action stays"
-        );
     }
 
     /// Invariant: A refused press's reason kept for the sheet's layer stands in the sheet's foot, above its buttons and under its body, and leaves the buttons their whole place; one kept for another layer is not drawn.

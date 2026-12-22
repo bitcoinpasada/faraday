@@ -46,7 +46,7 @@ pub enum KeyboardKind {
     /// QWERTY letters only, for BIP-39 words. Keys that cannot lead to a
     /// valid word are disabled; the enabled set comes from the application.
     Bip39,
-    /// Digits 0–9, optionally scrambled.
+    /// Digits 0–9.
     Pin,
     /// Hex digits 0–9 A–F.
     Hex,
@@ -318,25 +318,11 @@ const ZHUYIN_ROWS: [&str; 4] = [
 const JAMO_SHIFTED: [char; 7] = ['ㅃ', 'ㅉ', 'ㄸ', 'ㄲ', 'ㅆ', 'ㅒ', 'ㅖ'];
 
 /// Bitmask of the keys a keyboard still offers: bit `n` is the `n`-th
-/// key of that kind ([`key_bit`]), and bit 63 is [`DONE_DISABLED`].
-/// [`ALL_KEYS`] enables everything.
+/// key of that kind ([`key_bit`]). [`ALL_KEYS`] enables everything.
 pub type KeyMask = u64;
 
 /// Every key enabled.
-pub const ALL_KEYS: KeyMask = !(DONE_DISABLED | DONE_ABSENT);
-
-/// Mask bit that disables the ✓ key of the dice, coin, hex, PIN and
-/// path pads, where ✓ means "continue" and is live only once what has
-/// been entered is usable. The other kinds ignore it, and the five that
-/// type a wordlist have no ✓ at all.
-pub(crate) const DONE_DISABLED: KeyMask = 1 << 63;
-
-/// Mask bit that leaves the digit pad's ✓ cell empty: no key drawn and
-/// no target, the digits and the backspace where the PIN pad has them.
-/// Word numbers' pad carries it, because a word is taken by a tap on its
-/// candidate and the pad has nothing to confirm. The other kinds ignore it; no kind numbers a key at
-/// this bit.
-pub(crate) const DONE_ABSENT: KeyMask = 1 << 62;
+pub const ALL_KEYS: KeyMask = KeyMask::MAX;
 
 /// The mask bit of a key on `kind`'s keyboard, or 0 for a character
 /// that has no key there. The BIP-39 keyboard numbers its letters `a` to
@@ -378,8 +364,8 @@ pub fn key_bit(kind: KeyboardKind, c: char) -> KeyMask {
             };
         }
         // The address keyboard carries both cases and the digits, so
-        // its bits run lower case, digits, upper case: 62 of the 63 the
-        // mask has under [`DONE_DISABLED`].
+        // its bits run lower case, digits, upper case: 62 of the 64 the
+        // mask has.
         KeyboardKind::Address => {
             return if c.is_ascii_lowercase() {
                 1 << (c as u32 - 'a' as u32)
@@ -524,31 +510,14 @@ pub const KEY_FACE_INSET_Y: f32 = tokens::KEY_FACE_INSET_Y;
 /// reach it.
 pub const KEY_BOTTOM_INSET: f32 = tokens::KEY_BOTTOM_INSET;
 
-/// Deterministic permutation of the digits 0–9 for `seed` (xorshift32 +
-/// Fisher–Yates). The same seed always gives the same order.
-pub(crate) fn scrambled_digits(seed: u32) -> [char; 10] {
-    let mut digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
-    let mut x = seed | 1;
-    for i in (1..10).rev() {
-        x ^= x << 13;
-        x ^= x >> 17;
-        x ^= x << 5;
-        let j = (x % (i as u32 + 1)) as usize;
-        digits.swap(i, j);
-    }
-    digits
-}
-
 /// The key rectangles for `kind` filling `area`.
 ///
-/// `enabled` is the BIP-39 letter mask (ignored by other kinds);
-/// `scramble` is the PIN scramble seed (`None` = natural order).
+/// `enabled` is the mask of the keys that can be pressed ([`key_bit`]).
 pub fn keys(
     kind: KeyboardKind,
     area: Rect,
     ctx: &KeyLayout,
     enabled: KeyMask,
-    scramble: Option<u32>,
     mods: Modifiers,
 ) -> Vec<KeyCap> {
     let gap = ctx.px(KEY_GAP);
@@ -616,10 +585,7 @@ pub fn keys(
             }
         }
         KeyboardKind::Pin => {
-            let digits = scramble.map_or(
-                ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
-                scrambled_digits,
-            );
+            let digits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
             let live = |c: char| enabled & key_bit(KeyboardKind::Pin, c) != 0;
             for r in 0..3 {
                 let entries: Vec<_> = (0..3)
@@ -633,14 +599,9 @@ pub fn keys(
             let last = [
                 (1.0, KeyInput::Backspace, true),
                 (1.0, KeyInput::Char(digits[0]), live(digits[0])),
-                (1.0, KeyInput::Done, enabled & DONE_DISABLED == 0),
+                (1.0, KeyInput::Done, true),
             ];
             lay_row(3, &last, &mut out);
-            // The row is laid out whole so the two keys keep their
-            // columns, and then the ✓ cell is emptied.
-            if enabled & DONE_ABSENT != 0 {
-                out.pop();
-            }
         }
         KeyboardKind::Hex => {
             for (r, chars) in HEX_ROWS.iter().enumerate() {
@@ -650,7 +611,7 @@ pub fn keys(
                     .collect();
                 if r == 2 {
                     entries.push((1.0, KeyInput::Backspace, true));
-                    entries.push((1.0, KeyInput::Done, enabled & DONE_DISABLED == 0));
+                    entries.push((1.0, KeyInput::Done, true));
                 }
                 lay_row(r as i32, &entries, &mut out);
             }
@@ -688,7 +649,7 @@ pub fn keys(
                 (2.0, KeyInput::Char('H'), true),
                 (2.0, KeyInput::Char('T'), true),
                 (1.0, KeyInput::Backspace, true),
-                (1.0, KeyInput::Done, enabled & DONE_DISABLED == 0),
+                (1.0, KeyInput::Done, true),
             ];
             lay_row(0, &entries, &mut out);
         }
@@ -697,7 +658,7 @@ pub fn keys(
                 (2.0, KeyInput::Char('0'), true),
                 (2.0, KeyInput::Char('1'), true),
                 (1.0, KeyInput::Backspace, true),
-                (1.0, KeyInput::Done, enabled & DONE_DISABLED == 0),
+                (1.0, KeyInput::Done, true),
             ];
             lay_row(0, &entries, &mut out);
         }
@@ -718,11 +679,7 @@ pub fn keys(
                 .iter()
                 .map(|&c| (1.0, KeyInput::Char(c), true))
                 .collect();
-            entries.push((
-                tokens::KEY_UNITS_DONE,
-                KeyInput::Done,
-                enabled & DONE_DISABLED == 0,
-            ));
+            entries.push((tokens::KEY_UNITS_DONE, KeyInput::Done, true));
             lay_row(2, &entries, &mut out);
         }
         KeyboardKind::Path => {
@@ -735,13 +692,8 @@ pub fn keys(
                     .collect();
                 if r == 2 {
                     entries.push((tokens::KEY_UNITS_EDGE, KeyInput::Backspace, true));
-                    // Dead while the path does not parse: ✓ applies the
-                    // text on the field (UX review 2026-09-07, §3.7).
-                    entries.push((
-                        tokens::KEY_UNITS_EDGE,
-                        KeyInput::Done,
-                        enabled & DONE_DISABLED == 0,
-                    ));
+                    // ✓ applies the text on the field.
+                    entries.push((tokens::KEY_UNITS_EDGE, KeyInput::Done, true));
                 }
                 lay_row(r as i32, &entries, &mut out);
             }
@@ -771,11 +723,7 @@ pub fn keys(
                 if r == 3 {
                     entries.insert(0, (tokens::KEY_UNITS_EDGE, KeyInput::Shift, true));
                     entries.push((tokens::KEY_UNITS_EDGE, KeyInput::Backspace, true));
-                    entries.push((
-                        tokens::KEY_UNITS_EDGE,
-                        KeyInput::Done,
-                        enabled & DONE_DISABLED == 0,
-                    ));
+                    entries.push((tokens::KEY_UNITS_EDGE, KeyInput::Done, true));
                 }
                 lay_row(r as i32, &entries, &mut out);
             }
@@ -798,11 +746,7 @@ pub fn keys(
                         entries.push((1.0, input, live(kind, input, enabled)));
                     }
                     entries.push((tokens::KEY_UNITS_EDGE, KeyInput::Backspace, true));
-                    entries.push((
-                        tokens::KEY_UNITS_EDGE,
-                        KeyInput::Done,
-                        enabled & DONE_DISABLED == 0,
-                    ));
+                    entries.push((tokens::KEY_UNITS_EDGE, KeyInput::Done, true));
                 }
                 lay_row(r as i32, &entries, &mut out);
             }
@@ -923,7 +867,7 @@ pub fn keys(
             let bottom = [
                 (2.0, KeyInput::Symbols, true),
                 (tokens::KEY_UNITS_SPACE, KeyInput::Char(' '), true),
-                (2.0, KeyInput::Done, enabled & DONE_DISABLED == 0),
+                (2.0, KeyInput::Done, true),
             ];
             lay_row(4, &bottom, &mut out);
         }
@@ -932,12 +876,10 @@ pub fn keys(
 }
 
 /// Whether a key of `kind` accepts taps under `enabled`: a character
-/// key follows its own bit, backspace is always live, and ✓ follows
-/// [`DONE_DISABLED`].
+/// key follows its own bit; backspace and ✓ are always live.
 fn live(kind: KeyboardKind, input: KeyInput, enabled: KeyMask) -> bool {
     match input {
         KeyInput::Char(c) => enabled & key_bit(kind, c) != 0,
-        KeyInput::Done => enabled & DONE_DISABLED == 0,
         _ => true,
     }
 }
@@ -1051,8 +993,6 @@ pub struct KeyboardModel<'s, A> {
     pub done: Shown<'s>,
     /// The keys that can be pressed ([`ALL_KEYS`] for every one).
     pub enabled: KeyMask,
-    /// The PIN pad's scramble seed; none for the natural order.
-    pub scramble: Option<u32>,
     /// What the keys that are not typing (Shift, the symbol layer, Show, Hide) send; `None` for
     /// a keyboard the screen template raises for the focused field, whose layers are not kept
     /// yet: those keys are drawn and press nothing.
@@ -1144,7 +1084,7 @@ fn keys_drawn<A: Pressed>(
     // A routed field's own live keys (a words field's, by what its letters can become) dim the
     // rest; Backspace, Shift, Space and the symbol layer are never dimmed (`live`).
     let enabled = typing.and_then(|r| r.live_keys()).unwrap_or(m.enabled);
-    for cap in self::keys(kind, area, &ctx, enabled, m.scramble, mods) {
+    for cap in self::keys(kind, area, &ctx, enabled, mods) {
         let r = cap.rect;
         let (kx, ky, kw, kh) = (r.x as f32, r.y as f32, r.w as f32 - 3.0, r.h as f32 - 3.0);
         // The label is the key, never anything typed.
@@ -1231,130 +1171,6 @@ mod tests {
         KeyLayout::new(Scale::new(dpi))
     }
 
-    /// Invariant: Only the letters the word list can continue with are live on the word keyboard, and the backspace always is.
-    /// Regression: A key that leads to no word stays pressable.
-    /// Owner: kit
-    #[test]
-    fn bip39_disables_letters_outside_the_mask() {
-        let area = Rect::new(0, 0, 360, 140);
-        let caps = keys(
-            KeyboardKind::Bip39,
-            area,
-            &ctx(160),
-            ["a", "b", "c"]
-                .iter()
-                .flat_map(|w| w.chars())
-                .fold(0, |m, c| m | key_bit(KeyboardKind::Bip39, c)),
-            None,
-            Modifiers::default(),
-        );
-        // Twenty-six letters and the backspace: no ✓ on a wordlist
-        // keyboard.
-        assert_eq!(caps.len(), 26 + 1);
-        assert_eq!(caps[caps.len() - 1].input, KeyInput::Backspace);
-        let find = |c: char| caps.iter().find(|k| k.input == KeyInput::Char(c)).unwrap();
-        assert!(find('a').enabled && find('b').enabled && find('c').enabled);
-        assert!(!find('d').enabled && !find('q').enabled);
-        assert!(
-            caps.iter()
-                .any(|k| k.input == KeyInput::Backspace && k.enabled)
-        );
-    }
-
-    /// Invariant: The five keyboards that type a wordlist carry no check key and end in the backspace.
-    /// Regression: A done key on a word keyboard, or the backspace moved off the last cell.
-    /// Owner: kit
-    #[test]
-    fn a_wordlist_keyboard_has_no_check_and_ends_in_the_backspace() {
-        for kind in [
-            KeyboardKind::Bip39,
-            KeyboardKind::Kana,
-            KeyboardKind::Jamo,
-            KeyboardKind::Pinyin,
-            KeyboardKind::Zhuyin,
-        ] {
-            let area = Rect::new(0, 0, 268, 200);
-            let caps = keys(kind, area, &ctx(160), ALL_KEYS, None, Modifiers::default());
-            assert!(
-                !caps.iter().any(|k| k.input == KeyInput::Done),
-                "{kind:?} carries a ✓"
-            );
-            let last = caps
-                .iter()
-                .max_by_key(|k| (k.rect.bottom(), k.rect.right()))
-                .expect("a key");
-            assert_eq!(
-                last.input,
-                KeyInput::Backspace,
-                "{kind:?}: the bottom-right key"
-            );
-            assert!(last.enabled, "{kind:?}: the backspace is always live");
-        }
-    }
-
-    /// Invariant: The dice pad keys stay inside the area and do not overlap.
-    /// Regression: Dice keys spilling over each other or off the panel.
-    /// Owner: kit
-    #[test]
-    fn dice_keys_stay_inside_the_area_without_overlap() {
-        {
-            let kind = KeyboardKind::Dice;
-            let area = Rect::new(7, 11, 353, 211);
-            let caps = keys(
-                kind,
-                area,
-                &ctx(160),
-                ALL_KEYS,
-                Some(3),
-                Modifiers::default(),
-            );
-            for (i, a) in caps.iter().enumerate() {
-                assert!(
-                    a.rect.x >= area.x && a.rect.right() <= area.right(),
-                    "{kind:?} x"
-                );
-                assert!(
-                    a.rect.y >= area.y && a.rect.bottom() <= area.bottom(),
-                    "{kind:?} y"
-                );
-                for b in &caps[i + 1..] {
-                    assert!(
-                        a.rect.intersect(&b.rect).is_empty(),
-                        "{kind:?} overlap {a:?} {b:?}"
-                    );
-                }
-            }
-            // Each row ends flush with the right edge.
-            let max_right = caps.iter().map(|k| k.rect.right()).max().unwrap();
-            assert_eq!(max_right, area.right());
-        }
-    }
-
-    /// Invariant: The same seed always scrambles the PIN digits the same way, and every digit stands once.
-    /// Regression: A digit lost or repeated by the scramble, or an order that changes between frames.
-    /// Owner: kit
-    #[test]
-    fn pin_scramble_is_deterministic_and_a_permutation() {
-        let a = scrambled_digits(42);
-        let b = scrambled_digits(42);
-        assert_eq!(a, b);
-        let mut sorted = a;
-        sorted.sort_unstable();
-        assert_eq!(sorted, ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9']);
-        assert_ne!(scrambled_digits(1), scrambled_digits(2));
-        // The unscrambled pad has 1 top-left and 0 bottom-centre.
-        let caps = keys(
-            KeyboardKind::Pin,
-            Rect::new(0, 0, 300, 400),
-            &ctx(160),
-            0,
-            None,
-            Modifiers::default(),
-        );
-        assert_eq!(caps[0].input, KeyInput::Char('1'));
-        assert_eq!(caps[10].input, KeyInput::Char('0'));
-    }
-
     /// Invariant: The hit rectangles cover the whole keyboard region with no gap and no overlap, so every pixel belongs to exactly one key.
     /// Regression: A tap near the edge of the keyboard that lands on no key or on two.
     /// Owner: kit
@@ -1365,7 +1181,10 @@ mod tests {
             KeyboardKind::Pin,
             KeyboardKind::Hex,
             KeyboardKind::Passphrase,
+            KeyboardKind::Dice,
             KeyboardKind::Coin,
+            KeyboardKind::Binary,
+            KeyboardKind::Cards,
             KeyboardKind::Path,
             KeyboardKind::Address,
             KeyboardKind::Codex32,
@@ -1380,56 +1199,39 @@ mod tests {
                 // The region a screen gives a keyboard: full width, down
                 // to the bottom edge.
                 let area = Rect::new(0, 358 - 190, 268, 190);
-                let caps = keys(kind, area, &c, ALL_KEYS, Some(3), Modifiers::default());
-                // Rows partition the height, columns partition each row.
-                let mut ys: std::vec::Vec<(i32, i32)> =
-                    caps.iter().map(|k| (k.rect.y, k.rect.bottom())).collect();
-                ys.sort_unstable();
-                ys.dedup();
-                assert_eq!(ys[0].0, area.y, "{kind:?} starts at the top");
-                assert_eq!(
-                    ys[ys.len() - 1].1,
-                    area.bottom(),
-                    "{kind:?} reaches the bottom edge"
-                );
-                for w in ys.windows(2) {
-                    assert_eq!(w[0].1, w[1].0, "{kind:?} rows are adjacent");
-                }
-                // The kana grid is the one keyboard with an empty cell:
-                // the 五十音 leaves five cells for four keys.
-                let mut empty: i64 = 0;
-                let mut gaps = 0;
-                for &(y, bottom) in &ys {
-                    let mut row: std::vec::Vec<&KeyCap> = caps
-                        .iter()
-                        .filter(|k| k.rect.y == y && k.rect.bottom() == bottom)
-                        .collect();
-                    row.sort_by_key(|k| k.rect.x);
-                    assert_eq!(row[0].rect.x, area.x, "{kind:?} reaches the left edge");
-                    let h = i64::from(bottom - y);
-                    let mut gap = |w: i32| {
-                        if w > 0 {
-                            gaps += 1;
-                            empty += i64::from(w) * h;
-                        }
-                    };
-                    gap(area.right() - row[row.len() - 1].rect.right());
-                    for w in row.windows(2) {
-                        gap(w[1].rect.x - w[0].rect.right());
+                let caps = keys(kind, area, &c, ALL_KEYS, Modifiers::default());
+                let px = |r: Rect| i64::from(r.w) * i64::from(r.h);
+                for (i, a) in caps.iter().enumerate() {
+                    assert_eq!(a.rect.intersect(&area), a.rect, "{kind:?} {a:?}");
+                    for b in &caps[i + 1..] {
+                        assert!(
+                            a.rect.intersect(&b.rect).is_empty(),
+                            "{kind:?} overlap {a:?} {b:?}"
+                        );
                     }
                 }
-                assert_eq!(
-                    gaps,
-                    usize::from(kind == KeyboardKind::Kana),
-                    "{kind:?} leaves {empty} square pixels to no key"
-                );
-                // Every other point of the region resolves to a cell.
-                let area_px: i64 = i64::from(area.w) * i64::from(area.h);
-                let covered: i64 = caps
-                    .iter()
-                    .map(|k| i64::from(k.rect.w) * i64::from(k.rect.h))
-                    .sum();
-                assert_eq!(covered + empty, area_px, "{kind:?} covers the whole region");
+                // The kana grid is the one keyboard with an empty cell, in
+                // one row's last column: the 五十音 leaves five cells for
+                // four keys.
+                let covered: i64 = caps.iter().map(|k| px(k.rect)).sum();
+                let empty = px(area) - covered;
+                if kind == KeyboardKind::Kana {
+                    let widest = caps.iter().map(|k| px(k.rect)).max().unwrap_or(0);
+                    assert!(empty > 0 && empty <= widest, "{kind:?} {empty}");
+                    let short = caps
+                        .iter()
+                        .map(|k| k.rect.y)
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .into_iter()
+                        .filter(|&y| {
+                            let row = caps.iter().filter(|k| k.rect.y == y);
+                            row.map(|k| k.rect.right()).max() != Some(area.right())
+                        })
+                        .count();
+                    assert_eq!(short, 1, "{kind:?}: rows short of the edge");
+                } else {
+                    assert_eq!(empty, 0, "{kind:?} leaves pixels to no key");
+                }
             }
         }
     }
@@ -1447,8 +1249,7 @@ mod tests {
                 KeyboardKind::Passphrase,
                 area,
                 &c,
-                0,
-                None,
+                ALL_KEYS,
                 Modifiers { shift, symbols },
             ) {
                 if let KeyInput::Char(ch) = k.input {
@@ -1462,300 +1263,111 @@ mod tests {
         assert_eq!(seen.len(), 95);
     }
 
-    /// Invariant: The kana keyboard is the 五十音 grid with the voicing marks, 小 and the backspace in the cells it leaves empty, and every kana of the list on a key.
-    /// Regression: A kana of the Japanese list with no key, or a mark in the wrong cell.
+    /// Invariant: Every character that types a word of any BIP-39 list has a live key on the keyboard of that list.
+    /// Regression: A kana, jamo, bopomofo letter or tone dropped from its keyboard, or a shifted key numbered onto another's bit, so a seed word cannot be typed.
     /// Owner: kit
     #[test]
-    fn the_kana_grid_carries_the_fifty_sounds_and_its_four_own_keys() {
-        let caps = keys(
-            KeyboardKind::Kana,
-            Rect::new(0, 0, 400, 250),
-            &ctx(160),
-            ALL_KEYS,
-            None,
-            Modifiers::default(),
-        );
-        // Fifty cells, one of them empty: four keys for the five the
-        // 五十音 leaves over.
-        assert_eq!(caps.len(), 49);
-        // Row order is the vowels; column order the consonant groups.
-        let at = |row: i32, column: usize| {
-            let mut ys: Vec<i32> = caps.iter().map(|k| k.rect.y).collect();
-            ys.sort_unstable();
-            ys.dedup();
-            let y = ys[row as usize];
-            let mut cells: Vec<&KeyCap> = caps.iter().filter(|k| k.rect.y == y).collect();
-            cells.sort_by_key(|k| k.rect.x);
-            cells.get(column).map(|k| k.input)
-        };
-        assert_eq!(at(0, 0), Some(KeyInput::Char('\u{3042}')), "あ");
-        assert_eq!(at(1, 7), Some(KeyInput::Char(DAKUTEN_KEY)));
-        assert_eq!(at(3, 7), Some(KeyInput::Char(HANDAKUTEN_KEY)));
-        assert_eq!(at(1, 9), Some(KeyInput::Char(SMALL_KEY)));
-        // The backspace holds the bottom-right cell, ん the one above
-        // it, and the cell over that is empty.
-        assert_eq!(at(4, 9), Some(KeyInput::Backspace));
-        assert_eq!(at(3, 9), Some(KeyInput::Char('\u{3093}')), "ん");
-        assert_eq!(at(2, 9), None);
-        assert!(
-            !caps.iter().any(|k| k.input == KeyInput::Done),
-            "no ✓ on a wordlist keyboard"
-        );
-        // A mask dims what it leaves out.
-        let one = keys(
-            KeyboardKind::Kana,
-            Rect::new(0, 0, 400, 250),
-            &ctx(160),
-            key_bit(KeyboardKind::Kana, '\u{3042}') | DONE_DISABLED,
-            None,
-            Modifiers::default(),
-        );
-        let live: Vec<KeyInput> = one.iter().filter(|k| k.enabled).map(|k| k.input).collect();
-        assert_eq!(live, [KeyInput::Char('\u{3042}'), KeyInput::Backspace]);
-    }
-
-    /// Invariant: The jamo keyboard is the two-set layout and shift swaps the doubled consonants and the two shifted vowels.
-    /// Regression: A jamo of the Korean list that cannot be typed.
-    /// Owner: kit
-    #[test]
-    fn the_jamo_rows_carry_the_two_set_layout_and_shift_doubles_five() {
-        let area = Rect::new(0, 0, 400, 160);
-        let plain = keys(
-            KeyboardKind::Jamo,
-            area,
-            &ctx(160),
-            ALL_KEYS,
-            None,
-            Modifiers::default(),
-        );
-        // Ten, nine, and seven with shift at the left of the last row
-        // and the backspace at its right.
-        assert_eq!(plain.len(), 10 + 9 + 9);
-        let chars = |caps: &[KeyCap]| -> std::string::String {
-            caps.iter()
-                .filter_map(|k| match k.input {
-                    KeyInput::Char(c) => Some(c),
-                    _ => None,
-                })
-                .collect()
-        };
-        assert_eq!(
-            chars(&plain),
-            concat!(
-                "\u{3142}\u{3148}\u{3137}\u{3131}\u{3145}\u{315B}\u{3155}\u{3151}\u{3150}\u{3154}",
-                "\u{3141}\u{3134}\u{3147}\u{3139}\u{314E}\u{3157}\u{3153}\u{314F}\u{3163}",
-                "\u{314B}\u{314C}\u{314A}\u{314D}\u{3160}\u{315C}\u{3161}"
-            )
-        );
-        assert_eq!(plain[19].input, KeyInput::Shift);
-        assert!(
-            plain
-                .iter()
-                .any(|k| k.input == KeyInput::Backspace && k.enabled)
-        );
-        let shifted = keys(
-            KeyboardKind::Jamo,
-            area,
-            &ctx(160),
-            ALL_KEYS,
-            None,
-            Modifiers {
-                shift: true,
-                symbols: false,
-            },
-        );
-        assert_eq!(
-            chars(&shifted)
-                .chars()
-                .take(10)
-                .collect::<std::string::String>(),
-            "\u{3143}\u{3149}\u{3138}\u{3132}\u{3146}\u{315B}\u{3155}\u{3151}\u{3152}\u{3156}"
-        );
-        // A shifted key follows the enabled set of the character it
-        // types, not of the one under it.
-        let only_double = keys(
-            KeyboardKind::Jamo,
-            area,
-            &ctx(160),
-            key_bit(KeyboardKind::Jamo, '\u{3132}') | DONE_DISABLED,
-            None,
-            Modifiers {
-                shift: true,
-                symbols: false,
-            },
-        );
-        let live: Vec<char> = only_double
-            .iter()
-            .filter(|k| k.enabled)
-            .filter_map(|k| match k.input {
-                KeyInput::Char(c) => Some(c),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(live, ['\u{3132}']);
-    }
-
-    /// Invariant: The pinyin keyboard is the letter rows and a row of the five tones ending with the backspace.
-    /// Regression: A tone with no key, or the backspace off the last row.
-    /// Owner: kit
-    #[test]
-    fn the_pinyin_rows_are_the_letters_and_a_row_of_tones() {
-        let area = Rect::new(0, 0, 400, 200);
-        let caps = keys(
-            KeyboardKind::Pinyin,
-            area,
-            &ctx(160),
-            ALL_KEYS,
-            None,
-            Modifiers::default(),
-        );
-        assert_eq!(caps.len(), 26 + 5 + 1);
-        let chars: std::string::String = caps
-            .iter()
-            .filter_map(|k| match k.input {
-                KeyInput::Char(c) => Some(c),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(chars, "qwertyuiopasdfghjklzxcvbnm12345");
-        // The tone row: the five tones and the backspace after them.
-        assert_eq!(caps[31].input, KeyInput::Backspace);
-        // Rows: ten, nine, seven, and the six of the tone row.
-        let rows_of = |caps: &[KeyCap]| -> Vec<usize> {
-            let mut ys: Vec<i32> = caps.iter().map(|k| k.rect.y).collect();
-            ys.sort_unstable();
-            ys.dedup();
-            ys.iter()
-                .map(|y| caps.iter().filter(|k| k.rect.y == *y).count())
-                .collect()
-        };
-        assert_eq!(rows_of(&caps), [10, 9, 7, 6]);
-        // A tone key is dead until the mask offers it.
-        let one = keys(
-            KeyboardKind::Pinyin,
-            area,
-            &ctx(160),
-            key_bit(KeyboardKind::Pinyin, '1') | DONE_DISABLED,
-            None,
-            Modifiers::default(),
-        );
-        let live: Vec<KeyInput> = one.iter().filter(|k| k.enabled).map(|k| k.input).collect();
-        assert_eq!(live, [KeyInput::Char('1'), KeyInput::Backspace]);
-    }
-
-    /// Invariant: The zhuyin keyboard is the 大千 layout with every bopomofo letter on a key.
-    /// Regression: A bopomofo letter of the Traditional Chinese list that cannot be typed.
-    /// Owner: kit
-    #[test]
-    fn the_zhuyin_rows_are_the_dachien_layout() {
-        let caps = keys(
-            KeyboardKind::Zhuyin,
-            Rect::new(0, 0, 400, 200),
-            &ctx(160),
-            ALL_KEYS,
-            None,
-            Modifiers::default(),
-        );
-        assert_eq!(caps.len(), 42 + 1);
-        let chars: std::string::String = caps
-            .iter()
-            .filter_map(|k| match k.input {
-                KeyInput::Char(c) => Some(c),
-                _ => None,
-            })
-            .collect();
-        assert_eq!(
-            chars,
-            concat!(
-                "\u{3105}\u{3109}\u{02C7}\u{02CB}\u{3113}\u{02CA}\u{02D9}\u{311A}\u{311E}\u{3122}\u{3126}",
-                "\u{3106}\u{310A}\u{310D}\u{3110}\u{3114}\u{3117}\u{3127}\u{311B}\u{311F}\u{3123}\u{02C9}",
-                "\u{3107}\u{310B}\u{310E}\u{3111}\u{3115}\u{3118}\u{3128}\u{311C}\u{3120}\u{3124}",
-                "\u{3108}\u{310C}\u{310F}\u{3112}\u{3116}\u{3119}\u{3129}\u{311D}\u{3121}\u{3125}",
-            )
-        );
-        // Every bopomofo letter and every mark is on a key, once.
-        let mut set: std::collections::BTreeSet<char> = keycaps(KeyboardKind::Zhuyin).collect();
-        assert_eq!(set.len(), 42);
-        for c in '\u{3105}'..='\u{3129}' {
-            assert!(set.remove(&c), "{c} has no key");
+    fn every_word_of_every_list_has_its_keys_on_its_keyboard() {
+        use faraday_bip::bip39::{Language, Script};
+        for lang in Language::ALL {
+            let kind = match lang.script() {
+                Script::Latin => KeyboardKind::Bip39,
+                Script::Kana => KeyboardKind::Kana,
+                Script::Jamo => KeyboardKind::Jamo,
+                Script::Pinyin => KeyboardKind::Pinyin,
+                Script::Zhuyin => KeyboardKind::Zhuyin,
+            };
+            let mut needed = std::collections::BTreeSet::new();
+            for i in 0..2048u16 {
+                if let Some(typed) = lang.typed(i) {
+                    needed.extend(typed.as_chars().iter().map(|&c| match kind {
+                        KeyboardKind::Kana => faraday_bip::kana::key_for(c),
+                        _ => c,
+                    }));
+                }
+                for (spelling, tone) in lang.word_readings(i) {
+                    needed.extend(spelling.chars());
+                    let tone = usize::from(tone) - 1;
+                    needed.insert(match kind {
+                        KeyboardKind::Zhuyin => ZHUYIN_MARKS[tone],
+                        _ => PINYIN_TONES.chars().nth(tone).expect("a tone"),
+                    });
+                }
+            }
+            assert!(!needed.is_empty(), "{lang:?}");
+            for c in needed {
+                let live = [false, true].into_iter().any(|shift| {
+                    let mods = Modifiers {
+                        shift,
+                        symbols: false,
+                    };
+                    let area = Rect::new(0, 0, 400, 250);
+                    keys(kind, area, &ctx(160), key_bit(kind, c), mods)
+                        .iter()
+                        .any(|k| k.input == KeyInput::Char(c) && k.enabled)
+                });
+                assert!(live, "{lang:?} {c:?}");
+            }
         }
-        for m in ZHUYIN_MARKS {
-            assert!(set.remove(&m), "{m} has no key");
-        }
-        assert!(set.is_empty());
-        assert_eq!(caps[42].input, KeyInput::Backspace);
-        // The rows: eleven, eleven ending in ˉ, ten, and ten with the
-        // backspace after them.
-        let mut ys: Vec<i32> = caps.iter().map(|k| k.rect.y).collect();
-        ys.sort_unstable();
-        ys.dedup();
-        let row: Vec<Vec<KeyInput>> = ys
-            .iter()
-            .map(|y| {
-                caps.iter()
-                    .filter(|k| k.rect.y == *y)
-                    .map(|k| k.input)
-                    .collect()
-            })
-            .collect();
-        assert_eq!(
-            row.iter().map(Vec::len).collect::<Vec<_>>(),
-            [11, 11, 10, 11]
-        );
-        assert_eq!(row[1][10], KeyInput::Char(TONE_HIGH));
     }
 
-    /// Invariant: The path keyboard has the digits, the slash and the hardened marker, all live.
-    /// Regression: A derivation path that cannot be typed.
-    /// Owner: kit
-    #[test]
-    fn path_keyboard_has_digits_slash_and_hardened_marker() {
-        let area = Rect::new(0, 0, 360, 140);
-        let caps = keys(
-            KeyboardKind::Path,
-            area,
-            &ctx(160),
-            0,
-            None,
-            Modifiers::default(),
-        );
-        assert_eq!(caps.len(), 10 + 2 + 2);
-        for c in "0123456789/h".chars() {
-            assert!(caps.iter().any(|k| k.input == KeyInput::Char(c)), "{c}");
+    /// Draws `kind` for a focused field whose route is `route`, and gives the presses recorded.
+    fn field_presses(kind: KeyboardKind, route: faraday_atoms::KeyFn<P>) -> Vec<P> {
+        fn product(p: OskPress) -> P {
+            match p {
+                OskPress::Shift | OskPress::Symbols => P(200),
+                _ => P(201),
+            }
         }
-        assert!(caps.iter().all(|k| k.enabled));
+        let mut c = canvas(160);
+        let out = frame(&mut c, &at_rest(None), |ui| {
+            let m = KeyboardModel::<P> {
+                kind,
+                keys: Keys::default(),
+                compact: false,
+                done: Shown::plain("Done"),
+                enabled: ALL_KEYS,
+                act: Some(product),
+            };
+            draw(&m, ui, (0.0, 0.0, 400.0), (kind, Some(&route)));
+        });
+        out.hits.iter().map(|h| h.press).collect()
     }
 
-    /// Invariant: The dice pad carries its faces and no check; the coin pad a check that is not live.
-    /// Regression: A dice roll that cannot be confirmed, or a coin pad that continues early.
+    /// What a field's route makes of a key: a character its own number, Backspace and Enter theirs.
+    fn typed_press(t: faraday_atoms::Typed) -> P {
+        match t.key {
+            faraday_atoms::Key::Char(c) => P(u8::try_from(c).unwrap_or(0)),
+            faraday_atoms::Key::Backspace => P(8),
+            faraday_atoms::Key::Enter => P(13),
+            _ => P(0),
+        }
+    }
+
+    /// Invariant: A key that the focused field's route dims takes no press, and Backspace takes one whatever the route dims.
+    /// Regression: The route's live keys ignored, or a dimmed key drawn with its press still on it.
     /// Owner: kit
     #[test]
-    fn the_dice_pad_carries_its_faces_and_no_check_and_the_coin_pad_a_dead_one() {
-        let area = Rect::new(0, 0, 400, 100);
-        let caps = keys(
-            KeyboardKind::Dice,
-            area,
-            &ctx(160),
-            0,
-            None,
-            Modifiers::default(),
-        );
-        assert_eq!(caps.len(), 7);
-        for d in '1'..='6' {
-            assert!(caps.iter().any(|k| k.input == KeyInput::Char(d)), "{d}");
+    fn a_key_the_fields_route_dims_takes_no_press() {
+        let route = faraday_atoms::KeyFn::new(faraday_atoms::Typing::Private, typed_press)
+            .live(key_bit(KeyboardKind::Bip39, 'a') | key_bit(KeyboardKind::Bip39, 'z'));
+        let mut presses = field_presses(KeyboardKind::Bip39, route);
+        presses.sort_unstable_by_key(|p| p.0);
+        assert_eq!(presses, [P(8), P(b'a'), P(b'z')]);
+    }
+
+    /// Invariant: On a focused field the typing keys and Done send the field's presses, and Shift and the symbol key send the product's.
+    /// Regression: A typed character of a passphrase sent to the product's keyboard press, or Shift typed into the field.
+    /// Owner: kit
+    #[test]
+    fn a_fields_keys_go_to_the_field_and_the_layer_keys_to_the_product() {
+        let route = faraday_atoms::KeyFn::new(faraday_atoms::Typing::Private, typed_press);
+        let presses = field_presses(KeyboardKind::Passphrase, route);
+        assert_eq!(presses.iter().filter(|p| **p == P(200)).count(), 2);
+        assert!(!presses.contains(&P(201)), "{presses:?}");
+        for own in [P(b'q'), P(b' '), P(8), P(13)] {
+            assert!(presses.contains(&own), "{own:?}");
         }
-        assert!(caps.iter().all(|k| k.input != KeyInput::Done));
-        let coin = keys(
-            KeyboardKind::Coin,
-            area,
-            &ctx(160),
-            0,
-            None,
-            Modifiers::default(),
-        );
-        assert_eq!(coin.len(), 4);
-        assert_eq!(coin[0].input, KeyInput::Char('H'));
-        assert_eq!(coin[1].input, KeyInput::Char('T'));
     }
 
     /// Invariant: A letter turns Shift off and a symbol toggle flips the layer; a key types what its label says and nothing else.
@@ -1771,28 +1383,5 @@ mod tests {
         assert!(!k.shift);
         assert_eq!(k.press(OskPress::Symbols), None);
         assert!(k.symbols);
-    }
-
-    /// Invariant: Every key the layout reports is drawn as a key that takes a press, and the keyboard reports the height it takes.
-    /// Regression: A drawn key with no press, or a height that differs from the layout's.
-    /// Owner: kit
-    #[test]
-    fn each_key_drawn_takes_a_press() {
-        let mut c = canvas(160);
-        let mut said = 0.0;
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            let m = KeyboardModel::<P> {
-                kind: KeyboardKind::Pin,
-                keys: Keys::default(),
-                compact: true,
-                done: Shown::plain("Done"),
-                enabled: ALL_KEYS,
-                scramble: None,
-                act: Some(|_| P(1)),
-            };
-            said = draw(&m, ui, (0.0, 0.0, 300.0), (m.kind, None));
-        });
-        assert_eq!(said, height(KeyboardKind::Pin, true));
-        assert!(out.hits.len() >= 12);
     }
 }

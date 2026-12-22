@@ -2061,6 +2061,7 @@ name = "faraday-organisms"
 version = "0.0.0"
 dependencies = [
  "faraday-atoms",
+ "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
  "faraday-draw",
