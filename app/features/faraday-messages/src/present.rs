@@ -224,16 +224,31 @@ impl SignFlow {
     fn text_card<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Vec<Block<'s, SignOf>> {
         let s = show.strings();
         let field = self.message();
+        let r = field.read(0);
+        let e = r.window_edit();
         let mut blocks = vec![Block::Field(faraday_organisms::FieldModel {
-            keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
-                faraday_organisms::PublicField::Message,
-            )),
+            keys: faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Message),
+                |t| FlowPress::Own(SignPress::FieldKey(t)),
+            )
+            .of(faraday_organisms::KeyKind::Text)
+            .placed(|p| {
+                FlowPress::Own(SignPress::Field(faraday_text_field::Press::placed(
+                    p.to, p.double, p.drag,
+                )))
+            }),
             label: Some(Shown::plain(s.app_message)),
-            text: Shown::made(Text::of(&field.read(0).shown())),
+            text: Shown::made(Text::of(&r.shown_window())),
             focused: true,
             error: None,
-            offered: Offered::No,
-            edit: None,
+            offered: Offered::Yes(FlowPress::Own(SignPress::Field(
+                faraday_text_field::Press::Field,
+            ))),
+            edit: Some(faraday_organisms::FieldEdit {
+                first: r.first(),
+                caret: e.caret,
+                anchor: e.anchor,
+            }),
         })];
         if !field.is_empty() {
             blocks.push(Block::Heading(Shown::made(Text::fill(

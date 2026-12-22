@@ -445,12 +445,16 @@ impl<'f, A: Pressed> Ui<'f, A> {
         self.keyboard_follows.push((key, then));
     }
 
-    /// A tap on any field drawn whose keyboard rises by itself sends `then` after it: what
-    /// brings a keyboard hidden on the small panel back.
-    pub fn keyboard_follows_fields(&mut self, then: &A) {
+    /// A tap on a field drawn whose keyboard comes up for a press, and not by itself, sends `then`
+    /// after it. Where the small panel's keyboard is `hidden` by hand, so does a tap on any field
+    /// whose keyboard comes up either way: it brings the keyboard back.
+    pub fn keyboard_follows_fields(&mut self, then: &A, hidden: bool) {
         let fields = self.fields.iter();
         let presses = fields
-            .filter(|f| f.keys.routed() && f.keys.kind().rises_by_itself())
+            .filter(|f| {
+                let kind = f.keys.kind();
+                f.keys.routed() && kind.rises_on_a_press() && (hidden || !kind.rises_by_itself())
+            })
             .map(|f| (f.action.clone(), then.clone()));
         self.keyboard_follows.extend(presses);
     }

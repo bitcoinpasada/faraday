@@ -1,3 +1,4 @@
+use faraday_device::OskAct;
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, Frame, FrameSheet, Notice, Public, Route, Top, View, route,
 };
@@ -51,7 +52,7 @@ impl Feature for App {
                 }
             }
             effects = effects.and(told_shown(state));
-            state.put_keyboard_away();
+            state.osk_mut().put_away();
             state.forget_after_unlock();
             if state.visit_left(shown) {
                 effects = effects.then(Msg::Device(faraday_device::Msg::SlotGone));
@@ -173,6 +174,12 @@ fn tell_on_top(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
     }
     let told = faraday_device::Msg::Devices(faraday_devices::Msg::OnTop(on));
     route::<faraday_device::Device>(state.parts().0, told, cx).lift(Msg::Device, out)
+}
+
+/// One of the on-screen keyboard's own keys, or its Show and Hide.
+fn osk(state: &mut DeviceApp, act: OskAct) -> Effects<Msg, Top> {
+    state.osk_mut().act(act);
+    Effects::none()
 }
 
 /// What a message does to the app, before the keyboard button's state follows the page shown.
@@ -313,28 +320,19 @@ fn step(state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Top> {
             let left = state.parts().1.nav_mut().forward();
             left_settings(left, state)
         }
-        Msg::Press(AppPress::Shift) => {
-            state.toggle_shift();
-            Effects::none()
-        }
-        Msg::Press(AppPress::ShiftOff) => {
-            state.shift_off();
-            Effects::none()
-        }
+        Msg::Press(AppPress::Shift) => osk(state, OskAct::Shift),
+        Msg::Press(AppPress::ShiftOff) => osk(state, OskAct::ShiftOff),
+        Msg::Press(AppPress::Symbols) => osk(state, OskAct::Symbols),
         // Show and Hide are rows of the ⋮ too, which they put away (S17).
-        Msg::Press(press @ (AppPress::KeyboardShow | AppPress::KeyboardHide)) => {
+        Msg::Press(AppPress::KeyboardShow) => {
             state.parts().1.take_menus();
-            state.hide_keyboard(press == AppPress::KeyboardHide);
-            Effects::none()
+            osk(state, OskAct::Show)
         }
-        Msg::Press(AppPress::Keyboard) => {
-            state.toggle_keyboard();
-            Effects::none()
+        Msg::Press(AppPress::KeyboardHide) => {
+            state.parts().1.take_menus();
+            osk(state, OskAct::Hide)
         }
-        Msg::Press(AppPress::Symbols) => {
-            state.toggle_symbols();
-            Effects::none()
-        }
+        Msg::Press(AppPress::Keyboard) => osk(state, OskAct::Toggle),
         // The bar's menus, one at a time: a press on another button puts the standing one away.
         Msg::Press(
             press @ (AppPress::More

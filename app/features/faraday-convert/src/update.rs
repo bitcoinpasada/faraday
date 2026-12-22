@@ -871,6 +871,11 @@ impl Convert {
                 return none().out(Out::Scan(faraday_kernel::ScanFor::CheckSeedQr { compact }));
             }
             Press::Check => self.toggle_check(),
+            // Pressing the copy's box keeps the typing in it.
+            Press::Copy => {}
+            Press::CopyKey(t) => {
+                self.check_key(t.key);
+            }
             Press::Compare => self.compare(),
             Press::CheckClear => {
                 self.found = None;
@@ -1345,7 +1350,9 @@ impl StepFlow for Convert {
                 Press::Ways(faraday_ways_in::Press::Form(_)) if view.mode.practice => {
                     Some(Refusal::Practice)
                 }
-                Press::Ways(_) | Press::Another | Press::Held => None,
+                Press::Ways(_) | Press::Another | Press::Held | Press::Copy | Press::CopyKey(_) => {
+                    None
+                }
                 Press::Read => (self.entry != Some(crate::Entry::Aezeed)
                     || self.ways.field().is_empty())
                 .then_some(Refusal::NotOffered),

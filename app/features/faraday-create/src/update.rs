@@ -234,7 +234,7 @@ impl MakeWallet {
             }),
             Press::Making(p) => self.refuses_making(&faraday_key_making::Msg::Press(p.clone())),
             // A key typed into the rolls' box is taken as a key typed on the page.
-            Press::EntryKey(_) => None,
+            Press::EntryKey(_) | Press::XpubField(_) | Press::XpubKey(_) => None,
             // The passphrase pair is on the card once Add a passphrase was pressed over the words
             // made, until Lock in.
             Press::SlotPass(_) | Press::SlotPassKey(_) => self.refuses_slot_pass(),
@@ -463,6 +463,8 @@ impl MakeWallet {
                 );
             }
             Press::EntryKey(t) => return self.typed(t.key, cx),
+            Press::XpubField(p) => return self.xpub_msg(faraday_text_field::Msg::Press(p), cx),
+            Press::XpubKey(t) => return self.xpub_msg(faraday_text_field::Msg::Key(t.key), cx),
             Press::PassKey(t) => {
                 return self.making_msg(
                     faraday_key_making::Msg::Pass(faraday_pass_field::Msg::Key(t.key, t.by.into())),

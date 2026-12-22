@@ -2,7 +2,7 @@ use faraday_guide::glossary;
 use faraday_kernel::Never;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, View, ViewOrder};
 
-use crate::{GuideSheet, Msg, Out, Place, Press, SCROLL, State, TARGET};
+use crate::{FIND, GuideSheet, Msg, Out, Place, Press, SCROLL, State, TARGET};
 
 type Fx = Effects<Msg, Out>;
 
@@ -180,8 +180,15 @@ impl Feature for GuideSheet {
             },
             Msg::Press(Press::Focus) => {
                 state.set_find_focus(true);
-                Effects::none()
+                if state.sheet() {
+                    return Effects::none();
+                }
+                // Beside a page the ring goes to Find; a press on a field of the page takes the
+                // typing back.
+                Effects::none().view(ViewOrder::Focus(FIND))
             }
+            // The keys Find takes became messages of their own (`Msg::from`).
+            Msg::Press(Press::FindKey(_)) => Effects::none(),
             Msg::Press(Press::Close) => close(state),
             Msg::Press(Press::Open(opens)) => open(state, &opens.place(), None),
             Msg::Press(Press::Expand) => {
@@ -200,6 +207,7 @@ impl Feature for GuideSheet {
             }
             Msg::Typed(c) => {
                 if state.open() && state.contents() {
+                    state.set_find_focus(true);
                     state.type_char(c);
                 }
                 Effects::none()

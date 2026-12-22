@@ -293,11 +293,6 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Msg::Wallets(faraday_wallets_area::Msg::Key(p, key)),
                 cx,
             ),
-            Page::Tools(p) => <Device as Feature>::update(
-                state,
-                Msg::Tools(faraday_tools_area::Msg::Key(p, key)),
-                cx,
-            ),
             Page::Signing(p) => <Device as Feature>::update(
                 state,
                 Msg::Signing(faraday_signing_area::Msg::Key(p, key)),
@@ -308,7 +303,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 Msg::Files(faraday_files_area::Msg::Key(key)),
                 cx,
             ),
-            Page::Home | Page::Checks(_) => Effects::none(),
+            // The Tools area's fields take their keys by their own route.
+            Page::Home | Page::Checks(_) | Page::Tools(_) => Effects::none(),
         },
         // BIP-85's Load as a key, a making begun on Make a new wallet's Keys card and a seed taken
         // on the Check page, or a file's offer that takes its seed, with a stick in, wait under the Pull sheet.

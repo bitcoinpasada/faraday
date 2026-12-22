@@ -219,20 +219,6 @@ impl Root for Demo {
         match input {
             // The window gained or lost the keyboard: the focus border follows.
             Input::Focus(on) => Some(Addr::App(Msg::window_focus(*on))),
-            Input::Key(Key::Char(c)) if set_time => {
-                Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
-            }
-            Input::Key(Key::Backspace) if set_time => {
-                Some(Addr::Settings(faraday_settings::Msg::Erase))
-            }
-            // Only where Set the time takes it: with the zone list open or no field focused the
-            // focus ring moves instead.
-            Input::Key(Key::Tab) if set_time && tops.settings().takes_tab() => {
-                Some(Addr::Settings(faraday_settings::Msg::Tab))
-            }
-            Input::Key(Key::Enter) if set_time => {
-                Some(Addr::Settings(faraday_settings::Msg::Enter))
-            }
             Input::Key(Key::Escape) if set_time => {
                 Some(Addr::Settings(faraday_settings::Msg::Escape))
             }
@@ -748,8 +734,7 @@ fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
         Key::Char(_) | Key::Backspace | Key::Delete | Key::SelectAll => true,
         Key::Enter => matches!(
             page,
-            faraday_device::Page::Keys(K::Vanity | K::Bip85 | K::KeyGen | K::Entry)
-                | faraday_device::Page::Files(_)
+            faraday_device::Page::Keys(K::KeyGen | K::Entry) | faraday_device::Page::Files(_)
         ),
         _ => false,
     }

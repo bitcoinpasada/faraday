@@ -97,7 +97,13 @@ impl Msg {
             | Press::ModeMenu
             | Press::StartMenu
             | Press::Back
-            | Press::Forward => Msg::Press(press),
+            | Press::Forward
+            | Press::Keyboard
+            | Press::KeyboardShow
+            | Press::KeyboardHide
+            | Press::Shift
+            | Press::ShiftOff
+            | Press::Symbols => Msg::Press(press),
         }
     }
 }
@@ -134,6 +140,18 @@ pub enum Press {
     Back,
     /// Steps forward in the page history.
     Forward,
+    /// The wide bar's keyboard button: the on-screen keyboard comes up, or is put away.
+    Keyboard,
+    /// A one-column window's Show keyboard: up by hand, on the page shown.
+    KeyboardShow,
+    /// A one-column window's Hide keyboard: down until a field is pressed or the page is left.
+    KeyboardHide,
+    /// The on-screen keyboard's Shift: the next letter is a capital.
+    Shift,
+    /// A letter was typed on the on-screen keyboard with Shift on: Shift goes off.
+    ShiftOff,
+    /// The on-screen keyboard's symbol layer.
+    Symbols,
 }
 
 impl Press {

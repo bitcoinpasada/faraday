@@ -138,7 +138,10 @@ declares them as `BarTool`s and draws through `menu_page::draw_content_tools`:
 the tools stand in a row of icon actions at the sheet's right end, in the top
 bar's height and with the bar's tooltips, and the content scrolls under that
 row, its clip starting below it. A sheet with no tools draws as
-`draw_content`.
+`draw_content`. Where the sheet holds a field that is typed in, its content ends
+where the small panel's on-screen keyboard begins, so its last control (the
+codex32 identifier's Continue, Unlock of a vault brought in from the boot
+stick) is never under the keys.
 
 ## 2. Width and centring
 

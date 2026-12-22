@@ -132,12 +132,6 @@ impl State {
         self.open() && self.contents
     }
 
-    /// Find was pressed and still holds the typing's focus.
-    #[must_use]
-    pub fn find_focused(&self) -> bool {
-        self.find_focus
-    }
-
     /// Something is typed in Find: Escape clears it before it puts the guide away.
     #[must_use]
     pub fn find_typed(&self) -> bool {

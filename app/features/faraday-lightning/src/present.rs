@@ -447,14 +447,23 @@ impl InvoiceFlow {
         let r = self.field().read(0);
         let e = r.window_edit();
         let mut blocks = vec![Block::Field(FieldModel {
-            keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
-                faraday_organisms::PublicField::Message,
-            )),
+            keys: faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Public(faraday_organisms::PublicField::Message),
+                |t| FlowPress::Own(InvoicePress::FieldKey(t)),
+            )
+            .of(faraday_organisms::KeyKind::Text)
+            .placed(|p| {
+                FlowPress::Own(InvoicePress::Field(faraday_text_field::Press::placed(
+                    p.to, p.double, p.drag,
+                )))
+            }),
             label: Some(Shown::plain(s.invoice_field)),
             text: Shown::made(Text::of(r.window())),
             focused: true,
             error: None,
-            offered: Offered::No,
+            offered: Offered::Yes(FlowPress::Own(InvoicePress::Field(
+                faraday_text_field::Press::Field,
+            ))),
             edit: Some(FieldEdit {
                 first: r.first(),
                 caret: e.caret,

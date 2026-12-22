@@ -326,9 +326,9 @@ pub fn guide_follow(
 }
 
 /// What the guide does with a key or the back button where it holds them (06 section 4.4): the
-/// sheet over the page takes keys first; the pane beside it takes Find's typing only once Find
-/// was pressed, so that a field of the page that holds the focus keeps its own typing, and
-/// Escape, the back key and the help key put it away.
+/// sheet over the page takes keys first, and beside the page Escape, the back key and the help key
+/// put the pane away. Find's typing comes by its own route once it is pressed; on the sheet it
+/// takes typing before that too.
 #[must_use]
 pub fn guide_keys(
     state: &State,
@@ -343,7 +343,7 @@ pub fn guide_keys(
     if !sheet && !pane {
         return None;
     }
-    let typing = guide.on_contents() && (sheet || guide.find_focused());
+    let typing = guide.on_contents() && sheet;
     let msg = match input {
         Input::Key(Key::Char(c)) if typing => G::Typed(*c),
         Input::Key(Key::Backspace) if typing => G::Erase,

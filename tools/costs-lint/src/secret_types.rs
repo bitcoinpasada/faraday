@@ -200,6 +200,12 @@ const KEPT: &[(&str, &str, &str, &str)] = &[
         "holds Press-kind tags and Typed, one key in flight whose own derives are Clone, Copy and PartialEq and whose Debug shows nothing; the words and passphrase are held by the text and pass fields",
     ),
     (
+        "app/features/faraday-lightning/src/msg.rs",
+        "InvoicePress",
+        "Clone,PartialEq",
+        "holds the text field's Press, where a press landed, and Typed, one key in flight whose own derives are Clone, Copy and PartialEq and whose Debug shows nothing; an invoice is public, and its text is held by the text field",
+    ),
+    (
         "app/features/faraday-convert/src/msg.rs",
         "Press",
         "Clone,PartialEq",

@@ -269,9 +269,17 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::XpubOpen(0));
     for ch in text.as_str().chars() {
-        let _ = seen(StepFlow::own(&mut f, Own::Key(Key::Char(ch)), &c));
+        let _ = seen(StepFlow::own(
+            &mut f,
+            Own::Xpub(faraday_text_field::Msg::Key(Key::Char(ch))),
+            &c,
+        ));
     }
-    let mut fx = seen(StepFlow::own(&mut f, Own::Key(Key::Enter), &c));
+    let mut fx = seen(StepFlow::own(
+        &mut f,
+        Own::Xpub(faraday_text_field::Msg::Key(Key::Enter)),
+        &c,
+    ));
     let _ = answer(
         &mut f,
         &c,
@@ -382,9 +390,17 @@ fn the_xpub_field_and_the_making_on_key_1_take_keys_one_at_a_time() {
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(1)));
     assert_eq!(progress(&f), 1);
     let _ = tap(&mut f, &tv, &s, Press::XpubOpen(0));
-    let _ = StepFlow::own(&mut f, Own::Key(Key::Char('3')), &c);
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Xpub(faraday_text_field::Msg::Key(Key::Char('3'))),
+        &c,
+    );
     assert_eq!(progress(&f), 1, "a digit typed into the field is no roll");
-    let _ = StepFlow::own(&mut f, Own::Key(Key::Escape), &c);
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Xpub(faraday_text_field::Msg::Key(Key::Escape)),
+        &c,
+    );
     assert!(f.draft.xpub_slot.is_none());
     let _ = StepFlow::own(&mut f, Own::Key(Key::Char('3')), &c);
     assert_eq!(progress(&f), 2, "after Escape a digit is a roll");

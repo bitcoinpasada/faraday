@@ -715,18 +715,6 @@ fn demo_keys(tops: &Tops<'_, Starter>, app: &OnlineApp, input: &Input) -> Option
     match input {
         // The window gained or lost the keyboard: the focus border follows.
         Input::Focus(on) => Some(Addr::App(faraday_online::Msg::window_focus(*on))),
-        Input::Key(Key::Char(c)) if set_time => {
-            Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
-        }
-        Input::Key(Key::Backspace) if set_time => {
-            Some(Addr::Settings(faraday_settings::Msg::Erase))
-        }
-        // Only where Set the time takes it: with the zone list open or no field focused the focus
-        // ring moves instead.
-        Input::Key(Key::Tab) if set_time && tops.settings().takes_tab() => {
-            Some(Addr::Settings(faraday_settings::Msg::Tab))
-        }
-        Input::Key(Key::Enter) if set_time => Some(Addr::Settings(faraday_settings::Msg::Enter)),
         Input::Key(Key::Escape) if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
         Input::Back if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
         Input::Back | Input::Key(Key::Escape) => {
