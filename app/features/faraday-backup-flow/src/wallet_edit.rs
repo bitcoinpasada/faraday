@@ -4,6 +4,7 @@
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::Public;
+use faraday_kernel::vaults::{key_token, passphrase_token, share_token, wallet_token};
 use faraday_plan::text::{at_code, what_code};
 use faraday_plan::{Answers, At, Mapped, Shape, What};
 use faraday_text::{Text, text};
@@ -98,27 +99,23 @@ fn noted<'a>(list: &'a [([u8; 32], Vec<Text>)], id: &[u8; 32]) -> &'a [Text] {
 /// `others` takes what the backup did not put there: a key or its passphrase never leaves a vault
 /// that keeps any record of another wallet, whose keys may come from it unseen.
 fn foreign(part: &WalletPart, mark: Mark, before: &[Text], others: &[Text]) -> Option<Foreign> {
-    let held = |kind: &str, fp: &Text| {
-        let token = text!("{kind}{}", &**fp);
-        before.iter().any(|t| t.eq_ignore_ascii_case(&token))
-    };
+    let held = |token: Text| before.iter().any(|t| t.eq_ignore_ascii_case(&token));
+    let id = part.id.as_ref();
     let of = |s: usize| {
         let name = part.shape.seeds.get(s).map(|x| &x.name);
         name.into_iter().chain(part.base.get(s))
     };
     let was_there = match mark {
         Mark::Seed(_) | Mark::Pass(_) if !others.is_empty() => return Some(Foreign::Other),
-        Mark::Seed(s) => of(s).any(|fp| held("k", fp) || held("p", fp)),
-        Mark::Pass(s) => of(s).any(|fp| held("p", fp)),
-        Mark::PassAlone(s) => of(s).any(|fp| held("a", fp)),
-        Mark::Wallet => part.checksum.as_ref().is_some_and(|c| held("w", c)),
-        Mark::Share(j) => {
-            let end = text!(":{}", j + 1);
-            before.iter().any(|t| match &part.id {
-                Some(id) => **t == *text!("s{}{}", &**id, &*end),
-                None => t.starts_with('s') && t.ends_with(&*end),
-            })
-        }
+        Mark::Seed(s) => of(s).any(|fp| held(key_token(fp, false)) || held(key_token(fp, true))),
+        Mark::Pass(s) => of(s).any(|fp| held(key_token(fp, true))),
+        Mark::PassAlone(s) => of(s).any(|fp| held(passphrase_token(fp))),
+        Mark::Wallet => id.is_some_and(|id| held(wallet_token(id))),
+        // Whatever its text: another split of the description is another text of the share.
+        Mark::Share(j) => id.is_some_and(|id| {
+            let any = u8::try_from(j + 1).map(|n| share_token(id, n, ""));
+            any.is_ok_and(|any| before.iter().any(|t| t.starts_with(&*any)))
+        }),
         Mark::Other => false,
     };
     was_there.then_some(Foreign::Before)
@@ -167,6 +164,10 @@ impl BackupFlow {
         }
         if let Some(w) = self.wallet.as_mut() {
             w.answers = to.to_text();
+            // Split another way, each share is another text, which cannot be made here.
+            if from.split != to.split || from.omit != to.omit {
+                w.shares.clear();
+            }
         }
         self.live.reading = None;
         self.unseal_changed(&shape, to, &now);
@@ -283,6 +284,9 @@ impl BackupFlow {
             .collect();
         self.made_in.retain(|v| !stale.contains(v));
         self.sealing.retain(|s| !stale.contains(&s.vault));
+        if let Some(w) = self.wallet.as_mut() {
+            w.lacks.retain(|(v, _)| !stale.contains(v));
+        }
         for k in 0..self.slots.len() {
             if self.vaults_of(k).iter().any(|v| stale.contains(v)) {
                 self.slots[k].written = None;

@@ -3,6 +3,7 @@
 //! SHA-256 of vault bytes, labels and serials.
 
 use faraday_kernel::Public;
+use faraday_kernel::vaults::Need;
 use faraday_port::storage::StickMake;
 use faraday_text::Text;
 
@@ -154,6 +155,9 @@ pub enum Problem {
     NoRoom(u64, u64),
     /// The plan gives an existing vault and the stick holds none.
     NoVault(usize),
+    /// No file of this vault of a wallet's plan holds everything the plan puts in it, and what the
+    /// last one sealed lacks, where that is known.
+    NotWhole(usize, Option<Need>),
     /// Two files of one vault: the vault, and the two names.
     TwoCopies(usize, Text, Text),
     /// Reads like the stick bound to this target.

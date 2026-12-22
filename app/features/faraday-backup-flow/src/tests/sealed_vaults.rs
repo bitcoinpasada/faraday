@@ -3,14 +3,15 @@
 
 use faraday_app_test::TestView;
 use faraday_kernel::shared::Changed;
-use faraday_kernel::vaults::{self, SealedCopy};
+use faraday_kernel::vaults::{self, Part, SealedCopy, key_token, plan_token, wallet_token};
 use faraday_kernel::{Carried, Notice, StepFlow};
 use faraday_keys::vault::OpenVaults;
 use faraday_text::Text;
 
 use crate::BackupFlow;
 use crate::kind::{Kind, Step};
-use crate::sticks::Subject;
+use crate::sticks::{Problem, Subject};
+use crate::tests::plan_after_lock::{SEEDS, past_the_lock, written};
 
 /// The vault owner with `open` open, after a lock that sealed `sealed`.
 struct Owner {
@@ -51,12 +52,22 @@ fn made_in(salt: [u8; 32]) -> BackupFlow {
 }
 
 /// The next start after `f` was carried over a lock that sealed the vault `salt`, or nothing.
-fn after_a_lock(mut f: BackupFlow, salt: Option<[u8; 32]>) -> BackupFlow {
-    let sealed = salt.map(|salt| SealedCopy {
+fn after_a_lock(f: BackupFlow, salt: Option<[u8; 32]>) -> BackupFlow {
+    after_a_lock_of(f, salt.map(|salt| copy(salt, None)))
+}
+
+/// A file of vault `salt` a lock wrote, holding `holds`.
+fn copy(salt: [u8; 32], holds: Option<Vec<Text>>) -> SealedCopy {
+    SealedCopy {
         name: Text::of("a.kdbx"),
         sha: [3; 32],
         vault: Some(salt),
-    });
+        holds,
+    }
+}
+
+/// The next start after `f` was carried over a lock that wrote `sealed`.
+fn after_a_lock_of(mut f: BackupFlow, sealed: Option<SealedCopy>) -> BackupFlow {
     let view = TestView::device().with_vaults(Box::new(Owner {
         open: OpenVaults::default(),
         sealed: sealed.into_iter().collect(),
@@ -93,4 +104,52 @@ fn a_vault_the_key_was_deleted_from_is_not_written() {
     let _ = f.notice(&Notice::Shared(&edited), &view.ctx());
     let f = after_a_lock(f, Some(salt));
     assert_eq!(f.step, Step::Vaults);
+}
+
+/// What the first stick of `f` cannot be written for: the vault, and what it lacks where known.
+fn refused(f: &BackupFlow) -> Option<(usize, Option<Part>)> {
+    match f.sends(0, &TestView::device().ctx().view) {
+        Ok(_) => None,
+        Err(Problem::NotWhole(v, need)) => Some((v, need.map(|n| n.part))),
+        Err(other) => panic!("another refusal: {other:?}"),
+    }
+}
+
+/// Invariant: A wallet's vault locked without a key the plan puts in it is written to no stick, one written before counts as not written, and it can be written again once a lock seals it whole.
+/// Regression: The stick took the vault by its name alone and counted as written, and the held key was released with no backup holding it.
+/// Owner: app
+#[test]
+fn a_wallets_vault_sealed_without_a_key_is_not_written() {
+    let id = "ab".repeat(32);
+    let public = || vec![wallet_token(&id), plan_token(&id)];
+    let whole = || {
+        let mut holds = public();
+        holds.push(key_token(SEEDS[0], false));
+        copy([9; 32], Some(holds))
+    };
+    let bare = copy([9; 32], Some(public()));
+
+    let f = written(after_a_lock_of(past_the_lock(|_| {}), Some(whole())));
+    assert_eq!(refused(&f), None);
+
+    let f = after_a_lock_of(f, Some(bare));
+    assert_eq!(f.step, Step::Write);
+    assert!(f.slots[0].written.is_none());
+    assert_eq!(refused(&f), Some((0, Some(Part::Seed(0)))));
+
+    // The next lock seals nothing: the vault is no more whole for it.
+    let f = after_a_lock_of(f, None);
+    assert_eq!(refused(&f), Some((0, None)));
+
+    let f = after_a_lock_of(f, Some(whole()));
+    assert_eq!(refused(&f), None);
+}
+
+/// Invariant: A file of a wallet's vault whose contents were not read is not written as the backup.
+/// Regression: A vault nobody looked into counted as holding everything the plan puts in it.
+/// Owner: app
+#[test]
+fn a_wallets_vault_that_was_not_read_is_not_written() {
+    let f = after_a_lock_of(past_the_lock(|_| {}), Some(copy([9; 32], None)));
+    assert_eq!(refused(&f), Some((0, None)));
 }

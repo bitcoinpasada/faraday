@@ -1,5 +1,6 @@
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::medium::Words;
+use faraday_kernel::vaults::Need;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
@@ -972,6 +973,14 @@ impl BackupFlow {
         blocks
     }
 
+    /// One thing the wallet's plan puts in a vault, by name.
+    fn part_name(&self, s: &Strings, need: &Need) -> Text {
+        let shape = self.wallet.as_ref().map(|w| &w.shape);
+        let seed = |i: usize| shape.and_then(|x| x.seeds.get(i)).map(|x| x.name.clone());
+        let keys = shape.map_or(0, |x| x.keys);
+        faraday_present::vault_put::part_words(s, need, &|i| seed(i).unwrap_or_default(), keys)
+    }
+
     /// What a stick refused, or a write stopped, says: `label` is the stick's.
     fn problem_line(&self, s: &Strings, medium: Medium, p: &Problem, label: &str) -> Text {
         let m = Words::of(s, medium).noun();
@@ -984,6 +993,13 @@ impl BackupFlow {
                 &[&size_text(s, *need), &size_text(s, *free)],
             ),
             Problem::NoVault(v) => Text::fill(s.backup_flow_no_vault, &[&vault_name(s, *v)]),
+            Problem::NotWhole(v, Some(need)) => Text::fill(
+                s.backup_flow_sealed_without,
+                &[&vault_name(s, *v), &self.part_name(s, need)],
+            ),
+            Problem::NotWhole(v, None) => {
+                Text::fill(s.backup_flow_not_whole, &[&vault_name(s, *v)])
+            }
             Problem::TwoCopies(v, a, b) => {
                 Text::fill(s.backup_flow_two_copies, &[label, &vault_name(s, *v), a, b])
             }

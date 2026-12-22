@@ -442,32 +442,11 @@ impl crate::BackUp {
             self.fingerprint_of(i)
                 .map_or_else(Text::new, |fp| faraday_organisms::fp_text(fp.0))
         };
-        match need.part {
-            Part::Seed(i) => {
-                let with = need.is.as_ref().is_some_and(|t| t.starts_with('p'));
-                let words = if with {
-                    EN.vault_item_seed_passphrase
-                } else {
-                    EN.vault_item_seed
-                };
-                Shown::made(Text::fill(words, &[name(i).as_str()]))
-            }
-            Part::Passphrase(i) => {
-                Shown::made(Text::fill(EN.plan_passphrase_label, &[name(i).as_str()]))
-            }
-            Part::String(i, j) => {
-                let share = share_letter(j);
-                let words = &[share.as_str(), &name(i)];
-                Shown::made(Text::fill(EN.c32_vault_row, words))
-            }
-            Part::Share(j) => {
-                let of = self.shape().keys;
-                let words = &[&*text!("{}", j + 1), &*text!("{of}")];
-                Shown::made(Text::fill(EN.vault_item_share, words))
-            }
-            Part::Wallet => Shown::plain(EN.vault_item_wallet_description),
-            Part::Plan => Shown::plain(EN.board_keeps_plan),
+        if need.part == Part::Plan {
+            return Shown::plain(EN.board_keeps_plan);
         }
+        let keys = self.shape().keys;
+        Shown::made(faraday_present::vault_put::part_words(&EN, need, &name, keys))
     }
 
     /// An item's own line under its title while it is not done: a Krux code item says whether
@@ -492,16 +471,11 @@ fn save_refusal_words(why: faraday_kernel::vaults::BackupRefusal, show: &Show<'_
         BackupRefusal::Put(put) => faraday_present::vault_put::put_words(show.strings(), put, None),
         BackupRefusal::Plan(p) => Text::of(plan_refusal_words(p)),
         BackupRefusal::Lacks(Part::String(_, j)) => {
-            Text::fill(EN.backup_vault_string_not_here, &[share_letter(j).as_str()])
+            Text::fill(EN.backup_vault_string_not_here, &[faraday_present::vault_put::string_letter(j).as_str()])
         }
         BackupRefusal::Lacks(Part::Share(_)) => Text::of(EN.backup_sheets_rebuild_another),
         BackupRefusal::Lacks(_) => Text::of(EN.backup_vault_key_not_here),
     }
-}
-
-/// A codex32 string's share index as it is read, in upper case.
-fn share_letter(j: usize) -> Text {
-    Text::from_char(faraday_plan::codex32::index_char(j).to_ascii_uppercase())
 }
 
 /// Why the open vaults did not take the plan, as the toast says it.

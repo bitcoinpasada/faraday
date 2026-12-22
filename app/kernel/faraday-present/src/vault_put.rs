@@ -6,7 +6,7 @@
 
 use faraday_kernel::View;
 use faraday_kernel::session::VaultFiles;
-use faraday_kernel::vaults::PutRefusal;
+use faraday_kernel::vaults::{Need, Part, PutRefusal};
 use faraday_organisms::{ButtonModel, Offered, Pressed, Shown, Style};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -29,6 +29,37 @@ pub fn vault_label(view: &View<'_>) -> Option<Text> {
         .find_map(|(_, r)| r.public_text(field::LABEL))
         .filter(|l| !l.is_empty())
         .map(Text::of)
+}
+
+/// One thing a backup plan puts in a vault, by name: `seed` names a seed by its number, and `keys`
+/// is how many shares the description has.
+#[must_use]
+pub fn part_words(s: &Strings, need: &Need, seed: &dyn Fn(usize) -> Text, keys: usize) -> Text {
+    match need.part {
+        Part::Seed(i) => {
+            let with = need.is.as_ref().is_some_and(|t| t.starts_with('p'));
+            let words = if with {
+                s.vault_item_seed_passphrase
+            } else {
+                s.vault_item_seed
+            };
+            Text::fill(words, &[&seed(i)])
+        }
+        Part::Passphrase(i) => Text::fill(s.plan_passphrase_label, &[&seed(i)]),
+        Part::String(i, j) => Text::fill(s.c32_vault_row, &[&string_letter(j), &seed(i)]),
+        Part::Share(j) => {
+            let (n, of) = (Text::num(j as u64 + 1), Text::num(keys as u64));
+            Text::fill(s.vault_item_share, &[&n, &of])
+        }
+        Part::Wallet => Text::of(s.vault_item_wallet_description),
+        Part::Plan => Text::of(s.backup_flow_the_plan),
+    }
+}
+
+/// A codex32 string's share index as it is read, in upper case, by the string's number.
+#[must_use]
+pub fn string_letter(j: usize) -> Text {
+    Text::from_char(faraday_plan::codex32::index_char(j).to_ascii_uppercase())
 }
 
 /// What a put the vault refused says, naming the vault (`name`, or "vault" where it has none):

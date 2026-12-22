@@ -20,7 +20,8 @@ mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 pub use held::{
-    VaultRecord, read_vault, share_digest, vault_others, vault_token, vault_tokens,
+    VaultRecord, key_token, passphrase_token, plan_token, read_vault, share_digest, share_token,
+    vault_others, vault_token, vault_tokens, wallet_token,
 };
 pub use needs::{Need, Part, Planned, first_missing, no_longer, vault_needs};
 pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
@@ -123,8 +124,8 @@ pub trait Read {
         LastSeal::NONE
     }
     /// Each vault the lock before this build sealed, by the Outbox file it was written under,
-    /// with the SHA-256 of that file and the vault it is a copy of where a summary names it: what
-    /// a later stick write checks a file against (`docs/BACKUP-FLOW.md` §15.8). Empty outside the
+    /// with the SHA-256 of that file, the vault it is a copy of and what it holds: what a later
+    /// stick write checks a file against (`docs/BACKUP-FLOW.md` §15.8). Empty outside the
     /// vault owner.
     fn sealed_at_lock(&self) -> Vec<SealedCopy> {
         Vec::new()
@@ -703,8 +704,11 @@ pub struct SealedCopy {
     pub name: Text,
     /// The SHA-256 of the file written.
     pub sha: [u8; 32],
-    /// The vault it is a copy of (its root group's UUID in hex), where a summary names it.
+    /// The vault it is a copy of (its root group's UUID in hex); `None` where that is not known.
     pub vault: Option<[u8; 32]>,
+    /// The tokens of what it holds ([`vault_tokens`]), as it was sealed; `None` where that was not
+    /// read.
+    pub holds: Option<Vec<Text>>,
 }
 
 /// Why a [`BackupSave`] stopped, with the name the vault shows: the toast names it.

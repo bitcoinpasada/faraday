@@ -51,6 +51,7 @@ fn handed(files: Vec<(What, Tag)>) -> Handed {
         name: t("Savings"),
         held: Vec::new(),
         base: Vec::new(),
+        shares: Vec::new(),
         opens: Vec::new(),
         marks: Marked::default(),
     }

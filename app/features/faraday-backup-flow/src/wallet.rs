@@ -8,6 +8,7 @@
 
 use faraday_bip::policy::WalletId;
 use faraday_kernel::Public;
+use faraday_kernel::vaults::Need;
 use faraday_plan::{Answers, Mapped, Seed, Shape};
 use faraday_text::{Text, text};
 
@@ -115,6 +116,12 @@ pub struct WalletPart {
     pub(crate) pieces: bool,
     /// Each seed's fingerprint without its passphrase, as text.
     pub(crate) base: Vec<Text>,
+    /// The digest of each share of the description a vault of the plan keeps, by its number, as the
+    /// handover told it; empty for one not known. The text itself is not kept.
+    pub(crate) shares: Vec<Option<Text>>,
+    /// What each vault was last sealed without, by the plan's number, as this start saw it: for the
+    /// Write card's words alone, so not kept over the next lock.
+    pub(crate) lacks: Vec<(usize, Need)>,
     /// What Make a new wallet or Restore keeps while the vaults are set up across a lock.
     pub(crate) again: Option<Again>,
     /// What each picture the write step puts on a stick must read back as, by its name.
@@ -242,6 +249,8 @@ impl WalletPart {
             others: Vec::new(),
             pieces: false,
             base: Vec::new(),
+            shares: Vec::new(),
+            lacks: Vec::new(),
             again: None,
             readback: Vec::new(),
             marks: Marked::default(),
@@ -285,6 +294,10 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
             "wbase\t{}\n",
             &*list(&w.base.iter().map(|b| clean(b)).collect::<Vec<_>>())
         ));
+    }
+    if !w.shares.is_empty() {
+        let digests = w.shares.iter().map(|d| d.clone().unwrap_or_default());
+        out.push_str(&text!("wshares\t{}\n", &*list(&digests.collect::<Vec<_>>())));
     }
     for (v, seeds) in &w.sealed {
         let seeds: Vec<Text> = seeds.iter().map(|s| text!("{s}")).collect();
@@ -394,6 +407,13 @@ pub(crate) fn read_line(
         },
         ["wbase", l] => {
             part(wallet).base = l.split(',').map(Text::of).collect();
+            true
+        }
+        ["wshares", l] => {
+            let digests = l.split(',');
+            part(wallet).shares = digests
+                .map(|d| (!d.is_empty()).then(|| Text::of(d)))
+                .collect();
             true
         }
         ["wqr", name, sha] => match hex_array(sha) {

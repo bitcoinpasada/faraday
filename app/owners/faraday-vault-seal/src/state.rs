@@ -46,6 +46,8 @@ pub(crate) struct Run {
     pub(crate) step_dropped: Vec<VaultId>,
     /// The vaults this run let go unsealed: an original waiting for one is let go with it.
     pub(crate) lost: Vec<VaultId>,
+    /// What the vault being sealed holds, read as its job was made.
+    pub(crate) kept: Option<crate::outcome::Kept>,
 }
 
 /// What the seal holds: the run under way, what this lock did and what the last one did.

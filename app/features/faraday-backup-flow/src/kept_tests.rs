@@ -86,8 +86,17 @@ fn text_of(flows: &[&BackupFlow]) -> String {
     kept::encode(flows).as_str().to_owned()
 }
 
+fn decode(bytes: &[u8]) -> (Vec<BackupFlow>, usize) {
+    kept::decode(bytes, &[], TestView::device().ctx().compute)
+}
+
+/// The flow `kept` resumes, after a lock that sealed no vault.
+fn flow_of(kept: &Kept) -> (Option<BackupFlow>, usize) {
+    kept.flow(&[], TestView::device().ctx().compute)
+}
+
 fn read(body: &str) -> (Vec<BackupFlow>, usize) {
-    kept::decode(body.as_bytes(), &[])
+    decode(body.as_bytes())
 }
 
 /// Invariant: A flow read back from the kept state is the flow that was kept: its step, plan, made key, sealed copies and, for each stick, what was read and what was written.
@@ -124,7 +133,7 @@ fn another_version_drops_every_flow() {
     assert_eq!((flows.len(), dropped), (0, 0));
     for bytes in [other.as_bytes(), &[0xff, 0xfe][..]] {
         let kept = <Kept as faraday_kernel::CarryValue>::decode(bytes).expect("an entry is taken");
-        let (flow, dropped) = kept.flow(&[]);
+        let (flow, dropped) = flow_of(&kept);
         assert!(flow.is_none());
         assert_eq!(dropped, 1);
     }
@@ -297,7 +306,7 @@ fn a_made_key_is_repaired_not_dropped() {
 fn no_malformed_state_panics() {
     let body = text_of(&[&made()]);
     for end in 0..body.len() {
-        let _ = kept::decode(&body.as_bytes()[..end], &[]);
+        let _ = decode(&body.as_bytes()[..end]);
     }
     for line in body.lines().skip(1) {
         let parts: Vec<&str> = line.split('\t').collect();
@@ -306,12 +315,12 @@ fn no_malformed_state_panics() {
                 "version\t3\nflow\tgpg\t0\t0\t0\t\t\t1\n{}\n",
                 parts[..n].join("\t")
             );
-            let _ = kept::decode(short.as_bytes(), &[]);
+            let _ = decode(short.as_bytes());
         }
     }
     let mut bad = body.into_bytes();
     bad.splice(20..20, [0xff, 0xfe, 0x00]);
-    let _ = kept::decode(&bad, &[]);
+    let _ = decode(&bad);
 }
 
 /// A wallet's backup made and half written: its part holds every kind of line.
@@ -400,7 +409,7 @@ fn a_wallet_backup_made_and_unwritten_is_carried_and_finished_after_the_lock() {
     let mut carried = Carried::empty();
     StepFlow::carry(&mut f, &mut carried);
     let kept: Kept = carried.take(KEPT).expect("the flow is carried");
-    let (g, dropped) = kept.flow(&[]);
+    let (g, dropped) = flow_of(&kept);
     let mut g = g.expect("it reads back");
     assert_eq!(dropped, 0);
     assert!(g.kind.is_wallet() && g.made && g.waiting() && g.setup);
@@ -472,6 +481,7 @@ fn an_electrum_seeds_plan_is_its_own_words_after_the_lock() {
             name: t("Electrum"),
             held: Vec::new(),
             base: Vec::new(),
+            shares: Vec::new(),
             opens: Vec::new(),
             marks: crate::Marked::default(),
         },
@@ -480,7 +490,7 @@ fn an_electrum_seeds_plan_is_its_own_words_after_the_lock() {
     let mut carried = Carried::empty();
     StepFlow::carry(&mut f, &mut carried);
     let kept: Kept = carried.take(KEPT).expect("the flow is carried");
-    let (g, dropped) = kept.flow(&[]);
+    let (g, dropped) = flow_of(&kept);
     assert_eq!(dropped, 0);
     let g = g.expect("it reads back");
     let w = g.wallet.as_ref().expect("the wallet part is read");
@@ -517,7 +527,7 @@ fn every_backup_in_progress_is_carried_across_a_lock() {
     let mut carried = Carried::empty();
     StepFlow::carry(&mut shown, &mut carried);
     let kept: Kept = carried.take(KEPT).expect("carried");
-    let (g, dropped) = kept.flow(&[]);
+    let (g, dropped) = flow_of(&kept);
     let mut g = g.expect("reads");
     assert_eq!(
         (g.kind, g.step, g.beside.len(), dropped),
@@ -529,7 +539,7 @@ fn every_backup_in_progress_is_carried_across_a_lock() {
     let mut carried = Carried::empty();
     StepFlow::carry(&mut g, &mut carried);
     let kept: Kept = carried.take(KEPT).expect("carried again");
-    let (h, _) = kept.flow(&[]);
+    let (h, _) = flow_of(&kept);
     assert_eq!(h.expect("reads").beside.len(), 1);
 }
 
@@ -751,7 +761,7 @@ fn a_lock_carries_the_flow_at_its_resume_card() {
     let mut carried = Carried::empty();
     StepFlow::carry(&mut f, &mut carried);
     let kept: Kept = carried.take(KEPT).expect("the flow is carried");
-    let (g, dropped) = kept.flow(&[]);
+    let (g, dropped) = flow_of(&kept);
     let g = g.expect("it reads back");
     assert_eq!((g.step, dropped), (Step::Write, 0));
     assert!(g.live.open == Some(Step::Write) && !g.holds().typed && !g.holds().session);

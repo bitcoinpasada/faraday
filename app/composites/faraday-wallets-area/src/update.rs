@@ -1309,6 +1309,7 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
         name: h.name,
         held: h.held,
         base: h.base,
+        shares: h.shares,
         opens: h
             .opens
             .into_iter()

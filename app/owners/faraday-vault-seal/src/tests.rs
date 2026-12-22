@@ -352,6 +352,10 @@ fn what_the_lock_did_is_carried_once() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = State::new(Outcomes::default());
+    let kept = || crate::Kept {
+        vault: [7; 32],
+        holds: vec![Text::of("k73c5da0a"), Text::of("wab")],
+    };
     state.outcomes.push(crate::Outcome {
         id: None,
         name: Text::of("a.kdbx"),
@@ -360,16 +364,19 @@ fn what_the_lock_did_is_carried_once() {
             digest: [4; 32],
             step_dropped: true,
         },
+        kept: Some(kept()),
     });
     state.outcomes.push(crate::Outcome {
         id: None,
         name: Text::of("b.kdbx"),
         how: How::Lost(Why::Full(12)),
+        kept: None,
     });
     let mut carried = Carried::empty();
     VaultSeal::carry(&mut state, &mut carried);
     let (next, _) = VaultSeal::start(&mut carried, &cx);
     assert_eq!(next.last().0.len(), 2);
+    assert_eq!(next.last().0[0].kept, Some(kept()));
     assert!(next.last().lost());
     assert_eq!(next.last().0[1].how, How::Lost(Why::Full(12)));
     assert!(matches!(

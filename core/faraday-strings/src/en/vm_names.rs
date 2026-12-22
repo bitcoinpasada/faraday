@@ -103,6 +103,11 @@ macro_rules! words_vm_names {
     backup_flow_no_room: "Not enough room: {} needed, {} free",
     /// The plan gives an existing vault and the stick holds none.
     backup_flow_no_vault: "No vault for {} on this stick",
+    /// A vault of a wallet's backup was locked without something the plan puts in it: the vault,
+    /// and what it lacks.
+    backup_flow_sealed_without: "{} was locked without this: {}. Unlock it, put that back in and lock it again",
+    /// The same where what it lacks is not known.
+    backup_flow_not_whole: "{} was not locked with everything the plan puts in it. Unlock it, put back what it lacks and lock it again",
     /// Choice of the vault on a stick.
     backup_flow_which_vault: "Which vault is {}?",
     /// A new vault written beside the vaults a stick holds.

@@ -33,6 +33,8 @@ pub struct Handover {
     /// Each seed of the shape without its passphrase: the fingerprint of its words alone, the
     /// seed's name where it is not loaded here or has no words.
     pub base: Vec<Text>,
+    /// The digest of each share of the description, by its number, where a vault keeps one.
+    pub shares: Vec<Option<Text>>,
     /// The open vault each vault of the plan is.
     pub opens: Vec<HandedVault>,
     /// The blank templates are printed.
@@ -332,6 +334,7 @@ impl BackUp {
             name: wallet.name.clone(),
             held,
             base: self.bases().to_vec(),
+            shares: self.mapped().map_or_else(Vec::new, |m| self.share_digests(m, cx)),
             opens,
             printed: m.printed,
             shown: m.shown,

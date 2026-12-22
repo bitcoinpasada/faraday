@@ -159,7 +159,6 @@ impl BackupFlow {
     /// one: that is refused with the secret file's name.
     pub(crate) fn sends(&self, slot: usize, view: &View<'_>) -> Result<Vec<Sending>, Problem> {
         let mut out = Vec::new();
-        let at_lock = view.vaults.sealed_at_lock();
         for v in self.vaults_of(slot) {
             let new = self.plan.vaults.get(v).is_some_and(|p| !p.existing);
             let taking = if new { Taking::Beside } else { Taking::Ask };
@@ -170,19 +169,9 @@ impl BackupFlow {
                     len: s.len as u64,
                     taking,
                 });
-            } else if let Some(c) = self
-                .plan
-                .vaults
-                .get(v)
-                .and_then(|p| p.file.as_ref())
-                .and_then(|f| at_lock.iter().find(|c| c.name == *f))
-            {
-                out.push(Sending {
-                    name: c.name.clone(),
-                    sealed: Some(c.sha),
-                    len: outbox_len(&c.name, view),
-                    taking,
-                });
+            } else if let Some(w) = self.wallet.as_ref().filter(|_| self.kind.is_wallet()) {
+                let lacks = w.lacks.iter().find(|(u, _)| *u == v);
+                return Err(Problem::NotWhole(v, lacks.map(|(_, need)| need.clone())));
             } else {
                 return Err(Problem::NoVault(v));
             }

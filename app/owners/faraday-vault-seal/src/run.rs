@@ -9,6 +9,7 @@ use std::collections::VecDeque;
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Zeroizing, sha256};
 use faraday_kernel::session::NoRandomness;
+use faraday_kernel::vaults::{read_vault, vault_tokens};
 use faraday_kernel::{ChangeId, Ctx};
 use faraday_keys::vault::{OpenVaults, Room, SEAL_RANDOM_LEN, VaultId};
 use faraday_port::bytes::Bytes;
@@ -17,7 +18,7 @@ use faraday_vault::Record;
 use faraday_vault::file::{CEILING, Error};
 
 use crate::msg::Done;
-use crate::outcome::{How, Outcome, Why};
+use crate::outcome::{How, Kept, Outcome, Why};
 use crate::state::{Run, State, Target};
 use crate::words::Stopped;
 
@@ -143,6 +144,7 @@ pub(crate) fn begin_lock(
                 idle,
                 step_dropped: Vec::new(),
                 lost: Vec::new(),
+                kept: None,
             });
             advance(state, store, cx)
         }
@@ -170,6 +172,7 @@ pub(crate) fn begin_one(
         idle: false,
         step_dropped: Vec::new(),
         lost: Vec::new(),
+        kept: None,
     });
     Some(advance(state, store, cx))
 }
@@ -192,6 +195,7 @@ pub(crate) fn give_up(state: &mut State, close: ChangeId) -> Next {
                 } else {
                     How::Closed
                 },
+                kept: None,
             });
         }
     }
@@ -215,6 +219,7 @@ fn stop(state: &mut State, close: ChangeId, id: VaultId, name: Text, why: Why) -
         id: Some(id),
         name: name.clone(),
         how: How::Kept(why),
+        kept: None,
     });
     Next::Stop(close, Stopped { name, why })
 }
@@ -256,6 +261,7 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
                 id: Some(target.id),
                 name: target.name,
                 how: How::Lost(Why::Declined),
+                kept: None,
             });
             continue;
         }
@@ -276,6 +282,7 @@ pub(crate) fn advance(state: &mut State, store: &mut OpenVaults, cx: &Ctx<'_>) -
                 id: Some(target.id),
                 name: target.name,
                 how: How::Closed,
+                kept: None,
             });
             continue;
         }
@@ -323,6 +330,7 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
                 id: Some(target.id),
                 name: target.name,
                 how: How::Lost(why),
+                kept: None,
             });
             None
         }
@@ -332,6 +340,7 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
                 id: Some(target.id),
                 name: target.name,
                 how: How::Kept(why),
+                kept: None,
             });
             Some(Next::Nothing)
         }
@@ -343,14 +352,15 @@ pub(crate) fn fail(state: &mut State, target: Target, why: Why) -> Option<Next> 
                 id: Some(target.id),
                 name: target.name,
                 how: How::Lost(why),
+                kept: None,
             });
             None
         }
     }
 }
 
-/// The session's answer to the draw: the job made at once, the randomness copied into the job
-/// and wiped here, none kept in the state.
+/// Costs what `read_vault` costs. The session's answer to the draw: the job made at once, the
+/// randomness copied into the job and wiped here, none kept in the state.
 pub(crate) fn drawn(
     state: &mut State,
     store: &mut OpenVaults,
@@ -360,6 +370,7 @@ pub(crate) fn drawn(
     let Some(target) = state.run.as_mut().and_then(|r| r.running.take()) else {
         return Next::Nothing;
     };
+    let mut kept = None;
     let made = answer.ok().and_then(|bytes| {
         let bytes = bytes.expose();
         let n = store.uuid_bytes(target.id)?;
@@ -375,12 +386,14 @@ pub(crate) fn drawn(
             uuid_bytes_from(&bytes[SEAL_RANDOM_LEN..len], n)
         };
         let now = cx.view.clock.checked();
+        kept = read_kept(store, target.id, cx);
         store.seal_job(target.id, &random, &uuids, now)
     });
     match made {
         Some(job) => {
             if let Some(run) = state.run.as_mut() {
                 run.running = Some(target.clone());
+                run.kept = kept;
             }
             Next::Job(Box::new(SealWork {
                 job,
@@ -402,6 +415,18 @@ pub(crate) fn drawn(
             }
         }
     }
+}
+
+/// Costs what `read_vault` costs. What open vault `id` holds, as it goes into its seal.
+fn read_kept(store: &OpenVaults, id: VaultId, cx: &Ctx<'_>) -> Option<Kept> {
+    let network = cx.view.session.keys().network();
+    let read = read_vault(store, cx.compute, network, id, &|t| {
+        faraday_intake::wallet::described(cx.compute, t)
+    });
+    Some(Kept {
+        vault: store.vault_id(id)?,
+        holds: vault_tokens(store, id, &read),
+    })
 }
 
 /// The worker's answer.
@@ -519,6 +544,7 @@ pub(crate) fn put(
             .is_some_and(|r| r.step_dropped.contains(&target.id));
         let vault = store.vault_id(target.id);
         store.seal_ended(target.id, true);
+        let kept = state.run.as_mut().and_then(|r| r.kept.take());
         let (count, digest) = pending.unwrap_or((1, [0; 32]));
         // The vaults sealed after it record this count.
         if let Some(s) = state.seen.iter_mut().find(|s| Some(s.id) == vault)
@@ -534,6 +560,7 @@ pub(crate) fn put(
                 digest,
                 step_dropped,
             },
+            kept,
         });
     } else {
         store.seal_ended(target.id, false);

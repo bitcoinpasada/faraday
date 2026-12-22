@@ -84,16 +84,18 @@ impl BackUp {
         faraday_present::wallet_files::vault_shares(cx.compute, &inputs)
     }
 
+    /// Costs what `vault_share_texts` costs. The digest of each of those shares, by number.
+    pub(crate) fn share_digests(&self, mapped: &Mapped, cx: &Ctx<'_>) -> Vec<Option<Text>> {
+        let texts = self.vault_share_texts(mapped, cx);
+        texts.iter().map(|s| Some(share_digest(&s.text))).collect()
+    }
+
     /// Costs what `vault_share_texts` costs. What the plan puts in each of its vaults, by number.
     pub(crate) fn vault_plans(&self, mapped: &Mapped, cx: &Ctx<'_>) -> Vec<Vec<Need>> {
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return Vec::new();
         };
-        let shares: Vec<Option<Text>> = self
-            .vault_share_texts(mapped, cx)
-            .iter()
-            .map(|s| Some(share_digest(&s.text)))
-            .collect();
+        let shares = self.share_digests(mapped, cx);
         let planned = Planned {
             shape: self.shape(),
             answers: self.answers(),

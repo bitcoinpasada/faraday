@@ -212,7 +212,7 @@ impl StepFlow for BackupFlow {
         let sealed = SealedFile::at_lock(&cx.view);
         let (flow, dropped) = carried
             .take::<Kept>(KEPT)
-            .map_or((None, 0), |k| k.flow(&sealed));
+            .map_or((None, 0), |k| k.flow(&sealed, cx.compute));
         let mut fx = if dropped > 0 {
             FlowFx::<BackupFlow>::none().note(Said::Dropped)
         } else {
@@ -634,7 +634,7 @@ impl StepFlow for BackupFlow {
             // its write (BACKUP-FLOW §4.6).
             Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
             Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => {
-                self.closed_one(*id, &cx.view);
+                self.closed_one(*id, cx);
             }
             Notice::Shared(Changed::Vaults(vaults::Changed::Edited(id))) => {
                 self.vault_edited(*id, &cx.view);

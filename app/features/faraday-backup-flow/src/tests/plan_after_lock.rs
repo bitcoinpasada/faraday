@@ -3,6 +3,7 @@
 
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_bip::policy::WalletId;
+use faraday_kernel::vaults::{share_token, wallet_token};
 use faraday_kernel::{Carried, Line, Show, StepFlow, Worded};
 use faraday_plan::{Answers, At, Seed, Shape, Spot, Tag, What};
 use faraday_text::Text;
@@ -11,7 +12,7 @@ use crate::kind::{Kind, Step};
 use crate::sticks::Written;
 use crate::{BackupFlow, Handed, HandedVault, Marked, Own, Said, Stays};
 
-const SEEDS: [&str; 2] = ["b2e35a7d", "9a6a2580"];
+pub(super) const SEEDS: [&str; 2] = ["b2e35a7d", "9a6a2580"];
 
 type Holds = (At, Vec<What>);
 
@@ -61,7 +62,7 @@ fn answers(map: Vec<Holds>) -> Answers {
 }
 
 /// The flow after the lock its Lock and write asked, with what `with` changes of the handover.
-fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
+pub(super) fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
     let mut handed = Handed {
         shape: shape(),
         answers: answers(at_lock()),
@@ -70,6 +71,7 @@ fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
         name: Text::of("Savings"),
         held: Vec::new(),
         base: SEEDS.map(Text::of).into(),
+        shares: Vec::new(),
         opens: vec![HandedVault {
             number: 0,
             id: [9; 32],
@@ -91,7 +93,7 @@ fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
 }
 
 /// The stick of Vault 1 written.
-fn written(mut f: BackupFlow) -> BackupFlow {
+pub(super) fn written(mut f: BackupFlow) -> BackupFlow {
     f.slots[0].written = Some(Written {
         label: Text::of("STICK"),
         serial: Some(7),
@@ -200,6 +202,21 @@ fn a_key_not_yet_written_stays_on_a_stick() {
 fn a_key_held_before_the_backup_stays_in_its_vault() {
     let f = past_the_lock(|h| h.opens[0].before = vec![Text::of("kb2e35a7d")]);
     stays(f, vault_holding(vec![What::Wallet]), Stays::WasThere(0));
+}
+
+/// Invariant: The wallet's description, or a share of it, that its vault held before the backup is not taken out by a change of the plan.
+/// Regression: What the vault held was looked for by the wallet's checksum and by a share's number alone, neither of which is how the handover tells it, so the round took them out.
+/// Owner: app
+#[test]
+fn a_description_held_before_the_backup_stays_in_its_vault() {
+    let id = "ab".repeat(32);
+    let f = past_the_lock(|h| h.opens[0].before = vec![wallet_token(&id)]);
+    stays(f, vault_holding(vec![What::Seed(0)]), Stays::WasThere(0));
+    let f = past_the_lock(|h| {
+        h.answers = answers(vault_holding(vec![What::Seed(0), What::Share(0)]));
+        h.opens[0].before = vec![share_token(&id, 1, "0011223344556677")];
+    });
+    stays(f, vault_holding(vec![What::Seed(0)]), Stays::WasThere(0));
 }
 
 /// Invariant: A key is not taken out of a vault that keeps a record of another wallet.

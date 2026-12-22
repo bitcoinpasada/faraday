@@ -34,6 +34,9 @@ pub struct Handed {
     /// Each seed of the shape without its passphrase, by its number: the fingerprint of its words
     /// alone, else the seed's name.
     pub base: Vec<Text>,
+    /// The digest of each share of the description, by its number, where a vault keeps one
+    /// (`faraday_kernel::vaults::share_digest`).
+    pub shares: Vec<Option<Text>>,
     /// The open vault each vault of the plan is.
     pub opens: Vec<HandedVault>,
     /// What the person marked done on the checklist.
@@ -401,6 +404,8 @@ impl BackupFlow {
             }
         }
         part.base = h.base;
+        part.shares = h.shares;
+        part.lacks.clear();
         for o in h.opens {
             if !part.before.iter().any(|(id, _)| *id == o.id) {
                 part.before.push((o.id, o.before));
