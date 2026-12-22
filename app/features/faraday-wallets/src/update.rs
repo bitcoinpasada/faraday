@@ -466,7 +466,12 @@ impl Feature for Wallets {
             Notice::Shared(Changed::Session(changed)) => match changed {
                 session::Changed::WalletCame(id) => {
                     if let Some(w) = cx.view.session.wallet(*id)
-                        && state.came(*id, (&w.policy, w.network), cx.view.session.keys(), cx.compute)
+                        && state.came(
+                            *id,
+                            (&w.policy, w.network),
+                            cx.view.session.keys(),
+                            cx.compute,
+                        )
                     {
                         if matches!(w.source, WalletSource::Vault(_)) {
                             read_back(state, *id, &w.policy, &cx.view, cx.compute);

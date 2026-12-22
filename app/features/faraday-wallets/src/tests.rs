@@ -1120,7 +1120,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
         let [
             Block::Part(Organism::WalletCard(card)),
             Block::Part(Organism::Chart(chart)),
-            ..
+            ..,
         ] = content.0.as_slice()
         else {
             panic!("a card, then its chart");
