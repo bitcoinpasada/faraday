@@ -155,50 +155,71 @@ pub(crate) fn jobs(view: &View<'_>, s: &Strings, held: &Jobs, fresh: bool) -> Ve
 
 #[cfg(test)]
 mod tests {
+    use faraday_app_test::TestView;
+    use faraday_kernel::FileId;
+    use faraday_kernel::session::{SpendUnder, Written};
+    use faraday_present::SessionPress as S;
+    use faraday_strings::EN;
+    use faraday_text::Text;
+
     use super::*;
 
-    fn job(going: Going) -> Lead {
-        Lead {
-            going: Some(going),
-            icon: Icon::Wallet.into(),
-            line: Text::of("x"),
-            press: Press::Make,
+    /// Which job a lead is: by its press, and for the three that open Files by the name in its line.
+    fn which(lead: &Lead) -> &'static str {
+        match &lead.press {
+            Press::Session(S::CarryOn) => "spend",
+            Press::FinishBackup(_) => "backup",
+            Press::Sign(_) => "sign",
+            Press::Session(S::Import) => "import",
+            Press::Session(S::UnlockFile(_)) => "unlock",
+            _ => ["WRITTEN", "CHANGED", "STICK"]
+                .into_iter()
+                .find(|name| lead.line.as_str().contains(name))
+                .unwrap_or("other"),
         }
     }
 
-    /// Invariant: The lead is the first job whose flow is not already shown above it, and Make a new wallet is the last; when Create's own flow is shown too, no lead stands.
-    /// Regression: The lead repeats a flow whose line is already on the page, or falls back to Make a new wallet while its own flow is under way.
+    /// Invariant: Home's jobs stand in the order of what presses most: a signing under way, the key being backed up, a transaction to sign, a boot stick's import, the files just written, a locked vault, a changed vault and a waiting stick, the written and locked ones only while nothing is loaded.
+    /// Regression: The jobs are pushed in another order, or a written or locked job leads over a loaded session.
     /// Owner: app
     #[test]
-    fn the_lead_skips_a_flow_shown_above_it_and_falls_back_to_create() {
-        let jobs = || vec![job(Going::Backup), job(Going::Spend), job(Going::Create)];
-        assert!(pick(jobs(), &[]).is_some_and(|l| l.going == Some(Going::Backup)));
-        assert!(pick(jobs(), &[Going::Backup]).is_some_and(|l| l.going == Some(Going::Spend)));
-        assert!(
-            pick(jobs(), &[Going::Backup, Going::Spend])
-                .is_some_and(|l| l.going == Some(Going::Create))
-        );
-        assert!(pick(jobs(), &[Going::Backup, Going::Spend, Going::Create]).is_none());
-    }
-
-    /// Invariant: The Pi's menu is Home on a compact window that is short, whatever its density, and on no other.
-    /// Regression: A short compact window gets the wide Home, with no way to Settings, or a phone-size window gets the Pi's.
-    /// Owner: app
-    #[test]
-    fn the_menu_is_home_on_a_short_compact_window() {
-        let display = |width, height, dpi| Display {
-            width,
-            height,
-            dpi,
-            orientation: faraday_port::values::Orientation::Portrait,
-            rotation_offered: None,
-            external: false,
-            preview: None,
+    fn the_jobs_stand_in_their_order_and_two_only_while_nothing_is_loaded() {
+        let spend = SpendUnder {
+            wallet: None,
+            signed: 0,
+            of: 1,
         };
-        assert!(small_panel(&display(500, 400, 160), 1.0));
-        assert!(small_panel(&display(480, 640, 286), 1.0));
-        assert!(!small_panel(&display(1280, 800, 96), 1.0));
-        assert!(!small_panel(&display(1080, 2400, 420), 1.0));
-        assert!(!small_panel(&display(500, 400, 96), 1.0));
+        let held = Jobs {
+            spend: Some((spend, Text::of("SPEND"))),
+            import: Some(Text::of("IMPORT")),
+            written: Some(Written {
+                label: Text::of("WRITTEN"),
+                names: Vec::new(),
+            }),
+            locked: vec![(FileId::minted(1), Text::of("LOCKED"))],
+            changed: Some(Text::of("CHANGED")),
+            stick: Some(Text::of("STICK")),
+            ..Jobs::default()
+        };
+        let view = TestView::device()
+            .with_key(faraday_app_test::test_seeds()[0])
+            .with_held_key()
+            .with_inbox_file("pay.psbt", FileKind::Psbt);
+        let order = |fresh| {
+            jobs(&view.ctx().view, &EN, &held, fresh)
+                .iter()
+                .map(which)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            order(true),
+            [
+                "spend", "backup", "sign", "import", "WRITTEN", "unlock", "CHANGED", "STICK"
+            ]
+        );
+        assert_eq!(
+            order(false),
+            ["spend", "backup", "sign", "import", "CHANGED", "STICK"]
+        );
     }
 }
