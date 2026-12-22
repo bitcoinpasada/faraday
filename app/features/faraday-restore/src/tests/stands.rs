@@ -9,9 +9,7 @@ use faraday_port::bytes::Bytes;
 use faraday_testkit::{TestSeed, test_seeds};
 use faraday_text::Text;
 
-use super::{
-    DESCRIPTION, MULTI, ORDINARY, at_seeds, press, refusals, say, scanned, started,
-};
+use super::{DESCRIPTION, MULTI, ORDINARY, at_seeds, press, refusals, say, scanned, started};
 use crate::{Count, Msg, Out, Own, Restore, State, Step};
 
 /// A session of these seeds.
@@ -23,7 +21,12 @@ fn holding(seeds: &[TestSeed]) -> TestView {
 
 fn fingerprints(tv: &TestView) -> Vec<Fingerprint> {
     let cx = tv.ctx();
-    cx.view.session.keys().all().map(|k| k.fingerprint).collect()
+    cx.view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .collect()
 }
 
 /// Answers the first change of `fx` with what `given` makes of it, and gives the flow the answer.
@@ -74,7 +77,11 @@ fn asked_for(flow: &mut State, tv: &TestView) -> Vec<Fingerprint> {
         AnyChange::Session(session::Change::ConfirmWallet(c)) => c.0.policy,
         _ => panic!("a wallet is asked for"),
     };
-    policy.keys().iter().filter_map(|k| k.fingerprint()).collect()
+    policy
+        .keys()
+        .iter()
+        .filter_map(|k| k.fingerprint())
+        .collect()
 }
 
 fn key_gone(flow: &mut State, now: &TestView) {
@@ -167,6 +174,30 @@ fn a_refusal_goes_with_the_slots_and_the_account_it_was_given_for() {
     );
     key_gone(&mut full, &now);
     assert!(refusals(&full, &now).is_empty(), "its slot is empty");
+}
+
+/// Invariant: While the session is asked for the wallet, no press or key changes what it is made of: a key, the account and the path are refused until the answer comes.
+/// Regression: A key or an account changed in between stands on Keys beside the wallet that comes back, which was made without it.
+/// Owner: app
+#[test]
+fn nothing_changes_the_wallet_while_the_session_is_asked() {
+    let [a, b, _] = test_seeds();
+    let tv = holding(&[a, b]);
+    let fps = fingerprints(&tv);
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(fps[0]));
+    let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    for own in [
+        Own::Took(fps[1]),
+        Own::Account(Some(Count::More)),
+        Own::CustomPath,
+    ] {
+        assert_eq!(say(&mut flow, &tv, own).refused.len(), 1);
+    }
+    let _ = reply(&mut flow, &tv, &mut asked, |_| {
+        session::Done::AddWallet(Ok(faraday_kernel::WalletId::minted(0)))
+    });
+    assert_eq!(flow.inner().at, Step::Check);
 }
 
 /// Invariant: A description kept for a move to its network goes when the move's lock stops: a lock that comes later carries nothing of it.

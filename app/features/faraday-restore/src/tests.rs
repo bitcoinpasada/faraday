@@ -1,5 +1,5 @@
-//! Restore's rules: what a config and its derivations may say, how shares merge, what each step
-//! takes, which seeds the slots take, and what a lock leaves.
+//! Restore's rules: what each step takes, which seeds and descriptions fill the slots, and what a
+//! lock leaves.
 
 use faraday_app_test::{Seen, TestView, seen};
 use faraday_bip::keys::Fingerprint;
@@ -10,13 +10,14 @@ use faraday_organisms::content::{Block, Organism};
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
-use faraday_ways_in::{Opening, SlotRefusal, Wants};
+use faraday_ways_in::{SlotRefusal, Wants};
 
-use crate::Kind;
-use crate::config::{Refusal, merge, readable};
 use crate::{Count, Msg, Out, Own, Press, Restore, State, Step};
+use crate::{Kind, tests_follow};
 
 mod copy_in;
+mod kinds;
+mod made_of;
 mod pick;
 mod stands;
 mod vault_first;
@@ -37,67 +38,6 @@ pub(crate) fn share(which: &[usize]) -> String {
         ));
     }
     s
-}
-
-/// Invariant: Restore's pieces put together on the one model: shares of one wallet merge once every key is in hand, and not before, the rebuilt config reads as the wallet, and a whole description joins them through the reader of whole descriptions, kept as it arrived; shares of two wallets, a fingerprint named twice, a text that is no piece and no text are refused.
-/// Regression: Sheets of two wallets are combined into one, a share that names one fingerprint twice is taken for the wallet's, or a description read whole by Restore is not one of the pieces.
-/// Owner: app
-#[test]
-fn shares_merge_into_the_wallet_they_are_of() {
-    let tv = TestView::device();
-    let c = tv.ctx().compute;
-    let one = merge(c, &[share(&[0, 1])]).unwrap();
-    assert!(one.whole().is_none(), "two of three keys do not rebuild");
-    assert_eq!(one.keys().len(), 2);
-    let two = merge(c, &[share(&[0, 1]), share(&[1, 2])]).unwrap();
-    let rebuilt = two.whole().expect("every key is in hand");
-    assert!(readable(c, &rebuilt));
-    // The wallet's descriptor, read whole, with a share of it: the descriptor as it arrived.
-    let descriptor = format!(
-        "wsh(sortedmulti(2,[9a6a2580/48h/0h/0h/2h]{KEY}/<0;1>/*,[5d388376/48h/0h/0h/2h]{KEY_B}/<0;1>/*,[cf2e083d/48h/0h/0h/2h]{KEY_C}/<0;1>/*))"
-    );
-    let with = merge(c, &[share(&[0]), descriptor.clone()]).unwrap();
-    assert_eq!(with.whole().as_deref(), Some(descriptor.as_str()));
-    // Another quorum, another name, another size: not of one wallet.
-    let other = share(&[2]).replace("2 of 3", "3 of 3");
-    assert_eq!(
-        merge(c, &[share(&[0, 1]), other]).err(),
-        Some(Refusal::OtherWallet)
-    );
-    let named = share(&[2]).replace("Name: T", "Name: U");
-    assert_eq!(
-        merge(c, &[share(&[0, 1]), named]).err(),
-        Some(Refusal::OtherWallet)
-    );
-    let twice = format!("{}\n9a6a2580: {KEY}\n", share(&[0]));
-    assert_eq!(
-        merge(c, &[twice]).err(),
-        Some(Refusal::KeyTwice(Text::of("9a6a2580")))
-    );
-    assert_eq!(merge(c, &["not a config"]).err(), Some(Refusal::NotAPiece));
-    assert_eq!(merge::<&str>(c, &[]).err(), Some(Refusal::NoPieces));
-}
-
-/// Invariant: A rebuilt config whose key carries a SLIP-132 version of another script than the file's (a single-key zpub or a nested Ypub in a P2WSH wallet) does not read as a wallet; one of the file's own script does.
-/// Regression: A key of the wrong script is rebuilt into a wallet whose addresses are not the backup's.
-/// Owner: app
-#[test]
-fn a_config_with_a_slip132_key_of_another_script_is_not_readable() {
-    use faraday_bip::slip132::{Script, encode};
-    let tv = TestView::device();
-    let c = tv.ctx().compute;
-    let config = |second: &str| {
-        format!(
-            "Policy: 2 of 2\nFormat: P2WSH\nDerivation: {PATH}\n9a6a2580: {KEY}\n5d388376: {second}\n"
-        )
-    };
-    assert!(readable(c, &config(KEY_B)));
-    let multi = encode(KEY_B, Script::NativeMultisig).unwrap();
-    assert!(readable(c, &config(&multi)));
-    for script in [Script::NativeSegwit, Script::NestedMultisig] {
-        let other = encode(KEY_B, script).unwrap();
-        assert!(!readable(c, &config(&other)), "{}", other.as_str());
-    }
 }
 
 // ---- the flow ----
@@ -238,25 +178,13 @@ fn two_keys() -> (TestView, Fingerprint, Fingerprint) {
     (tv, fps[0], fps[1])
 }
 
-/// Invariant: The open slot asks Add a key for its key with what the slots take, and the key Add a key answers with fills the slot; once every slot is filled the next seed is refused with the slots' words and no way to add one is drawn.
+/// Invariant: The key Add a key answers with fills the open slot; once every slot is filled the next seed is refused with the slots' words and no way to add one is drawn.
 /// Regression: Restore takes a second seed for a wallet of one key, or draws the ways in over a slot that cannot take a key.
 /// Owner: app
 #[test]
 fn a_slot_takes_a_seed_and_a_filled_wallet_takes_no_more() {
     let (tv, first, second) = two_keys();
     let mut flow = at_seeds(&tv);
-    let asked = press(&mut flow, &tv, "Type the words", 0);
-    let [Out::Slot(slot)] = asked.outs.as_slice() else {
-        panic!("one ask of Add a key, got {}", asked.outs.len());
-    };
-    assert_eq!(slot.opening, Opening::RestoreSlot);
-    assert_eq!(
-        slot.wants,
-        Wants::Seeds {
-            taken: vec![],
-            room: true
-        }
-    );
     let _ = say(&mut flow, &tv, Own::Took(first));
     assert_eq!(flow.inner().taken, vec![first]);
     assert!(
@@ -291,36 +219,49 @@ fn a_key_removed_from_the_session_opens_its_slot() {
     let empty = TestView::device();
     let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&gone), &empty.ctx());
     assert!(flow.inner().taken.is_empty());
+    // A described wallet's slot asks for its key again.
+    let ordinary = faraday_testkit::TestSeed {
+        name: "ordinary",
+        words: ORDINARY,
+    };
+    let tv = TestView::device().with_key(ordinary);
+    let mut flow = started(&tv);
+    let _ = scanned(&mut flow, &tv, DESCRIPTION);
+    let _ = say(
+        &mut flow,
+        &tv,
+        Own::Took(Fingerprint([0xbf, 0x45, 0x9b, 0x98])),
+    );
+    assert_eq!(row_heads(&flow, &tv).len(), 1);
+    let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&gone), &empty.ctx());
+    assert!(row_heads(&flow, &empty).is_empty());
 }
 
-/// Invariant: Back from Description returns to Kind with the kind kept, Back from Kind returns to the Vault question and Back from it leaves, and a lock leaves nothing of what was in hand: the kind, the quorum, the seeds taken and the step, which is the Vault question again.
-/// Regression: A lock leaves the kind, the quorum, the seeds taken or the step on the screen for the next person, or Back drops the kind chosen.
+/// Invariant: Back from Description returns to Kind with the kind kept.
+/// Regression: Back drops the kind chosen, so the wallet is made of the kind Restore opens on.
 /// Owner: app
 #[test]
-fn back_keeps_the_kind_and_a_lock_leaves_nothing() {
-    let (tv, first, _) = two_keys();
+fn back_keeps_the_kind() {
+    let tv = TestView::device();
     let mut flow = started(&tv);
     let _ = say(&mut flow, &tv, Own::Kind(1));
-    assert_eq!(flow.inner().kind, Kind::Taproot);
     let _ = press(&mut flow, &tv, "I have the seed", 0);
-    let _ = say(&mut flow, &tv, Own::Took(first));
-    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
-    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    for _ in 0..2 {
+        let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
+    }
     assert_eq!(flow.inner().at, Step::Kind);
-    assert_eq!(flow.inner().kind, Kind::Taproot, "Back keeps the kind");
-    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
-    assert_eq!(
-        flow.inner().at,
-        Step::Vault,
-        "Back from Kind asks the vault"
-    );
-    let left = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
-    assert!(matches!(left.outs.as_slice(), [Out::Leave(_)]));
+    assert_eq!(flow.inner().kind, Kind::Taproot);
+}
+
+/// Invariant: A lock leaves nothing of what was in hand: the kind, the quorum, the seeds taken, a description and the step, which is the Vault question again.
+/// Regression: A lock leaves the kind, the quorum, the seeds taken or the step on the screen for the next person.
+/// Owner: app
+#[test]
+fn a_lock_leaves_nothing() {
+    let tv = TestView::device();
     let mut flow = started(&tv);
-    let _ = say(&mut flow, &tv, Own::Kind(4));
-    assert_eq!(flow.inner().kind, Kind::Multi);
-    assert_eq!((flow.inner().m, flow.inner().n), (2, 3));
-    let _ = say(&mut flow, &tv, Own::Took(first));
+    let _ = scanned(&mut flow, &tv, DESCRIPTION);
+    let _ = press(&mut flow, &tv, "Not here", 0);
     flow.at_lock();
     let held = flow.inner();
     assert_eq!(held.at, Step::Vault);
@@ -328,6 +269,7 @@ fn back_keeps_the_kind_and_a_lock_leaves_nothing() {
     assert_eq!(held.kind, Kind::NativeSegwit);
     assert_eq!((held.m, held.n), (1, 1));
     assert!(held.taken.is_empty() && !StepFlow::begun(held));
+    assert!(row_heads(&flow, &tv).is_empty());
 }
 
 /// Invariant: Each way in over the open slot asks Add a key for the slot: Type the words on the words, codex32 on its own form, with what the slots take; Other forms opens its rows, Krux code among them, and asks nothing.
@@ -539,6 +481,7 @@ fn a_taproot_wallet_rebuilt_from_share_sheets_keeps_its_name() {
     assert_eq!(flow.inner().at, Step::Description, "two of three keys wait");
     let _ = scanned(&mut flow, &tv, &sheet(&[1, 2]));
     assert_eq!(flow.inner().at, Step::Seeds, "the keys are all in hand");
+    assert_eq!((flow.inner().m, flow.inner().n), (2, 3));
     for _ in 0..3 {
         let _ = press(&mut flow, &tv, "Not here", 0);
     }
@@ -606,7 +549,11 @@ fn the_way_forward_after_back_opens_the_descriptions_slots_again() {
     let _ = press(&mut flow, &tv, "Not here", 0);
     let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
     assert_eq!(flow.inner().at, Step::Description);
-    let _ = seen(route::<Restore>(&mut flow, FlowMsg::ForwardAgain, &tv.ctx()));
+    let _ = seen(route::<Restore>(
+        &mut flow,
+        FlowMsg::ForwardAgain,
+        &tv.ctx(),
+    ));
     assert_eq!(flow.inner().at, Step::Seeds);
     assert_eq!(row_heads(&flow, &tv).len(), 1);
 }
@@ -643,11 +590,13 @@ fn a_key_that_comes_in_after_the_wallet_is_made_is_none_of_its_seeds() {
     ));
     let _ = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
     assert_eq!(flow.inner().at, Step::Check);
-    let before = flow.inner().filled();
-    let _ = say(&mut flow, &tv, Own::Took(fps[1]));
-    assert_eq!(
-        flow.inner().filled(),
-        before,
+    // Its own key leaves, so a slot would have room: the wallet is still made of what it was.
+    let now = TestView::device().with_key(b);
+    let gone = Changed::Session(session::Changed::KeyGone(KeyId::minted(0)));
+    let _ = <Restore as Feature>::notice(&mut flow, &Notice::Shared(&gone), &now.ctx());
+    let _ = say(&mut flow, &now, Own::Took(fps[1]));
+    assert!(
+        row_heads(&flow, &now).is_empty(),
         "no loose key joins the wallet"
     );
 }
@@ -704,6 +653,13 @@ fn a_wallet_waiting_for_its_confirmation_shows_no_old_reason_and_ends_on_check()
         "no reason beside the sheet"
     );
     assert_eq!(flow.inner().at, Step::Seeds, "it waits for the hold");
+    let id = faraday_kernel::WalletId::minted(0);
+    let asked = answer(&mut flow, session::Done::ConfirmWallet(Ok(id)));
+    assert!(matches!(
+        asked,
+        faraday_kernel::shared::AnyChange::Session(session::Change::ConfirmWallet(_))
+    ));
+    assert_eq!(flow.inner().at, Step::Check);
 }
 
 /// Invariant: A refusal of Make the wallet is about the wallet as it stood: going back a step, or opening another from Your choices, takes it away, and the Seeds step drawn again shows no refusal for a wallet that was not made.
@@ -722,21 +678,31 @@ fn a_refusal_of_make_goes_when_another_step_opens() {
         .map(|k| k.fingerprint)
         .next()
         .expect("the key is loaded");
-    let mut flow = at_seeds(&tv);
-    let _ = say(&mut flow, &tv, Own::Took(fp));
-    let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
-    let (_, reply) = faraday_app_test::changed(asked.changes.remove(0));
-    let (msg, _) = reply(faraday_kernel::shared::Done::Session(
-        session::Done::AddWallet(Err(session::AddRefusal::Refused(
-            faraday_keys::Refusal::Words(faraday_text::Text::of("x")),
-        ))),
-    ));
-    let _ = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
-    assert_eq!(refusals(&flow, &tv).len(), 1, "the session's refusal shows");
-    let _ = seen(route::<Restore>(&mut flow, FlowMsg::Back, &tv.ctx()));
-    let _ = press(&mut flow, &tv, "I have the seed", 0);
-    assert_eq!(flow.inner().at, Step::Seeds);
-    assert!(refusals(&flow, &tv).is_empty());
+    for ways in [
+        [FlowMsg::Back, FlowMsg::ForwardAgain],
+        [
+            FlowMsg::Back,
+            FlowMsg::Own(Own::SeedFile(faraday_kernel::FileId::minted(100))),
+        ],
+        [FlowMsg::Open(Step::Kind), FlowMsg::Open(Step::Seeds)],
+    ] {
+        let mut flow = at_seeds(&tv);
+        let _ = say(&mut flow, &tv, Own::Took(fp));
+        let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+        let (_, reply) = faraday_app_test::changed(asked.changes.remove(0));
+        let (msg, _) = reply(faraday_kernel::shared::Done::Session(
+            session::Done::AddWallet(Err(session::AddRefusal::Refused(
+                faraday_keys::Refusal::Words(faraday_text::Text::of("x")),
+            ))),
+        ));
+        let _ = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
+        assert_eq!(refusals(&flow, &tv).len(), 1, "the session's refusal shows");
+        for way in ways {
+            let _ = seen(route::<Restore>(&mut flow, way, &tv.ctx()));
+        }
+        assert_eq!(flow.inner().at, Step::Seeds);
+        assert!(refusals(&flow, &tv).is_empty());
+    }
 }
 
 // ---- a description ----
@@ -819,23 +785,25 @@ pub(crate) fn described_slots(flow: &State) -> Option<usize> {
     flow.inner().described.as_ref().map(|d| d.slots.len())
 }
 
-/// Invariant: Scan it on Kind asks the scanner for a wallet; the description it reads fills the kind, the quorum and a slot for each of its keys ("Key k of the wallet") and opens Seeds; pieces that do not yet say the whole wallet wait on Description, which counts the keys in hand, until the last one arrives; a text that is no description, a key with no origin, one key used twice (BIP-388's keys are distinct) and a wallet of another network are refused with their words, and leave the flow where it was.
-/// Regression: A scanned description is dropped or read as the seeds' kind at its own quorum, a piece is taken for the whole wallet, a bare xpub fills a slot with a guessed origin, or a description using one key twice loads.
+/// Invariant: A scanned description fills the kind, the quorum and a slot for each of its keys ("Key k of the wallet") and opens Seeds; pieces that do not yet say the whole wallet wait on Description, which counts the keys in hand, until the last one arrives; a text that is no description, or one of a key with no origin, is refused with its words and leaves the flow where it was.
+/// Regression: A scanned description is dropped or read as the seeds' kind at its own quorum, a piece is taken for the whole wallet, or a bare xpub fills a slot with a guessed origin.
 /// Owner: app
 #[test]
 fn a_scanned_description_fills_the_kind_quorum_and_its_slots() {
     let tv = TestView::device();
     let mut flow = started(&tv);
-    let asked = press(&mut flow, &tv, "Scan it", 0);
-    assert!(matches!(
-        asked.outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Wallet)]
-    ));
     let read = scanned(&mut flow, &tv, DESCRIPTION);
     assert!(read.notes.is_empty(), "{:?}", noted(&tv, &read));
     assert_eq!(flow.inner().at, Step::Seeds);
     assert_eq!(flow.inner().kind, Kind::Multi);
-    assert_eq!((flow.inner().m, flow.inner().n), (2, 3));
+    assert!(matches!(
+        StepFlow::answer(flow.inner(), Step::Quorum),
+        Some(crate::Answer::Quorum {
+            m: 2,
+            n: 3,
+            account: Some(1)
+        })
+    ));
     assert_eq!(described_slots(&flow), Some(3));
     assert!(row_heads(&flow, &tv).is_empty(), "no slot is filled yet");
     assert_eq!(
@@ -883,20 +851,6 @@ fn a_scanned_description_fills_the_kind_quorum_and_its_slots() {
         assert_eq!(flow.inner().at, Step::Kind, "{text}");
         assert!(flow.inner().described.is_none());
     }
-    // One key twice, under another origin: BIP-388's keys are distinct, so the policy refuses it.
-    let first = DESCRIPTION
-        .split([',', ')'])
-        .find(|p| p.starts_with('['))
-        .expect("a key");
-    let again = first.replacen("[bf459b98/48h/0h/1h/2h]", "[00000001/48h/0h/7h/2h]", 1);
-    let twice = DESCRIPTION.replacen("(2,", &format!("(2,{again},"), 1);
-    let mut flow = started(&tv);
-    let seen = scanned(&mut flow, &tv, &twice);
-    let said = noted(&tv, &seen);
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].contains(en.bip_policy_repeated_key), "{said:?}");
-    assert_eq!(flow.inner().at, Step::Kind);
-    assert!(flow.inner().described.is_none());
 }
 
 /// Invariant: A described wallet's slots take only the description's keys: a seed of the description fills its slot, another seed is refused with the slots' words, Not here fills the next empty slot so Make the wallet stands, a slot Not here pressed is empty again, and Make the wallet asks the session for the description's own wallet: with one seed typed and two Not here, its first receive addresses are the ones Bitcoin Core gives for the description.
@@ -991,19 +945,16 @@ fn a_described_wallet_is_its_descriptions_own_and_not_here_fills_a_slot() {
 /// Owner: app
 #[test]
 fn a_multisig_slot_takes_its_xpub_with_its_origin() {
-    let tv = TestView::device().with_key(faraday_testkit::TestSeed {
+    let ordinary = faraday_testkit::TestSeed {
         name: "ordinary",
         words: ORDINARY,
-    });
-    let fp = tv
-        .ctx()
-        .view
-        .session
-        .keys()
-        .all()
-        .map(|k| k.fingerprint)
-        .next()
-        .expect("the key is loaded");
+    };
+    let tv = TestView::device()
+        .with_key(ordinary)
+        .with_key(test_seeds()[0]);
+    let cx = tv.ctx();
+    let mut fps = cx.view.session.keys().all().map(|k| k.fingerprint);
+    let (fp, other) = (fps.next().expect("a key"), fps.next().expect("another"));
     let mut flow = started(&tv);
     let _ = press(&mut flow, &tv, MULTI, 0);
     let _ = say(&mut flow, &tv, Own::Account(None));
@@ -1047,9 +998,17 @@ fn a_multisig_slot_takes_its_xpub_with_its_origin() {
     }
     let _ = scanned(&mut flow, &tv, &key(1));
     let twice = scanned(&mut flow, &tv, &key(1));
-    assert_eq!(twice.notes.len(), 1, "a key in hand is not taken again");
+    let in_hand = Text::fill(en.restore_key_in_hand, &["2"]);
+    assert_eq!(noted(&tv, &twice), [in_hand.as_str()]);
+    let early = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
+    assert!(early.changes.is_empty(), "no wallet of two keys of three");
     let _ = scanned(&mut flow, &tv, &key(2));
-    assert_eq!(flow.inner().filled(), (3, 3));
+    let _ = say(&mut flow, &tv, Own::Took(other));
+    assert_eq!(
+        flow.inner().filled(),
+        (3, 3),
+        "no slot is left for a fourth"
+    );
     let mut asked = seen(route::<Restore>(&mut flow, FlowMsg::Forward, &tv.ctx()));
     let change = asked
         .changes
@@ -1075,7 +1034,7 @@ fn a_multisig_slot_takes_its_xpub_with_its_origin() {
 }
 
 /// A multisig of `kind` with no description at its Seeds step, every slot open, at account 0.
-fn without_description(tv: &TestView, kind: Kind) -> State {
+pub(crate) fn without_description(tv: &TestView, kind: Kind) -> State {
     let mut flow = started(tv);
     let i = Kind::ALL
         .iter()
@@ -1090,7 +1049,7 @@ fn without_description(tv: &TestView, kind: Kind) -> State {
 }
 
 /// `key` as a Testnet key: the same key and chain code, `tpub`.
-fn on_testnet(key: &str) -> String {
+pub(crate) fn on_testnet(key: &str) -> String {
     let mut x: faraday_bip::bitcoin::bip32::Xpub = key.parse().expect("an xpub");
     x.network = faraday_bip::bitcoin::NetworkKind::Test;
     x.to_string()
@@ -1266,4 +1225,16 @@ fn a_piece_of_another_network_is_refused_as_it_arrives() {
     assert!(flow.inner().pieces.keys().is_empty());
     let _ = scanned(&mut flow, &tv, &share(&[1]));
     assert_eq!(flow.inner().pieces.keys().len(), 1);
+    // A whole wallet of another network is followed only alone, and only of a kind Restore makes.
+    let keys = [KEY, KEY_B].map(|k| format!("[9a6a2580/48h/1h/0h/2h]{}", on_testnet(k)));
+    let miniscript = format!("wsh(and_v(v:pk({}),pk({})))", keys[0], keys[1]);
+    let en = &faraday_strings::EN;
+    for (flow, text, said) in [
+        (&mut flow, tests_follow::TESTNET, en.restore_scan_network),
+        (&mut started(&tv), miniscript.as_str(), en.restore_scan_kind),
+    ] {
+        let refused = scanned(flow, &tv, text);
+        assert_eq!(noted(&tv, &refused), [said]);
+        assert!(refused.changes.is_empty());
+    }
 }

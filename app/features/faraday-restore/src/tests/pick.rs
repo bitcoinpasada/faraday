@@ -140,26 +140,6 @@ fn keys_asks_where_each_key_comes_from_over_the_keys_held() {
     );
 }
 
-/// Invariant: With no key loaded the pick lists nothing and the card asks the question itself, "Where does Key 1 come from?", over the ways in.
-/// Regression: Keys' question stood nowhere while nothing was loaded, so the ways in had nothing asking for them.
-/// Owner: app
-#[test]
-fn with_nothing_loaded_the_card_asks_where_the_key_comes_from() {
-    let tv = TestView::device();
-    let mut flow = started(&tv);
-    let _ = press(&mut flow, &tv, super::SINGLE, 0);
-    let _ = press(&mut flow, &tv, "I have the seed", 0);
-    assert_eq!(flow.inner().at, Step::Seeds);
-    let picked = pick_of(&flow, &tv).expect("the step declares its pick");
-    assert!(picked.1.is_empty(), "no key to list");
-    let (said, rows) = card_says(&flow, &tv);
-    assert!(!rows);
-    assert!(
-        said.iter().any(|h| h == "Where does Key 1 come from?"),
-        "{said:?}"
-    );
-}
-
 /// Invariant: A described wallet's Keys asks for Key 1 over the keys held: a key of no slot is drawn dimmed with the slots' words, the description's own key is offered and fills Key 1, and the question goes on to Key 2 with the card naming that key's fingerprint; a key whose fingerprint is a slot's but whose key at the slot's path is not the description's is refused when picked, and the slot stays empty.
 /// Regression: A loaded seed whose fingerprint alone matched a described slot filled it, so the wallet made was not the description's, or a key of no slot was offered (main 2ba176adc).
 /// Owner: app

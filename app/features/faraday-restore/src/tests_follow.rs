@@ -89,6 +89,55 @@ fn a_whole_description_of_another_network_asks_to_follow_and_a_move_carries_it()
     }
 }
 
+/// Invariant: A whole description the session follows at once (`Same`) is read there, its slots open under the name it carried and no custom path in force.
+/// Regression: The network changes and the description that changed it is gone, or the wallet comes back unnamed, or a path typed before it still holds Make the wallet back.
+/// Owner: app
+#[test]
+fn a_description_followed_at_once_is_read_under_its_name() {
+    let tv = TestView::device();
+    let mut flow = crate::tests::at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::CustomPath);
+    let _ = say(
+        &mut flow,
+        &tv,
+        Own::Field(faraday_text_field::Msg::Fill(
+            faraday_text::secret::SecretText::of("m/x"),
+        )),
+    );
+    let _ = say(&mut flow, &tv, Own::UseTyped);
+    assert_eq!(crate::tests::refusals(&flow, &tv).len(), 1);
+    let _ = seen(route::<crate::Restore>(
+        &mut flow,
+        faraday_kernel::FlowMsg::Back,
+        &tv.ctx(),
+    ));
+    let named = crate::tests::share(&[0, 1, 2])
+        .replace("m/48'/0'", "m/48'/1'")
+        .split(' ')
+        .map(|w| {
+            w.split_once('\n')
+                .filter(|(k, _)| k.starts_with("xpub"))
+                .map_or_else(
+                    || w.to_owned(),
+                    |(k, rest)| format!("{}\n{rest}", crate::tests::on_testnet(k)),
+                )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let mut asked = scanned(&mut flow, &tv, &named);
+    let now = TestView::device_on(Network::Testnet);
+    let _ = answer(
+        &mut flow,
+        &now,
+        &mut asked,
+        Done::Follow(Ok(Followed::Same)),
+    );
+    assert_eq!(flow.inner().at, Step::Seeds);
+    let d = flow.inner().described.as_ref().expect("the description");
+    assert_eq!(d.name.as_ref().map(Text::as_str), Some("T"));
+    assert!(crate::tests::refusals(&flow, &now).is_empty());
+}
+
 /// Invariant: The build after a move shows Restore's page with the carried description read on the session's network: the Vault question asked first, then its slots open on Seeds under the name it carried; an entry that does not read whole starts a new flow and shows nothing.
 /// Regression: The carried description was taken in but the page never shown, so the person ended on Home in the new mode with their wallet gone; or a torn entry brought back half a wallet.
 /// Owner: app
@@ -220,6 +269,11 @@ fn share_files_are_read_in_turn_and_a_file_gone_is_said() {
     assert!(said.is_empty(), "{said:?}");
     assert_eq!(flow.inner().at, Step::Seeds);
     assert_eq!(described_slots(&flow), Some(3));
+    // Another wallet's sheets over the description read: Restore begins again on them.
+    let mut flow = flow;
+    let again = say(&mut flow, &tv, Own::Sheets(vec![FileId::minted(100)]));
+    assert_eq!(again.changes.len(), 1);
+    assert_eq!(described_slots(&flow), None);
     let (flow, said) = read(vec![Err(faraday_keys::Refusal::NoSuchFile)]);
     assert_eq!(said, [faraday_strings::EN.restore_scan_not_description]);
     assert_eq!(flow.inner().at, Step::Description);

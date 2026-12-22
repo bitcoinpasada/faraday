@@ -205,6 +205,7 @@ fn a_path_that_is_none_is_refused_in_place_of_make() {
     for bad in [
         "m".to_owned(),
         "m/84'/x".to_owned(),
+        "m/+5".to_owned(),
         "m/2147483648".to_owned(),
         many(17),
     ] {
@@ -325,6 +326,9 @@ fn its_xpub_typed_fills_the_slot_at_the_path() {
         let _ = press(&mut flow, &tv, en.create_use_xpub, 0);
         assert_eq!(field(&flow, &tv).and_then(|f| f.2), Some(said), "{text}");
         assert_eq!(flow.inner().filled().0, 1, "{text}");
+        let key = faraday_text_field::Msg::Key(Key::Char('x'));
+        let _ = say(&mut flow, &tv, Own::Field(key));
+        assert_eq!(field(&flow, &tv).and_then(|f| f.2), None, "typed anew");
     }
     typed(&mut flow, &tv, &described_key(1));
     let _ = press(&mut flow, &tv, en.create_use_xpub, 0);
@@ -389,7 +393,13 @@ fn a_typed_xpubs_field_closes_when_its_slot_is_filled() {
     let [a, b, c] = faraday_testkit::test_seeds();
     let tv = TestView::device().with_key(a).with_key(b).with_key(c);
     let cx = tv.ctx();
-    let fps: Vec<_> = cx.view.session.keys().all().map(|k| k.fingerprint).collect();
+    let fps: Vec<_> = cx
+        .view
+        .session
+        .keys()
+        .all()
+        .map(|k| k.fingerprint)
+        .collect();
     let mut flow = started(&tv);
     let _ = press(&mut flow, &tv, MULTI, 0);
     let _ = seen(route::<crate::Restore>(&mut flow, FlowMsg::Forward, &cx));
