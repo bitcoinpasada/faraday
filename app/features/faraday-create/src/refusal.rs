@@ -57,8 +57,6 @@ pub enum Refusal {
     Made,
     /// A press the card never draws: a replayed message, or a slot that is not there.
     NotOffered,
-    /// A control drawn for a part that is not built on this branch yet: refused, not live.
-    NotBuilt,
 }
 
 /// What the flow says in passing: a note the frame shows, whatever page is on.

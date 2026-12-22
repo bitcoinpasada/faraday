@@ -41,9 +41,9 @@ fn a_refused_keys_reason_goes_with_its_words() {
     let (tv, s) = (view(), Session::of(&[]));
     let c = cx(&tv, &s);
     let mut f = begun(&c);
+    let _ = card(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
+    let _ = card(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
     for p in [
-        Press::Kind(NewKind::NativeSegwit.index()),
-        Press::Backup(Form::Words.code()),
         Press::Making(P::Words(12)),
         Press::Making(P::Typing(false)),
         Press::OtherWays,

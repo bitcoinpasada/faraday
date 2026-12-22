@@ -97,7 +97,7 @@ fn a_cosigners_key_stands_only_at_the_account_it_is_for() {
     assert_eq!(rows(&f, &tv, &s)[1], waits, "account 1 again");
 }
 
-/// Invariant: BIP-87's path chosen for a multisig empties the slot of a cosigner's key at the kind's own path and takes one at BIP-87's alone; the wallet made has every key at m/87' and the account chosen, a held key's worked out there.
+/// Invariant: BIP-87's path chosen for a multisig empties the slot of a cosigner's key at the kind's own path and takes one at BIP-87's alone, whose version names no other script; the wallet made has every key at m/87' and the account chosen, a held key's worked out there.
 /// Regression: The path row changes what is drawn and not where the held keys are taken, or keeps a cosigner's key at the other path, so the wallet mixes two paths no other wallet makes it at.
 /// Owner: app
 #[test]
@@ -120,6 +120,12 @@ fn bip87_is_the_path_of_every_key_or_of_none() {
     assert_eq!(rows(&f, &tv, &s).len(), 1, "the key at BIP-48's path goes");
     let _ = onward(&mut f, &tv, &s);
     assert!(!scanned(&mut f, &c, 1, &bip48), "not at BIP-87's path");
+    // The path says no script; the version of a nested multisig's key does.
+    let (origin, xpub) = bip87.split_once(']').expect("an origin");
+    let nested = faraday_bip::slip132::Script::NestedMultisig;
+    let ypub = faraday_bip::slip132::encode(xpub, nested).expect("a Ypub");
+    let ypub = format!("{origin}]{}", ypub.as_str());
+    assert!(!scanned(&mut f, &c, 1, &ypub), "another script's key");
     assert!(scanned(&mut f, &c, 1, &bip87));
     let policy = make(&mut f, &tv, &s);
     let paths: Vec<_> = policy
@@ -130,7 +136,7 @@ fn bip87_is_the_path_of_every_key_or_of_none() {
     assert_eq!(paths, vec![Some("87'/0'/1'".to_string()); 2]);
 }
 
-/// Invariant: A cosigner's key whose path is of another network's coin type than its xpub's, or whose version names another script than the slot's, fills no slot, alone or in a descriptor, and the step says why.
+/// Invariant: A cosigner's key whose path is of another network's coin type than its xpub's, or whose version names another script than the slot's, or a descriptor's key at another path, fills no slot, alone or in a descriptor, and the step says why.
 /// Regression: A zpub or a testnet path is taken for a multisig's slot since its purpose fits, so the wallet's addresses are not those of the cosigner's signer.
 /// Owner: app
 #[test]
@@ -144,15 +150,22 @@ fn a_key_of_another_coin_or_script_fills_no_slot() {
     assert_ne!(coin, key.as_str());
     let script = format!("[73c5da0a/48h/0h/0h/2h]{ZPUB}");
     let nested = format!("sh(wsh(sortedmulti(1,{}/<0;1>/*)))", key.as_str());
-    let of_coin = |r: &CosignerRefusal| matches!(r, CosignerRefusal::OtherCoin);
-    let of_script = |r: &CosignerRefusal| matches!(r, CosignerRefusal::OtherScript { .. });
+    type Why = fn(&CosignerRefusal) -> bool;
+    let of_coin: Why = |r| matches!(r, CosignerRefusal::OtherCoin);
+    let of_script: Why = |r| matches!(r, CosignerRefusal::OtherScript { .. });
     // The reader of the version refuses a zpub at a multisig's path before the slot's rule does.
-    let of_version = |_: &CosignerRefusal| true;
-    let cases: [(String, &dyn Fn(&CosignerRefusal) -> bool); 4] = [
-        (coin.clone(), &of_coin),
-        (format!("wsh(sortedmulti(1,{coin}/<0;1>/*))"), &of_coin),
-        (script, &of_version),
-        (nested, &of_script),
+    let of_version: Why = |_| true;
+    let of_path: Why = |r| matches!(r, CosignerRefusal::OtherPath { .. });
+    let legacy = Session::of(&[1]).text(0, NewKind::Legacy, 0);
+    let cases: [(String, Why); 5] = [
+        (
+            format!("wsh(sortedmulti(1,{}/<0;1>/*))", legacy.as_str()),
+            of_path,
+        ),
+        (coin.clone(), of_coin),
+        (format!("wsh(sortedmulti(1,{coin}/<0;1>/*))"), of_coin),
+        (script, of_version),
+        (nested, of_script),
     ];
     for (i, (text, why)) in cases.into_iter().enumerate() {
         let mut f = two_keys(&tv, &s);
@@ -198,12 +211,8 @@ fn a_codex32_sets_key_fills_the_slot_that_asked_for_it() {
     let (tv, s) = (view(), Session::of(&[0]));
     let c = cx(&tv, &s);
     let set = |f: &Run| facts(f, &tv, &s).iter().any(|v| v.contains("cash"));
-    for (form, by_hand) in [
-        (Form::Codex32, false),
-        (Form::Codex32, true),
-        (Form::Words, false),
-        (Form::Words, true),
-    ] {
+    for (taken, by_hand) in [(true, false), (true, true), (false, false), (false, true)] {
+        let form = if taken { Form::Codex32 } else { Form::Words };
         let mut f = begun(&c);
         let _ = card(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
         let _ = card(&mut f, &tv, &s, Press::Backup(form.code()));
@@ -219,7 +228,6 @@ fn a_codex32_sets_key_fills_the_slot_that_asked_for_it() {
             })
         };
         let fx = seen(route::<MakeWallet>(&mut f, FlowMsg::Own(own), &c));
-        let taken = form == Form::Codex32;
         assert_eq!(rows(&f, &tv, &s).len(), usize::from(taken));
         assert_eq!(matches!(fx.thens.as_slice(), [FlowMsg::Forward]), taken);
         if taken {
@@ -351,4 +359,69 @@ fn another_slot_opened_over_rolls_asks_first() {
     let _ = card(&mut f, &tv, &s, Press::Making(P::Undo));
     change(&mut f, &tv, &s, 0);
     assert!(!drawn_presses(f.inner(), &tv, &s).contains(&Press::MakingKeep));
+}
+
+/// Invariant: A key that leaves the session takes the making with it from a slot that is then no longer the one drawn: Key 2's rolls go, Key 1 stands a fresh making, and a digit typed is Key 1's.
+/// Regression: Key 2's making is kept under a slot nobody sees and takes the digits typed for Key 1.
+/// Owner: app
+#[test]
+fn a_key_gone_from_key_1_puts_away_the_making_on_key_2() {
+    use faraday_key_making::Press as P;
+    let (tv, s) = (view(), Session::of(&[0]));
+    let mut f = two_keys(&tv, &s);
+    for p in [
+        Press::SlotHere(0, s.fp(0)),
+        Press::KeyOnCard(1),
+        Press::Making(P::Words(12)),
+        Press::Making(P::Typing(false)),
+        Press::Making(P::Roll(2)),
+    ] {
+        let _ = card(&mut f, &tv, &s, p);
+    }
+    let none = Session::of(&[]);
+    let gone = faraday_kernel::shared::Changed::Session(session::Changed::KeyGone(s.id(0)));
+    let _ = seen(<MakeWallet as faraday_kernel::Feature>::notice(
+        &mut f,
+        &faraday_kernel::Notice::Shared(&gone),
+        &cx(&tv, &none),
+    ));
+    let making = |f: &Run| {
+        let card = f.inner().card.as_ref();
+        card.map(|k| (k.slot, k.making.progress().0))
+    };
+    assert_eq!(making(&f), Some((0, 0)));
+    let _ = card(&mut f, &tv, &none, Press::Making(P::Words(12)));
+    let digit = Own::Key(faraday_port::event::Key::Char('3'));
+    let _ = seen(route::<MakeWallet>(
+        &mut f,
+        FlowMsg::Own(digit),
+        &cx(&tv, &none),
+    ));
+    assert_eq!(making(&f), Some((0, 1)));
+}
+
+/// Invariant: The wallet made here and then removed from the session, on another page, opens its quorum again with the keys in their slots; another wallet removed changes nothing.
+/// Regression: Check goes on naming a wallet that is gone, and Back up now begins on nothing.
+/// Owner: app
+#[test]
+fn a_made_wallet_removed_elsewhere_is_no_longer_made() {
+    let both = Session::of(&[0, 1]);
+    let made = both.wallet(0, NewKind::Multi, &[0, 1], 2, 0);
+    let (tv, s) = (view(), both.with_wallets(vec![made]));
+    let mut f = two_keys(&tv, &s);
+    for k in 0..2u8 {
+        let _ = card(&mut f, &tv, &s, Press::SlotHere(k, s.fp(usize::from(k))));
+    }
+    let _ = make(&mut f, &tv, &Session::of(&[0, 1]));
+    for (id, at) in [(1, Step::Check), (0, Step::Quorum)] {
+        let gone = session::Changed::WalletGone(WalletId::minted(id));
+        let gone = faraday_kernel::shared::Changed::Session(gone);
+        let _ = seen(<MakeWallet as faraday_kernel::Feature>::notice(
+            &mut f,
+            &faraday_kernel::Notice::Shared(&gone),
+            &cx(&tv, &s),
+        ));
+        assert_eq!(f.inner().at, at);
+    }
+    assert_eq!(rows(&f, &tv, &s).len(), 2);
 }

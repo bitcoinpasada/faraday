@@ -70,7 +70,7 @@ impl Refusal {
             Refusal::Keys(why) => faraday_present::refused::refusal_words(s, why),
             Refusal::Lock(_) => Text::of(s.keygen_not_made_yet),
             Refusal::Made => Text::of(s.create_made_already),
-            Refusal::NotOffered | Refusal::NotBuilt => Text::of(s.keygen_not_yet),
+            Refusal::NotOffered => Text::of(s.keygen_not_yet),
         }
     }
 }
