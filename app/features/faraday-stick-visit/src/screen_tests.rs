@@ -193,6 +193,53 @@ fn name_taken_draws_overwrite_only_with_the_hash() {
     }
 }
 
+/// The tag of the row of `name` in each of the visit's two cards, In Faraday's and the stick's.
+fn tags(state: &State, view: &TestView, name: &str) -> [Option<String>; 2] {
+    use faraday_organisms::content::{Block, Content};
+    let tag = |card: &Content<'_, Press>| {
+        let rows = card.0.iter().filter_map(|b| match b {
+            Block::MoreRows(rows) => Some(rows),
+            _ => None,
+        });
+        let row = rows.flatten().find(|r| r.row.headline.as_str() == name)?;
+        let (tag, _) = row.row.trailing.as_ref()?;
+        Some(tag.as_str().to_owned())
+    };
+    view.showing(|v, show| {
+        let (faraday, stick) = StickVisit::present(state, v, show).into_cards();
+        [tag(&faraday), tag(&stick)]
+    })
+}
+
+/// Invariant: A file waiting in Faraday is tagged as on the stick only while the stick lists the very file, at its size: a later file of the name of one written is tagged as any other that waits, and so is one whose namesake the stick no longer lists; the stick's row is tagged as in Faraday only while Faraday holds that file.
+/// Regression: The mark was kept by name, so a new file under a written file's name was drawn as on the stick already though the stick held the old one, and a written file was still drawn as in Faraday, which no longer had it.
+/// Owner: app
+#[test]
+fn a_file_is_tagged_on_the_stick_only_while_it_is_that_file() {
+    let v = |files: &[(&str, u64)], outbox: &[&str]| {
+        let view = TestView::device().with_sticks(vec![stick(files)]);
+        outbox.iter().fold(view, |v, n| v.with_outbox_named(n))
+    };
+    let on = [("x.txt", 5)];
+    let both = ["y.txt", "x.txt"];
+    let mut state = arrived(&v(&on, &both));
+    // x.txt is the second file the session holds.
+    let file = faraday_kernel::FileId::minted(1);
+    let id = StickId(Text::of("a"));
+    state.same.written(&id, "x.txt", 5, file);
+    let [here, there] = tags(&state, &v(&on, &both), "x.txt");
+    let [waits, _] = tags(&state, &v(&on, &both), "y.txt");
+    assert!(here != waits && there.is_some());
+    // Another x.txt, the only file there is now: the one written has left Faraday.
+    let now = tags(&state, &v(&on, &["x.txt"]), "x.txt");
+    assert_eq!(now, [waits.clone(), None]);
+    // The stick no longer lists it, or lists it at another size.
+    for files in [&[][..], &[("x.txt", 6)][..]] {
+        let [here, _] = tags(&state, &v(files, &both), "x.txt");
+        assert_eq!(here, waits);
+    }
+}
+
 /// What the page's Outbox rows say: each row's headline, its trailing tag and whether it has a press.
 fn outbox_rows(state: &State, view: &TestView) -> Vec<(String, String, bool)> {
     view.showing(|v, show| {

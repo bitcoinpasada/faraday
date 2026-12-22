@@ -325,7 +325,7 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
                 && bytes.expose().len() as u64 == size
                 && sha == theirs
             {
-                state.same.put(&ask.stick, &ask.name, size, !send.inbox);
+                state.same.alike(&ask.stick, &ask.name, size, send.id);
             }
             Effects::none()
         }
@@ -469,7 +469,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             if faraday_fat::same_name(&wrote_as, &ask.name) {
                 state
                     .same
-                    .put(&ask.stick, &wrote_as, flight.size, !flight.inbox);
+                    .written(&ask.stick, &wrote_as, flight.size, flight.id);
             }
             state.wrote.push(wrote_as.clone());
             state.log.push(Logged::Wrote {

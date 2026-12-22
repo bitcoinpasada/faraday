@@ -1,7 +1,7 @@
 use core::marker::PhantomData;
 
 use faraday_kernel::medium::Words;
-use faraday_kernel::session::FileKind;
+use faraday_kernel::session::{FileKind, FileView};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel, MoreRow};
 use faraday_organisms::{
@@ -157,11 +157,7 @@ pub(crate) fn faraday(
         }]));
     }
     let outbox = view.session.outbox();
-    let mark = |name: &Text, out: bool| {
-        stick
-            .and_then(|st| state.same.find(&st.id, name))
-            .is_some_and(|k| k.out_row == out)
-    };
+    let same = |f: &FileView| stick.is_some_and(|st| state.same.on(st, &f.name, f.id));
     for (group, label) in [
         (Exposure::Public, s.files_public),
         (Exposure::Sealed, s.files_written_sealed),
@@ -174,7 +170,7 @@ pub(crate) fn faraday(
             .map(|(i, f)| {
                 let says = file_says::outbox(view, s, f, words::kind_name(s, f.kind));
                 let held = says.held;
-                let (tag, tone) = if !held && usable && mark(&f.name, true) {
+                let (tag, tone) = if !held && usable && same(f) {
                     (Words::of(s, m).on_this_cap(), Role::Ok)
                 } else {
                     says.tag
@@ -440,10 +436,10 @@ fn stick_column(
                     words::size_text(s, *size).as_str()
                 )
             };
-            let held = state
-                .same
-                .find(&st.id, name)
-                .is_some_and(|k| k.size == *size);
+            // Only while Faraday holds it still: a file written from the Outbox has left it.
+            let session = view.session;
+            let held = (session.outbox().iter().chain(session.inbox()))
+                .any(|f| state.same.on(st, name, f.id));
             let tag = held.then_some((s.visit_in_faraday, Role::Ok.paint()));
             let pick = !settings && unread.is_none() && u16::try_from(i).is_ok();
             // Every file but the settings file has its ⋮ (F54).

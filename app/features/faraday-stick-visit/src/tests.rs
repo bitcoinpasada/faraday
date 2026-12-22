@@ -159,6 +159,12 @@ fn answered(change: faraday_kernel::ChangeFor<Msg>, bytes: &[u8]) -> Msg {
     reply(done).0
 }
 
+/// Whether Faraday's `file` is known the same as `n.txt` of stick `a`, listed at `size`.
+fn known_same(state: &State, size: u64, file: FileId) -> bool {
+    let on = stick("a", false, &[("n.txt", size)]);
+    state.same.on(&on, "n.txt", file)
+}
+
 /// What an ask asks of the disk process.
 fn asked_of(ask: faraday_kernel::AskFor<Msg>) -> PortAsk {
     asked(ask).0
@@ -562,7 +568,7 @@ fn a_copied_file_is_the_same_only_under_the_name_it_came_with() {
     let mut state = State::new(None);
     let file = FileId::minted(100);
     let _ = run(&mut state, &view, put_msg(false, file, "n-2.txt", true));
-    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    assert!(!known_same(&state, 3, file));
     let none = Msg::Put {
         ask: ask(1, "a", "n.txt"),
         own: false,
@@ -572,13 +578,13 @@ fn a_copied_file_is_the_same_only_under_the_name_it_came_with() {
         kept: None,
     };
     let _ = run(&mut state, &view, none);
-    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    assert!(!known_same(&state, 3, file));
     assert!(matches!(
         state.log.as_slice(),
         [Logged::KeptAs(..), Logged::NotRead(..)]
     ));
     let _ = run(&mut state, &view, put_msg(false, file, "n.txt", true));
-    assert_eq!(state.same.find(&id("a"), "n.txt").map(|m| m.size), Some(3));
+    assert!(known_same(&state, 3, file));
 }
 
 /// Invariant: Overwrite on the name-taken sheet sends the write over only with the SHA-256 of the file on the stick, else beside it, and the bytes sent again must still be those first sent.
@@ -806,7 +812,7 @@ fn files_are_marked_the_same_only_by_name_size_and_hash() {
     let mut changes = hashed.changes;
     let other = answered(changes.remove(0), b"world");
     let _ = run(&mut state, &both, other);
-    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    assert!(!known_same(&state, 5, FileId::minted(0)));
     let hashed = run(
         &mut state,
         &both,
@@ -818,7 +824,7 @@ fn files_are_marked_the_same_only_by_name_size_and_hash() {
     let mut changes = hashed.changes;
     let same = answered(changes.remove(0), b"hello");
     let _ = run(&mut state, &both, same);
-    assert!(state.same.find(&id("a"), "N.TXT").is_some());
+    assert!(known_same(&state, 5, FileId::minted(0)));
     let _ = run(
         &mut state,
         &both,
@@ -829,7 +835,7 @@ fn files_are_marked_the_same_only_by_name_size_and_hash() {
     );
     let one = TestView::device().with_sticks(vec![stick("b", false, &[])]);
     let _ = facts(&mut state, &one);
-    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    assert!(!known_same(&state, 5, FileId::minted(0)));
 }
 
 /// Invariant: Faraday Demo's pills plug a stick's folder in or pull it; on a device, whose sticks are put in by hand, a press does nothing.
@@ -1467,7 +1473,7 @@ fn a_compare_begun_before_a_pull_marks_nothing_after_it() {
     let _ = facts(&mut state, &other);
     let _ = facts(&mut state, &with);
     let _ = run(&mut state, &with, late);
-    assert!(state.same.find(&id("a"), "n.txt").is_none());
+    assert!(!known_same(&state, 5, FileId::minted(0)));
 }
 
 fn with_vaults(mut s: StickInfo, vaults: &[&str]) -> StickInfo {

@@ -243,6 +243,7 @@ impl Feature for StickVisit {
 /// kept a tick of the same name on another stick).
 fn deleted(state: &mut State, stick: &StickId, name: &Text, cx: &Ctx<'_>) -> Fx {
     crate::left::gone(state, stick, name);
+    state.same.forget(stick, name);
     let shown = cx.view.facts.sticks.listed.get(state.shown);
     if shown.is_none_or(|s| s.id == *stick) {
         state.inn.retain(|n| n != name);

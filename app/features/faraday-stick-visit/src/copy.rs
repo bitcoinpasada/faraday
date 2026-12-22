@@ -183,7 +183,7 @@ pub(crate) fn put_answer(
                 .push(Logged::KeptAs(ask.name.clone(), kept.name.clone()));
         }
         if kept.name == ask.name {
-            state.same.put(&ask.stick, &ask.name, size, false);
+            state.same.alike(&ask.stick, &ask.name, size, kept.file);
         }
         return Effects::none();
     }
@@ -206,7 +206,7 @@ pub(crate) fn put_answer(
             .push(Logged::KeptAs(ask.name.clone(), kept.name.clone()));
     }
     if kept.name == ask.name {
-        state.same.put(&ask.stick, &ask.name, size, false);
+        state.same.alike(&ask.stick, &ask.name, size, kept.file);
     }
     // A file Import and load copied loads at the pull, whatever name the Inbox kept it under; a
     // secret only on the person's own tick, as for a new file, though the Inbox already held it.
