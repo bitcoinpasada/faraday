@@ -1443,3 +1443,130 @@ fn a_file_is_shown_as_what_reads_it_and_a_waiting_message_is_held() {
     assert!(waits(FileKind::Message, &held));
     assert!(!waits(FileKind::Wallet, &held));
 }
+
+/// The line inside the scan's picture, or none while no scan is on show.
+fn line_of(s: &State, view: &TestView) -> String {
+    view.showing(|v, show| match <Scan as Present>::present(s, v, show) {
+        Model::Scan(sheet) => sheet.state.as_str().to_owned(),
+        Model::Closed | Model::Qr(_) => String::new(),
+    })
+}
+
+/// The camera's answer to the scan's ask in `fx`: the stream it names, or why it gives none.
+fn camera_answers(
+    fx: &mut faraday_app_test::Seen<Msg, Out>,
+    answer: Result<AskId, faraday_port::camera::Failure>,
+) -> Msg {
+    let answer = answer.map(|stream| faraday_port::camera::Started { stream });
+    faraday_app_test::answer(fx.asks.remove(0), faraday_port::Answer::Camera(answer))
+}
+
+/// Sends `msg` and every message the update sends itself; the orders made on the way.
+fn settled(s: &mut State, view: &TestView, msg: Msg) -> Vec<faraday_port::Order> {
+    let mut waiting = vec![msg];
+    let mut orders = Vec::new();
+    while let Some(msg) = waiting.pop() {
+        let fx = seen(route::<Scan>(s, msg, &view.ctx()));
+        orders.extend(fx.orders);
+        waiting.extend(fx.thens);
+    }
+    orders
+}
+
+/// Invariant: The scan reads the stream of its own ask of the camera: an answer to an ask before it, a stream or a failure, changes nothing and orders nothing, and the answer to its own is the stream whose codes it takes; an answer that comes with no ask waiting turns the camera off.
+/// Regression: Scan, Cancel and Scan again before the camera answered left the scan on the first ask's dead stream, so every code before the camera was dropped, or a late failure ended it.
+/// Owner: app
+#[test]
+fn only_the_answer_to_the_scans_last_ask_is_its_camera() {
+    use faraday_port::Order;
+    use faraday_port::camera::Failure;
+    let view = TestView::device().with_selftest_passed();
+    for first in [Ok(stream(1)), Err(Failure::Unavailable)] {
+        let mut s = started(&view);
+        let ask = |s: &mut State| seen(route::<Scan>(s, Msg::Ask(ScanFor::Key), &view.ctx()));
+        let mut early = ask(&mut s);
+        let _ = send(&mut s, &view, Msg::Press(Press::Cancel));
+        let mut own = ask(&mut s);
+        let starting = line_of(&s, &view);
+        assert!(settled(&mut s, &view, camera_answers(&mut early, first)).is_empty());
+        assert_eq!(line_of(&s, &view), starting);
+        assert!(settled(&mut s, &view, camera_answers(&mut own, Ok(stream(2)))).is_empty());
+        let read = Msg::Code {
+            stream: stream(2),
+            code: code(WORDS),
+        };
+        assert_eq!(read_text(&send(&mut s, &view, read)), Some(WORDS));
+        let mut late = ask(&mut s);
+        let _ = send(&mut s, &view, Msg::Press(Press::Cancel));
+        let orders = settled(&mut s, &view, camera_answers(&mut late, Ok(stream(3))));
+        assert!(matches!(orders.as_slice(), [Order::CameraOff]));
+    }
+}
+
+/// Invariant: A camera taken from the scan before it answered stays with who took it: the scan's late answer turns nothing off.
+/// Regression: The scan's late stream was turned off by an order that ended the new holder's.
+/// Owner: app
+#[test]
+fn a_late_answer_leaves_the_camera_with_who_took_it() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let mut fx = seen(route::<Scan>(&mut s, Msg::Ask(ScanFor::Key), &view.ctx()));
+    let taken = Msg::Unstarted(faraday_port::camera::Failure::InUse);
+    let _ = send(&mut s, &view, taken);
+    let late = camera_answers(&mut fx, Ok(stream(1)));
+    assert!(settled(&mut s, &view, late).is_empty());
+}
+
+/// Invariant: A stream that ends by itself is said in the picture's place, over what was said of the last code; the reason a wallet was not loaded stays where the camera never started.
+/// Regression: The line of a code refused before stayed, and a dead picture gave no reason.
+/// Owner: app
+#[test]
+fn a_stream_that_ends_is_said_over_the_last_codes_line() {
+    let view = TestView::device().with_selftest_passed();
+    let why = faraday_port::camera::Failure::Unavailable;
+    let mut s = started(&view);
+    let _ = send(&mut s, &view, Msg::Ask(ScanFor::File));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let read = Msg::Code {
+        stream: stream(1),
+        code: code(WORDS),
+    };
+    let _ = send(&mut s, &view, read);
+    let refused = line_of(&s, &view);
+    let ended = Msg::Ended {
+        stream: stream(1),
+        why,
+    };
+    let _ = send(&mut s, &view, ended);
+    assert_ne!(line_of(&s, &view), refused);
+    assert!(s.read().note().is_none());
+    let not_loaded = Msg::Refused(ScanFor::Home, faraday_text::Text::of("two keys alike"));
+    let _ = send(&mut s, &view, not_loaded);
+    let said = line_of(&s, &view);
+    let _ = send(&mut s, &view, Msg::Unstarted(why));
+    assert_eq!(line_of(&s, &view), said);
+}
+
+/// Invariant: A Paste answered after a code put the read card up changes nothing: the card stands, and nothing goes up.
+/// Regression: The clipboard's text took the card's place, or went to the asker from under it.
+/// Owner: app
+#[test]
+fn a_paste_answered_under_the_read_card_is_dropped() {
+    let demo = TestView::demo().with_selftest_passed();
+    let mut s = started(&demo);
+    let _ = send(&mut s, &demo, Msg::Ask(ScanFor::Key));
+    let _ = send(&mut s, &demo, Msg::Streaming(stream(1)));
+    let mut fx = seen(route::<Scan>(&mut s, Msg::Press(Press::Paste), &demo.ctx()));
+    let read = Msg::Code {
+        stream: stream(1),
+        code: code("a note, not a key"),
+    };
+    let _ = send(&mut s, &demo, read);
+    let late = faraday_app_test::answer(
+        fx.asks.remove(0),
+        faraday_port::Answer::Clipboard(Ok(SecretText::of(WORDS))),
+    );
+    assert!(send(&mut s, &demo, late).is_empty());
+    let card = s.read().card().map(faraday_scan_part::Card::kind);
+    assert_eq!(card, Some(faraday_scan_part::Kind::Text));
+}

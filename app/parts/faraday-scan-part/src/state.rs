@@ -621,6 +621,11 @@ impl State {
         })
     }
 
+    /// The line about the last code goes, where something else is to be said in its place.
+    pub fn drop_line(&mut self) {
+        self.note = None;
+    }
+
     /// Receive's own line under the picture, until the next code is read.
     pub fn say(&mut self, line: Receive) {
         self.note = Some(Note::Receive(line));
