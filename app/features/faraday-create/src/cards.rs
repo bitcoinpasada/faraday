@@ -184,6 +184,10 @@ impl MakeWallet {
         let typing = matches!(msg, MakingMsg::Pass(_));
         let fx = faraday_key_making::update(&mut card.making, msg, cx)
             .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {});
+        // Why the session refused the key stands beside the words and the passphrase it refused.
+        if let Some(card) = self.card.as_mut() {
+            card.failed = None;
+        }
         // Any entry, a count, a way, Undo, Clear or the words made takes what showed off the
         // screen; the passphrase typed under the words leaves them.
         if !typing {
@@ -202,6 +206,7 @@ impl MakeWallet {
         faraday_kernel::AtLock::at_lock(card.making.pass_mut());
         card.passphrase = false;
         card.pass_focus = false;
+        card.failed = None;
         self.reveal.hide();
     }
 

@@ -303,7 +303,10 @@ impl MakeWallet {
         self.flight.marking = false;
         // Check stays open, its foot now Back up now (WALLETS, Make a new wallet).
         match (done, self.draft.made.as_mut()) {
-            (Ok(()), Some(made)) => made.checked = true,
+            (Ok(()), Some(made)) => {
+                made.checked = true;
+                self.failed = None;
+            }
             (Err(why), _) => self.failed = Some(Refusal::Keys(why)),
             (Ok(()), None) => {}
         }
