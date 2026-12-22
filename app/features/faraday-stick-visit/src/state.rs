@@ -414,12 +414,6 @@ pub struct State {
     /// The camera is on, reading codes (told by the page that holds it).
     #[lock(public)]
     pub(crate) camera: bool,
-    /// "Not now" was chosen for the sticks present.
-    #[lock(public)]
-    pub(crate) not_now: bool,
-    /// The sticks present that the visit has been on screen for since they arrived.
-    #[lock(public)]
-    pub(crate) visited: Vec<StickId>,
     /// A clean process has looked at the boot stick this power-on; a lock carries it.
     #[lock(public)]
     pub(crate) looked: bool,
@@ -633,8 +627,6 @@ impl State {
             seen: Vec::new(),
             held: false,
             camera: false,
-            not_now: false,
-            visited: Vec::new(),
             looked: false,
             shown: 0,
             menu: None,

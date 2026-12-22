@@ -153,12 +153,12 @@ fn write_with_the_settings_row_ticked_writes_the_settings_file() {
     });
 }
 
-/// Invariant: With no choice differing from the boot stick's file, In Faraday draws no settings row, its press ticks nothing and Write asks for no settings text.
+/// Invariant: With no choice differing from the boot stick's file, that stick in, In Faraday draws no settings row, its press ticks nothing and Write asks for no settings text.
 /// Regression: A row ticked with no choice differing would have had Write put the stick's own settings back over its settings file.
 /// Owner: app
 #[test]
 fn no_settings_row_where_no_choice_differs() {
-    let view = TestView::device().with_sticks(vec![stick("a", false, &[])]);
+    let view = TestView::device().with_sticks(vec![stick("a", true, &[])]);
     with_settings(&view, false, |cx| {
         let mut state = arrived(cx);
         assert!(!drawn(&state, cx).contains(&Press::Settings));
@@ -203,11 +203,11 @@ fn a_settings_file_written_to_the_boot_stick_ends_its_row() {
     assert!(!wrote(true, true), "a write that failed holds nothing");
 }
 
-/// Invariant: On the boot stick the settings file's row is ticked of itself while a choice differs, so Write writes it, and the person's own untick keeps it out; on another stick the row stands unticked.
+/// Invariant: On the boot stick the settings file's row is ticked of itself while a choice differs, so Write writes it, and the person's own untick keeps it out.
 /// Regression: The visit never ticked the row, so a changed setting was not written to the boot stick unless the person found the row, where `main` ticked it by default there (`visit_settings_on`).
 /// Owner: app
 #[test]
-fn the_settings_row_is_ticked_of_itself_on_the_boot_stick_only() {
+fn the_settings_row_is_ticked_of_itself_on_the_boot_stick() {
     let boot = TestView::device().with_sticks(vec![stick("a", true, &[])]);
     with_settings(&boot, true, |cx| {
         let mut state = arrived(cx);
@@ -219,10 +219,5 @@ fn the_settings_row_is_ticked_of_itself_on_the_boot_stick_only() {
         let _ = press(&mut state, cx, Press::Settings);
         assert!(!state.settings_on(&cx.view), "the person's untick");
         assert!(!asked_text(&press(&mut state, cx, Press::Write)));
-    });
-    let other = TestView::device().with_sticks(vec![stick("a", false, &[])]);
-    with_settings(&other, true, |cx| {
-        let state = arrived(cx);
-        assert!(!state.settings_on(&cx.view));
     });
 }

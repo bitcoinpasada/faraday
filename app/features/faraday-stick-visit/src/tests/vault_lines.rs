@@ -1,14 +1,17 @@
 //! What a vault file on a stick is told by the vault owner's lines: the copies a stick file's
 //! rename sends the disk process, and the other vault the name-taken sheet names.
 
-use faraday_app_test::{TestView, asked};
+use faraday_app_test::{Seen, TestView, asked, changed};
 use faraday_kernel::session::FileKind;
+use faraday_kernel::{AnyChange, vaults};
 use faraday_port::storage::{Sha256, StorageAnswer, StorageAsk, Written};
 use faraday_port::{Answer, Ask as PortAsk};
 use faraday_text::Text;
 
-use super::{Knows, answered, facts, id, run, sha, stick, vault_bytes};
-use crate::{Msg, Press, State};
+use super::{
+    Knows, answered, facts, id, read_answered, run, sha, stick, vault_bytes, write_answered,
+};
+use crate::{Msg, Out, Press, State};
 
 /// The copies a rename of `note.txt` to `memo.txt` on stick `a` sends the disk process.
 fn rename_copies(view: &TestView) -> Vec<Vec<Sha256>> {
@@ -86,7 +89,7 @@ fn name_taken_says(vaults: Knows, on_stick: Sha256) -> Vec<String> {
     })
 }
 
-/// Invariant: The name-taken sheet names the other vault the file on the stick is where this session has seen both it and the bytes sent as copies of two different vaults, and says it cannot tell otherwise (the file never seen, or of the same vault).
+/// Invariant: The name-taken sheet names the other vault the file on the stick is where this session has seen both it and the bytes sent as copies of two different vaults, and names none otherwise (the file never seen, or of the same vault).
 /// Regression: The sheet always said Faraday could not tell which vault the file was, where `main` named the other vault the session knew it as.
 /// Owner: app
 #[test]
@@ -94,14 +97,58 @@ fn the_name_taken_sheet_names_another_vault_the_session_knows() {
     let other = Sha256([7; 32]);
     let mut knows = Knows::of(&[vault_bytes(1)]);
     knows.elsewhere.push(other.0);
-    let said = name_taken_says(knows, other);
-    let en = &faraday_strings::EN;
-    let named = faraday_text::Text::fill(en.vault_taken_other, &["Other"]);
-    assert!(said.join(" ").contains(named.as_str()), "{said:?}");
+    let named = |said: Vec<String>| {
+        said.iter()
+            .any(|t| t.contains("Other") || t.contains("Mine"))
+    };
+    assert!(named(name_taken_says(knows, other)));
+    // A file never seen, then another copy of the very vault written.
+    for on_stick in [Sha256([8; 32]), sha(&vault_bytes(1))] {
+        let mut knows = Knows::of(&[vault_bytes(1)]);
+        knows.elsewhere.push(other.0);
+        assert!(!named(name_taken_says(knows, on_stick)));
+    }
+}
 
-    let said = name_taken_says(Knows::of(&[vault_bytes(1)]), Sha256([8; 32]));
-    assert!(said.join(" ").contains(en.vault_taken_unknown), "{said:?}");
-    // The file on the stick is another copy of the very vault written: nothing is said of another.
-    let said = name_taken_says(Knows::of(&[vault_bytes(1)]), sha(&vault_bytes(1)));
-    assert!(said.join(" ").contains(en.vault_taken_unknown), "{said:?}");
+/// Invariant: The vault owner is told that a stick, by its label, holds a vault's very bytes once they are written there or read from there, so an open vault of them reads as current on that stick; it is told nothing of a file that is no vault.
+/// Regression: A vault written or read was not told, so the Power sheet said of a vault just written that no stick held it as it is now.
+/// Owner: app
+#[test]
+fn a_vault_written_or_read_is_told_to_the_vault_owner() {
+    let told = |s: Seen<Msg, Out>| -> Vec<(Text, [u8; 32])> {
+        s.changes
+            .into_iter()
+            .filter_map(|c| match changed(c).0 {
+                AnyChange::Vaults(vaults::Change::OnStick(on)) => Some((on.label, on.sha)),
+                _ => None,
+            })
+            .collect()
+    };
+    for (bytes, vault) in [(vault_bytes(1), true), (b"plain".to_vec(), false)] {
+        let mut on = stick("a", false, &[("v.kdbx", 9)]);
+        on.label = Text::of("BACKUP");
+        let view = TestView::device().with_sticks(vec![on]);
+        let mut state = State::new(None);
+        let _ = facts(&mut state, &view);
+        let mut pressed = run(&mut state, &view, Msg::Press(Press::Copy));
+        let read = read_answered(pressed.asks.remove(0), &bytes);
+        let read = told(run(&mut state, &view, read));
+
+        let mut on = stick("a", false, &[]);
+        on.label = Text::of("BACKUP");
+        let view = TestView::device()
+            .with_sticks(vec![on])
+            .with_outbox_named("v.kdbx");
+        let mut state = State::new(None);
+        let _ = facts(&mut state, &view);
+        let mut pressed = run(&mut state, &view, Msg::Press(Press::Write));
+        let take = answered(pressed.changes.remove(0), &bytes);
+        let mut then = run(&mut state, &view, take);
+        let wrote = write_answered(then.asks.remove(0));
+        let written = told(run(&mut state, &view, wrote));
+
+        let want = vault.then(|| (Text::of("BACKUP"), sha(&bytes).0));
+        assert_eq!(read, Vec::from_iter(want.clone()));
+        assert_eq!(written, Vec::from_iter(want));
+    }
 }

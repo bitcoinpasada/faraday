@@ -34,7 +34,6 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let before = std::mem::replace(&mut state.seen, ids.clone());
     let was_attached = std::mem::replace(&mut state.attached, facts.attached);
     let had = !before.is_empty() || was_attached;
-    state.visited.retain(|v| ids.contains(v));
     // A write kept for a lock names its stick: with that stick pulled it is given up (`main`'s
     // `nothing_in_the_way` set `lock_to_write` to none), for a stick of the same place is not the
     // one the person chose to write to. A spend's own is not: it may name the stick its PSBT came
@@ -88,7 +87,6 @@ pub(crate) fn sticks_changed(state: &mut State, cx: &Ctx<'_>) -> Fx {
     state.inn_own.retain(|n| names.contains(&n));
     let mut fx = crate::same_ask::ask(state, cx).and(crate::write::pulled(state, &ids));
     if ids.is_empty() {
-        state.not_now = false;
         if !facts.attached {
             // Nothing is in the way now: what waited on the stick carries on.
             state.held = false;
@@ -199,21 +197,12 @@ pub(crate) fn arrived(state: &mut State, cx: &Ctx<'_>) -> Fx {
         if state.lock_to_write.as_ref().is_some_and(|w| !w.spend) {
             crate::write::drop_wait(state);
         }
-        state.not_now = false;
         return Effects::none().out(Out::LockFirst);
     }
     // The first look at the boot stick this power-on: only a clean process takes it, and a lock
     // carries that it was taken.
     let first_look = !state.looked;
     state.looked |= cx.view.facts.sticks.listed.iter().any(|s| s.boot);
-    // A boot stick with nothing but the settings file has nothing to offer: its first look is its
-    // visit.
-    if first_look
-        && let Some(boot) = cx.view.facts.sticks.listed.iter().find(|s| s.boot)
-        && boot.files.iter().all(|(n, _)| is_settings(n))
-    {
-        state.visited.push(boot.id.clone());
-    }
     // What a visit ticks on its own; the Already on the stick sheet, while it is up, is answered
     // for the files it asked about.
     if state.sheet != Some(Sheet::Taken) {

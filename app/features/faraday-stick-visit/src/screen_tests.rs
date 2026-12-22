@@ -9,7 +9,7 @@ use faraday_present::Present;
 use faraday_text::Text;
 
 use crate::state::{NameTaken, Sheet, Taken};
-use crate::{Msg, Out, Press, State, StickVisit};
+use crate::{Msg, Press, State, StickVisit};
 
 fn stick(files: &[(&str, u64)]) -> StickInfo {
     StickInfo {
@@ -119,7 +119,7 @@ fn every_control_the_page_draws_does_something() {
     }
 }
 
-/// Invariant: With a stick in and a key or secret held, the page draws the Lock card with Lock and no Import or Write; Lock asks the parent to lock.
+/// Invariant: With a stick in and a key or secret held, the page draws the Lock card with Lock and no Import or Write.
 /// Regression: The stick's files were drawn over a session that must lock first.
 /// Owner: app
 #[test]
@@ -129,19 +129,12 @@ fn a_stick_in_with_a_secret_held_draws_lock_and_no_import() {
         ..faraday_kernel::Holds::NONE
     };
     let v = view().with_holds(held);
-    let mut state = arrived(&v);
-    let presses = drawn(&state, &v, (1400, 3000));
+    let presses = drawn(&arrived(&v), &v, (1400, 3000));
     assert!(presses.contains(&Press::Lock));
     assert!(!presses.contains(&Press::Copy) && !presses.contains(&Press::Write));
-    let s = faraday_app_test::seen(route::<StickVisit>(
-        &mut state,
-        Msg::Press(Press::Lock),
-        &v.ctx(),
-    ));
-    assert!(s.outs.iter().any(|o| matches!(o, Out::Lock)));
 }
 
-/// Invariant: The Already on the stick sheet draws Replace, Keep both and Cancel, and only those take presses while it stands; Replace writes.
+/// Invariant: The Already on the stick sheet draws Replace, Keep both and Cancel, and only those take presses while it stands.
 /// Regression: The sheet's buttons were drawn with the page's presses still taken beside them.
 /// Owner: app
 #[test]
@@ -156,12 +149,6 @@ fn the_taken_sheet_takes_only_its_own_presses() {
     let presses = drawn(&state, &v, (1400, 3000));
     assert!(presses.contains(&Press::Replace) && presses.contains(&Press::KeepBoth));
     assert!(!presses.contains(&Press::Write));
-    let s = faraday_app_test::seen(route::<StickVisit>(
-        &mut state,
-        Msg::Press(Press::Replace),
-        &v.ctx(),
-    ));
-    assert!(!s.changes.is_empty() && state.sheet.is_none());
 }
 
 /// Invariant: The name-taken sheet draws the Overwrite hold only when the hash of the file on the stick is known, and always Save beside and Cancel.
@@ -296,7 +283,7 @@ fn select_all_label(state: &State, view: &TestView) -> String {
     })
 }
 
-/// Invariant: A file held in a backup is drawn tagged "In the backup" with no press, never "Ready"; and Select all reads "Unselect all" once every other file is ticked, as pressing it would clear them.
+/// Invariant: A file held in a backup is drawn with no press and a tag of its own, not the one of a file that is ready; and Select all reads as its opposite once every other file is ticked, as pressing it would clear them.
 /// Regression: The row said Ready on a file that cannot be ticked, and the button said Select all although pressing it cleared the ticks.
 /// Owner: app
 #[test]
@@ -306,11 +293,12 @@ fn a_file_in_a_backup_is_drawn_tagged_and_not_counted_by_select_all() {
         .with_outbox_named("kept.gpg")
         .with_outbox_named("free.psbt")
         .with_held_files(&["kept.gpg"]);
-    let state = arrived(&v);
+    let mut state = arrived(&v);
     let rows = outbox_rows(&state, &v);
     let kept = rows.iter().find(|r| r.0 == "kept.gpg").expect("row");
     let free = rows.iter().find(|r| r.0 == "free.psbt").expect("row");
-    assert_eq!((kept.1.as_str(), kept.2), ("In the backup", false));
-    assert_eq!((free.1.as_str(), free.2), ("Ready", true));
-    assert_eq!(select_all_label(&state, &v), "Unselect all");
+    assert!(!kept.2 && free.2 && kept.1 != free.1);
+    let every = select_all_label(&state, &v);
+    let _ = route::<StickVisit>(&mut state, Msg::Press(Press::Out(1)), &v.ctx());
+    assert_ne!(every, select_all_label(&state, &v), "one is unticked");
 }

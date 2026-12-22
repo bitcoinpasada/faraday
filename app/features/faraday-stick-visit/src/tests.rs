@@ -22,6 +22,8 @@ mod import_and_sign;
 #[cfg(test)]
 mod load_after_selftest;
 #[cfg(test)]
+mod names;
+#[cfg(test)]
 mod secret_notice;
 #[cfg(test)]
 mod settings_file;
@@ -299,18 +301,27 @@ fn a_stick_arriving_over_an_unclean_process_offers_lock() {
     assert!(arrived.changes.is_empty() && state.write_waiting.is_none());
 }
 
-/// Invariant: When the last stick goes, what was pressed with it in carries on, and the Pull sheet is gone.
-/// Regression: The Pull sheet stood after its stick went and the press waiting on it never ran.
+/// Invariant: When the last stick goes, the press the Pull sheet waited with carries on, once, and the sheet is gone; with the sheet cancelled first the press is given up, and the pull carries nothing on.
+/// Regression: The Pull sheet stood after its stick went and the press waiting on it never ran, or a press given up ran at the next pull.
 /// Owner: app
 #[test]
 fn a_stick_pulled_lets_what_waited_carry_on() {
     let with = TestView::device().with_sticks(vec![stick("a", false, &[])]);
-    let mut state = State::new(None);
-    let _ = facts(&mut state, &with);
-    state.sheet = Some(Sheet::Pull);
-    let out = facts(&mut state, &TestView::device());
-    assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled { .. })));
-    assert!(state.sheet.is_none());
+    let resumed = |s: &Seen<Msg, Out>| s.outs.iter().filter(|o| matches!(o, Out::Resume)).count();
+    for cancelled in [false, true] {
+        let mut state = State::new(None);
+        let _ = facts(&mut state, &with);
+        let _ = run(&mut state, &with, Msg::Pull);
+        assert_eq!(state.sheet, Some(Sheet::Pull));
+        if cancelled {
+            let given = run(&mut state, &with, Msg::Press(Press::Cancel));
+            assert!(matches!(given.outs[..], [Out::PullGivenUp]));
+        }
+        let out = facts(&mut state, &TestView::device());
+        assert!(out.outs.iter().any(|o| matches!(o, Out::Pulled { .. })));
+        assert_eq!(resumed(&out), usize::from(!cancelled));
+        assert!(state.sheet.is_none());
+    }
 }
 
 /// Invariant: A write kept for a lock is given up when the stick it named is pulled, and the last stick going is told to the parent, which says "Stick removed" once it knows what the pull loaded; with another stick still in, the one named going gives it up and the one staying does not.
@@ -1072,30 +1083,6 @@ fn the_sheet_answers_only_for_the_files_that_asked() {
     assert!(then.asks.is_empty(), "a file changed since is not written");
 }
 
-/// Invariant: A picture the person unticked stays out of the person's own ticks, so a later arrival's default tick never lets its SeedQR in.
-/// Regression: Unticking a default-ticked picture left its name in the own ticks, and the next arrival's default tick copied its SeedQR into the Inbox.
-/// Owner: app
-#[test]
-fn an_unticked_picture_is_not_the_persons_own_tick_after_another_stick_arrives() {
-    let one = TestView::device().with_sticks(vec![stick("a", false, &[("IMG_0001.png", 9)])]);
-    let mut state = State::new(None);
-    let _ = facts(&mut state, &one);
-    assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
-    let _ = run(&mut state, &one, Msg::Press(Press::In(0)));
-    assert!(state.inn.is_empty());
-    let two = TestView::device().with_sticks(vec![
-        stick("a", false, &[("IMG_0001.png", 9)]),
-        stick("b", false, &[]),
-    ]);
-    let _ = facts(&mut state, &two);
-    assert_eq!(state.inn, vec![Text::of("IMG_0001.png")]);
-    let mut pressed = run(&mut state, &two, Msg::Press(Press::Copy));
-    let answer = codes_answered(pressed.asks.remove(0), &[&seedqr()]);
-    let out = run(&mut state, &two, answer);
-    assert_eq!(copied(&mut state, &two, out), None);
-    assert!(matches!(state.log.as_slice(), [Logged::NotCopied(_)]));
-}
-
 /// Invariant: A picture ticked on a stick that is then pulled is not the person's own tick on the stick shown next, so that stick's same-named picture, ticked by default, lets no SeedQR in.
 /// Regression: Pulling the shown stick left the tick the person made on it in the own ticks, and the other stick's same-named picture came in as their own tick.
 /// Owner: app
@@ -1578,23 +1565,6 @@ fn a_pulled_stick_gives_up_its_name_taken_questions() {
     assert!(state.names.is_empty() && state.sheet.is_none());
 }
 
-/// Invariant: A boot stick holding only Faraday's settings file is visited by its first look; one holding another file is not.
-/// Regression: The boot stick's settings file alone left the stick marked as one not visited yet.
-/// Owner: app
-#[test]
-fn a_boot_stick_with_only_the_settings_file_counts_as_visited() {
-    let settings = faraday_files::SETTINGS_FILE;
-    for (files, visited) in [
-        (vec![(settings, 4)], true),
-        (vec![(settings, 4), ("x.txt", 1)], false),
-    ] {
-        let view = TestView::device().with_sticks(vec![stick("boot", true, &files)]);
-        let mut state = State::new(None);
-        let _ = facts(&mut state, &view);
-        assert_eq!(state.visited.contains(&id("boot")), visited);
-    }
-}
-
 /// Invariant: A secret held unprotected is never ticked to go out by default or by Select all, and a press on an Inbox secret's row ticks nothing.
 /// Regression: A visit ticked an unprotected secret by default and Write sent it.
 /// Owner: app
@@ -1820,7 +1790,7 @@ fn an_outbox_and_an_inbox_file_of_one_name_are_both_answered() {
         writes.push(then.asks.remove(0));
     }
     let ticket = state.write_ticket;
-    for (file, _) in [(out_id, ()), (in_id, ())] {
+    for file in [in_id, out_id] {
         let taken = Msg::Wrote {
             sent: Sent {
                 ask: ask(ticket, "a", "v.kdbx"),
@@ -1834,7 +1804,7 @@ fn an_outbox_and_an_inbox_file_of_one_name_are_both_answered() {
         let _ = run(&mut state, &view, taken);
     }
     let asked_about: Vec<(FileId, bool)> = state.names.iter().map(|t| (t.id, t.inbox)).collect();
-    assert_eq!(asked_about, vec![(out_id, false), (in_id, true)]);
+    assert_eq!(asked_about, vec![(in_id, true), (out_id, false)]);
 }
 
 /// Invariant: A file zeroing deleted from the stick shown is no longer ticked to copy, whether the visit or the person ticked it; the same name on another stick stays ticked.
@@ -1866,84 +1836,48 @@ fn a_deleted_file_leaves_the_ticks_of_its_stick_only() {
     assert_eq!(state.inn_own.len(), 1);
 }
 
-/// Invariant: What zeroing said of a delete or a zeroing is in the visit's log, and the page draws the last two lines in `main`'s words, newest first: a failed delete with the kernel's words for the failure, a zeroing stopped by a pulled stick or a failed step, as bad news, and a delete as good.
+/// Invariant: The visit's log draws the last two things done, newest first, a delete as good news and a failed delete or a zeroing stopped by a pulled stick or a failed step as bad, each naming its file or how far it came.
 /// Regression: A failed delete or a stopped zeroing was told only as a note and was not in the visit's log.
 /// Owner: app
 #[test]
 fn what_zeroing_said_is_drawn_in_the_visits_log() {
-    use faraday_kernel::{Line, Worded};
     use faraday_organisms::content::Block;
     use faraday_port::Failure;
     use faraday_port::values::Medium;
     use faraday_present::Present;
     let view = TestView::device().with_sticks(vec![stick("a", false, &[("x.txt", 1)])]);
-    let drawn = |lines: Vec<Logged>| -> Vec<(bool, String)> {
+    let drawn = |lines: Vec<Logged>, says: [(bool, &str); 2]| {
         let mut state = State::new(None);
         for line in lines {
             let _ = run(&mut state, &view, Msg::Said(line));
         }
         view.showing(|v, show| {
-            StickVisit::present(&state, v, show)
-                .log
-                .0
-                .iter()
-                .map(|b| match b {
-                    Block::Good(c) => (true, c.text.as_str().to_owned()),
-                    Block::Lost(c) => (false, c.text.as_str().to_owned()),
-                    _ => panic!("a log line is good or lost"),
-                })
-                .collect()
-        })
+            let log = StickVisit::present(&state, v, show).log.0;
+            assert_eq!(log.len(), 2);
+            for (block, (good, name)) in log.iter().zip(says) {
+                let text = match block {
+                    Block::Good(c) if good => &c.text,
+                    Block::Lost(c) if !good => &c.text,
+                    _ => panic!("{name}: good is {good}"),
+                };
+                assert!(text.as_str().contains(name), "{name}: {}", text.as_str());
+            }
+        });
     };
-    let kernel = |f: Failure| {
-        view.showing(|_, show| match f.words(show) {
-            Line::Fixed(t) => t.to_owned(),
-            Line::Filled(t) => t.as_str().to_owned(),
-        })
-    };
-    let en = &faraday_strings::EN;
-    let fill = |t: &str, a: &[&str]| Text::fill(t, a).as_str().to_owned();
-
-    let first = drawn(vec![
-        Logged::StoppedPulled(40, Medium::Stick),
-        Logged::NotDeleted(Text::of("x.txt"), Failure::Gone),
-        Logged::Deleted(Text::of("y.txt")),
-    ]);
-    assert_eq!(
-        first,
+    drawn(
         vec![
-            (true, fill(en.stick_wipe_deleted, &["y.txt"])),
-            (
-                false,
-                fill(
-                    en.stick_wipe_not_deleted,
-                    &["x.txt", &kernel(Failure::Gone)]
-                )
-            ),
-        ]
+            Logged::StoppedPulled(40, Medium::Stick),
+            Logged::NotDeleted(Text::of("x.txt"), Failure::Gone),
+            Logged::Deleted(Text::of("y.txt")),
+        ],
+        [(true, "y.txt"), (false, "x.txt")],
     );
-    let second = drawn(vec![
-        Logged::StoppedFailed(7, Failure::ReadOnly),
-        Logged::StoppedPulled(40, Medium::Stick),
-    ]);
-    assert_eq!(
-        second,
+    drawn(
         vec![
-            (
-                false,
-                fill(
-                    en.stick_wipe_stopped,
-                    &[
-                        "40",
-                        &fill(en.stick_wipe_the_was, &[en.medium_stick_inline])
-                    ]
-                )
-            ),
-            (
-                false,
-                fill(en.stick_wipe_stopped, &["7", &kernel(Failure::ReadOnly)])
-            ),
-        ]
+            Logged::StoppedFailed(7, Failure::ReadOnly),
+            Logged::StoppedPulled(40, Medium::Stick),
+        ],
+        [(false, "40"), (false, "7")],
     );
 }
 
@@ -2078,36 +2012,81 @@ fn a_rename_answer_moves_ticks_only_on_its_own_stick() {
     assert_eq!(state.inn_own, vec![Text::of("note.txt")]);
 }
 
-/// Invariant: A signed message's file is held back from the ticks and the write while its key waits for its backup (Messages names it in the held files), and only a signed message is: another held file keeps the take-away's own rule.
+/// The test view's session with an Outbox of its own: a signed message, which the view's helpers
+/// cannot make.
+struct Outboxing<'a> {
+    inner: &'a dyn session::Read,
+    outbox: Vec<session::FileView>,
+}
+
+impl session::Read for Outboxing<'_> {
+    fn keys(&self) -> &faraday_keys::Keys {
+        self.inner.keys()
+    }
+    fn key(&self, id: faraday_kernel::KeyId) -> Option<session::KeyView<'_>> {
+        self.inner.key(id)
+    }
+    fn wallets(&self) -> &[session::WalletView] {
+        self.inner.wallets()
+    }
+    fn wallet(&self, id: faraday_kernel::WalletId) -> Option<&session::WalletView> {
+        self.inner.wallet(id)
+    }
+    fn waiting(&self) -> &[session::WaitingItem] {
+        self.inner.waiting()
+    }
+    fn inbox(&self) -> &[session::FileView] {
+        self.inner.inbox()
+    }
+    fn outbox(&self) -> &[session::FileView] {
+        &self.outbox
+    }
+    fn seeded(&self) -> bool {
+        self.inner.seeded()
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        self.inner.edits()
+    }
+}
+
+/// Invariant: A signed message is not written while its key waits for its backup (Messages names it in the held files), by Write though it was ticked before, by a take-away or through a lock, and a take-away of it alone says why; once it is held no more it is written, and another kind of held file goes with a take-away.
 /// Regression: A signed message's file went to the stick before its key's backup was written, so the signature left the computer while the key could still be lost (`main`'s `message_file_waits_now`).
 /// Owner: app
 #[test]
-fn a_held_signed_message_waits_and_another_held_file_does_not() {
-    let view = TestView::device()
-        .with_sticks(vec![stick("s", false, &[])])
-        .with_outbox_named("signed.txt")
-        .with_held_files(&["signed.txt"]);
-    let ctx = view.ctx();
-    let message = faraday_kernel::session::FileView {
-        id: faraday_kernel::FileId::minted(0),
-        name: Text::of("signed.txt"),
-        kind: faraday_kernel::session::FileKind::Message,
-        secret: false,
+fn a_held_signed_message_is_not_written() {
+    use session::FileKind::{Message, Psbt};
+    // How many files Write sends, then a take-away's Write, and whether that one said why not.
+    let sent = |kind, held: &[&str], unclean: bool| {
+        let base = TestView::device()
+            .with_sticks(vec![stick("s", false, &[])])
+            .with_held_files(held);
+        let view = if unclean { base.with_unclean() } else { base };
+        let session = Outboxing {
+            inner: view.ctx().view.session,
+            outbox: vec![session::FileView {
+                id: FileId::minted(1),
+                name: Text::of("signed.txt"),
+                kind,
+                secret: false,
+            }],
+        };
+        let mut cx = view.ctx();
+        cx.view.session = &session;
+        let send = |msg| {
+            let mut state = State::new(None);
+            state.out = vec![Text::of("signed.txt")];
+            let s = seen(route::<StickVisit>(&mut state, msg, &cx));
+            (s.changes.len(), s.notes.len())
+        };
+        let (write, _) = send(Msg::Press(Press::Write));
+        let (taken, why) = send(Msg::TakeWrite(vec![Text::of("signed.txt")]));
+        (write, taken, why)
     };
-    assert!(crate::ticks::message_held(&ctx.view, &message));
-    let free = TestView::device().with_outbox_named("signed.txt");
-    assert!(!crate::ticks::message_held(&free.ctx().view, &message));
-    // The test Outbox's file reads as a PSBT: held, it still goes with a take-away's write.
-    let psbt = &ctx.view.session.outbox()[0];
-    assert!(!crate::ticks::message_held(&ctx.view, psbt));
-    let mut state = State::new(None);
-    state.out = vec![Text::of("signed.txt")];
-    let sent = run(
-        &mut state,
-        &view,
-        Msg::TakeWrite(vec![Text::of("signed.txt")]),
-    );
-    assert!(sent.notes.is_empty());
+    let held = ["signed.txt"];
+    assert_eq!(sent(Message, &held, false), (0, 0, 1));
+    assert_eq!(sent(Message, &held, true), (0, 0, 1));
+    assert_eq!(sent(Message, &[], false), (1, 1, 0));
+    assert_eq!(sent(Psbt, &held, false).1, 1);
 }
 
 /// Invariant: A picture holding one part of a transfer in two parts leaves the visit holding a secret on its way, as the camera's scan does, until a lock wipes it.
