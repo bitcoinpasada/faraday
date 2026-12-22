@@ -558,7 +558,7 @@ impl Restore {
         if let Some(w) = view.session.wallet(made.wallet) {
             blocks.push(Block::Fact {
                 label: Shown::plain(s.restore_sources_wallet),
-                value: Shown::made(Text::of(w.name.as_str())),
+                value: Shown::made(faraday_present::pick::wallet_name(w, s)),
                 mono: false,
             });
         }
@@ -765,8 +765,8 @@ impl ShowFlow for Restore {
         ]
     }
 
-    /// The Coldcard export of two accounts Files' Load the wallet read: the template places the
-    /// account sheet over the card; a choice loads that account, Cancel neither.
+    /// The wallet confirmation sheet over Keys while the session holds the wallet for it (F254):
+    /// the template places it; its hold adds the wallet and Cancel leaves it unadded.
     fn confirm_line(
         &self,
         _view: &View<'_>,
@@ -778,6 +778,8 @@ impl ShowFlow for Restore {
         }))
     }
 
+    /// The Coldcard export of two accounts Files' Load the wallet read: the template places the
+    /// account sheet over the card; a choice loads that account, Cancel neither.
     fn account_line(
         &self,
         _view: &View<'_>,

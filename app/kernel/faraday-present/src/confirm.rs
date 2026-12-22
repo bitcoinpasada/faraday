@@ -497,9 +497,11 @@ impl Standing {
 }
 
 /// What a wallet added through its confirmation sheet's hold is told as: "{name} added", and where
-/// keys of it nothing vouches for, how many (`main`'s `toast_added`). A lookup.
+/// keys of it nothing vouches for, how many (`main`'s `toast_added`); a wallet with no name is told
+/// under the default one, as the pane shows it. A lookup.
 #[must_use]
 pub fn added_words(s: &'static Strings, name: &str, unchecked: usize) -> Text {
+    let name = crate::pick::name_or_default(name, s);
     match unchecked {
         0 => Text::fill(s.wallet_confirm_added, &[name]),
         1 => Text::fill(s.keycheck_added_one, &[name]),

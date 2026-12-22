@@ -61,8 +61,8 @@ fn the_hold_hands_on_the_keys_ticked() {
     let told = seen(route::<Restore>(&mut flow, msg, &tv.ctx()));
     assert_eq!(
         noted(&tv, &told),
-        [fill(EN.keycheck_added_many, &["", "2"])],
-        "the view holds no wallet to name"
+        [fill(EN.keycheck_added_many, &[EN.wallet_default_name, "2"])],
+        "a wallet with no name is told under the default one"
     );
     let [
         Out::Ticked {

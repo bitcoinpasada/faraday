@@ -90,6 +90,14 @@ fn a_shared_wallet_is_added_only_by_the_hold_on_the_sheet_of_its_keys() {
     run.rest();
     run.hold(&restore(R::Confirm));
     assert!(!has(&run, &restore(R::Confirm)), "the sheet is gone");
+    assert!(
+        says(
+            &run,
+            &fill(EN.keycheck_added_one, &[EN.wallet_default_name])
+        ),
+        "the note names the wallet: {:?}",
+        run.texts()
+    );
     assert!(joined(&run).contains(FIRST), "Check: {:?}", run.texts());
     assert!(
         says(&run, EN.keycheck_receive_one),
