@@ -88,6 +88,7 @@ fn waiting(fixtures: &mut Fixtures) {
 /// Owner: root
 #[test]
 fn power_off_from_the_bar_ends_the_run() {
+    // Over a tenth of a second: the whole app draws its frames.
     let (mut rt, mut fixtures) = started();
     assert_eq!(rt.seen().page.scope, "home.Home");
     waiting(&mut fixtures);
@@ -108,6 +109,7 @@ fn power_off_from_the_bar_ends_the_run() {
 /// Owner: root
 #[test]
 fn restart_from_the_bar_ends_the_run_with_the_restart_order() {
+    // Over a tenth of a second: the whole app draws its frames.
     let (mut rt, mut fixtures) = started();
     waiting(&mut fixtures);
     press(&mut rt, &mut fixtures, "faraday-device-product.PowerMenu");
