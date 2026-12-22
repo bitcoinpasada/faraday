@@ -9,6 +9,8 @@ macro_rules! words_scan {
     scan_psbt_file: "scanned.psbt",
     /// The name a GPG file Home's Scan read is filed under where it is no key Faraday restores.
     scan_gpg_file: "scanned.asc",
+    /// The name another public code is filed under. `{}`: its extension.
+    scan_file: "scanned.{}",
     /// The name a cosigner's key Home's Scan read is filed under in the Inbox.
     scan_key_file: "scanned.txt",
     /// The read card's field while the eye is shut: the text is not shown.

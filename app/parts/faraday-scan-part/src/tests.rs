@@ -939,3 +939,31 @@ fn receive_keeps_what_every_other_scan_refuses_and_marks_a_secret() {
         }
     }
 }
+
+/// Invariant: What a Krux code held is a file for Files only where Files knows it as public: an account key is, and an address, a private key, a code still sealed and an account key with a secret beside it are not.
+/// Regression: An export with a seed or a private key beside its account key has the kind of a plain key, and was put in Files with the secret in it.
+/// Owner: app
+#[test]
+fn only_a_public_kind_a_code_held_is_a_file() {
+    let c = test_compute();
+    let sealed = faraday_testkit::krux_code(b"inside", "krux test", b"id").expect("it is sealed");
+    let with_wif = format!("{XPUB}\n{WIF}\n");
+    let with_words = format!("{XPUB}\n{WORDS}\n");
+    let file = crate::opened_file(c, XPUB.as_bytes()).expect("an account key");
+    assert_eq!(file.data.expose(), XPUB.as_bytes());
+    for held in [
+        "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq".as_bytes(),
+        WIF.as_bytes(),
+        XPRV.as_bytes(),
+        WORDS.as_bytes(),
+        &sealed,
+        with_wif.as_bytes(),
+        with_words.as_bytes(),
+    ] {
+        assert!(
+            crate::opened_file(c, held).is_none(),
+            "{:?}",
+            crate::opened_kind(c, held)
+        );
+    }
+}

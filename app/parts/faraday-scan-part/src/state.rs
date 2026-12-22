@@ -146,6 +146,22 @@ impl Whole {
         self.into_parts()
     }
 
+    /// The code a card holds, read as `kind` in place of what it was.
+    pub(crate) fn card_of(
+        kind: Kind,
+        named: Option<Text>,
+        ext: &'static str,
+        data: Zeroizing<Vec<u8>>,
+    ) -> Whole {
+        Whole {
+            kind,
+            named,
+            ext,
+            data,
+            held: false,
+        }
+    }
+
     pub(crate) fn into_parts(self) -> (Option<Text>, &'static str, Zeroizing<Vec<u8>>) {
         (self.named, self.ext, self.data)
     }

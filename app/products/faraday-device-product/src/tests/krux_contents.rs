@@ -1,7 +1,8 @@
 //! A Krux code that holds something other than a seed or a note, opened as a person opens one (on
 //! Add a key's Krux code form, the Seed card or What do you have?): what it held goes where its
-//! kind goes (`docs/KEF.md` §6). An aezeed, and a code still sealed, stand as the read card; any
-//! other kind with no place there is named as not taken, on the sheet.
+//! kind goes (`docs/KEF.md` §6). An aezeed, and a code still sealed, stand as the read card; a
+//! public kind Files knows is filed; any other with no place there is named as not taken, on the
+//! sheet.
 
 use faraday_forms::Form;
 use faraday_strings::EN;
@@ -114,20 +115,58 @@ fn a_description_a_code_held_loads_the_wallet_on_home() {
     assert!(!confirming(&run), "{:?}", run.texts());
 }
 
-/// Invariant: What a Krux code held that has no place here (an address) is said not to be taken, on the sheet that opened it, and is not shown.
-/// Regression: The sheet closed on nothing, or the address was drawn or filed, when its kind has no destination.
+/// A private key in WIF, which no form of Add a key takes.
+pub(super) const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
+
+/// Invariant: An address a Krux code held opens Check an address with it in.
+/// Regression: The address was only said not to be taken, or was filed, where main's scanner handed it to its address check.
+/// Owner: app
+#[test]
+fn an_address_a_code_held_is_taken_to_its_check() {
+    let mut run = opened_on_the_form(PI, super::spend_backup::ADDRESS.as_bytes());
+    let check = faraday_device::anchor(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::CheckAddress,
+    ));
+    assert_eq!(run.page(), (check.scope, check.n));
+    assert!(
+        run.page_lines()
+            .concat()
+            .replace(' ', "")
+            .contains(super::spend_backup::ADDRESS),
+        "{:?}",
+        run.page_lines()
+    );
+    assert!(!says_not_taken(&run.texts()));
+}
+
+/// Invariant: An account key or a GPG public key a Krux code held is filed, the GPG key under its own name, and Files opens and says the name it has there.
+/// Regression: It was only said not to be taken, so a public key kept in a Krux code never reached Files, where main filed it.
+/// Owner: app
+#[test]
+fn a_public_key_a_code_held_is_filed_and_said() {
+    let (cert, _) = faraday_testkit::gpg_to_restore().expect("a GPG key");
+    let key = super::spend_backup::COSIGNERS[0].as_bytes();
+    let own = faraday_backup_flow::scanned_gpg_name(cert.as_ref()).expect("its own name");
+    let files = faraday_device::anchor(faraday_device::Page::FILES);
+    for (held, name) in [(key, "scanned.txt"), (cert.as_ref(), own.as_str())] {
+        let mut run = opened_on_the_form((1280, 800, 96), held);
+        assert_eq!(run.page(), (files.scope, files.n), "{name}");
+        let said = faraday_strings::fill(EN.scanned_is_in_files, &[name]);
+        assert!(run.texts().contains(&said), "{:?}", run.texts());
+        let lines = run.page_lines();
+        assert!(lines.iter().any(|t| t == name), "{lines:?}");
+    }
+}
+
+/// Invariant: What a Krux code held that has no place here (a private key in WIF) is said not to be taken, on the sheet that opened it, and is neither shown nor filed.
+/// Regression: The sheet closed on nothing, or the key was drawn or filed, when its kind has no destination.
 /// Owner: app
 #[test]
 fn what_a_code_held_with_no_place_is_said_not_taken() {
-    let run = opened_on_the_form(PI, super::spend_backup::ADDRESS.as_bytes());
+    let run = opened_on_the_form(PI, WIF.as_bytes());
     let texts = run.texts();
-    assert!(texts.contains(&not_taken(EN.read_address)), "{texts:?}");
-    assert!(
-        !texts
-            .iter()
-            .any(|t| t.contains(super::spend_backup::ADDRESS)),
-        "{texts:?}"
-    );
+    assert!(texts.contains(&not_taken(EN.read_private_key)), "{texts:?}");
+    assert!(!texts.iter().any(|t| t.contains(WIF)), "{texts:?}");
 }
 
 /// Invariant: A codex32 secret a Krux code held, read on My seed makes my wallet's Seed card, is the card's seed: its Account card comes next, as for a string read by the card's scanner.
@@ -202,7 +241,7 @@ fn an_aezeed_a_code_held_stands_as_the_read_card() {
     );
 }
 
-/// Invariant: A Krux code held in a Krux code and let go on with Not encrypted stands as the read card of an unknown code, with no way over, in place of the sheet.
+/// Invariant: A Krux code held in a Krux code and let go on with Not encrypted stands as the read card of an unknown code in place of the sheet, and the card does not offer to open it.
 /// Regression: The code inside was only said not to be taken, or carded as a new Krux code (main's `kef_road_after_seed`: `unknown_kind`).
 /// Owner: app
 #[test]
@@ -215,7 +254,7 @@ fn a_code_still_sealed_stands_as_the_read_card() {
     let texts = run.texts();
     assert!(texts.iter().any(|t| t == EN.read_text), "{texts:?}");
     assert!(!run.draws_where(sheet(|_| true)), "the sheet is gone");
-    assert!(!run.draws_where(scan_press(|p| matches!(p, faraday_scan::Press::Go(_)))));
+    assert!(!texts.iter().any(|t| t == EN.kef_open), "{texts:?}");
     assert!(!says_not_taken(&texts), "{texts:?}");
 }
 

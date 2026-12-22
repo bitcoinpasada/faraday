@@ -7,6 +7,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::ScanFor;
 use faraday_kernel::session::FileKind;
 use faraday_port::Text;
+use faraday_port::bytes::Bytes;
 
 use crate::files::lines_hold_secret;
 use crate::parts::{UrFed, ur_feed, ur_kept};
@@ -228,4 +229,49 @@ fn node_id(text: &str) -> bool {
     t.len() == 66
         && t.parse::<faraday_bip::bitcoin::secp256k1::PublicKey>()
             .is_ok()
+}
+
+/// What a Krux code held, as a file for Files.
+pub struct OpenedFile {
+    /// The name it was sent under, in Faraday's file envelope.
+    pub named: Option<Text>,
+    /// The extension of a file with no name.
+    pub ext: &'static str,
+    /// Its bytes: public, except those of a file sent as one, which Files marks as it finds them.
+    pub data: Bytes,
+}
+
+/// Costs what one read of a scan for a key costs, and a `classify`. What the contents of a Krux
+/// code opened are as a file, where they are a public kind Files knows or a file sent as one in
+/// Faraday's envelope (`main`'s `file_scanned` and `scanned_secret`). None for a secret, a key or a
+/// wallet file with secret text beside it included, and for what Files files as no kind: an
+/// address, an invoice, plain text, a code still sealed.
+pub fn opened_file(c: &Compute, code: &[u8]) -> Option<OpenedFile> {
+    let Fed::Whole(whole) = State::new().feed(c, ScanFor::Key, code) else {
+        return None;
+    };
+    let secret = whole.kind().secret();
+    let (named, ext, mut data) = whole.into_parts();
+    let known = matches!(
+        crate::classify(c, "", &data),
+        FileKind::Psbt
+            | FileKind::Wallet
+            | FileKind::Transaction
+            | FileKind::Message
+            | FileKind::Key
+            | FileKind::Share
+            | FileKind::Gpg
+            | FileKind::Sheet
+            | FileKind::Vault
+            | FileKind::EfiImage
+            | FileKind::Kdbx
+            | FileKind::KdbxOther
+            | FileKind::CoreWallet
+            | FileKind::Pdf
+    );
+    (!secret && (known || named.is_some())).then(|| OpenedFile {
+        named,
+        ext,
+        data: Bytes::new(core::mem::take(&mut *data)),
+    })
 }

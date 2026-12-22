@@ -14,7 +14,7 @@ use faraday_port::bytes::Bytes;
 
 /// The most Krux itself writes (`docs/KEF.md` §10): above it the read asks once more
 /// (`main`'s `COUNT_ASKED`, `seeds/kef.rs:26`).
-pub const COUNT_ASKED: u32 = 550_000;
+pub const COUNT_ASKED: u32 = faraday_scan_part::KRUX_COUNT_ASKED;
 
 /// How deep codes inside codes are offered (`main`'s `DEPTH_MAX`, `seeds/kef.rs:29`).
 pub const DEPTH_MAX: u8 = 8;

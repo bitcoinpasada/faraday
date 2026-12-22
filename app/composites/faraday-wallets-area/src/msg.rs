@@ -195,6 +195,14 @@ impl Msg {
         Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
     }
 
+    /// The seed a Krux code read by the key scanner of `wallet` held: it goes on as a SeedQR read
+    /// there does ([`Msg::wallet_seed`]).
+    #[must_use]
+    pub fn wallet_opened(wallet: faraday_kernel::WalletId, opening: faraday_seeds::Opening) -> Msg {
+        let on = faraday_seeds::Scanned::Wallet(wallet);
+        Msg::Seeds(faraday_seeds::Msg::CodeOpened(on, opening))
+    }
+
     /// The seed a Krux code read on Add a key's own Scan held: the seed sheet's choice goes back to
     /// Add a key as [`Out::Entered`].
     #[must_use]
@@ -226,6 +234,14 @@ impl Msg {
     pub fn home_key(code: faraday_port::bytes::Bytes) -> Msg {
         Msg::Create(faraday_kernel::FlowMsg::Own(
             faraday_create::Own::ScannedElsewhere(code),
+        ))
+    }
+
+    /// An address a Krux code held: Check an address takes it as one its own Scan read.
+    #[must_use]
+    pub fn check_address(text: SecretText) -> Msg {
+        Msg::Check(faraday_kernel::FlowMsg::Own(
+            faraday_addresses::CheckOwn::Scanned(text),
         ))
     }
 

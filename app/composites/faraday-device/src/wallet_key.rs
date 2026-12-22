@@ -27,7 +27,8 @@ pub(crate) fn read(wallet: WalletId, kind: Kind, code: &[u8]) -> Effects<Msg, Ou
                 Err(_) => Effects::none(),
             }
         }
-        // quiet: the scan cards a Krux code and every other kind, with the ways they have.
+        // quiet: the scan cards a Krux code and every other kind, with the ways they have; a Krux
+        // code's Open comes back here for what it held (`krux_contents`).
         Route::Sheet | Route::Other => Effects::none(),
     }
 }

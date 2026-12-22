@@ -378,6 +378,10 @@ pub enum Out {
     /// Withheld: it is the seed.
     #[withheld]
     SlotSeed(u8, Box<faraday_seeds::Opening>),
+    /// The seed a Krux code read by a wallet's key scanner held: it is matched to that wallet's
+    /// missing keys. Withheld: it is the seed.
+    #[withheld]
+    WalletSeed(faraday_kernel::WalletId, Box<faraday_seeds::Opening>),
     /// The seed a Krux code read on Add a key's own Scan held: the seed sheet's choice goes back to
     /// Add a key. Withheld: it is the seed.
     #[withheld]

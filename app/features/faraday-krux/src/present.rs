@@ -231,10 +231,7 @@ impl Krux {
             return blocks;
         };
         let code = &read.code;
-        let id = faraday_codec::kef::id_text(&code.id).map_or_else(
-            || Text::fill("0x{}", &[&faraday_crypto::hex::encode_string(&code.id)]),
-            Text::of,
-        );
+        let id = faraday_scan_part::krux_id(&code.id);
         let mut blocks = vec![
             Block::Heading(Shown::made(match self.rate {
                 Some(rate) => Text::fill(

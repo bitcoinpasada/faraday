@@ -55,6 +55,17 @@ pub(crate) fn read(
     }
 }
 
+/// The name a public code is filed under: the one it was sent under in Faraday's file envelope, a
+/// GPG file's own, or one name for its extension, which Files numbers where it is taken
+/// (`main`'s `scanned_file_name`).
+pub(crate) fn file_name(kind: Kind, named: Option<Text>, ext: &str, code: &[u8]) -> Text {
+    match (named, kind) {
+        (Some(name), _) => name,
+        (None, Kind::Gpg) => gpg_name(code),
+        (None, _) => Text::fill(EN.scan_file, &[ext]),
+    }
+}
+
 /// The name a GPG file scanned is filed under: a key Faraday restores under its own,
 /// `{name}-{fp8}.asc`, read as the backup flow's restore reads it, so two keys never clash; any
 /// other under one name.

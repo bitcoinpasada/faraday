@@ -137,6 +137,7 @@ impl Feature for Keys {
                 crate::KruxFor::Intake => Out::IntakeSeed(seed),
                 crate::KruxFor::Slot(slot) => Out::SlotSeed(slot, seed),
                 crate::KruxFor::AddKey => Out::EntryOpened(seed),
+                crate::KruxFor::Wallet(wallet) => Out::WalletSeed(wallet, seed),
                 crate::KruxFor::SeedSheet => Out::Seed(seed),
             }),
             // The seed the note is the passphrase of is read next, by Add a key's Scan a SeedQR
@@ -804,11 +805,9 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             cx,
         ),
         // The dice entry is the tool's one field with no route of its own; Escape is not its key.
-        Page::KefTool if state.krux.inner().rolling() && key != Key::Escape => Keys::update(
-            state,
-            Msg::KruxDice(faraday_randomness::Msg::Key(key)),
-            cx,
-        ),
+        Page::KefTool if state.krux.inner().rolling() && key != Key::Escape => {
+            Keys::update(state, Msg::KruxDice(faraday_randomness::Msg::Key(key)), cx)
+        }
         Page::KefTool => Effects::none(),
     }
 }
