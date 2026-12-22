@@ -1105,7 +1105,7 @@ fn what_is_entered_for_a_key_cautions_on_an_online_product_alone() {
 
 /// Invariant: Only the Enter step of SLIP-39 shares, whose Next deals the set, says its press draws the system's randomness; the same step of words does not.
 /// Regression: The small panel's menu offered no Add randomness before the shares' identifier and split were drawn.
-/// Owner: feature
+/// Owner: app
 #[test]
 fn only_the_shares_enter_step_draws_at_its_press() {
     for (form, words, draws) in [(Form::Words, 12, false), (Form::Slip39, 20, true)] {

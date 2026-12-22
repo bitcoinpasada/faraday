@@ -1181,7 +1181,7 @@ fn make_share_is_drawn_refused_over_a_plan_of_the_other_key_order() {
 
 /// Invariant: Only a rotation at the new set's threshold and strings, whose Make the new set draws, says its press draws the system's randomness.
 /// Regression: The small panel's menu offered no Add randomness before a new set was drawn.
-/// Owner: feature
+/// Owner: app
 #[test]
 fn only_a_rotation_making_its_new_set_draws_at_its_press() {
     let view = vault_view();

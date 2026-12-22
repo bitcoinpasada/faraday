@@ -306,7 +306,7 @@ fn a_partial_that_does_not_verify_is_offered_sign_again() {
 
 /// Invariant: A spend that opens a MuSig2 round says its Nonces and Sign steps lead to a press that draws the system's randomness, and no earlier step does.
 /// Regression: The small panel's menu offered no Add randomness before a round's secret nonces were drawn.
-/// Owner: feature
+/// Owner: app
 #[test]
 fn a_rounds_nonce_and_sign_steps_draw_at_their_press() {
     let unsigned = musig_unsigned().expect("a MuSig2 spend");

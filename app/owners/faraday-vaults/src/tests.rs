@@ -2541,7 +2541,7 @@ fn a_share_sent_again_after_a_yes_is_written_once() {
 
 /// Invariant: An open vault's contents say their press draws the system's randomness while the vault holds changes not yet sealed, and not while a form stands over the entry.
 /// Regression: The small panel's menu offered no Add randomness before the seal of a changed vault drew its nonce.
-/// Owner: owner
+/// Owner: app
 #[test]
 fn a_changed_vaults_contents_draw_at_their_press() {
     use faraday_vault::records::{field, kind};
