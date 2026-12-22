@@ -307,13 +307,18 @@ impl BackupFlow {
 
     /// What the person marked done on the checklist of the wallet with this checksum, where its
     /// flow (this one or one beside it) is past its lock: Back up begun on the wallet again leaves
-    /// those items done (§10.2).
+    /// those items done (§10.2). A vault sealed without something the plan puts in it is not among
+    /// them: its item is to do, and its Save into puts back what it lacks.
     pub(crate) fn carried_marks(&self, checksum: &str) -> Option<Marked> {
         core::iter::once(self)
             .chain(self.beside.iter())
             .find(|f| f.of_wallet(checksum) && f.past_lock())
-            .and_then(|f| f.wallet.as_ref())
-            .map(|w| w.marks.clone())
+            .and_then(|f| {
+                let mut marks = f.wallet.as_ref()?.marks.clone();
+                let sealed = |v: &usize| f.sealing.iter().any(|s| s.vault == *v);
+                marks.vaults.retain(sealed);
+                Some(marks)
+            })
     }
 
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in
