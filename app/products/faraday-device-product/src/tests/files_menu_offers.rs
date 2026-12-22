@@ -34,6 +34,17 @@ pub(super) fn on_files(
     public: &[Held<'_>],
     outbox: &[Held<'_>],
 ) -> Run {
+    on_files_at((1280, 1600, 160), tag, secret, public, outbox)
+}
+
+/// [`on_files`] on a display of `size`.
+pub(super) fn on_files_at(
+    size: (u16, u16, u16),
+    tag: &str,
+    secret: &[Held<'_>],
+    public: &[Held<'_>],
+    outbox: &[Held<'_>],
+) -> Run {
     let held = |files: &[Held<'_>]| {
         files
             .iter()
@@ -45,13 +56,13 @@ pub(super) fn on_files(
         [] => Fixtures::device(Path::new("")),
         _ => Fixtures::device(&stick.0),
     };
-    fixtures.display_of(1280, 1600, 160);
+    fixtures.display_of(size.0, size.1, size.2);
     fixtures.carrying(Carry {
         inbox: held(public),
         outbox: held(outbox),
         kept: Vec::new(),
     });
-    let mut run = Run::start_with(fixtures, 1280, 1600);
+    let mut run = Run::start_with(fixtures, size.0, size.1);
     run.watch_text();
     to_files(&mut run);
     if !secret.is_empty() {

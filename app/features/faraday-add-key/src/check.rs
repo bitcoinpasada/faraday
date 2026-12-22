@@ -53,7 +53,9 @@ fn refusal<'a>(
 fn applies(state: &State) -> bool {
     let begun = &state.begun;
     match begun.back {
-        Back::Restore | Back::Spend => begun.wants.checks() || begun.wanted.is_some(),
+        Back::Restore | Back::Spend | Back::EmptySlot => {
+            begun.wants.checks() || begun.wanted.is_some()
+        }
         Back::SignerCheck => begun.wanted.is_some(),
         Back::Nowhere
         | Back::SpendBackup

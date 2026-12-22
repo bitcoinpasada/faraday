@@ -4,7 +4,7 @@
 //! to its form with it in, an extended private key to its form, a wallet description and a PSBT
 //! where Home's Scan takes them (F356 points 2 and 3), an address to Check an address. An
 //! aezeed, and a code still sealed (past the depth, or after Not encrypted), stand as the read
-//! card, with only the ways over the device routes, as `main` opened its scanner on them. Any
+//! card, as `main` opened its scanner on them. Any
 //! other public kind (an account key, a GPG public key, a signed message, an invoice) is filed and
 //! said or landed on, as `main` filed it. What is left (a private key of no form, and a public kind
 //! with a secret beside it) is named as not taken, on the sheet or the tool that opened it;
@@ -30,7 +30,7 @@ pub(crate) fn landed(
     let kind = faraday_scan::opened_kind(cx.compute, code.expose());
     // Before any road, as more than one files what it takes.
     if secret_beside(kind, code.expose(), cx) {
-        return not_taken(state, to.is_some(), kind, code);
+        return not_taken(state, to.is_some(), kind, code, cx);
     }
     let taken = match to {
         // What do you have? takes what its own scanner takes, each kind to its card.
@@ -80,7 +80,7 @@ pub(crate) fn landed(
                 .then(|| filed(state, to, kind, code.expose(), cx))
                 .flatten()
         })
-        .unwrap_or_else(|| not_taken(state, to.is_some(), kind, code))
+        .unwrap_or_else(|| not_taken(state, to.is_some(), kind, code, cx))
 }
 
 /// Costs a `faraday_secrets::check`. Whether text of a public kind has a secret in it: a key, a
@@ -154,7 +154,13 @@ fn filed(
 /// unknown code (`main`'s `kef_road_after_seed`: `unknown_kind`), stand as the read card in place
 /// of the sheet, as Home's Scan reads them. Any other kind is named as not taken, on the sheet
 /// (`sheet`) or the tool.
-fn not_taken(state: &mut State, sheet: bool, kind: Kind, code: &Bytes) -> Effects<Msg, Out> {
+fn not_taken(
+    state: &mut State,
+    sheet: bool,
+    kind: Kind,
+    code: &Bytes,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     let card = match kind {
         Kind::Aezeed => Some(kind),
         Kind::Kef => Some(faraday_scan::unknown_kind(code.expose())),
@@ -164,12 +170,8 @@ fn not_taken(state: &mut State, sheet: bool, kind: Kind, code: &Bytes) -> Effect
         Some(shown) => {
             let ask = crate::home_scan::reopened(state);
             let held = Bytes::new(code.expose().clone());
-            Effects::none().then(Msg::Scan(faraday_scan::Msg::Held(
-                ask,
-                shown,
-                held,
-                crate::update::ways_taken(),
-            )))
+            let beside = crate::ways::beside(state, code.expose(), cx);
+            Effects::none().then(Msg::Scan(faraday_scan::Msg::Held(ask, shown, held, beside)))
         }
         None => Effects::none().then(Msg::Keys(faraday_keys_area::Msg::KruxHanded(
             sheet,
@@ -199,7 +201,7 @@ fn intake(kind: Kind, code: &[u8]) -> Option<Effects<Msg, Out>> {
 /// key with it in (for itself, or with what it was begun for `kept`); a description and a PSBT
 /// go where Home's Scan takes them, and land on Home. A description that does not load is said on
 /// the sheet (`sheet`) or the tool that opened the code.
-fn elsewhere(
+pub(crate) fn elsewhere(
     state: &State,
     kind: Kind,
     code: &[u8],

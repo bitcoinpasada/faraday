@@ -33,6 +33,18 @@ impl State {
         faraday_kernel::StepFlow::at(self.lightning.inner())
     }
 
+    /// Words or a passphrase typed for a node are held.
+    #[must_use]
+    pub fn words_typed(&self) -> bool {
+        self.lightning.inner().holds_typed()
+    }
+
+    /// An invoice typed and not decoded yet is in the field.
+    #[must_use]
+    pub fn invoice_typed(&self) -> bool {
+        self.invoice.inner().holds_typed()
+    }
+
     /// The node's private key is on screen.
     #[must_use]
     pub fn private_key_shown(&self) -> bool {

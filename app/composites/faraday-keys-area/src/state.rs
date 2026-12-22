@@ -115,10 +115,11 @@ impl State {
         faraday_krux::up(&self.krux_sheet)
     }
 
-    /// Whether the Krux tool's dice entry is on its card, so the page's keys are its rolls.
+    /// Whether the page's keys go to the dice entry on the Krux tool's card: to its number of
+    /// rolls. The rolls' own box takes its keys by its own route.
     #[must_use]
     pub fn krux_rolling(&self) -> bool {
-        self.krux.inner().rolling()
+        self.krux.inner().rolling() && self.krux_dice.count_typed()
     }
 
     /// The Secure Boot keys sheet's state.

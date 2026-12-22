@@ -367,6 +367,7 @@ fn press_of(state: &mut Calculators, press: Press, cx: &Ctx<'_>) -> FlowFx<Calcu
             }
             Effects::none()
         }
+        Press::FieldKey(t) => field(state, FieldMsg::Key(t.key), cx),
         Press::Clear => {
             if let Some(e) = state.entry_mut() {
                 let _ = faraday_text_field::update(&mut e.field, FieldMsg::Clear, cx);

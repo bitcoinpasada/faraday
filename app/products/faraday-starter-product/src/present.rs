@@ -143,6 +143,12 @@ pub(crate) fn demo_screen<'s>(
             ))
         },
     );
+    // The Demo's on-screen keyboard, as in Faraday Demo.
+    frame.keyboard = Some(app.osk().keyboard(
+        |p| Press::App(faraday_online::osk_press(p)),
+        Press::App(faraday_online::Press::Keyboard),
+        show,
+    ));
     // The Linux Starter's own close stands on the Demo's bar too (F266): the Demo's Power sheet,
     // whose Quit closes the scope and shows the Starter's Home again.
     if faraday_starter::close_offered(view) {

@@ -1,8 +1,6 @@
 # Comparing two transactions, and the fee bump
 
-**Kind:** Spec
-**Status:** Built (F233, F270): the rules in `core/faraday-psbt` (`diff`, `bump`), the files that count and the judging in the nonce check part (`app/parts/faraday-nonce-check`, `compare.rs`), the words and blocks in `faraday_present::fee_bump`, on Check a signer's Result and on Sign a transaction's review
-**Open:** one of §6.2's tests: the budget assertions (drawing, a pointer move and a scroll do no costly work; a press that changes nothing makes no inspection of another file), which wait for next's instruction counts of a message (`docs/SPEED.md` §4)
+**Kind:** Reference
 
 Two rules over two files. **The comparison** lists how two PSBTs or
 finished transactions differ, without judging them. The **fee bump**
@@ -17,7 +15,7 @@ same inputs; nowhere else. The decisions are F233 and F270
 
 Compare two PSBTs was a tool of its own until it was folded into Check a
 signer (F270); its tile, its cards and its screen as they were are
-`docs/history/COMPARE-LOG.md`. The comparison reads only what moves
+in COMPARE-LOG, on `main`. The comparison reads only what moves
 money and what signs it (§2.3); every other field of two PSBTs is the
 signer's check's (SIGNER-CHECK §6). Decode already states whether an
 input signals replace-by-fee; the fee bump does not repeat it as a rule
@@ -49,7 +47,7 @@ does (SIGNER-CHECK §11.2).
 
 ### 2.2 A finished transaction
 
-Compare's own cards are `docs/history/COMPARE-LOG.md`; the cards are
+Compare's own cards are in the log on `main`; the cards are
 Check a signer's (SIGNER-CHECK §11.1, §11.3).
 
 A finished transaction is read as Decode reads one: as a PSBT whose
@@ -115,7 +113,7 @@ parts. A line that names two addresses (a finding that an output pays
 another script) gives each under its own words. Amounts are in BTC (DESIGN
 §4.7). The two files are named as Check a signer's cards are, sent and
 returned; their wording as Compare first had it is in
-`docs/history/COMPARE-LOG.md`.
+the log on `main`.
 
 | Id | Wording | When |
 |---|---|---|
@@ -150,7 +148,7 @@ in a PSBT is the signer's check's (SIGNER-CHECK §6.5 to §6.9):
 
 ### 2.7 The order and the facts
 
-Compare's own screen is `docs/history/COMPARE-LOG.md`; the comparison is
+Compare's own screen is in the log on `main`; the comparison is
 drawn on Check a signer's Result (SIGNER-CHECK §11.5). Its differences
 come in this order: the transaction's (C1 to C3), the inputs' in the
 Sent file's order and then the Returned file's own, the outputs' the
@@ -527,7 +525,8 @@ result); the pair swapped (B11, B12).
   again, a pointer move and a scroll do no costly work; the press that
   completes the second card counts its inspections; a press on the
   review that changes nothing about the spend or Files makes no
-  inspection of another file.
+  inspection of another file (`docs/spec/07-tests.md` §7.3 says what
+  holds each).
 
 ## 7. Decisions
 

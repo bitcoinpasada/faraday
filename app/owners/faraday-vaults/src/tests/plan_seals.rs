@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, seen};
 use faraday_kernel::vaults::{Change, Close};
-use faraday_kernel::{AnyChange, ChangeId, Ctx, Feature, FileId};
+use faraday_kernel::{AnyChange, ChangeId, Ctx, Feature, FileId, route};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{SEAL_RANDOM_LEN, VaultId};
 use faraday_plan::text::seals_in;
@@ -35,7 +35,7 @@ fn kit() -> [Vec<u8>; 2] {
 }
 
 /// The session locks with sealing; each vault sealed, with the SHA-256 of its file and the file.
-fn lock(state: &mut State, cx: &Ctx<'_>) -> Vec<(VaultId, [u8; 32], Vec<u8>)> {
+pub(super) fn lock(state: &mut State, cx: &Ctx<'_>) -> Vec<(VaultId, [u8; 32], Vec<u8>)> {
     let close = AnyChange::Vaults(Change::Close(Close {
         seal: true,
         idle: false,
@@ -44,7 +44,7 @@ fn lock(state: &mut State, cx: &Ctx<'_>) -> Vec<(VaultId, [u8; 32], Vec<u8>)> {
         generation: 0,
         n: 1,
     };
-    let mut fx = seen(Vaults::update(state, Msg::Given(id, close), cx));
+    let mut fx = seen(route::<Vaults>(state, Msg::Given(id, close), cx));
     let mut out = Vec::new();
     while fx.dones.is_empty() {
         let sealing = state.open.each().iter().map(|o| o.id);
@@ -54,8 +54,8 @@ fn lock(state: &mut State, cx: &Ctx<'_>) -> Vec<(VaultId, [u8; 32], Vec<u8>)> {
         else {
             unreachable!("a vault is sealing");
         };
-        let draw = Ok(Bytes::new(vec![9; SEAL_RANDOM_LEN + 64]));
-        let drawn = seen(Vaults::update(
+        let draw = Ok(Bytes::new(vec![9; SEAL_RANDOM_LEN + 64 * 16]));
+        let drawn = seen(route::<Vaults>(
             state,
             Msg::Seal(faraday_vault_seal::Msg::Drawn(draw)),
             cx,
@@ -63,7 +63,7 @@ fn lock(state: &mut State, cx: &Ctx<'_>) -> Vec<(VaultId, [u8; 32], Vec<u8>)> {
         let mut file = Vec::new();
         for job in drawn.jobs {
             let (_, done) = faraday_app_test::work(job);
-            for c in seen(Vaults::update(state, done, cx)).changes {
+            for c in seen(route::<Vaults>(state, done, cx)).changes {
                 if let AnyChange::Session(faraday_kernel::session::Change::PutOutboxOver(p)) =
                     faraday_app_test::changed(c).0
                 {
@@ -75,7 +75,7 @@ fn lock(state: &mut State, cx: &Ctx<'_>) -> Vec<(VaultId, [u8; 32], Vec<u8>)> {
             file: FileId::minted(20),
             name: Text::of("v.kdbx"),
         };
-        fx = seen(Vaults::update(
+        fx = seen(route::<Vaults>(
             state,
             Msg::Seal(faraday_vault_seal::Msg::Put(Ok(placed))),
             cx,

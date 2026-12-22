@@ -5,7 +5,7 @@ use faraday_organisms::{NameSuffix, Offered, Shown};
 use faraday_port::values::Anchor;
 use faraday_present::{Present, ScreenModel, SearchPress, offer};
 use faraday_templates::menu_page::FindModel;
-use faraday_templates::screen::{FrameModel, Keyboard};
+use faraday_templates::screen::FrameModel;
 
 use crate::{App, AppPress, Body, DeviceApp, Msg, Over, Page, Press, Refusal};
 
@@ -161,16 +161,6 @@ pub(crate) fn screen<'s>(
     })
 }
 
-/// The on-screen keyboard's Shift and symbol layer, as presses of the app.
-fn osk_keys(app: &DeviceApp) -> faraday_organisms::keyboard::Keys {
-    let (shift, symbols) = app.osk_layers();
-    faraday_organisms::keyboard::Keys {
-        shift,
-        symbols,
-        ..Default::default()
-    }
-}
-
 /// The press the keyboard sends through the product: Shift, the symbol layer, the small panel's
 /// Show and Hide each their own, and for a letter that turns Shift off, after the field's own
 /// press, that (the letter itself is dropped here). Backspace and Done are the field's route.
@@ -307,17 +297,10 @@ pub(crate) fn frame_model<'s>(
         view,
         show,
     );
-    let s = show.strings();
-    frame.keyboard = Some(Keyboard {
-        up: app.keyboard_up(),
-        down: app.keyboard_down(),
-        button: Some((Press::App(AppPress::Keyboard), Shown::plain(s.tip_keyboard))),
-        rows: Some((
-            Shown::plain(s.bar_menu_show_keyboard),
-            Shown::plain(s.bar_menu_hide_keyboard),
-        )),
-        ..Keyboard::for_fields(Shown::plain(s.app_done), osk_keys(app), osk_press)
-    });
+    frame.keyboard = Some(
+        app.osk()
+            .keyboard(osk_press, Press::App(AppPress::Keyboard), show),
+    );
     frame
 }
 

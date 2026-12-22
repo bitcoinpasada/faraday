@@ -722,7 +722,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
         }
         Change::PutInbox(put) => {
-            let arrived = state.files.put_inbox(cx.compute, &put.name, put.bytes);
+            let arrived = state
+                .files
+                .put_inbox(cx.compute, &put.name, put.bytes, put.scanned);
             let file = arrived.file;
             let came = arrived.how != session::Arrival::Already;
             let mut fx = answer(id, session::Done::PutInbox(Ok(arrived)));

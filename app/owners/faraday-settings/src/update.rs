@@ -287,6 +287,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.show(settings::Page::Settings);
             Effects::none().out(Out::SetTimeDone)
         }
+        // The keys the date and time take became messages of their own (`Msg::from`).
+        Press::TimeKey(_) => Effects::none(),
         Press::Focus(focus) => {
             state.form_mut().set_focus(focus);
             Effects::none()

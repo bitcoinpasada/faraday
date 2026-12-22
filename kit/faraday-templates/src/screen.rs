@@ -906,11 +906,12 @@ pub fn draw<'s, R: Pressed, O>(
             ui.keyboard_types_into(field, from);
         }
     }
-    // A keyboard hidden on the small panel comes back with a press on a field.
-    if let Some(k) = frame.keyboard.as_ref().filter(|k| ui.compact && k.down)
+    // A keyboard that is down on the small panel, hidden by hand or its field's kind not raising it
+    // by itself, comes up with a press on the field.
+    if let Some(k) = frame.keyboard.as_ref().filter(|_| ui.compact)
         && let Some(act) = k.model.act
     {
-        ui.keyboard_follows_fields(&act(keyboard::OskPress::Show));
+        ui.keyboard_follows_fields(&act(keyboard::OskPress::Show), k.down);
     }
     // The notices that stay, over the page and any sheet at the foot of the window (above the
     // keyboard), the first lowest; the page's note above them. One Back and Escape close is drawn

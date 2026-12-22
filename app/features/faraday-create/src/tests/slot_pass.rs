@@ -174,7 +174,7 @@ fn a_stick_put_in_empties_the_boxes_and_drops_the_show_asked() {
     let _ = card(&mut x, &tv, &s, Press::XpubOpen(0));
     let _ = seen(route::<MakeWallet>(
         &mut x,
-        FlowMsg::Own(Own::Key(Key::Char('x'))),
+        FlowMsg::Own(Own::Xpub(faraday_text_field::Msg::Key(Key::Char('x')))),
         &c,
     ));
     AtLock::stick_arrived(&mut x);

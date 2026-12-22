@@ -344,13 +344,8 @@ impl Feature for Keys {
             Msg::CameraTaken => Effects::none(),
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::AddKey) => when(built::ADD_KEY, || {
-                    let words = faraday_forms::Form::Words.code();
-                    // A form chosen by its press keeps the begin of the flow that waits for the key.
-                    let msg = if state.add_key.goes_back() || state.add_key.for_spend() {
-                        faraday_add_key::Msg::FormKept(words)
-                    } else {
-                        faraday_add_key::Msg::Form(words)
-                    };
+                    // What Add a key was begun for is kept, as a form chosen by its press keeps it.
+                    let msg = faraday_add_key::Msg::FormKept(faraday_forms::Form::Words.code());
                     let out = add_key_outs(state);
                     route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, out)
                 }),
@@ -481,9 +476,12 @@ impl Feature for Keys {
                 Self::update(state, Msg::ForSlotFile(begun, file), cx)
             }
             Msg::Brought(Some(added)) => {
-                let out = match state.add_key.goes_back() {
-                    true => add_key_outs(state),
-                    false => key_stands,
+                let out = if state.add_key.for_empty_slot() {
+                    row_key_stands
+                } else if state.add_key.goes_back() {
+                    add_key_outs(state)
+                } else {
+                    key_stands
                 };
                 let msg = faraday_add_key::Msg::Brought(added);
                 let fx = route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, out);
@@ -617,6 +615,15 @@ impl Feature for Keys {
                 begin_for_itself(state, cx);
                 Effects::none().out(Out::Open(Page::Entry))
             }),
+            Msg::AddKeySeed(code) => when(built::ADD_KEY, || {
+                let afresh = faraday_add_key::Msg::Begin(faraday_add_key::Begin::add_a_key());
+                // quiet: a begin asks nothing of the composite.
+                let _ = route::<AddKey>(&mut state.add_key, afresh, cx);
+                Effects::none().out(Out::Open(Page::Entry)).and(
+                    route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::SeedCode(code), cx)
+                        .lift(Msg::AddKey, add_key_out),
+                )
+            }),
             // Add a key begins for the key Check a signer names, then its page opens: the page
             // the Result stands on is the one the key loaded goes back to.
             Msg::LoadFor { fingerprint, seed } => when(built::ADD_KEY, || {
@@ -733,6 +740,7 @@ impl Feature for Keys {
             | Msg::OpenMakeXor
             | Msg::NewCodex32
             | Msg::AddKeyForTool
+            | Msg::AddKeySeed(_)
             | Msg::ForSlot(..)
             | Msg::ForSlotFile(..)
             | Msg::AddFile(_)
@@ -774,24 +782,10 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         // field took, the line left by Escape, and is not typed in it.
         Page::Entry if state.add_key.line_has_the_keys() => Effects::none(),
         Page::Entry => Keys::update(state, Msg::AddKey(faraday_add_key::Msg::Key(key)), cx),
-        Page::Bip85 => Keys::update(
-            state,
-            Msg::Bip85(FlowMsg::Own(faraday_bip85::Own::Key(key))),
-            cx,
-        ),
-        Page::Convert => Keys::update(
-            state,
-            Msg::Convert(FlowMsg::Own(faraday_convert::Own::Typed(key))),
-            cx,
-        ),
-        Page::Vanity => Keys::update(
-            state,
-            Msg::Vanity(FlowMsg::Own(faraday_vanity::Own::Field(
-                faraday_vanity::FieldMsg::Key(key),
-            ))),
-            cx,
-        ),
-        // The worksheet is the only field on New key, and only while it is open.
+        // Each one's field takes its keys by its own route.
+        Page::Bip85 | Page::Convert | Page::Vanity => Effects::none(),
+        // The worksheet's identifier has its own route; the rest of it is typed by the page.
+        Page::KeyGen if state.codex_shares.identifying() => Effects::none(),
         Page::KeyGen if state.codex_shares.open() => Keys::update(
             state,
             Msg::CodexShares(faraday_codex_shares::Msg::Key(key)),
@@ -804,8 +798,8 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             Msg::KeyGen(FlowMsg::Own(faraday_keygen::Own::Key(key))),
             cx,
         ),
-        // The dice entry is the tool's one field with no route of its own; Escape is not its key.
-        Page::KefTool if state.krux.inner().rolling() && key != Key::Escape => {
+        // The dice entry's number of rolls has no route of its own; Escape is not its key.
+        Page::KefTool if state.krux_rolling() && key != Key::Escape => {
             Keys::update(state, Msg::KruxDice(faraday_randomness::Msg::Key(key)), cx)
         }
         Page::KefTool => Effects::none(),
@@ -1118,6 +1112,16 @@ fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
 fn key_stands(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         faraday_add_key::Out::Added(_) => Route::Up(Out::KeyStands),
+        other => add_key_out(other),
+    }
+}
+
+/// As [`key_stands`], for Add a key begun on a wallet's row: the pull has shown the page the row
+/// was pressed on again, and the person stays there.
+fn row_key_stands(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        // quiet: the pull has said the key came, and its page is shown already.
+        faraday_add_key::Out::Added(_) => Route::Drop,
         other => add_key_out(other),
     }
 }

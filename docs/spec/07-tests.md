@@ -176,8 +176,7 @@ The letter W is for rewrite; F followed by a number is a decision's.
   the clock and the frames by hand and assert what happened, not how long it took; give a random
   run a fixed seed. Where a time bound stands for "A finished before B", assert the order. For how
   a cost grows, count steps and compare the counts at n and 8n. A test whose point is speed is not
-  part of the check: on a loaded machine it fails with no regression. The tests in the `wall-clock`
-  group of `.config/nextest.toml` are in rewrite category W2: they are outside the check (`just test-wall-clock` runs them) until their crates are judged, and each is then rewritten or cut.
+  part of the check: on a loaded machine it fails with no regression.
 - **W3 Platform-fragile.** Could it pass on one platform and fail on another though the code under
   test has nothing platform-specific (Linux at 64 and 32 bits, Windows)? Path literals, line
   endings of checked-in text, floats compared exactly, a fixture sized for one screen. Build paths
@@ -752,7 +751,8 @@ shown secret is worked out once per press (`docs/SPEED.md` §7, the budget tests
   `faraday-create`, `faraday-convert`, `faraday-krux`, `faraday-vanity`, `faraday-lightning` and
   `faraday-backup`'s copy: nothing, the value being made before the press), `faraday-decode`'s
   Check a signer (nothing before the second card's answer; the result once, by it; a frame
-  nothing) and the codes' one HMAC for each period (`faraday-totp`, `faraday-vault-contents`).
+  nothing), `faraday-spend`'s review (another file of Files inspected
+  once, as it comes in) and the codes' one HMAC for each period (`faraday-totp`, `faraday-vault-contents`).
 - A pointer move, a wheel turn and a drag are not messages on `next`: the runtime moves the
   motion store and asks a frame, and no feature's `update` runs, so no update test can hold them.
   The device product's `motion_cost` tests hold it over the runtime's log: after a pointer swept

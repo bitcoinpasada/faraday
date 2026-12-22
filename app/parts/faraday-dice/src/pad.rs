@@ -21,6 +21,8 @@ pub enum Pad {
     /// A press on a word the rolls made: the list the entry reads (its place in `faraday-bip`'s
     /// lists) and the word's place in it. The host opens the word list at the word.
     Word(u8, u16),
+    /// A key typed in the rolls' box, from the route the runtime sends keys through (04 §12.6.7).
+    Key(faraday_port::event::Typed),
     /// A press on the roller (Faraday Demo).
     Roller(Act),
 }

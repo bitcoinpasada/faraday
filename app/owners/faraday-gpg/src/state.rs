@@ -202,6 +202,12 @@ impl State {
         self.paperkey.is_some()
     }
 
+    /// A flow of the page's own is under way, with what was typed in it: a restore, or Make a key.
+    #[must_use]
+    pub fn in_use(&self) -> bool {
+        self.restore.is_some() || self.making.is_some()
+    }
+
     /// A restore is under way.
     pub fn is_restoring(&self) -> bool {
         self.restore.is_some()

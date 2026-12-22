@@ -114,7 +114,7 @@ pub use psbt_words::{psbt_error_words, psbt_reason_words, psbt_unchecked_words};
 pub use randomness_row::{own_count, own_nouns, own_status, randomness_row};
 pub use reason_words::system_reason_words;
 pub use screen::{Drawn, GuideDrawn, NoteOn, ScreenModel, draw, note_on, refused_line, way_back};
-pub use session_press::{SearchPress, SessionPress, SessionRefusal};
+pub use session_press::{SearchPress, SessionPress, SessionRefusal, keys_wait};
 pub use stages::{Page, Present};
 pub use vault_words::{unlock_why, vault_error, vault_export_error, vault_stopped};
 pub use words::{Grid, word_grid};

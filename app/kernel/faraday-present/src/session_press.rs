@@ -23,8 +23,9 @@ pub enum SessionPress {
     Wallet(WalletId),
     /// The Files row of the Waiting band.
     Files,
-    /// A wallet row's Add a key: open Add a key, which takes any key.
-    AddKey,
+    /// Add a key on the row of this wallet, too few of whose keys are here: with one key slot
+    /// empty, open Add a key for that slot's key; with several, Add a key, which takes any.
+    AddKey(WalletId),
     /// A waiting PSBT's Sign: open the PSBT in Spend.
     Sign(FileId),
     /// The Backups row of the Wallets group: open the backups list.
@@ -82,17 +83,21 @@ impl SessionPress {
     #[must_use]
     pub fn refuses(&self, view: &View<'_>) -> Option<SessionRefusal> {
         match self {
-            SessionPress::AddKey | SessionPress::UnlockFile(_) => {
-                if !matches!(view.facts.selftest, SelfTest::Passed) {
-                    Some(SessionRefusal::SelfTest)
-                } else if !view.facts.may_load_keys() {
-                    Some(SessionRefusal::Stick(view.facts.medium))
-                } else {
-                    None
-                }
-            }
+            SessionPress::AddKey(_) | SessionPress::UnlockFile(_) => keys_wait(view),
             _ => None,
         }
+    }
+}
+
+/// Why no key can load now, if none can: the self-test not passed, or a stick in the way.
+#[must_use]
+pub fn keys_wait(view: &View<'_>) -> Option<SessionRefusal> {
+    if !matches!(view.facts.selftest, SelfTest::Passed) {
+        Some(SessionRefusal::SelfTest)
+    } else if !view.facts.may_load_keys() {
+        Some(SessionRefusal::Stick(view.facts.medium))
+    } else {
+        None
     }
 }
 

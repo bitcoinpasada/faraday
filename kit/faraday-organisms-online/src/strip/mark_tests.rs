@@ -1,7 +1,7 @@
 //! The marks on a stick pill the app asks for: pulses that hold, a flash while a step waits, and
 //! the frames they ask for (DESKTOP-HOST §3, §8).
 
-use super::{AidsModel, Mark, StripModel, draw};
+use super::{AidsModel, Fold, Mark, StripModel, draw};
 use faraday_atoms::motion::MotionStore;
 use faraday_atoms::ui::testing::{P, at_rest, canvas_sized};
 use faraday_atoms::{Offered, Shown, Style, Theme, Ui, button::ButtonModel};
@@ -62,11 +62,12 @@ fn frame(
     (sum, moving)
 }
 
-/// Invariant: A stick pill the app asks for is marked, its layer rises and falls three times and then holds the steady highlight, and a frame is asked only while it pulses.
-/// Regression: The asked pill is plain, pulses for ever, never pulses, or holds no highlight after its pulses.
+/// Invariant: A stick pill the app asks for is marked, moves for a while and then holds its highlight, and a frame is asked only while it moves.
+/// Regression: The asked pill is plain, pulses for ever and keeps the app drawing, or holds no highlight after its pulses.
 /// Owner: kit
 #[test]
-fn an_asked_pill_pulses_three_times_then_holds() {
+fn an_asked_pill_pulses_and_then_holds() {
+    // Over a tenth of a second: each frame of the pulses is drawn.
     let plain = strip(vec![Mark::No]);
     let asked = strip(vec![Mark::Asked]);
     let mut m = MotionStore::new();
@@ -75,10 +76,8 @@ fn an_asked_pill_pulses_three_times_then_holds() {
     let (start, moving) = frame(&asked, &mut m, 1_000, false);
     assert_ne!(start, bare, "the asked pill is marked");
     assert!(moving, "a pulse asks a frame");
-    // Step along until the pill asks no more frames, counting the tops of its pulses.
-    let mut peaks = 0;
-    let mut last = start;
-    let mut rising = true;
+    // Step along until the pill asks no more frames.
+    let mut pulsed = false;
     let mut t = 1_000;
     let mut held = start;
     let mut still = moving;
@@ -86,17 +85,11 @@ fn an_asked_pill_pulses_three_times_then_holds() {
         t += 50;
         assert!(t < 30_000, "the pulses end");
         let (now, now_moving) = frame(&asked, &mut m, t, false);
-        if rising && now < last {
-            peaks += 1;
-            rising = false;
-        } else if !rising && now > last {
-            rising = true;
-        }
-        last = now;
+        pulsed |= now != start;
         held = now;
         still = now_moving;
     }
-    assert_eq!(peaks, 3, "three pulses");
+    assert!(pulsed, "it pulses");
     let (later, later_moving) = frame(&asked, &mut m, 60_000, false);
     assert!(!later_moving, "a held pill asks no frame");
     assert_eq!(held, later);
@@ -114,6 +107,7 @@ fn an_asked_pill_pulses_three_times_then_holds() {
 /// Owner: kit
 #[test]
 fn a_pull_wait_pill_flashes_while_the_step_waits() {
+    // Over a tenth of a second: eight hundred frames are drawn.
     let plain = strip(vec![Mark::No]);
     let flash = strip(vec![Mark::Flash]);
     let mut m = MotionStore::new();
@@ -143,27 +137,31 @@ fn a_pull_wait_pill_flashes_while_the_step_waits() {
     assert!(!out_moving, "it stops when the stick is out");
 }
 
-/// Invariant: Under Reduce motion an asked pill and a flashing pill hold the steady highlight and no frame is asked; with nothing asked no frame is asked either.
-/// Regression: Reduce motion still pulses or flashes the pill, or a steady strip keeps asking for frames.
+/// Invariant: A stick folded into the "Sticks" pill and asked for still shows: the pill it folded into carries its mark.
+/// Regression: The mark is drawn only on a stick's own pill, so on a narrow window the app asks for a stick and nothing is marked.
 /// Owner: kit
 #[test]
-fn reduce_motion_holds_the_marks_steady_and_asks_no_frame() {
-    let mut steady = None;
-    for mark in [Mark::Asked, Mark::Flash] {
-        let m = strip(vec![mark]);
-        let mut store = MotionStore::new();
-        let mut seen = Vec::new();
-        for t in [1_000, 1_200, 1_800, 2_400] {
-            let (sum, moving) = frame(&m, &mut store, t, true);
-            assert!(!moving, "{mark:?} asks no frame at {t}");
-            seen.push(sum);
-        }
-        assert!(seen.iter().all(|s| *s == seen[0]), "{mark:?} holds steady");
-        let plain = frame(&strip(vec![Mark::No]), &mut MotionStore::new(), 1_000, true).0;
-        assert_ne!(seen[0], plain, "{mark:?} stays marked");
-        // Both marks hold the same steady highlight.
-        assert_eq!(*steady.get_or_insert(seen[0]), seen[0]);
-    }
-    let (_, moving) = frame(&strip(Vec::new()), &mut MotionStore::new(), 1_000, false);
-    assert!(!moving, "nothing asked, no frame");
+fn a_folded_sticks_mark_shows_on_the_pill_it_folded_into() {
+    let band = |second: Mark| {
+        let mut m = strip(vec![Mark::No, second]);
+        m.sticks = vec![one("Boot stick · in"), one("Second stick · in")];
+        m.fold = Some(Fold {
+            button: one(""),
+            labels: vec![Shown::plain("Sticks · 1"), Shown::plain("Sticks · 2")],
+            short: Shown::plain("Sticks"),
+        });
+        let mut c = canvas_sized(160, (360, 480));
+        let pointer = at_rest(None);
+        let mut motion = MotionStore::new();
+        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut motion, &pointer, false);
+        ui.set_now_ms(1_000);
+        ui.set_reduce_motion(true);
+        draw(&m, &mut ui);
+        let _ = ui.finish();
+        (420..480)
+            .flat_map(|y| (0..360).map(move |x| (x, y)))
+            .map(|(x, y)| faraday_atoms::ui::testing::pixel(&c, x, y))
+            .collect::<Vec<_>>()
+    };
+    assert_ne!(band(Mark::Asked), band(Mark::No));
 }

@@ -18,6 +18,7 @@ mod bip85;
 mod boot_medium;
 mod camera_holder;
 mod canvas_kept;
+mod card_ways;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -101,6 +102,7 @@ mod domain_words;
 mod electrum_board;
 mod electrum_copy;
 mod electrum_offer;
+mod empty_slot;
 mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
@@ -277,6 +279,7 @@ mod stick_ways_in;
 mod sweep_left;
 mod take_away;
 mod tool_tiles;
+mod typed_pages;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
@@ -2141,13 +2144,18 @@ fn a_digit_typed_on_child_keys_reaches_its_index() {
         matches!(k, KeysPress::Bip85(FlowPress::Forward(_)))
     }));
     run.rest();
-    run.paint();
-    let before = run.last().to_vec();
+    run.watch_text();
     run.rest();
-    assert_eq!(run.last(), before, "the page is still at rest");
-    run.input(Input::Key(faraday_port::event::Key::Char('7')));
+    assert!(!run.texts().iter().any(|t| t == "77"), "{:?}", run.texts());
+    // Twice, for a text no key of the on-screen keyboard draws.
+    run.input(Input::Key(Key::Char('7')));
+    run.input(Input::Key(Key::Char('7')));
     run.rest();
-    assert_ne!(run.last(), before);
+    assert!(
+        run.texts().iter().any(|t| t == "77"),
+        "the index is drawn: {:?}",
+        run.texts()
+    );
 }
 
 /// Invariant: A character typed on Vanity's Characters card reaches its field, and Tab there still moves the focus ring.

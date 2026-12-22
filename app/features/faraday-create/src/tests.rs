@@ -1317,9 +1317,17 @@ fn a_typed_xpub_fills_the_cosigners_slot() {
     // As a descriptor writes it, its derivation after it, and with a space.
     let typed = format!("{}/<0;1>/*", text.as_str().replace(']', "] "));
     for ch in typed.chars() {
-        let _ = seen(StepFlow::own(&mut f, Own::Key(Key::Char(ch)), &c));
+        let _ = seen(StepFlow::own(
+            &mut f,
+            Own::Xpub(faraday_text_field::Msg::Key(Key::Char(ch))),
+            &c,
+        ));
     }
-    let mut fx = seen(StepFlow::own(&mut f, Own::Key(Key::Enter), &c));
+    let mut fx = seen(StepFlow::own(
+        &mut f,
+        Own::Xpub(faraday_text_field::Msg::Key(Key::Enter)),
+        &c,
+    ));
     let _ = answer(
         &mut f,
         &c,

@@ -34,7 +34,10 @@ pub enum Own {
 
 impl From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
+            other => Own::Press(other),
+        }
     }
 }
 
@@ -62,6 +65,8 @@ impl From<Ending> for Out {
 pub enum Press {
     /// The field's box: typing goes to it.
     Field(faraday_text_field::Press),
+    /// A key typed in the field, from the route the runtime sends keys through (04 §12.6.7).
+    FieldKey(faraday_port::event::Typed),
     /// The field's Clear.
     Clear,
     /// Hashes: how the field is read.

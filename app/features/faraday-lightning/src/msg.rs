@@ -57,6 +57,10 @@ impl From<Ending> for Out {
 pub enum InvoicePress {
     /// Scan an invoice or offer.
     Scan,
+    /// The field's box: typing goes to it, the caret where the press landed.
+    Field(faraday_text_field::Press),
+    /// A key typed in the field, from the route the runtime sends keys through (04 §12.6.7).
+    FieldKey(faraday_port::event::Typed),
     /// Clear the field and the result.
     Clear,
     /// The clipboard's text into the field.
@@ -69,6 +73,8 @@ impl From<InvoicePress> for InvoiceOwn {
     fn from(press: InvoicePress) -> InvoiceOwn {
         match press {
             InvoicePress::Scan => InvoiceOwn::Scan,
+            InvoicePress::Field(p) => InvoiceOwn::Field(faraday_text_field::Msg::Press(p)),
+            InvoicePress::FieldKey(t) => InvoiceOwn::Field(faraday_text_field::Msg::Key(t.key)),
             InvoicePress::Clear => InvoiceOwn::Clear,
             InvoicePress::Paste => InvoiceOwn::Paste,
             InvoicePress::File(id) => InvoiceOwn::File(id),

@@ -55,9 +55,15 @@ impl MakeWallet {
     /// A key file scanned elsewhere: it is filed in the Inbox, then read for the slot that waits.
     pub(crate) fn scanned_elsewhere(bytes: Bytes) -> FlowFx<MakeWallet> {
         let name = Text::of(EN.scan_key_file);
-        FlowFx::<MakeWallet>::none().change(PutInbox { name, bytes }, (), |(), done| {
-            FlowMsg::Own(Own::Filed(done.map(|a: Arrived| (a.file, a.name))))
-        })
+        FlowFx::<MakeWallet>::none().change(
+            PutInbox {
+                name,
+                bytes,
+                scanned: true,
+            },
+            (),
+            |(), done| FlowMsg::Own(Own::Filed(done.map(|a: Arrived| (a.file, a.name)))),
+        )
     }
 
     /// The scanned key file is in Files: its slot is the one that waits now, and it is read for it.

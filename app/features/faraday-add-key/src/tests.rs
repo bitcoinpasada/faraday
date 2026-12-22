@@ -559,6 +559,131 @@ mod slot {
         assert_eq!(press(&mut wrong, Press::Add, &view), 1, "any key is taken");
     }
 
+    /// A 2 of 2 of the ABANDON and the ZOO words, loaded, with the keys of `here` in the session.
+    fn two_of_two(here: &[&'static str]) -> TestView {
+        let plain = TestView::device();
+        let key_of = |words: &str| {
+            let cx = plain.ctx();
+            let m = faraday_keys::words::parse(cx.compute, Language::English, words.trim());
+            let m = m.expect("the words");
+            let network = cx.view.session.keys().network();
+            let path = DerivationPath::from_str(PATH).unwrap();
+            let fp = identity::fingerprint(cx.compute, Material::Words(&m), "", network).unwrap();
+            let xpub = identity::xpub_at(cx.compute, Material::Words(&m), "", network, &path);
+            let origin = PATH.trim_start_matches("m/");
+            format!("[{fp}/{origin}]{}/<0;1>/*", xpub.expect("the key"))
+        };
+        let view = TestView::device()
+            .with_selftest_passed()
+            .with_loaded_wallet(faraday_testkit::TestWallet {
+                id: "both",
+                name: "Both",
+                descriptor: format!("wsh(sortedmulti(2,{},{}))", key_of(ABANDON), key_of(ZOO)),
+                cosigner: None,
+                fee: 1_000,
+            });
+        here.iter().fold(view, |view, words| {
+            view.with_key(faraday_testkit::TestSeed {
+                name: "Here",
+                words: words.trim(),
+            })
+        })
+    }
+
+    /// Add a key begun on the row of `view`'s wallet, for the slot of the ABANDON words.
+    fn on_the_row(view: &TestView) -> State {
+        let cx = view.ctx();
+        let wallet = &cx.view.session.wallets()[0];
+        let (fp, _) = slot_of_abandon(&TestView::device());
+        let slot = session::one_empty_slot(&wallet.policy, |held| held != fp);
+        started(
+            view,
+            Begin::for_empty_slot(wallet.id, slot.expect("one slot")),
+        )
+    }
+
+    /// Invariant: Add a key begun for a wallet's one empty slot takes the words of that slot's key, and refuses a stranger's and the wallet's other key alike, saying which key they make and which is asked for.
+    /// Regression: Any key taken, or any key of the wallet, so the person loads one that leaves the slot empty and is told nothing.
+    /// Owner: app
+    #[test]
+    fn a_wallets_one_empty_slot_takes_its_own_key_alone() {
+        const STRANGER: &str =
+            "legal winner thank year wave sausage worth useful legal winner thank yellow ";
+        let view = two_of_two(&[]);
+        let (asked, _) = slot_of_abandon(&TestView::device());
+        let mut right = on_the_row(&view);
+        type_text(&mut right, ABANDON);
+        assert_eq!(press(&mut right, Press::Add, &view), 1);
+        for words in [STRANGER, ZOO] {
+            let mut wrong = on_the_row(&view);
+            type_text(&mut wrong, words);
+            assert_eq!(press(&mut wrong, Press::Add, &view), 0, "nothing is sent");
+            assert!(matches!(
+                wrong.problem,
+                Some(Problem::WrongKey { wanted, got }) if wanted == asked && got != asked
+            ));
+        }
+    }
+
+    /// Invariant: However a wallet's one empty slot stops being asked for (Add a key left, a lock that stopped, the wallet put away, its key come another way), Add a key then takes any key: a key refused for the slot is gone with its refusal, words not yet added stay, and a passphrase typed once goes with the words it was typed for.
+    /// Regression: A later plain Add a key still refuses every key but the slot's; or words typed with a passphrase stay without it and load as another key.
+    /// Owner: app
+    #[test]
+    fn a_slot_no_longer_asked_for_is_forgotten() {
+        use faraday_kernel::shared::Changed;
+        let view = two_of_two(&[]);
+        let id = view.ctx().view.session.wallets()[0].id;
+        let without = TestView::device().with_selftest_passed();
+        let come = two_of_two(&[ABANDON]);
+        let gone = Changed::Session(session::Changed::WalletGone(id));
+        let came = Changed::Session(session::Changed::KeyCame(faraday_kernel::KeyId::minted(1)));
+        type End<'a> = (&'a str, Box<dyn Fn(&mut State) + 'a>);
+        let told = |notice: Notice<'_>, view: &TestView, s: &mut State| {
+            let _ = AddKey::notice(s, &notice, &view.ctx());
+        };
+        let ends: [End<'_>; 4] = [
+            ("left", Box::new(State::slot_gone)),
+            (
+                "lock stopped",
+                Box::new(|s| told(Notice::LockStopped, &view, s)),
+            ),
+            (
+                "wallet gone",
+                Box::new(|s| told(Notice::Shared(&gone), &without, s)),
+            ),
+            (
+                "key come",
+                Box::new(|s| told(Notice::Shared(&came), &come, s)),
+            ),
+        ];
+        for (how, end) in ends {
+            let mut refused = on_the_row(&view);
+            type_text(&mut refused, ZOO);
+            assert_eq!(press(&mut refused, Press::Add, &view), 0);
+            end(&mut refused);
+            assert!(!refused.typed() && refused.problem.is_none(), "{how}");
+            type_text(&mut refused, ZOO);
+            assert_eq!(press(&mut refused, Press::Add, &view), 1, "{how}: any key");
+
+            let mut waiting = on_the_row(&view);
+            type_text(&mut waiting, ZOO);
+            end(&mut waiting);
+            assert!(waiting.pair(), "{how}: a passphrase is asked twice");
+            assert_eq!(
+                press(&mut waiting, Press::Add, &view),
+                1,
+                "{how}: words kept"
+            );
+
+            let mut under = on_the_row(&view);
+            type_text(&mut under, ZOO);
+            let typed = pass::Msg::FillFirst(SecretText::of("one"));
+            let _ = pass::update(&mut under.pass, typed, &view.ctx());
+            end(&mut under);
+            assert!(!under.typed() && !under.holds_any(), "{how}: passphrase");
+        }
+    }
+
     /// Invariant: A slot that names a fingerprint refuses a seed of another before it is sent, and takes the seed of that fingerprint.
     /// Regression: A wanted fingerprint is ignored and a key of another fingerprint is added for the slot.
     /// Owner: app

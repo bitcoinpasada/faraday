@@ -34,6 +34,9 @@ pub enum Back {
     /// A spend short of one of its wallet's keys (`Begin::wallet`): it takes only a key of that
     /// wallet, and asks the passphrase once.
     Spend,
+    /// Add a key on the row of a wallet with one key slot empty: it takes only that slot's key,
+    /// asks the passphrase once, and ends on the page it was pressed on.
+    EmptySlot,
     /// Child seeds and passwords: the key added stands picked on its Key card.
     ChildSeeds,
     /// A key slot (from 0) of Make a new wallet, whose Scan read a share: the key its set makes
@@ -107,6 +110,23 @@ impl Begin {
             wallet: Some(wallet),
             back: Back::Spend,
             on_keys: false,
+        }
+    }
+
+    /// Add a key on the row of `wallet`, one of whose key slots is empty (`docs/SESSION-PANE.md`
+    /// §2): any form of that `slot`'s key, the whole of it at its path, and no other key, another
+    /// of the same wallet's included.
+    #[must_use]
+    pub fn for_empty_slot(
+        wallet: WalletId,
+        slot: (Fingerprint, faraday_text::Text, faraday_text::Text),
+    ) -> Begin {
+        Begin {
+            wanted: Some(slot.0),
+            wants: ways::Wants::Described(vec![ways::SlotKey::of(slot)]),
+            wallet: Some(wallet),
+            back: Back::EmptySlot,
+            ..Begin::add_a_key()
         }
     }
 }
@@ -197,6 +217,15 @@ pub struct State {
     pub(crate) as_given: bool,
 }
 
+/// Why Add a key takes no code read on another page ([`State::room_for`]).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum NoRoom {
+    /// A key is being added.
+    Adding,
+    /// Something typed is held.
+    Typed,
+}
+
 impl State {
     pub(crate) fn new() -> State {
         State::begin(Begin::add_a_key())
@@ -239,7 +268,9 @@ impl State {
     /// signer's seed step names the fingerprint, so a typo is refused there too: once.
     fn asks_twice(b: &Begin) -> bool {
         match b.back {
-            Back::Restore | Back::Spend => !(b.wants.tells_a_typo() || b.wanted.is_some()),
+            Back::Restore | Back::Spend | Back::EmptySlot => {
+                !(b.wants.tells_a_typo() || b.wanted.is_some())
+            }
             Back::SignerCheck => b.wanted.is_none(),
             Back::Nowhere
             | Back::SpendBackup
@@ -275,6 +306,12 @@ impl State {
         self.begun.back == Back::Spend
     }
 
+    /// Whether Add a key was begun on the row of a wallet with one key slot empty.
+    #[must_use]
+    pub fn for_empty_slot(&self) -> bool {
+        self.begun.back == Back::EmptySlot
+    }
+
     /// Whether Add a key was begun for Spend from a backup: the key it adds goes back there.
     #[must_use]
     pub fn for_spend_backup(&self) -> bool {
@@ -295,7 +332,8 @@ impl State {
     }
 
     /// Whether a key a stick's file brings in goes back to the flow Add a key was begun for:
-    /// Restore, Spend from a backup, Make a new wallet or Child seeds (`main`'s `takes_added_key`).
+    /// Restore, Spend from a backup, Make a new wallet, Child seeds (`main`'s `takes_added_key`) or
+    /// the page a wallet's row was pressed on.
     #[must_use]
     pub fn goes_back(&self) -> bool {
         matches!(
@@ -305,6 +343,7 @@ impl State {
                 | Back::Create
                 | Back::CreateSlot(_)
                 | Back::ChildSeeds
+                | Back::EmptySlot
         )
     }
 
@@ -317,9 +356,45 @@ impl State {
     /// The flow Add a key was begun for waits for no key any more: Add a key is its own again,
     /// what was typed kept.
     pub fn slot_gone(&mut self) {
-        if self.goes_back() {
+        if self.for_empty_slot() {
+            self.forget_slot(Back::Nowhere);
+        } else if self.goes_back() {
             self.begun.back = Back::Nowhere;
         }
+    }
+
+    /// The key of a wallet's one empty slot is asked for no more: Add a key takes any key, and
+    /// ends where `back` says. A key refused for the slot is dropped with its refusal; anything
+    /// else typed is kept (A13), but for a passphrase, which was asked once and is asked twice
+    /// now: the key it is of goes with it, never left to load without it.
+    pub(crate) fn forget_slot(&mut self, back: Back) {
+        let begun = Begin {
+            back,
+            ..Begin::add_a_key()
+        };
+        let refused = matches!(
+            self.problem,
+            Some(Problem::WrongKey { .. } | Problem::NotOfWallet { .. })
+        );
+        if self.adding {
+            // The key on its way was checked: its answer ends the page.
+            self.begun = begun;
+        } else if refused || self.pass.holds_any() {
+            self.reset(begun);
+        } else {
+            self.begun = begun;
+            self.pass = self.empty_pass(self.pass.kind());
+        }
+    }
+
+    /// The passphrase's field for `kind`, empty, asked as often as the begin asks.
+    fn empty_pass(&self, kind: pass::Kind) -> pass::State {
+        let field = if self.pair() {
+            pass::State::pair(kind, pass::Where::AddKey)
+        } else {
+            pass::State::new(kind, pass::Where::AddKey)
+        };
+        field.waiting_for_eye()
     }
 
     /// The passphrase is asked twice and the two differ: the key waits.
@@ -372,6 +447,24 @@ impl State {
             || self.clash.is_some()
     }
 
+    /// Whether a code read on another page can come in with nothing a person typed lost: a part of
+    /// a key made of parts (`part`, its form) beside the parts of that form already in, and any
+    /// other code only where nothing is held. What was typed for a slot or a spend since left is
+    /// given up as Add a key opens for itself (`Begin`), so it is in nobody's way.
+    ///
+    /// # Errors
+    /// Why it cannot come in.
+    pub fn room_for(&self, part: Option<Form>) -> Result<(), NoRoom> {
+        if self.adding {
+            return Err(NoRoom::Adding);
+        }
+        let beside = part == Some(self.form()) && self.clash.is_none() && self.line().is_empty();
+        if self.for_itself() && self.holds_any() && !beside {
+            return Err(NoRoom::Typed);
+        }
+        Ok(())
+    }
+
     /// The parts collected.
     #[must_use]
     pub fn parts(&self) -> &Parts {
@@ -409,12 +502,7 @@ impl State {
             | faraday_forms::Passphrase::None => pass::Kind::Bip39,
         };
         if self.pass.kind() != kind {
-            let field = if self.pair() {
-                pass::State::pair(kind, pass::Where::AddKey)
-            } else {
-                pass::State::new(kind, pass::Where::AddKey)
-            };
-            self.pass = field.waiting_for_eye();
+            self.pass = self.empty_pass(kind);
         }
     }
 

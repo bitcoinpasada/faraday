@@ -188,6 +188,19 @@ impl State {
         }
     }
 
+    /// Whether the Sweep sheet can open on the private key `code` holds and lose no other: costs
+    /// what reading a WIF costs.
+    ///
+    /// # Errors
+    /// Why it cannot.
+    pub fn takes_sweep(
+        &self,
+        code: &[u8],
+        cx: &faraday_kernel::Ctx<'_>,
+    ) -> Result<(), faraday_seeds::SweepProblem> {
+        faraday_seeds::takes_card(&self.seeds, code, cx)
+    }
+
     /// Whether the Sweep sheet is up, over whatever page is shown.
     #[must_use]
     pub fn sweep_open(&self) -> bool {

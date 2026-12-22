@@ -9,22 +9,14 @@ pub struct DeviceApp {
     device: faraday_device::State,
     #[lock(public)]
     frame: Frame<Page>,
-    /// The on-screen keyboard's Shift and symbol layer (04 §12.6.7, K20).
+    /// The on-screen keyboard's layers, and whether it was brought up or put away by hand
+    /// (04 §12.6.7, K20).
     #[lock(session)]
-    osk_shift: bool,
-    #[lock(session)]
-    osk_symbols: bool,
+    osk: faraday_device::Osk,
     /// The key whose row stands open on a page, its details in the page's second pane
     /// (`docs/SESSION-PANE.md` §2).
     #[lock(session)]
     open_row: OpenRow,
-    /// The page the wide window's keyboard button brought the keyboard up on, if it is up
-    /// (04 §12.6.7, K20); it is put away by leaving that page.
-    #[lock(session)]
-    keyboard_up: KeyboardUp,
-    /// The small panel's Hide keyboard was pressed, and no field or Show since.
-    #[lock(session)]
-    keyboard_down: bool,
     /// The flow page a stick's visit left for Files, shown again when the stick is pulled with
     /// Files still shown (FLOWS, "Pulling the stick"). A lock builds the app again without it.
     #[lock(public)]
@@ -56,18 +48,6 @@ pub struct DeviceApp {
     secure_boot_page: Option<Page>,
 }
 
-/// Where the wide window's keyboard stands up: on this page only. A lock puts it away.
-#[derive(Default)]
-pub(crate) enum KeyboardUp {
-    /// The keyboard is not up.
-    #[default]
-    Away,
-    /// Up on this page.
-    On(Page),
-}
-
-faraday_kernel::reset_at_lock!(KeyboardUp => KeyboardUp::Away);
-
 /// The session pane's row that stands open, and the page it was opened on: the frame keeps it,
 /// and its details show only while that page is shown. A lock closes it.
 #[derive(Default)]
@@ -87,11 +67,8 @@ impl DeviceApp {
         DeviceApp {
             device,
             frame: Frame::new(Page::Device(faraday_device::Page::Home)),
-            osk_shift: false,
-            osk_symbols: false,
+            osk: faraday_device::Osk::default(),
             open_row: OpenRow::default(),
-            keyboard_up: KeyboardUp::default(),
-            keyboard_down: false,
             after_visit: faraday_device::AfterVisit::default(),
             after_set_time: None,
             after_unlock: None,
@@ -231,61 +208,14 @@ impl DeviceApp {
         &self.frame
     }
 
-    /// The on-screen keyboard's layers: Shift and the symbol layer.
+    /// The on-screen keyboard's state.
     #[must_use]
-    pub fn osk_layers(&self) -> (bool, bool) {
-        (self.osk_shift, self.osk_symbols)
+    pub fn osk(&self) -> &faraday_device::Osk {
+        &self.osk
     }
 
-    pub(crate) fn toggle_shift(&mut self) {
-        self.osk_shift = !self.osk_shift;
-    }
-
-    pub(crate) fn shift_off(&mut self) {
-        self.osk_shift = false;
-    }
-
-    pub(crate) fn toggle_symbols(&mut self) {
-        self.osk_symbols = !self.osk_symbols;
-    }
-
-    /// Whether the keyboard button has the keyboard up on the page shown.
-    #[must_use]
-    pub fn keyboard_up(&self) -> bool {
-        matches!(self.keyboard_up, KeyboardUp::On(page) if page == self.frame.nav().shown())
-    }
-
-    /// A page left: the keyboard brought up by hand is put away, and the next one comes up with
-    /// its letters and Shift off.
-    pub(crate) fn put_keyboard_away(&mut self) {
-        self.keyboard_up = KeyboardUp::Away;
-        self.keyboard_down = false;
-        self.osk_shift = false;
-        self.osk_symbols = false;
-    }
-
-    /// Whether the small panel's Hide keyboard holds.
-    #[must_use]
-    pub fn keyboard_down(&self) -> bool {
-        self.keyboard_down
-    }
-
-    /// The small panel's Hide keyboard (`hide`), or its Show keyboard.
-    pub(crate) fn hide_keyboard(&mut self, hide: bool) {
-        self.keyboard_down = hide;
-        self.keyboard_up = if hide {
-            KeyboardUp::Away
-        } else {
-            KeyboardUp::On(self.frame.nav().shown())
-        };
-    }
-
-    pub(crate) fn toggle_keyboard(&mut self) {
-        self.keyboard_up = if self.keyboard_up() {
-            KeyboardUp::Away
-        } else {
-            KeyboardUp::On(self.frame.nav().shown())
-        };
+    pub(crate) fn osk_mut(&mut self) -> &mut faraday_device::Osk {
+        &mut self.osk
     }
 
     /// The key whose row stands open on the page shown, if one does.

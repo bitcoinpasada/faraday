@@ -120,6 +120,10 @@ pub enum KeyKind {
     /// A derivation path whose keyboard never rises by itself on the small panel: the bar's
     /// button brings it up.
     PathByHand,
+    /// Any printable text, on a page that has more to press than the field (a list to choose from,
+    /// dice faces): the small panel's keyboard would stand over that, so it comes up by a press on
+    /// the field, not by itself.
+    TextOnPress,
     /// A Bitcoin address: its keyboard's Shift is base58's other case, and stays on.
     Address,
 }
@@ -128,6 +132,12 @@ impl KeyKind {
     /// Whether the small panel's keyboard comes up as soon as a field of this kind takes typing.
     #[must_use]
     pub fn rises_by_itself(self) -> bool {
+        !matches!(self, KeyKind::PathByHand | KeyKind::TextOnPress)
+    }
+
+    /// Whether a press on a field of this kind brings the small panel's keyboard up.
+    #[must_use]
+    pub fn rises_on_a_press(self) -> bool {
         self != KeyKind::PathByHand
     }
 }

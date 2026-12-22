@@ -31,6 +31,13 @@ impl Msg {
         Msg::Sign(FlowMsg::Own(SignOwn::Scanned(text)))
     }
 
+    /// A read card's **Sign this message**: Sign a message begins afresh with this text, as it was
+    /// scanned, as the message.
+    #[must_use]
+    pub fn sign_text(text: SecretText) -> Msg {
+        Msg::Sign(FlowMsg::Own(SignOwn::Text(text)))
+    }
+
     /// Files' **Sign this message** on a text file of the Inbox: Sign a message begins afresh and
     /// takes the file's words as the message.
     #[must_use]
@@ -93,6 +100,10 @@ pub enum SignPress {
     Index(i8),
     /// Scan the message.
     Scan,
+    /// The field's box: typing goes to it, the caret where the press landed.
+    Field(faraday_text_field::Press),
+    /// A key typed in the field, from the route the runtime sends keys through (04 §12.6.7).
+    FieldKey(faraday_port::event::Typed),
     /// Pick the signature's format.
     Format(Format),
     /// Sign the message.
@@ -111,6 +122,8 @@ impl From<SignPress> for SignOwn {
             SignPress::Wallet(id) => SignOwn::Wallet(id),
             SignPress::Index(by) => SignOwn::Index(by),
             SignPress::Scan => SignOwn::Scan,
+            SignPress::Field(p) => SignOwn::Field(faraday_text_field::Msg::Press(p)),
+            SignPress::FieldKey(t) => SignOwn::Field(faraday_text_field::Msg::Key(t.key)),
             SignPress::Format(f) => SignOwn::Format(f),
             SignPress::Sign => SignOwn::Sign,
             SignPress::Another => SignOwn::Another,

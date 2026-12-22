@@ -964,6 +964,10 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
         let _ = Keys::update(state, Msg::Key(page, Key::Char(c)), &cx);
     };
 
+    let on_field = |c| faraday_port::event::Typed {
+        key: Key::Char(c),
+        by: faraday_port::event::KeyBy::Hardware,
+    };
     typed(&mut state, Page::KefTool, 'a');
     typed(&mut state, Page::KeyGen, 'a');
     assert!(!state.add_key.typed());
@@ -975,14 +979,16 @@ fn a_key_typed_on_a_keys_page_reaches_its_field() {
     // Picking the key goes on by itself (one choice); one Forward then reaches the index.
     let _ = Keys::update(&mut state, own(BipPress::Pick(fp.unwrap_or_default())), &cx);
     let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Forward), &cx);
-    typed(&mut state, Page::Bip85, '7');
+    let seven = BipPress::FieldKey(on_field('7')).into();
+    let _ = Keys::update(&mut state, Msg::Bip85(FlowMsg::Own(seven)), &cx);
     assert_eq!(state.bip85.inner().index(), Some(7));
 
     let vanity = |own| Msg::Vanity(FlowMsg::Own(own));
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Dial(0))), &cx);
     let _ = Keys::update(&mut state, vanity(VOwn::Press(VPress::Script(2))), &cx);
     let fixed = state.vanity.inner().prefix_text().to_owned();
-    typed(&mut state, Page::Vanity, 'x');
+    let x = VPress::FieldKey(on_field('x')).into();
+    let _ = Keys::update(&mut state, vanity(x), &cx);
     assert_eq!(state.vanity.inner().prefix_text(), format!("{fixed}x"));
 }
 
@@ -1002,6 +1008,32 @@ fn for_a_slot() -> Msg {
         },
         None,
     )
+}
+
+/// Invariant: A key a stick brought for Add a key begun on a wallet's row leaves the person on the page the pull showed again, the one the row was pressed on, and the slot is asked for no more.
+/// Regression: The key brought opened Wallets, or ended the page the person is on.
+/// Owner: app
+#[test]
+fn a_key_a_stick_brings_for_a_wallets_row_opens_no_other_page() {
+    let view = TestView::demo().with_loaded_wallet(faraday_testkit::kits()[0].clone());
+    let cx = view.ctx();
+    let wallet = &cx.view.session.wallets()[0];
+    let slot = faraday_kernel::session::one_empty_slot(&wallet.policy, |_| false);
+    let slot = slot.or_else(|| wallet.policy.keys().first().and_then(|k| k.stated()));
+    let slot = slot.expect("a key with its origin");
+    let fingerprint = slot.0;
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let begun = faraday_add_key::Begin::for_empty_slot(wallet.id, slot);
+    let outs = settle(&mut state, Msg::ForSlot(begun, None), &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Entry)]));
+    assert!(state.add_key.for_empty_slot(), "begun for the slot");
+    let brought = faraday_add_key::Added {
+        fingerprint,
+        key: None,
+    };
+    let outs = settle(&mut state, Msg::Brought(Some(brought)), &cx);
+    assert!(outs.is_empty());
+    assert!(state.add_key.for_itself());
 }
 
 /// The words typed and Enter pressed on Add a key, and the session's answer that the seed is

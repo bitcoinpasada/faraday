@@ -197,6 +197,7 @@ pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 PutInbox {
                     name: Text::of(EN.sample_spend_file),
                     bytes: Bytes::new(bytes.to_vec()),
+                    scanned: false,
                 },
                 (),
                 |(), _| Msg::Filed,
@@ -209,6 +210,7 @@ pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             PutInbox {
                 name: Text::of(EN.sample_message_file),
                 bytes: Bytes::new(SAMPLES.inputs.signed_message.as_bytes().to_vec()),
+                scanned: false,
             },
             (),
             |(), _| Msg::Filed,
@@ -241,6 +243,7 @@ pub(crate) fn asked(ask: SampleAsk, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                         PutInbox {
                             name,
                             bytes: Bytes::new(text.into_bytes()),
+                            scanned: false,
                         },
                         (),
                         |(), _| Msg::Filed,

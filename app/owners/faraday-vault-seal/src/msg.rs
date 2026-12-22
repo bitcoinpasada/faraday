@@ -12,6 +12,8 @@ use faraday_text::Text;
 pub enum Msg {
     /// A press on the page.
     Press(Press),
+    /// What this computer has free, MiB, as a vault's seal starts, and the bytes to draw for it.
+    Free(usize, Option<u32>),
     /// The session's answer to the draw for the vault being sealed.
     #[withheld]
     Drawn(Result<Bytes, NoRandomness>),
