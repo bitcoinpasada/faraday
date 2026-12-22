@@ -162,6 +162,10 @@ pub struct WalletSaid {
     pub lacks: Vec<usize>,
     /// Why each stick cannot be written now; `None` for one that can.
     pub why: Vec<Option<Problem>>,
+    /// The stick that is written next, by its place in `sticks`.
+    pub next: Option<usize>,
+    /// What is amiss with the stick that is in.
+    pub amiss: Option<Problem>,
 }
 
 /// What `state`'s wallet flow says; `None` with none in progress.
@@ -183,5 +187,11 @@ pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> 
         held: w.held.clone(),
         lacks: w.lacks.iter().map(|l| l.0).collect(),
         why: (0..f.slots.len()).map(|s| f.sends(s, view).err()).collect(),
+        next: f.write_slot(),
+        amiss: f
+            .live
+            .reading
+            .as_ref()
+            .map_or_else(|| f.live.problem.clone(), |r| r.problem.clone()),
     })
 }

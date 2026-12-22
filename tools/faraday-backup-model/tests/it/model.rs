@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use faraday_backup::board::{BoardPress, BoardView, Chip, Ready, Thing, Verb, Zone};
 use faraday_backup::{KeepPress, Own};
-use faraday_backup_flow::Step as FlowStep;
+use faraday_backup_flow::{Problem, Step as FlowStep};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::FlowMsg;
 use faraday_kernel::feature::VaultAsk;
@@ -130,7 +130,10 @@ pub struct Model {
 }
 
 const VAULTS: [&str; 4] = ["home.kdbx", "office.kdbx", "third.kdbx", "fourth.kdbx"];
-const STICKS: [&str; 6] = ["s0", "s1", "s2", "s3", "s4", "s5"];
+/// More than any plan the steps draw has: a stick with one copy is refused for the next.
+const STICKS: [&str; 12] = [
+    "s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11",
+];
 
 fn back(own: Own) -> AreaMsg {
     AreaMsg::Backup(FlowMsg::Own(own))
@@ -323,7 +326,13 @@ impl Model {
                 .collect();
             let flow = after.flow.as_ref().map(|f| {
                 let done = f.sticks.iter().filter(|s| s.is_some()).count();
-                format!("{:?} {done}/{} {:?}", f.step, f.sticks.len(), f.why)
+                let next = (f.next, &f.amiss);
+                format!(
+                    "{:?} {done}/{} {:?} next {next:?}",
+                    f.step,
+                    f.sticks.len(),
+                    f.why
+                )
             });
             t.push(format!(
                 "{:>3} {step:?}{} -> {} keys {} open {} told {told:?} flow {flow:?} plan {plan:?}",
@@ -955,7 +964,14 @@ impl Model {
             && let Some(flow) = &look.flow
             && flow.step != FlowStep::Done
         {
-            self.flow_on(look);
+            let whole = |why: &Option<Problem>| match why {
+                Some(Problem::NotWhole(v, _)) => Some(*v),
+                _ => None,
+            };
+            match flow.why.iter().find_map(whole) {
+                Some(v) => self.put_back(look, v),
+                None => self.flow_on(look),
+            }
             return false;
         }
         if !said.begun {
@@ -986,15 +1002,8 @@ impl Model {
             }
             Item::Vault(v) => {
                 self.choose_vault(a, look, v);
-                self.m.area(AreaMsg::Backup(FlowMsg::Forward));
-                if self.m.look().said.asks {
-                    self.m.area(back(Own::Keep(KeepPress::Save)));
-                }
-                if self.m.look().said.replaces {
-                    // The person says yes three times in four.
-                    let yes = !(a >> 5).is_multiple_of(4);
-                    self.m.area(back(Own::Replace(yes)));
-                }
+                // The person says yes to a replacement three times in four.
+                self.save_into(!(a >> 5).is_multiple_of(4));
             }
             Item::Sticks => {
                 self.m.area(AreaMsg::Backup(FlowMsg::Forward));
@@ -1065,16 +1074,49 @@ impl Model {
         self.show_vault(look, at);
     }
 
+    /// Vault `v` of the plan was locked without something, past the lock: "Unlock it, put that back
+    /// in and lock it again". Back up's item for it puts it back, a press at a time.
+    fn put_back(&mut self, look: &Look, v: usize) {
+        let Some(id) = self.numbers.get(&v).copied() else {
+            return;
+        };
+        if !look.said.begun {
+            self.begin(look);
+        } else if look.said.planning {
+            self.m.area(back(Own::Checklist));
+        } else if let Some(n) = look.open.iter().position(|o| o.id == id) {
+            if look.said.rows.contains(&(Item::Vault(v), false)) {
+                self.m.area(back(Own::Open(Item::Vault(v))));
+                self.show_vault(look, n);
+                self.save_into(true);
+            } else {
+                self.apply(Step::LockOne(n as u32), look);
+            }
+        } else if let Some(name) = self.newest.get(&id).cloned() {
+            self.unlock(&name);
+        }
+    }
+
+    /// Save into the vault on show, and its questions: what the seeds' records keep, and whether to
+    /// replace strings (`replace`).
+    fn save_into(&mut self, replace: bool) {
+        self.m.area(AreaMsg::Backup(FlowMsg::Forward));
+        if self.m.look().said.asks {
+            self.m.area(back(Own::Keep(KeepPress::Save)));
+        }
+        if self.m.look().said.replaces {
+            self.m.area(back(Own::Replace(replace)));
+        }
+    }
+
     /// The backup flow past its lock: the next stick put in and written.
     fn flow_on(&mut self, look: &Look) {
         let Some(flow) = &look.flow else { return };
-        let done = flow.sticks.iter().filter(|s| s.is_some()).count();
-        if done < flow.sticks.len() {
-            if self.stick != Some(done % STICKS.len()) {
-                self.put_stick(done % STICKS.len());
-            }
-        } else {
-            self.pull_stick();
+        // A stick to write again is the one it was.
+        match flow.sticks.iter().position(Option::is_none) {
+            Some(n) if self.stick != Some(n % STICKS.len()) => self.put_stick(n % STICKS.len()),
+            Some(_) => {}
+            None => self.pull_stick(),
         }
         self.m.area(AreaMsg::Show(Page::BackupFlow));
         self.m.area(AreaMsg::BackupFlow(FlowMsg::Forward));
