@@ -101,10 +101,18 @@ fn a_length_that_no_longer_holds_a_choice_puts_it_back() {
 #[test]
 fn each_choice_makes_main_s_file_name() {
     let name = |presses: &[Press]| after(presses).file_name();
-    assert_eq!(
-        name(&[Press::WordCount(12), Press::Copy(CopyOnto::Both)]),
-        "faraday-blank-template-12-words-words-seedqr.pdf"
-    );
+    for words in [12, 24] {
+        for (copy, part) in [
+            (CopyOnto::Words, "words"),
+            (CopyOnto::SeedQr, "seedqr"),
+            (CopyOnto::Both, "words-seedqr"),
+        ] {
+            assert_eq!(
+                name(&[Press::WordCount(words), Press::Copy(copy)]),
+                format!("faraday-blank-template-{words}-words-{part}.pdf")
+            );
+        }
+    }
     let codex = Press::Template(Template::Codex32);
     for (copy, part) in [
         (CodexCopy::String, "string"),
@@ -187,6 +195,9 @@ fn what_was_said_of_a_save_goes_with_a_choice_or_a_new_visit() {
     ] {
         told(&mut state, Msg::Press(Press::Save));
         told(&mut state, saved());
+        // A print leaves what was said of the save.
+        told(&mut state, Msg::Press(Press::Print));
+        told(&mut state, Msg::Printed(Ok(Text::of("a.pdf"))));
         assert!(state.saved.is_some());
         told(&mut state, next);
         assert!(state.saved.is_none() && !state.failed);

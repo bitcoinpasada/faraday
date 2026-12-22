@@ -238,7 +238,10 @@ impl Feature for PrintTemplates {
                 Effects::none()
             }
             Msg::Press(press @ (Press::Print | Press::Save)) => {
-                state.saved = None;
+                // Saved and Open it name the last save, which a print leaves standing.
+                if press == Press::Save {
+                    state.saved = None;
+                }
                 state.open_failed = false;
                 state.failed = false;
                 // Costs a QR encoding and a picture drawn (`faraday_paper::pdf::sheet`).

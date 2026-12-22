@@ -46,7 +46,7 @@ The codex32 string's length: **48 characters**, **74 characters** or **127 chara
 
 **Key:** starter-templates.template-size
 
-The Krux code's side in squares: **25 × 25**, **29 × 29**, **33 × 33** or **37 × 37**. Under each size are the numbers of words and the QR versions that give it.
+The Krux code's side in squares: **25 × 25**, **29 × 29**, **33 × 33** or **37 × 37**. A line under the row says which numbers of words and code versions give the chosen size.
 
 ## Places
 

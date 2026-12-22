@@ -73,14 +73,12 @@ fn a_codex32_template_saves_prints_and_opens() {
     run.touch_where(tpl(Tpl::Print));
     assert_eq!(run.fixtures.printed(), [(Text::of(name), false)]);
     assert_eq!(run.fixtures.printed_pdfs(), std::slice::from_ref(&pdf));
-    // Open it, after the print has cleared the saved line, is offered by the next save only.
-    assert!(!run.on_screen_where(tpl(Tpl::Open)));
-    run.touch_where(tpl(Tpl::Save));
-    assert!(run.on_screen_where(tpl(Tpl::Open)));
+    // Saved and Open it stand after the print, and Open it opens the file saved last.
     run.touch_where(tpl(Tpl::Open));
-    let third =
-        format!("{DOWNLOADS}/faraday-blank-template-codex32-74-chars-string-worksheets (3).pdf");
-    assert_eq!(run.fixtures.opened(), [Openable::File(Text::of(&third))]);
+    assert_eq!(
+        run.fixtures.opened(),
+        [Openable::File(Text::of(&format!("{DOWNLOADS}/{second}")))]
+    );
     assert!(
         !says_starting(&run, EN.starter_tpl_not_opened, ""),
         "{:?}",

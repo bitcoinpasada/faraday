@@ -118,8 +118,9 @@ The Starter carries no image. It carries the release's image list,
 file name, the SHA-256 of the `.xz` and of the `.img` inside it, its
 size, the build ID it carries and, for a stick image, the SHA-256 of its
 boot partition. The person downloads the images they want beside the
-Starter, and the Starter finds them on the computer (§3.2 step 0, the
-finder of `docs/IMAGES.md` §5) and checks each against its line in this
+Starter, and the Starter finds them on the computer (§3.2, the
+finder of `docs/IMAGES.md` §5; main's *For which computer?* step is not
+built, as it only picked an Apple silicon image and macOS is not developed) and checks each against its line in this
 built-in list, and only against it: a list read from Downloads or from
 beside a file would decide nothing.
 
@@ -1218,7 +1219,8 @@ with **Fewer** and **More**, then the buttons:
   folder as `faraday-blank-template-{12|24}-words-{words|seedqr|words-seedqr}.pdf`,
   never over a file ("name (2).pdf", as Transfer's Receive names) →
   "Saved {path}" with **Open it**, which asks the system to open that file in its viewer, and says
-  so where it does not. A Print or a Save that does not happen says so, with no Open it. A choice
+  so where it does not. A Save that does not happen says so, with no Open it; a Print says where it did
+  not happen and leaves Saved and Open it as they were. A choice
   changed, or the page opened again from Tools, takes Saved and Open it away, so that they never name
   a file the choices no longer make.
 
