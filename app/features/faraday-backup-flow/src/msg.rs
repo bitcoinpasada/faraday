@@ -1,3 +1,4 @@
+use faraday_board::BoardPress;
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::session::NoRandomness;
 use faraday_kernel::vaults::{FlowCreated, PutEveryRefused};
@@ -129,6 +130,8 @@ pub enum Own {
     /// The wallet's plan changed after its lock, on the board that shows it: the answers as the
     /// change leaves them (`docs/BACKUP-FLOW.md` §15.8).
     Plan(Box<faraday_plan::Answers>),
+    /// A press on the board of a wallet's plan card, after its lock.
+    Board(Box<BoardPress>),
     /// Back up begun on a wallet: where this wallet's flow is past its lock, the marks it carried
     /// go back to Back up (`Out::MarksKept`).
     BackUpBegun {
@@ -357,6 +360,8 @@ pub enum Press {
     LaterCancel,
     /// **Close** on a checked stick's sheet, or the sheet closed.
     SheetClose,
+    /// A press on the board of a wallet's plan card.
+    Board(Box<BoardPress>),
     /// **Change the plan** under a card.
     ChangePlan,
     /// **Use another {stick}** on the stick refused at Write.
@@ -429,6 +434,7 @@ impl core::convert::From<Press> for Own {
             Press::PutOff => Own::PutOff,
             Press::LaterCancel => Own::LaterCancel,
             Press::SheetClose => Own::SheetClose,
+            Press::Board(p) => Own::Board(p),
             Press::ChangePlan => Own::ChangePlan,
             Press::UseAnother => Own::UseAnother,
             Press::SaveBeside => Own::SaveBeside,

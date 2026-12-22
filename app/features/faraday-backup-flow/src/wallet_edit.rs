@@ -128,7 +128,7 @@ enum Foreign {
 
 impl BackupFlow {
     /// A wallet's backup past its lock and not done, whose plan may change with no write running.
-    fn plan_changes(&self) -> bool {
+    pub(crate) fn plan_changes(&self) -> bool {
         self.kind.is_wallet()
             && self.made
             && self.step != Step::Done
@@ -172,8 +172,24 @@ impl BackupFlow {
         self.live.reading = None;
         self.unseal_changed(&shape, to, &now);
         self.made_plan_changed(false);
+        self.end_empty_round();
         self.round_takes(&shape, to, &now);
         Ok(())
+    }
+
+    /// A round with no vault left to fill, the vault added taken off the plan again, is over: the
+    /// flow is back at its writes, or at the lock where a vault of the plan is not sealed.
+    fn end_empty_round(&mut self) {
+        if !self.adding || !self.round_vaults().is_empty() {
+            return;
+        }
+        self.adding = false;
+        let sealed = |v: &usize| self.vault_sealed(*v);
+        self.step = if self.plan.used_vaults().iter().all(sealed) {
+            Step::Write
+        } else {
+            Step::Lock
+        };
     }
 
     /// Costs a map of the plan for a wallet's flow in its round: what each vault the round fills

@@ -1,6 +1,6 @@
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Losses, Notice,
-    Onward, Public, StepFlow, Steps, View,
+    Onward, Public, Reach, StepFlow, Steps, View, Width,
 };
 
 use faraday_kernel::shared::Changed;
@@ -95,6 +95,19 @@ impl StepFlow for BackupFlow {
     type Refusal = Refusal;
     type Answer = Answer;
     const JOBS: &'static [faraday_kernel::JobKind] = crate::JOBS;
+
+    /// A wallet's plan is the backup board, which runs full width; its other steps and every step
+    /// of a key's backup stand in the column.
+    fn reach(&self) -> Reach<Step> {
+        if self.kind.is_wallet() {
+            Reach::Wide(|s| match s {
+                Step::Where => Width::Full,
+                _ => Width::Column,
+            })
+        } else {
+            Reach::Column
+        }
+    }
 
     fn held_in(&self, into: &mut faraday_kernel::shared::HeldFiles) {
         self.held_files_of(into);
@@ -232,6 +245,7 @@ impl StepFlow for BackupFlow {
         }
         // The lines of a restore are asked for again after a lock.
         flow.restore_ready();
+        flow.board_follow(cx);
         // A stick already in when the flow comes back at Write is read as one put in.
         let read = flow.sticks_at_write(cx);
         (flow, fx.and(read))
@@ -300,6 +314,8 @@ impl StepFlow for BackupFlow {
                         .where_refusal()
                         .unwrap_or(Refusal::AtLeast(self.kind.min_places())));
                 }
+                self.leave_board();
+                self.board_follow(cx);
                 self.open_card(self.step);
                 Ok(fx)
             }
@@ -393,6 +409,101 @@ impl StepFlow for BackupFlow {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let fx = self.take(m, cx);
+        self.board_follow(cx);
+        fx
+    }
+
+    /// A page left keeps the flow and what was typed until a lock (A13); a lock no longer opens
+    /// the flow (its way in resumes it). A vault the vault owner closed is no longer open for the
+    /// Vaults card.
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        match n {
+            Notice::Left => {
+                self.on_screen = false;
+                self.leave_board();
+                self.board_follow(cx);
+            }
+            // The sticks changed: at Write, the stick put in is read, or a stick pulled stops
+            // its write (BACKUP-FLOW §4.6).
+            Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
+            Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => {
+                self.closed_one(*id, cx);
+            }
+            Notice::Shared(Changed::Vaults(vaults::Changed::Opened(id))) => {
+                self.vault_opened(*id, &cx.view);
+                for f in &mut self.beside {
+                    f.vault_opened(*id, &cx.view);
+                }
+            }
+            Notice::Shared(Changed::Vaults(vaults::Changed::Edited(id))) => {
+                self.vault_edited(*id, &cx.view);
+                for f in &mut self.beside {
+                    f.vault_edited(*id, &cx.view);
+                }
+            }
+            Notice::LockStopped => {
+                self.making_stopped();
+                self.restore_ready();
+            }
+            _ => {}
+        }
+        FlowFx::<BackupFlow>::none()
+    }
+
+    /// The person ended the flow: the codex32 string offered to be typed in place goes, here and
+    /// in the flows beside, and so does a vault's passphrase being typed; a lock no longer opens
+    /// the flow.
+    fn discard(&mut self) {
+        self.forget_typed();
+        self.live.pass = None;
+        self.live.opening = None;
+        self.on_screen = false;
+    }
+
+    /// While a key is made the plan it goes into does not change (on `main` it is made in one
+    /// step, with no press between), and Enter in the Make card's fields is refused as Make is.
+    /// In Practice the flow opens and its Make is refused (`make_refusal`; DEMO §4).
+    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
+        match m {
+            // It only shows the plan.
+            Own::ChangePlan => None,
+            Own::EntryKey(typed) => self.enter_refusal(typed, view),
+            Own::Line(_) => self.live.wait.live().then_some(Refusal::Making),
+            Own::ScanPaperkey => self.make_barred(view),
+            m => (self.live.wait.live() && gated(m) == Gated::PlanPress).then_some(Refusal::Making),
+        }
+    }
+
+    /// The flow cancelled is gone: the flows beside it and the holds stay, and its way in begins
+    /// a new one.
+    fn cancelled(&mut self) -> Ending {
+        AtLock::at_lock(&mut self.live);
+        self.cancel_shown();
+        Ending::Cancelled
+    }
+
+    /// At a lock the flow resumes on the card its step leaves it at. The flow itself is encoded by
+    /// the kept state (`kept.rs`).
+    fn carry(&mut self, into: &mut Carried) {
+        self.reset_for_lock();
+        for f in &mut self.beside {
+            f.reset_for_lock();
+            f.on_screen = false;
+        }
+        let mut all: Vec<&BackupFlow> = vec![&*self];
+        all.extend(self.beside.iter());
+        let holds = self.holds_to_carry();
+        if !holds.0.is_empty() {
+            into.put(HOLDS, &holds);
+        }
+        into.put(KEPT, &Kept::of(&all));
+    }
+}
+
+impl BackupFlow {
+    /// One of the flow's own messages, taken.
+    fn take(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         // The Write step's stick: its read, its files' writes and the answers to them.
         let m = match m {
             Own::Room { stick, room } => return self.room(&stick, room, cx),
@@ -535,6 +646,7 @@ impl StepFlow for BackupFlow {
                 self.live.stick_sheet = None;
                 Ok(Dropped::default())
             }
+            Own::Board(press) => return self.board_press(*press, cx),
             Own::ChangePlan => {
                 self.open_card(Step::Where);
                 Ok(Dropped::default())
@@ -640,90 +752,6 @@ impl StepFlow for BackupFlow {
         }
     }
 
-    /// A page left keeps the flow and what was typed until a lock (A13); a lock no longer opens
-    /// the flow (its way in resumes it). A vault the vault owner closed is no longer open for the
-    /// Vaults card.
-    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
-        match n {
-            Notice::Left => self.on_screen = false,
-            // The sticks changed: at Write, the stick put in is read, or a stick pulled stops
-            // its write (BACKUP-FLOW §4.6).
-            Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
-            Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => {
-                self.closed_one(*id, cx);
-            }
-            Notice::Shared(Changed::Vaults(vaults::Changed::Opened(id))) => {
-                self.vault_opened(*id, &cx.view);
-                for f in &mut self.beside {
-                    f.vault_opened(*id, &cx.view);
-                }
-            }
-            Notice::Shared(Changed::Vaults(vaults::Changed::Edited(id))) => {
-                self.vault_edited(*id, &cx.view);
-                for f in &mut self.beside {
-                    f.vault_edited(*id, &cx.view);
-                }
-            }
-            Notice::LockStopped => {
-                self.making_stopped();
-                self.restore_ready();
-            }
-            _ => {}
-        }
-        FlowFx::<BackupFlow>::none()
-    }
-
-    /// The person ended the flow: the codex32 string offered to be typed in place goes, here and
-    /// in the flows beside, and so does a vault's passphrase being typed; a lock no longer opens
-    /// the flow.
-    fn discard(&mut self) {
-        self.forget_typed();
-        self.live.pass = None;
-        self.live.opening = None;
-        self.on_screen = false;
-    }
-
-    /// While a key is made the plan it goes into does not change (on `main` it is made in one
-    /// step, with no press between), and Enter in the Make card's fields is refused as Make is.
-    /// In Practice the flow opens and its Make is refused (`make_refusal`; DEMO §4).
-    fn refuses(&self, m: &Own, view: &View<'_>) -> Option<Refusal> {
-        match m {
-            // It only shows the plan.
-            Own::ChangePlan => None,
-            Own::EntryKey(typed) => self.enter_refusal(typed, view),
-            Own::Line(_) => self.live.wait.live().then_some(Refusal::Making),
-            Own::ScanPaperkey => self.make_barred(view),
-            m => (self.live.wait.live() && gated(m) == Gated::PlanPress).then_some(Refusal::Making),
-        }
-    }
-
-    /// The flow cancelled is gone: the flows beside it and the holds stay, and its way in begins
-    /// a new one.
-    fn cancelled(&mut self) -> Ending {
-        AtLock::at_lock(&mut self.live);
-        self.cancel_shown();
-        Ending::Cancelled
-    }
-
-    /// At a lock the flow resumes on the card its step leaves it at. The flow itself is encoded by
-    /// the kept state (`kept.rs`).
-    fn carry(&mut self, into: &mut Carried) {
-        self.reset_for_lock();
-        for f in &mut self.beside {
-            f.reset_for_lock();
-            f.on_screen = false;
-        }
-        let mut all: Vec<&BackupFlow> = vec![&*self];
-        all.extend(self.beside.iter());
-        let holds = self.holds_to_carry();
-        if !holds.0.is_empty() {
-            into.put(HOLDS, &holds);
-        }
-        into.put(KEPT, &Kept::of(&all));
-    }
-}
-
-impl BackupFlow {
     /// The card after `s` in the cards the flow draws.
     fn next_after(&self, s: Step) -> Step {
         let list = self.steps_list();
@@ -807,6 +835,7 @@ fn gated(m: &Own) -> Gated {
         | Own::PlaceVault(..)
         | Own::AlsoVault(..)
         | Own::Together(_)
+        | Own::Board(_)
         | Own::PublicAt(_)
         | Own::VaultExisting(_)
         | Own::Continue

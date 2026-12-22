@@ -2094,6 +2094,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// `&[]` for a flow that starts none. Required, no default.
     const JOBS: &'static [JobKind];
     const REACH: Reach<Self::Step> = Reach::Column;  // Column | Wide(fn(Step) -> Width) (LAYOUT §14)
+    fn reach(&self) -> Reach<Self::Step> { Self::REACH } // this one flow's, where a type makes several kinds (a wallet's backup)
     const NAVIGATION: Navigation<Self> = Navigation::Own; // Own | Runner(fn(&mut Self, Step)): who moves between steps (§9.2, A48)
 
     // What the runner and present read.

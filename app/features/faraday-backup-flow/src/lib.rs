@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod board_host;
 mod edit;
 mod figures;
 mod flow;

@@ -288,6 +288,9 @@ pub struct Live {
     /// it was chosen on (none: the list of vaults on no stick).
     #[lock(session)]
     pub(crate) chip: Option<(usize, Option<usize>)>,
+    /// The board of a wallet's plan card.
+    #[lock(session)]
+    pub(crate) board: crate::board_host::PlanBoard,
     /// The codex32 string the round's last **Copy the key** stopped on, offered to be typed in
     /// place. A secret.
     #[lock(typed)]

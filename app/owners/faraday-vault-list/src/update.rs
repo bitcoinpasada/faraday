@@ -92,9 +92,10 @@ impl Feature for VaultList {
             (
                 Msg::Press(Press::Create) | Msg::CreateThen(_) | Msg::CreateNamed(_),
                 Some(making),
-            ) => Some(
-                Refusal::Making(making.cost.memory_kib / 1024, making.cost.passes),
-            ),
+            ) => Some(Refusal::Making(
+                making.cost.memory_kib / 1024,
+                making.cost.passes,
+            )),
             _ => None,
         }
     }

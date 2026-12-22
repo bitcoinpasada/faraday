@@ -2,7 +2,7 @@ use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::medium::Words;
 use faraday_kernel::vaults::Need;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, KeyFn, Offered, PublicField, RowModel, Shown,
     StepperModel, Style, Typing,
@@ -10,6 +10,7 @@ use faraday_organisms::{
 use faraday_paperkey::Fault;
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
+use faraday_present::board;
 use faraday_present::paperkey::{Presses, fault_text, head_blocks, line_blocks};
 use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, pass_model_keyed, refused};
 use faraday_strings::Strings;
@@ -158,91 +159,26 @@ impl BackupFlow {
         }
     }
 
-    /// The Where card: a key's is the Sticks and vaults card; a wallet's, each place with what it
-    /// keeps (its places are its map's, which Back up's questions change), the vaults in use and
-    /// Continue.
-    fn where_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+    /// The Where card: a key's is the Sticks and vaults card; a wallet's is the backup board over
+    /// the plan the flow keeps (§15.8).
+    fn where_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         if !self.kind.is_wallet() {
             return self.layout_card(view, s);
         }
-        let m = Words::of(s, view.facts.medium).noun();
-        let min = self.kind.min_places();
-        let sticks = self.plan.stick_places().len();
-        let mut blocks = Vec::new();
-        for (p, vs) in self.plan.places.iter().enumerate() {
-            let keeps = if vs.is_empty() {
-                Text::new()
-            } else {
-                Text::joined(
-                    &[
-                        Text::fill(s.backup_flow_place_keeps, &[m]),
-                        vault_names(s, vs),
-                    ],
-                    " ",
-                )
-            };
-            blocks.push(Block::Fact {
-                label: Shown::made(place_name(s, p)),
-                value: Shown::made(keeps),
-                mono: false,
-            });
-            let written = self
-                .slots_at(p)
-                .iter()
-                .any(|&k| self.slots.get(k).is_some_and(|k| k.written.is_some()));
-            let mut buttons = Vec::new();
-            if written && sticks > min {
-                buttons.push(button(
-                    Shown::plain(s.backup_flow_destroyed),
-                    Style::Tonal,
-                    edit_offer(
-                        Press::Destroyed(p),
-                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
-                    ),
-                    false,
-                ));
-            }
-            blocks.push(Block::Buttons(buttons));
-        }
-        for v in self.plan.used_vaults() {
-            let Some(vp) = self.plan.vaults.get(v) else {
-                continue;
-            };
-            let name = vault_name(s, v);
-            let places: Vec<Text> = self
-                .plan
-                .places_of(v)
-                .iter()
-                .map(|&p| place_name(s, p))
-                .collect();
-            let line = Text::fill(
-                if vp.existing {
-                    s.backup_flow_vault_existing
-                } else {
-                    s.backup_flow_vault_new
-                },
-                &[&name],
-            );
-            blocks.push(Block::Fact {
-                label: Shown::made(line),
-                value: Shown::made(Text::joined(&places, ", ")),
-                mono: false,
-            });
-            // The other choice, while no file is chosen or known for the vault.
-            if !vp.found() {
-                blocks.push(Block::Buttons(vec![button(
-                    Shown::plain(if vp.existing {
-                        s.backup_flow_new_vault
-                    } else {
-                        s.backup_flow_existing_vault
-                    }),
-                    Style::Tonal,
-                    Offered::Yes(own(Press::VaultExisting(v))),
-                    false,
-                )]));
-            }
-        }
-        blocks
+        // The board, as the plan stands: what it takes after the lock, and what it says stays, is
+        // the flow's own answer to each press.
+        let Some(board) = self.live.board.view.as_ref() else {
+            return Vec::new();
+        };
+        vec![Block::Part(Organism::Board(board::model(
+            board,
+            &self.live.board.state,
+            None,
+            &board::Presses {
+                board: |p| own(Press::Board(Box::new(p))),
+                passphrase: None,
+            },
+        )))]
     }
 
     /// A press that changes the plan: live, or refused while the key that goes into it is made
@@ -586,14 +522,15 @@ impl BackupFlow {
         blocks
     }
 
-    /// **Change the plan**, under every card but Where, which is the plan; none while a write is
+    /// **Change the plan**, under every card but Where, which is the plan, and Done; none while a write is
     /// under way, where pulling the stick is the way to stop.
     fn with_change_plan<'s>(
         &self,
         mut blocks: Vec<Block<'s, P>>,
         s: &Strings,
     ) -> Vec<Block<'s, P>> {
-        if self.shown() != Step::Where && self.live.writing.is_none() {
+        let plan_open = matches!(self.shown(), Step::Where | Step::Done);
+        if !plan_open && self.live.writing.is_none() {
             blocks.push(Block::Buttons(vec![button(
                 Shown::plain(s.backup_flow_change_plan),
                 Style::Outlined,
@@ -633,14 +570,15 @@ impl BackupFlow {
                 value: Shown::made(value),
                 mono: false,
             });
-            if self.step != Step::Vaults
-                || self.vault_open(v)
-                || self.live.unlocking == Some(v)
-            {
+            if self.step != Step::Vaults || self.vault_open(v) || self.live.unlocking == Some(v) {
                 continue;
             }
             // A new vault has no file to try: it is made first, and unlocked from its file after.
-            let made = self.plan.vaults.get(v).is_some_and(|p| p.existing || p.found());
+            let made = self
+                .plan
+                .vaults
+                .get(v)
+                .is_some_and(|p| p.existing || p.found());
             if !made {
                 blocks.push(Block::Buttons(vec![button(
                     Shown::made(Text::fill(

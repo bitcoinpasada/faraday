@@ -111,6 +111,7 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 | Press::UseFile(..)
                 | Press::Open(_)
                 | Press::Create(_)
+                | Press::Board(_)
                 | Press::Pass(_)
                 | Press::Unlock(_)
                 | Press::NoPassphrase(_)
