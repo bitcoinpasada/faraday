@@ -135,3 +135,45 @@ fn a_stick_that_cannot_be_judged_says_so_and_is_not_offered_again() {
         assert_eq!(f.card(Making::Stick).failure, None);
     });
 }
+
+/// Invariant: On Linux a boot partition unlike the release's is judged once it is asked about, the line showing only for an answer to what was asked and only while that release is listed.
+/// Regression: An answer nobody asked for marks a stick as matching the release, or a judgement of one release shows under another (main c2dab4804, 0e7f27169).
+/// Owner: app
+#[test]
+fn a_judgement_on_linux_is_taken_only_for_what_was_asked() {
+    with_cx(|cx| {
+        let mut read = unread();
+        if let Some(f) = read.faraday.as_mut() {
+            f.read = true;
+            f.boot_sha256 = Some(Text::of(OTHER_SUM));
+        }
+        let mut s = seen(vec![read]);
+        s.computer = Some(Computer {
+            os: Os::Linux,
+            ..windows()
+        });
+        let mut f = MakeStick::new(Making::Stick, s);
+        let _ = f.own(
+            Own::Images(vec![release("fixture.img.xz", RELEASE_SUM)]),
+            cx,
+        );
+        assert_eq!(f.boot_check(), None);
+        let answered = |f: &mut MakeStick, want: &str, cx: &Ctx<'_>| {
+            let judged = Own::BootJudged(
+                Text::of("old"),
+                Text::fill("SERIAL-{}", &["old"]),
+                32 * GB,
+                Text::of(OTHER_SUM),
+                Text::of(want),
+                Some(true),
+            );
+            let _ = f.own(judged, cx);
+        };
+        answered(&mut f, "cc33", cx);
+        assert_eq!(f.boot_check(), None);
+        answered(&mut f, RELEASE_SUM, cx);
+        assert_eq!(f.boot_check(), Some(BootCheck::MatchesSigned));
+        let _ = f.own(Own::Images(vec![release("other.img.xz", "cc33")]), cx);
+        assert_eq!(f.boot_check(), None);
+    });
+}

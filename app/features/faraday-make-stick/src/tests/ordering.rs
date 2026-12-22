@@ -1,17 +1,22 @@
 //! The write order Confirm's Write sends: the disk chosen and confirmed, the fixture image with
 //! its sums, and only what that write takes.
 
+use faraday_app_test::with_show;
 use faraday_kernel::{FactsChanged, Notice, Onward, StepFlow};
 use faraday_port::Text;
 use faraday_port::event::{Key, KeyBy, Typed};
-use faraday_port::system::{Disk, InUse, Mode, Source, WriteStage};
+use faraday_port::system::{
+    BootFile, BootSigner, Disk, ImageFinding, InUse, Mode, Reason, Source, WriteStage,
+};
+use faraday_present::ShowFlow;
 
 use super::{
     BUILD, FIXTURE, FIXTURE_IMG_SHA256, FIXTURE_XZ, GB, faraday_stick, fixture, fixture_named,
     flow, hex, press, usb, with_cx,
 };
 use crate::pick::{Making, NameRefused, Refused};
-use crate::{MakeStick, Own, Press, Refusal, Step, Write};
+use crate::state::Boot;
+use crate::{Answer, MakeStick, Own, Press, Refusal, Step, Write};
 
 /// The flow at Confirm, the disk `id` chosen and What to write? passed.
 fn at_confirm(f: &mut MakeStick, id: &str, cx: &faraday_kernel::Ctx<'_>) {
@@ -230,4 +235,119 @@ fn an_answer_with_no_write_asked_changes_nothing() {
         assert!(f.ended.0.is_none());
         assert_eq!(f.at, Step::Confirm);
     });
+}
+
+/// Invariant: A stick is written with a boot file the person signed only once the check of the file taken last, against the image chosen, has passed; with none, the write is refused.
+/// Regression: An earlier file's late answer passes the file taken since, a file checked against one image is written with another, or a failed check still writes.
+/// Owner: app
+#[test]
+fn a_signed_boot_file_is_written_only_once_checked_against_the_image_chosen() {
+    let (one, two) = (
+        Text::of("/downloads/one.efi"),
+        Text::of("/downloads/two.efi"),
+    );
+    let passed = |path: &Text| {
+        Ok((
+            BootFile {
+                path: path.duplicate(),
+                sha256: Text::of("e1"),
+            },
+            BootSigner {
+                subject: Text::of("Me"),
+                fingerprint: Text::of("f1"),
+            },
+        ))
+    };
+    with_cx(|cx| {
+        let mut other = fixture_named("other.img.xz", BUILD);
+        if let ImageFinding::Found(found) = &mut other {
+            found.img_sha256 = Text::of("another");
+        }
+        let images = vec![fixture(BUILD), other];
+        let mut f = flow(Making::Stick, vec![usb("stick", 32 * GB)], images, cx);
+        press(&mut f, Press::Disk(Text::of("stick")), cx);
+        press(&mut f, Press::Boot(Boot::Signed), cx);
+        let files = vec![one.duplicate(), two.duplicate()];
+        let _ = f.own(Own::BootFiles(Text::of("/downloads"), files), cx);
+        assert_eq!(f.forward(cx).err(), Some(Refusal::NoBootFile));
+        press(&mut f, Press::BootFile(one.duplicate()), cx);
+        press(&mut f, Press::BootFile(two.duplicate()), cx);
+        // The first file's answer comes late.
+        let _ = f.own(Own::BootChecked(one.duplicate(), passed(&one)), cx);
+        assert_eq!(f.forward(cx).err(), Some(Refusal::Checking));
+        let _ = f.own(Own::BootChecked(two.duplicate(), Err(Reason::Adapter)), cx);
+        assert_eq!(f.forward(cx).err(), Some(Refusal::NoBootFile));
+        press(&mut f, Press::BootFile(two.duplicate()), cx);
+        let _ = f.own(Own::BootChecked(two.duplicate(), passed(&two)), cx);
+        assert!(f.forward(cx).is_ok());
+        let Ok(order) = f.order() else {
+            panic!("no order with the checked file");
+        };
+        assert_eq!(order.boot_file.map(|b| b.path), Some(two.duplicate()));
+        // Another image is taken: the file was checked against the first.
+        press(&mut f, Press::Image(Text::of("another")), cx);
+        assert_eq!(f.order(), Err(Refusal::NoBootFile));
+    });
+}
+
+/// Invariant: A stick is written from a stick image and a Pi card from a Pi image, though both are in Downloads.
+/// Regression: A Pi image is written to a stick, which then starts no computer, or a stick image to a card.
+/// Owner: app
+#[test]
+fn the_image_written_is_for_what_is_being_made() {
+    with_cx(|cx| {
+        let mut pi = fixture_named("faraday-pi-fixture.img.xz", BUILD);
+        if let ImageFinding::Found(found) = &mut pi {
+            found.img_sha256 = Text::of("the-pi-image");
+        }
+        for (making, sum) in [
+            (Making::Stick, FIXTURE_IMG_SHA256),
+            (Making::PiCard, "the-pi-image"),
+        ] {
+            let images = vec![pi.clone(), fixture(BUILD)];
+            let images = match making {
+                Making::Stick => images,
+                Making::PiCard => images.into_iter().rev().collect(),
+            };
+            let mut f = flow(making, vec![usb("stick", 32 * GB)], images, cx);
+            at_confirm(&mut f, "stick", cx);
+            let Ok(Source::Found { img_sha256, .. }) = f.order().map(|o| o.source) else {
+                panic!("no order at Confirm");
+            };
+            assert_eq!(img_sha256.as_str(), sum);
+        }
+    });
+}
+
+/// Invariant: A write that failed is shown as not written, with Try again and no offer to start from the stick; one that ended well offers no Try again, and Try again alone goes back to the disks.
+/// Regression: A failed write is taken as written, so the person starts the computer from a stick that is not one.
+/// Owner: app
+#[test]
+fn only_a_write_that_ended_well_is_shown_as_written() {
+    for result in [Ok(()), Err(Reason::NotCarried)] {
+        let written = result.is_ok();
+        with_cx(|cx| {
+            let disks = vec![usb("stick", 32 * GB)];
+            let mut f = flow(Making::Stick, disks, vec![fixture(BUILD)], cx);
+            at_confirm(&mut f, "stick", cx);
+            assert!(f.forward(cx).is_ok());
+            assert_eq!(f.at, Step::Writing);
+            let _ = f.own(Own::Written(result), cx);
+            assert!(matches!(f.answer(Step::Done), Some(Answer::Written(w)) if w == written));
+            let ways: Vec<Press> = with_show(|show| {
+                ShowFlow::ways_on(&f, Step::Done, &cx.view, show)
+                    .into_iter()
+                    .map(|(_, p)| p)
+                    .collect()
+            });
+            let offered = if written {
+                Press::Start
+            } else {
+                Press::TryAgain
+            };
+            assert!(ways == [offered]);
+            press(&mut f, Press::TryAgain, cx);
+            assert_eq!(f.at, if written { Step::Done } else { Step::Disk });
+        });
+    }
 }
