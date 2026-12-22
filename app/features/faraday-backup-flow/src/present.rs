@@ -21,7 +21,7 @@ use crate::kind::Kind;
 use crate::live::Purpose;
 use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
-use crate::sticks::Problem;
+use crate::sticks::{Lack, Problem};
 use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
 
@@ -993,7 +993,18 @@ impl BackupFlow {
                 &[&size_text(s, *need), &size_text(s, *free)],
             ),
             Problem::NoVault(v) => Text::fill(s.backup_flow_no_vault, &[&vault_name(s, *v)]),
-            Problem::NotWhole(v, Some(need)) => Text::fill(
+            Problem::NotWhole(v, Some(Lack::Holds(part))) => {
+                let held = Need {
+                    part: *part,
+                    is: None,
+                    more: None,
+                };
+                Text::fill(
+                    s.backup_flow_sealed_with,
+                    &[&vault_name(s, *v), &self.part_name(s, &held)],
+                )
+            }
+            Problem::NotWhole(v, Some(Lack::Need(need))) => Text::fill(
                 s.backup_flow_sealed_without,
                 &[&vault_name(s, *v), &self.part_name(s, need)],
             ),

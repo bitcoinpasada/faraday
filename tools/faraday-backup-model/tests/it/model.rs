@@ -106,10 +106,12 @@ pub struct Model {
     older: Vec<(Id, Vec<u8>)>,
     /// The vault each vault of the plan was at the last Lock and write.
     numbers: BTreeMap<usize, Id>,
+    /// The numbers of the seeds, in the order the wallet loaded last writes its keys: a plan's.
+    order: Vec<usize>,
+    /// As they were at the last Lock and write, which the flow's plan is in.
+    flow_order: Vec<usize>,
     /// What the item of each vault of the plan says the vault holds beside the plan.
     named: BTreeMap<usize, Vec<String>>,
-    /// The person said yes to replacing strings in this step.
-    replaced: bool,
     /// Vault files read, by the digest of their bytes.
     files: HashMap<Id, Option<(Id, Vec<Kept>)>>,
     pub faults: Vec<Fault>,
@@ -158,8 +160,9 @@ impl Model {
             newest: BTreeMap::new(),
             older: Vec::new(),
             numbers: BTreeMap::new(),
+            order: Vec::new(),
+            flow_order: Vec::new(),
             named: BTreeMap::new(),
-            replaced: false,
             files: HashMap::new(),
             faults: Vec::new(),
             steps: 0,
@@ -264,6 +267,7 @@ impl Model {
     pub fn step(&mut self, step: Step) {
         self.steps += 1;
         let before = self.m.look();
+        self.order_of(&before);
         let had = self.places(&before);
         let accepted = self.apply(step, &before);
         let mut after_lock = false;
@@ -271,6 +275,7 @@ impl Model {
             if accepted {
                 let of = |s: &(Id, Option<usize>)| s.1.map(|n| (n, s.0));
                 self.numbers = before.said.saved_into.iter().filter_map(of).collect();
+                self.flow_order = self.order.clone();
             }
             self.new_process();
             after_lock = true;
@@ -279,6 +284,7 @@ impl Model {
             }
         }
         let after = self.m.look();
+        self.order_of(&after);
         let told = root::take_told();
         self.told.extend(told.iter().cloned());
         let plan = after
@@ -334,14 +340,36 @@ impl Model {
     }
 
     fn plan(&self, answers: &Answers) -> Plan {
-        Plan::of(&self.truth, answers)
+        Plan::of(&self.truth, answers, &self.order)
+    }
+
+    /// The order the loaded wallet's keys are in, read off its description.
+    fn order_of(&mut self, look: &Look) {
+        let all: Vec<usize> = (0..self.truth.seeds.len()).collect();
+        let Some((_, text)) = look.wallets.first() else {
+            if self.order.is_empty() {
+                (self.order, self.flow_order) = (all.clone(), all);
+            }
+            return;
+        };
+        let at = |i: &usize| {
+            let fp = faraday_keys::fp_text(self.truth.seeds[*i].fp);
+            text.to_lowercase().find(&*fp)
+        };
+        let mut order = all;
+        order.sort_by_key(at);
+        self.order = order;
     }
 
     /// The answers of a kept flow.
     fn flow_plan(&self, look: &Look) -> Option<Plan> {
         let text = &look.flow.as_ref()?.answers;
         let answers = Answers::from_text(&self.truth.shape(), text)?;
-        Some(self.plan(&answers))
+        let mut plan = Plan::of(&self.truth, &answers, &self.flow_order);
+        // As the flow keeps it: read for what the seeds have, it may gain lines the app, with no key
+        // loaded, never wrote.
+        plan.text = crate::plan::bare(text);
+        Some(plan)
     }
 
     /// Rules 1 and 4 of the files a Lock and write sealed.
@@ -460,9 +488,10 @@ impl Model {
         let said = &after.said;
         if said.begun && !said.past_lock {
             let words = |p: &Part| match *p {
-                Part::Passphrase(i) => format!("passphrase {i} beside its words"),
+                Part::Passphrase(i) => format!("passphrase {} beside its words", self.order[i]),
                 Part::String(i, j) => {
-                    format!("string {i} {}", faraday_plan::codex32::index_char(j))
+                    let index = faraday_plan::codex32::index_char(j);
+                    format!("string {} {index}", self.order[i])
                 }
                 other => format!("{other:?}"),
             };
@@ -510,8 +539,7 @@ impl Model {
             step,
             Step::Delete(..) | Step::Remove(_) | Step::RemoveAll | Step::Lock | Step::Older(_)
         );
-        let replaced = std::mem::take(&mut self.replaced);
-        if !own && !locked && !replaced {
+        if !own && !locked {
             let now = self.places(after);
             for secret in had.keys().filter(|s| !now.contains_key(s)) {
                 let kind = match secret {
@@ -933,7 +961,6 @@ impl Model {
                 if self.m.look().said.replaces {
                     // The person says yes three times in four.
                     let yes = !(a >> 5).is_multiple_of(4);
-                    self.replaced |= yes;
                     self.m.area(back(Own::Replace(yes)));
                 }
             }

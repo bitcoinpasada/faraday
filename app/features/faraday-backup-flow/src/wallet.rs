@@ -8,7 +8,6 @@
 
 use faraday_bip::policy::WalletId;
 use faraday_kernel::Public;
-use faraday_kernel::vaults::Need;
 use faraday_plan::{Answers, Mapped, Seed, Shape};
 use faraday_text::{Text, text};
 
@@ -123,7 +122,7 @@ pub struct WalletPart {
     pub(crate) shares: Vec<Option<Text>>,
     /// What each vault was last sealed without, by the plan's number, as this start saw it: for the
     /// Write card's words alone, so not kept over the next lock.
-    pub(crate) lacks: Vec<(usize, Need)>,
+    pub(crate) lacks: Vec<(usize, crate::sticks::Lack)>,
     /// What Make a new wallet or Restore keeps while the vaults are set up across a lock.
     pub(crate) again: Option<Again>,
     /// What each picture the write step puts on a stick must read back as, by its name.

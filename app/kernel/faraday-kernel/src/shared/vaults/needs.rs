@@ -211,12 +211,16 @@ impl Bars {
         self.others.iter().find(|(_, t)| theirs(t)).map(|x| x.0)
     }
 
+    /// Whether `token` is a string's of a set the plan rotated away.
+    #[must_use]
+    pub fn is_rotated(&self, token: &str) -> bool {
+        self.rotated.iter().any(|set| token.starts_with(&**set))
+    }
+
     /// The tokens of the codex32 strings a vault holding `held` holds that a save takes out.
     #[must_use]
     pub fn strays(&self, held: &[Text]) -> Vec<Text> {
-        let old = |t: &Text| {
-            self.rotated.iter().any(|set| t.starts_with(&**set)) && held.contains(&loaded_token(t))
-        };
+        let old = |t: &Text| self.is_rotated(t) && held.contains(&loaded_token(t));
         let moved =
             |t: &Text| self.strings.iter().any(|(_, x)| x == t) && held.contains(&beside_token(t));
         let mut out: Vec<Text> = held.iter().filter(|t| is_record(t)).cloned().collect();
@@ -283,7 +287,7 @@ pub fn stays(needs: &[Need], bars: &Bars, held: &[Text], wrote: &[Text]) -> Vec<
         .filter(|t| kept(t) && !more(t) && !barred(t) && !t.starts_with('b'))
         .map(Stays::Record);
     // A string of a set rotated away whose key is not loaded.
-    let old = |t: &&Text| bars.rotated.iter().any(|set| t.starts_with(&**set));
+    let old = |t: &&Text| bars.is_rotated(t);
     let old = held
         .iter()
         .filter(old)

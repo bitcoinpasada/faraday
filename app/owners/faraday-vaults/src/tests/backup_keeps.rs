@@ -48,6 +48,10 @@ fn need(part: Part, is: Text) -> Need {
 }
 
 /// String A of another set of the same threshold and name.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a mint: another set under the name of the test's"
+)]
 fn another_a() -> String {
     use faraday_bip::codex32::{Codex32, symbols_for};
     let secret = Codex32::from_seed(2, *b"name", &[0x5a; 16]).expect("a secret");
@@ -197,6 +201,36 @@ fn a_string_of_another_vault_is_taken_out_where_it_is_held_elsewhere() {
     assert_eq!(count(&state, id, kind::CODEX32_SHARE), 1);
     let _ = asked(&mut state, ask(), &cx);
     assert_eq!(count(&state, id, kind::CODEX32_SHARE), 0);
+}
+
+/// Invariant: Of two strings of one name in a vault, a save takes out only the one another open vault holds too.
+/// Regression: What may go was told by the name alone, so the old string held elsewhere took the new one, held nowhere else, out with it.
+/// Owner: app
+#[test]
+fn only_the_string_held_elsewhere_goes_of_two_of_one_name() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let beside = kept_open_for_tests(&mut state, "b.kdbx", 8, 2);
+    let fp = Fingerprint([1, 2, 3, 4]);
+    let (old, new) = (another_a(), SET[0]);
+    let store = &mut state.open.store;
+    for (v, string) in [(id, &*old), (id, new), (beside, &*old)] {
+        store.insert(v, share(string, fp)).expect("room");
+    }
+    let bars = Bars {
+        strings: vec![(
+            Part::String(0, 29),
+            string_token(&fp_text(fp), 2, *b"name", b'a'),
+        )],
+        ..Bars::default()
+    };
+    let _ = asked(&mut state, save(id, Vec::new(), bars, Vec::new()), &cx);
+    let left = state.open.store.records(id).of(kind::CODEX32_SHARE);
+    let new = share(new, fp);
+    let left: Vec<bool> = left.map(|(_, r)| r.same_fields(&new)).collect();
+    assert_eq!(left, [true]);
 }
 
 /// Invariant: Lock and write is refused while a vault of the plan holds a seed only another vault is to hold.

@@ -7,11 +7,12 @@ use faraday_kernel::vaults::{self, Part, SealedCopy, key_token, plan_token, wall
 use faraday_kernel::{Carried, Notice, StepFlow};
 use faraday_keys::vault::OpenVaults;
 use faraday_plan::text::plan_digest;
+use faraday_plan::{At, What};
 use faraday_text::Text;
 
 use crate::BackupFlow;
 use crate::kind::{Kind, Step};
-use crate::sticks::{Problem, Subject};
+use crate::sticks::{Lack, Problem, Subject};
 use crate::tests::plan_after_lock::{SEEDS, answers, at_lock, past_the_lock, written};
 
 /// The vault owner with `open` open, after a lock that sealed `sealed`.
@@ -111,7 +112,13 @@ fn a_vault_the_key_was_deleted_from_is_not_written() {
 fn refused(f: &BackupFlow) -> Option<(usize, Option<Part>)> {
     match f.sends(0, &TestView::device().ctx().view) {
         Ok(_) => None,
-        Err(Problem::NotWhole(v, need)) => Some((v, need.map(|n| n.part))),
+        Err(Problem::NotWhole(v, lack)) => Some((
+            v,
+            lack.map(|l| match l {
+                Lack::Need(n) => n.part,
+                Lack::Holds(part) => part,
+            }),
+        )),
         Err(other) => panic!("another refusal: {other:?}"),
     }
 }
@@ -144,6 +151,31 @@ fn a_wallets_vault_sealed_without_a_key_is_not_written() {
     assert_eq!(refused(&f), Some((0, None)));
 
     let f = after_a_lock_of(f, Some(whole()));
+    assert_eq!(refused(&f), None);
+}
+
+/// Invariant: A wallet's vault locked with a seed only another vault of the plan is to hold is written to no stick, and it can be written once a lock seals it without that seed.
+/// Regression: Only what the file lacked was asked, so a seed put into the vault after Lock and write went onto its stick beside the first, enough to spend with, and the backup read done.
+/// Owner: app
+#[test]
+fn a_wallets_vault_sealed_with_anothers_seed_is_not_written() {
+    let same = "ab".repeat(16);
+    let map = || {
+        let mut map = at_lock();
+        map.push((At::Vault(1), vec![What::Seed(1)]));
+        map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+        map
+    };
+    let plan = plan_digest(&answers(map()).to_text(), &SEEDS.map(Text::of));
+    let holds = |more: Option<Text>| {
+        let own = key_token(SEEDS[0], false);
+        let all = [wallet_token(&same), plan_token(&same, &plan), own];
+        copy([9; 32], Some(all.into_iter().chain(more).collect()))
+    };
+    let begun = || past_the_lock(|h| h.answers = answers(map()));
+    let f = after_a_lock_of(begun(), Some(holds(Some(key_token(SEEDS[1], false)))));
+    assert_eq!(refused(&f), Some((0, Some(Part::Seed(1)))));
+    let f = after_a_lock_of(f, Some(holds(None)));
     assert_eq!(refused(&f), None);
 }
 

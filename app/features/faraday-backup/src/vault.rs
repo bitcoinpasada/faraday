@@ -5,8 +5,8 @@
 
 use faraday_kernel::vaults::{
     BackupRefusal, BackupRefused, BackupSave, BackupSaved, Bars, Need, Part, SaveFrom, ShareText,
-    Stays, first_missing, is_as_planned, other_token, read_vault, share_digest, stays, vault_bars,
-    vault_needs, vault_tokens, wallet_same,
+    Stays, first_missing, is_as_planned, other_token, read_vault, share_digest, stays,
+    unread_token, vault_bars, vault_needs, vault_tokens, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public, View};
 use faraday_keys::fp_text;
@@ -45,7 +45,9 @@ pub(crate) struct Planned {
 pub(crate) struct Replacing {
     /// The plan's vault whose Save into waits.
     pub(crate) vault: usize,
-    /// The name of the open vault.
+    /// The open vault, by its identifier.
+    pub(crate) id: Option<[u8; 32]>,
+    /// Its name.
     pub(crate) into: Text,
     /// Each string, by its place in its set.
     pub(crate) strings: Vec<usize>,
@@ -62,6 +64,8 @@ pub(crate) struct SavedInto {
     pub(crate) id: [u8; 32],
     /// The plan's vault it is, once a save was sent to it.
     pub(crate) number: Option<usize>,
+    /// The opening of it that `holds` was read in.
+    pub(crate) open: Option<VaultId>,
     /// What it holds (`faraday_kernel::vaults::vault_tokens`): read at a save's answer and
     /// whenever the vaults change; as it was last seen while it is locked.
     pub(crate) holds: Vec<Text>,
@@ -174,7 +178,6 @@ impl BackUp {
         };
         let same = wallet_same(&wallet.policy);
         let (store, keys) = (cx.view.vaults.open(), cx.view.session.keys());
-        let gone = self.gone();
         for s in self.saved_into_mut().iter_mut() {
             let Some(open) = store.ids().find(|&v| store.vault_id(v) == Some(s.id)) else {
                 continue;
@@ -182,7 +185,12 @@ impl BackUp {
             let read = read_vault(store, cx.compute, keys, open, &|t| {
                 faraday_intake::wallet::described(cx.compute, t)
             });
-            s.holds = compared(vault_tokens(store, open, &read, &same), &s.holds, &gone);
+            s.holds = compared(
+                &vault_tokens(store, open, &read, &same),
+                &s.holds,
+                s.open == Some(open),
+            );
+            s.open = Some(open);
             let holds = &s.holds;
             s.wrote.retain(|t| holds.contains(t));
         }
@@ -202,6 +210,7 @@ impl BackUp {
             None => self.saved_into_mut().push(SavedInto {
                 id,
                 number: Some(v),
+                open: None,
                 holds: Vec::new(),
                 wrote: Vec::new(),
             }),
@@ -446,9 +455,11 @@ impl BackUp {
             return FlowFx::<BackUp>::none();
         };
         self.set_saving_vault(None);
-        let gone = self.gone();
+        let store = cx.view.vaults.open();
+        let open = store.ids().find(|&v| store.vault_id(v) == id);
         if let Some(s) = self.saved_into_mut().iter_mut().find(|s| Some(s.id) == id) {
-            s.holds = compared(done.holds, &s.holds, &gone);
+            s.holds = compared(&done.holds, &s.holds, s.open == open);
+            s.open = open;
             s.wrote = done.wrote;
         }
         let kept = self.want(v).iter().any(|n| n.part == Part::Plan);
@@ -465,6 +476,7 @@ impl BackUp {
             if !strings.is_empty() {
                 self.set_replacing(Some(Replacing {
                     vault: v,
+                    id,
                     into: why.vault.clone(),
                     strings,
                 }));
@@ -484,12 +496,6 @@ impl BackUp {
             None => FlowFx::<BackUp>::none(),
             Some(why) => FlowFx::<BackUp>::none().note(Refusal::VaultNotSaved(why)),
         }
-    }
-
-    /// The seeds, by fingerprint, whose keys are not loaded.
-    fn gone(&self) -> Vec<Text> {
-        let seeds = self.shape().seeds.iter().filter(|s| !s.here);
-        seeds.map(|s| s.name.clone()).collect()
     }
 
     /// The strings of the plan's vault `v`, by their places in their sets, under whose names the
@@ -513,11 +519,13 @@ impl BackUp {
     /// the vault stays as it is without.
     pub(crate) fn replace_answered(&mut self, yes: bool, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let none = FlowFx::<BackUp>::none();
-        let Some(vault) = self.replacing().map(|r| r.vault) else {
+        let Some((vault, id)) = self.replacing().map(|r| (r.vault, r.id)) else {
             return none;
         };
         self.set_replacing(None);
-        if !yes {
+        // The yes is for the vault the question named: with another one current now, nothing goes.
+        let open = Self::vault_target(&cx.view).and_then(|v| cx.view.vaults.open().vault_id(v));
+        if !yes || open != id {
             return none;
         }
         match self.vault_save_with(vault, true, cx) {
@@ -573,18 +581,15 @@ impl BackUp {
     }
 }
 
-/// What a vault holds, read as `now` after it was read as `was`: a string or a passphrase kept alone
-/// that was compared with the session's and was another one still is, once its key (one of `gone`)
-/// is no longer there to compare it with.
-fn compared(now: Vec<Text>, was: &[Text], gone: &[Text]) -> Vec<Text> {
-    let another = |t: &Text| {
-        let of = t
-            .get(1..9)
-            .is_some_and(|fp| gone.iter().any(|g| **g == *fp));
-        of && t.starts_with(['c', 'a']) && !was.contains(t) && was.contains(&other_token(t))
-    };
-    let tokens = now.into_iter();
+/// What a vault holds, read as `now` after it was read as `was`. A string or a passphrase kept alone
+/// is told by its name, and is the plan's only once it was compared with the session's: read while
+/// its key is not loaded, it is what the last comparison in this opening of the vault (`same`) found
+/// it, and another one than the plan's where there was none.
+fn compared(now: &[Text], was: &[Text], same: bool) -> Vec<Text> {
+    let known = |t: &Text| same && was.contains(t);
+    let unread = |t: &Text| now.contains(&unread_token(t)) && !known(t);
+    let tokens = now.iter().filter(|t| !t.starts_with('?'));
     tokens
-        .map(|t| if another(&t) { other_token(&t) } else { t })
+        .map(|t| if unread(t) { other_token(t) } else { t.clone() })
         .collect()
 }

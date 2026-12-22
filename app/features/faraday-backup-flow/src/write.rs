@@ -171,7 +171,7 @@ impl BackupFlow {
                 });
             } else if let Some(w) = self.wallet.as_ref().filter(|_| self.kind.is_wallet()) {
                 let lacks = w.lacks.iter().find(|(u, _)| *u == v);
-                return Err(Problem::NotWhole(v, lacks.map(|(_, need)| need.clone())));
+                return Err(Problem::NotWhole(v, lacks.map(|(_, lack)| lack.clone())));
             } else {
                 return Err(Problem::NoVault(v));
             }

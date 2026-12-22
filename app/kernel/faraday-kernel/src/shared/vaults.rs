@@ -21,8 +21,8 @@ mod wallet_copy;
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 pub use held::{
     VaultRecord, is_record, key_token, other_token, passphrase_token, plan_token, read_vault,
-    share_digest, share_token, string_token, vault_others, vault_token, vault_tokens, wallet_same,
-    wallet_token,
+    share_digest, share_token, string_token, unread_token, vault_others, vault_token, vault_tokens,
+    wallet_same, wallet_token,
 };
 pub use needs::{
     Bars, Need, Part, Planned, Stays, first_barred, first_missing, is_as_planned, stays, takes_out,

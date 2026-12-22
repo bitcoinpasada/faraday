@@ -36,6 +36,10 @@ fn in_two(first: Option<What>, second: What) -> Answers {
 /// Regression: Only what the vault lacked was asked, so a vault that held another's seed was taken and its one stick held enough to spend.
 /// Owner: app
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the vault of the test is given the key's record as a vault holds it"
+)]
 fn a_vault_that_holds_anothers_seed_is_not_saved_into() {
     let held = with_a_passphrase();
     let keys = held.keys_ref();

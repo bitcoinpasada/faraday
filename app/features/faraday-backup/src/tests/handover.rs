@@ -83,7 +83,7 @@ pub(super) fn planned_as(held: &Held, answers: &Answers) -> BackUp {
 /// Save into on plan vault `v` as the vault owner answers it: everything sent is held and is this
 /// backup's, or the description alone where it was `stopped` part way. Whether each seed sent goes with its
 /// passphrase.
-fn save_into(
+pub(super) fn save_into(
     flow: &mut BackUp,
     v: usize,
     stopped: Option<BackupRefused>,

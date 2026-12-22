@@ -45,8 +45,10 @@ pub fn bare(text: &str) -> String {
 }
 
 impl Plan {
-    pub fn of(truth: &Truth, answers: &Answers) -> Plan {
-        let shape = truth.shape();
+    /// The plan `answers` of the wallet whose seeds come in `order`, each by its number in `truth`.
+    pub fn of(truth: &Truth, answers: &Answers, order: &[usize]) -> Plan {
+        let mut shape = truth.shape();
+        shape.seeds = order.iter().map(|&i| shape.seeds[i].clone()).collect();
         let map = Mapped::of(faraday_app_test::test_compute(), &shape, answers).map;
         let mut vaults: BTreeMap<usize, Vec<Want>> = BTreeMap::new();
         let mut files = Vec::new();
@@ -58,21 +60,21 @@ impl Plan {
                         .holds
                         .iter()
                         .filter_map(|(w, _)| match w {
-                            What::SeedPassphrase(i) => Some(*i),
+                            What::SeedPassphrase(i) => Some(order[*i]),
                             _ => None,
                         })
                         .collect();
                     wants.extend(whole.iter().map(|&i| Want::Seed(i, true)));
                     wants.extend(spot.holds.iter().filter_map(|(w, _)| match *w {
-                        What::Seed(i) if !whole.contains(&i) => {
-                            Some(Want::Seed(i, truth.seeds[i].pass.is_empty()))
+                        What::Seed(i) if !whole.contains(&order[i]) => {
+                            Some(Want::Seed(order[i], truth.seeds[order[i]].pass.is_empty()))
                         }
-                        What::PassphraseSealed(i) => Some(Want::Pass(i)),
+                        What::PassphraseSealed(i) => Some(Want::Pass(order[i])),
                         What::Share(j) => Some(Want::Share(j)),
                         What::Wallet => Some(Want::Wallet),
                         What::Written(c) if c.form == KeyForm::Codex32 => {
                             let (i, j) = c.part()?;
-                            Some(Want::String(i, faraday_plan::codex32::index_char(j)))
+                            Some(Want::String(order[i], faraday_plan::codex32::index_char(j)))
                         }
                         _ => None,
                     }));
@@ -84,8 +86,8 @@ impl Plan {
                 }
                 At::Files | At::Stick(..) => {
                     files.extend(spot.holds.iter().filter_map(|(w, _)| match *w {
-                        What::Written(c) if c.medium == Medium::File => Some(c.seed),
-                        What::PassphraseFile(i) => Some(i),
+                        What::Written(c) if c.medium == Medium::File => Some(order[c.seed]),
+                        What::PassphraseFile(i) => Some(order[i]),
                         _ => None,
                     }));
                 }

@@ -37,7 +37,7 @@ pub struct VaultRecord {
     /// Its secret is in the session or another open vault too, or it holds none and is made again
     /// from the wallet: a save may take it out.
     pub beside: bool,
-    /// A codex32 share whose key is loaded, from whichever set.
+    /// A codex32 share or a passphrase kept alone whose key is loaded, from whichever set.
     pub loaded: bool,
 }
 
@@ -69,12 +69,21 @@ pub fn read_vault(
             other: store.another_secret(r, keys),
             beside: matches!(r.kind(), kind::WALLET | kind::WALLET_SHARE)
                 || store.held_beside(c, keys, v, at),
-            loaded: r.kind() == kind::CODEX32_SHARE
-                && r.public(field::CODEX32_KEY)
-                    .and_then(|fp| <[u8; 4]>::try_from(fp).ok())
-                    .is_some_and(|fp| keys.position_of(fp).is_some()),
+            loaded: of_key(r)
+                .and_then(|n| r.public(n))
+                .and_then(|fp| <[u8; 4]>::try_from(fp).ok())
+                .is_some_and(|fp| keys.position_of(fp).is_some()),
         })
         .collect()
+}
+
+/// The field that names the key of a record that is a piece of one.
+fn of_key(r: RecordView<'_>) -> Option<u8> {
+    match r.kind() {
+        kind::PASSPHRASE => Some(field::PASSPHRASE_KEY),
+        kind::CODEX32_SHARE => Some(field::CODEX32_KEY),
+        _ => None,
+    }
 }
 
 /// The description a wallet's, a plan's or a wallet share's record keeps.
@@ -176,10 +185,17 @@ pub fn loaded_token(token: &str) -> Text {
     text!("~{token}")
 }
 
+/// Said beside `token` of a string or a passphrase kept alone whose key is not loaded: it is told by
+/// its name alone, and whether it is the plan's is not known.
+#[must_use]
+pub fn unread_token(token: &str) -> Text {
+    text!("?{token}")
+}
+
 /// Whether `token` is a record's, not one said beside it.
 #[must_use]
 pub fn is_record(token: &str) -> bool {
-    !token.starts_with(['+', '~'])
+    !token.starts_with(['+', '~', '?'])
 }
 
 /// What tells record `r` of an open vault, read as `read`, from another: a token of one of the
@@ -220,8 +236,8 @@ fn record_token(r: RecordView<'_>, read: &VaultRecord) -> Option<Text> {
 
 /// Everything open vault `v`, read as `reads`, holds, as [`vault_token`]s; beside the token of a
 /// record that may be taken out its [`beside_token`], never beside a key's while the vault keeps a
-/// record of a wallet other than `same`, and beside that of a share whose key is loaded its
-/// [`loaded_token`].
+/// record of a wallet other than `same`, and beside that of a share or a passphrase kept alone its
+/// [`loaded_token`] or its [`unread_token`], by whether its key is loaded.
 #[must_use]
 pub fn vault_tokens(
     store: &OpenVaults,
@@ -244,6 +260,8 @@ pub fn vault_tokens(
         }
         if x.loaded {
             all.push(loaded_token(&token));
+        } else if matches!(x.kind, kind::CODEX32_SHARE | kind::PASSPHRASE) {
+            all.push(unread_token(&token));
         }
         all.push(token);
     }

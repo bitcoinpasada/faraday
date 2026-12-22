@@ -315,7 +315,7 @@ macro_rules! words_screens_backup {
     /// The question before Save into replaces strings. `{}`: the vault's name.
     backup_replace_title: "Replace strings in {}?",
     /// One of its lines. `{}`: the string's letter.
-    backup_replace_string: "{} holds another string, of an older set with the same identifier",
+    backup_replace_string: "String {} there is another one of the same name. Replace deletes it",
     /// Its answer that changes nothing.
     backup_replace_keep: "Keep",
     /// Its answer that replaces them.

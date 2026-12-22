@@ -21,6 +21,7 @@ mod back_up_key;
 mod codex32_set;
 // The Krux code on Paper presses the container's Continue, as the quick paper backup's tests do.
 mod handover;
+mod held_in_part;
 #[cfg(test)]
 mod kef_paper;
 mod lock_over_other_order;

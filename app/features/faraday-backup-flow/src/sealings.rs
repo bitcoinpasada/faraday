@@ -4,13 +4,15 @@
 //! without them is no backup of them.
 
 use faraday_crypto::work::Compute;
-use faraday_kernel::vaults::{Need, Planned, SealedCopy, vault_needs};
+use faraday_kernel::vaults::{
+    Bars, Need, Planned, SealedCopy, first_barred, vault_bars, vault_needs,
+};
 use faraday_kernel::{Ctx, View};
 use faraday_keys::vault::VaultId;
 use faraday_plan::Mapped;
 
 use crate::make::record_in;
-use crate::sticks::Sealed;
+use crate::sticks::{Lack, Sealed};
 use crate::write::outbox_len;
 use crate::{BackupFlow, Step};
 
@@ -83,22 +85,28 @@ impl BackupFlow {
     /// plan, holds everything a wallet's plan puts there, or the first thing it lacks: none named
     /// where what it holds is not known, which is no whole copy either. A key's vault holds its key
     /// while it is in `made_in`.
-    fn sealed_whole(&self, v: usize, copy: &SealedCopy, c: &Compute) -> Result<(), Option<Need>> {
+    fn sealed_whole(&self, v: usize, copy: &SealedCopy, c: &Compute) -> Result<(), Option<Lack>> {
         if !self.kind.is_wallet() {
             return Ok(());
         }
-        let needs = self.wallet_needs(v, c).ok_or(None)?;
+        let (needs, bars) = self.wallet_needs(v, c).ok_or(None)?;
         let holds = copy.holds.as_ref().ok_or(None)?;
+        // What another vault of the plan is to hold makes this file no copy of the plan's vault: it
+        // may be enough to spend with.
+        if let Some(part) = first_barred(&needs, &bars, holds, &[]) {
+            return Err(part.map(Lack::Holds));
+        }
         match needs.into_iter().find(|n| !n.is_held(holds)) {
             None => Ok(()),
-            Some(need) => Err(Some(need)),
+            Some(need) => Err(Some(Lack::Need(need))),
         }
     }
 
-    /// Costs a map of the plan. What the wallet's plan, as it is now, puts in its vault `v`: worked
+    /// Costs a map of the plan. What the wallet's plan, as it is now, puts in its vault `v` and what
+    /// it keeps out of there: worked
     /// out from what the flow keeps, so a plan changed after the lock is asked as it reads. `None`
     /// for a flow that does not name its wallet.
-    fn wallet_needs(&self, v: usize, c: &Compute) -> Option<Vec<Need>> {
+    fn wallet_needs(&self, v: usize, c: &Compute) -> Option<(Vec<Need>, Bars)> {
         let part = self.wallet.as_ref()?;
         let (shape, answers) = (part.shape.shape(), part.answers()?);
         let map = Mapped::of(c, &shape, &answers);
@@ -110,12 +118,13 @@ impl BackupFlow {
             same: part.same.as_ref()?,
             shares: &part.shares,
         };
-        Some(vault_needs(&planned, v))
+        Some((vault_needs(&planned, v), vault_bars(&planned, v)))
     }
 
-    /// Vault `v` of the plan was sealed without `lacks`: no file of it is a copy of what the plan
+    /// Vault `v` of the plan was sealed without what the plan puts there, or with what it keeps out
+    /// (`lacks`): no file of it is a copy of what the plan
     /// puts there, and no stick of it counts as written, so nothing the backup holds is released.
-    fn sealed_bare(&mut self, v: usize, lacks: Option<Need>) {
+    fn sealed_bare(&mut self, v: usize, lacks: Option<Lack>) {
         self.sealing.retain(|s| s.vault != v);
         for k in 0..self.slots.len() {
             if self.vaults_of(k).contains(&v) {
@@ -124,7 +133,7 @@ impl BackupFlow {
         }
         if let Some(w) = self.wallet.as_mut() {
             w.lacks.retain(|(u, _)| *u != v);
-            w.lacks.extend(lacks.map(|need| (v, need)));
+            w.lacks.extend(lacks.map(|lack| (v, lack)));
         }
     }
 

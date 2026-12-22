@@ -80,7 +80,11 @@ pub(crate) fn save(
     // Nothing goes out while anything the plan puts here is not in.
     if result.is_ok() && first_missing(&needs, &holds).is_none() {
         let gone = takes_out(&needs, &save.bars, &holds, &save.wrote);
-        if take_out(state, v, &gone, cx) {
+        if take_out(state, v, cx, &|token, r| {
+            // Told by its token and by itself: two strings of one name may stand here, and only one
+            // of them elsewhere too.
+            gone.iter().any(|t| t == token) && (r.beside || r.loaded && save.bars.is_rotated(token))
+        }) {
             wrote = true;
             holds = read(state, v, &save.wallet, cx).1;
         }
@@ -170,7 +174,7 @@ fn write(
                 *wrote |= drop_shares(state, v, &save.wallet, share, cx);
             }
             (SaveFrom::String(..), Some(is)) => {
-                *wrote |= take_out(state, v, &[other_token(is)], cx);
+                *wrote |= take_out(state, v, cx, &|token, _| *token == other_token(is));
             }
             _ => {}
         }
@@ -268,11 +272,14 @@ fn drop_shares(state: &mut State, v: VaultId, wallet: &str, new: &ShareText, cx:
     }) > 0
 }
 
-/// Costs what `read_vault` costs. The records of open vault `v` whose tokens are `gone` taken out.
-fn take_out(state: &mut State, v: VaultId, gone: &[Text], cx: &Ctx<'_>) -> bool {
-    if gone.is_empty() {
-        return false;
-    }
+/// Costs what `read_vault` costs. The records of open vault `v` that `goes` says, by the token of
+/// each and what was read of it, taken out; never the plan's.
+fn take_out(
+    state: &mut State,
+    v: VaultId,
+    cx: &Ctx<'_>,
+    goes: &dyn Fn(&Text, &VaultRecord) -> bool,
+) -> bool {
     let (reads, _) = read(state, v, "", cx);
     let records = state.open.store.records(v);
     let at: Vec<usize> = reads
@@ -280,7 +287,7 @@ fn take_out(state: &mut State, v: VaultId, gone: &[Text], cx: &Ctx<'_>) -> bool 
         .filter(|r| r.kind != kind::PLAN)
         .filter(|r| {
             let token = records.get(r.at).and_then(|x| vault_token(x, r));
-            token.is_some_and(|t| gone.contains(&t))
+            token.is_some_and(|t| goes(&t, r))
         })
         .map(|r| r.at)
         .collect();

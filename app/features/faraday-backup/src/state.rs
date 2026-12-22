@@ -762,10 +762,11 @@ impl BackUp {
             return false;
         };
         let mut shape = shape_of(view, wallet);
-        // A seed whose key was removed since keeps what it has: its passphrase and its kind are
-        // still what the plan keeps of it.
+        // A seed whose key was removed since is still the plan's, with what it has: its items are to
+        // do with its key loaded again, and no vault is done without it.
         for (seed, was) in shape.seeds.iter_mut().zip(&self.shape.seeds) {
             if !seed.here && seed.name == was.name {
+                seed.here |= was.here;
                 seed.passphrase |= was.passphrase;
                 seed.electrum |= was.electrum;
             }
@@ -966,8 +967,11 @@ impl BackUp {
             .filter(|k| *self.open == Some(Item::Vault(k.vault)))
     }
 
+    /// The question whether to replace strings, while the vault item it is over is open.
     pub(crate) fn replacing(&self) -> Option<&crate::vault::Replacing> {
-        self.replacing.as_ref()
+        self.replacing
+            .as_ref()
+            .filter(|r| *self.open == Some(Item::Vault(r.vault)))
     }
 
     pub(crate) fn set_replacing(&mut self, asked: Option<crate::vault::Replacing>) {
