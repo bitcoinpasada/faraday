@@ -269,6 +269,68 @@ fn word_at(s: &State, text: &str) -> bool {
     s.typed() == text
 }
 
+/// Invariant: Add takes a word opened again and left as it was as it was, in its place, on a list that is read as on one that is spelled, and the word being typed after them with it; one changed and not finished is refused with every word kept.
+/// Regression: A Chinese word pressed to look at it was "not on the list" at every Add, as many characters share its reading; or the first Add refused the word being typed after it, and the second took it.
+/// Owner: app
+#[test]
+fn a_word_opened_and_left_is_taken_as_it_was() {
+    // The list's first character, one of several read alike.
+    let twelve: Vec<u16> = [vec![0; 11], vec![3]].concat();
+    for at in 0..12 {
+        let mut s = State::new(true);
+        send(&mut s, Msg::Put(8, twelve.clone()));
+        send(&mut s, Msg::Place(at * crate::STRIDE));
+        assert!(entry(&s).is_open());
+        assert_eq!(given(&mut s), Ok(twelve.clone()));
+    }
+    // Its tone taken back and Add pressed: refused, and once it is chosen again all are there.
+    let mut s = State::new(true);
+    send(&mut s, Msg::Put(8, twelve.clone()));
+    send(&mut s, Msg::Place(5 * crate::STRIDE - 1));
+    let tone = entry(&s).prefix().last().copied().unwrap_or(' ');
+    key(&mut s, Key::Backspace);
+    for _ in 0..2 {
+        let at_5 = Fault::NotInList { at: 5, language: 8 };
+        assert_eq!(given(&mut s), Err(at_5));
+    }
+    key(&mut s, Key::Char(tone));
+    let nth = entry(&s).candidates().position(|w| w == 0);
+    send(&mut s, Msg::Pick(nth.unwrap_or(usize::MAX) as u8));
+    assert_eq!(given(&mut s), Ok(twelve));
+
+    // Eleven words and the twelfth begun, the third looked at: one Add takes both.
+    let [zoo, abandon, zone] = ["zoo", "abandon", "zone"].map(index);
+    let begun = |letters: &str| {
+        let mut s = State::new(true);
+        send(&mut s, Msg::Put(0, vec![zoo; 11]));
+        keys(&mut s, letters);
+        send(&mut s, Msg::Place(2 * crate::STRIDE));
+        s
+    };
+    let whole = |last| Ok([vec![zoo; 11], vec![last]].concat());
+    assert_eq!(given(&mut begun("aband")), whole(abandon));
+    // The third made another word, whole though more start so.
+    let mut s = begun("aband");
+    key(&mut s, Key::End);
+    send(&mut s, Msg::Place(3 * crate::STRIDE - 1));
+    for _ in 0..3 {
+        key(&mut s, Key::Backspace);
+    }
+    keys(&mut s, "act");
+    let mut words = [vec![zoo; 11], vec![abandon]].concat();
+    words[2] = index("act");
+    assert_eq!(given(&mut s), Ok(words));
+    // One that is two words yet is refused, and typed on at its end.
+    let mut s = begun("zo");
+    let at_12 = Fault::NotInList {
+        at: 12,
+        language: 0,
+    };
+    assert_eq!(given(&mut s), Err(at_12));
+    keys(&mut s, "ne");
+    assert_eq!(given(&mut s), whole(zone));
+}
+
 /// Invariant: A press inside a typed word puts the caret there: a letter, Backspace and Delete edit the words at it, Left and Right move it a character, and End goes back to typing at the end.
 /// Regression: A press on a cell was dropped and every key went to the end of the text, so a misspelt word in the middle was corrected only by deleting every word after it.
 /// Owner: app

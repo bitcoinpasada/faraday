@@ -1091,6 +1091,13 @@ fn a_vaults_late_answer_is_no_one_elses() {
     let _ = AddKey::notice(&mut s, &Notice::Left, &cx);
     let fx = seen(route::<AddKey>(&mut s, done(change, loaded(Ok(fp))), &cx));
     assert!(fx.outs.is_empty() && fx.notes.is_empty());
+    // Another form chosen for the same check: that way in was given up, and its answer with it.
+    let (mut s, change) = asked();
+    choose(&mut s, Form::Codex32, &view);
+    type_text(&mut s, "ms12");
+    let fx = seen(route::<AddKey>(&mut s, done(change, loaded(Ok(fp))), &cx));
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
+    assert!(s.typed() && s.form() == Form::Codex32);
     // Begun again, for the same check and for itself, with another ask's answer still to come.
     let (mut s, change) = asked();
     let _ = route::<AddKey>(&mut s, Msg::Begin(Begin::for_signer_check(fp.0, true)), &cx);

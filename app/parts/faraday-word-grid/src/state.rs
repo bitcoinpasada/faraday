@@ -323,7 +323,17 @@ impl State {
         let lang = self.language();
         let mut out = Indices::new();
         if let Some(w) = self.keys.as_mut() {
+            // A word opened again and left as it was is taken again as it was; one changed, only
+            // as a word typed is.
+            let opened = w.is_open();
+            w.close_word();
             w.take_typed();
+            if opened && !w.is_open() {
+                // The words held for it are back, and the letters typed after them, which are the
+                // word being typed again, with the caret at their end.
+                self.keyed_at = None;
+                w.take_typed();
+            }
             // A word begun and not taken, or one open for an edit with the words after it held
             // aside, is on show and is no word: the words before it alone are not the key.
             if w.unfinished() {
