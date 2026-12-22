@@ -14,6 +14,8 @@ pub enum Msg {
     Pressed,
     /// Make a new vault was left, by Back, Cancel or its chip.
     CreateLeft,
+    /// What this computer has free, MiB (`room`).
+    Free(Option<u32>),
     /// A message for the vault list.
     List(faraday_vault_list::Msg),
     /// A message for the unlock page.
@@ -70,6 +72,15 @@ pub enum Msg {
     ImportNotOpened(FileId, faraday_kernel::feature::UnlockAnswer),
     /// A vault file of the list is opened.
     OpenFile(FileId, Text),
+    /// A setup code or entries a scan read on another page go into the vault named
+    /// (`Top::SetupCode`); the answer goes up as `Out::SetupAnswered` with this ticket. Withheld:
+    /// they are secrets.
+    #[withheld]
+    SetupCode(
+        faraday_kernel::Ticket,
+        faraday_text::secret::SecretText,
+        faraday_kernel::feature::SetupInto,
+    ),
     /// A vault file's line in Files asks for the vault on that file (`Top::VaultFile`): the file,
     /// the name Files shows it under, and what is asked.
     FileAsked(FileId, Text, faraday_kernel::feature::VaultAsk),

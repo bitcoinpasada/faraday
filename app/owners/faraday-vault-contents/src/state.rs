@@ -559,6 +559,16 @@ impl State {
         self.forms.form.is_some()
     }
 
+    /// Whether a form is up that a person gave something: a record being edited, or a new one with
+    /// a field typed in.
+    #[must_use]
+    pub fn form_in_use(&self) -> bool {
+        self.forms
+            .form
+            .as_ref()
+            .is_some_and(crate::form::Form::in_use)
+    }
+
     /// Whether a sheet a page of any owner asked for is up, drawn over that page and taking its
     /// keys: the sheet of seeds kept with no passphrase, for a wallet short of a key, or the Load
     /// sheet, for a page that wants what an open vault holds.

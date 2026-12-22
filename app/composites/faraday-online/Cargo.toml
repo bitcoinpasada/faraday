@@ -28,7 +28,6 @@ faraday-wallets-area = { path = "../faraday-wallets-area" }
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-bip = { path = "../../../core/faraday-bip" }
-faraday-testkit = { path = "../../../tools/faraday-testkit" }
 
 [lints]
 workspace = true

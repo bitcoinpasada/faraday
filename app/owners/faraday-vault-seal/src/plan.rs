@@ -287,6 +287,9 @@ pub enum NotSaved {
     OtherOrder,
     /// The new record does not fit: the one it kept stays.
     NoRoom,
+    /// Memory is short for the count that says whether it fits: a copy of a document of this many
+    /// bytes. The one it kept stays, and nothing is said full for it.
+    Short(usize),
     /// The vault keeps no plan of the wallet for a note to be added to.
     NoPlan,
 }
@@ -336,10 +339,11 @@ fn fits(
     ours: Vec<usize>,
 ) -> Result<Option<Prepared>, NotSaved> {
     let staged = Staged::Made(record);
-    if store.fit(c, id, &ours, &[&staged]) != Room::Fits {
-        return Err(NotSaved::NoRoom);
+    match store.fit(c, id, &ours, &[&staged]) {
+        Room::Fits => Ok(Some(Prepared { staged, ours })),
+        Room::Short(len) => Err(NotSaved::Short(len)),
+        Room::Full => Err(NotSaved::NoRoom),
     }
-    Ok(Some(Prepared { staged, ours }))
 }
 
 /// Writes a [`Prepared`] record into open vault `id` over the ones it replaces. A vault that

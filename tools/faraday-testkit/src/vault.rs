@@ -7,8 +7,7 @@
 )]
 
 use faraday_bip::bip39::{Language, Mnemonic};
-use faraday_keys::vault::{IntoRecord, Names, OpenVaults, VaultId, gpg_field};
-use faraday_strings::EN;
+use faraday_keys::vault::{IntoRecord, OpenVaults, VaultId, gpg_field};
 use faraday_text::{Text, text};
 use faraday_vault::Record;
 use faraday_vault::kdbx;
@@ -16,26 +15,6 @@ use faraday_vault::records::{self, field, kind};
 
 use crate::psbts::musig_policy;
 use crate::{VAULT_PASSPHRASE, compute, kits, test_seeds};
-
-/// The names Faraday writes into a vault, in English.
-fn names() -> Names {
-    Names {
-        group_keys: EN.vault_group_keys,
-        group_wallets: EN.vault_group_wallets,
-        group_notes: EN.vault_group_notes,
-        group_sheets: EN.vault_group_sheets,
-        group_gpg: EN.vault_group_gpg,
-        group_secure_boot: EN.vault_group_secure_boot,
-        group_wallet_shares: EN.vault_group_wallet_shares,
-        group_passphrases: EN.vault_group_passphrases,
-        group_shares: EN.vault_group_shares,
-        title_key: EN.vault_title_key,
-        title_note: EN.vault_title_note,
-        title_passphrase: EN.vault_title_passphrase,
-        title_share: EN.vault_title_share,
-        title_secure_boot: EN.vault_title_secure_boot,
-    }
-}
 
 /// A vault file labelled `label` under `passphrase` holding `records`, at the test cost (8 MiB,
 /// one pass, one lane). `id` makes its identifier and the randomness of its seals.
@@ -80,7 +59,6 @@ pub(crate) fn filled_vault(
         return Ok(file);
     };
     let mut store = OpenVaults::default();
-    store.set_names(names());
     let (vid, _) = store
         .unlock(&c, file, passphrase)
         .map_err(|e| text!("{e:?}"))?;
@@ -187,7 +165,6 @@ pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text
     )
     .map_err(|e| text!("{e:?}"))?;
     let mut store = OpenVaults::default();
-    store.set_names(names());
     let (id, _) = store
         .unlock(&c, file, VAULT_PASSPHRASE)
         .map_err(|e| text!("{e:?}"))?;

@@ -40,7 +40,7 @@ pub use state::{Lacks, State, Taken, Timing};
 pub use sweep::{
     OutputLine, Problem as SweepProblem, Review, Sheet as SweepSheet, Signed, Stop, Sweep, Warn,
 };
-pub use update::Refusal;
+pub use update::{Refusal, takes_card};
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Seeds;

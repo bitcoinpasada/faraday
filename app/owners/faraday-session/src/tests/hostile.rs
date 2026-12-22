@@ -44,6 +44,7 @@ fn hostile_inbox_found() {
                 let put = Change::PutInbox(session::PutInbox {
                     name: faraday_text::Text::of(&format!("f{n}.txt")),
                     bytes: faraday_port::bytes::Bytes::new(part.to_vec()),
+                    scanned: false,
                 });
                 let _ = give(&mut state, &cx, n, put);
             }

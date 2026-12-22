@@ -485,6 +485,63 @@ pub fn secret_text(c: &Compute, text: &str) -> Option<TextSecret> {
     is_wif_key(t).then_some(TextSecret::Wif)
 }
 
+/// Costs what [`secret_text`] costs, a base58 checksum for each piece the length of a WIF key and
+/// a few passes over the text. Whether `text`, a line or a comment beside public keys, is a secret or
+/// has one in it, in any form a reader here names: what [`secret_text`] reads, a WIF key or a
+/// Nostr private key (`nsec1…`) among its pieces, the head of an armoured private key, a SeedQR's
+/// digits or a `ur:` seed. What holds one is
+/// that secret whole, whatever public key stands beside it: the file classifier, and the scan and
+/// the paste that go by it, ask this and nothing else.
+pub fn secret_piece(c: &Compute, text: &str) -> bool {
+    let t = text.trim();
+    let head = |p: &str, n: usize| p.get(..n).is_some_and(|h| h.eq_ignore_ascii_case("nsec1"));
+    let has = |what: &[u8]| {
+        t.as_bytes()
+            .windows(what.len())
+            .any(|w| w.eq_ignore_ascii_case(what))
+    };
+    secret_text(c, t).is_some()
+        || t.split(|ch: char| !ch.is_ascii_alphanumeric()).any(|p| {
+            is_wif_key(p)
+                || (p.len() >= NSEC_MIN && head(p, 5))
+                || (matches!(p.len(), 48 | 96) && p.bytes().all(|b| b.is_ascii_digit()))
+        })
+        || (has(b"-----BEGIN") && has(b"PRIVATE KEY"))
+        || has(b"ur:seed/")
+        || has(b"ur:crypto-seed/")
+}
+
+/// The fewest characters of a piece that starts `nsec1` for it to be a key, whole or cut short,
+/// and no word of a label.
+const NSEC_MIN: usize = 26;
+
+/// Costs a lookup of each word. Whether 12 words in a row among `parts`, place numbers aside
+/// ([`file_words`]), are on one BIP-39 list, whatever their checksum: a seed of BIP-39, Electrum
+/// or LND, or one with a word wrong. Asked of what stands beside public keys alone: prose may
+/// have such a run.
+pub fn seed_run<'a>(parts: impl Iterator<Item = &'a str>) -> bool {
+    const RUN: usize = 12;
+    let mut runs = [0usize; Language::ALL.len()];
+    for part in parts {
+        for w in file_words(part).as_str().split_whitespace() {
+            let entries = other_list_entries(w);
+            for (at, run) in runs.iter_mut().enumerate() {
+                // English is not among the entries of the other lists.
+                let on = if Language::ALL[at] == Language::English {
+                    Language::English.find_in(w).is_some()
+                } else {
+                    entries.iter().any(|e| usize::from(e.0) == at)
+                };
+                *run = if on { *run + 1 } else { 0 };
+                if *run >= RUN {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 /// Costs what [`secret_text`] costs, once for the text and once for each
 /// piece of it the length of a WIF key, what [`wallet::holds_secret`]
 /// costs, and a base58 decode of the whole text. Whether text that should
@@ -493,11 +550,13 @@ pub fn secret_text(c: &Compute, text: &str) -> Option<TextSecret> {
 /// WIF key among its pieces, an extended private key's version at the head
 /// of a piece longer than 100 characters (a key cut short or with a wrong
 /// checksum too), the whole text an extended private key in any SLIP-132
-/// version, or another wallet's file with a secret beside its public keys
+/// version, a line that is a secret or has one in it ([`secret_piece`]), or
+/// another wallet's file with a secret beside its public keys
 /// ([`wallet::holds_secret`]).
 pub fn holds_secret(c: &Compute, text: &str) -> bool {
     let pieces = || text.split(|ch: char| !ch.is_ascii_alphanumeric());
     pieces().any(|t| t.len() > 100 && starts_with_private_version(t))
+        || text.lines().any(|l| secret_piece(c, l))
         || secret_text(c, text).is_some()
         || wallet::holds_secret(text)
         || pieces()

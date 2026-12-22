@@ -272,6 +272,13 @@ impl State {
         self.made_parts.0.is_some()
     }
 
+    /// Whether the page holds what leaving it would lose: a try under way, the question about an
+    /// older copy, or something typed.
+    #[must_use]
+    pub fn in_use(&self) -> bool {
+        self.busy() || self.older.is_some() || self.holds_a_secret()
+    }
+
     /// Whether a typed passphrase, its copy, or what the press read is held (for a test).
     pub fn holds_a_secret(&self) -> bool {
         AtLock::holds(&self.pass).typed

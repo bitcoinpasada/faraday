@@ -18,6 +18,7 @@ mod bip85;
 mod boot_medium;
 mod camera_holder;
 mod canvas_kept;
+mod card_ways;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -101,6 +102,7 @@ mod domain_words;
 mod electrum_board;
 mod electrum_copy;
 mod electrum_offer;
+mod empty_slot;
 mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]

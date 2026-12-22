@@ -114,6 +114,13 @@ pub trait Root: Sized + 'static {
     /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
     /// the Files area by the ticket. Default `None`: the answer is dropped.
     fn unlock_answered(&self, ticket: Ticket, answer: feature::UnlockAnswer) -> Option<Addr<Self>> { None }
+    /// A setup code a scan read elsewhere goes into a vault (`Top::SetupCode`): the message that
+    /// gives the owner the code. Default `None`: the code is wiped.
+    fn setup_code(&self, ticket: Ticket, text: feature::ScanText, into: feature::SetupInto)
+        -> Option<Addr<Self>> { None }
+    /// The owner's answer (`Top::SetupAnswered`): the messages given in turn, the scan's by the
+    /// ticket and, where the code was taken, the app's Vaults page. Default empty.
+    fn setup_answered(&self, ticket: Ticket, answer: feature::SetupAnswer) -> Vec<Addr<Self>> { Vec::new() }
     /// A vault file's line in Files asks the vault owner for the vault on that file
     /// (`Top::VaultFile`): the messages given in turn, the app's Vaults page and the owner's ask.
     /// Default empty: the ask is dropped.
@@ -303,6 +310,13 @@ pub enum Top {
     /// open the Vaults page and give the owner the ask on that file. A spend short of a key asks with
     /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again.
     VaultFile(FileId, UnlockName, VaultAsk),
+    /// A TOTP setup code or vault entries a scan read on another page (the read card's **Add to
+    /// {vault}** and **Unlock {vault}**): the open vault, or the vault file unlocked first, that the
+    /// button named. The owner carries the code through that Unlock alone, and answers by the
+    /// ticket: the read card stands until it says it took the code. Withheld: a secret.
+    SetupCode(Ticket, ScanText, SetupInto),
+    /// That answer: all of it taken, or none of it, the owner's note saying why.
+    SetupAnswered(Ticket, SetupAnswer),
     /// The Unlock asked for with `VaultAsk::UnlockAndBack` was left with the vault locked (Back,
     /// Escape, Keep locked): `Root::unlock_left`'s message to the app shows again the page that
     /// asked.

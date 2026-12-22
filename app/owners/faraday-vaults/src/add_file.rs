@@ -32,6 +32,8 @@ pub(crate) enum Added {
     /// The file is a secret a vault does not keep as a file (a secret wallet's file, a part of a
     /// split seed, a share): Files does not offer it, and the vault owner refuses it if asked.
     Secret(Text),
+    /// The file is held as another kind than text or words: it is no note.
+    NotText(Text),
     /// The vault holds a note of this file's text already: nothing is added.
     Held(Text),
 }
@@ -40,6 +42,9 @@ impl Worded for Added {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
+            Added::NotText(name) => {
+                Line::Filled(Text::fill(s.vaults_file_is_no_note, &[name.as_str()]))
+            }
             Added::Note(name) => Line::Filled(Text::fill(
                 s.vaults_is_in_the_vault_as_a_note,
                 &[name.as_str()],
@@ -133,7 +138,9 @@ pub(crate) fn read(
             }
             (record, Added::Key(name.clone()))
         }
-        _ => return Effects::none(),
+        // Files offers it for no other kind; a scanned text already in Files under another kind (hex
+        // digits a stick brought as a key's line) is said, not passed over.
+        _ => return Effects::none().note(Added::NotText(name)),
     };
     // A file already in the vault, by the vault's own record of what it holds (the same fields
     // and bytes, never the file's name alone), says so and adds nothing. A words file's key is

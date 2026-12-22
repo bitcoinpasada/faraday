@@ -9,7 +9,7 @@ use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
 use faraday_keys::Keys;
-use faraday_keys::vault::{self, Names, OpenVaults, SEAL_RANDOM_LEN};
+use faraday_keys::vault::{self, OpenVaults, SEAL_RANDOM_LEN};
 use faraday_vault::records::{field, kind};
 use faraday_vault::{Cost, Record};
 
@@ -28,29 +28,6 @@ fn compute() -> Compute {
         stop: || false,
         progress: |_, _| {},
     })
-}
-
-/// A store that writes the names the app writes.
-fn store() -> OpenVaults {
-    let s = |t: &'static str| t;
-    let mut store = OpenVaults::default();
-    store.set_names(Names {
-        group_keys: s("Seeds"),
-        group_wallets: s("Wallets"),
-        group_notes: s("Notes"),
-        group_sheets: s("Sheets"),
-        group_gpg: s("GPG keys"),
-        group_secure_boot: s("Secure Boot"),
-        group_wallet_shares: s("Wallet shares"),
-        group_passphrases: s("Passphrases"),
-        group_shares: s("Codex32 shares"),
-        title_key: s("Key {fingerprint}"),
-        title_note: s("Note"),
-        title_passphrase: s("Passphrase for {for}"),
-        title_share: s("Codex32 share for {for}"),
-        title_secure_boot: s("Secure Boot keys"),
-    });
-    store
 }
 
 /// The cheapest cost a vault is made at: 8 MiB, one pass, one lane.
@@ -82,7 +59,7 @@ fn a_key_record_holds_a_key_only_under_the_keys_own_passphrase() {
     let c = compute();
     let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("words");
     let words = faraday_vault::records::words_payload(&m);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let bare = store
         .insert(id, Record::new(kind::KEY).with(field::KEY, &words))

@@ -26,6 +26,9 @@ pub enum Msg {
     Scan(faraday_scan::Msg),
     /// A message from the sheet that asks for the hold before a received secret is saved.
     Secrets(faraday_secrets::Msg),
+    /// The camera came on for a scan that ended before it answered: it is turned off, as nothing else
+    /// of the Starter's holds it.
+    CameraLate,
     /// A camera fact of the stream the Starter's own scan holds, from the root. Withheld: a frame.
     #[withheld]
     CameraFact(faraday_port::event::CameraFact),

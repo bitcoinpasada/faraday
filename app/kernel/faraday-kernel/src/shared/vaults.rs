@@ -29,25 +29,48 @@ pub use needs::{
 };
 pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
 
-/// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
-/// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
-/// builds, so a seal needs the larger of the two).
-pub fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
-    const MIB: u64 = 1024 * 1024;
-    const TIMES: u64 = 16;
+/// How many times a document's length an open or a copy of it takes (`docs/VAULT.md` §2).
+const DOCUMENT_TIMES: u64 = 16;
+
+/// `bytes` in MiB, rounded up.
+fn mib(bytes: u64) -> u32 {
+    u32::try_from(bytes.div_ceil(1024 * 1024)).unwrap_or(u32::MAX)
+}
+
+/// The longest document a copy may be made of, in bytes, where `free` MiB is free (`main`'s
+/// `copy_room_of`): what the store is told ([`OpenVaults::set_copy_room`]).
+pub fn copy_room_of(free: u32) -> usize {
+    usize::try_from(u64::from(free) * 1024 * 1024 / DOCUMENT_TIMES).unwrap_or(usize::MAX)
+}
+
+/// The memory a copy of a document of `document` bytes takes, MiB (`main`'s `copy_need_mib`).
+pub fn copy_need_mib(document: usize) -> u32 {
+    mib(DOCUMENT_TIMES.saturating_mul(document as u64))
+}
+
+/// The memory a seal takes, MiB, with Argon2id's `memory_kib`, a document of `document` bytes and
+/// `attachments` bytes beside it (`main`'s `need_mib` of a seal): Argon2id's is freed before the
+/// seal builds, so it is the larger of the two, and the app's own.
+pub fn seal_need_mib(memory_kib: u32, (document, attachments): (usize, usize)) -> u32 {
     const ATTACHMENT_TIMES: u64 = 3;
     const APP_MIB: u32 = 100;
-    let mib = |bytes: u64| u32::try_from(bytes.div_ceil(MIB)).unwrap_or(u32::MAX);
-    let copy = mib(TIMES.saturating_mul(len as u64));
-    let seal = match (store.next_cost(id), store.held(id)) {
-        (Some(cost), Some((document, attachments))) => (cost.memory_kib / 1024)
-            .max(mib(TIMES.saturating_mul(document as u64).saturating_add(
+    (memory_kib / 1024)
+        .max(mib(DOCUMENT_TIMES
+            .saturating_mul(document as u64)
+            .saturating_add(
                 ATTACHMENT_TIMES.saturating_mul(attachments as u64),
             )))
-            .saturating_add(APP_MIB),
+        .saturating_add(APP_MIB)
+}
+
+/// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
+/// needs more, MiB (`main`'s `short_text`).
+pub fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
+    let seal = match (store.next_cost(id), store.held(id)) {
+        (Some(cost), Some(held)) => seal_need_mib(cost.memory_kib, held),
         _ => 0,
     };
-    seal.max(copy)
+    seal.max(copy_need_mib(len))
 }
 
 /// The vault area's pages, the vault composite's and its children's (06 §4.2). The kernel's, so
@@ -968,6 +991,14 @@ pub enum PlanRefusal {
     OtherOrder,
     /// The record does not fit: the one kept stays.
     NoRoom,
+    /// Memory is short for the count that says whether it fits, or for the seal where that needs
+    /// more. The one kept stays.
+    Short {
+        /// The MiB needed ([`short_need_mib`]).
+        need: u32,
+        /// The MiB free that the count went by.
+        free: Option<u32>,
+    },
 }
 
 /// Why a [`RaiseLabels`] did not raise every record it found.

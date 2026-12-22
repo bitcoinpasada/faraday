@@ -24,10 +24,10 @@ paper 1
 plan 2
 psbt_refusal 16
 samples 1
-scan 9
+scan 4
 screens_backup 73
 screens_create 13
-screens_entry 22
+screens_entry 21
 screens_files 81
 screens_home 8
 screens_parts 11
@@ -49,6 +49,6 @@ sweep 39
 tools 3
 transfer 2
 vanity 3
-vault 92
+vault 88
 vm_names 46
 wallet 10

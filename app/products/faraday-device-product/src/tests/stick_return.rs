@@ -6,7 +6,7 @@ use faraday_fixture_adapters::Scripted;
 use super::{AppPress, Kit, Page, Press, Run, go_to};
 
 /// The Tools catalog, from Home.
-fn to_tools(run: &mut Run) {
+pub(super) fn to_tools(run: &mut Run) {
     go_to(
         run,
         faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),

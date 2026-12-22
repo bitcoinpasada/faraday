@@ -99,6 +99,11 @@ pub enum InvoiceOwn {
 pub enum InvoiceRefusal {}
 
 impl InvoiceFlow {
+    /// An invoice typed and not decoded yet is in the field.
+    pub(crate) fn holds_typed(&self) -> bool {
+        self.read.is_none() && !self.field.is_empty()
+    }
+
     pub(crate) fn new() -> InvoiceFlow {
         InvoiceFlow {
             at: InvoiceStep::Input,

@@ -50,6 +50,7 @@ fuzz_target!(|data: &[u8]| {
         let put = Change::PutInbox(session::PutInbox {
             name: Text::of(&format!("f{i}.txt")),
             bytes: Bytes::new(part.to_vec()),
+            scanned: false,
         });
         let id = ChangeId {
             generation: 0,

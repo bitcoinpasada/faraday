@@ -192,6 +192,15 @@ impl Form {
         self.kind != kind::SLOT_LABEL
     }
 
+    /// Whether giving the form up would lose what a person gave it.
+    pub(crate) fn in_use(&self) -> bool {
+        self.record.is_some()
+            || self.fields.iter().any(|f| match &f.slot {
+                Slot::Plain(t) => !t.is_empty(),
+                Slot::Secret(p) => p.holds_any(),
+            })
+    }
+
     /// Every secret field's eye is open.
     pub(crate) fn eye_open(&self) -> bool {
         self.fields
