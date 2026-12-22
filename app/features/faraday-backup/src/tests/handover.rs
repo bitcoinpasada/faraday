@@ -21,7 +21,7 @@ use crate::tests_plan::{another_shelf, shelf, shelf_with};
 use crate::{BackUp, Handover, Out, Own, Refusal};
 
 /// The first test seed with a passphrase, and its single-key wallet.
-fn with_a_passphrase() -> Held {
+pub(super) fn with_a_passphrase() -> Held {
     let c = test_compute();
     let mut keys = Keys::on(Network::Testnet, true);
     let words = faraday_testkit::test_seeds()[0].words;
@@ -45,7 +45,7 @@ fn with_a_passphrase() -> Held {
 }
 
 /// The plan that keeps the seed, its passphrase and the wallet in each of `n` vaults, a stick each.
-fn in_vaults(n: usize) -> Answers {
+pub(super) fn in_vaults(n: usize) -> Answers {
     let secret = |w| (w, Tag::Secret);
     let vaults = (0..n).map(|v| Spot {
         at: At::Vault(v),
@@ -72,7 +72,7 @@ fn planned(held: &Held, n: usize) -> BackUp {
     planned_as(held, &in_vaults(n))
 }
 
-fn planned_as(held: &Held, answers: &Answers) -> BackUp {
+pub(super) fn planned_as(held: &Held, answers: &Answers) -> BackUp {
     let policy = &held.wallets_ref()[0].policy;
     let saved = TestView::device()
         .with_selftest_passed()

@@ -64,6 +64,7 @@ mod quick_template;
 #[cfg(test)]
 mod quick_wrote_refused;
 mod release_on_paper;
+mod vault_bars;
 
 /// What the session holds: its keys and its wallets, which `TestView` leaves empty.
 pub(crate) struct Held {
