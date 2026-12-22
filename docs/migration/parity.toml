@@ -1336,3 +1336,53 @@ held = "read: app/features/faraday-home/src/present.rs, `present`: the places, C
 [[fix]]
 commit = "81f0c4a35"
 held = "read: app/features/faraday-spend-backup/src/state.rs `guess_waits` keeps the way shown at the one before while its sheet is up (`Guess::hold_at`), so a cancel leaves it; app/kernel/faraday-present/src/confirm.rs `register_dialog` states the shape once, in one heading, and its keys' entries carry none"
+
+# The kernel console could put kernel lines or panic text on a serial port; Ctrl-Z or Ctrl-C on serial pins could stop the app.
+[[fix]]
+commit = "2c29154b1"
+held = "lint: build/image/check-kernel-config.sh (build/image/boards/pi3/boot.cmdline and build/image/boards/x86_64-uefi/kernel.cmdline require console=ttynull, so a release image whose kernel console is a serial port fails its build); the app's half is read in build/image/common/rootfs-overlay/etc/inittab, whose app entry starts it with setsid and its input from /dev/null"
+
+# On the dev Pi image a screen found at boot got no screen arguments.
+[[fix]]
+commit = "4454f093a"
+held = "read: build/image/variants/dev/inittab.in, the app's entry: its arguments are /etc/faraday/args and then /run/faraday-screen/args, the two files the release inittab (build/image/common/rootfs-overlay/etc/inittab) gives it"
+
+# DRM nodes matched no `mdev.conf` line on the Pi and fell to the default rule.
+[[fix]]
+commit = "e1d2915ff"
+held = "read: build/image/common/rootfs-overlay/etc/mdev.conf, the DRM nodes' two lines: they name the nodes as mdev reads them, dri/card[0-9]+ and dri/renderD[0-9]+, root's alone at 0600"
+
+# The Pi 2.8-inch touch overlay was refused every time, so the Pi started on HDMI.
+[[fix]]
+commit = "f3cba4bde"
+held = "gone: Waveshare's compiled overlay is not in the image; build/image/panels/any/screens/waveshare-28dpi/touch.dts is a source file with both GT911 addresses inside the i2c@0 node of its one fragment, so no fragment aims at a node another one makes, which is what configfs refused"
+
+# Kernel 6.18: the Pi's 32-bit fbdev patch and the polling patch no longer applied.
+[[fix]]
+commit = "370805fab"
+held = "gone: build/image/boards/pi3/linux-patches holds the 32-bit patch (0003) as redone for the 6.18 tree that build/image/boards/pi3/buildroot.fragment pins, and no polling patch"
+
+# A Pi with the 2.8-inch panel panicked about 13 s after power-on (vc4 output polling after unbind).
+[[fix]]
+commit = "a66b5b060"
+held = "gone: the 6.18 tree that build/image/boards/pi3/buildroot.fragment pins starts vc4's output polling with drmm_kms_helper_poll_init (drivers/gpu/drm/vc4/vc4_kms.c, vc4_kms_load), which stops it when the device is released"
+
+# Attempted fix of the Pi's first CRTC vsync wait by turning TXP off (reverted by 84243f703).
+[[fix]]
+commit = "a3d8b6f8d"
+held = "gone: main took it back in 84243f703, and next has neither: build/image/boards/pi3/config.txt loads no overlay that turns the TXP off and build/image/boards/pi3/post-image.sh compiles none"
+
+# With TXP off the Pi showed no picture and wrote no boot report.
+[[fix]]
+commit = "84243f703"
+held = "gone: nothing on next turns the TXP off: build/image/boards/pi3/config.txt loads no overlay for it and build/image/boards/pi3/post-image.sh compiles none"
+
+# On the Pi the panel's colours were wrong at 32 bits.
+[[fix]]
+commit = "fffa25f71"
+held = "device: a Pi on the 2.8-inch panel and on HDMI shows red as red and blue as blue; build/image/boards/pi3/linux-patches/0003 makes vc4's framebuffer XBGR8888, the format it asks for, and faraday-stick-adapter writes red first to it"
+
+# A file read from a stick's partition was read into a plain growable buffer.
+[[fix]]
+commit = "a263c8523"
+held = "compiler: a file read reaches the app only as faraday_port's `Bytes`, a `Secret<Vec<u8>>` that wipes when it is dropped (adapters/faraday-storage/src/disk.rs, `DiskSticks::read`, whose `accept_part` reserves the whole size at the first piece)"
