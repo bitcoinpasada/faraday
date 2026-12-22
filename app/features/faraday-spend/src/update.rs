@@ -467,8 +467,8 @@ impl Spend {
 
     /// Why no way to bring a key is open now: what Add a key itself waits for.
     pub(crate) fn keys_wait(&self, view: &View<'_>) -> Option<Refusal> {
-        use faraday_present::{SessionPress, SessionRefusal};
-        Some(match SessionPress::AddKey.refuses(view)? {
+        use faraday_present::SessionRefusal;
+        Some(match faraday_present::keys_wait(view)? {
             SessionRefusal::Stick(medium) => Refusal::StickIn {
                 medium,
                 sign: self.at() == Step::Sign,

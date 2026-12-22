@@ -481,9 +481,12 @@ impl Feature for Keys {
                 Self::update(state, Msg::ForSlotFile(begun, file), cx)
             }
             Msg::Brought(Some(added)) => {
-                let out = match state.add_key.goes_back() {
-                    true => add_key_outs(state),
-                    false => key_stands,
+                let out = if state.add_key.for_empty_slot() {
+                    row_key_stands
+                } else if state.add_key.goes_back() {
+                    add_key_outs(state)
+                } else {
+                    key_stands
                 };
                 let msg = faraday_add_key::Msg::Brought(added);
                 let fx = route::<AddKey>(&mut state.add_key, msg, cx).lift(Msg::AddKey, out);
@@ -1118,6 +1121,16 @@ fn add_key_outs(state: &State) -> fn(faraday_add_key::Out) -> Route<Msg, Out> {
 fn key_stands(out: faraday_add_key::Out) -> Route<Msg, Out> {
     match out {
         faraday_add_key::Out::Added(_) => Route::Up(Out::KeyStands),
+        other => add_key_out(other),
+    }
+}
+
+/// As [`key_stands`], for Add a key begun on a wallet's row: the pull has shown the page the row
+/// was pressed on again, and the person stays there.
+fn row_key_stands(out: faraday_add_key::Out) -> Route<Msg, Out> {
+    match out {
+        // quiet: the pull has said the key came, and its page is shown already.
+        faraday_add_key::Out::Added(_) => Route::Drop,
         other => add_key_out(other),
     }
 }

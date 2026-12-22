@@ -674,6 +674,7 @@ pub(crate) fn added(
                         | Back::SignerCheck
                         | Back::Create
                         | Back::Spend
+                        | Back::EmptySlot
                         | Back::ChildSeeds
                         | Back::CreateSlot(_)
                 ) =>

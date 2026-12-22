@@ -752,7 +752,8 @@ shown secret is worked out once per press (`docs/SPEED.md` §7, the budget tests
   `faraday-create`, `faraday-convert`, `faraday-krux`, `faraday-vanity`, `faraday-lightning` and
   `faraday-backup`'s copy: nothing, the value being made before the press), `faraday-decode`'s
   Check a signer (nothing before the second card's answer; the result once, by it; a frame
-  nothing) and the codes' one HMAC for each period (`faraday-totp`, `faraday-vault-contents`).
+  nothing), `faraday-spend`'s review (another file of Files inspected
+  once, as it comes in) and the codes' one HMAC for each period (`faraday-totp`, `faraday-vault-contents`).
 - A pointer move, a wheel turn and a drag are not messages on `next`: the runtime moves the
   motion store and asks a frame, and no feature's `update` runs, so no update test can hold them.
   The device product's `motion_cost` tests hold it over the runtime's log: after a pointer swept

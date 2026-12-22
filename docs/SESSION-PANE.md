@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357; `main` has no such mark), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list; the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built). Not built: Add a key for one slot (§1); a flow in progress's second line says "in progress", not `main`'s open step, which `next` has no names for (§1); a vault's row in the list of vaults opens no details, and the details reach the container through the page's model, not the session pane's (§2); the pane's scan has no strip above a stacked tile, and its enlarged viewfinder does not grow from the pane (§2, the scan in the pane); in the pick (§4), the flows that still build rows of held files (Spend from a backup, Calculators, Read a Bitcoin Core wallet, Check an OpenTimestamps proof), Check's order of a flow begun from there and the ways in of files.
+**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357; `main` has no such mark), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list; the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built). Not built: a flow in progress's second line says "in progress", not `main`'s open step, which `next` has no names for (§1); a vault's row in the list of vaults opens no details, and the details reach the container through the page's model, not the session pane's (§2); the pane's scan has no strip above a stacked tile, and its enlarged viewfinder does not grow from the pane (§2, the scan in the pane); in the pick (§4), the flows that still build rows of held files (Spend from a backup, Calculators, Read a Bitcoin Core wallet, Check an OpenTimestamps proof), Check's order of a flow begun from there and the ways in of files.
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -140,7 +140,7 @@ button the row's only press), and Waiting with a held key's backup, one row for 
 Sign opening it in Spend), one row for each file waiting for the stick (Home's band only) and a
 count of the other files the Inbox holds; Vaults' list fills the vault marks and the Save of a key and of a wallet (§2).
 
-**Open:** Add a key opens plain Add a key (`Page::Keys(Entry)`) whether one slot is empty or several: it does not refuse a key of another slot, so the one-slot Add a key is not built (Make a new wallet's pick does refuse a key standing in another slot, §4). An import put off with a locked vault it brought has no row of its own on `next`: the passphrase sheet of the boot import stays over any page, so there is no put-off state of it, and the vault's own Unlock row stands once the sheet is left. A file waiting for the stick has no button (its first share entry, Show as QR, is not routed).
+**Open:** An import put off with a locked vault it brought has no row of its own on `next`: the passphrase sheet of the boot import stays over any page, so there is no put-off state of it, and the vault's own Unlock row stands once the sheet is left. A file waiting for the stick has no button (its first share entry, Show as QR, is not routed).
 
 ## 2. Home's card
 
@@ -211,7 +211,10 @@ says how many sheets), and a PSBT keeps the rows of Waiting.
 
 A wallet's row on Home, Tools and Check carries Add a key while too few of its keys are here to
 sign, but for a silent payments wallet's. With one key slot empty the button is Add a key for that
-slot, which refuses any other key (not built, see §1's Open line); with several, Add a key, which takes any of them. It is dimmed
+slot: its page names the slot's key by its fingerprint, takes that key alone, the whole of it at
+its path, and refuses any other, another of the same wallet's included; with several, Add a key, which takes any of them. The slot is worked out at
+the press, from the session as it is then. The key that loads, or Back, brings the person back to
+the page the button was pressed on, and what was asked for is forgotten then, at a lock, and once the wallet is put away or the key has come another way. It is dimmed
 while keys cannot be loaded (its `Offered`, 04 V11). A press on the rest of the row opens the
 wallet. Vaults' wallet rows have Save instead, and the cards of the phone and the Pi keep one press
 a row.

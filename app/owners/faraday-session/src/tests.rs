@@ -40,6 +40,7 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
 }
 
 mod device_own;
+mod empty_slot;
 mod hostile;
 mod key_offers;
 mod node;
@@ -1082,11 +1083,11 @@ fn a_wallet_short_of_keys_carries_add_a_key() {
     let hits = pane_hits(&state, &wide);
     assert_eq!(
         hits.iter()
-            .filter(|h| h.press == crate::Press::AddKey)
+            .filter(|h| h.press == crate::Press::AddKey(short))
             .count(),
         1
     );
-    assert!(pressing(&hits, &crate::Press::AddKey) == Some(crate::Press::AddKey));
+    assert!(pressing(&hits, &crate::Press::AddKey(short)) == Some(crate::Press::AddKey(short)));
     assert!(hits.iter().any(|h| h.press == crate::Press::Wallet(short)));
     let phone = TestView::device_on(Network::Regtest)
         .with_selftest_passed()
@@ -1096,7 +1097,7 @@ fn a_wallet_short_of_keys_carries_add_a_key() {
     assert_eq!(
         on_phone
             .iter()
-            .filter(|h| h.press == crate::Press::AddKey)
+            .filter(|h| h.press == crate::Press::AddKey(short))
             .count(),
         1
     );
@@ -1124,7 +1125,11 @@ fn a_wallet_that_can_sign_and_a_silent_wallet_carry_none() {
     assert!(wallet_answer(add_wallet(&mut state, &cx, 3, silent_wallet(0))).is_ok());
     assert_eq!(state.wallets.views().len(), 2);
     let hits = pane_hits(&state, &view);
-    assert!(!hits.iter().any(|h| h.press == crate::Press::AddKey));
+    assert!(
+        !hits
+            .iter()
+            .any(|h| matches!(h.press, crate::Press::AddKey(_)))
+    );
 }
 
 /// Invariant: Add a key on a wallet's row is drawn from the one gate: with a stick in the way it is still drawn and still sends its press, so the frame can answer it.
@@ -1135,7 +1140,7 @@ fn add_a_key_stays_pressable_while_keys_cannot_be_loaded() {
     let view = TestView::device_on(Network::Regtest)
         .with_selftest_passed()
         .with_display(1366, 768);
-    let (state, _) = short_session(&view);
+    let (state, short) = short_session(&view);
     let offer = |view: &TestView| {
         view.showing(|v, show| {
             let pane = <Session as faraday_present::Present>::present(&state, v, show).into_pane();
@@ -1143,17 +1148,17 @@ fn add_a_key_stays_pressable_while_keys_cannot_be_loaded() {
                 .find_map(|r| r.button.as_ref().map(|(_, offered)| offered.clone()))
         })
     };
-    assert!(offer(&view) == Some(faraday_organisms::Offered::Yes(crate::Press::AddKey)));
+    assert!(offer(&view) == Some(faraday_organisms::Offered::Yes(crate::Press::AddKey(short))));
     let blocked = view.with_stick_attached();
     assert!(
         offer(&blocked)
             == Some(faraday_organisms::Offered::Refused(
-                crate::Press::AddKey,
+                crate::Press::AddKey(short),
                 faraday_organisms::Drawn::Dimmed
             ))
     );
     let hits = pane_hits(&state, &blocked);
-    assert!(pressing(&hits, &crate::Press::AddKey) == Some(crate::Press::AddKey));
+    assert!(pressing(&hits, &crate::Press::AddKey(short)) == Some(crate::Press::AddKey(short)));
 }
 
 /// Invariant: A wallet whose script states no quorum is short of keys by seeds, each counted once: a seed used in two of its keys does not make it enough.
@@ -1229,7 +1234,7 @@ fn a_miniscript_wallet_counts_each_seed_once() {
     let adds = |state: &State| {
         pane_hits(state, &view)
             .iter()
-            .filter(|h| h.press == crate::Press::AddKey)
+            .filter(|h| matches!(h.press, crate::Press::AddKey(_)))
             .count()
     };
     assert_eq!(adds(&only_a), 1);
