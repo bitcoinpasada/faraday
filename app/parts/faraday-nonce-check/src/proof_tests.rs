@@ -60,3 +60,23 @@ fn a_file_signed_by_keys_of_its_own_adds_nothing_to_the_history() {
             .is_empty()
     );
 }
+
+/// Invariant: An ECDSA signature is remembered under its key's x and the x of its nonce point, the signature's first half, so the same nonce in another transaction is met again.
+/// Regression: The entry takes the signature's second half, or the key's parity byte with its x, and a key given away by a reused nonce is never found.
+/// Owner: app
+#[test]
+fn an_ecdsa_signature_is_remembered_by_its_keys_x_and_its_nonces() {
+    let (psbt, n) = cosigned();
+    let (key, sig) = psbt.inner().inputs[0]
+        .partial_sigs
+        .iter()
+        .next()
+        .map(|(k, s)| (*k, *s))
+        .expect("the cosigner's signature");
+    let tv = TestView::device().with_key(test_seeds()[n]);
+    let cx = tv.ctx();
+    let entries = check_here(cx.compute, cx.view.session, &psbt).entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].key, key.inner.x_only_public_key().0.serialize());
+    assert_eq!(entries[0].r[..], sig.signature.serialize_compact()[..32]);
+}
