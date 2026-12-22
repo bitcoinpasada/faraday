@@ -66,6 +66,13 @@ impl State {
         }
     }
 
+    /// Whether typing goes to the roller's number of rolls: the one part of the entry whose keys
+    /// come by the page, the rolls' box having its own route.
+    #[must_use]
+    pub fn count_typed(&self) -> bool {
+        self.focus == Some(Part::Rolls)
+    }
+
     /// The dice entry and the part of it the keys go to, for the composite that hosts it: its
     /// blocks are `dice_entry_blocks`.
     pub fn entry(&self) -> (&DiceEntry, Option<Part>) {

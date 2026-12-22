@@ -205,6 +205,8 @@ impl Feature for CodexShares {
                 | Press::K(_)
                 | Press::N(_)
                 | Press::Suggest
+                | Press::Identifier
+                | Press::IdentifierKey(_)
                 | Press::Way(_)
                 | Press::Tab(_)
                 | Press::View(_)

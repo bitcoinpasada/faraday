@@ -35,6 +35,7 @@ pub const ANCHORS: &[Anchor] = &[
     SCROLL,
     TARGET,
     HOW,
+    FIND,
 ];
 
 /// Keys the text's scroll, which a section's jump and a page's start order.
@@ -47,6 +48,12 @@ pub(crate) const SCROLL: Anchor = Anchor {
 pub(crate) const HOW: Anchor = Anchor {
     scope: "guide_sheet.How",
     n: 3,
+};
+
+/// The contents' Find field, for the focus ring to be put on it beside a page.
+pub(crate) const FIND: Anchor = Anchor {
+    scope: "guide_sheet.Find",
+    n: 4,
 };
 
 /// The section the guide is to scroll to, registered at its place while drawing.

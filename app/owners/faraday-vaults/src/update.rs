@@ -1390,9 +1390,10 @@ pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     }
 }
 
-/// Whether the keys go to the dice entry on Make a new vault's card.
+/// Whether the page's keys go to the dice entry on Make a new vault's card: to its number of
+/// rolls. The rolls' own box takes its keys by its own route.
 pub fn dice_typed(state: &State) -> bool {
-    state.list.inner().rolling().is_some_and(|r| r.focused)
+    state.list.inner().rolling().is_some_and(|r| r.focused) && state.dice.count_typed()
 }
 
 /// What Unlock tells its parent: a vault opened is kept; Unlock left ends an item's wait.

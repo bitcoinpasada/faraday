@@ -1061,6 +1061,13 @@ fn draw_content_under<A: Pressed>(
     top: f32,
 ) {
     let (cw, h) = page_room(ui);
+    // A sheet over the window with a field of its own ends where the small panel's keyboard begins,
+    // so its last control is not under the keys; a page's room ends there already.
+    let h = if ui.compact && body.takes_typing() {
+        ui.above_keyboard(h)
+    } else {
+        h
+    };
     // What the page declares beside its work (`Block::Beside`) stands in a column at the right
     // where the room keeps the work's least width beside it, and in the page otherwise.
     let column = body

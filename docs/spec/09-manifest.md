@@ -507,7 +507,7 @@ and what the row adds.
 | `faraday-text-field` | a text field, its caret and selection, invisible characters | text | `typing.md` |
 | `faraday-word-grid` | the on-screen word grid and the wordlist pick | text, bip | `add-key.md` (the grid) |
 | `faraday-board` | the backup board: what a chip and a zone are, which takes which, what each press does to a wallet's plan and what it refuses (`act`, over the `Host` whose plan it is), its menus and the view a frame draws. Back up is a host, and the backup flow past its lock (the model for the kit is `faraday_present::board`) | bip, crypto, forms, intake, plan, strings, text | `backup-board.md` |
-| `faraday-copy-check` | Check my copy's typed check (the words, a passphrase on paper, a value typed back whole) and the SeedQR a copy was drawn from, which the wallet backup and the seed checks share | bip, keys, strings, text, pass-field, word-grid | `wallet-backup.md` (Check my copy) |
+| `faraday-copy-check` | Check my copy's typed check (the words, a passphrase on paper) and the SeedQR a copy was drawn from, which the wallet backup and the seed checks share | bip, keys, strings, text, pass-field, word-grid | `wallet-backup.md` (Check my copy) |
 | `faraday-paperkey` | a GPG key's paperkey typed back against its public key: what the certificate states, the lines typed and checked, and why one was not taken, for the GPG keys' page and the backup flow (a card's blocks of them are `faraday_present::paperkey`) | crypto, keys, pgp, text-field | `gpg-keys.md` (the restore) |
 | `faraday-ways-in` | the ways in to a key (Scan, From Files, Type), the key-form pick and the parts of a key typed one at a time (`Parts`: SLIP-39 shares, codex32 strings, Seed XOR parts) | bip, entropy, keys, text, forms, intake, text-field, word-grid | `add-key.md` (the ways in) |
 | `faraday-dice` | the computer's dice: the one-die and the five-dice roller (logic and timing; the drawing is the host feature's) | entropy | `randomness.md` (the rollers) |
@@ -599,7 +599,7 @@ The vault contents' Add of a GPG key or of Secure Boot keys begins that kind's b
 
 **Built:** `faraday-randomness`, Add randomness: the sources (Camera only where a camera exists or is the source chosen, Pointer and keys only where the product offers it), each source's pad (dice typed or pressed, coins, cards with a suit dimmed until a rank and once drawn, the camera's shutter dimmed until a picture is held, the pointer-and-keys line), the batch line with its bits, Undo, Clear and Add (Add drawn only over a non-empty batch), the status line from `Read::own_counts`, and Done and Another after an Add; the whole page is a `Content` of blocks drawn with `content::draw`.
 
-**Built:** `faraday-randomness`, the dice entry: `dice_entry_blocks(entry, focus, &Ask)` gives a host the blocks of Generate with dice (the three lists, the rolls box, the pad with Backspace, the words the rolls make, the strength line, the aim, Use dimmed until a whole word, Cancel, and the roller's buttons where `Ask::roller`; the strength line in the good tone from 77 bits); `Ask::wrap` takes the pad's press as a host's own, and `Out::Used` carries the words (joined with nothing between them), their bits and which rolls this computer made. Its host is Make a new vault: the vault composite holds the entry (`faraday-vaults`' `State::dice`) and fills its blocks into the card under the passphrase's boxes (`Model::with_dice`, `FlowModel::fill_card`), Create's **Generate with dice** opens it (`CreatePress::Dice`, `Pad`), the keys go to it while it has them (`NewVault::rolling`), its words go to `Own::Used` with their own bits said, and it is put away with the form; with a stick in it is not drawn and takes no roll. `main`'s panel at the window's foot and its line "or type your own below" are not drawn. A die, coin, card or pad face reaches the feature only as `Msg::Typed`, withheld.
+**Built:** `faraday-randomness`, the dice entry: `dice_entry_blocks(entry, focus, &Ask)` gives a host the blocks of Generate with dice (the three lists, the rolls box, the pad with Backspace, the words the rolls make, the strength line, the aim, Use dimmed until a whole word, Cancel, and the roller's buttons where `Ask::roller`; the strength line in the good tone from 77 bits); `Ask::wrap` takes the pad's press as a host's own, `Ask::keys` (`rolls_keys`) is the route of a key typed in the rolls box, and `Out::Used` carries the words (joined with nothing between them), their bits and which rolls this computer made. Its host is Make a new vault: the vault composite holds the entry (`faraday-vaults`' `State::dice`) and fills its blocks into the card under the passphrase's boxes (`Model::with_dice`, `FlowModel::fill_card`), Create's **Generate with dice** opens it (`CreatePress::Dice`, `Pad`), the keys go to it while it has them (`NewVault::rolling`), its words go to `Own::Used` with their own bits said, and it is put away with the form; with a stick in it is not drawn and takes no roll. `main`'s panel at the window's foot and its line "or type your own below" are not drawn. A die, coin, card or pad face reaches the feature only as `Msg::Typed`, withheld.
 
 **Built:** `faraday-dice` holds the rollers (`Roller`, `FiveRoller`, `Sim`, `Where`, `REACHES`, their timings) and `faraday-randomness` re-exports them and draws them (a part names no kit crate): `die_alone` draws the one die and `five_dice` the five from `Roller::shown/progress` and `FiveRoller::shown/tumbling/progress`, pips on a rounded square, lifted and swayed while it tumbles; the tick (`Notice::Facts(Time)`) lands a tumble.
 
@@ -983,7 +983,7 @@ the product's to present (06 §4.2), so `Body` has no owner variant and the comp
 owner and no `Tops`:
 
 ```rust
-pub struct OnlineApp { online: State, frame: Frame<Page>, find, find_focused }   // 06 §4.1
+pub struct OnlineApp { online: State, frame: Frame<Page>, osk: device::Osk, find, find_focused }   // 06 §4.1
 pub struct Online;                                           // Feature<State = OnlineApp, Out = Top>
 pub enum Page { Device(device::Page), Transfer, Vaults(vaults::Page), Settings(settings::Page),
                 SelfTestFailed }                             // the owners' pages: the kernel's types
@@ -993,7 +993,8 @@ pub enum Over<'s> { Device(device::Over<'s>), Strip(strip::Model<'s>), Frame(Fra
                                                   // `over` always ends with Strip: the product draws it along the foot
 #[derive(Pressed)]
 pub enum Press { Device(device::Press), Strip(strip::Press), Transfer(transfer::Press), Open(Page),
-                 Power, Lock, More, Back, Forward }   // no press opens Transfer in the first Demo build
+                 Power, Lock, More, Back, Forward,
+                 Keyboard, KeyboardShow, KeyboardHide, Shift, ShiftOff, Symbols }   // the on-screen keyboard's (04 K20); no press opens Transfer in the first Demo build
 
 pub fn shown(app: &OnlineApp) -> Page;
 pub fn frame_model<'s, R: Pressed>(app: &'s OnlineApp, view: &View<'s>, show: &Show<'s>,

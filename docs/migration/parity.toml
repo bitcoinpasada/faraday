@@ -1120,7 +1120,7 @@ held = "gone: the runtime keeps the field typed in above the keyboard for every 
 # On a one-column layout a press on the guide contents' Find did not focus it or bring the keyboard up.
 [[fix]]
 commit = "bd3def143"
-held = "gone: the guide's Find is a field of the guide sheet whose press the runtime treats as any field's press, focus and keyboard rising together (faraday-runtime frame.rs `osk_follow`; device-product test field_keyboard.rs `a_press_on_a_field_brings_the_keyboard_up_on_the_pi`)"
+held = "gone: the guide's Find is a field of the guide sheet on the key route, so a press on it brings the keyboard up as any field's does (device-product test typed_pages.rs `the_frames_own_fields_raise_the_keyboard_and_take_its_keys`)"
 
 # At 1280 x 800 a GPG key's page drew Backup over its Renew row's second line, and Files' line ran past the For the stick column.
 [[fix]]
@@ -1396,3 +1396,18 @@ held = "read: app/features/faraday-seeds/src/present.rs, `read`: a sheet whose s
 [[fix]]
 commit = "502fd1bee"
 held = "read: app/kernel/faraday-kernel/src/flow.rs, the runner's update: once a message is handled, `state.inner.at() != before` hides the flow, whichever press moved the step (a row of Your choices, Back, Continue or the flow's own); Make a new vault's hide shuts every passphrase's eye (app/owners/faraday-vault-list/src/form.rs, `Create::hide`)"
+
+# The Wallets list pane headed its wallets "Wallets" under the top app bar that names the page.
+[[fix]]
+commit = "ffdcf6e1c"
+held = "read: app/features/faraday-wallets/src/present.rs, `page`: the pair's tile lists the wallets in one `Section` whose `label` is `None`, with the keys in no wallet not in it"
+
+# Argon2's free memory did not respect the control group's limit.
+[[fix]]
+commit = "07451e073"
+held = "read: adapters/faraday-storage/src/memory.rs, `cgroup_free_mib` and `available_mib`: the group's use is taken from its limit (`max.saturating_sub(used)`), and the smaller of that and MemAvailable is what is free"
+
+# Closing the scan sheet did not stop a crafted frame's search.
+[[fix]]
+commit = "74cd78c7d"
+held = "read: adapters/faraday-scanner/src/lib.rs, `Scanner::stop` and `look_until`: `halt.store` before the thread is joined, and `image.set_stop` handing the reader that flag"

@@ -637,11 +637,10 @@ fn ticks_waiting(state: &mut State, notice: &Notice<'_>) -> Effects<Msg, Out> {
 fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let msg = match page {
         Page::Wallets => Msg::Wallets(faraday_wallets::Msg::Key(key)),
-        Page::CoreWallet => Msg::CoreImport(FlowMsg::Own(faraday_core_import::Own::Key(key))),
         Page::CheckAddress => Msg::Check(FlowMsg::Own(faraday_addresses::CheckOwn::Field(
             faraday_text_field::Msg::Key(key),
         ))),
-        // The flow's own key route: the xpub field, the card's passphrase pair or its pad.
+        // The entry of a key made on the card, typed with no field: rolls, flips, Enter.
         Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Key(key))),
         Page::Explore => match state.addresses.explore_tab() {
             faraday_addresses::Tab::Path => Msg::Addresses(faraday_addresses::Msg::PathField(
@@ -652,9 +651,10 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             )),
             faraday_addresses::Tab::Addresses => return Effects::none(),
         },
-        // The DNS boxes, and the backup's codex32 fields, take their keys by their own route,
-        // not by page.
-        Page::WalletsStart
+        // The DNS boxes, the backup's codex32 fields and Core wallet's passphrase take their keys
+        // by their own route, not by page.
+        Page::CoreWallet
+        | Page::WalletsStart
         | Page::Backup
         | Page::Restore
         | Page::Silent

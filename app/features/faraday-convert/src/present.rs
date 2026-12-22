@@ -877,7 +877,10 @@ impl Convert {
         let n = typed.chars().count();
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+                keys: faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                    FlowPress::Own(Press::CopyKey(t))
+                })
+                .of(faraday_organisms::KeyKind::Text),
                 label: Some(Shown::made(Text::fill(
                     s.convert_your_copy,
                     &[&Text::num(n as u64)],
@@ -885,7 +888,7 @@ impl Convert {
                 text: Shown::made(Text::of(&"\u{2022}".repeat(n))), // public text: bullets, as many as the typed length
                 focused: true,
                 error: None,
-                offered: Offered::No,
+                offered: Offered::Yes(FlowPress::Own(Press::Copy)),
                 edit: None,
             }),
             Block::Buttons(vec![

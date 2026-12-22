@@ -151,6 +151,8 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Suit(s) => Act::Suit(s),
         Press::Frame => Act::Frame,
         Press::Typing(t) => Act::Typing(t),
+        // It became a key (`Msg::from`).
+        Press::RollKey(_) => return Effects::none(),
         Press::Undo => Act::Undo,
         Press::Clear => Act::Clear,
         Press::Add => Act::Add,

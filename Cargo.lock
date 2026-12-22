@@ -1179,7 +1179,9 @@ dependencies = [
  "faraday-leak-scan",
  "faraday-sqlite",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
+ "serde_json",
  "zeroize",
 ]
 
@@ -1436,11 +1438,13 @@ dependencies = [
  "faraday-backups-list",
  "faraday-bip",
  "faraday-bip85",
+ "faraday-boot-import",
  "faraday-calculators",
  "faraday-checks-area",
  "faraday-codec",
  "faraday-codex-shares",
  "faraday-convert",
+ "faraday-core-import",
  "faraday-create",
  "faraday-crypto",
  "faraday-decode",
@@ -1526,6 +1530,7 @@ name = "faraday-dice"
 version = "0.0.0"
 dependencies = [
  "faraday-entropy",
+ "faraday-port",
  "serde_json",
  "zeroize",
 ]

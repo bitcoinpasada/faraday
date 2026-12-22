@@ -1279,7 +1279,6 @@ fn a_key_typed_on_a_wallets_page_reaches_its_field() {
         state.holds().typed
     };
     assert!(typed_on(crate::Page::CheckAddress));
-    assert!(typed_on(crate::Page::CoreWallet));
     assert!(!typed_on(crate::Page::WalletsStart));
     let on_tab = |tab, c| {
         use faraday_addresses::{ExplorePress, Press as P};

@@ -237,7 +237,7 @@ fn a_typed_xpubs_reason_goes_with_the_account_it_was_given_for() {
     let _ = onward(&mut f, &tv, &s);
     let _ = card(&mut f, &tv, &s, Press::XpubOpen(0));
     for key in [Key::Char('x'), Key::Enter] {
-        let own = FlowMsg::Own(Own::Key(key));
+        let own = FlowMsg::Own(Own::Xpub(faraday_text_field::Msg::Key(key)));
         let _ = seen(route::<MakeWallet>(&mut f, own, &c));
     }
     let error = |f: &Run| {

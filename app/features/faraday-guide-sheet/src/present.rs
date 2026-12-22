@@ -8,7 +8,7 @@ use faraday_organisms::{ButtonModel, FlowText, Offered, RowModel, Shown, Style};
 use faraday_present::{Present, how_view, offer};
 use faraday_strings::Strings;
 
-use crate::{GuideSheet, Model, Msg, PaneModel, Press, SCROLL, State, StripModel, TARGET};
+use crate::{FIND, GuideSheet, Model, Msg, PaneModel, Press, SCROLL, State, StripModel, TARGET};
 
 /// Whether the page's title or one of its headings holds every word of `find`.
 fn found(page: &GuidePage, find: &str) -> bool {
@@ -147,6 +147,17 @@ fn contents<'s>(
             typed: Shown::plain(state.find_text()),
             hint: Shown::plain(s.guide_find),
             offered: gate(state, view, Press::Focus),
+            route: Some(guide::FindRoute {
+                keys: faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Public(faraday_organisms::PublicField::Search),
+                    Press::FindKey,
+                )
+                .of(faraday_organisms::KeyKind::Text),
+                // The sheet is the top layer alone. Beside a page, which may have a field of its
+                // own, the focus ring says which of the two typing goes to.
+                focused: state.sheet() && state.find_focus(),
+                anchor: FIND,
+            }),
         },
         block: GuideBlockModel {
             look,

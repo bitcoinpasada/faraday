@@ -5,7 +5,7 @@ use faraday_kernel::{
 use faraday_pass_field as pass;
 use faraday_port::ask::Memory as AskMemory;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::Typed;
 use faraday_port::storage::{Codes, Read, ReadCodes, StickId, StickInfo};
 use faraday_port::values::Medium;
 use faraday_port::{Failure, Text};
@@ -171,7 +171,12 @@ impl Feature for BootImport {
                 .map(|_| Refusal::Asked),
             Msg::Press(Press::Submit) => submit_refusal(state, view),
             Msg::Press(
-                Press::Later | Press::Cancel | Press::Pass(_) | Press::Load | Press::Leave,
+                Press::Later
+                | Press::Cancel
+                | Press::Pass(_)
+                | Press::PassKey(_)
+                | Press::Load
+                | Press::Leave,
             )
             | Msg::Key(_)
             | Msg::Read(..)
@@ -387,6 +392,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
             let _ = pass::update(&mut state.pass, pass::Msg::Press(press), cx);
             Effects::none()
         }
+        Press::PassKey(t) => typed(state, t, cx),
         Press::Load => answer(state, true, cx),
         Press::Leave => answer(state, false, cx),
     }
@@ -737,11 +743,11 @@ fn submit(state: &mut State) -> Fx {
 }
 
 /// A key typed for the passphrase; Enter unlocks the vault offered where Unlock is not refused.
-fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Fx {
+fn typed(state: &mut State, Typed { key, by }: Typed, cx: &Ctx<'_>) -> Fx {
     if !state.passphrase_up() {
         return Effects::none();
     }
-    let _ = pass::update(&mut state.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+    let _ = pass::update(&mut state.pass, pass::Msg::Key(key, by.into()), cx);
     match state.pass.last() {
         pass::Last::Enter if submit_refusal(state, &cx.view).is_none() => submit(state),
         pass::Last::Nothing

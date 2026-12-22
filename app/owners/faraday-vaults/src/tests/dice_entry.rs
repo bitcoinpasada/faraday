@@ -29,6 +29,14 @@ fn create(p: CreatePress) -> Msg {
     )))
 }
 
+/// `key` typed in the rolls' box, as its route brings it.
+fn typed(key: Key) -> Pad {
+    Pad::Key(faraday_port::event::Typed {
+        key,
+        by: faraday_port::event::KeyBy::Hardware,
+    })
+}
+
 /// Make a new vault with Generate with dice pressed.
 fn rolling(cx: &Ctx<'_>, view: &TestView) -> State {
     let mut state = start(view);
@@ -62,13 +70,14 @@ fn rolled_words_become_the_passphrase() {
         let msg = if n % 2 == 0 {
             create(CreatePress::Pad(Pad::Face(1)))
         } else {
-            Msg::Key(Key::Char('1'))
+            create(CreatePress::Pad(typed(Key::Char('1'))))
         };
         let _ = drive(&mut state, msg, &cx);
     }
     assert_eq!(rolls(&state), 30);
     assert!(bits(&state).is_none());
-    let _ = drive(&mut state, Msg::Key(Key::Enter), &cx);
+    let enter = create(CreatePress::Pad(typed(Key::Enter)));
+    let _ = drive(&mut state, enter, &cx);
     assert!(
         bits(&state).is_some_and(|b| b > 77.0),
         "six words of the long list"
@@ -93,7 +102,8 @@ fn no_roll_is_taken_with_a_stick_in() {
         create(CreatePress::Pad(Pad::Face(2))),
         &stick.ctx()
     ));
-    let _ = drive(&mut state, Msg::Key(Key::Char('3')), &stick.ctx());
+    let three = create(CreatePress::Pad(typed(Key::Char('3'))));
+    let _ = drive(&mut state, three, &stick.ctx());
     let _ = drive(&mut state, Msg::StickOut, &cx);
     assert_eq!(rolls(&state), 1, "the roll before the stick came");
     for _ in 0..4 {

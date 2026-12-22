@@ -85,7 +85,15 @@ pub enum Msg {
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        Msg::Press(press)
+        use faraday_port::event::Key;
+        match press {
+            Press::FindKey(t) => match t.key {
+                Key::Char(c) => Msg::Typed(c),
+                Key::Backspace => Msg::Erase,
+                _ => Msg::Press(Press::FindKey(t)),
+            },
+            press => Msg::Press(press),
+        }
     }
 }
 
@@ -113,6 +121,8 @@ pub enum Press {
     Word(u32),
     /// The contents' Find is pressed: the typing goes to it.
     Focus,
+    /// A key typed in Find, from the route the runtime sends keys through (04 §12.6.7).
+    FindKey(faraday_port::event::Typed),
     /// The button that empties Find.
     ClearFind,
     /// Done on the sheet, the pane's close button, and the press beside the sheet.

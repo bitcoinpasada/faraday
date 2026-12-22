@@ -194,6 +194,8 @@ impl DiceEntry {
             Pad::Face(_) => {}
             // quiet: the host opens the word list at the word; the entry holds nothing for it.
             Pad::Word(..) => {}
+            // The host's press becomes the entry's own message (`Msg::from`).
+            Pad::Key(_) => {}
             Pad::List(k) => {
                 if let Some(open) = self.open.as_mut()
                     && let Some(&l) = List::ALL.get(usize::from(k))

@@ -208,17 +208,14 @@ just test-quick [-p crate …]   the tests run on every change: all but the slow
 just test-doc       the doc tests: the documentation's examples and its compile_fail blocks, which nextest does not run
 just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
 just test-hostile   every case of every parser's mutation sweep (in the run before a release)
-just test-wall-clock  the tests that assert a wall-clock limit, one at a time, outside the check
 ```
 
 What a test is for, when one stays and when it goes is
 `docs/spec/07-tests.md`. nextest's settings are `.config/nextest.toml`. No
 test is retried, and one that has not ended at ten minutes is stopped and
-fails. The tests that assert a wall-clock
-limit are not part of the check, since beside other tests on a loaded machine
-their time is not the code's and nothing is retried: `just test-wall-clock` runs
-them, one at a time, and each is rewritten or cut when its crate is judged. No
-new test asserts a time (07 §1.4). The dev profile (`Cargo.toml`) builds the
+fails. No test asserts a
+time: beside other tests on a loaded machine its time is not the code's (07
+§1.4). The dev profile (`Cargo.toml`) builds the
 crates the tests drive hardest at `opt-level = 2`, and turns off the debug
 assertions and overflow checks of `crypto-bigint`, `crypto-primes` and `rsa`,
 whose RSA key generation is otherwise about 35 s a test.
