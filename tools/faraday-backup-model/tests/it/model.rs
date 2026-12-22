@@ -227,7 +227,20 @@ impl Model {
     }
 
     fn unlock(&mut self, name: &str) {
+        self.unlock_or_keep(name, true);
+    }
+
+    /// Unlocks the vault in file `name`; where it asks **Open this copy?**, an older copy of a vault,
+    /// the answer is Open with `open`, else Keep locked, as leaving the page answers.
+    fn unlock_or_keep(&mut self, name: &str, open: bool) {
         self.m.unlock(name);
+        let answer = if open {
+            faraday_vault_unlock::Press::OlderOpen
+        } else {
+            faraday_vault_unlock::Press::OlderKeep
+        };
+        self.m
+            .send(Addr::Vaults(faraday_vaults::Msg::Unlock(answer.into())));
     }
 
     /// Files a seal wrote, read into `closed`.
@@ -344,6 +357,12 @@ impl Model {
                     .map(|x| (x.0[31], x.1))
                     .collect::<Vec<_>>()
             ));
+            if after_lock {
+                for (name, id, holds) in &after.sealed {
+                    let id = id.map(|id| id[31]);
+                    t.push(format!("      sealed {name} {id:02x?} holds {holds:?}"));
+                }
+            }
             for (id, holds) in &self.closed {
                 t.push(format!("      closed {:02x} {}", id[31], kinds(holds)));
             }
@@ -723,8 +742,10 @@ impl Model {
                 let open: Vec<Id> = look.open.iter().map(|o| o.id).collect();
                 let shut = self.newest.iter().filter(|(id, _)| !open.contains(*id));
                 let shut: Vec<String> = shut.map(|(_, name)| name.clone()).collect();
-                if let Some(n) = pick(n, shut.len()) {
-                    self.unlock(&shut[n]);
+                if let Some(at) = pick(n, shut.len()) {
+                    // Kept locked one time in four, but not at the end.
+                    let open = n < 1 << 7 || !(n >> 7).is_multiple_of(4);
+                    self.unlock_or_keep(&shut[at], open);
                 }
             }
             Step::Older(n) => {
@@ -739,9 +760,6 @@ impl Model {
                     let name = format!("older{}.kdbx", self.steps);
                     self.m.act(Do::Bring(Text::of(&name), shut[at].clone()));
                     self.unlock(&name);
-                    self.m.send(Addr::Vaults(faraday_vaults::Msg::Unlock(
-                        faraday_vault_unlock::Press::OlderOpen.into(),
-                    )));
                 }
             }
             Step::LockOne(n) => {

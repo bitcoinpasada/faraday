@@ -140,10 +140,12 @@ fn runs(next: &AtomicU64, last: u64, until: Instant, sum: &Mutex<Sum>) {
     }
 }
 
-/// The runs the push's check makes: a set made anew under its old name beside the old one's strings
-/// (21), two seeds of a wallet in one vault (5), and a key removed in the middle of its backup with
-/// the plan changed after (130).
-const FIXED: [u64; 3] = [5, 21, 130];
+/// The runs the push's check makes. Each was seen to fail with the faults it is here for put back: a
+/// set made anew under its old name beside the old one's strings, and a key let go before its string
+/// is on a stick (21); another vault's seed, and a wallet written in another order of its keys (48);
+/// an old plan (60); a vault locked by itself just before Lock and write (73); a key removed in the
+/// middle of its backup with the plan changed after (130).
+const FIXED: [u64; 5] = [21, 48, 60, 73, 130];
 
 /// Invariant: In each of a few orders of ordinary steps (a key removed, a vault locked, the plan changed, an older copy opened) no backup says it is done, sealed or written without what its plan puts there, none lets a key go early, deletes the last copy of a secret or keeps one where the plan does not, and each reaches its end.
 /// Regression: Three reviews each found orders nobody had thought of: a save that deleted a key held nowhere else, a stick written with an old set's string, a vault with another vault's seed.

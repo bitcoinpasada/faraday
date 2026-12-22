@@ -47,6 +47,8 @@ pub struct Look {
     pub files: Vec<(FileId, String)>,
     /// What Back up says.
     pub said: Said,
+    /// The vaults the last lock sealed, by name, and how many things of a backup each file holds.
+    pub sealed: Vec<(String, Option<[u8; 32]>, Option<usize>)>,
     /// What the wallet's backup flow says, while one is in progress.
     pub flow: Option<WalletSaid>,
 }
@@ -96,6 +98,12 @@ pub fn look(area: &AreaState, view: &View<'_>) -> Look {
             .map(|f| (f.id, f.name.to_string()))
             .collect(),
         said: faraday_backup::test_support::said(backup, view),
+        sealed: view
+            .vaults
+            .sealed_at_lock()
+            .into_iter()
+            .map(|c| (c.name.to_string(), c.vault, c.holds.map(|h| h.len())))
+            .collect(),
         flow: faraday_backup_flow::test_support::wallet_said(flow, view),
     }
 }
