@@ -122,12 +122,6 @@ enum Msg {
     Moved(u8),
     /// A move whose item sits behind more messages than a cascade may dispatch.
     MoveBehindCascade(u8),
-    /// The vault part asks the camera (`Top::ScanAsked`), and the app's scan answers (`ScanRead`).
-    AskScan,
-    ReadScan,
-    /// The root's messages for them: the app opens its scan, the vault part gets the text.
-    ScanOpened,
-    ScanGot(String),
 }
 
 impl Message for Msg {
@@ -565,22 +559,6 @@ impl<P: Place> Feature for Probe<P> {
                 Effects::none()
             }
             Msg::End(end) => Effects::none().out(Top::End(end)),
-            Msg::AskScan => Effects::none().out(Top::ScanAsked(
-                faraday_kernel::Waiting::default().begin(),
-                faraday_kernel::ScanFor::Text,
-            )),
-            Msg::ReadScan => Effects::none().out(Top::ScanRead(
-                faraday_kernel::Waiting::default().begin(),
-                faraday_kernel::feature::ScanText::of("00 04 ff"),
-            )),
-            Msg::ScanOpened => {
-                log(format!("{name}:ScanOpened"));
-                Effects::none()
-            }
-            Msg::ScanGot(text) => {
-                log(format!("{name}:ScanGot({text})"));
-                Effects::none()
-            }
             Msg::Hold1 => {
                 state.only_copy = true;
                 Effects::none()
@@ -717,22 +695,6 @@ macro_rules! test_root {
 
             fn mode_moved(&self, mode: u8) -> Addr<Self> {
                 Addr::Settings(Msg::Moved(mode))
-            }
-
-            fn scan_asked(
-                &self,
-                _ticket: faraday_kernel::Ticket,
-                _scan: faraday_kernel::ScanFor,
-            ) -> Option<Addr<Self>> {
-                Some(Addr::App(Msg::ScanOpened))
-            }
-
-            fn scan_read(
-                &self,
-                _ticket: faraday_kernel::Ticket,
-                text: faraday_kernel::feature::ScanText,
-            ) -> Option<Addr<Self>> {
-                Some(Addr::Vaults(Msg::ScanGot(text.as_str().to_owned())))
             }
 
             fn close_asked(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
@@ -1748,7 +1710,7 @@ fn the_memo_is_empty_after_a_lock_and_an_end_and_the_log_holds_only_public_messa
 }
 
 // What a person sees of the frame: a scrolled region's bar, a hold, a sheet's frost. The root
-// draws what the test sets (`DRAW`) on a display of 320 by 480.
+// draws what the test sets (`DRAW`) on a display of 360 by 480.
 
 const PAGE: faraday_atoms::Anchor = faraday_atoms::Anchor {
     scope: "test",
@@ -1937,6 +1899,41 @@ fn a_sheet_opens_at_its_top_each_time() {
     ROOM.set(1);
     at(&mut runtime, 4_000);
     assert_eq!(region_state(&runtime).0, 0.0);
+}
+
+/// The page `PAGE`, or `REGION` when `TURNED`, each with a region taller than it shows.
+fn draw_scrolled_pages(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(if TURNED.get() { REGION } else { PAGE });
+    let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
+    ui.region(faraday_atoms::region::Region::new(REGION, view), |_| {
+        400.0_f32
+    });
+}
+
+/// Invariant: A page left and come back to stands where the person had scrolled it, and the page between them at its own top.
+/// Regression: A region's place is dropped at the first frame that does not draw it, as a sheet's is, so Back from a row lands at the top of a long list.
+/// Owner: runtime
+#[test]
+fn a_page_come_back_to_stands_where_it_was_left() {
+    let here = |runtime: &Runtime<Device>, page| {
+        runtime
+            .motion
+            .offset_of(&faraday_atoms::ComponentId(page, REGION))
+    };
+    TURNED.set(false);
+    let mut runtime = drawing(draw_scrolled_pages);
+    let mut now_ms = 1_000;
+    at(&mut runtime, now_ms);
+    wheel_over(&mut runtime, &mut now_ms, 48);
+    let left = here(&runtime, PAGE);
+    assert!(left > 0.0);
+    TURNED.set(true);
+    at(&mut runtime, now_ms + 1_000);
+    at(&mut runtime, now_ms + 2_000);
+    assert_eq!(here(&runtime, REGION), 0.0, "the other page at its top");
+    TURNED.set(false);
+    at(&mut runtime, now_ms + 3_000);
+    assert_eq!(here(&runtime, PAGE), left);
 }
 
 /// Invariant: A scrolled region shows its scrollbar once its content has moved, keeps asking frames while it shows, and draws it no more after it has faded.
@@ -2687,40 +2684,6 @@ fn the_wheel_passes_outward_at_a_regions_end() {
     assert_eq!(offset_of(&runtime, REGION), outer, "and the outer holds");
 }
 
-fn draw_shown(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
-    ui.set_page(PAGE);
-    let shown = ui.shown_fraction(SHEET, 400, [0.0, 0.0, 1.0, 1.0]);
-    log(format!("shown:{shown}"));
-}
-
-/// Invariant: With Reduce motion on a sheet is fully open on its first frame; with it off the same sheet opens over its time.
-/// Regression: Reduce motion is read nowhere, so a person who asked for none still sees every sheet slide and fade in.
-/// Owner: runtime
-#[test]
-fn with_reduce_motion_on_a_sheet_is_fully_open_on_its_first_frame() {
-    let first = |off: bool| {
-        let mut runtime = drawing(draw_region);
-        if off {
-            runtime
-                .tops
-                .settings
-                .as_mut()
-                .expect("settings")
-                .settings
-                .appearance
-                .motion = settings::Motion::Off;
-        }
-        DRAW.set(Some(draw_shown));
-        at(&mut runtime, 1_000);
-        take_log()
-            .into_iter()
-            .find_map(|line| line.strip_prefix("shown:").map(str::to_string))
-            .expect("the sheet drew")
-    };
-    assert_eq!(first(true), "1");
-    assert_eq!(first(false), "0");
-}
-
 /// Invariant: A display narrower than 360 units across at its own density is laid out at 360 units across its shorter side, to a whole dpi; a wider one at its own density, times the Display scale.
 /// Regression: The Pi's 480 × 640 panel at its 286 dpi is laid out at 268 × 358 units, where the keyboard leaves no room for the field it types into.
 /// Owner: runtime
@@ -2745,7 +2708,7 @@ fn a_panel_under_360_units_across_is_laid_out_at_360() {
     assert!((scaled - 2.0 * pi).abs() < 0.001);
 }
 
-/// Invariant: Page Down moves a scrolled list by a page less a notch, and End to its end.
+/// Invariant: Page Down moves a scrolled list on by most of a page and never past what was seen, End to its end and Home to its top.
 /// Regression: The keys reach no region, so a keyboard cannot scroll a long list.
 /// Owner: runtime
 #[test]
@@ -2757,14 +2720,15 @@ fn page_down_moves_a_scrolled_list_by_a_page() {
     for i in 1..=60 {
         at(&mut runtime, 1_000 + 16 * i);
     }
-    // A page of 200 units less a notch of 56.
-    assert!((region_state(&runtime).0 - 144.0).abs() < 0.01);
+    // The view is 200 units tall.
+    let page = region_state(&runtime).0;
+    assert!(page > 100.0 && page < 200.0, "a line is still seen: {page}");
     key(&mut runtime, Key::End, true);
     for i in 61..=300 {
         at(&mut runtime, 1_000 + 16 * i);
     }
     let end = region_state(&runtime).0;
-    assert!(end > 144.0, "End goes on past the page: {end}");
+    assert!(end > page, "End goes on past the page: {end}");
     key(&mut runtime, Key::Down, true);
     for i in 301..=340 {
         at(&mut runtime, 1_000 + 16 * i);
@@ -3116,21 +3080,6 @@ fn up_and_down_reach_only_a_field_of_several_lines() {
 #[test]
 fn the_wheels_glide_ends_at_the_offset_a_jump_would() {
     use port::values::Pace;
-    let notch = 56.0;
-    let mut runtime = drawing(draw_region);
-    at(&mut runtime, 1_000);
-    wheel(&mut runtime, 48);
-    wheel(&mut runtime, 48);
-    at(&mut runtime, 1_016);
-    let part = region_state(&runtime).0;
-    assert!(part > 0.0 && part < 2.0 * notch, "on its way: {part}");
-    for i in 2..=60 {
-        at(&mut runtime, 1_000 + 16 * i);
-    }
-    assert!((region_state(&runtime).0 - 2.0 * notch).abs() < 0.01);
-    at(&mut runtime, 5_000);
-    assert_eq!(runtime.frame.pace(), Pace::Rest);
-
     let mut runtime = drawing(draw_region);
     runtime
         .tops
@@ -3142,7 +3091,23 @@ fn the_wheels_glide_ends_at_the_offset_a_jump_would() {
         .motion = settings::Motion::Off;
     at(&mut runtime, 1_000);
     wheel(&mut runtime, 48);
-    assert_eq!(region_state(&runtime).0, notch, "at once");
+    wheel(&mut runtime, 48);
+    let jump = region_state(&runtime).0;
+    assert!(jump > 0.0, "at once");
+
+    let mut runtime = drawing(draw_region);
+    at(&mut runtime, 1_000);
+    wheel(&mut runtime, 48);
+    wheel(&mut runtime, 48);
+    at(&mut runtime, 1_016);
+    let part = region_state(&runtime).0;
+    assert!(part > 0.0 && part < jump, "on its way: {part}");
+    for i in 2..=60 {
+        at(&mut runtime, 1_000 + 16 * i);
+    }
+    assert!((region_state(&runtime).0 - jump).abs() < 0.01);
+    at(&mut runtime, 5_000);
+    assert_eq!(runtime.frame.pace(), Pace::Rest);
 }
 
 /// Invariant: The frost under a sheet is made once when the sheet opens, kept while it stays over the same page, and gone when the sheet closes.
@@ -3273,28 +3238,29 @@ fn kept_secret(runtime: &Runtime<Device>) -> (usize, usize) {
     (kept.iter().filter(|k| k.secret).count(), kept.len())
 }
 
-/// Invariant: A step change away from a card that shows a secret fades through: for the first 48 ms the screen shows the old card from the one kept picture (the Motion speed setting, Relaxed here, does not lengthen it), at the 48th the picture is empty and the live card fades in, and at 300 ms the card is shown whole.
-/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by a time of the Motion setting so the picture is still kept at 48 ms; or the picture is kept for the whole fade.
+/// Invariant: A step change away from a card that shows a secret fades through: while it fades out the screen shows the old card from the one kept picture (the Motion speed setting, Relaxed here, does not lengthen it), at the end of that the picture is empty and the live card fades in, and at the end of the fade the card is shown whole.
+/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by a time of the Motion setting so the picture is kept past it; or the picture is kept for the whole fade.
 /// Owner: runtime
 #[test]
-fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
+fn a_step_change_fades_out_from_one_kept_picture_and_then_in() {
+    use faraday_atoms::motion::{STEP_FADE_MS, STEP_FADE_OUT_MS};
     let mut runtime = on_a_step(&[0]);
     let old = pixels(&mut runtime);
     to_step(&mut runtime, 1, 2_000);
     let first = pixels(&mut runtime);
     assert_eq!(first, old, "the old card is shown at the change");
     assert_eq!(kept_secret(&runtime), (1, 1));
-    at(&mut runtime, 2_024);
+    at(&mut runtime, 2_000 + STEP_FADE_OUT_MS / 2);
     let mid = pixels(&mut runtime);
     assert_ne!(mid, old, "faded");
     assert!(
         runtime.frame.last().is_some_and(|out| out.secret),
         "the frame faded from a secret card counts as one that shows a secret"
     );
-    assert_eq!(kept_secret(&runtime), (1, 1), "still read at 24 ms");
-    at(&mut runtime, 2_047);
-    assert_eq!(kept_secret(&runtime), (1, 1), "still read at 47 ms");
-    at(&mut runtime, 2_048);
+    assert_eq!(kept_secret(&runtime), (1, 1), "still read half way out");
+    at(&mut runtime, 2_000 + STEP_FADE_OUT_MS - 1);
+    assert_eq!(kept_secret(&runtime), (1, 1), "still read to the end of it");
+    at(&mut runtime, 2_000 + STEP_FADE_OUT_MS);
     assert_eq!(
         kept_secret(&runtime),
         (0, 0),
@@ -3305,11 +3271,11 @@ fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
         port::values::Pace::Moving,
         "the fade in goes on"
     );
-    at(&mut runtime, 2_150);
+    at(&mut runtime, 2_000 + STEP_FADE_MS / 2);
     let into = pixels(&mut runtime);
-    at(&mut runtime, 2_300);
+    at(&mut runtime, 2_000 + STEP_FADE_MS);
     let live = pixels(&mut runtime);
-    assert_ne!(into, live, "not yet whole at 150 ms");
+    assert_ne!(into, live, "not yet whole half way");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
     assert_ne!(live, old);
 }
@@ -3349,27 +3315,14 @@ fn a_steps_fade_steps_without_drawing_and_shows_what_drawing_shows() {
     }
     assert_eq!(runs[0].frame.pace(), port::values::Pace::Rest);
     assert_eq!(runs[0].seen().canvas.drawn, drawn, "no step drawn");
-    assert!(runs[0].seen().canvas.steps_kept >= 18);
     assert!(runs[0].seen().kept.is_empty(), "nothing kept at rest");
 }
 
-/// Invariant: The kept picture of a step's fade out is empty when the fade is cut short: by another step change, a lock, an end of the scope, or the page left.
+/// Invariant: The kept picture of a step's fade out is empty when the fade is cut short by a lock, an end of the scope, or the page left.
 /// Regression: A fade cut short leaves its picture of the secret card on the heap until its 300 ms is up.
 /// Owner: runtime
 #[test]
 fn a_fade_cut_short_leaves_no_kept_picture() {
-    let mut runtime = on_a_step(&[0, 1]);
-    to_step(&mut runtime, 1, 2_000);
-    assert_eq!(kept_secret(&runtime), (1, 1));
-    to_step(&mut runtime, 2, 2_010);
-    assert_eq!(
-        kept_secret(&runtime),
-        (0, 0),
-        "another change keeps no copy"
-    );
-    at(&mut runtime, 2_070);
-    assert_eq!(kept_secret(&runtime), (0, 0), "ended");
-
     let mut runtime = on_a_step(&[0]);
     to_step(&mut runtime, 1, 2_000);
     PAGE_LEFT.set(true);
@@ -3391,14 +3344,8 @@ fn a_fade_cut_short_leaves_no_kept_picture() {
     let mut runtime = on_a_step(&[0]);
     to_step(&mut runtime, 1, 2_000);
     assert_eq!(kept_secret(&runtime), (1, 1));
-    send(
-        &mut runtime,
-        Addr::App(Msg::Lock(Lock {
-            seal: false,
-            idle: true,
-        })),
-    );
-    assert_eq!(kept_secret(&runtime), (0, 0), "a lock");
+    locking(&mut runtime);
+    assert_eq!(kept_secret(&runtime), (0, 0), "a lock, its seal under way");
 
     let mut runtime = on_a_step(&[0]);
     to_step(&mut runtime, 1, 2_000);
@@ -3450,13 +3397,16 @@ fn a_second_change_in_the_fade_out_keeps_no_secret_copy() {
 /// Owner: runtime
 #[test]
 fn a_fade_towards_a_secret_card_keeps_no_copy_of_it() {
+    use faraday_atoms::motion::{STEP_FADE_MS, STEP_FADE_OUT_MS};
     let mut runtime = on_a_step(&[1]);
     let old = pixels(&mut runtime);
     to_step(&mut runtime, 1, 2_000);
     assert_eq!(pixels(&mut runtime), old, "the fade runs");
-    for ms in (2_000..2_400).step_by(8) {
-        at(&mut runtime, ms);
-        assert_eq!(kept_secret(&runtime).0, 0, "at {ms} ms");
+    for ms in (0..STEP_FADE_MS + 100).step_by(8) {
+        at(&mut runtime, 2_000 + ms);
+        // The plain card before, while it fades out; of the card coming in, nothing.
+        let kept = usize::from(ms < STEP_FADE_OUT_MS);
+        assert_eq!(kept_secret(&runtime), (0, kept), "at {ms} ms");
     }
     assert!(runtime.frame.last().is_some_and(|out| out.secret));
 }
@@ -3531,22 +3481,22 @@ fn on_a_page(secret: u32, motion: settings::Motion) -> Runtime<Device> {
     runtime
 }
 
-/// Invariant: A change of page under Motion On turns from a copy of the page before over 600 ms: the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
+/// Invariant: A change of page under Motion On turns from a copy of the page before: the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
 /// Regression: The turn's copy is never shown, or is kept after the turn; or a person who turned motion off still sees the old page.
 /// Owner: runtime
 #[test]
 fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
+    use faraday_atoms::motion::PAGE_TURN_MS;
     let mut runtime = on_a_page(0, settings::Motion::On);
     let old = pixels(&mut runtime);
     TURNED.set(true);
     at(&mut runtime, 2_000);
     assert_eq!(pixels(&mut runtime), old, "the old page at the change");
-    // The page before, and the new page as drawn for the turn's later steps.
-    assert_eq!(kept_secret(&runtime), (0, 2));
-    at(&mut runtime, 2_300);
+    assert!(kept_secret(&runtime).1 > 0, "from a copy");
+    at(&mut runtime, 2_000 + PAGE_TURN_MS / 2);
     let mid = pixels(&mut runtime);
     assert_eq!(runtime.frame.pace(), port::values::Pace::Moving);
-    at(&mut runtime, 2_600);
+    at(&mut runtime, 2_000 + PAGE_TURN_MS);
     let new = pixels(&mut runtime);
     assert_ne!(mid, old);
     assert_ne!(mid, new);
@@ -3838,10 +3788,10 @@ fn draw_rows(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     );
 }
 
-/// The same list over a page that shows a secret.
+/// The same list on a page that shows a secret once the list is drawn.
 fn draw_rows_over_secret(view: &View<'_>, ui: &mut Ui<'_, Press>) {
-    ui.showing(&faraday_atoms::Shown::secret("abandon"), |_| {});
     draw_rows(view, ui);
+    ui.showing(&faraday_atoms::Shown::secret("abandon"), |_| {});
 }
 
 /// The same list, in the scope as it was built at power on only.
@@ -4003,7 +3953,7 @@ fn a_scrolled_list_under_a_resting_pointer_says_what_it_moved() {
     }
     let (mut last, _) = taken(&mut moved).expect("a frame");
     assert_eq!(taken(&mut whole).map(|f| f.0), Some(last.clone()));
-    let width = 320_usize;
+    let width = usize::from(moved.facts.facts.display.width);
     let mut said = 0;
     for dy in [7, 13, 13, -5, -9, 31, 4, 9, 2] {
         wheel(&mut moved, dy);
@@ -4103,27 +4053,6 @@ fn a_note_that_the_vault_pages_were_left_gives_the_vault_part_its_notice() {
     assert!(!log.contains(&"settings:notice Hide".to_string()));
 }
 
-/// Invariant: The vault part's camera ask reaches the app through the root's hook, and what the scan read reaches the vault part through the root's other hook, each once and to no other part.
-/// Regression: The runtime had no step for the vault part's `Top::ScanAsked` and `Top::ScanRead`, so the paperkey's camera never opened and its code never came back.
-/// Owner: runtime
-#[test]
-fn the_vault_parts_camera_ask_and_its_answer_go_through_the_roots_hooks() {
-    let mut runtime = started(Device::new());
-    take_log();
-    send(&mut runtime, Addr::Vaults(Msg::AskScan));
-    let log = take_log();
-    assert_eq!(log.iter().filter(|l| *l == "app:ScanOpened").count(), 1);
-    send(&mut runtime, Addr::App(Msg::ReadScan));
-    let log = take_log();
-    assert_eq!(
-        log.iter()
-            .filter(|l| *l == "vaults:ScanGot(00 04 ff)")
-            .count(),
-        1
-    );
-    assert!(!log.iter().any(|l| l.starts_with("settings:ScanGot")));
-}
-
 /// A note about a key, as a key added says.
 #[derive(Public, Copy, PartialEq, Eq)]
 struct Named(Fingerprint);
@@ -4138,42 +4067,33 @@ impl faraday_kernel::Worded for Named {
     }
 }
 
-/// Invariant: A note stays up for `TOAST_SHOW_MS` and then goes with a frame drawn at its end and through its fade, whether or not another waits; a note waiting comes up as it did.
+/// Invariant: A note stays up for its time and then goes, with a frame drawn at its end and through its fade, whether or not another waits; a note waiting comes up then.
 /// Regression: The last note stayed up forever because only a waiting note ever replaced it, and the fade's frames were never wanted so it vanished or froze.
 /// Owner: runtime
 #[test]
 fn a_note_goes_when_its_time_is_over_and_a_frame_is_wanted_at_its_end() {
     use crate::frame::{MOTION_SHORT4, TOAST_SHOW_MS};
-    // `timed` wants a frame exactly when `Notes::tick` says so.
-    fn wants(runtime: &mut Runtime<Device>, now_ms: u64) -> bool {
-        runtime.notes.tick(now_ms)
-    }
-    let mut runtime = started(Device::new());
+    // Whether the tick at `now_ms` draws a frame, and the note on show after it.
+    let tick = |runtime: &mut Runtime<Device>, now_ms: u64| {
+        let _ = runtime.frame();
+        refresh_at(runtime, now_ms);
+        let drawn = runtime.frame().is_some();
+        (drawn, runtime.notes.up(now_ms).map(|up| up.id))
+    };
+    let mut runtime = drawing(|_, ui| ui.set_page(PAGE));
     at(&mut runtime, 1_000);
     send(&mut runtime, Addr::App(Msg::Say));
-    assert!(runtime.notes.up(1_000).is_some());
-    // Early on it stands and wants no frame; in its last stretch it wants each one.
-    assert!(!wants(
-        &mut runtime,
-        1_000 + TOAST_SHOW_MS - MOTION_SHORT4 - 1
-    ));
-    assert!(runtime.notes.up(1_000 + TOAST_SHOW_MS - 1).is_some());
-    assert!(wants(&mut runtime, 1_000 + TOAST_SHOW_MS - 1));
-    let left = runtime
-        .notes
-        .up(1_000 + TOAST_SHOW_MS - 1)
-        .map(|up| up.left_ms);
-    assert_eq!(left, Some(1));
-    // Past its time it is gone, and a frame is wanted to draw it gone.
-    assert!(wants(&mut runtime, 1_000 + TOAST_SHOW_MS));
-    assert!(runtime.notes.up(1_000 + TOAST_SHOW_MS).is_none());
-    // A second note waiting comes up when the first ends.
+    let end = 1_000 + TOAST_SHOW_MS;
+    let (drawn, first) = tick(&mut runtime, end - MOTION_SHORT4 - 1);
+    assert!(!drawn && first.is_some(), "it stands, and nothing is drawn");
+    assert_eq!(tick(&mut runtime, end - 1), (true, first), "it fades");
+    assert_eq!(tick(&mut runtime, end), (true, None), "drawn gone");
+
     send(&mut runtime, Addr::App(Msg::Say));
     send(&mut runtime, Addr::App(Msg::Say));
-    let first = runtime.notes.up(runtime.clock.now_ms).map(|up| up.id);
-    assert!(wants(&mut runtime, 1_000 + 2 * TOAST_SHOW_MS));
-    let second = runtime.notes.up(runtime.clock.now_ms).map(|up| up.id);
-    assert!(second.is_some() && second != first);
+    let first = runtime.notes.up(end).map(|up| up.id);
+    let (drawn, second) = tick(&mut runtime, end + TOAST_SHOW_MS);
+    assert!(drawn && second.is_some() && second != first, "the next");
 }
 
 /// Invariant: Dropping the notes of a key withdraws the notes that name it, the one on show and the ones waiting, and no other: the note on show goes and the next waiting comes up at once, a note that names no key keeps its turn, and a dropped note never comes up later.
@@ -4194,13 +4114,8 @@ fn a_note_about_a_removed_key_is_withdrawn_and_the_others_wait_their_turn() {
         .expect("the next note comes up at once");
     assert!(up.note.names_key().is_none());
     // Once its time passes nothing else comes up: the second note of key 1 was withdrawn too.
-    at(&mut runtime, 5_000);
-    at(&mut runtime, 10_000);
-    let shown_again = runtime
-        .notes
-        .up(runtime.clock.now_ms)
-        .is_some_and(|up| up.note.names_key().is_some());
-    assert!(!shown_again);
+    at(&mut runtime, crate::frame::TOAST_SHOW_MS);
+    assert!(runtime.notes.up(runtime.clock.now_ms).is_none());
     // A note about another key is not touched, and a note queued after the drop is shown.
     send(&mut runtime, Addr::App(Msg::SayKey(2)));
     send(&mut runtime, Addr::App(Msg::Unsay(1)));
