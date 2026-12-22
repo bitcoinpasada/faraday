@@ -74,7 +74,6 @@ pub struct Quiz {
     done: u8,
     choices: [u16; CHOICES],
     correct: u8,
-    wrong: u8,
     picked: Option<u8>,
     state: QuizState,
     rng: u64,
@@ -88,7 +87,6 @@ impl Zeroize for Quiz {
         self.len = 0;
         self.done = 0;
         self.correct = 0;
-        self.wrong = 0;
         self.picked = None;
         self.rng = 0;
     }
@@ -123,7 +121,6 @@ impl Quiz {
             done: 0,
             choices: [0; CHOICES],
             correct: 0,
-            wrong: 0,
             picked: None,
             state: QuizState::Asking,
             // xorshift has no zero state.
@@ -179,11 +176,6 @@ impl Quiz {
         usize::from(self.correct)
     }
 
-    /// Which choice was answered wrongly, while the quiz waits for Ask again.
-    pub fn wrong_slot(&self) -> Option<usize> {
-        (self.state == QuizState::Wrong).then_some(usize::from(self.wrong))
-    }
-
     /// The choice checked and not yet confirmed.
     pub fn picked(&self) -> Option<usize> {
         self.picked.map(usize::from)
@@ -224,7 +216,6 @@ impl Quiz {
             }
             true
         } else {
-            self.wrong = slot as u8;
             self.state = QuizState::Wrong;
             false
         }

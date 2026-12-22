@@ -23,6 +23,12 @@ pub enum Body<'s> {
 pub enum Over<'s> {
     /// The file sheet's model.
     File(DialogModel<'s, Press>),
+    /// The sheet that makes a wallet of a seed or an account key, with its passphrase where it
+    /// takes one.
+    Potential(
+        Box<DialogModel<'s, Press>>,
+        Option<faraday_pass_field::Read<'s>>,
+    ),
     /// The stick visit's sheet (Already on the stick, a vault's name taken, Write out, Pull, a
     /// stick file's menu), in the visit's own press.
     Visit(DialogModel<'s, faraday_stick_visit::Press>),

@@ -13,6 +13,9 @@ mod names;
 mod offers;
 mod page;
 mod panel;
+mod potential;
+mod potential_sheet;
+mod potential_words;
 mod present;
 mod rename;
 mod sheets;
@@ -30,6 +33,7 @@ pub use faraday_stick_visit::in_the_way;
 pub use model::{Body, Model, Over};
 pub use msg::{FilesPress, KeyFor, Msg, Out, Press, ReadBy};
 pub use offers::{FiledFor, Offer};
+pub use potential::Kind;
 pub use present::{anchor, body, over};
 
 /// The one offer a held file has as its row button in the session pane, with its words, for a
@@ -101,6 +105,10 @@ pub const ANCHORS: &[Anchor] = &[
     },
     Anchor {
         scope: "files.AccountSheet",
+        n: 0,
+    },
+    Anchor {
+        scope: "files.PotentialSheet",
         n: 0,
     },
     TILE_SCROLL,

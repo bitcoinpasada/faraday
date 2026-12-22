@@ -80,7 +80,11 @@ impl Feature for Feat {
                 _ => Effects::none(),
             },
             Msg::Brought(brought) => crate::add::brought(state, brought),
-            Msg::VaultKey { vault, done } => crate::vault::loaded(state, vault, done),
+            Msg::VaultKey {
+                ticket,
+                vault,
+                done,
+            } => crate::vault::loaded(state, ticket, vault, done),
         }
     }
 
@@ -90,6 +94,11 @@ impl Feature for Feat {
         if let Notice::Hide = notice {
             use faraday_kernel::AtLock;
             state.hide();
+        }
+        // What the clipboard or a vault still answers was for the page left.
+        if let Notice::Left = notice {
+            state.paste.forget();
+            state.from_vault.forget();
         }
         // Left for the spend it was begun for with a key refused or with nothing typed: a refused
         // key is dropped, and Add a key opened next is for itself.

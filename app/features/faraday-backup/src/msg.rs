@@ -101,11 +101,19 @@ pub enum Own {
     /// Add a passphrase, under the plan's passphrase line.
     AddPassphrase,
     /// The vault owner's answer to a vault item's Save into.
-    VaultSaved(Result<(), faraday_kernel::vaults::BackupRefused>),
+    VaultSaved(faraday_kernel::vaults::BackupSaved),
+    /// The vaults' answer to Lock and write.
+    LockAnswered(Result<(), faraday_kernel::vaults::LockRefused>),
     /// A press on the sheet that asks what the seeds' records keep before Save into.
     Keep(KeepPress),
+    /// The answer to the question whether to replace the strings a vault holds under the names of
+    /// the plan's.
+    Replace(bool),
     /// The vault owner's answer to dating a copy matched in the plan's notes.
     Dated(Result<(), faraday_kernel::vaults::PlanRefusal>),
+    /// The session's answer to the strings given it to keep with their key; its notice of a key
+    /// that changed has the vaults read again.
+    StringsKept,
     /// A press on the board.
     Board(BoardPress),
     /// The wallet's flow is past its lock, or no longer: paper and files stay as made.
@@ -431,6 +439,8 @@ pub enum KeepPress {
 pub enum Press {
     /// A press on the sheet that asks what the seeds' records keep.
     Keep(KeepPress),
+    /// The answer to the question whether to replace the strings a vault holds.
+    Replace(bool),
     /// Change the plan.
     ChangePlan,
     /// Add a passphrase to the single key: Create opens on its slot.
@@ -556,6 +566,7 @@ impl core::convert::From<Press> for Own {
             Press::ChangePlan => Own::ChangePlan,
             Press::AddPassphrase => Own::AddPassphrase,
             Press::Keep(k) => Own::Keep(k),
+            Press::Replace(yes) => Own::Replace(yes),
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),
             Press::OldDestroyed(o) => Own::OldDestroyed(o),

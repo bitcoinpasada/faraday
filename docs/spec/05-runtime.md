@@ -548,9 +548,11 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    that differs, or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a
    frame is drawn again if that dispatched anything, at most once more. Facts that change again in
    that second frame are sent only after the next event; in debug builds that is an assertion
-   ("layout settles in one frame"). Reason: a fact sent every frame would make every frame
-   dispatch and draw again (01 V2). A laid fact is an answer of the layout and is never refused
-   (03 §2.2).
+   ("layout settles in one frame"). A frame that finds a hold held to its end has the hold's press
+   handled after it, with the frame's own facts; the frame that press leads to is a first frame,
+   not the second: its facts are sent and settled the same way. Reason: a fact sent every frame
+   would make every frame dispatch and draw again (01 V2). A laid fact is an answer of the layout
+   and is never refused (03 §2.2).
 7. The frame is kept for a sheet's frost only when its `secret` flag is clear, but as
    a fade's source (a step's or a page's), emptied when that fade ends or is cut short (04 V19, F350 point 13).
    Built: `Painted::fade` (`StepFade`) holds that one picture in a wiping buffer, shown in

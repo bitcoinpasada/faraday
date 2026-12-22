@@ -28,7 +28,7 @@ pub use edit::Edit;
 pub use lines::Line;
 pub use plain::Plain;
 pub use read::Read;
-pub use rules::{Chars, Refused, Rules, typed};
+pub use rules::{Chars, Refused, Rules};
 pub use state::{Last, State};
 pub use update::{Msg, Press, update};
 pub use window::WINDOW;

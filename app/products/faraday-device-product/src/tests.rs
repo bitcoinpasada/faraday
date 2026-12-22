@@ -51,7 +51,9 @@ mod selftest_toast;
 mod backup_release;
 mod backup_scan_waits;
 mod backup_seed_files;
+mod backup_sticks_read_back;
 mod backup_vault_keeps;
+mod backup_vault_lacks;
 mod backup_vault_save;
 mod backups_pair;
 mod bar_marks;
@@ -116,6 +118,7 @@ mod files_check_setup;
 mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
+mod files_make_wallet;
 mod files_menu_offers;
 mod files_pane;
 mod files_stick;
@@ -214,6 +217,8 @@ mod remove_keys;
 #[cfg(test)]
 mod restore_account;
 mod restore_load_wallet;
+#[cfg(test)]
+mod restore_sheet;
 #[cfg(test)]
 mod restore_slot;
 #[cfg(test)]
@@ -3013,9 +3018,16 @@ impl Kit {
 
     /// One empty stick, named `stick`.
     fn with_an_empty_stick() -> Kit {
+        Kit::with_empty_sticks(&["stick"])
+    }
+
+    /// Empty sticks of these names.
+    fn with_empty_sticks(names: &[&str]) -> Kit {
         let dir =
             std::env::temp_dir().join(format!("device-product-in-the-way-{}", std::process::id()));
-        std::fs::create_dir_all(dir.join("stick")).expect("the kit folder");
+        for name in names {
+            std::fs::create_dir_all(dir.join(name)).expect("the kit folder");
+        }
         Kit(dir)
     }
 }

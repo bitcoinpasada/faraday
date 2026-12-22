@@ -3,7 +3,7 @@
 
 use faraday_bip::codex32::Codex32;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::session::{Draw, NoRandomness};
+use faraday_kernel::session::{Draw, KeepStrings, NoRandomness};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, Gate, Ticket, View};
 use faraday_plan::codex32::C32;
 use faraday_port::bytes::Bytes;
@@ -273,18 +273,19 @@ impl BackUp {
     }
 
     /// **Skip**: a first press asks, a second skips string `j` and goes on.
-    pub(crate) fn c32_skip(&mut self, cx: &Ctx<'_>) {
+    pub(crate) fn c32_skip(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        let none = FlowFx::<BackUp>::none();
         let Some(i) = self.open_codex() else {
-            return;
+            return none;
         };
         let Some(st) = self.codex_mut().existing_mut(i) else {
-            return;
+            return none;
         };
         let Some(j) = st.at() else {
-            return;
+            return none;
         };
         if !st.skip() {
-            return;
+            return none;
         }
         // Skipped, not checked: it reads so on the list.
         let marks = self.marks_mut();
@@ -292,7 +293,39 @@ impl BackUp {
             marks.skipped.push((i, j));
         }
         self.mark_checked(i, j);
-        self.c32_next(cx);
+        self.c32_next(cx)
+    }
+
+    /// The strings of seed `i`'s set that hold, made here or typed back, given to the session to keep
+    /// with their key (`docs/CODEX32.md` §9.5): a vault and a stick take a string from there. The
+    /// session proves each with those it holds, so one typed alone may be enough, and keeps none it
+    /// cannot prove.
+    pub(crate) fn strings_kept(&self, i: usize) -> FlowFx<BackUp> {
+        let none = FlowFx::<BackUp>::none();
+        let (Some(form), Some(key)) = (self.c32_form(i), self.fingerprint_of(i)) else {
+            return none;
+        };
+        let strings = self
+            .codex()
+            .item(i)
+            .map_or_else(Vec::new, |st| st.strings_here());
+        if strings.is_empty() {
+            return none;
+        }
+        let made = faraday_vault::codex32::State::Made;
+        let set = faraday_vault::codex32::SetFacts {
+            threshold: form.k,
+            identifier: form.identifier,
+            length: form.length,
+            unknown: form.unknown,
+            strings: form
+                .indices
+                .iter()
+                .map(|&j| (faraday_plan::codex32::CHARSET[j], made))
+                .collect(),
+        };
+        let keep = KeepStrings { key, set, strings };
+        none.change(keep, false, |_, _| FlowMsg::Own(Own::StringsKept))
     }
 
     /// What the container's Continue does on codex32 item `i`: the card of a set action counts the
@@ -318,25 +351,25 @@ impl BackUp {
     /// strings are typed, they must rebuild this seed with the strings already proved
     /// (`docs/CODEX32.md` §9.4); one that does not stops the item. Then the next string on paper
     /// not yet checked, or the list once every one is.
-    pub(crate) fn c32_next(&mut self, cx: &Ctx<'_>) {
+    pub(crate) fn c32_next(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let Some(i) = self.open_codex() else {
-            return;
+            return FlowFx::<BackUp>::none();
         };
         let Some(form) = self.c32_form(i) else {
-            return;
+            return FlowFx::<BackUp>::none();
         };
         let Some(key) = self
             .fingerprint_of(i)
             .and_then(|fp| cx.view.session.keys().position(fp))
         else {
-            return;
+            return FlowFx::<BackUp>::none();
         };
         let paper = self.paper_of(i).to_vec();
         let Some(st) = self.codex().item(i) else {
-            return;
+            return FlowFx::<BackUp>::none();
         };
         let Some(j) = st.at() else {
-            return;
+            return FlowFx::<BackUp>::none();
         };
         // Each string typed back, by its index: those proved, one for each index, and those
         // waiting for the strings that prove them.
@@ -387,7 +420,7 @@ impl BackUp {
             marks.skipped.retain(|&s| s != (i, x));
         }
         let Some(st) = self.codex_mut().existing_mut(i) else {
-            return;
+            return FlowFx::<BackUp>::none();
         };
         for &x in &now_proved {
             st.prove_index(x);
@@ -399,7 +432,7 @@ impl BackUp {
             st.set_rebuilds(Some(false));
             st.list();
             self.remark();
-            return;
+            return FlowFx::<BackUp>::none();
         }
         if !now_proved.is_empty() {
             st.set_rebuilds(Some(true));
@@ -408,6 +441,7 @@ impl BackUp {
         }
         self.c32_go_on(i, j, &paper, &left);
         self.remark();
+        self.strings_kept(i)
     }
 
     /// Past string `j` of seed `i` once it is typed back: on to the next string on paper not yet
@@ -587,7 +621,7 @@ impl BackUp {
         }
         self.c32_made(i, vec![(j, s)]);
         self.c32_open(j);
-        self.c32_keep(cx)
+        self.c32_keep(cx).and(self.strings_kept(i))
     }
 
     /// The plan a share or a set made changed is saved to the vault, the one place the set's new
@@ -705,6 +739,6 @@ impl BackUp {
         if let Some(&j) = self.paper_of(i).first() {
             self.c32_open(j);
         }
-        self.c32_keep(cx)
+        self.c32_keep(cx).and(self.strings_kept(i))
     }
 }

@@ -2134,6 +2134,41 @@ impl Keys {
         Some(Held(r))
     }
 
+    /// Key `i`'s passphrase as a record of its own (`docs/VAULT.md` §7 type 14), with the key's
+    /// fingerprint, for a vault that keeps it without the words
+    /// (`Reveal::VaultEntry(Part::Passphrase)`). An Electrum key's extension is its passphrase
+    /// (`docs/KEY-FORMS.md` §8.4). `None` for another reason or a key with neither.
+    pub fn passphrase_record(&self, i: usize, why: Reveal) -> Option<Held<faraday_vault::Record>> {
+        use faraday_vault::records::{field, kind};
+        if why != Reveal::VaultEntry(Part::Passphrase) {
+            return None;
+        }
+        let e = self.entries.get(i)?;
+        let typed = match (&e.key.passphrase, &e.key.electrum) {
+            (Some(p), _) => p.as_bytes(),
+            (None, Some(kept)) => kept.extension().as_bytes(),
+            (None, None) => return None,
+        };
+        if typed.is_empty() {
+            return None;
+        }
+        Some(Held(
+            faraday_vault::Record::new(kind::PASSPHRASE)
+                .with(field::PASSPHRASE_KEY, &e.info.fingerprint.0)
+                .with(field::PASSPHRASE, typed),
+        ))
+    }
+
+    /// Whether `typed` is what key `i` is loaded with beside its words: its passphrase, or an
+    /// Electrum key's extension, compared in constant time.
+    pub(crate) fn passphrase_or_extension_is(&self, i: usize, typed: &str) -> bool {
+        self.passphrase_matches(i, typed)
+            || self
+                .electrum_kept(i)
+                .map(crate::electrum::Kept::extension)
+                .is_some_and(|x| !x.is_empty() && bool::from(x.as_bytes().ct_eq(typed.as_bytes())))
+    }
+
     // ---- shown on Explore, each behind its eye ----
 
     /// Key `i`'s master seed as Explore shows it (`Reveal::SeedShown`):

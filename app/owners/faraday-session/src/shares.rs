@@ -20,9 +20,9 @@ use faraday_text::Text;
 
 use crate::together::Together;
 
-/// The most choices of shares tried for the SLIP-39 shares of one header: shares of one set are
-/// right at the first, and the shares of two splits mixed take a few. Past it nothing more is
-/// offered.
+/// The most choices of shares tried for the SLIP-39 shares of one header, and the most choices of
+/// whole groups: shares of one set are right at the first, and the shares of two splits mixed take
+/// a few. Past it no more are looked for, what was found whole is offered, and the line says so.
 const CHOICES_TRIED: usize = 1024;
 
 /// The distinct shares of one set, each with the files that hold it: the first is the one used,
@@ -345,17 +345,19 @@ fn slip_sets(c: &Compute, held: &[Share]) -> (Vec<Whole>, Option<Text>) {
     let mut tries = CHOICES_TRIED;
     let mut left: Vec<usize> = (0..held.len()).collect();
     let mut groups = groups_of(held, &mut left, &mut tries);
+    // Joining the groups found has tries of its own.
+    let mut joins = CHOICES_TRIED;
     let mut sets: Vec<Whole> = Vec::new();
-    // The shares of whole groups that make no seed.
-    let mut apart: Vec<usize> = Vec::new();
+    // The shares that are each a whole set by itself, where another whole group says another seed.
+    let mut alone: Vec<Group> = Vec::new();
     // The groups the sets found have a whole one of.
     let mut read: Vec<u8> = Vec::new();
-    let mut last: Option<(Ems, Fingerprint)> = None;
+    let mut seeds: Vec<(Ems, Fingerprint)> = Vec::new();
     loop {
         let all: Vec<usize> = (0..groups.len()).collect();
         let place = |g: usize| groups[g].index;
         let mut holds = |at: &[usize]| makes(held, &groups, at).is_some();
-        let Some(chosen) = choose(&all, need, &place, &mut holds, &mut tries) else {
+        let Some(chosen) = choose(&all, need, &place, &mut holds, &mut joins) else {
             break;
         };
         let Some(ems) = makes(held, &groups, &chosen) else {
@@ -382,10 +384,11 @@ fn slip_sets(c: &Compute, held: &[Share]) -> (Vec<Whole>, Option<Text>) {
         // whole group says another.
         let told = need > 1 || set.iter().any(|g| groups[*g].told);
         if !told && (set.len() < groups.len() || !sets.is_empty()) {
-            // Nothing here tells which is right; those a digest speaks for are still found.
-            let untold = groups.iter().filter(|g| !g.told);
-            apart.extend(untold.flat_map(Group::all));
-            groups.retain(|g| g.told);
+            // Nothing here tells which is right; those a digest speaks for are still found, and
+            // say which of these are of their seed.
+            let (told, untold) = groups.into_iter().partition(|g| g.told);
+            groups = told;
+            alone.extend::<Vec<Group>>(untold);
             continue;
         }
         let mut used: Vec<usize> = chosen
@@ -394,7 +397,7 @@ fn slip_sets(c: &Compute, held: &[Share]) -> (Vec<Whole>, Option<Text>) {
             .collect();
         used.sort_unstable();
         // Another split of the seed just read has its fingerprint: no second stretch.
-        let known = last.as_ref().filter(|(e, _)| same_ems(e, &ems));
+        let known = seeds.iter().find(|(e, _)| same_ems(e, &ems));
         let made = known.map(|(_, fp)| *fp).or_else(|| {
             let shares = taken(held, &used);
             fingerprint(c, Material::Slip39(&shares), "", Network::Mainnet)
@@ -402,7 +405,7 @@ fn slip_sets(c: &Compute, held: &[Share]) -> (Vec<Whole>, Option<Text>) {
         let Some(fingerprint) = made else {
             break;
         };
-        last = Some((ems, fingerprint));
+        seeds.push((ems, fingerprint));
         let spare = set
             .iter()
             .flat_map(|g| groups[*g].all())
@@ -429,9 +432,27 @@ fn slip_sets(c: &Compute, held: &[Share]) -> (Vec<Whole>, Option<Text>) {
         left = other;
         first.spare.extend::<Vec<usize>>(unread);
     }
-    left.extend(apart);
+    // A share alone that gives the seed of a set found is another way to it.
+    for group in alone {
+        let ems = slip39::recover_ems(&taken(held, &group.used)).ok();
+        let of = ems.and_then(|ems| seeds.iter().find(|(e, _)| same_ems(e, &ems)));
+        match of {
+            Some((_, fingerprint)) => sets.push(Whole {
+                fingerprint: *fingerprint,
+                used: group.used,
+                spare: group.spare,
+            }),
+            None => left.extend(group.all()),
+        }
+    }
     left.extend(groups.iter().flat_map(Group::all));
-    let line = (!left.is_empty()).then(|| short(held, &left, &groups, need));
+    let line = (!left.is_empty()).then(|| {
+        if tries == 0 || joins == 0 {
+            counted(EN.inbox_slip_39_untried, &[left.len()])
+        } else {
+            short(held, &left, &groups, need)
+        }
+    });
     (sets, line)
 }
 

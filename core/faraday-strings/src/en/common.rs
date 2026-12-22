@@ -737,6 +737,8 @@ macro_rules! words_common {
     inbox_slip_39_shares: "SLIP-39 shares · {} of {} in Files",
     /// A SLIP-39 set of several groups, short of a group. `{}`: the groups complete, the groups needed.
     inbox_slip_39_groups: "SLIP-39 shares · {} of {} groups in Files",
+    /// SLIP-39 shares of more than one set, too many to look through. `{}`: how many are left.
+    inbox_slip_39_untried: "SLIP-39 shares · {} in Files are too many to try. Remove the shares of the other set",
     /// SLIP-39 shares enough in number that make no seed. `{}`: how many there are.
     inbox_slip_39_apart: "SLIP-39 shares · {} in Files do not make a seed",
     /// Text in `found_in`.

@@ -4,6 +4,7 @@
 use faraday_app_test::{TestView, test_compute};
 use faraday_crypto::Zeroizing;
 use faraday_kernel::session::NoRandomness;
+use faraday_kernel::vaults::{Known, KnownRecord, Name, Unread};
 use faraday_kernel::{Carried, ChangeId, Feature};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN};
@@ -352,6 +353,25 @@ fn what_the_lock_did_is_carried_once() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = State::new(Outcomes::default());
+    let kept = || crate::Kept {
+        vault: [7; 32],
+        holds: vec![
+            KnownRecord {
+                name: Name::string("73c5da0a", 2, *b"cash", b'c'),
+                known: Known::Unknown(Unread::NoKey),
+                loaded: true,
+                beside: true,
+                wallets: vec![Text::of("ab"), Text::of("cd")],
+            },
+            KnownRecord {
+                name: Name::wallet("ab"),
+                known: Known::Plans,
+                loaded: false,
+                beside: false,
+                wallets: Vec::new(),
+            },
+        ],
+    };
     state.outcomes.push(crate::Outcome {
         id: None,
         name: Text::of("a.kdbx"),
@@ -360,16 +380,19 @@ fn what_the_lock_did_is_carried_once() {
             digest: [4; 32],
             step_dropped: true,
         },
+        kept: Some(kept()),
     });
     state.outcomes.push(crate::Outcome {
         id: None,
         name: Text::of("b.kdbx"),
         how: How::Lost(Why::Full(12)),
+        kept: None,
     });
     let mut carried = Carried::empty();
     VaultSeal::carry(&mut state, &mut carried);
     let (next, _) = VaultSeal::start(&mut carried, &cx);
     assert_eq!(next.last().0.len(), 2);
+    assert_eq!(next.last().0[0].kept, Some(kept()));
     assert!(next.last().lost());
     assert_eq!(next.last().0[1].how, How::Lost(Why::Full(12)));
     assert!(matches!(

@@ -126,6 +126,15 @@ pub fn read_wallet(c: &Compute, text: &str) -> Result<WalletPolicy, Refusal> {
     Ok(policy)
 }
 
+/// Costs a wallet's read. The wallet a vault's record describes: read as
+/// [`read_wallet`] reads it, else as a policy alone, for a record written
+/// with a key that names no origin.
+pub fn described(c: &Compute, text: &str) -> Option<WalletPolicy> {
+    read_wallet(c, text)
+        .ok()
+        .or_else(|| WalletPolicy::parse_any(c, text).ok())
+}
+
 /// Reads one split sheet of a wallet's description, or another piece of one, to be put together
 /// with the others (`faraday_codec::pieces::Pieces`).
 ///

@@ -1,34 +1,49 @@
 //! The board as the board organism is given it: the drawn view and what the board holds, as a
 //! model of the kit (`faraday-organisms` `board`). Reads and does not work anything out; each press
-//! is the press of `act.rs`.
+//! is the owner's: what it makes of a press of the board (`faraday_board::act`).
 
+use faraday_board::menu::MenuRow;
+use faraday_board::plans::read_only_buttons;
+use faraday_board::view::{BoardView, CardView, ChipView, Entry, StickView, VaultView, ZoneView};
+use faraday_board::{BoardPress, BoardState, Chip, Thing, Zone};
 use faraday_organisms::board::{
     BoardModel, ButtonRow, ChipModel, ChipTone, Fact, FormModel, GroupModel, KeepsModel, Narrow,
     PlaceModel, SheetModel, SheetRow, SoftwareModel, StickModel, VaultModel, ZoneModel,
 };
 use faraday_organisms::{FieldEdit, FieldModel, Icon, KeyFn, Look, Offered, Shown};
 use faraday_plan::{AloneKind, Found, Lost};
-use faraday_present::FlowPress;
+use faraday_port::event::Typed;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::menu::MenuRow;
-use super::plans::read_only_buttons;
-use super::view::{BoardView, CardView, ChipView, Entry, StickView, VaultView, ZoneView};
-use super::{BoardPress, BoardState, Chip, Thing, Zone};
-use crate::{Press, Step};
+/// What the board's presses are to the page that shows it.
+pub struct Presses<A> {
+    /// A press on the board.
+    pub board: fn(BoardPress) -> A,
+    /// **Add a passphrase**, where the page takes it.
+    pub passphrase: Option<fn() -> A>,
+}
 
 /// Where the places' names can be typed: with a vault of the flow open (before the lock), and the
 /// field of the one being typed, as its owner holds it.
-pub struct Naming<'s> {
+pub struct Naming<'s, A> {
     /// A name is typed by a press on it.
     pub open: bool,
     /// The place being typed, with its field.
     pub field: Option<(usize, &'s faraday_text_field::State)>,
+    /// The name of a place pressed.
+    pub rename: fn(usize) -> A,
+    /// A press in the field.
+    pub at: fn(faraday_text_field::Press) -> A,
+    /// A key typed in the field.
+    pub key: fn(Typed) -> A,
 }
 
 /// The name's field: its text with the caret and the selection in it, as the part reads them.
-fn name_field<'s>(f: &'s faraday_text_field::State) -> FieldModel<'s, Act> {
+fn name_field<'s, A: 'static>(
+    f: &'s faraday_text_field::State,
+    n: &Naming<'s, A>,
+) -> FieldModel<'s, A> {
     let r = f.read(0);
     let e = r.edit();
     FieldModel {
@@ -36,9 +51,7 @@ fn name_field<'s>(f: &'s faraday_text_field::State) -> FieldModel<'s, Act> {
         text: Shown::secret(r.text()),
         focused: true,
         error: None,
-        offered: Offered::Yes(FlowPress::Own(Press::NameBox(
-            faraday_text_field::Press::Field,
-        ))),
+        offered: Offered::Yes((n.at)(faraday_text_field::Press::Field)),
         edit: Some(FieldEdit {
             first: 0,
             caret: e.caret,
@@ -46,16 +59,9 @@ fn name_field<'s>(f: &'s faraday_text_field::State) -> FieldModel<'s, Act> {
         }),
         keys: KeyFn::new(
             faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
-            |t| FlowPress::Own(Press::NameKey(t)),
+            n.key,
         ),
     }
-}
-
-/// What a press on the board is to the page: the flow's own press.
-pub type Act = FlowPress<Step, Press>;
-
-fn act(p: BoardPress) -> Act {
-    FlowPress::Own(Press::Board(Box::new(p)))
 }
 
 /// Where a zone's label reads, if it has one of its own.
@@ -81,7 +87,7 @@ fn glyph(t: Thing) -> Option<Icon> {
     }
 }
 
-fn chip<'s>(c: &'s ChipView, state: &BoardState) -> ChipModel<'s, Act> {
+fn chip<'s, A>(c: &'s ChipView, state: &BoardState, act: fn(BoardPress) -> A) -> ChipModel<'s, A> {
     let tone = if state.held == Some(c.chip) {
         ChipTone::Held
     } else if c.warn {
@@ -126,7 +132,12 @@ fn chip<'s>(c: &'s ChipView, state: &BoardState) -> ChipModel<'s, Act> {
     }
 }
 
-fn entry<'s>(e: &'s Entry, v: &BoardView, state: &BoardState) -> ChipModel<'s, Act> {
+fn entry<'s, A>(
+    e: &'s Entry,
+    v: &BoardView,
+    state: &BoardState,
+    act: fn(BoardPress) -> A,
+) -> ChipModel<'s, A> {
     let vault = match e.chip.thing() {
         Thing::Vault(n) => Some(n),
         _ => None,
@@ -171,42 +182,58 @@ fn entry<'s>(e: &'s Entry, v: &BoardView, state: &BoardState) -> ChipModel<'s, A
 fn takes_held(z: Zone, v: &BoardView, state: &BoardState) -> bool {
     state
         .held
-        .is_some_and(|c| super::takes(&v.shape, z, c.thing(), v.locked))
+        .is_some_and(|c| faraday_board::takes(&v.shape, z, c.thing(), v.locked))
 }
 
-fn zone<'s>(z: &'s ZoneView, v: &BoardView, state: &BoardState) -> ZoneModel<'s, Act> {
+fn zone<'s, A>(
+    z: &'s ZoneView,
+    v: &BoardView,
+    state: &BoardState,
+    act: fn(BoardPress) -> A,
+) -> ZoneModel<'s, A> {
     ZoneModel {
         label: zone_label(z.zone),
-        chips: z.chips.iter().map(|c| chip(c, state)).collect(),
+        chips: z.chips.iter().map(|c| chip(c, state, act)).collect(),
         drop: Some(act(BoardPress::Zone(z.zone))),
         takes: takes_held(z.zone, v, state),
     }
 }
 
-fn vault<'s>(v: &'s VaultView, view: &BoardView, state: &BoardState) -> VaultModel<'s, Act> {
+fn vault<'s, A>(
+    v: &'s VaultView,
+    view: &BoardView,
+    state: &BoardState,
+    act: fn(BoardPress) -> A,
+) -> VaultModel<'s, A> {
     VaultModel {
-        head: chip(&v.head, state),
+        head: chip(&v.head, state, act),
         sealed: Shown::plain(&v.sealed),
         sealed_short: Shown::plain(&v.sealed_short),
-        inside: zone(&v.inside, view, state),
+        inside: zone(&v.inside, view, state, act),
     }
 }
 
-fn stick<'s>(s: &'s StickView, v: &BoardView, state: &BoardState) -> StickModel<'s, Act> {
+fn stick<'s, A>(
+    s: &'s StickView,
+    v: &BoardView,
+    state: &BoardState,
+    act: fn(BoardPress) -> A,
+) -> StickModel<'s, A> {
     StickModel {
         label: Shown::plain(&s.label),
         remove: (v.custom && !(v.locked && !s.files.chips.is_empty())).then(|| act(s.remove)),
-        vaults: s.vaults.iter().map(|x| vault(x, v, state)).collect(),
-        files: zone(&s.files, v, state),
+        vaults: s.vaults.iter().map(|x| vault(x, v, state, act)).collect(),
+        files: zone(&s.files, v, state, act),
     }
 }
 
-fn place<'s>(
+fn place<'s, A: 'static>(
     c: &'s CardView,
     v: &BoardView,
     state: &BoardState,
-    naming: &Naming<'s>,
-) -> PlaceModel<'s, Act> {
+    naming: Option<&Naming<'s, A>>,
+    act: fn(BoardPress) -> A,
+) -> PlaceModel<'s, A> {
     let asks = (state.removing_place == Some(c.p))
         .then_some(c.holds.as_ref())
         .flatten()
@@ -219,16 +246,17 @@ fn place<'s>(
         });
     PlaceModel {
         name: Shown::plain(&c.name),
-        rename: (naming.open && !v.locked && naming.field.is_none_or(|(p, _)| p != c.p))
-            .then_some(FlowPress::Own(Press::Rename(c.p))),
-        field: naming
-            .field
-            .filter(|(p, _)| *p == c.p)
-            .map(|(_, f)| name_field(f)),
+        rename: naming
+            .filter(|n| n.open && !v.locked && n.field.is_none_or(|(p, _)| p != c.p))
+            .map(|n| (n.rename)(c.p)),
+        field: naming.and_then(|n| {
+            let (_, f) = n.field.filter(|(p, _)| *p == c.p)?;
+            Some(name_field(f, n))
+        }),
         remove: (v.custom && v.places.len() > 1 && (!v.locked || c.p + 1 == v.places.len()))
             .then(|| act(BoardPress::RemovePlace(c.p))),
-        paper: zone(&c.paper, v, state),
-        sticks: c.sticks.iter().map(|s| stick(s, v, state)).collect(),
+        paper: zone(&c.paper, v, state, act),
+        sticks: c.sticks.iter().map(|s| stick(s, v, state, act)).collect(),
         add_stick: v.custom.then(|| {
             (
                 Shown::plain(EN.board_add_stick),
@@ -256,7 +284,7 @@ fn place<'s>(
 
 /// The sheet the board has open, if one: a chip's menu, then the question after a drop, then the
 /// one after partial descriptions.
-fn sheet<'s>(state: &'s BoardState) -> Option<SheetModel<'s, Act>> {
+fn sheet<'s, A>(state: &'s BoardState, act: fn(BoardPress) -> A) -> Option<SheetModel<'s, A>> {
     if let Some(m) = &state.menu {
         let rows = m
             .rows
@@ -324,15 +352,16 @@ fn sheet<'s>(state: &'s BoardState) -> Option<SheetModel<'s, Act>> {
     None
 }
 
-fn group<'s>(
+fn group<'s, A>(
     head: Shown<'s>,
     entries: &'s [Entry],
     v: &BoardView,
     state: &BoardState,
-) -> GroupModel<'s, Act> {
+    act: fn(BoardPress) -> A,
+) -> GroupModel<'s, A> {
     GroupModel {
         head,
-        chips: entries.iter().map(|e| entry(e, v, state)).collect(),
+        chips: entries.iter().map(|e| entry(e, v, state, act)).collect(),
     }
 }
 
@@ -369,12 +398,14 @@ fn checks(v: &BoardView) -> Vec<(Shown<'static>, Fact)> {
 
 /// The board's model: the read-only board's buttons, or, once opened for changes, the places,
 /// the software and the list of what can be placed.
-pub fn model<'s>(
+pub fn model<'s, A: 'static>(
     v: &'s BoardView,
     state: &'s BoardState,
-    naming: &Naming<'s>,
-) -> BoardModel<'s, Act> {
-    let mut buttons: Vec<ButtonRow<'s, Act>> = Vec::new();
+    naming: Option<&Naming<'s, A>>,
+    presses: &Presses<A>,
+) -> BoardModel<'s, A> {
+    let act = presses.board;
+    let mut buttons: Vec<ButtonRow<'s, A>> = Vec::new();
     if !v.custom {
         buttons.extend(read_only_buttons(v).into_iter().map(|b| ButtonRow {
             label: Shown::plain(b.label),
@@ -404,27 +435,35 @@ pub fn model<'s>(
     }
     let mut list = Vec::new();
     if v.custom {
-        list.push(group(Shown::plain(EN.board_seeds), &v.seeds, v, state));
+        list.push(group(Shown::plain(EN.board_seeds), &v.seeds, v, state, act));
         list.push(group(
             Shown::plain(EN.board_passphrases),
             &v.passes,
             v,
             state,
+            act,
         ));
         list.push(group(
             Shown::plain(EN.board_wallet_description),
             &v.description,
             v,
             state,
+            act,
         ));
-        list.push(group(Shown::plain(EN.board_vaults), &v.vaults, v, state));
+        list.push(group(
+            Shown::plain(EN.board_vaults),
+            &v.vaults,
+            v,
+            state,
+            act,
+        ));
         for g in v.c32.iter().chain(&v.parts) {
-            list.push(group(Shown::plain(&g.head), &g.strings, v, state));
+            list.push(group(Shown::plain(&g.head), &g.strings, v, state, act));
         }
         if let Some(e) = &v.software_entry {
             list.push(GroupModel {
                 head: Shown::plain(EN.board_watch_only),
-                chips: vec![entry(e, v, state)],
+                chips: vec![entry(e, v, state, act)],
             });
         }
         if v.vault_room {
@@ -437,22 +476,22 @@ pub fn model<'s>(
     }
     BoardModel {
         buttons,
-        sheet: sheet(state),
+        sheet: sheet(state, act),
         places: v
             .places
             .iter()
-            .map(|c| place(c, v, state, naming))
+            .map(|c| place(c, v, state, naming, act))
             .collect(),
         add_place: (v.custom && v.room)
             .then(|| (Shown::plain(EN.board_add_place), act(BoardPress::AddPlace))),
         software: v.software.as_ref().map(|s| SoftwareModel {
             title: Shown::plain(&s.title),
             remove: (v.custom && !v.locked).then(|| act(BoardPress::RemoveSoftware)),
-            scanned: zone(&s.scanned, v, state),
+            scanned: zone(&s.scanned, v, state, act),
             stick: s
                 .stick
                 .as_ref()
-                .map(|z| (Shown::plain(&s.stick_label), zone(z, v, state))),
+                .map(|z| (Shown::plain(&s.stick_label), zone(z, v, state, act))),
         }),
         list,
         narrow: v.custom.then(|| {
@@ -475,13 +514,16 @@ pub fn model<'s>(
         warnings,
         // A single key with no passphrase: the line and its action, which open Create on the
         // key's slot (`docs/BACKUP-FLOW.md` §10.3).
-        advice: v.check.passphrase_apart.then(|| {
-            Box::new((
-                Shown::plain(EN.plan_passphrase_apart),
-                Shown::plain(EN.plan_add_passphrase),
-                FlowPress::Own(Press::AddPassphrase),
-            ))
-        }),
+        advice: presses
+            .passphrase
+            .filter(|_| v.check.passphrase_apart)
+            .map(|add| {
+                Box::new((
+                    Shown::plain(EN.plan_passphrase_apart),
+                    Shown::plain(EN.plan_add_passphrase),
+                    add(),
+                ))
+            }),
         let_go: state
             .held
             .map(|_| (Shown::plain(EN.board_menu_cancel), act(BoardPress::LetGo))),

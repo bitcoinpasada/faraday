@@ -3,6 +3,7 @@
 //! which this composite asks for with an out (`Out::Open`); the page that answers is the
 //! parent's to route.
 
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{FileKind, FileView, Found, WaitingItem};
 use faraday_kernel::vaults::FileIs;
 use faraday_kernel::{FileId, Public, View};
@@ -55,7 +56,9 @@ pub enum Offer {
     /// Back up the loaded wallet the file describes.
     BackUp(FileId),
     /// Make a wallet of the seed the file makes (the Inbox panel's Make it a wallet).
-    MakeWallet(FileId),
+    MakeWallet(FileId, Fingerprint),
+    /// Make a watch-only wallet of the account key of the file.
+    MakeWatchOnly(FileId),
     /// Unlock the vault file: the vault owner's Unlock on it.
     Unlock(FileId),
     /// View the contents of the vault open from the file.
@@ -65,10 +68,6 @@ pub enum Offer {
     LoadWithKeys(FileId, u16),
     /// Lock, on an open vault's file: the app's Lock, which seals every open vault.
     Lock(FileId),
-    /// Load the seed several Inbox files make only together (a words file with its passphrase
-    /// file, the parts of a split seed), by one of them: the Found panel's row, which reads each
-    /// file and asks the session for one key.
-    LoadTogether(FileId),
 }
 
 /// The flow a read card's way takes a public code to, once it is filed (`Msg::TakeFor`): the offer
@@ -133,12 +132,12 @@ impl Offer {
             | Offer::AddToVault(f)
             | Offer::ShowQr(f)
             | Offer::BackUp(f)
-            | Offer::MakeWallet(f)
+            | Offer::MakeWallet(f, _)
+            | Offer::MakeWatchOnly(f)
             | Offer::Unlock(f)
             | Offer::ViewContents(f)
             | Offer::LoadWithKeys(f, _)
-            | Offer::Lock(f)
-            | Offer::LoadTogether(f) => Some(f),
+            | Offer::Lock(f) => Some(f),
             Offer::RestoreShares => None,
         }
     }
@@ -165,7 +164,6 @@ impl Offer {
             | Offer::LoadWithKeys(..)
             | Offer::AddToVault(_)
             | Offer::Lock(_)
-            | Offer::LoadTogether(_)
             | Offer::SpendFromBackup(_)
             | Offer::SpendFromWords(_)
             | Offer::UseKey(_)
@@ -176,8 +174,9 @@ impl Offer {
             | Offer::Restore(_)
             | Offer::RestoreGpg(_)
             | Offer::RestoreShares
-            | Offer::BackUp(_) => true,
-            Offer::MakeWallet(_) => false,
+            | Offer::BackUp(_)
+            | Offer::MakeWallet(..)
+            | Offer::MakeWatchOnly(_) => true,
         }
     }
 
@@ -192,6 +191,7 @@ impl Offer {
                 | Offer::CheckBackup(_)
                 | Offer::OpenCode(_)
                 | Offer::SpendFromWords(_)
+                | Offer::MakeWallet(..)
         )
     }
 }
@@ -219,13 +219,12 @@ pub(crate) fn label(offer: Offer, shares: usize) -> Text {
         Offer::AddToVault(_) => Text::of(EN.add_to_vault_button),
         Offer::ShowQr(_) => Text::of(EN.show_as_qr),
         Offer::BackUp(_) => Text::of(EN.backups_back_up),
-        Offer::MakeWallet(_) => Text::of(EN.inbox_panel_make_wallet),
+        Offer::MakeWallet(..) | Offer::MakeWatchOnly(_) => Text::of(EN.inbox_panel_make_wallet),
         Offer::Unlock(_) => Text::of(EN.inbox_actions_unlock),
         Offer::ViewContents(_) => Text::of(EN.vault_view_contents),
         Offer::LoadWithKeys(_, 1) => Text::of(EN.vault_load_wallet_keys),
         Offer::LoadWithKeys(_, n) => Text::fill(EN.vault_load_wallets, &[&n.to_string()]),
         Offer::Lock(_) => Text::of(EN.vault_lock),
-        Offer::LoadTogether(_) => Text::of(EN.inbox_actions_load),
     }
 }
 

@@ -1415,17 +1415,6 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         assert!(matches!(fx.outs.as_slice(), [Out::Open(p)] if *p == crate::Page::Wallets(page)));
         assert!(matches!(fx.thens.as_slice(), [Msg::Wallets(_)]));
     }
-    // The Found panel's Load of a seed several files make goes back to Files, on its own page.
-    let fx = seen(Device::update(
-        &mut state,
-        Msg::Offered(Offer::LoadTogether(id)),
-        &cx,
-    ));
-    assert!(fx.outs.is_empty());
-    assert!(matches!(
-        fx.thens.as_slice(),
-        [Msg::Files(faraday_files_area::Msg::LoadTogether(f))] if *f == id
-    ));
     // The area draws exactly the offers the device routes.
     for offer in [
         Offer::Sign(id),
@@ -1449,12 +1438,12 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::AddToVault(id),
         Offer::ShowQr(id),
         Offer::BackUp(id),
-        Offer::MakeWallet(id),
+        Offer::MakeWallet(id, faraday_bip::keys::Fingerprint([1; 4])),
+        Offer::MakeWatchOnly(id),
         Offer::Unlock(id),
         Offer::ViewContents(id),
         Offer::LoadWithKeys(id, 2),
         Offer::Lock(id),
-        Offer::LoadTogether(id),
     ] {
         // A vault file's lines go up to the vault owner instead (`vault_ask`), never both ways.
         let up = crate::update::vault_ask(offer).is_some();
@@ -1463,7 +1452,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     }
 }
 
-/// Invariant: With a stick in, a file's offer that takes its seed or key (Load, Restore, Check a backup, Open code, Spend from the words) waits under the Pull sheet and goes on once the stick is out; one that takes no secret goes on at once.
+/// Invariant: With a stick in, a file's offer that takes its seed or key (Load, Restore, Check a backup, Open code, Spend from the words, a seed made a wallet) waits under the Pull sheet and goes on once the stick is out; one that takes no secret goes on at once.
 /// Regression: The offer opened its page with the stick in and was refused there, so the press had to be made again.
 /// Owner: app
 #[test]
@@ -1488,6 +1477,7 @@ fn an_offer_that_takes_a_secret_waits_for_the_stick_to_be_pulled() {
         Offer::CheckBackup(id),
         Offer::OpenCode(id),
         Offer::SpendFromWords(id),
+        Offer::MakeWallet(id, faraday_bip::keys::Fingerprint([1; 4])),
     ] {
         let fx = seen(Device::update(&mut state, Msg::Offered(offer), &with.ctx()));
         assert!(fx.outs.is_empty(), "no page opens yet");

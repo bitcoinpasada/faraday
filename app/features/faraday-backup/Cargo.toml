@@ -22,11 +22,17 @@ faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-paper = { path = "../../../core/faraday-paper" }
 faraday-plan = { path = "../../../core/faraday-plan" }
 faraday-text = { path = "../../../core/faraday-text" }
+faraday-board = { path = "../../parts/faraday-board" }
 faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-pass-field = { path = "../../parts/faraday-pass-field" }
 faraday-copy-check = { path = "../../parts/faraday-copy-check" }
 faraday-word-grid = { path = "../../parts/faraday-word-grid" }
 faraday-vault = { path = "../../../core/faraday-vault" }
+
+[features]
+# What the backup model test reads of the state (`tools/faraday-backup-model`); a dev-dependency turns
+# it on, never a normal one.
+test-support = []
 
 [dev-dependencies]
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }

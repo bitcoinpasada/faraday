@@ -87,15 +87,12 @@ impl Marks {
             .filter_map(|key| {
                 let fp = session.key(key)?.fingerprint;
                 let k = keys.position(fp)?;
-                let holds = |with_pass: bool| {
-                    store
-                        .records(id)
-                        .of(kind::KEY)
-                        .any(|(i, r)| store.key_record_holds(c, keys, id, (i, r), k, with_pass))
-                };
-                let mark = if holds(true) {
+                let records = || store.records(id).of(kind::KEY);
+                let is = |r| store.key_record_is(c, keys, id, r, k);
+                let words = |r| store.key_record_holds(c, keys, id, r, k, false);
+                let mark = if records().any(is) {
                     VaultMark::InVault
-                } else if holds(false) {
+                } else if records().any(words) {
                     VaultMark::Words
                 } else {
                     VaultMark::NotSaved

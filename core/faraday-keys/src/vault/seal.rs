@@ -125,6 +125,7 @@ impl OpenVaults {
             unreadable,
             version: 0,
             facts: (0..records_len).map(|_| OnceCell::new()).collect(),
+            compared: (0..records_len).map(|_| Cell::new(None)).collect(),
             used: OnceCell::new(),
             uuids: OnceCell::new(),
             sealing: false,

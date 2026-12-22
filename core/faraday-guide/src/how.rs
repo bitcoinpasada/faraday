@@ -1737,7 +1737,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::PaperForm"), p("GF(32) multiplication, the checksum's residue and the alphabet's lookup are written without a branch or a table index on a symbol's value, as the code documents; the code states no other timing."), p("The work set's rows and strings are lent only for a paper form; the strings and the seed are wiped on drop.")],
         limits: &[p("A worksheet refuses a length that is not codex32's and a symbol outside the bech32 alphabet."), p("A scheme takes any threshold up to 9 and up to 31 strings."), p("The set is not made before every character is in.")],
         own_calls: &[p("A further share is derived only from exactly k strings at an index not in use. Conservative, F90.")],
-        screens: &["faraday-keygen", "faraday-backup", "faraday-codex-shares"],
+        screens: &["faraday-keygen", "faraday-backup", "faraday-codex-shares", "faraday-session"],
         from_step: &[],
     },
     Block {
@@ -1817,7 +1817,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::BackupStick"), p("Not applicable: the secret is copied into a file's bytes, not compared or computed on here."), p("The file's bytes are a zeroizing buffer, and the pixels drawn for a picture are wiped once it is made.")],
         limits: &[p("A SeedQR file is made for English words only."), p("A key with no words gets no words file, and a key with no passphrase no passphrase file."), p("A codex32 string this session does not hold gets no file.")],
         own_calls: &[p("A secret goes to a stick only for the backup-stick reason, and only the part that reason names. Conservative."), w("no decision")],
-        screens: &["faraday-backup-flow", "faraday-backup", "faraday-backups-list", "faraday-vault-contents", "faraday-vault-seal", "faraday-wallets"],
+        screens: &["faraday-backup-flow", "faraday-backup", "faraday-backups-list", "faraday-vault-contents", "faraday-vault-seal", "faraday-vaults", "faraday-wallets"],
         from_step: &[],
     },
     Block {

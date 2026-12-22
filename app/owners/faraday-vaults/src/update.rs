@@ -880,6 +880,11 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .done(id, Done::Vaults(vaults::Done::BackupSave(answer)))
                 .and(told)
         }
+        // Back up's Lock and write: whether every vault of the plan holds what the plan puts in it.
+        AnyChange::Vaults(Change::BackupLock(ask)) => {
+            let answer = crate::backup_save::lock(state, *ask, cx);
+            Effects::none().done(id, Done::Vaults(vaults::Done::BackupLock(answer)))
+        }
         // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.
         AnyChange::Vaults(Change::FlowUnlock(ask)) => crate::flow_unlock::asked(state, id, ask, cx),
         // A backup flow's Make: the key made, into every vault given or into none.
@@ -887,6 +892,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             let (answer, told) = crate::put_every::put_every(state, every, cx);
             Effects::none()
                 .done(id, Done::Vaults(vaults::Done::PutEvery(answer)))
+                .and(told)
+        }
+        // A wallet's Copy the key: what each vault added after the lock takes, or nothing at all.
+        AnyChange::Vaults(Change::WalletCopy(ask)) => {
+            let (answer, told) = crate::wallet_copy::copy(state, &ask, cx);
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::WalletCopy(answer)))
                 .and(told)
         }
         // The vaults a backup's plan let go of after its key was made.
@@ -899,13 +911,14 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
             let result = plan_change(state, *plan.0, cx);
-            // What the plans note (a wallet's coins last moved) is read again at once, not at
-            // the next wall second.
-            if !state.seal.sealing() {
-                state.open.warm(cx.compute);
-                state.open.warm_kept(cx.compute, cx.view.session);
-            }
-            Effects::none().done(id, Done::Vaults(vaults::Done::Plan(result)))
+            let told = match result {
+                Ok(first) => put_told(state, first, cx),
+                Err(_) => Effects::none(),
+            };
+            let result = result.map(|_| ());
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::Plan(result)))
+                .and(told)
         }
         // The nonce check's signatures noted (03 §7.5), answered `()` in every case.
         AnyChange::Vaults(Change::NoteNonces(note)) => {
@@ -1156,12 +1169,12 @@ pub(crate) fn put_refusal(
 
 /// A plan change made on the store. Every vault it would write is checked first (open, writable,
 /// not keeping the plan for the other key order, room for the record): one refusal writes
-/// nothing anywhere (`main`'s `plan_save_with`).
+/// nothing anywhere (`main`'s `plan_save_with`). The first vault it changed, if any.
 fn plan_change(
     state: &mut State,
     change: vaults::PlanChange,
     cx: &Ctx<'_>,
-) -> Result<(), vaults::PlanRefusal> {
+) -> Result<Option<VaultId>, vaults::PlanRefusal> {
     use faraday_vault_seal::plan::{self, NotSaved};
     use vaults::{PlanChange, PlanRefusal};
     let c = cx.compute;
@@ -1198,26 +1211,30 @@ fn plan_change(
                     Err(e) => return Err(why(e)),
                 }
             }
+            let mut first = None;
             for (v, p) in made {
                 if plan::write(&mut state.open.store, v, p).is_ok() {
                     state.open.edited(v);
+                    first = first.or(Some(v));
                 }
             }
-            Ok(())
+            Ok(first)
         }
     }
 }
 
 /// The plan saved into the vault that keeps it (`keepers`), else the current one, and into the
 /// flow's other vaults; the vaults the answers leave out lose theirs. `main`'s `plan_save_vaults`
-/// and `plan_left_out`: outside a flow nothing is left out, so nothing is deleted.
+/// and `plan_left_out`: outside a flow nothing is left out, so nothing is deleted. The first vault
+/// it changed, none where each kept that plan already: who reads the vaults' plans is told of that
+/// one and reads them all.
 pub(crate) fn save_plan(
     state: &mut State,
     save: &vaults::PlanSave,
     ids: &[faraday_keys::vault::VaultId],
     keepers: &[faraday_keys::vault::VaultId],
     cx: &Ctx<'_>,
-) -> Result<(), vaults::PlanRefusal> {
+) -> Result<Option<VaultId>, vaults::PlanRefusal> {
     use faraday_vault_seal::plan::{self, NotSaved, PlanSource};
     use vaults::PlanRefusal;
     let c = cx.compute;
@@ -1250,7 +1267,7 @@ pub(crate) fn save_plan(
             .iter()
             .any(|&v| save.answers.keeps_plan(v));
         if any {
-            return Ok(());
+            return Ok(None);
         }
     }
     let mut made = Vec::new();
@@ -1292,17 +1309,20 @@ pub(crate) fn save_plan(
             Err(NotSaved::Locked) => return Err(PlanRefusal::Unwritable),
         }
     }
+    let mut first = None;
     for &v in &save.left_out {
         if ids.contains(&v) && plan::forget(&mut state.open.store, c, v, &save.policy) {
             state.open.edited(v);
+            first = first.or(Some(v));
         }
     }
     for (v, p) in made {
         if plan::write(&mut state.open.store, v, p).is_ok() {
             state.open.edited(v);
+            first = first.or(Some(v));
         }
     }
-    Ok(())
+    Ok(first)
 }
 
 impl Owner for Vaults {

@@ -1,8 +1,8 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_codec::pieces::Pieces;
-use faraday_kernel::session::Confirm;
 use faraday_kernel::{AtLock, Flow, Holds, WalletId};
+use faraday_present::confirm::{Standing, Vouched};
 use faraday_present::vault_first::VaultFirst;
 use faraday_text::Text;
 use faraday_ways_in::{SlotKey, SlotRefusal, Wants};
@@ -60,8 +60,11 @@ pub struct Restore {
     pub(crate) account_open: bool,
     /// The wallet made from the seeds, once the session holds it.
     pub(crate) made: Option<Made>,
-    /// The wallet waits for the person's confirmation (F254): Make the wallet confirms it.
-    pub(crate) confirm: Option<Confirm>,
+    /// The wallet confirmation sheet standing over Keys (F254): the wallet held back, with the
+    /// keys the person ticked. Its hold alone adds the wallet.
+    pub(crate) confirm: Option<Standing>,
+    /// What vouches for the keys of the wallet the sheet's hold is adding.
+    pub(crate) vouched: Vouched,
     /// Why the last make or mark was refused.
     pub(crate) failed: Option<crate::Refusal>,
     /// A change asked of the session and not yet answered.
@@ -197,6 +200,9 @@ pub(crate) struct Described {
     pub(crate) policy: WalletPolicy,
     /// The name it carries.
     pub(crate) name: Option<Text>,
+    /// The checksum the description gave with its descriptor, as given: the confirmation sheet
+    /// shows it with "holds". None for one read from anything else, or from text Faraday wrote.
+    pub(crate) given: Option<Text>,
     /// Each key's slot, in the description's order: the whole key Add a key checks a seed
     /// against.
     pub(crate) slots: Vec<SlotKey>,
@@ -235,6 +241,7 @@ impl Described {
         Ok(Described {
             policy,
             name: name.map(Text::of),
+            given: None,
             slots,
             marks,
         })
@@ -286,6 +293,7 @@ impl Restore {
             account_open: false,
             made: None,
             confirm: None,
+            vouched: Vouched::default(),
             failed: None,
             asking: false,
             described: None,
