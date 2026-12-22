@@ -242,6 +242,13 @@ fn finished(tv: &TestView) -> Spend {
         },
         &tv.ctx(),
     );
+    at_finish(&mut s);
+    s
+}
+
+/// Takes the open spend to Finish as one that is finished and reviewed, its results under the
+/// names they went out as.
+pub(crate) fn at_finish(s: &mut Spend) {
     let o = s.open.as_mut().expect("opened");
     // Whether the copy is complete with the test session's keys is its own matter: the rule is
     // on what Finish draws of a spend that is.
@@ -256,7 +263,6 @@ fn finished(tv: &TestView) -> Spend {
     o.work.out_names.signed = Some(Text::of("pay-signed.psbt"));
     o.work.out_names.tx = Some(Text::of("pay-final.txn"));
     o.work.open = Some(Step::Finish);
-    s
 }
 
 fn button_labels(s: &Spend, tv: &TestView) -> Vec<String> {
@@ -313,8 +319,8 @@ fn onward(s: &Spend, tv: &TestView) -> Option<String> {
     })
 }
 
-/// Invariant: While a result of the finished spend waits for the stick, Finish's button reads Lock and write to the stick and asks for the lock with the names that wait and the stick Import and sign brought the PSBT from, none for a PSBT opened any other way since; with none waiting it reads Sign another and opens Files. The spend stays open, and while its Review is owed the button is refused.
-/// Regression: Finish's button read Done and left the page, so the files had to be locked and written by hand; or a later spend went to the stick of an earlier import.
+/// Invariant: While a result of the finished spend waits for the stick, Finish's button reads Lock and write to the stick and asks for the lock with the names that wait; with none waiting it reads Sign another and opens Files. The spend stays open, and while its Review is owed the button is refused.
+/// Regression: Finish's button read Done and left the page, so the files had to be locked and written by hand.
 /// Owner: app
 #[test]
 fn finishs_button_locks_and_writes_what_waits_else_opens_files() {
@@ -330,18 +336,10 @@ fn finishs_button_locks_and_writes_what_waits_else_opens_files() {
         faraday_app_test::seen(fx).outs
     };
     let names = ["pay-final.txn", "pay-signed.psbt"].map(Text::of);
-    let file = FileId::minted(5);
-    let stick = Text::of("id:a");
-    for (opened, from) in [
-        (Own::FileFrom(file, stick.clone()), Some(stick)),
-        (Own::File(file), None),
-    ] {
-        let _ = s.own(opened, &waits.ctx());
-        assert!(matches!(
-            go(&mut s, &waits).as_slice(),
-            [Out::LockWrite(n, f)] if n[..] == names && *f == from
-        ));
-    }
+    assert!(matches!(
+        go(&mut s, &waits).as_slice(),
+        [Out::LockWrite(n, None)] if n[..] == names
+    ));
     assert!(s.open().is_some());
 
     let none = wallet();

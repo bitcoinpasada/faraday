@@ -18,7 +18,7 @@ use crate::open::Open;
 use crate::problem::{Cause, NotOpened, Problem};
 use crate::register::Said;
 use crate::review::review_stop;
-use crate::state::Pending;
+use crate::state::{Asked, Pending};
 use crate::work::Work;
 use crate::{Out, Own, Press, Spend};
 
@@ -400,6 +400,7 @@ impl Spend {
     /// The open spend goes, with everything asked for it.
     fn give_up(&mut self) {
         self.open = None;
+        self.asked = None;
         self.from_stick = None;
         self.others = crate::others::Others::default();
         self.drop_signing();
@@ -407,8 +408,10 @@ impl Spend {
         self.waits.forget_all();
     }
 
-    /// The held file's bytes asked: the flow opens on them.
-    fn open_file(id: FileId) -> FlowFx<Spend> {
+    /// The held file's bytes asked: the flow opens on them. `stick` is the one Import and sign
+    /// brought the file from, the spend's own only once the file opens as one.
+    fn open_file(&mut self, id: FileId, stick: Option<Text>) -> FlowFx<Spend> {
+        self.asked = Some(Asked { file: id, stick });
         FlowFx::<Spend>::none().change(TakeFile(id), id, |id, done| {
             FlowMsg::Own(Own::Taken(id, done))
         })
@@ -652,30 +655,29 @@ impl Spend {
             }
             Own::Registered(done) => self.registered(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
-            Own::File(id) => {
-                self.from_stick = None;
-                Self::open_file(id)
-            }
-            Own::FileFrom(id, stick) => {
-                self.from_stick = Some(stick);
-                Self::open_file(id)
-            }
-            Own::Taken(id, Ok(bytes)) => {
-                let Some(name) = file_name(cx, id) else {
+            Own::File(id) => self.open_file(id, None),
+            Own::FileFrom(id, stick) => self.open_file(id, Some(stick)),
+            // The answer of the file asked for last, and of no spend given up since.
+            Own::Taken(id, done) => {
+                let Some(asked) = self.asked.take_if(|a| a.file == id) else {
+                    return FlowFx::<Spend>::none();
+                };
+                let (Ok(bytes), Some(name)) = (done, file_name(cx, id)) else {
                     return FlowFx::<Spend>::none().note(Said::NoSuchFile);
                 };
-                match self.offer(&name, &bytes, cx) {
-                    Some(fx) => fx,
-                    None => FlowFx::<Spend>::none()
-                        .note(Said::NotOpened(Self::why_not(cx, bytes.expose()))),
+                let Some(fx) = self.offer(&name, &bytes, cx) else {
+                    return FlowFx::<Spend>::none()
+                        .note(Said::NotOpened(Self::why_not(cx, bytes.expose())));
+                };
+                self.from_stick = asked.stick;
+                if let Some(o) = self.open.as_mut() {
+                    o.work.file = Some(id);
                 }
+                fx
             }
-            Own::Taken(_, Err(_)) => FlowFx::<Spend>::none().note(Said::NoSuchFile),
-            Own::Offer { name, bytes } => {
-                self.from_stick = None;
-                self.offer(&name, &bytes, cx)
-                    .unwrap_or_else(FlowFx::<Spend>::none)
-            }
+            Own::Offer { name, bytes } => self
+                .offer(&name, &bytes, cx)
+                .unwrap_or_else(FlowFx::<Spend>::none),
             Own::Followed(name, bytes, done) => {
                 self.followed(name, bytes, done);
                 FlowFx::<Spend>::none()
@@ -898,6 +900,7 @@ impl Spend {
         let mut spend = crate::spend::Spending::new_kept(psbt, v2, name.as_str());
         let fresh = worked_out(cx, &held, &mut spend, None);
         self.open = Some(Open::new(Work::opened_with(spend, fresh)));
+        self.from_stick = None;
         self.drop_signing();
         // What waited for the replaced spend is no file of this one.
         self.outs.clear();

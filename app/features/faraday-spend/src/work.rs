@@ -23,6 +23,8 @@ pub(crate) struct ReviewShown {
 /// A transaction being signed, with its flow's state.
 pub struct Work {
     pub(crate) spend: Spending,
+    /// The held file the spend was opened from; none for a PSBT that came another way.
+    pub(crate) file: Option<faraday_kernel::FileId>,
     pub(crate) open: Option<Step>,
     pub(crate) done: [bool; 10],
     /// The holdable dangers held on Review (F136), passed to signing.
@@ -124,6 +126,7 @@ impl Work {
         let mut w = Work {
             refused: None,
             spend,
+            file: None,
             open: None,
             done: [false; 10],
             held: Vec::new(),
@@ -499,10 +502,14 @@ impl Work {
     }
 
     /// Whether held file `f` may be another device's copy of the spend: a PSBT other than the
-    /// file the spend was opened from. Its transaction is not known before it is read: Collect's
+    /// file the spend was opened from, known by its name only where the spend came no such way (a
+    /// move carried it). Its transaction is not known before it is read: Collect's
     /// own refusal says where it is another one.
     pub(crate) fn copy_of(&self, f: &faraday_kernel::session::FileView) -> bool {
-        f.kind == faraday_kernel::session::FileKind::Psbt && f.name != self.spend.source
+        f.kind == faraday_kernel::session::FileKind::Psbt
+            && self
+                .file
+                .map_or(f.name != self.spend.source, |own| own != f.id)
     }
 
     /// The keys this device has signed with that are not still to sign: the ones the Sign card
