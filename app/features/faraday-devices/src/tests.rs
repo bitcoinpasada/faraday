@@ -1,11 +1,15 @@
 //! The device check and the held-back inputs, by what a person or the adapter does.
 
 use faraday_app_test::{Seen, TestView, seen, with_show};
-use faraday_kernel::{AtLock, Carried, CarryValue, FrameSheet, Gate, Notice, route};
+use faraday_kernel::session::NoRandomness;
+use faraday_kernel::{
+    AtLock, Carried, CarryValue, FactsChanged, FrameSheet, Gate, Notice, route,
+};
 use faraday_organisms::content::{Block, Organism};
 use faraday_port::bytes::Bytes;
 use faraday_port::devices::{Edid, Interface, UsbDevice};
 use faraday_port::event::{Machine, Watched};
+use faraday_port::storage::{StickId, StickInfo, StickMake};
 use faraday_port::{Order, Text};
 
 use crate::inputs::Inputs;
@@ -771,7 +775,7 @@ fn a_held_keyboard_is_named_until_a_key_or_the_x() {
 /// Owner: app
 #[test]
 fn the_start_up_list_is_kept_once_per_power_on() {
-    use faraday_kernel::{FactsChanged, Started};
+    use faraday_kernel::Started;
     let words = |state: &State| {
         with_show(|show| Devices::boot_list(state, show).map(|t| t.as_str().to_string()))
     };
@@ -810,4 +814,98 @@ fn the_start_up_list_is_kept_once_per_power_on() {
     told(&mut closed, Started::Power, 0);
     let _ = run(&mut closed, Msg::Press(Press::CloseBootList));
     assert_eq!(words(&closed), None);
+}
+
+/// A stick the adapter lists.
+fn stick() -> StickInfo {
+    StickInfo {
+        id: StickId(Text::of("a")),
+        label: Text::of("a"),
+        boot: false,
+        serial: None,
+        files: Vec::new(),
+        vaults: Vec::new(),
+        make: StickMake::default(),
+    }
+}
+
+/// Whether `r` asks the session for a device's randomness, the one change the feature makes.
+fn draws(r: &Seen<Msg, Out>) -> bool {
+    !r.changes.is_empty()
+}
+
+/// Invariant: A stick that arrives while only a reminder holds a press takes the Devices sheet away with the press it drops; with a device still named the sheet stays for its buttons.
+/// Regression: The press was dropped and the sheet left standing with no item, no reminder and no button.
+/// Owner: app
+#[test]
+fn a_stick_arriving_takes_the_sheet_of_the_press_it_drops() {
+    let kvm = usb("PiKVM", 3, 0x1d6b, 0x0104);
+    let receiver = usb("Wireless Receiver", 3, 0x046d, 0xc52b);
+    for (device, stays) in [(receiver, false), (kvm, true)] {
+        let mut state = state_on(&machine());
+        let _ = run(&mut state, Msg::Usb(vec![device]));
+        let _ = run(&mut state, Msg::Reveal(Gate::app(1)));
+        assert!(state.devices_up());
+        let view = TestView::device().with_sticks(vec![stick()]);
+        let out = seen(<Devices as Feature>::notice(
+            &mut state,
+            &Notice::Facts(FactsChanged::Sticks),
+            &view.ctx(),
+        ))
+        .outs;
+        assert_eq!(cleared(&out), None);
+        assert_eq!(state.waiting(), None);
+        assert_eq!(state.devices_up(), stays);
+        let away = out
+            .iter()
+            .any(|o| matches!(o, Out::Away(FrameSheet::Devices)));
+        assert_eq!(away, !stays);
+    }
+}
+
+/// Invariant: A touchscreen whose draw was refused asks again at its next press on its sheet, which counts for nothing, and once the randomness comes its targets let it in.
+/// Regression: The seed came more than a minute late: a touchscreen on show never had a target, whatever it pressed, until it was unplugged.
+/// Owner: app
+#[test]
+fn a_press_asks_again_for_randomness_that_was_refused() {
+    let mut state = state_on(&machine());
+    let r = run(
+        &mut state,
+        Msg::NewInput {
+            id: 3,
+            name: Text::of("Panel"),
+            keyboard: false,
+            pointer: false,
+            touch: true,
+        },
+    );
+    assert!(draws(&r));
+    let _ = run(&mut state, Msg::Tapped { id: 3 });
+    let refused = Msg::Drawn {
+        id: 3,
+        bytes: Err(NoRandomness::System),
+    };
+    let _ = run(&mut state, refused);
+    let beside = || Msg::Hit {
+        id: 3,
+        hit: Hit::Beside,
+    };
+    let r = run(&mut state, beside());
+    assert!(draws(&r) && r.orders.is_empty());
+    // One is on its way: the next press asks for no other.
+    assert!(!draws(&run(&mut state, beside())));
+    drawn(&mut state, 3);
+    let _ = run(&mut state, Msg::Aimed(true));
+    let r = run(
+        &mut state,
+        Msg::Hit {
+            id: 3,
+            hit: Hit::Target { step: 0, of: 1 },
+        },
+    );
+    assert!(
+        r.orders
+            .iter()
+            .any(|o| matches!(o, Order::DecideInput { believed: true, .. }))
+    );
 }

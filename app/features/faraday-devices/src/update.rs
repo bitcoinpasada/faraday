@@ -90,8 +90,8 @@ fn devices_sheet(state: &mut State) -> Fx {
     }
 }
 
-/// The sheet is up and what it named has ended (a look that worked took the items away) with
-/// nothing waiting: it has no button to go by, so it goes.
+/// The sheet is up and what it stood for has ended (a look that worked took the items away, a
+/// stick's arrival the press) with nothing waiting: it has no button to go by, so it goes.
 fn emptied(state: &mut State) -> Fx {
     if state.devices_up() && state.check().held().is_empty() && state.waiting().is_none() {
         state.set_devices_up(false);
@@ -337,16 +337,17 @@ impl Feature for Devices {
                 // The boot list goes from the screen.
                 Effects::none().shown()
             }
+            // A stick arrived: what waited for the check is dropped unanswered, so no reveal
+            // opens on it (SECURITY-MODEL, "A stick plugged in while a vault is open"). No ask is
+            // taken while one is in (`step`), so at a stick's pull there is none to drop. A sheet
+            // that stood for the dropped press alone goes with it.
+            Notice::Facts(FactsChanged::Sticks) => {
+                state.wait(None);
+                emptied(state)
+            }
             // The Devices sheet is not on show any more (Back, a lock's sheet over it): what
             // waited for the check is dropped, and Continue anyway asks again. The New input
             // sheet stays until its device is decided (F202), so this does not touch it.
-            // A stick arrived: what waited for the check is dropped unanswered, so no reveal
-            // opens on it (SECURITY-MODEL, "A stick plugged in while a vault is open"). No ask is
-            // taken while one is in (`step`), so at a stick's pull there is none to drop.
-            Notice::Facts(FactsChanged::Sticks) => {
-                state.wait(None);
-                Effects::none()
-            }
             Notice::Left => {
                 state.set_code_up(false);
                 state.wait(None);
@@ -467,8 +468,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
             if state.inputs().shown().is_none_or(|d| d.id != id) {
                 return Effects::none();
             }
+            // With no target drawn it counts for nothing; a draw that was refused is asked again.
             if hit == Hit::Beside && !state.target_drawn() {
-                return Effects::none();
+                return draw(state, id);
             }
             let t = state.inputs_mut().tapped(id, hit);
             tried(state, t, true, id)
