@@ -177,3 +177,18 @@ fn leaving_set_the_time_elsewhere_ends_the_sign() {
         "the key's page is not shown"
     );
 }
+
+/// Invariant: Set the time, gone to from a page and come back from, is off the way: the mouse's forward button does not open it again.
+/// Regression: Set the time stayed on the trail after the person came back from it, so Forward opened it again with nothing to set it for (main 3f3b64116)
+/// Owner: app
+#[test]
+fn set_the_time_left_is_not_opened_again_by_forward() {
+    let mut run = at_the_sign_sheet();
+    let page = run.page();
+    to_set_the_time(&mut run);
+    run.touch(&Press::Settings(faraday_settings::Press::SetTimeBack));
+    assert_eq!(run.page(), page, "back on the sheet's page");
+    run.input(Input::Forward);
+    run.rest();
+    assert_eq!(run.page(), page, "nothing to open");
+}

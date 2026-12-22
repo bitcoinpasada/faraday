@@ -119,6 +119,18 @@ impl<P: Copy + Eq + Public> Nav<P> {
         Some(shown)
     }
 
+    /// Goes back to `p` where it is behind, done with what was opened after it for something `p`
+    /// needed (an Unlock, Set the time): none of it stays on the way back or is Forward's to
+    /// reopen. The page left; none where `p` is not behind.
+    pub fn return_to(&mut self, p: P) -> Option<P> {
+        let at = self.back.iter().rposition(|b| *b == p)?;
+        let left = self.shown;
+        self.back.truncate(at);
+        self.forward.clear();
+        self.came_to(p);
+        Some(left)
+    }
+
     /// Goes back one page; the page left, or none at the first page.
     pub fn back(&mut self) -> Option<P> {
         let to = self.back.pop()?;
