@@ -173,6 +173,8 @@ pub struct Model {
     tried: Vec<(usize, Id)>,
     /// The paper of the last string is lost.
     lost: bool,
+    /// The strings last typed from an older bundle of the first seed's papers, by their place.
+    typed_old: BTreeSet<usize>,
     /// Asked for one string, the person types that one and no other, however often.
     pub sparing: bool,
     /// The seeds whose keys were here since Back up was begun, each with whether its passphrase was;
@@ -181,8 +183,10 @@ pub struct Model {
     flow_met: BTreeMap<usize, bool>,
     /// Back up is stuck and nothing is amiss with the sticks: the person goes on with them.
     to_flow: bool,
-    /// An older copy was locked by itself once past the lock, at the end.
-    behind: bool,
+    /// Back up was begun again where it was stuck.
+    again: bool,
+    /// An older copy was locked by itself past the lock: the good one is gone back to.
+    pub behind: bool,
 }
 
 const VAULTS: [&str; 4] = ["home.kdbx", "office.kdbx", "third.kdbx", "fourth.kdbx"];
@@ -236,9 +240,11 @@ impl Model {
             tried: Vec::new(),
             lost: setup.lost,
             sparing: false,
+            typed_old: BTreeSet::new(),
             met: BTreeMap::new(),
             flow_met: BTreeMap::new(),
             to_flow: false,
+            again: false,
             behind: false,
         };
         for (name, bytes) in files {
@@ -372,6 +378,10 @@ impl Model {
         let had = self.places(&before);
         let heard = self.told.len();
         let accepted = self.apply(step, &before);
+        // A stick that is in may be written by what the step did: a vault locked again.
+        if self.stick.is_some() && !self.m.ended() {
+            self.m.stick_settles();
+        }
         let mut after_lock = false;
         if self.m.ended() {
             if accepted {
@@ -666,6 +676,12 @@ impl Model {
             self.named = named
                 .map(|(v, parts)| (*v, parts.iter().map(words).collect()))
                 .collect();
+        }
+        for (i, j) in &said.checked {
+            if self.order[*i] == 0 && self.typed_old.contains(j) {
+                let what = "A string of an older set reads checked, the key's own here";
+                self.fault(1, what.into());
+            }
         }
         if said.begun && !said.planning {
             let plan = self.plan(&said.answers);
@@ -1156,11 +1172,17 @@ impl Model {
             Item::Copy(i) => self.m.area(back(Own::Copied { seed: i })),
             Item::Passphrase(i) => self.m.area(back(Own::Phrased { seed: i })),
             Item::ShowDescriptor => self.m.area(back(Own::ShowDescriptor)),
+            // From an older bundle one time in eight, where there is one.
+            Item::Codex32(_) if (a >> 9) % 8 == 7 && !self.sparing => {
+                self.type_old(None);
+            }
             // Typed back from the paper three times in four, skipped the rest.
             Item::Codex32(i) if !(a >> 7).is_multiple_of(4) => self.type_strings(i),
-            Item::Codex32(_) => {
-                for j in 0..32 {
+            Item::Codex32(i) => {
+                for j in said.listed.get(i).cloned().unwrap_or_default() {
+                    // Skip asks, and a second press skips.
                     self.m.area(back(Own::OpenString(j)));
+                    self.m.area(back(Own::StringSkip));
                     self.m.area(back(Own::StringSkip));
                 }
             }
@@ -1190,24 +1212,47 @@ impl Model {
     /// The strings the person has on paper typed into the item of seed `i` of the plan, each
     /// followed by Continue; one that is not there to be typed is skipped.
     fn type_strings(&mut self, i: usize) {
-        self.type_of(i, None);
+        self.type_of(i, None, false);
     }
 
-    /// As [`Model::type_strings`], of the string `only` alone where one is given, by its place.
-    fn type_of(&mut self, i: usize, only: Option<usize>) {
+    /// The strings on paper typed from an older bundle under the same name, string `only` alone
+    /// where one is given. Only where the session holds a string of the set: with none, nothing
+    /// tells one bundle from the other.
+    pub fn type_old(&mut self, only: Option<usize>) {
+        let look = self.m.look();
+        let first = self.order.iter().position(|&n| n == 0);
+        let fp = self.truth.seeds[0].fp;
+        let holds = |k: &crate::look::Key| k.fp == fp && !k.strings.is_empty();
+        if let Some(i) = first.filter(|_| look.said.begun && look.keys.iter().any(holds)) {
+            self.type_of(i, only, true);
+        }
+    }
+
+    /// As [`Model::type_strings`], of the string `only` alone where one is given, by its place, and
+    /// from the `old` bundle where that is said.
+    fn type_of(&mut self, i: usize, only: Option<usize>, old: bool) {
         self.m.area(back(Own::Open(Item::Codex32(i))));
         let n = self.order[i];
-        let strings = self.truth.seeds[n].strings.clone();
+        let seed = &self.truth.seeds[n];
+        let strings = if old { &seed.old } else { &seed.strings }.clone();
         for (at, s) in strings.iter().enumerate() {
             let index = s.chars().nth(8).unwrap_or('?');
             let Some(j) = faraday_plan::codex32::index_of(index as u8) else {
                 continue;
             };
-            if only.is_some_and(|only| only != j) {
+            // A person opens the strings the item lists.
+            let listed = self.m.look().said.listed;
+            if only.is_some_and(|only| only != j) || !listed.get(i).is_some_and(|l| l.contains(&j))
+            {
                 continue;
             }
             self.m.area(back(Own::OpenString(j)));
-            if self.lost && at == 2 {
+            if old {
+                self.typed_old.insert(j);
+            } else {
+                self.typed_old.remove(&j);
+            }
+            if self.lost && at == 2 && !old {
                 self.m.area(back(Own::StringSkip));
                 self.m.area(back(Own::StringSkip));
                 continue;
@@ -1336,7 +1381,7 @@ impl Model {
         let first = self.m.look().said.to_type.first().copied();
         if let Some((i, j)) = first {
             // That one alone, and where it is still asked for every string of the set.
-            self.type_of(i, Some(j));
+            self.type_of(i, Some(j), false);
             if self.m.look().said.to_type.contains(&(i, j)) && self.steps % 2 == 1 && !self.sparing
             {
                 self.type_strings(i);
@@ -1361,11 +1406,7 @@ impl Model {
         let Some(flow) = &look.flow else { return };
         // A stick to write again is the one it was.
         match flow.sticks.iter().position(Option::is_none) {
-            // Asked for while it is in: it is pulled and put in again. One whose vault was put right
-            // meanwhile is read only then.
-            Some(n) if self.to_flow || self.stick != Some(n % STICKS.len()) => {
-                self.put_stick(n % STICKS.len());
-            }
+            Some(n) if self.stick != Some(n % STICKS.len()) => self.put_stick(n % STICKS.len()),
             Some(_) => {}
             None => self.pull_stick(),
         }
@@ -1474,7 +1515,15 @@ impl Model {
                 self.step(Step::Change);
             }
             if same == 8 && look.said.planning {
-                self.step(Step::Ready(turn));
+                // A ready plan places words, which a seed in strings has none of: Back up is begun
+                // again there first, on the plan a vault keeps or the standard one.
+                let again = self.truth.kind.has_strings() && !self.again;
+                self.again = true;
+                self.step(if again {
+                    Step::Begin
+                } else {
+                    Step::Ready(turn)
+                });
             }
             // Never the odd vault, so each free one in turn.
             self.step(Step::Next((turn << 3) | 1));

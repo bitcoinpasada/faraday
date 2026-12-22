@@ -2039,7 +2039,8 @@ pub enum SetMade {
 
 /// Keep with a held key the strings of its codex32 set that were typed back or made here
 /// (`docs/CODEX32.md` §9.5), so that a vault or a stick can take one (`main`'s `c32_keep_held`).
-/// Each is proved again to be of the key, and one that is not is not kept. `set` is the plan's: it
+/// Each is proved again to be of the key, and one that is not is not kept; one that differs from
+/// what the key keeps in its place keeps them all out. `set` is the plan's: it
 /// becomes what the key says of its set where the key knew none or another, once a string of it is
 /// proved.
 pub struct KeepStrings {
@@ -2049,6 +2050,17 @@ pub struct KeepStrings {
     pub set: faraday_vault::codex32::SetFacts,
     /// The strings, moved in.
     pub strings: Vec<SecretText>,
+}
+
+/// What became of the strings of a [`KeepStrings`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StringsKept {
+    /// The key keeps them, or those of them that were proved.
+    Kept,
+    /// None was proved, or no such key is here.
+    Nothing,
+    /// One differs from the string of its place the key keeps: nothing was kept or replaced.
+    Differs,
 }
 
 /// Why a [`RecordSet`] recorded nothing.
@@ -2292,8 +2304,8 @@ pub enum Done {
     LoadVaultKey(Result<Fingerprint, VaultKeyRefusal>),
     /// The set was recorded or refused.
     RecordSet(Result<(), RecordRefusal>),
-    /// How a [`KeepStrings`] ended: whether any string is kept that was not.
-    KeepStrings(bool),
+    /// How a [`KeepStrings`] ended.
+    KeepStrings(StringsKept),
     /// The node read, or why none was.
     ReadNode(Result<faraday_keys::lightning::Node, NodeRefusal>),
 }
@@ -2353,7 +2365,7 @@ change!(Session, HoldShare => Result<(), ShareRefusal>, Err(ShareRefusal::Moving
 change!(Session, ForgetSet => (), ());
 change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
 change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));
-change!(Session, KeepStrings => bool, false);
+change!(Session, KeepStrings => StringsKept, StringsKept::Nothing);
 change!(Session, ReadNode => Result<faraday_keys::lightning::Node, NodeRefusal>, Err(NodeRefusal::Stopped));
 
 /// Read a Lightning node key from an LND aezeed or a Core Lightning `hsm_secret` file in Files,

@@ -3,7 +3,7 @@
 
 use faraday_bip::codex32::Codex32;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::session::{Draw, KeepStrings, NoRandomness};
+use faraday_kernel::session::{Draw, KeepStrings, NoRandomness, StringsKept};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, Gate, Ticket, View};
 use faraday_plan::codex32::C32;
 use faraday_port::bytes::Bytes;
@@ -231,18 +231,49 @@ impl BackUp {
         let Some(st) = self.codex_mut().existing_mut(i) else {
             return;
         };
-        if st.at().is_none() {
+        let whole = if st.at().is_some() {
+            st.key(&form, &destroyed, key)
+        } else if matches!(st.set(), SetStep::Typing(_) | SetStep::Scheme(..)) {
             // A set action's own typing: the strings of the set, or the new identifier.
-            if matches!(st.set(), SetStep::Typing(_) | SetStep::Scheme(..))
-                && let Some(whole) = st.type_in(&form, &destroyed, key)
-            {
-                st.hold(whole);
-            }
-            return;
+            st.type_in(&form, &destroyed, key)
+        } else {
+            None
+        };
+        if let Some(whole) = whole {
+            self.c32_hold(i, whole, &cx.view);
         }
-        if let Some(whole) = st.key(&form, &destroyed, key) {
-            st.hold(whole);
+    }
+
+    /// Keeps `whole`, a string of seed `i`'s set typed or read back, unless the key here has another
+    /// in its place: then where they differ is said, as of a string made here.
+    fn c32_hold(&mut self, i: usize, whole: SecretText, view: &View<'_>) -> bool {
+        let own = self.c32_own(i, view);
+        let index = whole.as_str().as_bytes().get(8).copied();
+        let differs = own.zip(index).and_then(|((key, _), x)| {
+            let keys = view.session.keys();
+            keys.codex32_differs_at(key, x.to_ascii_lowercase(), whole.as_str())
+        });
+        let Some(st) = self.codex_mut().existing_mut(i) else {
+            return false;
+        };
+        match differs.flatten() {
+            Some(at) => st.differs(at),
+            None => st.hold(whole),
         }
+        differs.flatten().is_none()
+    }
+
+    /// The place of seed `i`'s key among the session's, and how many strings of the plan's set it
+    /// has; `None` where it is not here or knows no such set.
+    pub(crate) fn c32_own(&self, i: usize, view: &View<'_>) -> Option<(usize, usize)> {
+        let (form, keys) = (self.answers().c32(i)?, view.session.keys());
+        let key = keys.position(self.fingerprint_of(i)?)?;
+        let set = keys.info(key)?.codex32.as_ref()?;
+        let same = set.threshold == form.k
+            && set.identifier.eq_ignore_ascii_case(&form.identifier)
+            && set.length == form.length;
+        let all = faraday_plan::codex32::CHARSET.iter();
+        same.then(|| (key, all.filter(|&&x| keys.holds_codex32(key, x)).count()))
     }
 
     /// The text a camera read off the Codex32QR drawn of the open string. A string made here
@@ -254,13 +285,13 @@ impl BackUp {
         let destroyed = self.c32_destroyed(i, &form, &cx.view);
         let st = self.codex_mut().existing_mut(i)?;
         let j = st.at()?;
-        if let Some((whole, made_here)) = st.scanned(&form, &destroyed, text.as_str()) {
-            st.hold(whole);
-            if made_here {
-                st.prove_index(j);
-                self.mark_checked(i, j);
-                self.remark();
-            }
+        if let Some((whole, made_here)) = st.scanned(&form, &destroyed, text.as_str())
+            && self.c32_hold(i, whole, &cx.view)
+            && made_here
+        {
+            self.codex_mut().item_mut(i).prove_index(j);
+            self.mark_checked(i, j);
+            self.remark();
         }
         self.codex().item(i)?.found()
     }
@@ -325,7 +356,21 @@ impl BackUp {
                 .collect(),
         };
         let keep = KeepStrings { key, set, strings };
-        none.change(keep, false, |_, _| FlowMsg::Own(Own::StringsKept))
+        none.change(keep, false, |_, kept| FlowMsg::Own(Own::StringsKept(kept)))
+    }
+
+    /// The session's answer to [`BackUp::strings_kept`]: what the key has now is read again, with the
+    /// vaults and the rows; one that differs from the key's own is said.
+    pub(crate) fn strings_answered(&mut self, kept: StringsKept, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        let none = FlowFx::<BackUp>::none();
+        match kept {
+            StringsKept::Kept => {
+                self.keys_changed(cx);
+                none
+            }
+            StringsKept::Nothing => none,
+            StringsKept::Differs => none.note(Refusal::StringDiffers),
+        }
     }
 
     /// What the container's Continue does on codex32 item `i`: the card of a set action counts the
@@ -371,6 +416,12 @@ impl BackUp {
         let Some(j) = st.at() else {
             return FlowFx::<BackUp>::none();
         };
+        let keys = cx.view.session.keys();
+        // The strings of the set the key here has: what is typed is held against them, and goes
+        // with them, before typed strings prove each other.
+        let own = self.c32_own(i, &cx.view).map_or(0, |x| x.1);
+        let is_own =
+            |x: usize| own > 0 && keys.holds_codex32(key, faraday_plan::codex32::CHARSET[x]);
         // Each string typed back, by its index: those proved, one for each index, and those
         // waiting for the strings that prove them.
         let mut base_at: Vec<usize> = Vec::new();
@@ -379,12 +430,13 @@ impl BackUp {
         for (x, h) in st.held() {
             if st.proven().contains(&x) && !base_at.contains(&x) {
                 base_at.push(x);
-                good.push(h);
+                if !is_own(x) {
+                    good.push(h);
+                }
             } else if !pending.iter().any(|(y, _)| *y == x) {
                 pending.push((x, h));
             }
         }
-        let keys = cx.view.session.keys();
         let makes = |texts: &[&str]| {
             // Sized once, each share wiped on drop: the shares' symbols are never copied by a
             // regrowth into a buffer left unwiped.
@@ -395,11 +447,26 @@ impl BackUp {
                 }
             }
             (parts.len() == texts.len())
-                .then(|| keys.codex32_rebuilds(cx.compute, key, &parts))
+                .then(|| keys.codex32_rebuilds_with_own(cx.compute, key, parts))
                 .flatten()
         };
-        let strings: Vec<&str> = pending.iter().map(|p| p.1).collect();
-        let proof = rules::prove(form.need(), &good, &strings, makes);
+        // One the key has too is held against it whole; `c32_hold` let in none that differs, but the
+        // key may have come since.
+        let is = |x: usize, h: &str| {
+            let at = faraday_plan::codex32::CHARSET[x];
+            is_own(x).then(|| keys.codex32_reads_as(key, at, h.as_bytes()) == Some(true))
+        };
+        let said: Vec<Option<bool>> = pending.iter().map(|(x, h)| is(*x, h)).collect();
+        let open: Vec<usize> = (0..pending.len()).filter(|&n| said[n].is_none()).collect();
+        let strings: Vec<&str> = open.iter().map(|&n| pending[n].1).collect();
+        let mut proof = rules::prove(form.need(), own, &good, &strings, makes);
+        for n in &mut proof.proved {
+            *n = open[*n];
+        }
+        proof
+            .proved
+            .extend((0..pending.len()).filter(|&n| said[n] == Some(true)));
+        proof.failed |= said.contains(&Some(false));
         let rebuilds = (st.rebuilds().is_none() && proof.proved.is_empty() && !proof.failed)
             .then(|| {
                 let held = st.all_held();
@@ -564,7 +631,17 @@ impl BackUp {
                     faraday_plan::codex32::CHARSET[j],
                     faraday_keys::Reveal::PaperForm,
                 );
+                // A share of an older set of the same name does not go with the key's own strings.
+                let of_older = |text: &str| {
+                    let share = faraday_intake::codex32::read(text);
+                    let share = share.into_iter().collect();
+                    keys.codex32_rebuilds_with_own(cx.compute, key, share) == Some(false)
+                };
                 match made {
+                    Ok(text) if of_older(&text) => {
+                        self.say(i, Note::NotThisSeed);
+                        none
+                    }
                     Ok(text) => {
                         let s = SecretText::of(&text);
                         self.c32_added(i, j, s, cx)

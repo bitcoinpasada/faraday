@@ -84,11 +84,15 @@ pub struct Proof {
 /// Which of the `pending` strings, typed back and not held here, count as checked
 /// (`docs/CODEX32.md` §9.4): `good` are the strings already proved. A secret counts when it
 /// makes the key's fingerprint; shares count once `need` of them, with those proved, make it,
-/// and each share typed after is tested with `need - 1` proved ones. `rebuilds` says whether
-/// the strings given make the key: `None` when they are not of one set. A share is never proved
+/// and each share typed after is tested with `need - 1` proved ones. `own` is how many strings of
+/// the set the session has with the key, none of them at an index of `good` or `pending`: they
+/// make up the rest, so that with `need - 1` of them each share is tested by itself and none is
+/// proved by another typed. `rebuilds` says whether the strings given, with those, make the key:
+/// `None` when they are not of one set. A share is never proved
 /// by the secret, which would make the key with any share beside it.
 pub fn prove(
     need: usize,
+    own: usize,
     good: &[&str],
     pending: &[&str],
     rebuilds: impl Fn(&[&str]) -> Option<bool>,
@@ -117,7 +121,9 @@ pub fn prove(
         out.failed |= !rest.is_empty();
         return out;
     }
-    if base.len() < need {
+    // The key's own strings make up the rest: with enough of them each is tried by itself.
+    let need = need - own.min(need - 1);
+    if need > 1 && base.len() < need {
         let take = need - base.len();
         if rest.len() < take {
             return out;

@@ -191,11 +191,9 @@ impl BackUp {
     pub(crate) fn strings_to_type(&self, view: &View<'_>) -> Vec<(usize, usize)> {
         let keys = view.session.keys();
         let here = |i: usize, j: usize| {
-            let set = self.answers().c32(i)?;
+            self.answers().c32(i)?;
             let k = self.fingerprint_of(i).and_then(|fp| keys.position(fp))?;
-            let known = keys.info(k)?.codex32.as_ref().is_some_and(|held| {
-                held.threshold == set.k && held.identifier.eq_ignore_ascii_case(&set.identifier)
-            });
+            let known = self.c32_own(i, view).is_some();
             Some(known && keys.holds_codex32(k, faraday_plan::codex32::CHARSET[j]))
         };
         let mut out = Vec::new();

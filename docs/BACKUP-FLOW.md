@@ -361,7 +361,9 @@ stick of public files:
 
 - **Insert** "Insert the stick for Vault 1 (Place 1)", with a row per
   file it will hold: "{vault file} · {size}", the public files.
-- **Checks** on arrival:
+- **Checks** on arrival, and again of a stick that stays in when a vault
+  is locked by itself and its card asks for that stick (the vault was put
+  right, or its new file is to go there):
   - a stick bound at step 2 must read as it did then (label, serial,
     listing, the vault files' SHA-256, with what this flow wrote to it
     since): else "Not the stick read for
@@ -693,7 +695,8 @@ and matched. A write made on the stick visit page does not count
   it. A string of a set rotated away goes once its key is loaded, whatever
   holds it, and stays, named, while it is not (F361). What stays is
   named on the item ("Also in this vault, not in the plan for it"), as is
-  a passphrase stored with words the plan wants alone, and a string that
+  a passphrase stored with words the plan wants alone (an Electrum seed's
+  extension too, whether or not the key here was loaded with it), and a string that
   has the name of one another vault is to hold while its key is not
   loaded, so that nothing says whether it is that one.
 - **A seed whose key was removed** keeps, in Back up, the passphrase and

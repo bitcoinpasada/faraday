@@ -4,7 +4,7 @@
 //! key's codex32 set a backup typed back or made, kept with the key in `faraday-keys`.
 
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{self, KeepStrings, RecordRefusal, RecordSet, SetMade};
+use faraday_kernel::session::{self, KeepStrings, RecordRefusal, RecordSet, SetMade, StringsKept};
 use faraday_kernel::{ChangeId, Effects};
 use faraday_keys::slip39_set::SetFacts;
 use faraday_vault::slip39::Slip39Facts;
@@ -34,16 +34,20 @@ pub(crate) fn keep_strings(
     keep: KeepStrings,
     c: &Compute,
 ) -> Effects<Msg, Out> {
-    let kept = !state.moving() && kept_strings(state.store.keys_mut(), &keep, c);
-    if kept {
+    let kept = if state.moving() {
+        StringsKept::Nothing
+    } else {
+        kept_strings(state.store.keys_mut(), &keep, c)
+    };
+    if kept == StringsKept::Kept {
         state.changed();
     }
     crate::update::answer(id, session::Done::KeepStrings(kept))
 }
 
-fn kept_strings(keys: &mut faraday_keys::Keys, keep: &KeepStrings, c: &Compute) -> bool {
+fn kept_strings(keys: &mut faraday_keys::Keys, keep: &KeepStrings, c: &Compute) -> StringsKept {
     let Some(i) = keys.position_of(keep.key.0) else {
-        return false;
+        return StringsKept::Nothing;
     };
     let was = keys.info(i).and_then(|k| k.codex32.clone());
     let same = was.as_ref().filter(|w| {
@@ -51,6 +55,19 @@ fn kept_strings(keys: &mut faraday_keys::Keys, keep: &KeepStrings, c: &Compute) 
             && w.identifier.eq_ignore_ascii_case(&keep.set.identifier)
             && w.length == keep.set.length
     });
+    // The key's own string stays, whatever the others are: one of an older set reads like it.
+    let differs = |s: &faraday_text::secret::SecretText| {
+        let index = s.as_str().as_bytes().get(8);
+        index.and_then(|&x| keys.codex32_differs_at(i, x.to_ascii_lowercase(), s.as_str()))
+    };
+    if same.is_some()
+        && keep
+            .strings
+            .iter()
+            .any(|s| matches!(differs(s), Some(Some(_))))
+    {
+        return StringsKept::Differs;
+    }
     // The set the key knows gains the strings it did not know of.
     let facts = match same {
         Some(was) => {
@@ -70,14 +87,18 @@ fn kept_strings(keys: &mut faraday_keys::Keys, keep: &KeepStrings, c: &Compute) 
         let read = |s: &faraday_text::secret::SecretText| faraday_intake::codex32::read(s.as_str());
         let parts: Vec<_> = keep.strings.iter().filter_map(read).collect();
         if keys.codex32_rebuilds(c, i, &parts) != Some(true) {
-            return false;
+            return StringsKept::Nothing;
         }
     }
     if !keys.set_codex32(i, Some(facts)) {
-        return false;
+        return StringsKept::Nothing;
     }
     let strings: Vec<&str> = keep.strings.iter().map(|s| s.as_str()).collect();
-    keys.keep_codex32(c, i, &strings) > 0 || other
+    if keys.keep_codex32(c, i, &strings) > 0 || other {
+        StringsKept::Kept
+    } else {
+        StringsKept::Nothing
+    }
 }
 
 fn apply(state: &mut State, change: RecordSet) -> Result<(), RecordRefusal> {

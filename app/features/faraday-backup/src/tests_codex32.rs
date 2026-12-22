@@ -264,9 +264,9 @@ fn strings_that_rebuild_another_key_check_nothing() {
 #[test]
 fn a_share_is_never_proved_by_the_secret() {
     let secret = "ms12names6xqguzttxkeqnjsjzv4jv3nz5k3kwgsphuh6evw";
-    let proof = crate::prove(2, &[secret], &[SHARE_A], |_| Some(true));
+    let proof = crate::prove(2, 0, &[secret], &[SHARE_A], |_| Some(true));
     assert!(proof.proved.is_empty() && !proof.failed);
-    let proof = crate::prove(2, &[], &[SHARE_A, SHARE_C], |_| Some(true));
+    let proof = crate::prove(2, 0, &[], &[SHARE_A, SHARE_C], |_| Some(true));
     assert_eq!(proof.proved, vec![0, 1]);
 }
 

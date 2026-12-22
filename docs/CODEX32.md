@@ -1641,10 +1641,15 @@ same seed, and the plan would not know about the first.
   threshold, an index of the set), which catches any copying error of up
   to 8 characters ("C · checksum holds, a string of w0za" / "Box 17
   differs" where the string was just made and is still in the session);
-  a string the device does not hold counts as checked only once it
-  rebuilds this seed: k strings typed together make the key's
-  fingerprint, and each string typed after is tested with k - 1 of those;
-  strings that do not rebuild it count for none and the item stops. A
+  a string the session holds with the key is compared with it whole, and
+  one that differs is said to, box and all, and is not held; a string it
+  does not hold counts as checked only once it rebuilds this seed. It is
+  tried with the strings the session has of the set, by itself where they
+  are k - 1 or more; only where they are fewer do typed strings make up
+  the rest, and each string typed after is tested with k - 1 of those.
+  So the strings of an older set of the same name, which rebuild the seed
+  among themselves, count for none beside the key's own. Strings that do
+  not rebuild it count for none and the item stops. A
   set action (Add, Replace) sets the proved strings aside and puts them
   back when it is left or the share is made, but for the index a Replace
   changed; opening another seed's item keeps them too. Remove every key,
@@ -1740,7 +1745,9 @@ header as the old one's, which do not go together with them, so a
 string's name never tells that it is the plan's. The vault's is compared
 whole with the one the session holds; where the session does not hold it,
 it is proved with the key's other strings, never with the vaults' own
-(`OpenVaults::secret_is`). The plan's own is held, and nothing is asked of
+(`OpenVaults::secret_is`). Nor does a string given to the session, typed
+or read from a vault, take the place of one its key keeps, or prove itself
+with others while the key's own are left out (`Keys::keep_codex32`). The plan's own is held, and nothing is asked of
 a person whose one copy of it is there. Another is not: Save into asks
 before it replaces it, once the plan's string is here. Where it can be
 neither compared nor proved it is not known, the item is not done with it

@@ -301,6 +301,11 @@ impl Strings {
         self.block = 0;
     }
 
+    /// The string open was typed whole and differs at character `at` from the one the key here has.
+    pub(crate) fn differs(&mut self, at: usize) {
+        self.found = Some(Found::Differs(Differs::Box(at)));
+    }
+
     /// Keeps a string typed back that held, once.
     pub(crate) fn hold(&mut self, whole: SecretText) {
         if !self.held.iter().any(|h| h.as_str() == whole.as_str()) {
