@@ -451,13 +451,13 @@ fn the_setup_cards_scan_waits_for_no_stick() {
     }
 }
 
-/// Invariant: At 1280 by 800 the wallet's card draws the first receive address of a 2 of 3 native SegWit wallet, the longest kind, whole on one line.
+/// Invariant: On a 1280 by 800 window at 160 dpi the wallet's card draws the first receive address of a 2 of 3 native SegWit wallet, the longest kind, whole on one line.
 /// Regression: The address wrapped to two lines, so its first line could be read as the whole address (main 1c11e9963).
 /// Owner: app
 #[test]
 fn the_cards_first_receive_address_stands_on_one_line() {
     let wallet = savings();
-    let mut run = check_with((1280, 800, 96), &[("savings.txt", &wallet)]);
+    let mut run = check_with((1280, 800, 160), &[("savings.txt", &wallet)]);
     pick_file(&mut run);
     touch_onward(&mut run);
     run.hold(&check(FlowPress::Own(Check::Confirm)));
