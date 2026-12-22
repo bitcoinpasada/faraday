@@ -161,8 +161,12 @@ mod tests {
     fn a_write_is_whole_or_not_at_all_and_leaves_no_staging_file() {
         let dir = scratch("whole");
         fs::write(dir.join("a"), b"old old old old").unwrap();
+        // A second name for the old file: a write made over the first name changes it too.
+        fs::hard_link(dir.join("a"), dir.join("old")).unwrap();
         write_replacing(&dir.join("a"), b"new").unwrap();
         assert_eq!(fs::read(dir.join("a")).unwrap(), b"new");
+        assert_eq!(fs::read(dir.join("old")).unwrap(), b"old old old old");
+        fs::remove_file(dir.join("old")).unwrap();
         assert_eq!(names(&dir), vec!["a".to_string()]);
         // A folder under the name: the rename fails after the bytes were staged.
         fs::create_dir_all(dir.join("b")).unwrap();
@@ -179,7 +183,11 @@ mod tests {
         let dir = scratch("lookalike");
         fs::write(dir.join(".r.pdf.tmp"), b"mine").unwrap();
         fs::write(dir.join(".r.pdf.part"), b"mine too").unwrap();
+        // The first name a staging file of this process would take.
+        let first = format!("{STAGE_START}{}-0{STAGE_END}", std::process::id());
+        fs::write(dir.join(&first), b"not mine to take").unwrap();
         write_replacing(&dir.join("r.pdf"), b"print").unwrap();
+        assert_eq!(fs::read(dir.join(&first)).unwrap(), b"not mine to take");
         assert_eq!(fs::read(dir.join(".r.pdf.tmp")).unwrap(), b"mine");
         assert_eq!(fs::read(dir.join(".r.pdf.part")).unwrap(), b"mine too");
         assert_eq!(fs::read(dir.join("r.pdf")).unwrap(), b"print");

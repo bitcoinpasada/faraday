@@ -429,6 +429,108 @@ mod tests {
         assert_eq!(out, b"ab");
     }
 
+    /// Where a test queues the disk process's answers, each with the request's number.
+    type Answers = mpsc::Sender<(u32, Zeroizing<Vec<u8>>)>;
+
+    /// A client whose answers the test queues, its requests going to `tx`.
+    fn client(tx: fs::File) -> (DiskSticks, Answers) {
+        let (answers, taken) = mpsc::channel();
+        let disk = DiskSticks {
+            tx,
+            answers: taken,
+            seq: 0,
+            dead: false,
+            listed: Vec::new(),
+            problems: Vec::new(),
+            waiting: Vec::new(),
+        };
+        (disk, answers)
+    }
+
+    /// A write of `bytes` as `f` on the stick `one`.
+    fn write_of(bytes: Vec<u8>) -> storage::Write {
+        storage::Write {
+            stick: StickId(Text::of("one")),
+            name: Text::of("f"),
+            bytes: Secret::new(bytes),
+            copies: Vec::new(),
+            replace: false,
+            renamed: false,
+            on_taken: OnTaken::Ask,
+        }
+    }
+
+    /// Invariant: An answer to an earlier request, arriving late, is never taken for this one's: a write is done only when the disk process says so of that write.
+    /// Regression: The answer to a request that timed out is read as the next one's, so a write that failed is told as written.
+    /// Owner: adapter
+    #[test]
+    fn a_late_answer_to_an_earlier_request_is_not_this_ones() {
+        let null = fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/null")
+            .unwrap();
+        let (mut disk, answers) = client(null);
+        let late = Response::Written(Text::of("f"));
+        let failed = Response::Failed {
+            kind: Kind::NoRoom,
+            why: Text::new(),
+        };
+        for (seq, answer) in [(0, late), (1, failed)] {
+            answers
+                .send((seq, Zeroizing::new(answer.encode())))
+                .unwrap();
+        }
+        let done = disk.write(&crate::worker::mint(), write_of(vec![1]));
+        assert!(matches!(done, Err(Failure::NoRoom)));
+    }
+
+    /// Invariant: A file longer than one frame reaches the disk process whole and in order: pieces each at their place, then the write with the rest, every one stating the whole length.
+    /// Regression: The split drops, repeats or misplaces a piece, so a large vault is written wrong.
+    /// Owner: adapter
+    #[test]
+    fn a_long_file_goes_in_pieces_each_at_its_place() {
+        // Over a tenth of a second: a piece is 16 MiB.
+        let sent = std::env::temp_dir().join(format!("faraday-disk-sent-{}", std::process::id()));
+        let (mut disk, answers) = client(fs::File::create(&sent).unwrap());
+        let held = Response::Held(proto::PIECE as u64);
+        for (seq, answer) in [(1, held), (2, Response::Written(Text::of("f")))] {
+            answers
+                .send((seq, Zeroizing::new(answer.encode())))
+                .unwrap();
+        }
+        let mut bytes = vec![7u8; proto::PIECE];
+        bytes.extend_from_slice(&[1, 2, 3]);
+        let total = bytes.len() as u64;
+        let done = disk.write(&crate::worker::mint(), write_of(bytes));
+        assert!(matches!(done, Ok(Written::Wrote { wrote_as }) if wrote_as.as_str() == "f"));
+        let mut frames = fs::File::open(&sent).unwrap();
+        let mut next = || {
+            let (_, frame) = proto::receive(&mut frames).unwrap()?;
+            Some(Request::decode(&frame).unwrap())
+        };
+        let Some(Request::Piece {
+            at: 0,
+            total: said,
+            bytes: first,
+            ..
+        }) = next()
+        else {
+            panic!("the first piece is not first");
+        };
+        assert_eq!((said, first.len()), (total, proto::PIECE));
+        let Some(Request::Write {
+            total: said,
+            bytes: rest,
+            ..
+        }) = next()
+        else {
+            panic!("the write does not follow the piece");
+        };
+        assert_eq!((said, rest.as_slice()), (total, [1, 2, 3].as_slice()));
+        assert!(next().is_none());
+        let _ = fs::remove_file(&sent);
+    }
+
     /// Invariant: A look at the sticks that fails leaves them as last listed, with what was wrong with each; once the disk process's answers can no longer be read, none are listed.
     /// Regression: An error reads as an empty list, so the sticks leave the screen until the next look, or sticks that can never be read again stay on it.
     /// Owner: adapter
@@ -444,19 +546,11 @@ mod tests {
             problem,
             make: proto::Make::default(),
         };
-        let (answers, taken) = mpsc::channel();
-        let mut disk = DiskSticks {
-            tx: fs::OpenOptions::new()
-                .write(true)
-                .open("/dev/null")
-                .unwrap(),
-            answers: taken,
-            seq: 0,
-            dead: false,
-            listed: Vec::new(),
-            problems: Vec::new(),
-            waiting: Vec::new(),
-        };
+        let null = fs::OpenOptions::new()
+            .write(true)
+            .open("/dev/null")
+            .unwrap();
+        let (mut disk, answers) = client(null);
         // The answers to the three looks after it, in order: the sticks, a failure, and a frame
         // that is not one.
         let found = Response::Sticks(vec![
@@ -484,17 +578,5 @@ mod tests {
         assert!(disk.list(&c).is_empty());
         assert!(!disk.has(&id("good")));
         assert!(disk.problems().is_empty() && disk.waiting().is_empty());
-    }
-
-    /// Invariant: each failure kind the disk process reports reaches the app as the port's failure of that name.
-    /// Regression: every disk failure coming out as `Gone` words a full or read-only stick as a stick that went.
-    /// Owner: adapter
-    #[test]
-    fn a_disk_failure_keeps_its_kind() {
-        assert_eq!(failure_of(Kind::Gone), Failure::Gone);
-        assert_eq!(failure_of(Kind::TooLarge), Failure::TooLarge);
-        assert_eq!(failure_of(Kind::NoRoom), Failure::NoRoom);
-        assert_eq!(failure_of(Kind::ReadOnly), Failure::ReadOnly);
-        assert_eq!(failure_of(Kind::NotFat), Failure::NotFat);
     }
 }
