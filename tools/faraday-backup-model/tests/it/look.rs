@@ -10,6 +10,17 @@ use faraday_wallets_area::State as AreaState;
 
 use crate::read::{self, Kept};
 
+/// A key of the session.
+pub struct Key {
+    pub id: KeyId,
+    pub fp: Fingerprint,
+    /// It is held for its backup.
+    pub held: bool,
+    /// It was loaded with its passphrase or Electrum's extension: a vault's record of an Electrum
+    /// seed alone gives the same key without it.
+    pub pass: bool,
+}
+
 /// A vault open in the app.
 pub struct OpenVault {
     /// Its handle.
@@ -26,8 +37,8 @@ pub struct OpenVault {
 
 /// What stands.
 pub struct Look {
-    /// The session's keys, and whether each is held for its backup.
-    pub keys: Vec<(KeyId, Fingerprint, bool)>,
+    /// The session's keys.
+    pub keys: Vec<Key>,
     /// The wallets loaded, by descriptor.
     pub wallets: Vec<(WalletId, String)>,
     /// The vaults open.
@@ -49,7 +60,16 @@ pub fn look(area: &AreaState, view: &View<'_>) -> Look {
         keys: session
             .key_ids()
             .into_iter()
-            .filter_map(|id| session.key(id).map(|k| (id, k.fingerprint, k.held)))
+            .filter_map(|id| {
+                let (key, keys) = (session.key(id)?, session.keys());
+                let at = keys.position(key.fingerprint)?;
+                Some(Key {
+                    id,
+                    fp: key.fingerprint,
+                    held: key.held,
+                    pass: keys.info(at)?.has_passphrase || keys.has_extension(at),
+                })
+            })
             .collect(),
         wallets: session
             .wallets()
@@ -76,6 +96,6 @@ pub fn look(area: &AreaState, view: &View<'_>) -> Look {
             .map(|f| (f.id, f.name.to_string()))
             .collect(),
         said: faraday_backup::test_support::said(backup, view),
-        flow: faraday_backup_flow::test_support::wallet_said(flow),
+        flow: faraday_backup_flow::test_support::wallet_said(flow, view),
     }
 }

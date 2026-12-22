@@ -1,6 +1,6 @@
 //! What a product's test starts from: a backup kept in the carry, as a lock leaves it.
 
-use faraday_kernel::CarryValue;
+use faraday_kernel::{CarryValue, View};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 
@@ -160,11 +160,13 @@ pub struct WalletSaid {
     pub held: Vec<Text>,
     /// What each vault was last sealed without is named on the card, by the plan's number.
     pub lacks: Vec<usize>,
+    /// Why each stick cannot be written now, as the flow's own code says; empty for one that can.
+    pub why: Vec<String>, // public text: a problem's own name
 }
 
 /// What `state`'s wallet flow says; `None` with none in progress.
 #[must_use]
-pub fn wallet_said(state: &crate::State) -> Option<WalletSaid> {
+pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> {
     let f = state.inner();
     let f = core::iter::once(f)
         .chain(&f.beside)
@@ -180,5 +182,11 @@ pub fn wallet_said(state: &crate::State) -> Option<WalletSaid> {
             .collect(),
         held: w.held.clone(),
         lacks: w.lacks.iter().map(|l| l.0).collect(),
+        why: (0..f.slots.len())
+            .map(|s| match f.sends(s, view) {
+                Ok(_) => String::new(),
+                Err(why) => format!("{why:?}"),
+            })
+            .collect(),
     })
 }

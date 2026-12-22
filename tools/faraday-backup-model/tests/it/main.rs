@@ -246,7 +246,7 @@ fn a_backup_goes_from_its_plan_to_its_stick() {
         KeyInput::Words(SecretText::of(seed.words)),
         None,
     ));
-    let key = m.look().keys[0].0;
+    let key = m.look().keys[0].id;
     m.act(Do::Hold(key));
     let policy = WalletPolicy::parse_any(faraday_app_test::test_compute(), &kit.descriptor);
     m.act(Do::AddWallet(
@@ -259,7 +259,7 @@ fn a_backup_goes_from_its_plan_to_its_stick() {
     let look = m.look();
     println!(
         "keys {:?} wallets {:?} open {} {}",
-        look.keys,
+        look.keys.len(),
         look.wallets,
         look.open.len(),
         kit.name
@@ -278,7 +278,7 @@ fn a_backup_goes_from_its_plan_to_its_stick() {
             "{at}: rows {:?} open {:?} keys {:?} vaults {:?} told {:?} flow {:?}",
             l.said.rows,
             l.said.open,
-            l.keys,
+            l.keys.len(),
             l.open.iter().map(|o| &o.holds).collect::<Vec<_>>(),
             root::take_told(),
             l.flow.map(|f| (f.step, f.sticks, f.held, f.lacks))

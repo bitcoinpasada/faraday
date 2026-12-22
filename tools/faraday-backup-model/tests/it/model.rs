@@ -124,6 +124,9 @@ pub struct Model {
     pub trace: Option<Vec<String>>,
     /// The lines the app told, the last ones.
     told: Vec<String>,
+    /// The vaults that hold another vault's seed or passphrase and were pressed for a vault of the
+    /// plan since it last changed: the person presses each once.
+    tried: Vec<(usize, Id)>,
 }
 
 const VAULTS: [&str; 4] = ["home.kdbx", "office.kdbx", "third.kdbx", "fourth.kdbx"];
@@ -171,6 +174,7 @@ impl Model {
             finished: false,
             trace: None,
             told: Vec::new(),
+            tried: Vec::new(),
         };
         for (name, bytes) in files {
             model.sealed(name, &bytes);
@@ -180,8 +184,8 @@ impl Model {
             model.m.act(Do::AddKey(key, pass));
         }
         if setup.held {
-            for (key, _, _) in model.m.look().keys {
-                model.m.act(Do::Hold(key));
+            for key in model.m.look().keys {
+                model.m.act(Do::Hold(key.id));
             }
         }
         model.load_wallet();
@@ -266,6 +270,12 @@ impl Model {
     /// One step, and the rules after it.
     pub fn step(&mut self, step: Step) {
         self.steps += 1;
+        if !matches!(
+            step,
+            Step::Next(_) | Step::Load(_) | Step::Unlock(_) | Step::StickOut
+        ) {
+            self.tried.clear();
+        }
         let before = self.m.look();
         self.order_of(&before);
         let had = self.places(&before);
@@ -300,7 +310,7 @@ impl Model {
                 .collect();
             let flow = after.flow.as_ref().map(|f| {
                 let done = f.sticks.iter().filter(|s| s.is_some()).count();
-                format!("{:?} {done}/{}", f.step, f.sticks.len())
+                format!("{:?} {done}/{} {:?}", f.step, f.sticks.len(), f.why)
             });
             t.push(format!(
                 "{:>3} {step:?}{} -> {} keys {} open {} told {told:?} flow {flow:?} plan {plan:?}",
@@ -324,7 +334,9 @@ impl Model {
                 t.push(format!("      open {:02x} {}", o.id[31], kinds(&o.holds)));
             }
             t.push(format!(
-                "      vaults of the plan {:?}",
+                "      copies differ {} saving {}, vaults of the plan {:?}",
+                after.said.differ,
+                after.said.saving,
                 after
                     .said
                     .saved_into
@@ -425,9 +437,11 @@ impl Model {
     fn places(&mut self, look: &Look) -> BTreeMap<Secret, usize> {
         let mut out: BTreeMap<Secret, usize> = BTreeMap::new();
         for (i, seed) in self.truth.seeds.iter().enumerate() {
-            if look.keys.iter().any(|k| k.1 == seed.fp) {
+            if let Some(key) = look.keys.iter().find(|k| k.fp == seed.fp) {
                 *out.entry(Secret::Words(i)).or_default() += 1;
-                *out.entry(Secret::Pass(i)).or_default() += 1;
+                if key.pass || seed.pass.is_empty() {
+                    *out.entry(Secret::Pass(i)).or_default() += 1;
+                }
                 for n in 0..seed.strings.len() {
                     *out.entry(Secret::String(i, n)).or_default() += 1;
                 }
@@ -593,7 +607,7 @@ impl Model {
     fn let_go(&mut self, before: &Look, after: &Look) {
         for i in 0..self.truth.seeds.len() {
             let fp = self.truth.seeds[i].fp;
-            let held = |l: &Look| l.keys.iter().find(|k| k.1 == fp).map(|k| k.2);
+            let held = |l: &Look| l.keys.iter().find(|k| k.fp == fp).map(|k| k.held);
             if held(before) == Some(true) && held(after) == Some(false) {
                 let plan = self.plan(&after.said.answers);
                 for what in self.off_the_sticks(&plan, i) {
@@ -701,7 +715,7 @@ impl Model {
             }
             Step::Remove(n) => {
                 if let Some(n) = pick(n, look.keys.len()) {
-                    self.m.act(Do::RemoveKey(look.keys[n].0));
+                    self.m.act(Do::RemoveKey(look.keys[n].id));
                 }
             }
             Step::RemoveAll => self.m.act(Do::RemoveAll),
@@ -1001,9 +1015,9 @@ impl Model {
                 .any(|s| s.starts_with("seed") || !s.contains("beside") && s.starts_with("pass"))
         };
         // The one it was is tried first: a save takes out what this backup put there itself.
-        let refused = |t: &String| t.contains("another vault's seed");
-        let refused = self.told.last().is_some_and(refused);
-        let own = |o: &&crate::look::OpenVault| own(o) && !(refused && barred(o));
+        let own = |o: &&crate::look::OpenVault| {
+            own(o) && !(barred(o) && self.tried.contains(&(v, o.id)))
+        };
         let free =
             |o: &&crate::look::OpenVault| of(&o.id).and_then(|s| s.1).is_none() && !barred(o);
         let n = a as usize >> 3;
@@ -1028,6 +1042,9 @@ impl Model {
                 free[n % free.len()]
             }
         };
+        if barred(&look.open[at]) {
+            self.tried.push((v, look.open[at].id));
+        }
         self.show_vault(look, at);
     }
 
@@ -1077,19 +1094,26 @@ impl Model {
             );
             same = if now == last { same + 1 } else { 0 };
             last = now;
-            let lacking = self
-                .truth
-                .seeds
-                .iter()
-                .any(|seed| !look.keys.iter().any(|k| k.1 == seed.fp));
-            if lacking && self.stick.is_some() {
+            // As the person has it: with its passphrase.
+            let whole = |seed: &truth::Seed, k: &crate::look::Key| {
+                k.fp == seed.fp && (k.pass || seed.pass.is_empty())
+            };
+            let seeds = self.truth.seeds.iter().enumerate();
+            let lacking: Vec<usize> = seeds
+                .filter(|(_, seed)| !look.keys.iter().any(|k| whole(seed, k)))
+                .map(|(i, _)| i)
+                .collect();
+            if !lacking.is_empty() && self.stick.is_some() {
                 // No key is typed with a stick in.
                 self.step(Step::StickOut);
             }
-            for i in 0..self.truth.seeds.len() {
-                if !look.keys.iter().any(|k| k.1 == self.truth.seeds[i].fp) {
-                    self.step(Step::Load(i as u32));
+            for i in lacking {
+                let fp = self.truth.seeds[i].fp;
+                let keys = self.m.look().keys;
+                if let Some(n) = keys.iter().position(|k| k.fp == fp) {
+                    self.step(Step::Remove(n as u32));
                 }
+                self.step(Step::Load(i as u32));
             }
             let left = look.said.rows.iter().filter(|r| !r.1);
             let ready = look.said.begun && !look.said.planning && !look.said.past_lock;
@@ -1164,7 +1188,10 @@ fn kinds(holds: &[Kept]) -> String {
         Kept::String(s) => format!("string {}", &s[..9]),
         Kept::Wallet(d) => format!("wallet {}", &d[d.len() - 8..]),
         Kept::Share(s) => format!("share {}", s.len()),
-        Kept::Plan(_) => "plan".into(),
+        Kept::Plan(p) => {
+            let sha = faraday_crypto::sha256(crate::plan::bare(p).as_bytes());
+            format!("plan {:02x}{:02x}", sha[0], sha[1])
+        }
     };
     holds.iter().map(one).collect::<Vec<_>>().join(", ")
 }

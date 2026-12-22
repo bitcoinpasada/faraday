@@ -35,11 +35,16 @@ pub struct Plan {
     pub files: Vec<usize>,
 }
 
-/// `text`, a plan's answers, less the lines a seal writes: how often a vault was sealed and which
-/// keys wait.
+/// `text`, a plan's answers, less the lines a seal writes (how often a vault was sealed and which
+/// keys wait) and the rows with nothing ticked, which say what no row says.
 pub fn bare(text: &str) -> String {
+    let empty = |l: &str| {
+        let mut parts = l.split(' ');
+        matches!(parts.next(), Some("vault" | "sticks" | "pass"))
+            && parts.nth(1).is_some_and(|ticks| !ticks.contains('1'))
+    };
     text.lines()
-        .filter(|l| !l.starts_with("seals") && !l.starts_with("held"))
+        .filter(|l| !l.starts_with("seals") && !l.starts_with("held") && !empty(l))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -152,6 +157,9 @@ impl Plan {
                     && here.contains(&Want::Seed(i, false))
                 {
                     out.push(format!("passphrase {i} beside its words"));
+                }
+                if matches!(k, Kept::Pass(p) if *p == seed.pass) && elsewhere(&|w| *w == Want::Pass(i)) {
+                    out.push(format!("passphrase {i}"));
                 }
                 if let Kept::String(s) = k {
                     let index = s.chars().nth(8).unwrap_or('?');

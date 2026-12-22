@@ -31,6 +31,10 @@ pub struct Said {
     pub replaces: bool,
     /// What each vault of the plan holds beside the plan, as its item names it.
     pub stays: Vec<(usize, Vec<faraday_kernel::vaults::Part>)>,
+    /// The open vaults keep copies of the plan that differ.
+    pub differ: bool,
+    /// A save of the plan waits for its answer.
+    pub saving: bool,
     /// Continue as it is offered now.
     pub onward: Onward<Refusal>,
 }
@@ -54,6 +58,8 @@ pub fn said(state: &State, view: &View<'_>) -> Said {
         stays: (0..b.vaults_planned())
             .map(|v| (v, b.staying_needs(v).iter().map(|n| n.part).collect()))
             .collect(),
+        differ: b.plans_differ(),
+        saving: b.save_waiting(),
         onward: b.onward(view),
     }
 }
