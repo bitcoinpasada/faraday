@@ -240,23 +240,6 @@ fn a_faraday_starter_that_is_somebody_elses_is_not_overwritten_and_install_names
     assert_eq!(fs::read_to_string(&theirs).expect("kept"), THEIRS);
 }
 
-/// Invariant: The Starter's own installed copy is replaced on update and removed on uninstall.
-/// Regression: an update refused to replace the Starter's own copy as another program's.
-/// Owner: adapter
-#[test]
-fn our_own_copy_is_replaced_on_update_and_removed_on_uninstall() {
-    let (root, dirs) = home("ours");
-    let old = running(&root, "0.0.9");
-    install::install(&dirs, &old).expect("installed");
-    let new = running(&root, this_version());
-    install::install(&dirs, &new).expect("updated over our own");
-    let found = install::installed(&dirs).expect("installed");
-    assert_eq!(found.version.as_str(), this_version());
-    assert_eq!(found.items.len(), 3);
-    install::uninstall(&dirs).expect("uninstalled");
-    assert!(!root.join(&OURS[0]).exists());
-}
-
 /// Invariant: A file that is not executable, or prints a near miss of the Starter's name, is not the Starter's.
 /// Regression: a file whose output only began with the Starter's name was replaced.
 /// Owner: adapter

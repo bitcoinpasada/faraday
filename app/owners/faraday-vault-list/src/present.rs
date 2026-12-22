@@ -149,8 +149,9 @@ impl Model<'_> {
                     VaultMark::NotSaved => s.session_mark_not_saved,
                 })
             };
-            let keys = marks.keys().map(|(id, fp, m, savable)| {
-                let save = (m == VaultMark::NotSaved && savable && marks.writable()).then(|| {
+            let saves: Vec<_> = marks.saves().collect();
+            let keys = marks.keys().map(|(id, fp, m, _)| {
+                let save = saves.contains(&(id, fp)).then(|| {
                     (
                         Shown::plain(s.vault_save),
                         gate(state, view, Press::SaveKey(id, fp)),
@@ -185,7 +186,7 @@ fn panes() -> Panes {
 }
 
 /// The vault files in Files, the Outbox's first (`vault_files`), each listed once whatever case
-/// its name takes.
+/// its name takes, and the copies of one vault as one row, the first's, whatever their names.
 fn vault_files<'v>(view: &View<'v>) -> Vec<&'v FileView> {
     let mut seen: Vec<&FileView> = Vec::new();
     for file in view
@@ -195,7 +196,9 @@ fn vault_files<'v>(view: &View<'v>) -> Vec<&'v FileView> {
         .chain(view.session.inbox())
         .filter(|f| f.kind == FileKind::Vault)
     {
-        if !seen.iter().any(|f| f.name.eq_ignore_ascii_case(&file.name)) {
+        if !seen.iter().any(|f| {
+            f.name.eq_ignore_ascii_case(&file.name) || view.vaults.same_vault(f.id, file.id)
+        }) {
             seen.push(file);
         }
     }
@@ -222,7 +225,7 @@ fn currency(s: &Strings, on_stick: Option<&Text>, outbox: bool) -> String {
 
 fn said(view: &View<'_>, file: &FileView, s: &Strings) -> Said {
     let vaults = view.vaults;
-    if let Some(i) = vaults.open_sources().iter().position(|f| *f == file.id) {
+    if let Some(i) = vaults.open_at(file.id) {
         let at = vaults.standings().get(i).cloned().unwrap_or_default();
         if at.changed {
             let noun = if at.changes == 1 {
@@ -269,11 +272,10 @@ fn said(view: &View<'_>, file: &FileView, s: &Strings) -> Said {
 /// (`docs/MENU-PAGE.md` §8): an open vault's View contents and Lock, a locked one's Unlock, the
 /// first the list's Open of the file.
 fn files<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> Vec<Content<'s, Press>> {
-    let open = view.vaults.open_sources();
     vault_files(view)
         .into_iter()
         .map(|file| {
-            let is_open = open.contains(&file.id);
+            let is_open = view.vaults.open_at(file.id).is_some();
             let button = if is_open {
                 s.vault_view_contents
             } else {

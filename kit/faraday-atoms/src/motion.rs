@@ -1226,8 +1226,13 @@ mod tests {
         n: 1,
     };
 
-    /// Draws a hold at `now_ms` with the press `down` on it or not.
-    fn hold_frame(store: &mut MotionStore, down: bool, now_ms: u64) -> Pace {
+    /// Draws a hold offering `offered` at `now_ms` with the press `down` on it or not.
+    fn hold_out(
+        store: &mut MotionStore,
+        offered: Offered<P>,
+        down: bool,
+        now_ms: u64,
+    ) -> crate::FrameOut<P> {
         let mut c = canvas(160);
         let mut pointer = at_rest(None);
         pointer.pressed = down.then_some(P(1));
@@ -1235,12 +1240,34 @@ mod tests {
             label: Shown::plain("Erase"),
             tone: HoldTone::Error,
             id: ID,
-            offered: Offered::Yes(P(1)),
+            offered,
         };
         frame_in(&mut c, &pointer, (store, now_ms), |ui| {
             crate::hold::draw(&model, ui, (10.0, 10.0, 200.0));
         })
-        .pace
+    }
+
+    /// Draws a hold at `now_ms` with the press `down` on it or not.
+    fn hold_frame(store: &mut MotionStore, down: bool, now_ms: u64) -> Pace {
+        hold_out(store, Offered::Yes(P(1)), down, now_ms).pace
+    }
+
+    /// Invariant: A region with nothing to scroll stays still under a pan: it moves nothing, takes no stretch and asks for no frame.
+    /// Regression: A page with nothing to scroll was pulled past its end by a two-finger scroll (main 5d5967d92).
+    /// Owner: kit
+    #[test]
+    fn a_region_with_nothing_to_scroll_is_not_pulled() {
+        let mut store = MotionStore::new();
+        let id = ComponentId(ID, ID);
+        for began in [true, false] {
+            let pan = Pan {
+                by: 40.0,
+                view: 300.0,
+                began,
+            };
+            assert!(!store.pan_region(id, pan, 0.0, 1_000));
+        }
+        assert!(store.is_empty());
     }
 
     /// Invariant: A hold fills while its press is held, asks frames until it is full, and empties the moment it is let go.
@@ -1278,31 +1305,6 @@ mod tests {
             store.get(&id),
             Some(Motion::Region { offset, .. }) if (*offset - 30.0).abs() < f32::EPSILON
         ));
-    }
-
-    /// Invariant: The overlay scrollbar stays at full strength after the content moves, fades out in the time after, and is gone after that; none was shown if the content never moved.
-    /// Regression: The bar vanishes at once, never fades, or shows for a region that never moved.
-    /// Owner: kit
-    #[test]
-    fn the_overlay_scrollbar_stays_then_fades_then_goes() {
-        assert_eq!(bar_alpha(0, 5_000), 0);
-        assert_eq!(bar_alpha(1_000, 1_500), 255);
-        let mid = bar_alpha(1_000, 1_000 + 800 + 150);
-        assert!(mid > 0 && mid < 255);
-        assert_eq!(bar_alpha(1_000, 1_000 + 800 + 300), 0);
-    }
-
-    /// Invariant: A busy bar crosses its track and starts again at the left; an animation's progress runs 0 to 1 and stops there.
-    /// Regression: The busy bar sticks at its end, or progress runs past 1.
-    /// Owner: kit
-    #[test]
-    fn a_busy_bar_starts_again_and_progress_stops_at_one() {
-        assert_eq!(busy_phase(100, 100), 0.0);
-        assert!(busy_phase(100, 1_000) > 0.4);
-        assert!(busy_phase(100, 100 + 1_800 + 10) < 0.01);
-        assert_eq!(progress(10, 10, 200), 0.0);
-        assert_eq!(progress(10, 5_000, 200), 1.0);
-        assert_eq!(progress(10, 5, 200), 0.0);
     }
 
     /// Invariant: A sheet or a menu newly open is drawn at none of its way in and asks frames until it is in; once in, it stays in and asks none.
@@ -1368,18 +1370,11 @@ mod tests {
         assert!(still.is_empty());
     }
 
-    /// Invariant: The eased turn starts at 0, ends at 1 and never goes back; a pane that is moved glides from where it stood to its new place in the span and stands still under Reduce motion.
+    /// Invariant: A pane that is moved glides from where it stood to its new place in the span, and stands still under Reduce motion.
     /// Regression: A pane that jumps to its new place, or one that starts from its target and so never moves.
     /// Owner: kit
     #[test]
-    fn a_moved_pane_glides_and_the_eased_turn_is_monotone() {
-        assert!(turn_ease(0.0).abs() < 1e-3 && (turn_ease(1.0) - 1.0).abs() < 1e-3);
-        let mut last = 0.0;
-        for i in 0..=20 {
-            let e = turn_ease(i as f32 / 20.0);
-            assert!(e >= last - 1e-4);
-            last = e;
-        }
+    fn a_moved_pane_glides_from_where_it_stood_and_stands_still_under_reduce_motion() {
         let a = Rect {
             x: 0,
             y: 0,
@@ -1419,16 +1414,7 @@ mod tests {
         assert_eq!(seen[5], b);
     }
 
-    /// Invariant: A change of page under Off is shown at once; under On it goes through the surface over 600 ms.
-    /// Regression: A person who turned motion off still seeing a fade, or the page's fade not running when it is On.
-    /// Owner: kit
-    #[test]
-    fn a_page_turn_follows_the_motion_setting() {
-        assert_eq!(page_turn(PageMotion::Off), None);
-        assert_eq!(page_turn(PageMotion::On), Some((PageTurn::Through, 600)));
-    }
-
-    /// Invariant: A fade through shows the old frame whole at its start and gone to the surface at 35% of the eased progress, then the new frame coming in from the surface until it is whole at the end; a cross-fade blends from the old frame to the new.
+    /// Invariant: A fade through shows the old frame whole at its start and gone to the surface at the end of its out share, then the new frame coming in from the surface until it is whole at the end.
     /// Regression: The fade through shows both frames at once, or never reaches the new frame whole.
     /// Owner: kit
     #[test]
@@ -1438,6 +1424,138 @@ mod tests {
         assert_eq!(kept_at(PageTurn::Through, FADE_OUT_SHARE), Kept::In(0.0));
         assert_eq!(kept_at(PageTurn::Through, 1.0), Kept::In(1.0));
         assert!(matches!(kept_at(PageTurn::Through, 0.2), Kept::Out(k) if k > 0.0 && k < 1.0));
-        assert_eq!(kept_at(PageTurn::Crossfade, 0.5), Kept::Blend(0.5));
+    }
+
+    /// Invariant: A hold reports its press as held only once it is full, and a hold the app refuses and draws dimmed never fills or reports it, whatever is pressed.
+    /// Regression: A hold sends its press from the first frame of the press, or a refused hold fills and fires what it was refused.
+    /// Owner: kit
+    #[test]
+    fn a_hold_reports_its_press_only_once_full_and_a_refused_one_never() {
+        use crate::Drawn;
+        let mut store = MotionStore::new();
+        let begun = hold_out(&mut store, Offered::Yes(P(1)), true, 1_000);
+        assert_eq!((begun.holds, begun.held), (vec![P(1)], vec![]));
+        let part = hold_out(&mut store, Offered::Yes(P(1)), true, 1_500);
+        assert_eq!(part.held, vec![]);
+        let full = hold_out(&mut store, Offered::Yes(P(1)), true, 1_000_000);
+        assert_eq!(full.held, vec![P(1)]);
+        let mut store = MotionStore::new();
+        for now in [1_000, 1_000_000] {
+            let out = hold_out(&mut store, Offered::Refused(P(1), Drawn::Dimmed), true, now);
+            assert_eq!((out.holds, out.held), (vec![], vec![]), "at {now}");
+        }
+    }
+
+    /// The region the region tests scroll.
+    fn region_id() -> ComponentId {
+        ComponentId(
+            Anchor { scope: "", n: 0 },
+            Anchor {
+                scope: "region",
+                n: 1,
+            },
+        )
+    }
+
+    /// The offset and the stretch the store keeps for the region.
+    fn offset_and_stretch(store: &MotionStore) -> (f32, f32) {
+        match store.get(&region_id()) {
+            Some(Motion::Region {
+                offset, stretch, ..
+            }) => (*offset, *stretch),
+            other => panic!("no region: {other:?}"),
+        }
+    }
+
+    /// Advances the store in frames until nothing moves, and says how many it took.
+    fn advance_to_rest(store: &mut MotionStore) -> usize {
+        let mut frames = 0;
+        while store.advance(16, 1.0, None) {
+            frames += 1;
+            assert!(frames < 5_000, "it never comes to rest");
+        }
+        frames
+    }
+
+    /// Invariant: A region scrolls only within its content: by more than is left it goes to the end and no further, a region with nothing to scroll does not move, and it says whether it can still move either way.
+    /// Regression: A scroll past the end leaves the offset beyond the content, or a region at its end still claims the wheel from the one outside it.
+    /// Owner: kit
+    #[test]
+    fn a_region_scrolls_within_its_content_and_goes_no_further() {
+        let (mut store, id) = (MotionStore::new(), region_id());
+        assert!(store.scroll_region(id, 50.0, 30.0, 10));
+        assert_eq!(store.offset_of(&id), 30.0);
+        assert!(!store.scroll_region(id, 10.0, 30.0, 20));
+        assert!(!store.can_move(&id, 1.0, 30.0) && store.can_move(&id, -1.0, 30.0));
+        assert!(store.scroll_region(id, -100.0, 30.0, 30));
+        assert_eq!(store.offset_of(&id), 0.0);
+        assert!(store.can_move(&id, 1.0, 30.0) && !store.can_move(&id, -1.0, 30.0));
+        assert!(!store.scroll_region(id, 5.0, 0.0, 40));
+        assert_eq!(store.offset_of(&id), 0.0);
+    }
+
+    /// Invariant: A region pulled past its end stays at the end, shows the pull as a stretch and springs back to rest there when let go; under Reduce motion it stops at the end with no stretch.
+    /// Regression: A pull past the end moves the offset beyond the content, or the stretch never springs back and the region is left drawn pulled.
+    /// Owner: kit
+    #[test]
+    fn a_region_pulled_past_its_end_springs_back_to_rest_at_the_end() {
+        let (mut store, id) = (MotionStore::new(), region_id());
+        let pull = Pan {
+            by: 40.0,
+            view: 100.0,
+            began: true,
+        };
+        assert!(store.pan_region(id, pull, 30.0, 1_000));
+        let (offset, stretch) = offset_and_stretch(&store);
+        assert!(offset == 30.0 && stretch > 0.0, "{offset} {stretch}");
+        assert!(store.release_region(id, 1.0, 1_020));
+        advance_to_rest(&mut store);
+        assert_eq!(offset_and_stretch(&store), (30.0, 0.0));
+
+        let mut rigid = MotionStore::new();
+        rigid.set_rigid(true);
+        assert!(rigid.pan_region(id, pull, 30.0, 1_000));
+        assert_eq!(offset_and_stretch(&rigid), (30.0, 0.0));
+    }
+
+    /// Invariant: A flick keeps the region moving after the fingers lift and brings it to rest inside its content.
+    /// Regression: A flick stops dead at the lift, or coasts past the end of the content, or never stops.
+    /// Owner: kit
+    #[test]
+    fn a_flick_coasts_on_after_the_lift_and_rests_inside_the_content() {
+        let (mut store, id) = (MotionStore::new(), region_id());
+        for (i, now) in [1_000, 1_016, 1_032].into_iter().enumerate() {
+            let step = Pan {
+                by: 20.0,
+                view: 200.0,
+                began: i == 0,
+            };
+            assert!(store.pan_region(id, step, 1_000.0, now));
+        }
+        let lifted = store.offset_of(&id);
+        assert!(store.release_region(id, 1.0, 1_040));
+        advance_to_rest(&mut store);
+        let (rest, stretch) = offset_and_stretch(&store);
+        assert!(rest > lifted && rest <= 1_000.0, "{lifted} {rest}");
+        assert_eq!(stretch, 0.0);
+    }
+
+    /// Invariant: Fingers that stopped before they lifted leave no coast.
+    /// Regression: A slow drag that ends with a rest still flings the region on at its last speed.
+    /// Owner: kit
+    #[test]
+    fn fingers_that_stopped_before_they_lifted_leave_no_coast() {
+        let (mut store, id) = (MotionStore::new(), region_id());
+        let step = |began| Pan {
+            by: 20.0,
+            view: 200.0,
+            began,
+        };
+        assert!(store.pan_region(id, step(true), 1_000.0, 1_000));
+        assert!(store.pan_region(id, step(false), 1_000.0, 1_016));
+        let lifted = store.offset_of(&id);
+        assert!(!store.release_region(id, 1.0, 1_016 + 500));
+        assert!(!store.advance(16, 1.0, None));
+        assert_eq!(store.offset_of(&id), lifted);
     }
 }

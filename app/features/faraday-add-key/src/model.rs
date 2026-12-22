@@ -13,7 +13,7 @@ pub struct Model<'s>(
 );
 
 /// Which of the fields' aids the page offers now.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(crate) struct Fills {
     /// Use a sample.
     pub(crate) sample: bool,

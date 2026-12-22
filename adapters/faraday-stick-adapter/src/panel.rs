@@ -469,12 +469,6 @@ impl<S: Sink> Panel<S> {
         }
     }
 
-    /// Whether a copy of the picture is kept (for the wipe's test).
-    #[cfg(test)]
-    pub fn holds_a_picture(&self) -> bool {
-        !self.shown.is_empty() || !self.band.is_empty()
-    }
-
     /// Wipes the kept copies of the picture (02 P13): what the panel showed and the band being
     /// written. The next frame is written whole.
     pub fn wipe(&mut self) {
@@ -561,121 +555,35 @@ mod tests {
     use super::*;
     use crate::fb::Depth;
 
-    /// A panel that is a temporary file, read back to check.
-    fn panel(tag: &str) -> (Panel<File>, std::path::PathBuf) {
-        let path = std::env::temp_dir().join(format!("faraday-panel-{}-{tag}", std::process::id()));
-        let fb = File::options()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .open(&path)
-            .expect("a file for a panel");
+    /// Invariant: The dev card's readback names exactly the rows the framebuffer holds otherwise than they were written, and nothing before a frame is on the panel.
+    /// Regression: The readback takes each row from the wrong place, or compares it with itself, so a framebuffer that loses rows reads as right.
+    /// Owner: adapter
+    #[test]
+    fn a_row_the_framebuffer_holds_wrong_is_found_by_the_readback() {
         let geometry = Geometry {
             width: 32,
             height: 160,
             depth: Depth::Rgb565,
             stride: 64,
         };
-        (Panel::new(fb, geometry), path)
-    }
-
-    fn frame(fill: u8) -> Vec<u8> {
-        vec![fill; 64 * 160]
-    }
-
-    #[test]
-    fn a_row_the_framebuffer_holds_wrong_is_found_by_the_readback() {
-        let (mut panel, path) = panel("readback");
+        let mut panel = Panel::new(Vec::new(), geometry);
         assert_eq!(
             panel.readback().expect("read"),
             None,
             "nothing is on it yet"
         );
-        let f = frame(0x33);
-        for first in (0..160).step_by(CHUNK_ROWS) {
-            panel
-                .write_rows(&f, first, (first + CHUNK_ROWS - 1).min(159))
-                .expect("written");
-        }
+        panel
+            .write_rows(&[0x33; 64 * 160], 0, 159)
+            .expect("written");
         panel.complete();
         assert_eq!(panel.readback().expect("read"), Some(vec![]));
-        // A row of the framebuffer changed behind the shell's back.
-        panel.fb.write_at(&[0x44; 64], 64 * 91).expect("written");
-        panel.fb.write_at(&[0x44; 64], 64 * 92).expect("written");
-        panel.fb.write_at(&[0x44; 64], 64 * 130).expect("written");
+        // Rows of the framebuffer changed behind the shell's back.
+        for row in [91, 92, 130] {
+            panel.fb.write_at(&[0x44; 64], 64 * row).expect("written");
+        }
         assert_eq!(
             panel.readback().expect("read"),
             Some(vec![(91, 92), (130, 130)])
         );
-        let _ = std::fs::remove_file(path);
-    }
-
-    fn whole(panel: &mut Panel, frame: &[u8]) {
-        let mut first = 0;
-        while first < 160 {
-            let last = (first + CHUNK_ROWS - 1).min(159);
-            panel.write_rows(frame, first, last).expect("written");
-            first = last + 1;
-        }
-        panel.complete();
-    }
-
-    #[test]
-    fn the_arrow_moves_over_a_frame_and_leaves_it_as_it_was() {
-        let (mut panel, path) = panel("arrow");
-        let g = panel.geometry;
-        let page = frame(0x33);
-        whole(&mut panel, &page);
-        let read = || std::fs::read(&path).expect("read back");
-        assert_eq!(read(), page, "the frame, no arrow");
-        // The arrow lands: its rows carry it, nothing else changes.
-        panel.move_arrow(Some((4, 20))).expect("moved");
-        let mut want = page.clone();
-        cursor::draw_rows(&mut want, g, Turn::R0, (4, 20), 0);
-        assert_eq!(read(), want);
-        // It moves on: the rows it left are the frame again.
-        panel.move_arrow(Some((10, 100))).expect("moved");
-        let mut want = page.clone();
-        cursor::draw_rows(&mut want, g, Turn::R0, (10, 100), 0);
-        assert_eq!(read(), want);
-        // A new frame arrives in chunks while the arrow stays: the arrow
-        // is drawn into the chunk it falls in, once.
-        let next = frame(0x77);
-        whole(&mut panel, &next);
-        let mut want = next.clone();
-        cursor::draw_rows(&mut want, g, Turn::R0, (10, 100), 0);
-        assert_eq!(read(), want);
-        // And goes away: the frame alone.
-        panel.move_arrow(None).expect("moved");
-        assert_eq!(read(), next);
-        let _ = std::fs::remove_file(&path);
-    }
-
-    #[test]
-    fn a_chunk_that_did_not_change_is_not_written() {
-        let (mut panel, path) = panel("chunks");
-        let page = frame(0x33);
-        whole(&mut panel, &page);
-        // Scribble on the file behind the panel's back: a chunk written
-        // again would put the frame back.
-        let scribbled = {
-            let mut s = std::fs::read(&path).expect("read back");
-            s[0] = 0xff;
-            s[64 * 150] = 0xff;
-            std::fs::write(&path, &s).expect("scribble");
-            s
-        };
-        let mut changed = page.clone();
-        changed[64 * 80] = 0x11;
-        whole(&mut panel, &changed);
-        let mut want = scribbled.clone();
-        want[64 * 80] = 0x11;
-        assert_eq!(
-            std::fs::read(&path).expect("read back"),
-            want,
-            "only row 80 went out"
-        );
-        let _ = std::fs::remove_file(&path);
     }
 }

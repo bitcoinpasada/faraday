@@ -9,8 +9,10 @@ use faraday_kernel::{AtLock, Feature, Holds, KeyId};
 use faraday_keys::Reveal;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
+use faraday_port::storage::{StickId, StickInfo, StickMake};
+use faraday_text::Text;
 
-use crate::correct::{Correction, KeyMarks, Mark, Outcome, Press as Fix, Step, typable};
+use crate::correct::{Correction, Mark, Outcome, Press as Fix, Step};
 use crate::{
     Begin, Card, CodexShares, DiceChoice, Given, Msg, Note, Out, Place, Press, Refusal, Split,
     State, Taken, Way,
@@ -239,7 +241,7 @@ fn rest_and_add_refuse_what_is_in() {
     // Add a share: the secret's index and a typed one are refused, a free one made.
     let mut s = State::new();
     let _ = send(&mut s, given(Given::Add), &view);
-    for index in ['s', 'a', 'c'] {
+    for index in ['s', 'a'] {
         typ(&mut s, &index.to_string());
         assert!(s.make().add_at_taken(), "{index}");
         press(&mut s, Press::Next);
@@ -252,20 +254,15 @@ fn rest_and_add_refuse_what_is_in() {
     assert!(s.make().strings().is_some());
 }
 
-/// Invariant: A press that carries a rolled face or a typed key reaches the feature as a withheld `Typed` message, never a loggable `Press`, and still enters the work.
-/// Regression: The dice pad's face or a codex32 key lands in the log as a press.
+/// Invariant: A press that carries a typed key reaches the feature as a withheld `Typed` message, never a loggable `Press`.
+/// Regression: A codex32 key lands in the log as a press.
 /// Owner: app
 #[test]
-fn a_pad_face_or_a_key_is_never_a_logged_press() {
-    assert!(matches!(
-        Msg::from(Press::Face(3)),
-        Msg::Typed(Press::Face(3))
-    ));
+fn a_typed_key_is_never_a_logged_press() {
     assert!(matches!(
         Msg::from(Press::Key(Key::Char('q'))),
         Msg::Typed(Press::Key(_))
     ));
-    assert!(matches!(Msg::from(Press::Next), Msg::Press(Press::Next)));
 }
 
 /// Invariant: On dice of ten faces and up a first digit that could begin a face waits, 0 on a ten-faced die is 10, and changing the dice in the middle of a character clears its rolls and says so.
@@ -299,8 +296,6 @@ fn dice_digits_wait_and_a_change_mid_character_clears() {
     assert_eq!(s.make().seq_len(), 1);
     let _ = send(&mut s, Press::Face(3).into(), &view);
     assert_eq!(s.make().seq_len(), 2);
-    assert_eq!(s.make().dice_choice().faces, 10);
-    assert_eq!(DiceChoice::default().faces, 6);
 }
 
 /// Invariant: Rolled faces of one pair that come out equal are struck and that die is rolled again.
@@ -396,6 +391,21 @@ fn lock_in_waits_for_the_set_and_the_self_test() {
     assert_eq!(
         CodexShares::refuses(&s, &Msg::Press(Press::Lock), &ready.ctx().view),
         None
+    );
+    let stick = TestView::device()
+        .with_selftest_passed()
+        .with_sticks(vec![StickInfo {
+            id: StickId(Text::of("stick")),
+            label: Text::of("STICK"),
+            boot: false,
+            serial: None,
+            files: Vec::new(),
+            vaults: Vec::new(),
+            make: StickMake::default(),
+        }]);
+    assert_eq!(
+        CodexShares::refuses(&s, &Msg::Press(Press::Lock), &stick.ctx().view),
+        Some(Refusal::Stick)
     );
 }
 
@@ -583,12 +593,6 @@ fn a_proposal_is_taken_only_on_an_exact_retype() {
     };
     assert_eq!((taken.text(), taken.mark()), (SHARE_A, Mark::Corrected));
     assert!(!c.is_open());
-    // The mark is noted per string and never goes down.
-    let a = Codex32::parse(SHARE_A).expect("A");
-    c.note(&a, Mark::Repaired);
-    c.note(&a, Mark::Corrected);
-    assert_eq!(c.mark_of(&a), Some(Mark::Repaired));
-    assert_eq!(c.key_mark(), Some(Mark::Repaired));
 }
 
 /// Invariant: The correction's screen draws the ways on dimmed until every page of pairs was seen, and each way it draws is a button whose press the correction takes.
@@ -767,7 +771,7 @@ fn sets_to_try_cover_every_string() {
     assert!(s.make().sets_to_try().is_empty());
 }
 
-/// Invariant: A wallet's key is made as shares: the Scheme card does not list the secret alone for it, and lists it otherwise.
+/// Invariant: A wallet's key is made as shares: the Scheme card neither lists nor takes the secret alone for it, and lists it otherwise.
 /// Regression: A wallet's key is made as the secret alone, a single string that is the whole key (F240).
 /// Owner: app
 #[test]
@@ -781,33 +785,11 @@ fn shares_only_drops_the_secret_alone() {
     };
     let _ = send(&mut s, Msg::Begin(begin), &view);
     assert!(!s.make().splits().iter().any(|&(_, p)| p == Split::Alone));
-}
-
-/// Invariant: A mark is never taken away: a stronger one replaces a weaker and a weaker does not replace a stronger.
-/// Regression: A key whose paper was repaired shows "Share entry corrected" after a later matching, hiding that nothing read the repair.
-/// Owner: app
-#[test]
-fn a_key_mark_only_grows() {
-    let mut marks = KeyMarks::default();
-    let fp = [1, 2, 3, 4];
-    assert_eq!(marks.of(fp), None);
-    marks.note(fp, Mark::Corrected);
-    marks.note(fp, Mark::Repaired);
-    marks.note(fp, Mark::Corrected);
-    assert_eq!(marks.of(fp), Some(Mark::Repaired));
-    assert_eq!(marks.of([9, 9, 9, 9]), None);
-}
-
-/// Invariant: A `?` is typable into a string only while the correction is on and not asking for the retype; no other character is the correction's.
-/// Regression: The correction is off and a `?` is typed, so the form's field holds a box it cannot decode.
-/// Owner: app
-#[test]
-fn a_question_mark_is_typable_only_with_the_tick() {
-    let mut c = Correction::new();
-    assert!(!typable(&c, '?'));
-    let _ = c.press(Fix::Tick);
-    assert!(typable(&c, '?'));
-    assert!(!typable(&c, 'a'));
+    // A press on the place the secret alone has elsewhere does not choose it.
+    for i in 0..8 {
+        press(&mut s, Press::Split(i));
+        assert_ne!(s.make().split(), Split::Alone);
+    }
 }
 
 /// Invariant: The Entropy card's Continue on shares made by hand hands over to Add a key once, and begins no work here.

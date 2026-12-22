@@ -48,6 +48,18 @@ fn pass_box(which: faraday_pass_field::Which) -> impl Fn(&Press) -> bool {
 /// Add a key opened from Tools, Other forms opened and the Electrum seed words row pressed, by
 /// drawn hits.
 fn on_the_electrum_form(run: &mut Run) {
+    on_other_forms(run);
+    run.touch_where(&add_key(|a| {
+        matches!(
+            a,
+            faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c))
+                if *c == faraday_forms::Form::Electrum.code()
+        )
+    }));
+}
+
+/// Add a key opened from Tools and its Other forms opened, by drawn hits.
+fn on_other_forms(run: &mut Run) {
     run.touch_where(&|p| {
         matches!(
             p,
@@ -69,13 +81,6 @@ fn on_the_electrum_form(run: &mut Run) {
         matches!(
             a,
             faraday_add_key::Press::Ways(faraday_ways_in::Press::OtherForms)
-        )
-    }));
-    run.touch_where(&add_key(|a| {
-        matches!(
-            a,
-            faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c))
-                if *c == faraday_forms::Form::Electrum.code()
         )
     }));
 }
@@ -174,4 +179,21 @@ fn electrum_words_typed_in_the_demo_are_read_as_electrums_and_load_no_key() {
             .any(|t| t.contains(SEGWIT_KEY) && !t.ends_with(not_a_sample)),
         "the Demo loads only its samples, so no key is made from the words (its refusal names the fingerprint)"
     );
+}
+
+/// Invariant: In Faraday Demo too, Krux code under Add a key's Other forms opens a form with Scan a Krux code.
+/// Regression: The row was drawn on one product and not the other, or opened a form with no way to a code.
+/// Owner: app
+#[test]
+fn the_krux_code_form_has_its_scan() {
+    let mut run = Run::start_cameras(1280, 800, 160, &["Camera"]);
+    on_other_forms(&mut run);
+    let krux = faraday_forms::Form::Krux.code();
+    run.touch_where(&add_key(|a| {
+        matches!(a, faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c)) if *c == krux)
+    }));
+    run.settle();
+    run.touch_where(&add_key(|a| *a == faraday_add_key::Press::KruxScan));
+    run.settle();
+    assert!(run.fixtures.camera_running(), "Scan a Krux code");
 }

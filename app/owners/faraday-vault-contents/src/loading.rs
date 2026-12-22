@@ -27,28 +27,50 @@ fn vault_of(state: &State, sheet: bool) -> Option<VaultId> {
     }
 }
 
-/// Costs what [`Load::open`] costs, and what [`start`] costs for a vault of one wallet. A vault
-/// was kept: its Load sheet is offered when it holds something the session lacks. One wallet set
-/// to load at unlock, and nothing else, leaves nothing to ask: it loads under the sheet, which
-/// closes by itself, and the person stays in the vault (F280).
-pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let store = cx.view.vaults.open();
-    let version = store.version(id);
+/// Costs what [`Load::open`] costs. The Load sheet of vault `id`, none where the session holds all
+/// it keeps.
+fn sheet_of(state: &State, id: VaultId, cx: &Ctx<'_>) -> Option<Load> {
+    let version = cx.view.vaults.open().version(id);
     let found: &[_] = match state.place.found.vault {
         Some((v, ver)) if v == id && ver == version => &state.place.found.keys,
         _ => &[],
     };
     let s = &faraday_strings::EN;
+    Load::open(cx.compute, &cx.view, id, &state.place.each, found, s)
+}
+
+/// Costs what [`Load::open`] costs, and what [`start`] costs for a vault of one wallet. A vault
+/// was kept: its Load sheet is offered when it holds something the session lacks. One wallet set
+/// to load at unlock, and nothing else, leaves nothing to ask: it loads under the sheet, which
+/// closes by itself, and the person stays in the vault (F280).
+pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     // A vault with nothing to load leaves another vault's sheet as it is (`main`'s
     // `load_sheet_offer` returns false and shows nothing).
-    if let Some(sheet) = Load::open(cx.compute, &cx.view, id, &state.place.each, found, s) {
+    if let Some(sheet) = sheet_of(state, id, cx) {
         let alone = sheet.alone(&cx.view);
         state.loads.sheet = Some(sheet);
+        state.loads.here = false;
         if !alone.is_empty() {
             return start(state, cx, &alone, Start::sheet());
         }
     }
     Effects::none()
+}
+
+/// Costs what [`Load::open`] costs. The Load sheet of vault `id` over the page that asked for it
+/// (`main`'s vault panel on Spend from a backup), everything in it ticked, since a spend needs the
+/// wallet and its seeds both; it always asks, for a vault of one wallet too. Where the vault holds
+/// nothing the session lacks no sheet comes, and one up from before for another vault goes.
+pub(crate) fn offer_here(state: &mut State, id: VaultId, cx: &Ctx<'_>) {
+    state.loads.sheet = sheet_of(state, id, cx);
+    state.loads.here = state.loads.sheet.is_some();
+    if let Some(sheet) = state.loads.sheet.as_mut() {
+        sheet.ticked = sheet
+            .view(&cx.view)
+            .tickable_records()
+            .into_iter()
+            .collect();
+    }
 }
 
 /// No stick is in and the self-test has passed. A press that needs it waits under the Pull sheet
@@ -102,6 +124,7 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
         }
         P::LoadNotNow => state.loads.sheet = None,
         P::Load => return load_selected(state, cx),
+        P::LoadRow(id, i, version) => return load_row(state, (id, i, version), cx),
         P::LoadWithPassphrase => prompt_selected(state, cx),
         // The prompt takes a press only on its key's own page, where it is drawn (A13).
         P::Pass(_) | P::PassLoad if !state.prompt_shown() => {}
@@ -447,6 +470,10 @@ fn finish(state: &mut State, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if let Some(said) = said {
         fx = fx.note(said);
     }
+    // The sheet's load is told once, after its last wallet is in: the page under it goes on.
+    if run.sheet && keys + wallets > 0 {
+        fx = fx.out(Out::Loaded(run.vault));
+    }
     if run.open
         && let Some(id) = run.opened
     {
@@ -467,6 +494,28 @@ fn selected(state: &State, cx: &Ctx<'_>) -> Option<(VaultId, usize, u8)> {
 fn load_selected(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match selected(state, cx) {
         Some((_, i, kind::KEY)) => start(state, cx, &BTreeSet::from([i]), Start::default()),
+        _ => Effects::none(),
+    }
+}
+
+/// A key's or a wallet's row's own Load in the list (`main`'s `vault_load_press`): the record
+/// loads alone, a wallet without opening its page, and the row is not selected. Only while the
+/// vault it was drawn from is the one shown, unchanged since (its version), and the list still
+/// shows the record (its kind and the search).
+fn load_row(
+    state: &mut State,
+    (id, i, version): (VaultId, usize, u64),
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    let store = cx.view.vaults.open();
+    let shown = state.shown() == Some(id)
+        && store.version(id) == version
+        && crate::kinds::items(store, id, state.place.category, state.place.query_text())
+            .contains(&i);
+    match store.records(id).get(i).map(|r| r.kind()) {
+        Some(kind::KEY | kind::WALLET) if shown => {
+            start(state, cx, &BTreeSet::from([i]), Start::default())
+        }
         _ => Effects::none(),
     }
 }

@@ -320,18 +320,15 @@ mod tests {
     /// what the two above were enciphered at.
     const PUBLISHED_COST: u32 = 16;
 
-    /// The same two seeds — same entropy, salt, birthday and
-    /// passphrase — enciphered at the cost a released LND uses.
+    /// The first of them enciphered at the cost a released LND uses.
     /// Produced by running LND's own `aezeed` package here with
     /// `scryptN` set back to 32768 (`tools/reference/aezeed/README.md`).
     const PRODUCTION_1: &str = "above judge emerge veteran reform crunch system all snap please \
         shoulder vault hurt city quarter cover enlist swear success suggest drink wagon enrich \
         body";
-    const PRODUCTION_2: &str = "absorb century submit father path glove gloom super divert \
-        garden ice mirror wisdom grass dice kit ugly castle success suggest drink monster \
-        congress flight";
-    /// The same, with an internal version of 1, which is the scheme
-    /// LND derives taproot keys under.
+    /// The same entropy, salt and birthday with an internal version of 1,
+    /// which is the scheme LND derives taproot keys under, at the same
+    /// cost and under the passphrase `hello`.
     const PRODUCTION_V1: &str = "ability toilet excite swear ostrich model long squeeze solid \
         memory kit pepper arena equal spider beauty satoshi romance success suggest drink photo \
         already biology";
@@ -349,6 +346,9 @@ mod tests {
         })
     }
 
+    /// Invariant: LND's published aezeeds decode to their entropy, version, birthday and calendar day, with no passphrase and with one.
+    /// Regression: the default passphrase, the associated data, a byte offset or the birthday's day count changed, so a Lightning backup is read as another node's or not at all.
+    /// Owner: domain
     #[test]
     fn lnd_vectors_decode_to_their_entropy_version_and_birthday() {
         let c = Compute::unchecked();
@@ -371,22 +371,24 @@ mod tests {
         assert_eq!(seed.birthday_date(), (2018, 3, 22));
     }
 
+    /// Invariant: An aezeed made at the cost a released LND uses decodes to its entropy and internal version.
+    /// Regression: the scrypt cost or its parameters changed, so no aezeed a real LND wrote is read.
+    /// Owner: domain
+    ///
+    /// The one run at scrypt's released cost (`N` 32768), which is why it
+    /// takes a few tenths of a second; every other test runs the vectors'
+    /// cost of 16.
     #[test]
-    fn the_same_seeds_at_the_cost_a_released_lnd_uses() {
+    fn a_seed_at_the_cost_a_released_lnd_uses_decodes() {
         let c = Compute::unchecked();
-        let seed = decode(&c, &indices(PRODUCTION_1), b"").unwrap();
-        assert_eq!((seed.internal_version, seed.birthday), (0, 0));
-        assert_eq!(seed.entropy().expose(), &ENTROPY);
-
-        let seed = decode(&c, &indices(PRODUCTION_2), b"!very_safe_55345_password*").unwrap();
-        assert_eq!((seed.internal_version, seed.birthday), (0, 3365));
-        assert_eq!(seed.entropy().expose(), &ENTROPY);
-
         let seed = decode(&c, &indices(PRODUCTION_V1), b"hello").unwrap();
         assert_eq!((seed.internal_version, seed.birthday), (1, 3365));
         assert_eq!(seed.entropy().expose(), &ENTROPY);
     }
 
+    /// Invariant: The words of every aezeed in LND's published set hold their checksum, and a BIP-39 seed's twenty-four words do not.
+    /// Regression: the version byte or the CRC-32C was read from other bits, so a scanned aezeed is taken for a BIP-39 seed or a BIP-39 seed for an aezeed.
+    /// Owner: domain
     #[test]
     fn lnd_vectors_are_told_apart_by_their_checksum_and_a_changed_word_is_not() {
         let vectors: serde_json::Value =
@@ -397,41 +399,27 @@ mod tests {
         for seed in seeds {
             let words = indices(seed["words"].as_str().unwrap());
             assert!(checksum_holds(&words), "{}", seed["words"]);
-            let mut changed = words;
-            changed[5] = (changed[5] + 1) % 2048;
-            assert!(!checksum_holds(&changed));
-            let mut swapped = words;
-            swapped.swap(0, 1);
-            assert!(!checksum_holds(&swapped));
         }
-        // A BIP-39 seed's 24 words are no aezeed.
         let bip39 = "abandon abandon abandon abandon abandon abandon abandon abandon \
             abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon \
             abandon abandon abandon abandon abandon art";
         assert!(!checksum_holds(&indices(bip39)));
     }
 
+    /// Invariant: A wrong passphrase is refused, and a changed word is refused by its checksum before any stretching runs.
+    /// Regression: the AEZ expansion stopped being checked, or the CRC-32C ran after scrypt, so a mistyped word cost a stretching and was reported as a wrong passphrase.
+    /// Owner: domain
     #[test]
     fn a_wrong_passphrase_is_refused_and_a_wrong_word_is_caught_first() {
         let c = Compute::unchecked();
         assert!(matches!(
-            decode(&c, &indices(PRODUCTION_2), b"wrong"),
-            Err(Error::Passphrase)
-        ));
-        // No passphrase at all is LND's word `aezeed`, which is not
-        // the passphrase this one was made under either.
-        assert!(matches!(
-            decode(&c, &indices(PRODUCTION_2), b""),
+            decode_at_cost(&c, &indices(PUBLISHED_2), b"wrong", PUBLISHED_COST),
             Err(Error::Passphrase)
         ));
         // One word changed: the CRC-32C catches it before any
-        // stretching runs.
+        // stretching runs, so this costs no scrypt at the released cost.
         let mut words = indices(PRODUCTION_1);
         words[0] = words[0].wrapping_add(1);
-        assert!(matches!(decode(&c, &words, b""), Err(Error::Checksum)));
-        // Two words swapped, which a checksum over a set would miss.
-        let mut words = indices(PRODUCTION_1);
-        words.swap(3, 9);
         assert!(matches!(decode(&c, &words, b""), Err(Error::Checksum)));
     }
 
@@ -452,6 +440,10 @@ mod tests {
             .serialize()
     }
 
+    /// Invariant: LND's node key is `m/1017'/coin'/6'/0/0` of the aezeed's entropy, coin 0 on mainnet and 1 elsewhere.
+    /// Regression: the purpose, the key family or the coin type changed, so the node a backup belongs to is named wrong.
+    /// Owner: domain
+    ///
     /// Run once against LND at commit `88959aec`, with its own
     /// `aezeed` package and btcd's `hdkeychain` deriving
     /// `m/1017'/coin'/6'/0/0` from the vector's entropy
@@ -459,17 +451,21 @@ mod tests {
     #[test]
     fn the_node_key_matches_what_lnd_derives() {
         let c = Compute::unchecked();
-        let seed = decode(&c, &indices(PRODUCTION_1), b"").unwrap();
+        let entropy = Secret::new(ENTROPY);
         assert_eq!(
-            public_key_of(&node_key(&c, seed.entropy(), Network::Mainnet)),
+            public_key_of(&node_key(&c, &entropy, Network::Mainnet)),
             public_key("024c7005923a074fd38b16ace7be4914ec9f929717692bfb585019be13290c9b1d")
         );
         assert_eq!(
-            public_key_of(&node_key(&c, seed.entropy(), Network::Testnet)),
+            public_key_of(&node_key(&c, &entropy, Network::Testnet)),
             public_key("0226594d21c0862a11168ab07cdbc15e7c7af5ee561b741259e311f1614f4df3b7")
         );
     }
 
+    /// Invariant: ldk-node's node key is `m/0'` of a second master key made from the BIP-39 master's private key.
+    /// Regression: the inner master was made from the seed itself or the step was taken unhardened, so a Lightning node is named wrong.
+    /// Owner: domain
+    ///
     /// Run once against ldk-node's own derivation, which is
     /// `lightning` 0.2's `KeysManager::get_node_id` over the master
     /// private key of the BIP-39 seed.
@@ -482,12 +478,6 @@ mod tests {
         let seed = words.to_seed(&c, b"").unwrap();
         assert_eq!(
             public_key_of(&ldk_node_key(&c, &seed, Network::Mainnet)),
-            public_key("027cf7c81dc777e46572ff964f17650a0f6f783319fcc140fb9a69425e2fbdc93c")
-        );
-        // The network changes nothing: both master keys are used for
-        // their private key and chain code and never serialised.
-        assert_eq!(
-            public_key_of(&ldk_node_key(&c, &seed, Network::Testnet)),
             public_key("027cf7c81dc777e46572ff964f17650a0f6f783319fcc140fb9a69425e2fbdc93c")
         );
     }

@@ -44,6 +44,11 @@ pub enum Own {
         /// The key.
         key: faraday_bip::keys::Fingerprint,
     },
+    /// Finish the backup: open the backup under way on `wallet` as it stands, or begin one.
+    Finish {
+        /// The wallet a key of which waits for its backup.
+        wallet: WalletId,
+    },
     /// The plan is made into the checklist.
     Checklist,
     /// Change the plan: back to its questions from the checklist.
@@ -97,6 +102,8 @@ pub enum Own {
     AddPassphrase,
     /// The vault owner's answer to a vault item's Save into.
     VaultSaved(Result<(), faraday_kernel::vaults::BackupRefused>),
+    /// A press on the sheet that asks what the seeds' records keep before Save into.
+    Keep(KeepPress),
     /// The vault owner's answer to dating a copy matched in the plan's notes.
     Dated(Result<(), faraday_kernel::vaults::PlanRefusal>),
     /// A press on the board.
@@ -407,9 +414,23 @@ impl core::convert::From<Ending> for Out {
     }
 }
 
+/// A press on the sheet that asks, before a vault item's Save into, what the record of a seed with
+/// a codex32 set or a BIP-85 origin keeps.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum KeepPress {
+    /// Seed `.0` of the sheet's field `.1` kept or left out.
+    Tick(usize, usize),
+    /// **Save**: the save goes on, with the choices standing for the rest of this backup.
+    Save,
+    /// **Cancel**, or the sheet closed: nothing is saved.
+    Cancel,
+}
+
 /// What a press on one of the flow's own controls sends.
 #[derive(Clone, PartialEq, Pressed)]
 pub enum Press {
+    /// A press on the sheet that asks what the seeds' records keep.
+    Keep(KeepPress),
     /// Change the plan.
     ChangePlan,
     /// Add a passphrase to the single key: Create opens on its slot.
@@ -534,6 +555,7 @@ impl core::convert::From<Press> for Own {
         match press {
             Press::ChangePlan => Own::ChangePlan,
             Press::AddPassphrase => Own::AddPassphrase,
+            Press::Keep(k) => Own::Keep(k),
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),
             Press::OldDestroyed(o) => Own::OldDestroyed(o),

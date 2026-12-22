@@ -12,7 +12,7 @@ use faraday_organisms::content::Block;
 use faraday_organisms::{ChoiceModel, Drawn, Offered, OptionRow, Shown};
 use faraday_strings::Strings;
 use faraday_text::Text;
-use faraday_vault::records::field;
+use faraday_vault::records::{field, kind};
 
 /// One key record of an open vault whose key the session does not hold. Nothing here is a secret.
 pub struct VaultKeyRow {
@@ -184,20 +184,68 @@ pub struct LockedVault {
     pub name: Text,
 }
 
-/// The vault files held, the Outbox's first, each name once, and whether any is held at all
+/// An open vault and the file it was opened from: what **Load from {name}** loads.
+pub struct OpenVault {
+    /// The file in the Inbox or the Outbox.
+    pub file: FileId,
+    /// Its name, as Files shows it.
+    pub name: Text,
+}
+
+/// The open vaults whose file is held and that keep a key or a wallet the session does not hold,
+/// in Files' order, the Outbox's first. A lookup.
+#[must_use]
+pub fn to_load(view: &View<'_>) -> Vec<OpenVault> {
+    let keys = every(view);
+    let session = view.session;
+    let files = session.outbox().iter().chain(session.inbox());
+    let mut seen: Vec<VaultId> = Vec::new();
+    let mut out = Vec::new();
+    for file in files.filter(|f| f.kind == FileKind::Vault) {
+        let Some(vault) = view.vaults.opened_from(file.id) else {
+            continue;
+        };
+        if seen.contains(&vault) {
+            continue;
+        }
+        seen.push(vault);
+        if view.vaults.lends_wallet(file.id) || keys.iter().any(|(row, _)| row.vault == vault) {
+            out.push(OpenVault {
+                file: file.id,
+                name: file.name.clone(),
+            });
+        }
+    }
+    out
+}
+
+/// Whether a vault is open and no open vault keeps a wallet: what they hold is seeds alone, so
+/// the wallet's description comes from elsewhere. A lookup.
+#[must_use]
+pub fn only_seeds(view: &View<'_>) -> bool {
+    let open = view.vaults.open();
+    let mut vaults = open.ids().peekable();
+    vaults.peek().is_some() && vaults.all(|v| open.records(v).of(kind::WALLET).next().is_none())
+}
+
+/// The vault files held, the Outbox's first, each name and each vault's copies once, and whether any is held at all
 /// (an open vault's file counts): the ways to the keys of a vault not open now (`main`'s
 /// `vault_files`). A lookup.
 #[must_use]
 pub fn locked(view: &View<'_>) -> (bool, Vec<LockedVault>) {
-    let mut seen: Vec<&Text> = Vec::new();
+    let mut seen: Vec<(FileId, &Text)> = Vec::new();
     let mut out = Vec::new();
     let session = view.session;
     for file in session.outbox().iter().chain(session.inbox()) {
-        if file.kind != FileKind::Vault || seen.iter().any(|n| n.eq_ignore_ascii_case(&file.name)) {
+        if file.kind != FileKind::Vault
+            || seen.iter().any(|(id, n)| {
+                n.eq_ignore_ascii_case(&file.name) || view.vaults.same_vault(*id, file.id)
+            })
+        {
             continue;
         }
-        seen.push(&file.name);
-        if !view.vaults.open_sources().contains(&file.id) {
+        seen.push((file.id, &file.name));
+        if view.vaults.open_at(file.id).is_none() {
             out.push(LockedVault {
                 file: file.id,
                 name: file.name.clone(),

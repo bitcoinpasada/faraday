@@ -1,7 +1,7 @@
 # KEF: Krux's encrypted code, read in full and written in two versions
 
 **Kind:** Spec
-**Open:** the Make card of the Krux codes tool stacks the passphrase, the options and the act (F351, `docs/FLOW-CONTAINER.md` §8.1); On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice, Check my code and saving the code to the Outbox, the Contents pick of a wallet, typed rounds and label (section 09's `faraday-krux` row lists the rest), of the seed's Krux item of the backup checklist (§15.1) its stick files (which wait for the backup flow's stick writes), the foot's **Not on Paper** after three scans without a match, and a code closed before its check read back from its `.kef` file with the grid at its mark (the item keeps the code in the session and the grid opens at its first block; its check on Paper, by the camera listed, is built as §15.1 says), the Krux code form of Add a key, and the read card of a scanner for anything with its **Open** and **Not encrypted** (§8). A code opened on its sheet over a page that holds something the scanner reads and that is no seed (a description, a share, a codex32 secret) is said not to be taken there, where `main` opened its scanner's read card on it; and the seed of one read by a wallet's **Scan a key** (dimmed on next) or by a scanner of Restore goes nowhere yet, since those scans take no seed (§6).
+**Open:** the Make card of the Krux codes tool stacks the passphrase, the options and the act (F351, `docs/FLOW-CONTAINER.md` §8.1); On `next` the Krux codes tool (`app/features/faraday-krux`) reads codes and seals them in Tools; not built are its Generate with dice, Check my code and saving the code to the Outbox, the Contents pick of a wallet, typed rounds and label (section 09's `faraday-krux` row lists the rest), of the seed's Krux item of the backup checklist (§15.1) its stick files (which wait for the backup flow's stick writes), the foot's **Not on Paper** after three scans without a match, and a code closed before its check read back from its `.kef` file with the grid at its mark (the item keeps the code in the session and the grid opens at its first block; its check on Paper, by the camera listed, is built as §15.1 says), and the read card of a scanner for anything with its **Open** and **Not encrypted** (§8). What a code opened on its sheet or in the tool holds that the scanner reads and that is no seed goes where its kind goes (a share or a codex32 string to its form of Add a key, or to the Seed card's or What do you have?'s own parts; an extended private key to Add a key's form of its kind; a wallet description and a PSBT where Home's Scan takes them, landing on Home); an aezeed and a code still sealed stand as the read card, as on `main`, but with only the ways over the device takes (no **Use in Lightning**, no **Keep in Files**); any other kind with no place there is named as not taken on the sheet: a WIF, as `main` named it on its scanner's line, and an address, an account key or a GPG key, which `main` filed; a description that does not load is said on the sheet, which stays up (F356 point 9); and the seed of one read by a wallet's **Scan a key** (dimmed on next) or by a scanner of Restore goes nowhere yet, since those scans take no seed (§6).
 
 KEF (Krux Encryption Format) is an envelope for encrypted bytes: a label,
 a version, a PBKDF2 count and an AES payload. It is one project's
@@ -250,9 +250,9 @@ own checks. Faraday adds only:
   other secret text, go on to the scanner of Add a key.
 - **Text that names nothing** is a note, shown as a secret (DESIGN §4.10).
   It may be a passphrase, and nothing in the bytes says so: the card offers
-  "Use as a passphrase". The passphrase carried fills the next seed read's fields alone, and is
-  forgotten when a stick is put in, when a scan reads anything but a seed or a Krux code, and at
-  a lock.
+  "Use as a passphrase", which opens Add a key's Scan a SeedQR. The passphrase carried fills the
+  next seed read's fields alone, and is forgotten when a stick is put in, when a scan reads
+  anything but a seed or a Krux code, and at a lock.
 - **Bytes that are not text** are shown as hex and go no further.
 - **A plaintext that parses as KEF** is offered as one, to a depth of 8.
 

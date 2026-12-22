@@ -5,6 +5,7 @@
 //! answers, under the ticket of the ask.
 
 use faraday_bip::keys::{Fingerprint, MultisigScriptType, ScriptType};
+use faraday_bip::policy::WalletPolicy;
 use faraday_codec::pieces::Pieces;
 use faraday_kernel::session::{
     AddRefusal, AddWallet, Arrived, ConfirmWallet, FileKind, PutInbox, ReadFile, RemoveWallet,
@@ -13,6 +14,7 @@ use faraday_kernel::session::{
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Public, Ticket, View, WalletId, plain_at_lock};
 use faraday_keys::Spec;
 use faraday_port::bytes::Bytes;
+use faraday_present::account::Account;
 use faraday_present::confirm::WalletConfirm;
 use faraday_strings::EN;
 use faraday_text::{Text, text};
@@ -139,14 +141,21 @@ impl SpendBackup {
     }
 
     /// With no wallet open, the one description that came in opens by itself (`main`'s
-    /// `spend_backup_auto_wallet`): after a lock, whose new session holds no wallet. Split sheets
-    /// open theirs as the last of them is read (`sheet_read`). Nothing where one is on its way.
+    /// `spend_backup_auto_wallet`): after a lock, whose new session holds no wallet, and as the tab
+    /// is shown after its wallet left. With a vault's seeds in and no wallet in any open vault, the
+    /// one description of all Files does. Split sheets open theirs once read whole. Nothing where
+    /// one is on its way.
     pub(crate) fn opens_itself(&mut self, cx: &Ctx<'_>) -> Fx {
         if self.on_its_way() {
             return Fx::none();
         }
         let session = cx.view.session;
         let inbox = session.inbox();
+        let seeds = faraday_present::vault_keys::only_seeds(&cx.view);
+        let sheet_came = self.came().iter().any(|c| match c {
+            Came::File(id) => self.sheets.read.contains(id),
+            Came::Seed(_) => false,
+        });
         let files = session.found().wallets.iter().enumerate();
         let files = files
             .flat_map(|(same, w)| w.files.iter().map(move |id| (same, *id)))
@@ -158,21 +167,29 @@ impl SpendBackup {
                 Some(WalletFile { index, same, came })
             })
             .collect();
-        match auto_open(self.route(), !session.wallets().is_empty(), false, files) {
+        match auto_open(self.route(), !session.wallets().is_empty(), seeds, files) {
             AutoOpen::Use(at) => match inbox.get(at).map(|f| f.id) {
                 Some(file) => self.use_file(file, false, cx),
                 None => Fx::none(),
             },
+            AutoOpen::Rebuild if self.rebuilds() && (sheet_came || self.vault_lacks_wallet(cx)) => {
+                self.rebuild(cx)
+            }
             AutoOpen::Rebuild | AutoOpen::Nothing => Fx::none(),
         }
     }
 
     /// A wallet is on its way to the session, or waits on the sheet that shows its keys.
     pub(crate) fn on_its_way(&self) -> bool {
-        self.reading.live() || self.adding.live() || self.confirm.is_some()
+        self.reading.live() || self.adding.live() || self.sheet_up()
     }
 
-    /// Costs a read of a wallet description. The file's bytes came: the wallet they describe goes
+    /// A sheet over the tab waits for its answer: the wallet's keys, or which account of an export.
+    fn sheet_up(&self) -> bool {
+        self.confirm.is_some() || self.accounts.asked().is_some()
+    }
+
+    /// Costs two reads of a wallet description. The file's bytes came: the wallet they describe goes
     /// to the session under the name the description carries, else the file's; one the scanner read
     /// has no file of its own to be named for, and the session names it as Home's Scan's.
     pub(crate) fn read(&mut self, ticket: Ticket, got: Option<Bytes>, cx: &Ctx<'_>) -> Fx {
@@ -187,9 +204,15 @@ impl SpendBackup {
             return Fx::none();
         };
         let text = Text::from_utf8_lossy(bytes.expose());
+        let two = crate::accounts::two_accounts(cx.compute, &held.name, &text);
         if fresh {
+            // An export of two accounts may give the other one, unless the single-sig one is
+            // settled.
+            let differs = two
+                .as_ref()
+                .is_some_and(|ask| self.accounts.settled(ask) != Some(Account::SingleSig));
             // The file is taken when it is offered again, with the spend given up.
-            if self.spend_begun() && !self.spend_is_of(&text, cx) {
+            if self.spend_begun() && (differs || !self.spend_is_of(&text, cx)) {
                 self.opens = None;
                 self.ask_start_over(true);
                 return Fx::none();
@@ -200,7 +223,11 @@ impl SpendBackup {
             .ok()
             .and_then(|(_, name)| name)
             .or_else(|| (!scanned(&held.name)).then(|| stem(&held.name)));
-        self.add(&text, name, WalletSource::Named(held.name.clone()), cx)
+        let source = WalletSource::Named(held.name.clone());
+        match two {
+            Some(ask) => self.add_account(ask, name, source),
+            None => self.add(&text, name, source, cx),
+        }
     }
 
     /// Costs a read of a wallet description. Whether the open spend is of the wallet `text`
@@ -269,10 +296,10 @@ impl SpendBackup {
         });
         self.sheets.mixed |= !added;
         let ready = Around::of(self, &cx.view).ready;
-        if self.came().contains(&Came::File(file))
+        if (self.came().contains(&Came::File(file)) || self.vault_lacks_wallet(cx))
             && may_rebuild(ready, self.sheets.whole().is_some())
             && !self.adding.live()
-            && self.confirm.is_none()
+            && !self.sheet_up()
         {
             return self.rebuild(cx);
         }
@@ -361,6 +388,16 @@ impl SpendBackup {
                 return Fx::none();
             }
         };
+        self.add_policy(policy, name, source)
+    }
+
+    /// The session is asked to add this wallet.
+    pub(crate) fn add_policy(
+        &mut self,
+        policy: WalletPolicy,
+        name: Option<Text>,
+        source: WalletSource,
+    ) -> Fx {
         self.confirm = None;
         let ticket = self.adding.begin();
         Fx::none().change(
@@ -523,6 +560,7 @@ impl SpendBackup {
         self.reading.forget();
         self.adding.forget();
         self.confirm = None;
+        self.accounts.forget_asked();
     }
 }
 

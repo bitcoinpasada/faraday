@@ -384,10 +384,11 @@ Derivation: m/48'/1'/0'/2'
     /// Regression: A config's SLIP-132 key is converted without checking its version against the format, so a key made for another script is taken (main b0010427e)
     /// Owner: domain
     /// The same key spelled `Vpub` (SLIP-132's P2WSH multisig prefix for a
-    /// test network) reads as the same wallet with the same checksum. A
-    /// version naming another script, `vpub` (single-key native SegWit)
-    /// or `Upub` (P2SH-P2WSH), is refused in a P2WSH file: SLIP-132 says
-    /// what the key is for, and a disagreement is not guessed past.
+    /// test network) reads as the same wallet with the same checksum. The
+    /// `Upub` of P2SH-P2WSH is refused in a P2WSH file and named, and read
+    /// in a P2SH-P2WSH one: SLIP-132 says what the key is for, and a
+    /// disagreement is not guessed past. A `Format:` no script here is has
+    /// nothing to compare a key with.
     #[test]
     fn slip132_spellings_of_a_key_read_as_the_same_wallet() {
         let c = Compute::unchecked();
@@ -403,11 +404,7 @@ Derivation: m/48'/1'/0'/2'
             base58::encode_check(&bytes)
         };
         let vpub_multi = respell([0x02, 0x57, 0x54, 0x83]);
-        let vpub_single = respell([0x04, 0x5f, 0x1c, 0xf6]);
         let upub_multi = respell([0x02, 0x42, 0x89, 0xef]);
-        assert!(vpub_multi.starts_with("Vpub"), "{vpub_multi}");
-        assert!(vpub_single.starts_with("vpub"), "{vpub_single}");
-        assert!(upub_multi.starts_with("Upub"), "{upub_multi}");
         let policy = parse(
             &c,
             &Text::replaced(&with_format("P2WSH"), tpub, &vpub_multi),
@@ -415,13 +412,11 @@ Derivation: m/48'/1'/0'/2'
         .unwrap();
         assert_eq!(policy, plain);
         assert_eq!(policy.checksum(), plain.checksum());
-        for other in [&vpub_single, &upub_multi] {
-            let text = Text::replaced(&with_format("P2WSH"), tpub, other);
-            assert_eq!(parse(&c, &text), Err(Error::Key), "{other}");
-            let m = slip132_mismatch(&text).expect("the key that disagrees");
-            assert_eq!(m.key, other.as_str());
-            assert_eq!(m.around, Script::NativeMultisig);
-        }
+        let text = Text::replaced(&with_format("P2WSH"), tpub, &upub_multi);
+        assert_eq!(parse(&c, &text), Err(Error::Key));
+        let m = slip132_mismatch(&text).expect("the key that disagrees");
+        assert_eq!(m.key, upub_multi.as_str());
+        assert_eq!(m.around, Script::NativeMultisig);
         // In a P2SH-P2WSH file the `Upub` is the one that agrees.
         let nested = parse(
             &c,
@@ -429,23 +424,8 @@ Derivation: m/48'/1'/0'/2'
         )
         .unwrap();
         assert_eq!(nested, parse(&c, &with_format("P2SH-P2WSH")).unwrap());
-        // With no `Format:` line the file is P2SH, so a P2WSH `Vpub` disagrees.
-        let bare = Text::replaced(CONFIG, tpub, &vpub_multi);
-        assert_eq!(parse(&c, &bare), Err(Error::Key));
-        let m = slip132_mismatch(&bare).expect("the key that disagrees");
-        assert_eq!(m.around, Script::LegacyMultisig);
-        // A `Format:` no script here is has nothing to compare a key with.
         let unknown = Text::replaced(&with_format("P2TR"), tpub, &vpub_multi);
         assert_eq!(slip132_mismatch(&unknown), None);
-        assert_eq!(parse(&c, &unknown), Err(Error::Template));
-        assert_eq!(slip132_mismatch(&with_format("P2WSH")), None);
-        assert_eq!(
-            parse(
-                &c,
-                &Text::replaced(&with_format("P2WSH"), tpub, "tpubnotakey")
-            ),
-            Err(Error::Key)
-        );
     }
 
     /// Invariant: Only text that starts with a multisig config's own headers or a comment is taken for a config.

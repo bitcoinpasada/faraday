@@ -11,6 +11,9 @@ macro_rules! words_transfer {
     transfer_larger_than: "Larger than {}: carry it on {}",
     /// Text in `transfer_send`. `{}`: `base_name(&path)`.
     transfer_is_empty: "{} is empty",
+    /// Text in `transfer_send`, a file the computer could not read. `{}`: the file's name, then
+    /// why.
+    transfer_not_read: "{}: {}",
     /// Note in `transfer_scanned`. `{}`: `name`.
     transfer_saving: "Saving {}",
     /// Text in `transfer_saved`. `{}`: `path`.
@@ -24,6 +27,8 @@ macro_rules! words_transfer {
     transfer_transfer: "Transfer",
     /// Section label in `send`.
     transfer_send: "Send",
+    /// Label in `send`, before the folder's path.
+    transfer_folder: "Folder",
     /// Text in `send`. `{}`: `name`.
     transfer_reading: "Reading {}",
     /// Line in `send`.
@@ -61,10 +66,6 @@ macro_rules! words_transfer {
     /// Refusal under the field when the text is too long. `{}`: the most
     /// text sent, as `size_text` writes it.
     transfer_text_too_long: "Over {}: send it as a file",
-    /// Button in `send_text` while the text's code is shown: puts the code away.
-    transfer_text_hide: "Hide",
-    /// Line under the buttons in `send_text` when no one code holds the text.
-    transfer_text_unfit: "Too long for one code: send it as a file",
     /// Why Show as QR is not offered: nothing typed, or the check refused the text.
     transfer_text_not_shown: "Only text with no secret in it is shown as a code",
     /// Section label in `receive`.

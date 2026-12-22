@@ -126,17 +126,31 @@ impl Offer {
             | Offer::Lock(_)
             | Offer::LoadTogether(_)
             | Offer::SpendFromBackup(_)
-            | Offer::SpendFromWords(_) => true,
-            Offer::UseKey(_)
-            | Offer::LoadKey(_)
-            | Offer::Restore(_)
-            | Offer::CheckBackup(_)
-            | Offer::RestoreShares
+            | Offer::SpendFromWords(_)
+            | Offer::UseKey(_)
             | Offer::OpenCode(_)
             | Offer::ShowQr(_)
-            | Offer::BackUp(_)
-            | Offer::MakeWallet(_) => false,
+            | Offer::CheckBackup(_)
+            | Offer::LoadKey(_)
+            | Offer::Restore(_)
+            | Offer::RestoreShares
+            | Offer::BackUp(_) => true,
+            Offer::MakeWallet(_) => false,
         }
+    }
+
+    /// Whether the offer takes the seed or key in its file, which waits until the stick is out
+    /// (`main`'s `pull_what`).
+    #[must_use]
+    pub fn takes_a_secret(self) -> bool {
+        matches!(
+            self,
+            Offer::LoadKey(_)
+                | Offer::Restore(_)
+                | Offer::CheckBackup(_)
+                | Offer::OpenCode(_)
+                | Offer::SpendFromWords(_)
+        )
     }
 }
 
@@ -287,6 +301,10 @@ pub(crate) fn button(view: &View<'_>, file: &FileView) -> Option<Offer> {
         | Offer::SignMessage(_)
         | Offer::CheckAddress(_)
         | Offer::ViewContents(_) => false,
+        // One share of a seed has the button once the shares held make the seed.
+        Offer::Restore(_) if file.kind == FileKind::SeedPart => {
+            view.session.found().shares_enough(file.id)
+        }
         _ => true,
     };
     (has && first.routed()).then_some(first)

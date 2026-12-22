@@ -43,6 +43,8 @@ faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 faraday-crypto = { path = ".", features = ["unchecked"] }
 # The published Argon2id known answer is read from tools/vectors at test time.
 serde_json.workspace = true
+# The mutation sweep of the hex reader (tests/it/hostile.rs, 07 §7.4).
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 
 # `mlock`/`munlock` for the `pin-pages` feature, and nothing else. Unix
 # only, so a Windows or wasm build with the feature on still compiles and

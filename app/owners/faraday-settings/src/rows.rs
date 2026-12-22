@@ -158,7 +158,7 @@ mod tests {
     use super::*;
 
     /// Invariant: A card matches a search only when every word of it is among the card's drawn words, case and punctuation not counting.
-    /// Regression: A search matches a card holding only one of its words, or a word typed in capitals or with a dash finds nothing.
+    /// Regression: A search matches a card holding only one of its words, or a word typed in capitals or with a dash finds nothing (main 89c5c5f27).
     /// Owner: app
     #[test]
     fn a_card_matches_only_when_every_word_of_the_search_is_on_it() {

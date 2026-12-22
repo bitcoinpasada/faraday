@@ -213,6 +213,11 @@ pub trait Root: Sized + 'static {
     fn vault_seeds(&self, _wallet: faraday_kernel::WalletId) -> Option<Addr<Self>> {
         None
     }
+    /// A key's details' Add to vault (`Top::VaultSave`): the message that has the vault list save
+    /// the key, as its pane's Save does. Default `None`: nothing is saved.
+    fn vault_save(&self, _key: faraday_kernel::KeyId, _fp: [u8; 4]) -> Option<Addr<Self>> {
+        None
+    }
     /// A Secure Boot record of an open vault was chosen (`Top::SecureBoot`): the message that
     /// opens the app's Secure Boot keys sheet over it. Default `None`: no sheet opens.
     fn secure_boot(
@@ -244,6 +249,11 @@ pub trait Root: Sized + 'static {
     /// root that is in step answers none.
     fn follows(&self, _tops: &Tops<'_, Self>, _view: &View<'_>) -> Vec<Addr<Self>> {
         Vec::new()
+    }
+    /// Whether a page on show whose content changes in place keeps what was last pressed on it
+    /// where it was on screen (`docs/STARTER.md` §3.1d).
+    fn keeps_pressed(&self, _tops: &Tops<'_, Self>) -> bool {
+        false
     }
     /// The window's close button, as a message (desktop roots), told the top states as the keys are.
     fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>>;

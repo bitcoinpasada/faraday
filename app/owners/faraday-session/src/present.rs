@@ -1,4 +1,4 @@
-use faraday_kernel::session::{self, Landed, Landing, SpendUnder, WalletView};
+use faraday_kernel::session::{self, Jobs, Landed, Landing, SpendUnder, WalletView};
 use faraday_kernel::vaults::KeptOf;
 use faraday_kernel::{KeyId, Show, Tool, View};
 use faraday_organisms::row_details::{FactsModel, OfferModel, RowDetailsModel};
@@ -18,7 +18,7 @@ impl Present for Session {
     /// session holds is here: the flows in progress, the jobs and the vaults' marks are the
     /// frame's to add.
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        present_with(state, view, show, None, None)
+        present_with(state, view, show, None, None, &Jobs::default())
     }
 }
 
@@ -26,13 +26,17 @@ impl Present for Session {
 /// holds (the signing area's): the session does not hold it, and a wallet's row gives its
 /// "Signatures {n} of {m}" while it is under way. `landed` is what a scan brought in, which the
 /// frame holds too: the row it names, in every list the pane draws, is marked Just scanned
-/// (`docs/SESSION-PANE.md` §1).
+/// (`docs/SESSION-PANE.md` §1). `jobs` is what the other owners hold that waits for the person
+/// (an import put off, the last write, the locked vault files, a vault changed since it was
+/// written, a stick waiting) and the flows in progress: the Waiting band's rows and the In
+/// progress group.
 pub fn present_with<'s>(
     state: &'s State,
     view: &View<'s>,
     show: &Show<'s>,
     spend: Option<&SpendUnder>,
     landed: Option<Landing>,
+    jobs: &Jobs,
 ) -> Model<'s> {
     let s = show.strings();
     let pane = SessionPaneModel::empty(
@@ -43,7 +47,8 @@ pub fn present_with<'s>(
     let mut groups = Vec::new();
     let keys = key_rows(state, show);
     let wallet_rows = wallet_rows(state, view, show, spend);
-    let waiting = waiting_rows(state, show, view.facts.medium);
+    let waiting = waiting_rows(state, view, show, jobs);
+    let files = file_rows(state, jobs);
     let marked = |rows: Vec<SessionRow<'s, Press>>| {
         let mut rows = rows;
         for r in &mut rows {
@@ -52,6 +57,13 @@ pub fn present_with<'s>(
         rows
     };
     let (keys, wallet_rows, waiting) = (marked(keys), marked(wallet_rows), marked(waiting));
+    let files = marked(files);
+    let files_group = Group {
+        kind: Kind::Files,
+        band: false,
+        label: Shown::plain(s.session_group_files),
+        rows: files,
+    };
     for (kind, label, rows) in [
         (Kind::Keys, s.session_group_keys, keys),
         (Kind::Wallets, s.session_group_wallets, wallet_rows),
@@ -66,10 +78,13 @@ pub fn present_with<'s>(
             });
         }
     }
-    let mut pane = pane.holding(groups);
+    let mut pane = pane
+        .holding(groups)
+        .with_files(files_group)
+        .with_progress_label(Shown::plain(s.session_group_progress));
     // The small panel's and the phone's box of what is loaded, from the same state.
     if compact_window(view) {
-        let (rows, keys, all) = compact_rows(state, show, view.facts.medium, spend);
+        let (rows, keys, all) = compact_rows(state, show, view.facts.medium, spend, jobs);
         let mark_each = |rows: Vec<SessionRow<'s, Press>>| {
             let mut rows = rows;
             for r in &mut rows {
@@ -135,6 +150,7 @@ fn compact_rows<'s>(
     show: &Show<'s>,
     medium: faraday_port::values::Medium,
     spend: Option<&SpendUnder>,
+    jobs: &Jobs,
 ) -> CompactRows<'s> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
@@ -142,7 +158,15 @@ fn compact_rows<'s>(
         wrap: false,
         ..row(icon, head, sub, press)
     };
-    let mut rows = Vec::new();
+    // The flows in progress lead, one line and one press each (`main`'s `compact_rows`).
+    let mut rows: Vec<SessionRow<'s, Press>> = progress_rows(state, show, jobs, false)
+        .into_iter()
+        .map(|r| SessionRow {
+            button: None,
+            wrap: false,
+            ..r
+        })
+        .collect();
     let to_write = state.outbox().len();
     if to_write > 0 {
         let noun = if to_write == 1 {
@@ -280,6 +304,7 @@ fn row<'s>(icon: Icon, head: Shown<'s>, sub: Shown<'s>, press: Press) -> Session
         scanned: None,
         open: None,
         home: false,
+        flow: false,
     }
 }
 
@@ -306,10 +331,6 @@ fn key_line(state: &State, k: &faraday_keys::KeyInfo, show: &Show<'_>) -> Text {
     faraday_present::pick::key_line(k, state.wallets.views(), show.strings())
 }
 
-/// The tools a key's details offer, each opening with the key picked, in the order of
-/// `docs/WORKSPACE.md` §7 point 1 on `main`: the ones whose flow takes a key picked from outside.
-const KEY_OFFERS: [Tool; 3] = [Tool::Bip85, Tool::Convert, Tool::Vanity];
-
 /// The details of the key `open` names, when its row stands open (`docs/SESSION-PANE.md` §2):
 /// what can be done with it, each a tool that opens with the key picked, then its fingerprint and
 /// its line. None for any other press, and once the session no longer holds the key.
@@ -319,27 +340,119 @@ pub fn details<'s>(
     open: &Press,
     view: &View<'_>,
     show: &Show<'s>,
+    jobs: &Jobs,
 ) -> Option<RowDetailsModel<'s, Press>> {
-    let Press::Key(open) = *open else {
-        return None;
-    };
-    let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
+    match *open {
+        Press::Key(key) => key_details(state, key, view, show),
+        Press::File(file) => file_details(state, file, show, jobs),
+        _ => None,
+    }
+}
+
+/// A held file's details (`main`'s `file_offers`): what its menu in Files offers, each offer by its
+/// place in the menu, then its name and what kind of file it is. None once the file is gone.
+fn file_details<'s>(
+    state: &'s State,
+    file: faraday_kernel::FileId,
+    show: &Show<'s>,
+    jobs: &Jobs,
+) -> Option<RowDetailsModel<'s, Press>> {
+    use faraday_kernel::session::Read;
     let s = show.strings();
-    let fp = k.fingerprint.0;
-    let mut offers: Vec<OfferModel<'s, Press>> = KEY_OFFERS
+    let held = state.inbox().iter().find(|f| f.id == file)?;
+    let menu = jobs.menus.iter().find(|m| m.id == file)?;
+    let offers = menu
+        .offers
         .iter()
-        .map(|&tool| OfferModel {
-            label: Shown::plain(match tool {
-                Tool::Bip85 => s.catalog_child_seeds,
-                Tool::Convert => s.catalog_convert_a_seed,
-                _ => s.catalog_vanity_address,
-            }),
+        .zip(0u8..)
+        .map(|(words, n)| OfferModel {
+            label: Shown::made(words.clone()),
             icon: None,
-            press: Press::Use(tool, fp),
+            press: Press::FileOffer(file, n),
             opens: true,
             danger: false,
         })
         .collect();
+    Some(RowDetailsModel::new(
+        Shown::plain(s.wallets_what_you_can_do),
+        offers,
+        Shown::plain(s.row_details_facts),
+        Some(FactsModel {
+            head: Shown::made(held.name.clone()),
+            line: Shown::made(menu.kind.clone()),
+            mono: false,
+        }),
+    ))
+}
+
+/// A key's details: see [`details`].
+fn key_details<'s>(
+    state: &'s State,
+    open: KeyId,
+    view: &View<'_>,
+    show: &Show<'s>,
+) -> Option<RowDetailsModel<'s, Press>> {
+    let (_, k) = state.store.infos().find(|(id, _)| *id == open)?;
+    let s = show.strings();
+    let fp = k.fingerprint.0;
+    let offer = |label: &'static str, press: Press| OfferModel {
+        label: Shown::plain(label),
+        icon: None,
+        press,
+        opens: true,
+        danger: false,
+    };
+    let tool = |label: &'static str, tool: Tool| offer(label, Press::Use(tool, fp));
+    // In the order of `main`'s `key_offers`: the tools of Tools' sections, then the wallets.
+    let mut offers = vec![
+        tool(s.explore_explore, Tool::Explore),
+        tool(s.catalog_child_seeds, Tool::Bip85),
+        tool(s.catalog_convert_a_seed, Tool::Convert),
+    ];
+    if k.kef_offered() {
+        offers.push(tool(s.catalog_krux_code, Tool::KruxCode));
+    }
+    offers.push(tool(s.catalog_vanity_address, Tool::Vanity));
+    // A key waiting for its backup has its silent payments address held.
+    if !state.store.is_held(open) {
+        offers.push(tool(s.catalog_silent_payments, Tool::Silent));
+    }
+    // The node key is made from BIP-39 words.
+    if k.has_words() {
+        offers.push(tool(s.catalog_lightning_node, Tool::LightningNode));
+    }
+    // A single-key wallet of the key lets it sign a message, unless the key waits for its backup.
+    let signs = !state.store.is_held(open)
+        && state.wallets.views().iter().any(|w| {
+            w.policy.single_key()
+                && w.policy
+                    .keys()
+                    .first()
+                    .and_then(|k| k.fingerprint())
+                    .map(|f| f.0)
+                    == Some(fp)
+        });
+    if signs {
+        offers.push(tool(s.catalog_sign_a_message, Tool::SignMessage));
+    }
+    offers.extend([
+        offer(s.app_wallet_from_key, Press::MakeWallet(fp)),
+        offer(s.loose_card_start_multisig, Press::MultisigWith(fp)),
+        offer(s.loose_card_restore, Press::RestoreWith(fp)),
+    ]);
+    // Add to vault: one vault open that can be written, the key one it keeps and not in it yet.
+    if view.vaults.saves(open) {
+        offers.push(offer(s.add_to_vault_button, Press::SaveKey(open)));
+    }
+    // A key with words has a copy to scan.
+    if k.has_words() {
+        offers.push(offer(s.glance_sheet_scan_my, Press::ScanCopy(fp)));
+    }
+    // The account key of the wallet that writes one of the key: as a code, and as a file.
+    if faraday_kernel::session::account_key(state.wallets.views(), fp).is_some() {
+        offers.push(offer(s.glance_sheet_show_xpub, Press::ShowXpub(fp)));
+        offers.push(offer(s.glance_sheet_xpub_file, Press::XpubFile(fp)));
+    }
     offers.extend(backup_offer(state, open, k, view, s));
     // An Electrum key offers the wallet Electrum makes from its words (`docs/INTEROP.md` §5); a
     // key read back as its seed alone is no longer one (`docs/KEY-FORMS.md` §8.4).
@@ -488,16 +601,26 @@ fn offer_add_key(view: &View<'_>) -> Offered<Press> {
     }
 }
 
-/// Waiting: a key's backup not finished, as one of the pane's jobs (`main`'s `pane_jobs`), then
-/// the Files row. Both are Home's jobs: a page's own mode leaves them out (`docs/SESSION-PANE.md`).
+/// Waiting: the jobs of `main`'s `home_jobs` in its order (`docs/SESSION-PANE.md` §1): a spend
+/// under way, a key's backup not finished, each PSBT waiting (fewest signatures first), an import
+/// put off, the last write, each locked vault file with Unlock, a vault changed since it was
+/// written, a stick waiting; then the files to write and the count of the others. The PSBTs, the
+/// import and the locked vault files are a page's band too; the rest are Home's alone
+/// (`SessionRow::home`).
 fn waiting_rows<'s>(
     state: &'s State,
+    view: &View<'s>,
     show: &Show<'s>,
-    medium: faraday_port::values::Medium,
+    jobs: &Jobs,
 ) -> Vec<SessionRow<'s, Press>> {
     use faraday_kernel::session::{Read, WaitingItem};
     let s = show.strings();
+    let medium = view.facts.medium;
     let mut rows: Vec<SessionRow<'s, Press>> = Vec::new();
+    let home = |r: SessionRow<'s, Press>| SessionRow { home: true, ..r };
+    if let Some((under, source)) = &jobs.spend {
+        rows.push(home(spend_row(state, show, under, source)));
+    }
     // One job: the backup of the first key held, as `backup_pending` named one flow.
     let held = state.waiting().iter().find_map(|item| match item {
         WaitingItem::Held(id) => state
@@ -509,17 +632,62 @@ fn waiting_rows<'s>(
     });
     if let Some((id, k)) = held {
         let name = k.display_name();
-        rows.push(SessionRow {
-            home: true,
-            ..row(
-                Icon::Lock,
-                Shown::made(Text::fill(s.backup_flow_home_lead, &[name.as_str()])),
-                Shown::plain(s.home_card_backup_not_finished),
-                Press::Key(id),
-            )
-        });
+        rows.push(home(row(
+            Icon::Lock,
+            Shown::made(Text::fill(s.backup_flow_home_lead, &[name.as_str()])),
+            Shown::plain(s.home_card_backup_not_finished),
+            Press::Key(id),
+        )));
     }
     rows.extend(psbt_rows(state, show));
+    if let Some(label) = &jobs.import {
+        // No button: the row is the job's one press, which brings the import's list back.
+        rows.push(row(
+            Icon::Download,
+            Shown::made(Text::fill(s.home_job_import_source, &[label.as_str()])),
+            Shown::plain(""),
+            Press::Import,
+        ));
+    }
+    if let Some(w) = &jobs.written {
+        let mut r = row(
+            Icon::Done,
+            Shown::made(Text::fill(s.home_job_written_target, &[w.label.as_str()])),
+            Shown::made(w.names_line()),
+            Press::Files,
+        );
+        r.button = Some((Shown::plain(s.home_btn_open), Offered::Yes(Press::Files)));
+        rows.push(home(r));
+    }
+    rows.extend(locked_rows(view, show, jobs));
+    if let Some(name) = &jobs.changed {
+        let mut r = row(
+            Icon::Export,
+            Shown::made(name.clone()),
+            Shown::plain(s.vaults_changed_since),
+            Press::Files,
+        );
+        r.button = Some((Shown::plain(s.home_btn_write), Offered::Yes(Press::Files)));
+        rows.push(home(r));
+    }
+    if let Some(label) = &jobs.stick {
+        let mut r = row(
+            Icon::File,
+            Shown::made(Text::fill(s.home_job_files_on, &[label.as_str()])),
+            Shown::plain(s.home_ways_a_stick_attached),
+            Press::Files,
+        );
+        r.icon = match medium {
+            faraday_port::values::Medium::SdCard => Icon::SdCard.into(),
+            _ => faraday_organisms::Glyph::Stick,
+        };
+        r.button = Some((Shown::plain(s.home_btn_open), Offered::Yes(Press::Files)));
+        rows.push(home(r));
+    }
+    // The flows in progress follow the jobs, each not already one of them, then the files to
+    // write (`main`'s `waiting_rows`); Tools' and Check's modes lift them into a group of their
+    // own (`SessionPaneModel::in_mode`).
+    rows.extend(progress_rows(state, show, jobs, true));
     rows.extend(outbox_rows(state, show, medium));
     if let Some(line) = files_count(state, show, medium) {
         rows.push(SessionRow {
@@ -533,6 +701,172 @@ fn waiting_rows<'s>(
         });
     }
     rows
+}
+
+/// A spend under way, as a job: the wallet's name and its signatures where the wallet is loaded,
+/// else what it was read from and "{n} of {m} signatures"; Carry on goes back to Spend.
+fn spend_row<'s>(
+    state: &'s State,
+    show: &Show<'s>,
+    under: &SpendUnder,
+    source: &Text,
+) -> SessionRow<'s, Press> {
+    let s = show.strings();
+    let counts = [
+        faraday_text::text!("{}", under.signed),
+        faraday_text::text!("{}", under.of),
+    ];
+    let wallet = under
+        .wallet
+        .and_then(|id| state.wallets.views().iter().find(|w| w.id == id));
+    let (head, sub) = match wallet {
+        Some(w) => (
+            Text::fill(
+                s.home_job_signatures,
+                &[&named(w, show), &counts[0], &counts[1]],
+            ),
+            Shown::plain(""),
+        ),
+        None => (
+            source.clone(),
+            Shown::made(Text::fill(
+                s.home_job_of_signatures,
+                &[&counts[0], &counts[1]],
+            )),
+        ),
+    };
+    let mut r = row(Icon::Sign, Shown::made(head), sub, Press::CarryOn);
+    r.button = Some((
+        Shown::plain(s.home_btn_carry_on),
+        Offered::Yes(Press::CarryOn),
+    ));
+    r
+}
+
+/// One row for each vault file no open vault came from, with Unlock: dimmed with a stick in the
+/// way, the row then saying to pull it (`main`'s `locked_job`).
+fn locked_rows<'s>(view: &View<'s>, show: &Show<'s>, jobs: &Jobs) -> Vec<SessionRow<'s, Press>> {
+    let s = show.strings();
+    jobs.locked
+        .iter()
+        .map(|(id, name)| {
+            let press = Press::UnlockFile(*id);
+            let why = press.refuses(view);
+            let pull = matches!(why, Some(faraday_present::SessionRefusal::Stick(_)));
+            let offered = match why {
+                None => Offered::Yes(press.clone()),
+                Some(why) => Offered::Refused(press.clone(), refused(&why)),
+            };
+            let sub = if pull {
+                Text::fill(
+                    s.home_job_pull_to_unlock,
+                    &[show.medium(view.facts.medium).noun()],
+                )
+            } else {
+                Text::fill(s.home_job_in_files, &[name.as_str()])
+            };
+            let mut r = row(
+                Icon::Lock,
+                Shown::made(name.clone()),
+                Shown::made(sub),
+                press,
+            );
+            r.button = Some((Shown::plain(s.home_btn_unlock), offered));
+            // A press beyond Unlock opens the vault file's details (`main`'s `vault_offers`).
+            r.open = Some(Press::File(*id));
+            r
+        })
+        .collect()
+}
+
+/// The flows in progress each with Resume. In the pane's band the ones no job above is the flow of
+/// are left out (`only_new`: a spend under way or a PSBT waiting is Spend's; a key's backup not
+/// finished is Make a new wallet's or a wallet's own); the compact box lists every one, and
+/// Home's lead gives way to the job's flow shown there (`main`'s `compact_rows`).
+fn progress_rows<'s>(
+    state: &'s State,
+    show: &Show<'s>,
+    jobs: &Jobs,
+    only_new: bool,
+) -> Vec<SessionRow<'s, Press>> {
+    use faraday_kernel::session::{FileKind, Going, Read, Tab, WaitingItem};
+    let s = show.strings();
+    let spend_job = jobs.spend.is_some() || state.inbox().iter().any(|f| f.kind == FileKind::Psbt);
+    let backup_job = state
+        .waiting()
+        .iter()
+        .any(|item| matches!(item, WaitingItem::Held(_)));
+    jobs.progress
+        .iter()
+        .filter(|f| !(only_new && f.going == Going::Spend && spend_job))
+        .filter(|f| !(only_new && matches!(f.going, Going::Create | Going::Backup) && backup_job))
+        .map(|f| {
+            let name = match f.going {
+                Going::Create => s.sidebar_flow_create,
+                Going::Restore => s.sidebar_flow_restore,
+                Going::Backup | Going::Keys => s.sidebar_flow_backup,
+                Going::Spend => s.sidebar_flow_spend,
+                Going::Message => s.sidebar_flow_message,
+            };
+            let icon = match f.tab {
+                Tab::Vaults => Icon::Lock,
+                Tab::Tools => Icon::Tools,
+                Tab::Wallets => Icon::Wallet,
+            };
+            let mut r = row(
+                icon,
+                Shown::plain(name),
+                Shown::plain(s.home_in_progress),
+                Press::Resume(f.going),
+            );
+            r.button = Some((
+                Shown::plain(s.home_btn_resume),
+                Offered::Yes(Press::Resume(f.going)),
+            ));
+            r.flow = true;
+            r
+        })
+        .collect()
+}
+
+/// The files held that a tool takes (Tools' and Check's Files group, `main`'s `file_rows`): a
+/// transaction first, then a wallet or setup file, then the rest; a PSBT is a Waiting row and a
+/// vault file is a vault's, so neither is listed. A kind with one obvious next step carries it as
+/// the row's button, and a press beyond it opens the file's details.
+fn file_rows<'s>(state: &'s State, jobs: &Jobs) -> Vec<SessionRow<'s, Press>> {
+    use faraday_kernel::session::{FileKind, Read};
+    let mut held: Vec<_> = state
+        .inbox()
+        .iter()
+        .filter(|f| !matches!(f.kind, FileKind::Psbt | FileKind::Vault))
+        .map(|f| {
+            let rank = match f.kind {
+                FileKind::Transaction => 0,
+                FileKind::Wallet | FileKind::SecretWallet => 1,
+                _ => 2,
+            };
+            (rank, f)
+        })
+        .collect();
+    held.sort_by_key(|(rank, _)| *rank);
+    held.into_iter()
+        .map(|(_, f)| {
+            let mut r = row(
+                Icon::File,
+                Shown::made(f.name.clone()),
+                Shown::plain(""),
+                Press::File(f.id),
+            );
+            if let Some((_, words)) = jobs.buttons.iter().find(|(id, _)| *id == f.id) {
+                r.button = Some((
+                    Shown::made(words.clone()),
+                    Offered::Yes(Press::FileDo(f.id)),
+                ));
+                r.open = Some(Press::File(f.id));
+            }
+            r
+        })
+        .collect()
 }
 
 /// One row for each PSBT the Inbox holds, the fewest signatures first (files in the order they
@@ -560,6 +894,8 @@ fn psbt_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>
                 Shown::plain(s.inbox_actions_sign),
                 Offered::Yes(Press::Sign(f.id)),
             ));
+            // A press beyond Sign opens the PSBT's details.
+            r.open = Some(Press::File(f.id));
             r
         })
         .collect()

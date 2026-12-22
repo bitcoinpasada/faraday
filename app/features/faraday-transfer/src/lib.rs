@@ -1,4 +1,5 @@
-//! A feature of the online app: Transfer, Send text as a code and the Downloads folder Send lists
+//! A feature of the online app: Transfer: Send, the Downloads folder's files as codes; Send text;
+//! and Receive, the camera's codes saved as files in Downloads
 //! (`main`'s `faraday-core` transfer module; `docs/migration/inventory/features/transfer.md`).
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
@@ -11,6 +12,7 @@ mod model;
 mod msg;
 mod page;
 mod present;
+mod send;
 mod state;
 #[cfg(test)]
 mod tests;

@@ -1,0 +1,139 @@
+//! What waits for the person that other owners hold, worked out once for Home's lead and the
+//! session pane's Waiting band (`docs/SESSION-PANE.md` §1, `main`'s `home_jobs`): the frame asks
+//! each owner for its fact and hands the whole to the pages that draw it.
+
+use faraday_kernel::View;
+use faraday_kernel::session::{FileMenu, Jobs, Written};
+use faraday_text::Text;
+
+use crate::State;
+
+impl State {
+    /// The jobs the owners of the spend, the import, the last write, the vaults and the sticks
+    /// hold, as the frame hands them to Home and the session pane.
+    #[must_use]
+    pub fn jobs(&self, view: &View<'_>) -> Jobs {
+        use faraday_kernel::session::FileKind;
+        let session = view.session;
+        let spend = self.signing.spending().map(|under| {
+            let source = self
+                .signing
+                .spend_open()
+                .map_or_else(|| Text::of(""), |open| open.source);
+            (under, source)
+        });
+        let written = self.files.last_write().map(|r| Written {
+            label: r.label.clone(),
+            names: r.files.iter().map(|f| f.name.clone()).collect(),
+        });
+        // Each vault file no open vault came from, in the order Files lists them.
+        let locked = session
+            .inbox()
+            .iter()
+            .chain(session.outbox())
+            .filter(|f| f.kind == FileKind::Vault)
+            .filter(|f| view.vaults.file_is(f.id) == faraday_kernel::vaults::FileIs::Locked)
+            .map(|f| (f.id, f.name.clone()))
+            .collect();
+        // A stick waiting unvisited is a job while nothing secret is held.
+        let holds = &view.facts.holds;
+        let stick = (!holds.kept && !holds.typed)
+            .then(|| {
+                view.facts
+                    .sticks
+                    .listed
+                    .iter()
+                    .find(|s| !self.sticks_seen.contains(&s.id))
+                    .map(|s| s.label.clone())
+            })
+            .flatten();
+        let buttons = session
+            .inbox()
+            .iter()
+            .filter(|f| !matches!(f.kind, FileKind::Psbt | FileKind::Vault))
+            .filter_map(|f| faraday_files_area::row_button(view, f).map(|(_, words)| (f.id, words)))
+            .collect();
+        let menus = session
+            .inbox()
+            .iter()
+            .map(|f| FileMenu {
+                id: f.id,
+                // A vault file's line says whether its vault stands open, as its card does.
+                kind: Text::of(
+                    if f.kind == FileKind::Vault && view.vaults.open_sources().contains(&f.id) {
+                        faraday_strings::EN.vault_open_button
+                    } else {
+                        faraday_files_area::kind_words(f.kind)
+                    },
+                ),
+                offers: faraday_files_area::menu(view, f)
+                    .into_iter()
+                    .map(|(_, words)| words)
+                    .collect(),
+            })
+            .collect();
+        Jobs {
+            spend,
+            import: self.files.import_label().cloned(),
+            written,
+            locked,
+            changed: changed_vault(view, self.files.last_write()),
+            stick,
+            progress: self.resumable(),
+            buttons,
+            menus,
+        }
+    }
+}
+
+/// The first vault file changed since it was written, by the name it goes by (`main`'s
+/// `vault_changed`, Home's lead rule 6): each vault file of Files by the one rule
+/// (`vaults::currency`), from the hashes taken when the files came in. The file's name is its
+/// open vault's, else the one the app remembers its vault by, else the file's.
+pub(crate) fn changed_vault(
+    view: &View<'_>,
+    receipt: Option<&faraday_stick_visit::Receipt>,
+) -> Option<Text> {
+    use faraday_kernel::session::FileKind;
+    use faraday_kernel::vaults::{Currency, Wrote, currency};
+    let (session, vaults) = (view.session, view.vaults);
+    let (sources, standings) = (vaults.open_sources(), vaults.standings());
+    session
+        .inbox()
+        .iter()
+        .map(|f| (f, false))
+        .chain(session.outbox().iter().map(|f| (f, true)))
+        .filter(|(f, _)| f.kind == FileKind::Vault)
+        .find_map(|(f, outbox)| {
+            let open = sources.iter().position(|id| *id == f.id);
+            let changed = open
+                .and_then(|i| standings.get(i))
+                .is_some_and(|s| s.changed);
+            let sha = vaults.file_sha(f.id);
+            let wrote = receipt.and_then(|r| {
+                let written = r
+                    .files
+                    .iter()
+                    .find(|w| w.failed.is_none() && w.name.as_str() == f.name.as_str())?;
+                Some(Wrote {
+                    label: &r.label,
+                    same: sha == Some(written.sha.0),
+                })
+            });
+            let on_stick = vaults.file_on_stick(f.id);
+            if currency(changed, outbox, wrote, on_stick) != Currency::Changed {
+                return None;
+            }
+            let remembered = vaults
+                .files_kept()
+                .iter()
+                .find(|k| k.file == f.id)
+                .map(|k| k.name.clone());
+            Some(
+                open.and_then(|i| vaults.open_names().get(i))
+                    .cloned()
+                    .or(remembered)
+                    .unwrap_or_else(|| f.name.clone()),
+            )
+        })
+}

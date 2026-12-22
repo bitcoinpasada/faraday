@@ -29,11 +29,24 @@ fn at_krux(test: &str, codes: &[(&str, Vec<u8>)]) -> (Run, Kit) {
 }
 
 /// [`at_krux`] on a window of `size`.
+pub(super) fn at_krux_on(
+    test: &str,
+    codes: &[(&str, Vec<u8>)],
+    size: (u16, u16, u16),
+) -> (Run, Kit) {
+    let (mut run, kit) = in_the_inbox(test, codes, size);
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
+    run.watch_text();
+    (run, kit)
+}
+
+/// The device on a window of this size with these files brought into the Inbox from a stick, the
+/// stick then pulled, on Files.
 #[expect(
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
-pub(super) fn at_krux_on(
+pub(super) fn in_the_inbox(
     test: &str,
     codes: &[(&str, Vec<u8>)],
     (width, height, dpi): (u16, u16, u16),
@@ -65,13 +78,11 @@ pub(super) fn at_krux_on(
         false,
     )]);
     run.rest();
-    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
-    run.watch_text();
     (run, kit)
 }
 
 /// A press of the Krux tool's own control that `is`.
-fn krux(is: impl Fn(&KruxPress) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn krux(is: impl Fn(&KruxPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
@@ -141,7 +152,7 @@ fn a_krux_code_of_a_seed_opens_the_seed_sheet() {
         run.texts()
     );
     assert!(shows(&run, &fill(EN.kef_id_differs, &["00000000"])));
-    assert!(!shows(&run, EN.krux_handed));
+    assert!(!super::krux_contents::says_not_taken(&run.texts()));
     run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Cancel));
     run.rest();
     assert!(!run.draws_where(seed_sheet(|_| true)), "the sheet is gone");
@@ -210,16 +221,8 @@ fn a_note_of_thirty_two_bytes_may_be_read_as_a_seed() {
 /// Owner: app
 #[test]
 fn a_note_used_as_a_passphrase_fills_the_next_seed_sheet() {
-    let (mut run, _kit) = at_krux(
-        "carry",
-        &[
-            ("a-note.kef", code(b"my passphrase", "an id")),
-            ("b-seed.kef", code(&ENTROPY, "an id")),
-        ],
-    );
-    open(&mut run, 0);
-    run.touch_where(krux(|k| *k == KruxPress::UsePassphrase));
-    run.rest();
+    let (mut run, _kit) = carrying("carry");
+    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
     assert!(
         !run.draws_where(krux(|k| *k == KruxPress::UsePassphrase)),
         "the note is no longer shown"
@@ -241,6 +244,7 @@ const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-ori
 
 /// On a laptop's window (its rail draws Scan), a note and a seed's code in the Inbox, the note
 /// opened and its Use as a passphrase pressed: the passphrase is carried to the next seed's fields.
+/// The seed's scan it opens is cancelled.
 fn carrying(test: &str) -> (Run, Kit) {
     let (mut run, kit) = at_krux_on(
         test,
@@ -253,6 +257,10 @@ fn carrying(test: &str) -> (Run, Kit) {
     );
     open(&mut run, 0);
     run.touch_where(krux(|k| *k == KruxPress::UsePassphrase));
+    run.rest();
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Scan(
+        faraday_scan::Press::Cancel,
+    ))));
     run.rest();
     (run, kit)
 }
@@ -323,4 +331,22 @@ fn a_public_krux_code_opened_forgets_a_note_carried_as_a_passphrase() {
     open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
     open(&mut run, 2);
     the_seed_sheet_asks_afresh(&mut run);
+}
+
+/// Invariant: An address a Krux code held, opened by the Krux codes tool's own read, is named on the tool as not taken, the address not shown, and the person stays on the tool.
+/// Regression: The tool's read ended on nothing said, or drew the address (main's `kef_road_after_seed` handed it on; next has no place for it).
+/// Owner: app
+#[test]
+fn an_address_the_tools_read_opened_is_named_not_taken() {
+    use super::spend_backup::ADDRESS;
+    let (mut run, _kit) = at_krux(
+        "address",
+        &[("address.kef", code(ADDRESS.as_bytes(), "addr"))],
+    );
+    let page = run.page();
+    open(&mut run, 0);
+    let line = super::krux_contents::not_taken(EN.read_address);
+    assert!(shows(&run, &line), "{:?}", run.texts());
+    assert!(!run.texts().iter().any(|t| t.contains(ADDRESS)));
+    assert_eq!(run.page(), page, "the person stays on the Krux tool");
 }

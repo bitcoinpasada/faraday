@@ -551,6 +551,10 @@ impl<R: Root> Runtime<R> {
                 let told = self.root.vault_seeds(wallet);
                 self.tell(told);
             }
+            Top::VaultSave(key, fp) => {
+                let told = self.root.vault_save(key, fp.0);
+                self.tell(told);
+            }
             Top::Open => {
                 if has_outside::<R>() && self.phase == Phase::Closed {
                     self.build_scope(None);

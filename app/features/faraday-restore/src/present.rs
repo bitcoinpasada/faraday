@@ -1,11 +1,11 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_forms::Form;
 use faraday_kernel::session::KeyView;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Look, Offered, RowModel, Shown, StepperModel, Style,
 };
+use faraday_present::key_block::over_addresses;
 use faraday_present::vault_first;
 use faraday_present::{ChoiceLine, FlowPress, KeyLine, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
@@ -300,14 +300,14 @@ impl Restore {
     }
 
     /// The open slot's ways in, drawn by the ways-in component: Type the words and codex32 first,
-    /// Other forms with its rows. A SeedQR's scan and the Krux code form have no screen that
-    /// fills a slot yet, so neither is drawn: no way is drawn that cannot be finished.
+    /// Other forms with its rows. Scan, which `main` draws here too, is not drawn yet: the
+    /// form that opens for the slot has its own.
     fn ways<'s>(&self) -> Block<'s, Pressed> {
         Block::Part(Organism::WaysIn(faraday_present::ways_model(
             &faraday_present::Ways {
                 opening: Opening::RestoreSlot,
                 to: |p| FlowPress::Own(Press::Ways(p)),
-                drawn: |w| matches!(w, Way::Form(f) if f != Form::Krux),
+                drawn: |w| matches!(w, Way::Form(_)),
                 chosen: None,
                 open: self.slot_forms,
                 look: Look::Tonal,
@@ -514,6 +514,9 @@ impl Restore {
             }));
         } else if !made.addresses.is_empty() {
             blocks.push(Block::Heading(Shown::plain(s.restore_first_addresses)));
+            if let Some(w) = view.session.wallet(made.wallet) {
+                blocks.extend(over_addresses(view, w, s));
+            }
             for a in &made.addresses {
                 blocks.push(Block::Address(
                     faraday_organisms::AddressModel {

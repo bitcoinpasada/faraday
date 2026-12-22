@@ -44,6 +44,7 @@ mod hover;
 mod idle_locked;
 mod idle_warning;
 mod invoice_paste;
+mod key_details;
 mod medium_words;
 mod messages_samples;
 mod motion_setting;
@@ -64,6 +65,7 @@ mod scan_stick;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod secure_boot_keys;
+mod seed_check_samples;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_backup;

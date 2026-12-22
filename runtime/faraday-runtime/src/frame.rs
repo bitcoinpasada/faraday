@@ -12,7 +12,7 @@ use faraday_atoms::{
         turn_surface,
     },
 };
-use faraday_crypto::Secret;
+use faraday_crypto::WipedBytes;
 use faraday_draw::canvas::{Calls, Canvas};
 use faraday_draw::geom::{Rect as Target, Scale};
 use faraday_kernel::{Note, NoteUp, Running, ViewOrder, session, settings, shared, vaults};
@@ -65,6 +65,8 @@ pub(crate) struct BarHeld {
     grab: i32,
 }
 
+mod kept_place;
+
 /// A frosted page kept under a sheet (04 K16), in a wiping buffer (02 P13).
 pub(crate) struct KeptCopy {
     pub(crate) sheet: Anchor,
@@ -75,7 +77,7 @@ pub(crate) struct KeptCopy {
     pub(crate) secret: bool,
     /// The scheme the copy was drawn in: a copy is lent only to a frame in the same one.
     theme: Theme,
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 /// The kit's scheme an appearance names; must agree with `faraday-settings`' `file::scheme`:
@@ -141,7 +143,7 @@ pub(crate) struct KeptRegion {
     /// The `secret` flag of the frame the rows were copied from: V19 refuses a frame that is set,
     /// so it is clear in every copy kept.
     pub(crate) secret: bool,
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 impl KeptRegion {
@@ -163,7 +165,7 @@ pub(crate) struct StepFade {
     /// Where the step fades through: the card's place in both frames, or the whole frame.
     rect: Target,
     /// The picture of `rect`: empty once the fade out has ended or was cut short.
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 impl StepFade {
@@ -195,7 +197,7 @@ pub(crate) struct Turning {
     /// The kept frame showed a secret: the frames of the turn count as showing one, and the copy
     /// is emptied when the turn ends or is cut short (F350 point 13).
     pub(crate) secret: bool,
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 impl Turning {
@@ -211,7 +213,7 @@ impl Turning {
 /// frame that showed a secret is never copied: the change from it is shown at once.
 pub(crate) struct ThemeFade {
     pub(crate) began_ms: u64,
-    pub(crate) pixels: Secret<Vec<u8>>,
+    pub(crate) pixels: WipedBytes,
 }
 
 impl ThemeFade {
@@ -415,7 +417,7 @@ const MOVING_REGIONS: usize = 4;
 /// What the last frame keeps until the next (§2.5): the buffer, the output, the waiting orders.
 pub(crate) struct Painted<R: Root> {
     /// P13: wiping.
-    buffer: Secret<Vec<u8>>,
+    buffer: WipedBytes,
     /// The size the buffer was last made for.
     size: (u16, u16),
     calls: Option<Calls>,
@@ -468,11 +470,11 @@ pub(crate) struct Painted<R: Root> {
     pub(crate) shade: Option<ThemeFade>,
     /// The wiped, empty buffer of the last fade to end, kept for the next one so a fade does not
     /// allocate a frame's worth of pixels each time (`docs/SPEED.md`).
-    spare: Secret<Vec<u8>>,
+    spare: WipedBytes,
     /// The frame last drawn while a fade runs, as the root drew it, before the fade was shown
     /// over it (02 P13: wiping): the step's buffer, kept from fade to fade. It holds a frame only
     /// while `drawn_held`: for a pane's glide, and while `step` is set.
-    drawn: Secret<Vec<u8>>,
+    drawn: WipedBytes,
     drawn_held: bool,
     /// The fade's next step needs no frame drawn (`Painted::step_kept`): one fade runs, the
     /// frame drawn showed no secret and the root drew it at rest.
@@ -488,7 +490,7 @@ pub(crate) struct Painted<R: Root> {
     /// The rows a region kept before, given back to the next frame as room for its own
     /// (`Ui::set_spare_rows`), so a frame allocates and wipes none (K16). Wiped where the scope
     /// goes, as the rows are.
-    spare_rows: Vec<Secret<Vec<u8>>>,
+    spare_rows: Vec<WipedBytes>,
     /// Where the room lent to the frame being drawn starts, and the regions' rows taken since
     /// the runtime started into room not lent: what `Runtime::seen` tells a check.
     lent_room: Vec<usize>,
@@ -552,6 +554,8 @@ pub(crate) struct Painted<R: Root> {
     /// first press has the focus, or a scroll of the person's ended it). Kept across frames that
     /// draw no ask, so a serial is taken once; a lock forgets it (`Runtime::bring_follow`).
     brought: Option<(Anchor, u32, bool)>,
+    /// What was last pressed on the page, for a root that keeps it in place; a lock forgets it.
+    place: Option<kept_place::KeptPlace<R::Press>>,
     /// The region the fingers are moving.
     pan: Option<PanState>,
     /// The scrollbar a press took, until the lift.
@@ -585,7 +589,7 @@ pub(crate) struct Painted<R: Root> {
 impl<R: Root> Painted<R> {
     pub(crate) fn new() -> Self {
         Painted {
-            buffer: Secret::new(Vec::new()),
+            buffer: WipedBytes::new(Vec::new()),
             size: (0, 0),
             calls: None,
             changed: Vec::new(),
@@ -611,8 +615,8 @@ impl<R: Root> Painted<R> {
             turn: None,
             theme_last: None,
             shade: None,
-            spare: Secret::new(Vec::new()),
-            drawn: Secret::new(Vec::new()),
+            spare: WipedBytes::new(Vec::new()),
+            drawn: WipedBytes::new(Vec::new()),
             drawn_held: false,
             step: None,
             fade_only: false,
@@ -656,6 +660,7 @@ impl<R: Root> Painted<R> {
             typed_in: None,
             followed: None,
             brought: None,
+            place: None,
             pan: None,
             bar: None,
             drag_last: None,
@@ -987,7 +992,7 @@ impl<R: Root> Painted<R> {
                     began_ms: now_ms,
                     secret,
                     rect,
-                    pixels: Secret::new(pixels),
+                    pixels: WipedBytes::new(pixels),
                 });
             }
         }
@@ -1078,7 +1083,7 @@ impl<R: Root> Painted<R> {
                     rect: place.map_or(whole, |r| r.intersect(&whole)),
                     pane,
                     secret,
-                    pixels: Secret::new(pixels),
+                    pixels: WipedBytes::new(pixels),
                 });
             }
         }
@@ -1118,7 +1123,7 @@ impl<R: Root> Painted<R> {
             pixels.extend_from_slice(self.buffer.expose());
             self.shade = Some(ThemeFade {
                 began_ms: now_ms,
-                pixels: Secret::new(pixels),
+                pixels: WipedBytes::new(pixels),
             });
         }
         if out.secret {
@@ -1343,7 +1348,7 @@ impl<R: Root> Painted<R> {
             self.spare_rows.push(kept.pixels);
         }
         self.spare_rows
-            .extend(out.spare_rows.drain(..).map(Secret::new));
+            .extend(out.spare_rows.drain(..).map(WipedBytes::new));
         #[cfg(test)]
         {
             self.moved += out.moved;
@@ -1373,11 +1378,11 @@ impl<R: Root> Painted<R> {
                     display: len,
                     theme,
                     secret: false,
-                    pixels: Secret::new(rows),
+                    pixels: WipedBytes::new(rows),
                 });
             } else {
                 rows.fill(0);
-                self.spare_rows.push(Secret::new(rows));
+                self.spare_rows.push(WipedBytes::new(rows));
             }
         }
         if !keeping {
@@ -1428,7 +1433,7 @@ impl<R: Root> Painted<R> {
                     taken_at: now_ms,
                     secret: false,
                     theme,
-                    pixels: Secret::new(pixels),
+                    pixels: WipedBytes::new(pixels),
                 });
             } else {
                 pixels.fill(0);
@@ -1633,7 +1638,10 @@ impl<R: Root> Runtime<R> {
         {
             return;
         }
-        let laid = self.draw(true);
+        let mut laid = self.draw(true);
+        if self.keep_place() {
+            laid.extend(self.draw(true));
+        }
         self.osk_follow();
         self.bring_follow();
         self.carry_views();
@@ -1652,6 +1660,9 @@ impl<R: Root> Runtime<R> {
         self.drain();
         if self.queue.dispatched > before {
             self.draw(false);
+            if self.keep_place() {
+                self.draw(false);
+            }
             self.osk_follow();
             self.bring_follow();
             self.carry_views();
@@ -2139,10 +2150,30 @@ impl<R: Root> Runtime<R> {
             }
         }
         debug_assert!(send || pending.is_empty(), "layout settles in one frame");
+        // A frame that reports a changed fact is drawn again once the app has it, and the page
+        // under a sheet with it: its frost is not kept, nor the one it was drawn over.
+        if !pending.is_empty() {
+            for kept in &mut frame.frosts {
+                kept.wipe();
+            }
+            frame.frosts.clear();
+        }
         notes.refused_still_shown(&out);
         // Whether a step flow is on screen, as the flow template marked the frame: the idle
         // power-off reads it (05 §1.1).
         facts.facts.flow_shown = out.step.is_some();
+        // A sheet closed since the last frame opens at its top the next time: what its
+        // regions were scrolled to goes with it.
+        if let Some(last) = frame.out.as_ref() {
+            for region in &last.regions {
+                let sheet = usize::from(region.layer)
+                    .checked_sub(1)
+                    .and_then(|i| last.sheets.get(i));
+                if sheet.is_some_and(|sheet| !out.sheets.contains(sheet)) {
+                    motion.remove(&ComponentId(last.page, region.id));
+                }
+            }
+        }
         frame.out = Some(out);
         let gone_on = frame.ring_goes_on();
         if frame.carry_focus() {
@@ -2381,6 +2412,7 @@ impl<R: Root> Runtime<R> {
                     if place.is_some() && !double {
                         self.frame.placed_last = Some((up.clone(), now));
                     }
+                    self.mark_place(&up);
                     self.pressed(up);
                     if let Some(place) = place {
                         self.pressed(place);
@@ -3229,6 +3261,7 @@ impl<R: Root> Runtime<R> {
         self.frame.zone.clear();
         self.frame.glyphs_found = 0;
         self.frame.brought = None;
+        self.frame.place = None;
         self.frame.drop_kept();
         self.frame.hold_ready = None;
         self.frame.hold_sent = false;

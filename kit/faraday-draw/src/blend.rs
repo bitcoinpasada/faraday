@@ -734,3 +734,113 @@ impl Bands {
         }));
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use faraday_port::values::{Display, Orientation};
+
+    use super::Kept;
+    use crate::geom::Rect;
+    use crate::{Canvas, Color};
+
+    fn canvas() -> Canvas {
+        Canvas::new(&Display {
+            width: 64,
+            height: 32,
+            dpi: 160,
+            orientation: Orientation::Portrait,
+            rotation_offered: None,
+            external: false,
+            preview: None,
+        })
+    }
+
+    fn pixel(frame: &[u8], x: usize, y: usize) -> [u8; 4] {
+        let i = (y * 64 + x) * 4;
+        [frame[i], frame[i + 1], frame[i + 2], frame[i + 3]]
+    }
+
+    /// A kept frame with a red bar over columns 0 to 32 and the frame drawn since, with a green
+    /// bar over columns 16 to 48: they agree over columns 48 to 64 alone.
+    fn two_frames(c: &mut Canvas) -> (Vec<u8>, Vec<u8>) {
+        c.clear(Color::rgb(10, 20, 30));
+        c.fill_rect(Rect::new(0, 0, 32, 32), Color::rgb(200, 0, 0));
+        let kept = c.snapshot();
+        c.clear(Color::rgb(10, 20, 30));
+        c.fill_rect(Rect::new(16, 0, 32, 32), Color::rgb(0, 200, 0));
+        (kept, c.snapshot())
+    }
+
+    const SURFACE: Color = Color::rgb(100, 100, 100);
+
+    /// Invariant: A kept frame shown over the frame drawn leaves untouched what the two share and what lies outside its rectangle, and at the ends of its share shows the kept frame, the surface or the frame drawn as its mode says.
+    /// Regression: A pixel the two frames share is blended with the surface or the other frame, so a page's unchanged part flickers through a fade, or a mode runs from the wrong end.
+    /// Owner: kit
+    #[test]
+    fn a_kept_frame_shown_leaves_what_the_frames_share_and_runs_between_its_ends() {
+        let mut c = canvas();
+        let (kept, drawn) = two_frames(&mut c);
+        let red = [200, 0, 0, 255];
+        let green = [0, 200, 0, 255];
+        let surface = [100, 100, 100, 255];
+        // Column 20 differs (red kept, green drawn); column 60 is shared; column 2 differs
+        // and is outside the rectangle below.
+        let ends = [
+            (Kept::Blend(0.0), red),
+            (Kept::Blend(1.0), green),
+            (Kept::Out(1.0), red),
+            (Kept::Out(0.0), surface),
+            (Kept::In(0.0), surface),
+            (Kept::In(1.0), green),
+        ];
+        for (how, want) in ends {
+            c.restore(&drawn);
+            c.show_kept(Rect::new(8, 0, 56, 32), &kept, SURFACE, how);
+            let shown = c.snapshot();
+            assert_eq!(pixel(&shown, 20, 5), want, "{how:?}");
+            assert_eq!(
+                pixel(&shown, 60, 5),
+                pixel(&drawn, 60, 5),
+                "shared, {how:?}"
+            );
+            assert_eq!(pixel(&shown, 2, 5), pixel(&drawn, 2, 5), "outside, {how:?}");
+        }
+    }
+
+    /// Invariant: A step of a fade that is told which rows differ shows the same frame as the whole rectangle shown, and leaves the other rows as the canvas holds them.
+    /// Regression: The rows run is cut at the wrong end or merged across a gap, so a row that differs is not faded or a row between two runs is overwritten.
+    /// Owner: kit
+    #[test]
+    fn a_fade_step_over_the_rows_that_differ_shows_what_the_whole_rectangle_shows() {
+        let mut c = canvas();
+        let (kept, drawn) = two_frames(&mut c);
+        let rect = Rect::new(4, 0, 58, 32);
+        let how = Kept::Blend(0.5);
+        c.restore(&drawn);
+        c.show_kept(rect, &kept, SURFACE, how);
+        let whole = c.snapshot();
+        // Every row: the same frame.
+        c.restore(&drawn);
+        c.show_kept_between((rect, &[(0, 32)]), (&kept, &drawn), SURFACE, how);
+        assert!(c.snapshot() == whole);
+        // Two runs with a gap: the rows of the runs are faded, the rest stay as the canvas holds.
+        // The canvas holds a third frame here, so a row the call writes is told from one it skips.
+        c.clear(Color::rgb(77, 77, 77));
+        let held = c.snapshot();
+        c.show_kept_between((rect, &[(3, 6), (20, 22)]), (&kept, &drawn), SURFACE, how);
+        let shown = c.snapshot();
+        for y in 0..32usize {
+            let run = (3..6).contains(&y) || (20..22).contains(&y);
+            for x in 0..64usize {
+                let want = if run && (4..62).contains(&x) {
+                    pixel(&whole, x, y)
+                } else {
+                    pixel(&held, x, y)
+                };
+                assert_eq!(pixel(&shown, x, y), want, "at ({x}, {y})");
+            }
+        }
+    }
+}

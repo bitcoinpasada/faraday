@@ -62,18 +62,10 @@ pub struct OpenVault {
     pub wallets: Vec<(Text, Text)>,
 }
 
-/// Where a vault file stands against what was written to a stick.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Currency {
-    /// Written to the stick with this label and unchanged since.
-    Current(Text),
-    /// The vault was never written to a stick.
-    NeverWritten,
-    /// The vault changed since it was written.
-    Changed,
-    /// The vault is unchanged since it was written.
-    Unchanged,
-}
+/// Where a vault file stands against what was written to a stick: the kernel's one rule
+/// (`faraday_kernel::vaults::currency`), which Home's job of a vault changed since it was
+/// written reads too.
+use faraday_kernel::vaults::Currency;
 
 /// A vault file seen this power-on.
 #[derive(Debug, Clone, PartialEq, Eq)]

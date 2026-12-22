@@ -40,6 +40,9 @@ pub enum Msg {
     /// The device composite's camera on or off (its `Out::Camera`): the frame records the device
     /// app as the camera's holder while it is on, and the camera's facts go to it (06 §6.2).
     Camera(bool),
+    /// A press on a row of the session pane (the device's `Out::Row`): its details open on the page
+    /// shown, or close when they stand open.
+    Row(faraday_kernel::session::Opened),
     /// A page short of a key asked for a vault's Unlock (`VaultAsk::UnlockAndBack`): the page
     /// shown is kept and Vaults is shown; the vault open, the page kept is shown again.
     UnlockAndBack,

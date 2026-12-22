@@ -11,7 +11,7 @@ use crate::checklist::{Kind, Row, Title};
 use crate::codex32::C32Onward;
 use crate::kef::KefOnward;
 use crate::state::Stage;
-use crate::{Answer, BackUp, ItemState, Press, Refusal, Step};
+use crate::{Answer, BackUp, ItemState, KeepPress, Press, Refusal, Step};
 
 /// An item's title, in words.
 pub(crate) fn title_text(t: &Title) -> Text {
@@ -256,6 +256,22 @@ impl ShowFlow for BackUp {
             Step::Item(_) => Some(Step::Checklist),
             Step::Plan | Step::Checklist => None,
         }
+    }
+
+    /// What the records of the seeds a vault item saves keep, asked before they are saved.
+    fn keep_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::KeepLine<'_, Press>> {
+        let k = self.keeping()?;
+        Some(faraday_present::KeepLine {
+            asks: &k.asks,
+            into: k.into.clone(),
+            tick: |i, n| Press::Keep(KeepPress::Tick(i, n)),
+            save: Press::Keep(KeepPress::Save),
+            cancel: Press::Keep(KeepPress::Cancel),
+        })
     }
 
     /// Blank template's sheet on the quick paper backup.

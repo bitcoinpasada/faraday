@@ -5,8 +5,9 @@ import 'tools/crosscheck/crosscheck.just'
 
 # The whole check, every part run to its end whatever fails before it (07 TS21): each part as `just <part>`, one
 # after another, then the output of each that failed and the command to run it again (tools/lint-all.py --recipes).
+# tools/skips.py lists at the end every test the run skipped (07 §9.2), as it does for each recipe of tests.
 default:
-    python3 -I -B tools/lint-all.py --recipes check clippy fmt deny vet test test-doc test-i686 lint-all
+    python3 -I -B tools/skips.py python3 -I -B tools/lint-all.py --recipes check clippy fmt deny vet test test-doc test-i686 lint-all
 
 # Every crate checked, every target, on past a crate that fails.
 check:
@@ -27,14 +28,24 @@ fmt:
 
 # Every test of the workspace, each run to its end (07 TS21). `just test count:2/3` runs the second of three nextest partitions.
 test partition="":
-    cargo nextest run --workspace --locked --no-fail-fast {{ if partition == "" { "" } else { "--partition " + partition } }}
+    python3 -I -B tools/skips.py cargo nextest run --workspace --locked --no-fail-fast {{ if partition == "" { "" } else { "--partition " + partition } }}
     # The vendored QR reader is not a workspace member; its tests guard Faraday's patches against crafted frames.
     cargo nextest run --locked --no-fail-fast -p rqrr {{ if partition == "" { "" } else { "--partition " + partition } }}
 
 # The tests run on every change: every test but the slow walks through screens the quick profile of
 # .config/nextest.toml names. Of the whole workspace, or of the crates named (`just test-quick -p faraday-spend`).
 test-quick *crates="--workspace":
-    cargo nextest run --profile quick --locked --no-fail-fast {{crates}}
+    python3 -I -B tools/skips.py cargo nextest run --profile quick --locked --no-fail-fast {{crates}}
+
+# The tests that assert a wall-clock limit, alone and one at a time: outside the check, since on a loaded machine they fail with
+# no regression (07 §1.4, rewrite category W2). Each moves into its crate's judgement.
+test-wall-clock:
+    python3 -I -B tools/skips.py cargo nextest run --profile wall-clock --workspace --locked --no-fail-fast
+
+# The hostile-input sweeps alone, every case of each (07 §7.4): the run before a release, beside the fuzz run.
+# Every push runs a fraction of them among the tests.
+test-hostile:
+    FARADAY_HOSTILE_DIVISOR=1 python3 -I -B tools/skips.py cargo nextest run --profile hostile --workspace --locked --no-fail-fast --no-tests pass -E 'test(/(^|::)hostile_/)'
 
 # The doc tests: the examples in the crates' documentation (faraday-bip's vectors among them), and the
 # `compile_fail` blocks that hold what the compiler refuses (faraday-crypto's `Compute` copied, sent or made from
@@ -44,7 +55,7 @@ test-doc:
 
 # The tests of the parsers of untrusted input as a 32-bit program: the Pi is 32-bit, and a usize that wraps there is a crash or a wrong bound. Needs gcc-multilib.
 test-i686:
-    cargo nextest run --locked --no-fail-fast --target i686-unknown-linux-gnu -p faraday-sb -p faraday-fat -p faraday-files -p faraday-disk -p faraday-codec -p faraday-psbt -p faraday-bip -p rqrr
+    python3 -I -B tools/skips.py cargo nextest run --locked --no-fail-fast --target i686-unknown-linux-gnu -p faraday-sb -p faraday-fat -p faraday-files -p faraday-disk -p faraday-codec -p faraday-psbt -p faraday-bip -p rqrr
 
 # Advisories, licences, duplicates and sources, against deny.toml.
 deny:
@@ -77,6 +88,9 @@ lint:
     # tools/costs-lint.json); no secret type derives Clone, PartialEq or Debug (docs/COMPUTE.md §8).
     cargo run -q --locked -p costs-lint
     python3 -I -B tools/lint-test-headers.py
+    # Each fuzz crate's README table lists exactly its targets, and each target's parser has a mutation sweep or is on
+    # tools/fuzz-sweeps.missing, which only falls.
+    python3 -I -B tools/lint-fuzz-parsers.py
     just lint-touch-targets
     # Every reveal of a secret has a leak flow or a named gap (docs/SECRET-LEAKS.md §4, on `main`).
     python3 -I -B tools/lint-leak-reveals.py --self-test
@@ -147,10 +161,8 @@ lint-parity:
     python3 -I -B tools/migration.py parity
 
 # The lints ported from `main` that fail on next's code or need what is not there yet: not in `lint` yet, each
-# fails until the gaps it lists are fixed, and then moves into `lint`. One command per line.
+# fails until the gaps it lists are fixed, and then moves into `lint`. One command per line. None is left.
 lint-carried:
-    # Each fuzz crate's README table lists exactly its targets; fails while a fuzz folder has no crate.
-    python3 -I -B tools/lint-fuzz-parsers.py
 
 # Before a release, after the cross-check's fresh run (F197): the crypto has not changed since it ran.
 lint-release:
@@ -229,6 +241,7 @@ fuzz TARGET seconds=fuzz_seconds:
 
 # The fuzz run before a release: every target of both crates for SECONDS each (600), as many at once as there are cores, each keeping its corpus between runs; any crash fails it. It writes out/fuzz-release.txt (tools/fuzz-release.sh).
 fuzz-release seconds="600":
+    just test-hostile
     tools/fuzz-release.sh {{seconds}}
 
 # Each target's kept corpus and seeds, minimized, into out/fuzz-corpus/<target>/, on the machine that ran fuzz-release (tools/fuzz-corpus-export.sh).

@@ -77,3 +77,81 @@ fn the_route_names_the_lists_keyboard_and_its_live_keys() {
     assert!(live & a != 0, "the first kana of a word is live");
     assert_eq!(live & n, 0, "no word starts with ん");
 }
+
+/// The words the grid's cells draw, in order, and the cell the caret stands in.
+fn cells_of(state: &State) -> (Vec<String>, Option<usize>) {
+    let count = |n: u8| Offered::Yes(Press::Count(n));
+    let blocks = word_grid(
+        &Read::of(state),
+        &Grid {
+            count_label: "{} words",
+            heading: None,
+            count: &count,
+            key: Press::Key,
+            pick: Press::Pick,
+            place: Press::At,
+            field: Offered::Yes(Press::Field),
+            online: false,
+            focused: true,
+        },
+    );
+    for b in &blocks {
+        if let Block::Words(WordGridModel::Cells { cells, .. }) = b {
+            let words = cells.iter().map(|c| c.word.as_str().to_string()).collect();
+            return (words, cells.iter().position(|c| c.caret.is_some()));
+        }
+    }
+    panic!("the grid draws its cells");
+}
+
+/// Invariant: On a list's own keyboard the keys typed for the next word stand in its cell with the caret; a taken word opened again stands there with its keys, and the words after it stay in their cells.
+/// Regression: The next word's cell stayed empty while it was typed, and opening a taken word took every word after it off the screen (main's `keyed_cells`).
+/// Owner: app
+#[test]
+fn a_lists_own_keyboard_draws_the_keys_typed_in_their_cell() {
+    let view = TestView::device();
+    let mut s = State::new(true);
+    for c in "zoozoneze".chars() {
+        let _ = seen(update(&mut s, Msg::Letter(c), &view.ctx()));
+    }
+    assert_eq!(
+        cells_of(&s),
+        (["zoo", "zone", "ze"].map(String::from).to_vec(), Some(2))
+    );
+    // A press at the end of the first word's cell opens it.
+    let first = faraday_word_grid::STRIDE - 1;
+    let _ = seen(update(&mut s, Msg::Place(first), &view.ctx()));
+    assert_eq!(
+        cells_of(&s),
+        (["zoo", "zone", "ze"].map(String::from).to_vec(), Some(0))
+    );
+}
+
+/// Invariant: Words typed back against a copy are drawn as bullets once each is taken, the one being typed in full, on a list's own keyboard and on the computer's; a taken word opened again stays bullets, its caret at the end.
+/// Regression: Each word typed back stood in the clear beside the next, and one opened again showed its letters (main's `Cells::masked`).
+/// Owner: app
+#[test]
+fn words_typed_back_are_bullets_once_taken() {
+    let view = TestView::device();
+    let mask = faraday_strings::EN.read_text_masked.to_string();
+    let mut keyed = State::new(true).hidden_once_taken();
+    for c in "zooze".chars() {
+        let _ = seen(update(&mut keyed, Msg::Letter(c), &view.ctx()));
+    }
+    let drawn = (vec![mask.clone(), "ze".to_string()], Some(1));
+    assert_eq!(cells_of(&keyed), drawn);
+    let _ = seen(update(&mut keyed, Msg::Place(0), &view.ctx()));
+    assert_eq!(
+        cells_of(&keyed),
+        (vec![mask.clone(), "ze".to_string()], Some(0))
+    );
+    let mut typed = State::new(false).hidden_once_taken();
+    for c in "zoo ze".chars() {
+        let _ = seen(update(
+            &mut typed,
+            Msg::Key(Key::Char(c), false),
+            &view.ctx(),
+        ));
+    }
+    assert_eq!(cells_of(&typed), drawn);
+}

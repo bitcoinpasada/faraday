@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""lint-test-headers: every test opens with its Invariant, Regression and Owner, the Owner is the
-layer that owns the test, and no invariant is named twice (docs/spec/07-tests.md §3 and §4).
+"""lint-test-headers: what a script can hold of the testing rules (docs/spec/07-tests.md §3 and §4).
+Every test opens with its Invariant, Regression and Owner, the Owner is the layer that owns the test,
+no invariant is named twice, a crate's integration tests are one binary, a test is skipped through
+one helper, and a binary fixture is small.
 
 It reads every Rust file of the workspace's crates (`src/` and `tests/`) and the layer metadata from
 `cargo metadata --format-version 1 --no-deps --locked` (or a file given with `--metadata`), and
@@ -13,10 +15,17 @@ reports every failure in one run. The checks are numbered as in 07 §4:
   5. an empty Invariant or Regression, or a Regression equal to its Invariant
   6. a file on `tools/test-headers.copied` that has a header in every test, or that is missing
   7. a test that names the tokens crate (TS11)
-  8. an `#[ignore]` without a reason that names the recipe that runs it
+  8. an `#[ignore]` whose reason names neither the recipe that runs it nor, after `flaky:`, what
+     fails and the commit it failed on (with no tracker number)
+  9. a test binary besides `tests/it/main.rs`, one that installs a global allocator apart, in a
+     crate not on `tools/test-binaries.unmoved`; or a crate on that list with none
+ 10. a `FARADAY_*_REQUIRED` variable or a printed skip outside `faraday-test-support`'s `skip`, in a
+     file not on `tools/test-skips.unmoved`; or a file on that list with neither
+ 11. a binary fixture over 100 KiB not on `tools/fixtures.large`; or a file on that list that is
+     gone or no longer over it
 
-Checks 1 to 5 skip the files of the copied list (07 §4.1); 6 to 8 do not. Standard library only:
-run as `python3 -I -B tools/lint-test-headers.py`.
+Checks 1 to 5 skip the files of the copied list (07 §4.1); the others do not. The three lists of
+checks 9 to 11 only fall. Standard library only: run as `python3 -I -B tools/lint-test-headers.py`.
 """
 
 import argparse
@@ -25,6 +34,7 @@ import json
 import re
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
 
 sys.dont_write_bytecode = True
@@ -43,7 +53,16 @@ lex = _load("rustlex")
 OWNERS = ("domain", "kit", "app", "runtime", "adapter", "root")
 HEADER = ("Invariant", "Regression", "Owner")
 COPIED_LIST = "tools/test-headers.copied"
+BINARIES_LIST = "tools/test-binaries.unmoved"
+SKIPS_LIST = "tools/test-skips.unmoved"
+FIXTURES_LIST = "tools/fixtures.large"
 TEST_ATTRS = ("test", "proptest")
+# The crate that holds the skip helper, which alone reads a REQUIRED variable and prints a skip.
+SKIP_HELPER = "faraday-test-support"
+REQUIRED = re.compile(r"FARADAY_[A-Z0-9_]+_REQUIRED")
+FIXTURE_MAX = 100 * 1024
+# A file under a folder of one of these names is test data.
+FIXTURE_DIRS = ("tests", "vectors", "corpus", "fixtures", "testkit-sticks", "reference")
 
 
 class Test:
@@ -176,6 +195,93 @@ def ignore_reason(test):
     return False, None
 
 
+def flaky_reason(reason):
+    """What is wrong with a `flaky:` reason, or None: it says what fails and the commit it failed
+    on, and names no tracker number."""
+    rest = reason[len("flaky:") :]
+    commit = r"\b(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\b"
+    if not re.search(commit, rest):
+        return "names no commit it failed on"
+    if not re.search(r"[A-Za-z]{3}", re.sub(commit, "", rest)):
+        return "does not say what fails"
+    if re.search(r"#\d|\b(?:issue|ticket|task|item)\s*\d", rest, re.I):
+        return "names a tracker number"
+    return None
+
+
+def installs_allocator(path):
+    """Whether a file declares a global allocator, of which a test binary has one."""
+    toks = lex.tokenize(path.read_text(encoding="utf-8", errors="replace"))
+    return any(t.kind == "id" and t.text == "global_allocator" for t in toks)
+
+
+def extra_binaries(crate_dir):
+    """The test binaries of a crate that 07 §2.6 has no place for: every file directly in `tests/`
+    and every `tests/<dir>/main.rs` but `tests/it/main.rs`, those that install a global allocator
+    apart, and a manifest that declares a `[[test]]` target."""
+    tests = crate_dir / "tests"
+    found = []
+    if tests.is_dir():
+        for f in sorted(tests.glob("*.rs")) + sorted(tests.glob("*/main.rs")):
+            if f != tests / "it" / "main.rs" and not installs_allocator(f):
+                found.append(f)
+    manifest = crate_dir / "Cargo.toml"
+    if manifest.is_file() and tomllib.loads(manifest.read_text()).get("test"):
+        found.append(manifest)
+    return found
+
+
+def own_skips(toks, is_test_file):
+    """The lines of a file that skip a test by hand: a REQUIRED variable's name in a string, and, in
+    a file of tests, a printed line that says it skips."""
+    lines = [t.line for t in toks if t.kind == "str" and REQUIRED.search(t.text)]
+    if is_test_file:
+        for i, t in enumerate(toks[:-2]):
+            if t.kind == "id" and t.text in ("print", "println", "eprint", "eprintln") and toks[i + 1].text == "!":
+                end = lex._match_close(toks, i + 2)
+                if any(u.kind == "str" and "skip" in u.text.lower() for u in toks[i + 2 : end]):
+                    lines.append(t.line)
+    return sorted(set(lines))
+
+
+def fixture_files(root):
+    """Every file of test data git has or would add, or, outside a git tree, every one on disk."""
+    p = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root, capture_output=True)
+    if p.returncode == 0:
+        names = p.stdout.decode().split("\0")
+    else:
+        names = [f.relative_to(root).as_posix() for f in root.rglob("*") if f.is_file()]
+    for name in names:
+        parts = name.split("/")
+        if parts[0] not in ("target", "third_party", "out") and any(d in FIXTURE_DIRS for d in parts[:-1]):
+            yield name
+
+
+def large_binaries(root):
+    """The binary fixtures over the size: not UTF-8, or with a zero byte."""
+    out = set()
+    for name in fixture_files(root):
+        f = root / name
+        if f.is_file() and f.stat().st_size > FIXTURE_MAX and not name.endswith(".whl"):
+            data = f.read_bytes()
+            try:
+                binary = b"\0" in data or not data.decode()
+            except UnicodeDecodeError:
+                binary = True
+            if binary:
+                out.add(name)
+    return out
+
+
+def listed(root, name):
+    """The entries of a list file: one a line, blank lines and `#` lines apart."""
+    try:
+        lines = (root / name).read_text().splitlines()
+    except OSError:
+        return set()
+    return {ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")}
+
+
 def rust_files(crate_dir):
     for sub in ("src", "tests"):
         d = crate_dir / sub
@@ -197,12 +303,11 @@ def run(meta, root, copied=None, recipe_names=None):
         if md.get("layer") == "kit" and md.get("level") == "tokens":
             tokens_idents.add(lex.crate_ident(p["name"]))
     if copied is None:
-        try:
-            lines = (root / COPIED_LIST).read_text().splitlines()
-        except OSError:
-            lines = []
-        copied = [ln.strip() for ln in lines if ln.strip() and not ln.strip().startswith("#")]
+        copied = listed(root, COPIED_LIST)
     copied = set(copied)
+    unmoved = listed(root, BINARIES_LIST)
+    hand_skips = listed(root, SKIPS_LIST)
+    large = listed(root, FIXTURES_LIST)
     if recipe_names is None:
         recipe_names = recipes(root / "justfile")
 
@@ -217,6 +322,13 @@ def run(meta, root, copied=None, recipe_names=None):
     for p in pkgs:
         md = layers[p["name"]]
         crate_dir = Path(p["manifest_path"]).parent
+        binaries = extra_binaries(crate_dir)
+        if p["name"] in unmoved:
+            if not binaries:
+                fails.append((9, p["name"], f"the crate's tests are one binary, so it is taken off `{BINARIES_LIST}`"))
+        else:
+            for f in binaries:
+                fails.append((9, rel(f), "a test binary of its own: a crate's integration tests are modules of `tests/it/main.rs` (07 §2.6)"))
         for f in rust_files(crate_dir):
             seen_files.add(rel(f))
             try:
@@ -225,6 +337,15 @@ def run(meta, root, copied=None, recipe_names=None):
                 continue
             toks = lex.tokenize(src, docs=True)
             tests = find_tests(f, toks)
+            if p["name"] != SKIP_HELPER:
+                parts = f.relative_to(crate_dir).parts
+                test_file = bool(tests) or parts[0] == "tests" or "tests" in parts or f.stem.endswith("tests")
+                lines = own_skips(toks, test_file)
+                if lines and rel(f) not in hand_skips:
+                    for line in lines:
+                        fails.append((10, f"{rel(f)}:{line}", "a test is skipped through `faraday_test_support::skip`, which reads the REQUIRED variable (07 §9.2)"))
+                elif not lines and rel(f) in hand_skips:
+                    fails.append((10, rel(f), f"the file skips no test by hand, so it is taken off `{SKIPS_LIST}`"))
             if not tests:
                 if rel(f) in copied:
                     fails.append((6, rel(f), f"the file holds no test and is still on `{COPIED_LIST}`"))
@@ -249,6 +370,9 @@ def run(meta, root, copied=None, recipe_names=None):
                     words = set(re.split(r"[^A-Za-z0-9_-]+", reason or ""))
                     if not reason:
                         fails.append((8, where, f"test `{t.name}` is `#[ignore]` without a reason naming the recipe that runs it"))
+                    elif reason.startswith("flaky:"):
+                        if wrong := flaky_reason(reason):
+                            fails.append((8, where, f"test `{t.name}` is quarantined with a reason that {wrong} (07 §9.1)"))
                     elif not (words & recipe_names):
                         fails.append((8, where, f"test `{t.name}` is ignored with a reason that names no recipe of the justfile"))
                 if is_copied:
@@ -282,6 +406,15 @@ def run(meta, root, copied=None, recipe_names=None):
     for name in sorted(copied):
         if name not in seen_files and not (root / name).exists():
             fails.append((6, name, f"listed in `{COPIED_LIST}` and does not exist"))
+    for name in sorted(unmoved - set(layers)):
+        fails.append((9, name, f"listed in `{BINARIES_LIST}` and no crate of the workspace"))
+    for name in sorted(hand_skips - seen_files):
+        fails.append((10, name, f"listed in `{SKIPS_LIST}` and no Rust file of a crate"))
+    over = large_binaries(root)
+    for name in sorted(over - large):
+        fails.append((11, name, f"a binary fixture over {FIXTURE_MAX // 1024} KiB (07 §2.7)"))
+    for name in sorted(large - over):
+        fails.append((11, name, f"not a binary fixture over the size, so it is taken off `{FIXTURES_LIST}`"))
     return sorted(fails, key=lambda x: (x[0], x[1]))
 
 
@@ -308,7 +441,7 @@ def main(argv=None):
     if fails:
         print(f"lint-test-headers: {len(fails)} failures", file=sys.stderr)
         return 1
-    print("lint-test-headers: every test has its header")
+    print("lint-test-headers: ok")
     return 0
 
 

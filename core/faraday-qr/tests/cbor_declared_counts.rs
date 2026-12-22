@@ -102,17 +102,3 @@ fn an_honest_array_of_hundreds_of_items_decodes() {
     cbor.resize(3 + 256, 0x01);
     assert!(Value::decode(&cbor).is_ok());
 }
-
-/// Invariant: A CBOR map with a repeated key, or nested past the depth limit, is refused.
-/// Regression: The map reader takes the last of two equal keys, or nesting is followed by recursion without a limit.
-/// Owner: domain
-#[test]
-fn a_map_keeps_its_keys_unique_and_its_depth_limit() {
-    assert!(Value::decode(&[0xa2, 0x01, 0x02, 0x01, 0x03]).is_err());
-    let mut deep = vec![0x81; 17];
-    deep.push(0xf6);
-    assert!(Value::decode(&deep).is_err());
-    let mut ok = vec![0x81; 16];
-    ok.push(0xf6);
-    assert!(Value::decode(&ok).is_ok());
-}

@@ -186,6 +186,8 @@ pub struct Flow {
     pub(crate) comparing: Waiting,
     /// The file From Files asked for: the ask whose answer is waited for.
     pub(crate) taking: Waiting,
+    /// The seed or share file Files' Check a backup gave, while its bytes are asked for.
+    pub(crate) filing: Waiting,
     /// Check a multisig setup: Check a seed against it was pressed, and its Seed and Passphrase
     /// questions stand after the Result until the answer is worked out.
     pub(crate) checking: bool,
@@ -204,6 +206,20 @@ pub struct Flow {
 }
 
 impl Flow {
+    /// The words Practice's sample gives My seed makes my wallet's Seed card: the first words
+    /// sample not loaded, offered while the card shows its ways in (`main`'s
+    /// `seed_sample_shown`). A lookup.
+    pub(crate) fn sample_words(&self, view: &faraday_kernel::View<'_>) -> Option<&'static str> {
+        if !self.begun || self.for_check || self.open != step::SEED || self.typing {
+            return None;
+        }
+        let words = faraday_forms::Form::Words.code();
+        let (text, _) = view.mode.samples?.next_text(view.session.keys(), 0, |t| {
+            t.form == words && t.plain.is_some()
+        })?;
+        text.parts.first().copied()
+    }
+
     pub(crate) fn new(keys: Keys, for_check: bool, on_keys: bool) -> Flow {
         Flow {
             begun: true,
@@ -237,6 +253,7 @@ impl Flow {
             compare: None,
             comparing: Waiting::default(),
             taking: Waiting::default(),
+            filing: Waiting::default(),
             setup_taking: Waiting::default(),
             setup_name: None,
             checking: false,
@@ -454,6 +471,7 @@ impl AtLock for Flow {
         self.keeping.forget();
         self.comparing.forget();
         self.taking.forget();
+        self.filing.forget();
         self.compare = None;
         self.words.clear();
         AtLock::at_lock(&mut self.pass);

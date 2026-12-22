@@ -223,19 +223,25 @@ impl Root for Starter {
     }
 
     /// The device facts go to the Demo's device check while the scope is built; the camera's to
-    /// the Demo's holder while it is shown, and a file dragged over the window edges its frame.
-    /// The Starter's own scan and its system facts have no feature yet.
+    /// the Demo's holder while it is shown, else to the Starter's own scan while it holds the
+    /// camera, and a file dragged over the window edges the Demo's frame. A file dropped while
+    /// Transfer is shown is sent by it.
     fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
         let demo = tops.outside().demo_shown();
         match fact {
-            Stream::Camera(fact) => tops
-                .app()
-                .filter(|app| demo && app.frame().camera().is_some())
-                .map(|_| {
-                    Addr::App(faraday_online::Msg::Device(
-                        faraday_device::Msg::CameraFact(fact),
-                    ))
-                }),
+            Stream::Camera(fact) if !demo => tops
+                .outside()
+                .camera_held()
+                .then(|| Addr::Outside(Msg::Starter(faraday_starter::Msg::CameraFact(fact)))),
+            Stream::Camera(fact) => {
+                tops.app()
+                    .filter(|app| app.frame().camera().is_some())
+                    .map(|_| {
+                        Addr::App(faraday_online::Msg::Device(
+                            faraday_device::Msg::CameraFact(fact),
+                        ))
+                    })
+            }
             Stream::Devices(fact) => tops.app().map(|_| {
                 Addr::App(faraday_online::Msg::Device(faraday_device::Msg::Devices(
                     fact.into(),
@@ -244,6 +250,11 @@ impl Root for Starter {
             Stream::Host(HostFact::Hovered(on)) if demo => tops
                 .app()
                 .map(|_| Addr::App(faraday_online::Msg::file_dragged(on))),
+            Stream::Host(HostFact::Dropped { path, size }) if tops.outside().transfer_shown() => {
+                Some(Addr::Outside(Msg::Starter(
+                    faraday_starter::Msg::file_dropped(path, size),
+                )))
+            }
             // The write's progress goes to the make flow, whichever page is shown.
             Stream::System(SystemFact::WriteProgress {
                 stage, done, total, ..
@@ -252,6 +263,11 @@ impl Root for Starter {
             ))),
             Stream::Host(_) | Stream::System(_) => None,
         }
+    }
+
+    /// The Starter's own pages keep what was pressed in place; the Demo's do not.
+    fn keeps_pressed(&self, tops: &Tops<'_, Self>) -> bool {
+        !tops.outside().demo_shown()
     }
 
     /// An open guide of the Demo's follows the page, the step and the window (06 section 4.4), as

@@ -23,12 +23,19 @@ wrapper over `blake2`'s block core; one caller: AEZ's `Extract` in
 ## Checked against
 
 - `scrypt.rs`, inline tests: the first two RFC 7914 §12 vectors. The aezeed
-  tests in `core/faraday-bip/tests/all/aez.rs` run scrypt at aezeed's own
+  tests in `core/faraday-bip/tests/it/aez.rs` run scrypt at aezeed's own
   `N = 32768`.
-- `tests/primitives.rs`: SHA-256 known answers, RFC 4231 cases 1 and 2 for
-  HMAC-SHA-256 and HMAC-SHA-512, PBKDF2-HMAC-SHA-256 against RFC 7914 §11,
-  PBKDF2-HMAC-SHA-512, BLAKE2b (RFC 7693 appendix A, the empty message,
-  a multi-block input and every length 1 to 64), and `Secret` and `Pinned` behaviour.
+- `tests/it/primitives.rs`: HKDF against RFC 5869's test cases 1 to 3, the
+  stoppable PBKDF2-HMAC-SHA-256 against RFC 7914 §11 and the pbkdf2 crate at
+  each edge of its steps, BLAKE2b (the empty message of RFC 7693, input of
+  whole and partial blocks and every length 1 to 64, against CPython), hex
+  against RFC 4648, and a pinned page's wipe of the value handed to it.
+  `tests/it/argon2.rs`: Argon2id against the vault-primitives vectors. The
+  SHA-256, HMAC and PBKDF2 wrappers are one call each into the RustCrypto
+  crates, checked through the published BIP-39, BIP-85 and SLIP-39 vectors
+  in `faraday-bip` and against Python in the cross-check's area `hash`.
+- `tests/leak.rs`: each secret type, and each shape of the `Wipe` derive,
+  wipes what it held when it drops.
 
 ## `unsafe`
 
@@ -49,6 +56,8 @@ The crate's doc comment in `lib.rs` counts five blocks; the file has seven
 
 - `Secret<T>`: owns a value, no `Debug`, `Clone` or serialisation, wiped on
   drop, compared in constant time.
+- `WipedBytes`: a large byte buffer (a drawn frame), wiped on drop with its spare
+  capacity by code compiled in this crate.
 - `Pinned<T>`: a secret on pages of its own, `mlock`ed, zeroized then
   unlocked on drop.
 - `SeedBytes`, `MnemonicBytes`: `Zeroize` and `ZeroizeOnDrop`.

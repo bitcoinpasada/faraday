@@ -46,7 +46,7 @@ pub fn note_line(s: &'static Strings, note: Note) -> Text {
             s.keygen_entry_count,
             &[&Text::num(have as u64), &Text::num(need as u64)],
         ),
-        Note::NoRandomness => Text::of(s.keygen_not_yet),
+        Note::NoRandomness => Text::of(s.no_randomness),
         Note::MixNeedsTwo => Text::of(s.keygen_choose_two_sources),
         Note::MixNeedsDiceOrDevice => Text::of(s.keygen_mix_needs_dice_or_device),
     }

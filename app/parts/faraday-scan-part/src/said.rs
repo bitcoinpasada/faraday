@@ -9,7 +9,7 @@ use faraday_qr::{Refusal, envelope};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::{Kind, Note, Pasted, Progress, Which, Why};
+use crate::{Kind, Note, Pasted, Progress, Receive, Which, Why};
 
 /// The line under the picture for what the scan part last said.
 pub fn note(note: &Note, s: &'static Strings) -> Text {
@@ -19,6 +19,23 @@ pub fn note(note: &Note, s: &'static Strings) -> Text {
         Note::Refused(why) => why_text(why, s),
         Note::TooFine => Text::of(s.storage_event_too_fine),
         Note::NothingToPaste => Text::of(s.pasted_nothing),
+        Note::Receive(line) => receive(line, s),
+    }
+}
+
+/// What Transfer's Receive says of the file it took (`main`'s `transfer_saving`, `transfer_saved`).
+pub fn receive(line: &Receive, s: &'static Strings) -> Text {
+    match line {
+        Receive::Saving(name) => Text::fill(s.transfer_saving, &[name.as_str()]),
+        Receive::Saved(path) => Text::fill(s.transfer_saved, &[path.as_str()]),
+        Receive::SavedSecret(path) => Text::fill(s.transfer_saved_secret, &[path.as_str()]),
+        Receive::NotSaved(why) => {
+            let reason = match faraday_kernel::failure_words(why, s) {
+                faraday_kernel::Line::Fixed(t) => Text::of(t),
+                faraday_kernel::Line::Filled(t) => t,
+            };
+            Text::fill(s.transfer_not_saved, &[reason.as_str()])
+        }
     }
 }
 
@@ -60,6 +77,7 @@ pub fn why_text(why: &Why, s: &'static Strings) -> Text {
         Why::Registry(e) => registry_text(e, s),
         Why::NotHere(kind) => not_here(*kind, s),
         Why::StickIn => Text::of(s.read_need_no_stick),
+        Why::NotLoaded(why) => Text::fill(s.read_not_loaded, &[why.as_str()]),
         Why::NotKrux => Text::of(s.kef_read_scan_not_code),
         Why::Pasted(p) => Text::of(match p {
             Pasted::Words => s.pasted_words,

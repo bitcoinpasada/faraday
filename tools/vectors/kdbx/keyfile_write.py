@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the vector for faraday/faraday-vault/tests/keyfile_write.rs
+"""Makes the vector for faraday/faraday-vault/tests/it/keyfile_write.rs
 (docs/VAULT.md §3.2): a KeePass XML key file version 2.0 of fixed bytes,
 laid out as KeePassXC 2.7.10 writes one, and a KDBX 4 file made with
 pykeepass under a passphrase and that key file, holding one entry.

@@ -10,6 +10,7 @@ use faraday_text::secret::SecretText;
 
 use crate::edit::{Done, Edit, Refused as EditRefused};
 use crate::key_file::{KeyApplied, KeyEdit, KeyRefused};
+use crate::said::Said;
 use crate::saving::KeySave;
 
 /// The messages of the vault's contents.
@@ -27,10 +28,11 @@ pub enum Msg {
     /// with the name it carries, and no page shown.
     #[withheld]
     OpenAside(VaultId, faraday_text::Text),
-    /// The vault just opened is a copy sealed this many times, where one sealed so many was open
-    /// since power-on (`docs/VAULT.md` §11): its head says so while it is open.
+    /// An open vault is a copy sealed this many times, where one sealed so many was open since
+    /// power-on, or is recorded by the backup plan of the vault named (`docs/VAULT.md` §11): its
+    /// head says so while it is open.
     #[withheld]
-    Older(VaultId, u64, u64),
+    Older(VaultId, u64, u64, Option<faraday_text::Text>),
     /// A vault was closed (its slot is gone): its tab goes.
     #[withheld]
     Closed(VaultId),
@@ -55,9 +57,18 @@ pub enum Msg {
     /// What this computer has free, MiB, when it says: asked when a Save was refused for want of
     /// memory, to say what is needed against it.
     Memory(Option<u32>),
+    /// What this computer has free, MiB, when it says: asked when the sheet of vaults shows one
+    /// that memory is short for.
+    CopyFree(Option<u32>),
+    /// What this computer has free, MiB, when it says: asked when a copy or a move was not made
+    /// for want of memory, with what is said of it.
+    CopyShort(Box<Said>, Option<u32>),
     /// A vault was kept: its Load sheet is offered when it holds something the session lacks.
     #[withheld]
     Offer(VaultId),
+    /// A page of another owner wants what this open vault holds: its Load sheet over that page.
+    #[withheld]
+    OfferHere(VaultId),
     /// A wallet is short of a key: the sheet of seeds kept with no passphrase is offered. Sent by
     /// the wallets area when it opens.
     #[withheld]
@@ -90,6 +101,9 @@ pub enum Msg {
     /// An Outbox write of Save to a stick answered.
     #[withheld]
     StickPut(Result<FileId, Refusal>),
+    /// A slow kind of a wallet's files Save to a stick asked the worker for, made.
+    #[withheld]
+    StickMade(Box<crate::stick::Made>),
     /// The session's 32 bytes for the key file of step `n`.
     #[withheld]
     KeyDrew(
@@ -118,6 +132,10 @@ pub enum Msg {
     /// The export of step `n` was put in the Outbox, or refused.
     #[withheld]
     ExportPut(u32, Result<FileId, Refusal>),
+    /// What this computer has free, MiB, when it says: asked as the check of step `n` begins, which
+    /// opens the export within it.
+    #[withheld]
+    ExportFree(u32, Option<u32>),
     /// The check of step `n` opened the export again, or did not.
     #[withheld]
     ExportChecked(u32, Box<faraday_keys::job::Stretched>),
@@ -151,6 +169,8 @@ pub enum Out {
     Convert(Fingerprint),
     /// "Open in Wallets": the wallet the record loaded, or already held.
     OpenWallet(WalletId),
+    /// The Load sheet's load from this vault is done and brought something: it is all in the session.
+    Loaded(VaultId),
     /// "Show as QR": the entry's TOTP secret as a code on the code sheet, marked Secret: the
     /// sheet's title and the text its one code holds. Sent once the device check cleared; the
     /// page keeps nothing of it. Withheld: the text is a secret.
@@ -268,6 +288,9 @@ pub enum Press {
     LoadNotNow,
     /// Load the selected key or wallet record into the session.
     Load,
+    /// A key's or wallet's row's own Load in the list: that record of that vault, at that version
+    /// of it, loads alone, the row not selected and no page opened.
+    LoadRow(VaultId, usize, u64),
     /// The key's page: load it with a passphrase typed now.
     LoadWithPassphrase,
     /// The passphrase prompt's own box, and Load, and Cancel.

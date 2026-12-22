@@ -198,6 +198,9 @@ pub enum VaultAsk {
     /// **Load wallet with keys** on the file an open vault came from: that vault's contents with
     /// its Load sheet offered again.
     LoadWithKeys,
+    /// **Load from {vault}** where a page wants what the open vault of this file holds (Spend from a
+    /// backup): that vault's Load sheet over the page that asked, which stays.
+    LoadHere,
     /// **Add to vault** on a text or words file, once its sheet said yes: the file kept in the
     /// open vault as a note or a key.
     Add,
@@ -206,9 +209,9 @@ pub enum VaultAsk {
 impl VaultAsk {
     /// Whether the ask shows a vault page: Unlock and the contents do; Add to vault is answered
     /// where it was asked, on Files, and the page stays (`main`'s `vault_add_file` toasted over
-    /// Files).
+    /// Files), and the Load sheet asked for here is over the page that asked.
     pub fn shows_a_vault(self) -> bool {
-        !matches!(self, VaultAsk::Add)
+        !matches!(self, VaultAsk::Add | VaultAsk::LoadHere)
     }
 }
 
@@ -350,6 +353,10 @@ pub enum Top {
     /// sheet of the seeds the open vaults keep with no passphrase opens over that page. The
     /// runtime gives `Root::vault_seeds`'s message to the vault owner; with none, no sheet opens.
     VaultSeeds(crate::WalletId),
+    /// A key's details' **Add to vault**: the session key, by its handle and the fingerprint it was
+    /// offered at, saved into the one open vault by the vault list's own Save. The runtime gives
+    /// `Root::vault_save`'s message to the vault owner; with none, nothing is saved.
+    VaultSave(crate::KeyId, faraday_bip::keys::Fingerprint),
     /// A Secure Boot record of an open vault was chosen and its page opened: the open vault and
     /// the record's owner GUID. The runtime gives `Root::secure_boot`'s message to the app, whose
     /// keys area holds the Secure Boot keys sheet; with no such message no sheet opens.

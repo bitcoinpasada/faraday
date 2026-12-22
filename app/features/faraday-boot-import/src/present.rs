@@ -41,7 +41,6 @@ impl Worded for Refusal {
                 s.boot_import_pull_medium,
                 &[Words::of(s, *medium).started_from()],
             )),
-            Refusal::Eye => Line::Fixed(s.vault_show_passphrases),
         }
     }
 }
@@ -438,10 +437,18 @@ impl Present for BootImport {
             } else {
                 s.boot_import_import
             };
-            blocks.push(Block::Buttons(vec![
-                button(state, view, s.boot_import_later, Style::Text, Press::Later),
-                button(state, view, go, Style::Filled, Press::Go),
-            ]));
+            // Import's words change as files are ticked: the row is laid by the longer, so the
+            // button keeps its box (`main` 535b708b9).
+            blocks.push(Block::ButtonsBy(ButtonsModel::by(
+                vec![
+                    button(state, view, s.boot_import_later, Style::Text, Press::Later),
+                    button(state, view, go, Style::Filled, Press::Go),
+                ],
+                vec![
+                    Shown::plain(s.boot_import_later),
+                    Shown::plain(s.boot_import_import_keys),
+                ],
+            )));
         }
         Model {
             step: Step::List,

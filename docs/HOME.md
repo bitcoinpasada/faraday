@@ -1,7 +1,7 @@
 # Home at each layout
 
 **Kind:** Spec
-**Open:** A locked vault's Unlock with a stick in is drawn dimmed, not opening the Pull sheet (F357). On next also: main's text, not yet checked against next's features, but for §1's Pi list, §6.2 and §7.1, which are checked against next's Pi Home with its floating Scan: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** A locked vault's Unlock with a stick in is drawn dimmed, not opening the Pull sheet (F357). On next also: main's text, not yet checked against next's features, but for §1's Pi list, §6.2 and §7.1, which are checked against next's Pi Home with its floating Scan: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit. On next also: the wallet card's First receive address line, and the code it opens, are not built.
 
 Home is the first page after the self-test and after every lock (bar a boot stick holding a file
 to bring in: its import's list opens Files at the first look, F328), and
@@ -97,6 +97,8 @@ The lead is the one next thing, the first that applies of the jobs below.
 | Nothing loaded, and a vault file locked | {vault} | what it held when last seen | Unlock |
 | A vault changed since it was written | {vault} | Changed since it was written | Write |
 | A stick attached and not yet visited | Files on {stick} | A stick attached | Open |
+
+On `next` the row "An import put off with its vault locked" does not stand: the boot import's passphrase sheet stays over any page, so the vault's own row, Nothing loaded and a vault file locked, is the way to it once the sheet is left (`docs/SESSION-PANE.md` §1).
 
 The boot stick at start counts as visited at its first look when it holds no file but the settings file: an empty one gives no tile. A stick put in later, or the boot stick put in again, waits for its visit as any stick does.
 

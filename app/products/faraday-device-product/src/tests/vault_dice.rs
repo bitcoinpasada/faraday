@@ -65,3 +65,45 @@ fn a_new_vaults_passphrase_is_rolled_with_dice() {
         "the boxes hold the words"
     );
 }
+
+/// Invariant: A rolled word pressed opens the word list at that word, drawn, however far down the list it stands.
+/// Regression: The marked word's place was told only while its row was drawn, so a word below the sheet's first rows was never scrolled to.
+/// Owner: app
+#[test]
+fn a_rolled_word_opens_the_list_at_its_row() {
+    let kit = Kit::with_an_empty_stick();
+    let mut run = Run::start_kit(&kit.0, 1024, 600, 170);
+    plug(&mut run, false);
+    run.watch_text();
+    run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    run.rest();
+    press(&mut run, &create(CreatePress::Dice(0)));
+    let six = create(CreatePress::Pad(Pad::Face(6)));
+    for _ in 0..5 {
+        press(&mut run, &six);
+    }
+    let rolled = |p: &Press| matches!(p, Press::Vaults(v) if v.dice_word().is_some());
+    run.scroll_where(rolled);
+    let word = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| rolled(&h.press))
+        .map(|h| h.press.clone())
+        .expect("the rolled word is pressable");
+    run.touch(&word);
+    // The glide to a word so far down takes more than one rest.
+    for _ in 0..6 {
+        run.rest();
+    }
+    // The long list's last word, which five sixes make: its row of the sheet is drawn.
+    let row = Press::App(AppPress::Device(faraday_device::Press::WordList(
+        faraday_word_list::Press::Mark(7775),
+    )));
+    assert!(
+        run.draws_where(|p| *p == row),
+        "the word's row is not in view"
+    );
+}

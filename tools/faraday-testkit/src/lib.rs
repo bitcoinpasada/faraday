@@ -379,6 +379,12 @@ pub fn key_vault(words: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::key_vault(words)?)
 }
 
+/// A vault labelled "Wallet vault" under the test vault's passphrase holding the key of `words` and
+/// the wallet of `descriptor`.
+pub fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, KitError> {
+    Ok(vault::wallet_vault(words, descriptor)?)
+}
+
 /// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
 /// plan record kept for it, which holds no notes yet.
 pub fn savings_vault() -> Result<Vec<u8>, KitError> {
@@ -410,6 +416,12 @@ pub fn shares_plan_vault() -> Result<Vec<u8>, KitError> {
 /// own key order.
 pub fn other_order_vaults() -> Result<[Vec<u8>; 2], KitError> {
     Ok(vault::other_order_vaults()?)
+}
+
+/// Two vaults under the test vault's passphrase for the Savings wallet: "Plan vault" keeps a plan
+/// of it that records the other sealed 99 times; "Savings copy" holds the wallet, an older copy.
+pub fn older_copy_vaults() -> Result<[Vec<u8>; 2], KitError> {
+    Ok(vault::older_copy_vaults()?)
 }
 
 /// A vault under the test vault's passphrase, empty, that Faraday opens read-only (a newer

@@ -1,10 +1,13 @@
 //! The key block (DESIGN §4, "Key block"; F286; 04 §12.6, K22): the keys of a wallet of more than
-//! one key, one entry each: "Key 2 · fingerprint · path" with its state under it, the extended
-//! public key whole beneath, and under them all how many are not checked. A flow declares each
+//! one key, one entry each: "Key 2 · fingerprint · path", the path whole (wrapped, never cut)
+//! with its state under it, the extended public key whole beneath, and under them all how many
+//! are not checked. A flow declares each
 //! key's facts and the press that ticks it; this draws the entries, so no screen words a key's
 //! state or places its extended key on its own.
 
 use faraday_bip::keys::Fingerprint;
+use faraday_kernel::View;
+use faraday_kernel::session::WalletView;
 use faraday_organisms::content::Block;
 use faraday_organisms::{AddressModel, CautionModel, CautionSize, Offered, RowModel, Shown};
 use faraday_strings::Strings;
@@ -79,7 +82,7 @@ pub fn entries_marked<'s, A: Clone>(
             head.push_str(" · ");
             head.push_str(faraday_organisms::fp_text(fp.0).as_str());
         }
-        if let Some(path) = k.path.as_ref() {
+        if let Some(path) = k.path.as_ref().filter(|p| !p.as_str().is_empty()) {
             head.push_str(" · ");
             head.push_str(path.as_str());
         }
@@ -107,13 +110,15 @@ pub fn entries_marked<'s, A: Clone>(
         } else {
             Offered::No
         };
+        // The path stands in the head, in the mono face and never cut: a person compares it with
+        // the key's own device, and a path of sixteen steps wraps to as many lines as it needs.
         blocks.push(Block::Rows(vec![RowModel {
             headline: Shown::made(head),
             supporting: Shown::made(state),
             trailing: None,
             offered: tick.clone(),
             chosen: k.state.vouched(),
-            whole: false,
+            whole: true,
             chevron: false,
         }]));
         blocks.push(Block::Address(
@@ -156,4 +161,40 @@ pub fn block<'s, A: Clone>(s: &'static Strings, keys: Vec<KeyEntry<A>>) -> Vec<B
         })];
     }
     entries(s, keys)
+}
+
+/// The caution over a wallet's receive addresses (`main`'s `keys_caution`): how many of its keys
+/// neither a key loaded here nor the person's tick vouches for; nothing while none is, nor for a
+/// wallet of one key. A key under a loaded fingerprint that is not that key's is the key block's to
+/// say, as it is wrong and not unchecked. A lookup.
+#[must_use]
+pub fn over_addresses<'s, A>(
+    view: &View<'_>,
+    wallet: &WalletView,
+    s: &Strings,
+) -> Option<Block<'s, A>> {
+    let keys = wallet.policy.keys();
+    if keys.len() < 2 {
+        return None;
+    }
+    let loaded = |k: &faraday_bip::policy::PolicyKey| {
+        let fp = k.fingerprint().filter(|_| k.path().is_some());
+        fp.is_some_and(|fp| view.session.keys().position(fp).is_some())
+    };
+    let each = keys.iter().enumerate();
+    let text = match each
+        .filter(|(i, k)| !loaded(k) && !wallet.ticked(*i))
+        .count()
+    {
+        0 => return None,
+        1 => Shown::plain(s.keycheck_receive_one),
+        n => Shown::made(Text::fill(
+            s.keycheck_receive_many,
+            &[Text::num(n as u64).as_str()],
+        )),
+    };
+    Some(Block::Caution(CautionModel {
+        text,
+        size: CautionSize::Body,
+    }))
 }

@@ -565,6 +565,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             Out::Scan(_)
             | Out::Reveal(_)
             | Out::Show
+            | Out::KeyLoaded
             | Out::Home
             | Out::LockFirst
             | Out::Pulled
@@ -581,6 +582,8 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::SignFrom(..)
             | Out::Deleted { .. }
             | Out::Landed(_)
+            | Out::ScanRefused(..)
+            | Out::Ticked { .. }
             | Out::Emptied { .. } => None,
         })
         .collect()
@@ -609,15 +612,21 @@ fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
         vec![Offer::CheckSigner(psbt), Offer::Decode(psbt)],
         "no loaded wallet can sign it"
     );
-    // A share has offers of features not built here: the menu draws none of them
-    // (`Offer::routed`). A signed message offers Check this message, which the Messages page
-    // takes.
-    for id in [share, other] {
-        assert!(offers_of(&menu_of(&mut state, &view, id)).is_empty());
-    }
+    // A share file's offer is for all of them. A signed message offers Check this message, which
+    // the Messages page takes.
+    assert!(offers_of(&menu_of(&mut state, &view, other)).is_empty());
+    assert_eq!(
+        offers_of(&menu_of(&mut state, &view, share)),
+        vec![Offer::RestoreShares]
+    );
     assert_eq!(
         offers_of(&menu_of(&mut state, &view, words)),
-        vec![Offer::SpendFromWords(words)]
+        vec![
+            Offer::LoadKey(words),
+            Offer::Restore(words),
+            Offer::SpendFromWords(words),
+            Offer::CheckBackup(words)
+        ]
     );
     assert_eq!(
         offers_of(&menu_of(&mut state, &view, message)),
@@ -625,7 +634,7 @@ fn each_kind_offers_what_main_offered_and_a_press_sends_its_out() {
     );
     assert_eq!(
         offers_of(&menu_of(&mut state, &view, a)),
-        vec![Offer::CheckSigner(a), Offer::Decode(a)]
+        vec![Offer::ShowQr(a), Offer::CheckSigner(a), Offer::Decode(a)]
     );
     // A press sends its out and closes the menu.
     let _ = press(&mut state, &view, FilesPress::Menu(psbt));
@@ -1200,6 +1209,44 @@ fn a_files_row_has_a_button_only_for_its_one_obvious_step() {
             Some(Offer::LoadWallet(ids[5])),
         ]
     );
+}
+
+/// Invariant: One share of a split seed has Restore as its row's button only while the shares held make the seed; its menu has Restore, Check a backup and Load either way.
+/// Regression: A share short of its set had Restore as its one obvious step.
+/// Owner: app
+#[test]
+fn a_shares_row_has_restore_once_the_shares_make_the_seed() {
+    use faraday_bip::keys::Fingerprint;
+    use faraday_kernel::session::{Found, FoundSeed};
+    let view = TestView::device().with_inbox_file("one.txt", FileKind::SeedPart);
+    let id = inbox(&view)[0];
+    let seed = FoundSeed {
+        fingerprint: Fingerprint([1, 2, 3, 4]),
+        label: faraday_text::Text::of("split"),
+        files: vec![id],
+        loaded: false,
+    };
+    for (seeds, button) in [(Vec::new(), None), (vec![seed], Some(Offer::Restore(id)))] {
+        let giving = Giving {
+            inner: view.ctx().view.session,
+            found: Found {
+                seeds,
+                ..Found::default()
+            },
+        };
+        let mut cx = view.ctx();
+        cx.view.session = &giving;
+        let file = &cx.view.session.inbox()[0];
+        assert_eq!(crate::offers::button(&cx.view, file), button);
+        assert_eq!(
+            crate::update::offered(&cx.view, id),
+            [
+                Offer::Restore(id),
+                Offer::CheckBackup(id),
+                Offer::LoadKey(id)
+            ]
+        );
+    }
 }
 
 /// Invariant: The Files page lists a backup short of its parts as a line under "Not complete or sealed", with no press, and a words file with its passphrase file as one seed, whose only press is the Load of the two together; a press for the first file alone of that seed, which does not make the seed, is refused.

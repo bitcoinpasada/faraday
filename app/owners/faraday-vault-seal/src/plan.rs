@@ -42,11 +42,13 @@ pub struct PlanSource<'a> {
     pub edits: &'a [faraday_plan::Edit],
     /// The sets Make new parts replaced since then, by seed: the notes follow them, after the edits.
     pub replaced: &'a [(usize, faraday_plan::xor::Xor)],
+    /// What this session knows of the wallet's other vaults: each has its `seals` line.
+    pub seen: &'a [crate::seals::Seen],
 }
 
 /// The plan records of the wallet `policy` that open vault `id` holds, read: each place, its
 /// record and the wallet it was kept for. A record whose wallet does not read is not one.
-fn kept<'a>(
+pub(crate) fn kept<'a>(
     store: &'a OpenVaults,
     c: &Compute,
     id: VaultId,
@@ -143,7 +145,7 @@ pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>)
         .filter(|(_, _, d)| d.is_of(w))
         .map(|(i, _, _)| *i)
         .collect();
-    let seals = ours
+    let held = ours
         .iter()
         .filter_map(|i| store.records(id).get(*i))
         .filter_map(|r| {
@@ -152,6 +154,8 @@ pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>)
         })
         .next()
         .unwrap_or_default();
+    let own = store.vault_id(id)?;
+    let seals = crate::seals::merged(held, &own, &w.id().to_hex(), src.seen);
     // What the record held stays: the keys it says wait for their backup, and the places' names
     // (kept nowhere else) where this save names none.
     let first = ours.iter().find_map(|i| store.records(id).get(*i));

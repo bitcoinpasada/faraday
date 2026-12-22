@@ -331,6 +331,13 @@ fn a_notes_row_shows_its_first_line_and_its_length() {
                             )
                         }))
                     }
+                    Block::ButtonList { rows, .. } => out.extend(rows.iter().map(|r| {
+                        (
+                            r.row.headline.as_str().to_owned(),
+                            r.row.headline.is_secret(),
+                            r.row.supporting.as_str().to_owned(),
+                        )
+                    })),
                     Block::Field(_) => field = true,
                     _ => {}
                 }
@@ -469,6 +476,11 @@ fn page_text(h: &Held, state: &State) -> String {
                     rows.iter()
                         .map(|r| format!("{} {}", r.headline.as_str(), r.supporting.as_str())),
                 ),
+                Block::ButtonList { rows, .. } => {
+                    out.extend(rows.iter().map(|r| {
+                        format!("{} {}", r.row.headline.as_str(), r.row.supporting.as_str())
+                    }))
+                }
                 Block::Fact { label, value, .. } => {
                     out.push(format!("{} {}", label.as_str(), value.as_str()));
                 }
@@ -970,6 +982,42 @@ fn the_load_sheet_offers_only_what_the_session_lacks() {
         &cx,
     ));
     assert!(!state.sheet_is_up());
+}
+
+/// Invariant: the Load sheet a page of another owner asks for stands over that page with everything the session lacks ticked, a wallet left out of the unlock's load too, and loads nothing by itself for a vault of one wallet.
+/// Regression: a spend went on with the wallet and not its seeds because a record was left out of the unlock's load, or the vault of one wallet loaded on the tab with nothing asked.
+/// Owner: app
+#[test]
+fn the_load_sheet_asked_for_by_a_page_ticks_everything_and_asks() {
+    let h = held();
+    let wallet = |on: u8| {
+        Record::new(kind::WALLET)
+            .with(
+                field::WALLET,
+                faraday_testkit::kits()[0].descriptor.as_bytes(),
+            )
+            .with(field::WALLET_FLAGS, &[on])
+    };
+    for flags in [0, 1] {
+        let (store, id) = faraday_testkit::open_vault_of(vec![wallet(flags)]).expect("a vault");
+        let h = Held {
+            view: TestView::device()
+                .with_selftest_passed()
+                .with_vaults(Box::new(Shelf(store, Some(id)))),
+            id,
+            second: h.second,
+        };
+        let mut state = open(&h);
+        let cx = h.view.ctx();
+        let fx = seen(VaultContents::update(&mut state, Msg::OfferHere(id), &cx));
+        assert!(fx.jobs.is_empty() && fx.changes.is_empty());
+        assert!(state.seeds_asked() && state.loads.run.is_none());
+        let Some(load) = state.loads.sheet.as_ref() else {
+            panic!("the sheet is up")
+        };
+        h.view
+            .showing(|view, _| assert_eq!(load.view(view).to_load().len(), 1));
+    }
 }
 
 /// Invariant: Load ticked loads the keys in a job over the open vault and the wallets as the session's named way (`AddKept`) once the keys are in; the sheet closes and the load says what came in. Not now loads nothing; a tick that names no card changes nothing.
@@ -3003,6 +3051,38 @@ fn a_copy_refused_for_memory_says_what_it_needs() {
     assert!(said.as_str().contains("16384"), "{}", said.as_str());
 }
 
+/// Invariant: a copy the vault has no memory for is said once, with what it needs beside what this computer has free.
+/// Regression: the refusal gave the need alone, so the person could not tell how far short the computer is.
+/// Owner: app
+#[test]
+fn a_copy_short_of_memory_is_said_beside_what_is_free() {
+    let h = held();
+    let mut state = with_both(&h, "Mail");
+    press(&h, &mut state, Press::CopyTo);
+    let _ = copy_outs(&h, &mut state, Press::CopyPick(0));
+    let cx = h.view.ctx();
+    let short = Msg::Edited(h.second, Err(Refused::Short(1 << 30)));
+    let mut fx = seen(VaultContents::update(&mut state, short, &cx));
+    assert!(fx.notes.is_empty(), "said once what is free is known");
+    let Some(ask) = fx.asks.pop() else {
+        panic!("the free memory asked")
+    };
+    let free = faraday_app_test::answer(ask, faraday_port::ask::Answer::Memory(Some(2048)));
+    let fx = seen(VaultContents::update(&mut state, free, &cx));
+    let said = faraday_app_test::with_show(|show| match fx.notes[0].words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+    });
+    let (need, free) = (
+        faraday_present::mib(16384, &faraday_strings::EN),
+        faraday_present::mib(2048, &faraday_strings::EN),
+    );
+    assert!(
+        fx.notes.len() == 1 && said.contains(need.as_str()) && said.contains(free.as_str()),
+        "{said}"
+    );
+}
+
 // ---- Save to a stick and the key file ----
 
 /// The Outbox writes in `fx`, each with its answer: the file's name, its bytes and whether it is a secret let out.
@@ -3155,6 +3235,158 @@ fn save_to_a_stick_writes_a_wallets_public_files_at_once() {
     assert_eq!(written.len(), 1);
     assert_eq!(written[0].0, "my-coins-descriptor.txt");
     assert!(written[0].1.ends_with(b"\n") && !written[0].2);
+}
+
+/// Invariant: Save to a stick for a wallet offers, after its descriptor, the descriptor's QR picture and the file of each other software Back up writes for (Sparrow's, Bitcoin Core's for a single-key wallet); each ticked is written as the wallet's own public files make it.
+/// Regression: Save to a stick wrote only the descriptor, Bitcoin Core's and BIP 129's files, and no QR picture or Sparrow's file.
+/// Owner: app
+#[test]
+fn save_to_a_stick_writes_a_wallets_qr_picture_and_sparrows_file() {
+    let wallet = Record::new(kind::WALLET)
+        .with(
+            field::WALLET,
+            b"wpkh([73c5da0a/84'/0'/0']xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V/0/*)",
+        )
+        .with(field::WALLET_NAME, b"My Coins");
+    let h = held_with(Some(wallet), None);
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(1));
+    let last = at(&h, kind::WALLET, 1);
+    press(&h, &mut state, Press::Item(last));
+    press(&h, &mut state, Press::SaveToStick);
+    let lines = state.stick.save.as_ref().map_or(0, |s| s.lines.len());
+    assert_eq!(
+        lines, 4,
+        "the descriptor, its QR picture, Sparrow's and Bitcoin Core's"
+    );
+    press(&h, &mut state, Press::SaveTick(1));
+    press(&h, &mut state, Press::SaveTick(2));
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveGo));
+    let written = puts(&mut fx);
+    let named = |end: &str| written.iter().find(|w| w.0.ends_with(end));
+    assert!(named(".png").is_some_and(|w| w.1.starts_with(&[0x89, b'P', b'N', b'G'])));
+    let sparrow = named("my-coins-wallet.json").map(|w| String::from_utf8_lossy(&w.1).into_owned());
+    assert!(
+        sparrow.is_some_and(|t| t.contains("73c5da0a")),
+        "{:?}",
+        written.iter().map(|w| &w.0).collect::<Vec<_>>()
+    );
+    assert!(named("bitcoin-core.json").is_none(), "unticked");
+}
+
+/// Invariant: Save to a stick for a multisig wallet makes the hardware signers' config, whose making rebuilds the wallet to check it, on the worker and not as the popup opens; its line joins the popup it was asked for when the worker answers, and a popup given up takes none.
+/// Regression: the popup worked the config's rebuild check out inline as it opened, though its kind is marked slow.
+/// Owner: app
+#[test]
+fn save_to_a_stick_makes_a_multisig_config_on_the_worker() {
+    const SORTED: &[u8] = b"wsh(sortedmulti(2,[6738736c/48h/0h/0h/2h]xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48h/0h/0h/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";
+    let wallet = Record::new(kind::WALLET)
+        .with(field::WALLET, SORTED)
+        .with(field::WALLET_NAME, b"Joint");
+    let h = held_with(Some(wallet), None);
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(1));
+    let last = at(&h, kind::WALLET, 1);
+    press(&h, &mut state, Press::Item(last));
+    let config = |state: &State| {
+        state.stick.save.as_ref().and_then(|s| {
+            s.lines
+                .iter()
+                .position(|l| l.names.iter().any(|n| n.ends_with("-multisig-config.txt")))
+        })
+    };
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveToStick));
+    assert!(state.stick.save.is_some(), "the popup is up");
+    assert_eq!(config(&state), None, "not made as the popup opens");
+    let Some(job) = fx.jobs.pop() else {
+        panic!("the config is asked of the worker")
+    };
+    let (kind_of_job, made) = faraday_app_test::work(job);
+    assert_eq!(kind_of_job, crate::STICK_FILES);
+    // Given up and opened again, the first popup's answer is not this one's.
+    press(&h, &mut state, Press::SaveCancel);
+    let _ = sent(&h, &mut state, made);
+    assert_eq!(state.stick.save.as_ref().map(|s| s.lines.len()), None);
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveToStick));
+    let Some(job) = fx.jobs.pop() else {
+        panic!("asked again")
+    };
+    let _ = sent(&h, &mut state, faraday_app_test::work(job).1);
+    let Some(k) = config(&state) else {
+        panic!("the config's line came with the answer")
+    };
+    press(&h, &mut state, Press::SaveTick(k));
+    let mut fx = sent(&h, &mut state, Msg::Press(Press::SaveGo));
+    let written = puts(&mut fx);
+    let text = written
+        .iter()
+        .find(|w| w.0.ends_with("-multisig-config.txt"))
+        .map(|w| String::from_utf8_lossy(&w.1).into_owned());
+    assert!(
+        text.is_some_and(|t| t.starts_with("# Coldcard Multisig setup file")),
+        "{:?}",
+        written.iter().map(|w| &w.0).collect::<Vec<_>>()
+    );
+}
+
+/// The presses of the list rows' own buttons on the page now.
+fn row_buttons(h: &Held, state: &State) -> Vec<Press> {
+    h.view.showing(|view, show| {
+        let model = <VaultContents as faraday_present::Present>::present(state, view, show);
+        let mut out = Vec::new();
+        for b in &model.0.0 {
+            if let Block::ButtonList { rows, .. } = b {
+                for r in rows {
+                    if let Some(
+                        faraday_organisms::Offered::Yes(p)
+                        | faraday_organisms::Offered::Refused(p, _),
+                    ) = r.button.as_ref().map(|b| &b.offered)
+                    {
+                        out.push(p.clone());
+                    }
+                }
+            }
+        }
+        out
+    })
+}
+
+/// Invariant: A key row's own Load in the list loads that record alone in a job, the row not selected; it loads nothing once the list no longer shows the record or the vault changed since the row was drawn.
+/// Regression: the rows had no Load of their own, or a press drawn before a change loaded another record than the one it showed (main's `V::LoadRow` stale rule).
+/// Owner: app
+#[test]
+fn a_rows_own_load_loads_its_record_alone_while_the_list_shows_it() {
+    let h = held();
+    let mut state = open(&h);
+    press(&h, &mut state, Press::Kind(0));
+    let key = at(&h, kind::KEY, 0);
+    let Some(load) = row_buttons(&h, &state)
+        .into_iter()
+        .find(|p| matches!(p, Press::LoadRow(_, i, _) if *i == key))
+    else {
+        panic!("the key's row offers its own Load")
+    };
+    let Press::LoadRow(id, i, version) = load.clone() else {
+        unreachable!()
+    };
+    // A row drawn at another version of the vault loads nothing.
+    let stale = sent(
+        &h,
+        &mut state,
+        Msg::Press(Press::LoadRow(id, i, version + 1)),
+    );
+    assert!(stale.jobs.is_empty() && stale.changes.is_empty());
+    // The list on another kind no longer shows the record: nothing loads.
+    press(&h, &mut state, Press::Kind(2));
+    let gone = sent(&h, &mut state, Msg::Press(load.clone()));
+    assert!(gone.jobs.is_empty() && gone.changes.is_empty());
+    press(&h, &mut state, Press::Kind(0));
+    let mut fx = sent(&h, &mut state, Msg::Press(load));
+    let Some(job) = fx.jobs.pop() else {
+        panic!("the record loads")
+    };
+    assert_eq!(faraday_app_test::work(job).0, crate::LOAD);
+    assert_eq!(state.place.item, None, "the row is not selected");
 }
 
 /// Make a key file as a person does: its row, then the hold the dialog asks.
@@ -3456,10 +3688,27 @@ mod export_tests {
         }
     }
 
-    /// The check: the passphrase typed and Check pressed, the job run, its answer given.
+    /// The check on a computer with plenty free: the passphrase typed and Check pressed, the job
+    /// run, its answer given.
     fn check(h: &Held, state: &mut State, typed: &str) -> faraday_app_test::Seen<Msg, crate::Out> {
+        check_with(h, state, typed, 8192)
+    }
+
+    /// [`check`] on a computer with `free` MiB free.
+    fn check_with(
+        h: &Held,
+        state: &mut State,
+        typed: &str,
+        free: u32,
+    ) -> faraday_app_test::Seen<Msg, crate::Out> {
         type_text(h, state, typed);
         let mut fx = sent(h, state, Msg::Press(Press::ExportGo));
+        assert!(fx.jobs.is_empty(), "what is free is asked first");
+        let Some(ask) = fx.asks.pop() else {
+            panic!("the free memory asked")
+        };
+        let answered = faraday_app_test::answer(ask, faraday_port::ask::Answer::Memory(Some(free)));
+        let mut fx = sent(h, state, answered);
         let Some(job) = fx.jobs.pop() else {
             panic!("the check's job")
         };
@@ -3605,6 +3854,14 @@ mod export_tests {
         let fx = check(&h, &mut state, PASS);
         assert_eq!(fx.notes.len(), 1);
         assert!(state.export.prompt.is_none() && !state.export.holds_file());
+        // A computer with too little free for the file's contents opens nothing and says so.
+        let mut state = prompt_with(&h, 0, (PASS, PASS));
+        let _ = seal(&h, &mut state);
+        let _ = check_with(&h, &mut state, PASS, 100);
+        assert!(matches!(
+            error(&state),
+            Some(Why::Failed(faraday_vault::file::Error::Memory(need))) if *need > 100
+        ));
         // A file that is no KeePass file: its own refusal, not a wrong passphrase.
         let mut state = prompt_with(&h, 0, (PASS, PASS));
         let _ = seal(&h, &mut state);

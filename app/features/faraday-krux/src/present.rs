@@ -64,6 +64,21 @@ fn lost<'s>(text: &'static str) -> Block<'s, Pressed> {
     })
 }
 
+/// Why what the last code held went nowhere: its kind is not taken here, or the description was
+/// not loaded.
+fn not_taken<'s>(why: &crate::Handed, s: &'static Strings) -> Block<'s, Pressed> {
+    let text = match why {
+        crate::Handed::NotTaken(kind) => {
+            Text::fill(s.krux_handed, &[faraday_scan_part::said::label(*kind, s)])
+        }
+        crate::Handed::NotLoaded(why) => Text::fill(s.read_not_loaded, &[why.as_str()]),
+    };
+    Block::Lost(CautionModel {
+        text: Shown::made(text),
+        size: CautionSize::Body,
+    })
+}
+
 fn pass<'s>(flow: &'s Krux, slot: Slot, which: Which, view: &View<'_>) -> Block<'s, Pressed> {
     // Typing goes to one field: the Options' own while one of them has it.
     let typing = flow.typing.is_none();
@@ -195,8 +210,8 @@ impl Krux {
             if self.not_code {
                 blocks.push(lost(s.kef_read_not_code));
             }
-            if self.handed {
-                blocks.push(lost(s.krux_handed));
+            if let Some(why) = &self.handed {
+                blocks.push(not_taken(why, s));
             }
             if load {
                 blocks.push(Block::Buttons(vec![button(
@@ -367,7 +382,12 @@ impl Krux {
         s: &'static Strings,
     ) -> Vec<Block<'s, Pressed>> {
         if self.read.is_none() {
-            return vec![lost(s.krux_handed)];
+            return self
+                .handed
+                .as_ref()
+                .map(|why| not_taken(why, s))
+                .into_iter()
+                .collect();
         }
         self.read_card(view, s)
     }

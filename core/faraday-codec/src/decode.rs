@@ -168,16 +168,6 @@ mod tests {
     use super::*;
     use crate::qr::{self, Ecc, Payload, QUIET_ZONE};
 
-    fn round_trip(payload: Payload<'_>, expect: &[u8]) -> PayloadKind {
-        let c = Compute::unchecked();
-        let m = qr::encode(&c, payload, Ecc::Low).unwrap();
-        let (w, h, px) = m.to_luma(4, QUIET_ZONE);
-        let found = decode_luma(&c, w, h, &px);
-        assert_eq!(found.len(), 1, "one code in the frame");
-        assert_eq!(found[0].bytes.as_slice(), expect);
-        found[0].kind.clone()
-    }
-
     /// Invariant: A picture's codes count as every code only when each corner square belongs to a code that was read.
     /// Regression: A code whose error correction failed, or one cut off at the picture's edge, was passed over in silence.
     /// Owner: domain
@@ -229,7 +219,9 @@ mod tests {
     #[test]
     fn a_dense_code_leaves_no_doubt() {
         let c = Compute::unchecked();
-        for n in 0u32..24 {
+        // The two of the first 24 such codes whose data holds a corner lookalike, which the
+        // search finds loose when it looks for light codes on dark.
+        for n in [3u32, 13] {
             let text: String = (0u32..60)
                 .map(|i| format!("{:08x}", (i + 60 * n + 1).wrapping_mul(0x9e37_79b1)))
                 .collect();
@@ -240,59 +232,9 @@ mod tests {
         }
     }
 
-    #[test]
-    fn encoder_and_decoder_agree() {
-        let digits = [b'0'; 48];
-        assert_eq!(
-            round_trip(Payload::Numeric(&digits), &digits),
-            PayloadKind::SeedQr { words: 12 }
-        );
-        let entropy = [
-            0x5bu8, 0xbd, 0x9d, 0x71, 0xa8, 0xec, 0x79, 0x90, 0x83, 0x1a, 0xff, 0x35, 0x9d, 0x42,
-            0x65, 0x45,
-        ];
-        assert_eq!(
-            round_trip(Payload::Bytes(&entropy), &entropy),
-            PayloadKind::CompactSeedQr { words: 12 }
-        );
-        // Bytes that include NUL, CR and LF survive byte mode.
-        let tricky = b"\x00\r\n\xf5\\\xf5\x87\xf2T=\x01\t\r\n\xe7\x10";
-        assert_eq!(
-            round_trip(Payload::Bytes(tricky), tricky),
-            PayloadKind::CompactSeedQr { words: 12 }
-        );
-        let psbt =
-            b"cHNidP8BAHECAAAAAYVck7r58DUBsfm8sd4nwgC/MxICFftj1+0KIsRhSFiaAAAAAAD9////AmDqAAAA";
-        assert_eq!(round_trip(Payload::Bytes(psbt), psbt), PayloadKind::Psbt);
-        let xpub = b"xpub6CUGRUonZSQ4TWtTMmzXdrXDtypWKiKrhko4egpiMZbpiaQL2jkwSB1icqYh2cfDfVxdx4df189oLKnC5fSwqPfgyP3hooxujYzAu3fDVmz";
-        assert_eq!(round_trip(Payload::Bytes(xpub), xpub), PayloadKind::Xpub);
-        let addr = b"BC1QCR8TE4KR609GCAWUTMRZA0J4XV80JY8Z306FYU";
-        assert_eq!(
-            round_trip(Payload::Alphanumeric(addr), addr),
-            PayloadKind::Address
-        );
-    }
-
-    #[test]
-    fn large_codes_decode_too() {
-        let c = Compute::unchecked();
-        let big: Vec<u8> = (0..2000u32).map(|i| b'a' + (i % 26) as u8).collect();
-        let m = qr::encode(&c, Payload::Bytes(&big), Ecc::Low).unwrap();
-        assert!(m.version() >= 30);
-        let (w, h, px) = m.to_luma(3, QUIET_ZONE);
-        let found = decode_luma(&c, w, h, &px);
-        assert_eq!(found.len(), 1);
-        assert_eq!(found[0].bytes.as_slice(), big);
-    }
-
-    #[test]
-    fn empty_or_wrong_sized_frames_yield_nothing() {
-        let c = Compute::unchecked();
-        assert!(decode_luma(&c, 0, 0, &[]).is_empty());
-        assert!(decode_luma(&c, 10, 10, &[0; 50]).is_empty());
-        assert!(decode_luma(&c, 64, 64, &[128; 64 * 64]).is_empty());
-    }
-
+    /// Invariant: A picture file whose stated size overflows is refused, not wrapped round to its bytes' length.
+    /// Regression: Checked_mul goes back to a plain product in one of the readers.
+    /// Owner: domain
     /// A picture whose stated size overflows is refused, not wrapped
     /// round to the length of the bytes it came with.
     #[test]

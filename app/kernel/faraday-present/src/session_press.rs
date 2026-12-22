@@ -41,6 +41,39 @@ pub enum SessionPress {
     AllKeys,
     /// The one search's field or one of its results (it is the frame's, on every menu page).
     Search(SearchPress),
+    /// A spend under way's Carry on: Spend's page, where it was left.
+    CarryOn,
+    /// A locked vault file's Unlock, by its handle: the vault owner's Unlock on it. Waits while a
+    /// stick is in the way, as keys do.
+    UnlockFile(FileId),
+    /// An import put off: the boot stick's list comes up on Files again.
+    Import,
+    /// A held file's row button: the first of the file's menu in Files, which does what Files'
+    /// menu does first.
+    FileDo(FileId),
+    /// A held file's row: its details open in the page's second pane, or close when they stand open.
+    File(FileId),
+    /// An open key's details' Start a multisig wallet with this key: Make a new wallet with two
+    /// keys, this one in the first slot, by its fingerprint.
+    MultisigWith([u8; 4]),
+    /// An open key's details' Restore with this key: Restore takes the key in its open slot, by
+    /// its fingerprint.
+    RestoreWith([u8; 4]),
+    /// An offer of a held file's details, by its place in the file's menu: what Files' menu does
+    /// for it.
+    FileOffer(FileId, u8),
+    /// An open key's details' Show xpub QR: the key's account key as a code, by its fingerprint.
+    ShowXpub([u8; 4]),
+    /// An open key's details' Xpub file: the key's account key file to the Outbox.
+    XpubFile([u8; 4]),
+    /// An open key's details' Scan my copy: the camera reads a SeedQR of the key's words, by its
+    /// fingerprint, and the copy is told to match or to differ.
+    ScanCopy([u8; 4]),
+    /// An open key's details' Add to vault: the key saved into the one open vault, by the vault
+    /// list's own Save.
+    SaveKey(KeyId),
+    /// A flow in progress's Resume: the page it was left on.
+    Resume(faraday_kernel::session::Going),
 }
 
 impl SessionPress {
@@ -49,7 +82,7 @@ impl SessionPress {
     #[must_use]
     pub fn refuses(&self, view: &View<'_>) -> Option<SessionRefusal> {
         match self {
-            SessionPress::AddKey => {
+            SessionPress::AddKey | SessionPress::UnlockFile(_) => {
                 if !matches!(view.facts.selftest, SelfTest::Passed) {
                     Some(SessionRefusal::SelfTest)
                 } else if !view.facts.may_load_keys() {

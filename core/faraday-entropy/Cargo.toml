@@ -19,6 +19,8 @@ faraday-leak-scan = { path = "../../tools/faraday-leak-scan" }
 bip39.workspace = true
 # The known answers of the cards, the camera and a mix (`tools/vectors/`).
 serde_json = { workspace = true, features = ["std"] }
+# The mutation sweep of the raw hex parser (tests/it/hostile.rs, 07 §7.4).
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 
 [lints]
 workspace = true

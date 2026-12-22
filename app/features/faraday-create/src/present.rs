@@ -10,6 +10,7 @@ use faraday_organisms::{
     AddressModel, ButtonModel, CautionModel, CautionSize, ChoiceModel, Offered, OptionRow,
     OptionTip, RevealForm, SegmentedRowModel, Segments, Shown, StepperModel, Style,
 };
+use faraday_present::key_block::over_addresses;
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -92,6 +93,9 @@ impl Worded for Told {
             ),
             Told::InFiles(name) => Text::fill(s.scanned_is_in_files, &[name]),
             Told::NotFiled(why) => faraday_present::refused::refusal_words(s, why),
+            Told::Added(name, unchecked) => {
+                faraday_present::confirm::added_words(s, name.as_str(), *unchecked)
+            }
             Told::Waits(name, medium) => {
                 Text::fill(s.toast_out_waits, &[name, show.medium(*medium).for_the()])
             }
@@ -808,6 +812,9 @@ impl MakeWallet {
             }));
         } else if !made.addresses.is_empty() {
             blocks.push(Block::Heading(Shown::plain(s.first_addresses_heading)));
+            if let Some(w) = view.session.wallet(made.wallet) {
+                blocks.extend(over_addresses(view, w, s));
+            }
             let labels = [
                 s.first_addresses_receive_0_0,
                 s.first_addresses_receive_0_1,

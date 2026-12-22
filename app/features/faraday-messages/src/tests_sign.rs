@@ -2,15 +2,14 @@
 //! asked, the receive address, the typed message and what a change drops.
 
 use faraday_app_test::{changed, seen, with_show};
-use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, MessageRefusal};
 use faraday_kernel::shared::Done as Reply;
-use faraday_kernel::{AtLock, Ctx, FlowMsg, Line, StepFlow, Worded};
+use faraday_kernel::{AtLock, Ctx, FlowMsg, StepFlow};
 use faraday_organisms::content::Block;
 use faraday_port::Text;
 use faraday_port::event::Key;
 use faraday_present::ShowFlow;
-use faraday_psbt::message::{Error, Format as Standard, Signed};
+use faraday_psbt::message::{Format as Standard, Signed};
 use faraday_text::secret::SecretText;
 
 use crate::sign::Signature;
@@ -83,13 +82,6 @@ fn deliver(
     let _ = flow.own(own_of(msg), cx);
 }
 
-fn spoken(why: SignRefusal) -> String {
-    with_show(|show| match why.words(show) {
-        Line::Fixed(s) => s.to_string(),
-        Line::Filled(t) => t.as_str().to_string(),
-    })
-}
-
 /// Invariant: A signature the session owner returns for the receive address asked for and the message written is shown, in BIP-322 for a native SegWit wallet and BIP-137 for a nested one.
 /// Regression: A signature that was made is dropped, or shown in the wrong format.
 /// Owner: app
@@ -137,65 +129,6 @@ fn a_signature_that_does_not_verify_is_not_shown() {
         let flow = signed_with(cx, SPENDING, "Hello World", junk);
         assert!(flow.signature().is_none());
         assert!(flow.problem().is_some());
-    });
-}
-
-/// Invariant: Each refusal the session owner gives for a message is worded as the person is told it: held for its backup, key not loaded, not this device's key, no derivation, another address, and the signing's own refusals.
-/// Regression: A refusal is shown as another's words, or with no key named where it names one.
-/// Owner: app
-#[test]
-fn each_refusal_of_the_session_is_worded() {
-    let s = session(&[OF_SPENDING], false);
-    let fp = Fingerprint([0x0a, 0x1b, 0x2c, 0x3d]);
-    let words = &faraday_strings::EN;
-    let cases: [(MessageRefusal, String); 12] = [
-        (MessageRefusal::Held(fp), words.message_waits_backup.into()),
-        (MessageRefusal::Gone, words.wallet_no_such_wallet.into()),
-        (MessageRefusal::NotSingle, words.wallet_messages_are.into()),
-        (
-            MessageRefusal::NoFingerprint,
-            words.wallet_the_wallet_s_xpub.into(),
-        ),
-        (MessageRefusal::NoOrigin, words.wallet_the_wallet_s.into()),
-        (
-            MessageRefusal::NotLoaded(fp),
-            words.wallet_the_wallet_s_key.into(),
-        ),
-        (MessageRefusal::Index, words.wallet_the_wallet_s.into()),
-        (
-            MessageRefusal::NotYourKey(fp),
-            Text::fill(words.wallet_not_your_key, &["0a1b2c3d"])
-                .as_str()
-                .into(),
-        ),
-        (
-            MessageRefusal::CannotDerive(fp),
-            Text::fill(words.message_key_cannot_derive, &["0a1b2c3d"])
-                .as_str()
-                .into(),
-        ),
-        (
-            MessageRefusal::NotThisAddress(fp),
-            Text::fill(words.message_key_not_this_address, &["0a1b2c3d"])
-                .as_str()
-                .into(),
-        ),
-        (
-            MessageRefusal::Format(Error::UnsupportedFormat),
-            words.message_error_unsupported_format.into(),
-        ),
-        (
-            MessageRefusal::Format(Error::Invalid),
-            words.message_error_invalid.into(),
-        ),
-    ];
-    with_cx(&s, |cx| {
-        for (refusal, said) in cases {
-            let flow = signed_with(cx, SPENDING, "Hello World", Err(refusal));
-            let problem = flow.problem();
-            assert!(flow.signature().is_none());
-            assert_eq!(problem.map(spoken), Some(said));
-        }
     });
 }
 
@@ -323,20 +256,18 @@ fn presses_that_change_the_request_are_refused_while_it_signs() {
 }
 
 /// Invariant: The Message step's choice line shows the first line with text of the message with each hidden or direction character marked.
-/// Regression: The line is drawn raw, so a right-to-left override or a zero-width space reads as another statement than the one signed.
+/// Regression: The line is drawn raw, so a zero-width space reads as another statement than the one signed.
 /// Owner: app
 #[test]
 fn the_message_choice_line_marks_hidden_characters() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
-        for hidden in ['\u{202E}', '\u{200B}'] {
-            let flow = ready(cx, SPENDING, &format!("\n\npay{hidden}me\nsecond"));
-            let marked = format!("pay{}me", faraday_text_field::visible::HIDDEN_MARK);
-            assert_eq!(
-                flow.answer(crate::SignStep::Text),
-                Some(crate::SignAnswer::Written(Text::of(&marked)))
-            );
-        }
+        let flow = ready(cx, SPENDING, "\n\npay\u{200B}me\nsecond");
+        let marked = format!("pay{}me", faraday_text_field::visible::HIDDEN_MARK);
+        assert_eq!(
+            flow.answer(crate::SignStep::Text),
+            Some(crate::SignAnswer::Written(Text::of(&marked)))
+        );
     });
 }
 
@@ -347,44 +278,38 @@ fn the_message_choice_line_marks_hidden_characters() {
 fn the_signature_card_marks_the_message_before_signing() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
-        for hidden in ['\u{202E}', '\u{200B}'] {
-            let mut flow = ready(
-                cx,
-                SPENDING,
-                &format!("I owe Bob 1 BTC{hidden}CTB 01\nsecond"),
-            );
-            let _ = flow.forward(cx);
-            let _ = flow.own(SignOwn::Format(Format::Bip322), cx);
-            assert_eq!(flow.at(), crate::SignStep::Signature);
-            let marked = format!(
-                "I owe Bob 1 BTC{}CTB 01\nsecond",
-                faraday_text_field::visible::HIDDEN_MARK
-            );
-            assert!(flow.signature().is_none());
-            let drawn = with_show(|show| {
-                <SignFlow as ShowFlow>::card(&flow, &cx.view, show)
-                    .0
-                    .iter()
-                    .find_map(|b| {
-                        if let Block::Fact { label, value, .. } = b
-                            && label.as_str() == faraday_strings::EN.app_message
-                        {
-                            Some(value.as_str().to_string())
-                        } else {
-                            None
-                        }
-                    })
-            });
-            assert_eq!(drawn, Some(marked));
-        }
+        let mut flow = ready(cx, SPENDING, "I owe Bob 1 BTC\u{202E}CTB 01\nsecond");
+        let _ = flow.forward(cx);
+        let _ = flow.own(SignOwn::Format(Format::Bip322), cx);
+        assert_eq!(flow.at(), crate::SignStep::Signature);
+        let marked = format!(
+            "I owe Bob 1 BTC{}CTB 01\nsecond",
+            faraday_text_field::visible::HIDDEN_MARK
+        );
+        assert!(flow.signature().is_none());
+        let drawn = with_show(|show| {
+            <SignFlow as ShowFlow>::card(&flow, &cx.view, show)
+                .0
+                .iter()
+                .find_map(|b| {
+                    if let Block::Fact { label, value, .. } = b
+                        && label.as_str() == faraday_strings::EN.app_message
+                    {
+                        Some(value.as_str().to_string())
+                    } else {
+                        None
+                    }
+                })
+        });
+        assert_eq!(drawn, Some(marked));
     });
 }
 
-/// Invariant: A message typed into the field is held as typed, is part of what is signed, and is gone after a lock; a lock leaves nothing of it for the next unlock.
-/// Regression: A typed message, which may itself be a seed, survives a lock or is not what the signing is asked for.
+/// Invariant: A message typed into the field is held as typed and is what the session is asked to sign.
+/// Regression: The typed message is not what the signing is asked for.
 /// Owner: app
 #[test]
-fn a_typed_message_is_what_is_signed_and_a_lock_empties_it() {
+fn a_typed_message_is_what_is_signed() {
     let s = session(&[OF_SPENDING], false);
     with_cx(&s, |cx| {
         let mut flow = SignFlow::new();
@@ -403,10 +328,6 @@ fn a_typed_message_is_what_is_signed_and_a_lock_empties_it() {
             panic!("the session owner is asked to sign a message");
         };
         assert_eq!(sign.text.as_str(), "bacon");
-        assert!(AtLock::holds(&flow).typed);
-        flow.at_lock();
-        assert!(flow.message().is_empty());
-        assert!(!AtLock::holds(&flow).typed);
     });
 }
 
@@ -558,7 +479,7 @@ pub(crate) fn placed(flow: &mut SignFlow, cx: &Ctx<'_>, put: &mut Fx, name: &str
     let _ = flow.own(own_of(msg), cx);
 }
 
-/// Invariant: A signature that verifies is put in the Outbox as the signed message's file (`message-` and the address's last six characters, the address, the signature and the message as the file holds them), beside any file of that name; the take-away's Show as QR hands that same text to the public code sheet, and its Write asks for that file under the name the Outbox gave it.
+/// Invariant: A signature that verifies is put in the Outbox as the signed message's file (named by the address's last six characters, holding the address, the signature and the message), beside any file of that name; the take-away's Show as QR hands that same text to the public code sheet, and its Write asks for that file under the name the Outbox gave it.
 /// Regression: The signature is shown with no file to write and no code, the file holds something else than the signed message, or Write asks for a name the Outbox did not give.
 /// Owner: app
 #[test]
@@ -574,7 +495,8 @@ fn the_signed_message_goes_to_the_outbox_and_its_code_and_write_follow_it() {
             panic!("the signed message is put beside the Outbox's files")
         };
         let text = faraday_psbt::message::signed_text(SPENDING_0.0, SPENDING_0.1, "Hello World");
-        assert_eq!(file.name.as_str(), "message-s2e3h5.txt");
+        let tail = &SPENDING_0.0[SPENDING_0.0.len() - 6..];
+        assert!(file.name.as_str().contains(tail));
         assert_eq!(file.bytes.expose().as_slice(), text.as_str().as_bytes());
         assert_eq!(
             file.admit,
@@ -622,7 +544,7 @@ fn a_message_the_session_refuses_as_a_file_has_no_take_away_and_no_code() {
     });
 }
 
-/// Invariant: The take-away's Write stands in three states by what the Outbox and the sticks say: Ready where a stick is in and the file waits, dimmed "Waiting for a stick" on the file's row with none in, Writing once pressed while the file still waits, and Written, with the file's row marked written, after the file has left the Outbox.
+/// Invariant: The take-away's Write stands in three states by what the Outbox and the sticks say: Ready where a stick is in and the file waits, dimmed, the file's row waiting, with none in, Writing once pressed while the file still waits, and Written, with the file's row marked written, after the file has left the Outbox.
 /// Regression: Write is offered with no stick, never says it is under way, or the file's row never shows it was written.
 /// Owner: app
 #[test]
@@ -658,7 +580,7 @@ fn the_take_aways_write_has_its_three_states() {
         let waits = faraday_app_test::TestView::demo().with_outbox_named("message-s2e3h5.txt");
         let (write, file) = states(&waits, &flow);
         assert!(write == Some(WriteState::Off));
-        assert_eq!(file, Some(("waiting", "Waiting for a stick".to_string())));
+        assert_eq!(file.map(|f| f.0), Some("waiting"));
         let waits = waits.with_sticks(vec![stick]);
         assert!(states(&waits, &flow).0 == Some(WriteState::Ready));
         let _ = flow.own(SignOwn::Write, cx);

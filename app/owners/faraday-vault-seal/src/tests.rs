@@ -1,6 +1,5 @@
-//! The seal at a lock: the steps before and after the kernel's draw and Outbox changes (still
-//! `todo!()` in the kernel, so no test builds one), the job on the worker's own `Compute`, and
-//! what is carried.
+//! The seal at a lock: the steps before and after the kernel's draw and Outbox changes, the job on
+//! the worker's own `Compute`, and what is carried.
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_crypto::Zeroizing;

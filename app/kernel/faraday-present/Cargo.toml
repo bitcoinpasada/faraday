@@ -31,6 +31,9 @@ faraday-intake = { path = "../../../core/faraday-intake" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-paper = { path = "../../../core/faraday-paper" }
 faraday-guide = { path = "../../../core/faraday-guide" }
+# A wallet's public files (`wallet_files`): the split plan, and the codes of its pictures.
+faraday-plan = { path = "../../../core/faraday-plan" }
+faraday-qr = { path = "../../../core/faraday-qr" }
 
 [features]
 # What only a test of a flow reads (the container's Continue); a dev-dependency turns it on, never a

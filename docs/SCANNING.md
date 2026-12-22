@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key, Transfer's camera), the two asked wider than this document gives them (What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT, a GPG public key, filed as `{name}-{fp8}.asc`; an account key while a slot of a wallet being made waits for one) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy, Restore a GPG key's Scan the public key), the two asked wider than this document gives them (What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT, a GPG public key, filed as `{name}-{fp8}.asc`; an account key while a slot of a wallet being made waits for one) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -51,7 +51,7 @@ binding list: every `ScanFor` and the feature that asks it.
 | `Sweep` | the Sweep sheet's **Scan** (`faraday-seeds`) | a WIF private key, then the sweep's PSBT | "Sweep a private key" | Paste (desktop), Cancel |
 | `Entries` | Codes' **Scan a setup code** (`faraday-vaults`) | a TOTP setup code, vault entries | "Scan a setup code" | Cancel |
 | `Paperkey` | a GPG restore's **Scan the paperkey** (`faraday-gpg`) | every code, to the restore to check | "Scan the paperkey" | Cancel |
-| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
+| `CheckCopy` | Back up's copy item **Scan my copy** and its Krux code item's **Scan** (`faraday-backup`), and a key's details' **Scan my copy** (the device) | every kind, compared, never loaded; a code that is no text kept as its bytes | "Scan your copy" | Cancel |
 | `CheckSeedQr { compact }` | Convert a seed's **Check my copy** on a SeedQR or CompactSeedQR result (`faraday-convert`) | the form of code the result is, compared, never loaded (a CompactSeedQR kept as its bytes); every other kind, the other SeedQR form among them, named on the line, "{kind} · not used here", the camera staying on | "Scan your copy" | Cancel |
 | `Text` | a codex32 item's **Scan my copy** (`faraday-backup`) | every kind, compared as text, never loaded | "Scan your copy" | Cancel |
 | `OtsHeader` | Check a timestamp's **Scan** on the block header (`faraday-ots-check`) | text or bytes no other kind takes: its 80 bytes, kept as read, or their hex | "Scan a block header" | Paste (desktop), Cancel |
@@ -240,7 +240,13 @@ a wallet's Scan a key, What do you have?) is opened by its passphrase on its own
 it holds then goes where a SeedQR read by that scanner goes, with the code's id on the seed
 sheet where there is one (`docs/KEF.md` §6). Read by Home's Scan or Add a key's Scan a SeedQR, it
 goes to the seed sheet. Read by a form's own Scan (codex32, SLIP-39, Seed XOR), the
-camera closes and the sheet asks the passphrase, as the Krux scanner's does.
+camera closes and the sheet asks the passphrase, as the Krux scanner's does. What it holds
+that is no seed and no note goes where its kind goes for the page that asked (a share or a
+codex32 string to its form, an extended private key to Add a key's form of its kind, a wallet
+description and a PSBT as Home's Scan takes them). An aezeed, and a code still sealed (past the
+depth, or after **Not encrypted**, read as an unknown code), stand as the read card in the
+sheet's place, offering only the ways over the device takes; any other kind with no place there
+is named as not taken, on the sheet ("An account key is not taken here.", `docs/KEF.md` §6).
 
 A PNG read from a stick routes as Home's Scan does, without the card:
 what has a destination is filed or loaded as the visit's rules say, and
@@ -402,7 +408,10 @@ transaction, a Lightning invoice) shows as §4.2 gives it, and its Done lands on
 filed on the way marked. A TOTP setup code and vault entries go into a vault and a private key
 into Sweep, ending where those end. So Home's Scan shows no card with a way over: §4.2's PSBT row
 ("its review opens at once") and the card a press away hold for the other scanners only. A kind
-Home's Scan does not take is named on its line, the camera on.
+Home's Scan does not take is named on its line, the camera on. A wallet description that does
+not load (another network's, say) is said on the scanner's line, "Not loaded: {why}", the scan
+open again with the camera on for what it was asked, a waiting slot's key included, and nothing
+landed (F356 point 9).
 
 Built for a seed (words, SeedQR, CompactSeedQR: the seed sheet adds the key and the scan lands on
 it), a wallet description (`faraday-files-area`'s loader reads it with no file behind it, holds

@@ -1035,12 +1035,11 @@ fn a_failed_open_a_refused_open_and_a_code_inside_a_code() {
     assert!(k.read().is_some_and(|r| r.stage() == Stage::Bytes));
 }
 
-/// Invariant: A seed's entropy an open gave is handed up for the seed sheet with the code's id and is not shown: the read ends holding nothing of it, and the card does not say it was not taken; a secret the scanner would take ends the read with that line, and only a carried note is told to go.
+/// Invariant: A seed's entropy an open gave is handed up for the seed sheet with the code's id and is not shown: the read ends holding nothing of it, and the card does not say it was not taken.
 /// Regression: A seed's entropy opened from a code is drawn as a note or as hex, kept in the read, or dropped with "not taken here".
 /// Owner: app
 #[test]
 fn a_seed_an_open_gave_is_handed_up_never_shown() {
-    let strings = &faraday_strings::EN;
     let v = view();
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
@@ -1051,14 +1050,48 @@ fn a_seed_an_open_gave_is_handed_up_never_shown() {
     ));
     assert!(k.read().is_none() && !k.read_pass.holds_any());
     let card = drawn(&k, &v);
-    assert!(!card.contains(&Drawn::Lost(strings.krux_handed.to_string())));
+    assert!(!card.iter().any(not_taken_line));
     assert!(!card.iter().any(|d| matches!(d, Drawn::Fact(..))));
-    // A key the scanner would take is still dropped with the line that says so.
+}
+
+/// Whether a drawn line is the read's "… is not taken here."
+fn not_taken_line(d: &Drawn) -> bool {
+    let (head, tail) = faraday_strings::EN
+        .krux_handed
+        .split_once("{}")
+        .expect("it names a kind");
+    matches!(d, Drawn::Lost(t)
+        if t.starts_with(head) && t.ends_with(tail) && t.len() > head.len() + tail.len())
+}
+
+/// Invariant: What an open gave that the scanner reads is handed up whole to be taken where its kind goes and is not shown: the read ends holding nothing of it, a carried note is told to go, and the read names what it was as not taken only once the parent answers that it has no place for it.
+/// Regression: A share, a description or a key a code held is dropped with "not taken here" (main's `kef_road_after_seed` handed it to its scanner), kept in the read, or drawn.
+/// Owner: app
+#[test]
+fn what_the_scanner_reads_is_handed_up_never_shown() {
+    let lost = Drawn::Lost(
+        faraday_text::Text::fill(
+            faraday_strings::EN.krux_handed,
+            &[faraday_strings::EN.read_private_key],
+        )
+        .to_string(),
+    );
+    let v = view();
     let mut k = on_a_read(&v);
     let (_, answer) = opening(&mut k, &v);
     let fx = give(&mut k, &v, answer(opened(WIF.as_bytes())));
-    assert!(matches!(fx.outs.as_slice(), [Out::Forget]) && k.read().is_none());
-    assert!(drawn(&k, &v).contains(&Drawn::Lost(strings.krux_handed.to_string())));
+    assert!(matches!(
+        fx.outs.as_slice(),
+        [Out::Forget, Out::Contents(code)] if code.expose() == WIF.as_bytes()
+    ));
+    assert!(k.read().is_none() && !k.read_pass.holds_any());
+    assert!(!drawn(&k, &v).iter().any(not_taken_line));
+    let _ = give(
+        &mut k,
+        &v,
+        Own::Handed(crate::Handed::NotTaken(faraday_scan_part::Kind::Wif)),
+    );
+    assert!(drawn(&k, &v).contains(&lost));
 }
 
 /// Invariant: Low error correction is a switch row drawn only while version 5 is chosen, off until pressed and on after, and its press is Low.

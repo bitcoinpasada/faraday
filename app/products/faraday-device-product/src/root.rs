@@ -467,6 +467,14 @@ impl Root for Device {
         Some(Addr::Vaults(faraday_vaults::Msg::seeds(wallet)))
     }
 
+    /// A key's details' Add to vault is the vault list's own Save of that key.
+    fn vault_save(&self, key: faraday_kernel::KeyId, fp: [u8; 4]) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::save_key(
+            key,
+            faraday_bip::keys::Fingerprint(fp),
+        )))
+    }
+
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
     /// that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(
@@ -573,17 +581,26 @@ impl Root for Device {
         // The page declares its session pane; the frame fills it with the session owner's.
         // The open row's details stand in the tile's place, the row marked in the pane.
         if let Some(session) = tops.session() {
+            let jobs = app.device().jobs(view);
             let mut pane = faraday_session::present_with(
                 session,
                 view,
                 show,
                 app.device().spend_under_way().as_ref(),
                 app.device().landed(),
+                &jobs,
             )
             .into_pane();
-            if let Some(key) = app.open_row() {
-                let open = faraday_present::SessionPress::Key(key);
-                if let Some(details) = faraday_session::details(session, &open, view, show) {
+            if let Some(row) = app.open_row() {
+                let open = match row {
+                    faraday_kernel::session::Opened::Key(key) => {
+                        faraday_present::SessionPress::Key(key)
+                    }
+                    faraday_kernel::session::Opened::File(file) => {
+                        faraday_present::SessionPress::File(file)
+                    }
+                };
+                if let Some(details) = faraday_session::details(session, &open, view, show, &jobs) {
                     pane = pane.selecting(&open);
                     screen.body.fill_details(details);
                 }

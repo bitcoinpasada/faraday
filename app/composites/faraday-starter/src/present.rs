@@ -6,14 +6,17 @@ use faraday_kernel::{FrameSheet, Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
 use faraday_port::values::Anchor;
+use faraday_present::plain_sheet::{PlainPresses, plain_sheet};
 use faraday_present::{FlowPress, Present, offer};
 use faraday_starter_home::checks::BootLine;
 use faraday_strings::EN;
 use faraday_templates::menu_page::{Body as Sections, MenuPageModel, Section};
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
-use crate::state::built;
-use crate::{Body, MAKE, Model, Msg, Over, Page, Press, Refusal, Starter, State, TOOLS, Tool};
+use crate::{
+    Body, MAKE, Model, Msg, Over, PLAIN, PLAIN_HOLD, PLAIN_SCROLL, Page, Press, Refusal, Starter,
+    State, TOOLS, Tool,
+};
 
 impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -23,6 +26,7 @@ impl Worded for Refusal {
             Refusal::Start(r) => r.words(show),
             Refusal::Templates(r) => r.words(show),
             Refusal::Make(r) => r.words(show),
+            Refusal::Transfer(r) => r.words(show),
         }
     }
 }
@@ -34,8 +38,7 @@ fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, Starter>(state, &Msg::Press(press.clone()), press, view)
 }
 
-/// What `present` works out for the page the frame's navigation shows. A page whose child is not
-/// built shows Home.
+/// What `present` works out for the page the frame's navigation shows.
 pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
     match page {
         Page::Install(_) => Body::Install(<faraday_install::Install as Present>::present(
@@ -79,15 +82,20 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         Page::Make(_) => Body::Make(Box::new(
             <faraday_make_stick::MakeStick as Present>::present(&state.make, view, show),
         )),
-        // The Demo is its own lock scope, drawn by its own `Nav`; the unbuilt children show Home.
-        Page::Home | Page::Transfer | Page::Demo => Body::Home(
+        Page::Transfer => Body::Transfer(<faraday_transfer::Transfer as Present>::present(
+            &state.transfer,
+            view,
+            show,
+        )),
+        // The Demo is its own lock scope, drawn by its own `Nav`.
+        Page::Home | Page::Demo => Body::Home(
             <faraday_starter_home::StarterHome as Present>::present(&state.home, view, show),
         ),
     }
 }
 
 /// The anchor of the page the frame's navigation shows: the child's own, as [`body`] presents
-/// it, so a page whose child is not built is Home's.
+/// it.
 #[must_use]
 pub fn anchor(page: Page) -> Anchor {
     match page {
@@ -100,17 +108,19 @@ pub fn anchor(page: Page) -> Anchor {
         Page::Tools => TOOLS,
         Page::MakeCards => MAKE,
         Page::Make(_) => faraday_make_stick::ANCHORS[0],
-        Page::Home | Page::Transfer | Page::Demo => faraday_starter_home::ANCHORS[0],
+        Page::Transfer => faraday_transfer::ANCHORS[0],
+        Page::Home | Page::Demo => faraday_starter_home::ANCHORS[0],
     }
 }
 
 /// The sheets over the page, each with its anchor, the lowest first: the Restart sheet while the
-/// frame's stack holds it, then the Let through sheet, then the guide's reading sheet.
+/// frame's stack holds it, then the Let through sheet, then the guide's reading sheet, then
+/// Transfer's: its scan or a file's codes, and the question before a received secret is saved.
 pub fn over<'s>(
     state: &'s State,
     sheets: &[FrameSheet],
     view: &View<'s>,
-    _show: &Show<'s>,
+    show: &Show<'s>,
 ) -> Vec<(Anchor, Over<'s>)> {
     let mut over = Vec::new();
     if sheets.contains(&FrameSheet::Restart)
@@ -131,6 +141,31 @@ pub fn over<'s>(
             faraday_starter_guide::ANCHORS[1],
             Over::Guide(Box::new(sheet)),
         ));
+    }
+    // Transfer's: the codes of a file sent, or the scan Receive reads by; then the question before
+    // a received secret is saved, over the scan, which goes on once it is answered.
+    let scan = <faraday_scan::Scan as Present>::present(&state.scan, view, show);
+    let at = match &scan {
+        faraday_scan::Model::Scan(_) => Some(faraday_scan::ANCHORS[0]),
+        faraday_scan::Model::Qr(_) => Some(faraday_scan::ANCHORS[1]),
+        faraday_scan::Model::Closed => None,
+    };
+    if let Some(at) = at {
+        over.push((at, Over::Scan(Box::new(scan))));
+    }
+    if let Some(plain) = state.secrets.plain() {
+        let sheet = plain_sheet(
+            plain,
+            view,
+            PlainPresses {
+                hold: Press::Secrets(faraday_secrets::Press::Hold),
+                cancel: Press::Secrets(faraday_secrets::Press::Cancel),
+                vault: None,
+                id: PLAIN_HOLD,
+                scroll: PLAIN_SCROLL,
+            },
+        );
+        over.push((PLAIN, Over::Secrets(Box::new(sheet))));
     }
     over
 }
@@ -214,8 +249,7 @@ fn cards<'s>(state: &State, view: &View<'s>) -> Model<'s> {
 }
 
 /// The Tools destination: Transfer and Blank templates, a card each with its heading and its one
-/// button (§3.1d); what each holds is the guide's (`docs/guide/starter-tools.md`). Transfer's
-/// card shows once its feature is built.
+/// button (§3.1d); what each holds is the guide's (`docs/guide/starter-tools.md`).
 fn tools<'s>(state: &State, view: &View<'s>) -> Model<'s> {
     let card = |heading: &'static str, open: &'static str, tool: Tool| {
         Content(vec![
@@ -229,19 +263,18 @@ fn tools<'s>(state: &State, view: &View<'s>) -> Model<'s> {
             }]),
         ])
     };
-    let mut cards = Vec::new();
-    if built::TRANSFER {
-        cards.push(card(
+    let cards = vec![
+        card(
             EN.starter_row_transfer,
             EN.starter_open_transfer,
             Tool::Transfer,
-        ));
-    }
-    cards.push(card(
-        EN.starter_row_templates,
-        EN.starter_open_templates,
-        Tool::Templates,
-    ));
+        ),
+        card(
+            EN.starter_row_templates,
+            EN.starter_open_templates,
+            Tool::Templates,
+        ),
+    ];
     let page = MenuPageModel::new(
         TOOLS,
         2,

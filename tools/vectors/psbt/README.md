@@ -27,17 +27,17 @@
 | `wallet-musig-device-first-core.psbt` | Core's answer to it, after two `walletprocesspsbt` calls: Core's public nonce and Core's partial signature |
 | `wallet-musig-device-first-signed.psbt` | The device's round 2 over that: its partial signature, the aggregate as the key-path signature, and the input final |
 | `finalize-or-b.psbt` | The cross-check's seeded sign case `4fde5465…`, signed and not final: input 3 spends `wsh(or_b(pk(A),s:pk(B)))` with a 72-byte signature from A and a 71-byte one from B |
-| `finalize-or-b-final.psbt` | python-bip380's finalized answer to it: input 3's witness carries B's signature and A's empty push, the smaller of the two satisfactions (`core/faraday-psbt/tests/all/satisfaction.rs`) |
+| `finalize-or-b-final.psbt` | python-bip380's finalized answer to it: input 3's witness carries B's signature and A's empty push, the smaller of the two satisfactions (`core/faraday-psbt/tests/it/satisfaction.rs`) |
 | `finalize-tap-leaf-tie.psbt` | The cross-check's seeded sign case `d2720ca6…` (corpus 17), signed and not final: input 1 spends a taproot tree whose leaves' witnesses differ by one byte as serialized and tie by `miniscript`'s count |
-| `finalize-tap-leaf-tie-final.psbt` | The cross-check's finalized answer to it: input 1's witness is the 240-byte leaf (`core/faraday-psbt/tests/all/satisfaction.rs`); Bitcoin Core v31.1.0's `finalizepsbt` on regtest gives the same witness, byte for byte |
+| `finalize-tap-leaf-tie-final.psbt` | The cross-check's finalized answer to it: input 1's witness is the 240-byte leaf (`core/faraday-psbt/tests/it/satisfaction.rs`); Bitcoin Core v31.1.0's `finalizepsbt` on regtest gives the same witness, byte for byte |
 | `finalize-multi-smallest.psbt` | The cross-check's seeded sign case `faraday-crosscheck-1` corpus 28, signed and not final: input 0 spends `sh(wsh(or_d(multi(2,A,B,C),and_v(v:pkh(D),older(N)))))` with four signatures on hand, one of 72 bytes and three of 71, the timelock not met |
-| `finalize-multi-smallest-final.psbt` | Bitcoin Core v31.1.0's `finalizepsbt` answer to it on regtest: input 0's `multi` carries two 71-byte signatures, a 284-byte witness (`core/faraday-psbt/tests/all/satisfaction.rs`) |
+| `finalize-multi-smallest-final.psbt` | Bitcoin Core v31.1.0's `finalizepsbt` answer to it on regtest: input 0's `multi` carries two 71-byte signatures, a 284-byte witness (`core/faraday-psbt/tests/it/satisfaction.rs`) |
 | `finalize-multi-smallest-wsh.psbt` | The cross-check's sign case at seed `4e79bf0fbd080bcdd4aa2a01c5febb02` corpus 157, signed and not final: input 0 spends `wsh(or_d(multi(2,A,B,C),and_v(v:pkh(D),older(N))))` with four signatures on hand, one of 70 bytes and three of 71 |
-| `finalize-multi-smallest-wsh-final.psbt` | Core v31.1.0's `finalizepsbt` answer to it: the `multi` carries the 70-byte signature and a 71-byte one, a 283-byte witness (`core/faraday-psbt/tests/all/satisfaction.rs`) |
+| `finalize-multi-smallest-wsh-final.psbt` | Core v31.1.0's `finalizepsbt` answer to it: the `multi` carries the 70-byte signature and a 71-byte one, a 283-byte witness (`core/faraday-psbt/tests/it/satisfaction.rs`) |
 | `finalize-thresh-tie.psbt` | The cross-check's seeded sign case `faraday-crosscheck-1` corpus 4, signed and not final: input 2 spends `sh(wsh(thresh(2,pk(A),s:pk(B),sln:older(N))))` with A and B signed at 71 bytes each and the timelock met, so two satisfactions weigh 161 bytes |
-| `finalize-thresh-tie-final.psbt` | Core v31.1.0's `finalizepsbt` answer to it: B and the timelock satisfied, an empty push for A, as Core breaks a `thresh` tie (`core/faraday-psbt/tests/all/satisfaction.rs`) |
+| `finalize-thresh-tie-final.psbt` | Core v31.1.0's `finalizepsbt` answer to it: B and the timelock satisfied, an empty push for A, as Core breaks a `thresh` tie (`core/faraday-psbt/tests/it/satisfaction.rs`) |
 | `finalize-tap-leaf-order.psbt` | The cross-check's sign case at seed `41cb5a3d9e61f800a8639fab29ef926e` (scale 10) corpus 298, signed and not final: input 0 spends a taproot tree by its script path, two leaves of which give witnesses of the same 235 bytes |
-| `finalize-tap-leaf-order-final.psbt` | Core v31.1.0's `finalizepsbt` answer to it: the leaf whose script sorts first by its bytes (`core/faraday-psbt/tests/all/satisfaction.rs`) |
+| `finalize-tap-leaf-order-final.psbt` | Core v31.1.0's `finalizepsbt` answer to it: the leaf whose script sorts first by its bytes (`core/faraday-psbt/tests/it/satisfaction.rs`) |
 | `signer-core-signed.psbt` | `wallet-2of3.psbt` as Bitcoin Core 31.1 signed it: `walletprocesspsbt` (sign, no finalize) in a regtest wallet holding the "zoo … wrong" key and the other two as their xpubs, `tools/scripts/signer-core.py`; one partial signature under the zoo key, the input not final. Not rebuilt by `examples/signer.rs`, which reads it |
 | `signer-core-final.psbt` | `demo-regtest.psbt` signed and finalized by Core 31.1 (`walletprocesspsbt`, sign and finalize) in a regtest wallet holding the "abandon … about" key, `tools/scripts/signer-core.py`: input 0 final, its witness a signature and the key. Not rebuilt by `examples/signer.rs`, which reads it |
 | `signer-core-musig-sent.psbt` | Sent: a spend of a `tr(musig(...))` output over the "abandon … about" and "zoo … wrong" keys, after two `walletprocesspsbt` rounds in a regtest Core 31.1 wallet holding both: both public nonces, both partial signatures, the aggregate as the key-path signature (BIP-373), `tools/scripts/signer-core.py`. Nonces are random, so a rerun writes different files. Not rebuilt by `examples/signer.rs` |
@@ -71,7 +71,7 @@
 
 The first two receive and change addresses of each, checked against
 Bitcoin Core v29.4.0 `deriveaddresses` on this machine on 2026-09-13 and
-against `miniscript` used directly (`core/faraday-bip/tests/all/miniscript.rs`).
+against `miniscript` used directly (`core/faraday-bip/tests/it/miniscript.rs`).
 
 | Wallet | Chain | 0 | 1 |
 |---|---|---|---|
@@ -91,7 +91,7 @@ Two taproot descriptors of Liana's shapes (one key now and one key after
 fixtures. Their first two receive and change addresses were checked against Bitcoin Core v31.1.0
 `deriveaddresses` on this machine on 2026-09-18, and the test reads the
 same descriptors as fixed text
-(`core/faraday-bip/tests/all/liana_shapes.rs`):
+(`core/faraday-bip/tests/it/liana_shapes.rs`):
 
 - **key path**, one primary key and one recovery key after 52 560
   blocks, the primary on the key path —
@@ -210,7 +210,7 @@ The three PSBTs this device wrote are written by
 `cargo run -p faraday-psbt --example musig -- tools/vectors/psbt`, that is
 `just psbt-fixtures`, under `Aux::Deterministic` and the example's fixed
 session seed, and are checked byte for byte by
-`core/faraday-psbt/tests/all/musig.rs`, which also carries the rounds the whole
+`core/faraday-psbt/tests/it/musig.rs`, which also carries the rounds the whole
 way with a second signer played in the test, so that the aggregate
 signature this crate builds finalizes the input. The files are recorded
 as they came out of the run:
@@ -291,13 +291,13 @@ signatures would be given.
 The signed fixture is written by
 `cargo run -p faraday-psbt --example tapmulti -- tools/vectors/psbt`, that is
 `just psbt-fixtures`, and checked byte for byte by
-`core/faraday-psbt/tests/all/tapmulti.rs`.
+`core/faraday-psbt/tests/it/tapmulti.rs`.
 
 ## The warning fixtures
 
 Written by `cargo run -p faraday-psbt --example warnings`, that is
 `just psbt-fixtures`, and checked byte for byte by
-`core/faraday-psbt/tests/all/fixtures.rs`. All but `warn-network-mismatch.psbt`
+`core/faraday-psbt/tests/it/fixtures.rs`. All but `warn-network-mismatch.psbt`
 are regtest spends of the "abandon … about" seed; addresses that are not
 ours belong to "zoo … wrong". Read them with the `abandon` key loaded on
 regtest.

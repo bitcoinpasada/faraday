@@ -56,7 +56,7 @@ reason = "OpenPGP keys, signatures, revocations and paperkey, judged end to end 
 
 [[uncovered]]
 crate = "core/faraday-sb"
-reason = "Secure Boot keys and signed images (RSA, X.509, PKCS #7), judged by openssl, sbverify, sbsign and osslsigncode in `core/faraday-sb/tests/judged.rs`, not by an F79 area."
+reason = "Secure Boot keys and signed images (RSA, X.509, PKCS #7), judged by openssl, sbverify, sbsign and osslsigncode in `core/faraday-sb/tests/it/judged.rs`, not by an F79 area."
 
 [[uncovered]]
 crate = "app/features/faraday-add-key"
@@ -338,6 +338,8 @@ helpers = [
   { file = "app/features/faraday-secure-boot/src/present.rs", name = "hold" },
   { file = "app/kernel/faraday-present/src/help.rs", name = "plain_hold", anywhere = true },
   { file = "app/kernel/faraday-present/src/confirm.rs", name = "dialog" },
+  # The sheet before a secret is saved as a plain file, whose owner names the hold's press.
+  { file = "app/kernel/faraday-present/src/plain_sheet.rs", name = "PlainPresses", anywhere = true, open = "{", after = "hold:" },
   # Spend's register sheet, declared as a `RegisterLine` and drawn by `confirm::register_dialog`.
   { file = "app/kernel/faraday-present/src/flow.rs", name = "RegisterLine", anywhere = true, open = "{", after = "hold:" },
 ]
@@ -388,6 +390,12 @@ where = "app"
 hold = "faraday-device Press::Hold"
 decision = "F129"
 case = "Hold to save without encryption, the secret out sheet: the person's own destructive act"
+
+[[hold]]
+where = "app"
+hold = "faraday-starter Press::Hold"
+decision = "F129"
+case = "Hold to save without encryption, a secret the Starter's Transfer received: the person's own destructive act"
 
 [[hold]]
 where = "app"

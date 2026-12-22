@@ -22,9 +22,9 @@ use faraday_pass_field::State as PassField;
 pub struct Place {
     /// The vaults open, in the order they opened, with the name each shows.
     pub(crate) each: Vec<(VaultId, Text)>,
-    /// The open vaults whose copy is not the newest seen since power-on, opened at **Open this
-    /// copy?**: the copy's seal count and the highest seen.
-    pub(crate) older: Vec<(VaultId, u64, u64)>,
+    /// The open vaults whose copy is not the newest seen since power-on: the copy's seal count,
+    /// the highest seen, and the vault whose backup plan records it, where one does.
+    pub(crate) older: Vec<(VaultId, u64, u64, Option<Text>)>,
     /// The vault shown: an index of `each`.
     pub(crate) at: usize,
     /// The page is up.
@@ -95,6 +95,34 @@ pub(crate) struct Found {
     pub(crate) seedqr: Vec<usize>,
     /// When each GPG key ends, Unix seconds; none for one that does not expire.
     pub(crate) gpg: Vec<(usize, Option<u64>)>,
+    /// Each wallet record's policy as `WalletPolicy::same_text` gives it, to tell a wallet the
+    /// session holds.
+    pub(crate) same: Vec<(usize, Text)>,
+}
+
+impl Found {
+    /// Whether the session holds record `i` of the vault at this version: a key record's master
+    /// key, or a wallet record's wallet (the same policy). `None` where it is neither, or was not
+    /// worked out for this version (`main`'s `session_key_of` and `vault_wallet_loaded`).
+    pub(crate) fn held(
+        &self,
+        view: &faraday_kernel::View<'_>,
+        (vault, version, i): (VaultId, u64, usize),
+    ) -> Option<bool> {
+        if self.vault != Some((vault, version)) {
+            return None;
+        }
+        if let Some(k) = self.keys.iter().find(|k| k.0 == i) {
+            return Some(view.session.keys().all().any(|s| s.id.0 == k.3));
+        }
+        let same = &self.same.iter().find(|w| w.0 == i)?.1;
+        Some(
+            view.session
+                .wallets()
+                .iter()
+                .any(|w| w.policy.same_text().as_str() == same.as_str()),
+        )
+    }
 }
 
 impl Found {
@@ -296,6 +324,8 @@ pub(crate) struct Prompt {
 #[derive(Default)]
 pub(crate) struct Loads {
     pub(crate) sheet: Option<Load>,
+    /// The Load sheet was asked for by a page of another owner, and is drawn over that page.
+    pub(crate) here: bool,
     pub(crate) pass_seeds: Option<PassSeeds>,
     pub(crate) prompt: Option<Prompt>,
     pub(crate) run: Option<Run>,
@@ -516,10 +546,11 @@ impl State {
         self.forms.form.is_some()
     }
 
-    /// Whether the sheet of seeds kept with no passphrase is up: a wallet short of a key asked for
-    /// it, from a page of any owner, and it is drawn over that page and takes its keys.
+    /// Whether a sheet a page of any owner asked for is up, drawn over that page and taking its
+    /// keys: the sheet of seeds kept with no passphrase, for a wallet short of a key, or the Load
+    /// sheet, for a page that wants what an open vault holds.
     pub fn seeds_asked(&self) -> bool {
-        self.loads.pass_seeds.is_some()
+        self.loads.pass_seeds.is_some() || (self.loads.here && self.loads.sheet.is_some())
     }
 
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.

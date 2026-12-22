@@ -33,8 +33,8 @@ pub enum Route {
     Other,
 }
 
-/// What a code is: §2's kinds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What a code is: §2's kinds. Public: the kind is said, never the code.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
 pub enum Kind {
     /// 12 to 24 BIP-39 words whose checksum holds.
     SeedWords,
@@ -324,6 +324,8 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         // My seed's Compare takes a key, an address or a wallet, judged as typed text is: any
         // code that is no secret.
         ScanFor::SeedCompare => !kind.secret(),
+        // Every whole file goes to Transfer, a secret too: its hold decides.
+        ScanFor::Transfer => true,
     }
 }
 

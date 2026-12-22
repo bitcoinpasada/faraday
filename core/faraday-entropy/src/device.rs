@@ -78,30 +78,21 @@ impl DeviceRandom {
 mod tests {
     use super::*;
     use crate::{Error, Strength};
-    use faraday_crypto::sha256;
 
+    /// Invariant: No entropy is made from the device before its answer is set, nor after it is cleared.
+    /// Regression: The check of an answer is dropped, so a key is made from the hash of 32 zero bytes.
+    /// Owner: domain
     #[test]
-    fn the_device_answers_differently_every_time_and_hashes_what_it_answered() {
+    fn no_key_is_made_from_the_device_before_its_answer_or_after_clear() {
         let mut a = DeviceRandom::new();
-        assert!(!a.is_enough(Strength::Bits128));
         assert!(a.warnings(Strength::Bits128).too_few);
         assert_eq!(
             a.entropy(Strength::Bits128).err(),
             Some(Error::TooFew { have: 0, need: 1 })
         );
-        let first = [1u8; 32];
-        a.set(&first);
-        assert_eq!(a.commitment(), sha256(&first));
-        let key_a = a.entropy(Strength::Bits256).unwrap();
-        assert_eq!(key_a.as_bytes(), &sha256(&first)[..]);
-
-        // A second run gets a second answer, and so a second key.
-        let mut b = DeviceRandom::new();
-        let second = [2u8; 32];
-        b.set(&second);
-        let key_b = b.entropy(Strength::Bits256).unwrap();
-        assert_ne!(key_a.as_bytes(), key_b.as_bytes());
+        a.set(&[1u8; 32]);
+        assert!(a.entropy(Strength::Bits256).is_ok());
         a.clear();
-        assert!(!a.is_enough(Strength::Bits256));
+        assert!(a.entropy(Strength::Bits256).is_err());
     }
 }

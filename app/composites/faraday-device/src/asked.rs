@@ -23,6 +23,9 @@ pub enum Area {
     /// The key scanner of a loaded wallet a spend is short of a key for: what it reads goes where
     /// its kind goes (`docs/SCANNING.md` §4.3).
     WalletKey(WalletId),
+    /// A key's details' Scan my copy, by the key's fingerprint: the SeedQR it reads is compared
+    /// with that key's words and never loaded.
+    KeyCopy([u8; 4]),
     /// The vault owner, which asked the camera for a paperkey's code, with its ticket: the code
     /// goes back to it with that ticket, and it takes it only for the ask it has out.
     Vaults(Ticket),
@@ -91,6 +94,16 @@ impl Waiting {
     /// The area whose reveal waits no more, once.
     pub(crate) fn dropped(&mut self) -> Option<Area> {
         self.reveal.take()
+    }
+
+    /// A page other than Add a key's was left. The scan stays where it is Add a key's own
+    /// (`kept`): its page has just opened with that scan on (`faraday-keys-area`'s
+    /// `left_but_entry`).
+    pub(crate) fn left_but_entry(&mut self, kept: bool) {
+        self.reveal = None;
+        if !(kept && self.keys_scan()) {
+            self.scan = None;
+        }
     }
 
     pub(crate) fn left(&mut self) {

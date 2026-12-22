@@ -18,6 +18,7 @@ pub mod file_sheet;
 pub mod flow;
 pub mod help;
 pub mod how_view;
+pub mod keep;
 pub mod kef_code;
 pub mod key_block;
 pub mod krux_way;
@@ -28,6 +29,7 @@ pub mod ots_words;
 pub mod paperkey;
 mod parts;
 pub mod pick;
+pub mod plain_sheet;
 pub mod psbt_words;
 pub mod randomness_row;
 pub mod reason_words;
@@ -41,8 +43,10 @@ pub mod take_away;
 pub mod vault_first;
 pub mod vault_keys;
 pub mod vault_machines;
+pub mod vault_open;
 pub mod vault_put;
 pub mod vault_words;
+pub mod wallet_files;
 mod words;
 
 /// The kit's press bound and its derive, for a feature's `msg` module, which names no kit crate
@@ -55,7 +59,8 @@ pub use faraday_templates::flow::{
 };
 pub use flow::{
     AccountLine, AddressLine, ChipLine, ChoiceLine, ConfirmLine, ConfirmTicks, FlowPress,
-    FlowSheet, KeyLine, LeadLine, NoticeLine, PressOf, Question, RegisterLine, ShowFlow, fill,
+    FlowSheet, KeepLine, KeyLine, LeadLine, NoticeLine, PressOf, Question, RegisterLine, ShowFlow,
+    fill,
 };
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]
@@ -115,6 +120,8 @@ pub use words::{Grid, word_grid};
 
 #[cfg(test)]
 mod gate_tests;
+#[cfg(test)]
+mod keep_tests;
 #[cfg(test)]
 mod key_name_tests;
 #[cfg(test)]

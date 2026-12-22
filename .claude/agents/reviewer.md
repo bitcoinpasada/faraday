@@ -106,9 +106,9 @@ Read for the area a change is in; no trailer attests it.
 
 - Each test opens with the Invariant, Regression and Owner lines (§3.1), the invariant one sentence naming a rule, not code (TS1).
 - A test names an invariant its layer does not own: a journey or tour that asserts a rule a feature's `update` holds (TS2, TS10), an adapter test of a domain rule, an update test of a drawing rule. The Owner line is the layer of the crate the test is in; a rule held below is tested below, once.
-- A test is added only for a plausible regression, and the Regression line names a change to Faraday's code (TS3, TS12); old tests of `main` are not a source (TS4).
+- A new test passes the keep rule (07 §1.1) and falls in no cut or rewrite category (§1.3, §1.4): its Regression line names a plausible change to Faraday's code (TS3, TS12) and no other test would fail on it; old tests of `main` are not a source (TS4). A new parser has its sweep (TS34), a skip goes through the helper (TS36).
 - An update test goes through `route`, and reads state through what the feature exposes (TS6, TS7); no test states a token's value, a design rule, a screen's geometry or a string's wording (TS11, TS13, TS14).
-- A test is never deleted or weakened to make the check pass (TS5).
+- A test is never deleted, weakened, ignored or skipped to make the check pass (TS5); existing tests are cut only in a judgement commit, whose message gives each test's verdict (TS30).
 
 **A port against `main`** (`docs/spec/10-migration.md` §2.2, §5.2, rules MG6 and MG7)
 

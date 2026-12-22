@@ -1,7 +1,7 @@
 # KDBX vectors
 
 KDBX 4 databases written by programs Faraday's authors did not write, for
-`core/faraday-vault/tests/kdbx.rs` and the fuzz target `kdbx_file` to
+`core/faraday-vault/tests/it/kdbx.rs` and the fuzz target `kdbx_file` to
 read (`docs/VAULT.md` §7.1). Every `pykeepass-*` file holds one entry,
 titled `Example`, with the user name `alice`, the password `hunter2` and
 the URL `https://example.org/`, under the passphrase `kdbx vector
@@ -46,18 +46,18 @@ again byte for byte by the same tests.
 `reread.py FILE PASSPHRASE` opens a file with pykeepass and prints its entries, for the test that reads back what `faraday-vault` wrote.
 
 `keyed.py` makes and reads, with pykeepass, a file that needs a key file
-(`docs/VAULT.md` §3.2); `core/faraday-vault/tests/keyed.rs`
-runs it in both directions. It writes nothing into this folder.
+(`docs/VAULT.md` §3.2); `core/faraday-vault/tests/it/keyed.rs`
+reads a vault Faraday sealed with it. It writes nothing into this folder.
 
 `keyfile_write.py OUT_DIR` makes `faraday-key-file.keyx` (a KeePass XML key
 file version 2.0 of fixed bytes, laid out as KeePassXC 2.7.10 writes it) and
 `pykeepass-key-file.kdbx` (pykeepass 4.1.1: a KDBX 4 file under the
 passphrase `key file writer passphrase` and that key file, one entry
-`entry-a`); `keepassxc-cli` 2.7.10 opens it with that key file. Faraday's own
-key file writer is held to the first byte for byte by
-`core/faraday-vault/tests/keyfile_write.rs`. `keepassxc-key-file.keyx` is
-a key file `keepassxc-cli db-create --set-key-file` wrote, which the writer
-gives back unchanged. Same licence as the other made vectors.
+`entry-a`); `keepassxc-cli` 2.7.10 opens it with that key file.
+`core/faraday-vault/tests/it/keyfile_write.rs` opens it with the key file
+Faraday writes for the same bytes. `keepassxc-key-file.keyx` is a key file
+`keepassxc-cli db-create --set-key-file` wrote, which Faraday's own writer
+gives back byte for byte. Same licence as the other made vectors.
 
 `keepassxc.keyx` is the key file `keepassxc-cli` made (a KeyFile 2.0
 document). `make-keepassxc.sh OUT_DIR` makes it and the two `keepassxc-keyfile-*`

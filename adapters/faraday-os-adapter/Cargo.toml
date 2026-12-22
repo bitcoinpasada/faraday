@@ -30,6 +30,7 @@ rustbus = "=0.19.3"
 # The tests sign boot files to hand the adapter (`pe::sign`, faraday-sb's `sign-any`); the adapter
 # itself never signs (F134, tools/lint-keys-tests.sh).
 [dev-dependencies]
+faraday-test-support = { path = "../../tools/faraday-test-support" }
 faraday-sb = { path = "../../core/faraday-sb", features = ["sign-any"] }
 
 [build-dependencies]

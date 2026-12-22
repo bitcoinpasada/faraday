@@ -1,7 +1,7 @@
 # The session pane
 
 **Kind:** Spec
-**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357; `main` has no such mark), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list; the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built). Not built: the Waiting rows of a spend under way, an import put off, the last write, a locked vault file, a vault changed since its write and a stick waiting, and Add a key for one slot (§1); a key's details offer three of the fifteen tools `main` offers (and Back up this key and an Electrum key's wallet, which are `next`'s), a PSBT or a held file opens none, there is no Files or In progress group, Faraday Demo opens none, and the details reach the container through the page's model, not the session pane's (§2); the compact box's flows in progress and the jobs its first rows read (§3); the pane's scan has no strip above a stacked tile, and its enlarged viewfinder does not grow from the pane (§2, the scan in the pane); in the pick (§4), the flows that still build rows of held files (Spend from a backup, Calculators, Read a Bitcoin Core wallet, Check an OpenTimestamps proof), Check's order of a flow begun from there and the ways in of files.
+**Open:** Just scanned stands only on the row of what Home's Scan brings in (a key, a wallet, a PSBT waiting, §1, F356), and on Home alone: no row carries Just added (F357; `main` has no such mark), no landing but Home's scan names a row, and a held file has no row to mark. On the compact box a landing whose row the box does not list is marked in none. The compact layout draws no pane but Home's box (§3; Home, Tools and Check show the session in the pane on a wide window, filled by the frame, as do Wallets, Settings and Vaults' list; the pane's one place on every menu page, its full height and its two widths, F350, §2: `SESSION_PANE` 400 dp, `SESSION_PANE_XL` 480 dp from 1600, are built). Not built: Add a key for one slot (§1); a flow in progress's second line says "in progress", not `main`'s open step, which `next` has no names for (§1); a vault's row in the list of vaults opens no details, and the details reach the container through the page's model, not the session pane's (§2); the pane's scan has no strip above a stacked tile, and its enlarged viewfinder does not grow from the pane (§2, the scan in the pane); in the pick (§4), the flows that still build rows of held files (Spend from a backup, Calculators, Read a Bitcoin Core wallet, Check an OpenTimestamps proof), Check's order of a flow begun from there and the ways in of files.
 
 The session pane is the one organism that draws what the session holds as rows: the keys and
 wallets loaded, the flows in progress, the files Faraday holds and what waits for the person. It
@@ -56,6 +56,30 @@ scrolling within itself under its own anchor, `band_scroll`); a group with no ro
    since it was written, a stick waiting. Then each flow in progress not already one of them, with
    Resume, and the files to write. The session owner fills the rows of what the session holds
    (a held key's backup, the PSBTs, the files); the frame adds the rest (06 §4.4).
+
+   Built: the frame asks each owner for its fact once (`faraday_device::State::jobs`: the spend
+   under way, the import put off, the last write, the locked vault files, the vault changed
+   since it was written, the stick waiting, the flows that can be resumed, each held file's first
+   offer) and hands the whole to Home's lead and to the pane (`present_with`, `Jobs`). Home's lead
+   is the first of them in `main`'s order, the last write and the locked vault file only while
+   nothing is loaded, and a job whose flow has a row in the compact box gives way to the next. A
+   job's press is a `SessionPress` (Carry on, Unlock, Open, Write, Resume), routed by the
+   composite; Unlock waits while a stick is in, as Add a key does. The flows in progress are rows
+   of the band after the jobs on Home, Wallets, Vaults and every page's own mode; on Tools and
+   Check alone they are a group of their own, In progress, after the others (`SessionPaneModel::
+   in_mode`). A flow is left out of the band where a job is that flow (a spend under way or a PSBT
+   waiting is Spend's, a key's backup not finished is Make a new wallet's or a wallet's own); the
+   compact box lists every flow. A vault is changed since it was written by `main`'s one rule
+   (`faraday_kernel::vaults::currency`, from the hashes taken when the files came in, which the
+   Backups list's `Currency` is too): a file the last write wrote is changed when its vault has
+   changes or its bytes are not those written; one in the Outbox that no write took was never
+   written, which is no job; any other is changed when its open vault has changes.
+
+   Tools and Check carry a fourth group, Files (`Kind::Files`; `SessionPaneModel::with_files`),
+   after Wallets on Tools and first on Check: the files held that a tool takes, in `main`'s
+   `file_rows` order (a transaction first, then a wallet or setup file, then the rest; a PSBT is a
+   Waiting row and a vault file is a vault's, so neither is listed), each with the first offer of
+   the file's menu as its button (`faraday_files_area::row_button`, held in `Jobs::buttons`).
 
 **Keys' mode** (Explore, a supporting role): the Keys group alone, the keys the page acts on, the key it works on marked; a press on a row is the page's own (`ExplorePress::Row`). On one column the same rows stand over the page's card, only where there is more than one.
 
@@ -116,7 +140,7 @@ button the row's only press), and Waiting with a held key's backup, one row for 
 Sign opening it in Spend), one row for each file waiting for the stick (Home's band only) and a
 count of the other files the Inbox holds; Vaults' list fills the vault marks and the Save of a key and of a wallet (§2).
 
-**Open:** Add a key opens plain Add a key (`Page::Keys(Entry)`) whether one slot is empty or several: it does not refuse a key of another slot, so the one-slot Add a key is not built (Make a new wallet's pick does refuse a key standing in another slot, §4). The rows of Waiting that `main`'s `home_jobs` (`screens/home.rs:110-300`) gives and `next` does not: the spend under way as a job (`:112`, Carry on), an import put off (`:198`), the last write (`:235`), a locked vault file with Unlock (`:258`; no out of the app composite reaches the vault owner's unlock from a pane press, and `faraday_session::Press` has no Unlock), a vault changed since it was written (`:272`, Write) and a stick waiting (`:289`), and the flows in progress with Resume (`main`'s `in_progress.rs:249`; the strings `home_btn_resume` and `session_group_progress` stand unused, and `Kind` has no In progress group). A file waiting for the stick has no button (its first share entry, Show as QR, is not routed).
+**Open:** Add a key opens plain Add a key (`Page::Keys(Entry)`) whether one slot is empty or several: it does not refuse a key of another slot, so the one-slot Add a key is not built (Make a new wallet's pick does refuse a key standing in another slot, §4). An import put off with a locked vault it brought has no row of its own on `next`: the passphrase sheet of the boot import stays over any page, so there is no put-off state of it, and the vault's own Unlock row stands once the sheet is left. A file waiting for the stick has no button (its first share entry, Show as QR, is not routed).
 
 ## 2. Home's card
 
@@ -152,7 +176,8 @@ The pane is the page's own mode
 its rows in one column, in `docs/WORKSPACE.md` §2's order on `main` for Tools and Check, Waiting the
 band at the foot (the lead with its button, the waiting PSBTs, an import put off and the locked
 vault files; not backups, files to write, the last write or open vaults) and In progress (each
-flow in progress that is not the band's lead) a group of its own after the others, scrolling
+flow in progress that is not the band's lead) a group of its own after the others, Files (the files
+held that a tool takes, §1) after Wallets on Tools and first on Check, scrolling
 within (`SessionPaneModel::scroll`) where the page's height cuts it. `page_content_h` gives the
 height the pane needs, which is never the pane's height: the pane is the window's.
 
@@ -224,7 +249,9 @@ pane's: `MenuPageModel::with_details` and `fill_details`
 (`kit/faraday-templates/src/menu_page.rs:290`, `:321`) and `Parts::details`, filled by the frame
 through a `fill_details` on Home's (wide), Tools', Check's, Wallets' and Vaults' list's models.
 
-**Open:** a key's details (`faraday_session::details`) offer Child seeds and passwords, Convert a seed and Vanity address, Back up this key (or Continue the backup) where a loaded wallet's backup keeps the key, and Load its Electrum wallet for an Electrum key. `main`'s `key_offers` (`screens/row_details.rs:59-135`) offers more, and a person misses each: Explore, Krux code (a key whose words can make one), Silent payments (not while the key waits for its backup), Lightning node key (a key with words), Sign a message (a key a loaded single-key wallet uses), Make a wallet from this key, Start a multisig wallet with this key, Restore with the key in it, Add to vault (one vault open that can take it), Scan my copy (a key with words), Show xpub QR and the xpub file (a key an account key of a wallet writes). `main` also opens details for a held file (`file_offers`, `row_details.rs:217`) and a vault (`vault_offers`, `:165`), a waiting PSBT's row being the file's; on `next` a PSBT's row has Sign and opens no details, a wallet's row opens its page, and no held file has a row to open (the Files group and its row buttons, `page_mode.rs:77`, `:169-199` on `main`, are not built, nor the In progress group, `rows.rs:109`). F357 point 5 asks for the one list worked out from each tool's own statement of what it takes, in Tools' sections and order with one next-step button; it is not built (the three offers are a constant, `KEY_OFFERS`), and backing out of a flow begun from the details does not return to them. Faraday Demo opens none (`faraday-demo-product`'s frame fills the pane and no details), where `main`'s Demo is the same app and has them.
+**Built:** a key's details (`faraday_session::details`) offer, in `main`'s order (`key_offers`, `screens/row_details.rs:59`): Explore, Child seeds, Convert a seed, Krux code (a key whose words can make one), Vanity address, Silent payments (not while the key waits for its backup), Lightning node key (a key with words), Sign a message (a key a loaded single-key wallet uses), Make a wallet from this key, Start a multisig with it (2 of 2, the key in the first slot), Restore with it, Add to vault (one vault open and writable, the key one a vault keeps and its words not in it: the vault list's own Save, with every check Save makes, asked through `Top::VaultSave`), Scan my copy (a key with words: the camera reads a SeedQR, compared with the key's words by `faraday_copy_check::scanned`, the one comparison Back up's copy item answers by, and the device tells that it matches or which word differs; the scan closes after the read, where `main` kept the camera open on a word that differs), Show xpub QR and Xpub file (the account key of the first wallet that is no silent payments wallet and has the key, none where the wallets write different ones, `faraday_kernel::session::account_key`; Public files makes the code or the file with no sheet, a wallet of one key included), then Back up this key (or Continue the backup) and an Electrum key's Load its Electrum wallet, which are `next`'s. Each opens its tool with the key picked (the keys area's `OpenOn`, the wallets area's `silent_key`, `make_from_key`, `multisig_with_key`, `restore_with_key`, the tools area's `lightning_key`, the signing area's `SignOfKey`). A held file's or PSBT's row, and a locked vault file's, opens its details (`main`'s `file_offers`, `vault_offers`): the offers are `faraday_files_area::menu`'s, the one list of Files' menu, each pressed by its place (`SessionPress::FileOffer`), the file's name and kind as facts; the frame hands the menus in `Jobs::menus`. Faraday Demo opens the same details, its frame keeping the open row as the device's.
+
+**Open:** A vault file's facts are its name and whether its vault stands open, not `main`'s `vault_facts` line (state, where, size, what it holds), and a vault's row in the list of vaults (Vaults' own page) opens no details, as that page draws the vault's own actions. F357 point 5 asks for the one list worked out from each tool's own statement of what it takes, in Tools' sections and order with one next-step button; it is not built (the key's offers are a list in `key_details`), and backing out of a flow begun from the details does not return to them.
 
 ### The scan in the pane
 
@@ -289,7 +316,9 @@ Wallets, where the keys are listed (no Explore page is a destination on this bui
 menu-page template places it where the page's panes say `Left::Session(Mode::Home)`: under the
 head on the Pi and above the search row on the phone; Home declares nothing else about it.
 
-**Open:** the box's first rows are not built: the flows in progress with Resume (`main`'s `flows_in_progress_uncached`, `in_progress.rs:249`, drawn by `progress_rows`, `screens/session_pane/rows.rs:109`; next holds a flow's badge on its destination, `faraday_device::badges`, and no row), and the jobs the lead and the Waiting rows read (§1 item 3), which a person sees on `main`'s phone and Pi Home and misses here.
+**Built:** the box's first rows are the flows in progress, each with its name, "in progress" and Resume as its one press (§1); the jobs are Home's lead (§1).
+
+**Open:** a flow in progress's second line is not `main`'s open step: `next` has no names for the steps.
 
 ## 4. The pick
 

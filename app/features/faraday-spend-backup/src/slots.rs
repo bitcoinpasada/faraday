@@ -96,3 +96,21 @@ pub(crate) fn lonely(view: &View<'_>) -> Vec<Fingerprint> {
         .filter(|fp| !used(*fp))
         .collect()
 }
+
+/// Whether an open vault holds a key the wallet lacks here.
+pub(crate) fn vault_holds_missing(w: &WalletView, view: &View<'_>) -> bool {
+    slots(w, view.session.keys())
+        .iter()
+        .filter(|slot| !slot.held)
+        .filter_map(|slot| slot.fingerprint)
+        .any(|fp| faraday_present::vault_keys::row_of(view, fp).is_some())
+}
+
+/// Whether a loaded wallet is short of keys that no open vault holds.
+pub(crate) fn any_short(view: &View<'_>) -> bool {
+    let session = view.session;
+    session
+        .wallets()
+        .iter()
+        .any(|w| !can_sign(w, session.keys()) && !vault_holds_missing(w, view))
+}

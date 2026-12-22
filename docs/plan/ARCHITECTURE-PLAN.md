@@ -78,7 +78,7 @@ Measured on `main` at `d89dde5de` (about 560k lines of Rust in 50 crates).
   - **State transition:** a pure update test (state and message in; state and effects out). No drawing, no shell.
   - **Screen:** a rendered tour that a person reviews. No assertions on geometry.
   - **Journey:** a few per app, end to end through the shell contract, as smoke tests only.
-- **A test is added only for a plausible regression:** a security rule, a refusal, a rule that crosses features, or a bug that happened. Not for a token's value, the language's or a library's own behaviour, or a code path that another test already covers.
+- **A test stays only if** its invariant and a plausible change that breaks it can be written and no other test would fail on that change (F360; section 07 §1.1). Unsure means it goes, except a regression test for what Faraday saves or for safety. Not for a token's value, the language's or a library's own behaviour, or a code path that another test already covers.
 - **Where invariants come from:**
   - the documented rules (security model, keys and lock, standards, decisions, and every refusal the code makes);
   - the bug fixes in `main`'s history and the outside audits' findings;
@@ -92,8 +92,9 @@ Measured on `main` at `d89dde5de` (about 560k lines of Rust in 50 crates).
   - clippy over every crate it names;
   - every lint, run to the end.
 - **The suite is kept small enough to run whole.** The test rules above are
-  what make that affordable: the full suite has a time budget, and a test
-  that duplicates another is removed, not run twice.
+  what make that affordable: the full suite has a time budget, a crate's
+  integration tests are one binary, and a test that fails the keep rule is
+  cut.
 
 ## 4. How the work is done
 

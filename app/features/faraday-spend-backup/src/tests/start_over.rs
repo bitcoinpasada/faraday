@@ -104,8 +104,8 @@ fn a_begun_spend_goes_only_by_the_questions_yes() {
     assert!(flow.inner().came().is_empty());
 }
 
-/// Invariant: Files' offer of the begun spend's own wallet takes the file with no question. The offer of another wallet asks first and takes nothing; offered again after the yes, it opens its wallet, and a spend of the other one with no step done gives way to it unasked.
-/// Regression: Another wallet's file took the tab over, and the half-signed spend was left behind or lost with no question.
+/// Invariant: Files' offer of the begun spend's own wallet takes the file with no question. The offer of another wallet asks first and takes nothing; offered again after the yes, it opens its wallet, and a spend of the other one with no step done stays while a file is refused and gives way unasked once one opens, with that file alone as what came in.
+/// Regression: Another wallet's file took the tab over, and the half-signed spend was left behind or lost with no question; or a spend went before the file was accepted, and the tab begun again kept every file that had come in (main 4e38374d4).
 /// Owner: app
 #[test]
 fn another_wallets_file_asks_before_the_begun_spend_goes() {
@@ -132,7 +132,11 @@ fn another_wallets_file_asks_before_the_begun_spend_goes() {
     let (mut desk, mut flow, [_, other]) = one_of_two();
     let wallet = flow.inner().wallet();
     let _ = desk.send(&mut flow, open(wallet, false));
+    let bad = desk.file("bad.txt", FileKind::Wallet, b"no wallet at all");
+    assert!(desk.send(&mut flow, Own::TakeFile(bad)).is_empty());
+    assert_eq!(flow.inner().wallet(), wallet);
     let outs = desk.send(&mut flow, Own::TakeFile(other));
     assert!(matches!(outs.as_slice(), [Out::GiveUp]));
     assert_ne!(flow.inner().wallet(), wallet);
+    assert_eq!(flow.inner().came(), [crate::Came::File(other)]);
 }

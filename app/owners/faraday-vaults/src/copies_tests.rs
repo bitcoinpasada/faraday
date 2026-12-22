@@ -337,6 +337,7 @@ fn a_locked_vaults_file_is_found_by_its_bytes() {
             copies: vec![faraday_crypto::sha256(b"right")],
             parents: Vec::new(),
             seen: None,
+            wallets: Vec::new(),
         });
         let files: Vec<_> = cx.view.session.outbox().iter().map(|f| f.id).collect();
         for (n, bytes) in [(0, b"wrong".to_vec()), (1, renamed)] {

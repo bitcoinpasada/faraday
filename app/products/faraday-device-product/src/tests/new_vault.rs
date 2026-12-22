@@ -344,7 +344,7 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
 }
 
 /// Invariant: leaving Make a new vault by the sidebar for another area, a passphrase typed, keeps the flow off the screen: Vaults opened again resumes it on its passphrase step, the passphrase masked until its eye is opened.
-/// Regression: a page change emptied the flow, so the person coming back typed the passphrase again; or the flow came back with the passphrase on screen without its eye.
+/// Regression: a page change emptied the flow, so the person coming back typed the passphrase again; or the flow came back with the passphrase on screen without its eye (main 0eccbc55f).
 /// Owner: app
 #[test]
 fn the_sidebar_keeps_the_flow_for_vaults_opened_again() {

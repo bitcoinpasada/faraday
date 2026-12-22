@@ -56,7 +56,7 @@ fn settle(run: &mut Run) {
 }
 
 /// A tool of Tools' catalog opened from Home, by drawn hits.
-fn open_tool(run: &mut Run, tool: faraday_kernel::Tool) {
+pub(super) fn open_tool(run: &mut Run, tool: faraday_kernel::Tool) {
     run.touch_where(&|p| {
         matches!(
             p,

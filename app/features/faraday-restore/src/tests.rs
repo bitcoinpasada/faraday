@@ -329,7 +329,7 @@ fn back_keeps_the_kind_and_a_lock_leaves_nothing() {
     assert!(held.taken.is_empty() && !StepFlow::begun(held));
 }
 
-/// Invariant: Each way in over the open slot asks Add a key for the slot: Type the words on the words, codex32 on its own form, with what the slots take; Other forms opens its rows and asks nothing.
+/// Invariant: Each way in over the open slot asks Add a key for the slot: Type the words on the words, codex32 on its own form, with what the slots take; Other forms opens its rows, Krux code among them, and asks nothing.
 /// Regression: A way in over the slot is drawn and reaches nothing, or opens Add a key on another form than the one pressed, so the seed typed is not the slot's.
 /// Owner: app
 #[test]
@@ -356,6 +356,11 @@ fn the_open_slots_ways_in_ask_add_a_key_on_their_form() {
     let other = press(&mut flow, &tv, "Other forms", 0);
     assert!(other.outs.is_empty(), "Other forms opens its rows in place");
     assert!(flow.inner().slot_forms);
+    let krux = press(&mut flow, &tv, faraday_forms::Form::Krux.name(), 0);
+    let [Out::Slot(slot)] = krux.outs.as_slice() else {
+        panic!("Krux code asks Add a key once");
+    };
+    assert_eq!(slot.form, Some(faraday_forms::Form::Krux.code()));
 }
 
 /// Invariant: The keys never fall below the seeds taken, and a single key is refused while more than one seed is held: a multisig of three keys with three seeds taken steps no lower than three and does not become a single key.

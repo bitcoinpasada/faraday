@@ -10,7 +10,7 @@ use faraday_forms::Form;
 use faraday_pass_field as pass;
 use faraday_text::secret::SecretText;
 
-use crate::{AddKey, Msg, Press, Refusal, State};
+use crate::{AddKey, Msg, Out, Press, Refusal, State};
 
 fn type_text(state: &mut State, text: &str) {
     let view = TestView::device();
@@ -733,22 +733,18 @@ fn drawn(view: &TestView, state: &State) -> Vec<Press> {
     })
 }
 
-/// Invariant: Add a key draws its ways in through the shared ways-in organism: the forms its opener shows first, then Other forms, which opens in place on the rest of the registry's forms, each by its form's code; the Krux code form, whose screen is not built, is never drawn.
-/// Regression: Add a key keeps a hand list of its ways, so a form the registry gains is missing from it, Other forms opens as nowhere else, or a way that cannot be finished is drawn.
+/// Invariant: Add a key draws its ways in through the shared ways-in organism: the forms its opener shows first, then Other forms, which opens in place on the rest of the registry's forms, each by its form's code, Krux code among them; its form has Scan a Krux code, whose press asks for a code to be scanned, and no field and no Add key.
+/// Regression: Add a key keeps a hand list of its ways, so a form the registry gains is missing from it, Other forms opens as nowhere else, or the Krux code form offers typing it cannot take.
 /// Owner: app
 #[test]
 fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
-    let view = TestView::device();
+    let view = TestView::device().with_selftest_passed();
     let mut s = State::new();
     let form = |f: Form| Press::Ways(faraday_ways_in::Press::Form(f.code()));
     let opener = faraday_ways_in::Opening::AddAKey.opener();
     let first: Vec<Form> = opener.up_front_forms().collect();
-    let others: Vec<Form> = opener
-        .other_forms()
-        .into_iter()
-        .filter(|f| *f != Form::Krux)
-        .collect();
-    assert!(!others.is_empty());
+    let others: Vec<Form> = opener.other_forms().into_iter().collect();
+    assert!(others.contains(&Form::Krux));
     let shut = drawn(&view, &s);
     for f in &first {
         assert!(shut.contains(&form(*f)), "{f:?} is drawn first");
@@ -767,7 +763,18 @@ fn add_a_key_draws_the_registrys_forms_through_the_ways_in_organism() {
         );
     }
     assert!(!open.contains(&other));
-    assert!(!shut.contains(&form(Form::Krux)) && !open.contains(&form(Form::Krux)));
+    let _ = press(&mut s, form(Form::Krux), &view);
+    let krux = drawn(&view, &s);
+    assert!(krux.contains(&Press::KruxScan) && !krux.contains(&Press::Add));
+    let asked = seen(AddKey::update(
+        &mut s,
+        Msg::Press(Press::KruxScan),
+        &view.ctx(),
+    ));
+    assert!(matches!(
+        asked.outs.as_slice(),
+        [Out::Krux(faraday_kernel::KruxFrom::Scan)]
+    ));
 }
 
 /// The lines of text Add a key draws for `state` on a wide panel.
@@ -901,4 +908,48 @@ fn a_seed_scanned_goes_to_the_sheet_or_is_a_seed_xor_part() {
     assert!(scanned(&mut s, &digits).outs.is_empty());
     assert!(scanned(&mut s, &words).outs.is_empty());
     assert_eq!(s.parts.count(Form::Xor), 2);
+}
+
+/// Invariant: Check a signer's seed step offers, under its ways in, Open {vault} for a locked vault file held, whose press asks that vault unlocked and come back, and Open a vault, which opens the vaults' list, only where no vault file is held; Add a key begun for itself offers neither.
+/// Regression: The seed step had no way to a seed kept in a vault, so the words had to be typed again (main's seed sheet's Open a vault).
+/// Owner: app
+#[test]
+fn the_seed_step_offers_the_vaults_ways_to_its_seed() {
+    use crate::{Begin, Out};
+    let begun = |view: &TestView, begin: Begin| {
+        let mut s = State::new();
+        let _ = AddKey::update(&mut s, Msg::Begin(begin), &view.ctx());
+        s
+    };
+    let signer = || Begin::for_signer_check([0x73, 0xc5, 0xda, 0x0a], true);
+    let none = TestView::device().with_selftest_passed();
+    let mut state = begun(&none, signer());
+    assert!(drawn(&none, &state).contains(&Press::OpenVaults));
+    let fx = seen(AddKey::update(
+        &mut state,
+        Msg::Press(Press::OpenVaults),
+        &none.ctx(),
+    ));
+    assert!(matches!(fx.outs.as_slice(), [Out::Vaults]));
+    let held = TestView::device()
+        .with_selftest_passed()
+        .with_outbox_vault("savings.kdbx");
+    let mut state = begun(&held, signer());
+    let presses = drawn(&held, &state);
+    assert!(
+        !presses.contains(&Press::OpenVaults),
+        "a vault file is held"
+    );
+    let Some(unlock) = presses.into_iter().find(|p| matches!(p, Press::Unlock(_))) else {
+        panic!("Open savings.kdbx is offered")
+    };
+    let fx = seen(AddKey::update(&mut state, Msg::Press(unlock), &held.ctx()));
+    assert!(
+        matches!(fx.outs.as_slice(), [Out::Unlock(_, name)] if name.as_str() == "savings.kdbx")
+    );
+    let own = begun(&held, Begin::add_a_key());
+    assert!(!drawn(&held, &own).iter().any(|p| matches!(
+        p,
+        Press::OpenVaults | Press::Unlock(_) | Press::LoadFromVault(_)
+    )));
 }

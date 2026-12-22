@@ -12,6 +12,16 @@ use crate::{Field, Slot, Source, Step};
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
+/// Why the contents an open handed up (`Out::Contents`) went nowhere: the read, or the sheet,
+/// says it, and never shows them.
+#[derive(faraday_kernel::Public, PartialEq, Eq)]
+pub enum Handed {
+    /// No place here for what they are, read as this kind ("An account key is not taken here.").
+    NotTaken(faraday_scan_part::Kind),
+    /// A wallet description they held was not loaded, and why, in words.
+    NotLoaded(faraday_text::Text),
+}
+
 /// The flow's own messages (presses on a step's card, typed keys, answers).
 #[derive(Message)]
 pub enum Own {
@@ -68,6 +78,8 @@ pub enum Own {
     Code(Bytes),
     /// The device check's answer to a reveal ask.
     Reveal(faraday_kernel::reveal::Answer),
+    /// The parent took the contents handed up (`Out::Contents`) nowhere: the read says why.
+    Handed(Handed),
     /// A key, a pointer press, Shift or what the last frame drew, for the Rounds or Label field: the
     /// text-field part's own message. Withheld: it carries typed characters.
     #[withheld]
@@ -118,6 +130,12 @@ pub enum Out {
     /// A code opened to something that is no seed and no note: a note carried is forgotten, as
     /// `main` forgot it when the code opened.
     Forget,
+    /// What a code opened to that the scanner reads (a share, a codex32 string, a description, a
+    /// PSBT, an extended private key, a code still sealed): the parent takes it where its kind
+    /// goes, as `main` handed it to its scanner (`seeds/kef.rs:533-538`). Withheld: it may be a
+    /// secret.
+    #[withheld]
+    Contents(faraday_port::bytes::Bytes),
     /// The take-away's Write: the files of the code that wait in the Outbox, by name, for the
     /// stick's visit to write.
     Write(Vec<faraday_text::Text>),

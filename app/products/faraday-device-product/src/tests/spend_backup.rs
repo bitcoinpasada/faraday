@@ -27,7 +27,7 @@ use super::{
 /// [`ORDINARY`]'s master fingerprint, its first native SegWit account as a descriptor and that
 /// account's first receive address, worked out outside Faraday (BIP-39, BIP-32 and BIP-173 in
 /// Python's standard library, with its own secp256k1).
-const DESCRIPTOR: &str = "wpkh([bf459b98/84h/0h/0h]xpub6CZCBwAz93TuUWXu5bhhDeSYf4xEg7oAmAbNnKmAvX1AgSSmTuQSYMoZ3mUEQ3XFcRsXE1wHDYAdLngWBenoRTP3Zk4LLswexiQAnfMvbDv/<0;1>/*)";
+pub(super) const DESCRIPTOR: &str = "wpkh([bf459b98/84h/0h/0h]xpub6CZCBwAz93TuUWXu5bhhDeSYf4xEg7oAmAbNnKmAvX1AgSSmTuQSYMoZ3mUEQ3XFcRsXE1wHDYAdLngWBenoRTP3Zk4LLswexiQAnfMvbDv/<0;1>/*)";
 pub(super) const ADDRESS: &str = "bc1qwuf9k5d5h6nvrz0dyzdf2ppdzt7plkzwyuslyl";
 
 /// The master fingerprints of [`ORDINARY`] and [`super::ORDINARY_TOO`], worked out the same way.
@@ -50,7 +50,7 @@ const SEEDQR_TOO: &str = "183500011057184206322043187818840550066810070599";
 /// of the wallet that any three of these and the keys of [`ORDINARY`] and [`super::ORDINARY_TOO`]
 /// spend from (a majority of five, as the form has it until the person says otherwise), worked out
 /// outside Faraday as [`DESCRIPTOR`] is.
-const COSIGNERS: [&str; 3] = [
+pub(super) const COSIGNERS: [&str; 3] = [
     "[e3648d1b/48h/0h/0h/2h]xpub6ELk91LhbGpKrE3YA6CdXSHnxrLXFyTLhAvWFQUF9sTXPbRE2XhgsGW5xSZxR1mwBXZhTBHaxi5ufDAhxtfKqcto7oCj2K3q83jLEQziAAv",
     "[9fa70af4/48h/0h/0h/2h]xpub6DhMyRL4FfAbc74m62q4bPyj1ub2J9NoJQjvJwE8sRinMoFRhvmG3D4vsVPZQi2s6hmgZnMU1Q97iwsHyPfdWJzW7ApCSwRmKMKokNMHYx3",
     "[03554ffd/48h/0h/0h/2h]xpub6EKBexVe8cjaP5bQgfAoYVQ23YdN63XEyD7k8CFaAEHCZdAXLpG7QGprNv9uDRn1eioVQwk5VdzCwRfM1gURKZJShAYPMSEt6ksSgNYU5xx",
@@ -58,7 +58,7 @@ const COSIGNERS: [&str; 3] = [
 const SHAPED: &str = "bc1q4sg9hvelndxmhzkhphv49uhtjxete46md3v9tw0gswtnggg7xenq0eqk3w";
 
 /// A press of the tab that `is`.
-fn tab(is: impl Fn(&F<Step, B>) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn tab(is: impl Fn(&F<Step, B>) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
             p,
@@ -78,7 +78,7 @@ fn forward() -> impl Fn(&Press) -> bool {
 }
 
 /// The page the tab is drawn on.
-fn tab_page() -> (&'static str, u32) {
+pub(super) fn tab_page() -> (&'static str, u32) {
     let a = faraday_device::anchor(faraday_device::Page::Wallets(
         faraday_wallets_area::Page::SpendBackup,
     ));

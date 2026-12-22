@@ -43,9 +43,13 @@ fn send(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
 fn read_text(outs: &[Out]) -> Option<&str> {
     outs.iter().find_map(|o| match o {
         Out::Read(_, t) => Some(t.as_str()),
-        Out::Camera(_) | Out::Code(..) | Out::Way(_) | Out::TypeWords | Out::Closed | Out::Hide => {
-            None
-        }
+        Out::Camera(_)
+        | Out::Code(..)
+        | Out::Way(_)
+        | Out::TypeWords
+        | Out::Closed
+        | Out::Received(_)
+        | Out::Hide => None,
     })
 }
 
@@ -194,6 +198,9 @@ fn unhex(hex: &str) -> Vec<u8> {
         .collect()
 }
 
+/// A cosigner's native SegWit multisig account key, with its origin.
+const ACCOUNT_KEY: &str = "[0f056943/48h/0h/0h/2h]xpub6EfEGa5isJbQFSswM5Uptw5BSq2Td1ZDJr3QUNUcMySpC7itZ3ccypVHtLPnvMzKQ2qxrAgH49vhVxRcaQLFbixAVRR8RACrYTp88Uv9h8Z";
+
 /// A scan for `ask` that read `text` and stands on the card.
 fn carded(view: &TestView, ask: ScanFor, text: &str) -> State {
     let mut s = started(view);
@@ -209,6 +216,44 @@ fn carded(view: &TestView, ask: ScanFor, text: &str) -> State {
     );
     assert!(matches!(outs.as_slice(), [Out::Camera(false)]));
     s
+}
+
+/// Invariant: The read card a parent shows for a waiting key slot's scan goes on, by Scan again, as that slot's scan: the account key read next goes up.
+/// Regression: Scan again went on as plain Home's Scan, which refuses an account key, so the slot stayed empty.
+/// Owner: app
+#[test]
+fn scan_again_on_a_card_a_parent_showed_takes_what_its_ask_takes() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = started(&view);
+    let held = Msg::Held(
+        ScanFor::HomeForSlot,
+        faraday_scan_part::Kind::Text,
+        code("a note"),
+        Vec::new(),
+    );
+    let _ = send(&mut s, &view, held);
+    assert!(s.read().card().is_some());
+    let _ = send(&mut s, &view, Msg::Press(Press::Again));
+    let _ = send(&mut s, &view, Msg::Streaming(stream(1)));
+    let outs = send(
+        &mut s,
+        &view,
+        Msg::Code {
+            stream: stream(1),
+            code: code(ACCOUNT_KEY),
+        },
+    );
+    assert!(
+        matches!(
+            outs.as_slice(),
+            [
+                Out::Camera(false),
+                Out::Read(faraday_scan_part::Kind::AccountKey, _)
+            ]
+        ),
+        "{}",
+        outs.len()
+    );
 }
 
 /// Invariant: A whole code the ask takes that is no UTF-8, a PSBT in its binary form, goes up as its bytes and what it is, and the camera goes off; it is not shown as a card.
@@ -1364,4 +1409,37 @@ fn the_scan_asks_the_camera_and_turns_it_off_at_its_end() {
         1,
         "a lock that stopped asks the camera again"
     );
+}
+
+/// Invariant: A file waiting for the stick is shown as a code of itself where a wallet reads it and in the file envelope otherwise, a secret file's as a secret; a signed message whose key waits for its backup is held from it, and only that.
+/// Regression: Show as QR gave a wallet's file in an envelope no wallet reads, offered a secret file's code as a public one, or sent out a message before its key was backed up.
+/// Owner: app
+#[test]
+fn a_file_is_shown_as_what_reads_it_and_a_waiting_message_is_held() {
+    use faraday_kernel::session::{FileKind, FileView};
+    use faraday_kernel::shared::HeldFiles;
+    use faraday_qr::send::Source;
+    let file = |kind, secret| FileView {
+        id: faraday_kernel::FileId::minted(1),
+        name: faraday_text::Text::of("a.txt"),
+        kind,
+        secret,
+    };
+    let show = |kind, secret| crate::QrShow::waiting(&file(kind, secret), &code("text"));
+    assert!(matches!(
+        show(FileKind::Wallet, false).source,
+        Source::Text(_)
+    ));
+    assert!(matches!(
+        show(FileKind::Psbt, false).source,
+        Source::Psbt(_)
+    ));
+    let words = show(FileKind::Words, true);
+    assert!(matches!(words.source, Source::File(..)) && words.secret);
+    let mut held = HeldFiles::none();
+    let waits = |kind, held: &HeldFiles| crate::update::message_waits(&file(kind, false), held);
+    assert!(!waits(FileKind::Message, &held));
+    held.add("A.TXT");
+    assert!(waits(FileKind::Message, &held));
+    assert!(!waits(FileKind::Wallet, &held));
 }

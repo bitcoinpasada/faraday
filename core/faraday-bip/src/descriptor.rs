@@ -270,3 +270,26 @@ pub fn key_facts(c: &Compute, text: &str) -> Option<KeyFacts> {
     }
     Some(facts)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::tokens_fit;
+    use alloc::format;
+
+    /// Invariant: A key's text is measured up to its first `/`, past its origin, whatever characters follow a valid start, and is refused one character past the limit.
+    /// Regression: The descriptor is split on another character, so a tail after a key's valid start is cut off unmeasured, or the origin is counted toward the key's length.
+    /// Owner: domain
+    #[test]
+    fn a_key_is_measured_to_its_first_slash_whatever_follows_its_start() {
+        let at_limit = format!("xpub{}", "2".repeat(1020));
+        assert!(tokens_fit(&format!("wsh(pk([deadbeef/0h]{at_limit}/0))")));
+        for tail in [".", "<", ">", ";", "[", "]", "#", ":", "{", "}", "2"] {
+            for text in [
+                format!("wsh(pk({at_limit}{tail}))"),
+                format!("wsh(pk([deadbeef/0h]{at_limit}{tail}/0))"),
+            ] {
+                assert!(!tokens_fit(&text), "{text}");
+            }
+        }
+    }
+}

@@ -33,7 +33,15 @@ fn at_the_plan_with_a_vault_open() -> Run {
 }
 
 /// [`at_the_plan_with_a_vault_open`] from `run`, started with the test vault in the session.
-pub(super) fn at_the_plan_from(mut run: Run) -> Run {
+pub(super) fn at_the_plan_from(run: Run) -> Run {
+    planned(making_a_wallet_on(key_typed_on(
+        vault_unlocked(run),
+        ORDINARY,
+    )))
+}
+
+/// The test vault of `run` unlocked from Vaults' list, its Load sheet declined.
+pub(super) fn vault_unlocked(mut run: Run) -> Run {
     run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
         faraday_vaults::Page::Vaults,
     ))));
@@ -53,7 +61,11 @@ pub(super) fn at_the_plan_from(mut run: Run) -> Run {
         run.touch_where(super::contents(|c| matches!(c, Contents::LoadNotNow)));
         run.rest();
     }
-    let mut run = making_a_wallet_on(key_typed_on(run, ORDINARY));
+    run
+}
+
+/// Make a new wallet's key chosen in `run`: the wallet made, and Back up's plan reached.
+pub(super) fn planned(mut run: Run) -> Run {
     let forward = create_flow(FlowPress::continue_hit());
     for _ in 0..3 {
         run.scroll_to(&forward);

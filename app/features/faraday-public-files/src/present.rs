@@ -138,7 +138,11 @@ impl Present for PublicFiles {
     type Model<'s> = Model<'s>;
 
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        let Some(wallet) = state.open().and_then(|id| view.session.wallet(id)) else {
+        let Some(wallet) = state
+            .open()
+            .filter(|_| !state.quiet())
+            .and_then(|id| view.session.wallet(id))
+        else {
             return Model { sheet: None };
         };
         let s = show.strings();
@@ -146,7 +150,7 @@ impl Present for PublicFiles {
         let files = |kinds: &'static [PublicFile]| {
             kinds
                 .iter()
-                .filter(|&&what| crate::kind::offers(&wallet.policy, held, what))
+                .filter(|&&what| crate::offers(&wallet.policy, held, what))
                 .flat_map(|&what| {
                     let (headline, supporting) = words(what, s);
                     let of = CodeRow::File(what);

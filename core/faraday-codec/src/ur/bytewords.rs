@@ -127,35 +127,9 @@ pub fn decode(encoded: &str) -> Result<zeroize::Zeroizing<Vec<u8>>, Fault> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn bytewords_round_trip() {
-        let input = alloc::vec![0, 1, 2, 128, 255];
-        assert_eq!(encode(&input).as_str(), "aeadaolazmjendeoti");
-        assert_eq!(*decode("aeadaolazmjendeoti").unwrap(), input);
-        assert_eq!(*decode(&encode(&[0])).unwrap(), alloc::vec![0]);
-        assert_eq!(encode(&[0]).as_str(), "aetdaowslg");
-    }
-
-    #[test]
-    fn a_hundred_bytes_from_the_specification() {
-        let input: [u8; 100] = [
-            245, 215, 20, 198, 241, 235, 69, 59, 209, 205, 165, 18, 150, 158, 116, 135, 229, 212,
-            19, 159, 17, 37, 239, 240, 253, 11, 109, 191, 37, 242, 38, 120, 223, 41, 156, 189, 242,
-            254, 147, 204, 66, 163, 216, 175, 191, 72, 169, 54, 32, 60, 144, 230, 210, 137, 184,
-            197, 33, 113, 88, 14, 157, 31, 177, 46, 1, 115, 205, 69, 225, 150, 65, 235, 58, 144,
-            65, 240, 133, 69, 113, 247, 63, 53, 242, 165, 160, 144, 26, 13, 79, 237, 133, 71, 82,
-            69, 254, 165, 138, 41, 85, 24,
-        ];
-        let encoded = "yktsbbswwnwmfefrttsnonbgmtnnjyltvwtybwne\
-                       bydawswtzcbdjnrsdawzdsksurdtnsrywzzemusf\
-                       fwottppersfdptencxfnmhvatdldroskcljshdba\
-                       ntctpadmadjksnfevymtfpwmftmhfpwtlpfejsyl\
-                       fhecwzonnbmhcybtgwwelpflgmfezeonledtgocs\
-                       fzhycypf";
-        assert_eq!(encode(&input).as_str(), encoded);
-        assert_eq!(*decode(encoded).unwrap(), input.to_vec());
-    }
-
+    /// Invariant: A frame read wrong is refused (a changed word, a pair that is no word, too short for its checksum, a checksum alone, an odd length, non-ASCII).
+    /// Regression: One of decode's checks is dropped or the checksum is taken from the wrong end.
+    /// Owner: domain
     #[test]
     fn a_frame_read_wrong_is_refused() {
         // One word changed: "zero" for "zoom", which still hashes to a

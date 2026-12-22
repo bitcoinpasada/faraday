@@ -332,7 +332,7 @@ impl Krux {
                         .change(StopKef(KefJob::Open), (), |(), ()| FlowMsg::Own(Own::Ended));
                 }
                 self.read = None;
-                self.handed = false;
+                self.handed = None;
                 let _ = faraday_pass_field::update(
                     &mut self.read_pass,
                     faraday_pass_field::Msg::Clear,
@@ -511,7 +511,7 @@ impl Krux {
         match got.ok().and_then(|b| Code::of(b.expose())) {
             Some(code) => {
                 self.not_code = false;
-                self.handed = false;
+                self.handed = None;
                 self.read = Some(Read::new(code, 0));
                 return self.time_ask();
             }
@@ -523,7 +523,7 @@ impl Krux {
     /// The read ends with what it gave handed on: the read, the eye and the typed passphrase go.
     fn end_read(&mut self, cx: &Ctx<'_>) {
         self.read = None;
-        self.handed = false;
+        self.handed = None;
         self.reveal.forget();
         self.clear_read(cx);
     }
@@ -578,8 +578,9 @@ impl Krux {
 
     /// Where an open's contents went. The note, the hex and a code inside are drawn on the read;
     /// a seed goes to the seed sheet with the code's id, and the read ends (`docs/KEF.md` §6).
-    /// What the scanner reads has no part to go to here yet, so the read ends and it is dropped,
-    /// never shown (`seeds/kef.rs:533-538, 692-700`).
+    /// What the scanner reads goes up to be taken where its kind goes, and the read ends; where
+    /// the parent has no place for it, it says so (`Own::Handed`), and it is never shown
+    /// (`seeds/kef.rs:533-538, 692-700`).
     fn landed(&mut self, landing: Landing, cx: &Ctx<'_>) -> FlowFx<Krux> {
         // Whatever came out, it starts behind the eye, and an ask made over what was read before
         // opens nothing here.
@@ -605,10 +606,13 @@ impl Krux {
                 }
             }
             Landing::Scanner => {
-                self.read = None;
-                self.handed = true;
-                self.clear_read(cx);
-                FlowFx::<Krux>::none().out(Out::Forget)
+                let contents = self.read.as_mut().and_then(Read::take_contents);
+                self.end_read(cx);
+                let fx = FlowFx::<Krux>::none().out(Out::Forget);
+                match contents {
+                    Some(code) => fx.out(Out::Contents(code)),
+                    None => fx,
+                }
             }
         }
     }
@@ -948,7 +952,7 @@ impl Krux {
         match Code::of(code) {
             Some(code) => {
                 self.not_code = false;
-                self.handed = false;
+                self.handed = None;
                 self.read = Some(Read::new(code, 0));
                 return self.time_ask();
             }
@@ -1130,6 +1134,10 @@ impl StepFlow for Krux {
                 FlowFx::<Krux>::none()
             }
             Own::Ended => FlowFx::<Krux>::none(),
+            Own::Handed(why) => {
+                self.handed = Some(why);
+                FlowFx::<Krux>::none()
+            }
         }
     }
 
@@ -1147,6 +1155,7 @@ impl StepFlow for Krux {
                 self.check = Check::Idle;
                 self.copying = false;
                 self.read = None;
+                self.handed = None;
                 self.reveal.forget();
                 self.made = None;
             }
@@ -1189,6 +1198,7 @@ impl StepFlow for Krux {
             | Own::Taken { .. }
             | Own::Opened { .. }
             | Own::Ended
+            | Own::Handed(_)
             | Own::Drawn { .. }
             | Own::Sealed { .. }
             | Own::Scanned(_)

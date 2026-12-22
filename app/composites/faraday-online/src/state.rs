@@ -51,7 +51,24 @@ pub struct OnlineApp {
     /// goes down when another is. A lock builds the app again without it.
     #[lock(public)]
     secure_boot_page: Option<Page>,
+    /// The session pane's row that stands open, its details in the page's second pane
+    /// (`docs/SESSION-PANE.md` §2).
+    #[lock(session)]
+    open_row: OpenRow,
 }
+
+/// The session pane's row that stands open, and the page it was opened on: its details show only
+/// while that page is shown. A lock closes it.
+#[derive(Default)]
+pub(crate) enum OpenRow {
+    /// No row stands open.
+    #[default]
+    Closed,
+    /// This row stands open on this page.
+    On(Page, faraday_kernel::session::Opened),
+}
+
+faraday_kernel::reset_at_lock!(OpenRow => OpenRow::Closed);
 
 impl OnlineApp {
     /// A build of the scope: the children started from what the last build carried and a frame
@@ -73,12 +90,39 @@ impl OnlineApp {
             secrets_page: None,
             sweep_page: None,
             secure_boot_page: None,
+            open_row: OpenRow::default(),
         };
         let effects = device_fx
             .lift(Msg::Device, crate::update::device_out)
             .and(strip_fx.lift(Msg::Strip, crate::update::strip_out))
             .and(transfer_fx.lift(Msg::Transfer, crate::update::transfer_out));
         (app, effects)
+    }
+
+    /// The row whose details stand open on the page shown, if one does.
+    #[must_use]
+    pub fn open_row(&self) -> Option<faraday_kernel::session::Opened> {
+        match self.open_row {
+            OpenRow::On(page, row) if page == self.frame.nav().shown() => Some(row),
+            _ => None,
+        }
+    }
+
+    /// A press on a row: its details open on the page shown, in place of another row's; a second
+    /// press on the same row closes them.
+    pub(crate) fn press_row(&mut self, row: faraday_kernel::session::Opened) {
+        self.open_row = if self.open_row() == Some(row) {
+            OpenRow::Closed
+        } else {
+            OpenRow::On(self.frame.nav().shown(), row)
+        };
+    }
+
+    /// Back over an open row's details: they close, and the page stays. Says whether they stood.
+    pub(crate) fn close_row(&mut self) -> bool {
+        let open = self.open_row().is_some();
+        self.open_row = OpenRow::Closed;
+        open
     }
 
     /// The device composite's state.

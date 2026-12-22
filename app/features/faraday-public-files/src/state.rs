@@ -24,6 +24,10 @@ pub struct State {
     /// More options was pressed.
     #[lock(public)]
     more: bool,
+    /// The wallet stands open only for one key's code, asked from the key's details: no sheet is
+    /// drawn, and it is put away with the code.
+    #[lock(public)]
+    quiet: bool,
     /// The wallet and the checklist's item whose files are being made for Back up.
     #[lock(public)]
     listing: Option<(WalletId, Item)>,
@@ -37,6 +41,7 @@ impl State {
             coding: None,
             keys: Vec::new(),
             more: false,
+            quiet: false,
             listing: None,
         }
     }
@@ -53,6 +58,17 @@ impl State {
         self.coding = None;
         self.keys = keys;
         self.more = false;
+        self.quiet = false;
+    }
+
+    /// Whether the wallet stands open for one key's code alone.
+    pub(crate) fn quiet(&self) -> bool {
+        self.quiet
+    }
+
+    /// The wallet stands open for one key's code alone: no sheet.
+    pub(crate) fn set_quiet(&mut self) {
+        self.quiet = true;
     }
 
     /// Whether a file or a code is being made for the sheet: one at a time.

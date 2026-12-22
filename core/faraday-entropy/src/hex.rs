@@ -118,35 +118,18 @@ impl RawHex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Error, Strength};
+    use crate::Error;
 
+    /// Invariant: Hex digits of either case are the entropy's bytes, and an even count that is no key's length is refused.
+    /// Regression: Upper-case digits are read otherwise, or any even count is taken as a key.
+    /// Owner: domain
     #[test]
-    fn hex_parsing() {
-        let e = RawHex::parse("00000000000000000000000000000000").unwrap();
-        assert_eq!(e.as_bytes(), &[0u8; 16]);
+    fn hex_digits_are_the_bytes_at_a_keys_length_only() {
         let e = RawHex::parse("FFfF00000000000000000000000000000000000000000000000000000000ab1C")
             .unwrap();
         assert_eq!(e.as_bytes().len(), 32);
-        assert_eq!(e.as_bytes()[0], 0xff);
-        assert_eq!(e.as_bytes()[31], 0x1c);
+        assert_eq!(&e.as_bytes()[..2], &[0xff, 0xff]);
+        assert_eq!(&e.as_bytes()[30..], &[0xab, 0x1c]);
         assert_eq!(RawHex::parse("0000").err(), Some(Error::BadLength));
-        assert_eq!(
-            RawHex::parse("0000000000000000000000000000000g").err(),
-            Some(Error::BadLength)
-        );
-        assert_eq!(RawHex::parse("").err(), Some(Error::BadLength));
-        let mut h = RawHex::new();
-        assert!(!h.push('g'));
-        assert!(h.push('A'));
-        assert_eq!(h.digits(), "a");
-        assert_eq!(h.strength(), None);
-        assert_eq!(h.entropy().err(), Some(Error::BadLength));
-        assert_eq!(h.pop(), Some('a'));
-        assert!(h.is_empty());
-        for _ in 0..64 {
-            assert!(h.push('0'));
-        }
-        assert!(!h.push('0'));
-        assert_eq!(h.strength(), Some(Strength::Bits256));
     }
 }

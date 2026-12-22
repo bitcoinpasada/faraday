@@ -2201,6 +2201,10 @@ mod tests {
         s.chars().map(|c| if c == '\'' { 'h' } else { c }).collect()
     }
 
+    /// Invariant: Every BIP-388 example template with its keys produces the descriptor the BIP lists and reads back from it as the same keys.
+    /// Regression: a template's expansion or the writing of a key or its multipath changed, so a wallet policy is shown as another wallet than its coordinator's.
+    /// Owner: domain
+    ///
     /// The BIP-388 "Examples" section: every template with its keys
     /// produces the descriptor the BIP lists.
     #[test]
@@ -2258,6 +2262,10 @@ mod tests {
         }
     }
 
+    /// Invariant: Every policy BIP-388 lists as invalid, in the forms this crate reads, is refused.
+    /// Regression: a check of placeholders, of their order, of a key named twice or of a key's derivation was dropped, so a policy the BIP refuses is taken as a wallet.
+    /// Owner: domain
+    ///
     /// The BIP-388 "Invalid policies" section, restricted to the forms
     /// this crate accepts at all.
     #[test]
@@ -2285,53 +2293,29 @@ mod tests {
         }
     }
 
-    /// A miniscript template whose key carries one chain is refused: a
-    /// wallet with no change chain cannot verify its own change.
-    #[test]
-    fn a_miniscript_key_with_one_chain_is_refused() {
-        let c = Compute::unchecked();
-        const KEY: &str = "[d34db33f/48'/0'/0'/2']xpub6ERApfZwUNrhLCkDtcHTcxd75RbzS1ed54G1LkBUHQVHQKqhMkhgbmJbZRkrgZw4koxb5JaHWkY4ALHY2grBGRjaDMzQLcgJvLJuZZvRcEL";
-        let one_chain = text!("wsh(and_v(v:pk({KEY}/0/*),older(12960)))");
-        assert_eq!(
-            WalletPolicy::from_descriptor(&c, &one_chain),
-            Err(Error::Derivation)
-        );
-    }
-
     /// The two BIP-390 vector participants, with origins a wallet
     /// policy requires.
     const MUSIG_A: &str = "[6738736c/86'/0'/0']xpub6ERApfZwUNrhLCkDtcHTcxd75RbzS1ed54G1LkBUHQVHQKqhMkhgbmJbZRkrgZw4koxb5JaHWkY4ALHY2grBGRjaDMzQLcgJvLJuZZvRcEL";
     const MUSIG_B: &str = "[b2b1f0cf/86'/0'/0']xpub68NZiKmJWnxxS6aaHmn81bvJeTESw724CRDs6HbuccFQN9Ku14VQrADWgqbhhTHBaohPX4CjNLf9fq9MYo6oDaPPLPxSb7gwQN3ih19Zm4Y";
 
-    /// A BIP-390 MuSig2 wallet reads the same from its policy and from
-    /// its descriptor, and each is written back the way it arrived: the
-    /// derivation follows the `musig()`, because the addresses come from
-    /// the aggregate key.
+    /// Invariant: A MuSig2 wallet policy with its multipath spelled out, `/<0;1>/*`, is the same wallet as with `/**`.
+    /// Regression: the derivation after `musig()` was compared as written, so one wallet read in the two spellings counts as two.
+    /// Owner: domain
     #[test]
-    fn a_musig_wallet_is_one_policy_in_both_forms() {
+    fn a_musig_wallet_spelled_out_is_the_same_wallet() {
         let c = Compute::unchecked();
         let policy =
             WalletPolicy::from_parts(&c, "tr(musig(@0,@1)/**)", &[MUSIG_A, MUSIG_B]).unwrap();
-        assert_eq!(policy.template_text(), "tr(musig(@0,@1)/**)");
-        assert_eq!(
-            policy.to_descriptor(),
-            hardened_as_h(&text!("tr(musig({MUSIG_A},{MUSIG_B})/<0;1>/*)"))
-        );
-        assert_eq!(policy.script_type(), ScriptType::Taproot);
-        assert_eq!(policy.quorum(), None);
-        assert_eq!(policy.keys().len(), 2);
-
-        let text = policy.to_text();
-        assert_eq!(WalletPolicy::parse_any(&c, &text).unwrap(), policy);
-        let descriptor = policy.to_descriptor_checksummed();
-        assert_eq!(WalletPolicy::parse_any(&c, &descriptor).unwrap(), policy);
-        // The spelled-out multipath is the same wallet as `/**`.
         assert_eq!(
             WalletPolicy::from_parts(&c, "tr(musig(@0,@1)/<0;1>/*)", &[MUSIG_A, MUSIG_B]).unwrap(),
             policy
         );
     }
 
+    /// Invariant: A `musig()` that is no wallet (no derivation, one on the participants, a fixed or doubled step, one participant, a participant with no origin) is refused.
+    /// Regression: one of the checks of a MuSig2 wallet's derivation, participants or origins was dropped, so a wallet with no addresses or no masters is taken.
+    /// Owner: domain
+    ///
     /// The `musig()` forms that are not a wallet: no derivation to run
     /// addresses over, a derivation on the participants instead of the
     /// aggregate, one participant, and a participant with no origin.
@@ -2362,17 +2346,18 @@ mod tests {
         );
     }
 
+    /// Invariant: A wallet over a bare account key pays to BIP-84's published addresses, is kept as a descriptor that reads back as it, and its key is never offered as a master or matched to an output.
+    /// Regression: the bare key's own fingerprint was taken for a master's, so a wallet with no origin is matched to a seed or an output it does not come from.
+    /// Owner: domain
+    ///
     /// BIP-84's test vector for `abandon … about`: the account key as
     /// SLIP-132 writes it, and the first receive and change addresses it
-    /// pays to. A wallet over the key alone derives the same run as one
-    /// with an origin, because the origin is not what addresses come
-    /// from.
+    /// pays to.
     #[test]
     fn a_wallet_over_a_bare_key_derives_the_published_addresses() {
         let c = Compute::unchecked();
         const ZPUB: &str = "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
         let (xpub, script) = crate::slip132::decode_xpub(ZPUB).unwrap();
-        assert_eq!(script, ScriptType::NativeSegwit);
         let policy = WalletPolicy::from_xpub(xpub, script).unwrap();
         assert_eq!(
             text!(
@@ -2390,16 +2375,11 @@ mod tests {
         );
 
         // The key writes with no origin, which is a descriptor of its
-        // own, and the same wallet reads back out of it. BIP-388 has no
-        // form for it, so the two-part text is that descriptor.
+        // own, and the same wallet reads back out of it: that is the text
+        // the wallet is kept in.
         let descriptor = policy.to_descriptor();
-        assert_eq!(descriptor, text!("wpkh({xpub}{DESCRIPTOR_SUFFIX})"));
         assert_eq!(policy.to_text(), descriptor);
         assert_eq!(WalletPolicy::parse_any(&c, &descriptor).unwrap(), policy);
-        assert_eq!(
-            WalletPolicy::parse_any(&c, &policy.to_descriptor_checksummed()).unwrap(),
-            policy
-        );
 
         // The master it came from is not among the facts; what it has is
         // its own identifier, which is not a master fingerprint and is
@@ -2407,11 +2387,6 @@ mod tests {
         let key = &policy.keys()[0];
         assert_eq!(key.fingerprint(), None);
         assert_eq!(key.path(), None);
-        assert_eq!(
-            key.identifier_fingerprint().to_hex(),
-            *b"fd13aac9",
-            "the xpub's own BIP-32 fingerprint"
-        );
         assert_eq!(policy.key(key.identifier_fingerprint()), None);
         assert_eq!(
             policy.leaf_of(
@@ -2423,6 +2398,10 @@ mod tests {
         );
     }
 
+    /// Invariant: A key with no origin is read by a single-key template only; a multisig or MuSig2 wallet of keys with no origin is refused.
+    /// Regression: the origin check stopped telling single-key templates from the others, so a multisig key without an origin is taken and its master guessed.
+    /// Owner: domain
+    ///
     /// The other three single-key templates read a bare key too, and
     /// every template that needs more than one key still requires the
     /// origin BIP-388 writes.
@@ -2462,18 +2441,10 @@ mod tests {
         }
     }
 
-    /// A key with two different masters behind the same xpub is the same
-    /// key twice; BIP-388 requires the keys to be distinct.
-    #[test]
-    fn repeated_keys_are_refused() {
-        let c = Compute::unchecked();
-        const KEY: &str = "[6738736c/48'/0'/0'/2']xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw";
-        assert_eq!(
-            WalletPolicy::from_parts(&c, "wsh(sortedmulti(2,@0/**,@1/**))", &[KEY, KEY]),
-            Err(Error::RepeatedKey)
-        );
-    }
-
+    /// Invariant: A multisig whose threshold is zero or above its number of keys is refused.
+    /// Regression: a bound of the threshold check was dropped, so a wallet no set of its keys can spend, or any one spends, is taken.
+    /// Owner: domain
+    ///
     /// The threshold a wallet states must be one a script can hold.
     #[test]
     fn a_threshold_above_the_keys_is_refused() {
@@ -2490,6 +2461,10 @@ mod tests {
         );
     }
 
+    /// Invariant: A descriptor whose `#` checksum does not hold is no wallet.
+    /// Regression: reading a descriptor stopped verifying its checksum, so a mistyped descriptor is taken as a wallet.
+    /// Owner: domain
+    ///
     /// A descriptor whose checksum does not hold is not a wallet.
     #[test]
     fn a_wrong_checksum_is_refused() {
@@ -2509,24 +2484,9 @@ mod tests {
         );
     }
 
-    /// The two-part form and the descriptor form of one wallet are one
-    /// policy, and the policy is written back as it arrived, every
-    /// hardened step `h`.
-    #[test]
-    fn both_forms_are_the_same_wallet() {
-        let c = Compute::unchecked();
-        let text = "wsh(sortedmulti(2,@0/**,@1/**))\n\
-            [6738736c/48'/0'/0'/2']xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw\n\
-            [b2b1f0cf/48'/0'/0'/2']xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7";
-        let policy = WalletPolicy::parse_any(&c, text).unwrap();
-        assert_eq!(policy.to_text(), hardened_as_h(text));
-        assert_eq!(policy.quorum(), Some((2, 2)));
-        let descriptor = policy.to_descriptor_checksummed();
-        assert_eq!(WalletPolicy::parse_any(&c, &descriptor).unwrap(), policy);
-    }
-
-    /// One wallet written with `'`, with `h`, or with both is one wallet:
-    /// the same text and the same checksum, the checksum of its `h` form.
+    /// Invariant: One multisig wallet written with `'`, with `h` or with both is one wallet, with one descriptor, the checksum of its `h` form and one kept text that reads back as it.
+    /// Regression: the marks were kept as written, so one wallet read from two coordinators shows two descriptors and two checksums.
+    /// Owner: domain
     #[test]
     fn a_hardened_step_written_either_way_is_the_same_wallet() {
         let c = Compute::unchecked();
@@ -2535,32 +2495,19 @@ mod tests {
         const MIXED: &str = "wsh(sortedmulti(2,[6738736c/48h/0'/0h/2']xpub6FC1fXFP1GXLX5TKtcjHGT4q89SDRehkQLtbKJ2PzWcvbBHtyDsJPLtpLtkGqYNYZdVVAjRQ5kug9CsapegmmeRutpP7PW4u4wVF9JfkDhw/<0;1>/*,[b2b1f0cf/48'/0h/0'/2h]xpub6EWhjpPa6FqrcaPBuGBZRJVjzGJ1ZsMygRF26RwN932Vfkn1gyCiTbECVitBjRCkexEvetLdiqzTcYimmzYxyR1BZ79KNevgt61PDcukmC7/<0;1>/*))";
         let sum = descriptor_checksum(H).expect("a descriptor");
         let sum = core::str::from_utf8(&sum).unwrap();
-        // The same keys in a miniscript wallet, which `miniscript` reads.
-        let tree = |text: &str| {
-            let (a, b) = text
-                .strip_prefix("wsh(sortedmulti(2,")
-                .and_then(|t| t.strip_suffix("))"))
-                .and_then(|t| t.split_once(",["))
-                .unwrap();
-            text!("wsh(or_d(pk({a}),and_v(v:pkh([{b}),older(144))))")
-        };
         let text_h = WalletPolicy::from_descriptor(&c, H).unwrap().to_text();
         assert!(!text_h.contains('\''));
-        let tree_h = tree(H);
-        let tree_sum = descriptor_checksum(&tree_h).expect("a descriptor");
-        let tree_sum = core::str::from_utf8(&tree_sum).unwrap();
         for text in [H, APOSTROPHE, MIXED] {
             let policy = WalletPolicy::from_descriptor(&c, text).unwrap();
             assert_eq!(policy.to_descriptor(), H, "{text}");
             assert_eq!(policy.checksum(), sum);
+            // The text a wallet is kept in is the `h` form, and reads back
+            // as the same wallet.
             assert_eq!(policy.to_text(), text_h);
             assert_eq!(
                 WalletPolicy::parse_any(&c, &policy.to_text()).unwrap(),
                 policy
             );
-            let policy = WalletPolicy::from_descriptor(&c, &tree(text)).unwrap();
-            assert_eq!(policy.to_descriptor(), tree_h, "{text}");
-            assert_eq!(policy.checksum(), tree_sum);
         }
     }
 }

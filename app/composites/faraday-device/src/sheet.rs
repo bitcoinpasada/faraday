@@ -6,9 +6,10 @@ use faraday_kernel::View;
 use faraday_kernel::medium::Words;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
-use faraday_organisms::{ButtonModel, ButtonsModel, HoldModel, HoldTone, Offered, Shown, Style};
+use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Shown, Style};
 use faraday_port::values::Anchor;
-use faraday_secrets::{Ack, Answer, InVault, Keep, Plain, SecretOut, Then};
+use faraday_present::plain_sheet::{PlainPresses, plain_sheet};
+use faraday_secrets::{Ack, Answer, InVault, Keep, SecretOut, Then};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -77,47 +78,21 @@ pub(crate) fn secrets<'s>(
         let vault = read.out().is_some_and(|o| !matches!(o.keep, Keep::None))
             && view.vaults.current().is_some()
             && !read.held().key;
-        return Some(plain_sheet(plain, vault, view));
+        return Some(plain_sheet(
+            plain,
+            view,
+            PlainPresses {
+                hold: press(faraday_secrets::Press::Hold),
+                cancel: press(faraday_secrets::Press::Cancel),
+                vault: (vault && plain.then == Then::Secret)
+                    .then(|| press(faraday_secrets::Press::Vault)),
+                id: HOLD,
+                scroll: SCROLL,
+            },
+        ));
     }
     read.out()
         .map(|out| out_sheet(out, read.held(), read.answer(), view))
-}
-
-/// **Save without encryption?**: where the file goes and how safe that is, the hold that saves
-/// it, and Put it in a vault where the secret can go into the open vault and is not there
-/// already, else Cancel.
-fn plain_sheet<'s>(plain: &'s Plain, vault: bool, view: &View<'s>) -> DialogModel<'s, Press> {
-    let noun = Words::of(&EN, view.facts.medium).noun();
-    let first = Text::fill(
-        EN.plain_goes_on,
-        &[plain.name.as_str(), plain.on.as_str(), noun],
-    );
-    let second = Text::fill(EN.plain_stick_exposed, &[noun, noun]);
-    let blocks = vec![
-        Block::Headline(Shown::plain(EN.plain_title)),
-        Block::Heading(Shown::made(first)),
-        Block::Heading(Shown::made(second)),
-        Block::Hold(HoldModel {
-            label: Shown::plain(EN.plain_hold),
-            tone: HoldTone::Error,
-            id: HOLD,
-            offered: Offered::Yes(press(faraday_secrets::Press::Hold)),
-        }),
-    ];
-    let other = if vault && plain.then == Then::Secret {
-        button(
-            Shown::plain(EN.plain_into_vault),
-            Style::Tonal,
-            faraday_secrets::Press::Vault,
-        )
-    } else {
-        button(
-            Shown::plain(EN.secret_out_cancel),
-            Style::Text,
-            faraday_secrets::Press::Cancel,
-        )
-    };
-    dialog(blocks, vec![other])
 }
 
 /// Whether the key a secret would be saved as has a passphrase or an extension the vault could
@@ -129,6 +104,23 @@ fn keeps_a_passphrase(keep: &Keep, view: &View<'_>) -> bool {
     let keys = view.session.keys();
     keys.position(*fp)
         .is_some_and(|i| keys.find(*fp).is_some_and(|k| k.has_passphrase) || keys.has_extension(i))
+}
+
+/// **Keep its codex32 set** and **Keep its BIP-85 origin** for a seed the sheet saves into a
+/// vault, each ticked while the record keeps it; none for another secret or a seed with neither.
+fn keeps<'s>(keep: &Keep, view: &View<'_>) -> Option<Block<'s, Press>> {
+    let Keep::Key { fp, left, .. } = keep else {
+        return None;
+    };
+    let keeps: Vec<(u8, bool)> = faraday_present::keep::fields_of(view, *fp)
+        .into_iter()
+        .map(|n| (n, !left.contains(&n)))
+        .collect();
+    (!keeps.is_empty()).then(|| {
+        faraday_present::keep::rows(&EN, &keeps, |k| {
+            Offered::Yes(press(faraday_secrets::Press::Field(keeps[k].0)))
+        })
+    })
 }
 
 /// The secret waiting: what it is and who can use it, where it can go (the open vault, or
@@ -169,6 +161,9 @@ fn out_sheet<'s>(
                     &[vault.as_str()],
                 ))));
             } else {
+                // A seed's codex32 set and BIP-85 origin go in with it while ticked (`main`'s
+                // `secret_keeps`).
+                blocks.extend(keeps(&out.keep, view));
                 foot.push(button(
                     Shown::plain(EN.plain_into_vault),
                     Style::Filled,

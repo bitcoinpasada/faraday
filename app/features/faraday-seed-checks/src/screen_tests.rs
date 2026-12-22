@@ -587,7 +587,7 @@ fn a_word_typed_lands_in_its_cell() {
     assert!(tap(&mut s, &view, &format!("{} words", 15)));
 }
 
-/// Invariant: On the word keyboard a candidate the screen offers is a pill: pressing it puts that word in the next cell.
+/// Invariant: On the word keyboard the keys typed stand in the next word's cell, and a candidate the screen offers is a pill: pressing it puts that word in the cell.
 /// Regression: The candidate pills are drawn with a press the grid does not take, or the chosen word lands in no cell.
 /// Owner: app
 #[test]
@@ -604,7 +604,10 @@ fn a_candidate_chosen_lands_in_its_cell() {
     ));
     assert!(tap(&mut s, &view, EN.entry_type_the_words));
     type_in(&mut s, "aband", &view);
-    assert!(drawn(&s, &view).cells.is_empty());
+    assert_eq!(
+        drawn(&s, &view).cells,
+        vec![("1".to_owned(), "aband".to_owned())]
+    );
     assert!(tap(&mut s, &view, "abandon"));
     assert_eq!(
         drawn(&s, &view).cells,

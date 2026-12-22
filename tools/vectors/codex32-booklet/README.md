@@ -2,7 +2,7 @@
 
 The tables of the codex32 booklet ("Shamir Secret Sharing Codex"), black
 and white edition, revision of 2023-03-07, transcribed from its PDF, for
-`core/faraday-bip/tests/all/codex32_sheets.rs` and the crypto
+`core/faraday-bip/tests/it/codex32_sheets.rs` and the crypto
 cross-check's codex32 area (`tools/crosscheck/area_codex32.py`).
 
 Source: `https://secretcodex32.com/docs/2023-03-07--bw.pdf`, listed on

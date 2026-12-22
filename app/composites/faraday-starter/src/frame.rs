@@ -13,7 +13,6 @@ use faraday_port::system::Os;
 use faraday_strings::Strings;
 use faraday_templates::screen::{Destination, FrameModel};
 
-use crate::state::built;
 use crate::{Page, Press};
 
 /// What the product declares of the frame: the page shown, the page Back leads to, and whether
@@ -31,17 +30,10 @@ pub struct Fill {
     pub guide: Option<&'static str>,
 }
 
-/// The four places the rail or the bar goes to, in order (§3.1d): Home, Make while it is built,
-/// Tools and Guide. A page that is one of them lights it; a task page lights none.
+/// The four places the rail or the bar goes to, in order (§3.1d): Home, Make, Tools
+/// and Guide. A page that is one of them lights it; a task page lights none.
 fn destinations() -> impl Iterator<Item = Page> {
-    [
-        Some(Page::Home),
-        built::MAKE.then_some(Page::MakeCards),
-        Some(Page::Tools),
-        Some(Page::Guide),
-    ]
-    .into_iter()
-    .flatten()
+    [Page::Home, Page::MakeCards, Page::Tools, Page::Guide].into_iter()
 }
 
 /// Whether `page` is one of the destinations' own pages.

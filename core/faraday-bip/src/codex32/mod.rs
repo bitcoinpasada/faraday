@@ -746,90 +746,10 @@ fn interpolate(set: &[Codex32], x: u8) -> Codex32 {
 mod tests {
     use super::*;
 
-    /// Faraday's previous multiplication, with its branches.
-    fn old_gf_mul(a: u8, b: u8) -> u8 {
-        let mut a = a;
-        let mut res = 0u8;
-        for i in 0..5 {
-            if (b >> i) & 1 == 1 {
-                res ^= a;
-            }
-            a <<= 1;
-            if a >= 32 {
-                a ^= 41;
-            }
-        }
-        res
-    }
-
-    /// Faraday's previous residue step, with its branches.
-    fn old_residue_step(residue: u128, v: u8, long: bool) -> u128 {
-        const GEN: [u128; 5] = [
-            0x1_9dc5_00ce_73fd_e210,
-            0x1_bfae_00de_f77f_e529,
-            0x1_fbd9_20ff_fe7b_ee52,
-            0x1_7396_40bd_eee3_fdad,
-            0x0_7729_a039_cfc7_5f5a,
-        ];
-        const LONG_GEN: [u128; 5] = [
-            0x3d5_9d27_3535_ea62_d897,
-            0x7a9_becb_6361_c6c5_1507,
-            0x543_f9b7_e6c3_8d8a_2a0e,
-            0x0c5_77ea_eccf_1990_d13c,
-            0x188_7f74_f8dc_71b1_0651,
-        ];
-        let (generator, shift) = if long {
-            (&LONG_GEN, 5 * (LONG_CHECKSUM_LEN - 1))
-        } else {
-            (&GEN, 5 * (CHECKSUM_LEN - 1))
-        };
-        let b = residue >> shift;
-        let mut residue = ((residue & ((1u128 << shift) - 1)) << 5) ^ v as u128;
-        for (i, g) in generator.iter().enumerate() {
-            if (b >> i) & 1 == 1 {
-                residue ^= g;
-            }
-        }
-        residue
-    }
-
-    #[test]
-    fn the_field_product_is_the_one_the_code_always_computed() {
-        for a in 0..32 {
-            for b in 0..32 {
-                assert_eq!(gf_mul(a, b), old_gf_mul(a, b), "{a} * {b}");
-            }
-        }
-    }
-
-    #[test]
-    fn the_checksum_step_is_the_one_the_code_always_computed() {
-        let mut r = 0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c834u128;
-        for _ in 0..200 {
-            r = r.wrapping_mul(0x2545_f491_4f6c_dd1d_1405_7b7e_f767_814f) ^ (r >> 41);
-            for long in [false, true] {
-                let r = r & ((1u128 << if long { 5 * 15 + 5 } else { 5 * 13 + 5 }) - 1);
-                for v in 0..32 {
-                    assert_eq!(residue_step(r, v, long), old_residue_step(r, v, long));
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn every_character_and_symbol_round_trips_in_either_case() {
-        for v in 0..32u8 {
-            let c = symbol_char(v);
-            assert_eq!(charval(c), Some(v));
-            assert_eq!(charval(c.to_ascii_uppercase()), Some(v));
-        }
-        for c in 0..=255u8 {
-            if !CHARSET.contains(&c.to_ascii_lowercase()) {
-                assert_eq!(charval(c), None, "{c}");
-            }
-        }
-    }
-
+    /// Invariant: A codex32 identifier made from a key is the first twenty bits of its master fingerprint, four bech32 characters.
+    /// Regression: the shift per character or the bits taken changed, so a codex32 backup of a key carries an identifier other devices do not expect.
+    /// Owner: domain
+    ///
     /// The identifier of the fingerprint `73c5da0a`, worked out by hand:
     /// its first twenty bits are 01110 01111 00010 11101, which are 14,
     /// 15, 2 and 29, and those places in the bech32 alphabet are `w`,

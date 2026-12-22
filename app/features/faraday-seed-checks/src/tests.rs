@@ -1,7 +1,7 @@
 //! My seed makes my wallet: the Seed, Passphrase, Account and Result cards, the refusals a stick
 //! makes, the cards a step back drops, and what a lock leaves. The published vectors are
 //! `tools/vectors/addresses` and, for Bitcoin Core's BIP-44 account, `tools/vectors/seed-check`
-//! (all of Core's rows are read in core/faraday-bip/tests/all/core_accounts.rs).
+//! (all of Core's rows are read in core/faraday-bip/tests/it/core_accounts.rs).
 
 use faraday_app_test::{TestView, seen};
 use faraday_bip::keys::Network;
@@ -608,4 +608,27 @@ fn keep_is_refused_before_the_self_test_and_with_a_stick() {
         Some(FlowRefusal::Own(Refusal::Stick(_)))
     ));
     assert!(<SeedChecks as Feature>::refuses(&s, &keep, &ready.ctx().view).is_none());
+}
+
+/// Invariant: Practice's sample seed is refused on the Seed card before the self-test has passed and while a stick is in the way, as a seed typed there is.
+/// Regression: The sample's words were taken with a stick in, or before the self-test (main's `seed_sample_shown`).
+/// Owner: app
+#[test]
+fn the_sample_seed_waits_for_the_self_test_and_the_stick() {
+    let ready = TestView::demo().with_selftest_passed();
+    let stick = TestView::demo()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let s = crate::screen_tests::begun(&ready, false);
+    let sample = Msg::Own(Own::Press(Press::Sample));
+    let refused = |v: &TestView| <SeedChecks as Feature>::refuses(&s, &sample, &v.ctx().view);
+    assert!(matches!(
+        refused(&TestView::demo()),
+        Some(FlowRefusal::Own(Refusal::SelfTest))
+    ));
+    assert!(matches!(
+        refused(&stick),
+        Some(FlowRefusal::Own(Refusal::Stick(_)))
+    ));
+    assert!(refused(&ready).is_none());
 }

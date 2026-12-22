@@ -109,3 +109,38 @@ fn a_wallet_scanned_at_home_is_loaded_while_a_slot_waits() {
     );
     assert_eq!(run.page(), super::home_scan::home_page(), "Home stays");
 }
+
+/// Invariant: While a slot of a multisig being made waits for a cosigner's key, a description Home's Scan reads that does not load leaves the scan taking that key: shown next, it stands in the slot.
+/// Regression: The scan came back as plain Home's Scan, which said the account key was not taken, and the slot stayed empty.
+/// Owner: app
+#[test]
+fn a_cosigners_key_shown_after_a_description_not_loaded_stands_in_its_slot() {
+    use super::home_scan::{description_not_loading, says_not_loaded};
+    let mut run = key_1_held();
+    run.touch(&Press::App(AppPress::Open(super::Page::Device(
+        faraday_device::Page::Home,
+    ))));
+    run.rest();
+    run.touch(&open_scan());
+    run.fixtures
+        .camera_sees_qr(description_not_loading().as_bytes());
+    run.rest();
+    assert!(says_not_loaded(&run.texts()), "{:?}", run.texts());
+    assert!(run.fixtures.camera_running(), "the scan stays open");
+    run.fixtures.camera_sees_qr(KEY.as_bytes());
+    run.rest();
+    assert!(!run.fixtures.camera_running(), "{:?}", run.texts());
+    assert!(
+        has(&run, &create_press(C::Scan(2))),
+        "Make a new wallet asks for Key 3: {:?}",
+        run.texts()
+    );
+    let shown = run.texts();
+    let name = faraday_strings::fill(EN.create_slot_mark, &["2"]);
+    let row = shown.iter().rposition(|t| *t == name);
+    assert!(
+        row.and_then(|i| shown.get(i + 1))
+            .is_some_and(|t| t.contains("0f056943")),
+        "the key stands in Key 2: {shown:?}"
+    );
+}

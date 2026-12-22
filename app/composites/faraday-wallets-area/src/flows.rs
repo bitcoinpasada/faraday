@@ -78,6 +78,35 @@ impl State {
 }
 
 impl State {
+    /// The flows in progress here, one each, in the order the counts of
+    /// [`State::in_progress`] list them: what the session pane's In progress group resumes.
+    #[must_use]
+    pub fn begun(&self) -> Vec<session::Going> {
+        use session::Going;
+        let (wallet_flows, tools) = self.backup_flow.inner().begun_by_tab();
+        let backed = self.backup.begun();
+        let after_create = backed && self.backup.inner().after_create();
+        let mut flows = Vec::new();
+        if self.create.begun() || after_create || wallet_flows > 0 {
+            flows.push(Going::Create);
+        }
+        if self.restore.begun() {
+            flows.push(Going::Restore);
+        }
+        if backed && !after_create {
+            flows.push(Going::Backup);
+        }
+        if tools > 0 {
+            flows.push(Going::Keys);
+        }
+        if self.spend_backup.begun() {
+            flows.push(Going::Spend);
+        }
+        flows
+    }
+}
+
+impl State {
     /// The sticks the backup flow in progress waits for, for the stick pills.
     #[must_use]
     pub fn backup_sticks(&self) -> Option<faraday_backup_flow::SticksWanted> {

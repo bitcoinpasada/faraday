@@ -6,7 +6,9 @@ use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, ProgressLineModel, RowModel, Shown, Style,
 };
 use faraday_present::aids::Aids;
+use faraday_present::key_block::over_addresses;
 use faraday_present::pick::wallet_name;
+use faraday_present::vault_keys::{locked, to_load};
 use faraday_present::{ChoiceLine, FlowPress, PickDecl, PickTake, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
@@ -14,7 +16,7 @@ use faraday_text::Text;
 use crate::Lines;
 use crate::Refusal;
 use crate::around::{Around, Withheld, strays, withheld};
-use crate::slots::{can_sign, lonely};
+use crate::slots::{any_short, can_sign, lonely, vault_holds_missing};
 use crate::{
     Answer, Came, Kind, Own, Page, Press, Question, SpendBackup, Step, held_toward_quorum, needed,
     slots,
@@ -140,6 +142,20 @@ impl ShowFlow for SpendBackup {
             hold: Press::Confirm,
             cancel: Press::Decline,
             ticks: None,
+        })
+    }
+
+    /// The export of two accounts taken on the tab: the template places the account sheet over the
+    /// card; a choice loads that account, Cancel neither.
+    fn account_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::AccountLine<'_, Press>> {
+        Some(faraday_present::AccountLine {
+            ask: self.accounts.asked()?,
+            choose: Press::Which,
+            cancel: Press::Decline,
         })
     }
 
@@ -311,15 +327,6 @@ fn keys_marker(w: &WalletView, view: &View<'_>, s: &Strings) -> Text {
     }
 }
 
-/// Whether an open vault holds a key the wallet lacks here.
-fn vault_holds_missing(w: &WalletView, view: &View<'_>) -> bool {
-    slots(w, view.session.keys())
-        .iter()
-        .filter(|slot| !slot.held)
-        .filter_map(|slot| slot.fingerprint)
-        .any(|fp| faraday_present::vault_keys::row_of(view, fp).is_some())
-}
-
 /// What is loaded, of the tab opened with something loaded: a wallet whose keys here can sign is
 /// spent from, another opens on its page, and the line says which; a key no loaded wallet uses
 /// opens as a single-key wallet, and with one the wallet files of Files are offered too, as its
@@ -341,6 +348,9 @@ fn loaded_pick<'s>(view: &View<'s>, s: &'s Strings) -> PickDecl<'s, Press> {
                 if vault_holds_missing(w, view) {
                     line.push('\n');
                     line.push_str(s.spend_backup_an_open_vault);
+                } else if let Some(v) = locked(view).1.first() {
+                    line.push('\n');
+                    line.push_str(&Text::fill(s.missing_keys_line_locked, &[&v.name]));
                 }
                 Press::OpenWallet(w.id)
             };
@@ -389,6 +399,14 @@ impl SpendBackup {
                 Style::Filled,
                 wallet.map_or(Press::CarryOn, |w| Press::SpendFrom(w.id)),
             )]));
+        }
+        // A wallet short of keys that no open vault holds: the locked vault its row names.
+        let short = any_short(view);
+        if let Some(v) = locked(view).1.into_iter().next().filter(|_| short) {
+            let label = Shown::made(Text::fill(s.spend_backup_unlock_n, &[&v.name]));
+            let press = Press::Unlock(v.file);
+            let unlock = named_button(self, view, label, Style::Outlined, press);
+            blocks.push(Block::Buttons(vec![unlock]));
         }
         if !lonely(view).is_empty() {
             blocks.push(say(s.spend_backup_keys_without_wallet));
@@ -549,11 +567,15 @@ impl SpendBackup {
         a: &Around,
     ) -> Vec<Block<'s, Pressed>> {
         let session = view.session;
-        let mut blocks = Vec::new();
         let starting = self.came().is_empty() && self.route().is_none() && !a.ready;
+        let mut blocks = self.vault_ways(view, s);
+        // An open vault's Load is the way forward: one filled button on the page.
+        let loads = !to_load(view).is_empty();
         blocks.push(say(s.spend_backup_scan_or_type));
         let scan_style = if a.ready {
             Style::Outlined
+        } else if loads {
+            Style::Tonal
         } else {
             Style::Filled
         };
@@ -741,6 +763,34 @@ impl SpendBackup {
         blocks
     }
 
+    /// The vaults of Files, where one is held with something to bring: **Unlock {vault}** for each
+    /// locked one, **Load from {vault}** for each open one that keeps what the session lacks, and
+    /// the line that goes on to what is on paper. Empty with none.
+    fn vault_ways<'s>(&self, view: &View<'_>, s: &'s Strings) -> Vec<Block<'s, Pressed>> {
+        let way = |words, name: &Text, style, press| {
+            let label = Shown::made(Text::fill(words, &[name.as_str()]));
+            named_button(self, view, label, style, press)
+        };
+        let mut ways = Vec::new();
+        for v in to_load(view) {
+            let press = Press::LoadFrom(v.file);
+            ways.push(way(s.load_sheet_title, &v.name, Style::Filled, press));
+        }
+        for v in locked(view).1 {
+            let press = Press::Unlock(v.file);
+            ways.push(way(
+                s.spend_backup_unlock_n,
+                &v.name,
+                Style::Outlined,
+                press,
+            ));
+        }
+        if ways.is_empty() {
+            return Vec::new();
+        }
+        vec![Block::Buttons(ways), say(s.spend_backup_bring_in_paper)]
+    }
+
     /// What came in, a line each, newest last: the seeds still loaded and the files still in Files.
     fn came_rows(&self, view: &View<'_>, s: &Strings) -> Vec<Text> {
         let session = view.session;
@@ -809,6 +859,7 @@ impl SpendBackup {
                 ),
             ]));
             blocks.push(say(s.spend_backup_receive_address));
+            blocks.extend(over_addresses(view, wallet, s));
             if withheld(wallet, view) == Withheld::Held {
                 blocks.push(back_up_first(s));
             } else if let Some(first) = Lines::first_receive(self.lines()) {
@@ -899,12 +950,21 @@ impl SpendBackup {
             Style::Filled,
             Press::ShowWallet,
         )]));
+        // A wallet worked out from seeds is compared with the one on the online computer.
+        if let Some(g) = self.guess(standing) {
+            blocks.push(say(if g.tried().is_empty() {
+                s.spend_backup_open_online_wallet
+            } else {
+                s.spend_backup_open_this_one
+            }));
+        }
         if let Some(lines) = self.lines() {
             for (head, list) in [
                 (s.spend_backup_receive, lines.receive()),
                 (s.spend_backup_change, lines.change()),
             ] {
                 blocks.push(say(head));
+                blocks.extend(over_addresses(view, wallet, s));
                 if hold == Withheld::Held {
                     blocks.push(back_up_first(s));
                     continue;

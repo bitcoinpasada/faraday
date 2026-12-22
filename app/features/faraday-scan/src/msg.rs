@@ -1,4 +1,4 @@
-use faraday_kernel::{Message, ScanFor, Ticket};
+use faraday_kernel::{FileId, Message, ScanFor, Ticket};
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_port::camera;
@@ -22,12 +22,31 @@ pub enum Msg {
     /// screen is the only secret on it (F349). Withheld: it may be a secret.
     #[withheld]
     Shown(QrShow),
+    /// Files' Show as QR, on a file of the Outbox: its bytes are read and shown.
+    File(FileId),
+    /// The session's answer to that read, with the ticket of the ask and the file: none where the
+    /// file went. Withheld: the file may hold a secret.
+    #[withheld]
+    FileRead(Ticket, FileId, Option<Bytes>),
     /// The pace chosen on the Qr sheet is kept in the settings.
     Saved,
     /// The Outbox's answer to the code's picture put there under this name: taken or not.
     Written(Text, bool),
     /// A parent asks for a scan of this kind: the scan asks the camera to come on.
     Ask(ScanFor),
+    /// A parent shows what a code held, read as this kind, as the read card with the camera never
+    /// asked (the contents of a Krux code opened elsewhere that have no place there): only the
+    /// ways over listed, those the parent routes, are offered. Scan again goes on as this ask.
+    /// Withheld: it may be a secret.
+    #[withheld]
+    Held(ScanFor, Kind, Bytes, Vec<faraday_scan_part::Way>),
+    /// The wallet description Home's Scan read was not loaded, and why, in words: the scan opens
+    /// again for this ask, with the line saying so and the camera on for the next code (F356 point
+    /// 9).
+    Refused(ScanFor, faraday_text::Text),
+    /// The asker's line under the picture while its scan is open (Transfer's Receive: what was
+    /// saved), until the next code is read.
+    Say(faraday_scan_part::Receive),
     /// The page the sidebar's scan stands beside was left: a scan in the pane ends.
     PaneLeft,
     /// The text the camera's decoder read, and what it is: it goes to the parent, and the camera
@@ -128,6 +147,9 @@ pub enum Out {
     /// bytes and what it is.
     #[withheld]
     Code(Kind, Bytes),
+    /// A whole file Transfer's Receive read, its parts together: the scan stays open for the next.
+    #[withheld]
+    Received(faraday_scan_part::Whole),
     /// A way over taken from the read card, with the code it carries.
     #[withheld]
     Way(Gone),

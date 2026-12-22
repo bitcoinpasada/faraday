@@ -59,6 +59,7 @@ class NoCrateTests(unittest.TestCase):
         for d in ("fuzz", "fuzz/faraday"):
             self.put(f"{d}/Cargo.toml", CRATE)
             self.put(f"{d}/README.md", README)
+        self.put("tools/fuzz-sweeps.missing", "decode\n")
         self.assertEqual(self.run_main()[0], 0)
 
     def test_a_crate_whose_table_lacks_a_target_still_fails(self):

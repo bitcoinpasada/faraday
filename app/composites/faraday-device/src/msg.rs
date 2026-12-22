@@ -88,6 +88,15 @@ pub enum Msg {
     /// Check this setup, on a wallet file of Files: Check a multisig setup begins and takes the
     /// file as its setup.
     CheckSetup(faraday_kernel::FileId),
+    /// Load, on a file of Files that holds a key: Files loads it, and one share of a seed opens
+    /// Add a key with the share in.
+    LoadKeyFile(faraday_kernel::FileId),
+    /// Restore from the share files of Files, all of them.
+    RestoreShares,
+    /// Use the key, on a key file of Files: Make a new wallet opens, or the one under way goes on.
+    UseKeyFile,
+    /// Back up, on the file of a loaded wallet: that wallet's backup begins.
+    BackUpFile(faraday_kernel::FileId),
     /// New key pressed, from any page: it opens, or waits under the Pull sheet while a stick is
     /// in.
     NewKey,
@@ -137,6 +146,14 @@ pub enum Msg {
     /// `ScannedCode`.
     #[withheld]
     ReadCode(faraday_scan::Kind, faraday_port::bytes::Bytes),
+    /// What a Krux code held that the scanner reads, for the page its sheet was opened for (none
+    /// for the Krux codes tool's own read): taken where its kind goes. Withheld: it may be a
+    /// secret.
+    #[withheld]
+    KruxContents(
+        Option<faraday_keys_area::KruxFor>,
+        faraday_port::bytes::Bytes,
+    ),
     /// The scan feature read this text: the area that asked for the scan is told.
     #[withheld]
     Scanned(SecretText),
@@ -161,6 +178,9 @@ pub enum Msg {
     /// What Home's Scan brought into the session is held (a key, a wallet, a PSBT): Home is shown
     /// and its row marked Just scanned (F356).
     Landed(faraday_kernel::session::Landed),
+    /// The wallet description this read was not loaded, and why, in words: what read it says so and
+    /// stays open (F356 point 9).
+    ScanRefused(faraday_files_area::ReadBy, faraday_text::Text),
     /// Spend from a backup started over, or ended with this ending: the open spend goes with it.
     SpendGone(Option<faraday_kernel::Ending>),
     /// A way over taken from the scan's read card, with its code: the scan has ended, the area
@@ -178,12 +198,6 @@ impl Press {
 }
 
 impl Msg {
-    /// New key's page was left: the keys area drops what the worksheet held.
-    #[must_use]
-    pub fn keys_left() -> Msg {
-        Msg::Keys(faraday_keys_area::Msg::Left)
-    }
-
     /// A page of the device was left (A13): the area that owns it is told, so every page of
     /// every area sends its flows `Notice::Left` through this one place, whatever the page and
     /// however it was left. The menu pages that hold nothing (Home, the Tools catalog, the Check
@@ -442,9 +456,9 @@ pub enum Out {
     Away(FrameSheet),
     /// Load a published sample (03 §4.4).
     Sample(SampleAsk),
-    /// A key's row of the session pane was pressed: the frame opens its details on the page shown,
-    /// or closes them where they stand open.
-    Row(faraday_kernel::KeyId),
+    /// A key's or a held file's row of the session pane was pressed: the frame opens its details on
+    /// the page shown, or closes them where they stand open.
+    Row(faraday_kernel::session::Opened),
     /// A stick's visit shows the Files page: the parent keeps the flow page it leaves
     /// (`Page::returns_after_visit`) and opens Files.
     Visit,

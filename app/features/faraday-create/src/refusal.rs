@@ -74,4 +74,7 @@ pub enum Told {
     NotFiled(faraday_keys::Refusal),
     /// A held key's file waits to be written.
     Waits(Text, faraday_port::values::Medium),
+    /// The wallet the confirmation sheet's hold added: its name and how many of its keys nothing
+    /// vouches for.
+    Added(Text, usize),
 }

@@ -64,8 +64,23 @@ pub(crate) const TOOLS: Anchor = Anchor {
     scope: "starter.Tools",
     n: 0,
 };
-/// The anchors the area declares: the Tools destination's.
-pub const ANCHORS: &[Anchor] = &[TOOLS, MAKE];
+/// The sheet that asks for the hold before a received secret is saved.
+pub(crate) const PLAIN: Anchor = Anchor {
+    scope: "starter.Plain",
+    n: 0,
+};
+/// Where that sheet's scroll stands.
+pub(crate) const PLAIN_SCROLL: Anchor = Anchor {
+    scope: "starter.Plain.Scroll",
+    n: 0,
+};
+/// That sheet's hold.
+pub(crate) const PLAIN_HOLD: Anchor = Anchor {
+    scope: "starter.Plain.Hold",
+    n: 0,
+};
+/// The anchors the area declares: the Tools and Make destinations' and the plain-save sheet's.
+pub const ANCHORS: &[Anchor] = &[TOOLS, MAKE, PLAIN, PLAIN_SCROLL, PLAIN_HOLD];
 /// Where the Make destination's scroll stands.
 pub(crate) const MAKE: Anchor = Anchor {
     scope: "starter.Make",

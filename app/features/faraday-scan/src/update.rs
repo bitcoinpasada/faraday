@@ -1,6 +1,9 @@
-use faraday_kernel::session::{Admit, PublicFile, PutOutbox};
+use faraday_kernel::session::{Admit, FileKind, FileView, PublicFile, PutOutbox, ReadFile};
 use faraday_kernel::settings::{Choice, Set};
-use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, ScanFor, View};
+use faraday_kernel::shared::HeldFiles;
+use faraday_kernel::{
+    Carried, Ctx, Effects, FactsChanged, Feature, FileId, Notice, Public, ScanFor, View,
+};
 use faraday_port::Order;
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
@@ -265,6 +268,8 @@ pub enum Said {
     Waits(Text, faraday_port::values::Medium),
     /// The Outbox would not take the code's picture.
     NotKept,
+    /// The signed message's key waits for its backup, so its file is shown as no code.
+    WaitsBackup,
 }
 
 /// Why a message is refused before `update` sees it.
@@ -272,6 +277,19 @@ pub enum Said {
 pub enum Refusal {
     /// A way that loads a key, or Scan again, while a stick is in: the stick comes out first.
     StickIn,
+}
+
+/// A new scan starts afresh: the last one's parts, card and stream are gone, and its camera, if it
+/// ran, is turned off before it is asked again.
+fn begin(state: &mut State, ask: ScanFor, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let running = state.camera_on();
+    let room = state.room;
+    state.end();
+    state.ask = Some(ask);
+    // The sidebar's Scan stands in the pane where the last frame stood it and there is no camera
+    // to choose between (`main`'s `pane_seen`).
+    state.pane = room && ask == ScanFor::Home && cx.view.facts.cameras.len() <= 1;
+    ask_camera(state, running, cx)
 }
 
 impl Feature for Scan {
@@ -286,18 +304,27 @@ impl Feature for Scan {
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
-            Msg::Ask(ask) => {
-                // A new scan starts afresh: the last one's parts, card and stream are gone, and
-                // its camera, if it ran, is turned off before it is asked again.
-                let running = state.camera_on();
-                let room = state.room;
+            Msg::Ask(ask) => begin(state, ask, cx),
+            Msg::Held(ask, kind, code, taken) => {
+                // The card stands where a picture would, and no camera is asked for it.
+                let off = camera_off(state);
                 state.end();
                 state.ask = Some(ask);
-                // The sidebar's Scan stands in the pane where the last frame stood it and there is
-                // no camera to choose between (`main`'s `pane_seen`).
-                state.pane = room && ask == ScanFor::Home && cx.view.facts.cameras.len() <= 1;
-                ask_camera(state, running, cx)
+                state
+                    .part
+                    .show_held(cx.compute, kind, code.expose(), &taken);
+                off
             }
+            Msg::Refused(ask, why) => {
+                let fx = begin(state, ask, cx);
+                state.part.refuse_loaded(why);
+                fx
+            }
+            Msg::Say(line) if state.open() => {
+                state.part.say(line);
+                Effects::none()
+            }
+            Msg::Say(_) => Effects::none(),
             Msg::PaneLeft if state.in_pane() => pressed(state, Press::Cancel, cx),
             Msg::PaneLeft => Effects::none(),
             Msg::Read(kind, text) => {
@@ -366,6 +393,33 @@ impl Feature for Scan {
                 }
                 Err(e) => Effects::none().note(Said::Cannot(e.into())),
             },
+            Msg::File(id) => {
+                match outbox_file(&cx.view, id) {
+                    // A signed message is no code while its key waits for its backup.
+                    Some(f) if message_waits(f, &cx.view.facts.held_files) => {
+                        Effects::none().note(Said::WaitsBackup)
+                    }
+                    Some(_) => {
+                        let ticket = state.reading.begin();
+                        Effects::none().change(ReadFile(id), (ticket, id), |(ticket, id), done| {
+                            Msg::FileRead(ticket, id, done.ok())
+                        })
+                    }
+                    None => Effects::none(),
+                }
+            }
+            // A late answer, or a file that went, shows nothing.
+            Msg::FileRead(ticket, id, got) => {
+                if !state.reading.take(ticket) {
+                    return Effects::none();
+                }
+                match (outbox_file(&cx.view, id), got) {
+                    (Some(f), Some(bytes)) => {
+                        Effects::none().then(Msg::Show(crate::QrShow::waiting(f, &bytes)))
+                    }
+                    _ => Effects::none(),
+                }
+            }
             Msg::Saved => Effects::none(),
             // The picture waits for the stick.
             Msg::Written(name, true) => {
@@ -448,6 +502,16 @@ impl Feature for Scan {
     }
 }
 
+/// Whether the file is a signed message whose key waits for its backup.
+pub(crate) fn message_waits(f: &FileView, held: &HeldFiles) -> bool {
+    f.kind == FileKind::Message && held.holds(f.name.as_str())
+}
+
+/// The file of the Outbox with this handle.
+fn outbox_file<'v>(view: &View<'v>, id: FileId) -> Option<&'v FileView> {
+    view.session.outbox().iter().find(|f| f.id == id)
+}
+
 /// One code of the scan's stream: the part puts it together and says what it is; a whole code
 /// the ask takes goes to the parent as text and the camera goes off, one it does not take is
 /// shown as the read card with the camera off, and a part or a refusal leaves the camera on
@@ -459,6 +523,10 @@ fn code_read(state: &mut State, ask: ScanFor, input: Input, cx: &Ctx<'_>) -> Eff
     };
     let _ = faraday_scan_part::update(&mut state.part, msg, cx);
     match state.part.take_fed() {
+        // Receive saves each whole file and goes on reading until Cancel.
+        Some(Fed::Whole(whole)) if ask == ScanFor::Transfer => {
+            Effects::none().out(Out::Received(whole))
+        }
         Some(Fed::Whole(whole)) if loads_a_key(ask, whole.kind()) && cx.view.facts.stick_in() => {
             // A key does not load with a stick in, and the camera stays on to try again.
             drop(whole);

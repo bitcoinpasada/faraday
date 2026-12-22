@@ -144,7 +144,9 @@ pub enum Own {
     },
     /// The wallet confirmation sheet's hold: the wallet of several keys is added.
     Confirm,
-    /// The sheet's Cancel: the wallet is not added.
+    /// The account sheet's choice of an export's account.
+    Which(faraday_present::account::Account),
+    /// Either sheet's Cancel: the wallet is not added.
     Decline,
     /// The session's answer to the wallet confirmed on the sheet.
     Confirmed {
@@ -188,6 +190,10 @@ pub enum Own {
     Rebuild,
     /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
+    /// Unlock the vault of this file of Files, and come back here.
+    Unlock(FileId),
+    /// Load from the open vault of this file of Files.
+    LoadFrom(FileId),
     /// Copy files in from a stick.
     Stick,
     /// Lock, before a stick goes in.
@@ -248,6 +254,9 @@ pub enum Out {
     Ask(Ask),
     /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
+    /// The vault of this file of Files, by its name: its Unlock, coming back here, or the Load
+    /// sheet of it open, over this page.
+    Vault(FileId, Text, faraday_kernel::feature::VaultAsk),
     /// Show the wallet as a QR code.
     ShowWallet(WalletId),
     /// The spend open on Spend's page is given up.
@@ -325,6 +334,10 @@ pub enum Press {
     Rebuild,
     /// Sign the PSBT in this file of Files.
     UsePsbt(FileId),
+    /// Unlock the vault of this file of Files, and come back here.
+    Unlock(FileId),
+    /// Load from the open vault of this file of Files.
+    LoadFrom(FileId),
     /// Ask for the stick.
     Stick,
     /// Ask for a lock.
@@ -341,7 +354,9 @@ pub enum Press {
     Sample,
     /// The wallet confirmation sheet's hold.
     Confirm,
-    /// The wallet confirmation sheet's Cancel.
+    /// The account sheet's choice of an export's account.
+    Which(faraday_present::account::Account),
+    /// The wallet confirmation sheet's Cancel, or the account sheet's.
     Decline,
 }
 
@@ -375,6 +390,8 @@ impl core::convert::From<Press> for Own {
             Press::UseFile(file) => Own::UseFile(file),
             Press::Rebuild => Own::Rebuild,
             Press::UsePsbt(file) => Own::UsePsbt(file),
+            Press::Unlock(file) => Own::Unlock(file),
+            Press::LoadFrom(file) => Own::LoadFrom(file),
             Press::Stick => Own::Stick,
             Press::Lock => Own::Lock,
             Press::ShowWallet => Own::ShowWallet,
@@ -383,6 +400,7 @@ impl core::convert::From<Press> for Own {
             Press::StartOverNot => Own::StartOverNot,
             Press::Sample => Own::Sample,
             Press::Confirm => Own::Confirm,
+            Press::Which(account) => Own::Which(account),
             Press::Decline => Own::Decline,
         }
     }

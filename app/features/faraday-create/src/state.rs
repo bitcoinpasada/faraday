@@ -79,10 +79,14 @@ pub(crate) enum Shows {
 pub(crate) struct Flight {
     /// The wallet is being added.
     pub(crate) adding: bool,
+    /// Slots a wallet made from another still wants from an open vault, each with its key.
+    pub(crate) wanted: Vec<(u8, faraday_bip::keys::Fingerprint)>,
     /// A cosigner's key waits for the network `Follow` answers.
     pub(crate) following: bool,
     /// The keys ticked on the sheet whose hold is adding its wallet, and the wallet it listed.
     pub(crate) ticked: Option<(Box<faraday_bip::policy::WalletPolicy>, Vec<bool>)>,
+    /// How many keys of the wallet the hold is adding nothing vouches for.
+    pub(crate) unchecked: usize,
     /// The wallet is being marked checked.
     pub(crate) marking: bool,
     /// The wallet is being taken back.

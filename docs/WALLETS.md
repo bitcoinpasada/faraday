@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one") is built in the sheet every flow and Files place (`faraday-present`'s `confirm`: `given_checksum`, `WalletConfirm::with_given`), and Make a new wallet's and Read a Bitcoin Core wallet's sheets, which are given no checksum, follow it, and the Inbox's loader and Add this wallet on Check a multisig setup's Result pass the checksum of the text they read; Restore draws no sheet (a wallet it holds back is confirmed by its Continue, its keys not shown); Sign a transaction's register sheet is drawn by the sheet's own maker (`confirm::register_dialog`), its keys the key block's with their ticks, its checksum worked out as the rule has it for a transaction; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back, and the receive address a held key's wallet shows in Create's and Restore's Check, is checked, and so is §3.4's key path line and a repeated key's line on the sheet and on Check a multisig setup's Result): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one") is built in the sheet every flow and Files place (`faraday-present`'s `confirm`: `given_checksum`, `WalletConfirm::with_given`), and Make a new wallet's and Read a Bitcoin Core wallet's sheets, which are given no checksum, follow it, and the Inbox's loader and Add this wallet on Check a multisig setup's Result pass the checksum of the text they read; Restore draws no sheet (a wallet it holds back is confirmed by its Continue, its keys not shown); Sign a transaction's register sheet is drawn by the sheet's own maker (`confirm::register_dialog`), its keys the key block's with their ticks, its checksum worked out as the rule has it for a transaction; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back, and the receive address a held key's wallet shows in Create's and Restore's Check, is checked, and so is §14 (keys from a vault, a wallet from another and the path on Check), and §3.4's key path line and a repeated key's line on the sheet and on Check a multisig setup's Result): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -584,7 +584,7 @@ wallet from this one** opens Create filled from that wallet: Kind and
 Quorum closed and changeable, Kind with an **Account** stepper starting
 at the lowest account no loaded wallet of the same keys and kind uses,
 every key here (or loaded from an open vault) at that account
-(`NewKind::path_at`), a cosigner's xpub kept only at the wallet's own
+(`NewKind::path_with`), a cosigner's xpub kept only at the wallet's own
 account and script type and otherwise "Needs Key n's xpub at account
 n", the name proposed "{wallet} · account n".
 
@@ -1731,7 +1731,7 @@ with its backup finished.
   **Change**: Kind, Quorum, the **Account** (starting at the lowest no
   loaded wallet of the same keys and kind uses, so Continue throughout makes
   a separate wallet) and each Key slot. A key here, or in an open vault,
-  gives its account key at the chosen account (`NewKind::path_at`); a
+  gives its account key at the chosen account (`NewKind::path_with`); a
   cosigner's key held only as an xpub cannot, so at the wallet's own account
   and script type it stays and otherwise its slot is Someone else, reading
   "Needs Key n's xpub at account n". The name proposed is "{wallet} ·
@@ -1748,13 +1748,12 @@ with its backup finished.
   in the mono face (`m/84'/0'/0'`). When the keys' paths differ, each key's
   fingerprint and path, separated by " · "; a key with no origin reads "no
   path given". It is worked out once, when the wallet is made
-  (`create::paths_text`).
+  (`Paths::of`).
 - **Change beside the path takes the wallet back**: the card with the
   Account row opens on its stepper, Check and Keys are no longer done, the
   keys stay in their slots, and Keys' Continue makes the wallet again at the
   account then chosen. A wallet Create added is removed from the session;
-  one found already loaded stays. The setup flow of the vaults is put back
-  as it was, and a move of money waiting for the wallet forgets it. Change
-  is offered only while nothing has used the wallet: its backup has not
-  begun, the setup flow is where it was when the wallet was made, and the
-  wallet is the last one added; otherwise the row shows the path alone.
+  one found already loaded stays. The slots of keys removed since the wallet
+  was made are emptied. Change is offered only while nothing has used the
+  wallet: its backup has not begun and the wallet is the last one added;
+  otherwise the row shows the path alone.

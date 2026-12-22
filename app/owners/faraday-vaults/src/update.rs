@@ -39,6 +39,9 @@ impl Feature for Vaults {
         read_marks(state, cx);
         let fx = fx.and(crate::files_kept::ask(state, cx));
         crate::files_kept::refresh(state, cx);
+        state
+            .open
+            .refresh_copies(&state.file_shas, &state.summaries);
         fx
     }
 
@@ -49,6 +52,9 @@ impl Feature for Vaults {
         read_marks(state, cx);
         let fx = fx.and(crate::files_kept::ask(state, cx));
         crate::files_kept::refresh(state, cx);
+        state
+            .open
+            .refresh_copies(&state.file_shas, &state.summaries);
         fx
     }
 
@@ -668,6 +674,7 @@ pub(crate) fn take_back_lost_keys(state: &mut State, cx: &Ctx<'_>) {
 /// copy of it from Files is this session's (public facts: a SHA-256 of a vault file).
 fn record_seals(state: &mut State) {
     use faraday_vault_seal::How;
+    crate::seals::count_lines(state);
     let from = state.open.seals_read.min(state.seal.outcomes().len());
     let sealed: Vec<(Option<VaultId>, [u8; 32], u64)> = state.seal.outcomes()[from..]
         .iter()
@@ -837,6 +844,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                     waits_for: state.open.waits_for(o.id),
                 })
                 .collect();
+            let known = crate::seals::known(state, cx.compute);
+            state.seal.know(known);
             // The seal starts its outcomes again: each is read once.
             state.open.seals_read = 0;
             let fx = faraday_vault_seal::lock(
@@ -971,9 +980,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
 /// the vault card's, whose Lock is the app's Lock and seals every open vault. What waits in the
 /// nonce history is written into the vault first, as at every seal (`None` while a seal is under
 /// way, or when `id` is not open), and a made key whose `.keyx` was deleted is taken back, as at
-/// every seal. The seal's own messages come back as `Msg::Seal`.
+/// every seal. `None` too for a vault an item moved out of waits elsewhere unsealed
+/// (`Open::lock_first`, which names that vault). The seal's own messages come back as `Msg::Seal`.
 pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<Msg, Out>> {
     state.open.each().iter().find(|o| o.id == id)?;
+    if state.open.lock_first(id).is_some() {
+        return None;
+    }
     take_back_lost_keys(state, cx);
     history::seal_one(state, cx.compute, id);
     signed::seal_one(state, cx.compute, id);
@@ -985,6 +998,8 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
         named: false,
         waits_for: state.open.waits_for(id),
     };
+    let known = crate::seals::known(state, cx.compute);
+    state.seal.know(known);
     state.open.seals_read = 0;
     let fx = faraday_vault_seal::lock_one(&mut state.seal, &mut state.open.store, target, cx)?;
     // A vault with nothing to write is closed inside the call: the owner is put in step as at a
@@ -1234,6 +1249,8 @@ pub(crate) fn save_plan(
         }
     }
     let mut made = Vec::new();
+    // Each plan records the counts of the wallet's other vaults (VAULT §11).
+    let seen = crate::seals::known(state, c);
     for &v in &targets {
         #[rustfmt::skip]
         let extras: Vec<String> = plan::extras_of( // public text: places' labels
@@ -1259,6 +1276,7 @@ pub(crate) fn save_plan(
             notes: save.notes.as_deref(),
             edits: &save.edits,
             replaced: &save.replaced,
+            seen: &seen,
         };
         match plan::prepare(&state.open.store, c, v, &src) {
             Ok(Some(p)) => made.push((v, p)),
@@ -1393,6 +1411,7 @@ fn made_vault(
         copies: vec![made.sha],
         parents: Vec::new(),
         seen: None,
+        wallets: Vec::new(),
     });
     let open = faraday_vault_unlock::Open {
         file: made.file,
@@ -1429,15 +1448,16 @@ fn kept(
             cx,
         ),
         // An older copy is held unread: Unlock asks **Open this copy?** (VAULT §11).
-        Ok(_) if let Some(held) = &state.open.held => {
-            let (mine, seen) = held_counts(state, held);
+        Ok(_)
+            if let Some(held) = &state.open.held
+                && let Some(older) = state.open.warned(held.vault.id).cloned() =>
+        {
             let fx = Vaults::update(
                 state,
-                Msg::Unlock(faraday_vault_unlock::Msg::Older(
-                    faraday_vault_unlock::Older { mine, seen },
-                )),
+                Msg::Unlock(faraday_vault_unlock::Msg::Older(older)),
                 cx,
-            );
+            )
+            .and(crate::seals::tell(state, cx));
             // A backup flow's unlock ends on the flow's card, where the question is not drawn:
             // the copy stays locked, as Keep locked leaves it, and the flow is told.
             if crate::flow_unlock::asks(state, from) {
@@ -1446,7 +1466,11 @@ fn kept(
                 fx
             }
         }
-        Ok(key_file) => opened_vault(state, from, key_file, cx),
+        Ok(key_file) => {
+            let fx = opened_vault(state, from, key_file, cx);
+            // Its plans may name another vault open as an older copy.
+            fx.and(crate::seals::tell(state, cx))
+        }
     }
 }
 
@@ -1492,28 +1516,12 @@ fn tile_opens(state: &mut State, tool: faraday_kernel::Tool, cx: &Ctx<'_>) -> Ef
         })
 }
 
-/// The counts **Open this copy?** says: the copy's own and the highest seen.
-fn held_counts(state: &State, held: &crate::state::HeldCopy) -> (u64, u64) {
-    let mine = state
-        .open
-        .store
-        .seal_state(held.vault.id)
-        .map_or(0, |(_, s)| s.count);
-    let seen = held
-        .prior
-        .as_ref()
-        .and_then(|p| p.seen)
-        .map_or(mine, |(c, _)| c);
-    (mine, seen)
-}
-
 /// **Open this copy?** answered: **Open** makes the held copy an open vault as any unlock does;
 /// **Keep locked** closes it unread, with its key, and puts back what was remembered of it.
 fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(held) = state.open.held.take() else {
         return Effects::none();
     };
-    let (mine, seen) = held_counts(state, &held);
     let crate::state::HeldCopy {
         vault,
         prior,
@@ -1521,16 +1529,12 @@ fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, O
     } = held;
     let from = vault.source;
     if open {
-        let id = vault.id;
         state.open.each.push(vault);
         let fx = opened_vault(state, from, key_file, cx);
         // Its head goes on saying what was asked.
-        return fx.and(Vaults::update(
-            state,
-            Msg::Contents(faraday_vault_contents::Msg::Older(id, mine, seen)),
-            cx,
-        ));
+        return fx.and(crate::seals::tell(state, cx));
     }
+    state.open.unwarn(vault.id);
     state.open.store.close(vault.id);
     state.summaries.put_back(&vault.vault_id, prior);
     // A backup flow that asked for this file is told the vault stays locked.
@@ -1574,6 +1578,7 @@ fn opened_vault(
     if let Some(id) = state.open.each().last().map(|o| o.id) {
         history::opened(state, cx.view.settings.nonce_history, id);
         signed::opened(state, cx.view.settings.seal_amounts, id);
+        crate::seals::remember(state, cx.compute, id);
     }
     let mut fx = history::told(state, before);
     // What the vault keeps is read before the owners that follow vaults are told.
@@ -1672,7 +1677,7 @@ pub(crate) fn keep(
     // A copy older than one seen since power-on, or of the same count with other changes, is
     // asked about before it opens (VAULT §11): never refused.
     let prior = state.summaries.of(&vault_id).cloned();
-    let asks = prior.as_ref().and_then(|p| p.asks(count, sha)).is_some();
+    let asks = prior.as_ref().and_then(|p| p.asks(count, sha));
     // The bytes opened are a copy of the vault seen, even where the vault is held at an
     // older-copy dialog (`main`'s `vault_unlock_held`).
     state.summaries.merge(Summary {
@@ -1683,8 +1688,10 @@ pub(crate) fn keep(
         copies: sha.into_iter().collect(),
         parents: Vec::new(),
         seen: sha.map(|d| (count, d)),
+        wallets: Vec::new(),
     });
-    if asks {
+    // The plans of the vaults open, and its own, may record a copy sealed more often.
+    if crate::seals::unlocked(state, &vault, count, asks) {
         state.open.held = Some(crate::state::HeldCopy {
             vault,
             prior,
@@ -1692,7 +1699,7 @@ pub(crate) fn keep(
         });
         return Ok(None);
     }
-    each.push(vault);
+    state.open.each.push(vault);
     Ok(key_file)
 }
 
@@ -1729,7 +1736,7 @@ fn show_contents(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     shown.and(offered)
 }
 
-/// A vault file of the list is opened: the contents of the vault already open from it, else
+/// A vault file of the list is opened: the contents of the open vault it is a copy of, else
 /// Unlock.
 fn open_file(
     state: &mut State,
@@ -1737,7 +1744,7 @@ fn open_file(
     name: faraday_text::Text,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
-    if let Some(open) = state.open.each().iter().find(|o| o.source == file) {
+    if let Some(open) = state.open.opened_from(file) {
         let msg = faraday_vault_contents::Msg::Show(open.id);
         return Vaults::update(state, Msg::Contents(msg), cx);
     }
@@ -1758,7 +1765,7 @@ fn open_file(
 
 /// A vault file's line in Files asks for the vault on that file (`Top::VaultFile`), each ask its
 /// own arm. Unlock and View contents open the file as the list's Open does: the contents of the
-/// vault open from that very file, else Unlock on it. Load wallet with keys shows the contents of
+/// open vault the file is a copy of, else Unlock on it. Load wallet with keys shows the contents of
 /// the vault open from that file and offers its Load sheet again; for a file no vault is open
 /// from it does nothing (the line is drawn only for an open vault's file).
 fn file_asked(
@@ -1777,6 +1784,15 @@ fn file_asked(
         }
         // Add to vault: the file read, then kept in the open vault as its kind's record.
         VaultAsk::Add => crate::add_file::ask(file, name),
+        // The page that asked stays: the sheet comes over it.
+        VaultAsk::LoadHere => match state.open.opened_from(file).map(|o| o.id) {
+            Some(id) => Vaults::update(
+                state,
+                Msg::Contents(faraday_vault_contents::Msg::OfferHere(id)),
+                cx,
+            ),
+            None => Effects::none(),
+        },
         VaultAsk::LoadWithKeys => {
             let Some(id) = state.open.opened_from(file).map(|o| o.id) else {
                 return Effects::none();
@@ -1835,6 +1851,9 @@ fn contents_out(out: faraday_vault_contents::Out) -> Route<Msg, Out> {
         faraday_vault_contents::Out::RestoreGpg => Route::To(Msg::RestoreGpg),
         // Make a GPG key, Make Secure Boot keys: the app's backup flow makes them.
         faraday_vault_contents::Out::KeyFlow(flow) => Route::Up(Out::KeyFlow(flow)),
+        faraday_vault_contents::Out::Loaded(id) => Route::Up(Out::Shared(
+            faraday_kernel::shared::Changed::Vaults(vaults::Changed::Loaded(id)),
+        )),
         // Set the time is the settings owner's page: the root opens it (`Top::SetTime`).
         faraday_vault_contents::Out::SetTime => Route::Up(Out::SetTime),
         // A secret as a code: the code sheet is the app's, drawn over the page.

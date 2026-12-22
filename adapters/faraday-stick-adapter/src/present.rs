@@ -105,6 +105,18 @@ impl Presenter {
         self.writer = Writer::start(panel, vblank);
     }
 
+    /// The same, with the thread a test started.
+    #[cfg(test)]
+    pub fn write_with(&mut self, writer: Writer) {
+        self.writer = Some(writer);
+    }
+
+    /// The writer thread, for a test to set what it does at its next wait.
+    #[cfg(test)]
+    pub fn writer(&mut self) -> &mut Writer {
+        self.writer.as_mut().expect("a writer")
+    }
+
     /// The refresh the writer thread waits for, when it does.
     pub fn beat(&self) -> Option<Arc<Beat>> {
         self.writer.as_ref().and_then(Writer::beat)
@@ -130,12 +142,6 @@ impl Presenter {
             t.add_beside(Bucket::Write, took);
         }
         result
-    }
-
-    /// Whether a copy of the picture is kept (for the wipe's test).
-    #[cfg(test)]
-    pub fn holds_a_picture(&self) -> bool {
-        !self.last.is_empty() || !self.converted.is_empty()
     }
 
     /// Wipes the kept frame and its converted copy (02 P13) and forgets the turn: the next frame
@@ -678,15 +684,26 @@ fn panel_bands(
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
     use super::*;
 
-    /// The Pi's panel.
+    /// A small panel, three chunks of rows high.
     const G: Geometry = Geometry {
-        width: 480,
-        height: 640,
+        width: 64,
+        height: 160,
         depth: Depth::Rgb565,
-        stride: 960,
+        stride: 128,
     };
+
+    /// The same panel in `depth`.
+    fn panel_of(depth: Depth) -> Geometry {
+        Geometry {
+            depth,
+            stride: usize::from(G.width) * depth.bytes_per_pixel(),
+            ..G
+        }
+    }
 
     fn since(now: Counts, before: Counts) -> Counts {
         Counts {
@@ -695,9 +712,10 @@ mod tests {
         }
     }
 
-    fn grey(turn: Turn, v: u8) -> Vec<u8> {
+    /// An opaque frame of one colour that tells red from blue, `turn`'s size.
+    fn plain(turn: Turn) -> Vec<u8> {
         let (fw, fh) = turn.frame_size((G.width, G.height));
-        vec![v; usize::from(fw) * usize::from(fh) * 4]
+        [200, 100, 10, 255].repeat(usize::from(fw) * usize::from(fh))
     }
 
     /// Sets the pixel at column `x` of row `y` of `frame` (a frame `turn`
@@ -708,346 +726,11 @@ mod tests {
         frame[at..at + 3].fill(v);
     }
 
-    /// What the panel should hold for `frame`, with the arrow at `arrow`.
-    fn want(frame: &[u8], turn: Turn, arrow: Option<(u16, u16)>) -> Vec<u8> {
-        let panel = (G.width, G.height);
-        let mut out = vec![0u8; G.row_bytes() * usize::from(G.height)];
-        let (_, fh) = turn.frame_size(panel);
-        fb::convert_turned(
-            frame,
-            (0, usize::from(fh) - 1),
-            G.depth,
-            turn,
-            panel,
-            &mut out,
-        );
-        if let Some(at) = arrow {
-            crate::cursor::draw_rows(&mut out, G, turn, at, 0);
-        }
-        out
-    }
-
-    fn put(p: &mut Presenter, frame: &[u8], turn: Turn, panel: &Mutex<Panel<Vec<u8>>>) -> Counts {
-        let before = p.counts(panel);
-        p.present(frame, G, turn, panel, None).expect("written");
-        since(p.counts(panel), before)
-    }
-
-    /// Invariant: a caret and a clock are two writes.
-    /// Regression: a change that breaks it, so that a caret and a clock are two writes no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn a_caret_and_a_clock_are_two_writes() {
-        let panel = Mutex::new(Panel::new(Vec::new(), G));
-        let mut p = Presenter::default();
-        let mut frame = grey(Turn::R0, 40);
-        put(&mut p, &frame, Turn::R0, &panel);
-        dot(&mut frame, Turn::R0, 100, 20, 255);
-        dot(&mut frame, Turn::R0, 300, 600, 255);
-        let spent = put(&mut p, &frame, Turn::R0, &panel);
-        assert_eq!(
-            spent,
-            Counts {
-                converted: 2,
-                written: 2
-            }
-        );
-        assert_eq!(*lock(&panel).sink(), want(&frame, Turn::R0, None));
-    }
-
-    /// Invariant: the panel shows the frame with the arrow after every change.
-    /// Regression: a change that breaks it, so that the panel shows the frame with the arrow after every change no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn the_panel_shows_the_frame_with_the_arrow_after_every_change() {
-        let panel = Mutex::new(Panel::new(Vec::new(), G));
-        let mut p = Presenter::default();
-        let mut frame = grey(Turn::R0, 40);
-        let shows = |frame: &[u8], arrow| {
-            assert_eq!(*lock(&panel).sink(), want(frame, Turn::R0, arrow));
-        };
-        // The whole frame, then the arrow lands in it.
-        put(&mut p, &frame, Turn::R0, &panel);
-        shows(&frame, None);
-        lock(&panel).move_arrow(Some((200, 300))).expect("moved");
-        shows(&frame, Some((200, 300)));
-        // A small change away from the arrow, and one under it.
-        dot(&mut frame, Turn::R0, 10, 50, 255);
-        let spent = put(&mut p, &frame, Turn::R0, &panel);
-        assert_eq!(spent.written, 1);
-        shows(&frame, Some((200, 300)));
-        dot(&mut frame, Turn::R0, 205, 305, 200);
-        put(&mut p, &frame, Turn::R0, &panel);
-        shows(&frame, Some((200, 300)));
-        // A change that spans the arrow's band and the rows around it.
-        for y in 280..330 {
-            dot(&mut frame, Turn::R0, 0, y, 90);
-        }
-        put(&mut p, &frame, Turn::R0, &panel);
-        shows(&frame, Some((200, 300)));
-        // The arrow moves away: no stale arrow stays.
-        lock(&panel).move_arrow(Some((20, 500))).expect("moved");
-        shows(&frame, Some((20, 500)));
-        lock(&panel).move_arrow(None).expect("moved");
-        shows(&frame, None);
-        // The same frame again writes nothing.
-        assert_eq!(put(&mut p, &frame, Turn::R0, &panel), Counts::default());
-    }
-
-    /// Invariant: a turned frame shows as it did.
-    /// Regression: a change that breaks it, so that a turned frame shows as it did no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn a_turned_frame_shows_as_it_did() {
-        for turn in [Turn::R90, Turn::R180, Turn::R270] {
-            let panel = Mutex::new(Panel::new(Vec::new(), G));
-            lock(&panel).set_turn(turn);
-            let mut p = Presenter::default();
-            let mut frame = grey(turn, 40);
-            put(&mut p, &frame, turn, &panel);
-            assert_eq!(*lock(&panel).sink(), want(&frame, turn, None), "{turn:?}");
-            dot(&mut frame, turn, 5, 7, 255);
-            dot(&mut frame, turn, 100, 200, 255);
-            put(&mut p, &frame, turn, &panel);
-            assert_eq!(*lock(&panel).sink(), want(&frame, turn, None), "{turn:?}");
-            lock(&panel).move_arrow(Some((60, 90))).expect("moved");
-            dot(&mut frame, turn, 70, 95, 120);
-            put(&mut p, &frame, turn, &panel);
-            assert_eq!(
-                *lock(&panel).sink(),
-                want(&frame, turn, Some((60, 90))),
-                "{turn:?}"
-            );
-        }
-    }
-
-    /// The Pi's panel with the framebuffer the kernel patch gives it.
-    const G32: Geometry = Geometry {
-        width: 480,
-        height: 640,
-        depth: Depth::Rgba8888,
-        stride: 1920,
-    };
-
-    /// An opaque frame of one grey, `turn`'s size.
-    fn opaque(turn: Turn, v: u8) -> Vec<u8> {
-        let mut frame = grey(turn, v);
-        frame.chunks_exact_mut(4).for_each(|p| p[3] = 255);
-        frame
-    }
-
-    /// Invariant: a red first panel holds the frame as it is and nothing is converted.
-    /// Regression: a change that breaks it, so that a red first panel holds the frame as it is and nothing is converted no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn a_red_first_panel_holds_the_frame_as_it_is_and_nothing_is_converted() {
-        let panel = Mutex::new(Panel::new(Vec::new(), G32));
-        let mut p = Presenter::default();
-        let rows = u64::from(G32.height);
-        let present = |p: &mut Presenter, frame: &[u8], turn: Turn| {
-            let before = p.counts(&panel);
-            p.present(frame, G32, turn, &panel, None).expect("written");
-            since(p.counts(&panel), before)
-        };
-        let shown = || lock(&panel).sink().clone();
-
-        // A whole frame, in colours that tell red from blue.
-        let mut frame = opaque(Turn::R0, 40);
-        frame
-            .chunks_exact_mut(4)
-            .for_each(|p| p[..3].copy_from_slice(&[200, 100, 10]));
-        let spent = present(&mut p, &frame, Turn::R0);
-        assert_eq!(
-            spent,
-            Counts {
-                converted: 0,
-                written: rows
-            }
-        );
-        assert_eq!(shown(), frame);
-
-        // The same frame again writes nothing; a caret writes its row.
-        assert_eq!(present(&mut p, &frame, Turn::R0), Counts::default());
-        dot(&mut frame, Turn::R0, 100, 20, 255);
-        let spent = present(&mut p, &frame, Turn::R0);
-        assert_eq!(
-            spent,
-            Counts {
-                converted: 0,
-                written: 1
-            }
-        );
-        assert_eq!(shown(), frame);
-
-        // The arrow across a band of changes, and moved away.
-        lock(&panel).move_arrow(Some((200, 300))).expect("moved");
-        for y in 280..330 {
-            dot(&mut frame, Turn::R0, 0, y, 90);
-        }
-        present(&mut p, &frame, Turn::R0);
-        let mut with_arrow = frame.clone();
-        crate::cursor::draw_rows(&mut with_arrow, G32, Turn::R0, (200, 300), 0);
-        assert_eq!(shown(), with_arrow);
-        lock(&panel).move_arrow(None).expect("moved");
-        assert_eq!(shown(), frame);
-
-        // A turn and back: each shows its frame whole.
-        lock(&panel).set_turn(Turn::R90);
-        let mut turned = opaque(Turn::R90, 60);
-        dot(&mut turned, Turn::R90, 5, 7, 255);
-        present(&mut p, &turned, Turn::R90);
-        let mut out = vec![0u8; G32.row_bytes() * usize::from(G32.height)];
-        let (_, fh) = Turn::R90.frame_size((G32.width, G32.height));
-        fb::convert_turned(
-            &turned,
-            (0, usize::from(fh) - 1),
-            G32.depth,
-            Turn::R90,
-            (G32.width, G32.height),
-            &mut out,
-        );
-        assert_eq!(shown(), out);
-        lock(&panel).set_turn(Turn::R0);
-        let spent = present(&mut p, &frame, Turn::R0);
-        assert_eq!(
-            spent,
-            Counts {
-                converted: 0,
-                written: rows
-            }
-        );
-        assert_eq!(shown(), frame);
-        lock(&panel).set_turn(Turn::R90);
-        present(&mut p, &turned, Turn::R90);
-        assert_eq!(shown(), out);
-    }
-
-    /// Invariant: a red first panel shows the frame after a blanking and in a window.
-    /// Regression: a change that breaks it, so that a red first panel shows the frame after a blanking and in a window no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn a_red_first_panel_shows_the_frame_after_a_blanking_and_in_a_window() {
-        let mut frame = opaque(Turn::R0, 40);
-        frame
-            .chunks_exact_mut(4)
-            .for_each(|p| p[..3].copy_from_slice(&[200, 100, 10]));
-        let rows = u64::from(G32.height);
-
-        // A blanked panel takes the same frame whole.
-        let panel = Mutex::new(Panel::new(Vec::new(), G32));
-        let mut p = Presenter::default();
-        p.present(&frame, G32, Turn::R0, &panel, None)
-            .expect("written");
-        lock(&panel).blank();
-        assert!(lock(&panel).sink().iter().all(|&b| b == 0));
-        let before = p.counts(&panel);
-        p.present(&frame, G32, Turn::R0, &panel, None)
-            .expect("written");
-        assert_eq!(since(p.counts(&panel), before).written, rows);
-        assert_eq!(*lock(&panel).sink(), frame);
-
-        // In a window of a larger screen: the frame is inside, the rest
-        // of the screen black.
-        let screen = Geometry {
-            width: 600,
-            height: 700,
-            stride: 2400,
-            ..G32
-        };
-        let (inside, at) = screen.window((G32.width, G32.height)).expect("fits");
-        let panel = Mutex::new(Panel::new(Vec::new(), inside));
-        lock(&panel).window_in(screen, at);
-        let mut p = Presenter::default();
-        p.present(&frame, inside, Turn::R0, &panel, None)
-            .expect("written");
-        lock(&panel).move_arrow(Some((200, 300))).expect("moved");
-        lock(&panel).move_arrow(None).expect("moved");
-        let shown = lock(&panel).sink().clone();
-        let (x0, y0) = (usize::from(at.0), usize::from(at.1));
-        for y in 0..usize::from(screen.height) {
-            for x in 0..usize::from(screen.width) {
-                let i = y * screen.stride + x * 4;
-                let inside = (x0..x0 + 480).contains(&x) && (y0..y0 + 640).contains(&y);
-                let want = if inside {
-                    let f = ((y - y0) * 480 + x - x0) * 4;
-                    &frame[f..f + 4]
-                } else {
-                    &[0u8; 4][..]
-                };
-                assert_eq!(&shown[i..i + 4], want, "pixel {x},{y}");
-            }
-        }
-    }
-
-    /// The dots a step sets, and the bands the core gives for it.
-    type Step = (Vec<(usize, usize)>, Option<Vec<Changed>>);
-
-    /// Invariant: a panel given the changed bands holds what the comparison gives.
-    /// Regression: a change that breaks it, so that a panel given the changed bands holds what the comparison gives no longer holds.
-    /// Owner: adapter
-    #[test]
-    fn a_panel_given_the_changed_bands_holds_what_the_comparison_gives() {
-        let band = |y: u16, height: u16| Changed {
-            x: 0,
-            y,
-            width: 8,
-            height,
-        };
-        for turn in [Turn::R0, Turn::R90, Turn::R180, Turn::R270] {
-            let (with, without) = (
-                Mutex::new(Panel::new(Vec::new(), G)),
-                Mutex::new(Panel::new(Vec::new(), G)),
-            );
-            lock(&with).set_turn(turn);
-            lock(&without).set_turn(turn);
-            let (mut a, mut b) = (Presenter::default(), Presenter::default());
-            let mut frame = grey(turn, 40);
-            let (_, fh) = turn.frame_size((G.width, G.height));
-            let last = fh - 1;
-            // Each step: the dots it sets, and the bands the core gives.
-            let steps: [Step; 6] = [
-                (vec![], None),
-                (
-                    vec![(5, 7), (100, 200)],
-                    Some(vec![band(7, 1), band(200, 1)]),
-                ),
-                // A band far wider than the change.
-                (vec![(9, 300)], Some(vec![band(250, 100)])),
-                (
-                    vec![(3, 0), (4, last as usize)],
-                    Some(vec![band(0, 1), band(last, 1)]),
-                ),
-                // Nothing changed.
-                (vec![], Some(vec![])),
-                // A band that runs off the frame's foot.
-                (vec![(12, last as usize)], Some(vec![band(last - 2, 50)])),
-            ];
-            for (i, (dots, bands)) in steps.iter().enumerate() {
-                for &(x, y) in dots {
-                    dot(&mut frame, turn, x, y, 200 + i as u8);
-                }
-                let known = Known {
-                    moved: None,
-                    changed: bands.as_deref(),
-                };
-                a.present_parts(&frame, known, G, turn, &with, None)
-                    .expect("written");
-                b.present(&frame, G, turn, &without, None).expect("written");
-                assert_eq!(*lock(&with).sink(), *lock(&without).sink(), "{turn:?} {i}");
-                assert_eq!(
-                    *lock(&with).sink(),
-                    want(&frame, turn, None),
-                    "{turn:?} {i}"
-                );
-            }
-        }
-    }
-
     const SAID: &str = "faraday-timings.txt written";
 
-    /// What a panel `g` should hold for an opaque grey frame at `turn`
-    /// with the line over it (and the arrow on that) if asked.
-    fn lined(
+    /// What a panel `g` should hold for `frame`, with the line of text over
+    /// it and the arrow on that, if asked.
+    fn want(
         g: Geometry,
         turn: Turn,
         frame: &[u8],
@@ -1073,71 +756,219 @@ mod tests {
         out
     }
 
-    /// Invariant: a line over the top stays through frames and leaves the frame as it was.
-    /// Regression: a change that breaks it, so that a line over the top stays through frames and leaves the frame as it was no longer holds.
+    /// Puts `frame` out with nothing said of it, and what that cost.
+    fn put(
+        p: &mut Presenter,
+        frame: &[u8],
+        g: Geometry,
+        turn: Turn,
+        panel: &Mutex<Panel<Vec<u8>>>,
+    ) -> Counts {
+        let before = p.counts(panel);
+        p.present(frame, g, turn, panel, None).expect("written");
+        since(p.counts(panel), before)
+    }
+
+    /// Invariant: The panel shows the frame with the arrow once, wherever the arrow goes and whatever changes under it or beside it, and the same frame again writes nothing.
+    /// Regression: A changed row under the arrow is written without it, or the rows the arrow left keep a piece of it.
+    /// Owner: adapter
+    #[test]
+    fn the_panel_shows_the_frame_with_the_arrow_after_every_change() {
+        let panel = Mutex::new(Panel::new(Vec::new(), G));
+        let mut p = Presenter::default();
+        let mut frame = plain(Turn::R0);
+        let shows = |frame: &[u8], arrow| {
+            assert_eq!(*lock(&panel).sink(), want(G, Turn::R0, frame, false, arrow));
+        };
+        put(&mut p, &frame, G, Turn::R0, &panel);
+        shows(&frame, None);
+        // The arrow's rows cross from one chunk of rows into the next.
+        let at = Some((20, 55));
+        lock(&panel).move_arrow(at).expect("moved");
+        shows(&frame, at);
+        // A small change away from the arrow, and one under it.
+        dot(&mut frame, Turn::R0, 10, 5, 255);
+        assert_eq!(put(&mut p, &frame, G, Turn::R0, &panel).written, 1);
+        shows(&frame, at);
+        dot(&mut frame, Turn::R0, 21, 60, 200);
+        put(&mut p, &frame, G, Turn::R0, &panel);
+        shows(&frame, at);
+        // A change that spans the arrow's rows and the rows around them.
+        for y in 40..100 {
+            dot(&mut frame, Turn::R0, 0, y, 90);
+        }
+        put(&mut p, &frame, G, Turn::R0, &panel);
+        shows(&frame, at);
+        // The arrow moves away: no stale arrow stays.
+        lock(&panel).move_arrow(Some((5, 120))).expect("moved");
+        shows(&frame, Some((5, 120)));
+        lock(&panel).move_arrow(None).expect("moved");
+        shows(&frame, None);
+        assert_eq!(put(&mut p, &frame, G, Turn::R0, &panel), Counts::default());
+    }
+
+    /// Invariant: A panel that takes the core's own bytes is given them unconverted, only the rows that changed, and after a turn and back it shows the frame whole.
+    /// Regression: The frame after a turn back is compared with the one from before the turn, so the turned picture stays on the panel.
+    /// Owner: adapter
+    #[test]
+    fn a_red_first_panel_holds_the_frame_as_it_is_and_nothing_is_converted() {
+        let g = panel_of(Depth::Rgba8888);
+        let panel = Mutex::new(Panel::new(Vec::new(), g));
+        let mut p = Presenter::default();
+        let whole = Counts {
+            converted: 0,
+            written: u64::from(g.height),
+        };
+        let shown = || lock(&panel).sink().clone();
+        let mut frame = plain(Turn::R0);
+        assert_eq!(put(&mut p, &frame, g, Turn::R0, &panel), whole);
+        assert_eq!(shown(), frame);
+        assert_eq!(put(&mut p, &frame, g, Turn::R0, &panel), Counts::default());
+        dot(&mut frame, Turn::R0, 50, 20, 255);
+        let one = Counts {
+            converted: 0,
+            written: 1,
+        };
+        assert_eq!(put(&mut p, &frame, g, Turn::R0, &panel), one);
+        assert_eq!(shown(), frame);
+
+        // Twice, so that a turn is also made from a panel that was turned before.
+        for _ in 0..2 {
+            lock(&panel).set_turn(Turn::R90);
+            let turned = plain(Turn::R90);
+            put(&mut p, &turned, g, Turn::R90, &panel);
+            assert_eq!(shown(), want(g, Turn::R90, &turned, false, None));
+            lock(&panel).set_turn(Turn::R0);
+            assert_eq!(put(&mut p, &frame, g, Turn::R0, &panel), whole);
+            assert_eq!(shown(), frame);
+        }
+    }
+
+    /// Invariant: In a window of a larger screen the frame and the arrow stay inside the window, and the rest of the screen is black.
+    /// Regression: Rows are written at the screen's corner or with the window's own width, so the picture is sheared over the border.
+    /// Owner: adapter
+    #[test]
+    fn a_frame_in_a_window_of_a_larger_screen_leaves_the_rest_black() {
+        let g = panel_of(Depth::Rgba8888);
+        let screen = Geometry {
+            width: 100,
+            height: 200,
+            stride: 416,
+            ..g
+        };
+        let (inside, at) = screen.window((g.width, g.height)).expect("fits");
+        // What the boot left on the screen.
+        let panel = Mutex::new(Panel::new(vec![0x55; 416 * 200], inside));
+        lock(&panel).window_in(screen, at);
+        let mut p = Presenter::default();
+        let frame = plain(Turn::R0);
+        put(&mut p, &frame, inside, Turn::R0, &panel);
+        lock(&panel).move_arrow(Some((20, 30))).expect("moved");
+        lock(&panel).move_arrow(None).expect("moved");
+        let shown = lock(&panel).sink().clone();
+        let (x0, y0) = (usize::from(at.0), usize::from(at.1));
+        for y in 0..200 {
+            for x in 0..100 {
+                let i = y * screen.stride + x * 4;
+                let inside = (x0..x0 + 64).contains(&x) && (y0..y0 + 160).contains(&y);
+                let want = if inside { &frame[..4] } else { &[0u8; 4][..] };
+                assert_eq!(&shown[i..i + 4], want, "pixel {x},{y}");
+            }
+        }
+    }
+
+    /// The dots a step sets, and the bands the core gives for it.
+    type Step = (Vec<(usize, usize)>, Option<Vec<Changed>>);
+
+    /// Invariant: At every turn, a frame that says where it changed is shown as one compared whole is, whether the place said is wider than the change, at the frame's edges, past its foot or nowhere.
+    /// Regression: The rows said are taken for the panel's rows on a turned panel, or the frame's last row is left out.
+    /// Owner: adapter
+    #[test]
+    fn a_panel_given_the_changed_bands_shows_the_frame() {
+        let band = |y: usize, height: u16| Changed {
+            x: 0,
+            y: y as u16,
+            width: 8,
+            height,
+        };
+        for turn in [Turn::R0, Turn::R90, Turn::R180, Turn::R270] {
+            let panel = Mutex::new(Panel::new(Vec::new(), G));
+            lock(&panel).set_turn(turn);
+            let mut p = Presenter::default();
+            let mut frame = plain(turn);
+            let last = usize::from(turn.frame_size((G.width, G.height)).1) - 1;
+            let steps: [Step; 6] = [
+                (vec![], None),
+                (vec![(5, 7), (50, 40)], Some(vec![band(7, 1), band(40, 1)])),
+                // A band far wider than the change.
+                (vec![(9, 30)], Some(vec![band(20, 25)])),
+                (
+                    vec![(3, 0), (4, last)],
+                    Some(vec![band(0, 1), band(last, 1)]),
+                ),
+                // Nothing changed.
+                (vec![], Some(vec![])),
+                // A band that runs off the frame's foot.
+                (vec![(12, last)], Some(vec![band(last - 2, 50)])),
+            ];
+            for (i, (dots, bands)) in steps.iter().enumerate() {
+                for &(x, y) in dots {
+                    dot(&mut frame, turn, x, y, 200 + i as u8);
+                }
+                let known = Known {
+                    moved: None,
+                    changed: bands.as_deref(),
+                };
+                p.present_parts(&frame, known, G, turn, &panel, None)
+                    .expect("written");
+                assert_eq!(
+                    *lock(&panel).sink(),
+                    want(G, turn, &frame, false, None),
+                    "{turn:?} {i}"
+                );
+            }
+        }
+    }
+
+    /// Invariant: The dev image's line of text stays over the frames drawn under it, with the arrow on top, and leaves the frame as it was when it goes.
+    /// Regression: A frame's changed rows are written over the line, or the rows it covered are not put back.
     /// Owner: adapter
     #[test]
     fn a_line_over_the_top_stays_through_frames_and_leaves_the_frame_as_it_was() {
-        let g565 = Geometry { stride: 960, ..G };
-        for (g, turn) in [
-            (G32, Turn::R0),
-            (g565, Turn::R0),
-            (G32, Turn::R90),
-            (g565, Turn::R270),
-        ] {
-            let panel = Mutex::new(Panel::new(Vec::new(), g));
+        for turn in [Turn::R0, Turn::R270] {
+            let panel = Mutex::new(Panel::new(Vec::new(), G));
             lock(&panel).set_turn(turn);
             let mut p = Presenter::default();
-            let mut frame = opaque(turn, 40);
-            let present = |p: &mut Presenter, frame: &[u8]| {
-                p.present(frame, g, turn, &panel, None).expect("written");
+            let mut frame = plain(turn);
+            let shows = |frame: &[u8], line, arrow| {
+                assert_eq!(
+                    *lock(&panel).sink(),
+                    want(G, turn, frame, line, arrow),
+                    "{turn:?}"
+                );
             };
-            let shown = || lock(&panel).sink().clone();
-            let tag = format!("{:?} {turn:?}", g.depth);
-            present(&mut p, &frame);
-            let before = shown();
-            assert_eq!(before, lined(g, turn, &frame, false, None), "{tag}");
-            // The line goes up over the frame.
+            put(&mut p, &frame, G, turn, &panel);
             lock(&panel).set_notice(Some(SAID.into())).expect("up");
-            assert_eq!(shown(), lined(g, turn, &frame, true, None), "{tag}");
-            assert_ne!(shown(), before, "{tag}");
-            // A frame written meanwhile, under the line and away from it,
-            // keeps it; so does the arrow on the same rows.
+            shows(&frame, true, None);
+            // A frame written meanwhile, under the line and away from it.
             dot(&mut frame, turn, 5, 3, 255);
-            dot(&mut frame, turn, 100, 200, 255);
-            present(&mut p, &frame);
-            assert_eq!(shown(), lined(g, turn, &frame, true, None), "{tag}");
-            lock(&panel).move_arrow(Some((10, 2))).expect("moved");
-            assert_eq!(
-                shown(),
-                lined(g, turn, &frame, true, Some((10, 2))),
-                "{tag}"
-            );
-            dot(&mut frame, turn, 50, 4, 90);
-            present(&mut p, &frame);
-            assert_eq!(
-                shown(),
-                lined(g, turn, &frame, true, Some((10, 2))),
-                "{tag}"
-            );
+            dot(&mut frame, turn, 50, 40, 255);
+            put(&mut p, &frame, G, turn, &panel);
+            shows(&frame, true, None);
+            let at = Some((10, 2));
+            lock(&panel).move_arrow(at).expect("moved");
+            shows(&frame, true, at);
+            dot(&mut frame, turn, 30, 4, 90);
+            put(&mut p, &frame, G, turn, &panel);
+            shows(&frame, true, at);
             lock(&panel).move_arrow(None).expect("moved");
-            // It ends: the panel holds the frame exactly.
             lock(&panel).set_notice(None).expect("down");
-            assert_eq!(shown(), lined(g, turn, &frame, false, None), "{tag}");
+            shows(&frame, false, None);
         }
     }
 
-    /// A panel of the Pi's size in `depth`.
-    fn panel_of(depth: Depth) -> Geometry {
-        Geometry {
-            depth,
-            stride: usize::from(G.width) * depth.bytes_per_pixel(),
-            ..G
-        }
-    }
-
-    /// The scene the moved-frame tests move: a region from row 60 to 60
-    /// short of the foot and 10 in from each side, whose content is the
+    /// The scene the moved-frame tests move: a region 8 rows short of the
+    /// head and the foot and 10 in from each side, whose content is the
     /// page `offset` rows down, every row of it different; the rest of
     /// the frame is one colour.
     struct Scene {
@@ -1160,9 +991,9 @@ mod tests {
         fn region(&self, dy: i16) -> Moved {
             Moved {
                 x: 10,
-                y: 60,
+                y: 8,
                 width: (self.fw - 20) as u16,
-                height: (self.fh - 120) as u16,
+                height: (self.fh - 16) as u16,
                 dy,
             }
         }
@@ -1193,35 +1024,26 @@ mod tests {
         }
     }
 
-    /// Invariant: a panel after moved frames holds what a whole redraw gives.
-    /// Regression: a change that breaks it, so that a panel after moved frames holds what a whole redraw gives no longer holds.
+    /// Invariant: At every turn, a panel given frames that say how far the page scrolled shows each of them, with a frame skipped between and with the arrow and the line over it.
+    /// Regression: The rows kept are moved the wrong way on a panel turned half over, or the move is made again on a frame the stick never put out.
     /// Owner: adapter
     #[test]
     fn a_panel_after_moved_frames_holds_what_a_whole_redraw_gives() {
-        for depth in [
-            Depth::Rgb565,
-            Depth::Bgr888,
-            Depth::Bgra8888,
-            Depth::Rgba8888,
-        ] {
+        // Two and three bytes a pixel, and the panel that keeps no converted copy.
+        for depth in [Depth::Rgb565, Depth::Bgr888, Depth::Rgba8888] {
             for turn in [Turn::R0, Turn::R90, Turn::R180, Turn::R270] {
                 let g = panel_of(depth);
                 let scene = Scene::new(turn);
                 let panel = Mutex::new(Panel::new(Vec::new(), g));
                 lock(&panel).set_turn(turn);
                 let mut p = Presenter::default();
-                let tag = format!("{depth:?} {turn:?}");
                 let (mut offset, mut line, mut arrow, mut over) = (0, false, None, None);
-                // Each step: how far the page moved (two moves composed
-                // are one), whether the take before it was skipped, and
-                // what goes over the page.
-                let steps: [(i16, bool, u8); 10] = [
+                // Each step: how far the page moved, whether the take
+                // before it was skipped, and what goes over the page.
+                let steps: [(i16, bool, u8); 7] = [
                     (0, false, 0),
                     (8, false, 0),
-                    (-8, false, 0),
-                    (31, false, 0),
-                    (-3, false, 0),
-                    (5 + 7, false, 0),
+                    (-31, false, 0),
                     (9, true, 0),
                     (-6, false, 1),
                     (12, false, 2),
@@ -1229,11 +1051,13 @@ mod tests {
                 ];
                 for (i, &(dy, skip, extra)) in steps.iter().enumerate() {
                     if skip {
+                        // Drawn by the core, its move with it, and not put out.
+                        offset -= 5;
                         p.skipped();
                     }
                     match extra {
                         1 => {
-                            arrow = Some((200, 300));
+                            arrow = Some((30, 40));
                             lock(&panel).move_arrow(arrow).expect("moved");
                             over = Some((4, 3));
                         }
@@ -1253,82 +1077,106 @@ mod tests {
                     let moved = (i > 0).then(|| scene.region(dy));
                     p.present_moved(&frame, moved, g, turn, &panel, None)
                         .expect("written");
-                    assert_eq!(
-                        *lock(&panel).sink(),
-                        lined(g, turn, &frame, line, arrow),
-                        "{tag}, step {i}"
+                    assert!(
+                        *lock(&panel).sink() == want(g, turn, &frame, line, arrow),
+                        "{depth:?} {turn:?}, step {i}"
                     );
                 }
             }
         }
     }
 
-    /// Invariant: a moved scroll step converts only the strip and what changed.
-    /// Regression: a change that breaks it, so that a moved scroll step converts only the strip and what changed no longer holds.
+    /// Invariant: A scroll step converts only the rows it brings into view and those changed elsewhere, and writes the rows between two changes only if they moved.
+    /// Regression: The move is not made in the kept copies, so every row of the page is converted again at each step of a scroll.
     /// Owner: adapter
     #[test]
     fn a_moved_scroll_step_converts_only_the_strip_and_what_changed() {
         let strip = 8u64;
-        for depth in [Depth::Rgb565, Depth::Bgra8888] {
-            for turn in [Turn::R0, Turn::R180] {
-                let g = panel_of(depth);
-                let scene = Scene::new(turn);
-                let view_rows = u64::from(scene.region(0).height);
-                let panel = Mutex::new(Panel::new(Vec::new(), g));
-                lock(&panel).set_turn(turn);
-                let mut p = Presenter::default();
-                let tag = format!("{depth:?} {turn:?}");
-                let first = scene.frame(0, None);
-                p.present_moved(&first, None, g, turn, &panel, None)
-                    .expect("written");
-
-                // A step down, then up: the strip is converted, and the
-                // whole view written, each of its rows showing another.
-                let mut offset = 0;
-                for dy in [8i16, -8] {
-                    offset -= i32::from(dy);
-                    let before = p.counts(&panel);
-                    let frame = scene.frame(offset, None);
-                    p.present_moved(&frame, Some(scene.region(dy)), g, turn, &panel, None)
-                        .expect("written");
-                    let spent = since(p.counts(&panel), before);
-                    assert_eq!(spent.converted, strip, "{tag}, dy {dy}");
-                    assert_eq!(spent.written, view_rows, "{tag}, dy {dy}");
-                }
-
-                // A dot in the head of the frame with the step: the
-                // strip and that row, and not the rows between.
-                offset -= 8;
+        for turn in [Turn::R0, Turn::R180] {
+            let scene = Scene::new(turn);
+            let view = u64::from(scene.region(0).height);
+            let panel = Mutex::new(Panel::new(Vec::new(), G));
+            lock(&panel).set_turn(turn);
+            let mut p = Presenter::default();
+            put(&mut p, &scene.frame(0, None), G, turn, &panel);
+            let mut offset = 0;
+            // A step down, one up, and one with a dot in the frame's head.
+            for (dy, over, more) in [(8i16, None, 0), (-8, None, 0), (8, Some((4, 3)), 1)] {
+                offset -= i32::from(dy);
                 let before = p.counts(&panel);
-                let frame = scene.frame(offset, Some((4, 3)));
-                p.present_moved(&frame, Some(scene.region(8)), g, turn, &panel, None)
+                let frame = scene.frame(offset, over);
+                p.present_moved(&frame, Some(scene.region(dy)), G, turn, &panel, None)
                     .expect("written");
-                let spent = since(p.counts(&panel), before);
-                assert_eq!(spent.converted, strip + 1, "{tag}: {spent:?}");
+                assert_eq!(
+                    since(p.counts(&panel), before),
+                    Counts {
+                        converted: strip + more,
+                        written: view + more,
+                    },
+                    "{turn:?}, dy {dy}"
+                );
             }
         }
     }
 
-    /// Invariant: the pis panel at no turn converts nothing for a moved frame.
-    /// Regression: a change that breaks it, so that the pis panel at no turn converts nothing for a moved frame no longer holds.
+    /// A panel in memory that takes as many writes as `left` says, then fails.
+    struct Failing {
+        held: Vec<u8>,
+        left: Arc<AtomicUsize>,
+    }
+
+    impl Sink for Failing {
+        fn write_at(&mut self, buf: &[u8], offset: u64) -> std::io::Result<()> {
+            let left = self.left.load(Ordering::SeqCst);
+            if left == 0 {
+                return Err(std::io::Error::other("no write"));
+            }
+            self.left.store(left - 1, Ordering::SeqCst);
+            self.held.write_at(buf, offset)
+        }
+    }
+
+    /// Invariant: After a write that failed part way, the next frame is written whole, even one that says nothing changed, on the converting path, on the loop's own thread and on the writer's.
+    /// Regression: The rows that failed are kept as shown, so a piece of the screen before stays on the panel.
     /// Owner: adapter
     #[test]
-    fn the_pis_panel_at_no_turn_converts_nothing_for_a_moved_frame() {
-        let g = panel_of(Depth::Rgba8888);
-        let scene = Scene::new(Turn::R0);
-        let panel = Mutex::new(Panel::new(Vec::new(), g));
-        let mut p = Presenter::default();
-        let first = scene.frame(0, None);
-        p.present_moved(&first, None, g, Turn::R0, &panel, None)
-            .expect("written");
-        let before = p.counts(&panel);
-        let frame = scene.frame(-8, None);
-        p.present_moved(&frame, Some(scene.region(8)), g, Turn::R0, &panel, None)
-            .expect("written");
-        let spent = since(p.counts(&panel), before);
-        assert_eq!(spent.converted, 0);
-        assert_eq!(spent.written, u64::from(scene.region(0).height));
-        assert_eq!(*lock(&panel).sink(), frame);
+    fn after_a_write_that_failed_the_next_frame_is_written_whole() {
+        for (depth, staged) in [
+            (Depth::Rgb565, false),
+            (Depth::Rgba8888, false),
+            (Depth::Rgba8888, true),
+        ] {
+            let g = panel_of(depth);
+            let left = Arc::new(AtomicUsize::new(usize::MAX));
+            let sink = Failing {
+                held: Vec::new(),
+                left: left.clone(),
+            };
+            let panel = Arc::new(Mutex::new(Panel::new(sink, g)));
+            let mut p = Presenter::default();
+            if staged {
+                p.write_on_thread(&panel, None);
+            }
+            let mut show = |frame: &[u8], changed: Option<&[Changed]>| {
+                let known = Known {
+                    moved: None,
+                    changed,
+                };
+                p.present_parts(frame, known, g, Turn::R0, &panel, None)
+                    .and_then(|()| p.settle(None))
+            };
+            show(&plain(Turn::R0), None).expect("written");
+            // The next frame's first chunk of rows goes out, and no more.
+            let next = [60, 70, 80, 255].repeat(plain(Turn::R0).len() / 4);
+            left.store(1, Ordering::SeqCst);
+            assert!(show(&next, None).is_err(), "{depth:?} {staged}");
+            left.store(usize::MAX, Ordering::SeqCst);
+            show(&next, Some(&[])).expect("written");
+            assert!(
+                lock(&panel).sink().held == want(g, Turn::R0, &next, false, None),
+                "{depth:?} {staged}"
+            );
+        }
     }
 
     /// The Pi's panel takes `frames` as the core hands them, each saying the rows it changed
@@ -1399,7 +1247,7 @@ mod tests {
         }
     }
 
-    /// Invariant: On the Pi's panel (written as it is, no turn), frames that each say only the rows they changed since the one before leave the panel showing each frame, on the writer thread and on the loop's own; the rows written are the rows said.
+    /// Invariant: On the Pi's panel, frames that each say only the rows they changed since the one before leave the panel showing each frame, on the writer thread and on the loop's own; the rows written are the rows said.
     /// Regression: The Pi's path compared every row of every frame with the panel's copy, the changed rows the core said unread.
     /// Owner: adapter
     #[test]

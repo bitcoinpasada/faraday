@@ -42,6 +42,9 @@ pub enum Msg {
     /// Faraday deleted the file of this name on the stick, or wrote over it: the list drops it at
     /// once, and the import ends with none left (`main`'s `import_drop_name`).
     Dropped(StickId, Text),
+    /// The import put off by Later is asked for again, from Home's job: its list comes up on
+    /// Files once more (`main`'s `boot_import::OPEN`).
+    Reopen,
 }
 
 impl From<Press> for Msg {

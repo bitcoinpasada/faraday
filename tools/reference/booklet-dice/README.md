@@ -75,11 +75,11 @@ the bech32 alphabet in value order:
 Q P Z R Y 9 X 8 G F 2 T V D W 0 S 3 J N 5 4 K H C E 6 M U A 7 L
 ```
 
-`faraday_entropy::BOOKLET_TREE` is these characters in lower case. The
+codex32's `CHARSET` (`faraday_bip::codex32`) is these characters in lower case. The
 test `all_32_paths_reach_the_booklets_leaf` in
 `core/faraday-entropy/src/booklet.rs` walks the tree level by level by
 halving the leaves, for all 32 bit patterns, and compares each leaf with
-what `faraday_entropy::booklet_character` reads from rolls that make the
+what `faraday_entropy::booklet::character` reads from rolls that make the
 same bits.
 
 ## Checked

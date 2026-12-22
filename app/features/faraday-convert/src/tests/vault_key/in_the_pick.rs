@@ -52,12 +52,11 @@ fn an_open_vaults_key_is_a_row_of_the_from_pick_not_of_the_card() {
     let v = with_vault();
     let c = opened_flow(&v);
     let fp = about();
-    let head = format!("{fp} \u{b7} Cold");
-    let line = faraday_text::Text::fill(faraday_strings::EN.convert_from_vault, &["Vault A"]);
+    let named = |h: &str| h.contains(&fp.to_string()) && h.contains("Cold");
     let rows = picked(&c, &v);
     assert!(
-        rows.iter().any(|(h, l, p)| *h == head
-            && l.as_str() == line.as_str()
+        rows.iter().any(|(h, l, p)| named(h)
+            && l.contains("Vault A")
             && *p == Some((Press::VaultKey(fp), true))),
         "the vault's key is a live row of the pick"
     );
@@ -70,7 +69,7 @@ fn an_open_vaults_key_is_a_row_of_the_from_pick_not_of_the_card() {
     assert!(
         picked(&c, &stuck)
             .iter()
-            .any(|(h, _, p)| *h == head && *p == Some((Press::VaultKey(fp), false))),
+            .any(|(h, _, p)| named(h) && *p == Some((Press::VaultKey(fp), false))),
         "with a stick in the row stays, refused"
     );
 

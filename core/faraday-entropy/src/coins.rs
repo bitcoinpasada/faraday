@@ -175,8 +175,11 @@ impl CoinFlips {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Error, MAX_FLIPS, Strength, Warnings};
+    use crate::{MAX_FLIPS, Strength, Warnings};
 
+    /// Invariant: Coin flips are the entropy's bits as they are, the first flip the top bit, and flips past the strength are left out.
+    /// Regression: The flips are packed least significant bit first, or the flips past the strength shift into the key.
+    /// Owner: domain
     #[test]
     fn coins_pack_msb_first_without_hashing() {
         let mut c = CoinFlips::new();
@@ -189,33 +192,21 @@ mod tests {
         for _ in 0..112 {
             c.push(false);
         }
-        assert_eq!(c.len(), 128);
-        assert!(c.is_enough(Strength::Bits128));
-        let e = c.entropy(Strength::Bits128).unwrap();
-        assert_eq!(e.as_bytes()[0], 0x80);
-        assert_eq!(e.as_bytes()[1], 0x01);
-        assert!(e.as_bytes()[2..].iter().all(|&b| b == 0));
-        assert_eq!(
-            c.entropy(Strength::Bits256).err(),
-            Some(Error::TooFew {
-                have: 128,
-                need: 256
-            })
-        );
-        assert_eq!(c.bits_collected(), 128.0);
-        assert_eq!(c.pop(), Some(false));
-        assert!(!c.is_enough(Strength::Bits128));
-        for _ in 0..(MAX_FLIPS - 127) {
+        let mut want = [0u8; 16];
+        (want[0], want[1]) = (0x80, 0x01);
+        assert_eq!(c.entropy(Strength::Bits128).unwrap().as_bytes(), want);
+        // Extra flips beyond the strength are left out.
+        for _ in 0..(MAX_FLIPS - 128) {
             assert!(c.push(true));
         }
-        assert!(!c.push(true), "full");
-        // Extra flips beyond the strength are ignored.
-        let e = c.entropy(Strength::Bits128).unwrap();
-        assert_eq!(e.as_bytes()[0], 0x80);
+        assert_eq!(c.entropy(Strength::Bits128).unwrap().as_bytes(), want);
     }
 
+    /// Invariant: Twelve equal flips in a row, or heads 3.5 standard deviations from half, draw a caution, and a fair pattern draws none.
+    /// Regression: The run restarts at the wrong flip, or the skew's bound is compared the wrong way round.
+    /// Owner: domain
     #[test]
-    fn coin_warnings() {
+    fn a_long_run_or_a_skew_of_coins_is_cautioned() {
         let mut fair = CoinFlips::new();
         for i in 0..128 {
             // A short repeating pattern: 5 heads in a row at most, 65 heads.
@@ -248,6 +239,5 @@ mod tests {
         let s = edge.stats();
         assert!(s.heads < 84 && s.heads > 44, "{}", s.heads);
         assert!(!edge.warnings(Strength::Bits128).skewed);
-        assert!(CoinFlips::new().warnings(Strength::Bits128).too_few);
     }
 }

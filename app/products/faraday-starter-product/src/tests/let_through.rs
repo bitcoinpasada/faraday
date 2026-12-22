@@ -9,7 +9,7 @@ use faraday_port::system::{Bus, Camera, Computer, Concern, ConcernKind, Disk, Fa
 use super::Run;
 use crate::Press;
 
-fn home(p: faraday_starter_home::Press) -> impl Fn(&Press) -> bool {
+pub(super) fn home(p: faraday_starter_home::Press) -> impl Fn(&Press) -> bool {
     move |q| *q == Press::Outside(faraday_starter::Press::Home(p.clone()))
 }
 

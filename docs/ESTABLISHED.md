@@ -587,10 +587,10 @@ vault): 66 of 97 name an area, 31 none.
 4. **Every judge `just crosscheck` names is required there.** A missing
    tool fails the run and names it; its version goes into the stamp. In
    `just`, the tests that run an outside program and skip without it
-   (mtools and dosfstools in `core/faraday-fat/tests/judged.rs`,
+   (mtools and dosfstools in `core/faraday-fat/tests/it/judged.rs` and `formatted.rs`,
    `sfdisk` and dosfstools in the Starter's `tests/all/ids.rs`, `sgdisk`,
    `sfdisk`, `blkid` and dosfstools in `core/faraday-boot/tests/table.rs`,
-   mkfs.fat in `core/faraday-files/tests/head.rs`, pykeepass and KeePassXC in
+   mtools and dosfstools in `core/faraday-files/tests/it/foreign.rs`, pykeepass and KeePassXC in
    `core/faraday-vault/tests/`, and the ones this section adds) still skip with a note; `just crosscheck`
    runs those test files with `FARADAY_JUDGES_REQUIRED=1`, under which
    the skip is a failure. The tests that need GnuPG 2.4, paperkey 1.6,

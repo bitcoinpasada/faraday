@@ -92,11 +92,11 @@ impl State {
         &self.add_key
     }
 
-    /// Whether the scan in flight is Add a key's own: a seed or a share it reads is routed by its
-    /// kind.
+    /// Whether the scan in flight is Add a key's own or New key's: a seed, a share or a Krux code
+    /// it reads is routed by its kind.
     #[must_use]
-    pub fn add_key_scans(&self) -> bool {
-        self.asked.add_key_scans()
+    pub fn key_scans(&self) -> bool {
+        self.asked.key_scans()
     }
 
     /// Convert a seed's state.
