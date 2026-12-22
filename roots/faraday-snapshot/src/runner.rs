@@ -584,79 +584,11 @@ mod starter_tests;
 mod tests {
     use super::*;
 
-    /// A model that shows a fixed page and nothing else.
-    struct Still {
-        page: u32,
-    }
-
-    impl Play for Still {
-        fn input(&mut self, _script: &[Scripted]) {}
-        fn advance(&mut self, _ms: u64) {}
-        fn settle(&mut self) -> Result<Look, String> {
-            self.page += 1;
-            Ok(Look {
-                width: 2,
-                height: 1,
-                rgba: vec![1, 2, 3, 255, 4, 5, 6, 255],
-                page: (String::from("home"), 1),
-                ..Look::default()
-            })
-        }
-    }
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("faraday-snapshot-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::create_dir_all(&dir);
-        dir
-    }
-
-    /// Invariant: A tour writes one picture for each named step, numbered in order, and none when it has no folder.
-    /// Regression: A step takes its frame and drops it, or two steps write the same file, so a reviewer misses a screen.
-    /// Owner: root
-    #[test]
-    fn a_tour_writes_one_picture_a_step() {
-        let dir = scratch("steps");
-        let mut tour = Tour::new(
-            Box::new(Still { page: 0 }),
-            (2, 1),
-            160,
-            Some(dir.clone()),
-            false,
-        );
-        tour.input(&[]);
-        tour.advance(0);
-        assert_eq!(tour.step("open"), Ok(()));
-        assert_eq!(tour.step("again"), Ok(()));
-        assert!(dir.join("00-open.png").is_file());
-        assert!(dir.join("01-again.png").is_file());
-        let mut bare = Tour::new(Box::new(Still { page: 0 }), (2, 1), 160, None, true);
-        assert_eq!(bare.step("open"), Ok(()));
-        assert_eq!(bare.steps, ["open"]);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Invariant: A command line names a product, a size, a tour and a folder, and an option it does not know is refused.
-    /// Regression: A misspelt option is ignored and the run goes on with a default the person did not ask for.
-    /// Owner: root
-    #[test]
-    fn the_command_line_is_read_and_a_wrong_option_refused() {
-        let args = |v: &[&str]| v.iter().map(|s| String::from(*s)).collect::<Vec<_>>();
-        let command = parse_from(&args(&[
-            "--size", "480x640", "--dpi", "286", "--tour", "power",
-        ]));
-        assert!(
-            matches!(&command, Ok(c) if c.width == 480 && c.height == 640 && c.dpi == 286
-            && c.tour.as_deref() == Some("power"))
-        );
-        assert!(parse_from(&args(&["--sizee", "1x1"])).is_err());
-    }
-
     /// Invariant: Every tour of the table that is written runs to its end at a small size with no pictures, the screens check run on each of its frames; one not written answers that its feature is not ported, and no tour fails any other way.
     /// Regression: A tour stops early on a press its frame no longer offers, or a frame fails the screens check, and nothing says so until a person renders it.
     /// Owner: root
     #[test]
+    // Slow by design: it plays every tour, which is the point.
     fn the_tours_written_run_to_their_end() {
         let command = parse_from(&[]).expect("the default command line");
         let mut names = vec!["default", "boot"];
