@@ -23,7 +23,7 @@ use super::decode_ways::{decode, open_decode, with_inbox_bytes};
 use super::messages_ways::open_by_search;
 use super::stick_secrets::{plug, with_a_stick_at_hand};
 use super::{
-    KeysPress, Kit, ORDINARY, Run, at_child_value, create_press, keys_press, open_keys_page,
+    KeysPress, Kit, ORDINARY, Run, at_child_value, create_press, files_press, keys_press, open_keys_page,
     sign_press, vanity_press, vanity_searched, with_typed,
 };
 use crate::{AppPress, Press};
@@ -356,12 +356,11 @@ fn a_seed_in_files_takes_its_passphrase_from_the_on_screen_keyboard() {
     let mut run =
         super::files_menu_offers::on_files_at((480, 640, 286), "typed-seed", &[seed], &[], &[]);
     run.watch_text();
-    let press = super::files_press;
-    run.bring_where(press(|p| {
+    run.bring_where(files_press(|p| {
         matches!(p, Files::Found(faraday_files_area::Offer::MakeWallet(..)))
     }));
     run.rest();
-    run.bring_where(press(|p| {
+    run.bring_where(files_press(|p| {
         matches!(
             p,
             Files::Pass(faraday_pass_field::Press::Box(
@@ -373,9 +372,9 @@ fn a_seed_in_files_takes_its_passphrase_from_the_on_screen_keyboard() {
     types(
         &mut run,
         "a seed in Files",
-        press(|p| matches!(p, Files::PassKey(t) if osk(t, 'q'))),
+        files_press(|p| matches!(p, Files::PassKey(t) if osk(t, 'q'))),
     );
-    assert!(run.draws_where(press(|p| *p == Files::Make)));
+    assert!(run.draws_where(files_press(|p| *p == Files::Make)));
 }
 
 /// A press of the boot import whose press `is`.
