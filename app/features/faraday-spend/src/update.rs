@@ -1165,6 +1165,7 @@ fn refusal_problem(why: SignRefusal) -> (Problem, Option<Step>) {
         SignRefusal::Psbt(e) => (Problem::Refused(Cause::Sign(e)), None),
         // The session's refusal, with no step to open (03 §7.7): `main`'s words.
         SignRefusal::OtherAmounts => (Problem::OtherAmounts, None),
+        SignRefusal::Stopped => (Problem::LockStopped, None),
     }
 }
 

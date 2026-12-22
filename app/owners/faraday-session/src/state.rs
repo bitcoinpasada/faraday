@@ -1,14 +1,33 @@
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{self, FileView, KeyView, WaitingItem, WalletView};
-use faraday_kernel::{AtLock, Edits, KeyId, WalletId};
-use faraday_keys::Keys;
+use faraday_kernel::session::{
+    self, Done, FileView, HeldDigest, KeyView, MessageRefusal, NotSigned, PassCheck, SignRefusal,
+    WaitingItem, WalletView,
+};
+use faraday_kernel::{AtLock, ChangeId, Edits, Effects, KeyId, Public, WalletId};
+use faraday_keys::{Keys, Refusal};
 use faraday_text::Text;
 
 use crate::files::Files;
 use crate::random::Random;
 use crate::store::Store;
 use crate::wallets::Wallets;
+use crate::{Msg, Out};
+
+/// A job that has not answered: which kind, by the change it answers. An id, never a value.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) enum JobOut {
+    /// A `Sign`.
+    Sign(ChangeId),
+    /// A `SignMessage`.
+    Message(ChangeId),
+    /// A `CheckPassphrase`.
+    PassCheck(ChangeId),
+    /// A `WithPassphrase`.
+    WithPassphrase(ChangeId),
+    /// A `HeldIsDigest`.
+    Held(ChangeId),
+}
 
 /// What the session holds: the keys and which of them are held for their backup, the wallets and
 /// the ones waiting for their sheet, the Inbox and the Outbox, and its randomness. A PSBT that
@@ -23,18 +42,17 @@ pub struct State {
     pub(crate) wallets: Wallets,
     #[lock(session)]
     pub(crate) files: Files,
-    /// Whether a move was answered in this build: the scope restarts and takes nothing more.
+    /// Whether a move was answered and its lock has not stopped: the scope restarts and takes
+    /// nothing more.
     #[lock(public)]
     moving: bool,
     /// A count, never a secret.
     #[lock(public)]
     edits: Edits,
-    /// The `WithPassphrase` changes whose job has not answered: ids only, never a secret.
+    /// The signings, passphrase checks, keys with a passphrase and compares of a held file whose
+    /// job has not answered: ids only, never a value.
     #[lock(public)]
-    pass_jobs: Vec<faraday_kernel::ChangeId>,
-    /// The `HeldIsDigest` changes whose job has not answered: ids only, never a value.
-    #[lock(public)]
-    held_jobs: Vec<faraday_kernel::ChangeId>,
+    jobs_out: Vec<JobOut>,
     /// The Krux open, seal and timed run out: ids and stop flags, never a value.
     #[lock(session)]
     pub(crate) kef: crate::kef::Kef,
@@ -66,8 +84,7 @@ impl State {
             files,
             moving: false,
             edits: Edits::NONE,
-            pass_jobs: Vec::new(),
-            held_jobs: Vec::new(),
+            jobs_out: Vec::new(),
             kef: crate::kef::Kef::default(),
             search: crate::search::Searches::default(),
             compare_job: None,
@@ -77,36 +94,16 @@ impl State {
         }
     }
 
-    /// A `WithPassphrase` job is out for `id`.
-    pub(crate) fn pass_job_out(&mut self, id: faraday_kernel::ChangeId) {
-        self.pass_jobs.push(id);
+    /// A job is out.
+    pub(crate) fn job_out(&mut self, job: JobOut) {
+        self.jobs_out.push(job);
     }
 
-    /// The job of `id` answered.
-    pub(crate) fn pass_job_done(&mut self, id: faraday_kernel::ChangeId) {
-        self.pass_jobs.retain(|j| *j != id);
-    }
-
-    /// The jobs a lock stopped: they never answer, so each is answered by the session itself.
-    pub(crate) fn pass_jobs_stopped(&mut self) -> Vec<faraday_kernel::ChangeId> {
-        core::mem::take(&mut self.pass_jobs)
-    }
-
-    /// A `HeldIsDigest` job is out for `id`.
-    pub(crate) fn held_job_out(&mut self, id: faraday_kernel::ChangeId) {
-        self.held_jobs.push(id);
-    }
-
-    /// The job of `id` answered: whether it was still out (a lock answers the ones it stopped).
-    pub(crate) fn held_job_done(&mut self, id: faraday_kernel::ChangeId) -> bool {
-        let before = self.held_jobs.len();
-        self.held_jobs.retain(|j| *j != id);
-        self.held_jobs.len() != before
-    }
-
-    /// The jobs a lock stopped: they never answer, so each is answered by the session itself.
-    pub(crate) fn held_jobs_stopped(&mut self) -> Vec<faraday_kernel::ChangeId> {
-        core::mem::take(&mut self.held_jobs)
+    /// The job answered: whether it was still out (a lock answers the ones it stopped).
+    pub(crate) fn job_done(&mut self, job: JobOut) -> bool {
+        let before = self.jobs_out.len();
+        self.jobs_out.retain(|j| *j != job);
+        self.jobs_out.len() != before
     }
 
     /// A `Compare` job is out for `id`, and no older one answers any more.
@@ -129,7 +126,7 @@ impl State {
         self.compare_job.take()
     }
 
-    /// Whether a move was answered in this build.
+    /// Whether a move was answered and may still lock.
     pub(crate) fn moving(&self) -> bool {
         self.moving
     }
@@ -137,6 +134,11 @@ impl State {
     /// A move was answered: nothing more comes in before the lock.
     pub(crate) fn move_answered(&mut self) {
         self.moving = true;
+    }
+
+    /// The move's lock stopped: the scope runs on, and things come in again.
+    pub(crate) fn move_over(&mut self) {
+        self.moving = false;
     }
 
     /// Whether the session holds nothing its restart would lose (the owner's call, 2026-11-30):
@@ -261,4 +263,28 @@ impl session::Read for State {
     fn edits(&self) -> Edits {
         self.edits
     }
+}
+
+/// A lock stopped at the seal: the jobs it dropped never answer (05 §7.2), so each is answered here
+/// as one the lock stopped, and the part that asked ends its wait. A MuSig2 round given to a
+/// dropped signing went with it: its nonces are never used again.
+pub(crate) fn jobs_stopped(state: &mut State) -> Effects<Msg, Out> {
+    let mut fx = Effects::none();
+    for job in core::mem::take(&mut state.jobs_out) {
+        let (id, done) = match job {
+            JobOut::Sign(id) => {
+                let none = NotSigned {
+                    why: SignRefusal::Stopped,
+                    round: None,
+                };
+                (id, Done::Sign(Err(none)))
+            }
+            JobOut::Message(id) => (id, Done::SignMessage(Err(MessageRefusal::Stopped))),
+            JobOut::PassCheck(id) => (id, Done::CheckPassphrase(PassCheck::Stopped)),
+            JobOut::WithPassphrase(id) => (id, Done::WithPassphrase(Err(Refusal::Moving))),
+            JobOut::Held(id) => (id, Done::HeldIsDigest(HeldDigest::Gone)),
+        };
+        fx = fx.and(crate::update::answer(id, done));
+    }
+    fx
 }

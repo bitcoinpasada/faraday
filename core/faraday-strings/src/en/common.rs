@@ -599,6 +599,8 @@ macro_rules! words_common {
     sign_here_backup_first: "{} waits for its backup: finish the backup first",
     /// Text in `sign_here`.
     sign_here_this_transaction: "This transaction was signed here before with other amounts for its inputs. It is refused.",
+    /// A spend or a message whose signing a lock dropped, the lock then not going on.
+    sign_lock_stopped: "The lock stopped the signing: nothing was signed",
     /// Toast in `sign_here`.
     sign_here_this_device: "This device's nonce is on the PSBT: carry it to the other signers",
     // ----- collect (faraday-core/src/lib.rs) -----
@@ -733,10 +735,16 @@ macro_rules! words_common {
     inbox_slip_39_seed: "SLIP-39 seed",
     /// Text in `found_in`. `{}`: `ks.len()`, `need`.
     inbox_slip_39_shares: "SLIP-39 shares · {} of {} in Files",
+    /// A SLIP-39 set of several groups, short of a group. `{}`: the groups complete, the groups needed.
+    inbox_slip_39_groups: "SLIP-39 shares · {} of {} groups in Files",
+    /// SLIP-39 shares enough in number that make no seed. `{}`: how many there are.
+    inbox_slip_39_apart: "SLIP-39 shares · {} in Files do not make a seed",
     /// Text in `found_in`.
     inbox_codex32_seed: "codex32 seed",
     /// Text in `found_in`. `{}`: `ks.len()`, `need`.
     inbox_codex32_shares_inline: "codex32 shares · {} of {} in Files",
+    /// codex32 strings enough in number that make no seed. `{}`: how many there are.
+    inbox_codex32_apart: "codex32 shares · {} in Files do not make a seed",
     /// Text in `found_in`.
     inbox_restored_wallet: "Restored wallet",
     /// Text in `found_in`. `{}`: `m.have.len()`, `m.n`.

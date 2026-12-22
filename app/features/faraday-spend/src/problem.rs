@@ -28,6 +28,8 @@ pub enum Problem {
     V2NotWritten,
     /// The transaction was signed here before with other amounts for its inputs: refused.
     OtherAmounts,
+    /// A lock dropped the signing and then stopped.
+    LockStopped,
     /// The session refused the signing or the signing failed: its words.
     Signing(Text),
 }
@@ -48,6 +50,7 @@ impl Problem {
             Problem::NothingFrom(name) => Text::fill(s.collect_has_nothing, &[name.as_str()]),
             Problem::Refused(cause) => cause.words(s),
             Problem::OtherAmounts => Text::of(s.sign_here_this_transaction),
+            Problem::LockStopped => Text::of(s.sign_lock_stopped),
             Problem::Signing(t) => Text::of(t.as_str()),
         }
     }

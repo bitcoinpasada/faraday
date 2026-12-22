@@ -117,6 +117,8 @@ pub enum SignRefusal {
     /// The signing refused, or its signature does not verify for the address and the message
     /// (`message_error_*`).
     Signing(Why),
+    /// A lock dropped the signing and then stopped (`sign_lock_stopped`).
+    LockStopped,
     /// The text file chosen in Files is no longer in the Inbox, or could not be read
     /// (`decode_file_gone`).
     FileGone,
@@ -292,6 +294,7 @@ fn refusal_of(r: MessageRefusal) -> SignRefusal {
         MessageRefusal::CannotDerive(fp) => SignRefusal::CannotDerive(fp.0),
         MessageRefusal::NotThisAddress(fp) => SignRefusal::NotThisAddress(fp.0),
         MessageRefusal::Format(e) => SignRefusal::Signing(why_of(e)),
+        MessageRefusal::Stopped => SignRefusal::LockStopped,
     }
 }
 
