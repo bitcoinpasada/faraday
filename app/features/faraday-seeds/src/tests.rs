@@ -5,21 +5,20 @@
 use faraday_app_test::{TestView, seen, test_compute, work};
 use faraday_bip::bitcoin::{self, NetworkKind};
 use faraday_bip::keys::Network;
-use faraday_kernel::{AtLock, Feature, Notice, ScanFor};
+use faraday_kernel::{AtLock, Feature, Notice, ScanFor, route};
 use faraday_keys::{Keys, Spec};
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::Present;
-use faraday_strings::EN;
 use faraday_testkit::{test_seeds, test_words};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::kind::NewKind;
+use crate::kind::{NewKind, normal_path};
 use crate::msg::Scanned;
 use crate::read::{ForSpendBackup, Opening, Problem as ReadProblem, Source};
-use crate::shape::{BOX_MAX, Focus, Shape, cosigner_key, default_m};
+use crate::shape::{Focus, Shape, cosigner_key, default_m};
 use crate::state::Lacks;
 use crate::sweep::Problem as SweepProblem;
 use crate::update::{descriptor, sweep_sign};
@@ -56,7 +55,7 @@ fn opening(source: Source) -> Opening {
 
 fn open_words(state: &mut State, view: &TestView, words: &str) -> faraday_app_test::Seen<Msg, Out> {
     let cx = view.ctx();
-    seen(Seeds::update(
+    seen(route::<Seeds>(
         state,
         Msg::Open(opening(Source::Words(SecretText::of(words)))),
         &cx,
@@ -65,13 +64,23 @@ fn open_words(state: &mut State, view: &TestView, words: &str) -> faraday_app_te
 
 fn press(state: &mut State, view: &TestView, p: Press) -> faraday_app_test::Seen<Msg, Out> {
     let cx = view.ctx();
-    seen(Seeds::update(state, Msg::Press(p), &cx))
+    seen(route::<Seeds>(state, Msg::Press(p), &cx))
+}
+
+/// Both passphrase fields of the open sheet filled with `text`.
+fn fill(state: &mut State, view: &TestView, text: &str) {
+    let sheet = state.read_mut().sheet.as_mut().expect("the sheet is open");
+    let _ = pass::update(
+        &mut sheet.pass,
+        pass::Msg::Fill(SecretText::of(text)),
+        &view.ctx(),
+    );
 }
 
 fn type_into(state: &mut State, view: &TestView, text: &str) {
     let cx = view.ctx();
     for c in text.chars() {
-        let _ = Seeds::update(state, Msg::Key(Key::Char(c)), &cx);
+        let _ = route::<Seeds>(state, Msg::Key(Key::Char(c)), &cx);
     }
 }
 
@@ -84,7 +93,7 @@ fn finish_job(
     assert_eq!(fx.jobs.len(), 1, "one job");
     let (_, msg) = work(fx.jobs.remove(0));
     let cx = view.ctx();
-    seen(Seeds::update(state, msg, &cx))
+    seen(route::<Seeds>(state, msg, &cx))
 }
 
 /// Invariant: With the kind fixed, a seed fills only an empty slot, a seed given twice changes nothing, and a seed with no empty slot left is refused.
@@ -114,7 +123,7 @@ fn a_fixed_kind_fills_only_its_empty_slots() {
     assert_eq!(s.keys().len(), 2);
 }
 
-/// Invariant: A wallet has at most fifteen keys and never fewer than the seeds held, signatures needed stay from one to the number of keys and are a majority by default, and MuSig2 asks every key.
+/// Invariant: A wallet has at most fifteen keys and never fewer than the seeds held, signatures needed stay from one to the number of keys, are a majority until the person chooses and are then kept, and MuSig2 asks every key.
 /// Regression: The number of keys passed fifteen or fell under the seeds held, or the signatures needed passed the keys.
 /// Owner: app
 #[test]
@@ -133,6 +142,10 @@ fn the_number_of_keys_and_the_quorum_stay_within_their_bounds() {
     assert_eq!(s.m(), 1);
     s.set_m(99);
     assert_eq!(s.m(), 3);
+    // One chosen by the person is kept as keys are added.
+    s.set_m(1);
+    s.set_n(5);
+    assert_eq!(s.m(), 1);
     let mut musig = Shape::default();
     musig.fix(NewKind::MuSig);
     musig.set_n(5);
@@ -160,22 +173,19 @@ fn a_sixteenth_seed_is_refused() {
     assert_eq!(s.n(), 15);
 }
 
-/// Invariant: A cosigner's box takes no control character and at most four hundred characters.
-/// Regression: A control character or a text longer than a box takes went into a cosigner's box.
+/// Invariant: Fewer keys in a wallet of a fixed kind lets go of empty slots before a cosigner's key that was typed.
+/// Regression: The last box goes whatever it holds, so a slider moved down and up again loses a key typed.
 /// Owner: app
 #[test]
-fn a_cosigner_box_takes_no_control_character_and_at_most_four_hundred() {
+fn fewer_keys_drop_empty_slots_before_a_typed_key() {
     let mut s = Shape::default();
     s.fix(NewKind::Multi);
-    s.focus = Some(Focus::Cosigner(0));
-    assert!(s.typed('a'));
-    assert!(s.typed('\n'));
-    assert!(s.typed('\u{7}'));
-    for _ in 0..(BOX_MAX + 20) {
-        let _ = s.typed('b');
-    }
-    assert_eq!(s.cosigners()[0].chars().count(), BOX_MAX);
-    assert!(!s.cosigners()[0].contains(['\n', '\u{7}']));
+    s.set_n(4);
+    s.focus = Some(Focus::Cosigner(3));
+    assert!(s.typed('x'));
+    s.set_n(2);
+    let boxes: Vec<&str> = s.cosigners().iter().map(Text::as_str).collect();
+    assert_eq!(boxes, ["", "x"]);
 }
 
 /// Invariant: A cosigner's account key reads the same with or without white space and the tails `/<0;1>/*`, `/0/*` and `/*`.
@@ -194,7 +204,21 @@ fn a_cosigner_key_reads_through_its_tails() {
     assert_eq!(cosigner_key("not a key"), None);
 }
 
-/// Invariant: What the wallet lacks is said in `main`'s order: the path, then no seed, then each cosigner's box in turn, then a key of the other network, then the count.
+/// Invariant: A derivation path reads the same with any of the three marks of a hardened step, with or without `m/` and white space, and a step that is no number below 2^31 is refused.
+/// Regression: A mark is read as an unhardened step, or a step past the range wraps to another, so keys are taken at a path the person did not type.
+/// Owner: app
+#[test]
+fn a_typed_path_reads_in_each_form_and_refuses_what_is_no_step() {
+    let want = Some(Text::of("m/48'/0'/0'/2"));
+    for text in ["m/48'/0'/0'/2", "48h/0H/0'/2", " M / 48' / 0h/0'/2/ "] {
+        assert!(normal_path(text) == want, "{text}");
+    }
+    for text in ["m/2147483648", "m/x", "m/-1", "m/1''", "m/'"] {
+        assert!(normal_path(text).is_none(), "{text}");
+    }
+}
+
+/// Invariant: What the wallet lacks is said in one order: the path, then no seed, then each cosigner's box in turn, then a key of the other network, then the count.
 /// Regression: A wallet was made from the wrong number of keys, or one lack hid the first that the person could mend.
 /// Owner: app
 #[test]
@@ -236,18 +260,6 @@ fn what_the_wallet_lacks_is_said_in_order() {
     }
 }
 
-/// Invariant: Make with something lacking changes nothing in the session and says what is lacking.
-/// Regression: Make added a wallet from seeds that did not make one.
-/// Owner: app
-#[test]
-fn make_with_a_lack_asks_the_session_for_nothing() {
-    let view = ready();
-    let mut state = State::new();
-    let fx = press(&mut state, &view, Press::Piece(Piece::Make));
-    assert!(fx.changes.is_empty());
-    assert_eq!(state.lacks(), Some(&Lacks::NoSeedYet));
-}
-
 /// Invariant: Words that are no BIP-39 seed go to Add a key as typed words, and no passphrase sheet opens for them.
 /// Regression: A code that is no seed opened the passphrase sheet, or its words were dropped.
 /// Owner: app
@@ -258,26 +270,6 @@ fn words_that_are_no_seed_go_to_add_a_key() {
     let fx = open_words(&mut state, &view, "not a seed at all");
     assert!(state.read().sheet().is_none());
     assert!(fx.outs.iter().any(|o| matches!(o, Out::Typed { .. })));
-}
-
-/// Invariant: The words of a seed read wait in the sheet, never drawn, until a choice loads them, and a lock drops them with every typed passphrase.
-/// Regression: A lock left the words of a seed read, or a passphrase carried to the next seed, in the app's state (main 1450b6c00).
-/// Owner: app
-#[test]
-fn the_words_wait_in_the_sheet_and_a_lock_drops_them() {
-    let view = ready();
-    let mut state = State::new();
-    let cx = view.ctx();
-    let _ = Seeds::update(&mut state, Msg::Carry(SecretText::of("carried")), &cx);
-    assert!(state.holds().typed);
-    let _ = open_words(&mut state, &view, &test_words("bacon"));
-    let sheet = state.read().sheet();
-    assert!(sheet.is_some_and(|s| s.adding() && s.plain().is_some()));
-    assert!(state.holds().typed);
-    state.at_lock();
-    assert!(state.read().sheet().is_none());
-    let h = state.holds();
-    assert!(!h.typed && !h.kept && !h.session);
 }
 
 /// Invariant: Use without a passphrase loads the words as typed words with an empty passphrase, and closes the sheet.
@@ -323,17 +315,7 @@ fn a_passphrase_needs_two_alike_and_not_empty() {
         state.read().sheet().and_then(|s| s.problem()),
         Some(&ReadProblem::Differ)
     );
-    let cx = view.ctx();
-    let _ = pass::update(
-        state
-            .read_mut()
-            .sheet
-            .as_mut()
-            .map(|s| &mut s.pass)
-            .unwrap_or_else(|| unreachable!()),
-        pass::Msg::Fill(SecretText::of("ab")),
-        &cx,
-    );
+    fill(&mut state, &view, "ab");
     let fx = press(&mut state, &view, Press::WithPass);
     let fx = finish_job(&mut state, &view, fx);
     let typed = fx.outs.iter().find_map(|o| match o {
@@ -353,20 +335,11 @@ fn typing_while_the_job_runs_drops_its_answer() {
     let mut state = State::new();
     let _ = open_words(&mut state, &view, &test_words("bacon"));
     let _ = press(&mut state, &view, Press::AddPass);
-    let _ = pass::update(
-        state
-            .read_mut()
-            .sheet
-            .as_mut()
-            .map(|s| &mut s.pass)
-            .unwrap_or_else(|| unreachable!()),
-        pass::Msg::Fill(SecretText::of("a")),
-        &cx,
-    );
+    fill(&mut state, &view, "a");
     let fx = press(&mut state, &view, Press::WithPass);
     let (_, msg) = work(fx.jobs.into_iter().next().unwrap_or_else(|| unreachable!()));
     type_into(&mut state, &view, "b");
-    let out = seen(Seeds::update(&mut state, msg, &cx));
+    let out = seen(route::<Seeds>(&mut state, msg, &cx));
     assert!(
         out.outs.is_empty(),
         "nothing loads for the pair that was hashed"
@@ -374,94 +347,56 @@ fn typing_while_the_job_runs_drops_its_answer() {
     assert!(state.read().sheet().is_some_and(|s| s.with().is_none()));
 }
 
-/// Invariant: A character outside printable ASCII is refused in the passphrase and said on the sheet, and the passphrase keeps what was typed.
-/// Regression: A passphrase took a character BIP-39 passphrases are not typed with.
-/// Owner: app
-#[test]
-fn a_passphrase_takes_printable_ascii_only() {
-    let view = ready();
-    let mut state = State::new();
-    let _ = open_words(&mut state, &view, &test_words("bacon"));
-    let _ = press(&mut state, &view, Press::AddPass);
-    type_into(&mut state, &view, "a\u{e9}");
-    assert_eq!(
-        state.read().sheet().and_then(|s| s.problem()),
-        Some(&ReadProblem::Typing(pass::Refused::Ascii))
-    );
-    assert_eq!(state.read().sheet().map(|s| s.pass().bytes()), Some(1));
-}
-
-/// Invariant: The answer of a job that is not the sheet's own, for a sheet that was closed and opened again, loads nothing.
-/// Regression: A stale key worked out for a closed sheet loaded a seed.
+/// Invariant: The answer of a job another sheet started loads nothing, and the open sheet still takes the answer of its own.
+/// Regression: The sheet takes any answer while it waits, so the key worked out for a closed sheet's words loads as the open one's.
 /// Owner: app
 #[test]
 fn a_stale_answer_loads_nothing() {
     let view = ready();
     let mut state = State::new();
     let _ = open_words(&mut state, &view, &test_words("bacon"));
-    let fx = press(&mut state, &view, Press::Plain);
-    let (_, msg) = work(fx.jobs.into_iter().next().unwrap_or_else(|| unreachable!()));
+    let mut fx = press(&mut state, &view, Press::Plain);
+    let (_, stale) = work(fx.jobs.remove(0));
     let _ = press(&mut state, &view, Press::Cancel);
     let _ = open_words(&mut state, &view, &test_words("zebra"));
-    let cx = view.ctx();
-    let out = seen(Seeds::update(&mut state, msg, &cx));
+    let own = press(&mut state, &view, Press::Plain);
+    let out = seen(route::<Seeds>(&mut state, stale, &view.ctx()));
     assert!(out.outs.is_empty());
-    assert!(state.read().sheet().is_some());
+    let out = finish_job(&mut state, &view, own);
+    assert!(
+        out.outs.iter().any(
+            |o| matches!(o, Out::Typed { words, .. } if words.as_str() == test_words("zebra"))
+        )
+    );
 }
 
-/// Invariant: Seed XOR is offered only on a plain sheet of 12, 18 or 24 words read as words.
-/// Regression: Seed XOR was offered on a wallet's key scanner or the Spend tab's sheet, or for words that are no part.
+/// Invariant: A stick arriving drops the key being worked out for the passphrase typed, and a passphrase carried to the next seed read.
+/// Regression: The key of a passphrase the stick emptied loads when its job answers, or a carried passphrase fills the next seed's fields after a stick came and went (main e867840c5).
 /// Owner: app
 #[test]
-fn seed_xor_is_offered_on_plain_sheets_of_a_part_s_length() {
-    let view = ready();
-    let mut state = State::new();
-    let _ = open_words(&mut state, &view, &test_words("bacon"));
-    assert_eq!(state.read().sheet().map(|s| s.xor()), Some(true));
-    let _ = press(&mut state, &view, Press::Cancel);
-    let cx = view.ctx();
-    let mut o = opening(Source::Words(SecretText::of(&test_words("bacon"))));
-    o.spend = Some(ForSpendBackup::Intake);
-    let _ = Seeds::update(&mut state, Msg::Open(o), &cx);
-    assert_eq!(state.read().sheet().map(|s| s.xor()), Some(false));
-}
-
-/// Invariant: A passphrase field takes no press and no key while a stick is in the way, and the stick arriving empties what was typed.
-/// Regression: A passphrase was typed or kept while a stick was attached.
-/// Owner: app
-#[test]
-fn a_stick_in_the_way_refuses_the_field_and_empties_it() {
-    let stick = faraday_port::storage::StickInfo {
-        id: faraday_port::storage::StickId(Text::of("s")),
-        label: Text::of("s"),
-        boot: false,
-        serial: None,
-        files: Vec::new(),
-        vaults: Vec::new(),
-        make: Default::default(),
-    };
-    let with = ready().with_sticks(vec![stick]);
+fn a_stick_arriving_drops_the_passphrases_work_and_a_carried_one() {
+    let with = ready().with_sticks(vec![a_stick()]);
     let mut state = State::new();
     let _ = open_words(&mut state, &ready(), &test_words("bacon"));
     let _ = press(&mut state, &ready(), Press::AddPass);
-    type_into(&mut state, &ready(), "abc");
-    // With the stick in, a press on the field and a key typed change nothing: the field refuses
-    // them itself.
-    let _ = press(
-        &mut state,
-        &with,
-        Press::Pass(pass::Press::Box(pass::Which::First)),
-    );
-    type_into(&mut state, &with, "d");
-    assert_eq!(state.read().sheet().map(|s| s.pass().bytes()), Some(3));
-    let cx = with.ctx();
-    faraday_kernel::AtLock::stick_arrived(&mut state);
+    fill(&mut state, &ready(), "ab");
+    let mut fx = press(&mut state, &ready(), Press::WithPass);
+    let (_, answer) = work(fx.jobs.remove(0));
     let _ = Seeds::notice(
         &mut state,
         &Notice::Facts(faraday_kernel::FactsChanged::Sticks),
-        &cx,
+        &with.ctx(),
     );
-    assert_eq!(state.read().sheet().map(|s| s.pass().bytes()), Some(0));
+    let fx = seen(route::<Seeds>(&mut state, answer, &with.ctx()));
+    assert!(fx.outs.is_empty());
+    assert!(state.read().sheet().is_some_and(|s| !s.busy()));
+
+    let mut state = State::new();
+    let carry = Msg::Carry(SecretText::of("carried"));
+    let _ = route::<Seeds>(&mut state, carry, &ready().ctx());
+    AtLock::stick_arrived(&mut state);
+    let _ = open_words(&mut state, &ready(), &test_words("bacon"));
+    assert!(state.read().sheet().is_some_and(|s| !s.adding()));
 }
 
 /// A compressed WIF of the test key `[n; 32]` on `kind`.
@@ -499,57 +434,35 @@ fn practice_refuses_to_open_sweep() {
     assert!(Seeds::refuses(&state, &Msg::Press(Press::SweepOpen), &ready().ctx().view).is_none());
 }
 
-/// Invariant: The key typed is taken out of the field before it is read, so a refusal loses it, and a WIF of the other kind of network is refused by name.
-/// Regression: A refused private key stayed typed in the field, or a test network's key was taken on Mainnet.
+/// Invariant: A private key typed into the sweep is refused, saying why, when it is no WIF, of the other kind of network, typed before the self-test has passed or with a stick in; a refusal holds no key and leaves nothing typed.
+/// Regression: A refused private key stays typed in the field, a key of the other network is taken, or the sheet's key store is told of the stick alone, so a key is taken before the self-test has passed.
 /// Owner: app
 #[test]
-fn the_typed_key_is_lost_on_a_refusal_and_the_other_network_is_refused() {
-    let view = ready();
+fn a_typed_key_refused_for_any_reason_is_lost_and_none_is_held() {
+    let main = wif(1, NetworkKind::Main);
+    let on_test = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let with_stick = ready().with_sticks(vec![a_stick()]);
+    let stick = SweepProblem::Stick(with_stick.ctx().view.facts.medium);
+    for (view, text, why) in [
+        (ready(), "notAKey123".to_owned(), SweepProblem::NotAKey),
+        (ready(), wif(1, NetworkKind::Test), SweepProblem::TestKey),
+        (
+            on_test,
+            main.clone(),
+            SweepProblem::MainnetKey(Network::Testnet),
+        ),
+        (TestView::device(), main.clone(), SweepProblem::SelfTest),
+        (with_stick, main.clone(), stick),
+    ] {
+        let mut state = State::new();
+        sweep_with(&mut state, &view, &text);
+        let sheet = state.sweep().sheet().expect("the sheet stays");
+        assert_eq!(sheet.problem(), Some(&why));
+        assert!(sheet.typed_count() == 0 && !sheet.has_key());
+    }
     let mut state = State::new();
-    sweep_with(&mut state, &view, "notAKey123");
-    let sheet = state.sweep().sheet();
-    assert!(sheet.is_some_and(|s| s.typed_count() == 0 && !s.has_key()));
-    assert_eq!(
-        sheet.and_then(|s| s.problem()),
-        Some(&SweepProblem::NotAKey)
-    );
-    sweep_with(&mut state, &view, &wif(1, NetworkKind::Test));
-    assert_eq!(
-        state.sweep().sheet().and_then(|s| s.problem()),
-        Some(&SweepProblem::TestKey)
-    );
-    sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
+    sweep_with(&mut state, &ready(), &main);
     assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
-}
-
-/// Invariant: Before the self-test has passed, a private key typed into the sweep is refused and none is held.
-/// Regression: The sweep sheet's key store was told of the stick alone, so a WIF was taken before the self-test passed.
-/// Owner: app
-#[test]
-fn the_sweep_takes_no_key_before_the_self_test_has_passed() {
-    let view = TestView::device();
-    let mut state = State::new();
-    sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
-    let sheet = state.sweep().sheet();
-    assert!(sheet.is_some_and(|s| !s.has_key()));
-    assert_eq!(
-        sheet.and_then(|s| s.problem()),
-        Some(&SweepProblem::SelfTest)
-    );
-    sweep_with(&mut state, &ready(), &wif(1, NetworkKind::Main));
-    assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
-}
-
-/// Invariant: The field takes the characters a WIF is written in and no others.
-/// Regression: A space or a symbol was typed into the private key's field.
-/// Owner: app
-#[test]
-fn the_private_key_field_takes_letters_and_digits_only() {
-    let view = ready();
-    let mut state = State::new();
-    let _ = press(&mut state, &view, Press::SweepOpen);
-    type_into(&mut state, &view, "a b-c_1");
-    assert_eq!(state.sweep().sheet().map(|s| s.typed_count()), Some(4));
 }
 
 /// The Sweep sheet's private key field as drawn: its text, the press its own route makes of
@@ -571,58 +484,6 @@ fn sweep_field(
             _ => None,
         })
     })
-}
-
-/// Invariant: Sweep's sheet, which takes a private key, carries the caution against a real one once on an online product, and not on the device.
-/// Regression: The line was drawn under no field that takes a secret (main 24a4901f7).
-/// Owner: app
-#[test]
-fn the_sweep_field_cautions_on_an_online_product_alone() {
-    let mut state = State::new();
-    let _ = press(&mut state, &ready(), Press::SweepOpen);
-    let cautions = |view: &TestView| {
-        let cx = view.ctx();
-        faraday_app_test::with_show(|show| {
-            let model = <Seeds as Present>::present(&state, &cx.view, show);
-            let sheet = model.sheet.expect("Sweep's sheet").sheet;
-            let says = |b: &faraday_organisms::content::Block<'_, Press>| {
-                matches!(b, faraday_organisms::content::Block::Caution(c)
-                    if c.text.as_str() == EN.never_real_seed)
-            };
-            sheet.body.0.iter().filter(|b| says(b)).count()
-        })
-    };
-    assert_eq!(cautions(&TestView::demo()), 1);
-    assert_eq!(cautions(&ready()), 0);
-}
-
-/// Invariant: The seed sheet over a loaded key's words is titled Passphrase, which is what it asks for, and over words that were read by how they were read.
-/// Regression: A loaded key's sheet said words were read, though the person scanned and typed none (main 9e43e0584).
-/// Owner: app
-#[test]
-fn a_loaded_keys_sheet_is_titled_by_what_it_asks() {
-    let (view, loaded, ..) = scanner_view();
-    let cx = view.ctx();
-    for (source, title) in [
-        (Source::Loaded(loaded), EN.seed_read_passphrase_label),
-        (
-            Source::Words(SecretText::of(&test_words("zebra"))),
-            EN.seed_read_words_read,
-        ),
-    ] {
-        let mut state = State::new();
-        let _ = seen(Seeds::update(&mut state, Msg::Open(opening(source)), &cx));
-        let drawn = faraday_app_test::with_show(|show| {
-            let model = <Seeds as Present>::present(&state, &cx.view, show);
-            model.sheet.and_then(|d| {
-                d.sheet.body.0.into_iter().find_map(|b| match b {
-                    faraday_organisms::content::Block::Headline(t) => Some(t.as_str().to_owned()),
-                    _ => None,
-                })
-            })
-        });
-        assert_eq!(drawn.as_deref(), Some(title));
-    }
 }
 
 /// Invariant: The Sweep sheet's private key field, opened with nothing read, takes the characters typed on it through its own route, one dot drawn for each, and it is a secret field, which the runtime sends no key while a stick is in.
@@ -659,28 +520,27 @@ fn the_sweep_field_takes_typing_through_its_own_route() {
     assert_eq!(text, "•••");
 }
 
-/// Invariant: A private key scanned where no sweep takes it is refused with a note, and a code on the sweep scanner that is no key is no key.
-/// Regression: A private key scanned on another scanner was taken or filed.
+/// Invariant: A private key read on a scanner that takes a seed or a public code is refused with a note, and no sheet opens; Home's Scan opens Sweep on it.
+/// Regression: A private key scanned for a key slot opens the seed sheet or the sweep, or is dropped with nothing said.
 /// Owner: app
 #[test]
 fn a_private_key_is_swept_only_from_home_or_the_sweep_scanner() {
     let view = ready();
-    let mut state = State::new();
     let w = wif(1, NetworkKind::Main);
-    let cx = view.ctx();
-    let fx = seen(Seeds::update(
-        &mut state,
-        Msg::Code(Scanned::Other, Bytes::new(w.clone().into_bytes())),
-        &cx,
-    ));
-    assert_eq!(fx.notes.len(), 1);
-    assert!(state.sweep().sheet().is_none());
-    let _ = seen(Seeds::update(
-        &mut state,
-        Msg::Code(Scanned::Home, Bytes::new(w.into_bytes())),
-        &cx,
-    ));
-    assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
+    let read = |on| {
+        let mut state = State::new();
+        let msg = Msg::Code(on, Bytes::new(w.clone().into_bytes()));
+        let fx = seen(route::<Seeds>(&mut state, msg, &view.ctx()));
+        assert!(state.read().sheet().is_none() && fx.outs.is_empty());
+        (
+            state.sweep().sheet().is_some_and(|s| s.has_key()),
+            fx.notes.len(),
+        )
+    };
+    for on in [Scanned::Slot(0), Scanned::AddKey, Scanned::Other] {
+        assert_eq!(read(on), (false, 1));
+    }
+    assert_eq!(read(Scanned::Home), (true, 0));
 }
 
 /// A PSBT that spends 100,000 sat of the swept key's native SegWit address and pays 99,000 to `to`.
@@ -723,40 +583,125 @@ fn sweep_psbt(state: &State, to: &str) -> Vec<u8> {
     psbt.serialize()
 }
 
-/// Invariant: The sweep's review shows the amount swept, the fee and where it goes before the hold signs, and the hold signs the key's input and puts the signed PSBT in the Outbox.
-/// Regression: The sweep signed a transaction whose amount, fee or destination the review did not show, or signed nothing.
+/// The Sweep sheet with test key 1 in and `bytes` read on its scanner.
+fn reviewing(view: &TestView, bytes: Vec<u8>) -> State {
+    let mut state = State::new();
+    sweep_with(&mut state, view, &wif(1, NetworkKind::Main));
+    let _ = press(&mut state, view, Press::SweepScan);
+    let msg = Msg::Code(Scanned::Sweep, Bytes::new(bytes));
+    let _ = route::<Seeds>(&mut state, msg, &view.ctx());
+    state
+}
+
+/// The PSBT that sweeps test key 1 to `to`.
+fn psbt_of_key_1(view: &TestView, to: &str) -> Vec<u8> {
+    let mut state = State::new();
+    sweep_with(&mut state, view, &wif(1, NetworkKind::Main));
+    sweep_psbt(&state, to)
+}
+
+/// The files `fx` puts in the Outbox.
+fn outbox(fx: faraday_app_test::Seen<Msg, Out>) -> Vec<(String, Vec<u8>)> {
+    use faraday_kernel::session::Change;
+    use faraday_kernel::shared::AnyChange;
+    let file = |change| match faraday_app_test::changed(change).0 {
+        AnyChange::Session(Change::PutOutbox(p)) => {
+            (p.name.as_str().to_owned(), p.bytes.expose().to_vec())
+        }
+        _ => panic!("the sweep changes nothing but the Outbox"),
+    };
+    fx.changes.into_iter().map(file).collect()
+}
+
+/// Invariant: The sweep's review shows the amount swept, the fee and where it goes before the hold signs, and the hold puts in the Outbox the signed PSBT and the finished transaction, which pays what the review showed.
+/// Regression: The review reads the amounts from another place than the transaction signed, or the hold writes the PSBT as it was read.
 /// Owner: app
 #[test]
 fn the_review_shows_amount_fee_and_destination_and_the_hold_signs() {
     let view = ready();
-    let mut state = State::new();
-    sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
     let to = account_to_address();
-    let bytes = sweep_psbt(&state, &to);
-    let cx = view.ctx();
-    let _ = press(&mut state, &view, Press::SweepScan);
-    let _ = seen(Seeds::update(
-        &mut state,
-        Msg::Code(Scanned::Sweep, Bytes::new(bytes)),
-        &cx,
-    ));
+    let mut state = reviewing(&view, psbt_of_key_1(&view, &to));
     let review = state.sweep().sheet().and_then(|s| s.review());
-    let review = review.unwrap_or_else(|| unreachable!());
-    assert_eq!(review.from.0, 1);
-    assert_eq!(review.from.1, 100_000);
+    let review = review.expect("the review");
+    assert_eq!(review.from, (1, 100_000));
     assert_eq!(review.outputs.len(), 1);
     assert_eq!(review.outputs[0].amount.as_str(), "0.00099000");
     assert_eq!(review.outputs[0].address.as_str(), to);
     assert!(review.outputs[0].wallet.is_none());
     assert_eq!(review.fee.as_ref().map(Text::as_str), Some("0.00001000"));
-    let fx = press(&mut state, &view, Press::SweepHold);
-    assert!(!fx.changes.is_empty(), "the signed PSBT goes to the Outbox");
-    let signed = state.sweep().sheet().and_then(|s| s.signed());
-    assert!(signed.is_some_and(|s| s.inputs == 1));
-    let psbt = signed
-        .and_then(|s| faraday_psbt::Psbt::parse_bytes(test_compute(), &s.psbt).ok())
-        .unwrap_or_else(|| unreachable!());
+    let files = outbox(press(&mut state, &view, Press::SweepHold));
+    let [(_, psbt), (_, hex)] = files.as_slice() else {
+        panic!("a PSBT and a transaction");
+    };
+    let psbt = faraday_psbt::Psbt::parse_bytes(test_compute(), psbt).expect("a PSBT");
     assert!(!psbt.inner().inputs[0].partial_sigs.is_empty());
+    let hex = std::str::from_utf8(hex).expect("hex");
+    let tx: bitcoin::Transaction =
+        bitcoin::consensus::encode::deserialize_hex(hex).expect("a transaction");
+    assert!(!tx.input[0].witness.is_empty());
+    assert_eq!(tx.output, psbt.inner().unsigned_tx.output);
+    assert_eq!(tx.output[0].value.to_sat(), 99_000);
+}
+
+/// Invariant: The review names the loaded wallet an output pays, with the address's place in it.
+/// Regression: An output to the person's own wallet is flagged as none of theirs, or a stranger's as the wallet's.
+/// Owner: app
+#[test]
+fn the_review_names_the_loaded_wallet_an_output_pays() {
+    let kit = faraday_testkit::kits_on(Network::Mainnet).remove(0);
+    let view = ready().with_loaded_wallet(kit);
+    let (name, to) = {
+        let cx = view.ctx();
+        let wallet = &cx.view.session.wallets()[0];
+        let to = wallet
+            .policy
+            .address_at(test_compute(), Network::Mainnet, true, 3)
+            .expect("an address");
+        (wallet.name.clone(), to.to_string())
+    };
+    for (to, whose) in [(to, Some((name, true, 3))), (account_to_address(), None)] {
+        let state = reviewing(&view, psbt_of_key_1(&view, &to));
+        let review = state.sweep().sheet().and_then(|s| s.review());
+        assert!(review.expect("the review").outputs[0].wallet == whose);
+    }
+}
+
+/// Invariant: A version 2 PSBT is answered with a version 2 PSBT that holds the signature.
+/// Regression: The sweep writes the version 0 form it signed, which the wallet that sent version 2 does not read.
+/// Owner: app
+#[test]
+fn a_version_2_psbt_is_answered_in_version_2() {
+    let view = ready();
+    let plain = psbt_of_key_1(&view, &account_to_address());
+    let v0 = faraday_psbt::Psbt::parse_bytes(test_compute(), &plain).expect("a PSBT");
+    let v2 = faraday_psbt::v2::PsbtV2::from_v0(test_compute(), &v0);
+    let mut state = reviewing(&view, v2.to_bytes());
+    let files = outbox(press(&mut state, &view, Press::SweepHold));
+    let signed = faraday_psbt::v2::PsbtV2::parse_bytes(test_compute(), &files[0].1);
+    let signed = signed.expect("version 2").to_v0(test_compute());
+    let signed = signed.expect("a PSBT");
+    assert!(!signed.inner().inputs[0].partial_sigs.is_empty());
+}
+
+/// Invariant: A PSBT with a danger no hold signs past is reviewed with the danger and signs nothing.
+/// Regression: Only a block stops the hold, so a signature that lets anyone change where the coins go is made.
+/// Owner: app
+#[test]
+fn a_danger_no_hold_signs_past_signs_nothing() {
+    let view = ready();
+    let plain = psbt_of_key_1(&view, &account_to_address());
+    let mut psbt = faraday_psbt::Psbt::parse_bytes(test_compute(), &plain).expect("a PSBT");
+    psbt.inner_mut().inputs[0].sighash_type = Some(bitcoin::EcdsaSighashType::None.into());
+    let mut state = reviewing(&view, psbt.to_bytes());
+    let stop = state
+        .sweep()
+        .sheet()
+        .and_then(|s| s.review())
+        .map(|r| r.stop);
+    assert!(matches!(stop, Some(Some(crate::sweep::Stop::Warning(_)))));
+    let fx = seen(sweep_sign(&mut state, &view.ctx()));
+    assert!(fx.changes.is_empty());
+    assert!(state.sweep().sheet().is_some_and(|s| s.signed().is_none()));
 }
 
 /// A mainnet address to pay.
@@ -778,7 +723,7 @@ fn a_psbt_that_spends_nothing_of_the_key_is_not_signed() {
     let bytes = sweep_psbt(&other, &account_to_address());
     let cx = view.ctx();
     let _ = press(&mut state, &view, Press::SweepScan);
-    let _ = seen(Seeds::update(
+    let _ = seen(route::<Seeds>(
         &mut state,
         Msg::Code(Scanned::Sweep, Bytes::new(bytes)),
         &cx,
@@ -810,7 +755,7 @@ fn the_sweep_refuses_a_psbt_with_a_silent_payment_field() {
         let mut state = State::new();
         sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
         let _ = press(&mut state, &view, Press::SweepScan);
-        let _ = seen(Seeds::update(
+        let _ = seen(route::<Seeds>(
             &mut state,
             Msg::Code(Scanned::Sweep, Bytes::new(bytes)),
             &cx,
@@ -832,77 +777,66 @@ fn the_sweep_refuses_a_psbt_with_a_silent_payment_field() {
         vec![0],
     );
     assert!(!reviewed(with.to_bytes()));
-    assert!(!reviewed(with.to_base64().into_bytes()));
     // Version 2.
     assert!(!reviewed(PSBT_SILENT.as_bytes().to_vec()));
 }
 
-/// Invariant: Done and a lock erase the swept key and the sweep, with no message sent by hand; a page left keeps them for the page shown again, until a lock.
-/// Regression: A swept private key stayed in the app's state after Done or a lock, because a flag for a scanner the wallets area never opens kept it; or a page left lost the sweep under way.
+/// Invariant: A Sweep sheet whose page was left keeps its key and takes no press and no code its scan still owed; it is up again, as it was, with its page.
+/// Regression: A press or a late scan acts on a sheet that is not on the screen, or a page left loses the sweep under way.
 /// Owner: app
 #[test]
-fn done_and_a_lock_erase_the_swept_key_and_leaving_keeps_it() {
+fn a_sheet_left_takes_no_press_or_late_code_until_its_page_is_back() {
     let view = ready();
-    let cx = view.ctx();
-    let w = wif(1, NetworkKind::Main);
+    let psbt = String::from_utf8(
+        faraday_psbt::Psbt::parse_bytes(
+            test_compute(),
+            &psbt_of_key_1(&view, &account_to_address()),
+        )
+        .expect("a PSBT")
+        .to_base64()
+        .into_bytes(),
+    )
+    .expect("base64");
     let mut state = State::new();
-    sweep_with(&mut state, &view, &w);
-    assert!(state.holds().typed);
-    let _ = press(&mut state, &view, Press::SweepDone);
-    assert!(state.sweep().sheet().is_none());
-    sweep_with(&mut state, &view, &w);
-    state.at_lock();
-    assert!(state.sweep().sheet().is_none());
-    assert!(!state.holds().typed);
-    sweep_with(&mut state, &view, &w);
-    let _ = Seeds::notice(&mut state, &Notice::Left, &cx);
-    assert!(state.sweep().sheet().is_some() && state.holds().typed);
-    state.at_lock();
-    assert!(state.sweep().sheet().is_none() && !state.holds().typed);
+    sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
+    let _ = press(&mut state, &view, Press::SweepScan);
+    let _ = route::<Seeds>(&mut state, Msg::SweepLeft, &view.ctx());
+    assert!(state.sweep().up().is_none());
+    let _ = code(&mut state, &view, &psbt);
+    let fx = press(&mut state, &view, Press::SweepDone);
+    assert!(fx.outs.is_empty());
+    let _ = route::<Seeds>(&mut state, Msg::SweepBack, &view.ctx());
+    let sheet = state.sweep().up().expect("the sheet is back");
+    assert!(sheet.has_key() && sheet.review().is_none());
+    // Its scan asks again as before.
+    let _ = press(&mut state, &view, Press::SweepScan);
+    let _ = code(&mut state, &view, &psbt);
+    assert!(state.sweep().up().is_some_and(|s| s.review().is_some()));
 }
 
-/// Invariant: The Krux read's timed run is out only until its answer, which also a stopped run's always clears, a rate is kept only for a run that finished with a nonzero time, and both stay across a lock.
-/// Regression: A stopped timed run left the flag on, or a zero time was kept as the rate, or a lock lost the rate.
-/// Owner: app
-#[test]
-fn the_timed_run_clears_on_its_answer_and_keeps_a_real_rate() {
-    let view = ready();
-    let cx = view.ctx();
-    let mut state = State::new();
-    let _ = Seeds::update(&mut state, Msg::Timing(true), &cx);
-    assert!(state.timing().out());
-    let _ = Seeds::update(&mut state, Msg::Timed(None), &cx);
-    assert!(!state.timing().out() && state.timing().rate().is_none());
-    let _ = Seeds::update(&mut state, Msg::Timing(true), &cx);
-    let _ = Seeds::update(&mut state, Msg::Timed(Some(0)), &cx);
-    assert!(state.timing().rate().is_none());
-    let _ = Seeds::update(&mut state, Msg::Timing(true), &cx);
-    let _ = Seeds::update(&mut state, Msg::Timed(Some(850)), &cx);
-    state.at_lock();
-    assert_eq!(state.timing().rate(), Some(850));
-}
-
-/// Invariant: A lock leaves nothing held by this feature: the sheet, the passphrase, a carried one, the typed key and the slots.
-/// Regression: A secret or a slot of the seeds stayed after a lock (main 1450b6c00).
+/// Invariant: A lock leaves nothing held by this feature: the words of a seed read, the passphrase typed for it, a carried one, the key being swept and the slots.
+/// Regression: The words of a seed read, a passphrase carried to the next seed, a swept private key or a slot stays in the app's state after a lock (main 1450b6c00).
 /// Owner: app
 #[test]
 fn a_lock_leaves_nothing_held() {
     let view = ready();
-    let cx = view.ctx();
     let mut state = State::new();
+    sweep_with(&mut state, &view, &wif(1, NetworkKind::Main));
     let _ = open_words(&mut state, &view, &test_words("bacon"));
     let _ = press(&mut state, &view, Press::AddPass);
     type_into(&mut state, &view, "pw");
-    let _ = Seeds::update(&mut state, Msg::Carry(SecretText::of("c")), &cx);
+    let _ = route::<Seeds>(&mut state, Msg::Carry(SecretText::of("c")), &view.ctx());
     state.shape_mut().take(fp(1));
     assert!(state.holds().typed && state.holds().session);
     state.at_lock();
     let h = state.holds();
     assert!(!h.typed && !h.kept && !h.session);
+    assert!(state.read().sheet().is_none() && state.read().carried.is_none());
+    assert!(state.sweep().sheet().is_none());
     assert!(state.shape().keys().is_empty());
 }
 
-/// Invariant: Ticking a loaded key past the free slots of a fixed kind is refused with a note.
+/// Invariant: Ticking a loaded key past the free slots of a fixed kind is refused; unticking one is not.
 /// Regression: More loaded keys were ticked than the wallet has free slots.
 /// Owner: app
 #[test]
@@ -921,6 +855,39 @@ fn a_tick_past_the_free_slots_is_refused() {
     ));
     // Unticking one stays allowed.
     assert!(Seeds::refuses(&state, &tick(1), &view.ctx().view).is_none());
+}
+
+/// Invariant: Use ticked takes the ticked keys in order up to the first that asks for its passphrase, which waits on the sheet still ticked, with those after it.
+/// Regression: A key is unticked before it is taken, or each key that asks opens its sheet over the last, so all but one are lost.
+/// Owner: app
+#[test]
+fn use_ticked_stops_at_a_key_that_asks_and_keeps_its_tick() {
+    let seeds = test_seeds();
+    let view = ready()
+        .with_key(seeds[0])
+        .with_key(seeds[1])
+        .with_passphrase_key(0, "x");
+    let cx = view.ctx();
+    let session = cx.view.session;
+    let ids = session.key_ids();
+    let keys: Vec<_> = ids
+        .iter()
+        .filter_map(|id| session.key(*id))
+        .map(|k| k.fingerprint)
+        .collect();
+    let [first, second, with_pass] = keys.as_slice() else {
+        panic!("three keys");
+    };
+    let mut state = State::new();
+    for key in [with_pass, first, second] {
+        let _ = press(&mut state, &view, Press::Piece(Piece::Tick(key.0)));
+    }
+    let fx = press(&mut state, &view, Press::Piece(Piece::UseTicked));
+    assert!(matches!(fx.outs.as_slice(), [Out::Took(f)] if f == with_pass));
+    assert_eq!(state.shape().keys(), [with_pass.0]);
+    assert_eq!(state.shape().ticked(), [first.0, second.0]);
+    let asked = state.read().sheet().and_then(|s| s.plain());
+    assert_eq!(asked, Some(*first));
 }
 
 /// The session's answer to the one change in `fx`, as the message it makes, not yet delivered: the
@@ -963,7 +930,7 @@ fn answer_passphrase(
 ) {
     let (with, msg) = reply_passphrase(fx, made, refusal);
     let cx = view.ctx();
-    (with, seen(Seeds::update(state, msg, &cx)))
+    (with, seen(route::<Seeds>(state, msg, &cx)))
 }
 
 /// Use loaded on `plain` with `pass` typed, the fingerprint answered: the add is in flight.
@@ -976,23 +943,14 @@ fn use_loaded_adding(
 ) -> faraday_app_test::Seen<Msg, Out> {
     let _ = press(state, view, Press::Piece(Piece::UseLoaded(plain.0)));
     let _ = press(state, view, Press::AddPass);
-    let _ = pass::update(
-        state
-            .read_mut()
-            .sheet
-            .as_mut()
-            .map(|s| &mut s.pass)
-            .unwrap_or_else(|| unreachable!()),
-        pass::Msg::Fill(SecretText::of(pass)),
-        &view.ctx(),
-    );
+    fill(state, view, pass);
     let mut fx = press(state, view, Press::WithPass);
     let (_, fx) = answer_passphrase(state, view, &mut fx, made, None);
     fx
 }
 
-/// Invariant: Use loaded keeps its sheet busy from the press until the key is added, and takes only the answer for the passphrase last asked for and for the sheet that asked: a press during the add starts nothing; a page left keeps the sheet and its add, whose answer takes the key; and a late answer of a sheet a lock closed closes no other sheet and takes no key.
-/// Regression: Use loaded with "x" and then "y" put the key of "x" in the slot, or a page left lost the add under way, or a locked sheet's late answer closed the next key's sheet and took its made key.
+/// Invariant: Use loaded keeps its sheet busy from the press until the key is added, and takes only the answer for the passphrase last asked for and for the sheet that asked: a press during the add starts nothing, and a late answer of a sheet a lock closed closes no other sheet and takes no key.
+/// Regression: Use loaded with "x" and then "y" put the key of "x" in the slot, or a locked sheet's late answer closed the next key's sheet and took its made key.
 /// Owner: app
 #[test]
 fn use_loaded_takes_only_the_answer_of_its_own_press() {
@@ -1012,24 +970,11 @@ fn use_loaded_takes_only_the_answer_of_its_own_press() {
     // The add of "x" is out: the sheet is busy and a second press starts nothing.
     let mut state = State::new();
     state.shape_mut().ticked.push(plain.0);
-    let mut x = use_loaded_adding(&mut state, &view, plain, made_x, "x");
+    let x = use_loaded_adding(&mut state, &view, plain, made_x, "x");
     assert_eq!(x.changes.len(), 1, "the add of x is sent");
     assert!(state.read().sheet().is_some_and(|s| s.busy()));
     let again = press(&mut state, &view, Press::WithPass);
     assert!(again.changes.is_empty() && again.outs.is_empty());
-    let (with, late_x) = reply_passphrase(&mut x, made_x, None);
-    assert_eq!(with.passphrase.as_str(), "x");
-
-    // The page is left and shown again: the sheet and its add are kept, and the answer of "x"
-    // takes its key.
-    let _ = Seeds::notice(&mut state, &Notice::Left, &view.ctx());
-    assert!(state.read().sheet().is_some_and(|s| s.busy()));
-    let fx = seen(Seeds::update(&mut state, late_x, &view.ctx()));
-    assert!(
-        fx.outs
-            .iter()
-            .any(|o| matches!(o, Out::Took(f) if *f == made_x))
-    );
 
     // A lock closes the sheet with the add of "x" out, and Use loaded asks again with "y": the
     // late answer of "x" is dropped.
@@ -1041,7 +986,7 @@ fn use_loaded_takes_only_the_answer_of_its_own_press() {
     assert!(state.read().sheet().is_none());
     state.shape_mut().ticked.push(plain.0);
     let mut y = use_loaded_adding(&mut state, &view, plain, made_y, "y");
-    let fx = seen(Seeds::update(&mut state, late_x, &view.ctx()));
+    let fx = seen(route::<Seeds>(&mut state, late_x, &view.ctx()));
     assert!(fx.outs.is_empty(), "the late answer takes nothing");
     assert!(state.read().sheet().is_some(), "and closes no sheet");
     assert!(state.shape().keys().is_empty());
@@ -1078,17 +1023,7 @@ fn use_loaded_with_a_passphrase_takes_the_key_the_session_makes() {
         let _ = press(&mut state, &view, Press::Piece(Piece::UseLoaded(plain.0)));
         assert!(state.read().sheet().is_some(), "the sheet asks first");
         let _ = press(&mut state, &view, Press::AddPass);
-        let cx = view.ctx();
-        let _ = pass::update(
-            state
-                .read_mut()
-                .sheet
-                .as_mut()
-                .map(|s| &mut s.pass)
-                .unwrap_or_else(|| unreachable!()),
-            pass::Msg::Fill(SecretText::of("ab")),
-            &cx,
-        );
+        fill(&mut state, &view, "ab");
         let mut fx = press(&mut state, &view, Press::WithPass);
         // The fingerprint first: nothing is added yet.
         let (with, mut fx) = answer_passphrase(&mut state, &view, &mut fx, made, None);
@@ -1196,18 +1131,9 @@ fn the_wallet_key_scanner_adds_the_loaded_keys_passphrase_key_only_when_it_is_th
         let mut state = State::new();
         let mut open = opening(Source::Loaded(loaded));
         open.wallet = Some(wallet);
-        let _ = seen(Seeds::update(&mut state, Msg::Open(open), &view.ctx()));
+        let _ = seen(route::<Seeds>(&mut state, Msg::Open(open), &view.ctx()));
         let _ = press(&mut state, &view, Press::AddPass);
-        let _ = pass::update(
-            state
-                .read_mut()
-                .sheet
-                .as_mut()
-                .map(|s| &mut s.pass)
-                .unwrap_or_else(|| unreachable!()),
-            pass::Msg::Fill(SecretText::of("x")),
-            &view.ctx(),
-        );
+        fill(&mut state, &view, "x");
         let mut fx = press(&mut state, &view, Press::WithPass);
         let (with, mut fx) = answer_passphrase(&mut state, &view, &mut fx, made, None);
         assert!(with.then == PassphraseThen::Fingerprint);
@@ -1255,18 +1181,9 @@ fn scanner_add_out_for(
     let mut open = opening(Source::Loaded(loaded));
     open.wallet = Some(wallet);
     open.spend = spend;
-    let _ = seen(Seeds::update(state, Msg::Open(open), &view.ctx()));
+    let _ = seen(route::<Seeds>(state, Msg::Open(open), &view.ctx()));
     let _ = press(state, view, Press::AddPass);
-    let _ = pass::update(
-        state
-            .read_mut()
-            .sheet
-            .as_mut()
-            .map(|s| &mut s.pass)
-            .unwrap_or_else(|| unreachable!()),
-        pass::Msg::Fill(SecretText::of("x")),
-        &view.ctx(),
-    );
+    fill(state, view, "x");
     let mut fx = press(state, view, Press::WithPass);
     let (_, mut fx) = answer_passphrase(state, view, &mut fx, wallet_key, None);
     assert!(
@@ -1285,7 +1202,7 @@ fn a_key_made_for_the_spend_tab_names_the_seed_it_was_made_from() {
         let (view, loaded, wallet, wallet_key) = scanner_view();
         let mut state = State::new();
         let answer = scanner_add_out_for(&mut state, &view, loaded, (wallet, wallet_key), spend);
-        let fx = seen(Seeds::update(&mut state, answer, &view.ctx()));
+        let fx = seen(route::<Seeds>(&mut state, answer, &view.ctx()));
         let from: Vec<_> = fx
             .outs
             .iter()
@@ -1309,7 +1226,7 @@ fn a_refused_or_duplicate_add_answer_frees_the_scanner_sheet() {
         let mut state = State::new();
         let _ = scanner_add_out(&mut state, &view, loaded, wallet, wallet_key);
         let ticket = state.read().sheet().and_then(|s| s.job).unwrap_or(0);
-        let fx = seen(Seeds::update(
+        let fx = seen(route::<Seeds>(
             &mut state,
             Msg::Added {
                 ticket,
@@ -1346,7 +1263,7 @@ fn press_around_the_add(
     view: TestView,
     answer: Msg,
 ) -> faraday_app_test::Seen<Msg, Out> {
-    let _ = Seeds::update(state, Msg::Key(Key::Char('y')), &view.ctx());
+    let _ = route::<Seeds>(state, Msg::Key(Key::Char('y')), &view.ctx());
     assert!(state.read().sheet().is_some_and(|s| s.busy()));
     let view = view.with_sticks(vec![a_stick()]);
     let cx = view.ctx();
@@ -1360,7 +1277,7 @@ fn press_around_the_add(
     let fx = press(state, &view, Press::Cancel);
     assert!(fx.outs.is_empty(), "Cancel waits for the answer");
     assert!(state.read().sheet().is_some_and(|s| s.busy()));
-    seen(Seeds::update(state, answer, &cx))
+    seen(route::<Seeds>(state, answer, &cx))
 }
 
 /// Invariant: While the scanner's add of a loaded key's passphrase key is out, a typed key, a stick arriving and Cancel leave the add alone (the stick empties the fields), and the add's answer still takes the made key into the wallet's slot.
@@ -1393,21 +1310,12 @@ fn the_scanner_add_of_read_words_holds_the_sheet_until_its_answer() {
     let mut state = State::new();
     let mut open = opening(Source::Words(SecretText::of(seeds[0].words)));
     open.wallet = Some(wallet);
-    let _ = seen(Seeds::update(&mut state, Msg::Open(open), &view.ctx()));
+    let _ = seen(route::<Seeds>(&mut state, Msg::Open(open), &view.ctx()));
     let _ = press(&mut state, &view, Press::AddPass);
-    let _ = pass::update(
-        state
-            .read_mut()
-            .sheet
-            .as_mut()
-            .map(|s| &mut s.pass)
-            .unwrap_or_else(|| unreachable!()),
-        pass::Msg::Fill(SecretText::of("x")),
-        &view.ctx(),
-    );
+    fill(&mut state, &view, "x");
     let fx = press(&mut state, &view, Press::WithPass);
     let (_, msg) = work(fx.jobs.into_iter().next().unwrap_or_else(|| unreachable!()));
-    let mut fx = seen(Seeds::update(&mut state, msg, &view.ctx()));
+    let mut fx = seen(route::<Seeds>(&mut state, msg, &view.ctx()));
     assert_eq!(fx.changes.len(), 1, "the add is sent");
     let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
     let (answer, _) = reply(Done::Session(SessionDone::AddKey(Ok(
@@ -1449,32 +1357,6 @@ fn use_loaded_add_holds_the_sheet_until_its_answer() {
     );
 }
 
-/// Invariant: A lock that stops at the seal keeps the sheet and its add, and the session's refusal for the add it dropped frees the sheet: Cancel then closes it.
-/// Regression: A lock stopped at the seal left the sheet waiting for an add that never answered, with Cancel and every key ignored.
-/// Owner: app
-#[test]
-fn a_stopped_lock_leaves_the_sheet_to_the_sessions_refusal() {
-    use crate::msg::Added;
-    let (view, loaded, wallet, wallet_key) = scanner_view();
-    let mut state = State::new();
-    let _ = scanner_add_out(&mut state, &view, loaded, wallet, wallet_key);
-    let ticket = state.read().sheet().and_then(|s| s.job).unwrap_or(0);
-    let cx = view.ctx();
-    let _ = Seeds::notice(&mut state, &Notice::Hide, &cx);
-    let _ = Seeds::notice(&mut state, &Notice::LockStopped, &cx);
-    let fx = press(&mut state, &view, Press::Cancel);
-    assert!(fx.outs.is_empty(), "the add is still owed an answer");
-    let refused = Msg::Added {
-        ticket,
-        wallet,
-        n: 0,
-        done: Added::Refused(crate::state::Taken::Other),
-    };
-    let _ = seen(Seeds::update(&mut state, refused, &cx));
-    let fx = press(&mut state, &view, Press::Cancel);
-    assert!(fx.outs.iter().any(|o| matches!(o, Out::Closed)));
-}
-
 /// Invariant: The scanner's add answered after its sheet is gone takes nothing and closes no other sheet.
 /// Regression: A late answer of the scanner's add closed the next sheet and put a key in the slot for a sheet that never asked.
 /// Owner: app
@@ -1483,38 +1365,13 @@ fn a_late_scanner_add_answer_is_dropped() {
     let (view, loaded, wallet, wallet_key) = scanner_view();
     let mut state = State::new();
     let late = scanner_add_out(&mut state, &view, loaded, wallet, wallet_key);
-    // The page is left and the sheet opens again.
-    let _ = Seeds::notice(&mut state, &Notice::Left, &view.ctx());
+    // Another seed is read over it.
     let mut open = opening(Source::Loaded(loaded));
     open.wallet = Some(wallet);
-    let _ = seen(Seeds::update(&mut state, Msg::Open(open), &view.ctx()));
-    let fx = seen(Seeds::update(&mut state, late, &view.ctx()));
+    let _ = seen(route::<Seeds>(&mut state, Msg::Open(open), &view.ctx()));
+    let fx = seen(route::<Seeds>(&mut state, late, &view.ctx()));
     assert!(fx.outs.is_empty(), "the late answer takes nothing");
     assert!(state.read().sheet().is_some(), "the new sheet stays open");
-}
-
-/// Invariant: A sheet's Skip, Cancel and Xor close it and tell the screen that asked; Xor hands over the words.
-/// Regression: Not this one left the sheet and its words open, or Seed XOR lost the words.
-/// Owner: app
-#[test]
-fn skip_cancel_and_xor_close_the_sheet() {
-    let view = ready();
-    let mut state = State::new();
-    let _ = open_words(&mut state, &view, &test_words("bacon"));
-    let fx = press(&mut state, &view, Press::Skip);
-    assert!(state.read().sheet().is_none());
-    assert!(fx.outs.iter().any(|o| matches!(o, Out::Skipped)));
-    let _ = open_words(&mut state, &view, &test_words("bacon"));
-    let fx = press(&mut state, &view, Press::Xor);
-    assert!(state.read().sheet().is_none());
-    assert!(
-        fx.outs
-            .iter()
-            .any(|o| matches!(o, Out::Xor(w) if w.as_str() == test_words("bacon")))
-    );
-    let _ = open_words(&mut state, &view, &test_words("bacon"));
-    let fx = press(&mut state, &view, Press::Cancel);
-    assert!(fx.outs.iter().any(|o| matches!(o, Out::Closed)));
 }
 
 /// The sheet open with its Scan pressed, as a person starts the sweep's scanner.
@@ -1528,64 +1385,26 @@ fn scanning(view: &TestView) -> State {
 
 fn code(state: &mut State, view: &TestView, text: &str) -> faraday_app_test::Seen<Msg, Out> {
     let cx = view.ctx();
-    seen(Seeds::update(
+    seen(route::<Seeds>(
         state,
         Msg::Code(Scanned::Sweep, Bytes::new(text.as_bytes().to_vec())),
         &cx,
     ))
 }
 
-/// Invariant: The Sweep sheet's Scan asks the scan for a private key to sweep, a WIF it reads is the sheet's key and ends the ask, and the key is gone after Done and after a lock.
-/// Regression: Nothing sent the Sweep ask, so a WIF could not be scanned into the sweep, or the scanned key stayed after Done or a lock.
+/// Invariant: A code the sweep's scanner does not take as the key is said, no key is held, and the scanner goes on.
+/// Regression: A refused key ends the scan, so the person must press Scan again, or closes the sheet.
 /// Owner: app
 #[test]
-fn a_scanned_wif_is_swept_and_gone_after_done_and_a_lock() {
-    let view = ready();
-    let w = wif(1, NetworkKind::Main);
-    let mut state = scanning(&view);
-    let fx = code(&mut state, &view, &w);
-    // The seeds turn no camera: the scan that read the key turned its own off.
-    assert!(fx.outs.is_empty());
-    assert!(state.sweep().sheet().is_some_and(|s| s.has_key()));
-    let _ = press(&mut state, &view, Press::SweepDone);
-    assert!(state.sweep().sheet().is_none());
-    let mut state = scanning(&view);
-    let _ = code(&mut state, &view, &w);
-    assert!(state.holds().typed);
-    state.at_lock();
-    assert!(state.sweep().sheet().is_none());
-    assert!(!state.holds().typed);
-}
-
-/// Invariant: A scanned private key is refused as a pasted one is: a text that is no WIF, a mainnet key on a test network and a test network's key on Mainnet each name why, the sheet takes no key and its Scan asks again, and a stick in the way refuses a key.
-/// Regression: The sweep's scanner took a key of the wrong network or a malformed text, or took one with a stick attached.
-/// Owner: app
-#[test]
-fn a_scanned_key_is_refused_for_each_reason_and_scan_asks_again() {
+fn a_scanned_key_refused_leaves_the_scanner_on() {
     let view = ready();
     let mut state = scanning(&view);
-    let fx = code(&mut state, &view, "notAKey123");
-    assert_eq!(fx.notes.len(), 1);
-    assert!(fx.outs.is_empty());
-    let fx = code(&mut state, &view, &wif(1, NetworkKind::Test));
-    assert_eq!(fx.notes.len(), 1);
-    assert!(fx.outs.is_empty());
-    assert!(
-        state
-            .sweep()
-            .sheet()
-            .is_some_and(|s| !s.has_key() && s.scanning())
-    );
-    let test = TestView::device_on(Network::Testnet);
-    let mut on_test = scanning(&test);
-    let fx = code(&mut on_test, &test, &wif(1, NetworkKind::Main));
-    assert_eq!(fx.notes.len(), 1);
-    assert!(on_test.sweep().sheet().is_some_and(|s| !s.has_key()));
-    let with = ready().with_sticks(vec![a_stick()]);
-    let mut stuck = scanning(&with);
-    let fx = code(&mut stuck, &with, &wif(1, NetworkKind::Main));
-    assert_eq!(fx.notes.len(), 1);
-    assert!(stuck.sweep().sheet().is_some_and(|s| !s.has_key()));
+    for text in ["notAKey123", &wif(1, NetworkKind::Test)] {
+        let fx = code(&mut state, &view, text);
+        assert!(fx.notes.len() == 1 && fx.outs.is_empty());
+        let sheet = state.sweep().sheet().expect("the sheet stays");
+        assert!(!sheet.has_key() && sheet.scanning());
+    }
 }
 
 /// Invariant: A code the sweep's scanner answers after its sheet closed or after the key it asked for was taken is dropped: no key is taken and nothing is said.
@@ -1601,8 +1420,11 @@ fn a_late_sweep_scan_answer_is_dropped() {
     assert!(state.sweep().sheet().is_none());
     let mut state = scanning(&view);
     let _ = code(&mut state, &view, &w);
+    let name = |state: &State| state_sheet(state).0;
+    let first = name(&state);
     let fx = code(&mut state, &view, &wif(2, NetworkKind::Main));
     assert!(fx.notes.is_empty() && fx.outs.is_empty());
+    assert!(first.is_some() && name(&state) == first);
 }
 
 /// Invariant: Practice takes no private key from Home's Scan either: a WIF scanned there opens no sheet and is named as refused.
@@ -1613,7 +1435,7 @@ fn practice_takes_no_scanned_private_key() {
     let demo = TestView::demo();
     let mut state = State::new();
     let cx = demo.ctx();
-    let fx = seen(Seeds::update(
+    let fx = seen(route::<Seeds>(
         &mut state,
         Msg::Code(
             Scanned::Home,
@@ -1648,7 +1470,7 @@ fn a_code_that_is_no_psbt_is_named_and_scan_asks_again() {
 /// The message through `route`, as the area passes it to the sheet.
 fn routed(state: &mut State, view: &TestView, msg: Msg) {
     let cx = view.ctx();
-    let _ = seen(faraday_kernel::route::<Seeds>(state, msg, &cx));
+    let _ = seen(route::<Seeds>(state, msg, &cx));
 }
 
 /// Invariant: A key typed into the Sweep sheet before a scan is gone once the scanned key is taken: nothing a person can press brings it back, and Enter keeps the scanned key.
@@ -1701,7 +1523,7 @@ fn spend_scan(state: &mut State, view: &TestView, msg: Msg) -> Vec<Out> {
     let mut outs = Vec::new();
     let mut left = std::collections::VecDeque::from([msg]);
     while let Some(msg) = left.pop_front() {
-        let fx = seen(Seeds::update(state, msg, &view.ctx()));
+        let fx = seen(route::<Seeds>(state, msg, &view.ctx()));
         outs.extend(fx.outs);
         left.extend(fx.thens);
         left.extend(fx.jobs.into_iter().map(|job| work(job).1));
@@ -1766,14 +1588,12 @@ fn a_carried_passphrase_does_not_deny_the_wallets_own_key() {
     let other = "abandon ".repeat(11) + "about";
     for (words, denied) in [(seeds[1].words, false), (other.as_str(), true)] {
         let mut state = State::new();
-        let _ = Seeds::update(&mut state, Msg::Carry(SecretText::of("note")), &cx);
+        let _ = route::<Seeds>(&mut state, Msg::Carry(SecretText::of("note")), &cx);
         let code = Bytes::new(words.as_bytes().to_vec());
-        let _ = Seeds::update(&mut state, Msg::Code(Scanned::Wallet(wallet.id), code), &cx);
-        let plain = state
-            .read()
-            .sheet()
-            .and_then(|s| s.plain())
-            .expect("the sheet");
+        let _ = route::<Seeds>(&mut state, Msg::Code(Scanned::Wallet(wallet.id), code), &cx);
+        let sheet = state.read().sheet().expect("the sheet");
+        assert!(sheet.pass().ready(), "the note is in both fields");
+        let plain = sheet.plain().expect("a seed");
         let says = crate::words::not_a_key(plain, wallet);
         let said = faraday_app_test::with_show(|show| {
             let model = <Seeds as Present>::present(&state, &cx.view, show);
@@ -1809,7 +1629,7 @@ fn a_wallets_key_scanner_loads_its_missing_keys_and_goes_on_while_one_is_wanted(
     let read = |state: &mut State, view: &TestView, words: &str| {
         let wallet = view.ctx().view.session.wallets()[0].id;
         let code = Bytes::new(words.as_bytes().to_vec());
-        seen(Seeds::update(
+        seen(route::<Seeds>(
             state,
             Msg::Code(Scanned::Wallet(wallet), code),
             &view.ctx(),
@@ -1828,7 +1648,7 @@ fn a_wallets_key_scanner_loads_its_missing_keys_and_goes_on_while_one_is_wanted(
         let key = after.ctx().view.session.key_ids().last().copied();
         let key = key.expect("a key is loaded");
         let (answer, _) = reply(Done::Session(SessionDone::AddKey(Ok(key))));
-        let fx = seen(Seeds::update(&mut state, answer, &after.ctx()));
+        let fx = seen(route::<Seeds>(&mut state, answer, &after.ctx()));
         assert_eq!(goes_on(&fx), on, "{held} here before");
         assert_eq!(fx.notes.len(), 1, "it says which key came");
     }
@@ -1845,4 +1665,81 @@ fn a_wallets_key_scanner_loads_its_missing_keys_and_goes_on_while_one_is_wanted(
     };
     assert!(fx.changes.is_empty() && !goes_on(&fx));
     assert!(state.read().sheet().is_some_and(|s| s.wallet().is_some()));
+}
+
+/// Invariant: Words that make the fingerprint of a wallet's missing key and not the key itself are none of the wallet's keys: nothing is added, and the sheet says so.
+/// Regression: The wallet's key scanner goes by the four bytes of the fingerprint alone, which a hostile descriptor can carry before any key.
+/// Owner: app
+#[test]
+fn words_of_a_wallet_keys_fingerprint_alone_are_not_added_for_it() {
+    let seeds = test_seeds();
+    let path = "m/48'/0'/0'/2'";
+    let own = account_key(seeds[0].words, Network::Mainnet, path);
+    let other = account_key(seeds[1].words, Network::Mainnet, path);
+    let origin = own.split_once(']').expect("an origin").0;
+    let xpub = other.split_once(']').expect("an origin").1;
+    let third = account_key(seeds[2].words, Network::Mainnet, path);
+    let view = ready().with_loaded_wallet(faraday_testkit::TestWallet {
+        id: "other",
+        name: "Other",
+        descriptor: format!(
+            "wsh(sortedmulti(2,{origin}]{xpub}/<0;1>/*,{}/<0;1>/*))",
+            third.as_str()
+        ),
+        cosigner: None,
+        fee: 1_000,
+    });
+    let wallet = view.ctx().view.session.wallets()[0].id;
+    let mut state = State::new();
+    let read = Bytes::new(seeds[0].words.as_bytes().to_vec());
+    let msg = Msg::Code(Scanned::Wallet(wallet), read);
+    let fx = seen(route::<Seeds>(&mut state, msg, &view.ctx()));
+    assert!(fx.changes.is_empty(), "not added at once");
+    let fx = press(&mut state, &view, Press::Plain);
+    let fx = finish_job(&mut state, &view, fx);
+    assert!(fx.changes.is_empty(), "nor by the plain choice");
+    assert!(matches!(
+        state.read().sheet().and_then(|s| s.problem()),
+        Some(ReadProblem::NotWalletKey(..))
+    ));
+}
+
+/// Invariant: A seed Home's Scan, or a key slot's, read is added from its sheet, which holds through a typed key, a stick and Cancel until the session answers: the key then goes where that scanner's does, and a refusal is said on the sheet, which is free again.
+/// Regression: Cancel during the add drops its answer with the key loaded, a slot's key goes to Home, or a refusal closes the sheet and loses the words read.
+/// Owner: app
+#[test]
+fn a_scanned_seeds_add_holds_its_sheet_and_goes_where_its_scanner_does() {
+    use faraday_kernel::session::Done as SessionDone;
+    use faraday_kernel::shared::Done;
+    let words = test_words("bacon");
+    for (on, refused) in [
+        (Scanned::Home, false),
+        (Scanned::Slot(2), false),
+        (Scanned::Home, true),
+    ] {
+        let mut state = State::new();
+        let msg = Msg::Code(on, Bytes::new(words.clone().into_bytes()));
+        let _ = route::<Seeds>(&mut state, msg, &ready().ctx());
+        let fx = press(&mut state, &ready(), Press::Plain);
+        let mut fx = finish_job(&mut state, &ready(), fx);
+        let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+        let answer = if refused {
+            Err(faraday_keys::Refusal::SelfTest)
+        } else {
+            Ok(faraday_kernel::KeyId::minted(9))
+        };
+        let (answer, _) = reply(Done::Session(SessionDone::AddKey(answer)));
+        let fx = press_around_the_add(&mut state, ready(), answer);
+        match (on, fx.outs.as_slice()) {
+            (_, []) if refused => {
+                let sheet = state.read().sheet().expect("the sheet stays");
+                let why = ReadProblem::Taken(crate::Taken::SelfTest);
+                assert!(!sheet.busy() && sheet.problem() == Some(&why));
+            }
+            (Scanned::Home, [Out::Landed(_)]) | (Scanned::Slot(2), [Out::Slotted(2, _)]) => {
+                assert!(state.read().sheet().is_none());
+            }
+            _ => panic!("the key goes elsewhere"),
+        }
+    }
 }

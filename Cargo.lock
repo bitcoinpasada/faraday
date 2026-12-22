@@ -1043,6 +1043,7 @@ version = "0.1.0"
 dependencies = [
  "adler2",
  "bitcoin",
+ "faraday-alloc-count",
  "faraday-bip",
  "faraday-crypto",
  "faraday-leak-scan",
@@ -2252,6 +2253,7 @@ dependencies = [
  "faraday-codec",
  "faraday-guide",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
  "faraday-port",
  "faraday-present",
@@ -2354,7 +2356,6 @@ dependencies = [
 name = "faraday-qr"
 version = "0.2.0"
 dependencies = [
- "faraday-alloc-count",
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
@@ -2652,7 +2653,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-fat",
  "faraday-kernel",
- "faraday-keys",
  "faraday-organisms",
  "faraday-paper",
  "faraday-port",

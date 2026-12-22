@@ -420,7 +420,7 @@ mod tests {
     }
 
     /// Invariant: a stick the grant has not handed out yet is not told to a clean app; the app's first listing of it already holds its files.
-    /// Regression: the stick was listed as it came, with nothing on it, so the app's first look at the boot stick saw an empty one and took it for a stick put in.
+    /// Regression: the stick was listed as it came, with nothing on it, so the app's first look at the boot stick saw an empty one and took it for a stick put in (main 9e202fcff).
     /// Owner: adapter
     #[test]
     fn a_stick_not_handed_out_yet_is_kept_from_a_clean_app_until_it_is() {

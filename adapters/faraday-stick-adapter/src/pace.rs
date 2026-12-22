@@ -338,7 +338,7 @@ mod tests {
     }
 
     /// Invariant: A fade steps at what its own steps cost, one held up does not stretch the rest, and full frames keep their own step.
-    /// Regression: The fade takes the step of the heavy frame that opened it, so it shows in a few jumps.
+    /// Regression: The fade takes the step of the heavy frame that opened it, so it shows in a few jumps (main 53bb0130f).
     /// Owner: adapter
     #[test]
     fn a_fade_steps_at_what_its_steps_cost_not_at_the_frame_that_showed_it() {

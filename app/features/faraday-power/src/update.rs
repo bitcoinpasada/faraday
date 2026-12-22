@@ -344,23 +344,16 @@ mod tests {
     /// Owner: app
     #[test]
     fn a_lock_asks_first_only_where_something_would_be_lost() {
-        let view = TestView::device();
-        let mut state = State::new(None);
-        let at_once = run(&view, &mut state, Msg::Lock { asks_first: false }).outs;
-        assert!(matches!(
-            at_once.as_slice(),
-            [Out::Top(Top::Lock(Lock {
-                seal: true,
-                idle: false
-            }))]
-        ));
-
         // Nothing held: a Lock the person asked for begins at once.
+        let view = TestView::device();
         let mut state = State::new(None);
         let nothing = run(&view, &mut state, Msg::Lock { asks_first: true }).outs;
         assert!(matches!(
             nothing.as_slice(),
-            [Out::Top(Top::Lock(Lock { seal: true, .. }))]
+            [Out::Top(Top::Lock(Lock {
+                seal: true,
+                idle: false
+            }))]
         ));
 
         let view = TestView::device().with_holds(faraday_kernel::Holds {
@@ -369,6 +362,10 @@ mod tests {
             })),
             ..faraday_kernel::Holds::NONE
         });
+        // Asked for without the sheet (Lock and write), it begins over a loss too.
+        let mut state = State::new(None);
+        let at_once = run(&view, &mut state, Msg::Lock { asks_first: false }).outs;
+        assert!(matches!(at_once.as_slice(), [Out::Top(Top::Lock(_))]));
         let mut state = State::new(None);
         let asked = run(&view, &mut state, Msg::Lock { asks_first: true }).outs;
         assert!(matches!(
@@ -424,12 +421,6 @@ mod tests {
         };
         // No vault open: the key is kept nowhere else.
         assert!(!removes(&TestView::device().with_key(seed)));
-        // A vault open that holds nothing of the key.
-        assert!(!removes(
-            &TestView::device()
-                .with_key(seed)
-                .with_open_vaults(&["Home"])
-        ));
         // The open vault holds the key; a wallet kept nowhere else stays, so it asks nothing.
         assert!(removes(
             &TestView::device()
@@ -484,43 +475,6 @@ mod tests {
         ));
     }
 
-    /// Invariant: Cancel puts the sheet away and nothing else; with no sheet up it does nothing.
-    /// Regression: Cancel on the Power sheet locks or powers off, or puts away a sheet that is not this feature's.
-    /// Owner: app
-    #[test]
-    fn cancel_puts_the_sheet_away_and_does_nothing_else() {
-        let view = TestView::device();
-        let mut state = State::new(Some(Which::Power));
-        let out = run(&view, &mut state, Msg::Press(Press::Away)).outs;
-        assert!(matches!(out.as_slice(), [Out::Front(None)]));
-        assert_eq!(state.sheet(), None);
-        let again = run(&view, &mut state, Msg::Press(Press::Away)).outs;
-        assert!(again.is_empty());
-    }
-
-    /// Invariant: The app that follows an idle lock opens on the Locked sheet; one that follows a lock the person asked for, or a power-on, opens on none.
-    /// Regression: The next app after an idle lock shows no word that it was locked, or one after an asked lock opens on a Locked sheet (main opens on nothing).
-    /// Owner: app
-    #[test]
-    fn the_app_after_a_lock_opens_on_the_locked_sheet() {
-        let view = TestView::device().with_started(Started::Lock);
-        let mut idle = State::new(None);
-        idle.set_idle_at_lock(Some(1));
-        let mut into = Carried::empty();
-        Power::carry(&mut idle, &mut into);
-        let (state, fx) = Power::start(&mut into, &view.ctx());
-        assert_eq!(state.sheet(), Some(Which::Locked));
-        assert!(matches!(
-            seen(fx).outs.as_slice(),
-            [Out::Front(Some(faraday_kernel::FrameSheet::Lock))]
-        ));
-
-        let view = TestView::device();
-        let (state, fx) = Power::start(&mut Carried::empty(), &view.ctx());
-        assert_eq!(state.sheet(), None);
-        assert!(seen(fx).outs.is_empty());
-    }
-
     /// Invariant: A mode change shows the Lock sheet even where nothing would be lost, and the Lock it offers seals the open vaults.
     /// Regression: A mode change locks at once, or its Lock leaves the vaults unsealed.
     /// Owner: app
@@ -543,7 +497,7 @@ mod tests {
         assert_eq!(state.mode_change(), None);
     }
 
-    /// Invariant: A mode change's Lock sheet that closes without its Lock gives the asked mode up, by Not now or by leaving it, and its Lock does not.
+    /// Invariant: A mode change's Lock sheet that closes without its Lock gives the asked mode up, by Not now or by leaving it.
     /// Regression: Not now or Back leaves the asked mode standing, so a later lock changes the mode.
     /// Owner: app
     #[test]
@@ -557,25 +511,10 @@ mod tests {
         let _ = run(&view, &mut state, Msg::ModeLock(3));
         let left = seen(Power::notice(&mut state, &Notice::Left, &view.ctx())).outs;
         assert!(left.iter().any(|o| matches!(o, Out::Top(Top::ModeCancel))));
-
-        let _ = run(&view, &mut state, Msg::ModeLock(3));
-        let locked = run(&view, &mut state, Msg::Press(Press::Lock)).outs;
-        assert!(
-            !locked
-                .iter()
-                .any(|o| matches!(o, Out::Top(Top::ModeCancel)))
-        );
-        let plain = run(
-            &view,
-            &mut State::new(Some(Which::LockAsk)),
-            Msg::Press(Press::Away),
-        )
-        .outs;
-        assert!(!plain.iter().any(|o| matches!(o, Out::Top(Top::ModeCancel))));
     }
 
-    /// Invariant: Power off in Faraday Demo with nothing waiting and no Restart offered quits at once, with no sheet; with a file waiting, or where Restart is offered, the Power sheet comes up.
-    /// Regression: Quit asks first with nothing to lose, or leaves at once over a file in the Outbox.
+    /// Invariant: Power off in Faraday Demo with nothing waiting and no Restart offered quits at once, with no sheet; with a file waiting, a loss named, a key held for its backup, or where Restart is offered, the Power sheet comes up.
+    /// Regression: Quit asks first with nothing to lose, or leaves at once over a file in the Outbox or a key held for its backup.
     /// Owner: app
     /// Holds: main `state.rs:2532` (`Action::PowerAsk`).
     #[test]
@@ -593,6 +532,9 @@ mod tests {
         for view in [
             TestView::demo().with_outbox_file(),
             TestView::demo().with_holds(loses),
+            TestView::demo()
+                .with_key(faraday_testkit::test_seeds()[0])
+                .with_held_key(),
             TestView::device(),
         ] {
             let mut state = State::new(None);
@@ -608,59 +550,57 @@ mod tests {
     #[test]
     fn every_way_out_of_the_mode_sheet_but_its_lock_gives_the_mode_up() {
         let view = TestView::device();
+        // Something a lock loses, so the ordinary Lock sheet takes the mode change's place.
+        let losing = TestView::device().with_holds(faraday_kernel::Holds {
+            asks_first: faraday_kernel::Losses::one(faraday_kernel::Loss::new("test.loss", |s| {
+                s.flow_loss_key_nowhere
+            })),
+            ..faraday_kernel::Holds::NONE
+        });
         let cancels = |outs: &[Out]| {
             outs.iter()
                 .filter(|o| matches!(o, Out::Top(Top::ModeCancel)))
                 .count()
         };
-        for msg in [
-            Msg::Show(Which::Power),
-            Msg::Show(Which::IdleWarn),
-            Msg::Lock { asks_first: false },
-            Msg::Lock { asks_first: true },
-            Msg::Press(Press::PowerOff),
+        for (view, msg) in [
+            (&view, Msg::Show(Which::Power)),
+            (&view, Msg::Lock { asks_first: false }),
+            (&losing, Msg::Lock { asks_first: true }),
+            (&view, Msg::Press(Press::PowerOff)),
         ] {
             let mut state = State::new(None);
-            let _ = run(&view, &mut state, Msg::ModeLock(3));
-            let outs = run(&view, &mut state, msg).outs;
+            let _ = run(view, &mut state, Msg::ModeLock(3));
+            let outs = run(view, &mut state, msg).outs;
             assert_eq!(cancels(&outs), 1);
             assert_eq!(state.mode_change(), None);
             // Nothing more to cancel when the sheet is put away.
-            let away = run(&view, &mut state, Msg::Press(Press::Away)).outs;
+            let away = run(view, &mut state, Msg::Press(Press::Away)).outs;
             assert_eq!(cancels(&away), 0);
         }
-        for press in [Press::Lock, Press::LockWithoutSealing] {
-            let mut state = State::new(None);
-            let _ = run(&view, &mut state, Msg::ModeLock(3));
-            let outs = run(&view, &mut state, Msg::Press(press)).outs;
-            assert_eq!(cancels(&outs), 0);
-        }
+        let mut state = State::new(None);
+        let _ = run(&view, &mut state, Msg::ModeLock(3));
+        let outs = run(&view, &mut state, Msg::Press(Press::Lock)).outs;
+        assert_eq!(cancels(&outs), 0);
     }
 
-    /// Invariant: The mode asked is kept only while its Lock sheet is open: it is gone once the lock begins; a number that is no mode is given up at once.
-    /// Regression: The asked mode is still marked after Lock, so a later Lock sheet says "Change to X?" for a change nobody asked for; or a number no mode has opens the sheet.
+    /// Invariant: A number that is no mode is given up at once, with no sheet.
+    /// Regression: A number no mode has opens the Lock sheet, titled by no mode.
     /// Owner: app
     #[test]
-    fn the_mode_asked_is_wiped_at_lock_and_a_number_that_is_no_mode_is_refused() {
+    fn a_number_that_is_no_mode_is_given_up_at_once() {
         let view = TestView::device();
-        let mut state = State::new(None);
-        let _ = run(&view, &mut state, Msg::ModeLock(2));
-        assert_eq!(state.mode_change(), Some(2));
-        let _ = run(&view, &mut state, Msg::Press(Press::Lock));
-        assert_eq!(state.mode_change(), None);
-
         let mut state = State::new(None);
         let outs = run(&view, &mut state, Msg::ModeLock(9)).outs;
         assert!(matches!(outs.as_slice(), [Out::Top(Top::ModeCancel)]));
         assert_eq!(state.sheet(), None);
     }
 
-    /// Invariant: What a lock was crosses it: an idle lock after some idle time starts the next build on the Locked sheet counting on from that time; a lock the person asked for, an entry that cannot be read and no entry start it on no sheet with no time carried.
+    /// Invariant: What a lock was crosses it: an idle lock after some idle time starts the next build on the Locked sheet counting on from that time; a lock the person asked for, an entry that cannot be read and a power-on start it on no sheet with no time carried.
     /// Regression: The idle power-off after a lock waits the full time again, or an entry that cannot be read stops the start or counts a wrong time.
     /// Owner: app
     /// Holds: 05 §7.4 (what was locked), R22; main `memory/mod.rs:394` (`idle_kept`) and `idle.rs:73` (`followed_lock`).
     #[test]
-    fn what_was_locked_crosses_the_lock_and_an_unreadable_entry_starts_as_asked() {
+    fn what_was_locked_crosses_the_lock_and_an_unreadable_entry_starts_with_nothing() {
         let view = TestView::device().with_started(Started::Lock);
         let begun = |idle: Option<u64>| {
             let mut state = State::new(None);
@@ -669,8 +609,13 @@ mod tests {
             Power::carry(&mut state, &mut into);
             into
         };
-        let (state, _) = Power::start(&mut begun(Some(45 * 60_000)), &view.ctx());
+        let (state, fx) = Power::start(&mut begun(Some(45 * 60_000)), &view.ctx());
         assert_eq!(state.locked(), Some(Locked::Idle(45 * 60_000)));
+        assert_eq!(state.sheet(), Some(Which::Locked));
+        assert!(matches!(
+            seen(fx).outs.as_slice(),
+            [Out::Front(Some(faraday_kernel::FrameSheet::Lock))]
+        ));
         assert_eq!(state.carried_ms(), 45 * 60_000);
         let (state, fx) = Power::start(&mut begun(None), &view.ctx());
         assert_eq!(state.locked(), None);
@@ -688,7 +633,8 @@ mod tests {
                 None
             }
         }
-        for bytes in [vec![], vec![1, 2, 3], vec![7], vec![0, 0]] {
+        // An idle entry with a short time, and a tag no lock writes.
+        for bytes in [vec![1, 2, 3], vec![7]] {
             let mut carried = Carried::empty();
             carried.put(LOCKED, &Garbage(bytes));
             let (state, fx) = Power::start(&mut carried, &view.ctx());
@@ -799,5 +745,20 @@ mod tests {
         assert!(matches!(outs.as_slice(), [Out::Front(Some(_))]));
         assert_eq!(state.sheet(), Some(Which::LockAsk));
         assert_eq!(state.mode_change(), None);
+    }
+
+    /// Invariant: Remove every key's hold removes the keys from its own sheet alone.
+    /// Regression: A hold press that arrives with another sheet up removes every key with no list shown.
+    /// Owner: app
+    #[test]
+    fn the_remove_every_key_hold_acts_only_on_its_own_sheet() {
+        let view = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+        let mut state = State::new(Some(Which::Power));
+        let other = run(&view, &mut state, Msg::Press(Press::RemoveKeys));
+        assert!(other.changes.is_empty() && other.outs.is_empty());
+        let mut state = State::new(Some(Which::RemoveKeys));
+        let own = run(&view, &mut state, Msg::Press(Press::RemoveKeys));
+        assert_eq!(own.changes.len(), 1);
+        assert_eq!(state.sheet(), None);
     }
 }

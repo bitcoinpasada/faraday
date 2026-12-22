@@ -392,4 +392,17 @@ mod tests {
         }
         let _ = fs::remove_dir_all(&base);
     }
+
+    /// Invariant: A key sheet the viewer cannot open does not stay on the computer.
+    /// Regression: The recovery key is left in its folder until the Starter ends, for a sheet nobody saw.
+    /// Owner: adapter
+    #[test]
+    fn a_key_sheet_that_cannot_be_opened_is_removed_at_once() {
+        let base = scratch("unopened");
+        let open: Opener = Box::new(|_| Err(Failure::Unsupported));
+        let mut printing = Printing::Viewer(Viewer::new(base.clone(), base.clone(), open));
+        assert_eq!(printing.print(&job(true)), Err(Failure::Unsupported));
+        assert_eq!(fs::read_dir(&base).unwrap().count(), 0);
+        let _ = fs::remove_dir_all(&base);
+    }
 }

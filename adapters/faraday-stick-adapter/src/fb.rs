@@ -720,7 +720,7 @@ mod tests {
     }
 
     /// Invariant: The picture is laid out for the mode the screen shows, not for the taller memory behind it, with the kernel's padded rows; a framebuffer that names no mode is not written to.
-    /// Regression: The memory's size is taken for the screen's, so half the picture is below its foot; or the rows are taken as packed, so it is sheared.
+    /// Regression: The memory's size is taken for the screen's, so half the picture is below its foot; or the rows are taken as packed, so it is sheared (main 879c32838).
     /// Owner: adapter
     #[test]
     fn a_framebuffer_taller_in_memory_than_on_screen_is_laid_out_for_the_screen() {

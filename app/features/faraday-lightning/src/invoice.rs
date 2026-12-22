@@ -108,6 +108,15 @@ impl InvoiceFlow {
         }
     }
 
+    /// The page as it opens. The count of asks goes on, so the clipboard's or a file's late
+    /// answer to an ask made before is never taken for a later one's.
+    fn restart(&mut self) {
+        *self = InvoiceFlow {
+            asked: self.asked.carry(),
+            ..InvoiceFlow::new()
+        };
+    }
+
     /// The field, for `present`.
     pub fn field(&self) -> &faraday_text_field::State {
         &self.field
@@ -289,9 +298,7 @@ impl StepFlow for InvoiceFlow {
                 self.decode();
             }
             InvoiceOwn::Decode => self.decode(),
-            InvoiceOwn::Clear => {
-                *self = InvoiceFlow::new();
-            }
+            InvoiceOwn::Clear => self.restart(),
             InvoiceOwn::Scan => {
                 return FlowFx::<InvoiceFlow>::none().out(Out::Scan(ScanFor::Invoice));
             }
@@ -330,7 +337,7 @@ impl StepFlow for InvoiceFlow {
 
     /// The person ended the flow: it starts afresh.
     fn discard(&mut self) {
-        *self = InvoiceFlow::new();
+        self.restart();
     }
 
     fn refuses(&self, m: &InvoiceOwn, _view: &View<'_>) -> Option<InvoiceRefusal> {
