@@ -1,7 +1,7 @@
 //! What a wallet's public files do for a person: a config or split sheets that rebuild another
 //! wallet are not written, a text too big for one code is written as its text file, the names
 //! removal looks for are the names written, a wallet with no public files writes none, a waiting
-//! key is said on the pictures, and a secret descriptor is no public file.
+//! key is said on the pictures, and an answer is the last press's or no one's.
 
 use std::cell::Cell;
 
@@ -11,7 +11,7 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_bip::silent_wallet::SilentWallet;
 use faraday_codec::qr::{Ecc, byte_capacity};
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{self, Change};
+use faraday_kernel::session::{self, Admit, Change};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{Carried, Ctx, Feature, Notice, PublicCode, WalletId, route};
 use faraday_plan::Item;
@@ -470,4 +470,39 @@ fn a_key_at_bip_87s_path_has_its_code_and_record() {
     assert!(read.lines().any(|l| l == own), "{read}");
     let record = shown(&mut state, &cx, Press::Show(CodeRow::Record(fp)));
     assert!(record.text.as_str().contains(&own));
+}
+
+/// Invariant: What a worker made is given only for the last press: not after the sheet was put away or its page left, not where the wallet is gone, and never as the answer to a press made since, on the same row or another.
+/// Regression: A code asked for to show, its sheet closed and opened again, came up in answer to PNG on the same row, and the picture asked for was never kept.
+/// Owner: app
+#[test]
+fn a_late_answer_is_never_taken_for_a_later_press() {
+    let view = TestView::device().with_loaded_wallet(kit(Some(MULTI.to_owned())));
+    let cx = view.ctx();
+    let row = CodeRow::File(PublicFile::Bsms);
+    let nothing =
+        |fx: Seen<Msg, Out>| fx.outs.is_empty() && fx.changes.is_empty() && fx.notes.is_empty();
+    for ask in [Press::Show(row), Press::Make(PublicFile::Bsms)] {
+        let (mut state, id) = sheet(&cx);
+        let late = answer(&mut state, &cx, Msg::Press(ask.clone()));
+        let _ = send(&mut state, &cx, Msg::Press(Press::Close));
+        let _ = send(&mut state, &cx, Msg::Open(id));
+        let picture = answer(&mut state, &cx, Msg::Press(Press::Png(row)));
+        assert!(nothing(send(&mut state, &cx, late)));
+        let mut fx = send(&mut state, &cx, picture);
+        let (any, _) = changed(fx.changes.pop().expect("the picture is kept"));
+        assert!(matches!(
+            any,
+            AnyChange::Session(Change::PutOutbox(put))
+                if put.admit == Admit::Public(session::PublicFile::Picture)
+        ));
+
+        let left = answer(&mut state, &cx, Msg::Press(ask.clone()));
+        let _ = PublicFiles::notice(&mut state, &Notice::Left, &cx);
+        assert!(nothing(send(&mut state, &cx, left)));
+
+        let _ = send(&mut state, &cx, Msg::Open(id));
+        let gone = answer(&mut state, &cx, Msg::Press(ask));
+        assert!(nothing(send(&mut state, &TestView::device().ctx(), gone)));
+    }
 }
