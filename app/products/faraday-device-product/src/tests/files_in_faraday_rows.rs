@@ -216,7 +216,7 @@ fn with_a_stick_and(size: (u16, u16, u16), name: &str, text: &str) -> (Run, supe
     );
     run.rest();
     run.touch_where(super::files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     // On one column the card shown is In Faraday's tab.

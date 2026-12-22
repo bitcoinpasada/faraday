@@ -2,13 +2,14 @@
 //! a stick file's menu, and its Rename popup and Details. Each is a dialog the Files page lays over itself through the sheet
 //! template, at its own anchor.
 
-use faraday_kernel::View;
 use faraday_kernel::medium::Words;
+use faraday_kernel::{FileId, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, HoldModel, HoldTone, Icon, KeyFn, Offered, RowModel, Shown, Style,
 };
+use faraday_port::storage::StickId;
 use faraday_port::values::Anchor;
 use faraday_present::file_sheet::Sha;
 use faraday_present::offer;
@@ -71,6 +72,7 @@ pub(crate) fn sheet<'s>(
     };
     let (title, body, foot, n) = match which {
         Sheet::Taken => {
+            let on = state.taken_on.clone()?;
             let rows = state
                 .taken
                 .iter()
@@ -107,14 +109,14 @@ pub(crate) fn sheet<'s>(
                         view,
                         s.visit_taken_keep_both,
                         Style::Tonal,
-                        Press::KeepBoth,
+                        Press::KeepBoth(on.clone()),
                     ),
                     button(
                         state,
                         view,
                         s.visit_taken_replace,
                         Style::Filled,
-                        Press::Replace,
+                        Press::Replace(on),
                     ),
                 ],
                 0,
@@ -122,6 +124,8 @@ pub(crate) fn sheet<'s>(
         }
         Sheet::NameTaken => {
             let t = state.names.front()?;
+            // Each answer names the stick and the file asked about.
+            let of_it = |answer: fn(StickId, FileId) -> Press| answer(t.stick.clone(), t.id);
             let says = match &t.other {
                 Some(name) => Shown::made(Text::fill(s.vault_taken_other, &[name])),
                 None => Shown::plain(s.vault_taken_unknown),
@@ -135,15 +139,15 @@ pub(crate) fn sheet<'s>(
                     id: HOLD_OVERWRITE,
                     offered: offer::<Press, StickVisit>(
                         state,
-                        &Msg::Press(Press::Overwrite),
-                        Press::Overwrite,
+                        &Msg::Press(of_it(Press::Overwrite)),
+                        of_it(Press::Overwrite),
                         view,
                     ),
                 }));
             }
             let beside = ButtonModel {
                 label: Shown::made(Text::fill(s.vault_taken_beside, &[&t.beside])),
-                ..button(state, view, "", Style::Filled, Press::Beside)
+                ..button(state, view, "", Style::Filled, of_it(Press::Beside))
             };
             (
                 head(

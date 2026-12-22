@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::bitcoin::bip32::DerivationPath;
-use faraday_bip::keys::Fingerprint;
+use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::Clock;
 use faraday_kernel::shared::{Changed, session};
@@ -19,6 +19,7 @@ use crate::keycheck::{Count, KeyCheck, KeyChecks, Mark};
 
 mod backup_row;
 mod hand_tick;
+mod receive;
 mod vault_keys;
 
 /// What each key of `k` is known by.
@@ -267,7 +268,7 @@ fn state_with(view: &TestView, id: WalletId) -> State {
     let mut state = State::new();
     state.came(
         id,
-        &savings_policy(),
+        (&savings_policy(), Network::Testnet),
         view.ctx().view.session.keys(),
         test_compute(),
     );
@@ -284,7 +285,7 @@ fn a_tick_for_a_wallet_that_left_changes_no_wallet() {
     let mut state = state_with(&view, a);
     state.came(
         b,
-        &savings_policy(),
+        (&savings_policy(), Network::Testnet),
         view.ctx().view.session.keys(),
         test_compute(),
     );
@@ -551,7 +552,7 @@ fn pass_check() -> (Held, State, WalletId, [u8; 4]) {
         .0;
     let id = WalletId::minted(1);
     let mut state = State::new();
-    state.came(id, &savings_policy(), &keys, c);
+    state.came(id, (&savings_policy(), Network::Testnet), &keys, c);
     let wallets = vec![session::WalletView {
         id,
         name: Text::of("Savings"),
@@ -1119,6 +1120,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
         let [
             Block::Part(Organism::WalletCard(card)),
             Block::Part(Organism::Chart(chart)),
+            ..,
         ] = content.0.as_slice()
         else {
             panic!("a card, then its chart");
@@ -1196,7 +1198,7 @@ fn a_wallet_row_opens_its_card_with_a_tick_for_each_key_to_check() {
         let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
-        let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+        let [_, Block::Part(Organism::Chart(chart)), ..] = content.0.as_slice() else {
             panic!("a card, then its chart");
         };
         assert!(matches!(chart.rows[1][1].tick, Some((true, _))));
@@ -1212,7 +1214,7 @@ fn savings_held() -> (Held, State, WalletId) {
     assert!(keys.add_words(c, seed.words, seed.name, None).is_ok());
     let id = WalletId::minted(1);
     let mut state = State::new();
-    state.came(id, &savings_policy(), &keys, c);
+    state.came(id, (&savings_policy(), Network::Testnet), &keys, c);
     let wallets = vec![session::WalletView {
         id,
         name: Text::of("Savings"),
@@ -1256,7 +1258,7 @@ fn a_loaded_key_with_its_backup_done_reads_yours_on_the_chart() {
         let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
-        let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+        let [_, Block::Part(Organism::Chart(chart)), ..] = content.0.as_slice() else {
             panic!("a card, then its chart");
         };
         let s = show.strings();
@@ -1288,7 +1290,7 @@ fn a_loaded_key_held_for_its_backup_reads_that_it_signs_after_it() {
         let Body::Block(content) = &page.page.sections()[0].body else {
             panic!("the card is a block");
         };
-        let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+        let [_, Block::Part(Organism::Chart(chart)), ..] = content.0.as_slice() else {
             panic!("a card, then its chart");
         };
         let s = show.strings();
@@ -1322,7 +1324,7 @@ fn a_wallets_node_counts_its_keys_not_checked() {
             let Body::Block(content) = &page.page.sections()[0].body else {
                 panic!("the card is a block");
             };
-            let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+            let [_, Block::Part(Organism::Chart(chart)), ..] = content.0.as_slice() else {
                 panic!("a card, then its chart");
             };
             chart.rows[0][0]
@@ -2062,7 +2064,7 @@ fn a_card_whose_key_waits_for_its_backup_leads_with_finishing_it() {
         .expect("a key");
     let id = WalletId::minted(1);
     let mut state = State::new();
-    state.came(id, &savings_policy(), &keys, c);
+    state.came(id, (&savings_policy(), Network::Testnet), &keys, c);
     let mut held = Held {
         keys,
         wallets: vec![session::WalletView {
@@ -2173,7 +2175,7 @@ fn held_with(p: WalletPolicy) -> (Held, State, WalletId) {
     let (mut held, _, id) = savings_held();
     held.wallets[0].policy = p.clone();
     let mut state = State::new();
-    state.came(id, &p, &held.keys, test_compute());
+    state.came(id, (&p, Network::Testnet), &held.keys, test_compute());
     (held, state, id)
 }
 
@@ -2293,7 +2295,7 @@ fn name_its_holder_is_on_keys_not_held_here_and_opens_on_the_kept_name() {
             let Body::Block(content) = &page.page.sections()[0].body else {
                 panic!("the card is a block");
             };
-            let [_, Block::Part(Organism::Chart(chart))] = content.0.as_slice() else {
+            let [_, Block::Part(Organism::Chart(chart)), ..] = content.0.as_slice() else {
                 panic!("a card, then its chart");
             };
             for (node, fp) in chart.rows[1].iter().zip(&fps) {

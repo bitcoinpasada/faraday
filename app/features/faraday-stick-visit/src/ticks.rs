@@ -2,11 +2,11 @@
 
 use faraday_kernel::Ctx;
 use faraday_kernel::session::FileKind;
-use faraday_port::storage::StickInfo;
+use faraday_port::storage::{StickId, StickInfo};
 use faraday_text::Text;
 
 use crate::arrive::is_settings;
-use crate::state::State;
+use crate::state::{Reading, State};
 
 /// The most a vault file is read where the memory free is not known (`docs/VAULT.md` §3.1).
 const UNKNOWN_FREE_MAX: u64 = 4 * 1024 * 1024;
@@ -96,6 +96,48 @@ pub(crate) fn default_out(state: &State, cx: &Ctx<'_>) -> Vec<Text> {
         out.retain(|n| !vaults.contains(&n) || Some(n) == one);
     }
     out
+}
+
+/// The stick `on`, while it is the one shown: what is ticked to come in is its files.
+pub(crate) fn shown<'a>(state: &State, on: &StickId, cx: &'a Ctx<'_>) -> Option<&'a StickInfo> {
+    let stick = cx.view.facts.sticks.listed.get(state.shown)?;
+    (stick.id == *on).then_some(stick)
+}
+
+/// The stick in this place of the listing is shown, with the ticks a visit gives it. A file of it
+/// that is being read has the tick its read goes by, so that taking it off keeps the file out.
+pub(crate) fn show(state: &mut State, cx: &Ctx<'_>, at: usize) {
+    state.shown = at;
+    state.inn.clear();
+    state.inn_own.clear();
+    let Some(stick) = cx.view.facts.sticks.listed.get(at) else {
+        return;
+    };
+    state.inn = default_in(cx, stick);
+    for r in state.reading.iter().filter(|r| r.ask.stick == stick.id) {
+        let name = &r.ask.name;
+        if r.unticked {
+            state.inn.retain(|n| n != name);
+        } else if stick.files.iter().any(|(n, _)| n == name) && !state.inn.contains(name) {
+            state.inn.push(name.clone());
+        }
+    }
+}
+
+/// The person ticks (`on`) or unticks a file of the stick shown: the two lists stay paired, and a
+/// read of it under way brings it in or not as the tick now says.
+pub(crate) fn tick(state: &mut State, stick: &StickId, name: &Text, on: bool) {
+    state.inn.retain(|n| n != name);
+    state.inn_own.retain(|n| n != name);
+    if on {
+        state.inn.push(name.clone());
+        state.inn_own.push(name.clone());
+    }
+    let this = |r: &&mut Reading| r.ask.stick == *stick && r.ask.name == *name;
+    for r in state.reading.iter_mut().filter(this) {
+        r.own = on;
+        r.unticked = !on;
+    }
 }
 
 /// A signed message's file held back while its key waits for its backup (`main`'s

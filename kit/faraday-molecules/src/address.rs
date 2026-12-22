@@ -169,7 +169,18 @@ fn lines<A: Pressed>(
     } else {
         0.0
     };
-    let laid = laid(ui, address, w - ax - room);
+    let mut laid_out = laid(ui, address, w - ax - room);
+    // An address only the chevron would split takes the chevron's room too, the chevron then
+    // standing on the label's line: a first line is never read as the whole address.
+    let mut beside_label = false;
+    if press.is_some() && !label.is_empty() && ax == 0.0 && laid_out.line_count() > 1 {
+        let whole_width = laid(ui, address, w);
+        if whole_width.line_count() == 1 {
+            laid_out = whole_width;
+            beside_label = true;
+        }
+    }
+    let laid = laid_out;
     let natural = ay + laid.h.max(least);
     // A row that opens a code is a touch target tall, its text in its middle.
     let pad = if press.is_some() {
@@ -180,7 +191,8 @@ fn lines<A: Pressed>(
     let band = natural + 2.0 * pad;
     if let Some(a) = press {
         ui.press_box(x, y, w, band, a);
-        ui.row_chevron(x + w, y, band, Role::OnSurfaceVariant);
+        let tall = if beside_label { pad + ay } else { band };
+        ui.row_chevron(x + w, y, tall, Role::OnSurfaceVariant);
     }
     if !label.is_empty() {
         ui.text_as(x, y + pad + 2.0, BODY_S, Role::OnSurfaceVariant, label);

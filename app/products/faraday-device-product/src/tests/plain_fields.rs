@@ -108,7 +108,7 @@ fn a_press_on_a_stick_files_name_places_the_caret() {
     );
     run.rest();
     run.touch_where(files_press_visit(
-        |p| matches!(p, Visit::Menu(_, n) if n.as_str() == "note.txt"),
+        |p| matches!(p, Visit::Menu(_, _, n) if n.as_str() == "note.txt"),
     ));
     run.touch_where(files_press_visit(|p| matches!(p, Visit::Rename)));
     run.rest();

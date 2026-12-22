@@ -21,6 +21,9 @@ pub enum Refusal {
     Gone,
     /// A press while the chart's passphrase is checked: only Escape is taken.
     Checking,
+    /// The first receive address's code, asked while a key of the wallet waits for its backup
+    /// (F31).
+    BackUpFirst,
     /// A register sheet's ticks name a key the wallet does not have, or are not one per key of
     /// the policy the sheet asked about: nothing is merged.
     NotInWallet,
@@ -337,6 +340,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             return Effects::none().out(Out::Open(Page::Wallets));
         }
         Msg::Press(Press::Silent(wallet)) => return Effects::none().out(Out::Silent(wallet)),
+        // Refused before it reaches here while a key of the wallet waits for its backup.
+        Msg::Press(Press::Receive(wallet)) => {
+            if let Some(address) = state.receive(wallet) {
+                let address = address.clone();
+                return Effects::none().out(Out::Code(faraday_kernel::CodeOf::Address, address));
+            }
+        }
         Msg::Press(Press::Act { wallet, act }) => return acted(wallet, act, cx),
         // Refused before it reaches here with no vault open, the clock not checked, or no
         // relative wait: the date kept is a checked one.
@@ -456,7 +466,12 @@ impl Feature for Wallets {
             Notice::Shared(Changed::Session(changed)) => match changed {
                 session::Changed::WalletCame(id) => {
                     if let Some(w) = cx.view.session.wallet(*id)
-                        && state.came(*id, &w.policy, cx.view.session.keys(), cx.compute)
+                        && state.came(
+                            *id,
+                            (&w.policy, w.network),
+                            cx.view.session.keys(),
+                            cx.compute,
+                        )
                     {
                         if matches!(w.source, WalletSource::Vault(_)) {
                             read_back(state, *id, &w.policy, &cx.view, cx.compute);
@@ -568,6 +583,10 @@ impl Feature for Wallets {
                 .wallet(*wallet)
                 .is_none()
                 .then_some(Refusal::Gone),
+            Msg::Press(Press::Receive(wallet)) => match view.session.wallet(*wallet) {
+                Some(w) => crate::card::waits_for_backup(view, w).then_some(Refusal::BackUpFirst),
+                None => Some(Refusal::Gone),
+            },
             Msg::Press(Press::Silent(wallet)) => view
                 .session
                 .wallet(*wallet)
