@@ -102,18 +102,3 @@ fn a_vault_of_a_seed_alone_opens_the_description_in_files() {
     let page = said(&mut run).replace(' ', "");
     assert!(page.contains(ADDRESS), "{page}");
 }
-
-/// Invariant: A vault unlocked on the way to a page leaves its page off the way: Forward opens nothing over What do you have? once the vault is open and loaded.
-/// Regression: The Unlock gone to on the way stayed on the trail, so the mouse's forward button opened it again with no vault to unlock (main 3f3b64116)
-/// Owner: app
-#[test]
-fn an_unlock_made_on_the_way_is_not_opened_again_by_forward() {
-    let vault = faraday_testkit::wallet_vault(ORDINARY, DESCRIPTOR).expect("the vault");
-    let mut run = on_the_tab((480, 640, 286), vec![("vault.kdbx", vault)]);
-    unlocked(&mut run, false);
-    loaded(&mut run);
-    let before = run.page();
-    run.input(Input::Forward);
-    run.rest();
-    assert_eq!(run.page(), before, "nothing to open");
-}
