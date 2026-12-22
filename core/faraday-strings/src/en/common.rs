@@ -599,6 +599,8 @@ macro_rules! words_common {
     sign_here_backup_first: "{} waits for its backup: finish the backup first",
     /// Text in `sign_here`.
     sign_here_this_transaction: "This transaction was signed here before with other amounts for its inputs. It is refused.",
+    /// A spend or a message whose signing a lock dropped, the lock then not going on.
+    sign_lock_stopped: "The lock stopped the signing: nothing was signed",
     /// Toast in `sign_here`.
     sign_here_this_device: "This device's nonce is on the PSBT: carry it to the other signers",
     // ----- collect (faraday-core/src/lib.rs) -----

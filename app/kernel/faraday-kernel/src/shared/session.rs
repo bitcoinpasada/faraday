@@ -962,6 +962,9 @@ pub enum SignRefusal {
     Keys(Refusal),
     /// The signing's own refusal (`main`'s `sign_error_text`).
     Psbt(faraday_psbt::Error),
+    /// A lock dropped the signing and then stopped: nothing was signed, and the round given with
+    /// it does not come back.
+    Stopped,
 }
 
 /// `SignMessage`: where it signs, the message and the format.
@@ -1026,6 +1029,8 @@ pub enum MessageRefusal {
     NotThisAddress(Fingerprint),
     /// The signing's own refusal (a format the script cannot sign).
     Format(faraday_psbt::message::Error),
+    /// A lock dropped the signing and then stopped: nothing was signed.
+    Stopped,
 }
 
 /// Takes a key into the session.
@@ -1156,13 +1161,23 @@ pub struct TickKeys {
 
 /// Whether the passphrase makes the fingerprint `key` from the words of the loaded key with that
 /// fingerprint: the session works it out in a job of its own (a key's words never leave it), and
-/// answers `true` for a match; false for a key not loaded or with no words. The passphrase is
-/// moved in and wiped when the job ends.
+/// answers [`PassCheck`]. The passphrase is moved in and wiped when the job ends.
 pub struct CheckPassphrase {
     /// The master fingerprint of the key.
     pub key: [u8; 4],
     /// The passphrase to check.
     pub passphrase: SecretText,
+}
+
+/// What a [`CheckPassphrase`] found.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum PassCheck {
+    /// The passphrase makes the key's fingerprint.
+    Matches,
+    /// It makes another, or the key is not loaded or has no words.
+    Differs,
+    /// A lock dropped the check and then stopped: nothing was checked.
+    Stopped,
 }
 
 /// The seed a `Compare` reads (My seed makes my wallet's Compare with the wallet app's).
@@ -2184,7 +2199,7 @@ pub enum Done {
     /// The ticks were set.
     TickKeys(()),
     /// Whether the passphrase matches the key.
-    CheckPassphrase(bool),
+    CheckPassphrase(PassCheck),
     /// The outcome of the comparison.
     Compare(Comparison),
     /// The passphrased key, or why not.
@@ -2278,7 +2293,7 @@ change!(Session, RemoveWallet => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, RenameWallet => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, MarkChecked => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, TickKeys => (), ());
-change!(Session, CheckPassphrase => bool, false);
+change!(Session, CheckPassphrase => PassCheck, PassCheck::Stopped);
 change!(Session, Compare => Comparison, Comparison::of(Err(Refusal::Unfinished)));
 change!(Session, WithPassphrase => Result<PassphrasedKey, Refusal>, Err(Refusal::Unfinished));
 change!(Session, OpenKef => Result<KefOpened, OpenFailure>, Err(OpenFailure::Stopped));

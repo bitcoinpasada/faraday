@@ -11,8 +11,8 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, MessageAt, MessageRefusal, NotSigned, SignRefusal, Signed};
 use faraday_kernel::vaults::SignedAmounts;
 use faraday_kernel::{ChangeId, Ctx, Done, Effects, Job, JobKind};
+use faraday_keys::Keys;
 use faraday_keys::job::{SignJob, Signing};
-use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_psbt::Psbt;
 use faraday_text::Text;
@@ -375,23 +375,4 @@ pub(crate) fn message_signed(
         answered
     };
     answer(id, session::Done::SignMessage(answered))
-}
-
-/// A lock stopped at the seal: the signings and the passphrase checks it dropped never answer
-/// (05 §7.2), so each is answered as one that could not be done and the part that asked ends its
-/// wait. A MuSig2 round given to a dropped signing went with it: its nonces are never used again.
-pub(crate) fn stopped(state: &mut State) -> Effects<Msg, Out> {
-    let mut fx = Effects::none();
-    for job in state.jobs_stopped() {
-        fx = fx.and(match job {
-            JobOut::Sign(id) => {
-                not_signed(id, SignRefusal::Keys(Refusal::SigningUnavailable), None)
-            }
-            JobOut::Message(id) => {
-                answer(id, session::Done::SignMessage(Err(MessageRefusal::Gone)))
-            }
-            JobOut::PassCheck(id) => answer(id, session::Done::CheckPassphrase(false)),
-        });
-    }
-    fx
 }

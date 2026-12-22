@@ -3217,6 +3217,20 @@ fn the_answer_to_a_move_comes_before_the_move() {
     assert!(done.is_some() && moved.is_some() && done < moved);
 }
 
+/// Invariant: A move whose lock stops is over: the session takes a key again.
+/// Regression: The session went on refusing every key and wallet as moving, on a device that had not moved, until the next lock.
+/// Owner: app
+#[test]
+fn a_move_whose_lock_stops_leaves_the_session_taking_keys() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let moves = follow_testnet(&mut state, &cx, 1);
+    assert!(matches!(moves, Ok(session::Followed::Moves(_))));
+    let _ = seen(Session::notice(&mut state, &Notice::LockStopped, &cx));
+    let _ = add_words(&mut state, &cx, 2);
+}
+
 /// What the move test's empty Mainnet device answers to `Follow(Testnet)`.
 fn follow_testnet(state: &mut State, cx: &Ctx<'_>, n: u32) -> Result<session::Followed, Refusal> {
     follow_answer(&follow(state, cx, n, faraday_bip::keys::Network::Testnet))
@@ -3631,20 +3645,23 @@ fn a_passphrase_check_is_a_job_answered_with_whether_it_matches() {
     let fx = seen(Session::update(&mut state, msg, &cx));
     assert!(matches!(
         fx.dones.as_slice(),
-        [(i, Done::Session(session::Done::CheckPassphrase(true)))] if *i == id(2)
+        [(i, Done::Session(session::Done::CheckPassphrase(session::PassCheck::Matches)))] if *i == id(2)
     ));
     let mut fx = check(&mut state, 3, fp, "wrong");
     let (_, msg) = work(fx.jobs.remove(0));
     let fx = seen(Session::update(&mut state, msg, &cx));
     assert!(matches!(
         fx.dones.as_slice(),
-        [(i, Done::Session(session::Done::CheckPassphrase(false)))] if *i == id(3)
+        [(i, Done::Session(session::Done::CheckPassphrase(session::PassCheck::Differs)))] if *i == id(3)
     ));
     let fx = check(&mut state, 4, [0; 4], "");
     assert!(fx.jobs.is_empty());
     assert!(matches!(
         fx.dones.as_slice(),
-        [(_, Done::Session(session::Done::CheckPassphrase(false)))]
+        [(
+            _,
+            Done::Session(session::Done::CheckPassphrase(session::PassCheck::Differs))
+        )]
     ));
 }
 
@@ -4120,7 +4137,7 @@ mod signing {
         assert!(past.is_ok_and(|s| s.signing.signed_inputs.len() == 1));
     }
 
-    /// Invariant: A lock that stops answers each signing and each passphrase check it dropped, once, so Spend, Sign a message and a wallet's chart end their wait.
+    /// Invariant: A lock that stops answers each signing and each passphrase check it dropped, once and as stopped by the lock, so Spend, Sign a message and a wallet's chart end their wait and say why.
     /// Regression: The session keeps no note of a signing or a check under way, so the job a stopped lock dropped is never answered and the spend says it is signing until power-off.
     /// Owner: app
     #[test]
@@ -4164,9 +4181,9 @@ mod signing {
         assert!(matches!(
             fx.dones.as_slice(),
             [
-                (a, Done::Session(session::Done::Sign(Err(NotSigned { round: None, .. })))),
-                (b, Done::Session(session::Done::SignMessage(Err(_)))),
-                (c, Done::Session(session::Done::CheckPassphrase(false))),
+                (a, Done::Session(session::Done::Sign(Err(NotSigned { why: SignRefusal::Stopped, round: None })))),
+                (b, Done::Session(session::Done::SignMessage(Err(MessageRefusal::Stopped)))),
+                (c, Done::Session(session::Done::CheckPassphrase(session::PassCheck::Stopped))),
             ] if (*a, *b, *c) == (id(5), id(6), id(7))
         ));
         // Nothing answers them again: not a second lock, and not the jobs themselves.

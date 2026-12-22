@@ -65,7 +65,12 @@ impl Feature for Session {
             Msg::Entropy(answer) => entropy(state, answer, cx),
             Msg::PassChecked(id, matched) => {
                 if state.job_done(JobOut::PassCheck(id)) {
-                    answer(id, session::Done::CheckPassphrase(matched))
+                    let found = if matched {
+                        session::PassCheck::Matches
+                    } else {
+                        session::PassCheck::Differs
+                    };
+                    answer(id, session::Done::CheckPassphrase(found))
                 } else {
                     Effects::none()
                 }
@@ -109,15 +114,16 @@ impl Feature for Session {
                 }
             }
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
-            Notice::LockStopped => crate::passphrase::stopped(state)
-                .and(crate::signing::stopped(state))
-                .and(crate::compare::stopped(state))
-                .and(crate::held::stopped(state))
-                .and(crate::search::stopped(state))
-                .and(crate::aezeed::stopped(state))
-                .and(crate::node::stopped(state))
-                .and(crate::vault_key::stopped(state))
-                .and(crate::kef::stopped(state)),
+            Notice::LockStopped => {
+                state.move_over();
+                crate::state::jobs_stopped(state)
+                    .and(crate::compare::stopped(state))
+                    .and(crate::search::stopped(state))
+                    .and(crate::aezeed::stopped(state))
+                    .and(crate::node::stopped(state))
+                    .and(crate::vault_key::stopped(state))
+                    .and(crate::kef::stopped(state))
+            }
             _ => Effects::none(),
         }
     }
@@ -496,7 +502,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .position_of(check.key)
                 .and_then(|i| state.store.keys().compare_view(Some(i)));
             match view {
-                None => answer(id, session::Done::CheckPassphrase(false)),
+                None => answer(
+                    id,
+                    session::Done::CheckPassphrase(session::PassCheck::Differs),
+                ),
                 Some(keys) => {
                     state.job_out(JobOut::PassCheck(id));
                     Effects::none().job(Job::new(

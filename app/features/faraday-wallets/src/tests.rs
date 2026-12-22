@@ -608,7 +608,7 @@ fn key(held: &Held, state: &mut State, key: Key) -> Vec<Out> {
         };
         let matched = check.passphrase.as_str() == "faraday" && check.key != [0; 4];
         let (answer, _) = reply(faraday_kernel::shared::Done::Session(
-            session::Done::CheckPassphrase(matched),
+            session::Done::CheckPassphrase(found_of(matched)),
         ));
         outs.extend(answered(held, state, answer).outs);
     }
@@ -1480,9 +1480,40 @@ fn a_typed_key_is_never_public() {
 fn reply_of(fx: &mut faraday_app_test::Seen<Msg, Out>, matched: bool) -> Msg {
     let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
     reply(faraday_kernel::shared::Done::Session(
-        session::Done::CheckPassphrase(matched),
+        session::Done::CheckPassphrase(found_of(matched)),
     ))
     .0
+}
+
+fn found_of(matched: bool) -> session::PassCheck {
+    if matched {
+        session::PassCheck::Matches
+    } else {
+        session::PassCheck::Differs
+    }
+}
+
+/// Invariant: A check of the chart's passphrase that a stopped lock dropped is said and marks nothing; a passphrase that does not match is not said to be one the lock stopped.
+/// Regression: The stopped check emptied the field and said nothing, just as a wrong passphrase does, so the person took a right passphrase for a wrong one.
+/// Owner: app
+#[test]
+fn a_check_the_lock_stopped_is_not_a_wrong_passphrase() {
+    for (found, notes) in [
+        (session::PassCheck::Stopped, 1),
+        (session::PassCheck::Differs, 0),
+    ] {
+        let (held, mut state, id, fp) = pass_check();
+        open_pass(&held, &mut state, id, fp);
+        keys(&held, &mut state, "faraday");
+        let mut fx = key_seen(&held, &mut state, Key::Enter);
+        let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+        let done = session::Done::CheckPassphrase(found);
+        let msg = reply(faraday_kernel::shared::Done::Session(done)).0;
+        let fx = answered(&held, &mut state, msg);
+        assert!(fx.outs.is_empty(), "no line is marked");
+        assert_eq!(fx.notes.len(), notes);
+        assert!(!state.chart_checking());
+    }
 }
 
 /// Invariant: The chart's passphrase is checked by the session and not in update: Enter asks it and marks nothing; while it works the field takes no key and every press is refused but Escape; the answer marks the line Checked and nothing typed is held after.
