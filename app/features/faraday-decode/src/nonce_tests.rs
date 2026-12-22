@@ -14,6 +14,7 @@ use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
 use faraday_present::{FlowPress, ShowFlow};
+use faraday_strings::EN;
 use faraday_testkit::{kits, read_psbt, spend};
 
 use crate::{NonceFlow, NonceOwn, NoncePress, NonceStep};
@@ -73,6 +74,21 @@ fn card(flow: &NonceFlow, tv: &TestView) -> Card {
         out.texts = texts;
         out
     })
+}
+
+/// The words between a line's two blanks.
+fn between(line: &'static str) -> &'static str {
+    line.split("{}").nth(1).expect("a line with a blank")
+}
+
+/// What the history says of a key found to have used a nonce before.
+fn used_before() -> &'static str {
+    between(EN.nonce_history_used)
+}
+
+/// What the page says of inputs whose outputs are not here.
+fn outputs_not_here() -> &'static str {
+    between(EN.nonce_unread_head)
 }
 
 /// The file the card offers to check, pressed; the effects of the press.
@@ -147,29 +163,22 @@ fn reused(flow: &NonceFlow) -> Vec<NonceEntry> {
 /// Invariant: A file whose key used its nonce before over another message, in an open vault's history, reads "nonce used before" and "Not finished: a nonce was used before" and offers no Decode it; the key stays found when the vault closes or the history is turned off and when the session's keys change, and goes only when Back leaves the file.
 /// Regression: A file held for nonce reuse was released by closing the vault, turning history off or opening another vault (main 432aaae12).
 /// Owner: app
+/// Slow (over 0.1 s): making the signed spend derives its keys.
 #[test]
 fn a_nonce_used_before_stays_found_until_the_page_leaves_the_file() {
     let clean = device().with_nonces(Nonces::of_entries(&[]));
     let mut flow = NonceFlow::new();
     let _ = checked(&mut flow, &clean, &cosigned());
     let shown = card(&flow, &clean);
-    assert!(
-        shown.says("Not seen before in this vault"),
-        "{:?}",
-        shown.texts
-    );
+    assert!(shown.says(EN.nonce_history_clean), "{:?}", shown.texts);
     assert!(shown.presses.contains(&NoncePress::Decode));
 
     let used = device().with_nonces(Nonces::of_entries(&reused(&flow)));
     let _ = history_moved(&mut flow, &used);
     let shown = card(&flow, &used);
+    assert!(shown.says(used_before()), "{:?}", shown.texts);
     assert!(
-        shown.says("nonce used before, on another transaction"),
-        "{:?}",
-        shown.texts
-    );
-    assert!(
-        shown.says("Not finished: a nonce was used before"),
+        shown.says(EN.nonce_screen_refused_used),
         "{:?}",
         shown.texts
     );
@@ -180,7 +189,7 @@ fn a_nonce_used_before_stays_found_until_the_page_leaves_the_file() {
     let _ = history_moved(&mut flow, &off);
     let shown = card(&flow, &off);
     assert!(
-        shown.says("Not finished: a nonce was used before"),
+        shown.says(EN.nonce_screen_refused_used),
         "{:?}",
         shown.texts
     );
@@ -192,7 +201,7 @@ fn a_nonce_used_before_stays_found_until_the_page_leaves_the_file() {
     let _ = history_moved(&mut flow, &other);
     let shown = card(&flow, &other);
     assert!(
-        shown.says("Not finished: a nonce was used before"),
+        shown.says(EN.nonce_screen_refused_used),
         "{:?}",
         shown.texts
     );
@@ -203,13 +212,14 @@ fn a_nonce_used_before_stays_found_until_the_page_leaves_the_file() {
     assert!(flow.at() == NonceStep::Choose);
     let _ = checked(&mut flow, &other, &cosigned());
     let shown = card(&flow, &other);
-    assert!(!shown.says("nonce used before"), "{:?}", shown.texts);
+    assert!(!shown.says(used_before()), "{:?}", shown.texts);
     assert!(shown.presses.contains(&NoncePress::Decode));
 }
 
 /// Invariant: The entries the page's check found valid are noted in the history once, with a vault open and the history on; with the history off nothing is noted, and the history moving again notes nothing new.
 /// Regression: The Nonce check page never noted what it checked, so a later spend reusing the nonce passed; or noted it at every refresh.
 /// Owner: app
+/// Slow (over 0.1 s): making the signed spend derives its keys.
 #[test]
 fn a_files_entries_are_noted_once_with_a_vault_open() {
     let mut flow = NonceFlow::new();
@@ -229,6 +239,7 @@ fn a_files_entries_are_noted_once_with_a_vault_open() {
 /// Invariant: A PSBT whose inputs are all final, one of them with a previous transaction of another txid, is not a finished transaction: the page says "Not finished: an input's output cannot be read" and offers no Decode it.
 /// Regression: Every input being final made the page take a PSBT for a finished transaction, so a final input whose output does not read passed with Decode it offered (main 0bf2afb5b).
 /// Owner: app
+/// Slow (over 0.1 s): making the signed spend derives its keys.
 #[test]
 fn a_final_psbt_whose_output_does_not_read_is_not_finished() {
     let mut psbt = read_psbt(&cosigned()).expect("the savings spend");
@@ -247,7 +258,7 @@ fn a_final_psbt_whose_output_does_not_read_is_not_finished() {
     );
     let shown = card(&flow, &tv);
     assert!(
-        shown.says("Not finished: an input's output cannot be read"),
+        shown.says(EN.nonce_screen_refused_unread),
         "{:?}",
         shown.texts
     );
@@ -257,6 +268,7 @@ fn a_final_psbt_whose_output_does_not_read_is_not_finished() {
 /// Invariant: A raw transaction whose final inputs state no output they spend is read with the outputs a PSBT in Files of the same transaction states; with no such PSBT the page says how many were not checked, the outputs they spend not being here.
 /// Regression: A raw transaction was checked with no outputs at all, so every final input read as unread although Files held its PSBT (FLOWS, Nonce check).
 /// Owner: app
+/// Slow (over 0.1 s): making the signed spend derives its keys.
 #[test]
 fn a_raw_transaction_takes_its_outputs_from_the_psbt_of_the_same_transaction() {
     let psbt = read_psbt(&cosigned()).expect("the savings spend");
@@ -272,11 +284,7 @@ fn a_raw_transaction_takes_its_outputs_from_the_psbt_of_the_same_transaction() {
     let mut flow = NonceFlow::new();
     let _ = checked(&mut flow, &alone, &raw);
     let shown = card(&flow, &alone);
-    assert!(
-        shown.says("the outputs they spend are not here"),
-        "{:?}",
-        shown.texts
-    );
+    assert!(shown.says(outputs_not_here()), "{:?}", shown.texts);
 
     // The spend's PSBT waits in Files too: it is read, and the outputs come from it.
     let with = alone.with_inbox_file("pay.psbt", FileKind::Psbt);
@@ -306,16 +314,13 @@ fn a_raw_transaction_takes_its_outputs_from_the_psbt_of_the_same_transaction() {
     );
     let shown = card(&flow, &with);
     assert!(flow.check().is_some());
-    assert!(
-        !shown.says("the outputs they spend are not here"),
-        "{:?}",
-        shown.texts
-    );
+    assert!(!shown.says(outputs_not_here()), "{:?}", shown.texts);
 }
 
 /// Invariant: Opened from Tools or Check with a file of Files to check, the page checks the first one; with none it lists none and offers Open Files; a lock drops the file and its check.
 /// Regression: The Nonce check opened on an empty list with a signed file waiting, or kept a checked file past a lock.
 /// Owner: app
+/// Slow (over 0.1 s): making the signed spend derives its keys.
 #[test]
 fn the_page_opens_on_the_first_file_and_a_lock_drops_it() {
     let empty = TestView::device();

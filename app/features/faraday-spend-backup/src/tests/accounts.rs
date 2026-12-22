@@ -28,6 +28,7 @@ fn opened(desk: &mut Desk) -> State {
 /// Invariant: With no spend open, Open on an export of two accounts adds nothing until one is chosen: Cancel and Back add none and ask again at the next press, and each choice opens that account's wallet.
 /// Regression: The tab loaded the single-sig account and never asked, so someone whose money is on the silent payments account saw an empty wallet.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn an_export_of_two_accounts_asks_which_one_opens() {
     for silent in [false, true] {
@@ -110,6 +111,7 @@ fn spending(begun: bool) -> (Desk, State, FileId) {
 /// Invariant: With a begun spend open, Files' offer of an export whose account is not settled asks Start over's question before anything else, though its single-sig account is the spend's own wallet, and Keep going leaves the spend and the wallet. With nothing of the spend to lose the account is asked at once: Cancel leaves the spend, and the other account's wallet gives it up as it opens.
 /// Regression: The file was taken as the spend's own wallet, so the silent payments account chosen then ended a half-signed spend with no question; or the spend went before any account was chosen.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn an_export_taken_over_an_open_spend_leaves_it_until_an_account_opens() {
     let (mut desk, mut flow, both) = spending(true);

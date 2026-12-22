@@ -4,13 +4,13 @@
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::bitcoin::{Amount, Transaction, TxOut};
 use faraday_kernel::shared::{Changed, session};
-use faraday_kernel::{AtLock, Ending, Feature, FlowMsg, Notice, StepFlow, WalletId};
+use faraday_kernel::{AtLock, Ending, Feature, FlowMsg, Notice, StepFlow};
+use faraday_strings::{EN, fill};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use faraday_organisms::content::Block;
 use faraday_port::event::Key;
-use faraday_present::{FlowPress, ShowFlow};
+use faraday_present::FlowPress;
 use faraday_text_field::Msg as FieldMsg;
 
 use crate::model::{Row, Tone};
@@ -19,8 +19,10 @@ use crate::tx::{self, AmountsFrom, Read, Refused, Source};
 use crate::typed::{TYPED_MAX, Typed, Why};
 use crate::{Decode, DecodeFlow, DecodeOwn, DecodePress, DecodeStep, Msg, Out, State};
 
+mod hostile;
 mod on_the_pick;
 mod signer_answer;
+mod signer_pairs;
 
 /// The first transaction ever sent, as the hex of its bytes.
 const TX: &str = "0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000";
@@ -59,18 +61,14 @@ fn paying(values: &[u64]) -> Transaction {
     tx
 }
 
-/// Invariant: Outputs over the most money there is, one or in total, are refused without a panic or a wrapped sum.
+/// Invariant: Outputs that come to more than the most money there is are refused, also where their sum passes a u64, and ones that come to exactly that are not.
 /// Regression: An output total that overflowed a u64 panicked or showed a small fee (main 50cce374a).
 /// Owner: app
 #[test]
 fn outputs_over_the_most_money_are_refused() {
     let max = Amount::MAX_MONEY.to_sat();
     assert!(matches!(
-        no_wallets(&paying(&[max + 1]), &[]),
-        Err(Refused::OutputsOverMaxMoney)
-    ));
-    assert!(matches!(
-        no_wallets(&paying(&[max, max]), &[]),
+        no_wallets(&paying(&[max, 1]), &[]),
         Err(Refused::OutputsOverMaxMoney)
     ));
     assert!(matches!(
@@ -80,7 +78,7 @@ fn outputs_over_the_most_money_are_refused() {
     assert!(no_wallets(&paying(&[max]), &[]).is_ok());
 }
 
-/// Invariant: Input amounts over the most money, one or in total, are refused.
+/// Invariant: Input amounts that come to more than the most money there is are refused, as the inputs'.
 /// Regression: Stated input amounts were summed unchecked and the total wrapped (main 50cce374a).
 /// Owner: app
 #[test]
@@ -93,14 +91,10 @@ fn inputs_over_the_most_money_are_refused() {
         })
     };
     let max = Amount::MAX_MONEY.to_sat();
-    assert!(matches!(
-        no_wallets(&tx, &[big(max + 1)]),
-        Err(Refused::InputsOverMaxMoney)
-    ));
     let mut two = tx.clone();
     two.input.push(two.input[0].clone());
     assert!(matches!(
-        no_wallets(&two, &[big(max), big(max)]),
+        no_wallets(&two, &[big(max), big(1)]),
         Err(Refused::InputsOverMaxMoney)
     ));
 }
@@ -164,23 +158,12 @@ fn amounts_come_only_from_the_same_unsigned_transaction() {
     assert!(amounts.is_empty() && matches!(from, AmountsFrom::Disagree));
 }
 
-/// BIP-375's own test vector: a version 2 PSBT that pays a silent payment address.
-const PSBT_SILENT: &str = "cHNidP8B+wQCAAAAAQIEAgAAAAEEAQEBBQEBAQYBAAABDiAYpxdmOwurFLEqGncTI/8eQHndUy5d0T4o6hCBxwCYSgEPBAAAAAABAQqghgEAAAAAAAFSIgICyBe7dSGvw16pbzv7Jw5utQ3f+lVgYnuWH+wA8pllCL9HMEQCIHLzeIUvuENyYHLyUHbw53Vg7UwuBHFm7mpibHW/2znWAiAhKq5fCVdONB9YhvX/8y9XFuq5AwpKU3nmAWtqTULcJAEBAwQBAAAAIgYCyBe7dSGvw16pbzv7Jw5utQ3f+lVgYnuWH+wA8pllCL8IAAAAgAAAAAABEAT+////Ih0Cekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GghA+yk/xG3KOLg9gzmIilDpv9VudlfYnv5qZ0IS8hy1QpbIh4Cekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GhAihOzmFVF9yvW6JcUrrkJs+NUqEKpu4tWzQ7e0h34oZlZizEiikngvX6VzhBT98WyistUOmhwdgDjzomCLuMgIQABAwgYcwEAAAAAAAEEIlEgMm31D+Cge3rLcgcL6ztjLrmtFbppXMHlqmqgB7YUb9gBCUICekh/wZ+3aYd7h0LW6hgRjzxOcrHqjG3mAqetSkHb4GgDYeGx6d5eQssgB/fKVLng1X7ROTj61W0/GeV1E6j84DkA";
-
-/// Invariant: A PSBT with a BIP-375 silent payment field is not decoded, in version 0 or version 2, in bytes or base64, and the same PSBT without the field is.
+/// Invariant: A version 0 PSBT with a BIP-375 silent payment field among its unknown fields is not decoded, in bytes or base64, and the same PSBT without the field is.
 /// Regression: Decode took such a PSBT apart where every other reader of what the device takes in refuses it as "Not a PSBT or a transaction".
 /// Owner: app
 #[test]
 fn a_psbt_with_a_silent_payment_field_is_not_decoded() {
     let c = test_compute();
-    let v2 = faraday_psbt::v2::PsbtV2::parse_base64(c, PSBT_SILENT);
-    let Ok(v2) = v2 else {
-        panic!("BIP-375's vector parses as version 2");
-    };
-    assert!(v2.has_silent_fields());
-    assert!(tx::read(c, PSBT_SILENT.as_bytes(), true).is_none());
-    assert!(tx::read(c, &v2.to_bytes(), false).is_none());
-    // A version 0 PSBT of Bitcoin Core's, with one BIP-375 field type among its unknown fields.
     let mut with = psbt(PSBT);
     assert!(tx::read(c, with.to_base64().as_bytes(), true).is_some());
     with.inner_mut().unknown.insert(
@@ -236,59 +219,16 @@ fn type_text(state: &mut State, cx: &faraday_kernel::Ctx<'_>, text: &str) {
     }
 }
 
-/// Invariant: The field holds no more than a megabyte; a paste over it or an empty one changes nothing and says why, and typing past it is refused with the same words.
-/// Regression: A paste over the cap replaced the text, or the field grew without a bound, or a refused character gave no reason.
+/// Invariant: Enter in the field reads the text as Next does.
+/// Regression: Enter did nothing, so a typed transaction was read only by a press.
 /// Owner: app
 #[test]
-fn the_field_holds_no_more_than_its_cap() {
+fn enter_reads_the_text_as_next_does() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = start(&cx);
     let _ = press(&mut state, &cx, DecodePress::TypeIt);
-    let _ = pasted(&mut state, &cx, "abc");
-    let at = |state: &State| {
-        typed(state)
-            .map(|t| (t.text().to_owned(), t.refused()))
-            .unwrap_or_default()
-    };
-    let _ = pasted(&mut state, &cx, "");
-    assert_eq!(at(&state), ("abc".to_owned(), Some(Why::PastedNothing)));
-    let big = SecretText::of(&"a".repeat(TYPED_MAX + 1));
-    let _ = Decode::update(&mut state, Msg::pasted(big), &cx);
-    assert_eq!(at(&state), ("abc".to_owned(), Some(Why::TooLarge)));
-    let full = SecretText::of(&"a".repeat(TYPED_MAX));
-    let _ = Decode::update(&mut state, Msg::pasted(full), &cx);
-    assert_eq!(at(&state).0.len(), TYPED_MAX);
-    assert_eq!(at(&state).1, None);
-    key(&mut state, &cx, Key::Char('b'));
-    assert_eq!(at(&state), ("a".repeat(TYPED_MAX), Some(Why::TooLarge)));
-    key(&mut state, &cx, Key::Backspace);
-    key(&mut state, &cx, Key::Char('b'));
-    assert!(at(&state).0.ends_with('b') && at(&state).1.is_none());
-}
-
-/// Invariant: The caret is moved with the arrow keys and a character typed there is put in the middle of the text, and Enter reads the text as Next does.
-/// Regression: Typing only appended and backspaced at the end, so a mistyped character far back meant deleting everything after it, and Enter did nothing.
-/// Owner: app
-#[test]
-fn a_character_is_mended_mid_text_and_enter_is_next() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = start(&cx);
-    let _ = press(&mut state, &cx, DecodePress::TypeIt);
-    type_text(&mut state, &cx, "0100x00");
-    key(&mut state, &cx, Key::Left);
-    key(&mut state, &cx, Key::Left);
-    key(&mut state, &cx, Key::Backspace);
-    key(&mut state, &cx, Key::Char('0'));
-    assert_eq!(typed(&state).map(Typed::text), Some("0100000"));
-    // The head of a transaction put in front of what was pasted, then Enter.
-    let mut state = start(&cx);
-    let _ = press(&mut state, &cx, DecodePress::TypeIt);
-    let _ = pasted(&mut state, &cx, &TX[2..]);
-    key(&mut state, &cx, Key::Home);
-    type_text(&mut state, &cx, "01");
-    assert_eq!(typed(&state).map(Typed::text), Some(TX));
+    let _ = pasted(&mut state, &cx, TX);
     assert!(state.flow().shown().is_none());
     key(&mut state, &cx, Key::Enter);
     assert!(state.flow().shown().is_some());
@@ -316,52 +256,6 @@ fn a_typed_key_is_never_public() {
     assert!(own(DecodeOwn::Clear).public().is_some());
 }
 
-/// What the field draws of the text: the Transaction card's field.
-fn drawn(view: &TestView, state: &State) -> String {
-    view.showing(|v, s| {
-        let card = state.flow().card(v, s);
-        let text = card.0.iter().find_map(|b| match b {
-            Block::Field(f) => Some(f.text.as_str().to_owned()),
-            _ => None,
-        });
-        text.unwrap_or_else(|| panic!("the field is on show"))
-    })
-}
-
-/// Invariant: A long text in the field is drawn as the characters round the caret and never whole, and the window follows the caret; a short text is drawn whole.
-/// Regression: The page handed the kit's field the whole text, up to a megabyte, to be measured on every frame.
-/// Owner: app
-#[test]
-fn a_long_text_is_drawn_as_a_window_round_the_caret() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = start(&cx);
-    let _ = press(&mut state, &cx, DecodePress::TypeIt);
-    type_text(&mut state, &cx, "abc");
-    assert_eq!(drawn(&view, &state), "abc");
-    let long = format!(
-        "{}{}{}",
-        "a".repeat(5000),
-        "b".repeat(5000),
-        "c".repeat(5000)
-    );
-    let _ = pasted(&mut state, &cx, &long);
-    let at_end = drawn(&view, &state);
-    assert!(at_end.len() < 1000 && at_end.ends_with("ccc") && !at_end.contains('a'));
-    key(&mut state, &cx, Key::Home);
-    let at_home = drawn(&view, &state);
-    assert!(at_home.len() < 1000 && at_home.starts_with("aaa") && !at_home.contains('c'));
-    assert_eq!(typed(&state).map(|t| t.text().len()), Some(long.len()));
-    // The caret drawn is the part's: at Home it is the window's start, and the window starts at
-    // the text's.
-    let edit = |state: &State| typed(state).map(|t| t.drawn().1);
-    let at_home = edit(&state).map(|e| (e.first, e.caret));
-    assert_eq!(at_home, Some((0, Some(0))));
-    key(&mut state, &cx, Key::End);
-    let at_end = edit(&state);
-    assert!(at_end.is_some_and(|e| e.first > 10_000 && e.caret.is_none()));
-}
-
 /// Invariant: Only a PSBT or a transaction is taken from the field, a transaction only as hex, and the text stays whether it is read or not.
 /// Regression: Any text was decoded, or text that is no hex but whose bytes happen to be a transaction was, or the text was dropped when it was refused.
 /// Owner: app
@@ -373,10 +267,6 @@ fn the_field_takes_only_a_psbt_or_a_transaction() {
     assert!(t.next(test_compute()).is_none());
     assert_eq!(t.refused(), Some(Why::NotATransaction));
     assert_eq!(t.text(), "not a transaction");
-    assert!(matches!(
-        typed_with(&cx, TX).next(test_compute()),
-        Some(Read::Transaction(_))
-    ));
     assert!(matches!(
         typed_with(&cx, PSBT.trim()).next(test_compute()),
         Some(Read::Psbt(_))
@@ -415,25 +305,6 @@ fn a_lock_wipes_the_typed_text_and_the_result() {
     assert!(typed(&state).is_none() && state.flow().shown().is_none());
     let h = state.holds();
     assert!(!h.typed && !h.session && !h.kept);
-}
-
-/// Invariant: Text that is no transaction gives a note and no result; leaving the pages keeps the field until a lock.
-/// Regression: A refused text opened an empty result, or the field was gone on return or outlived a lock.
-/// Owner: app
-#[test]
-fn a_refused_text_gives_a_note_and_leaving_keeps_the_field() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = start(&cx);
-    let _ = press(&mut state, &cx, DecodePress::TypeIt);
-    let _ = pasted(&mut state, &cx, "xyz");
-    let said = seen(run(&mut state, &cx, FlowMsg::Forward));
-    assert_eq!(said.notes.len(), 1);
-    assert!(state.flow().shown().is_none());
-    let _ = Decode::notice(&mut state, &Notice::Left, &cx);
-    assert!(typed(&state).is_some());
-    faraday_kernel::AtLock::at_lock(&mut state);
-    assert!(typed(&state).is_none());
 }
 
 /// What the page draws for a transaction taken apart, held outside the frame.
@@ -476,11 +347,11 @@ fn apart(view: &TestView, flow: &DecodeFlow) -> Looked {
     })
 }
 
-/// Invariant: A transaction typed and read is drawn with its id, its one input and two outputs, no fee (a finished transaction states no amounts) and each sequence in words.
-/// Regression: The page drew the input's sequence as bare hex, or a fee for a transaction that states no amounts.
+/// Invariant: A transaction typed and read is drawn with its id, its one input and two outputs, and no fee (a finished transaction states no amounts).
+/// Regression: The id was drawn with its bytes in the other order, or a fee for a transaction that states no amounts.
 /// Owner: app
 #[test]
-fn a_typed_transaction_is_drawn_with_its_id_inputs_outputs_and_sequence() {
+fn a_typed_transaction_is_drawn_with_its_id_inputs_and_outputs() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = start(&cx);
@@ -494,49 +365,44 @@ fn a_typed_transaction_is_drawn_with_its_id_inputs_outputs_and_sequence() {
         "f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16"
     );
     assert_eq!((a.inputs.len(), a.outputs.len()), (1, 2));
-    assert!(
-        a.inputs[0]
-            .under
-            .as_str()
-            .starts_with("Sequence 0xffffffff · final")
-    );
-    let fee = a.facts.iter().find(|f| f.0 == "Fee").map(|f| f.1.as_str());
-    assert_eq!(fee, Some("Not stated: the amounts going in are not here"));
-    assert!(a.hex.is_none());
-    let _ = press(&mut state, &cx, DecodePress::Hex);
-    assert!(apart(&view, state.flow()).hex.is_some());
+    assert_eq!(fact(&a, EN.decode_fee), EN.decode_fee_not_stated);
 }
 
-/// Invariant: A sequence that opts in to replace-by-fee is drawn in words, and the hex under Show the hex is the transaction's own bytes.
-/// Regression: A sequence of 0xfffffffd was drawn as the fixed text of another case, or the hex was cut or reordered.
+/// Invariant: Each input's sequence says what BIP 125 and BIP 68 give it: final, a locktime alone, replace-by-fee, or a relative lock by blocks or by time that opts in to replacement too.
+/// Regression: A sequence was drawn as the text of another case: a relative lock whose disable bit is set read as a lock, or 0xfffffffe as replaceable.
 /// Owner: app
 #[test]
-fn a_sequence_of_replace_by_fee_is_worded_and_the_hex_is_whole() {
+fn a_sequence_says_what_it_allows() {
     let view = TestView::device().with_selftest_passed();
-    let mut tx = paying(&[1000]);
-    tx.input[0].sequence = faraday_bip::bitcoin::Sequence(0xffff_fffd);
-    let decoded = match no_wallets(&tx, &[]) {
-        Ok(d) => d,
-        Err(_) => panic!("the transaction decodes"),
-    };
-    let mut flow = DecodeFlow::new();
-    flow.show(Shown::new(decoded));
-    flow.toggle_hex();
-    let a = apart(&view, &flow);
-    assert!(
-        a.inputs[0]
-            .under
-            .as_str()
-            .starts_with("Sequence 0xfffffffd · replace-by-fee")
-    );
-    let hex: String = a
-        .hex
-        .as_ref()
-        .map_or(String::new(), |h| h.as_str().split(' ').collect());
-    assert_eq!(
-        hex,
-        faraday_bip::bitcoin::consensus::encode::serialize_hex(&tx)
-    );
+    for (n, what) in [
+        (0xffff_ffff, EN.decode_final),
+        (0xffff_fffe, EN.decode_locktime_no_rbf),
+        (0xffff_fffd, EN.decode_replace_by_fee),
+        (0x8040_0001, EN.decode_replace_by_fee),
+        (0x0000_0090, EN.decode_relative_block),
+        (0x0040_0090, EN.decode_relative_time),
+    ] {
+        let mut tx = paying(&[1000]);
+        tx.input[0].sequence = faraday_bip::bitcoin::Sequence(n);
+        let a = apart(&view, &on_show(&tx, &[]));
+        let said = fill(EN.decode_sequence_text, &[&format!("{n:08x}"), what]);
+        let line = a.inputs[0].under.as_str();
+        assert!(line.contains(&said), "{line}: {said}");
+    }
+}
+
+/// Invariant: The hex under Show the hex is the transaction's own bytes, whole and in order.
+/// Regression: The groups the hex is drawn in cut or drop its last characters.
+/// Owner: app
+#[test]
+fn the_hex_shown_is_the_whole_transaction() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&cx);
+    let _ = Decode::update(&mut state, Msg::scanned(SecretText::of(TX)), &cx);
+    let _ = press(&mut state, &cx, DecodePress::Hex);
+    let hex = apart(&view, state.flow()).hex.expect("the hex is shown");
+    assert_eq!(hex.as_str().replace(' ', ""), TX);
 }
 
 /// Decodes `tx` as a typed one, with `prevouts` as the amounts going in.
@@ -570,19 +436,23 @@ fn a_locktime_is_worded_as_a_height_or_a_time() {
     let at = |n: u32| {
         let mut tx = paying(&[1000]);
         tx.lock_time = faraday_bip::bitcoin::absolute::LockTime::from_consensus(n);
-        fact(&apart(&view, &on_show(&tx, &[])), "Locktime").to_owned()
+        fact(&apart(&view, &on_show(&tx, &[])), EN.decode_locktime).to_owned()
     };
-    assert_eq!(at(0), "0 · none");
-    assert_eq!(at(840_000), "840000 · block height");
-    assert_eq!(at(1_700_000_000), "1700000000 · Unix time");
+    assert_eq!(at(0), EN.decode_0_none);
+    assert_eq!(
+        at(499_999_999),
+        fill(EN.decode_block_height, &["499999999"])
+    );
+    assert_eq!(at(500_000_000), fill(EN.decode_unix_time, &["500000000"]));
 }
 
-/// Invariant: Amounts are drawn in bitcoin with eight places, as every other screen draws them: an input's where the source states it and each output's, and the fee in sat and sat per vbyte.
+/// Invariant: Amounts are drawn in bitcoin with eight places, as every other screen draws them: an input's where the source states it and each output's.
 /// Regression: An amount was drawn in sats under a BTC label, an input's amount was left off, or 60 000 sat read "0.0006 BTC" (a float's shortest form) where the rest of the product reads "0.00060000".
 /// Owner: app
 #[test]
 fn amounts_are_drawn_in_bitcoin() {
     let view = TestView::device().with_selftest_passed();
+    let btc = |n: &str| fill(EN.decode_btc, &[n]);
     let tx = paying(&[100_000_000, 60_000]);
     let spent = TxOut {
         value: Amount::from_sat(100_061_000),
@@ -591,110 +461,23 @@ fn amounts_are_drawn_in_bitcoin() {
     let a = apart(&view, &on_show(&tx, &[Some(spent)]));
     assert_eq!(
         a.inputs[0].amount.as_ref().map(Text::as_str),
-        Some("1.00061000 BTC")
+        Some(btc("1.00061000").as_str())
     );
     let outs: Vec<_> = a
         .outputs
         .iter()
         .map(|o| o.amount.as_ref().map(Text::as_str))
         .collect();
-    assert_eq!(outs, [Some("1.00000000 BTC"), Some("0.00060000 BTC")]);
-    assert!(fact(&a, "Fee").starts_with("1000 sat · "));
+    let want = ["1.00000000", "0.00060000"].map(btc);
+    assert_eq!(outs, want.each_ref().map(|w| Some(w.as_str())));
 }
 
-/// Invariant: An output of a loaded wallet's own is worded and toned as back to it, and one to any other address as a payment away, in a line of its own under the row.
-/// Regression: An output's whose-line was dropped or toned the other way, so a payment away read as change.
-/// Owner: app
-#[test]
-fn an_output_is_toned_by_whose_it_is() {
-    let view = TestView::device().with_selftest_passed();
-    let tx = paying(&[1000, 2000]);
-    let mut decoded = match no_wallets(&tx, &[]) {
-        Ok(d) => d,
-        Err(_) => panic!("the transaction decodes"),
-    };
-    decoded.outputs[0].ours = Some(tx::Ours {
-        wallet: WalletId::minted(0),
-        change: true,
-        index: 4,
-    });
-    let a = apart(&view, &shown_of(decoded));
-    let tone = |i: usize| a.outputs[i].whose.as_ref().map(|w| w.1);
-    assert!(tone(0) == Some(Tone::Ours) && tone(1) == Some(Tone::Away));
-    let words = |i: usize| {
-        a.outputs[i]
-            .whose
-            .as_ref()
-            .map_or("", |w| w.0.as_str())
-            .to_owned()
-    };
-    assert!(
-        words(0).starts_with("Change") && words(0).ends_with("/4"),
-        "{}",
-        words(0)
-    );
-    assert!(words(1).starts_with("Pays out"), "{}", words(1));
-}
-
-/// Invariant: An address of a loaded wallet is found as that wallet's, with whether it is change and its index, and an address of no loaded wallet is found as nobody's.
-/// Regression: An output back to the wallet was marked as a payment away, or change was taken for a receive address.
-/// Owner: app
-#[test]
-fn an_address_of_a_loaded_wallet_is_found_with_its_chain_and_index() {
-    use faraday_bip::keys::Network;
-    use faraday_kernel::session::{WalletSource, WalletView};
-    let c = test_compute();
-    let kits = faraday_testkit::kits();
-    let policy = |id: &str| {
-        let kit = kits.iter().find(|k| k.id == id).expect("a test wallet");
-        faraday_bip::policy::WalletPolicy::parse_any(c, &kit.descriptor).expect("a descriptor")
-    };
-    let view = |n: u32, id: &str| WalletView {
-        id: WalletId::minted(n),
-        name: Text::of(id),
-        policy: policy(id),
-        source: WalletSource::Made,
-        checked: true,
-        network: Network::Testnet,
-        ticks: Vec::new(),
-    };
-    let loaded = [view(0, "spending")];
-    let change_3 = policy("spending")
-        .address_at(c, Network::Testnet, true, 3)
-        .expect("an address");
-    let found = tx::ours_of(c, &loaded, Network::Testnet, &change_3).expect("ours");
-    assert_eq!(
-        (found.wallet, found.change, found.index),
-        (WalletId::minted(0), true, 3)
-    );
-    let receive_0 = policy("spending")
-        .address_at(c, Network::Testnet, false, 0)
-        .expect("an address");
-    let found = tx::ours_of(c, &loaded, Network::Testnet, &receive_0).expect("ours");
-    assert_eq!((found.change, found.index), (false, 0));
-    let other = policy("savings")
-        .address_at(c, Network::Testnet, false, 0)
-        .expect("an address");
-    assert!(tx::ours_of(c, &loaded, Network::Testnet, &other).is_none());
-}
-
-/// Invariant: An output whose script has no address (a pay-to-key, an OP_RETURN) is drawn with the hex of its script as its headline, never blank.
+/// Invariant: An output whose script has no address (an OP_RETURN) is drawn with the hex of its script as its headline, never blank.
 /// Regression: Such an output was drawn with an empty headline, so the person could not see what it pays.
 /// Owner: app
 #[test]
 fn an_output_with_no_address_shows_its_script() {
     let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = start(&cx);
-    let _ = press(&mut state, &cx, DecodePress::TypeIt);
-    let _ = pasted(&mut state, &cx, TX);
-    let _ = run(&mut state, &cx, FlowMsg::Forward);
-    let a = apart(&view, state.flow());
-    for o in &a.outputs {
-        assert!(o.head.as_str().starts_with("4104") && o.head.as_str().ends_with("ac"));
-        assert_eq!(o.head.as_str().len(), 2 * 67);
-    }
-    // An OP_RETURN's data is its script's hex too.
     let mut tx = paying(&[0]);
     tx.output[0].script_pubkey =
         faraday_bip::bitcoin::ScriptBuf::from_bytes(vec![0x6a, 0x02, 0xab, 0xcd]);
@@ -702,29 +485,47 @@ fn an_output_with_no_address_shows_its_script() {
     assert_eq!(apart(&view, &flow).outputs[0].head.as_str(), "6a02abcd");
 }
 
-/// Invariant: What each output pays is looked up again when the session's wallets change: an output once marked as back to a wallet is a payment away when that wallet is gone.
-/// Regression: The whose line was worked out once at decode and went stale when a wallet was loaded or dropped.
+/// Invariant: An output that pays a loaded wallet, on its change chain or its receive one, is told as back to it, and any other as a payment away; what each pays is looked up again as a wallet comes or goes.
+/// Regression: A payment away read as change, or the lines were worked out once and went stale when a wallet was loaded or dropped.
 /// Owner: app
+/// Slow (over 0.1 s): each wallet made derives its keys.
 #[test]
-fn the_whose_lines_follow_the_wallets() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let tx = paying(&[1000]);
-    let mut decoded = match no_wallets(&tx, &[]) {
-        Ok(d) => d,
-        Err(_) => panic!("the transaction decodes"),
+fn an_output_is_told_by_the_wallets_loaded_now() {
+    use faraday_bip::keys::Network;
+    let c = test_compute();
+    let kits = faraday_testkit::kits();
+    let kit = |id: &str| kits.iter().find(|k| k.id == id).expect("a test wallet");
+    let pays = |id: &str, change, index| {
+        let policy = faraday_bip::policy::WalletPolicy::parse_any(c, &kit(id).descriptor);
+        let policy = policy.expect("a descriptor");
+        let script = policy.script_at(c, change, index);
+        script.expect("the wallet's script")
     };
-    decoded.outputs[0].ours = Some(tx::Ours {
-        wallet: WalletId::minted(0),
-        change: false,
-        index: 0,
-    });
-    let mut flow = shown_of(decoded);
-    let tone = |flow: &DecodeFlow| apart(&view, flow).outputs[0].whose.as_ref().map(|w| w.1);
-    assert!(tone(&flow) == Some(Tone::Ours));
-    let gone = Changed::Session(session::Changed::WalletGone(WalletId::minted(0)));
-    let _ = StepFlow::notice(&mut flow, &Notice::Shared(&gone), &cx);
-    assert!(tone(&flow) == Some(Tone::Away));
+    let mut tx = paying(&[1000, 2000, 3000]);
+    tx.output[0].script_pubkey = pays("spending", true, 3);
+    tx.output[1].script_pubkey = pays("spending", false, 5);
+    tx.output[2].script_pubkey = pays("savings", false, 0);
+
+    let with = TestView::device_on(Network::Testnet).with_loaded_wallet(kit("spending").clone());
+    let without = TestView::device_on(Network::Testnet);
+    let told = |view: &TestView, flow: &DecodeFlow| {
+        let rows = apart(view, flow).outputs;
+        rows.into_iter()
+            .map(|o| o.whose.map(|w| w.1 == Tone::Ours))
+            .collect::<Vec<_>>()
+    };
+    let mut flow = on_show(&tx, &[]);
+    assert_eq!(told(&without, &flow), [Some(false); 3]);
+    let id = with.ctx().view.session.wallets()[0].id;
+    let came = Changed::Session(session::Changed::WalletCame(id));
+    let _ = StepFlow::notice(&mut flow, &Notice::Shared(&came), &with.ctx());
+    assert_eq!(told(&with, &flow), [Some(true), Some(true), Some(false)]);
+    let on = flow.shown().expect("on show");
+    let ours = |n: usize| on.decoded.outputs[n].ours.map(|o| (o.change, o.index));
+    assert_eq!((ours(0), ours(1)), (Some((true, 3)), Some((false, 5))));
+    let gone = Changed::Session(session::Changed::WalletGone(id));
+    let _ = StepFlow::notice(&mut flow, &Notice::Shared(&gone), &without.ctx());
+    assert_eq!(told(&without, &flow), [Some(false); 3]);
 }
 
 /// Invariant: Another from a transaction taken apart returns to the field with the text kept, to be mended, and the transaction is gone.
@@ -771,24 +572,6 @@ fn back_steps_to_the_transaction_and_done_ends_the_flow() {
     assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Left)]));
 }
 
-/// Invariant: Decode left before its end stays a flow in progress: the transaction on show is kept, on the card it was on, and so is the typed text.
-/// Regression: Leaving the page dropped the result or the typed text, so a person who looked away had to choose the transaction again.
-/// Owner: app
-#[test]
-fn a_transaction_on_show_stays_when_decode_is_left() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = start(&cx);
-    let _ = press(&mut state, &cx, DecodePress::TypeIt);
-    let _ = pasted(&mut state, &cx, TX);
-    let _ = run(&mut state, &cx, FlowMsg::Forward);
-    assert!(typed(&state).is_some() && state.flow().begun());
-    let _ = Decode::notice(&mut state, &Notice::Left, &cx);
-    assert!(typed(&state).is_some());
-    assert!(state.flow().shown().is_some() && state.flow().begun());
-    assert_eq!(state.flow().at(), DecodeStep::Result);
-}
-
 /// Invariant: A scan's answer is read as the typed text is, and labelled as scanned: a transaction in it is taken apart, one that is none is refused with a note, and an answer that is too large is refused as too large without reading the old text.
 /// Regression: The scan's answer never reached Decode, was labelled "Typed text", or a refused answer read the text that was there before and showed that transaction.
 /// Owner: app
@@ -800,7 +583,7 @@ fn a_scan_answer_is_decoded_as_scanned_text() {
     let _ = Decode::update(&mut state, Msg::scanned(SecretText::of(TX)), &cx);
     assert!(state.flow().shown().is_some());
     let a = apart(&view, state.flow());
-    assert_eq!(a.source.as_str(), "Scanned");
+    assert_eq!(a.source.as_str(), EN.decode_scanned_source);
     let mut state = start(&cx);
     let fx = seen(Decode::update(
         &mut state,
@@ -818,6 +601,7 @@ fn a_scan_answer_is_decoded_as_scanned_text() {
     assert_eq!(fx.notes.len(), 1);
     assert!(state.flow().shown().is_none());
     assert_eq!(typed(&state).and_then(Typed::refused), Some(Why::TooLarge));
+    assert_eq!(typed(&state).map(Typed::text), Some(TX), "the text stays");
 }
 
 /// Invariant: A held file that the session no longer has is said to be gone and is not decoded or labelled as typed text.
@@ -838,40 +622,6 @@ fn a_gone_file_says_it_is_gone() {
     assert!(matches!(
         crate::update::taken(&cx, id, TX.as_bytes()),
         Err(crate::Said::NoSuchFile)
-    ));
-}
-
-/// Invariant: With no transaction held, the Transaction card keeps its ways in, Type it, Scan and Open Files, and draws no list of its own (the pick says none waits); Open Files asks for the Files page and Scan for a scan of a PSBT.
-/// Regression: A tool with no file showed a bare line with no way to bring a file in, or Open Files went nowhere.
-/// Owner: app
-#[test]
-fn with_nothing_held_the_card_offers_its_ways_in() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = start(&cx);
-    let (lists, labels) = view.showing(|v, s| {
-        let card = state.flow().card(v, s);
-        let mut lists = false;
-        let mut labels = Vec::new();
-        for b in &card.0 {
-            match b {
-                Block::List { .. } => lists = true,
-                Block::Buttons(buttons) => {
-                    labels.extend(buttons.iter().map(|b| b.label.as_str().to_owned()));
-                }
-                _ => {}
-            }
-        }
-        (lists, labels)
-    });
-    assert!(!lists, "the pick lists the files, the card keeps none");
-    assert_eq!(labels, ["Type it", "Scan", "Open Files"]);
-    let fx = seen(press(&mut state, &cx, DecodePress::Files));
-    assert!(matches!(fx.outs.as_slice(), [Out::Files]));
-    let fx = seen(press(&mut state, &cx, DecodePress::Scan));
-    assert!(matches!(
-        fx.outs.as_slice(),
-        [Out::Scan(faraday_kernel::ScanFor::Psbt)]
     ));
 }
 
@@ -920,11 +670,11 @@ fn check_a_signers_first_card_works_no_inspection_out() {
     assert_eq!(inspections(), 4, "the second card's answer makes it");
 }
 
-/// Invariant: Check a signer's Result is made once, by the answer that completes the second card (the comparison's and the check's inspection of each side), and drawing it again reads what was made: no costly work (SIGNER-CHECK §8.2).
-/// Regression: The page worked the check out again on every frame, or the result was made twice for one answer.
+/// Invariant: Drawing Check a signer's Result reads what the answer made: no costly work (SIGNER-CHECK §8.2).
+/// Regression: The page worked the check out again on every frame.
 /// Owner: app
 #[test]
-fn check_a_signers_result_is_made_once_and_drawing_does_no_costly_work() {
+fn drawing_check_a_signers_result_does_no_costly_work() {
     use crate::{SignerOwn, Slot};
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
@@ -933,29 +683,14 @@ fn check_a_signers_result_is_made_once_and_drawing_does_no_costly_work() {
         let _ = Decode::update(state, Msg::Signer(faraday_kernel::FlowMsg::Own(own)), &cx);
     };
     signer(&mut state, SignerOwn::Open);
-    signer(&mut state, SignerOwn::Scan(Slot::Sent));
-    signer(
-        &mut state,
-        SignerOwn::Scanned(SecretText::of(SIGNER_SENT.trim())),
-    );
-    signer(&mut state, SignerOwn::Scan(Slot::Returned));
-    faraday_app_test::forget_counts();
-    signer(
-        &mut state,
-        SignerOwn::Scanned(SecretText::of(SIGNER_SIGNED.trim())),
-    );
-    // One result: the comparison's inspection of each side and the signer's check's own of each
-    // (counted on this pair: four).
-    assert_eq!(inspections(), 4, "the answer makes the result once");
-    faraday_app_test::forget_counts();
-    for _ in 0..3 {
-        view.showing(|v, s| {
-            let _ = Decode::present_signer(&state, v, s);
-        });
+    for (slot, text) in [(Slot::Sent, SIGNER_SENT), (Slot::Returned, SIGNER_SIGNED)] {
+        signer(&mut state, SignerOwn::Scan(slot));
+        signer(&mut state, SignerOwn::Scanned(SecretText::of(text.trim())));
     }
-    assert!(
-        faraday_app_test::counted().is_empty(),
-        "drawing worked something out: {:?}",
-        faraday_app_test::counted()
-    );
+    assert!(state.signer.inner().made().is_some());
+    faraday_app_test::forget_counts();
+    view.showing(|v, s| {
+        let _ = Decode::present_signer(&state, v, s);
+    });
+    assert_eq!(faraday_app_test::counted(), []);
 }

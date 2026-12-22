@@ -184,7 +184,14 @@ impl Desk {
             let mut next: Vec<Msg> = fx.thens;
             for change in fx.changes {
                 let (request, reply) = faraday_app_test::changed(change);
+                let gone = match &request {
+                    AnyChange::Session(Change::RemoveWallet(gone)) => Some(gone.0),
+                    _ => None,
+                };
                 next.push(reply(shared::Done::Session(self.answer(request))).0);
+                if let Some(id) = gone {
+                    outs.extend(self.told_gone(flow, id));
+                }
             }
             for msg in next {
                 let mut cx = self.tv.ctx();
@@ -200,6 +207,19 @@ impl Desk {
         cx.view.session = &self.held;
         let fx = seen(route::<SpendBackup>(flow, FlowMsg::Own(own), &cx));
         self.settle(flow, fx)
+    }
+
+    /// The session tells every feature that a wallet it held is gone.
+    fn told_gone(&mut self, flow: &mut State, id: WalletId) -> Vec<Out> {
+        let gone = session::Changed::WalletGone(id);
+        self.notice(flow, &shared::Changed::Session(gone))
+    }
+
+    /// The message's effects with nothing answered yet.
+    fn unanswered(&self, flow: &mut State, msg: Msg) -> Seen<Msg, Out> {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        seen(route::<SpendBackup>(flow, msg, &cx))
     }
 
     /// What another owner tells of its change, with everything it leads to.
@@ -268,6 +288,20 @@ impl Desk {
             panic!("the wallet of several keys waits on its sheet");
         };
         let _ = self.send(flow, hold.into());
+    }
+
+    /// The form's count under this label.
+    pub(super) fn count(&self, flow: &State, label: &str) -> usize {
+        let mut cx = self.tv.ctx();
+        cx.view.session = &self.held;
+        let shown = faraday_app_test::with_show(|show| {
+            let card = ShowFlow::card(flow.inner(), &cx.view, show).0;
+            card.into_iter().find_map(|block| match block {
+                Block::Stepper(m) if m.label.as_str() == label => Some(m.value),
+                _ => None,
+            })
+        });
+        shown.unwrap_or_else(|| panic!("the form counts {label}"))
     }
 
     /// Presses the form's plus beside Keys.
@@ -433,6 +467,7 @@ fn a_file_that_is_no_wallet_is_refused_in_words() {
 /// Invariant: The split sheets that come in are put together by themselves: with a key still missing nothing opens and Rebuild is not drawn; with the last one the wallet stands on its sheet under the name the sheets carry, a Taproot one's too.
 /// Regression: Rebuild was drawn for sheets that do not make the wallet, or the rebuilt wallet lost its name.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn split_sheets_open_the_wallet_once_they_are_whole() {
     for format in ["P2WSH", "P2TR"] {
@@ -452,6 +487,7 @@ fn split_sheets_open_the_wallet_once_they_are_whole() {
 /// Invariant: Sheets of two wallets open nothing; with the one of another wallet removed from Files, the rest are read again and can be rebuilt.
 /// Regression: Sheets of two wallets were put together as one, or a sheet removed kept spoiling the others.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn sheets_of_two_wallets_open_nothing_until_the_other_ones_go() {
     let mut desk = Desk::new();
@@ -488,6 +524,7 @@ pub(super) fn one_seed() -> (Desk, Fingerprint) {
 /// Invariant: That's everything opens the one seed as a native segwit wallet with no sheet, and each "no money" opens the next kind in the place of the one before: the session never holds two wallets of one guess.
 /// Regression: The ways of the guess made no wallet, or each way tried left its wallet in the session.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn each_way_of_the_guess_takes_the_place_of_the_wallet_before() {
     let (mut desk, seed) = one_seed();
@@ -606,4 +643,79 @@ fn the_finished_spend_opens_put_everything_away() {
         [Out::GiveUp, Out::Leave(faraday_kernel::Ending::Finished)]
     ));
     assert_eq!(flow.inner().wallet(), None);
+}
+
+/// Invariant: An answer still on its way when Start over is pressed, a file's bytes or a wallet added, is not taken for the file opened after it: that file's own wallet is the one chosen.
+/// Regression: The tab begun again counts its asks from the start, so the old file's answer comes under the new ask's number and its wallet is the one checked and spent from.
+/// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
+#[test]
+fn a_late_answer_is_not_taken_for_the_file_opened_after_start_over() {
+    for added in [false, true] {
+        let (mut desk, seed) = one_seed();
+        let [old, new] = [Kind::NativeSegwit, Kind::NestedSegwit].map(|kind| {
+            let (text, _) = super::payers::paid_from(&desk, seed, kind);
+            desk.file("wallet.txt", FileKind::Wallet, text.as_bytes())
+        });
+        let mut flow = desk.holding();
+        let ask = |desk: &mut Desk, flow: &mut State, file| {
+            let mut fx = desk.unanswered(flow, FlowMsg::Own(Own::UseFile(file)));
+            if added {
+                let (request, reply) = faraday_app_test::changed(fx.changes.remove(0));
+                let msg = reply(shared::Done::Session(desk.answer(request))).0;
+                fx = desk.unanswered(flow, msg);
+            }
+            assert_eq!(fx.changes.len(), 1, "one answer is on its way");
+            fx
+        };
+        let late = ask(&mut desk, &mut flow, old);
+        let _ = desk.send(&mut flow, crate::Press::StartOver.into());
+        let own = ask(&mut desk, &mut flow, new);
+        let _ = desk.settle(&mut flow, late);
+        assert_eq!(flow.inner().wallet(), None);
+        let _ = desk.settle(&mut flow, own);
+        let chosen = flow.inner().wallet().expect("the new file's wallet");
+        let chosen = desk.held.wallets.iter().find(|w| w.id == chosen);
+        let found = &desk.held.found.wallets;
+        let of_new = found.iter().find(|w| w.files.contains(&new));
+        assert_eq!(
+            chosen.map(|w| w.policy.same_text()),
+            of_new.map(|w| w.descriptor.clone())
+        );
+    }
+}
+
+/// Invariant: Once every way of the guess showed no money, Scan more and Type a passphrase drop the guess and take its wallet out of the session; the first opens the camera, the second the sheet that replaces the seed that came in.
+/// Regression: The wallet last guessed stayed loaded and chosen after its guess was given up, or the passphrase was asked for no seed.
+/// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
+#[test]
+fn asking_again_takes_the_guessed_wallet_out() {
+    for label in [EN.spend_backup_scan_more, EN.spend_backup_type_a_passphrase] {
+        let (mut desk, seed) = one_seed();
+        let mut flow = desk.holding();
+        let came = Own::Came {
+            seed,
+            scanned: false,
+        };
+        let _ = desk.send(&mut flow, came);
+        let _ = desk.press(&mut flow, EN.spend_backup_that_s_everything);
+        let _ = desk.press(&mut flow, EN.spend_backup_no_money_shows);
+        let _ = desk.press(&mut flow, EN.spend_backup_no_button);
+        for _ in 0..3 {
+            let _ = desk.press(&mut flow, EN.spend_backup_no_money_shows);
+        }
+        assert_eq!(desk.held.wallets.len(), 1);
+        let outs = desk.press(&mut flow, label);
+        assert!(desk.held.wallets.is_empty() && flow.inner().wallet().is_none());
+        assert_eq!(flow.inner().at(), Step::Holding);
+        if label == EN.spend_backup_scan_more {
+            assert!(matches!(outs.as_slice(), [Out::Scan(ScanFor::Any)]));
+        } else {
+            let [Out::Ask(crate::Ask::ReplacePassphrase(of))] = outs.as_slice() else {
+                panic!("the passphrase sheet is asked for");
+            };
+            assert_eq!(*of, seed);
+        }
+    }
 }

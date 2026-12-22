@@ -9,7 +9,7 @@
 
 mod present;
 mod run;
-mod side;
+pub(crate) mod side;
 mod words;
 
 use faraday_kernel::Never;

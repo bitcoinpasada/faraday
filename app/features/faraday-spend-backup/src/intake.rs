@@ -1,13 +1,9 @@
-//! What the intake scanner, the files it puts in Files and a PSBT that arrives do (`main`'s
-//! `spend_backup_intake_seed`, `intake_key_part`, `spend_backup_intake_file`,
-//! `spend_backup_auto_wallet`, `spend_backup_arrived`, `spend_backup_psbt_for_open_spend`):
-//! the decisions, from facts the caller reads. The words and the effects are the screens'.
+//! What the intake scanner and the files it puts in Files do (`main`'s `intake_key_part`,
+//! `spend_backup_intake_file`, `spend_backup_auto_wallet`): the decisions, from facts the caller
+//! reads. The words and the effects are the screens'.
 
-use faraday_bip::keys::Fingerprint;
-use faraday_crypto::work::Compute;
 use faraday_kernel::session::FileKind;
 
-use crate::slots::{Found, Slot, found};
 use crate::tab::Route;
 
 /// The form of a key part the intake scanner read.
@@ -69,46 +65,6 @@ pub fn part_read(bytes: &[u8], may_load_keys: bool) -> PartRead {
     }
 }
 
-/// The fingerprint of the key `words` make with no passphrase; none when they are no seed.
-#[must_use]
-pub fn seed_fingerprint(c: &Compute, words: &str) -> Option<Fingerprint> {
-    faraday_keys::identity::fingerprint_of_words(c, words, "").ok()
-}
-
-/// What the intake scanner does with a seed's words read.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum SeedRead {
-    /// Not a seed (not a SeedQR or a CompactSeedQR): said, and the camera stays.
-    NotASeed,
-    /// No description loaded: the passphrase sheet asks how the seed loads, and the camera comes
-    /// back on after.
-    Ask,
-    /// Key n of the described wallet (from 0), missing: it loads at once with an empty passphrase.
-    Load(usize),
-    /// Key n of the described wallet (from 0), here already: said ("key already").
-    Already(usize),
-    /// None of the described wallet's keys: the passphrase sheet asks, for a passphrase that
-    /// gives one of them.
-    NotKey,
-}
-
-/// A seed read, with `fp` the key it makes with no passphrase (none when the words are no seed)
-/// and `described` the slots of the described wallet, when one is loaded.
-#[must_use]
-pub fn seed_read(fp: Option<Fingerprint>, described: Option<&[Slot]>) -> SeedRead {
-    let Some(fp) = fp else {
-        return SeedRead::NotASeed;
-    };
-    let Some(slots) = described else {
-        return SeedRead::Ask;
-    };
-    match found(slots, fp) {
-        Found::Missing(n) => SeedRead::Load(n),
-        Found::Here(n) => SeedRead::Already(n),
-        Found::None => SeedRead::NotKey,
-    }
-}
-
 /// What a file the intake scanner put in Files is taken as.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FileTaken {
@@ -116,12 +72,8 @@ pub enum FileTaken {
     DescriptionRead,
     /// A wallet file with no description loaded: the wallet opens from it.
     UseWallet,
-    /// A split sheet: the sheets merge; with no wallet ready, the wallet is rebuilt when they
-    /// are whole.
-    Sheet {
-        /// Whether the wallet is rebuilt when the sheets are whole.
-        rebuild: bool,
-    },
+    /// A split sheet: the sheets merge as they are read.
+    Sheet,
     /// A public key: it shows the wallet and cannot sign.
     PublicKey,
     /// A transaction to sign, kept for later.
@@ -136,7 +88,7 @@ pub fn file_taken(kind: FileKind, ready: bool, described: bool) -> FileTaken {
     match kind {
         FileKind::Wallet if ready && described => FileTaken::DescriptionRead,
         FileKind::Wallet => FileTaken::UseWallet,
-        FileKind::Share => FileTaken::Sheet { rebuild: !ready },
+        FileKind::Share => FileTaken::Sheet,
         FileKind::Key | FileKind::KeyWithSecret => FileTaken::PublicKey,
         FileKind::Psbt => FileTaken::Transaction,
         _ => FileTaken::InFiles,
@@ -201,72 +153,5 @@ pub fn auto_open<K: PartialEq>(
         [only] => AutoOpen::Use(only.index),
         [] => AutoOpen::Rebuild,
         _ => AutoOpen::Nothing,
-    }
-}
-
-/// What the tab does with a file that arrived by camera while it is open.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Arrived {
-    /// The wallet opens from it.
-    UseWallet,
-    /// The sheets merge and the wallet is rebuilt if they are whole.
-    Rebuild,
-    /// A PSBT: a spend under way takes its own transaction, else the spend starts.
-    Psbt,
-    /// Not for the tab.
-    NotTaken,
-}
-
-/// A file that arrived on the tab (on Home, only a PSBT for a spend under way is taken, which is
-/// `psbt_arrival`'s alone).
-#[must_use]
-pub fn arrived(kind: FileKind, ready: bool, route: Option<Route>) -> Arrived {
-    match kind {
-        FileKind::Wallet if !ready => Arrived::UseWallet,
-        FileKind::Share if !ready => Arrived::Rebuild,
-        FileKind::Psbt if ready || route.is_some() => Arrived::Psbt,
-        _ => Arrived::NotTaken,
-    }
-}
-
-/// What a PSBT arriving while a spend is under way does.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum PsbtArrival {
-    /// The spend's own transaction (the same txid): collected into it, its signatures merged.
-    Collect,
-    /// Another transaction while the spend is not finished and has a step card open, a signature
-    /// or collected parts: a toast, refused.
-    Refused,
-    /// Nothing under way to protect: a new spend starts.
-    NewSpend,
-}
-
-/// The spend under way, as the rule reads it.
-#[derive(Clone, Copy)]
-pub struct UnderWay {
-    /// Whether the spend is finished.
-    pub finished: bool,
-    /// Whether a step card of the spend is open.
-    pub step_open: bool,
-    /// Whether a signature was made here.
-    pub signed_here: bool,
-    /// Whether parts have been collected.
-    pub collected: bool,
-}
-
-/// A PSBT that arrives while `spend` (none when no spend is open) is under way; `same_txid` is
-/// whether its unsigned transaction is the spend's.
-#[must_use]
-pub fn psbt_arrival(spend: Option<UnderWay>, same_txid: bool) -> PsbtArrival {
-    let Some(s) = spend else {
-        return PsbtArrival::NewSpend;
-    };
-    if same_txid {
-        return PsbtArrival::Collect;
-    }
-    if !s.finished && (s.step_open || s.signed_here || s.collected) {
-        PsbtArrival::Refused
-    } else {
-        PsbtArrival::NewSpend
     }
 }

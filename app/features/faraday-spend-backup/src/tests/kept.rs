@@ -3,7 +3,7 @@
 use faraday_app_test::seen;
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{Carried, Feature, Notice, StepFlow};
+use faraday_kernel::{Carried, CarryValue, Feature, Notice, StepFlow};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -42,6 +42,7 @@ fn checked(desk: &mut Desk, seed: Fingerprint) -> (State, String) {
 /// Invariant: A lock keeps the files that came in by name, the pages closed and the page open, and the wallet. In the next process, whose files and wallets have other handles and which holds no wallet, the one description that came in opens by itself: the tab shows again on the page the lock found open, with no press and the money not asked twice.
 /// Regression: A lock forgot the tab: everything was brought in again and the money checked twice; or a handle of the old process named another file in the new one; or the description waited for a press on Open.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn a_lock_keeps_where_the_tab_stood_by_names() {
     for back in [false, true] {
@@ -68,6 +69,7 @@ fn a_lock_keeps_where_the_tab_stood_by_names() {
 /// Invariant: After a lock nothing opens by itself where two wallets' descriptions came in, nor where the one in Files was not brought in here: What do you have? offers them.
 /// Regression: One of two wallets was opened for the person, or a file of Files nobody chose.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn a_lock_opens_no_wallet_the_person_did_not_choose() {
     let savings = faraday_testkit::savings();
@@ -127,4 +129,29 @@ fn a_tab_left_is_not_shown_after_a_lock() {
     // A spend that changes on its own page says nothing of this one.
     let _ = desk.send(&mut flow, Own::Spending(None));
     assert!(!shown(&mut flow));
+}
+
+/// Invariant: A file whose name holds a tab or a line break is left out of what a lock keeps, and the rest of the tab is kept.
+/// Regression: The name's own break ends its line, so nothing of the entry reads back and the tab is forgotten, or its rest is read as another line of the tab.
+/// Owner: app
+#[test]
+fn a_name_that_would_not_read_back_is_left_out() {
+    let kept = Kept {
+        active: true,
+        route: Some(crate::Route::Paper),
+        open: Some(crate::Open::Spend),
+        closed: vec![crate::Page::Map],
+        wallet: None,
+        from_card: true,
+        came: ["mine.txt", "a\ncard\t1", "b\tc", "two words.txt"]
+            .map(Text::of)
+            .to_vec(),
+    };
+    let read = Kept::decode(kept.encode().expose()).expect("the entry reads");
+    assert_eq!(read.came, ["mine.txt", "two words.txt"].map(Text::of));
+    let same = Kept {
+        came: read.came.clone(),
+        ..kept
+    };
+    assert!(read == same);
 }

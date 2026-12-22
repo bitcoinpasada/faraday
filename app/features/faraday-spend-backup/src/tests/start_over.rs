@@ -62,6 +62,7 @@ fn one_of_two() -> (Desk, State, [faraday_kernel::FileId; 2]) {
 /// Invariant: Start over and Cancel act at once while no step of a spend is done, and leave the spend alone or end with the tab. With a step done both ask first: Keep going and Back leave everything as it was, and only the yes starts the tab again and gives the spend up.
 /// Regression: Start over forgot the tab beside a half-signed spend with no question asked, and the spend stayed open behind it.
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn a_begun_spend_goes_only_by_the_questions_yes() {
     let (mut desk, mut flow, _) = one_of_two();
@@ -107,6 +108,7 @@ fn a_begun_spend_goes_only_by_the_questions_yes() {
 /// Invariant: Files' offer of the begun spend's own wallet takes the file with no question. The offer of another wallet asks first and takes nothing; offered again after the yes, it opens its wallet, and a spend of the other one with no step done stays while a file is refused and gives way unasked once one opens, with that file alone as what came in.
 /// Regression: Another wallet's file took the tab over, and the half-signed spend was left behind or lost with no question; or a spend went before the file was accepted, and the tab begun again kept every file that had come in (main 4e38374d4).
 /// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
 #[test]
 fn another_wallets_file_asks_before_the_begun_spend_goes() {
     let (mut desk, mut flow, [own, other]) = one_of_two();
