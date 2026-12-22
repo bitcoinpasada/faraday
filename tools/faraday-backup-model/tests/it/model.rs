@@ -1020,6 +1020,7 @@ impl Model {
                 let id = 0x80 | (self.steps % 0x7f) as u8;
                 let name = format!("new{}.kdbx", self.steps);
                 let bytes = crate::truth::vault(&self.truth, &format!("New {id}"), id, &[]);
+                self.sealed(&name, &bytes);
                 self.m.act(Do::Bring(Text::of(&name), bytes));
                 self.unlock(&name);
                 return;
