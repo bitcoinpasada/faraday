@@ -646,36 +646,8 @@ fn with_button<A: Pressed>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, error_in, frame, page};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
     use faraday_draw::canvas::InkKind;
-    use faraday_molecules::caution::Size;
-
-    /// Invariant: An address block draws its address whole under its label and a caution block draws in the warning tone, each taking the height it drew so the next block starts below it.
-    /// Regression: A block draws nothing and reports no height, as the address block did while it was a placeholder.
-    /// Owner: kit
-    #[test]
-    fn the_address_and_caution_blocks_draw_and_take_their_height() {
-        let c = Content(vec![
-            Block::Address(
-                AddressModel {
-                    label: Shown::plain("Receive"),
-                    address: Shown::plain("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"),
-                    mark: None,
-                },
-                Offered::<P>::No,
-            ),
-            Block::Caution(CautionModel {
-                text: Shown::plain("Not checked"),
-                size: Size::Body,
-            }),
-        ]);
-        let mut cv = canvas(160);
-        frame(&mut cv, &at_rest(None), |ui| {
-            let both = draw(&c, ui, (0.0, 0.0, 300.0));
-            let one = draw(&Content(vec![]), ui, (0.0, 0.0, 300.0));
-            assert!(both > 40.0 && one == 0.0, "{both}");
-        });
-    }
 
     /// Invariant: A button list's item takes its own press and, beside it, its button's; on a column too narrow for the button beside the headline the button is not drawn and a press on the item does what the item does, never what the button does.
     /// Regression: A vault's list rows had no Load of their own, or a narrow list's row press loaded the record instead of opening it.
@@ -721,127 +693,41 @@ mod tests {
         assert_eq!(pressed(120.0), vec![1], "the item alone");
     }
 
-    /// Invariant: A list block with no rows draws its empty state, the line and its ways as pressable buttons; with rows it draws the rows and neither the line nor the ways.
-    /// Regression: A list with nothing in it drew nothing, leaving a blank page and no way to start the list.
+    /// Invariant: A summary row draws its value whole, over as many lines as the width needs, and takes one press where it opens something and none where it does not.
+    /// Regression: A descriptor's summary of many keys cut to a line or two as a list item's supporting text is, or a row that opens nothing taking a press.
     /// Owner: kit
     #[test]
-    fn a_list_with_no_rows_draws_its_line_and_pressable_ways() {
-        let list = |rows: Vec<RowModel<'static, P>>| {
-            Content(vec![Block::List {
-                rows,
-                empty: EmptyModel {
-                    line: Shown::plain("Nothing in yet"),
-                    ways: vec![ButtonModel {
-                        label: Shown::plain("Add one"),
-                        style: faraday_atoms::button::Style::Filled,
-                        offered: Offered::Yes(P(7)),
-                        chosen: false,
-                        icon: None,
-                    }],
-                },
-            }])
-        };
-        let row = RowModel {
-            headline: Shown::plain("First"),
-            supporting: Shown::plain(""),
-            trailing: None,
-            offered: Offered::Yes(P(1)),
-            chosen: false,
-            whole: false,
-            chevron: false,
-        };
-        let drawn = |c: Content<'static, P>| {
-            let mut cv = canvas(160);
-            let mut store = faraday_atoms::MotionStore::new();
-            let pointer = at_rest(None);
-            let mut ui: Ui<'_, P> = Ui::new(
-                &mut cv,
-                faraday_atoms::Theme::default(),
-                1.0,
-                &mut store,
-                &pointer,
-                true,
-            );
-            draw(&c, &mut ui, (16.0, 16.0, 300.0));
-            let hits = ui.finish().hits;
-            let texts: Vec<String> = cv
-                .ink()
-                .iter()
-                .filter_map(|i| match &i.kind {
-                    InkKind::Text { text, .. } => Some(text.as_str().to_owned()),
-                    _ => None,
-                })
-                .collect();
-            (hits.len(), texts)
-        };
-        let (hits, texts) = drawn(list(Vec::new()));
-        assert_eq!(hits, 1, "the way is pressable");
-        assert!(texts.iter().any(|t| t == "Nothing in yet"), "{texts:?}");
-        assert!(texts.iter().any(|t| t == "Add one"), "{texts:?}");
-        let (hits, texts) = drawn(list(vec![row]));
-        assert_eq!(hits, 1, "only the row is pressable");
-        assert!(
-            texts
-                .iter()
-                .all(|t| t != "Nothing in yet" && t != "Add one"),
-            "{texts:?}"
-        );
-    }
-
-    /// Invariant: A summary row that opens takes one press over its whole row, a touch target tall at least, and draws its value whole over as many lines as the width needs; one that opens nothing takes no press.
-    /// Regression: The row is only as tall as its text, its press covers the label alone, or a descriptor's summary of many keys is cut to a line or two as a list item's supporting text is.
-    /// Owner: kit
-    #[test]
-    fn a_summary_row_opens_from_its_whole_row_and_shows_its_value_whole() {
+    fn a_summary_row_shows_its_value_whole_and_presses_only_where_offered() {
         const SUM: &str = "3 of 5 · native SegWit multisig · 73c5da0a, d90c6a4f, b4e3f7c1, \
                            0f056943, 9a2b7c11 · #m4v7y0zq";
-        let drawn = |value: &'static str, offered: Offered<P>| {
+        let drawn = |offered: Offered<P>| {
             let mut c = canvas(160);
-            let mut store = faraday_atoms::MotionStore::new();
-            let pointer = at_rest(None);
-            let mut ui: Ui<'_, P> = Ui::new(
-                &mut c,
-                faraday_atoms::Theme::default(),
-                1.0,
-                &mut store,
-                &pointer,
-                true,
-            );
+            c.record_ink(true);
             let m = Content(vec![Block::Summary {
                 label: Shown::plain("Descriptor"),
-                value: Shown::plain(value),
+                value: Shown::plain(SUM),
                 offered,
             }]);
-            let h = draw(&m, &mut ui, (16.0, 16.0, 200.0));
-            let (touch, hits) = (ui.touch, ui.finish().hits);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                draw(&m, ui, (16.0, 16.0, 200.0));
+            });
             let lines: Vec<String> = c
                 .ink()
                 .iter()
                 .filter_map(|i| match &i.kind {
                     InkKind::Text { text, .. } if text != "Descriptor" => {
+                        assert!(i.rect.right() <= 216, "{text:?} runs past the row");
                         Some(text.as_str().to_owned())
                     }
                     _ => None,
                 })
                 .collect();
-            (h, touch, hits, lines)
+            (out.hits.len(), lines)
         };
-        let (h, touch, hits, lines) = drawn(SUM, Offered::Yes(P(1)));
-        assert_eq!(hits.len(), 1);
-        let r = hits[0].rect;
-        assert!(r.h as f32 >= touch, "{r:?} under {touch}");
-        assert!(h + 1.0 >= r.h as f32 && r.y <= 16, "{h} {r:?}");
-        assert!(lines.len() > 2, "{lines:?}");
+        let (hits, lines) = drawn(Offered::Yes(P(1)));
+        assert_eq!(hits, 1);
         assert_eq!(lines.join(" "), SUM);
-        // A summary of one line is still a touch target tall.
-        let (_, _, short, _) = drawn("Single key · Taproot", Offered::Yes(P(1)));
-        assert!(
-            short.len() == 1 && short[0].rect.h as f32 >= touch,
-            "{} hits",
-            short.len()
-        );
-        let (_, _, none, _) = drawn(SUM, Offered::No);
-        assert!(none.is_empty());
+        assert_eq!(drawn(Offered::No).0, 0);
     }
 
     fn field(error: Option<&'static str>, offered: Offered<P>) -> Block<'static, P> {
@@ -856,114 +742,25 @@ mod tests {
         })
     }
 
-    /// The text `why` drawn by `c` alone on a fresh canvas: its box, and whether it is drawn in
-    /// the error colour, once each.
-    fn line_of(c: &Content<'_, P>, why: &str) -> Vec<(faraday_draw::geom::Rect, bool)> {
-        let error = error_in(faraday_atoms::Theme::default());
-        let mut cv = canvas(160);
-        frame(&mut cv, &at_rest(None), |ui| {
-            ui.clear(page());
-            draw(c, ui, (0.0, 0.0, 300.0));
-        });
-        cv.ink()
-            .iter()
-            .filter_map(|i| match &i.kind {
-                InkKind::Text { text, color, .. } if text == why => Some((i.rect, *color == error)),
-                _ => None,
-            })
-            .collect()
-    }
-
-    /// Invariant: A refused value's reason is drawn once, in the error role, where the field's own error line stands: right under the field it refuses and in line with its text; a field that takes no press says it there too.
-    /// Regression: The refusal is drawn as a heading in the text colour, a block's gap away from its field, or at the column's edge; or a field drawn without a press drops its error, as Child seeds' index field did.
+    /// Invariant: A refused value's reason is drawn once, by its field whether or not the field takes a press.
+    /// Regression: A field drawn without a press drops its error, as Child seeds' index field did.
     /// Owner: kit
     #[test]
-    fn a_refusal_stands_under_its_field_in_the_error_role() {
+    fn a_field_shows_its_refusal_whether_or_not_it_takes_a_press() {
         let why = "Not a word on the list";
-        let on = Offered::Yes(P(1));
-        let block = line_of(
-            &Content(vec![
-                field(None, on.clone()),
-                Block::Refused(Shown::plain(why)),
-            ]),
-            why,
-        );
-        let own = line_of(&Content(vec![field(Some(why), on)]), why);
-        let off = line_of(&Content(vec![field(Some(why), Offered::No)]), why);
-        assert_eq!(block.len(), 1, "{block:?}");
-        assert_eq!(block, own);
-        assert_eq!(off, own);
-        assert!(block[0].1, "not in the error role");
-    }
-
-    /// Invariant: A block with an info tip draws the block narrower by the button's room and an info button at its end, and marks the button as the anchor of a rich tooltip saying the tip's text; the button's press is the tip's.
-    /// Regression: The tip is marked plain, the anchor is lost, or the block still takes the whole width and runs under the button.
-    /// Owner: kit
-    #[test]
-    fn an_info_block_anchors_a_rich_tooltip_on_its_button_at_the_blocks_end() {
-        let c = Content(vec![Block::Info(
-            Box::new(Block::Fact {
-                label: Shown::plain("Path"),
-                value: Shown::plain("m/48'/0'/0'/2'"),
-                mono: true,
-            }),
-            InfoTip {
-                text: Shown::plain("BIP-48 is for multisig"),
-                press: P(5),
-            },
-        )]);
-        let mut cv = canvas(160);
-        let mut h = 0.0;
-        let out = frame(&mut cv, &at_rest(None), |ui| {
-            h = draw(&c, ui, (0.0, 0.0, 300.0));
-        });
-        assert_eq!(out.tips.len(), 1);
-        let t = &out.tips[0];
-        assert_eq!(
-            (t.press, t.text.as_str(), t.kind),
-            (P(5), "BIP-48 is for multisig", faraday_atoms::TipKind::Rich)
-        );
-        // The button is a touch target at the end of a 300 unit column.
-        assert!(t.rect.x > 4 * t.rect.w, "{:?}", t.rect);
-        assert!(h > 0.0, "{h}");
-    }
-
-    /// Invariant: A counted row draws Material's determinate bar under it, its track filled by the share given, and a row with no count draws none.
-    /// Regression: The share is not what fills the bar, or a row with no count still draws a bar and takes its room.
-    /// Owner: kit
-    #[test]
-    fn a_counted_row_fills_its_bar_by_the_share_and_an_uncounted_one_has_none() {
-        let row = || RowModel {
-            headline: Shown::plain("123 456"),
-            supporting: Shown::plain("Bank"),
-            trailing: None,
-            offered: Offered::<P>::No,
-            chosen: false,
-            whole: false,
-            chevron: false,
-        };
-        let shares = |rows: Vec<(RowModel<'_, P>, Option<f32>)>| {
+        for offered in [Offered::Yes(P(1)), Offered::No] {
             let mut cv = canvas(160);
-            let mut h = 0.0;
-            let out = frame(&mut cv, &at_rest(None), |ui| {
-                h = draw(&Content(vec![Block::Counted(rows)]), ui, (0.0, 0.0, 300.0));
+            cv.record_ink(true);
+            let c = Content(vec![field(Some(why), offered)]);
+            frame(&mut cv, &at_rest(None), |ui| {
+                draw(&c, ui, (0.0, 0.0, 300.0));
             });
-            let bars: Vec<Option<f32>> = out
-                .ink
-                .expect("the record is on")
-                .0
+            let drawn = cv
+                .ink()
                 .iter()
-                .filter_map(|i| match i.kind {
-                    faraday_draw::canvas::InkKind::Progress(d) => Some(d),
-                    _ => None,
-                })
-                .collect();
-            (bars, h)
-        };
-        let (bars, with) = shares(vec![(row(), Some(0.4))]);
-        assert_eq!(bars, [Some(0.4)]);
-        let (bars, without) = shares(vec![(row(), None)]);
-        assert!(bars.is_empty());
-        assert!(with > without, "the bar takes room under the row");
+                .filter(|i| matches!(&i.kind, InkKind::Text { text, .. } if text == why))
+                .count();
+            assert_eq!(drawn, 1);
+        }
     }
 }

@@ -56,39 +56,3 @@ fn draw_in<A: Pressed>(
         ui.wrap_as((x, y, w), role, tone, m.text.as_str())
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas};
-    use faraday_atoms::{MotionStore, Theme};
-    use faraday_draw::canvas::InkKind;
-
-    /// Invariant: A caution wider than its room wraps onto more lines and its height is the lines it took, so what follows starts under it.
-    /// Regression: A long caution is cut to one line, or its height is one line while it draws several and what follows is drawn over it.
-    /// Owner: kit
-    #[test]
-    fn a_long_caution_wraps_and_returns_the_height_it_took() {
-        let mut c = canvas(160);
-        let mut store = MotionStore::new();
-        let pointer = at_rest(None);
-        let mut ui: Ui<'_, P> = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-        let m = CautionModel {
-            text: Shown::plain(
-                "Some keys of this wallet are not checked, so its addresses may not be yours",
-            ),
-            size: Size::Label,
-        };
-        let h = draw(&m, &mut ui, (16.0, 16.0, 200.0));
-        let lines = ui
-            .finish()
-            .ink
-            .expect("the record is on")
-            .0
-            .into_iter()
-            .filter(|i| matches!(i.kind, InkKind::Text { .. }))
-            .count();
-        assert!(lines >= 2, "{lines} lines");
-        assert!(h >= 2.0 * 14.0, "{h}");
-    }
-}

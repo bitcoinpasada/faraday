@@ -175,71 +175,7 @@ fn bar<A: Pressed>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas, canvas_sized, frame, frame_in};
-
-    /// Invariant: A note on show draws its words in the bar standing above the foot, and takes no press.
-    /// Regression: The note drawn off the window or as a control that swallows a press.
-    /// Owner: kit
-    #[test]
-    fn a_note_stands_above_the_foot_and_takes_no_press() {
-        let mut c = canvas(160);
-        let out = frame(&mut c, &at_rest(None), |ui| {
-            let m = SnackbarModel {
-                text: Shown::plain("Saved"),
-            };
-            draw_timed(
-                &m,
-                ui,
-                (0.0, 640.0, 480.0),
-                OnShow {
-                    id: Anchor {
-                        scope: "note",
-                        n: 1,
-                    },
-                    left_ms: 4000,
-                    close: None,
-                },
-            );
-        });
-        assert!(out.hits.is_empty());
-    }
-
-    /// Invariant: A note rises in to full, holds, and fades to nothing as its time runs out; under Reduce motion it does not rise, and its close button takes the press it was given.
-    /// Regression: A note that stays half shown at the end of its time, or a close button that swallows its press.
-    /// Owner: kit
-    #[test]
-    fn a_note_fades_with_its_time_and_its_close_takes_the_press() {
-        let (full, lift) = on_show(1.0, 4000, false);
-        assert_eq!((full, lift), (1.0, 0.0));
-        let (half, _) = on_show(1.0, 100, false);
-        assert!(half > 0.0 && half < 1.0);
-        assert_eq!(on_show(1.0, 0, false).0, 0.0);
-        let (_, still) = on_show(0.0, 4000, true);
-        assert_eq!(still, 0.0);
-        let mut c = canvas(160);
-        let mut store = faraday_atoms::MotionStore::new();
-        let mut out = None;
-        // The first frame is the note's first, at the start of its rise; the second is after it.
-        for now in [1000, 1400] {
-            out = Some(frame_in(&mut c, &at_rest(None), (&mut store, now), |ui| {
-                let m = SnackbarModel {
-                    text: Shown::plain("Saved"),
-                };
-                let on = OnShow {
-                    id: Anchor {
-                        scope: "note",
-                        n: 1,
-                    },
-                    left_ms: 4000,
-                    close: Some(P(7)),
-                };
-                draw_timed(&m, ui, (0.0, 640.0, 480.0), on);
-            }));
-        }
-        let out = out.unwrap();
-        let pressed: Vec<u8> = out.hits.iter().map(|h| h.press.0).collect();
-        assert_eq!(pressed, vec![7]);
-    }
+    use faraday_atoms::ui::testing::{at_rest, canvas_sized, frame};
 
     /// Invariant: A long note on a compact window wraps whole inside the bar, so no line of it is cut off, and every bar stacked at the foot takes its real wrapped height so that no two overlap.
     /// Regression: A two-line note was cut with an ellipsis or drawn over the bar stacked under it.

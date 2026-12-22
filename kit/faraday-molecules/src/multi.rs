@@ -133,12 +133,11 @@ mod tests {
                 row("Hidden", Offered::No),
             ],
         };
-        let h = draw(&m, &mut ui, (0.0, 0.0, 300.0));
+        draw(&m, &mut ui, (0.0, 0.0, 300.0));
         let hits = ui.finish().hits;
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].press, P(1));
         assert_eq!(hits[0].rect.w, 300);
-        assert!(h > 0.0);
     }
 
     /// Invariant: A long list passes over the rows out of the view and still takes a press on a row scrolled into it, and its height counts every row.

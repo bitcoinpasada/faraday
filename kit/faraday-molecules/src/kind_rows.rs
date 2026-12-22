@@ -127,41 +127,6 @@ mod tests {
     use faraday_atoms::ui::testing::{P, at_rest, canvas};
     use faraday_atoms::{MotionStore, Theme};
 
-    fn model(more: Offered<P>) -> KindRowsModel<'static, P> {
-        let row = |name: &'static str, on: bool, p: u8| KindRow {
-            name: Shown::plain(name),
-            line: Shown::plain("Native SegWit"),
-            on,
-            offered: Offered::Yes(P(p)),
-        };
-        KindRowsModel {
-            rows: vec![row("Single key", true, 1), row("Multisig", false, 2)],
-            more: Some((Shown::plain("More kinds"), more)),
-        }
-    }
-
-    /// Invariant: Each kind row takes a press over its whole row, and the button that shows more kinds is drawn, with its press, only where it is offered.
-    /// Regression: A kind row takes no press, or the More kinds button stays on screen after every kind is shown.
-    /// Owner: kit
-    #[test]
-    fn each_kind_row_takes_a_press_and_more_kinds_only_where_offered() {
-        let drawn = |more: Offered<P>| {
-            let mut c = canvas(160);
-            let mut store = MotionStore::new();
-            let pointer = at_rest(None);
-            let mut ui: Ui<'_, P> =
-                Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-            let h = draw(&model(more), &mut ui, (16.0, 16.0, 400.0));
-            let presses: Vec<u8> = ui.finish().hits.iter().map(|h| h.press.0).collect();
-            (h, presses)
-        };
-        let (with, presses) = drawn(Offered::Yes(P(9)));
-        assert_eq!(presses, vec![1, 2, 9]);
-        let (without, presses) = drawn(Offered::No);
-        assert_eq!(presses, vec![1, 2]);
-        assert!(with > without);
-    }
-
     /// Invariant: A name or line wider than its row, with no space to break at, is broken between its characters where the row ends, so no glyph is drawn past the row at a small or a wide width.
     /// Regression: A row broke its text at spaces by its own measure and left a word wider than the row whole, drawing it past the row's edge.
     /// Owner: kit

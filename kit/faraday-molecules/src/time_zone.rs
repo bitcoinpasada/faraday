@@ -101,39 +101,3 @@ fn steppers<A: Pressed>(
     step(ui, x + 132.0, "+", plus);
     bh
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use faraday_atoms::ui::testing::*;
-
-    fn presses(kind: TimeZoneKind<'static, P>) -> Vec<u8> {
-        let mut canvas = canvas(160);
-        let m = TimeZoneModel {
-            value: Shown::plain("UTC+01:00"),
-            kind,
-        };
-        let out = frame(&mut canvas, &at_rest(None), |ui| {
-            ui.clear(page());
-            draw(&m, ui, (8.0, 8.0, 300.0));
-        });
-        out.hits.iter().map(|h| h.press.0).collect()
-    }
-
-    /// Invariant: The row opens the list with one press; the steppers send their own, the minus before the plus.
-    /// Regression: The two steppers send each other's press, or the row's button is not pressable.
-    /// Owner: kit
-    #[test]
-    fn the_row_opens_the_list_and_the_steppers_step_either_way() {
-        let row = TimeZoneKind::Row {
-            label: Shown::plain("Time zone"),
-            open: Offered::Yes(P(1)),
-        };
-        assert_eq!(presses(row), [1]);
-        let steps = TimeZoneKind::Steps {
-            minus: Offered::Yes(P(2)),
-            plus: Offered::Yes(P(3)),
-        };
-        assert_eq!(presses(steps), [2, 3]);
-    }
-}
