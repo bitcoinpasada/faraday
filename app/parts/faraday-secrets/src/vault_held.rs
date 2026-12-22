@@ -15,7 +15,7 @@ use faraday_vault::records::{field, kind};
 const OTHER_WALLET: &str = "*";
 
 /// One record of an open vault, read.
-pub struct HeldRecord {
+pub struct VaultRecord {
     /// Its place in the vault.
     pub at: usize,
     /// Its type.
@@ -36,11 +36,11 @@ pub fn read_vault(
     c: &Compute,
     network: Network,
     v: VaultId,
-) -> Vec<HeldRecord> {
+) -> Vec<VaultRecord> {
     store
         .records(v)
         .iter()
-        .map(|(at, r)| HeldRecord {
+        .map(|(at, r)| VaultRecord {
             at,
             kind: r.kind(),
             fp: (r.kind() == kind::KEY)
@@ -70,7 +70,7 @@ fn described(c: &Compute, r: RecordView<'_>) -> Option<WalletPolicy> {
 /// for a key's words alone, `p` for one with its passphrase, `a` for a passphrase kept alone, `w`
 /// and the checksum for a wallet, `s` with the wallet's id and the number for a wallet's share.
 #[must_use]
-pub fn vault_token(r: RecordView<'_>, read: &HeldRecord) -> Option<Text> {
+pub fn vault_token(r: RecordView<'_>, read: &VaultRecord) -> Option<Text> {
     match read.kind {
         kind::KEY => {
             let fp = fp_text(read.fp?);
@@ -95,7 +95,7 @@ pub fn vault_token(r: RecordView<'_>, read: &HeldRecord) -> Option<Text> {
 
 /// Everything open vault `v`, read as `reads`, holds, as [`vault_token`]s.
 #[must_use]
-pub fn vault_tokens(store: &OpenVaults, v: VaultId, reads: &[HeldRecord]) -> Vec<Text> {
+pub fn vault_tokens(store: &OpenVaults, v: VaultId, reads: &[VaultRecord]) -> Vec<Text> {
     let records = store.records(v);
     let all = reads
         .iter()
@@ -106,7 +106,7 @@ pub fn vault_tokens(store: &OpenVaults, v: VaultId, reads: &[HeldRecord]) -> Vec
 
 /// The keys, by fingerprint, that a record of a wallet other than the one `ours` tells names.
 #[must_use]
-pub fn vault_others(reads: &[HeldRecord], ours: &dyn Fn(&WalletPolicy) -> bool) -> Vec<Text> {
+pub fn vault_others(reads: &[VaultRecord], ours: &dyn Fn(&WalletPolicy) -> bool) -> Vec<Text> {
     let mut out = Vec::new();
     for p in reads.iter().filter_map(|x| x.policy.as_ref()) {
         if ours(p) {

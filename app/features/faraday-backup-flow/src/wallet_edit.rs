@@ -24,7 +24,7 @@ pub enum Stays {
     /// A key not yet written would be kept on no stick, or a vault that exists would have none.
     KeyWaits,
     /// It takes out of this vault of the plan what the vault held before the backup.
-    HeldBefore(usize),
+    WasThere(usize),
     /// It takes out of this vault of the plan a key another wallet there uses.
     OtherWallet(usize),
 }
@@ -239,7 +239,7 @@ impl BackupFlow {
             for mark in had.iter().filter(|k| !now.contains(k)) {
                 match foreign(part, Mark::of(*mark), before, others) {
                     Some(Foreign::Other) => return Err(Stays::OtherWallet(*v)),
-                    Some(Foreign::Before) => return Err(Stays::HeldBefore(*v)),
+                    Some(Foreign::Before) => return Err(Stays::WasThere(*v)),
                     None => {}
                 }
             }

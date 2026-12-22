@@ -13,7 +13,7 @@ use faraday_kernel::{Ctx, Effects};
 use faraday_keys::fp_text;
 use faraday_keys::vault::{Staged, VaultId};
 use faraday_plan::Mapped;
-use faraday_secrets::{HeldRecord, read_vault, vault_others, vault_token, vault_tokens};
+use faraday_secrets::{VaultRecord, read_vault, vault_others, vault_token, vault_tokens};
 use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
@@ -57,7 +57,7 @@ struct Copy<'a> {
     /// The open vaults that hold the keys.
     holders: Vec<VaultId>,
     /// The records of each open vault of the plan.
-    reads: Vec<(VaultId, Vec<HeldRecord>)>,
+    reads: Vec<(VaultId, Vec<VaultRecord>)>,
 }
 
 impl Copy<'_> {
@@ -69,7 +69,7 @@ impl Copy<'_> {
         }
     }
 
-    fn reads(&self, v: VaultId) -> &[HeldRecord] {
+    fn reads(&self, v: VaultId) -> &[VaultRecord] {
         self.reads
             .iter()
             .find(|(id, _)| *id == v)
@@ -273,7 +273,7 @@ fn seeds(
         .flat_map(|(name, base)| [name, base])
         .collect();
     let own = copy.reads(w.vault);
-    let is = |r: &HeldRecord, want: Want| r.fp == Some(want.fp) && r.pass == want.pass;
+    let is = |r: &VaultRecord, want: Want| r.fp == Some(want.fp) && r.pass == want.pass;
     w.out.extend(
         own.iter()
             .filter(|r| r.fp.is_some_and(|fp| of_wallet.contains(&fp)))

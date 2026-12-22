@@ -199,7 +199,7 @@ fn a_key_not_yet_written_stays_on_a_stick() {
 #[test]
 fn a_key_held_before_the_backup_stays_in_its_vault() {
     let f = past_the_lock(|h| h.opens[0].before = vec![Text::of("kb2e35a7d")]);
-    stays(f, vault_holding(vec![What::Wallet]), Stays::HeldBefore(0));
+    stays(f, vault_holding(vec![What::Wallet]), Stays::WasThere(0));
 }
 
 /// Invariant: A key is not taken out of a vault that keeps a record of another wallet.
