@@ -1,6 +1,6 @@
 //! What a wallet's backup reads of an open vault, before it first saves there and at its Copy the
-//! key (`docs/BACKUP-FLOW.md` §15.8), each record once: the fingerprint of a key record, the wallet another names, and the tokens that tell what
-//! a vault held before the flow. Public facts only.
+//! key (`docs/BACKUP-FLOW.md` §15.8), each record once: the fingerprint of a key record, the wallet
+//! another names, and the tokens that tell what a vault held before the flow. Public facts only.
 
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
@@ -29,13 +29,15 @@ pub struct VaultRecord {
 }
 
 /// Costs a PBKDF2 and two elliptic-curve multiplications per key record, and a description read
-/// per wallet, plan and share record. The records of open vault `v`.
+/// (`wallet`, the caller's reader) per wallet, plan and share record. The records of open vault
+/// `v`.
 #[must_use]
 pub fn read_vault(
     store: &OpenVaults,
     c: &Compute,
     network: Network,
     v: VaultId,
+    wallet: &dyn Fn(&str) -> Option<WalletPolicy>,
 ) -> Vec<VaultRecord> {
     store
         .records(v)
@@ -47,23 +49,19 @@ pub fn read_vault(
                 .then(|| key_identity(c, network, r).map(|(fp, _)| fp))
                 .flatten(),
             pass: r.has(field::KEY_PASSPHRASE) || r.has(field::KEY_EXTENSION),
-            policy: described(c, r),
+            policy: description(r).and_then(wallet),
         })
         .collect()
 }
 
-/// Costs a description read. The wallet a record describes: a wallet's own, whatever form its
-/// text is in, a plan's or a wallet share's.
-fn described(c: &Compute, r: RecordView<'_>) -> Option<WalletPolicy> {
-    let text = r.public_text(match r.kind() {
+/// The description a wallet's, a plan's or a wallet share's record keeps.
+fn description(r: RecordView<'_>) -> Option<&str> {
+    r.public_text(match r.kind() {
         kind::WALLET => field::WALLET,
         kind::PLAN => field::PLAN_WALLET,
         kind::WALLET_SHARE => field::SHARE_WALLET,
         _ => return None,
-    })?;
-    faraday_intake::wallet::read_wallet(c, text)
-        .ok()
-        .or_else(|| WalletPolicy::parse_any(c, text).ok())
+    })
 }
 
 /// What tells record `r` of an open vault, read as `read`, from another: `k` and the fingerprint

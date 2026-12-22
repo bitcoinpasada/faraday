@@ -8,12 +8,14 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::Changed;
-use faraday_kernel::vaults::{self, CopyAsk, CopyStop, PutRefusal, WalletCopied, WalletCopy};
+use faraday_kernel::vaults::{
+    self, CopyAsk, CopyStop, PutRefusal, VaultRecord, WalletCopied, WalletCopy, read_vault,
+    vault_others, vault_token, vault_tokens,
+};
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys::fp_text;
 use faraday_keys::vault::{Staged, VaultId};
 use faraday_plan::Mapped;
-use faraday_secrets::{VaultRecord, read_vault, vault_others, vault_token, vault_tokens};
 use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
@@ -197,7 +199,9 @@ fn gather(
     let network = cx.view.session.keys().network();
     for v in &ask.vaults {
         if let Some(id) = open_as(state, &v.id) {
-            let read = read_vault(&state.open.store, c, network, id);
+            let read = read_vault(&state.open.store, c, network, id, &|t| {
+                faraday_intake::wallet::described(c, t)
+            });
             copy.reads.push((id, read));
         }
     }

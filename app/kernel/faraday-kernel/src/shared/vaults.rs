@@ -14,9 +14,11 @@ use crate::lock::{AtLock, Holds};
 use crate::message::Public;
 
 mod amounts;
+mod held;
 mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
+pub use held::{VaultRecord, read_vault, vault_others, vault_token, vault_tokens};
 pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
 
 /// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that

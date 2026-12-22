@@ -3,11 +3,10 @@
 //! and a copy of the plan) written by the vault owner into the current open vault in one press.
 //! The item is done once the vault took what the plan now puts in it; a refusal names the vault.
 
-use faraday_kernel::vaults::{BackupRefused, BackupSave};
+use faraday_kernel::vaults::{BackupRefused, BackupSave, read_vault, vault_tokens};
 use faraday_kernel::{Ctx, FlowFx, Public, View};
 use faraday_keys::vault::VaultId;
 use faraday_present::keep::KeepAsk;
-use faraday_secrets::{read_vault, vault_tokens};
 use faraday_text::Text;
 use faraday_vault::records::kind;
 
@@ -36,7 +35,7 @@ pub(crate) struct SavedInto {
     pub(crate) id: [u8; 32],
     /// The plan's vault it is, once the vault owner took the save.
     pub(crate) number: Option<usize>,
-    /// What it held before this backup first sent a save to it (`faraday_secrets::vault_tokens`),
+    /// What it held before this backup first sent a save to it (`faraday_kernel::vaults::vault_tokens`),
     /// so that a change of the plan after the lock never takes it out
     /// (`docs/BACKUP-FLOW.md` §15.8).
     pub(crate) before: Vec<Text>,
@@ -53,7 +52,9 @@ impl BackUp {
             return Some(id);
         }
         let network = cx.view.session.keys().network();
-        let read = read_vault(store, cx.compute, network, vault);
+        let read = read_vault(store, cx.compute, network, vault, &|t| {
+            faraday_intake::wallet::described(cx.compute, t)
+        });
         let before = vault_tokens(store, vault, &read);
         self.saved_into_mut().push(SavedInto {
             id,

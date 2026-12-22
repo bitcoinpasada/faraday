@@ -6,10 +6,10 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletId;
 use faraday_kernel::session::WalletView;
+use faraday_kernel::vaults::{read_vault, vault_others};
 use faraday_kernel::{Ctx, FlowFx, Public};
 use faraday_keys::fp_text;
 use faraday_plan::{Answers, Item, Shape};
-use faraday_secrets::{read_vault, vault_others};
 use faraday_text::Text;
 
 use crate::{BackUp, Out, Page, Refusal};
@@ -249,7 +249,9 @@ impl BackUp {
                     .iter()
                     .find(|s| s.number == Some(number))?;
                 let vault = store.ids().find(|&v| store.vault_id(v) == Some(saved.id))?;
-                let read = read_vault(store, cx.compute, network, vault);
+                let read = read_vault(store, cx.compute, network, vault, &|t| {
+            faraday_intake::wallet::described(cx.compute, t)
+        });
                 let source = vaults.source_of(vault);
                 let session = cx.view.session;
                 let file = session

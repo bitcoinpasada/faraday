@@ -2709,6 +2709,7 @@ functions = [
   "core/faraday-intake/src/wallet.rs::multipath",
   "core/faraday-intake/src/wallet.rs::multipath_wallets",
   "core/faraday-intake/src/wallet.rs::network_of_key",
+  "core/faraday-intake/src/wallet.rs::described",
   "core/faraday-intake/src/wallet.rs::one_of_several",
   "core/faraday-intake/src/wallet.rs::policy_network",
   "core/faraday-intake/src/wallet.rs::read_any",

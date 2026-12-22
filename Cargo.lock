@@ -3276,7 +3276,6 @@ dependencies = [
  "faraday-psbt",
  "faraday-randomness",
  "faraday-scan-part",
- "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
  "faraday-testkit",
