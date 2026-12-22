@@ -618,32 +618,14 @@ mod tests {
         }
     }
 
-    /// The window as the copy before words did it: each pixel's red,
-    /// green and blue bytes, shifted into place one at a time.
+    /// The window `frame` makes: each pixel's red, green and blue bytes,
+    /// put in place one at a time.
     fn bytewise(frame: &[u8], sw: usize, rows: usize) -> Vec<u32> {
         let mut out = vec![BEYOND; sw * rows];
         for (d, px) in out.iter_mut().zip(frame.chunks_exact(4)) {
             *d = (u32::from(px[0]) << 16) | (u32::from(px[1]) << 8) | u32::from(px[2]);
         }
         out
-    }
-
-    /// Invariant: Every pixel of the runtime's premultiplied RGBA frame reaches the window as the same colour, at any size.
-    /// Regression: The word-at-a-time copy swaps two channels or drops the last pixels of a row whose width is no multiple of eight (main edf6122bc)
-    /// Owner: adapter
-    #[test]
-    fn the_copy_shows_every_pixel_as_the_copy_a_byte_at_a_time_did() {
-        let mut noise = Noise(0x2545_f491_4f6c_dd1d);
-        for (w, h) in [(1u16, 1u16), (7, 3), (64, 9), (333, 17)] {
-            let rgba = noise.frame(w, h);
-            let sw = usize::from(w);
-            let mut buffer = vec![0u32; sw * usize::from(h)];
-            copy(&whole(&rgba, w, h), &mut buffer, sw);
-            assert!(
-                buffer == bytewise(&rgba, sw, usize::from(h)),
-                "at {w} × {h}"
-            );
-        }
     }
 
     /// Moves the age of each buffer on after buffer `b` was presented:

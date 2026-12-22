@@ -446,6 +446,12 @@ impl<O: Owner> Grant<O> {
             } else {
                 match before {
                     Some(Decision::Handed) => continue,
+                    // A take-back that failed: tried again each tick until
+                    // the node is root's.
+                    Some(Decision::Failed) if !clean => match self.owner.back(&node) {
+                        Ok(()) => Decision::Waiting,
+                        Err(_) => Decision::Failed,
+                    },
                     _ if !clean => Decision::Waiting,
                     _ => self.decide(&node),
                 }
@@ -639,16 +645,64 @@ impl Finder {
 /// kernel has not brought up yet has none. What was last read, perhaps
 /// nothing, once the limit passes.
 pub fn wait_diskseq(path: &Path, limit: Duration, step: Duration) -> String {
-    let start = std::time::Instant::now();
+    wait_number(path, limit, step, std::thread::sleep)
+}
+
+/// [`wait_diskseq`], waiting by `sleep`.
+fn wait_number(
+    path: &Path,
+    limit: Duration,
+    step: Duration,
+    mut sleep: impl FnMut(Duration),
+) -> String {
+    let mut waited = Duration::ZERO;
     loop {
         let seq = fs::read_to_string(path).unwrap_or_default();
         let t = seq.trim();
         if !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit()) {
             return seq;
         }
-        if start.elapsed() >= limit {
+        if waited >= limit {
             return seq;
         }
-        std::thread::sleep(step);
+        sleep(step);
+        waited += step;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STEP: Duration = Duration::from_millis(100);
+
+    /// The number read at a file that says `9` once it has been waited for
+    /// `after` times, with at most ten waits, and how many there were.
+    fn waited(name: &str, after: u32) -> (String, u32) {
+        let path = std::env::temp_dir().join(format!("faraday-seq-{name}-{}", std::process::id()));
+        let mut waits = 0;
+        let seq = wait_number(&path, STEP * 10, STEP, |step| {
+            assert_eq!(step, STEP);
+            waits += 1;
+            fs::write(&path, if waits == after { "9\n" } else { "\n" }).unwrap();
+        });
+        let _ = fs::remove_file(&path);
+        (seq.trim().to_string(), waits)
+    }
+
+    /// Invariant: The Pi's card is given its number when the kernel brings the card up late, as soon as it does.
+    /// Regression: The number is read once, and a card that comes up late is recorded by its node alone, so every key load is refused (main 88421cf04).
+    /// Owner: adapter
+    #[test]
+    fn the_pis_card_coming_up_late_is_waited_for() {
+        assert_eq!(waited("late", 3), ("9".into(), 3));
+    }
+
+    /// Invariant: A card that never has a number does not hold the start up past the limit.
+    /// Regression: The wait has no end, and the Pi never starts.
+    /// Owner: adapter
+    #[test]
+    fn a_card_that_never_has_a_number_does_not_hold_the_start_up() {
+        assert_eq!(waited("never", u32::MAX), (String::new(), 10));
     }
 }

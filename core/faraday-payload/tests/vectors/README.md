@@ -4,7 +4,7 @@
   the options the release uses for its payload, so the decoder is tried on
   what `xz` itself writes: LZMA2 with a 64 MiB dictionary, one block, a
   CRC-64 check. The image inside is 1024 lines of text, 39936 bytes, which
-  `tests/payload.rs` makes again to compare byte for byte. Made with:
+  `tests/it/payload.rs` makes again to compare byte for byte. Made with:
 
   ```sh
   awk 'BEGIN{for(i=0;i<1024;i++) printf "%05d %08x faraday payload fixture\n", i, (i*2654435761)%4294967296}' > fixture.img

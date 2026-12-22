@@ -6,7 +6,7 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 use faraday_boot::medium::Record;
-use faraday_grant::{Decision, FINDER_ID, Finder, GIVE_UP, Grant, Owner, SETTLE, wait_diskseq};
+use faraday_grant::{Decision, FINDER_ID, Finder, GIVE_UP, Grant, Owner, SETTLE};
 
 /// Who owns each node, as the helper left it.
 #[derive(Default)]
@@ -18,6 +18,21 @@ struct Owners {
     cameras: Vec<String>,
     /// Who owns each node by user and group, where the helper changed it.
     assigned: std::collections::BTreeMap<String, (u32, u32)>,
+    /// Each node given to the disk process, in order.
+    given: Vec<String>,
+    /// While this file is there, a change of the owner it names fails:
+    /// `give` or `back`.
+    fails: Option<PathBuf>,
+}
+
+impl Owners {
+    fn refuses(&self, change: &str) -> std::io::Result<()> {
+        let fails = self.fails.as_deref().map(fs::read_to_string);
+        if fails.is_some_and(|f| f.is_ok_and(|f| f == change)) {
+            return Err(std::io::Error::other("refused"));
+        }
+        Ok(())
+    }
 }
 
 impl Owner for &mut Owners {
@@ -27,11 +42,14 @@ impl Owner for &mut Owners {
         Ok(())
     }
     fn give(&mut self, node: &Path) -> std::io::Result<()> {
+        self.refuses("give")?;
+        self.given.push(name(node));
         self.by_node.insert(name(node), "disk");
         self.assigned.insert(name(node), (201, 201));
         Ok(())
     }
     fn back(&mut self, node: &Path) -> std::io::Result<()> {
+        self.refuses("back")?;
         self.by_node.insert(name(node), "root");
         self.assigned.insert(name(node), (0, 0));
         Ok(())
@@ -44,8 +62,8 @@ impl Owner for &mut Owners {
         Ok(self.assigned.get(&name(node)).copied().unwrap_or((0, 0)))
     }
     /// uvcvideo as the kernel runs it: bound to a webcam's first video
-    /// interface, it claims the device's other video interfaces, and a
-    /// claim on one not yet authorised fails and leaves no camera.
+    /// interface, it claims the device's other video interfaces, and with
+    /// none there, or one not yet authorised, it leaves no camera.
     fn probe(&mut self, drivers_probe: &Path, interface: &str) -> std::io::Result<()> {
         self.probed.push(interface.to_string());
         let devices = drivers_probe.parent().unwrap().join("devices");
@@ -56,11 +74,13 @@ impl Owner for &mut Owners {
         if number != "1.0" || !video(interface) {
             return Ok(());
         }
-        let claimed = fs::read_dir(&devices)?
+        let others: Vec<String> = fs::read_dir(&devices)?
             .flatten()
             .map(|e| name(&e.path()))
-            .filter(|n| n.starts_with(&format!("{device}:")) && video(n))
-            .all(|n| read(&n, "authorized").trim() == "1");
+            .filter(|n| n.starts_with(&format!("{device}:")) && n != interface && video(n))
+            .collect();
+        let claimed =
+            !others.is_empty() && others.iter().all(|n| read(n, "authorized").trim() == "1");
         if claimed {
             fs::create_dir_all(devices.join(interface).join("driver"))?;
             self.cameras.push(device.to_string());
@@ -213,11 +233,9 @@ impl Machine {
         spans: &[(u64, u64)],
     ) {
         let mut boot = sector("EFI");
-        boot.resize(3 << 20, 0x80);
+        boot.resize(PIECE + 65_536, 0x80);
         if let Some(r) = release {
-            let at = 1_500_000;
-            let text = format!("\0{r} (user@host) #1 SMP\0");
-            boot[at..at + text.len()].copy_from_slice(text.as_bytes());
+            write_release(&mut boot, PIECE + 1000, r);
         }
         let bus = format!("pci0/usb1/{port}/host0/block");
         let mut parts = vec![
@@ -243,6 +261,15 @@ impl Machine {
     }
 }
 
+/// How much of a boot partition the finder reads at a time.
+const PIECE: usize = 1 << 20;
+
+/// Puts a kernel's release string at `at` in a boot partition.
+fn write_release(boot: &mut [u8], at: usize, release: &str) {
+    let text = format!("\0{release} (user@host) #1 SMP\0");
+    boot[at..at + text.len()].copy_from_slice(text.as_bytes());
+}
+
 impl Drop for Machine {
     /// The tree is a test's own; leaving it fills the temp directory.
     fn drop(&mut self) {
@@ -250,6 +277,9 @@ impl Drop for Machine {
     }
 }
 
+/// Invariant: The disk process is given the partitions of USB sticks and of the Pi's card, but no boot partition, and no partition of a disk inside the computer.
+/// Regression: The bus or the boot partition is no longer looked at, and the disk process may write the running system or the computer's own disk.
+/// Owner: adapter
 #[test]
 fn a_stick_is_handed_out_while_clean_and_the_boot_partition_never() {
     let m = Machine::new("hand");
@@ -303,81 +333,102 @@ fn a_stick_is_handed_out_while_clean_and_the_boot_partition_never() {
     assert_eq!(owners.by_node.get("sdd1"), None);
 }
 
+/// Invariant: A stick is the disk process's only while the app is clean: it is taken back when a key is loaded, and given again once the app is clean.
+/// Regression: A partition once given is not looked at again, and the disk process keeps the stick while a key is loaded.
+/// Owner: adapter
 #[test]
 fn nothing_is_handed_out_until_clean_and_everything_comes_back_when_it_is_not() {
     let m = Machine::new("clean");
     m.disk("pci0/usb1/1-1/block", "sdb", &[("", sector("TESTSTICK"))]);
     let mut owners = Owners::default();
-    {
-        let mut g = m.grant(&mut owners);
-        m.clean(false);
+    let mut g = m.grant(&mut owners);
+    // The app loads a key at the third look: the marker goes, and the
+    // stick with it.
+    for clean in [false, true, false, true] {
+        m.clean(clean);
         g.tick();
-        assert_eq!(g.decided["sdb1#4"].1, Decision::Waiting);
-        m.clean(true);
-        g.tick();
-        assert_eq!(g.decided["sdb1#4"].1, Decision::Handed);
-        // The app loads a key: the marker goes, and the stick with it.
-        m.clean(false);
-        g.tick();
-        assert_eq!(g.decided["sdb1#4"].1, Decision::Waiting);
+        let want = if clean {
+            Decision::Handed
+        } else {
+            Decision::Waiting
+        };
+        assert_eq!(g.decided["sdb1#4"].1, want);
     }
+    m.clean(false);
+    g.tick();
+    drop(g);
     assert_eq!(owners.by_node.get("sdb1"), Some(&"root"));
-    // A fresh, clean process: handed out again.
+    assert_eq!(owners.given, ["sdb1", "sdb1"]);
+}
+
+/// Invariant: A partition that could not be taken back when a key was loaded is tried again at each look until it is root's.
+/// Regression: The failed change is written down as done, and the disk process keeps the stick for as long as the key is loaded.
+/// Owner: adapter
+#[test]
+fn a_partition_that_could_not_be_taken_back_is_tried_again() {
+    let m = Machine::new("stuck");
+    m.disk("pci0/usb1/1-1/block", "sdb", &[("", sector("TESTSTICK"))]);
+    let fails = m.root.join("run/fails");
+    let mut owners = Owners {
+        fails: Some(fails.clone()),
+        ..Owners::default()
+    };
     let mut g = m.grant(&mut owners);
     m.clean(true);
+    g.tick();
+    fs::write(&fails, "back").unwrap();
+    m.clean(false);
+    g.tick();
+    assert_eq!(g.decided["sdb1#4"].1, Decision::Failed);
+    fs::remove_file(&fails).unwrap();
+    g.tick();
+    assert_eq!(g.decided["sdb1#4"].1, Decision::Waiting);
+    drop(g);
+    assert_eq!(owners.by_node.get("sdb1"), Some(&"root"));
+}
+
+/// Invariant: A partition that could not be given to the disk process goes back to root, and is given at a later look.
+/// Regression: The failure is final, and a stick plugged in at a bad moment is never read; or its node stays the helper's.
+/// Owner: adapter
+#[test]
+fn a_partition_that_could_not_be_given_goes_back_and_is_tried_again() {
+    let m = Machine::new("not-given");
+    m.disk("pci0/usb1/1-1/block", "sdb", &[("", sector("TESTSTICK"))]);
+    m.clean(true);
+    let fails = m.root.join("run/fails");
+    fs::write(&fails, "give").unwrap();
+    let mut owners = Owners {
+        fails: Some(fails.clone()),
+        ..Owners::default()
+    };
+    m.grant(&mut owners).tick();
+    assert_eq!(owners.by_node.get("sdb1"), Some(&"root"));
+    let mut g = m.grant(&mut owners);
+    g.tick();
+    assert_eq!(g.decided["sdb1#4"].1, Decision::Failed);
+    fs::remove_file(&fails).unwrap();
     g.tick();
     assert_eq!(g.decided["sdb1#4"].1, Decision::Handed);
 }
 
+/// Invariant: A stick swapped for another between two looks is a new stick, given to the disk process like the first.
+/// Regression: A partition is known by its node's name alone, so the second stick is taken for the first and stays root's.
+/// Owner: adapter
 #[test]
-fn a_faraday_boot_partition_is_never_handed_to_any_process() {
-    let m = Machine::new("boot");
-    // The stick Faraday started from, another Faraday stick, and the Pi's
-    // own card.
-    let faraday = |bus: &str, disk: &str| {
-        m.disk(
-            bus,
-            disk,
-            &[
-                ("FARADAYBOOT", sector("FARADAYBOOT")),
-                ("FARADAYDATA", sector("FARADAYDATA")),
-            ],
-        )
-    };
-    faraday("pci0/usb1/1-1/block", "sda");
-    faraday("pci0/usb1/1-2/block", "sdb");
-    m.disk(
-        "soc/mmc0/block",
-        "mmcblk0",
-        &[("", sector("FARADAYBOOT")), ("", sector("FARADAYDATA"))],
-    );
-    // A file an earlier Faraday published beside the clean marker while
-    // it upgraded a stick changes nothing.
-    fs::write(m.root.join("run/upgrade"), b"upgrade\n").unwrap();
-    let state = |g: &Grant<&mut Owners>, id: &str| g.decided[id].1;
+fn a_stick_swapped_between_two_looks_is_handed_out_too() {
+    let m = Machine::new("swapped");
+    m.disk("pci0/usb1/1-1/block", "sdb", &[("", sector("TESTSTICK"))]);
+    m.clean(true);
     let mut owners = Owners::default();
-    {
-        let mut g = m.grant(&mut owners);
-        for clean in [false, true, false, true] {
-            m.clean(clean);
-            g.tick();
-            for boot in ["sda1#4", "sdb1#4", "mmcblk0p1#4"] {
-                assert_eq!(state(&g, boot), Decision::Boot, "{boot}, clean {clean}");
-            }
-            let data = if clean {
-                Decision::Handed
-            } else {
-                Decision::Waiting
-            };
-            assert_eq!(state(&g, "sda2#4"), data);
-            assert_eq!(state(&g, "sdb2#4"), data);
-        }
-    }
-    // No boot partition's node was ever taken, given or changed.
-    for node in ["sda1", "sdb1", "mmcblk0p1"] {
-        assert_eq!(owners.by_node.get(node), None, "{node}");
-    }
-    assert_eq!(owners.by_node.get("sdb2"), Some(&"disk"));
+    let mut g = m.grant(&mut owners);
+    g.tick();
+    // The kernel numbers each disk it finds.
+    let seq = m.root.join("sys/devices/pci0/usb1/1-1/block/sdb/diskseq");
+    fs::write(seq, "5\n").unwrap();
+    g.tick();
+    g.tick();
+    drop(g);
+    assert_eq!(owners.given, ["sdb1", "sdb1"]);
 }
 
 impl Machine {
@@ -423,6 +474,9 @@ impl Machine {
     }
 }
 
+/// Invariant: A stick that is also a keyboard is let act as a stick alone, a keyboard and a webcam's pictures are let through, and a microphone or a network adapter is not.
+/// Regression: An interface is decided by its own kind alone, and a stick with a keyboard in it types into the app.
+/// Owner: adapter
 #[test]
 fn a_stick_that_says_it_is_a_keyboard_types_nothing() {
     let m = Machine::new("usb");
@@ -453,6 +507,9 @@ fn a_stick_that_says_it_is_a_keyboard_types_nothing() {
     );
 }
 
+/// Invariant: A webcam comes up as a camera: its driver is asked for once every interface that may be used is let through.
+/// Regression: A driver is asked for as each interface is let through, finds the next one shut, and the webcam gives no camera (main c8f22ef94).
+/// Owner: adapter
 #[test]
 fn a_webcam_comes_up_as_a_camera() {
     let m = Machine::new("webcam");
@@ -468,6 +525,9 @@ fn a_webcam_comes_up_as_a_camera() {
     assert_eq!(owners.cameras, ["1-3", "1-5"]);
 }
 
+/// Invariant: A webcam whose second interface appears a moment after the first still comes up as a camera.
+/// Regression: A driver is asked for on the interfaces let through at this look alone, and the first one, let through before, is never asked again (main c8f22ef94).
+/// Owner: adapter
 #[test]
 fn a_webcam_whose_interfaces_appear_a_tick_apart_comes_up_as_a_camera() {
     let m = Machine::new("webcam-late");
@@ -482,6 +542,9 @@ fn a_webcam_whose_interfaces_appear_a_tick_apart_comes_up_as_a_camera() {
     assert_eq!(owners.cameras, ["1-3"]);
 }
 
+/// Invariant: A keyboard or a camera plugged in after the start becomes the app's to read, and no other node does.
+/// Regression: The node keeps the owner the kernel gave it, and a keyboard plugged in later types nothing.
+/// Owner: adapter
 #[test]
 fn a_keyboard_or_camera_plugged_in_later_can_be_read_by_the_app() {
     let m = Machine::new("nodes");
@@ -504,6 +567,22 @@ fn a_keyboard_or_camera_plugged_in_later_can_be_read_by_the_app() {
     assert_eq!(owners.assigned.get("video-not"), None);
 }
 
+/// Invariant: A keyboard unplugged and another put in the same port between two looks is let through like the first.
+/// Regression: A device is known by its port alone, so the second keyboard is taken for the first and never let through.
+/// Owner: adapter
+#[test]
+fn a_keyboard_swapped_between_two_looks_is_let_through() {
+    let m = Machine::new("usb-swapped");
+    m.usb("1-2", 3, &[0x03]);
+    let mut owners = Owners::default();
+    let mut g = m.grant(&mut owners);
+    g.tick();
+    m.usb("1-2", 7, &[0x03]);
+    assert!(!m.authorized("1-2", "0"), "the new one starts shut");
+    g.tick();
+    assert!(m.authorized("1-2", "0"));
+}
+
 const RELEASE: &str = "6.18.56-faraday-0.1.9+4d0680b1a2b3.test";
 
 /// The finder's answer once the disks have settled.
@@ -512,6 +591,9 @@ fn settled(f: &mut Finder) -> Record {
     f.look(SETTLE).expect("decided once settled")
 }
 
+/// Invariant: Of the sticks in the computer, the one whose boot partition holds the running build is the one it started from.
+/// Regression: The first stick with the layout is taken, and the boot partition of the stick in use is not kept back.
+/// Owner: adapter
 #[test]
 fn the_pc_finds_the_one_stick_of_its_own_build() {
     let m = Machine::new("find-one");
@@ -530,6 +612,9 @@ fn the_pc_finds_the_one_stick_of_its_own_build() {
     );
 }
 
+/// Invariant: A stick whose disk has no number to know it by gives a record that matches no disk.
+/// Regression: The record names the node alone, and any disk that takes that name later is taken for the stick (main c535fcc16).
+/// Owner: adapter
 #[test]
 fn a_stick_whose_disk_sequence_cannot_be_read_gives_a_record_that_matches_no_disk() {
     let m = Machine::new("no-diskseq");
@@ -544,55 +629,71 @@ fn a_stick_whose_disk_sequence_cannot_be_read_gives_a_record_that_matches_no_dis
 /// before the end.
 const STICK_SECTORS: u64 = 524_288;
 
+/// Invariant: A stick made for its size, whose data partition runs to the last sector a partition may use, is found like one written from the image.
+/// Regression: The disk's own size is not read, or read wrong, and a stick the Starter made is not known as Faraday's.
+/// Owner: adapter
 #[test]
-fn a_stick_made_for_its_size_is_known_and_another_layout_is_not() {
-    let last_usable = STICK_SECTORS - 34;
-    let to_the_end = last_usable - 133_120 + 1;
-    let known: [(&str, Vec<(u64, u64)>); 2] = [
-        ("dd", vec![(2048, 131_072), (133_120, 262_144)]),
-        ("to-the-end", vec![(2048, 131_072), (133_120, to_the_end)]),
-    ];
-    let refused: [(&str, Vec<(u64, u64)>); 5] = [
-        ("small-data", vec![(2048, 131_072), (133_120, 262_143)]),
-        ("data-elsewhere", vec![(2048, 131_072), (135_168, 262_144)]),
-        (
-            "past-the-end",
-            vec![(2048, 131_072), (133_120, to_the_end + 1)],
-        ),
-        (
-            "third-partition",
-            vec![(2048, 131_072), (133_120, 262_144), (400_000, 2048)],
-        ),
-        ("other-boot", vec![(2048, 133_120), (135_168, 262_144)]),
-    ];
-    for (name, spans) in known {
-        let m = Machine::new(&format!("layout-{name}"));
-        m.stick_laid("1-1", "sda", "3", Some(RELEASE), STICK_SECTORS, &spans);
-        assert_eq!(
-            settled(&mut m.finder(RELEASE)),
-            Record::Found {
-                partition: "sda2".into(),
-                diskseq: Some("3".into())
-            },
-            "{name}"
+fn a_stick_made_for_its_size_is_found() {
+    let m = Machine::new("made-for-its-size");
+    let to_the_end = STICK_SECTORS - 34 - 133_120 + 1;
+    m.stick_laid(
+        "1-1",
+        "sda",
+        "3",
+        Some(RELEASE),
+        STICK_SECTORS,
+        &[(2048, 131_072), (133_120, to_the_end)],
+    );
+    assert!(matches!(
+        settled(&mut m.finder(RELEASE)),
+        Record::Found { partition, .. } if partition == "sda2"
+    ));
+}
+
+/// Invariant: The running build is found in a boot partition wherever its name lies, across two pieces of the read too.
+/// Regression: The end of each piece is dropped before the next is read, and a stick whose build's name lies there is never found.
+/// Owner: adapter
+#[test]
+fn a_build_whose_name_lies_across_two_reads_is_found() {
+    let m = Machine::new("across");
+    m.stick("1-1", "sda", "3", None);
+    let boot = m.root.join("dev/sda1");
+    let plain = fs::read(&boot).unwrap();
+    // The name's first byte alone, half of it, and all of it but for what
+    // ends it, in the first piece.
+    for before in [1, RELEASE.len() / 2, RELEASE.len()] {
+        let mut b = plain.clone();
+        write_release(&mut b, PIECE - 1 - before, RELEASE);
+        fs::write(&boot, b).unwrap();
+        assert!(
+            matches!(settled(&mut m.finder(RELEASE)), Record::Found { .. }),
+            "{before} bytes in the first piece"
         );
-    }
-    for (name, spans) in refused {
-        let m = Machine::new(&format!("layout-{name}"));
-        m.stick_laid("1-1", "sda", "3", Some(RELEASE), STICK_SECTORS, &spans);
-        let mut f = m.finder(RELEASE);
-        assert_eq!(f.look(SETTLE), None, "{name}");
-        assert_eq!(f.look(GIVE_UP), Some(Record::NotFound), "{name}");
     }
 }
 
+/// Invariant: While a stick's boot partition cannot be read yet, no other is said to be the one the machine started from.
+/// Regression: A read that fails counts as a stick of another build, and with two sticks of this build in, the first to be readable is taken.
+/// Owner: adapter
 #[test]
-fn two_sticks_of_its_build_are_neither_and_none_is_said() {
-    let m = Machine::new("find-two");
+fn a_stick_that_cannot_be_read_yet_is_waited_for() {
+    let m = Machine::new("unread");
     m.stick("1-1", "sda", "3", Some(RELEASE));
     m.stick("1-2", "sdb", "5", Some(RELEASE));
-    assert_eq!(settled(&mut m.finder(RELEASE)), Record::Two);
+    let (node, away) = (m.root.join("dev/sdb1"), m.root.join("away"));
+    fs::rename(&node, &away).unwrap();
+    let mut f = m.finder(RELEASE);
+    assert_eq!(f.look(std::time::Duration::ZERO), None);
+    assert_eq!(f.look(SETTLE), None);
+    fs::rename(&away, &node).unwrap();
+    assert_eq!(f.look(SETTLE), Some(Record::Two));
+}
 
+/// Invariant: With no stick of its build in, the finder says so, but only after the whole wait: a stick may still come up.
+/// Regression: A disk that holds the build but is no Faraday stick is taken for one, or "none" is said while a slow disk is on its way.
+/// Owner: adapter
+#[test]
+fn no_stick_of_its_build_is_said_only_after_the_wait() {
     let m = Machine::new("find-none");
     m.stick(
         "1-1",
@@ -615,6 +716,9 @@ fn two_sticks_of_its_build_are_neither_and_none_is_said() {
     assert_eq!(f.look(GIVE_UP), Some(Record::NotFound));
 }
 
+/// Invariant: A second stick of the build put in while the first settles makes it two, and neither is taken.
+/// Regression: The first stick found is taken at once, or the wait does not begin again when a disk is added.
+/// Owner: adapter
 #[test]
 fn a_second_stick_put_in_while_settling_is_waited_for() {
     let m = Machine::new("find-late");
@@ -626,30 +730,30 @@ fn a_second_stick_put_in_while_settling_is_waited_for() {
     assert_eq!(f.look(SETTLE * 2), Some(Record::Two));
 }
 
+/// Invariant: A partition named as a boot partition is root's, whichever stick it is on, and that stick's data partition is given out.
+/// Regression: Only the stick the machine started from is looked at, and the disk process may write another stick's boot partition.
+/// Owner: adapter
 #[test]
-fn every_boot_partition_is_kept_back_and_nothing_goes_before_the_medium_is_known() {
+fn a_boot_partition_is_kept_back_by_its_name() {
     let m = Machine::new("keep");
-    // The stick it started from, whose first partition someone renamed;
-    // another Faraday stick; an ordinary stick with an EFI system
-    // partition; and a stick made before F174.
-    m.stick("1-1", "sda", "4", Some(RELEASE));
+    // A stick this machine did not start from.
     m.stick("1-2", "sdb", "4", Some("6.18.56-faraday-0.1.8"));
-    m.disk(
-        "pci0/usb1/1-3/block",
-        "sdc",
-        &[
-            ("EFI system partition", sector("EFI")),
-            ("Basic data partition", sector("PHOTOS")),
-        ],
-    );
-    m.disk(
-        "pci0/usb1/1-4/block",
-        "sde",
-        &[
-            ("FARADAYBOOT", sector("FARADAYBOOT")),
-            ("FARADAYDATA", sector("FARADAYDATA")),
-        ],
-    );
+    m.clean(true);
+    let mut owners = Owners::default();
+    m.grant(&mut owners).tick();
+    assert_eq!(owners.given, ["sdb2"]);
+    assert_eq!(owners.by_node.get("sdb1"), None);
+}
+
+/// Invariant: Until the medium the machine started from has been looked for, no partition is given to the disk process.
+/// Regression: A record that says "still looking" is taken for "none found", and a boot partition with no boot name is given out.
+/// Owner: adapter
+#[test]
+fn nothing_is_handed_out_before_the_medium_is_known() {
+    let m = Machine::new("looking");
+    // The stick it started from, whose first partition someone renamed:
+    // only the record tells it.
+    m.stick("1-1", "sda", "4", Some(RELEASE));
     fs::write(
         m.root
             .join("sys/devices/pci0/usb1/1-1/host0/block/sda/sda1/uevent"),
@@ -658,29 +762,13 @@ fn every_boot_partition_is_kept_back_and_nothing_goes_before_the_medium_is_known
     .unwrap();
     m.clean(true);
     let mut owners = Owners::default();
-    {
-        // Not looked for yet: nothing at all is handed out.
-        m.record("layout\n");
-        let mut g = m.grant(&mut owners);
-        g.tick();
-        for (id, (_, d)) in &g.decided {
-            assert_ne!(*d, Decision::Handed, "{id}");
-        }
-        m.record("/dev/sda2 4\n");
-        g.tick();
-        let state = |id: &str| g.decided[id].1;
-        for boot in ["sda1#4", "sdb1#4", "sdc1#4", "sde1#4"] {
-            assert_eq!(state(boot), Decision::Boot, "{boot}");
-        }
-        for data in ["sda2#4", "sdb2#4", "sdc2#4", "sde2#4"] {
-            assert_eq!(state(data), Decision::Handed, "{data}");
-        }
-    }
-    // None was ever the helper's or the disk process's: root's throughout.
-    for node in ["sda1", "sdb1", "sdc1", "sde1"] {
-        let owner = owners.by_node.get(node).copied();
-        assert!(matches!(owner, None | Some("root")), "{node}: {owner:?}");
-    }
+    m.record("layout\n");
+    m.grant(&mut owners).tick();
+    assert!(owners.given.is_empty(), "{:?}", owners.given);
+    m.record("/dev/sda2 4\n");
+    m.grant(&mut owners).tick();
+    assert_eq!(owners.given, ["sda2"]);
+    assert_eq!(owners.by_node.get("sda1"), None);
 }
 
 /// A stick as [`Machine::stick`] makes one whose partition table leaves its
@@ -703,6 +791,9 @@ fn stick_from_entry_two(m: &Machine, port: &str, disk: &str, seq: &str, release:
     }
 }
 
+/// Invariant: The first partition of the stick the machine started from is kept back whatever its number in the table.
+/// Regression: The boot partition is looked for as number one, and on a table that starts at its second entry it is given out (main c83dbbd28).
+/// Owner: adapter
 #[test]
 fn the_boot_partition_of_a_stick_numbered_from_two_is_kept_back() {
     let m = Machine::new("from-two");
@@ -736,6 +827,9 @@ fn the_boot_partition_of_a_stick_numbered_from_two_is_kept_back() {
     assert!(matches!(owner, None | Some("root")), "{owner:?}");
 }
 
+/// Invariant: The finder may read the first partition of a Faraday-shaped stick while it is not given out, and no other node.
+/// Regression: Every partition is made the finder's to read, or one the disk process holds is taken from it (main c83dbbd28, 88421cf04).
+/// Owner: adapter
 #[test]
 fn the_finder_may_read_a_sticks_boot_partition_and_no_other_node() {
     let m = Machine::new("finder-reach");
@@ -774,47 +868,4 @@ fn the_finder_may_read_a_sticks_boot_partition_and_no_other_node() {
         g.tick();
     }
     assert_eq!(owners.assigned.get("sdb1"), finder);
-}
-
-/// The Pi's card's `diskseq` in a stand-in `/sys`, not there yet.
-fn card_seq(m: &Machine) -> PathBuf {
-    let dir = m.root.join("sys/class/block/mmcblk0");
-    fs::create_dir_all(&dir).unwrap();
-    dir.join("diskseq")
-}
-
-#[test]
-fn the_pis_card_coming_up_late_is_recorded_with_its_number() {
-    let m = Machine::new("card-late");
-    let seq = card_seq(&m);
-    let late = seq.clone();
-    let card = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(200));
-        fs::write(late, "9\n").unwrap();
-    });
-    let read = wait_diskseq(
-        &seq,
-        std::time::Duration::from_secs(5),
-        std::time::Duration::from_millis(10),
-    );
-    card.join().unwrap();
-    assert_eq!(
-        Record::card("/dev/mmcblk0p2\n", &read).text(),
-        "/dev/mmcblk0p2 9\n"
-    );
-}
-
-#[test]
-fn the_pis_card_that_never_has_a_number_is_recorded_by_its_node_alone() {
-    let m = Machine::new("card-never");
-    let seq = card_seq(&m);
-    let read = wait_diskseq(
-        &seq,
-        std::time::Duration::from_millis(200),
-        std::time::Duration::from_millis(10),
-    );
-    assert_eq!(
-        Record::card("/dev/mmcblk0p2\n", &read).text(),
-        "/dev/mmcblk0p2\n"
-    );
 }

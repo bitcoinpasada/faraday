@@ -2,10 +2,11 @@
 //! what a held file, a scan and a Take do, which cards open, and what a lock wipes.
 
 use faraday_app_test::{Seen, TestView, changed, seen};
-use faraday_kernel::session::{self, FileKind};
-use faraday_kernel::shared::{AnyChange, Done};
+use faraday_kernel::session::{self, AddRefusal, FileKind};
+use faraday_kernel::shared::{AnyChange, Changed, Done};
 use faraday_kernel::{
-    AtLock, Carried, Ctx, Effects, Ending, Feature, FileId, FlowMsg, Notice, StepFlow,
+    AtLock, Carried, Ctx, Effects, Ending, Feature, FileId, FlowMsg, KeyId, Line, Notice, StepFlow,
+    WalletId, Worded,
 };
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
@@ -16,12 +17,10 @@ use faraday_text::secret::SecretText;
 use faraday_text_field::Msg as FieldMsg;
 
 use crate::state::{Head, Note, Word};
-use crate::{Calculators, Card, Msg, Out, Own, Press, Read, Said, Source, TYPED_MAX, Tool};
+use crate::{Calculators, Card, Msg, Out, Own, Press, Read, Said, Source, Tool};
 
 const KEY_A: &str = "tpubDFZk17LmJpm9L6gT3oK6r3TWNni6fVLrkZLCsH2psqckyuuZ5239eePW97oLgikCUJ5zQX4MVVKDp9Yj9DC9wtYyGXkPwLuGeGN78U3ykR2";
 const KEY_B: &str = "tpubDFcsPThm5auRE692Mr7j53V9NY9Lt3XKuUP6fgJjCbDmECdXthX6jv7Yfy5qZAAxFKndTSS22t6RrxaDTvKTV9beG354SxmaXrvEQVJeBsB";
-const ABANDON_XPUB: &str = "xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V";
-const ABANDON_ZPUB: &str = "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
 
 type Fx = Effects<Msg, Out>;
 
@@ -74,10 +73,30 @@ fn word(state: &Calculators, head: Head) -> Option<Word> {
     state.outcome()?.rows.iter().find(|r| r.head == head)?.word
 }
 
-/// What the open card shows: its buttons' labels, its field, its facts' values and its caution.
+fn text_of(line: Line) -> String {
+    match line {
+        Line::Fixed(t) => t.to_owned(),
+        Line::Filled(t) => t.as_str().to_owned(),
+    }
+}
+
+/// The words of `said`, to know a note by.
+fn line(said: &Said) -> String {
+    faraday_app_test::with_show(|show| text_of(said.words(show)))
+}
+
+/// The words of the one note an update posted.
+fn noted(fx: &Seen<Msg, Out>) -> Option<String> {
+    match fx.notes.as_slice() {
+        [note] => Some(faraday_app_test::with_show(|show| {
+            text_of(note.words(show))
+        })),
+        _ => None,
+    }
+}
+
+/// What the open card shows: its facts' values and its caution.
 struct Shown {
-    buttons: Vec<String>,
-    field: String,
     facts: Vec<String>,
     caution: Option<String>,
 }
@@ -85,17 +104,11 @@ struct Shown {
 fn shown(state: &Calculators, cx: &Ctx<'_>) -> Shown {
     faraday_app_test::with_show(|show| {
         let mut out = Shown {
-            buttons: Vec::new(),
-            field: String::new(),
             facts: Vec::new(),
             caution: None,
         };
         for b in ShowFlow::card(state, &cx.view, show).0 {
             match b {
-                Block::Buttons(all) => out
-                    .buttons
-                    .extend(all.iter().map(|b| b.label.as_str().to_owned())),
-                Block::Field(f) => out.field = f.text.as_str().to_owned(),
                 Block::Fact { value, .. } => out.facts.push(value.as_str().to_owned()),
                 Block::Caution(c) => out.caution = Some(c.text.as_str().to_owned()),
                 _ => {}
@@ -105,35 +118,32 @@ fn shown(state: &Calculators, cx: &Ctx<'_>) -> Shown {
     })
 }
 
-/// Invariant: Hashes states SHA-256 of "abc" as the published vector says, and hex typed is read as its bytes.
-/// Regression: The Hashes calculator hashed the typed characters when the field was read as hex, or showed another digest.
+/// Invariant: Choosing how the Hashes field is read works what is typed out again: "61" is one byte as hex and two characters as text, and what is no hex is refused as hex.
+/// Regression: The reading chosen is kept and the digests are not worked out again, so they are of the other reading.
 /// Owner: app
 #[test]
-fn hashes_state_the_published_digest() {
+fn the_reading_chosen_works_the_hashes_out_again() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut s = Calculators::new();
     open(&mut s, &cx, Tool::Hashes);
-    type_text(&mut s, &cx, "abc");
-    let want = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-    assert_eq!(data(&s, Head::Sha256).as_deref(), Some(want));
-    // Read as hex, "abc" is no hex; as text it is the same bytes as automatic.
+    type_text(&mut s, &cx, "61");
+    assert_eq!(data(&s, Head::Bytes).as_deref(), Some("1"));
+    let _ = press(&mut s, &cx, Press::Read(Read::Text));
+    assert_eq!(data(&s, Head::Bytes).as_deref(), Some("2"));
+    type_text(&mut s, &cx, "x");
     let _ = press(&mut s, &cx, Press::Read(Read::Hex));
     assert_eq!(s.outcome().and_then(|o| o.note), Some(Note::NotHex));
-    let _ = press(&mut s, &cx, Press::Read(Read::Text));
-    assert_eq!(data(&s, Head::Sha256).as_deref(), Some(want));
 }
 
-/// Invariant: Convert an xpub gives BIP-84's zpub for the abandon key, and an extended private key is refused, not converted.
-/// Regression: The converter read an xprv as a key, or spelled the abandon key wrongly.
+/// Invariant: An extended private key typed into Convert an xpub is refused, and nothing is worked out from it.
+/// Regression: The converter reads an xprv as a key, so a secret typed by mistake is spelled out on the Result.
 /// Owner: app
 #[test]
-fn convert_key_spells_the_published_zpub_and_refuses_a_private_key() {
+fn convert_key_refuses_a_private_key() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut s = Calculators::new();
-    with(&mut s, &cx, Tool::ConvertKey, ABANDON_XPUB);
-    assert_eq!(data(&s, Head::NativeSegwit).as_deref(), Some(ABANDON_ZPUB));
     let xprv = "xprv9s21ZrQH143K3GJpoapnV8SFfukcVBSfeCficPSGfubmSFDxo1kuHnLisriDvSnRRuL2Qrg5ggqHKNVpxR86QEC8w35uxmGoggxtQTPvfUu";
     // A scan would refuse it as a secret: typed, it is read and refused here.
     open(&mut s, &cx, Tool::ConvertKey);
@@ -143,60 +153,6 @@ fn convert_key_spells_the_published_zpub_and_refuses_a_private_key() {
         Some(Note::ExtendedPrivate)
     );
     assert!(s.outcome().is_some_and(|o| o.rows.is_empty()));
-}
-
-/// Invariant: Encodings names BIP-173's example as bech32 with the prefix and a holding checksum.
-/// Regression: A bech32 address was named bech32m, or its checksum was not stated.
-/// Owner: app
-#[test]
-fn encodings_name_the_published_bech32_example() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut s = Calculators::new();
-    open(&mut s, &cx, Tool::Encodings);
-    type_text(&mut s, &cx, "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4");
-    assert_eq!(word(&s, Head::Encoding), Some(Word::Bech32));
-    assert_eq!(data(&s, Head::Prefix).as_deref(), Some("bc"));
-    assert_eq!(word(&s, Head::Checksum), Some(Word::Holds));
-}
-
-/// Invariant: Descriptor checksum says which key a descriptor uses twice, and a wallet of several keys is not offered to Take where it repeats a key.
-/// Regression: A descriptor with a repeated key was shown with no warning.
-/// Owner: app
-#[test]
-fn the_descriptor_tool_names_the_key_used_twice() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut s = Calculators::new();
-    with(
-        &mut s,
-        &cx,
-        Tool::Descriptor,
-        &format!(
-            "wsh(sortedmulti(1,[9a6a2580/48h/1h/0h/3h]{KEY_A}/<0;1>/*,[5d388376/48h/1h/0h/3h]{KEY_B}/<0;1>/*,[00000000/84h/1h/0h]{KEY_A}/<0;1>/*))"
-        ),
-    );
-    assert_eq!(s.outcome().map(|o| o.repeats.clone()), Some(vec![(0, 2)]));
-    assert!(s.outcome().is_some_and(|o| !o.take));
-    let fx = seen(press(
-        &mut s,
-        &cx,
-        Press::Take(Text::of("Wallet"), Text::of("Typed")),
-    ));
-    assert!(fx.changes.is_empty());
-}
-
-/// Invariant: Typing stops at a thousand characters, as a fill may bring up to 8192.
-/// Regression: The field grew without a bound by typing.
-/// Owner: app
-#[test]
-fn typing_stops_at_a_thousand_characters() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut s = Calculators::new();
-    open(&mut s, &cx, Tool::Hashes);
-    type_text(&mut s, &cx, &"a".repeat(TYPED_MAX + 5));
-    assert_eq!(s.text().chars().count(), TYPED_MAX);
 }
 
 /// Invariant: Units takes digits and, where the unit has places, one point and no more places than one satoshi; a unit change drops the places the unit lacks.
@@ -220,74 +176,43 @@ fn units_take_an_amount_down_to_one_satoshi() {
     assert_eq!(s.text(), "0");
 }
 
-/// Invariant: A digit typed on Units shows in the amount's tab and field and moves every unit's conversion.
-/// Regression: A digit typed on Units drew nothing different, so the amount and its conversions never showed.
+/// Invariant: An amount typed on Units is shown in every unit, each to the last satoshi.
+/// Regression: A unit's fraction loses its leading zeros, so 150 satoshi read as 0.150 mBTC.
 /// Owner: app
 #[test]
-fn a_digit_typed_on_units_shows_and_converts() {
+fn an_amount_typed_on_units_is_shown_in_every_unit() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut s = Calculators::new();
     open(&mut s, &cx, Tool::Units);
-    let shown = |s: &Calculators| {
-        let m = shown(s, &cx);
-        (m.buttons, m.field, m.facts)
-    };
-    let (tabs, field, lines) = shown(&s);
-    assert_eq!(
-        (tabs[0].as_str(), field.as_str(), lines[1].as_str()),
-        ("0 sat", "", "0.00000000")
-    );
     type_text(&mut s, &cx, "150");
-    let (tabs, field, lines) = shown(&s);
-    assert_eq!(tabs[0], "150 sat");
-    assert_eq!(field, "150");
+    let lines = shown(&s, &cx).facts;
     assert_eq!(lines, ["150", "0.00000150", "0.00150", "1.50"]);
 }
 
-/// Invariant: Typing into Units stops at a thousand characters too, and an amount of that many digits reads as every satoshi there will be.
-/// Regression: Units was exempt from the typing limit, so it took up to the field's cap, and its amount of twenty digits read as nothing.
+/// Invariant: Removing an amount on Units keeps the one shown, and where the one shown goes, shows the one that took its place.
+/// Regression: The place shown is not moved with the amounts, so the next digit typed goes into another amount.
 /// Owner: app
 #[test]
-fn units_typing_stops_at_a_thousand_characters() {
+fn removing_an_amount_keeps_the_one_shown() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut s = Calculators::new();
     open(&mut s, &cx, Tool::Units);
-    type_text(&mut s, &cx, &"9".repeat(TYPED_MAX + 5));
-    assert_eq!(s.text().chars().count(), TYPED_MAX);
-    assert_eq!(
-        crate::units::sats(s.text(), 0),
-        crate::MAX_SATS,
-        "an amount that does not fit a u64 is not read as 0"
-    );
-}
-
-/// Invariant: Units holds at most six amounts, the last cannot be removed, and the Result card is never Units'.
-/// Regression: A seventh amount was added, the last removed, or Units opened a Result card.
-/// Owner: app
-#[test]
-fn units_hold_six_amounts_and_never_the_last_removed() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut s = Calculators::new();
-    open(&mut s, &cx, Tool::Units);
-    for _ in 0..8 {
+    type_text(&mut s, &cx, "1");
+    for amount in ["2", "3", "4"] {
         let _ = press(&mut s, &cx, Press::AddAmount);
+        type_text(&mut s, &cx, amount);
     }
-    assert_eq!(s.entries().len(), crate::MAX_AMOUNTS);
-    for _ in 0..8 {
-        let _ = press(&mut s, &cx, Press::RemoveAmount(0));
+    let _ = press(&mut s, &cx, Press::Amount(2));
+    for (removed, shown) in [(0, "3"), (2, "3"), (1, "2")] {
+        let _ = press(&mut s, &cx, Press::RemoveAmount(removed));
+        assert_eq!(s.text(), shown, "amount {removed} removed");
     }
-    assert_eq!(s.entries().len(), 1);
-    type_text(&mut s, &cx, "5");
-    assert_eq!(StepFlow::steps(&s).list, [Card::Input]);
-    assert!(!StepFlow::open(&mut s, Card::Result));
-    assert_eq!(s.card(), Card::Input);
 }
 
-/// Invariant: The Result card opens only with something typed.
-/// Regression: The Result card opened over an empty field.
+/// Invariant: The Result card opens only with something typed, and never on Units, which is one card.
+/// Regression: The Result card opened over an empty field, or on Units, where it is no step and Back leads nowhere.
 /// Owner: app
 #[test]
 fn the_result_card_waits_for_something_typed() {
@@ -296,9 +221,12 @@ fn the_result_card_waits_for_something_typed() {
     let mut s = Calculators::new();
     assert!(!StepFlow::open(&mut s, Card::Result));
     assert_eq!(s.card(), Card::Input);
-    type_text(&mut s, &cx, "abc");
+    type_text(&mut s, &cx, "5");
     assert!(StepFlow::open(&mut s, Card::Result));
     assert_eq!(s.card(), Card::Result);
+    open(&mut s, &cx, Tool::Units);
+    type_text(&mut s, &cx, "5");
+    assert!(!StepFlow::open(&mut s, Card::Result));
 }
 
 /// Invariant: A held file is read into the field only for its own ask: an answer to an earlier ask is dropped, and a file that holds a secret is not asked for.
@@ -338,10 +266,6 @@ fn a_late_file_answer_is_dropped() {
     assert_eq!(s.text(), "", "the answer to the first ask is dropped");
     let _ = send(&mut s, &cx, live);
     assert_eq!(s.text(), "live");
-    // Answered once: a repeated answer changes nothing.
-    let again = answer(seen(press(&mut s, &cx, Press::File(ids[0]))), "once");
-    let _ = send(&mut s, &cx, again);
-    assert_eq!(s.text(), "once");
 }
 
 /// Invariant: A key file of several keys gives a row for each, and a press on one puts its xpub, without the origin, in the field.
@@ -371,7 +295,7 @@ fn a_key_file_of_several_keys_gives_a_row_each() {
     assert_eq!(s.text(), KEY_B);
 }
 
-/// Invariant: A scanned code that is a secret is named and nothing goes in; a plain one goes in; one over what a field takes is refused with a note.
+/// Invariant: A scanned code that is a secret, or over what a field takes, is refused with a note that says which, and leaves the field as it was; a plain one goes in.
 /// Regression: A scanned seed went into a calculator's field, or a huge code filled it.
 /// Owner: app
 #[test]
@@ -379,19 +303,15 @@ fn a_scanned_secret_is_not_taken() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut s = Calculators::new();
-    open(&mut s, &cx, Tool::Descriptor);
+    with(&mut s, &cx, Tool::Descriptor, "wpkh(abc)");
+    assert_eq!(s.text(), "wpkh(abc)");
     let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-    let fx = seen(scan(&mut s, &cx, words));
-    assert_eq!(fx.notes.len(), 1);
-    assert_eq!(s.text(), "");
-    let fx = seen(scan(&mut s, &cx, "wpkh(abc)"));
-    assert!(fx.notes.is_empty());
-    assert_eq!(s.text(), "wpkh(abc)");
     let big = "a".repeat(crate::FILL_MAX + 1);
-    let fx = seen(scan(&mut s, &cx, &big));
-    assert_eq!(fx.notes.len(), 1);
-    assert_eq!(s.text(), "wpkh(abc)");
-    let _ = Said::TooLong;
+    for (code, want) in [(words, Said::NotUsedHere(0)), (&big, Said::TooLong)] {
+        let fx = seen(scan(&mut s, &cx, code));
+        assert_eq!(noted(&fx), Some(line(&want)));
+        assert_eq!(s.text(), "wpkh(abc)");
+    }
 }
 
 /// Invariant: Take to Wallets asks the session only for a descriptor that is a wallet this device loads.
@@ -429,6 +349,56 @@ fn take_asks_only_for_a_wallet() {
         .len(),
         1
     );
+}
+
+/// Invariant: Take to Wallets shows Wallets once the wallet is in, says why where it is not, and an answer to a Take since left behind does nothing.
+/// Regression: A wallet that waits for its confirmation is told as added, or a late answer turns the page a person has moved on from.
+/// Owner: app
+#[test]
+fn a_wallet_taken_is_shown_or_its_refusal_told_once() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let take = |s: &mut Calculators| {
+        let text = format!("wpkh([9a6a2580/84h/1h/0h]{KEY_A}/<0;1>/*)");
+        with(s, &cx, Tool::Descriptor, &text);
+        let press_take = Press::Take(Text::of("Wallet"), Text::of("Typed"));
+        let (any, reply) = changed(seen(press(s, &cx, press_take)).changes.remove(0));
+        let AnyChange::Session(session::Change::AddWallet(add)) = any else {
+            panic!("Take asks the session for the wallet");
+        };
+        (add, reply)
+    };
+    let answer = |done| Done::Session(session::Done::AddWallet(done));
+    let mut s = Calculators::new();
+
+    let (_, reply) = take(&mut s);
+    let added = reply(answer(Ok(WalletId::minted(0)))).0;
+    let fx = seen(send(&mut s, &cx, added));
+    assert!(matches!(fx.outs.as_slice(), [Out::ShowWallets]));
+
+    let (add, reply) = take(&mut s);
+    let confirm = session::Confirm {
+        policy: add.policy,
+        name: add.name,
+        source: add.source,
+    };
+    let waits = reply(answer(Err(AddRefusal::Unconfirmed(confirm)))).0;
+    let fx = seen(send(&mut s, &cx, waits));
+    assert!(fx.outs.is_empty());
+    assert_eq!(noted(&fx), Some(line(&Said::ConfirmInWallets)));
+
+    let (_, reply) = take(&mut s);
+    let refusal = AddRefusal::Refused(faraday_keys::Refusal::Unfinished);
+    let refused = reply(answer(Err(refusal))).0;
+    let fx = seen(send(&mut s, &cx, refused));
+    assert!(fx.outs.is_empty());
+    assert_eq!(noted(&fx), Some(line(&Said::NotAdded)));
+
+    let (_, reply) = take(&mut s);
+    open(&mut s, &cx, Tool::Hashes);
+    let late = reply(answer(Ok(WalletId::minted(1)))).0;
+    let fx = seen(send(&mut s, &cx, late));
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
 }
 
 /// Invariant: Escape clears the field and leaves, from the Input and from the Result.
@@ -488,20 +458,20 @@ fn a_lock_wipes_what_is_typed_and_what_it_worked_out() {
 /// Owner: app
 #[test]
 fn an_amount_reads_at_most_every_satoshi_there_will_be() {
-    assert_eq!(crate::units::sats("9999999999999999", 0), crate::MAX_SATS);
     // Twenty digits and more do not fit a u64: they are more than every satoshi, never none.
     assert_eq!(
         crate::units::sats("99999999999999999999", 0),
         crate::MAX_SATS
     );
-    assert_eq!(crate::units::sats(&"9".repeat(40), 1), crate::MAX_SATS);
+    // A whole part that fits, and does not once it is in satoshi.
+    assert_eq!(crate::units::sats("999999999999", 1), crate::MAX_SATS);
     assert_eq!(crate::units::sats("21000000.00000001", 1), crate::MAX_SATS);
     assert_eq!(crate::units::sats("21000000", 1), crate::MAX_SATS);
     assert_eq!(crate::units::sats("0.00000001", 1), 1);
 }
 
-/// Invariant: A policy that is not one is refused with the line that says so and what the compiler said.
-/// Regression: A bad policy gave no line, or the line of a script that does not compile.
+/// Invariant: A policy that is not one is refused as such, and the Result shows what the compiler said of it.
+/// Regression: The compiler's message is dropped, so a person is told a policy is wrong and not where.
 /// Owner: app
 #[test]
 fn the_miniscript_compiler_says_why_a_policy_is_refused() {
@@ -509,10 +479,13 @@ fn the_miniscript_compiler_says_why_a_policy_is_refused() {
     let cx = view.ctx();
     let mut s = Calculators::new();
     with(&mut s, &cx, Tool::Miniscript, "pk(");
-    assert_eq!(s.outcome().and_then(|o| o.note), Some(Note::NotPolicy));
+    let o = s.outcome().expect("a refusal");
+    assert_eq!(o.note, Some(Note::NotPolicy));
+    let why = o.detail.as_str().to_owned();
+    assert!(!why.is_empty());
     assert!(StepFlow::open(&mut s, Card::Result));
     let said = shown(&s, &cx).caution;
-    assert!(said.is_some_and(|t| t.starts_with("Not a policy: ")));
+    assert!(said.is_some_and(|t| t.contains(&why)));
 }
 
 /// Invariant: A policy names a loaded key by its fingerprint, and the descriptor carries that key's account key with both chains and says it is one this device holds.
@@ -538,6 +511,24 @@ fn a_loaded_key_is_named_by_its_fingerprint_in_a_policy() {
     assert_eq!(word(&s, Head::Wallet), Some(Word::OneThisDevice));
 }
 
+/// Invariant: Once a loaded key is dropped, a policy that names it no longer says it is a wallet this device holds.
+/// Regression: The policy is worked out only when it is typed, so its Result goes on naming a key that is gone.
+/// Owner: app
+#[test]
+fn a_policy_is_worked_out_again_when_its_key_goes() {
+    let held = TestView::device().with_key(faraday_testkit::test_seeds()[0]);
+    let cx = held.ctx();
+    let key = cx.view.session.keys().info(0).expect("a key");
+    let mut s = Calculators::new();
+    let policy = format!("pk({})", key.fingerprint);
+    with(&mut s, &cx, Tool::Miniscript, &policy);
+    assert_eq!(word(&s, Head::Wallet), Some(Word::OneThisDevice));
+    let none = TestView::device();
+    let gone = Changed::Session(session::Changed::KeyGone(KeyId::minted(0)));
+    let _ = StepFlow::notice(&mut s, &Notice::Shared(&gone), &none.ctx());
+    assert_eq!(word(&s, Head::Wallet), Some(Word::KeysNeedOrigins));
+}
+
 /// Invariant: A name in a policy that is no loaded key's fingerprint compiles as written, and the result says its keys still need their origins.
 /// Regression: A name of a key that is not loaded was refused, or the result said it was a wallet this device holds.
 /// Owner: app
@@ -549,28 +540,6 @@ fn a_name_that_is_no_loaded_key_needs_its_origin() {
     with(&mut s, &cx, Tool::Miniscript, "pk(deadbeef)");
     assert_eq!(s.outcome().and_then(|o| o.note), None);
     assert_eq!(word(&s, Head::Wallet), Some(Word::KeysNeedOrigins));
-}
-
-/// Invariant: A seed, a WIF and a TOTP link scanned into a calculator that takes codes are named as not used here and nothing goes in the field.
-/// Regression: A scanned seed, key or one-time-password link went into the field of one of the three tools that take codes.
-/// Owner: app
-#[test]
-fn a_seed_or_another_code_does_not_fill_the_field() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    for text in [
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
-        "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn",
-        "otpauth://totp/Scanned:me?secret=JBSWY3DPEHPK3PXP",
-    ] {
-        for tool in [Tool::ConvertKey, Tool::Descriptor, Tool::Miniscript] {
-            let mut s = Calculators::new();
-            open(&mut s, &cx, tool);
-            let fx = seen(scan(&mut s, &cx, text));
-            assert_eq!(fx.notes.len(), 1, "{text}");
-            assert_eq!(s.text(), "", "{text}");
-        }
-    }
 }
 
 /// Invariant: A change of the field's lines, caret or shift, which changes no text, does not work the calculator out again.

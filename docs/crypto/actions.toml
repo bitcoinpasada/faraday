@@ -3597,7 +3597,7 @@ tests = [
   "core/faraday-entropy/src/camera.rs::a_frame_already_taken_is_refused",
 ]
 not_crosschecked = "Faraday's own specification of the camera-noise procedure; no other implementation exists to check against. It is held by the frozen vectors and the Rust tests that read them."
-fuzz_none = "Takes frames of luma from the camera and hashes them; no outside text is parsed. The frame reader's target, `v4l2_luma` of main, is not on next until the camera adapter's fuzz target is ported."
+fuzz_none = "Takes frames of luma from the camera and hashes them; no outside text is parsed. What turns a driver's buffer into a frame has its own target, `v4l2_luma` (`fuzz/faraday/`)."
 
 [action.secrets]
 reveal = "none"
@@ -9987,11 +9987,11 @@ tests = [
   "adapters/faraday-os-adapter/src/tests/writer.rs::keep_data_on_a_stick_made_for_its_size_keeps_its_table_and_data_partition",
   "adapters/faraday-os-adapter/src/tests/writer.rs::clearing_first_leaves_every_sector_outside_what_is_then_written_zero",
   "adapters/faraday-os-adapter/src/tests/writer.rs::a_found_file_whose_boot_partition_is_not_the_listed_one_is_refused_and_nothing_is_written",
-  "core/faraday-payload/tests/payload.rs::a_payload_made_by_xz_decodes_to_exactly_the_original_bytes",
-  "core/faraday-payload/tests/payload.rs::a_payload_whose_xz_sum_does_not_match_is_refused_before_anything_is_written",
-  "core/faraday-payload/tests/payload.rs::decompressed_bytes_that_do_not_match_the_list_are_a_failure",
-  "core/faraday-payload/tests/payload.rs::a_developers_image_has_the_sum_sha256sum_gives_plain_or_xz",
-  "core/faraday-payload/tests/payload.rs::a_developers_image_that_changed_after_it_was_confirmed_is_a_failure",
+  "core/faraday-payload/tests/it/payload.rs::an_image_larger_than_one_write_decodes_whole",
+  "core/faraday-payload/tests/it/payload.rs::a_payload_whose_xz_sum_does_not_match_is_refused_before_anything_is_written",
+  "core/faraday-payload/tests/it/payload.rs::decompressed_bytes_that_do_not_match_the_list_are_a_failure",
+  "core/faraday-payload/tests/it/payload.rs::a_developers_image_has_the_sum_sha256sum_gives_plain_or_xz",
+  "core/faraday-payload/tests/it/payload.rs::a_developers_image_that_changed_after_it_was_confirmed_is_a_failure",
 ]
 not_crosschecked = "The sums are compared with `sha256sum`'s in the tests, and the tests judge the decoder with `xz` and 7-Zip (`7zz` or `7z`) over good and damaged streams, the tables written with `sfdisk --verify` and `sgdisk -v`, and the GUIDs with Python's `uuid` and the CRC-32 fields of the GPT headers and partition arrays with `zlib.crc32`; each is skipped without its tool in `just` and fails in `just crosscheck`. No F79 area runs the decoder."
 fuzz_none = "The image_list target fuzzes the image list's reading; no target runs the xz decoder or the hash."

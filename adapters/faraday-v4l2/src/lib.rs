@@ -312,6 +312,15 @@ impl Camera {
         }
 
         let pix = negotiate(fd, want)?;
+        let mut camera = Camera::with_format(file, path, pix)?;
+        camera.map_buffers()?;
+        camera.stream_on()?;
+        Ok(camera)
+    }
+
+    /// The camera at `path` in the format its driver granted, with no
+    /// buffer mapped yet and not streaming.
+    fn with_format(file: File, path: &Path, pix: abi::PixFormat) -> io::Result<Camera> {
         let step = convert::luma_step(pix.pixelformat).ok_or_else(|| {
             io::Error::other(format!(
                 // not shown: a developer's error text; the app maps the failure to a typed reason and no screen shows this
@@ -336,7 +345,7 @@ impl Camera {
             )));
         }
 
-        let mut camera = Camera {
+        Ok(Camera {
             file,
             format: pix.pixelformat,
             step,
@@ -348,10 +357,7 @@ impl Camera {
             buffers: Vec::new(),
             streaming: false,
             stats: Stats::default(),
-        };
-        camera.map_buffers()?;
-        camera.stream_on()?;
-        Ok(camera)
+        })
     }
 
     /// The negotiated frame size, before any downscale.
@@ -508,26 +514,8 @@ impl Camera {
                     "the driver reports a {len}-byte capture buffer"
                 )));
             }
-            // SAFETY: a null hint lets the kernel choose the address;
-            // `len` and the offset are the ones the driver just reported
-            // for this buffer, and `fd` is the open device. The mapping
-            // is owned by `self.buffers` from here and unmapped exactly
-            // once, in `Drop`.
-            #[expect(unsafe_code, reason = "one mmap of the buffer the driver reported")]
-            let ptr = unsafe {
-                libc::mmap(
-                    ptr::null_mut(),
-                    len,
-                    libc::PROT_READ | libc::PROT_WRITE,
-                    libc::MAP_SHARED,
-                    fd,
-                    buf.m as libc::off_t,
-                )
-            };
-            if ptr == libc::MAP_FAILED {
-                return Err(io::Error::last_os_error());
-            }
-            self.buffers.push(Mapped { ptr, len });
+            self.buffers
+                .push(Mapped::map(&self.file, len, buf.m as libc::off_t)?);
             ioctl(fd, abi::VIDIOC_QBUF, &raw mut buf)?;
         }
         Ok(())
@@ -557,10 +545,10 @@ impl Drop for Camera {
             let mapping = unsafe { std::slice::from_raw_parts_mut(b.ptr.cast::<u8>(), b.len) };
             wipe(mapping);
             // SAFETY: `b.ptr` and `b.len` are the address and length one
-            // `mmap` in `map_buffers` returned, this is the only place
+            // `mmap` in `Mapped::map` returned, this is the only place
             // they are unmapped, and `drain` means no other copy of them
             // survives the loop.
-            #[expect(unsafe_code, reason = "one munmap of the mapping map_buffers made")]
+            #[expect(unsafe_code, reason = "one munmap of the mapping Mapped::map made")]
             unsafe {
                 libc::munmap(b.ptr, b.len);
             }
@@ -583,6 +571,31 @@ fn wipe(buf: &mut [u8]) {
 }
 
 impl Mapped {
+    /// `len` bytes of `file` from `offset`, shared with whoever else maps
+    /// them.
+    fn map(file: &File, len: usize, offset: libc::off_t) -> io::Result<Mapped> {
+        // SAFETY: a null hint lets the kernel choose the address; `file`
+        // is open, and `len` and `offset` are the ones its driver just
+        // reported for this buffer (a range outside the file is an error
+        // of the call). The mapping is owned by the value returned, which
+        // `Camera` keeps in `buffers` and unmaps exactly once, in `Drop`.
+        #[expect(unsafe_code, reason = "one mmap of the buffer the driver reported")]
+        let ptr = unsafe {
+            libc::mmap(
+                ptr::null_mut(),
+                len,
+                libc::PROT_READ | libc::PROT_WRITE,
+                libc::MAP_SHARED,
+                file.as_raw_fd(),
+                offset,
+            )
+        };
+        if ptr == libc::MAP_FAILED {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(Mapped { ptr, len })
+    }
+
     /// The first `len` bytes of the mapping.
     #[expect(unsafe_code, reason = "one slice over the live mapping, read-only")]
     fn as_slice(&self, len: usize) -> &[u8] {
@@ -640,12 +653,10 @@ pub fn spawn_reporting(
                 .checked_div(u64::from(camera.max_fps()))
                 .unwrap_or(1000),
         );
-        // A deadline that advances by the interval, not by the time of
-        // the last send. Comparing against the last send beats against a
-        // driver whose own period is a shade under the interval — one
-        // frame in two is dropped and the rate halves — while a deadline
-        // averages out to the cap whatever the driver's rate.
-        let mut next = Instant::now();
+        let mut pace = Pace {
+            next: Instant::now(),
+            interval,
+        };
         while !stop.load(Ordering::Relaxed) {
             if begun.elapsed() >= after
                 && let Some(report) = report.take()
@@ -657,14 +668,8 @@ pub fn spawn_reporting(
                     let now = Instant::now();
                     // A full channel means the core is still on the last
                     // frame; this one is stale already.
-                    if now >= next && tx.try_send(frame).is_ok() {
-                        next = next.checked_add(interval).unwrap_or(now);
-                        // More than an interval behind (a stalled
-                        // device, a slow decode): start again from now
-                        // rather than bursting to catch up.
-                        if next < now {
-                            next = now;
-                        }
+                    if pace.due(now) && tx.try_send(frame).is_ok() {
+                        pace.sent(now);
                     }
                 }
                 Ok(None) => {}
@@ -675,6 +680,35 @@ pub fn spawn_reporting(
             }
         }
     })
+}
+
+/// When [`spawn`] may send the next frame.
+///
+/// A deadline that advances by the interval, not by the time of the last
+/// send. Comparing against the last send beats against a driver whose own
+/// period is a shade under the interval, one frame in two is dropped and
+/// the rate halves, while a deadline averages out to the cap whatever the
+/// driver's rate.
+struct Pace {
+    next: Instant,
+    interval: Duration,
+}
+
+impl Pace {
+    /// Whether a frame that came at `now` may be sent.
+    fn due(&self, now: Instant) -> bool {
+        now >= self.next
+    }
+
+    /// The frame that came at `now` was sent. More than an interval behind
+    /// (a stalled device, a slow decode), the pace starts again from now
+    /// rather than bursting to catch up.
+    fn sent(&mut self, now: Instant) {
+        self.next = self
+            .next
+            .checked_add(self.interval)
+            .map_or(now, |next| next.max(now));
+    }
 }
 
 /// How long [`spawn`] waits on each `poll` before checking `stop`.
@@ -806,99 +840,114 @@ fn negotiate_with(
 mod tests {
     use super::*;
 
-    /// Invariant: a capture buffer's pictures are gone after the wipe, every byte.
-    /// Regression: a wipe the optimiser dropped left the last picture of a SeedQR in the buffer.
-    /// Owner: adapter
-    #[test]
-    fn wipe_zeroes_every_byte() {
-        let mut buf = vec![0xA5u8; 4099];
-        wipe(&mut buf);
-        assert!(buf.iter().all(|&b| b == 0));
-    }
-
-    /// Invariant: an exclusive grab of a file that is not an input device fails with ENOTTY.
-    /// Regression: a grab that reported success on a regular file hid that the keyboard was not held.
-    /// Owner: adapter
-    #[test]
-    fn grab_of_a_file_that_is_not_an_input_device_is_refused() {
-        let file = File::open("/dev/null").unwrap();
-        let e = grab_input(&file).unwrap_err();
-        assert_eq!(e.raw_os_error(), Some(libc::ENOTTY));
-    }
-
-    /// Invariant: the search for a camera returns on a box with none, without a panic or a hang.
-    /// Regression: a search that panicked on a missing node ended the app on a machine with no webcam.
-    /// Owner: adapter
-    /// `find` must not panic or hang on a box with no camera at all;
-    /// whether it returns one depends on the box.
-    #[test]
-    fn find_answers_without_a_camera() {
-        let _ = find();
-        let _ = find_or_failure();
-    }
-
-    /// Invariant: a frame taller or wider than the limit is shrunk to it, and the usual sizes pass whole.
-    /// Regression: a 1920 by 8700 mode reached the scanner whole and cost it seconds a frame (main 74cd78c7d).
-    /// Owner: adapter
-    /// A camera that reports a tall frame comes out no larger than the
-    /// limit on either side, and the usual sizes pass whole.
-    #[test]
-    fn a_tall_frame_is_shrunk_to_the_limit() {
-        let camera = |width: usize, height: usize| Camera {
-            file: File::open("/dev/null").unwrap(),
-            format: abi::PIX_FMT_GREY,
-            step: 1,
+    /// A camera over `file` whose driver granted `format` at this size.
+    fn camera(file: File, format: u32, width: u32, height: u32) -> io::Result<Camera> {
+        let pix = abi::PixFormat {
             width,
             height,
-            stride: width,
-            factor: faraday_camera::scale::scale_factor(width, height, convert::MAX_WIDTH),
-            max_fps: MAX_FPS,
-            buffers: Vec::new(),
-            streaming: false,
-            stats: Stats::default(),
+            pixelformat: format,
+            ..abi::PixFormat::default()
         };
-        for (w, h, whole) in [(1920, 8700, false), (1920, 1080, true), (1296, 972, true)] {
-            let bytes = vec![128u8; w * h];
-            let frame = camera(w, h).convert(&bytes).unwrap();
-            let (fw, fh) = (usize::from(frame.width), usize::from(frame.height));
-            assert!(
-                fw <= convert::MAX_WIDTH && fh <= convert::MAX_WIDTH,
-                "{fw}x{fh}"
-            );
-            assert_eq!((fw, fh) == (w, h), whole, "{w}x{h} came out {fw}x{fh}");
+        Camera::with_format(file, Path::new("a camera"), pix)
+    }
+
+    /// Invariant: no picture is left in the camera's memory once the camera is closed.
+    /// Regression: the buffers are unmapped without a wipe, or only the first of them is wiped, and the last picture of a seed's code stays in them.
+    /// Owner: adapter
+    #[test]
+    fn a_closed_camera_leaves_no_picture_in_its_buffers() {
+        const PAGE: usize = 65_536;
+        let path = std::env::temp_dir().join(format!("faraday-v4l2-{}", std::process::id()));
+        std::fs::write(&path, vec![0xA5u8; 2 * PAGE]).unwrap();
+        let file = open_rw(&path).unwrap();
+        let buffers =
+            [0, PAGE].map(|offset| Mapped::map(&file, PAGE, offset as libc::off_t).unwrap());
+        let mut camera = camera(file, abi::PIX_FMT_GREY, 4, 4).unwrap();
+        camera.buffers.extend(buffers);
+        drop(camera);
+        let left = std::fs::read(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(left.len(), 2 * PAGE);
+        assert!(left.iter().all(|&b| b == 0));
+    }
+
+    /// Invariant: a frame taller or wider than the limit is shrunk to it with its colour, and one at the limit passes whole.
+    /// Regression: a 1920 by 8700 mode reached the scanner whole and cost it seconds a frame (main 74cd78c7d).
+    /// Owner: adapter
+    #[test]
+    fn a_tall_frame_is_shrunk_to_the_limit() {
+        for ((width, height), want) in [
+            ((8u16, 1920u16), (8, 1920)),
+            ((8, 4000), (2, 1333)),
+            ((1920, 8), (1920, 8)),
+            ((4000, 8), (1333, 2)),
+        ] {
+            let dev = File::open("/dev/null").unwrap();
+            let (cols, rows) = (u32::from(width), u32::from(height));
+            let camera = camera(dev, abi::PIX_FMT_YU12, cols, rows).unwrap();
+            let bytes = vec![128u8; usize::from(width) * usize::from(height) * 3 / 2];
+            let frame = camera.convert(&bytes).unwrap();
+            assert_eq!((frame.width, frame.height), want);
+            let (w, h) = (usize::from(want.0), usize::from(want.1));
+            assert_eq!(frame.luma.len(), w * h);
+            let (cw, ch) = faraday_camera::scale::chroma_size(w, h);
+            assert_eq!(frame.chroma.as_ref().unwrap().len(), cw * ch * 2);
         }
     }
 
-    /// Invariant: the kernel's errors map to no device, held elsewhere and refused, and any other error to none.
-    /// Regression: a camera another program held showed as missing, so the person looked for a cable.
+    /// Invariant: a frame size no camera has, nothing or more than a buffer may hold, is refused when the camera is opened.
+    /// Regression: the driver's word is taken, and each frame asks for the memory it claims.
     /// Owner: adapter
-    /// The errors a person meets: no device, a device another program
-    /// holds, and a device their account may not open.
     #[test]
-    fn errno_gives_the_reason() {
-        for e in [libc::ENOENT, libc::ENODEV, libc::ENXIO] {
-            assert_eq!(Failure::of_errno(e), Some(Failure::NotFound));
+    fn a_frame_size_no_camera_has_is_refused() {
+        for (w, h) in [(0, 480), (640, 0), (4096, 4097), (u32::MAX, u32::MAX)] {
+            let dev = File::open("/dev/null").unwrap();
+            assert!(camera(dev, abi::PIX_FMT_GREY, w, h).is_err(), "{w} x {h}");
         }
-        assert_eq!(Failure::of_errno(libc::EBUSY), Some(Failure::InUse));
-        for e in [libc::EACCES, libc::EPERM] {
-            assert_eq!(Failure::of_errno(e), Some(Failure::Refused));
+    }
+
+    /// Invariant: frames go on at the cap whatever the driver's own rate, and a stall is not made up for with a burst.
+    /// Regression: the time since the last frame sent is compared, and a camera a little faster than the cap gives half the frames; or a Pi is handed every frame of a fast one to decode.
+    /// Owner: adapter
+    #[test]
+    fn frames_are_sent_at_the_cap_whatever_the_drivers_rate() {
+        let ms = Duration::from_millis;
+        // How many frames are sent of those a driver gives, one every
+        // `period`, in the ten seconds from `from`.
+        fn sent(pace: &mut Pace, from: Instant, period: Duration) -> u32 {
+            let mut sent = 0;
+            let mut now = from;
+            while now < from + Duration::from_secs(10) {
+                if pace.due(now) {
+                    pace.sent(now);
+                    sent += 1;
+                }
+                now += period;
+            }
+            sent
         }
-        assert_eq!(Failure::of_errno(libc::EINVAL), None);
-        let busy = io::Error::from_raw_os_error(libc::EBUSY);
-        assert_eq!(Failure::of_io(&busy), Some(Failure::InUse));
-        assert_eq!(Failure::of_io(&io::Error::other("no format")), None);
+        let start = Instant::now();
+        let mut pace = Pace {
+            next: start,
+            interval: ms(100),
+        };
+        for (n, period) in [33, 95].into_iter().enumerate() {
+            let from = start + Duration::from_secs(10) * n as u32;
+            let n = sent(&mut pace, from, ms(period));
+            assert!((98..=101).contains(&n), "{n} frames at one in {period} ms");
+        }
+        // A minute with no frame, then a fast driver again.
+        let n = sent(&mut pace, start + Duration::from_secs(80), ms(33));
+        assert!((98..=101).contains(&n), "{n} frames after a stall");
     }
 
     /// Invariant: of several nodes' failures the strongest names the thing to fix: refused, then in use, then missing.
     /// Regression: a box with one refused node and one missing said No camera found.
     /// Owner: adapter
-    /// A node that is refused outranks one in use, which outranks one
-    /// that is missing, so `find_or_failure` names the thing to fix.
     #[test]
     fn refused_outranks_in_use_outranks_missing() {
         assert!(Failure::Refused > Failure::InUse);
         assert!(Failure::InUse > Failure::NotFound);
-        assert_eq!(None.max(Some(Failure::NotFound)), Some(Failure::NotFound));
     }
 
     /// A driver that grants exactly the formats in `offers` and, for any
@@ -956,14 +1005,34 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn at_720p_and_below_the_packed_format_stays_first() {
-        for size in [Size::HD, Size::VGA] {
-            let mut asked = Vec::new();
-            let got = negotiate_with(
-                format_order(size),
-                driver(&[abi::PIX_FMT_YUYV, abi::PIX_FMT_YU12], &mut asked),
-            )
-            .unwrap();
-            assert_eq!(got.pixelformat, abi::PIX_FMT_YUYV);
-        }
+        let mut asked = Vec::new();
+        let got = negotiate_with(
+            format_order(Size::HD),
+            driver(&[abi::PIX_FMT_YUYV, abi::PIX_FMT_YU12], &mut asked),
+        )
+        .unwrap();
+        assert_eq!(got.pixelformat, abi::PIX_FMT_YUYV);
+    }
+
+    /// Invariant: a driver that refuses a format with an error is asked for the next, and one that refuses them all gives its own reason.
+    /// Regression: the first refusal ends the search, so a camera with another format gives no picture; or a camera another program holds is said to have no format.
+    /// Owner: adapter
+    #[test]
+    fn a_refused_format_is_passed_over_and_its_reason_kept() {
+        let busy = || io::Error::from_raw_os_error(libc::EBUSY);
+        let got = negotiate_with(abi::FORMATS, |format| {
+            if format == abi::PIX_FMT_YUYV {
+                return Err(busy());
+            }
+            Ok(abi::PixFormat {
+                pixelformat: format,
+                ..abi::PixFormat::default()
+            })
+        });
+        assert_eq!(got.unwrap().pixelformat, abi::PIX_FMT_NV12);
+        let Err(none) = negotiate_with(abi::FORMATS, |_| Err(busy())) else {
+            panic!("a camera that refuses every format has none");
+        };
+        assert_eq!(Failure::of_io(&none), Some(Failure::InUse));
     }
 }

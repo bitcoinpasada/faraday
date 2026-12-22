@@ -8,16 +8,11 @@ faraday-demo-product
 faraday-desktop-adapter
 faraday-disk
 faraday-fixture-adapters
-faraday-grant
 faraday-guide
 faraday-kef
 faraday-paper
-faraday-payload
 faraday-pgp
-faraday-samples
 faraday-scan-part
 faraday-testkit
 faraday-testkit-sticks
 faraday-text
-faraday-v4l2
-faraday-window

@@ -38,10 +38,6 @@ pub fn unhex(s: &str) -> Vec<u8> {
         .collect()
 }
 
-pub fn hex(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 /// A vector file of `tools/vectors`, read when the test runs.
 pub fn vector(path: &str) -> String {
     let at = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -72,10 +68,4 @@ pub fn fingerprint_of_seed(seed: &[u8]) -> [u8; 4] {
 pub fn reference_fingerprint(lang: bip39::Language, words: &str, passphrase: &str) -> [u8; 4] {
     let m = bip39::Mnemonic::parse_in_normalized(lang, words).expect("valid words");
     fingerprint_of_seed(&m.to_seed_normalized(passphrase))
-}
-
-/// The entropy a `bip39` mnemonic encodes.
-pub fn entropy_of(m: &bip39::Mnemonic) -> Vec<u8> {
-    let (bytes, len) = m.to_entropy_array();
-    bytes[..len].to_vec()
 }

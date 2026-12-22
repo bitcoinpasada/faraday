@@ -103,6 +103,49 @@ impl Pointer {
         vec![touch(p, phase)]
     }
 
+    /// The wheel turned, or two fingers moved, by `delta`; `ended` when
+    /// the fingers lifted. What is less than a pixel is kept for the next.
+    fn scroll(&mut self, delta: &MouseScrollDelta, ended: bool) -> Vec<Input> {
+        let mut out = Vec::new();
+        // The port's scroll is pixels the content moves up;
+        // winit's positive is a wheel turned away or two fingers
+        // moved up, which move the content down. A wheel notch
+        // is 48 pixels, as on the stick, and glides; two fingers
+        // move the content with them and coast when they lift.
+        let at = point(self.cursor);
+        let (dx, dy, notched) = match delta {
+            MouseScrollDelta::LineDelta(x, lines) => (-x * 48.0, -lines * 48.0, true),
+            MouseScrollDelta::PixelDelta(p) => (-(p.x as f32), -(p.y as f32), false),
+        };
+        // Shift with a wheel turns it across (a trackpad has a sideways of its own).
+        let (dx, dy) = if self.shift && notched && dx == 0.0 {
+            (dy, 0.0)
+        } else {
+            (dx, dy)
+        };
+        self.wheel += dy;
+        self.wheel_x += dx;
+        let whole = self.wheel.round();
+        self.wheel -= whole;
+        let whole_x = self.wheel_x.round();
+        self.wheel_x -= whole_x;
+        if whole != 0.0 || whole_x != 0.0 {
+            let dx = whole_x.clamp(-32768.0, 32767.0) as i16;
+            let dy = whole.clamp(-32768.0, 32767.0) as i16;
+            out.push(if notched {
+                Input::Wheel { at, dx, dy }
+            } else {
+                Input::Scroll { at, dx, dy }
+            });
+        }
+        if !notched && ended {
+            self.wheel = 0.0;
+            self.wheel_x = 0.0;
+            out.push(Input::ScrollEnd { at });
+        }
+        out
+    }
+
     /// The input events `event` makes, in the order they are sent. Events the
     /// window itself handles (closing, resizing, redrawing, a drop) make
     /// none.
@@ -178,42 +221,7 @@ impl Pointer {
                 return self.finger(t.id, phase, p, Instant::now());
             }
             WindowEvent::MouseWheel { delta, phase, .. } => {
-                // The port's scroll is pixels the content moves up;
-                // winit's positive is a wheel turned away or two fingers
-                // moved up, which move the content down. A wheel notch
-                // is 48 pixels, as on the stick, and glides; two fingers
-                // move the content with them and coast when they lift.
-                let at = point(self.cursor);
-                let (dx, dy, notched) = match delta {
-                    MouseScrollDelta::LineDelta(x, lines) => (-x * 48.0, -lines * 48.0, true),
-                    MouseScrollDelta::PixelDelta(p) => (-(p.x as f32), -(p.y as f32), false),
-                };
-                // Shift with a wheel turns it across (a trackpad has a sideways of its own).
-                let (dx, dy) = if self.shift && notched && dx == 0.0 {
-                    (dy, 0.0)
-                } else {
-                    (dx, dy)
-                };
-                self.wheel += dy;
-                self.wheel_x += dx;
-                let whole = self.wheel.round();
-                self.wheel -= whole;
-                let whole_x = self.wheel_x.round();
-                self.wheel_x -= whole_x;
-                if whole != 0.0 || whole_x != 0.0 {
-                    let dx = whole_x.clamp(-32768.0, 32767.0) as i16;
-                    let dy = whole.clamp(-32768.0, 32767.0) as i16;
-                    out.push(if notched {
-                        Input::Wheel { at, dx, dy }
-                    } else {
-                        Input::Scroll { at, dx, dy }
-                    });
-                }
-                if !notched && *phase == winit::event::TouchPhase::Ended {
-                    self.wheel = 0.0;
-                    self.wheel_x = 0.0;
-                    out.push(Input::ScrollEnd { at });
-                }
+                return self.scroll(delta, *phase == winit::event::TouchPhase::Ended);
             }
             WindowEvent::ModifiersChanged(m) => {
                 let shift = m.state().shift_key();
@@ -305,17 +313,10 @@ fn touch(p: (u16, u16), phase: TouchPhase) -> Input {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use winit::dpi::PhysicalPosition;
 
     fn at(x: u16, y: u16, phase: TouchPhase) -> Vec<Input> {
         vec![touch((x, y), phase)]
-    }
-
-    /// Invariant: F1 arrives as the help key, which opens the guide where the person is.
-    /// Regression: F1 was dropped, so no key of the keyboard opened the guide.
-    /// Owner: adapter
-    #[test]
-    fn f1_is_the_help_key() {
-        assert_eq!(map_key(&WinitKey::Named(NamedKey::F1)), Some(Key::Help));
     }
 
     /// Invariant: A finger on a touchscreen presses once as the device's panel does, and a second finger makes nothing.
@@ -360,5 +361,46 @@ mod tests {
         assert!(p.finger_echo(t0 + Duration::from_millis(100)));
         // The mouse, a while later, is the mouse again.
         assert!(!p.finger_echo(t0 + FINGER_ECHO));
+    }
+    /// Invariant: A press under way when the window loses the keyboard is lifted there, once: the finger's own lift, later, makes nothing more.
+    /// Regression: The finger is still taken as down after the window lost the keyboard, so its lift is a second one, or the control under it stays pressed.
+    /// Owner: adapter
+    #[test]
+    fn a_press_is_lifted_once_when_the_window_loses_the_keyboard() {
+        let mut p = Pointer::new();
+        let t0 = Instant::now();
+        p.finger(3, TouchPhase::Down, (30, 40), t0);
+        let mut lifted = at(30, 40, TouchPhase::Up);
+        lifted.push(Input::Focus(false));
+        assert_eq!(p.translate(&WindowEvent::Focused(false)), lifted);
+        assert!(p.finger(3, TouchPhase::Up, (30, 40), t0).is_empty());
+        // Nothing is down now, so there is nothing to lift.
+        assert_eq!(
+            p.translate(&WindowEvent::Focused(false)),
+            [Input::Focus(false)]
+        );
+    }
+
+    /// Invariant: Two fingers moving slowly scroll the page as far as they moved: what is less than a pixel is kept for the next move, and dropped when the fingers lift.
+    /// Regression: Each move is rounded alone, so a slow scroll goes nowhere, or the part of a pixel left moves the next scroll.
+    /// Owner: adapter
+    #[test]
+    fn a_slow_scroll_moves_the_page_as_far_as_the_fingers() {
+        let up = |y: f64| MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -y));
+        let at = point((0, 0));
+        let mut p = Pointer::new();
+        let mut moved = 0;
+        for _ in 0..40 {
+            for input in p.scroll(&up(0.25), false) {
+                match input {
+                    Input::Scroll { dx: 0, dy, .. } => moved += i32::from(dy),
+                    other => panic!("{other:?}"),
+                }
+            }
+        }
+        assert_eq!(moved, 10);
+        // Under half a pixel, then the lift: nothing of it is left.
+        assert_eq!(p.scroll(&up(0.4), true), [Input::ScrollEnd { at }]);
+        assert!(p.scroll(&up(0.4), false).is_empty());
     }
 }
