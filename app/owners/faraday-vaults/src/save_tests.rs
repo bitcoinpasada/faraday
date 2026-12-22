@@ -4,7 +4,7 @@ use faraday_app_test::{TestView, seen, with_show};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::{
     BackupLock, BackupRefusal, BackupSave, Change, Close, LockRefused, LockVault, Need, Part,
-    SaveFrom,
+    SaveFrom, wallet_same,
 };
 use faraday_kernel::{AnyChange, ChangeId, Ctx, Feature, Line};
 use faraday_keys::vault::VaultId;
@@ -12,7 +12,7 @@ use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_vault::records::kind;
 
-use crate::tests::{kept_open_for_tests, start};
+use crate::tests::{kept_open_for_tests, plan_save, plan_wallet, start};
 use crate::{Msg, State, Vaults};
 
 /// The words of each note `fx` gave.
@@ -328,7 +328,7 @@ fn key_save(id: VaultId, fp: Fingerprint, with: bool) -> BackupSave {
     let name = faraday_keys::fp_text(fp);
     BackupSave {
         vault: id,
-        wallet: faraday_testkit::musig_policy().expect("a wallet").id(),
+        wallet: wallet_same(&faraday_testkit::musig_policy().expect("a wallet")),
         parts: vec![(
             Need {
                 part: Part::Seed(0),
@@ -348,7 +348,11 @@ fn key_save(id: VaultId, fp: Fingerprint, with: bool) -> BackupSave {
 }
 
 /// `change` sent to the owner and its answer.
-fn asked<C: faraday_kernel::shared::Change>(state: &mut State, change: C, cx: &Ctx<'_>) -> C::Done {
+pub(crate) fn asked<C: faraday_kernel::shared::Change>(
+    state: &mut State,
+    change: C,
+    cx: &Ctx<'_>,
+) -> C::Done {
     let id = ChangeId {
         generation: 0,
         n: 1,
@@ -366,6 +370,10 @@ fn lock_of(state: &State, save: &BackupSave) -> BackupLock {
             id: state.open.store.vault_id(save.vault).expect("open"),
             needs: save.parts.iter().map(|p| p.0.clone()).collect(),
         }],
+        plan: {
+            let (policy, shape) = plan_wallet();
+            plan_save(&policy, &shape, Vec::new())
+        },
     }
 }
 

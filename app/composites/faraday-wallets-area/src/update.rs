@@ -1306,6 +1306,7 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
         answers: h.answers,
         checksum: h.checksum,
         id: h.id,
+        same: h.same,
         name: h.name,
         held: h.held,
         base: h.base,

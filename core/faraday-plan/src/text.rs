@@ -307,15 +307,59 @@ pub fn with_seals(text: &str, lines: &[SealLine]) -> Text {
     out
 }
 
-/// Whether two copies of a plan's text say the same plan. What each vault's
-/// copy says of its own does not count: the `seals` lines, which name the
-/// other vaults, and the `held` lines of the keys that wait for a backup.
+/// The lines of a plan's text that say the plan, in one order: not the `seals` and `held` lines,
+/// which a save keeps from the record before it, and with each spot's pieces in one order too, as
+/// a wallet whose keys are in another order lists the same plan.
+fn said(t: &str) -> Vec<Text> {
+    let mut lines: Vec<Text> = t
+        .lines()
+        .filter(|l| !l.starts_with("seals ") && !l.starts_with("held "))
+        .map(|l| {
+            let Some((at, holds)) = l.strip_prefix("spot ").and_then(|r| r.split_once(' ')) else {
+                return Text::of(l);
+            };
+            let mut holds: Vec<&str> = holds.split(' ').collect();
+            holds.sort_unstable();
+            text!("spot {at} {}", &*holds.join(" "))
+        })
+        .collect();
+    lines.sort_unstable_by(|a, b| a.as_str().cmp(b.as_str()));
+    lines
+}
+
+/// Whether two plans' texts, in the same seed numbers, say the same plan: every answer is
+/// compared, and not the lines a save keeps from the record before it (`seals`, `held`).
 pub fn same_plan(a: &str, b: &str) -> bool {
-    fn said(t: &str) -> impl Iterator<Item = &str> {
-        t.lines()
-            .filter(|l| !l.starts_with("seals ") && !l.starts_with("held "))
+    said(a) == said(b)
+}
+
+/// The lines as one text.
+fn joined(lines: &[Text]) -> Text {
+    let mut out = Text::new();
+    for l in lines {
+        out.push_str(l);
+        out.push('\n');
     }
-    said(a).eq(said(b))
+    out
+}
+
+/// Costs a SHA-256 of the text. What tells a plan of a wallet from another plan of it, whatever
+/// order the wallet's keys are in: `seeds` are its seeds' fingerprints as text, in the order the
+/// plan `answers` numbers them. A plan that cannot be renumbered (its shares hold the keys of one
+/// order) is told with its order.
+pub fn plan_digest(answers: &str, seeds: &[Text]) -> Text {
+    let mut order: Vec<&str> = seeds.iter().map(|s| &**s).collect();
+    order.sort_unstable();
+    let map: Option<Vec<usize>> = seeds
+        .iter()
+        .map(|s| order.iter().position(|o| *o == &**s))
+        .collect();
+    let told = match map.and_then(|m| renumber_seeds(&joined(&said(answers)), &m)) {
+        Some(t) => joined(&said(&t)),
+        None => text!("{}{}", &*joined(seeds), &*joined(&said(answers))),
+    };
+    let sha = faraday_crypto::sha256(told.as_bytes());
+    faraday_crypto::hex::encode_string(&sha[..16])
 }
 
 /// The fingerprints a plan's text lists as made here with their backup

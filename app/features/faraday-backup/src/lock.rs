@@ -8,7 +8,7 @@ use faraday_bip::policy::WalletId;
 use faraday_kernel::session::WalletView;
 use faraday_kernel::vaults::{
     BackupLock, BackupRefusal, BackupRefused, LockRefused, LockVault, read_vault, vault_others,
-    vault_tokens,
+    vault_tokens, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public};
 use faraday_plan::{Answers, Item, Shape};
@@ -26,6 +26,8 @@ pub struct Handover {
     pub checksum: Text,
     /// The wallet's id.
     pub id: WalletId,
+    /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+    pub same: Text,
     /// The wallet's name.
     pub name: Text,
     /// The keys the session holds for their backup, of this wallet's seeds.
@@ -225,6 +227,7 @@ impl BackUp {
         let store = vaults.open();
         let network = cx.view.session.keys().network();
         let made = self.answers().vaults_made(self.shape());
+        let same = wallet_same(&wallet.policy);
         made.into_iter()
             .map(|number| {
                 let saved = self
@@ -252,7 +255,7 @@ impl BackUp {
                         .into_iter()
                         .filter(|t| !saved.wrote.contains(t))
                         .collect(),
-                    others: vault_others(&read, &|p| p.id() == wallet.policy.id()),
+                    others: vault_others(&read, &|p| wallet_same(p) == same),
                 })
             })
             .collect()
@@ -260,10 +263,12 @@ impl BackUp {
 
     /// Lock and write: the vault owner is asked whether every vault of the plan holds what the plan
     /// puts in it now, and has the lock seal each. The checklist is handed over at its answer.
-    pub(crate) fn lock_and_write(&self, _cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
+    pub(crate) fn lock_and_write(&self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
         if let Some(why) = self.lock_refusal() {
             return Err(why);
         }
+        let wallet = self.wallet().and_then(|id| cx.view.session.wallet(id));
+        let wallet = wallet.ok_or(Refusal::NoWallet)?;
         let made = self.answers().vaults_made(self.shape());
         let vaults = made.into_iter().map(|number| {
             let saved = self.saved_into().iter();
@@ -277,6 +282,7 @@ impl BackUp {
         let vaults = vaults.collect::<Option<Vec<_>>>();
         let ask = BackupLock {
             vaults: vaults.ok_or(Refusal::UnlockFirst)?,
+            plan: self.plan_save(wallet, cx),
         };
         Ok(FlowFx::<BackUp>::none().change(ask, false, |_, done| {
             faraday_kernel::FlowMsg::Own(Own::LockAnswered(done))
@@ -331,6 +337,7 @@ impl BackUp {
             answers: self.answers().clone(),
             checksum: Text::of(wallet.policy.checksum()),
             id: wallet.policy.id(),
+            same: wallet_same(&wallet.policy),
             name: wallet.name.clone(),
             held,
             base: self.bases().to_vec(),

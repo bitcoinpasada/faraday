@@ -9,6 +9,7 @@ use faraday_vault::Record;
 use crate::{Msg, State, Vaults};
 
 mod add_file;
+mod backup_plan;
 mod copy_every;
 mod dice_entry;
 mod file_asked;
@@ -1757,7 +1758,7 @@ fn the_seals_outcome_is_matched_to_the_vault_under_the_name_it_wrote() {
 }
 
 /// The testkit's 2 of 3 wallet and a plan shape over its keys.
-fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
+pub(crate) fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
     use faraday_plan::{Seed, Shape};
     let text = faraday_testkit::savings();
     let bare = text.split('#').next().unwrap_or_default().to_string();
@@ -1914,7 +1915,7 @@ fn a_plan_kept_in_no_vault_deletes_only_the_flows_left_out_vaults() {
 }
 
 /// A plan save of `policy` with every field empty or default, for the tests that save one.
-fn plan_save(
+pub(crate) fn plan_save(
     policy: &faraday_bip::policy::WalletPolicy,
     shape: &faraday_plan::Shape,
     flow: Vec<faraday_keys::vault::VaultId>,

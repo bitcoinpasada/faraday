@@ -6,12 +6,13 @@ use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{self, Part, SealedCopy, key_token, plan_token, wallet_token};
 use faraday_kernel::{Carried, Notice, StepFlow};
 use faraday_keys::vault::OpenVaults;
+use faraday_plan::text::plan_digest;
 use faraday_text::Text;
 
 use crate::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::sticks::{Problem, Subject};
-use crate::tests::plan_after_lock::{SEEDS, past_the_lock, written};
+use crate::tests::plan_after_lock::{SEEDS, answers, at_lock, past_the_lock, written};
 
 /// The vault owner with `open` open, after a lock that sealed `sealed`.
 struct Owner {
@@ -120,8 +121,9 @@ fn refused(f: &BackupFlow) -> Option<(usize, Option<Part>)> {
 /// Owner: app
 #[test]
 fn a_wallets_vault_sealed_without_a_key_is_not_written() {
-    let id = "ab".repeat(32);
-    let public = || vec![wallet_token(&id), plan_token(&id)];
+    let same = "ab".repeat(16);
+    let plan = plan_digest(&answers(at_lock()).to_text(), &SEEDS.map(Text::of));
+    let public = || vec![wallet_token(&same), plan_token(&same, &plan)];
     let whole = || {
         let mut holds = public();
         holds.push(key_token(SEEDS[0], false));

@@ -877,7 +877,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         // Back up's Lock and write: whether every vault of the plan holds what the plan puts in it.
         AnyChange::Vaults(Change::BackupLock(ask)) => {
-            let answer = crate::backup_save::lock(state, &ask, cx);
+            let answer = crate::backup_save::lock(state, *ask, cx);
             Effects::none().done(id, Done::Vaults(vaults::Done::BackupLock(answer)))
         }
         // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.

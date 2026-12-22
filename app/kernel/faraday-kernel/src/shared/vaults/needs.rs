@@ -3,7 +3,7 @@
 //! is accepted, and where the vault is sealed. What the plan puts there is told by the tokens of
 //! `held.rs`, public facts, so the rule needs no key loaded and is asked after the lock too.
 
-use faraday_bip::policy::WalletId;
+use faraday_plan::text::plan_digest;
 use faraday_plan::{Answers, Mapped, Shape};
 use faraday_text::Text;
 
@@ -62,17 +62,17 @@ pub struct Planned<'a> {
     pub map: &'a Mapped,
     /// Each seed's fingerprint without its passphrase, as text; its name where that is not known.
     pub base: &'a [Text],
-    /// The wallet.
-    pub id: WalletId,
+    /// The wallet ([`super::held::wallet_same`]).
+    pub same: &'a str,
     /// The digest of each share's text ([`super::held::share_digest`]), by its number; `None` for
     /// one not known.
     pub shares: &'a [Option<Text>],
 }
 
-/// Everything the plan puts in its vault `v`, in the order it is written.
+/// Costs a SHA-256 of the answers where the vault keeps the plan. Everything the plan puts in its
+/// vault `v`, in the order it is written.
 #[must_use]
 pub fn vault_needs(p: &Planned<'_>, v: usize) -> Vec<Need> {
-    let id = p.id.to_hex();
     let name = |s: usize| p.shape.seeds.get(s).and_then(|x| x.name.get(..8));
     let one = |part, is| Need {
         part,
@@ -109,14 +109,18 @@ pub fn vault_needs(p: &Planned<'_>, v: usize) -> Vec<Need> {
     let shares = p.map.vault_shares(v).into_iter().map(|j| {
         let token = p.shares.get(j).cloned().flatten().and_then(|digest| {
             let n = u8::try_from(j + 1).ok()?;
-            Some(share_token(&id, n, &digest))
+            Some(share_token(p.same, n, &digest))
         });
         one(Part::Share(j), token)
     });
     let wallet = p.answers.wallet_in_vault(v);
-    let wallet = wallet.then(|| one(Part::Wallet, Some(wallet_token(&id))));
+    let wallet = wallet.then(|| one(Part::Wallet, Some(wallet_token(p.same))));
     let plan = p.answers.keeps_plan(v);
-    let plan = plan.then(|| one(Part::Plan, Some(plan_token(&id))));
+    let plan = plan.then(|| {
+        let seeds: Vec<Text> = p.shape.seeds.iter().map(|x| x.name.clone()).collect();
+        let digest = plan_digest(&p.answers.to_text(), &seeds);
+        one(Part::Plan, Some(plan_token(p.same, &digest)))
+    });
     seeds
         .chain(alone)
         .chain(strings)

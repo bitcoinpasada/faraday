@@ -7,7 +7,7 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{WalletSource, WalletView};
 use faraday_kernel::vaults::{
     BackupRefusal, BackupRefused, BackupSaved, Change, LockRefused, Need, Part, PutRefusal,
-    SaveFrom,
+    SaveFrom, wallet_same, wallet_token,
 };
 use faraday_kernel::{AnyChange, Ctx, StepFlow, WalletId};
 use faraday_keys::{Keys, fp_text};
@@ -190,10 +190,7 @@ fn a_vault_is_handed_over_with_what_it_held_before_the_first_save() {
     let _ = save_into(&mut flow, 0, None, &cx);
     let handed = lock_and_write(&mut flow, Ok(()), &cx).expect("handed over");
     let vault = handed.opens.first().expect("the plan's vault");
-    assert_eq!(
-        vault.before,
-        vec![Text::of(&format!("w{}", &*other.id().to_hex()))]
-    );
+    assert_eq!(vault.before, vec![wallet_token(&wallet_same(&other))]);
     let names = |p: &WalletPolicy| {
         let fps = p.keys().iter().filter_map(|k| k.fingerprint());
         fps.map(fp_text).collect::<Vec<_>>()

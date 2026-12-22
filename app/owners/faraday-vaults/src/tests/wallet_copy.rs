@@ -5,7 +5,7 @@ use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::vaults::{
-    self, Change, CopyStop, CopyVault, PutRefusal, WalletCopied, WalletCopy,
+    self, Change, CopyStop, CopyVault, PutRefusal, WalletCopied, WalletCopy, wallet_same,
 };
 use faraday_kernel::{AnyChange, ChangeId, Ctx, Done, KeyId, route};
 use faraday_keys::fp_text;
@@ -153,6 +153,7 @@ impl Round {
         let ask = WalletCopy {
             checksum: Text::of(policy.checksum()),
             id: Some(policy.id()),
+            same: Some(wallet_same(&policy)),
             name: Text::of("Savings"),
             vaults,
             shape,
@@ -189,6 +190,7 @@ impl Round {
         let ask = WalletCopy {
             checksum: self.ask.checksum.clone(),
             id: self.ask.id,
+            same: self.ask.same.clone(),
             name: self.ask.name.clone(),
             vaults: self.ask.vaults.clone(),
             shape: self.ask.shape.clone(),

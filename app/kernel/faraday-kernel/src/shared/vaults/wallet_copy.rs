@@ -14,10 +14,12 @@ use crate::message::Public;
 /// not at all. A vault is named by its identifier, never by a record's place: the owner finds the
 /// records itself, so a place that moved cannot name another key.
 pub struct WalletCopy {
-    /// The wallet's descriptor checksum: tells the wallet where the flow kept no id.
+    /// The wallet's descriptor checksum: tells the wallet where the flow kept no other name of it.
     pub checksum: Text,
-    /// The wallet's id.
+    /// The wallet's id: tells it with its keys in the order the answers number its seeds in.
     pub id: Option<WalletId>,
+    /// The wallet in any order of its keys ([`super::wallet_same`]).
+    pub same: Option<Text>,
     /// The wallet's name, for a description no vault holds.
     pub name: Text,
     /// Every vault the plan uses.

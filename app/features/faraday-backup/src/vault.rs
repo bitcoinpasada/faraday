@@ -5,7 +5,7 @@
 
 use faraday_kernel::vaults::{
     BackupSave, BackupSaved, Need, Part, Planned, SaveFrom, ShareText, first_missing, no_longer,
-    read_vault, share_digest, vault_needs, vault_tokens,
+    read_vault, share_digest, vault_needs, vault_tokens, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public, View};
 use faraday_keys::fp_text;
@@ -102,7 +102,7 @@ impl BackUp {
             answers: self.answers(),
             map: mapped,
             base: self.bases(),
-            id: wallet.policy.id(),
+            same: &wallet_same(&wallet.policy),
             shares: &shares,
         };
         let made = self.answers().vaults_made(self.shape());
@@ -266,7 +266,7 @@ impl BackUp {
         let wrote = self.saved_into().iter().find(|s| Some(s.id) == id);
         let save = BackupSave {
             vault,
-            wallet: wallet.policy.id(),
+            wallet: wallet_same(&wallet.policy),
             wrote: wrote.map(|s| s.wrote.clone()).unwrap_or_default(),
             without,
             plan: parts

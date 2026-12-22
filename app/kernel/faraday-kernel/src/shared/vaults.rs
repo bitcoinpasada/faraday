@@ -21,7 +21,7 @@ mod wallet_copy;
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 pub use held::{
     VaultRecord, key_token, passphrase_token, plan_token, read_vault, share_digest, share_token,
-    vault_others, vault_token, vault_tokens, wallet_token,
+    vault_others, vault_token, vault_tokens, wallet_same, wallet_token,
 };
 pub use needs::{Need, Part, Planned, first_missing, no_longer, vault_needs};
 pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
@@ -530,8 +530,8 @@ pub struct PlanSave {
 pub struct BackupSave {
     /// The open vault saved into.
     pub vault: VaultId,
-    /// The wallet, by its policy's id.
-    pub wallet: faraday_bip::policy::WalletId,
+    /// The wallet ([`wallet_same`]).
+    pub wallet: Text,
     /// Everything the plan puts in the vault, each with where it is written from.
     pub parts: Vec<(Need, SaveFrom)>,
     /// What this backup wrote into the vault before, as the last answer said it.
@@ -590,10 +590,13 @@ pub struct BackupSaved {
 
 /// Back up's **Lock and write** (`docs/BACKUP-FLOW.md` §10.2), asked of the vaults before the
 /// backup is handed over: every vault of the plan is open, can be sealed and holds what the plan
-/// puts in it, and each is then sealed by the lock whether or not it changed since it was opened.
+/// puts in it, the plan as it is now with it, and each is then sealed by the lock whether or not it changed since it was opened.
 pub struct BackupLock {
     /// Each vault of the plan.
     pub vaults: Vec<LockVault>,
+    /// The plan, saved first into each of them that keeps a copy of it, and taken out of each the
+    /// answers leave out of keeping one.
+    pub plan: PlanSave,
 }
 
 /// One vault of a [`BackupLock`].

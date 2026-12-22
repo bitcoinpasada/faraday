@@ -100,7 +100,7 @@ fn noted<'a>(list: &'a [([u8; 32], Vec<Text>)], id: &[u8; 32]) -> &'a [Text] {
 /// that keeps any record of another wallet, whose keys may come from it unseen.
 fn foreign(part: &WalletPart, mark: Mark, before: &[Text], others: &[Text]) -> Option<Foreign> {
     let held = |token: Text| before.iter().any(|t| t.eq_ignore_ascii_case(&token));
-    let id = part.id.as_ref();
+    let same = part.same.as_ref();
     let of = |s: usize| {
         let name = part.shape.seeds.get(s).map(|x| &x.name);
         name.into_iter().chain(part.base.get(s))
@@ -110,10 +110,10 @@ fn foreign(part: &WalletPart, mark: Mark, before: &[Text], others: &[Text]) -> O
         Mark::Seed(s) => of(s).any(|fp| held(key_token(fp, false)) || held(key_token(fp, true))),
         Mark::Pass(s) => of(s).any(|fp| held(key_token(fp, true))),
         Mark::PassAlone(s) => of(s).any(|fp| held(passphrase_token(fp))),
-        Mark::Wallet => id.is_some_and(|id| held(wallet_token(id))),
+        Mark::Wallet => same.is_some_and(|w| held(wallet_token(w))),
         // Whatever its text: another split of the description is another text of the share.
-        Mark::Share(j) => id.is_some_and(|id| {
-            let any = u8::try_from(j + 1).map(|n| share_token(id, n, ""));
+        Mark::Share(j) => same.is_some_and(|w| {
+            let any = u8::try_from(j + 1).map(|n| share_token(w, n, ""));
             any.is_ok_and(|any| before.iter().any(|t| t.starts_with(&*any)))
         }),
         Mark::Other => false,
@@ -223,7 +223,7 @@ impl BackupFlow {
             })
             .collect();
         if a.stickless(shape).is_some()
-            || waiting.iter().any(|&s| !self.on_a_stick(s, shape, a))
+            || waiting.iter().any(|&s| !self.on_a_stick(s, shape, m))
             || faraday_plan::kept_nowhere_on(shape, m, &waiting).is_some()
         {
             return Err(Stays::KeyWaits);
@@ -248,15 +248,15 @@ impl BackupFlow {
         Ok(())
     }
 
-    /// Whether a stick of the plan keeps seed `s`: that of a vault that holds it, or one that
+    /// Whether a stick of the plan keeps seed `s`: that of a vault that holds any of it, or one that
     /// carries a file of its own.
-    fn on_a_stick(&self, s: usize, shape: &Shape, a: &Answers) -> bool {
+    fn on_a_stick(&self, s: usize, shape: &Shape, m: &Mapped) -> bool {
         let Some(name) = shape.seeds.get(s).map(|x| x.name.to_lowercase()) else {
             return false;
         };
         self.slots.iter().enumerate().any(|(k, slot)| {
             let mut vaults = self.vaults_of(k).into_iter();
-            vaults.any(|v| a.vault_seeds(shape, v).contains(&s))
+            vaults.any(|v| m.seed_in_vault(v, s))
                 || slot
                     .files
                     .iter()

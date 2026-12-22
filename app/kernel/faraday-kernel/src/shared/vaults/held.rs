@@ -8,6 +8,8 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_keys::fp_text;
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId, codex32_share_header, key_identity};
+use faraday_plan::kept::seeds_of;
+use faraday_plan::text::plan_digest;
 use faraday_text::{Text, text};
 use faraday_vault::records::{field, kind};
 
@@ -105,22 +107,39 @@ pub fn string_token(fp: &str, k: u8, id: [u8; 4], index: u8) -> Text {
     )
 }
 
-/// The token of a wallet's description, told by the wallet's id whatever order its keys are in.
+/// Costs a SHA-256 of the description. What tells a wallet from another whatever order its
+/// description writes its keys in, where the order says nothing (`WalletPolicy::same_text`): the
+/// `same` of the tokens below. The wallet's own id is of the description as written.
 #[must_use]
-pub fn wallet_token(id: &str) -> Text {
-    text!("w{id}")
+pub fn wallet_same(policy: &WalletPolicy) -> Text {
+    let sha = faraday_crypto::sha256(policy.same_text().as_bytes());
+    faraday_crypto::hex::encode_string(&sha[..16])
 }
 
-/// The token of a backup plan kept for the wallet.
+/// The token of the description of the wallet `same` ([`wallet_same`]).
 #[must_use]
-pub fn plan_token(id: &str) -> Text {
-    text!("b{id}")
+pub fn wallet_token(same: &str) -> Text {
+    text!("w{same}")
+}
+
+/// The token of the wallet's backup plan of digest `digest` (`faraday_plan::text::plan_digest`).
+#[must_use]
+pub fn plan_token(same: &str, digest: &str) -> Text {
+    text!("b{same}:{digest}")
 }
 
 /// The token of share `n`, from 1, of the wallet, whose text has digest `digest`.
 #[must_use]
-pub fn share_token(id: &str, n: u8, digest: &str) -> Text {
-    text!("s{id}:{n}:{digest}")
+pub fn share_token(same: &str, n: u8, digest: &str) -> Text {
+    text!("s{same}:{n}:{digest}")
+}
+
+/// Costs a SHA-256 of the answers. The token of a plan's record, its description read as `policy`.
+fn plan_of(r: RecordView<'_>, policy: &WalletPolicy) -> Option<Text> {
+    let answers = r.public_text(field::PLAN_ANSWERS)?;
+    let seeds: Vec<Text> = seeds_of(policy).into_iter().map(fp_text).collect();
+    let digest = plan_digest(answers, &seeds);
+    Some(plan_token(&wallet_same(policy), &digest))
 }
 
 /// What tells record `r` of an open vault, read as `read`, from another: a token of one of the
@@ -132,15 +151,15 @@ pub fn vault_token(r: RecordView<'_>, read: &VaultRecord) -> Option<Text> {
         let fp = <[u8; 4]>::try_from(r.public(f)?).ok()?;
         Some(fp_text(Fingerprint(fp)))
     };
-    let id = || Some(read.policy.as_ref()?.id().to_hex());
+    let same = || Some(wallet_same(read.policy.as_ref()?));
     match read.kind {
         kind::KEY => Some(key_token(&fp_text(read.fp?), read.pass)),
-        kind::WALLET => Some(wallet_token(&id()?)),
-        kind::PLAN => Some(plan_token(&id()?)),
+        kind::WALLET => Some(wallet_token(&same()?)),
+        kind::PLAN => plan_of(r, read.policy.as_ref()?),
         kind::PASSPHRASE => Some(passphrase_token(&four(field::PASSPHRASE_KEY)?)),
         kind::WALLET_SHARE => {
             let n = *r.public(field::SHARE_NUMBER)?.first()?;
-            Some(share_token(&id()?, n, read.share.as_ref()?))
+            Some(share_token(&same()?, n, read.share.as_ref()?))
         }
         kind::CODEX32_SHARE => {
             let (k, set, index) = codex32_share_header(r)?;

@@ -27,6 +27,8 @@ pub struct Handed {
     pub checksum: Text,
     /// The wallet's id.
     pub id: WalletId,
+    /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+    pub same: Text,
     /// The wallet's name.
     pub name: Text,
     /// The keys the session holds for their backup, of this wallet's seeds kept on a stick.
@@ -396,6 +398,7 @@ impl BackupFlow {
         part.answers = h.answers.to_text();
         part.checksum = Some(checksum.clone());
         part.id = Some(h.id.to_hex());
+        part.same = Some(h.same);
         part.name = h.name.clone();
         for fp in &h.held {
             let t = Text::of(&fp.to_string());

@@ -3,7 +3,6 @@
 //! only for a vault that holds the key, or everything a wallet's plan puts in it. A copy of a vault
 //! without them is no backup of them.
 
-use faraday_bip::policy::WalletId;
 use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::{Need, Planned, SealedCopy, vault_needs};
 use faraday_kernel::{Ctx, View};
@@ -108,7 +107,7 @@ impl BackupFlow {
             answers: &answers,
             map: &map,
             base: &part.base,
-            id: WalletId::from_hex(part.id.as_ref()?)?,
+            same: part.same.as_ref()?,
             shares: &part.shares,
         };
         Some(vault_needs(&planned, v))

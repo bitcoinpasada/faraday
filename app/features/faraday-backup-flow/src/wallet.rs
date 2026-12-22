@@ -102,6 +102,8 @@ pub struct WalletPart {
     pub(crate) checksum: Option<Text>,
     /// The wallet's id (its whole descriptor), as hex.
     pub(crate) id: Option<Text>,
+    /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+    pub(crate) same: Option<Text>,
     /// The wallet's name.
     pub(crate) name: Text,
     /// The fingerprints, as text, of the keys that spend nothing until the last stick is written.
@@ -242,6 +244,7 @@ impl WalletPart {
             answers: Answers::default().to_text(),
             checksum: None,
             id: None,
+            same: None,
             name: Text::new(),
             held: Vec::new(),
             sealed: Vec::new(),
@@ -288,6 +291,9 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
     ));
     if let Some(id) = &w.id {
         out.push_str(&text!("wid\t{}\n", &**id));
+    }
+    if let Some(same) = &w.same {
+        out.push_str(&text!("wsame\t{}\n", &*clean(same)));
     }
     if !w.base.is_empty() {
         out.push_str(&text!(
@@ -404,6 +410,13 @@ pub(crate) fn read_line(
         ["wid", id] => match WalletId::from_hex(id) {
             Some(id) => {
                 part(wallet).id = Some(id.to_hex());
+                true
+            }
+            None => false,
+        },
+        ["wsame", same] => match faraday_crypto::hex::decode_exact::<16>(same) {
+            Some(_) => {
+                part(wallet).same = Some(Text::of(same));
                 true
             }
             None => false,
