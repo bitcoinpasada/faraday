@@ -658,6 +658,14 @@ pub struct FileView {
     pub secret: bool,
 }
 
+/// The fingerprint a passphrase file's name carries: `passphrase-` and eight hex digits, `.txt`,
+/// the key its passphrase makes with the words kept beside it. `None` for any other name.
+#[must_use]
+pub fn passphrase_file(name: &str) -> Option<&str> {
+    let fp = name.strip_prefix("passphrase-")?.strip_suffix(".txt")?;
+    (fp.len() == 8 && fp.bytes().all(|b| b.is_ascii_hexdigit())).then_some(fp)
+}
+
 /// What the Inbox's files give together (`main`'s `Found`), with each file by its handle and no
 /// byte of any: the fingerprint of a seed is public, the seed is not here.
 #[derive(Default)]

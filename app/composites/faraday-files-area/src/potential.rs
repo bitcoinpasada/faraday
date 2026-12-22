@@ -1,6 +1,6 @@
 //! A wallet made of a seed no wallet here names, or of an account key no wallet here uses, from
 //! its row of the Found panel (`main`'s `Potential` and its sheet). A seed's files, those of the first
-//! way the session lists to it, are read once as the sheet opens, one after the other, and their
+//! way Load would try, are read once as the sheet opens, one after the other, and their
 //! text held, wiping, for as long as the sheet is up; a passphrase, typed
 //! twice, is held by the passphrase field alone. Make loads the key with that passphrase, then the
 //! wallets of the Inbox that name the key, or else a single-key wallet of the kind chosen. An
@@ -11,7 +11,7 @@ use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    AddKey, AddRefusal, AddWallet, FileKind, FoundSeed, KeyInput, ReadFile, WalletSource,
+    AddKey, AddRefusal, AddWallet, FoundSeed, KeyInput, ReadFile, WalletSource,
 };
 use faraday_kernel::{
     AtLock, Ctx, Effects, FileId, Job, JobKind, KeyId, Public, Ticket, View, Waiting, WalletId,
@@ -24,7 +24,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::potential_words as words;
-use crate::together_load::{Part, Way, held, key_of, ways_of};
+use crate::together_load::{Part, Way, held, key_of, opened_ways};
 use crate::update::Refusal;
 use crate::{Msg, Out, State};
 
@@ -161,7 +161,17 @@ pub(crate) struct Potential {
     #[lock(public)]
     name: Text,
     #[lock(session)]
+    waits: Waits,
+}
+
+/// What the sheet waits for. Its counts outlive a sheet ([`Waits::carry`]): one that began again
+/// from one would take the answer a sheet closed before it still has coming.
+#[derive(AtLock, Default)]
+pub(crate) struct Waits {
+    /// A file of the seed.
+    #[lock(session)]
     reading: Waiting,
+    /// The job that works out the key the passphrase makes.
     #[lock(session)]
     working: Waiting,
     /// Make's ask of the session, of the key and then of the wallet.
@@ -169,22 +179,26 @@ pub(crate) struct Potential {
     making: Waiting,
 }
 
+impl Waits {
+    /// The waits for the next sheet: nothing is awaited, and no ticket given before is given again.
+    pub(crate) fn carry(&mut self) -> Waits {
+        Waits {
+            reading: self.reading.carry(),
+            working: self.working.carry(),
+            making: self.making.carry(),
+        }
+    }
+}
+
 /// The seed of fingerprint `of` that no wallet names, which file `id` is one of, and the files it
-/// is read from: the first way the session lists to it, or its key line. Compares only.
+/// is read from: the first way Load would try. Compares only.
 fn seed_of<'a>(view: &View<'a>, id: FileId, of: Fingerprint) -> Option<(&'a FoundSeed, Way)> {
     let found = view.session.found();
     let seed = found
         .potential()
         .into_iter()
         .find(|s| s.fingerprint == of && s.files().any(|f| f == id))?;
-    let line = |f: &FileId| {
-        let mut inbox = view.session.inbox().iter();
-        inbox.any(|x| x.id == *f && x.kind == FileKind::KeyLine)
-    };
-    let way = match ways_of(view, seed).into_iter().next() {
-        Some(way) => way,
-        None => vec![(seed.files().find(line)?, Part::Line)],
-    };
+    let way = opened_ways(view, seed).into_iter().next()?;
     Some((seed, way))
 }
 
@@ -246,7 +260,7 @@ fn copies(read: &[SecretText]) -> Vec<SecretText> {
 }
 
 impl Potential {
-    fn new(files: Vec<FileId>, of: Of, kind: Kind) -> Potential {
+    fn new(files: Vec<FileId>, of: Of, kind: Kind, waits: Waits) -> Potential {
         let with = match &of {
             Of::Seed { fingerprint, .. } => Some(*fingerprint),
             Of::Account { .. } => None,
@@ -269,10 +283,13 @@ impl Potential {
             problem: None,
             again: false,
             name: Text::new(),
-            reading: Waiting::default(),
-            working: Waiting::default(),
-            making: Waiting::default(),
+            waits,
         }
+    }
+
+    /// The waits, for the sheet that comes after.
+    pub(crate) fn into_waits(mut self) -> Waits {
+        self.waits.carry()
     }
 
     /// Whether every file of the seed is read.
@@ -284,7 +301,7 @@ impl Potential {
     /// load would drop.
     pub(crate) fn loads_alone(&self) -> bool {
         matches!(self.of, Of::Seed { alone: true, .. })
-            && !self.making.live()
+            && !self.waits.making.live()
             && !self.pass.holds_any()
     }
 
@@ -306,7 +323,7 @@ impl Potential {
     /// Whether Make has nothing to make yet: the two fields differ, what a hardware keyboard typed
     /// was not shown once, or the key they make is not worked out.
     pub(crate) fn waits(&self) -> bool {
-        self.making.live()
+        self.waits.making.live()
             || (self.of_seed()
                 && (!self.whole() || self.with.is_none() || self.differs() || self.pass.waits()))
     }
@@ -316,7 +333,7 @@ impl Potential {
         let Some((id, _)) = self.left.first().copied() else {
             return Effects::none();
         };
-        let ticket = self.reading.begin();
+        let ticket = self.waits.reading.begin();
         Effects::none().change(ReadFile(id), ticket, |ticket, done| {
             Msg::PotentialRead(ticket, done.map_err(|r| r.file_text().unwrap_or_default()))
         })
@@ -342,11 +359,11 @@ impl Potential {
         if self.pass.is_empty() {
             self.with = Some(*fingerprint);
             self.again = false;
-            self.working.forget();
+            self.waits.working.forget();
             return Effects::none();
         }
         self.with = None;
-        if self.working.live() {
+        if self.waits.working.live() {
             self.again = true;
             return Effects::none();
         }
@@ -354,7 +371,7 @@ impl Potential {
             return Effects::none();
         }
         let asked = self.asked();
-        let ticket = self.working.begin();
+        let ticket = self.waits.working.begin();
         let work_in = Work { ticket, asked };
         Effects::none().job(Job::new(WITH_PASSPHRASE, work_in, work))
     }
@@ -397,7 +414,7 @@ impl Potential {
             let descriptor = self.kind.descriptor(key.as_str());
             return self.add_wallet(name, &descriptor, words::account_source(), cx);
         }
-        let ticket = self.making.begin();
+        let ticket = self.waits.making.begin();
         Effects::none().change(self.asked(), ticket, Msg::PotentialKey)
     }
 
@@ -417,7 +434,7 @@ impl Potential {
             }
         };
         self.name = name.clone();
-        let ticket = self.making.begin();
+        let ticket = self.waits.making.begin();
         Effects::none().change(
             AddWallet {
                 policy,
@@ -445,11 +462,12 @@ pub(crate) fn open_seed(
         alone: seed.files().count() > 1 && !seed.loaded,
     };
     state.menus.close();
+    let waits = state.menus.waits.carry();
     let files = way.iter().map(|(id, _)| *id).collect();
     let sheet = state
         .menus
         .potential
-        .insert(Potential::new(files, of, Kind::default()));
+        .insert(Potential::new(files, of, Kind::default(), waits));
     sheet.left = way;
     sheet.next()
 }
@@ -467,7 +485,9 @@ pub(crate) fn open_account(state: &mut State, id: FileId, view: &View<'_>) {
         fixed: kind.is_some(),
     };
     state.menus.close();
-    state.menus.potential = Some(Potential::new(vec![id], of, kind.unwrap_or_default()));
+    let waits = state.menus.waits.carry();
+    let kind = kind.unwrap_or_default();
+    state.menus.potential = Some(Potential::new(vec![id], of, kind, waits));
 }
 
 /// A file of the seed is read: held for Make, and the next read, or with the last in what
@@ -480,7 +500,7 @@ pub(crate) fn read(
     let Some(p) = state.menus.potential.as_mut() else {
         return Effects::none();
     };
-    if !p.reading.take(ticket) || p.left.is_empty() {
+    if !p.waits.reading.take(ticket) || p.left.is_empty() {
         return Effects::none();
     }
     let bytes = match answer {
@@ -533,7 +553,7 @@ pub(crate) fn worked(
     let Some(p) = state.menus.potential.as_mut() else {
         return Effects::none();
     };
-    if !p.working.take(ticket) {
+    if !p.waits.working.take(ticket) {
         return Effects::none();
     }
     if std::mem::take(&mut p.again) {
@@ -615,7 +635,7 @@ pub(crate) fn key_added(
     let Some(p) = state.menus.potential.as_mut() else {
         return Effects::none();
     };
-    if !p.making.take(ticket) {
+    if !p.waits.making.take(ticket) {
         return Effects::none();
     }
     let added = match done {
@@ -665,7 +685,7 @@ pub(crate) fn wallet_added(
     let Some(p) = state.menus.potential.as_mut() else {
         return Effects::none();
     };
-    if !p.making.take(ticket) {
+    if !p.waits.making.take(ticket) {
         return Effects::none();
     }
     match done.map_err(|boxed| *boxed) {

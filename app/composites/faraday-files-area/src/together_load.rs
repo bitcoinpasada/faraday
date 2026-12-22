@@ -8,7 +8,9 @@
 //! kept of a load a lock, a read refused or a second load ends.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::shared::session::{AddKey, FileKind, FoundSeed, KeyInput, ReadFile};
+use faraday_kernel::shared::session::{
+    AddKey, FileKind, FoundSeed, KeyInput, ReadFile, passphrase_file,
+};
 use faraday_kernel::{AtLock, Effects, FileId, KeyId, Public, Ticket, View, Waiting};
 use faraday_port::bytes::Bytes;
 use faraday_text::Text;
@@ -42,8 +44,25 @@ pub(crate) fn seed_of(view: &View<'_>, of: Fingerprint) -> Option<(Text, Vec<Way
         .seeds
         .iter()
         .find(|s| s.fingerprint == of && s.files().count() > 1 && !s.loaded)?;
-    let ways = ways_of(view, seed);
+    let ways = opened_ways(view, seed);
     (!ways.is_empty()).then(|| (seed.label.clone(), ways))
+}
+
+/// The ways to a seed the person opened from its row: [`ways_of`], or, for one held only as key
+/// lines, each of those, which load when the person opens them (KEY-FORMS §6.3). Compares only.
+pub(crate) fn opened_ways(view: &View<'_>, seed: &FoundSeed) -> Vec<Way> {
+    let ways = ways_of(view, seed);
+    if !ways.is_empty() {
+        return ways;
+    }
+    let line = |id: &FileId| {
+        let mut inbox = view.session.inbox().iter();
+        inbox.any(|f| f.id == *id && f.kind == FileKind::KeyLine)
+    };
+    seed.files()
+        .filter(line)
+        .map(|id| vec![(id, Part::Line)])
+        .collect()
 }
 
 /// The ways to a seed the session lists, in its order, each loaded by itself: those of shares
@@ -69,7 +88,7 @@ fn parts_of(view: &View<'_>, files: &[FileId]) -> Option<Way> {
         .map(|id| {
             let f = inbox.iter().find(|f| f.id == *id)?;
             let name = f.name.as_str();
-            let pass = name.starts_with("passphrase-") && name.ends_with(".txt");
+            let pass = passphrase_file(name).is_some();
             Some((*id, f.kind, pass))
         })
         .collect::<Option<_>>()?;

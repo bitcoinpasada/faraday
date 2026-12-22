@@ -61,6 +61,9 @@ pub(crate) struct Menus {
     /// The sheet that makes a wallet of a seed or an account key of the Inbox, while it is up.
     #[lock(session)]
     pub(crate) potential: Option<crate::potential::Potential>,
+    /// The waits of that sheet while none is up, their counts carried from one to the next.
+    #[lock(session)]
+    pub(crate) waits: crate::potential::Waits,
     /// The rename the session has been asked and not answered.
     #[lock(session)]
     pub(crate) waiting: Waiting,
@@ -81,6 +84,7 @@ impl Menus {
             deleting: None,
             adding: None,
             potential: None,
+            waits: Default::default(),
             waiting: Waiting::default(),
             reading: Waiting::default(),
         }
@@ -94,7 +98,9 @@ impl Menus {
         self.details = None;
         self.deleting = None;
         self.adding = None;
-        self.potential = None;
+        if let Some(sheet) = self.potential.take() {
+            self.waits = sheet.into_waits();
+        }
         self.waiting.forget();
         self.reading.forget();
     }
