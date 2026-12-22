@@ -61,7 +61,7 @@ fn paying(values: &[u64]) -> Transaction {
     tx
 }
 
-/// Invariant: Outputs that come to more than the most money there is are refused, and ones that come to exactly that are not.
+/// Invariant: Outputs that come to more than the most money there is are refused, also where their sum passes a u64, and ones that come to exactly that are not.
 /// Regression: An output total that overflowed a u64 panicked or showed a small fee (main 50cce374a).
 /// Owner: app
 #[test]
@@ -69,6 +69,10 @@ fn outputs_over_the_most_money_are_refused() {
     let max = Amount::MAX_MONEY.to_sat();
     assert!(matches!(
         no_wallets(&paying(&[max, 1]), &[]),
+        Err(Refused::OutputsOverMaxMoney)
+    ));
+    assert!(matches!(
+        no_wallets(&paying(&[u64::MAX, u64::MAX]), &[]),
         Err(Refused::OutputsOverMaxMoney)
     ));
     assert!(no_wallets(&paying(&[max]), &[]).is_ok());
