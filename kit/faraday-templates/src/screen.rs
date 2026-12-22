@@ -171,11 +171,17 @@ pub struct Keyboard<'s, R> {
     pub lift: f32,
     /// Up whether or not a typed field is focused (a keyboard of a page that is only a keypad).
     pub always: bool,
-    /// Up on the wide layout, where the bar's keyboard button brought it up.
+    /// Brought up by hand, by the bar's keyboard button or the small panel's Show keyboard.
     pub up: bool,
-    /// The wide window's keyboard button, its press and tip: the template adds it to the top
-    /// app bar's tools while typing goes somewhere (K20). The small panel never has it.
+    /// Hidden by hand on the small panel: a field focused there raises none until one is pressed.
+    pub down: bool,
+    /// The keyboard button, its press and tip: the template adds it to the top app bar's tools
+    /// while typing goes somewhere (K20). The small panel's sends the keyboard's own Show or
+    /// Hide instead of this press.
     pub button: Option<(R, Shown<'s>)>,
+    /// The words of the small panel's ⋮ rows, Show keyboard and Hide keyboard; `None` where the
+    /// small panel has no keyboard button.
+    pub rows: Option<(Shown<'s>, Shown<'s>)>,
 }
 
 impl<'s, R> Keyboard<'s, R> {
@@ -199,7 +205,9 @@ impl<'s, R> Keyboard<'s, R> {
             lift: 0.0,
             always: false,
             up: false,
+            down: false,
             button: None,
+            rows: None,
         }
     }
 }
@@ -384,28 +392,61 @@ impl<'s, R> FrameModel<'s, R> {
     }
 }
 
-/// The wide window's keyboard button as a bar tool (04 K20): only on the wide layout, and only
-/// while typing goes somewhere (or the keyboard is a keypad's, `always`), lit while the keyboard
-/// is up. It must stay on the bar: folded into the ⋮, its row would go a frame after the menu
-/// opens (the menu clears the page's fields, so typing goes nowhere). No product's wide bar has
-/// a ⋮ today.
+/// The small panel's keyboard button as it was last drawn with its menu shut: whether typing
+/// went somewhere, and whether the keyboard was up.
+const KEYBOARD_TOOL: Anchor = Anchor {
+    scope: "faraday-templates.screen.keyboard",
+    n: 1,
+};
+
+/// The keyboard button as a bar tool (04 K20), only while typing goes somewhere (or the
+/// keyboard is a keypad's, `always`), lit while the keyboard is up (`up`). On the wide layout it
+/// sends the button's own press and must stay on the bar: folded into the ⋮, its row would go a
+/// frame after the menu opens (the menu clears the page's fields, so typing goes nowhere). No
+/// product's wide bar has a ⋮ today. On the small panel it sends the keyboard's Show or Hide,
+/// its ⋮ row saying which, and while the menu is open (`menu_open`) it stays as it was when the
+/// menu opened.
 fn keyboard_tool<'t, R: Pressed>(
-    keyboard: Option<&Keyboard<'t, R>>,
+    (keyboard, up, menu_open): (Option<&Keyboard<'t, R>>, bool, bool),
     placed: usize,
-    ui: &Ui<'_, R>,
+    ui: &mut Ui<'_, R>,
 ) -> Option<BarTool<'t, R>> {
     let k = keyboard?;
     let (press, tip) = k.button.as_ref()?;
-    if ui.compact || !(k.always || ui.typing().is_some()) {
-        return None;
+    let goes = u8::try_from(placed).unwrap_or(u8::MAX);
+    let offered = k.always || ui.typing().is_some();
+    if !ui.compact {
+        return offered.then(|| BarTool {
+            icon: Icon::Keyboard.into(),
+            tip: tip.clone(),
+            row: tip.clone(),
+            press: press.clone(),
+            lit: k.up,
+            goes,
+        });
     }
-    Some(BarTool {
+    let ((show, hide), act) = (k.rows.as_ref()?, k.model.act?);
+    let (offered, up) = if menu_open {
+        let kept = ui.kept_heights(KEYBOARD_TOOL, [0; 4]);
+        let was = |i| kept.and_then(|h| h.get(i)).is_some_and(|v| *v > 0.0);
+        (was(0), was(1))
+    } else {
+        let as_one = |is| f32::from(u8::from(is));
+        ui.keep_heights(KEYBOARD_TOOL, [0; 4], &[as_one(offered), as_one(up)]);
+        (offered, up)
+    };
+    let (row, press) = if up {
+        (hide, act(keyboard::OskPress::Hide))
+    } else {
+        (show, act(keyboard::OskPress::Show))
+    };
+    offered.then(|| BarTool {
         icon: Icon::Keyboard.into(),
         tip: tip.clone(),
-        row: tip.clone(),
-        press: press.clone(),
-        lit: k.up,
-        goes: u8::try_from(placed).unwrap_or(u8::MAX),
+        row: row.clone(),
+        press,
+        lit: up,
+        goes,
     })
 }
 
@@ -642,10 +683,11 @@ pub fn draw<'s, R: Pressed, O>(
     // window while the bar's keyboard button has it up (K20), of the kind
     // that field takes: the runtime lends what the last frame's focused field took, so the page
     // is given what that keyboard leaves before it is drawn.
+    let rises = ui
+        .typing()
+        .is_some_and(faraday_atoms::KeyKind::rises_by_itself);
     let osk = frame.keyboard.as_ref().filter(|k| {
-        k.always
-            || (ui.compact && ui.typing().is_some())
-            || (!ui.compact && k.up && ui.typing().is_some())
+        k.always || (ui.compact && rises && !k.down) || (k.up && ui.typing().is_some())
     });
     let kb_kind = osk.map(|k| keyboard::kind_for(k.model.kind, ui.typing()));
     let kb_h = kb_kind.map_or(0.0, |kind| keyboard::height(kind, ui.compact));
@@ -712,9 +754,11 @@ pub fn draw<'s, R: Pressed, O>(
         .as_ref()
         .map(|way| flow_bar(&frame.top, way, ui.compact));
     let bar = flow_top.as_ref().unwrap_or(&frame.top);
-    // The wide window's keyboard button joins the bar's tools where typing goes somewhere (K20).
+    // The keyboard button joins the bar's tools where typing goes somewhere (K20).
     let with_button;
-    let bar = match keyboard_tool(frame.keyboard.as_ref(), bar.tools.len(), ui) {
+    let menu_open = bar.more.as_ref().is_some_and(|more| more.open);
+    let keyboard = (frame.keyboard.as_ref(), osk.is_some(), menu_open);
+    let bar = match keyboard_tool(keyboard, bar.tools.len(), ui) {
         Some(tool) => {
             let mut b = bar.clone();
             b.tools.push(tool);
@@ -858,6 +902,12 @@ pub fn draw<'s, R: Pressed, O>(
         if let Some((field, _)) = route {
             ui.keyboard_types_into(field, from);
         }
+    }
+    // A keyboard hidden on the small panel comes back with a press on a field.
+    if let Some(k) = frame.keyboard.as_ref().filter(|k| ui.compact && k.down)
+        && let Some(act) = k.model.act
+    {
+        ui.keyboard_follows_fields(&act(keyboard::OskPress::Show));
     }
     // The notices that stay, over the page and any sheet at the foot of the window (above the
     // keyboard), the first lowest; the page's note above them. One Back and Escape close is drawn
@@ -1012,7 +1062,12 @@ fn keyboard_over_sheets<R: Pressed>(
         keyboard_button(b, ui);
         return;
     }
-    let Some(tool) = keyboard_tool(frame.keyboard.as_ref(), 0, ui).filter(|_| wanted) else {
+    // The small panel's sheets have no bar, and so no button.
+    if ui.compact || !wanted {
+        return;
+    }
+    let keyboard = (frame.keyboard.as_ref(), false, false);
+    let Some(tool) = keyboard_tool(keyboard, 0, ui) else {
         return;
     };
     ui.ox = ox + side_w;
@@ -1167,7 +1222,7 @@ mod tests {
             tip: Shown::plain("Back to Wallets"),
             press: P(10),
         });
-        m.top.more = Some(nav::More {
+        m.top.more = Some(More {
             press: P(20),
             tip: Shown::plain("More"),
             open,
@@ -1501,7 +1556,9 @@ mod tests {
             lift: 0.0,
             always: true,
             up: false,
+            down: false,
             button: None,
+            rows: None,
         });
         let (room, _) = room_of(&m, true);
         let kb = keyboard::height(keyboard::KeyboardKind::Pin, true);
@@ -1571,5 +1628,77 @@ mod tests {
         assert!(out.hits.iter().any(|h| h.press == P(7)), "typing, wide");
         let (_, out) = room_typing(&m, true, typing);
         assert!(!out.hits.iter().any(|h| h.press == P(7)), "small panel");
+    }
+
+    /// Invariant: On the small panel a keyboard button the bar had no room for is a row of the ⋮, saying Hide while the keyboard was up, and it stands in the menu though the menu takes the field's typing.
+    /// Regression: The row left the menu a frame after it came up, the field it was offered for cleared by the menu, so a crowded bar had no way to the keyboard.
+    /// Owner: kit
+    #[test]
+    fn the_keyboards_row_stands_in_the_small_panels_menu() {
+        fn act(p: keyboard::OskPress) -> P {
+            match p {
+                keyboard::OskPress::Hide => P(10),
+                keyboard::OskPress::Show => P(11),
+                _ => P(9),
+            }
+        }
+        let mut m = model("Home", 0);
+        m.keyboard = Some(Keyboard {
+            button: Some((P(7), Shown::plain("Keyboard"))),
+            rows: Some((Shown::plain("Show"), Shown::plain("Hide"))),
+            ..Keyboard::for_fields(Shown::plain("Done"), keyboard::Keys::default(), act)
+        });
+        // Tools that stay on the bar until after the keyboard's button has gone in.
+        m.top.tools = (0..14)
+            .map(|i| BarTool {
+                icon: Icon::SEARCH.into(),
+                tip: Shown::plain("Tool"),
+                row: Shown::plain("Tool"),
+                press: P(100 + i),
+                lit: false,
+                goes: u8::MAX,
+            })
+            .collect();
+        let mut motion = faraday_atoms::MotionStore::new();
+        let mut draw_in = |m: &FrameModel<'_, P>, typing, now_ms| {
+            let mut c = canvas(160);
+            frame_in(&mut c, &at_rest(None), (&mut motion, now_ms), |ui| {
+                ui.compact = true;
+                ui.set_typing(typing);
+                draw(
+                    anchor(1),
+                    m,
+                    ui,
+                    |_| {},
+                    &[] as &[(Anchor, ())],
+                    |_, _| {},
+                    None,
+                    None,
+                    None,
+                );
+            })
+        };
+        m.top.more = Some(More {
+            press: P(20),
+            tip: Shown::plain("More"),
+            open: false,
+            first: Vec::new(),
+            last: Vec::new(),
+            close: P(21),
+            close_label: Shown::plain("Close"),
+        });
+        let out = draw_in(&m, Some(faraday_atoms::KeyKind::Text), 0);
+        assert!(!out.hits.iter().any(|h| h.press == P(10)), "not on the bar");
+        if let Some(more) = m.top.more.as_mut() {
+            more.open = true;
+        }
+        // The menu has come up by the second frame, long after the first.
+        draw_in(&m, None, 0);
+        let out = draw_in(&m, None, 10_000);
+        assert!(
+            out.hits.iter().any(|h| h.press == P(10)),
+            "Hide, in the menu"
+        );
+        assert!(!out.hits.iter().any(|h| h.press == P(11)));
     }
 }

@@ -153,6 +153,10 @@ mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
 #[cfg(test)]
+mod keyboard_hide;
+#[cfg(test)]
+mod keyboard_shift;
+#[cfg(test)]
 mod keys_as_us;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
@@ -4253,9 +4257,9 @@ fn the_on_screen_keyboard_types_into_the_focused_field() {
         run.draws_where(key('Q')) && !run.draws_where(key('q')),
         "Shift gives capitals"
     );
-    // The node's words are kept in small letters: the two keys typed are in the field.
+    // The node's words are kept in small letters: the two keys typed are in the field. The
+    // capital was the one letter Shift made.
     run.touch_where(key('Q'));
-    run.touch(&Press::App(AppPress::Shift));
     run.touch_where(key('w'));
     run.rest();
     assert!(shows(&run, "qw"), "{:?}", run.texts());
@@ -6538,11 +6542,11 @@ fn the_wide_keyboard_button_brings_the_keyboard_up_and_puts_it_away() {
     assert!(words_letter(&run).is_none(), "leaving the page put it away");
 }
 
-/// Invariant: The small panel's bar and its ⋮ menu have no keyboard button; its keyboard rises by itself.
+/// Invariant: The small panel's keyboard rises by itself, and neither its bar nor its ⋮ menu presses the wide window's keyboard button: theirs shows or hides it.
 /// Regression: The wide window's keyboard tool leaked onto the small panel's bar.
 /// Owner: app
 #[test]
-fn the_small_panel_has_no_keyboard_button() {
+fn the_small_panel_never_presses_the_wide_keyboard_button() {
     let mut run = at_seed_type();
     assert!(words_letter(&run).is_some(), "the keyboard rises by itself");
     assert!(!has(&run, &Press::App(AppPress::Keyboard)));

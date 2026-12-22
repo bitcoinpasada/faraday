@@ -433,6 +433,7 @@ impl<A: Pressed> Ui<'_, A> {
         self.fields.clear();
         self.focus_keys = None;
         self.keyboard = None;
+        self.keyboard_follows.clear();
         self.hits.clear();
         self.tab.clear();
         self.tips.clear();

@@ -993,7 +993,8 @@ pub struct KeyboardModel<'s, A> {
     pub done: Shown<'s>,
     /// The keys that can be pressed ([`ALL_KEYS`] for every one).
     pub enabled: KeyMask,
-    /// What the keys that are not typing (Shift, the symbol layer, Show, Hide) send; `None` for
+    /// What the keys that are not typing (Shift, the symbol layer, Show, Hide) send, and what a
+    /// field's letter that turns Shift off sends after itself; `None` for
     /// a keyboard the screen template raises for the focused field, whose layers are not kept
     /// yet: those keys are drawn and press nothing.
     pub act: Option<fn(OskPress) -> A>,
@@ -1011,7 +1012,8 @@ pub fn kind_for(own: KeyboardKind, typing: Option<faraday_atoms::KeyKind>) -> Ke
         Some(KeyKind::Pinyin) => KeyboardKind::Pinyin,
         Some(KeyKind::Zhuyin) => KeyboardKind::Zhuyin,
         Some(KeyKind::Hex) => KeyboardKind::Hex,
-        Some(KeyKind::Path) => KeyboardKind::Path,
+        Some(KeyKind::Path | KeyKind::PathByHand) => KeyboardKind::Path,
+        Some(KeyKind::Address) => KeyboardKind::Address,
     }
 }
 
@@ -1139,6 +1141,17 @@ fn keys_drawn<A: Pressed>(
         };
         // A dimmed key presses nothing.
         let action = if cap.enabled { action } else { None };
+        // A field's letter that turns Shift off (`Keys::press`) sends the keyboard's own press
+        // after it. The address keyboard's Shift is base58, not a capital, and stays on.
+        if typing.is_some() && kind != KeyboardKind::Address && matches!(press, OskPress::Char(_)) {
+            let mut after = keys;
+            after.press(press);
+            if after.shift != keys.shift
+                && let (Some(key), Some(act)) = (action.clone(), m.act)
+            {
+                ui.keyboard_follows(key, act(press));
+            }
+        }
         ui.key_in(shape, &label, look, action);
         let mid = |dx: f32| (kx + kw / 2.0 - dx, ky + kh / 2.0 - dx);
         let (ix, iy) = mid(9.0);

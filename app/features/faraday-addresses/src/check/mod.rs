@@ -118,6 +118,8 @@ pub enum CheckPress {
     Another,
     /// The field's box: typing goes to it.
     Field(faraday_text_field::Press),
+    /// A key typed in the field, from the route the runtime sends keys through (04 §12.6.7).
+    Key(faraday_port::event::Typed),
     /// A way over from the find on show: open its wallet, or make a wallet of its account.
     Way(crate::Way),
 }

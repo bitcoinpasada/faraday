@@ -573,7 +573,7 @@ fn a_words_file_in_files_is_spent_from_by_its_menu() {
 }
 
 /// Invariant: Where What do you have? asks for the wallet's description, its Scan the descriptor opens the tab's scanner named for what it asks for, and the tab still takes a seed read there.
-/// Regression: The scanner opened from that question was titled for anything (main db0b428b9), or took the descriptor alone.
+/// Regression: The scanner opened from that question took the descriptor alone, or was titled for anything (main db0b428b9)
 /// Owner: app
 #[test]
 fn the_descriptors_scanner_says_what_it_asks_for() {
