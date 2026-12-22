@@ -282,7 +282,7 @@ fn a_tools_pages_field_raises_the_keyboard_and_takes_its_keys() {
         ))) if osk(t, 'q'))
     });
 
-    let mut run = with_typed(ORDINARY);
+    let mut run = Run::start();
     open_decode(&mut run);
     run.bring_where(|p| *p == decode(faraday_decode::DecodePress::TypeIt));
     run.rest();
