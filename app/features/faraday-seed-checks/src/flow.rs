@@ -472,6 +472,8 @@ impl AtLock for Flow {
         self.comparing.forget();
         self.taking.forget();
         self.filing.forget();
+        self.setup_taking.forget();
+        self.setup_name = None;
         self.compare = None;
         self.words.clear();
         AtLock::at_lock(&mut self.pass);

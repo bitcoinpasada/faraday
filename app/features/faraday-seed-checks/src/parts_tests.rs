@@ -329,3 +329,37 @@ fn a_stick_drops_the_shares_waiting_and_not_the_strings_typed() {
     line(&mut s, STRINGS[1], &v);
     assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
 }
+
+/// Invariant: A scan asked on the Seed card and answered once the parts typed there made its key, or wait for their passphrase, is dropped: the key read stays the one checked, and the card opened again takes no answer of that scan.
+/// Regression: The scan's answer was taken whatever card was open, so a code read late put its seed in place of the key a person was checking.
+/// Owner: app
+#[test]
+fn a_scan_answered_after_the_seed_card_is_left_is_dropped() {
+    let v = view();
+    let scan = Press::Ways(faraday_ways_in::Press::Scan);
+    let late = |s: &mut State| {
+        for text in [&faraday_testkit::test_words("bacon"), SHARES[0]] {
+            send(s, Msg::Own(Own::Scanned(SecretText::of(text))), &v);
+        }
+        let code = faraday_port::bytes::Bytes::new(vec![7; 16]);
+        send(s, Msg::Own(Own::ScannedCode(code)), &v);
+    };
+    let mut s = on_form(&v, Form::Codex32);
+    line(&mut s, STRINGS[0], &v);
+    press(&mut s, scan.clone(), &v);
+    line(&mut s, STRINGS[1], &v);
+    late(&mut s);
+    let key = Some(fingerprint(STRINGS_SEED));
+    assert_eq!((open(&s), read_key(&s)), (step::ACCOUNT, key));
+
+    let mut s = on_form(&v, Form::Slip39);
+    line(&mut s, SHARES[0], &v);
+    press(&mut s, scan, &v);
+    line(&mut s, SHARES[1], &v);
+    press(&mut s, Press::Parts, &v);
+    late(&mut s);
+    assert_eq!((open(&s), parts(&s)), (step::PASSPHRASE, 2));
+    send(&mut s, FlowMsg::Back, &v);
+    late(&mut s);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 2));
+}

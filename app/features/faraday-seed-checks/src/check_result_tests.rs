@@ -1,17 +1,21 @@
 //! Check a multisig setup's Result as a person reads it: a setup scanned on the Setup card, the
 //! rows the screen draws, and a seed checked against it through the presses the screen offers.
 
-use faraday_app_test::{TestView, seen};
+use faraday_app_test::{TestView, changed, seen};
 use faraday_bip::keys::Network;
-use faraday_kernel::{Feature, ScanFor};
+use faraday_kernel::effects::ChangeReply;
+use faraday_kernel::session::{self, FileKind};
+use faraday_kernel::shared::{AnyChange, Done};
+use faraday_kernel::{Feature, FileId, ScanFor, route};
 use faraday_organisms::Offered;
 use faraday_pass_field as pass;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
 
 use crate::flow::step;
-use crate::screen_tests::{begun, drawn, fact, setup_scanned, tap};
+use crate::screen_tests::{SETUP, begun, drawn, fact, setup_scanned, tap};
 use crate::tests::{Begun, press, send};
 use crate::{Field, Msg, Out, Own, Press, SeedChecks, State};
 
@@ -298,5 +302,70 @@ fn add_this_wallet_asks_the_session_and_adds_nothing_itself() {
             .iter()
             .any(|(l, _)| l == EN.mscheck_add),
         "no second add while the first is out"
+    );
+}
+
+/// What a press of the page's own did, and the one change it sent with its reply.
+fn sent(s: &mut State, view: &TestView, p: Press) -> (AnyChange, ChangeReply<Msg>) {
+    let mut fx = seen(route::<SeedChecks>(s, Msg::Own(Own::Press(p)), &view.ctx()));
+    assert_eq!(fx.changes.len(), 1, "one change went to the session");
+    changed(fx.changes.remove(0))
+}
+
+/// The same flow begun again as Check a multisig setup.
+fn begin_again(s: &mut State, view: &TestView) {
+    let (for_check, on_keys) = (true, false);
+    send(s, Msg::Own(Own::Begin { for_check, on_keys }), view);
+}
+
+/// Invariant: A setup file asked for before the check was cancelled and begun again is never read as the file asked for since.
+/// Regression: The check begun again counted its asks from one, so the earlier file's wallet was shown under the later file's name.
+/// Owner: app
+#[test]
+fn a_file_of_the_check_before_is_never_the_one_asked_for_since() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("first.txt", FileKind::Wallet)
+        .with_inbox_file("second.txt", FileKind::Wallet);
+    let read = |reply: ChangeReply<Msg>, text: &str| {
+        let bytes = Bytes::new(text.as_bytes().to_vec());
+        reply(Done::Session(session::Done::TakeFile(Ok(bytes)))).0
+    };
+    let mut s = begun(&view, true);
+    let (_, stale) = sent(&mut s, &view, Press::SetupFile(FileId::minted(100)));
+    send(&mut s, Msg::Cancel, &view);
+    begin_again(&mut s, &view);
+    let (_, fresh) = sent(&mut s, &view, Press::SetupFile(FileId::minted(101)));
+    send(&mut s, read(stale, SETUP), &view);
+    assert_eq!(s.flow().map(|f| f.open), Some(step::SETUP));
+
+    let c: serde_json::Value = serde_json::from_str(COMPARE).expect("the vectors");
+    let wallet = c["wallet"].as_str().expect("the wallet");
+    send(&mut s, read(fresh, wallet), &view);
+    let setup = s.flow().and_then(|f| f.setup.as_ref()).expect("the setup");
+    assert_eq!(setup.source.as_str(), "second.txt");
+    assert_eq!(setup.policy.keys().len(), 3, "the later file's wallet");
+}
+
+/// Invariant: The session's answer to Add this wallet of a check that a lock ended is not the answer to the Add of the check begun since.
+/// Regression: The check begun again counted its asks from one, so an earlier wallet's refusal ended the wait for the wallet being added.
+/// Owner: app
+#[test]
+fn an_add_of_the_check_before_never_answers_the_add_sent_since() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = checked(&view, SETUP);
+    let (_, stale) = sent(&mut s, &view, Press::Add);
+    faraday_kernel::AtLock::at_lock(&mut s);
+    begin_again(&mut s, &view);
+    setup_scanned(&mut s, &view, SETUP);
+    let _ = sent(&mut s, &view, Press::Add);
+    let no = session::AddRefusal::Refused(faraday_keys::Refusal::Moving);
+    let late = stale(Done::Session(session::Done::AddWallet(Err(no)))).0;
+    send(&mut s, late, &view);
+    assert!(drawn(&s, &view).refused.is_empty());
+    let add = Msg::Own(Own::Press(Press::Add));
+    assert!(
+        <SeedChecks as Feature>::refuses(&s, &add, &view.ctx().view).is_some(),
+        "the Add sent since is still waited for"
     );
 }
