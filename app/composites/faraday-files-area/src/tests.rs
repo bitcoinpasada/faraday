@@ -12,6 +12,7 @@ use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, 
 
 mod add_to_vault;
 mod rows_say;
+mod scanned_hold;
 mod together_load;
 mod vault_offers;
 mod visit_loads;

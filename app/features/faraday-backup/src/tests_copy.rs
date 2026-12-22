@@ -837,3 +837,27 @@ fn showing_the_seed_to_copy_works_nothing_out() {
     assert!(seed_drawn(&state, &cx), "the seed shows");
     assert_eq!(faraday_app_test::counted(), [], "nothing worked out");
 }
+
+/// Invariant: A word typed back in Check my copy leaves the page once it is taken, and the one being typed is drawn.
+/// Regression: Each word of the seed typed back stood in the clear beside the next (main's `Cells::masked`).
+/// Owner: app
+#[test]
+fn a_word_typed_back_leaves_the_page_once_taken() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let mut state = on_the_copy(&cx);
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    let drawn_word = |state: &Run, word: &str| {
+        let (texts, _) = drawn(state, &cx, false);
+        texts.iter().any(|t| t.contains(word))
+    };
+    // Neither word is the seed's; "zoo" is taken at its last letter.
+    typed(&mut state, &cx, "zo");
+    assert!(drawn_word(&state, "zo"), "the word being typed is drawn");
+    typed(&mut state, &cx, "o");
+    assert!(!drawn_word(&state, "zo"), "the word taken is not");
+    typed(&mut state, &cx, "wr");
+    assert!(!drawn_word(&state, "zo"), "nor beside the next");
+    assert!(drawn_word(&state, "wr"), "which is drawn");
+}

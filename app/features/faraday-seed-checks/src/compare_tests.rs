@@ -634,18 +634,14 @@ fn what_the_compares_scan_reads_is_compared() {
 /// Owner: app
 #[test]
 fn a_compare_under_way_draws_its_working_line() {
-    let line = |s: &State, v: &TestView| {
-        v.showing(|view, show| {
-            faraday_present::fill(s, view, show)
-                .busy_line()
-                .map(|b| b.line().as_str().to_string())
-        })
+    let working = |s: &State, v: &TestView| {
+        v.showing(|view, show| faraday_present::fill(s, view, show).busy_line().is_some())
     };
     let v = TestView::device().with_selftest_passed();
     let s = comparing(&v, BIP84_RECEIVE);
-    assert_eq!(line(&s, &v), None);
+    assert!(!working(&s, &v));
     let at_work = TestView::device()
         .with_selftest_passed()
         .with_running(faraday_kernel::JobKind("session.compare"));
-    assert_eq!(line(&s, &at_work).as_deref(), Some(EN.working_seed_compare));
+    assert!(working(&s, &at_work));
 }

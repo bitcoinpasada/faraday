@@ -75,9 +75,10 @@ pub(crate) struct Loader {
     /// The name of the wallet the hold asked for, said if the session refuses it.
     #[lock(public)]
     confirming_name: Text,
-    /// The wallet the hold asked for is the one Home's Scan read: it is landed on once added.
+    /// What read the description of the wallet the hold asked for, where no file is behind it: the
+    /// wallet is landed on once added, and its refusal goes back there.
     #[lock(session)]
-    confirming_scanned: bool,
+    confirming_read_by: Option<ReadBy>,
     /// The keys ticked on the sheet whose hold asked, until the session answers.
     #[lock(session)]
     confirming_ticked: Option<Ticked>,
@@ -187,14 +188,15 @@ pub(crate) struct Ticked {
 }
 
 faraday_kernel::plain_at_lock!(Ticked);
+faraday_kernel::plain_at_lock!(ReadBy);
 
 /// The wallets the session held back for their sheet. Nothing of it is secret; a lock drops them
 /// unadded, as it ends any sheet.
 #[derive(Default)]
 pub(crate) struct HeldBack {
-    /// Each wallet, whether Home's Scan read it, and the keys the person ticked on its sheet (one
-    /// flag per key).
-    waiting: Vec<(WalletConfirm, bool, Vec<bool>)>,
+    /// Each wallet, what read its description where no file is behind it, and the keys the person
+    /// ticked on its sheet (one flag per key).
+    waiting: Vec<(WalletConfirm, Option<ReadBy>, Vec<bool>)>,
     /// How many of this run of sheets were answered: none once no wallet waits.
     past: usize,
 }
@@ -203,7 +205,7 @@ faraday_kernel::reset_at_lock!(HeldBack => HeldBack::default());
 
 impl HeldBack {
     /// The first one's sheet is answered: the wallet is taken, and the next one's comes up.
-    fn take(&mut self) -> Option<(WalletConfirm, bool, Vec<bool>)> {
+    fn take(&mut self) -> Option<(WalletConfirm, Option<ReadBy>, Vec<bool>)> {
         if self.waiting.is_empty() {
             return None;
         }
@@ -704,9 +706,7 @@ impl Loader {
             Err(AddRefusal::Unconfirmed(confirm)) => {
                 let sheet = WalletConfirm::of(cx, confirm).with_given(load.given);
                 let ticks = vec![false; sheet.keys().len()];
-                self.held_back
-                    .waiting
-                    .push((sheet, load.read_by.is_some(), ticks));
+                self.held_back.waiting.push((sheet, load.read_by, ticks));
                 Effects::none()
             }
             Err(AddRefusal::Refused(why)) => match load.read_by {
@@ -784,7 +784,7 @@ impl Loader {
         if self.confirming.live() {
             return Effects::none();
         }
-        let Some((sheet, scanned, ticks)) = self.held_back.take() else {
+        let Some((sheet, read_by, ticks)) = self.held_back.take() else {
             return Effects::none();
         };
         let unchecked = sheet.unchecked(&ticks);
@@ -794,7 +794,7 @@ impl Loader {
             ticks,
             unchecked,
         });
-        self.confirming_scanned = scanned;
+        self.confirming_read_by = read_by;
         self.confirming_name = confirm.name.clone().unwrap_or_default();
         let ticket = self.confirming.begin();
         Effects::none().change(ConfirmWallet(confirm), ticket, |ticket, done| {
@@ -853,7 +853,8 @@ impl Loader {
     }
 
     /// The session's answer to the hold: the wallet counted (and said added where no toast of
-    /// the import is due), or said not loaded with why.
+    /// the import is due), or said not loaded with why, where its description was read if no file is
+    /// behind it.
     pub(crate) fn confirmed(
         &mut self,
         ticket: Ticket,
@@ -864,18 +865,22 @@ impl Loader {
             return Effects::none();
         }
         let name = std::mem::take(&mut self.confirming_name);
-        let scanned = std::mem::take(&mut self.confirming_scanned);
+        let read_by = self.confirming_read_by.take();
         let ticked = self.confirming_ticked.take();
         let unchecked = ticked.as_ref().map_or(0, |t| t.unchecked);
         let added = done.as_ref().ok().copied();
         let fx = match done {
-            Ok(id) if scanned => scanned_in(id, unchecked, cx),
+            Ok(id) if read_by.is_some() => scanned_in(id, unchecked, cx),
             Ok(_) if self.said => {
                 self.wallets += 1;
                 Effects::none()
             }
             Ok(_) => Effects::none().note(Refusal::WalletAdded(name, unchecked)),
-            Err(why) => Effects::none().note(Refusal::NotLoaded(name, words_of(&why))),
+            Err(why) => match read_by {
+                // What read the description says why, and stays (F356 point 9).
+                Some(by) => Effects::none().out(Out::ScanRefused(by, words_of(&why))),
+                None => Effects::none().note(Refusal::NotLoaded(name, words_of(&why))),
+            },
         };
         // The keys ticked on the sheet are the wallet's key checks (F286).
         let ticked = match (added, ticked) {

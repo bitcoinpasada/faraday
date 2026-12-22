@@ -199,3 +199,21 @@ fn an_electrum_keys_extension_is_checked_on_its_passphrase_line() {
         run.texts()
     );
 }
+
+/// Invariant: A word of an Electrum key typed back in Check my copy leaves the page once it is taken, and the one being typed is drawn.
+/// Regression: Each word of the seed typed back stood in the clear beside the next (main's `Cells::masked`).
+/// Owner: app
+#[test]
+fn an_electrum_word_typed_back_leaves_the_page_once_taken() {
+    let mut run = at_the_copy("");
+    run.watch_text();
+    let drawn = |run: &Run, word: &str| run.texts().iter().any(|t| t.contains(word));
+    // Neither word is the seed's; "zoo" is taken at its last letter.
+    check(&mut run, "zo");
+    assert!(drawn(&run, "zo"), "the word being typed is drawn");
+    typed(&mut run, "o");
+    assert!(!drawn(&run, "zo"), "the word taken is not");
+    typed(&mut run, "wr");
+    assert!(!drawn(&run, "zo"), "nor beside the next");
+    assert!(drawn(&run, "wr"), "which is drawn");
+}
