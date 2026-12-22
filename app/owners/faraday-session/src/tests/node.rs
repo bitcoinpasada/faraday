@@ -93,6 +93,7 @@ fn device(network: Network) -> TestView {
 /// Invariant: A sealed `hsm_secret` read with no passphrase asks for one before any work; under `test_password` it gives the node Core Lightning sealed; under another passphrase it is refused as the file's own refusal.
 /// Regression: A sealed file is stretched under an empty passphrase, a wrong passphrase gives some node, or the right one is refused.
 /// Owner: app
+/// Over 0.1 s: the file's passphrase is stretched at Core Lightning's cost, twice.
 #[test]
 fn a_sealed_file_asks_for_its_passphrase() {
     let view = device(Network::Testnet);
@@ -151,6 +152,7 @@ fn a_gone_file_a_stick_or_an_early_read_gives_nothing() {
 /// Invariant: LND's aezeed words are read as a job into a node key, and on Mainnet its published sample node is refused; a count other than 24 and a word off the list are answered before any job with which.
 /// Regression: The aezeed's node is taken on Mainnet though it is a published sample's, or a bad word list starts a stretch.
 /// Owner: app
+/// Over 0.1 s: an aezeed's passphrase is stretched at LND's cost.
 #[test]
 fn an_aezeed_is_read_into_a_node_and_its_sample_refused_on_mainnet() {
     let view = device(Network::Testnet);

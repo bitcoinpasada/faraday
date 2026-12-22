@@ -40,6 +40,7 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
 }
 
 mod device_own;
+mod hostile;
 mod key_offers;
 mod node;
 
@@ -2064,6 +2065,7 @@ fn a_secret_put_beside_without_the_hold_is_refused() {
 /// Invariant: A pair of files that share a stem is put beside what the Outbox and the Inbox hold under either name, under one suffix for both (`a.png` and `a.kef`, then `a-2.png` and `a-2.kef`), a name held in the Inbox by another file counts as taken, and the same pair put again is not listed twice.
 /// Regression: A picture and its `.kef` put one at a time took different suffixes, so the pair no longer shared a stem.
 /// Owner: app
+/// Over 0.1 s: each picture is a full code, read back.
 #[test]
 fn a_pair_put_beside_keeps_one_stem_and_goes_beside_any_file() {
     let view = TestView::device().with_selftest_passed();
@@ -2311,6 +2313,7 @@ fn parts_of(text: &str, part: usize) -> Vec<(Text, faraday_port::bytes::Bytes)> 
 /// Invariant: The pictures of a wallet description's parts go in the Outbox together with no hold; the parts of a seed's words, and a description's parts with one missing or with a picture over (a seed's), are refused and none of them goes in.
 /// Regression: Each part was asked to be a public code alone, so a description too long for one code never went out as pictures; or a secret cut in parts went out, as no part reads as one.
 /// Owner: app
+/// Over 0.1 s: each picture is a full code, read back.
 #[test]
 fn a_texts_parts_enter_the_outbox_only_whole_and_public() {
     let view = TestView::device().with_selftest_passed();
@@ -2367,6 +2370,7 @@ fn with_a_text_chunk(
 /// Invariant: A picture goes in the Outbox as public only where its file holds no secret beside its drawing: with a seed's words in its text chunk, its code public, a single picture is refused, and so is the whole set of a text's parts where one has them; with a plain remark there the set goes in.
 /// Regression: The pictures of a text's parts were let in by their codes alone, and a single picture's text chunk was not read, so a seed written beside a public code left as public.
 /// Owner: app
+/// Over 0.1 s: each picture is a full code, read back.
 #[test]
 fn a_part_whose_picture_carries_a_seed_keeps_the_whole_set_out() {
     let view = TestView::device().with_selftest_passed();
@@ -2669,6 +2673,7 @@ fn a_held_secret_is_marked_by_each_way_into_the_outbox() {
 /// Invariant: A picture in the Inbox is what its codes hold: one of a seed is marked secret, and a lock carries only one whose codes are public files (a wallet description), again at the next lock; one of a node id alone, and one that came with the carry and no mark, do not cross.
 /// Regression: A lock dropped every picture, or carried a SeedQR's; or the mark of a picture kept once was lost, so the second lock dropped it.
 /// Owner: app
+/// Over 0.1 s: each picture is a full code, read back.
 #[test]
 fn a_picture_crosses_every_lock_only_when_its_codes_are_public_files() {
     use faraday_codec::qr::Payload;
@@ -3030,6 +3035,7 @@ fn an_empty_session_moves_once_and_then_takes_nothing() {
 /// Invariant: A session that has answered a move takes nothing more in: each change that would bring in a key, a source, a wallet or a record is refused as moving, and a check given to be kept is dropped, since the lock that follows wipes all.
 /// Regression: One way in had no refusal of its own, so what it brought was lost at the restart the move ends in.
 /// Owner: app
+/// Over 0.1 s: a vault file is made and opened, each a stretch at the lowest cost one takes.
 #[test]
 fn a_moving_session_refuses_every_other_way_in() {
     use session::Done as D;
@@ -3386,6 +3392,7 @@ fn vault_load(network: faraday_bip::keys::Network) -> faraday_keys::job::KeysLoa
 /// Invariant: No key joins the session before the self-test has passed, whoever sends the change: each way a key is added (typed, found, a child, a vault's load) is refused with the self-test's refusal and adds nothing.
 /// Regression: A sender that forgets its own check (Files' load of a words file, Vanity's use of a find) puts a key into the session before the self-test has passed.
 /// Owner: app
+/// Over 0.1 s: a vault file is made and opened, each a stretch at the lowest cost one takes.
 #[test]
 fn no_key_comes_in_before_the_self_test_has_passed() {
     let passed = TestView::device().with_selftest_passed();
@@ -3464,6 +3471,7 @@ fn no_key_comes_in_before_the_self_test_has_passed() {
 /// Invariant: The keys a vault's load worked out come in under handles, once each: a key already held, a stick attached and a load worked out on another network each leave the keys as they were and say why.
 /// Regression: The load adds a key twice, past a stick, or on a session of another network, or hands back no handle for the key it added (main 146bf6c86, 6004da064).
 /// Owner: app
+/// Over 0.1 s: a vault file is made and opened, each a stretch at the lowest cost one takes.
 #[test]
 fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {
     let view = TestView::device().with_selftest_passed();
@@ -3546,6 +3554,7 @@ fn a_vaults_loaded_keys_come_in_once_and_the_refusals_stand() {
 /// Invariant: In Practice a vault's loaded keys come in only where they are published samples; a vault's own key is left out as not allowed.
 /// Regression: A load from a vault reaches Practice's session past the samples' list, as the typed way is not the only way a key comes in.
 /// Owner: app
+/// Over 0.1 s: a vault file is made and opened, each a stretch at the lowest cost one takes.
 #[test]
 fn practice_takes_no_loaded_key_that_is_not_a_sample() {
     let view = TestView::demo().with_selftest_passed();
@@ -5287,6 +5296,7 @@ fn a_kept_check_of_a_codex32_set_keeps_its_strings() {
 /// Invariant: A check whose typed codex32 strings, with the open vaults', make a seed other than the key checked is refused with nothing loaded, and the check comes back.
 /// Regression: Keep loaded the key the strings make, or the key checked, though the two differ.
 /// Owner: app
+/// Over 0.1 s: a vault file is made and opened, each a stretch at the lowest cost one takes.
 #[test]
 fn a_kept_check_whose_set_makes_another_seed_is_refused() {
     let seed: Vec<u8> = (1..=16).collect();
@@ -5317,6 +5327,7 @@ fn a_kept_check_whose_set_makes_another_seed_is_refused() {
 /// Invariant: Keep this key for a codex32 set finished with an open vault's strings loads the key with the made-online mark, the typed and the vault's strings kept and Placed, and every other fact as Add a key loads it for the same strings.
 /// Regression: Keep loaded such a set through the words path, so the key lost the made-online mark and the vault's strings, and Check and Back up saw a set of typed strings alone.
 /// Owner: app
+/// Over 0.1 s: a vault file is made and opened, each a stretch at the lowest cost one takes.
 #[test]
 fn a_kept_check_of_a_set_finished_with_a_vaults_strings_keeps_what_add_a_key_keeps() {
     let seed: Vec<u8> = (1..=16).collect();
@@ -6659,7 +6670,7 @@ fn a_words_file_and_its_passphrase_file_are_one_seed() {
     let mut state = started(&view);
     let words = arrive(&mut state, &cx, 1, "seed.txt", WORDS.as_bytes());
     assert_eq!(state.found().seeds[0].fingerprint, alone);
-    let wrong = arrive(&mut state, &cx, 2, "passphrase-00000000.txt", b"pw\n");
+    let _ = arrive(&mut state, &cx, 2, "passphrase-00000000.txt", b"pw\n");
     assert_eq!(
         state.found().seeds.len(),
         1,
@@ -6674,14 +6685,13 @@ fn a_words_file_and_its_passphrase_file_are_one_seed() {
     assert_eq!(seed.fingerprint, with);
     assert_eq!(seed.files, vec![words.file, pass.file]);
     assert_eq!(seed.label.as_str(), "seed");
-    let _ = (wrong, alone);
 }
 
-/// Invariant: A file of one master seed in hex is listed as the seed it makes, with its file, and a hex file that is no seed length is not.
+/// Invariant: A file of one master seed in hex, or of one extended private key, is listed as the key it makes, with its file, and a hex file that is no seed length is not.
 /// Regression: A key line (an extended private key or a hex seed) gave nothing in the Inbox, so it was never listed beside the seeds the files make.
 /// Owner: app
 #[test]
-fn a_key_line_file_is_listed_as_its_seed() {
+fn a_key_line_file_is_listed_as_the_key_it_makes() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let c = faraday_app_test::test_compute();
@@ -6698,6 +6708,16 @@ fn a_key_line_file_is_listed_as_its_seed() {
     );
     let _ = arrive(&mut state, &cx, 2, "short.txt", b"0707");
     assert_eq!(state.found().seeds.len(), 1);
+    // BIP-39's published master key of the words and "TREZOR".
+    let made = faraday_keys::identity::fingerprint_of_words(c, WORDS, "TREZOR").unwrap();
+    let xprv = arrive(&mut state, &cx, 3, "xprv.txt", TREZOR_XPRV.as_bytes());
+    assert!(
+        state
+            .found()
+            .seeds
+            .iter()
+            .any(|s| s.fingerprint == made && s.files == vec![xprv.file])
+    );
 }
 
 /// The key expression of another seed's account key at `path`, as a key file holds it.
@@ -7212,6 +7232,7 @@ mod search {
     /// Invariant: A search is one bounded slice a job: a prefix that takes many rounds ends its first job with the counter reached and no answer, the owner starts the next job from that counter, each slice ends between its start and the find, and a running slice reports the counter it starts at.
     /// Regression: The job went round after round until a find, holding the one light lane (Sign, Compare and the others waited unstarted behind it), or a frame read no progress for the whole slice.
     /// Owner: app
+    /// Over 0.1 s: the find it stops short of is worked out first.
     #[test]
     fn a_search_runs_one_slice_a_job_and_the_owner_starts_the_next() {
         faraday_app_test::forget_counts();
@@ -7695,6 +7716,7 @@ mod aezeed_source {
     /// Invariant: The vector made under a passphrase is read with that passphrase; a wrong one, a word count other than 24 and a word off the list say which, and leave the source read before as it was.
     /// Regression: A wrong passphrase reads a different seed as a right one, or a refused read leaves an earlier source replaced.
     /// Owner: app
+    /// Over 0.1 s: an aezeed's passphrase is stretched at LND's cost.
     #[test]
     fn a_wrong_passphrase_or_bad_words_hold_nothing() {
         let view = TestView::device_on(Network::Testnet).with_selftest_passed();
@@ -7725,6 +7747,7 @@ mod aezeed_source {
     /// Invariant: A forget drops the held aezeed, a lock drops it and a read out, and a stop, a newer read or a lock answers the read out `Stopped` so its late result holds nothing.
     /// Regression: The aezeed outlives the flow or a lock, or the result of a read stopped arrives late and is held as the source.
     /// Owner: app
+    /// Over 0.1 s: an aezeed's passphrase is stretched at LND's cost.
     #[test]
     fn forget_and_lock_drop_it_and_a_stopped_read_holds_nothing() {
         let view = TestView::device_on(Network::Testnet).with_selftest_passed();
@@ -8609,6 +8632,7 @@ fn each_waiting_psbt_is_a_row_with_sign_fewest_signatures_first() {
 /// Invariant: A file said to be public is let into the Outbox only when a parse of the whole file says so: a SeedQR's picture, a seed after a PDF's or a sheet's header, a WIF after an EFI image's header, a private key after a PGP signature and raw seed bytes are refused as every public kind they could be said to be, while a node id's picture goes in, and a wallet's sheet goes in as the PDF the Outbox makes from its text, refused when the text holds a seed.
 /// Regression: The Outbox checked a header alone for a picture, an EFI image, a PGP signature, an enrolment file and a wallet's files, so a SeedQR, a WIF or 32 raw seed bytes crossed a lock with no hold.
 /// Owner: app
+/// Over 0.1 s: the pictures are full codes, drawn and read back, and the sheet is made into its PDF.
 #[test]
 fn a_public_file_is_let_in_by_what_a_parse_of_it_reads_never_by_its_header() {
     let view = TestView::device().with_selftest_passed();
@@ -8839,4 +8863,61 @@ fn the_compact_box_marks_the_row_a_landing_names() {
             .iter()
             .any(|t| t == faraday_strings::EN.session_mark_just_scanned)
     );
+}
+
+/// Invariant: In the pane's band a flow in progress that a job above already stands for is not listed again: a spend while a PSBT waits, making a wallet while a key's backup is not finished; any other flow is, and the small panel's box lists every one.
+/// Regression: One spend stood twice in Waiting, with Sign and with Resume, or a flow left was listed nowhere.
+/// Owner: app
+#[test]
+fn a_flow_a_job_stands_for_is_not_listed_again() {
+    use faraday_kernel::session::{Going, Jobs, Resuming, Tab};
+    let small = TestView::device()
+        .with_selftest_passed()
+        .with_display(480, 640)
+        .with_dpi(286);
+    let cx = small.ctx();
+    let mut state = started(&small);
+    let all = [Going::Spend, Going::Create, Going::Message];
+    let jobs = Jobs {
+        progress: all
+            .iter()
+            .map(|going| Resuming {
+                going: *going,
+                tab: Tab::Wallets,
+            })
+            .collect(),
+        ..Jobs::default()
+    };
+    let wide = TestView::device()
+        .with_selftest_passed()
+        .with_display(1366, 768);
+    let going = |press: &crate::Press| match press {
+        crate::Press::Resume(going) => Some(*going),
+        _ => None,
+    };
+    let band = |state: &State| {
+        wide.showing(|v, show| {
+            let pane = crate::present_with(state, v, show, None, None, &jobs).into_pane();
+            pane.rows()
+                .filter_map(|r| going(&r.press))
+                .collect::<Vec<_>>()
+        })
+    };
+    let in_box = |state: &State| {
+        small.showing(|v, show| {
+            let pane = crate::present_with(state, v, show, None, None, &jobs).into_pane();
+            let hits = faraday_app_test::hits_of((480, 640), |ui| {
+                let at = (0.0, 0.0, 400.0);
+                faraday_organisms::session_pane::draw_compact(&pane, ui, at, None);
+            });
+            all.map(|g| hits.iter().any(|h| going(&h.press) == Some(g)))
+        })
+    };
+    assert_eq!(band(&state), all);
+    let key = add_words(&mut state, &cx, 1);
+    let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
+    let demo = include_str!("../../../../tools/vectors/psbt/demo-regtest.psbt");
+    let _ = psbt_in_inbox(&mut state, "spend.psbt", demo);
+    assert_eq!(band(&state), [Going::Message]);
+    assert_eq!(in_box(&state), [true; 3]);
 }
