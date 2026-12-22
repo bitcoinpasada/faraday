@@ -2314,6 +2314,45 @@ fn a_hold_sends_its_press_once_when_held_to_its_end_and_never_when_let_go_early(
     assert_eq!(presses(), 0, "once for the contact");
 }
 
+/// A hold, and once its own press has been handled a page that lays a fact.
+fn draw_hold_then_fact(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_hold(view, ui);
+    if LENT.with(|l| l.borrow().contains(&("Fan", true))) {
+        ui.laid_press(SHEET, faraday_atoms::Laid::Rows(1), Press(false));
+    }
+}
+
+/// Invariant: A fact first laid by the page a completed hold's press leads to is sent in the event that completed the hold, and a hold that changes no fact draws two frames.
+/// Regression: The frame after a completed hold was drawn as the settling frame, so what it laid was not sent, and debug builds stopped on "layout settles in one frame".
+/// Owner: runtime
+#[test]
+fn a_fact_the_page_after_a_hold_lays_is_sent_with_the_hold() {
+    use port::event::TouchPhase::Down;
+    for (draw, handled) in [(draw_hold as Draw, 1), (draw_hold_then_fact as Draw, 2)] {
+        LENT.with(|l| l.borrow_mut().clear());
+        let mut runtime = drawing(draw);
+        at(&mut runtime, 1_000);
+        let rect = runtime.hits()[0].rect;
+        let on = port::values::Point {
+            x: rect.x + rect.w / 2,
+            y: rect.y + rect.h / 2,
+        };
+        touch(&mut runtime, on, Down);
+        at(&mut runtime, 1_050);
+        at(&mut runtime, 30_000);
+        assert_eq!(presses(), 0, "not yet");
+        let drawn = runtime.frame.canvas_seen().drawn;
+        at(&mut runtime, 30_020);
+        assert_eq!(presses(), handled, "the hold's press and the fact's");
+        // The frame that finds the hold full, the one its press leads to and, where that one
+        // laid a fact, the one the fact leads to.
+        assert_eq!(
+            runtime.frame.canvas_seen().drawn - drawn,
+            1 + handled as u64
+        );
+    }
+}
+
 /// Invariant: The person's completed hold is lent to the one update that handles the hold's own press, once: a tap on a plain control, a hold let go early, a second ask in the same update and a message that update sends on see none.
 /// Regression: A hold was lent to every press, to none, or to the messages a held press set off, so a consent to save a secret came from a tap or was lost before the save.
 /// Owner: runtime

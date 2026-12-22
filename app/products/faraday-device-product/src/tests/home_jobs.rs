@@ -26,7 +26,7 @@ fn unlock(p: &Press) -> bool {
     is_press(p, |s| matches!(s, SessionPress::UnlockFile(_)))
 }
 
-fn resume(p: &Press) -> bool {
+pub(super) fn resume(p: &Press) -> bool {
     is_press(p, |s| matches!(s, SessionPress::Resume(_)))
 }
 

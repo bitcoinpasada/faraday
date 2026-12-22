@@ -200,6 +200,44 @@ fn a_share_of_another_split_does_not_hide_a_whole_set() {
     assert_eq!(state.found().waiting, vec![short]);
 }
 
+/// Invariant: A share that is a whole set by itself, beside a set of the same seed and header, is another way to that seed; one that gives another seed is said to make none.
+/// Regression: The old single share was put aside once a digest spoke for the new set, so its file was said to make no seed and lost its Restore.
+/// Owner: app
+/// Slow (over 0.1 s): each set found and loaded is a SLIP-39 stretch.
+#[test]
+fn a_single_share_beside_a_set_of_its_seed_loads_too() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let new = slip(7, 1, 1, &[(2, 3)], 2);
+    for (secret, ways) in [(1, 2), (9, 1)] {
+        let alone = slip(7, secret, 1, &[(1, 1)], 1).remove(0);
+        let texts = [&alone, &new[0], &new[1]];
+        let (state, ids) = inbox(&cx, &view, &texts);
+        let [seed] = state.found().seeds.as_slice() else {
+            panic!("the set's seed is listed");
+        };
+        let by_id: Vec<(FileId, &String)> = ids.iter().copied().zip(texts).collect();
+        every_way_loads(&cx, &view, seed, &by_id);
+        assert_eq!(seed.sets.len(), ways);
+        assert_eq!(state.found().shares_enough(ids[0]), ways == 2);
+        assert_eq!(state.found().waiting.is_empty(), ways == 2);
+    }
+}
+
+/// Invariant: Where the shares of two splits are too many to try, the line says so, and with the other split's shares gone the set they hid is listed.
+/// Regression: The line said that shares which make a seed do not make one, so a person would take a good backup for a bad one.
+/// Owner: app
+#[test]
+fn shares_too_many_to_try_are_not_said_to_make_no_seed() {
+    // One old share at the first place: 1716 choices of 7 of 14 begin with it.
+    let old = slip(7, 1, 1, &[(7, 14)], 1);
+    let new = slip(7, 1, 1, &[(7, 14)], 2);
+    let mut texts: Vec<&String> = vec![&old[0]];
+    texts.extend(&new[1..]);
+    no_seed(&texts, EN.inbox_slip_39_untried, &[14]);
+    one_seed(&texts[1..], 1, 7);
+}
+
 /// Invariant: A SLIP-39 set of several groups that is short of one says how many groups are whole of how many are needed.
 /// Regression: Every group's shares were counted against the first share's threshold, so a set short of a group read "3 of 2" or "1 of 1" and no seed was listed.
 /// Owner: app

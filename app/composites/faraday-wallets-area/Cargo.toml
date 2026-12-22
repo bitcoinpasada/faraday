@@ -28,6 +28,11 @@ faraday-spend-backup = { path = "../../features/faraday-spend-backup" }
 faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 
+[features]
+# What the backup model test reads of the children's states (`tools/faraday-backup-model`); a
+# dev-dependency turns it on, never a normal one.
+test-support = ["faraday-backup/test-support", "faraday-backup-flow/test-support"]
+
 [dev-dependencies]
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }

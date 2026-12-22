@@ -19,4 +19,4 @@ pub use files::{
 };
 pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use pictures::{Codes, Picture, part_line, pictures, pngs, specter_diy_parts, wallet_label};
-pub use sheets::Built;
+pub use sheets::{Built, vault_shares};

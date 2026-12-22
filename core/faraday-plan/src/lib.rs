@@ -760,10 +760,9 @@ impl Mapped {
 }
 
 impl Answers {
-    /// Costs what `of` costs. Whether the plan keeps seed `i` on a stick:
-    /// in a vault, or as a file (its words, its SeedQR picture, or its
-    /// passphrase's file) on the stick of files or a stick at a place. Such
-    /// a seed is held until that stick is written (F6, F31).
+    /// Costs what `of` costs. Whether the plan keeps anything of seed `i` on a stick: in a vault, or
+    /// as a file on the stick of files or a stick at a place. Such a seed is held until that stick
+    /// is written (F6, F31).
     pub fn seed_on_stick(&self, c: &Compute, shape: &Shape, i: usize) -> bool {
         Mapped::of(c, shape, self).seed_on_stick(i)
     }
@@ -773,19 +772,25 @@ impl Mapped {
     /// [`Answers::seed_on_stick`] on this map.
     pub fn seed_on_stick(&self, i: usize) -> bool {
         self.map.iter().any(|s| match s.at {
-            At::Vault(_) => s
-                .holds
-                .iter()
-                .any(|(w, _)| *w == What::Seed(i) || *w == What::SeedPassphrase(i)),
-            At::Files | At::Stick(..) => s.holds.iter().any(|(w, _)| match *w {
-                What::Written(c) => {
-                    c.form == KeyForm::Words && c.medium == Medium::File && c.seed == i
-                }
-                What::PassphraseFile(j) => j == i,
-                _ => false,
-            }),
+            At::Vault(_) => s.holds.iter().any(|(w, _)| w.keeps_now(i)),
+            At::Files | At::Stick(..) => s.holds.iter().any(|(w, _)| is_file(*w) && w.keeps_now(i)),
             _ => false,
         })
+    }
+
+    /// Whether the plan keeps anything of seed `i` in vault `v`: its words, its passphrase, alone or
+    /// with them, or a codex32 string.
+    pub fn seed_in_vault(&self, v: usize, i: usize) -> bool {
+        let mut at = self.map.iter().filter(|s| s.at == At::Vault(v));
+        at.any(|s| s.holds.iter().any(|(w, _)| w.keeps_now(i)))
+    }
+}
+
+impl What {
+    /// Whether it keeps seed `i`, or a piece of it, as the plan is now: not a part of a set made
+    /// anew since, kept until it is destroyed.
+    fn keeps_now(self, i: usize) -> bool {
+        self.seed_index() == Some(i) && !matches!(self, What::XorKept(..) | What::Slip39Kept(..))
     }
 }
 

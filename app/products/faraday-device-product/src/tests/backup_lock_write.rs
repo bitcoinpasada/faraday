@@ -7,12 +7,15 @@
 
 use faraday_backup::Press as BackUp;
 use faraday_backup::board::{BoardPress, Ready, Thing, Zone};
+use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
+use faraday_port::storage::StickId;
 use faraday_present::FlowPress;
 use faraday_strings::EN;
+use faraday_text::Text;
 
-use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
+use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn, kept_by};
 use super::backup_vault_save::at_the_plan_from;
 use super::{ORDINARY, Run, back_up, back_up_continue};
 use crate::Press;
@@ -31,17 +34,41 @@ fn forward(run: &mut Run) {
 /// Back up's checklist for a key kept on paper and in a vault on a stick, every item but Write to
 /// sticks done as a person does them: the templates printed, the words typed back, Save into the
 /// open vault, the envelopes ready. Write to sticks is open.
-fn at_write_to_sticks() -> Run {
-    let vault = faraday_testkit::test_vault().unwrap_or_default();
-    let mut run = at_the_plan_from(super::with_a_vault_given(
-        vault,
+pub(super) fn at_write_to_sticks() -> Run {
+    at_write_to_sticks_with(faraday_testkit::test_vault().unwrap_or_default())
+}
+
+/// [`at_write_to_sticks`], saved into the vault file `vault`.
+pub(super) fn at_write_to_sticks_with(vault: Vec<u8>) -> Run {
+    let mut run = at_save_into(vec![("test.kdbx", vault)], Ready::PaperAndVault);
+    // Save into; on to the envelopes; the envelopes ready.
+    for _ in 0..3 {
+        forward(&mut run);
+    }
+    open(&mut run, Item::Sticks);
+    run
+}
+
+/// The checklist's item `item` open.
+pub(super) fn open(run: &mut Run, item: Item) {
+    let row = own(BackUp::Open(item));
+    if super::has(run, &row) {
+        run.scroll_to(&row);
+        run.touch(&row);
+        run.rest();
+    }
+}
+
+/// Back up's checklist for the ready plan `ready`, the first of the vault files `vaults` open, on
+/// the first vault's Save into: the templates printed and the words typed back.
+pub(super) fn at_save_into(vaults: Vec<(&str, Vec<u8>)>, ready: Ready) -> Run {
+    let mut run = at_the_plan_from(super::with_vaults_given(
+        vaults,
         (1366, 768, 96),
         Some([7; 32]),
     ));
     run.watch_text();
-    let plan = own(BackUp::Board(Box::new(BoardPress::Plan(
-        Ready::PaperAndVault,
-    ))));
+    let plan = own(BackUp::Board(Box::new(BoardPress::Plan(ready))));
     run.scroll_to(&plan);
     run.touch(&plan);
     run.rest();
@@ -64,22 +91,7 @@ fn at_write_to_sticks() -> Run {
     run.input(Input::Key(Key::Enter));
     run.rest();
     forward(&mut run);
-    let vault = own(BackUp::Open(Item::Vault(0)));
-    if super::has(&run, &vault) {
-        run.scroll_to(&vault);
-        run.touch(&vault);
-        run.rest();
-    }
-    // Save into; on to the envelopes; the envelopes ready.
-    for _ in 0..3 {
-        forward(&mut run);
-    }
-    let sticks = own(BackUp::Open(Item::Sticks));
-    if super::has(&run, &sticks) {
-        run.scroll_to(&sticks);
-        run.touch(&sticks);
-        run.rest();
-    }
+    open(&mut run, Item::Vault(0));
     run
 }
 
@@ -110,4 +122,37 @@ fn lock_and_write_hands_the_checklist_to_the_backup_flow() {
         "a row for the vault's stick at its place: {:?}",
         next.texts()
     );
+}
+
+/// Invariant: After Back up's Lock and write, a stick put in at Write and confirmed as the plan's takes the vault's file, which is then listed as written.
+/// Regression: The flow kept only the vault's number over the lock, not which vault it was, so no sealed file was found for it and its stick could never be written.
+/// Owner: app
+#[test]
+fn the_vault_of_the_plan_is_written_to_its_stick_after_the_lock() {
+    let mut run = at_write_to_sticks();
+    forward(&mut run);
+    let kit = super::Kit::with_an_empty_stick();
+    let mut fixtures = Fixtures::device(&kit.0);
+    fixtures.display_of(480, 640, 286);
+    fixtures.carrying(kept_by(&run));
+    let mut next = Run::start_with(fixtures, 480, 640);
+    let stick = || StickId(Text::of("stick"));
+    next.fixtures.input(&[Scripted::Stick(stick(), false)]);
+    next.settle();
+    next.watch_text();
+    next.fixtures.input(&[Scripted::Stick(stick(), true)]);
+    next.settle();
+    next.rest();
+    super::backup_flow_make::forward(&mut next);
+    for _ in 0..20 {
+        next.settle();
+        next.rest();
+    }
+    let vaults = next
+        .fixtures
+        .written()
+        .iter()
+        .filter(|(_, name, _)| name.as_str().ends_with(".kdbx"))
+        .count();
+    assert_eq!(vaults, 1, "the vault's file: {:?}", next.texts());
 }

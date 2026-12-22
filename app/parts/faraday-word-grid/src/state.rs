@@ -1,6 +1,5 @@
 //! The part's state: the words typed on a list, on the computer's keyboard into text or on the
-//! list's own keyboard (`main`'s `EntryState::{typed, keys, language_at, word_count, shift,
-//! languages}`).
+//! list's own keyboard (`main`'s `EntryState::{typed, keys, language_at, word_count}`).
 
 use core::fmt;
 
@@ -83,10 +82,6 @@ pub struct State {
     pub(crate) keys: Option<Box<WordEntry>>,
     /// Every list's words go on the word keyboard (a small panel has no keyboard of its own).
     pub(crate) on_keys: bool,
-    /// The on-screen keyboard's shift is on.
-    pub(crate) shift: bool,
-    /// The lists other than English are shown to choose from.
-    pub(crate) languages: bool,
     /// What the last key did, for the owner.
     pub(crate) last: Option<WordKey>,
     /// The caret of a Latin list, in characters of `typed`; `None` at the end.
@@ -116,8 +111,6 @@ impl State {
             typed: SecretText::new(),
             keys: None,
             on_keys,
-            shift: false,
-            languages: false,
             last: None,
             at: None,
             keyed_at: None,
@@ -165,12 +158,6 @@ impl State {
         self.counts
     }
 
-    /// Whether a list other than English may be chosen.
-    #[must_use]
-    pub fn other_lists(&self) -> bool {
-        self.other_lists
-    }
-
     /// How many word boxes the choice asks for: 12 until another count is chosen.
     #[must_use]
     pub fn chosen(&self) -> usize {
@@ -214,18 +201,6 @@ impl State {
     #[must_use]
     pub fn last(&self) -> Option<WordKey> {
         self.last
-    }
-
-    /// The on-screen keyboard's shift is on.
-    #[must_use]
-    pub fn shift(&self) -> bool {
-        self.shift
-    }
-
-    /// The list of lists is open.
-    #[must_use]
-    pub fn languages(&self) -> bool {
-        self.languages
     }
 
     /// The entry of a list with a keyboard of its own.
@@ -284,14 +259,11 @@ impl State {
     /// its words over; one typed in Latin letters keeps them.
     pub(crate) fn choose_language(&mut self, at: u8, lang: Language) {
         self.language_at = at;
-        self.shift = false;
         self.last = None;
         self.at = None;
         self.keyed_at = None;
         self.keys = (on_screen(lang) || self.on_keys).then(|| typer(lang));
-        if self.on_keys {
-            self.languages = false;
-        }
+        if self.on_keys {}
     }
 
     /// Puts the words `idx` of `lang`, at its place `at` in [`LANGUAGES`], in as typed, with the
@@ -329,13 +301,12 @@ impl State {
         let lang = self.language();
         if self.keys.is_some() {
             let mut w = typer(lang);
-            for word in text.split_whitespace() {
-                for c in word.chars() {
-                    w.type_char(c);
-                }
-                w.take_typed();
-            }
-            self.keys = Some(w);
+            // Each word is taken only as it is written: where one is on no list, none goes in,
+            // never another its letters lead to.
+            let all = text
+                .split_whitespace()
+                .all(|word| word.chars().all(|c| w.type_char(c)) && w.take_whole());
+            self.keys = Some(if all { w } else { typer(lang) });
         } else {
             self.typed.set(text);
             self.typed.push(' ');
@@ -352,7 +323,25 @@ impl State {
         let lang = self.language();
         let mut out = Indices::new();
         if let Some(w) = self.keys.as_mut() {
+            // A word opened again and left as it was is taken again as it was; one changed, only
+            // as a word typed is.
+            let opened = w.is_open();
+            w.close_word();
             w.take_typed();
+            if opened && !w.is_open() {
+                // The words held for it are back, and the letters typed after them, which are the
+                // word being typed again, with the caret at their end.
+                self.keyed_at = None;
+                w.take_typed();
+            }
+            // A word begun and not taken, or one open for an edit with the words after it held
+            // aside, is on show and is no word: the words before it alone are not the key.
+            if w.unfinished() {
+                return Err(Fault::NotInList {
+                    at: u16::try_from(w.committed() + 1).unwrap_or(u16::MAX),
+                    language,
+                });
+            }
             for i in w.committed_indices() {
                 out.push(i);
             }
@@ -378,8 +367,6 @@ impl State {
         if let Some(w) = self.keys.as_mut() {
             w.wipe();
         }
-        self.shift = false;
-        self.languages = false;
         self.last = None;
         self.at = None;
         self.keyed_at = None;

@@ -46,6 +46,16 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+impl Worded for crate::Added {
+    fn words(&self, show: &Show<'_>) -> Line {
+        Line::Filled(faraday_present::confirm::added_words(
+            show.strings(),
+            self.0.as_str(),
+            self.1,
+        ))
+    }
+}
+
 impl Worded for crate::NotAdded {
     fn words(&self, show: &Show<'_>) -> Line {
         Line::Filled(faraday_present::refused::refusal_words(
@@ -548,7 +558,7 @@ impl Restore {
         if let Some(w) = view.session.wallet(made.wallet) {
             blocks.push(Block::Fact {
                 label: Shown::plain(s.restore_sources_wallet),
-                value: Shown::made(Text::of(w.name.as_str())),
+                value: Shown::made(faraday_present::pick::wallet_name(w, s)),
                 mono: false,
             });
         }
@@ -680,8 +690,6 @@ impl ShowFlow for Restore {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
-            // With the wallet waiting for the person's confirmation, Continue confirms it.
-            Step::Seeds if self.confirm.is_some() => s.restore_continue,
             Step::Seeds => s.restore_seeds_make,
             Step::Check => s.restore_it_matches_record,
             Step::Vault | Step::Kind | Step::Quorum | Step::Description | Step::Done => {
@@ -755,6 +763,19 @@ impl ShowFlow for Restore {
             (s.restore_another_wallet, Press::Then(Then::Another)),
             (s.restore_wallets, Press::Then(Then::Wallets)),
         ]
+    }
+
+    /// The wallet confirmation sheet over Keys while the session holds the wallet for it (F254):
+    /// the template places it; its hold adds the wallet and Cancel leaves it unadded.
+    fn confirm_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::ConfirmLine<'_, Press>> {
+        let standing = self.confirm.as_ref()?;
+        Some(standing.line(Press::Confirm, Press::Decline, |i| {
+            Press::Tick(u8::try_from(i).unwrap_or(u8::MAX))
+        }))
     }
 
     /// The Coldcard export of two accounts Files' Load the wallet read: the template places the

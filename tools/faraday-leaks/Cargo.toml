@@ -14,6 +14,8 @@ faraday-device = { path = "../../app/composites/faraday-device" }
 faraday-session = { path = "../../app/owners/faraday-session" }
 faraday-vaults = { path = "../../app/owners/faraday-vaults" }
 faraday-settings = { path = "../../app/owners/faraday-settings" }
+faraday-stick-visit = { path = "../../app/features/faraday-stick-visit" }
+faraday-files-area = { path = "../../app/composites/faraday-files-area" }
 faraday-fixture-adapters = { path = "../faraday-fixture-adapters" }
 faraday-leak-scan = { path = "../faraday-leak-scan" }
 faraday-keys = { path = "../../core/faraday-keys" }

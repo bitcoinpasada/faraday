@@ -1001,6 +1001,52 @@ fn open_krux(run: &mut Run, n: u8) {
     run.rest();
 }
 
+/// The product on Files with what the kit's one stick holds brought in by the stick visit's Copy,
+/// the stick then pulled. With `tick`, that file alone, ticked by the person, as a secret must be.
+fn copied_in(kit: &std::path::Path, tick: Option<&str>) -> Run {
+    let mut run = Run::tall_with_sticks(kit);
+    let rail = |p: &faraday_device_product::Press| {
+        *p == faraday_device_product::Press::App(faraday_device_product::AppPress::Open(
+            faraday_device_product::Page::Device(faraday_device::Page::FILES),
+        ))
+    };
+    if run.draws_where(rail) {
+        run.touch_where(rail);
+    } else {
+        run.touch_where(harness::device(D::Home(faraday_home::Press::Place(
+            faraday_home::Place::Files,
+        ))));
+    }
+    run.rest();
+    if let Some(name) = tick {
+        let visit = |is: &dyn Fn(&faraday_stick_visit::Press) -> bool, run: &mut Run| {
+            run.touch_where(|p| {
+                matches!(
+                    p,
+                    faraday_device_product::Press::App(faraday_device_product::AppPress::Device(
+                        D::Files(faraday_files_area::Press::StickVisit(v))
+                    )) if is(v)
+                )
+            });
+        };
+        use faraday_stick_visit::Press as V;
+        visit(&|p| matches!(p, V::InAll(_)), &mut run);
+        visit(
+            &|p| matches!(p, V::In(_, n) if n.as_str() == name),
+            &mut run,
+        );
+    }
+    run.touch_where(|p| p.kind() == "faraday-stick-visit.Copy");
+    run.rest();
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Stick(
+            faraday_port::storage::StickId(faraday_text::Text::of("stick")),
+            false,
+        )]);
+    run.rest();
+    run
+}
+
 /// Invariant: What a Krux code opened to is not live in any block once it is handed on and done with: a seed's words after the seed sheet's Cancel, and a note used as a passphrase after a lock.
 /// Regression: The read keeps the opened plaintext after handing it to the seed sheet or carrying it on, or the hand-off leaves a copy behind.
 /// Owner: app
@@ -1015,29 +1061,7 @@ fn krux_opened_seed_and_note() {
     std::fs::create_dir_all(&stick).expect("the kit folder");
     std::fs::write(stick.join("a-words.kef"), sealed(WORDS)).expect("the code's file");
     std::fs::write(stick.join("b-note.kef"), sealed(NOTE)).expect("the code's file");
-    let mut run = Run::tall_with_sticks(&kit);
-    // The codes come in by the stick visit's Copy, the stick then pulled.
-    let rail = |p: &faraday_device_product::Press| {
-        *p == faraday_device_product::Press::App(faraday_device_product::AppPress::Open(
-            faraday_device_product::Page::Device(faraday_device::Page::FILES),
-        ))
-    };
-    if run.draws_where(rail) {
-        run.touch_where(rail);
-    } else {
-        run.touch_where(harness::device(D::Home(faraday_home::Press::Place(
-            faraday_home::Place::Files,
-        ))));
-    }
-    run.rest();
-    run.touch_where(|p| p.kind() == "faraday-stick-visit.Copy");
-    run.rest();
-    run.fixtures
-        .input(&[faraday_fixture_adapters::Scripted::Stick(
-            faraday_port::storage::StickId(faraday_text::Text::of("stick")),
-            false,
-        )]);
-    run.rest();
+    let mut run = copied_in(&kit, None);
     let _ = std::fs::remove_dir_all(&kit);
     harness::open_tool(&mut run, faraday_kernel::Tool::KruxCode);
     harness::watch(&[WORDS.as_bytes(), NOTE.as_bytes()]);
@@ -1087,4 +1111,48 @@ fn add_a_key_typed_and_left_is_gone_after_a_lock() {
     );
     harness::lock(&mut run);
     harness::nothing_live("a passphrase typed on Add a key and left, after a lock");
+}
+
+/// Invariant: A passphrase typed on Files' sheet that makes a wallet of a seed is not live in any block once the sheet is cancelled, nor after a lock with the sheet up.
+/// Regression: The sheet, or the job that works out the key it makes, kept what was typed.
+/// Owner: app
+#[test]
+fn the_passphrase_of_a_seed_made_a_wallet_in_files() {
+    use faraday_files_area::{FilesPress as F, Offer, Press as P};
+    use faraday_pass_field::{Press as Pass, Which};
+    const TYPED: &str = "Made4711Here";
+    let kit = std::env::temp_dir().join(format!("leaks-make-{}", std::process::id()));
+    let stick = kit.join("stick");
+    std::fs::create_dir_all(&stick).expect("the kit folder");
+    std::fs::write(stick.join("seed.txt"), WORDS).expect("the seed's file");
+    let mut run = copied_in(&kit, Some("seed.txt"));
+    let _ = std::fs::remove_dir_all(&kit);
+    let files = |is: fn(&F) -> bool| {
+        move |p: &faraday_device_product::Press| {
+            matches!(
+                p,
+                faraday_device_product::Press::App(faraday_device_product::AppPress::Device(
+                    D::Files(P::Files(f))
+                )) if is(f)
+            )
+        }
+    };
+    harness::watch(&[TYPED.as_bytes()]);
+    for ends in ["Cancel", "a lock"] {
+        run.touch_where(files(|f| matches!(f, F::Found(Offer::MakeWallet(..)))));
+        run.rest();
+        run.touch_where(files(|f| *f == F::Pass(Pass::Box(Which::First))));
+        run.typed(TYPED);
+        run.touch_where(files(|f| *f == F::Pass(Pass::Box(Which::Again))));
+        run.typed(TYPED);
+        run.rest();
+        assert!(harness::copies() > 0, "the sheet holds what is typed");
+        if ends == "Cancel" {
+            run.touch_where(files(|f| *f == F::Close));
+            run.rest();
+        } else {
+            harness::lock(&mut run);
+        }
+        harness::nothing_live(ends);
+    }
 }

@@ -9,6 +9,8 @@ use faraday_vault::Record;
 use crate::{Msg, State, Vaults};
 
 mod add_file;
+mod backup_keeps;
+mod backup_plan;
 mod copy_every;
 mod dice_entry;
 mod file_asked;
@@ -22,6 +24,7 @@ mod save_panel;
 mod sealed_at_lock;
 mod stick_gate;
 mod unlock_waits;
+mod wallet_copy;
 
 pub(crate) fn start(view: &TestView) -> State {
     let mut carried = faraday_kernel::Carried::empty();
@@ -1127,6 +1130,43 @@ fn a_key_with_a_passphrase_is_kept_only_where_the_vault_holds_its_passphrase() {
     assert!(kept.contains(&KeptOf::Key(with_pass)), "{kept:?}");
 }
 
+/// Invariant: An Electrum key loaded with an extension is kept in a vault that holds its master seed alone, which loads as the same key, and Vaults' pane marks it as in the vault.
+/// Regression: The key read as kept nowhere else, so the Lock sheet warned that the lock loses it, and the pane marked it as its words alone.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test: a key's record is made to be put into a vault, which keeps it"
+)]
+fn an_electrum_key_is_kept_where_the_vault_holds_its_seed_alone() {
+    use faraday_kernel::vaults::{KeptOf, Read};
+    use faraday_kernel::{FactsChanged, Notice};
+    use faraday_keys::{Part, Reveal};
+    let view = TestView::device().with_selftest_passed().with_electrum_key(
+        "wild father tree among universe such mobile favorite target dynamic credit identify",
+        "an extension",
+    );
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let keys = cx.view.session.keys();
+    let without = Reveal::VaultEntry(Part::Words);
+    let seed = keys
+        .key_record(cx.compute, 0, None, false, &[], without)
+        .expect("the key's record");
+    state.open.store.insert(id, seed.release()).expect("room");
+    let _ = seen(Vaults::notice(
+        &mut state,
+        &Notice::Facts(FactsChanged::Time),
+        &cx,
+    ));
+    let key = keys.info(0).expect("the key").id;
+    let kept: Vec<_> = state.kept_in().iter().map(|k| k.of).collect();
+    assert_eq!(kept, vec![KeptOf::Key(key)]);
+    let marks: Vec<_> = state.marks.keys().map(|(_, _, mark, _)| mark).collect();
+    assert_eq!(marks, vec![faraday_vault_list::VaultMark::InVault]);
+}
+
 /// Invariant: a vault whose last seal ran out of memory, changed by a new passphrase alone or by edits, is named by the Lock sheet with what it needs until the vault changes, and then is read again like any other.
 /// Regression: after a memory stop the sheet named nothing and offered only the Lock that failed the same way every press.
 /// Owner: app
@@ -1719,7 +1759,7 @@ fn the_seals_outcome_is_matched_to_the_vault_under_the_name_it_wrote() {
 }
 
 /// The testkit's 2 of 3 wallet and a plan shape over its keys.
-fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
+pub(crate) fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
     use faraday_plan::{Seed, Shape};
     let text = faraday_testkit::savings();
     let bare = text.split('#').next().unwrap_or_default().to_string();
@@ -1876,7 +1916,7 @@ fn a_plan_kept_in_no_vault_deletes_only_the_flows_left_out_vaults() {
 }
 
 /// A plan save of `policy` with every field empty or default, for the tests that save one.
-fn plan_save(
+pub(crate) fn plan_save(
     policy: &faraday_bip::policy::WalletPolicy,
     shape: &faraday_plan::Shape,
     flow: Vec<faraday_keys::vault::VaultId>,

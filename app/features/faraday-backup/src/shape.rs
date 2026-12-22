@@ -9,15 +9,7 @@ use faraday_text::{Text, text};
 
 /// The wallet's seeds, one for each distinct fingerprint of its keys, in the order the keys
 /// come.
-pub(crate) fn seed_fingerprints(policy: &WalletPolicy) -> Vec<Fingerprint> {
-    let mut fps: Vec<Fingerprint> = Vec::new();
-    for fp in policy.keys().iter().filter_map(|k| k.fingerprint()) {
-        if !fps.contains(&fp) {
-            fps.push(fp);
-        }
-    }
-    fps
-}
+pub(crate) use faraday_plan::kept::seeds_of as seed_fingerprints;
 
 /// Whether the session holds a key of that seed that the backup can place: one with words (BIP-39's
 /// or Electrum's), or whose seed is a codex32, Seed XOR or SLIP-39 set it knows.

@@ -1,5 +1,6 @@
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::medium::Words;
+use faraday_kernel::vaults::Need;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
@@ -14,12 +15,13 @@ use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, pass_model_keye
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
+use crate::Stays;
 use crate::edit;
 use crate::kind::Kind;
 use crate::live::Purpose;
 use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
-use crate::sticks::Problem;
+use crate::sticks::{Lack, Problem};
 use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
 
@@ -56,6 +58,18 @@ impl Worded for Said {
             Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
             Said::CopyGone => Line::Fixed(show.strings().backup_flow_first_gone_toast),
             Said::PastLock => Line::Fixed(show.strings().backup_flow_past_lock),
+            Said::Stays(why) => {
+                let s = show.strings();
+                let of =
+                    |line, v: usize| Line::Filled(Text::fill(line, &[&Text::num(v as u64 + 1)]));
+                match *why {
+                    Stays::Files => Line::Fixed(s.backup_flow_files_after_lock),
+                    Stays::Written => Line::Fixed(s.backup_flow_written_stays),
+                    Stays::KeyWaits => Line::Fixed(s.backup_flow_held_stays),
+                    Stays::WasThere(v) => of(s.backup_flow_held_before, v),
+                    Stays::OtherWallet(v) => of(s.backup_flow_other_wallet_key, v),
+                }
+            }
             Said::Certificate(medium) => Line::Filled(Text::fill(
                 show.strings().vaults_made_the_certificate,
                 &[show.medium(*medium).for_the()],
@@ -959,6 +973,14 @@ impl BackupFlow {
         blocks
     }
 
+    /// One thing the wallet's plan puts in a vault, by name.
+    fn part_name(&self, s: &Strings, need: &Need) -> Text {
+        let shape = self.wallet.as_ref().map(|w| &w.shape);
+        let seed = |i: usize| shape.and_then(|x| x.seeds.get(i)).map(|x| x.name.clone());
+        let keys = shape.map_or(0, |x| x.keys);
+        faraday_present::vault_put::part_words(s, need, &|i| seed(i).unwrap_or_default(), keys)
+    }
+
     /// What a stick refused, or a write stopped, says: `label` is the stick's.
     fn problem_line(&self, s: &Strings, medium: Medium, p: &Problem, label: &str) -> Text {
         let m = Words::of(s, medium).noun();
@@ -971,6 +993,28 @@ impl BackupFlow {
                 &[&size_text(s, *need), &size_text(s, *free)],
             ),
             Problem::NoVault(v) => Text::fill(s.backup_flow_no_vault, &[&vault_name(s, *v)]),
+            Problem::NotWhole(v, Some(Lack::Holds(part))) => {
+                let held = Need {
+                    part: *part,
+                    is: None,
+                    more: None,
+                };
+                Text::fill(
+                    s.backup_flow_sealed_with,
+                    &[&vault_name(s, *v), &self.part_name(s, &held)],
+                )
+            }
+            Problem::NotWhole(v, Some(Lack::Need(need))) => Text::fill(
+                s.backup_flow_sealed_without,
+                &[&vault_name(s, *v), &self.part_name(s, need)],
+            ),
+            Problem::NotWhole(v, Some(Lack::Unknown(need))) => Text::fill(
+                s.backup_flow_sealed_unread,
+                &[&vault_name(s, *v), &self.part_name(s, need)],
+            ),
+            Problem::NotWhole(v, None) => {
+                Text::fill(s.backup_flow_not_whole, &[&vault_name(s, *v)])
+            }
             Problem::TwoCopies(v, a, b) => {
                 Text::fill(s.backup_flow_two_copies, &[label, &vault_name(s, *v), a, b])
             }

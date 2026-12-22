@@ -996,15 +996,9 @@ impl ShowFlow for MakeWallet {
         _show: &Show<'_>,
     ) -> Option<faraday_present::ConfirmLine<'_, Press>> {
         let standing = self.confirm.as_ref()?;
-        Some(faraday_present::ConfirmLine {
-            sheet: &standing.sheet,
-            hold: Press::Confirm,
-            cancel: Press::Decline,
-            ticks: Some(faraday_present::ConfirmTicks {
-                ticked: &standing.ticks,
-                press: |i| Press::Tick(u8::try_from(i).unwrap_or(u8::MAX)),
-            }),
-        })
+        Some(standing.sheet.line(Press::Confirm, Press::Decline, |i| {
+            Press::Tick(u8::try_from(i).unwrap_or(u8::MAX))
+        }))
     }
 
     /// The BIP-39 list, open at a word of Words so far on the Keys card's making, or on the Pi's

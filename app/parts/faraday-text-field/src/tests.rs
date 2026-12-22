@@ -2,12 +2,12 @@
 //! what a lock leaves of what was typed, and the marks drawn for invisible characters.
 
 use faraday_app_test::{TestView, seen};
-use faraday_forms::Form;
 use faraday_kernel::{AtLock, Message};
 use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
 
 use crate::visible::{BREAK_MARK, HIDDEN_MARK, first_line, visible};
-use crate::{Edit, Last, Line, Msg, Refused, Rules, State, typed, update};
+use crate::{Edit, Last, Line, Msg, Press, Refused, Rules, State, update};
 
 fn send(state: &mut State, msg: Msg) {
     let view = TestView::device();
@@ -23,6 +23,10 @@ fn type_in(state: &mut State, text: &str) {
     for c in text.chars() {
         let _ = key(state, Key::Char(c));
     }
+}
+
+fn fill(state: &mut State, text: &str) {
+    send(state, Msg::Fill(SecretText::of(text)));
 }
 
 fn text(state: &State) -> &str {
@@ -50,11 +54,14 @@ fn a_control_character_is_no_key_of_a_field() {
 #[test]
 fn the_caret_stays_after_a_fields_fixed_characters() {
     let mut s = State::new(Rules::public());
-    send(
-        &mut s,
-        Msg::Fill(faraday_text::secret::SecretText::of("bc1qx")),
-    );
+    fill(&mut s, "bc1qx");
+    let _ = key(&mut s, Key::Home);
     send(&mut s, Msg::Floor(4));
+    assert_eq!(
+        s.edit().caret,
+        Some(4),
+        "from before them, after them at once"
+    );
     let _ = key(&mut s, Key::Home);
     assert_eq!(s.edit().caret, Some(4));
     let _ = key(&mut s, Key::Left);
@@ -70,14 +77,7 @@ fn the_caret_stays_after_a_fields_fixed_characters() {
     let _ = key(&mut s, Key::Backspace);
     assert_eq!(text(&s), "bc1q");
     type_in(&mut s, "zz");
-    send(
-        &mut s,
-        Msg::Placed {
-            from: (0, 0),
-            at: (0, 0),
-            double: true,
-        },
-    );
+    send(&mut s, Msg::Press(Press::All(0)));
     assert_eq!(s.edit().selected(6), Some((4, 6)));
     assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
     assert_eq!(text(&s), "bc1qw");
@@ -88,12 +88,8 @@ fn the_caret_stays_after_a_fields_fixed_characters() {
 /// Owner: app
 #[test]
 fn a_press_puts_the_caret_where_it_landed() {
-    use crate::Press;
     let mut s = State::new(Rules::public());
-    send(
-        &mut s,
-        Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
-    );
+    fill(&mut s, "bc1qxyz");
     send(&mut s, Msg::Floor(4));
     send(&mut s, Msg::Press(Press::At(5)));
     assert_eq!(s.edit().caret, Some(5));
@@ -107,6 +103,10 @@ fn a_press_puts_the_caret_where_it_landed() {
     send(&mut s, Msg::Press(Press::At(6)));
     send(&mut s, Msg::Shift(false));
     assert_eq!(s.edit().selected(8), Some((6, 8)));
+    // Another text put in is typed on at its end.
+    fill(&mut s, "bc1qxyz");
+    assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
+    assert_eq!(text(&s), "bc1qxyzw");
 }
 
 /// Invariant: A double press on a field selects all of it after its fixed characters, so the next character replaces the lot; a double press over all of it puts the caret where it landed.
@@ -114,12 +114,8 @@ fn a_press_puts_the_caret_where_it_landed() {
 /// Owner: app
 #[test]
 fn a_double_press_selects_all_after_the_fixed_characters() {
-    use crate::Press;
     let mut s = State::new(Rules::public());
-    send(
-        &mut s,
-        Msg::Fill(faraday_text::secret::SecretText::of("bc1qxyz")),
-    );
+    fill(&mut s, "bc1qxyz");
     send(&mut s, Msg::Floor(4));
     send(&mut s, Msg::Press(Press::placed(5, true, false)));
     assert_eq!(s.edit().selected(7), Some((4, 7)));
@@ -195,10 +191,8 @@ fn a_capped_field_that_takes_less_keeps_the_original() {
     let mut t = State::new(Rules::public().capped(4));
     type_in(&mut t, "abc");
     assert_eq!(key(&mut t, Key::Char('é')), Last::Refused(Refused::TooLong));
-    send(
-        &mut t,
-        Msg::Fill(faraday_text::secret::SecretText::of("abcde")),
-    );
+    fill(&mut t, "abcde");
+    assert_eq!(t.last(), Last::Refused(Refused::TooLong));
     assert_eq!(text(&t), "abc");
 }
 
@@ -237,12 +231,10 @@ fn up_and_down_move_the_caret_only_in_a_field_of_several_lines() {
         Line {
             first: 0,
             edges: vec![0, 10, 20, 30],
-            band: Some((0, 20)),
         },
         Line {
             first: 3,
             edges: vec![0, 10, 20, 30],
-            band: Some((20, 40)),
         },
     ];
     let mut one = State::new(Rules::public());
@@ -260,67 +252,14 @@ fn up_and_down_move_the_caret_only_in_a_field_of_several_lines() {
     assert_eq!(key(&mut many, Key::Up), Last::Ignored);
     assert_eq!(key(&mut many, Key::Down), Last::Moved);
     assert_eq!(many.edit().caret, Some(4));
+    // A line's first character is of that line, not at the end of the one before.
+    send(&mut many, Msg::Press(Press::At(3)));
+    assert_eq!(key(&mut many, Key::Up), Last::Moved);
+    assert_eq!(many.edit().caret, Some(0));
 }
 
-/// Invariant: A press puts the caret at the nearest edge; a second press soon after selects all, or nothing if all was; a drag across an edge selects what it went over; Shift extends from where the caret was.
-/// Regression: A drag of a few pixels inside one character selects it, or a double press leaves the caret where it was instead of selecting all of the field.
-/// Owner: app
-#[test]
-fn a_press_a_double_press_and_a_drag_place_the_caret_and_the_selection() {
-    let mut s = State::new(Rules::public());
-    type_in(&mut s, "abcd");
-    let line = Line {
-        first: 0,
-        edges: vec![0, 10, 20, 30, 40],
-        band: None,
-    };
-    send(&mut s, Msg::Drawn(vec![line]));
-    let press = |s: &mut State, from: i32, at: i32, double: bool| {
-        send(
-            s,
-            Msg::Placed {
-                from: (from, 5),
-                at: (at, 5),
-                double,
-            },
-        );
-    };
-    press(&mut s, 21, 21, false);
-    assert_eq!(
-        (s.edit(), s.dragged()),
-        (
-            Edit {
-                caret: Some(2),
-                anchor: None
-            },
-            false
-        )
-    );
-    press(&mut s, 20, 24, false);
-    assert_eq!(
-        (s.edit(), s.dragged()),
-        (
-            Edit {
-                caret: Some(2),
-                anchor: None
-            },
-            false
-        )
-    );
-    press(&mut s, 11, 11, true);
-    assert!(s.edit().all(4));
-    press(&mut s, 11, 11, true);
-    assert_eq!(s.edit().selected(4), None);
-    press(&mut s, 5, 24, false);
-    assert_eq!((s.edit().selected(4), s.dragged()), (Some((0, 2)), true));
-    press(&mut s, 12, 12, false);
-    send(&mut s, Msg::Shift(true));
-    press(&mut s, 31, 31, false);
-    assert_eq!(s.edit().selected(4), Some((1, 3)));
-}
-
-/// Invariant: What was typed is gone from the field after a lock, the field says it holds a secret while it does, and no print of the field shows the text.
-/// Regression: A field's text stays in the app's state after a lock, or its Debug print writes what was typed.
+/// Invariant: What was typed is gone from the field and from its view after a lock, the field says it holds a secret while it does, and no print of the field shows the text.
+/// Regression: A field's text, or the window of it kept for drawing, stays in the app's state after a lock, or its Debug print writes what was typed.
 /// Owner: app
 #[test]
 fn a_lock_wipes_what_was_typed_and_a_print_shows_none_of_it() {
@@ -331,9 +270,11 @@ fn a_lock_wipes_what_was_typed_and_a_print_shows_none_of_it() {
     assert!(!format!("{s:?}").contains("hunter"));
     let m = Msg::Key(Key::Char('q'));
     assert!(m.public().is_none());
+    send(&mut s, Msg::Press(Press::At(2)));
     s.at_lock();
     assert!(s.is_empty() && !s.holds().typed);
     assert_eq!(s.edit(), Edit::default());
+    assert_eq!((s.read(0).window(), s.read(0).first()), ("", 0));
 }
 
 /// Invariant: A control character other than a newline is drawn as one mark, a line break other than a newline as another, and a zero-width or formatting character as the first, one mark for one character; a text with none is shown as it is.
@@ -351,16 +292,15 @@ fn invisible_characters_are_drawn_as_marks() {
         std::borrow::Cow::Borrowed(_)
     ));
     assert_eq!(first_line("\n\u{200b}x\ny"), format!("{HIDDEN_MARK}x"));
-}
-
-/// Invariant: The Krux form is read and never typed; every other key form takes typing.
-/// Regression: A Krux encrypted code is typed into a field and so reaches a parser that only a scan or a file may feed.
-/// Owner: app
-#[test]
-fn the_krux_form_is_never_typed() {
-    assert!(!typed(Form::Krux));
-    assert!(typed(Form::Words));
-    assert!(typed(Form::Codex32));
+    // From every part of the list of them: joiners, direction overrides, a variation selector, a
+    // byte order mark, a tag; and the characters beside them are left.
+    let marked = "\u{34f}\u{61c}\u{180e}\u{200d}\u{202e}\u{2066}\u{3164}\u{fe0f}\u{feff}\u{fffb}\u{1d173}\u{e0001}\u{e0fff}";
+    for c in marked.chars() {
+        assert_eq!(visible(&c.to_string()), HIDDEN_MARK.to_string(), "{c:?}");
+    }
+    for c in "é\u{2010}한\u{ff01}😀".chars() {
+        assert_eq!(visible(&c.to_string()), c.to_string());
+    }
 }
 
 /// Invariant: A text of a megabyte is in view as at most twice the window of characters round the caret, worked out when the text or the caret changes: the field's read of it at the end, after Home and after a move into the middle hands the same few characters whatever the text's length, with the caret and the selection counted in them, and a short text is in view whole.
@@ -379,10 +319,7 @@ fn a_megabyte_text_is_in_view_as_a_window_round_the_caret() {
         "c".repeat((1 << 20) - (1 << 19))
     );
     assert_eq!(long.len(), 1 << 20);
-    send(
-        &mut s,
-        Msg::Fill(faraday_text::secret::SecretText::of(&long)),
-    );
+    fill(&mut s, &long);
     let at_end = s.read(0);
     assert!(at_end.window().chars().count() <= 2 * WINDOW);
     assert!(at_end.window().ends_with("ccc") && !at_end.window().contains('a'));
@@ -401,22 +338,10 @@ fn a_megabyte_text_is_in_view_as_a_window_round_the_caret() {
     assert_eq!(middle.first(), 3);
     assert_eq!(middle.window_edit().caret, Some(WINDOW));
     // A selection from the start reaches past the window and is held to its edge.
-    s.shift = true;
+    send(&mut s, Msg::Shift(true));
     let _ = key(&mut s, Key::Home);
     let selected = s.read(0);
     assert_eq!(selected.window_edit().anchor, Some(WINDOW));
-}
-
-/// Invariant: A lock leaves nothing in view of what was typed: the field's window is empty and its text and caret are gone.
-/// Regression: The window kept for drawing outlived a lock in the field's state.
-/// Owner: app
-#[test]
-fn a_lock_leaves_no_window_of_what_was_typed() {
-    let mut s = State::new(Rules::public());
-    type_in(&mut s, "hunter2");
-    assert_eq!(s.read(0).window(), "hunter2");
-    s.at_lock();
-    assert_eq!((s.read(0).window(), s.read(0).first()), ("", 0));
 }
 
 /// Invariant: A drag across a field's characters selects from where it began to where it is, whichever way it goes, never into the fixed characters, and a character typed replaces the selection.
@@ -424,12 +349,8 @@ fn a_lock_leaves_no_window_of_what_was_typed() {
 /// Owner: app
 #[test]
 fn a_drag_selects_from_where_it_began_to_where_it_is() {
-    use crate::Press;
     let mut s = State::new(Rules::public());
-    send(
-        &mut s,
-        Msg::Fill(faraday_text::secret::SecretText::of("abcdef")),
-    );
+    fill(&mut s, "abcdef");
     send(&mut s, Msg::Press(Press::placed(1, false, false)));
     send(&mut s, Msg::Press(Press::placed(3, false, true)));
     send(&mut s, Msg::Press(Press::placed(4, false, true)));
@@ -439,9 +360,13 @@ fn a_drag_selects_from_where_it_began_to_where_it_is() {
     send(&mut s, Msg::Press(Press::placed(4, false, true)));
     assert_eq!(key(&mut s, Key::Char('x')), Last::Typed);
     assert_eq!(text(&s), "axef");
+    send(&mut s, Msg::Floor(2));
+    send(&mut s, Msg::Press(Press::placed(3, false, false)));
+    send(&mut s, Msg::Press(Press::placed(0, false, true)));
+    assert_eq!(s.edit().selected(4), Some((2, 3)));
 }
 
-/// Invariant: With a stick in, a secret field (seed words, a share) takes no key, no fill and no press, and its text stays as it was; a plain field takes them still, and a clear still empties the secret one.
+/// Invariant: With a stick in, a secret field (seed words, a share) takes no key, no fill and no press, and its text and its caret stay as they were; a plain field takes them still, and a clear still empties the secret one.
 /// Regression: Seed words were typed into a field with a stick attached unless each feature remembered to refuse the key.
 /// Owner: app
 #[test]
@@ -458,12 +383,48 @@ fn a_secret_field_takes_nothing_with_a_stick_in() {
         to(&mut plain, Msg::Key(Key::Char(c)));
     }
     to(&mut secret, Msg::Key(Key::Backspace));
-    to(
-        &mut secret,
-        Msg::Fill(faraday_text::secret::SecretText::of("zoo")),
-    );
+    to(&mut secret, Msg::Fill(SecretText::of("zoo")));
+    for press in [Press::At(1), Press::All(1), Press::Drag(1)] {
+        to(&mut secret, Msg::Press(press));
+        assert_eq!(secret.edit(), Edit::default());
+    }
     assert_eq!(text(&secret), "above");
     assert_eq!(text(&plain), "ju");
     to(&mut secret, Msg::Clear);
     assert_eq!(text(&secret), "");
+}
+
+/// Invariant: A stick put in empties a secret field, its view with it, and leaves a plain field's text.
+/// Regression: The seed words typed so far stay in the field, and on the screen, while the stick is in.
+/// Owner: app
+#[test]
+fn a_stick_put_in_empties_a_secret_field_alone() {
+    let mut secret = State::new(Rules::secret().latin());
+    let mut plain = State::new(Rules::public().latin());
+    for s in [&mut secret, &mut plain] {
+        type_in(s, "above");
+        s.stick_arrived();
+    }
+    assert!(secret.is_empty() && !secret.holds().typed);
+    assert_eq!(secret.read(0).window(), "");
+    assert_eq!(text(&plain), "above");
+}
+
+/// Invariant: Left and Right put a selection away with the caret at its near edge, and with Shift held they grow it a character at a time from where it began.
+/// Regression: Left after a selection steps one character back from the caret, so the next character goes in at a place the person did not see the caret at.
+/// Owner: app
+#[test]
+fn left_and_right_leave_a_selection_at_its_edge_and_shift_grows_it() {
+    let mut s = State::new(Rules::public());
+    fill(&mut s, "abcdef");
+    for (go, at) in [(Key::Left, 2), (Key::Right, 4)] {
+        send(&mut s, Msg::Press(Press::At(2)));
+        send(&mut s, Msg::Press(Press::Drag(4)));
+        let _ = key(&mut s, go);
+        assert_eq!((s.edit().caret, s.edit().selected(6)), (Some(at), None));
+    }
+    send(&mut s, Msg::Shift(true));
+    let _ = key(&mut s, Key::Left);
+    let _ = key(&mut s, Key::Left);
+    assert_eq!(s.edit().selected(6), Some((2, 4)));
 }

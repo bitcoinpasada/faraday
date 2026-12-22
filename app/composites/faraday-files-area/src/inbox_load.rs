@@ -16,8 +16,8 @@ use faraday_bip::keys::Fingerprint;
 use faraday_boot_import::{Brought, Unlock};
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::shared::session::{
-    AddKey, AddRefusal, AddWallet, Arrival, Arrived, ConfirmWallet, FileKind, FoundSeed, Landed,
-    PutInbox, ReadFile, WalletSource,
+    AddKey, AddRefusal, AddWallet, Arrival, Arrived, Confirm, ConfirmWallet, FileKind, FoundSeed,
+    Landed, PutInbox, ReadFile, WalletSource,
 };
 use faraday_kernel::{
     AtLock, Ctx, Effects, FileId, KeyId, Public, Ticket, View, Waiting, WalletId,
@@ -698,6 +698,15 @@ impl Loader {
         let Some(fp) = view.session.key(id).map(|k| k.fingerprint) else {
             return Effects::none().out(Out::KeyLoaded);
         };
+        Effects::none()
+            .note(Refusal::KeyAdded(Text::formatted(format_args!("{fp}"))))
+            .out(Out::KeyLoaded)
+            .and(self.load_named(fp, view))
+    }
+
+    /// The wallets of the Inbox that name the key `fp` and are not loaded load (`main`'s
+    /// `inbox_load_named`).
+    pub(crate) fn load_named(&mut self, fp: Fingerprint, view: &View<'_>) -> Effects<Msg, Out> {
         let inbox = view.session.inbox();
         let wallets = view.session.found().wallets.iter();
         let named = wallets
@@ -705,10 +714,15 @@ impl Loader {
             .filter_map(|w| inbox.iter().find(|f| w.files.contains(&f.id)))
             .map(|f| Plan::Wallet(f.id, f.name.clone()))
             .collect();
-        Effects::none()
-            .note(Refusal::KeyAdded(Text::formatted(format_args!("{fp}"))))
-            .out(Out::KeyLoaded)
-            .and(self.start(named))
+        self.start(named)
+    }
+
+    /// Costs what the sheet's rows cost. A wallet the session holds back waits here for its
+    /// confirmation sheet, after those that wait already.
+    pub(crate) fn hold_back(&mut self, confirm: Confirm, cx: &Ctx<'_>) {
+        let sheet = WalletConfirm::of(cx, confirm);
+        let ticks = vec![false; sheet.keys().len()];
+        self.held_back.waiting.push((sheet, None, ticks));
     }
 
     /// A key of the load `name` is not taken, said with why.

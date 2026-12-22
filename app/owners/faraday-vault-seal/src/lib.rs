@@ -18,6 +18,7 @@ pub mod nonces;
 mod outcome;
 mod page;
 pub mod plan;
+pub mod plan_copy;
 #[cfg(test)]
 mod plan_tests;
 mod present;
@@ -34,7 +35,7 @@ use faraday_port::values::Anchor;
 
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
-pub use outcome::{How, Outcome, Outcomes, SEALED, Why};
+pub use outcome::{How, Kept, Outcome, Outcomes, SEALED, Why};
 pub use run::{Cannot, SealWork, cannot_seal};
 pub use state::{State, Target};
 pub use update::{awaits_close, drive, give_up, is_sealing, lock, lock_one};

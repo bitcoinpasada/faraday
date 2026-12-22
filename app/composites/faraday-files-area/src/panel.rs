@@ -1,7 +1,6 @@
 //! What the Inbox's files give together, as the Files page lists it above the files: the
 //! wallets they describe that are not loaded (Load the wallet), the seeds they make that no
-//! wallet names and the account keys no wallet uses (Make a wallet), and a seed several files
-//! make only together (Load). What it shows is the session owner's `Found` (`main`'s
+//! wallet names, of one file or of several, and the account keys no wallet uses (Make a wallet). What it shows is the session owner's `Found` (`main`'s
 //! `inbox_panel`), worked out when files, wallets or keys change and read here by file handle; a
 //! press asks for the offer of the first file that gives the row, as the file's own menu does.
 
@@ -84,27 +83,19 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
         rows.push(Row {
             name: s.label.clone(),
             line: hex(s.fingerprint),
-            // A seed one file makes is made a wallet of by that file. A words file with its
-            // passphrase file, or the parts of a split seed, are listed once and load together:
-            // every file read, then one key (`together_load`); a seed loaded already offers
-            // nothing.
-            offer: if s.files().count() == 1 {
-                Some(Offer::MakeWallet(file))
-            } else {
-                (!s.loaded).then_some(Offer::LoadTogether(file))
-            },
+            // By its fingerprint, for one words file with two passphrase files is in two seeds.
+            offer: Some(Offer::MakeWallet(file, s.fingerprint)),
         });
     }
     for x in &found.xpubs {
-        if x.files.is_empty() {
+        let Some(file) = first(&x.files) else {
             continue;
-        }
+        };
         rows.push(Row {
             name: hex(x.fingerprint),
             line: x.path.clone(),
-            // `main` makes a watch-only wallet of the key on its Potential sheet, a page not built
-            // here; the file's own Use the key opens Make a new wallet, another thing.
-            offer: None,
+            // The file's own Use the key opens Make a new wallet, another thing.
+            offer: Some(Offer::MakeWatchOnly(file)),
         });
     }
     // Backups short of their parts, and pairs not tried: one line each, after the rest.
@@ -114,10 +105,6 @@ pub(crate) fn rows(view: &View<'_>) -> Vec<Row> {
             line: line.clone(),
             offer: None,
         });
-    }
-    // A row whose feature is not built is listed, and offers nothing.
-    for row in &mut rows {
-        row.offer = row.offer.filter(|o| o.routed());
     }
     rows
 }
