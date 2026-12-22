@@ -459,6 +459,7 @@ fn a_file_with_secret_text_beside_it_is_named_not_carded() {
     let mut s = State::new();
     let file = format!("{key}\n{}\n", groups.join("\n"));
     assert_eq!(refused(feed(&mut s, ScanFor::Any, &file)), Why::HoldsSecret);
+    assert!(!s.holds().typed, "the refused code is wiped");
     assert_eq!(
         whole(feed(&mut s, ScanFor::Any, key)).kind(),
         Kind::AccountKey
@@ -1037,5 +1038,32 @@ fn only_a_public_kind_a_code_held_is_a_file() {
             "{:?}",
             crate::opened_kind(c, held)
         );
+    }
+}
+
+/// Invariant: A picture's codes are files only where every one is read to its end: a transfer whose parts are all there is one file, an address is passed over, and a part that no other completes, a part of another transfer among whole ones, a seed and a share make it none.
+/// Regression: A second UR replaced the one under way without a word, so a picture with a part of a seed's code beside a wallet's was kept across a lock as all public.
+/// Owner: app
+#[test]
+fn a_picture_is_files_only_where_every_code_is_read_to_its_end() {
+    let files = |codes: &[&str]| {
+        let codes: Vec<Vec<u8>> = codes.iter().map(|t| t.as_bytes().to_vec()).collect();
+        crate::picture_files(test_compute(), &codes).map(|f| f.len())
+    };
+    let ur = |text: &[u8]| {
+        let mut encoder = faraday_codec::ur::Encoder::bytes(text, 24).expect("encoder");
+        [(); 3].map(|()| encoder.next_part())
+    };
+    let one = ur(b"a public text carried in three parts, sixty bytes or so long");
+    let two = ur(b"b another text carried in three parts, sixty bytes or so too");
+    let single = faraday_codec::ur::encode_single("bytes", b"\x43abc");
+    let address = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq";
+    assert_eq!(files(&[&one[1], &one[0], address, &one[2]]), Some(1));
+    assert_eq!(files(&[&one[0], &one[1]]), None, "a part missing");
+    assert_eq!(files(&[&one[0], &single]), None, "a whole one replaces it");
+    let mixed = [&one[0], &two[0], &two[1], &two[2]].map(|t| t.as_str());
+    assert_eq!(files(&mixed), None, "another in parts replaces it");
+    for secret in [WORDS, SLIP39, "sixteen letters!"] {
+        assert_eq!(files(&[XPUB, secret]), None, "{secret}");
     }
 }

@@ -153,7 +153,7 @@ fn ur_account_key(c: &Compute, data: &[u8]) -> bool {
     let Ok(text) = core::str::from_utf8(data) else {
         return false;
     };
-    let Ok(UrFed::Whole(message)) = ur_feed(&mut decoder, text) else {
+    let Ok(UrFed::Whole { message, .. }) = ur_feed(&mut decoder, text) else {
         return false;
     };
     let faraday_codec::ur::Message::Other { cbor, .. } = &message else {
@@ -224,7 +224,7 @@ pub fn picture_files(c: &Compute, codes: &[Vec<u8>]) -> Option<Vec<Whole>> {
             Fed::Whole(_) | Fed::Refused(_) => return None,
         }
     }
-    (!scan.in_parts()).then_some(files)
+    (!scan.in_parts() && !scan.replaced).then_some(files)
 }
 
 /// Whether `text` is a Lightning node's id: a compressed secp256k1 public key, 66 hex digits.
