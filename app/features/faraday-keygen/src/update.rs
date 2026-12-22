@@ -22,8 +22,6 @@ pub enum Refusal {
     NoStart,
     /// A choice on Start that this flow does not offer.
     NotOffered,
-    /// Next on Length before a count is chosen.
-    NoLength,
     /// Done with the entries while some are still to come: how many are in and how many needed.
     EntriesShort {
         /// How many entries are in.
@@ -31,7 +29,7 @@ pub enum Refusal {
         /// How many entries are needed.
         need: usize,
     },
-    /// Lock in refused, and why. Refused with no message of its own: the passphrase pair says it.
+    /// Lock in refused, and why.
     Lock(LockRefusal),
     /// Done with the quiz before every word was answered or the person skipped.
     QuizOpen,
@@ -107,9 +105,6 @@ impl KeyGen {
                 FlowFx::<KeyGen>::none()
             }
             Start::Make(faraday_forms::Form::Codex32) => FlowFx::<KeyGen>::none().out(Out::Codex32),
-            Start::Type(form) if form.typing() != faraday_forms::Typing::NotTyped => {
-                FlowFx::<KeyGen>::none().out(Out::AddKey(form.code()))
-            }
             Start::Type(form) => FlowFx::<KeyGen>::none().out(Out::AddKey(form.code())),
             Start::Scan => FlowFx::<KeyGen>::none().out(Out::Scan(faraday_kernel::ScanFor::Key)),
             Start::Make(_) => FlowFx::<KeyGen>::none(),
@@ -220,7 +215,8 @@ impl KeyGen {
                 | Making::SkipNot => self.at == Step::Quiz,
             },
             M::Typed(_) => self.at == Step::Enter,
-            M::Pass(_) => self.at == Step::Key,
+            // New key asks no passphrase.
+            M::Pass(_) => false,
             M::Drawn(_) => self.at == Step::Enter,
             // Back may have left the step that asked.
             M::Split(_) | M::QuizSeed(_) => true,
@@ -420,7 +416,7 @@ impl StepFlow for KeyGen {
     }
 
     fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (KeyGen, FlowFx<KeyGen>) {
-        (KeyGen::new(false), FlowFx::<KeyGen>::none())
+        (KeyGen::new(), FlowFx::<KeyGen>::none())
     }
 
     fn onward(&self, view: &View<'_>) -> Onward<Refusal> {
@@ -733,7 +729,7 @@ impl StepFlow for KeyGen {
             let reveal = self.reveal.take_forgotten();
             *self = KeyGen {
                 reveal,
-                ..KeyGen::new(false)
+                ..KeyGen::new()
             };
         }
     }
@@ -786,8 +782,8 @@ impl StepFlow for KeyGen {
 }
 
 impl KeyGen {
-    /// The session added the key: it is held until its backup is done (made here), the passphrase
-    /// typed is wiped and the flow moves on by itself (F103).
+    /// The session added the key: it is held until its backup is done (made here) and the flow
+    /// moves on by itself (F103).
     fn added(&mut self, key: KeyId) -> FlowFx<KeyGen> {
         self.adding = false;
         self.key = Some(key);

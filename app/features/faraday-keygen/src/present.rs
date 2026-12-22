@@ -18,7 +18,7 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         let s = show.strings();
         match self {
-            Refusal::NoStart | Refusal::NoLength => Line::Fixed(s.keygen_not_chosen),
+            Refusal::NoStart => Line::Fixed(s.keygen_not_chosen),
             Refusal::NotOffered => Line::Fixed(s.keygen_not_yet),
             Refusal::EntriesShort { have, need } => Line::Filled(Text::fill(
                 s.keygen_entry_count,
