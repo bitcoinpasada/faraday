@@ -1233,7 +1233,7 @@ Nothing else: no wallet, key or seed is asked for or shown. Built: `faraday-prin
 (the Form row and each form's rows, the choices that no longer hold put back, the file names,
 Print, Save and Open it; `src/tests.rs` and the Starter product's `tests/templates.rs`) and
 `faraday-paper` (`blank.rs` and `pdf.rs` for the words' sheet, `codex32/` for the codex32 and Krux
-sheets; `tests/codex32_sheets.rs`: each template's pages, the printed tables equal to the
+sheets; `tests/it/codex32.rs`: each template's pages, the printed tables equal to the
 booklet's `tables.json`, no secret in any blank). **Open:** the
 sheets printed on a real printer and read in a real viewer, which only a computer shows.
 

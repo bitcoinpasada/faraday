@@ -333,7 +333,7 @@ map's, the conversion's and the calibration's own in `orient.rs`,
 In the device product's `tests/rotation_turns.rs` (tests 6 and 9 as built:
 a press on Rotation turns the screen and keeps Settings; a kept Portrait on
 the boot stick turns it at start; tests 7 and 8 are not yet written), and
-`edid_size.rs` for the EDID read against a captured base block:
+`core/faraday-paper/tests/it/edid.rs` for the EDID read against a captured base block:
 
 6. **The setting survives a restart.** Portrait chosen, the settings
    file written; a new `Faraday` given that file asks the shell for

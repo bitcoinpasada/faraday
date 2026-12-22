@@ -106,7 +106,7 @@ impl Worker {
     clippy::disallowed_methods,
     reason = "a mint: the sticks thread, which draws nothing (docs/COMPUTE.md section 3)"
 )]
-fn mint() -> Compute {
+pub(crate) fn mint() -> Compute {
     Compute::new(Hooks {
         count: |_| {},
         stop: || false,

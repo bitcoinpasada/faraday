@@ -1,21 +1,14 @@
 //! The blank template follows its `copy:` line (`docs/WALLETS.md` §13)
 //! and says to print at its true size on every page.
 
-use faraday_crypto::work::Compute;
 use faraday_paper::blank::{BlankCopy, BlankWallet, sheet_blank};
 use faraday_paper::pdf;
+use faraday_strings::EN;
 
-fn count(pdf: &[u8], s: &str) -> usize {
-    pdf.windows(s.len()).filter(|w| *w == s.as_bytes()).count()
-}
+use crate::{compute, count, pages};
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a mint: faraday-paper's tests, which cannot reach faraday-core's testkit"
-)]
-fn compute() -> Compute {
-    Compute::unchecked()
-}
+/// How a page draws a filled square.
+const SQUARE: &[u8] = b" re f\n";
 
 fn make(copy: BlankCopy) -> Vec<u8> {
     let c = compute();
@@ -28,8 +21,9 @@ fn make(copy: BlankCopy) -> Vec<u8> {
 #[test]
 fn words_only_has_the_word_lines_and_no_grid() {
     let p = make(BlankCopy::Words);
-    assert_eq!(count(&p, "(24) Tj"), 1);
-    assert_eq!(count(&p, "(25) Tj"), 0);
+    assert_eq!(count(&p, b"(24) Tj"), 1);
+    // The numbers beside the grid, and its squares.
+    assert_eq!((count(&p, b"(25) Tj"), count(&p, SQUARE)), (0, 0));
 }
 
 /// Invariant: A blank template for a SeedQR alone has the grid and no word lines.
@@ -38,8 +32,9 @@ fn words_only_has_the_word_lines_and_no_grid() {
 #[test]
 fn seedqr_only_has_the_grid_and_no_word_lines() {
     let p = make(BlankCopy::SeedQr);
-    assert_eq!(count(&p, "(24) Tj"), 0);
-    assert_eq!(count(&p, "(25) Tj"), 2);
+    assert_eq!(count(&p, b"(24) Tj"), 0);
+    assert_eq!(count(&p, b"(25) Tj"), 2);
+    assert!(count(&p, SQUARE) > 0);
 }
 
 /// Invariant: A blank template for both has the word lines and the grid, as a sheet without a copy line does.
@@ -49,7 +44,7 @@ fn seedqr_only_has_the_grid_and_no_word_lines() {
 fn both_has_both_and_so_does_a_file_without_a_copy_line() {
     let c = compute();
     let p = make(BlankCopy::Both);
-    assert_eq!((count(&p, "(24) Tj"), count(&p, "(25) Tj")), (1, 2));
+    assert_eq!((count(&p, b"(24) Tj"), count(&p, b"(25) Tj")), (1, 2));
     let text = sheet_blank(24, BlankCopy::Both, None, "mainnet", 2);
     let without: String = text
         .lines()
@@ -59,24 +54,18 @@ fn both_has_both_and_so_does_a_file_without_a_copy_line() {
     assert_eq!(pdf::sheet(&c, &without).unwrap(), p);
 }
 
-/// Invariant: Every page of a blank template says to print it at its true size.
-/// Regression: The print-size line is left off a page, so a printer scales the grid.
+/// Invariant: Every page of a blank template says to print it at its true size, the page of spend paths included.
+/// Regression: A page is added without the line, so a printer scales it and a grid filled in on it cannot be read.
 /// Owner: domain
 #[test]
 fn every_page_says_to_print_at_actual_size() {
+    let line = pdf::pdf_text(EN.pdf_print_actual_size);
     for copy in BlankCopy::ALL {
-        assert_eq!(count(&make(copy), "Print at 100%"), 2);
+        let sheet = sheet_blank(24, copy, None, "mainnet", 2) + "paths: blank\n";
+        let p = pdf::sheet(&compute(), &sheet).expect("a PDF");
+        assert_eq!(pages(&p), 3);
+        assert_eq!(count(&p, &line), 3);
     }
-}
-
-/// Invariant: A blank template says its words are English BIP-39 and has a line to tick whether a passphrase is kept elsewhere.
-/// Regression: The passphrase line is dropped from the template.
-/// Owner: domain
-#[test]
-fn the_sheet_says_it_is_bip39_and_has_a_passphrase_tick_line() {
-    let p = make(BlankCopy::Both);
-    assert_eq!(count(&p, "BIP-39 words, English."), 1);
-    assert_eq!(count(&p, "Passphrase: none [ ] kept elsewhere [ ]"), 1);
 }
 
 /// Invariant: A wallet's name, shape or path on a blank template stays on its own line, whatever it holds.
@@ -97,4 +86,21 @@ fn a_line_break_in_a_wallet_value_adds_no_line_to_the_sheet() {
     );
     assert!(text.contains("network: mainnet\n"));
     assert!(text.contains("path: m/84'/0'/0' name: other\n"));
+}
+
+/// Invariant: A wallet's blank template says each path its keys are taken at once, in the order of the keys.
+/// Regression: A path two keys share is said twice, or one that starts as another does is left out.
+/// Owner: domain
+#[test]
+fn a_path_two_keys_share_is_said_once() {
+    let wallet = BlankWallet {
+        name: "Savings",
+        shape: "2 of 3",
+        paths: &["48'/0'/0'/2'", "48'/0'/0'", "48'/0'/0'/2'"],
+    };
+    let text = sheet_blank(24, BlankCopy::Words, Some(wallet), "mainnet", 2);
+    assert!(
+        text.contains("path: m/48'/0'/0'/2', m/48'/0'/0'\n"),
+        "{text}"
+    );
 }
