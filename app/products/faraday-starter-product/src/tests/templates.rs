@@ -72,7 +72,7 @@ fn a_codex32_template_saves_prints_and_opens() {
     // Print makes the same bytes, and the viewer's job holds no secret.
     run.touch_where(tpl(Tpl::Print));
     assert_eq!(run.fixtures.printed(), [(Text::of(name), false)]);
-    assert_eq!(run.fixtures.printed_pdfs(), [pdf.clone()]);
+    assert_eq!(run.fixtures.printed_pdfs(), std::slice::from_ref(&pdf));
     // Open it, after the print has cleared the saved line, is offered by the next save only.
     assert!(!run.on_screen_where(tpl(Tpl::Open)));
     run.touch_where(tpl(Tpl::Save));
