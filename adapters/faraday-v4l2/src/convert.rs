@@ -214,76 +214,21 @@ mod tests {
         assert_eq!(chroma(abi::PIX_FMT_YU12, &[0; 16], 4, big, 4), None);
     }
 
-    /// Invariant: each of the four formats has the byte step between luma samples it has, and any other format has none.
-    /// Regression: a step of the wrong width took chroma bytes for luma and the picture came out striped.
+    /// Invariant: a row the driver pads is read without its padding, where the luma is a plane of its own and where it lies beside the colour.
+    /// Regression: a padded row was read as wide as it is laid out and the code came out slanted, or the luma was taken from the odd bytes and was the colour.
     /// Owner: adapter
     #[test]
-    fn steps_match_the_four_formats() {
-        assert_eq!(luma_step(abi::PIX_FMT_GREY), Some(1));
-        assert_eq!(luma_step(abi::PIX_FMT_NV12), Some(1));
-        assert_eq!(luma_step(abi::PIX_FMT_YU12), Some(1));
-        assert_eq!(luma_step(abi::PIX_FMT_YUYV), Some(2));
-        assert_eq!(luma_step(0x1234_5678), None);
-        assert_eq!(packed_stride(abi::PIX_FMT_YUYV, 640), Some(1280));
-        assert_eq!(packed_stride(abi::PIX_FMT_GREY, 640), Some(640));
-    }
-
-    /// Invariant: a GREY buffer is the picture, and a stride wider than the row is honoured.
-    /// Regression: a padded stride was read as a row and the code came out slanted.
-    /// Owner: adapter
-    /// GREY is the buffer itself, and a stride wider than the row is
-    /// honoured rather than assumed away.
-    #[test]
-    fn grey_with_and_without_padding() {
-        let src: Vec<u8> = (0..12).collect();
-        assert_eq!(
-            luma(&src, 4, 3, 4, 1).unwrap(),
-            (0..12).collect::<Vec<u8>>()
-        );
-        // 4 pixels a row, 6 bytes a row: two bytes of padding.
+    fn a_padded_row_is_read_without_its_padding() {
+        // GREY, and the first plane of NV12 and YU12: 4 pixels a row in 6
+        // bytes.
         let src: Vec<u8> = (0..18).collect();
         assert_eq!(
             luma(&src, 4, 3, 6, 1).unwrap(),
-            vec![0, 1, 2, 3, 6, 7, 8, 9, 12, 13, 14, 15]
+            [0, 1, 2, 3, 6, 7, 8, 9, 12, 13, 14, 15]
         );
-    }
-
-    /// Invariant: YUYV's luma is every second byte from zero.
-    /// Regression: the luma was taken from the odd bytes and was the chroma.
-    /// Owner: adapter
-    /// YUYV takes every second byte from zero: Y0 U0 Y1 V0.
-    #[test]
-    fn yuyv_takes_every_second_byte() {
-        // 2×2, packed: each row is 4 bytes.
-        let src = vec![10, 200, 11, 201, 12, 202, 13, 203];
-        assert_eq!(luma(&src, 2, 2, 4, 2).unwrap(), vec![10, 11, 12, 13]);
-        // The same rows with two bytes of stride padding.
-        let src = vec![10, 200, 11, 201, 0, 0, 12, 202, 13, 203, 0, 0];
-        assert_eq!(luma(&src, 2, 2, 6, 2).unwrap(), vec![10, 11, 12, 13]);
-    }
-
-    /// Invariant: NV12 and YU12 give their first width by height bytes as luma.
-    /// Regression: the chroma plane that follows was read into the picture.
-    /// Owner: adapter
-    /// NV12 and YU12 are the first `width × height` bytes; the chroma
-    /// plane that follows is a separate copy.
-    #[test]
-    fn planar_reads_only_the_luma_plane() {
-        // 4×2 luma then a half-height chroma plane of a different value.
-        let mut src: Vec<u8> = (0..8).collect();
-        src.extend(std::iter::repeat_n(0xFF, 8));
-        assert_eq!(luma(&src, 4, 2, 4, 1).unwrap(), (0..8).collect::<Vec<u8>>());
-        // A padded luma plane: 4 pixels a row in 8 bytes.
-        let mut src: Vec<u8> = Vec::new();
-        for row in 0..2u8 {
-            src.extend([row * 10, row * 10 + 1, row * 10 + 2, row * 10 + 3]);
-            src.extend([0u8; 4]);
-        }
-        src.extend([0xFFu8; 8]);
-        assert_eq!(
-            luma(&src, 4, 2, 8, 1).unwrap(),
-            vec![0, 1, 2, 3, 10, 11, 12, 13]
-        );
+        // YUYV: 2 pixels a row, Y0 U0 Y1 V0, in 6 bytes.
+        let src = [10, 200, 11, 201, 0, 0, 12, 202, 13, 203, 0, 0];
+        assert_eq!(luma(&src, 2, 2, 6, 2).unwrap(), [10, 11, 12, 13]);
     }
 
     /// Invariant: a short buffer, a stride narrower than the row and an empty frame are refused, not indexed past the end.
@@ -302,62 +247,94 @@ mod tests {
         assert!(luma(&[0; 10], 4, 2, 6, 1).is_some());
     }
 
-    /// Invariant: YUYV's chroma for a 4:2:0 block is the pair from every second row.
-    /// Regression: the preview's colours came from the wrong rows and smeared.
+    /// Invariant: the colour of a frame comes out as one pair, U then V, for each block of four pixels, whichever way the format lays it out and however the driver pads it.
+    /// Regression: YUYV's colour came from the wrong rows and smeared, YU12's was passed on as two planes and the preview was green, or the padding was read as colour.
     /// Owner: adapter
-    /// YUYV carries a U and a V for every pair of pixels of every row;
-    /// the chroma a 4:2:0 block wants is the pair from every second row.
     #[test]
-    fn yuyv_chroma_takes_every_second_row() {
-        // 2x2 pixels: each row is one Y U Y V group of 4 bytes.
-        let src = vec![10, 200, 11, 201, 12, 202, 13, 203];
-        let uv = chroma(abi::PIX_FMT_YUYV, &src, 2, 2, 4).expect("a colour format");
-        assert_eq!(uv, vec![200, 201], "row 0's U and V, row 1's dropped");
-        // The same rows with two bytes of stride padding.
-        let src = vec![10, 200, 11, 201, 0, 0, 12, 202, 13, 203, 0, 0];
-        assert_eq!(
-            chroma(abi::PIX_FMT_YUYV, &src, 2, 2, 6).unwrap(),
-            vec![200, 201]
-        );
+    fn each_formats_colour_comes_out_in_one_order() {
+        // 4 x 4 pixels: two rows of two pairs.
+        let want = [100, 200, 101, 201, 102, 202, 103, 203];
+        // YUYV, 10 bytes a row: every second row's pairs are left out.
+        let row = |u: u8| [0, u, 0, u + 100, 0, u + 1, 0, u + 101, 9, 9];
+        let yuyv = [row(100), row(50), row(102), row(60)].concat();
+        assert_eq!(chroma(abi::PIX_FMT_YUYV, &yuyv, 4, 4, 10).unwrap(), want);
+        // NV12, 6 bytes a row: the pairs lie as they come out.
+        let mut nv12 = vec![0; 24];
+        nv12.extend([100, 200, 101, 201, 9, 9, 102, 202, 103, 203, 9, 9]);
+        assert_eq!(chroma(abi::PIX_FMT_NV12, &nv12, 4, 4, 6).unwrap(), want);
+        // YU12, 5 bytes a row, so 3 a row of each colour plane.
+        let mut yu12 = vec![0; 20];
+        yu12.extend([100, 101, 9, 102, 103, 9]);
+        yu12.extend([200, 201, 9, 202, 203, 9]);
+        assert_eq!(chroma(abi::PIX_FMT_YU12, &yu12, 4, 4, 5).unwrap(), want);
     }
 
-    /// Invariant: NV12's second plane is passed on as it is and YU12's two planes are interleaved into it.
-    /// Regression: YU12's chroma was passed as two planes and the preview was green.
+    /// Invariant: a frame an odd number of pixels wide has colour for its last column, taken from inside its row.
+    /// Regression: the last pair's V was read past the end of the row, and past the end of the buffer on the last one.
     /// Owner: adapter
-    /// NV12's second plane is already the order the core takes, and
-    /// YU12's two planes are interleaved into it.
     #[test]
-    fn planar_chroma_comes_out_in_nv12_order() {
-        // 4x2 luma, then one row of 2 pairs.
-        let mut src: Vec<u8> = (0..8).collect();
-        src.extend([100, 200, 101, 201]);
-        let uv = chroma(abi::PIX_FMT_NV12, &src, 4, 2, 4).expect("a colour format");
-        assert_eq!(uv, vec![100, 200, 101, 201]);
-        // The same frame as YU12: a U plane of 2 bytes then a V plane.
-        let mut src: Vec<u8> = (0..8).collect();
-        src.extend([100, 101]);
-        src.extend([200, 201]);
-        let uv = chroma(abi::PIX_FMT_YU12, &src, 4, 2, 4).expect("a colour format");
-        assert_eq!(uv, vec![100, 200, 101, 201]);
-        // GREY has no colour, and a buffer with no chroma in it is
-        // refused rather than read past.
-        assert_eq!(chroma(abi::PIX_FMT_GREY, &src, 4, 2, 4), None);
-        assert_eq!(chroma(abi::PIX_FMT_NV12, &src[..8], 4, 2, 4), None);
+    fn an_odd_width_reads_no_colour_past_its_row() {
+        // One row of 3 pixels, Y U Y V Y U, with nothing after it.
+        let src = [0, 100, 0, 200, 0, 101];
+        let uv = chroma(abi::PIX_FMT_YUYV, &src, 3, 1, 6).unwrap();
+        assert_eq!(uv[..3], [100, 200, 101]);
+        assert_eq!(uv.len(), 4);
     }
 
-    /// Invariant: a frame larger than its buffer gives no colour in any format, and nothing is allocated for the size it claimed.
-    /// Regression: a claimed size made an allocation of the claimed size before the buffer was checked.
+    /// Invariant: a frame whose buffer is even a byte short of its last colour gives no colour, and one with all of it does, in each format.
+    /// Regression: the size of one colour plane is checked and not the other's, or the driver's claim is believed, and the colour is read past the end of the buffer.
     /// Owner: adapter
-    /// A driver that reports a frame far larger than the buffer it filled
-    /// gets no colour, in every format, and nothing is allocated for the
-    /// size it claimed.
     #[test]
     fn a_frame_larger_than_its_buffer_gives_no_colour() {
-        let buffer = vec![0u8; 64];
-        for format in abi::FORMATS {
-            assert_eq!(chroma(format, &buffer, 65535, 65535, 0), None);
-            assert_eq!(chroma(format, &buffer, 65535, 65535, 65535), None);
+        // 4 x 4 pixels, no padding.
+        for (format, whole) in [
+            (abi::PIX_FMT_YUYV, 32),
+            (abi::PIX_FMT_NV12, 24),
+            (abi::PIX_FMT_YU12, 24),
+        ] {
+            let stride = packed_stride(format, 4).unwrap();
+            let of = |len| chroma(format, &vec![0u8; len], 4, 4, stride);
+            assert!(of(whole).is_some(), "{format:#x}");
+            assert_eq!(of(whole - 1), None, "{format:#x}");
+            // A size far past the buffer.
+            assert_eq!(chroma(format, &[0; 64], 65535, 65535, 65535), None);
         }
-        assert_eq!(luma(&buffer, 65535, 65535, 65535, 1), None);
+    }
+    /// Invariant: no size a driver claims for a frame, and no length of the buffer it fills, makes the conversion panic or hang.
+    /// Regression: a size is checked for one plane and not the other, and the conversion reads past the end of the buffer.
+    /// Owner: adapter
+    #[test]
+    fn hostile_v4l2_luma() {
+        macro_rules! seed {
+            ($name:literal) => {
+                include_bytes!(concat!(
+                    "../../../fuzz/faraday/corpus/v4l2_luma/",
+                    $name,
+                    ".bin"
+                ))
+            };
+        }
+        let seeds: [&[u8]; 4] = [
+            seed!("yuyv-16x8"),
+            seed!("nv12-padded"),
+            seed!("yu12-padded"),
+            seed!("huge-size-short-buffer"),
+        ];
+        faraday_test_support::sweep("v4l2_luma", &seeds, |data| {
+            // As the target reads them.
+            let Some((head, buffer)) = data.split_at_checked(7) else {
+                return;
+            };
+            let two = |at: usize| usize::from(u16::from_le_bytes([head[at], head[at + 1]]));
+            let format = abi::FORMATS[usize::from(head[0]) % abi::FORMATS.len()];
+            let (width, height) = (two(1), two(3));
+            let stride = match two(5) {
+                0 => packed_stride(format, width).unwrap(),
+                stride => stride,
+            };
+            let step = luma_step(format).unwrap();
+            let _ = luma(buffer, width, height, stride, step);
+            let _ = chroma(format, buffer, width, height, stride);
+        });
     }
 }

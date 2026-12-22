@@ -96,6 +96,7 @@ Targets that drive a feature whole (`app_scanned`, `decode_tx`,
 | `app_scanned` | The scan feature (`app/features/faraday-scan`) asked for each kind of scan in turn (the first byte picks it) on the test support's device, every line sent as a code of the camera's stream, then the text pasted: the scan part's assemblers, numbered parts, secret checks and classifier. The flows a scan hands its result to are not reached. |
 | `edid` | The kernel's boot parameters (the EDID inside them) and an EDID as a monitor, a KVM or the Starter's display check hands it over (`core/faraday-paper/src/edid.rs`). The Secure Boot byte's reader is private to the stick adapter on `next` and is not fuzzed. |
 | `hid_ranges` | `hid::ranges` over a USB touchscreen's HID report descriptor; the stick adapter's `hid.rs` (`adapters/faraday-stick-adapter/src/hid.rs`) is included by path. |
+| `v4l2_luma` | A frame as a camera's driver hands it over: the format, width, height and stride it claims, then the buffer, through `luma`, `chroma` and the two downscales; the V4L2 adapter's `convert.rs` and `abi.rs` (`adapters/faraday-v4l2/src/`) are included by path. |
 | `bip39_words` | `Mnemonic::parse`, the typed reading (each word matched by `faraday_word_grid::typed_index`, then `faraday_keys::words::from_indices`) and `faraday_intake::file_words` over text, in the language the first byte picks. |
 | `kef` | Krux's encrypted code: `recognize` and `unwrap` over any bytes, and `open_with_key` under a fixed key on what unwraps, never past the inflate limit. |
 | `plan_text` | A backup plan's text as a vault file keeps it: `faraday_plan::Answers::from_text` for four wallet shapes and `Note::from_text`; what reads is written and reads back as the same. |
@@ -131,7 +132,7 @@ the Windows writer pipe and BitLocker helper (a line protocol with fixed
 line limits).
 
 Not brought to `next` yet, so not fuzzed until their code is: `main`'s
-`gpt` (the Starter's GPT reader), `v4l2_luma` (the V4L2 frame converters),
+`gpt` (the Starter's GPT reader),
 `starter_udisks` and `starter_windows` (the Starter's readers of what
 Linux and Windows answer), `recovery_key` (the BitLocker recovery key's
 check), `storage_read_parts` (the storage adapter's read in pieces, private
