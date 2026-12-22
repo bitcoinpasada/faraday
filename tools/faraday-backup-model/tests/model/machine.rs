@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_keys::job::StretchJob;
-use faraday_port::{Adapters, Waker};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Input;
 use faraday_port::storage::{Carry, StickId};
+use faraday_port::{Adapters, Waker};
 use faraday_runtime::{Addr, Phase, Runtime, Workers};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -118,7 +118,10 @@ impl Machine {
     }
 
     fn input(&mut self) {
-        for effect in self.runtime.event(faraday_port::Event::Input(Input::Forward)) {
+        for effect in self
+            .runtime
+            .event(faraday_port::Event::Input(Input::Forward))
+        {
             self.fixtures.carry(effect);
         }
         self.settle();
@@ -159,9 +162,10 @@ impl Machine {
             return;
         };
         let sha = faraday_crypto::sha256(&bytes);
+        let stretched = StretchJob::open(bytes, SecretText::of(read::PASS))
+            .run(faraday_app_test::test_compute());
         let opened = faraday_vault_unlock::Opened {
-            stretched: StretchJob::open(bytes, SecretText::of(read::PASS))
-                .run(faraday_app_test::test_compute()),
+            stretched,
             file: file.0,
             name: Text::of(name),
             key_file: None,
@@ -202,7 +206,9 @@ impl Machine {
     /// The files the last lock kept for the next process's Outbox and Inbox.
     pub fn carried(&self) -> Vec<(String, Vec<u8>)> {
         let kept = self.fixtures.kept();
-        let files = kept.into_iter().flat_map(|c| c.outbox.iter().chain(&c.inbox));
+        let files = kept
+            .into_iter()
+            .flat_map(|c| c.outbox.iter().chain(&c.inbox));
         files
             .map(|(n, b)| (n.to_string(), b.expose().clone()))
             .collect()
@@ -212,6 +218,11 @@ impl Machine {
     pub fn stick(&mut self, n: usize, attached: bool) {
         let id = StickId(Text::of(&self.sticks[n].0));
         self.fixtures.input(&[Scripted::Stick(id, attached)]);
+        self.stick_settles();
+    }
+
+    /// What a stick put in begins goes on to its end.
+    pub fn stick_settles(&mut self) {
         for _ in 0..6 {
             self.settle();
             self.fixtures.advance(1_000);
@@ -236,15 +247,7 @@ impl Machine {
 }
 
 /// A process begun with `carry`, the sticks laid out in `dir`.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the fixture sticks are folders the test makes and takes away"
-)]
-fn process(
-    dir: &PathBuf,
-    sticks: &[(String, Stick)],
-    carry: Carry,
-) -> (Runtime<Model>, Fixtures) {
+fn process(dir: &PathBuf, sticks: &[(String, Stick)], carry: Carry) -> (Runtime<Model>, Fixtures) {
     let _ = std::fs::remove_dir_all(dir);
     for (name, files) in sticks {
         let at = dir.join(name);

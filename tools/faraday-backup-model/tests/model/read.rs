@@ -1,6 +1,11 @@
 //! What a vault holds, read by the test itself from the records: the secrets as text, to be compared
 //! with what the person typed. Nothing here asks the vault owner, Back up or the plan's crate.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the test reads a vault's secrets by itself, not through the crate it tests"
+)]
+
 use faraday_vault::records::{field, kind, words_of};
 use faraday_vault::{Record, kdbx};
 

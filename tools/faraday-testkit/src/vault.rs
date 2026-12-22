@@ -45,6 +45,21 @@ fn kdbx_vault(
     id: u8,
     records: Vec<impl IntoRecord>,
 ) -> Result<Vec<u8>, Text> {
+    let some = !records.is_empty();
+    let fill = |store: &mut OpenVaults, vid: VaultId| {
+        records.into_iter().all(|r| store.insert(vid, r).is_some())
+    };
+    filled_vault(label, passphrase, id, some.then_some(fill))
+}
+
+/// [`kdbx_vault`] with whatever `fill` puts in the open vault, which answers whether all of it went
+/// in; empty for `None`.
+pub(crate) fn filled_vault(
+    label: &str,
+    passphrase: &str,
+    id: u8,
+    fill: Option<impl FnOnce(&mut OpenVaults, VaultId) -> bool>,
+) -> Result<Vec<u8>, Text> {
     let c = compute();
     let cost = faraday_vault::Cost {
         memory_kib: *faraday_vault::kdbx::MEMORY_KIB.start(),
@@ -61,16 +76,16 @@ fn kdbx_vault(
         None,
     )
     .map_err(|e| text!("{e:?}"))?;
-    if records.is_empty() {
+    let Some(fill) = fill else {
         return Ok(file);
-    }
+    };
     let mut store = OpenVaults::default();
     store.set_names(names());
     let (vid, _) = store
         .unlock(&c, file, passphrase)
         .map_err(|e| text!("{e:?}"))?;
-    for r in records {
-        store.insert(vid, r).ok_or_else(|| Text::of("not kept"))?;
+    if !fill(&mut store, vid) {
+        return Err(Text::of("not kept"));
     }
     let n = store.uuid_bytes(vid).ok_or_else(|| Text::of("not held"))?;
     let uuids: Vec<u8> = (0..n).map(|i| id.wrapping_add((i / 16) as u8)).collect();
@@ -118,6 +133,14 @@ pub(crate) fn wallet_text_vault(
         .push_entry(entry)
         .map_err(|e| text!("{e:?}"))?;
     sealed_document(&doc, passphrase)
+}
+
+/// The vault in `file`, sealed by Faraday's own seal at its own cost, written again at the test cost,
+/// for tests that unlock many.
+pub(crate) fn at_test_cost(file: &[u8]) -> Result<Vec<u8>, Text> {
+    let opened = faraday_vault::file::open(&compute(), file, VAULT_PASSPHRASE)
+        .map_err(|e| text!("{e:?}"))?;
+    sealed_document(opened.document(), VAULT_PASSPHRASE)
 }
 
 /// `doc` sealed under `passphrase` as a vault file, at the test cost.

@@ -379,6 +379,17 @@ pub fn key_vault(words: &str) -> Result<Vec<u8>, KitError> {
     Ok(vault::key_vault(words)?)
 }
 
+/// A vault labelled `label` under the test passphrase, its identifier made of `id`, holding what
+/// `fill` puts in it, at the test cost; `fill` answers whether all of it went in.
+pub fn vault_filled(
+    label: &str,
+    id: u8,
+    fill: impl FnOnce(&mut faraday_keys::vault::OpenVaults, faraday_keys::vault::VaultId) -> bool,
+) -> Result<Vec<u8>, KitError> {
+    let file = vault::filled_vault(label, VAULT_PASSPHRASE, id, Some(fill))?;
+    Ok(vault::at_test_cost(&file)?)
+}
+
 /// An empty vault labelled `label` under the test vault's passphrase, its identifier made of `id`.
 pub fn empty_vault(label: &str, id: u8) -> Result<Vec<u8>, KitError> {
     Ok(vault::empty_vault(label, id)?)

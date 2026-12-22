@@ -23,6 +23,10 @@ pub struct Said {
     pub past_lock: bool,
     /// The vaults Save into was pressed for: each one's identifier and the plan's vault it is.
     pub saved_into: Vec<([u8; 32], Option<usize>)>,
+    /// The board as it is drawn: what a press on it can name.
+    pub board: Option<crate::board::BoardView>,
+    /// The seeds' question before a save is up (what their records keep).
+    pub asks: bool,
     /// Continue as it is offered now.
     pub onward: Onward<Refusal>,
 }
@@ -40,6 +44,8 @@ pub fn said(state: &State, view: &View<'_>) -> Said {
         open,
         past_lock: b.past_lock(),
         saved_into: b.saved_into().iter().map(|s| (s.id, s.number)).collect(),
+        board: b.view().cloned(),
+        asks: b.keeping().is_some(),
         onward: b.onward(view),
     }
 }

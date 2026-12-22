@@ -30,6 +30,8 @@ mod seed_files;
 mod shape;
 mod state;
 mod sticks_item;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -42,8 +44,6 @@ mod tests_kef;
 mod tests_names;
 #[cfg(test)]
 mod tests_plan;
-#[cfg(feature = "test-support")]
-pub mod test_support;
 mod update;
 mod vault;
 

@@ -4,8 +4,17 @@
 
 mod look;
 mod machine;
+mod model;
+mod plan;
 mod read;
 mod root;
+mod steps;
+mod truth;
+
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use faraday_backup::board::{BoardPress, Ready};
 use faraday_backup::{Msg as BackMsg, Own};
@@ -18,7 +27,173 @@ use faraday_text::secret::SecretText;
 use faraday_wallets_area::Msg as AreaMsg;
 
 use machine::Machine;
+use model::{Model, Setup};
 use root::Do;
+use steps::{Draw, Step};
+
+/// The run of `seed`: how it begins and its steps.
+fn drawn(seed: u64) -> (Setup, Vec<Step>) {
+    let mut d = Draw(seed);
+    let setup = Setup::drawn(&mut d);
+    // A plan is made first, most often moved about by hand; then anything.
+    let mut steps = vec![Step::Begin];
+    if setup.wallet == truth::Wallet::Codex32 && d.below(4) > 0 {
+        // Its strings are on the paper of a new plan; a ready plan has its words in their place.
+        steps.extend([Step::AddVault(0), Step::AddVault(d.next())]);
+        steps.extend((0..2).map(|_| Step::Shift(d.next() >> 8, d.next() >> 8)));
+    } else {
+        steps.push(Step::Ready(d.below(2)));
+    }
+    steps.extend((0..d.below(7)).map(|_| d.on_the_board()));
+    steps.push(Step::Next(1));
+    let n = 4 + d.below(26);
+    steps.extend((0..n).map(|_| d.step()));
+    (setup, steps)
+}
+
+/// Invariant: The two sets the model gives a codex32 seed have the same headers and other strings.
+/// Regression: Two splits drew two identifiers, so no run met an old string that reads like the new one.
+/// Owner: app
+#[test]
+fn the_models_old_set_reads_like_the_new_one() {
+    let truth = truth::Truth::new(truth::Wallet::Codex32);
+    assert!(truth.sets_share_a_header(), "{:?}", truth.seeds);
+}
+
+/// The fewest of `steps` that still break rule `rule` with `what`.
+fn fewest(setup: &Setup, steps: &[Step], rule: u8, what: &str) -> Vec<Step> {
+    let breaks = |steps: &[Step]| {
+        let model = Model::run(setup, steps, false);
+        model
+            .faults
+            .iter()
+            .any(|f| f.rule == rule && f.what == what)
+    };
+    let mut steps = steps.to_vec();
+    let mut size = steps.len().div_ceil(2).max(1);
+    loop {
+        let mut at = 0;
+        while at < steps.len() {
+            let mut fewer = steps.clone();
+            fewer.drain(at..(at + size).min(steps.len()));
+            if breaks(&fewer) {
+                steps = fewer;
+            } else {
+                at += size;
+            }
+        }
+        if size == 1 {
+            return steps;
+        }
+        size = size.div_ceil(2);
+    }
+}
+
+/// A number from the environment, or `or`.
+fn asked(name: &str, or: u64) -> u64 {
+    let v = std::env::var(name).ok();
+    v.and_then(|v| v.parse().ok()).unwrap_or(or)
+}
+
+/// What a number of runs came to.
+#[derive(Default)]
+struct Sum {
+    runs: u64,
+    steps: u64,
+    finished: u64,
+    /// The items the model has no presses for, and how many runs met each.
+    beyond: BTreeMap<String, u64>,
+    /// Each rule broken, how, the first seed that did and how many did.
+    found: BTreeMap<(u8, String), (u64, u64)>,
+}
+
+/// The seeds `next` gives until `until`, each run whole.
+fn runs(next: &AtomicU64, last: u64, until: Instant, sum: &Mutex<Sum>) {
+    loop {
+        let seed = next.fetch_add(1, Ordering::Relaxed);
+        if seed >= last || Instant::now() > until {
+            return;
+        }
+        let (setup, steps) = drawn(seed);
+        let run = std::panic::catch_unwind(|| Model::run(&setup, &steps, false));
+        let mut sum = sum
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        sum.runs += 1;
+        let mut faults = Vec::new();
+        match run {
+            Ok(model) => {
+                sum.steps += model.steps as u64;
+                sum.finished += u64::from(model.finished);
+                for b in model.beyond {
+                    *sum.beyond.entry(b).or_default() += 1;
+                }
+                faults.extend(model.faults.into_iter().map(|f| (f.rule, f.what)));
+            }
+            Err(_) => faults.push((0, "a panic".to_string())),
+        }
+        for f in faults {
+            let seen = sum.found.entry(f).or_insert((seed, 0));
+            seen.0 = seen.0.min(seed);
+            seen.1 += 1;
+        }
+    }
+}
+
+/// By hand: `BACKUP_MODEL_SECS` seconds of runs, or `BACKUP_MODEL_RUNS` of them, from seed
+/// `BACKUP_MODEL_FROM`, on `BACKUP_MODEL_THREADS` threads. Each rule broken is printed once, with its
+/// first seed; with `BACKUP_MODEL_FEWEST` set, with the fewest steps that break it and what each did.
+#[test]
+#[ignore = "by hand"]
+fn long() {
+    if std::env::var("BACKUP_MODEL_TRACE").is_ok() {
+        let (setup, steps) = drawn(asked("BACKUP_MODEL_TRACE", 0));
+        let model = Model::run(&setup, &steps, true);
+        let trace = model.trace.unwrap_or_default().join("\n  ");
+        println!("{setup:?}\n  {trace}");
+        for f in model.faults {
+            println!("RULE {} after step {}: {}", f.rule, f.at, f.what);
+        }
+        return;
+    }
+    let from = asked("BACKUP_MODEL_FROM", 0);
+    let last = from.saturating_add(asked("BACKUP_MODEL_RUNS", u64::from(u32::MAX)));
+    let begun = Instant::now();
+    let until = begun + Duration::from_secs(asked("BACKUP_MODEL_SECS", 60));
+    let (next, sum) = (AtomicU64::new(from), Mutex::new(Sum::default()));
+    std::thread::scope(|s| {
+        for _ in 0..asked("BACKUP_MODEL_THREADS", 4) {
+            s.spawn(|| runs(&next, last, until, &sum));
+        }
+    });
+    let sum = sum
+        .into_inner()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    println!(
+        "{} runs, {} steps, {} to their end, beyond {:?}, {:?}",
+        sum.runs,
+        sum.steps,
+        sum.finished,
+        sum.beyond,
+        begun.elapsed()
+    );
+    for ((rule, what), (seed, n)) in &sum.found {
+        println!("RULE {rule} seed {seed} in {n} runs: {what}");
+    }
+    if std::env::var("BACKUP_MODEL_FEWEST").is_ok() {
+        std::thread::scope(|s| {
+            for ((rule, what), (seed, _)) in &sum.found {
+                s.spawn(move || {
+                    let (setup, steps) = drawn(*seed);
+                    let steps = fewest(&setup, &steps, *rule, what);
+                    let model = Model::run(&setup, &steps, true);
+                    let trace = model.trace.unwrap_or_default().join("\n  ");
+                    println!("\nRULE {rule} {what}\n{setup:?}\n{steps:?}\n  {trace}");
+                });
+            }
+        });
+    }
+}
 
 fn back(own: Own) -> AreaMsg {
     AreaMsg::Backup(FlowMsg::Own(own))
@@ -36,18 +211,27 @@ fn a_backup_goes_from_its_plan_to_its_stick() {
         .find(|k| k.name == "Spending")
         .expect("a kit");
     let seed = faraday_testkit::test_seeds()[0];
-    m.act(Do::AddKey(KeyInput::Words(SecretText::of(seed.words)), None));
+    m.act(Do::AddKey(
+        KeyInput::Words(SecretText::of(seed.words)),
+        None,
+    ));
     let key = m.look().keys[0].0;
     m.act(Do::Hold(key));
     let policy = WalletPolicy::parse_any(faraday_app_test::test_compute(), &kit.descriptor);
-    m.act(Do::AddWallet(Box::new(policy.expect("a wallet")), Text::of("W")));
+    m.act(Do::AddWallet(
+        Box::new(policy.expect("a wallet")),
+        Text::of("W"),
+    ));
     let t = std::time::Instant::now();
     m.unlock("home.kdbx");
     println!("unlock {:?}", t.elapsed());
     let look = m.look();
     println!(
         "keys {:?} wallets {:?} open {} {}",
-        look.keys, look.wallets, look.open.len(), kit.name
+        look.keys,
+        look.wallets,
+        look.open.len(),
+        kit.name
     );
     println!("told {:?}", root::take_told());
     let wallet: WalletId = look.wallets[0].0;
@@ -108,7 +292,8 @@ fn a_backup_goes_from_its_plan_to_its_stick() {
         let files = m.sticks.iter().flat_map(|s| s.1.values());
         let mut vaults = files.filter_map(|b| read::file(b));
         vaults.any(|(_, holds)| {
-            let is = |k: &read::Kept| matches!(k, read::Kept::Key { words: Some(w), .. } if w == words);
+            let is =
+                |k: &read::Kept| matches!(k, read::Kept::Key { words: Some(w), .. } if w == words);
             holds.iter().any(is)
         })
     };

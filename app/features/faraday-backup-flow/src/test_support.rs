@@ -143,6 +143,9 @@ pub fn kept_gpg_round() -> (Text, Bytes) {
     (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
 }
 
+/// A stick's files as the flow says it wrote them: each name and the SHA-256 of its bytes.
+pub type WroteFiles = Vec<(Text, [u8; 32])>;
+
 /// What a wallet's backup flow tells the person now, for the backup model test
 /// (`tools/faraday-backup-model`), which holds it against its own reading of the sticks.
 pub struct WalletSaid {
@@ -152,7 +155,7 @@ pub struct WalletSaid {
     pub answers: Text,
     /// The files each stick said to be written holds, by name and SHA-256; `None` for a stick
     /// still to write.
-    pub sticks: Vec<Option<Vec<(Text, [u8; 32])>>>,
+    pub sticks: Vec<Option<WroteFiles>>,
     /// The keys, by fingerprint, that wait for the last stick.
     pub held: Vec<Text>,
     /// What each vault was last sealed without is named on the card, by the plan's number.

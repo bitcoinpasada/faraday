@@ -11,14 +11,16 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{self, KeyInput};
 use faraday_kernel::{
     AtLock, Carried, Ctx, Effects, Facts, Feature, KeyId, Line, Lock, Message, Mode, Modes, Notice,
-    Public, Show, Top, View, WalletId,
+    Public, Show, Top, View,
 };
+use faraday_keys::vault::VaultId;
 use faraday_organisms::Ui;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Input;
 use faraday_runtime::{Addr, Nothing, Root, Stream, Tops};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
+use faraday_vault_contents::Edit;
 use faraday_wallets_area::{Msg as AreaMsg, Out as AreaOut, State as AreaState, Wallets};
 
 use crate::look::{Look, look};
@@ -32,6 +34,10 @@ thread_local! {
     static LOOKED: RefCell<Option<Look>> = const { RefCell::new(None) };
     /// The lines told since they were last taken: notes and refused presses, in words.
     static TOLD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The record to be moved: the vault it is in, the one it goes to and its place.
+    static STAGE: Cell<Option<(VaultId, VaultId, usize)>> = const { Cell::new(None) };
+    /// The move of that record, as the vault's page asks it.
+    static STAGED: RefCell<Option<Edit>> = const { RefCell::new(None) };
     /// The last file read for the test.
     static READ: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
 }
@@ -61,6 +67,16 @@ pub fn take_told() -> Vec<String> {
     TOLD.with(|t| core::mem::take(&mut *t.borrow_mut()))
 }
 
+/// Record `at` of open vault `from` is to be moved to `to`: the edit is made at the next look.
+pub fn want_staged(from: VaultId, to: VaultId, at: usize) {
+    STAGE.with(|s| s.set(Some((from, to, at))));
+}
+
+/// That edit, once.
+pub fn take_staged() -> Option<Edit> {
+    STAGED.with(|s| s.borrow_mut().take())
+}
+
 /// The file [`Do::Read`] brought, once.
 pub fn take_read() -> Option<Vec<u8>> {
     READ.with(|r| r.borrow_mut().take())
@@ -81,6 +97,8 @@ pub enum Do {
     AddWallet(Box<WalletPolicy>, Text),
     /// Read a file of the Inbox or the Outbox.
     Read(faraday_kernel::FileId),
+    /// A file brought in from a stick.
+    Bring(Text, Vec<u8>),
 }
 
 /// The model's app.
@@ -167,13 +185,17 @@ impl Feature for App {
                 none()
             }
             Msg::Do(step) => match *step {
-                Do::AddKey(key, passphrase) => none().change(
-                    session::AddKey { key, passphrase },
-                    false,
-                    |_, d| failed("add a key", d),
-                ),
+                Do::AddKey(key, passphrase) => {
+                    none().change(session::AddKey { key, passphrase }, false, |_, d| {
+                        failed("add a key", d)
+                    })
+                }
                 Do::Hold(key) => {
-                    none().change(session::Hold(key), false, |_, ()| Msg::Failed(String::new()))
+                    none().change(
+                        session::Hold(key),
+                        false,
+                        |_, ()| Msg::Failed(String::new()),
+                    )
                 }
                 Do::RemoveKey(key) => none().change(session::RemoveKey(key), false, |_, d| {
                     failed("remove a key", d)
@@ -188,13 +210,23 @@ impl Feature for App {
                         source: session::WalletSource::Made,
                     },
                     false,
-                    |_, d| failed(
-                        "load a wallet",
-                        d.map_err(|why| match why {
-                            session::AddRefusal::Refused(why) => format!("{why:?}"),
-                            _ => String::from("it asks first"),
-                        }),
-                    ),
+                    |_, d| {
+                        failed(
+                            "load a wallet",
+                            d.map_err(|why| match why {
+                                session::AddRefusal::Refused(why) => format!("{why:?}"),
+                                _ => String::from("it asks first"),
+                            }),
+                        )
+                    },
+                ),
+                Do::Bring(name, bytes) => none().change(
+                    session::PutInbox {
+                        name,
+                        bytes: Bytes::new(bytes),
+                    },
+                    false,
+                    |_, d| failed("bring a file in", d),
                 ),
                 Do::Read(file) => {
                     none().change(session::ReadFile(file), false, |_, d| Msg::Read(d))
@@ -231,6 +263,10 @@ pub struct Model;
 pub struct NoOptions;
 
 /// A press: there is no frame, so there is none.
+#[expect(
+    dead_code,
+    reason = "a root names a press type, and this one draws no control"
+)]
 #[derive(Clone, PartialEq, faraday_atoms::Pressed)]
 pub enum Press {
     /// Never drawn.
@@ -286,6 +322,16 @@ impl Root for Model {
             WANTED.with(|w| w.set(false));
             let seen = look(app.area(), view);
             LOOKED.with(|l| *l.borrow_mut() = Some(seen));
+            if let Some((from, to, at)) = STAGE.with(Cell::take) {
+                let store = view.vaults.open();
+                let edit = store.stage(from, at, &[], false).map(|record| Edit::Move {
+                    to,
+                    at,
+                    version: store.version(from),
+                    record,
+                });
+                STAGED.with(|s| *s.borrow_mut() = edit);
+            }
         }
         Vec::new()
     }
@@ -313,6 +359,3 @@ impl Root for Model {
         }
     }
 }
-
-/// An id by which the test names a wallet.
-pub type Wallet = WalletId;

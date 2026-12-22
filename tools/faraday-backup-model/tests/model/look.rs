@@ -18,8 +18,10 @@ pub struct OpenVault {
     pub id: [u8; 32],
     /// What a backup may have written in it, or the person had there.
     pub holds: Vec<Kept>,
-    /// The place of each of its records, with its kind.
-    pub records: Vec<(usize, u8)>,
+    /// The file it was opened from, or was last sealed to.
+    pub file: Option<FileId>,
+    /// How many records it has.
+    pub records: usize,
 }
 
 /// What stands.
@@ -30,8 +32,6 @@ pub struct Look {
     pub wallets: Vec<(WalletId, String)>,
     /// The vaults open.
     pub open: Vec<OpenVault>,
-    /// The current one.
-    pub current: Option<VaultId>,
     /// The files of the Inbox and the Outbox.
     pub files: Vec<(FileId, String)>,
     /// What Back up says.
@@ -64,11 +64,11 @@ pub fn look(area: &AreaState, view: &View<'_>) -> Look {
                     at,
                     id: store.vault_id(at)?,
                     holds: read::kept(records.iter()),
-                    records: records.iter().map(|r| r.kind).enumerate().collect(),
+                    file: view.vaults.source_of(at),
+                    records: records.len(),
                 })
             })
             .collect(),
-        current: view.vaults.current(),
         files: session
             .inbox()
             .iter()
