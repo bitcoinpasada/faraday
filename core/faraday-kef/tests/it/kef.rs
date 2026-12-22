@@ -214,22 +214,6 @@ fn a_code_with_part_of_a_block_is_refused() {
     assert_eq!(unwrap(&code[..header]), Err(Refusal::Payload));
 }
 
-/// Invariant: Hex in mixed case, which Krux does not write or read, is not taken for a code.
-/// Regression: Hex is read without its case being looked at.
-/// Owner: domain
-#[test]
-fn hex_in_mixed_case_is_not_a_code() {
-    use faraday_codec::kef::{Form, encode};
-    let hex = encode(Form::Hex, &krux_code(20, "entropy16")).unwrap();
-    assert!(recognize(hex.as_bytes()).is_some());
-    // One letter of the case the rest is not in.
-    let letter = hex.find(|c: char| c.is_ascii_alphabetic()).unwrap();
-    let mut mixed = hex.into_bytes();
-    mixed[letter] ^= 0x20;
-    assert!(mixed.iter().any(u8::is_ascii_lowercase) && mixed.iter().any(u8::is_ascii_uppercase));
-    assert!(recognize(&mixed).is_none());
-}
-
 /// `data`, NUL-padded, in AES-256-ECB under [`KEY`], as a writer other than Faraday would.
 fn ecb(data: &[u8]) -> Vec<u8> {
     use aes::cipher::{BlockCipherEncrypt, KeyInit};

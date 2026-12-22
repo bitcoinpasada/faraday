@@ -1027,6 +1027,7 @@ version = "0.1.0"
 dependencies = [
  "adler2",
  "bitcoin",
+ "faraday-alloc-count",
  "faraday-bip",
  "faraday-crypto",
  "faraday-leak-scan",
@@ -2337,7 +2338,6 @@ dependencies = [
 name = "faraday-qr"
 version = "0.2.0"
 dependencies = [
- "faraday-alloc-count",
  "faraday-bip",
  "faraday-codec",
  "faraday-crypto",
