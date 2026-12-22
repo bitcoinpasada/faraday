@@ -129,12 +129,16 @@ impl Restore {
 
     /// What the wallet is made of changed (its kind, quorum, account, path or a slot): a wallet
     /// waiting for its confirmation was made of what stood before, and so was why the last make or
-    /// key was refused, so all go. Called wherever one of them changes, so Make the wallet never
+    /// key was refused, so all go, and with them a field open for the xpub of the slot that was
+    /// open. Called wherever one of them changes, so Make the wallet never
     /// confirms another wallet than the one shown.
     pub(crate) fn wallet_changed(&mut self) {
         self.confirm = None;
         self.failed = None;
         self.problem = None;
+        if self.typing == Some(Typing::Xpub) {
+            self.close_field();
+        }
     }
 
     /// The fewest keys the wallet takes: as many as the seeds taken, and two for a multisig
@@ -1079,7 +1083,13 @@ impl StepFlow for Restore {
                 self.account_open = false;
                 self.next(self.at);
             }
-            Step::Seeds if self.made.is_none() => return self.make(cx),
+            Step::Seeds if self.made.is_none() => {
+                // A path typed and not yet taken is the path on the screen: the wallet is made at it.
+                if self.typing == Some(Typing::Path) {
+                    let _ = self.take_typed(cx);
+                }
+                return self.make(cx);
+            }
             Step::Check => return self.check(true),
             Step::Seeds | Step::Description | Step::Done => {}
         }

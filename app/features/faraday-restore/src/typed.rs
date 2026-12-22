@@ -100,7 +100,11 @@ impl Restore {
             Some(Typing::Path) => {
                 let custom = Custom::read(self.field.secret().as_str());
                 self.close_field();
-                self.set_custom(Some(custom));
+                // The path the keys are at already changes nothing: the cosigners' keys stay.
+                let now = self.derivation(cx.view.session.keys().network());
+                if custom.path.is_none() || custom.path != now {
+                    self.set_custom(Some(custom));
+                }
             }
             Some(Typing::Xpub) => match self.cosigner(self.field.secret().as_str(), cx) {
                 Ok(key) => {

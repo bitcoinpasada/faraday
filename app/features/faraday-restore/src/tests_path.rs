@@ -252,7 +252,7 @@ fn a_path_that_is_none_is_refused_in_place_of_make() {
     }
 }
 
-/// Invariant: On a multisig's open slot with no description, Its xpub, typed on the text keyboard, fills the slot as a scanned key does, by the button or by Enter: a key at the kind's path and account is taken; one at another path, a bare xpub and a SLIP-132 spelling of another script are refused under the field and fill nothing; with a custom path set the key must be at it; a path set or cleared empties the cosigners' keys taken at the path before; and the wallet made over one seed and two typed keys gives Bitcoin Core's addresses.
+/// Invariant: On a multisig's open slot with no description, Its xpub, typed on the text keyboard, fills the slot as a scanned key does, by the button or by Enter: a key at the kind's path and account is taken; one at another path, a bare xpub and a SLIP-132 spelling of another script are refused under the field and fill nothing; with a custom path set the key must be at it; a path set or cleared empties the cosigners' keys taken at another path; and the wallet made over one seed and two typed keys gives Bitcoin Core's addresses.
 /// Regression: A typed key skips the scanned key's checks, so a key at another path or of another script fills a slot, or a key taken at the old path stays after the path changed.
 /// Owner: app
 #[test]
@@ -329,10 +329,17 @@ fn its_xpub_typed_fills_the_slot_at_the_path() {
     typed(&mut flow, &tv, &described_key(1));
     let _ = press(&mut flow, &tv, en.create_use_xpub, 0);
     assert_eq!(flow.inner().filled().0, 2);
-    // A path set again empties the keys taken at the path before.
-    let _ = say(&mut flow, &tv, Own::CustomPath);
-    let _ = press(&mut flow, &tv, "Use this path", 0);
-    assert_eq!(flow.inner().filled().0, 1);
+    // The path they are at, taken again, keeps the keys; another empties them.
+    for (path, filled) in [
+        ("m/48'/0'/1'/2'", 2),
+        ("m/48'/0'/2'/2'", 1),
+        ("m/48'/0'/1'/2'", 1),
+    ] {
+        let _ = say(&mut flow, &tv, Own::CustomPath);
+        typed(&mut flow, &tv, path);
+        let _ = press(&mut flow, &tv, "Use this path", 0);
+        assert_eq!(flow.inner().filled().0, filled, "{path}");
+    }
     for i in [1, 2] {
         let _ = press(&mut flow, &tv, en.create_type_xpub, 0);
         typed(&mut flow, &tv, &described_key(i));
@@ -344,6 +351,61 @@ fn its_xpub_typed_fills_the_slot_at_the_path() {
     }
     assert_eq!(flow.inner().filled(), (3, 3));
     assert_eq!(made(&mut flow, &tv), crate::tests::DESCRIBED_FIRST);
+}
+
+/// Invariant: Make the wallet pressed with a path typed and not yet taken makes the wallet at the path on the screen, and makes none where the text is no path.
+/// Regression: The path typed is dropped and the wallet made at the path before it, whose addresses are not the ones the person had.
+/// Owner: app
+#[test]
+fn make_with_a_path_still_typed_is_at_that_path() {
+    let tv = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "abandon",
+        words: ABANDON,
+    });
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(only_key(&tv)));
+    let _ = press(&mut flow, &tv, CHANGE, 1);
+    typed(&mut flow, &tv, "m/x");
+    let none = seen(route::<crate::Restore>(
+        &mut flow,
+        FlowMsg::Forward,
+        &tv.ctx(),
+    ));
+    assert!(none.changes.is_empty());
+    assert_eq!(
+        refusals(&flow, &tv),
+        [faraday_strings::EN.seeds_type_a_derivation]
+    );
+    let _ = press(&mut flow, &tv, CHANGE, 0);
+    typed(&mut flow, &tv, "m/0'/7");
+    assert_eq!(made(&mut flow, &tv), AT_CUSTOM);
+}
+
+/// Invariant: The field for a cosigner's typed xpub stands only for the slot it was opened on: the slot filled by a key of the session closes it, and Use this xpub sent after it fills nothing.
+/// Regression: The xpub typed is still taken once every slot is filled, so the wallet made has one key more than the person chose.
+/// Owner: app
+#[test]
+fn a_typed_xpubs_field_closes_when_its_slot_is_filled() {
+    let [a, b, c] = faraday_testkit::test_seeds();
+    let tv = TestView::device().with_key(a).with_key(b).with_key(c);
+    let cx = tv.ctx();
+    let fps: Vec<_> = cx.view.session.keys().all().map(|k| k.fingerprint).collect();
+    let mut flow = started(&tv);
+    let _ = press(&mut flow, &tv, MULTI, 0);
+    let _ = seen(route::<crate::Restore>(&mut flow, FlowMsg::Forward, &cx));
+    let _ = press(&mut flow, &tv, "I do not have it", 0);
+    let _ = say(&mut flow, &tv, Own::Loaded(fps[0]));
+    let _ = say(&mut flow, &tv, Own::Loaded(fps[1]));
+    let _ = press(&mut flow, &tv, faraday_strings::EN.create_type_xpub, 0);
+    typed(
+        &mut flow,
+        &tv,
+        &described_key(1).replace("/1h/2h]", "/0h/2h]"),
+    );
+    let _ = say(&mut flow, &tv, Own::Loaded(fps[2]));
+    let _ = say(&mut flow, &tv, Own::UseTyped);
+    assert_eq!(flow.inner().filled(), (3, 3));
+    assert!(!AtLock::holds(flow.inner()).typed, "what was typed is gone");
 }
 
 /// Invariant: Keys' typed field holds what is typed only while it is open: Back closes it and stays on Keys, Escape closes it, a step opened from Your choices closes it, and a lock wipes it; each leaves the field empty and the lock sheet told of no typed text.
