@@ -238,6 +238,26 @@ pub(crate) fn shares_plan_vault() -> Result<Vec<u8>, Text> {
     plan_vault("savings", "Shares plan vault", Some(SHARES_PLAN))
 }
 
+/// The plan [`place_files_vault`] keeps: the seed's words on paper at the first place with a stick of
+/// the description as text, and at the second a stick of its picture and Bitcoin Core's file.
+const PLACE_FILES: &str = "seeds 1000\nplaces 2\nsplit 0\nwallet 1100\nsoftware 00010\nform 10\nomit 0\nvault 0 1\nsticks 0 00\nspot place0 w0\nspot place1\nspot stick0.0 wallettxt\nspot stick1.0 walletqr softwarefile\n";
+
+/// A vault under the test passphrase holding test key 1, the Spending wallet and a backup plan
+/// kept for it with the description's files on a stick at each of two places.
+pub(crate) fn place_files_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("spending", "Place files vault", Some(PLACE_FILES))
+}
+
+/// The plan [`place_shares_vault`] keeps: the seed's words on paper at the first place, and a stick
+/// of one share of the description at each of three, the second's a picture.
+const PLACE_SHARES: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 00000\nform 10\nomit 1\nvault 0 100\nsticks 0 000\nspot place0 w0\nspot place1\nspot place2\nspot stick0.0 sharetxt0\nspot stick1.0 shareqr1\nspot stick2.0 sharetxt2\n";
+
+/// A vault under the test passphrase holding test key 1, the Savings wallet and a backup plan
+/// kept for it with a share's file on a stick at each of three places.
+pub(crate) fn place_shares_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("savings", "Place shares vault", Some(PLACE_SHARES))
+}
+
 /// Two vaults for the Savings wallet in two key orders, which are the same wallet: the first
 /// holds test key 1 and the wallet with its first and last keys swapped, and keeps no plan; the
 /// second keeps only a plan of the wallet in its own order whose split sheets each name keys by

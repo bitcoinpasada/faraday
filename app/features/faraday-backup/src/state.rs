@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{AtLock, Ctx, Flow, Holds, View, WalletId};
+use faraday_kernel::{AtLock, Ctx, Flow, Holds, Ticket, View, WaitingSet, WalletId};
 use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
 use faraday_present::FlowPress;
 use faraday_present::board::Naming;
@@ -181,6 +181,13 @@ pub struct BackUp {
     /// came while it waited (held, and sent once when the answer comes: Rule A26).
     #[lock(session)]
     sending: Lost<Option<(usize, bool)>>,
+    /// The files Lock and write made for the sticks, until each is in the Outbox.
+    #[lock(session)]
+    putting: Lost<Option<crate::stick_files::Putting>>,
+    /// Those files, each asked of the Outbox: one live ask per thing of the plan, by its place among
+    /// them.
+    #[lock(session)]
+    puts: WaitingSet<usize>,
     /// The last thing the board added to the map since the plan was last saved, and where.
     #[lock(session)]
     added: Lost<Option<(At, What)>>,
@@ -307,6 +314,8 @@ impl BackUp {
             replaced: Lost::new(Vec::new),
             replaced_sent: Lost::new(|| 0),
             sending: Lost::new(|| None),
+            putting: Lost::new(|| None),
+            puts: WaitingSet::default(),
             added: Lost::new(|| None),
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
@@ -708,14 +717,14 @@ impl BackUp {
     /// False where the wallet is not loaded.
     pub(crate) fn begin(&mut self, id: WalletId, from: From, cx: &Ctx<'_>) -> bool {
         let boarded = *self.wallet == Some(id) && *self.boarded;
-        *self = BackUp::new();
+        self.end();
         if boarded {
             self.boarded.set(true);
         }
         self.wallet.set(Some(id));
         self.from.set(Some(from));
         if !self.read_shape(&cx.view) {
-            *self = BackUp::new();
+            self.end();
             return false;
         }
         // The last plan a vault saved for the wallet, else the defaults.
@@ -1019,6 +1028,39 @@ impl BackUp {
         }
     }
 
+    /// A Lock and write puts its files in the Outbox: what it is to hand over, and the asks.
+    pub(crate) fn putting_begins(
+        &mut self,
+        putting: crate::stick_files::Putting,
+    ) -> &mut WaitingSet<usize> {
+        self.putting.set(Some(putting));
+        self.puts.forget_all();
+        &mut self.puts
+    }
+
+    /// Whether a file a Lock and write put is not answered yet.
+    pub(crate) fn putting(&self) -> bool {
+        self.puts.any()
+    }
+
+    /// The answer to one ask, `None` for one of an earlier Lock and write: which it was, and what is
+    /// under way.
+    pub(crate) fn put_answered(
+        &mut self,
+        ticket: Ticket,
+    ) -> Option<(usize, crate::stick_files::Putting)> {
+        let at = self.puts.take(ticket)?;
+        let putting = self.putting.take();
+        // Emptied, it would still read as something a lock loses.
+        self.putting = Lost::new(|| None);
+        Some((at, putting?))
+    }
+
+    /// The same put back, for the answers still to come.
+    pub(crate) fn putting_goes_on(&mut self, putting: crate::stick_files::Putting) {
+        self.putting.set(Some(putting));
+    }
+
     /// Recomputes the rows' done marks from what was done, without working the map out again.
     pub(crate) fn remark(&mut self) {
         let whole = self.vaults_whole();
@@ -1154,8 +1196,19 @@ impl BackUp {
         }
     }
 
-    /// Ends the backup: nothing of the wallet stays.
+    /// Ends the backup: nothing of the wallet stays. The files a Lock and write is putting in the Outbox
+    /// are waited for, to go again: an answer is no other backup's.
     pub(crate) fn end(&mut self) {
+        let left = self.putting.take().filter(|_| self.puts.any());
+        let puts = match left {
+            Some(_) => core::mem::take(&mut self.puts),
+            None => self.puts.carry(),
+        };
         *self = BackUp::new();
+        self.puts = puts;
+        // Set to nothing, an ended backup would still read as something a lock loses.
+        if let Some(left) = left {
+            self.putting.set(Some(left.left()));
+        }
     }
 }

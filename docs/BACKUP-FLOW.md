@@ -688,11 +688,15 @@ and matched. A write made on the stick visit page does not count
   plan's stick of files are handed over by name, as the plan asks for
   them at that moment (`files_out`: made for these answers, this wallet's
   name and the keys loaded, and in the Outbox unchanged), and each goes to
-  the one stick the plan names for it and to no other. A file the plan
-  keeps on a stick at a place (a seed's words, SeedQR or passphrase, a
-  codex32 string, a Krux code, the description, a share, the software's
-  own file) is not made on next yet (§17.12 item 6): Make the checklist and
-  **Lock and write** refuse it, naming the file. Past the lock the flow
+  the one stick the plan names for it and to no other. The description,
+  a share and the software's own file kept on a stick at a place are made
+  by **Lock and write** itself, once the vaults are sealed, and handed
+  over once every one is in the Outbox; one that does not come to be
+  stops the lock, naming the file, and takes the others out again
+  (`stick_files.rs`). A secret's file there (a seed's words, SeedQR or
+  passphrase, a codex32 string, a Krux code) is not made on next yet
+  (§17.12 item 6): Make the checklist and **Lock and write** refuse it,
+  naming the file. Past the lock the flow
   asks again: a stick owed a file, one whose file is gone, one whose seed's
   file is no longer marked a secret and one with nothing to write are
   refused with the reason and never read written, in a line kept over a

@@ -263,11 +263,7 @@ impl BackupFlow {
         };
         self.slots.iter().enumerate().any(|(k, slot)| {
             let mut vaults = self.vaults_of(k).into_iter();
-            vaults.any(|v| m.seed_in_vault(v, s))
-                || slot
-                    .files
-                    .iter()
-                    .any(|n| !self.public.contains(n) && n.contains(&*name))
+            vaults.any(|v| m.seed_in_vault(v, s)) || self.gives_seed(slot, s, &name)
         })
     }
 

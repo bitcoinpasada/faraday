@@ -54,6 +54,8 @@ pub enum Refusal {
     /// The plan keeps this file on a stick and Faraday does not write it there yet: the file as the
     /// plan names it.
     FileNotWritten(faraday_text::Text),
+    /// A file the plan keeps on a stick could not be made: the file as the plan names it.
+    FileNotMade(faraday_text::Text),
     /// A stick of the plan carries nothing.
     EmptyStick,
     /// The plan keeps this file of a seed on the stick of files and the seed's key is not loaded.
@@ -261,6 +263,10 @@ impl StepFlow for BackUp {
                 }
                 // Write to sticks' Continue (and Enter) is Lock and write.
                 if let Some(Item::Sticks) = item {
+                    // One already under way, its files not all in the Outbox yet, goes on.
+                    if self.putting() {
+                        return Ok(FlowFx::<BackUp>::none());
+                    }
                     // The files the plan asks for now, looked for again: an item whose file went,
                     // or is not the plan's any more, is to do again.
                     self.files_reread(cx);
@@ -549,6 +555,8 @@ impl StepFlow for BackUp {
             | Own::PlanSaved(_)
             | Own::VaultSaved(_)
             | Own::LockAnswered(_)
+            | Own::StickFilesPut(..)
+            | Own::StickFileGone
             | Own::AddPassphrase
             | Own::Dated(_)
             | Own::StringsKept(_)
@@ -640,6 +648,8 @@ impl BackUp {
             }
             Own::VaultSaved(done) => self.vault_saved(done, cx),
             Own::LockAnswered(done) => self.lock_answered(done, cx),
+            Own::StickFilesPut(ask, done) => self.stick_files_put(ask, done),
+            Own::StickFileGone => FlowFx::<BackUp>::none(),
             Own::Keep(p) => self.keep_press(p, cx),
             Own::Replace(yes) => self.replace_answered(yes, cx),
             // The line stands only for a single key loaded here with no passphrase.

@@ -457,6 +457,19 @@ pub fn shares_plan_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::shares_plan_vault()?)
 }
 
+/// A vault under the test vault's passphrase holding test key 1, the Spending wallet and a backup
+/// plan kept for it: the description as text on a stick at the first of two places, and as a
+/// picture with Bitcoin Core's file on one at the second.
+pub fn place_files_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::place_files_vault()?)
+}
+
+/// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
+/// plan kept for it: a share of the description on a stick at each of three places.
+pub fn place_shares_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::place_shares_vault()?)
+}
+
 /// Two vaults under the test vault's passphrase: one holds test key 1 and the Savings wallet with
 /// its first and last keys swapped, the other only a split backup plan kept for the wallet in its
 /// own key order.

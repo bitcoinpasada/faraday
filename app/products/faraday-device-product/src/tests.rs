@@ -48,6 +48,7 @@ mod backup_list_beside;
 mod backup_lock_write;
 mod backup_other_order;
 mod backup_pictures;
+mod backup_place_files;
 mod home_search_back;
 mod selftest_toast;
 // Marked again so the layer lint reads it as test-only: it presses the flows' Continue.

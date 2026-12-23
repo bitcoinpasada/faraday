@@ -7,7 +7,8 @@ use faraday_kernel::session::{self, WaitingItem};
 use faraday_kernel::shared::{AnyChange, vaults};
 use faraday_kernel::{Carried, FileId, StepFlow as _};
 use faraday_keys::vault::{OpenVaults, VaultId};
-use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
+use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing, form};
+use faraday_present::wallet_files::StickFile;
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
@@ -547,4 +548,89 @@ fn another_file_under_the_name_is_not_written() {
         assert!(f.sends(k, &view.ctx().view).is_ok());
         f = locked_again(f);
     }
+}
+
+const TEXT: &str = "savings-descriptor.txt";
+const PICTURE: &str = "savings-descriptor.png";
+
+/// The description as text beside Vault 1, and its picture on a stick of its own at Place 2, handed over
+/// as the `made` files; the stick of the vault is written.
+fn description_on_sticks(made: &[(What, &str)]) -> (BackupFlow, usize, Fingerprint) {
+    let key = "b2e35a7d".parse().expect("a fingerprint");
+    let mut f = past_the_lock(|h| {
+        let on = [form::TEXT, form::QR].map(What::WalletFile);
+        h.answers = answers(plan(&on[..1], &on[1..]));
+        h.stick_files = made
+            .iter()
+            .map(|(what, name)| StickFile {
+                what: *what,
+                name: Text::of(name),
+                sha: Some(sha(name.as_bytes())),
+            })
+            .collect();
+        h.held = vec![key];
+    });
+    f.sealing.push(home());
+    f.slots[0].written = Some(on_stick(&["home.kdbx", TEXT]));
+    let k = f
+        .slots
+        .iter()
+        .position(|s| s.target == Target::PlaceFiles(1));
+    (f, k.expect("the place's stick of files"), key)
+}
+
+/// Invariant: Each file made for a stick at a place goes to the stick the plan keeps it on, beside its vault or alone, and to no other, over the next lock too; written there whole, every stick is written and the key goes; one that was not made is owed.
+/// Regression: Nothing handed the files over, so the stick at the place was put away empty and read written.
+/// Owner: app
+#[test]
+fn a_file_at_a_place_goes_to_its_own_stick() {
+    let made = [
+        (What::WalletFile(form::TEXT), TEXT),
+        (What::WalletFile(form::QR), PICTURE),
+    ];
+    let (f, k, key) = description_on_sticks(&made);
+    let mut f = locked_again(f);
+    let on: Vec<_> = f.slots.iter().map(|s| s.files.clone()).collect();
+    assert_eq!(on, [names(&[TEXT]), names(&[PICTURE])]);
+    let mut stick = Fixture::fat("s1", "USB", &[]);
+    let view = TestView::device()
+        .with_outbox_named(PICTURE)
+        .with_sticks(vec![stick.info()]);
+    let cx = view.ctx();
+    assert!(owed(&f, &view).is_empty() && !f.all_written() && f.keeps(key));
+    let mut d = Desk {
+        stick,
+        outbox: vec![(PICTURE, PICTURE.as_bytes().to_vec())],
+    };
+    d.notice(&mut f, &cx);
+    let fx = f.confirm_stick(&cx);
+    d.run(&mut f, fx, &cx);
+    assert_eq!(d.stick.file(PICTURE).as_deref(), Some(PICTURE.as_bytes()));
+    assert!(f.slots[k].written.is_some() && f.all_written() && !f.keeps(key));
+
+    let (f, k, key) = description_on_sticks(&made[..1]);
+    assert_eq!(owed(&f, &view), [k]);
+    assert!(!f.all_written() && f.keeps(key));
+}
+
+/// Invariant: Another file under the name of one made for a place's stick is not written, over a later lock too, until this wallet's own Public files makes the file again.
+/// Regression: The name alone was asked, so another wallet's description was written to the place's stick.
+/// Owner: app
+#[test]
+fn another_file_under_the_name_of_a_places_file_is_not_written() {
+    let made = [
+        (What::WalletFile(form::TEXT), TEXT),
+        (What::WalletFile(form::QR), PICTURE),
+    ];
+    let (mut f, k, key) = description_on_sticks(&made);
+    let view = TestView::device().with_outbox_named(PICTURE);
+    let now = sha(PICTURE.as_bytes());
+    assert!(f.sends(k, &view.ctx().view).is_ok());
+    f.public_made("qwer1234", &Text::of(PICTURE), [7; 32]);
+    let mut f = locked_again(f);
+    let sent = f.sends(k, &view.ctx().view);
+    assert!(matches!(sent, Err(Problem::Replaced(n)) if n.as_str() == PICTURE));
+    assert!(!f.all_written() && f.keeps(key));
+    f.public_made("qwer1234", &Text::of(PICTURE), now);
+    assert!(locked_again(f).sends(k, &view.ctx().view).is_ok());
 }

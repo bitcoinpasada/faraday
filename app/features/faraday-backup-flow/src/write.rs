@@ -197,7 +197,7 @@ impl BackupFlow {
         if let Some(owed) = self.owed_on(slot) {
             return Err(Problem::Owes(owed));
         }
-        let public = plain.iter().any(|n| self.public.contains(n));
+        let public = self.takes_no_secret(slot, &plain);
         for n in plain {
             let Some(file) = self.file_out(&n, view) else {
                 return Err(Problem::FileGone(n));
@@ -207,9 +207,8 @@ impl BackupFlow {
             }
             let secret = file.secret;
             let is = match &self.wallet {
-                Some(w) if self.public.contains(&n) => {
-                    let handed = w.public.iter().find(|(name, _)| *name == n);
-                    let handed = handed.map(|(_, sha)| *sha);
+                Some(_) if self.public.contains(&n) || self.public_sha(&n).is_some() => {
+                    let handed = self.public_sha(&n);
                     // One of Files has no hash here: its bytes are asked as they are taken.
                     let other = |now: [u8; 32]| Some(now) != handed;
                     if handed.is_none() || view.session.file_sha(file.id).is_some_and(other) {

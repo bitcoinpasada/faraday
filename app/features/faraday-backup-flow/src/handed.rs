@@ -46,6 +46,8 @@ pub struct Handed {
     pub public: Vec<(Text, [u8; 32])>,
     /// The names of the seeds' files the stick of files keeps, each in the Outbox as a secret.
     pub seed_files: Vec<Text>,
+    /// The files made for the sticks at places, each in the Outbox.
+    pub stick_files: Vec<faraday_present::wallet_files::StickFile>,
     /// What the person marked done on the checklist.
     pub marks: Marked,
 }
@@ -318,12 +320,16 @@ impl BackupFlow {
             let mut beside = self.beside.iter_mut();
             beside.find(|f| f.of_wallet(checksum) && f.past_lock())
         };
-        let Some(flow) = flow.filter(|f| f.public.contains(name)) else {
+        let Some(flow) = flow.filter(|f| f.public_sha(name).is_some()) else {
             return;
         };
         if let Some(part) = &mut flow.wallet {
-            part.public.retain(|(n, _)| n != name);
-            part.public.push((name.clone(), sha));
+            for (_, handed) in part.public.iter_mut().filter(|(n, _)| n == name) {
+                *handed = sha;
+            }
+            for file in part.stick.iter_mut().filter(|f| f.name == *name) {
+                file.sha = Some(sha);
+            }
         }
         if matches!(&flow.live.problem, Some(Problem::Replaced(n) | Problem::FileGone(n)) if n == name)
         {
@@ -392,6 +398,7 @@ impl BackupFlow {
         self.sync_slots();
         let public = h.public.iter().map(|(n, _)| n.clone()).collect();
         self.assign_files(&h.answers, &m, public, h.seed_files);
+        self.assign_stick_files(&m, h.stick_files);
         let used = h.answers.vaults_made(&h.shape);
         let part = self.wallet.get_or_insert_with(WalletPart::blank);
         part.shape = ShapeKept {
