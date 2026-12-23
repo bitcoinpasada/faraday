@@ -810,14 +810,14 @@ impl BackupFlow {
             blocks.push(self.entry_field(Entry::Name, s.vaults_owner_name));
         }
         blocks.extend(self.make_why_line(s));
-        blocks.extend(self.from_copy_button(view, s));
+        blocks.extend(self.typed_back_button(view, s));
         blocks
     }
 
     /// The way to type back what the last copy stopped for: the key, or one codex32 string by its
     /// letter.
-    fn from_copy_button<'s>(&self, view: &View<'_>, s: &Strings) -> Option<Block<'s, P>> {
-        let label = match self.from_copy(view)? {
+    fn typed_back_button<'s>(&self, view: &View<'_>, s: &Strings) -> Option<Block<'s, P>> {
+        let label = match self.typed_back(view)? {
             FromCopy::String(w) => Text::fill(s.c32_round_type, &[&w.letter()]),
             FromCopy::Key(_) => Text::of(s.backup_flow_add_from_copy),
         };

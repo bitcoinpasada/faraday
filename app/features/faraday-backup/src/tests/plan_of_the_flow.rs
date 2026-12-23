@@ -2,7 +2,7 @@
 //! keeps, and a change of it is the flow's to take (`docs/BACKUP-FLOW.md` §15.8).
 
 use faraday_app_test::{TestView, seen, with_show};
-use faraday_kernel::{Ctx, Line, StepFlow, WalletId, Worded};
+use faraday_kernel::{Ctx, Line, StepFlow, WalletId};
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -30,7 +30,7 @@ fn its_plan(flow: &BackUp, checksum: Text) -> PlanNow {
     shape.seeds[0].passphrase = true;
     let mut answers = flow.answers().clone();
     answers.custom = true;
-    answers.vaults.push(vec![true; shape.seeds.len()]);
+    answers.add_vault(&shape);
     PlanNow {
         checksum,
         shape,
@@ -38,9 +38,13 @@ fn its_plan(flow: &BackUp, checksum: Text) -> PlanNow {
     }
 }
 
-/// The answers a press on **+ vault** sends to the flow, and what is said.
-fn add_vault(flow: &mut BackUp, cx: &Ctx<'_>) -> (Option<faraday_plan::Answers>, Vec<String>) {
-    let fx = seen(flow.own(Own::Board(BoardPress::AddVault), cx));
+/// The answers a press on the board sends to the flow, and what is said.
+fn press(
+    flow: &mut BackUp,
+    p: BoardPress,
+    cx: &Ctx<'_>,
+) -> (Option<faraday_plan::Answers>, Vec<String>) {
+    let fx = seen(flow.own(Own::Board(p), cx));
     let sent = fx.outs.into_iter().find_map(|o| match o {
         Out::PlanChanged { checksum: c, to } if c == checksum(cx) => Some(*to),
         _ => None,
@@ -66,7 +70,7 @@ fn a_change_past_the_lock_is_the_flows_to_take() {
     let kept = its.answers.clone();
     let _ = seen(flow.own(Own::PlanNow(Box::new(its)), &cx));
     assert!(*flow.answers() == kept && flow.shape().seeds[0].passphrase);
-    let (sent, said) = add_vault(&mut flow, &cx);
+    let (sent, said) = press(&mut flow, BoardPress::AddVault, &cx);
     let sent = sent.expect("the change goes to the flow");
     assert_eq!(sent.vaults.len(), kept.vaults.len() + 1);
     assert!(said.is_empty() && *flow.answers() == kept);
@@ -88,12 +92,11 @@ fn a_plan_in_another_order_of_the_keys_is_not_changed_here() {
     let held = held("Savings", true, 0);
     let cx = on(&view, &held);
     let mut flow = past_its_lock(&cx);
-    let _ = flow.own(Own::Board(BoardPress::Customize), &cx);
     let its = its_plan(&flow, Text::of("zxcv5678"));
     let kept = flow.answers().clone();
     let _ = seen(flow.own(Own::PlanNow(Box::new(its)), &cx));
     assert!(*flow.answers() == kept);
-    let (sent, said) = add_vault(&mut flow, &cx);
+    let (sent, said) = press(&mut flow, BoardPress::Customize, &cx);
     assert!(sent.is_none() && *flow.answers() == kept);
     assert_eq!(said, [EN.plan_store_other_key_order]);
 }

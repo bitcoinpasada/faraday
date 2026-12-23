@@ -868,11 +868,11 @@ fn an_added_vault_that_holds_another_vaults_key_stops_the_copy() {
     round.stops(&cx, &CopyStop::Taken(name, Part::Seed(0)));
 }
 
-/// Invariant: Where no vault of the plan has the wallet's description, the copy takes it from the wallet loaded.
-/// Regression: The person loaded the wallet from a vault outside the plan, or by scan, and the copy still said no copy of its descriptor was here: only the files were read.
+/// Invariant: Where no vault of the plan has the wallet's description or the plan any more, the copy takes the description from the wallet loaded and writes the plan as the backup keeps it.
+/// Regression: The person loaded the wallet from a vault outside the plan, or by scan, and the copy still said no copy of its descriptor was here: only the files were read. With the description there, the copy left the plan out and said nothing, and each lock sent the backup back to fill the same vault.
 /// Owner: app
 #[test]
-fn the_wallet_loaded_gives_the_description_no_vault_has() {
+fn what_no_vault_has_comes_from_the_wallet_loaded_and_the_backup() {
     let bare = TestView::device()
         .with_selftest_passed()
         .with_key(faraday_testkit::test_seeds()[1]);
@@ -892,4 +892,10 @@ fn the_wallet_loaded_gives_the_description_no_vault_has() {
     assert!(round.copy(&view.ctx()).is_ok());
     let kept = round.state.open.store.records(round.added[0]);
     assert_eq!(kept.of(kind::WALLET).count(), 1);
+    let plans: Vec<_> = kept.of(kind::PLAN).collect();
+    let answers = |r: &faraday_keys::vault::RecordView<'_>| {
+        Answers::from_text(&round.ask.shape, r.public_text(field::PLAN_ANSWERS)?)
+    };
+    assert_eq!(plans.len(), 1);
+    assert!(answers(&plans[0].1).is_some_and(|a| a == round.ask.answers));
 }

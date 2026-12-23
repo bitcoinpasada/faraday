@@ -330,7 +330,7 @@ fn the_plan_does_not_change_under_a_write() {
 fn a_change_goes_to_the_flow_of_its_wallet() {
     let mut f = past_the_lock(|h| {
         h.checksum = Text::of("zxcv5678");
-        h.same = Text::of("cd");
+        h.same = Text::of(&"cd".repeat(16));
     });
     f.beside.push(written(past_the_lock(|_| ())));
     let shown = f.wallet.as_ref().map(|w| w.answers.clone());
@@ -353,4 +353,56 @@ fn a_change_goes_to_the_flow_of_its_wallet() {
     };
     let fx = seen(f.own(other, &view.ctx()));
     assert!(fx.outs.is_empty() && fx.notes.is_empty());
+}
+
+/// The plan at the lock with Vault 2, which holds seed 2, on a stick at Place 2.
+fn with_a_second_vault() -> Vec<Holds> {
+    let mut map = at_lock();
+    map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+    map.push((At::Vault(1), vec![What::Seed(1)]));
+    map
+}
+
+/// Invariant: The round for a vault added after the lock asks to unlock that vault and the one that holds what it takes, and not a vault it takes nothing from; once those are open the flow goes on.
+/// Regression: The Vaults card asked for every vault of the plan again, one put away at another place included, or went on without the vault the seed is copied from.
+/// Owner: app
+#[test]
+fn the_round_asks_for_the_vaults_it_needs_alone() {
+    let mut f = past_the_lock(|h| {
+        h.answers = answers(with_a_second_vault());
+        h.opens.push(HandedVault {
+            number: 1,
+            id: [8; 32],
+            file: Text::of("away.kdbx"),
+            before: Vec::new(),
+            others: Vec::new(),
+        });
+    });
+    let mut map = with_a_second_vault();
+    map.push((At::Stick(0, 1), vec![What::VaultStick(2)]));
+    map.push((At::Vault(2), vec![What::Seed(1)]));
+    assert!(change(&mut f, map).is_empty());
+    assert_eq!(f.step, Step::Vaults);
+    let mut needed = f.needed_vaults();
+    needed.sort_unstable();
+    assert_eq!(needed, vec![1, 2]);
+    f.plan.vaults[2].salt = Some([7; 32]);
+    let (_, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    f.live.opened.push(([7; 32], id));
+    assert!(!f.vaults_open(), "the vault that holds the seed is locked");
+    f.live.opened.push(([8; 32], id));
+    assert!(f.vaults_open());
+}
+
+/// Invariant: A vault added after the lock and taken off the plan again before it was filled ends the round: the flow is at its writes, and the stick written before stays written.
+/// Regression: The flow stayed at its Vaults card with no vault to unlock and none to fill.
+/// Owner: app
+#[test]
+fn a_vault_taken_off_again_ends_the_round() {
+    let mut f = written(past_the_lock(|_| ()));
+    assert!(change(&mut f, with_a_second_vault()).is_empty());
+    assert_eq!((f.step, f.adding), (Step::Vaults, true));
+    assert!(change(&mut f, at_lock()).is_empty());
+    assert_eq!((f.step, f.adding), (Step::Write, false));
+    assert!(f.slots[0].written.is_some());
 }

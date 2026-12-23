@@ -1310,7 +1310,8 @@ filled, sealed and written (§10.2), in a round of the flow
   opens Add a key; the string is taken alone where its key is loaded
   (`docs/CODEX32.md` §9.5), and otherwise comes with the key its set
   makes. The description comes from an open vault, a wallet file in Files
-  or the wallet loaded.
+  or the wallet loaded, and the plan from an open vault or, where none has
+  it any more, from what the flow keeps.
 - What the copy of a wallet does (`faraday-vaults` `wallet_copy.rs`): a
   passphrase seed kept apart, loaded here with its passphrase and held by
   no vault, has its words alone saved to the vault added. A vault that

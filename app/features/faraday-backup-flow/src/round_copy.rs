@@ -155,7 +155,7 @@ impl BackupFlow {
     /// The way in that types back what the last copy stopped for: Add a key, on its codex32 form for
     /// a string, and for that string alone where its key is loaded, as a key loaded already is not
     /// added again; `None` where nothing on paper is what it lacks.
-    pub(crate) fn from_copy(&self, view: &View<'_>) -> Option<FromCopy> {
+    pub(crate) fn typed_back(&self, view: &View<'_>) -> Option<FromCopy> {
         let Some(MakeWhy::Copy(stop)) = &self.live.make_why else {
             return None;
         };

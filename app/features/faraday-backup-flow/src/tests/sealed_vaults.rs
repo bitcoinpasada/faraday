@@ -219,6 +219,19 @@ fn a_wallets_vault_sealed_with_anothers_seed_is_not_written() {
     assert_eq!(refused(&f), None);
 }
 
+/// Invariant: A wallet's vault locked before it holds what the plan puts in it is unlocked for its round from the file that lock wrote.
+/// Regression: The round offered the vault's older file, so what was put into the vault since was left out of the copy filled and written.
+/// Owner: app
+#[test]
+fn the_round_unlocks_a_vaults_newest_file() {
+    let same = "ab".repeat(16);
+    let f = past_the_lock(|_| ());
+    assert_eq!(f.vault_file(0).map(Text::as_str), Some("home.kdbx"));
+    let f = after_a_lock_of(f, Some(copy([9; 32], Some(vec![Name::wallet(&same)]))));
+    assert_eq!(f.step, Step::Vaults);
+    assert_eq!(f.vault_file(0).map(Text::as_str), Some("a.kdbx"));
+}
+
 /// Invariant: A file of a wallet's vault whose contents were not read is not written as the backup.
 /// Regression: A vault nobody looked into counted as holding everything the plan puts in it.
 /// Owner: app

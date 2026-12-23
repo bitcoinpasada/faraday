@@ -23,6 +23,7 @@ use faraday_backup_flow::{Problem, Step as FlowStep};
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::FlowMsg;
 use faraday_kernel::feature::VaultAsk;
+use faraday_kernel::session;
 use faraday_kernel::vaults::{CopyStop, Part};
 use faraday_plan::{Answers, Item};
 use faraday_port::event::Key;
@@ -1521,6 +1522,9 @@ impl Model {
                 let Some(&n) = self.flow_order.get(i) else {
                     return;
                 };
+                if self.string_typed(n) {
+                    return;
+                }
                 let fp = self.truth.seeds[n].fp;
                 if let Some(k) = self.m.look().keys.iter().find(|k| k.fp == fp) {
                     self.m.act(Do::RemoveKey(k.id));
@@ -1531,6 +1535,32 @@ impl Model {
             CopyStop::NoDescription => self.load_wallet(),
             _ => {}
         }
+    }
+
+    /// The card's way back for the string it lacks: where Add a key is asked for that string alone,
+    /// it is typed from its paper, with the set's others after it. False where the card asks for the
+    /// key, or that paper is lost.
+    fn string_typed(&mut self, n: usize) -> bool {
+        let _ = root::take_asked();
+        let way = faraday_backup_flow::Own::FromCopy;
+        self.m.area(AreaMsg::BackupFlow(FlowMsg::Own(way)));
+        let Some(wanted) = root::take_asked() else {
+            return false;
+        };
+        let at = |s: &String| s.as_bytes().get(8).map(u8::to_ascii_lowercase);
+        let mut papers = self.truth.seeds[n].strings.clone();
+        if self.lost && n == 0 {
+            papers.truncate(2);
+        }
+        let Some(asked) = papers.iter().position(|s| at(s) == Some(wanted.index)) else {
+            return false;
+        };
+        papers.swap(0, asked);
+        self.m.act(Do::TakeString(session::TakeString {
+            wanted,
+            strings: papers.iter().map(|s| SecretText::of(s)).collect(),
+        }));
+        true
     }
 
     /// What another vault of the plan is to hold is deleted from each open vault of it.

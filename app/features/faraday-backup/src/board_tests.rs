@@ -14,12 +14,30 @@ use faraday_text::Text;
 use crate::board::menu::{MenuRow, Verb};
 use crate::board::{BoardPress, Chip, Ready, Thing, Zone, codex32, takes};
 use crate::tests::{Held, begun, held, on};
-use crate::{BackUp, Own};
+use crate::{BackUp, Out, Own, PlanNow};
 
-/// Presses `p` on the board, and how many lines it said.
+/// Presses `p` on the board, and how many lines it said. Past the lock the wallet's flow takes the
+/// change it is sent.
 fn press(flow: &mut BackUp, cx: &Ctx<'_>, p: BoardPress) -> usize {
     assert!(flow.refuses(&Own::Board(p), &cx.view).is_none());
-    seen(flow.own(Own::Board(p), cx)).notes.len()
+    let fx = seen(flow.own(Own::Board(p), cx));
+    for out in fx.outs {
+        if let Out::PlanChanged { to, .. } = out {
+            the_flow_keeps(flow, cx, *to);
+        }
+    }
+    fx.notes.len()
+}
+
+/// The wallet's flow says its plan is `answers`.
+fn the_flow_keeps(flow: &mut BackUp, cx: &Ctx<'_>, answers: Answers) {
+    let wallet = cx.view.session.wallet(WalletId::minted(0));
+    let now = PlanNow {
+        checksum: Text::of(wallet.expect("the wallet").policy.checksum()),
+        shape: flow.kept_shape().clone(),
+        answers,
+    };
+    let _ = flow.own(Own::PlanNow(Box::new(now)), cx);
 }
 
 /// A backup begun with the board opened for changes.
@@ -94,6 +112,10 @@ fn at_place(flow: &BackUp, p: usize) -> Vec<What> {
 
 fn lock(flow: &mut BackUp, cx: &Ctx<'_>, past: bool) {
     let _ = flow.own(Own::PastLock(past), cx);
+    if past {
+        let its = flow.answers().clone();
+        the_flow_keeps(flow, cx, its);
+    }
 }
 
 /// Invariant: The board shows the placement and takes no change until Customize backup: a press on + stick adds nothing, and after Customize it adds an empty stick.

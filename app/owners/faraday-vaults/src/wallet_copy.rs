@@ -7,6 +7,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
+use faraday_kernel::medium::Words;
 use faraday_kernel::session::WalletView;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
@@ -23,7 +24,7 @@ use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 use faraday_vault_contents::room_after;
-use faraday_vault_seal::plan::refused;
+use faraday_vault_seal::plan::{PlanSource, build, refused};
 use faraday_vault_seal::plan_copy::{answers_over, held_plan, places, room_for_seals};
 
 use crate::backup_save::share_record;
@@ -244,6 +245,13 @@ fn gather(
             copy.reads.push((id, read));
         }
     }
+    // Where no vault of the plan has the plan any more, it is written from what the flow keeps of it.
+    let plan = match plan {
+        None if added.iter().any(|(v, _)| ask.answers.keeps_plan(v.number)) => {
+            Some(plan_made(state, &copy, &added, cx)?)
+        }
+        plan => plan,
+    };
     let mut copied = WalletCopied {
         before: Vec::new(),
         others: Vec::new(),
@@ -702,6 +710,44 @@ fn description(state: &State, copy: &Copy<'_>, n: usize, w: &mut Work) -> Result
         name: None,
     });
     Ok(())
+}
+
+/// Costs what `plan::build` costs. The plan's record as the flow keeps the plan, for a round none of
+/// whose vaults has one; the same refusal of an added vault that keeps the plan in another order of
+/// the keys as where one has it.
+fn plan_made(
+    state: &State,
+    copy: &Copy<'_>,
+    added: &[(&CopyVault, VaultId)],
+    cx: &Ctx<'_>,
+) -> Result<(Record, WalletPolicy), CopyStop> {
+    let store = &state.open.store;
+    let policy = copy.policy().ok_or(CopyStop::NoDescription)?;
+    let ids = added.iter().map(|(_, id)| *id);
+    if let Some(id) = ids.clone().find(|&id| refused(store, copy.c, id, &policy)) {
+        let label = state.open.label_of(id).unwrap_or_default();
+        return Err(CopyStop::OtherOrder(label));
+    }
+    let text = own_text(&policy);
+    let source = PlanSource {
+        wallet_text: &text,
+        policy: &policy,
+        held: Vec::new(),
+        shape: copy.ask.shape.clone(),
+        medium: Words::of(&faraday_strings::EN, cx.view.facts.medium).cap(),
+        answers: &copy.ask.answers,
+        names: &[],
+        extras: &[],
+        notes: None,
+        edits: &[],
+        replaced: &[],
+        seen: &[],
+    };
+    let made = ids
+        .filter_map(|id| build(store, copy.c, id, &source))
+        .next();
+    let record = made.ok_or(CopyStop::NoDescription)?.record;
+    Ok((record, policy))
 }
 
 /// The plan goes with the keys, so the next backup finds it: the holder's record whole. A record

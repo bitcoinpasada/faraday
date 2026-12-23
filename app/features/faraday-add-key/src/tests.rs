@@ -1399,7 +1399,7 @@ fn the_one_string_a_backup_asks_for_is_sent_alone() {
             let _ = route::<AddKey>(&mut s, msg, &view.ctx());
         }
         // The strings sent, and the session's answer to them given.
-        let mut put = |s: &mut State, text: &str, taken: StringTaken| {
+        let put = |s: &mut State, text: &str, taken: StringTaken| {
             let msg = way(s, text);
             let mut fx = seen(route::<AddKey>(s, msg, &view.ctx()));
             let Some(change) = fx.changes.pop() else {

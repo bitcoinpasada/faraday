@@ -58,6 +58,10 @@ impl BackupFlow {
                 if salt.is_none() || salt != copy.vault || !(known || by_hand) {
                     continue;
                 }
+                // Whole or not, it is the vault's newest file: the round unlocks that one.
+                if let Some(vp) = self.plan.vaults.get_mut(v) {
+                    vp.file = Some(copy.name.clone());
+                }
                 if let Err(lacks) = self.sealed_whole(v, copy, c) {
                     let lacked = |w: &crate::wallet::WalletPart| w.lacks.iter().any(|l| l.0 == v);
                     if known || self.wallet.as_ref().is_some_and(lacked) {
@@ -70,9 +74,6 @@ impl BackupFlow {
                 }
                 if let Some(w) = self.wallet.as_mut() {
                     w.lacks.retain(|(u, _)| *u != v);
-                }
-                if let Some(vp) = self.plan.vaults.get_mut(v) {
-                    vp.file = Some(copy.name.clone());
                 }
                 if !self
                     .sealing

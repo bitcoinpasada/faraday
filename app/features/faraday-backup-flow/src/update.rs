@@ -554,7 +554,7 @@ impl BackupFlow {
             };
         }
         if matches!(m, Own::FromCopy) {
-            return match self.from_copy(&cx.view) {
+            return match self.typed_back(&cx.view) {
                 Some(FromCopy::Key(form)) => {
                     fx.out(Out::AddKey(form.map(faraday_forms::Form::code)))
                 }
