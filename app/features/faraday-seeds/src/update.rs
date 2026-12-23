@@ -1,8 +1,7 @@
 use faraday_bip::keys::{Fingerprint, Network};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    AddKey, AddRefusal, AddWallet, Admit, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox,
-    ReadFile, WalletSource, WithPassphrase,
+    AddKey, Admit, KeyInput, PassphraseThen, PassphrasedKey, PutOutbox, ReadFile, WithPassphrase,
 };
 use faraday_kernel::{
     Carried, Ctx, Effects, FactsChanged, Feature, Job, JobKind, Notice, Public, ScanFor, View,
@@ -13,10 +12,8 @@ use faraday_port::values::Medium;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::msg::{Added, Chosen, Made, Passphrased, Piece, Scanned, Step};
+use crate::msg::{Added, Chosen, Passphrased, Scanned, Step};
 use crate::read::{Opening, Problem as ReadProblem, Sheet as ReadSheet, Source};
-use crate::shape::cosigner_key;
-use crate::state::Lacks;
 use crate::state::Taken;
 use crate::sweep::{self, Problem as SweepProblem, Sheet as SweepSheet};
 use crate::words::sign_error_text;
@@ -32,8 +29,6 @@ pub enum Refusal {
     Practice,
     /// A stick is in the way of keys; the medium it is.
     Stick(Medium),
-    /// No free slot to tick.
-    NoFreeSlot,
 }
 
 impl Feature for Seeds {
@@ -113,17 +108,8 @@ impl Feature for Seeds {
                     .note(ReadProblem::Taken(why))
                     .out(Out::ScanOn(wallet)),
             },
-            Msg::Passphrased {
-                ticket,
-                plain,
-                done,
-            } => passphrased(state, ticket, plain, done),
-            Msg::Made(m) => made(state, m),
+            Msg::Passphrased { ticket, done } => passphrased(state, ticket, done),
             Msg::Put(_) => Effects::none(),
-            Msg::Slide { id, value } => {
-                slide(state, id, value);
-                Effects::none()
-            }
             Msg::Timing(on) => {
                 state.timing_mut().out = on;
                 Effects::none()
@@ -158,7 +144,7 @@ impl Feature for Seeds {
         Effects::none()
     }
 
-    fn refuses(state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
+    fn refuses(_state: &State, msg: &Msg, view: &View<'_>) -> Option<Refusal> {
         let medium = view.facts.medium;
         match msg {
             Msg::Press(Press::SweepOpen) if view.mode.practice => Some(Refusal::Practice),
@@ -166,11 +152,6 @@ impl Feature for Seeds {
             // press and says the stick is in, in place of its content.
             // The Krux code waits for the stick to be out.
             Msg::Press(Press::Kef) if !view.facts.may_load_keys() => Some(Refusal::Stick(medium)),
-            Msg::Press(Press::Piece(Piece::Tick(fp)))
-                if !state.shape().ticked().contains(fp) && state.shape().ticks_full() =>
-            {
-                Some(Refusal::NoFreeSlot)
-            }
             _ => None,
         }
     }
@@ -425,7 +406,6 @@ fn press(state: &mut State, p: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             state.sweep_mut().sheet = None;
             Effects::none().out(Out::Swept)
         }
-        Press::Piece(p) => piece(state, p, cx),
     }
 }
 
@@ -660,29 +640,6 @@ fn finish(
             }
         }
     }
-    // Use loaded with a passphrase: the session works out the key the loaded key's words and the
-    // passphrase make and adds it beside the loaded one; the sheet stays until it answers.
-    if let (Source::Loaded(plain), None, false) = (&s.source, &s.spend, passphrase.is_empty()) {
-        let plain = *plain;
-        s.job = Some(ticket);
-        s.add_out = true;
-        return Effects::none().change(
-            WithPassphrase {
-                key: plain.0,
-                passphrase,
-                then: PassphraseThen::Add,
-            },
-            (ticket, plain),
-            |(ticket, plain), done| Msg::Passphrased {
-                ticket,
-                plain,
-                done: match done {
-                    Ok(k) => Passphrased::Key(k.fingerprint),
-                    Err(e) => Passphrased::Refused(taken(&e)),
-                },
-            },
-        );
-    }
     // Home's Scan: the sheet adds the key itself and stays until the session answers, so a gate
     // that refuses it (the self-test, a stick, Practice's samples) says so here (SCANNING §6).
     if let (true, Source::Words(words), None) = (s.home, &s.source, &s.loaded) {
@@ -695,7 +652,6 @@ fn finish(
             (ticket, fp),
             |(ticket, plain), done| Msg::Passphrased {
                 ticket,
-                plain,
                 done: match done {
                     // A key held already is in the session as the read asked.
                     Ok(_) | Err(faraday_keys::Refusal::Duplicate(_)) => Passphrased::Key(plain),
@@ -707,15 +663,9 @@ fn finish(
     take_out(state, passphrase, fp)
 }
 
-/// The session's answer to the key added for Use loaded: it is taken into the piece's slot, and
-/// the loaded key it was made of is no longer ticked; to the key Home's Scan read: the sheet
-/// closes with the note Add a key gives. A refusal stays on the sheet.
-fn passphrased(
-    state: &mut State,
-    ticket: u32,
-    plain: Fingerprint,
-    done: Passphrased,
-) -> Effects<Msg, Out> {
+/// The session's answer to the key Home's Scan read: the sheet closes with the note Add a key
+/// gives, and the key goes where the scan was for. A refusal stays on the sheet.
+fn passphrased(state: &mut State, ticket: u32, done: Passphrased) -> Effects<Msg, Out> {
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
@@ -725,14 +675,14 @@ fn passphrased(
     }
     s.job = None;
     s.add_out = false;
-    let (home, slot) = (s.home, s.slot);
+    let slot = s.slot;
     match done {
         Passphrased::Refused(why) => {
             s.problem = Some(ReadProblem::Taken(why));
             Effects::none()
         }
         // Home's Scan's key is in the session: the sheet closes with the note Add a key gives.
-        Passphrased::Key(fp) if home => {
+        Passphrased::Key(fp) => {
             let intake = s.spend == Some(crate::read::ForSpendBackup::Intake);
             close(state);
             let fx = Effects::none().note(crate::words::Said::Added(fp));
@@ -742,19 +692,10 @@ fn passphrased(
                 None => fx.out(Out::Landed(fp)),
             }
         }
-        Passphrased::Key(fp) => {
-            close(state);
-            if !state.shape_mut().take(fp.0) {
-                return Effects::none();
-            }
-            state.shape_mut().untick(plain.0);
-            Effects::none().out(Out::Took(fp))
-        }
     }
 }
 
-/// The sheet closes and the choice goes to the screen that asked; a loaded key with no
-/// passphrase is taken into the piece's slot.
+/// The sheet closes and the choice goes to the screen that asked.
 fn take_out(state: &mut State, passphrase: SecretText, fp: Fingerprint) -> Effects<Msg, Out> {
     let Some(s) = state.read_mut().sheet.take() else {
         return Effects::none();
@@ -771,15 +712,8 @@ fn take_out(state: &mut State, passphrase: SecretText, fp: Fingerprint) -> Effec
             Effects::none().out(Out::Entered { words, passphrase })
         }
         (None, Source::Words(words), _) => Effects::none().out(Out::Typed { words, passphrase }),
-        (None, Source::Loaded(_), _) => Effects::none(),
-        (Some(plain), source, None) if passphrase.is_empty() => {
-            let _ = source;
-            if !state.shape_mut().take(plain.0) {
-                return Effects::none();
-            }
-            state.shape_mut().untick(plain.0);
-            Effects::none().out(Out::Took(plain))
-        }
+        // Only Spend from a backup opens the sheet on a loaded key.
+        (None, Source::Loaded(_), _) | (Some(_), _, None) => Effects::none(),
         (loaded, source, spend) => Effects::none().out(Out::Chosen(Chosen {
             source,
             passphrase,
@@ -997,7 +931,6 @@ fn typed(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.sweep().up().is_some_and(SweepSheet::typing) {
         return typed_wif(state, key, cx);
     }
-    typed_shape(state, key);
     Effects::none()
 }
 
@@ -1068,281 +1001,6 @@ fn typed_wif(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     s.problem = None;
     Effects::none()
-}
-
-/// Typing into the piece's boxes, and the arrow keys on its slider.
-fn typed_shape(state: &mut State, key: Key) {
-    let shape = state.shape_mut();
-    if !shape.shaping() {
-        return;
-    }
-    if shape.focus().is_none() {
-        let step: i64 = match key {
-            Key::Left => -1,
-            Key::Right => 1,
-            _ => return,
-        };
-        let id = shape.slider;
-        let Some((lo, hi, v)) = shape.slider_at(id) else {
-            return;
-        };
-        let to = (v as i64 + step).clamp(lo as i64, hi as i64);
-        slide(state, id, to as u8);
-        return;
-    }
-    match key {
-        Key::Char(c) => {
-            shape.typed(c);
-        }
-        Key::Backspace => {
-            shape.erase();
-        }
-        Key::Enter | Key::Escape | Key::Tab => shape.focus = None,
-        _ => {}
-    }
-    state.set_lacks(None);
-}
-
-/// A slider pressed, dragged or stepped to `value`.
-fn slide(state: &mut State, id: u8, value: u8) {
-    let shape = state.shape_mut();
-    shape.slider = id;
-    shape.focus = None;
-    match id {
-        0 => shape.set_m(usize::from(value)),
-        1 => shape.set_n(usize::from(value)),
-        _ => {}
-    }
-}
-
-// ---- the seeds piece ----
-
-fn piece(state: &mut State, p: Piece, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let network = network_of(&cx.view);
-    match p {
-        Piece::Make => return make(state, cx),
-        Piece::UseLoaded(fp) => return use_loaded(state, fp, cx),
-        Piece::UseTicked => return use_ticked(state, cx),
-        Piece::Shape
-        | Piece::Keys
-        | Piece::Kind(_)
-        | Piece::Account(_)
-        | Piece::Standard
-        | Piece::Custom
-        | Piece::Focus(_)
-        | Piece::Open(_)
-        | Piece::Clear(_)
-        | Piece::Tick(_) => {}
-    }
-    state.set_lacks(None);
-    let s = state.shape_mut();
-    if !matches!(p, Piece::Focus(_) | Piece::Open(_) | Piece::Custom) {
-        s.focus = None;
-    }
-    match p {
-        Piece::Shape => s.start_shape(),
-        Piece::Keys => s.shaping = false,
-        Piece::Kind(k) => {
-            if let Some(&kind) = s.kinds().get(usize::from(k)) {
-                s.kind = kind;
-            }
-        }
-        Piece::Account(up) => {
-            s.custom = None;
-            s.account = if up {
-                s.account.saturating_add(1).min(0x7fff_ffff)
-            } else {
-                s.account.saturating_sub(1)
-            };
-        }
-        Piece::Standard => s.custom = None,
-        Piece::Custom => {
-            if s.custom.is_none() {
-                s.custom = Some(s.kind.path_at(network, s.account));
-            }
-            s.focus = Some(crate::shape::Focus::Path);
-        }
-        Piece::Focus(f) | Piece::Open(f) => s.focus = Some(f),
-        Piece::Clear(k) => {
-            if let Some(c) = s.cosigners.get_mut(usize::from(k)) {
-                c.clear();
-                s.focus = Some(crate::shape::Focus::Cosigner(k));
-            }
-        }
-        Piece::Tick(fp) => {
-            if let Some(at) = s.ticked.iter().position(|f| *f == fp) {
-                s.ticked.remove(at);
-            } else if !s.ticks_full() {
-                s.ticked.push(fp);
-            }
-        }
-        Piece::Make | Piece::UseLoaded(_) | Piece::UseTicked => {}
-    }
-    Effects::none()
-}
-
-/// Takes loaded key `fp` into the flow's slot. A key with words and no passphrase asks first
-/// whether it has one: the sheet opens, and the key is not yet taken.
-fn use_loaded(state: &mut State, fp: [u8; 4], cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let fingerprint = Fingerprint(fp);
-    let asks = cx
-        .view
-        .session
-        .keys()
-        .find(fingerprint)
-        .is_some_and(|k| k.has_words() && !k.has_passphrase);
-    if asks {
-        return open(
-            state,
-            Opening {
-                source: Source::Loaded(fingerprint),
-                wallet: None,
-                spend: None,
-                read_as: None,
-                kef: None,
-                code_id: None,
-            },
-            false,
-            cx,
-        );
-    }
-    if !state.shape_mut().take(fp) {
-        return Effects::none();
-    }
-    Effects::none().out(Out::Took(fingerprint))
-}
-
-/// Uses the ticked keys in the order ticked. A tick goes only when its key is taken; a key that
-/// asks for its passphrase waits on the sheet, still ticked until the sheet takes it.
-fn use_ticked(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let keys = cx.view.session.keys();
-    let mut ticked: Vec<[u8; 4]> = state.shape().ticked().to_vec();
-    // A key no longer loaded, or taken in another way, is not used.
-    ticked.retain(|fp| keys.position_of(*fp).is_some());
-    ticked.retain(|fp| !state.shape().keys().contains(fp));
-    state.shape_mut().ticked.clone_from(&ticked);
-    let mut fx = Effects::none();
-    for fp in ticked {
-        let before = state.read().sheet().is_some();
-        fx = fx.and(use_loaded(state, fp, cx));
-        if !before && state.read().sheet().is_some() {
-            break;
-        }
-        if state.shape().keys().contains(&fp) {
-            state.shape_mut().untick(fp);
-        }
-    }
-    fx
-}
-
-/// The wallet the piece describes now, or what it still lacks. Costs a key derivation per seed
-/// and a parse of the description.
-pub(crate) fn descriptor(state: &State, cx: &Ctx<'_>) -> Result<Text, Lacks> {
-    let view = &cx.view;
-    let c = cx.compute;
-    let net = network_of(view);
-    let s = state.shape();
-    let path = s.derivation(net).ok_or(Lacks::Derivation)?;
-    let parsed: faraday_bip::bitcoin::bip32::DerivationPath =
-        path.parse().map_err(|_| Lacks::Derivation)?;
-    let spec = faraday_keys::Spec::Path(parsed);
-    let mut keys: Vec<Text> = Vec::new();
-    for fp in s
-        .keys()
-        .iter()
-        .copied()
-        .filter(|fp| view.session.keys().position_of(*fp).is_some())
-    {
-        let i = view
-            .session
-            .keys()
-            .position_of(fp)
-            .ok_or(Lacks::SeedUnloaded)?;
-        let text = view
-            .session
-            .keys()
-            .key_text(c, i, &spec)
-            .ok_or(Lacks::SeedUnloaded)?
-            .map_err(Lacks::Keys)?;
-        keys.push(text);
-    }
-    if keys.is_empty() {
-        return Err(Lacks::NoSeedYet);
-    }
-    for b in s.cosigners() {
-        let at = keys.len() + 1;
-        match cosigner_key(b) {
-            Some(key) => {
-                // A key of the other network makes no wallet here.
-                if let Some(kn) = faraday_intake::wallet::key_network(&key, net)
-                    && kn.is_mainnet() != net.is_mainnet()
-                {
-                    return Err(Lacks::OtherNetwork(at, kn, net));
-                }
-                keys.push(key);
-            }
-            None if b.trim().is_empty() => return Err(Lacks::NoAccount(at)),
-            None => return Err(Lacks::NotAccount(at)),
-        }
-    }
-    if keys.len() != s.n().max(1) {
-        return Err(Lacks::KeysInHand(keys.len(), s.n()));
-    }
-    // A single key of a multi-key kind is made as native SegWit, without notice.
-    let kind = if keys.len() == 1 && s.kind().multi() {
-        crate::kind::NewKind::NativeSegwit
-    } else {
-        s.kind()
-    };
-    let d = kind.descriptor(s.m().max(1), &keys);
-    faraday_bip::policy::WalletPolicy::parse_any(c, &d)
-        .map_err(|e| Lacks::Keys(crate::words::policy_text(&e)))?;
-    Ok(d)
-}
-
-/// Makes the wallet the piece describes.
-fn make(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let d = match descriptor(state, cx) {
-        Ok(d) => d,
-        Err(e) => {
-            state.set_lacks(Some(e));
-            return Effects::none();
-        }
-    };
-    let Ok(policy) = faraday_bip::policy::WalletPolicy::parse_any(cx.compute, &d) else {
-        return Effects::none();
-    };
-    let name = crate::words::wallet_name(state.shape().n().max(1), |x| {
-        cx.view.session.wallets().iter().any(|w| w.name == x)
-    });
-    state.set_lacks(None);
-    Effects::none().change(
-        AddWallet {
-            policy,
-            name: Some(name),
-            source: WalletSource::TypedSeeds,
-        },
-        false,
-        |_, done| {
-            Msg::Made(match done {
-                Ok(id) => Made::Wallet(id),
-                Err(AddRefusal::Unconfirmed(confirm)) => Made::Unconfirmed(Box::new(confirm)),
-                Err(AddRefusal::Refused(e)) => Made::Refused(taken(&e)),
-            })
-        },
-    )
-}
-
-fn made(state: &mut State, m: Made) -> Effects<Msg, Out> {
-    match m {
-        Made::Wallet(id) => Effects::none().out(Out::Made(id)),
-        // Held for its sheet: the hold runs Make again.
-        Made::Unconfirmed(confirm) => Effects::none().out(Out::Unconfirmed(confirm)),
-        Made::Refused(why) => {
-            state.set_lacks(Some(Lacks::Taken(why)));
-            Effects::none()
-        }
-    }
 }
 
 // ---- Sweep ----

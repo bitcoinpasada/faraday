@@ -1,5 +1,4 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::Confirm;
 use faraday_kernel::{FileId, Gate, KeyId, Message, Public, ScanFor, WalletId};
 use faraday_keys::kef::Envelope;
 use faraday_pass_field as pass;
@@ -9,7 +8,6 @@ use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 
 use crate::read::{ForSpendBackup, Opening, Source};
-use crate::shape::Focus;
 use crate::state::Taken;
 
 /// What a job of the sheet works out.
@@ -62,16 +60,6 @@ pub enum Added {
 pub enum Passphrased {
     /// The key is held: its fingerprint.
     Key(Fingerprint),
-    /// The key store refused.
-    Refused(Taken),
-}
-
-/// What the session answered to the wallet the typed seeds make.
-pub enum Made {
-    /// The wallet was made.
-    Wallet(WalletId),
-    /// A wallet of several keys comes in only through the sheet that shows its keys.
-    Unconfirmed(Box<Confirm>),
     /// The key store refused.
     Refused(Taken),
 }
@@ -166,23 +154,11 @@ pub enum Msg {
     Passphrased {
         /// The sheet's ticket.
         ticket: u32,
-        /// The fingerprint of the loaded key the new key was made of.
-        plain: Fingerprint,
         /// What the session answered.
         done: Passphrased,
     },
-    /// The session's answer to the wallet the seeds make.
-    #[withheld]
-    Made(Made),
     /// A file put in the Outbox.
     Put(bool),
-    /// A slider pressed, dragged or stepped to a value.
-    Slide {
-        /// The slider.
-        id: u8,
-        /// The value it is at.
-        value: u8,
-    },
     /// A timed run of the Krux read is out, or ended.
     Timing(bool),
     /// A timed run's answer, in milliseconds, none for a run that was stopped.
@@ -232,8 +208,6 @@ pub enum Out {
     /// The choice for the screen that asked: the seed and its passphrase, and the key they make.
     #[withheld]
     Chosen(Chosen),
-    /// A loaded key was taken into a slot of the flow (the seeds piece's slot).
-    Took(Fingerprint),
     /// A seed loaded as a missing key of a wallet: the wallet, the key's place in it.
     WalletKey {
         /// The wallet the key loaded for.
@@ -251,11 +225,6 @@ pub enum Out {
     /// The key scanner of this wallet goes on: a spend from it still wants a key, and what it read
     /// was one of them, or none to load, with the note that says so.
     ScanOn(WalletId),
-    /// The wallet the seeds make was made.
-    Made(WalletId),
-    /// A wallet of several keys waits for the sheet that shows its keys.
-    #[withheld]
-    Unconfirmed(Box<Confirm>),
     /// The sheet added the key Home's Scan read, or found it held: it is in the session, and the
     /// scan lands on its row (F356).
     Landed(Fingerprint),
@@ -286,38 +255,6 @@ pub struct Chosen {
     pub loaded: Option<Fingerprint>,
     /// What the Spend tab opened the sheet for.
     pub spend: Option<ForSpendBackup>,
-}
-
-/// What a press on the piece's boxes and buttons sends (`main`'s `SeedsAction`).
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Piece {
-    /// On to the wallet's shape: M of N, the kind, the path.
-    Shape,
-    /// Back to the seeds.
-    Keys,
-    /// The kind, by its place among the kinds of this many keys.
-    Kind(u8),
-    /// One account up or down.
-    Account(bool),
-    /// The kind's standard path.
-    Standard,
-    /// A path typed in.
-    Custom,
-    /// Typing goes to this box: a press in it.
-    Focus(Focus),
-    /// Typing goes to this box, opened by a button beside it, not pressed in.
-    Open(Focus),
-    /// Empty a cosigner's box.
-    Clear(u8),
-    /// A seed already loaded, by fingerprint.
-    UseLoaded([u8; 4]),
-    /// Ticks or unticks a loaded key among those to use.
-    Tick([u8; 4]),
-    /// Uses the ticked loaded keys, in the order ticked, as far as the slots and the passphrase
-    /// question go.
-    UseTicked,
-    /// Make the wallet.
-    Make,
 }
 
 /// What a press on this feature's page sends.
@@ -359,6 +296,4 @@ pub enum Press {
     SweepShowQr,
     /// The sheet closes and the key is erased.
     SweepDone,
-    /// A press on the seeds piece.
-    Piece(Piece),
 }
