@@ -1,8 +1,11 @@
-//! A field that holds an address: the text typed shown in groups of four, wrapped at a group's
-//! end onto as many lines as it needs, the box growing with them (WORKSPACE §18, TEXT-CURSOR §3).
-//! The grouping is `shown::grouped`'s: a space after every fourth character, never typed, never
-//! held; the caret, a selection and a press count the characters typed.
+//! The fields of several lines: the text typed wrapped onto as many lines as it needs, the box
+//! growing with them (TEXT-CURSOR §3). One that holds an address shows it in groups of four and
+//! breaks at a group's end (WORKSPACE §18). The grouping is `shown::grouped`'s: a space after every
+//! fourth character, never typed, never held; the caret, a selection and a press count the
+//! characters typed. One that holds a line copied from paper shows it as typed, in the mono face,
+//! and breaks at its own spaces.
 
+use faraday_draw::fonts::SizedFace;
 use faraday_draw::text;
 use faraday_tokens::palette::Role;
 
@@ -43,11 +46,63 @@ fn rows(advance: &[u32], space: u32, room: u32) -> Vec<Row> {
     out
 }
 
+/// The rows `text` wraps onto in `room` pixels as any text wraps: at its spaces, a run wider than
+/// the room between its characters. The spaces a row breaks at end that row, so every character
+/// is on one.
+fn rows_at_spaces(face: &SizedFace, text: &str, room: i32) -> Vec<Row> {
+    let lines = text::wrap(face, text, room);
+    let starts = lines.iter().skip(1).map(|&(at, _)| at);
+    let mut out = Vec::with_capacity(lines.len());
+    let (mut from, mut byte) = (0, 0);
+    for at in starts.chain([text.len()]) {
+        let to = from + text[byte..at].chars().count();
+        out.push(Row { from, to });
+        (from, byte) = (to, at);
+    }
+    out
+}
+
+/// How a field of several lines shows and breaks what is typed.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Breaks {
+    /// In groups of four, between them.
+    Groups,
+    /// As typed, in the mono face, at its spaces.
+    Spaces,
+}
+
+impl Breaks {
+    /// A space not typed is drawn before the character at `i`, inside a row.
+    fn gap_before(self, i: usize) -> bool {
+        self == Breaks::Groups && i.is_multiple_of(GROUP)
+    }
+}
+
 impl<A: Pressed> Ui<'_, A> {
     /// The grouped, wrapping address field with its label's top-left at (x, y), `w` wide: what
     /// [`crate::field::draw`] does for one line, for as many as the text needs. Returns the
     /// height it takes.
-    pub fn address_field(&mut self, m: &FieldModel<'_, A>, (x, y, w): (f32, f32, f32)) -> f32 {
+    pub fn address_field(&mut self, m: &FieldModel<'_, A>, at: (f32, f32, f32)) -> f32 {
+        self.lines_field(m, at, Breaks::Groups)
+    }
+
+    /// The field that wraps what is typed at its spaces, in the mono face, with its label's
+    /// top-left at (x, y), `w` wide. Returns the height it takes. One that takes no press is
+    /// drawn as [`crate::field::draw`] draws it.
+    pub fn wrapped_field(&mut self, m: &FieldModel<'_, A>, at: (f32, f32, f32)) -> f32 {
+        if !matches!(m.offered, crate::offered::Offered::Yes(_)) {
+            return crate::field::draw(m, self, at);
+        }
+        self.lines_field(m, at, Breaks::Spaces)
+    }
+
+    /// A field of as many lines as `breaks` makes of its text.
+    fn lines_field(
+        &mut self,
+        m: &FieldModel<'_, A>,
+        (x, y, w): (f32, f32, f32),
+        breaks: Breaks,
+    ) -> f32 {
         let focused = self.live_focus(m.focused, &m.offered);
         let mut top = y;
         if let Some(label) = &m.label {
@@ -57,12 +112,18 @@ impl<A: Pressed> Ui<'_, A> {
         let text = m.text.as_str();
         let chars: Vec<char> = text.chars().collect();
         let n = chars.len();
-        let face = self.face(FIELD_TEXT.size, W::R);
+        let weight = match breaks {
+            Breaks::Groups => W::R,
+            Breaks::Spaces => W::M,
+        };
+        let face = self.face(FIELD_TEXT.size, weight);
         let advance: Vec<u32> = chars.iter().map(|c| face.advance_64(*c)).collect();
         let space = face.advance_64(' ');
         let room = w - 2.0 * FIELD_PAD;
-        let room64 = ((room * self.f).max(0.0) as u32) << 6;
-        let rows = rows(&advance, space, room64);
+        let rows = match breaks {
+            Breaks::Groups => rows(&advance, space, ((room * self.f).max(0.0) as u32) << 6),
+            Breaks::Spaces => rows_at_spaces(&face, text, self.px(room)),
+        };
         let lh = self.line_as(FIELD_TEXT);
         let fh = self.field_h();
         let pad = ((fh - lh) / 2.0).max(0.0);
@@ -96,7 +157,7 @@ impl<A: Pressed> Ui<'_, A> {
                 .map(|(k, a)| (r.from + k, a))
             {
                 pen += a;
-                if (i + 1) % GROUP == 0 && i + 1 < r.to {
+                if i + 1 < r.to && breaks.gap_before(i + 1) {
                     pen += space;
                 }
                 out.push(px(pen));
@@ -110,7 +171,7 @@ impl<A: Pressed> Ui<'_, A> {
                 .enumerate()
                 .map(|(k, c)| (r.from + k, c))
             {
-                if i > r.from && i % GROUP == 0 {
+                if i > r.from && breaks.gap_before(i) {
                     s.push(' ');
                 }
                 s.push(*c);
@@ -167,20 +228,20 @@ impl<A: Pressed> Ui<'_, A> {
                         ] {
                             if clip.w > 0 {
                                 ui.c.push_clip(clip);
-                                ui.text_mid(px_x, ly, lh, FIELD_TEXT.size, W::R, paint, &line);
+                                ui.text_mid(px_x, ly, lh, FIELD_TEXT.size, weight, paint, &line);
                                 ui.c.pop_clip();
                             }
                         }
                     }
                     None => {
-                        ui.text_mid(px_x, ly, lh, FIELD_TEXT.size, W::R, ink, &line);
+                        ui.text_mid(px_x, ly, lh, FIELD_TEXT.size, weight, ink, &line);
                     }
                 }
                 if focused && selected.is_none() && k == caret_row {
                     use faraday_tokens::dims::{CARET_MIN, CARET_OVER};
                     let ch = (FIELD_TEXT.size + CARET_OVER).max(CARET_MIN);
                     // At a group's end inside the row, right after its last character.
-                    let mid = caret > r.from && caret < r.to && caret % GROUP == 0;
+                    let mid = caret > r.from && caret < r.to && breaks.gap_before(caret);
                     let gap = if mid { px(space) } else { 0.0 };
                     let cx = px_x + e[caret - r.from] - gap;
                     ui.caret(cx + 1.0, ly + (lh - ch) / 2.0, ch);
@@ -214,7 +275,7 @@ impl<A: Pressed> Ui<'_, A> {
 
 #[cfg(test)]
 mod tests {
-    use super::rows;
+    use super::{rows, rows_at_spaces};
 
     /// Invariant: Characters wrap onto rows only between groups of four: a group is never split across rows, each row but the last holds whole groups, and every character lands on exactly one row.
     /// Regression: A group is cut mid-way at a row's end, or a character is dropped or drawn twice at a wrap.
@@ -226,5 +287,26 @@ mod tests {
         let spans: Vec<_> = rs.iter().map(|r| (r.from, r.to)).collect();
         assert_eq!(spans, vec![(0, 8), (8, 16), (16, 18)]);
         assert_eq!(rows(&[], 5, 100).len(), 1);
+    }
+
+    /// Invariant: Text wraps at its spaces, the space ending the row it breaks; a run wider than the room breaks between its characters; every character is on exactly one row, and no text is one empty row.
+    /// Regression: The space at a break is on no row, so the caret and a press are a character off on every row after the first.
+    /// Owner: kit
+    #[test]
+    fn rows_at_spaces_hold_every_character_once() {
+        use faraday_draw::{Font, Scale, text};
+        let face = Font::mono(16.0).sized(Scale::IDENTITY);
+        let spans = |s: &str, of: &str| -> Vec<(usize, usize)> {
+            let room = text::width(&face, of);
+            let rows = rows_at_spaces(&face, s, room);
+            rows.iter().map(|r| (r.from, r.to)).collect()
+        };
+        assert_eq!(
+            spans("00 04 A1 B2 C3", "00 04"),
+            [(0, 6), (6, 12), (12, 14)]
+        );
+        assert_eq!(spans("0004A1", "0004"), [(0, 4), (4, 6)]);
+        assert_eq!(spans("00 ", "00 04"), [(0, 3)]);
+        assert_eq!(spans("", "00"), [(0, 0)]);
     }
 }
