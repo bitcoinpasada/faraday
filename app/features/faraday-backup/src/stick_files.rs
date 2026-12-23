@@ -4,15 +4,18 @@
 //! the plan it is. The plan is handed over with every one of them in the Outbox or not at all: a file
 //! that does not come to be stops the lock, and what was put for it goes again.
 
-use faraday_kernel::session::{Admit, PublicFile, PutOutbox, PutOutboxParts, RemoveFile};
+use faraday_kernel::session::{
+    Admit, PlacedPair, PublicFile, PutOutbox, PutOutboxPairBeside, PutOutboxParts, RemoveFile,
+};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Ticket};
-use faraday_plan::{At, What, is_file};
+use faraday_plan::{At, KeyForm, Medium, What, Writing, is_file};
 use faraday_port::bytes::Bytes;
 use faraday_present::wallet_files::{
     OnStick, ReadBack, StickFile, inputs_of, on_stick, sheet_admit,
 };
 use faraday_text::Text;
 
+use crate::plain_files::secret_file_seed;
 use crate::{BackUp, Handover, Out, Own, Refusal};
 
 /// The files of a Lock and write under way, until each is in the Outbox.
@@ -46,7 +49,16 @@ pub(crate) fn made_here(at: At, what: What) -> bool {
         what,
         What::WalletFile(_) | What::ShareFile(..) | What::SoftwareFile
     );
-    matches!(at, At::Stick(..)) && (public || what.seed_stick_file_seed().is_some())
+    let made = public || krux_file(what).is_some() || secret_file_seed(what).is_some();
+    matches!(at, At::Stick(..)) && made
+}
+
+/// The seed whose Krux code `what` keeps as a file.
+fn krux_file(what: What) -> Option<usize> {
+    match what {
+        What::Written(w) if w.is(KeyForm::Krux, Writing::KruxCode, Medium::File) => Some(w.seed),
+        _ => None,
+    }
 }
 
 impl BackUp {
@@ -77,7 +89,9 @@ impl BackUp {
         let inputs = inputs_of(wallet, Some(self.answers().omit), cx);
         let software = &self.answers().software;
         let made = whats.into_iter().map(|what| {
-            let made = if what.seed_stick_file_seed().is_some() {
+            let made = if let Some(seed) = krux_file(what) {
+                self.krux_files(seed, cx)
+            } else if secret_file_seed(what).is_some() {
                 self.plain_file(what, cx)
                     .map(|(put, reads)| Made::Secret(put, reads))
             } else {
@@ -87,6 +101,43 @@ impl BackUp {
                 .ok_or_else(|| Refusal::FileNotMade(self.file_label(what)))
         });
         made.collect()
+    }
+
+    /// Costs what `kef_code::pair` costs, and a hash of each file. Seed `i`'s Krux code, as its item
+    /// made it: the picture and the `.kef` file by the names the Outbox has them under, or put there
+    /// again where neither is; no file of another code is taken for one or replaced. None where this
+    /// backup made no code.
+    fn krux_files(&self, i: usize, cx: &Ctx<'_>) -> Option<Made> {
+        let (c, session) = (cx.compute, cx.view.session);
+        let mut pair = self.kef().code(i)?.pair(c);
+        let there = |bytes: &Bytes| {
+            let sha = faraday_crypto::sha256_whole(c, bytes.expose());
+            let mut files = session.outbox().iter();
+            let file = files.find(|f| session.file_sha(f.id) == Some(sha));
+            (sha, file.map(|f| f.name.clone()))
+        };
+        // The picture's code is the file's bytes as base43 text.
+        let text = faraday_codec::kef::base43_encode(pair.file.1.expose());
+        let reads = ReadBack::Codes(faraday_crypto::sha256_whole(c, text.as_bytes()));
+        let png = pair.png.as_mut().map(|png| (png, Some(reads)));
+        let files = png.into_iter().chain([(&mut pair.file, None)]);
+        let mut found = 0;
+        let kept: Vec<_> = files
+            .map(|(file, reads)| {
+                let (sha, name) = there(&file.1);
+                if let Some(name) = name {
+                    found += 1;
+                    file.0 = name;
+                }
+                (file.0.clone(), sha, reads)
+            })
+            .collect();
+        if found == kept.len() {
+            return Some(Made::Krux(kept, None));
+        }
+        let mut names = session.outbox().iter().map(|f| &f.name);
+        let taken = names.any(|n| kept.iter().any(|(k, ..)| k == n));
+        (!taken).then_some(Made::Krux(kept, Some(pair)))
     }
 
     /// A file of the plan as the plan names it.
@@ -125,6 +176,20 @@ impl BackUp {
                     labels.push(label);
                     continue;
                 }
+                Made::Krux(files, put) => {
+                    let files = files.into_iter().map(|(name, sha, reads)| StickFile {
+                        what,
+                        name,
+                        sha: Some(sha),
+                        reads,
+                    });
+                    handover.stick_files.extend(files);
+                    if let Some(put) = put {
+                        asks.push(Ask::Pair(put));
+                        labels.push(label);
+                    }
+                    continue;
+                }
             };
             let reads = texts
                 .iter()
@@ -151,6 +216,10 @@ impl BackUp {
             asks.extend(picture(pictures));
             labels.resize(asks.len(), label);
         }
+        // Every file is there already.
+        if asks.is_empty() {
+            return Ok(fx.out(Out::LockAndWrite(handover)));
+        }
         let outbox = cx.view.session.outbox().iter();
         let puts = self.putting_begins(Putting {
             handover,
@@ -166,6 +235,13 @@ impl BackUp {
                 Ask::One(put) => fx.change(put, ticket, |ask, done| {
                     let done = done.map(|file| vec![file]).map_err(|_| ());
                     FlowMsg::Own(Own::StickFilesPut(ask, done))
+                }),
+                Ask::Pair(put) => fx.change(put, ticket, |ask, done| {
+                    let files = |put: PlacedPair| {
+                        let png = put.png.map(|png| png.file);
+                        png.into_iter().chain([put.file.file]).collect()
+                    };
+                    FlowMsg::Own(Own::StickFilesPut(ask, done.map(files).map_err(|_| ())))
                 }),
                 Ask::Parts(put) => fx.change(put, ticket, |ask, done| {
                     FlowMsg::Own(Own::StickFilesPut(ask, done.map_err(|_| ())))
@@ -223,11 +299,19 @@ enum Made {
     /// A seed's file, with the hold that lets it out, and what its code must read back as where it is a
     /// picture.
     Secret(PutOutbox, Option<ReadBack>),
+    /// A Krux code's files, by name with the SHA-256 of each, and what puts them in the Outbox where
+    /// they are not there.
+    Krux(Vec<KruxFile>, Option<PutOutboxPairBeside>),
 }
+
+/// A file of a Krux code: its name, its SHA-256 and what its code must read back as.
+type KruxFile = (Text, [u8; 32], Option<ReadBack>);
 
 /// What is asked of the Outbox at once.
 enum Ask {
     One(PutOutbox),
+    /// A Krux code's picture and file.
+    Pair(PutOutboxPairBeside),
     /// The parts of one text: one of them says nothing of it, so they go in together.
     Parts(PutOutboxParts),
 }

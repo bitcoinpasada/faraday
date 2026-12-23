@@ -56,6 +56,9 @@ pub enum Refusal {
     FileNotWritten(faraday_text::Text),
     /// A file the plan keeps on a stick could not be made: the file as the plan names it.
     FileNotMade(faraday_text::Text),
+    /// The plan keeps this codex32 string on a stick and this session does not hold it: its share index
+    /// and its set's identifier.
+    StringNotHere(faraday_text::Text, faraday_text::Text),
     /// A stick of the plan carries nothing.
     EmptyStick,
     /// The plan keeps this file of a seed on the stick of files and the seed's key is not loaded.

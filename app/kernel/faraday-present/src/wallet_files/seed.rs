@@ -33,3 +33,16 @@ pub fn seedqr_png(c: &Compute, code: &QrMatrix, words: usize, fp: &str) -> Bytes
     let line = Text::fill(EN.secrets_words_secret, &[&Text::num(words as u64)]);
     faraday_organisms::labelled_png(c, code, &title, &[line.as_str()])
 }
+
+/// Costs a QR encoding and a PNG. The Codex32QR of `string` as a picture, titled with its share `index`
+/// (a bech32 character) and its set, and saying that it is secret; none for a string no Codex32QR is
+/// drawn of.
+#[must_use]
+pub fn codex32qr_png(c: &Compute, string: &str, index: u8) -> Option<Bytes> {
+    let code = faraday_codec::qr::codex32qr(c, string)?;
+    let share = Text::from_char(char::from(index.to_ascii_uppercase()));
+    let set = string.get(4..8).unwrap_or_default();
+    let title = Text::fill(EN.c32_picture_title, &[&share, set]);
+    let png = faraday_organisms::labelled_png(c, &code, &title, &[EN.c32_picture_line]);
+    Some(png)
+}

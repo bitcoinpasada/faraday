@@ -47,13 +47,13 @@ fn names(held: &Held) -> [String; 3] {
 }
 
 /// The file the sheet asks for, while it does.
-fn asked(state: &Run) -> Option<String> {
+pub(super) fn asked(state: &Run) -> Option<String> {
     let ask = state.inner().plain_asked()?;
     Some(ask.name.as_str().to_owned())
 }
 
 /// The sheet's hold, held to its end.
-fn hold(state: &mut Run, view: &TestView, held: &Held) -> Seen {
+pub(super) fn hold(state: &mut Run, view: &TestView, held: &Held) -> Seen {
     let lent = hold_done();
     let mut cx = view.ctx_holding(&lent);
     let session = on(view, held);
@@ -62,7 +62,7 @@ fn hold(state: &mut Run, view: &TestView, held: &Held) -> Seen {
 }
 
 /// The checklist with everything done but Write to sticks, which is open.
-fn at_the_sticks(view: &TestView, held: &Held) -> Run {
+pub(super) fn at_the_sticks(view: &TestView, held: &Held) -> Run {
     let cx = on(view, held);
     let mut state = checklist_run(&cx);
     let _ = save_into(&mut state, 0, None, &cx);
@@ -72,7 +72,7 @@ fn at_the_sticks(view: &TestView, held: &Held) -> Run {
 }
 
 /// Whether the vaults are asked to lock, and nothing else.
-fn locks(told: Seen) -> bool {
+pub(super) fn locks(told: Seen) -> bool {
     let mut changes: Vec<_> = told.changes.into_iter().map(|c| changed(c).0).collect();
     match changes.pop() {
         None => false,

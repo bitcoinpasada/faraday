@@ -48,7 +48,7 @@ pub(super) fn plan(beside: &[What], alone: &[What]) -> Answers {
     }
 }
 
-/// Invariant: A plan that keeps a codex32 string or a Krux code as a file on a stick, alone or beside a vault, makes no checklist and no Lock and write, and the line names the file; without the file it makes one.
+/// Invariant: A plan that keeps a codex32 string or a Krux code as a file on the stick of files, where nothing writes one, makes no checklist and no Lock and write, and the line names the file; without it, or with it on a place's stick, it makes one.
 /// Regression: The plan was locked and written although nothing made such a file, so its stick was empty and the session's keys were gone.
 /// Owner: app
 #[test]
@@ -78,14 +78,23 @@ fn a_plan_with_a_file_on_a_stick_stops_before_the_lock() {
         Some(Refusal::FileNotWritten(file)) => Some(file.clone()),
         _ => None,
     };
-    for answers in [plan(&[], &[string]), plan(&[], &[krux]), plan(&[krux], &[])] {
+    let among_files = |what| {
+        let mut answers = plan(&[], &[]);
+        let map = answers.map.as_mut().expect("a map");
+        map.push(Spot {
+            at: At::Files,
+            holds: vec![(what, Tag::Secret)],
+        });
+        answers
+    };
+    for answers in [among_files(string), among_files(krux)] {
         let (drawn, pressed, locks) = begun(&answers);
         let named = file(&drawn).expect("the file is named");
         assert!(!named.is_empty());
         assert_eq!(file(&pressed).as_ref(), Some(&named));
         assert_eq!(file(&locks).as_ref(), Some(&named));
     }
-    for answers in [plan(&[], &[]), description_on_sticks()] {
+    for answers in [plan(&[], &[]), plan(&[krux], &[]), description_on_sticks()] {
         let (drawn, pressed, _) = begun(&answers);
         assert!(drawn.is_none() && pressed.is_none());
     }

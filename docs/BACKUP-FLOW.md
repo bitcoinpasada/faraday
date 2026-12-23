@@ -700,9 +700,14 @@ and matched. A write made on the stick visit page does not count
   while the file is on a stick of the plan and its key is loaded, and goes
   with the backup and at a lock; a file whose key is not loaded stops the
   plan by name, and so does the SeedQR of words that are not English. A
-  codex32 string's or a Krux code's file there is not made on next yet
-  (§17.12 item 6): Make the checklist and **Lock and write** refuse it,
-  naming the file. Past the lock the flow
+  codex32 string's file is let out the same way, from the string the key
+  holds in this session; one that is not here stops **Lock and write**, by
+  its share and its set, before any hold is asked. A Krux code is no
+  secret and asks nothing: its stick takes the two files its item made,
+  found in the Outbox by their SHA-256 and put there again where neither
+  name is taken; another file under one of the names stops the lock and is
+  not replaced. On an older plan's stick of files nothing makes either, and
+  Make the checklist refuses it by name. Past the lock the flow
   asks again: a stick owed a file, one whose file is gone, one whose seed's
   file is no longer marked a secret and one with nothing to write are
   refused with the reason and never read written, in a line kept over a

@@ -19,7 +19,7 @@ use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::backup_flow_way_in::{backup_flow_page, kept_by};
+use super::backup_flow_way_in::{backup_flow_page, drawn, kept_by};
 use super::backup_vault_save::at_the_plan_from;
 use super::create_codex32::HAND_MADE;
 use super::electrum_words::SEGWIT;
@@ -389,6 +389,11 @@ fn a_codex32_string_is_on_the_stick() {
 /// The single key of [`HAND_MADE`] at its checklist, the vault of `given` open, string A for the
 /// plan's vault and everything before its item done.
 fn string_a_for_the_vault(given: Run) -> Run {
+    string_a_kept(given, false)
+}
+
+/// [`string_a_for_the_vault`], the string also a file on a stick of its own (`on_a_stick`).
+fn string_a_kept(given: Run, on_a_stick: bool) -> Run {
     let run = super::backup_vault_save::vault_unlocked(given);
     let run = super::create_codex32::on_keys_from(at_home(run));
     let mut run = super::create_codex32::on_the_way_from(run, "hand", 2);
@@ -414,7 +419,18 @@ fn string_a_for_the_vault(given: Run) -> Run {
     // The vault's stick at place 1.
     board(&mut run, BoardPress::Chip(Chip::List(Thing::Vault(0))));
     board(&mut run, BoardPress::Zone(Zone::NewStick(0)));
-    move_into_the_vault(&mut run, 0, Thing::String(0, 29));
+    let string = Thing::String(0, 29);
+    if on_a_stick {
+        board(
+            &mut run,
+            BoardPress::Menu(Chip::Placed(Zone::Paper(0), string)),
+        );
+        board(&mut run, BoardPress::MenuVerb(Verb::Copy));
+        board(&mut run, BoardPress::MenuTo(Zone::NewStick(0)));
+        run.hold(&own(BackUp::Plain(faraday_backup::PlainPress::Hold)));
+        run.rest();
+    }
+    move_into_the_vault(&mut run, 0, string);
     for place in 0..2 {
         board(&mut run, BoardPress::Off(Zone::Paper(place), Thing::Whole));
     }
@@ -567,29 +583,57 @@ fn another_a() -> String {
     strings.find(named).expect("string A")
 }
 
-/// Invariant: A plan with the seed's Krux code as a file on a stick, on a stick of its own or beside the vault, makes no checklist: Continue is refused on the plan with the file's name, nothing is locked, and with the file taken off the plan goes on.
-/// Regression: The plan was locked, the stick was written empty and read written, and the key was let go: the code was in no backup.
-/// Owner: app
-#[test]
-fn a_file_no_stick_would_get_stops_the_plan() {
-    a_krux_file_stops_the_plan(false);
+/// A file on a stick: its name and its bytes.
+type OnIt = (String, Vec<u8>);
+
+/// The files on each stick of `next`, a stick a list, in the order the sticks were first written.
+fn files_on(next: &Run) -> Vec<Vec<OnIt>> {
+    let mut sticks: Vec<(StickId, Vec<OnIt>)> = Vec::new();
+    for (id, name, _) in next.fixtures.written() {
+        let bytes = next.fixtures.on_stick(id, name.as_str());
+        let file = (name.as_str().to_owned(), bytes.unwrap_or_default().to_vec());
+        match sticks.iter_mut().find(|(s, _)| s == id) {
+            Some((_, files)) => files.push(file),
+            None => sticks.push((id.clone(), vec![file])),
+        }
+    }
+    sticks.into_iter().map(|(_, files)| files).collect()
 }
 
-/// Invariant: A Krux code as a file on the stick that keeps the vault makes no checklist either, and the vault's own file does not stand for it.
+/// The one file of `files` whose name ends in `end`.
+fn ending<'a>(files: &'a [OnIt], end: &str) -> &'a [u8] {
+    let names: Vec<_> = files.iter().map(|(n, _)| n).collect();
+    let mut found = files.iter().filter(|(n, _)| n.ends_with(end));
+    let (Some((_, bytes)), None) = (found.next(), found.next()) else {
+        panic!("one {end}: {names:?}")
+    };
+    bytes
+}
+
+/// Invariant: A Krux code put on a stick of its own is on that stick once it is written, as its file and as a picture of the same code, and the file opens with the code's passphrase to the seed; the vault's stick holds the vault alone.
+/// Regression: The plan was locked, the code's stick was written empty and read written, and the key was let go: the code was in no backup.
+/// Owner: app
+#[test]
+fn a_krux_code_is_on_a_stick_of_its_own() {
+    a_krux_code_is_on_its_stick(false);
+}
+
+/// Invariant: A Krux code put on the stick that keeps the vault is on it once it is written, beside the vault.
 /// Regression: The stick was not empty, so it read written with the vault alone and the code's file was on none.
 /// Owner: app
 #[test]
-fn a_file_beside_a_vault_that_no_stick_would_get_stops_the_plan() {
-    a_krux_file_stops_the_plan(true);
+fn a_krux_code_is_beside_the_vault_on_its_stick() {
+    a_krux_code_is_on_its_stick(true);
 }
 
-/// The seed's Krux code put as a file on the vault's stick (`beside`) or on one of its own: Continue makes no
-/// checklist and says why, nothing is locked, and with the file off its stick the plan goes on.
-fn a_krux_file_stops_the_plan(beside: bool) {
+/// The seed's Krux code put as a file on the vault's stick (`beside`) or on one of its own, made and
+/// checked in its item, and every stick written.
+fn a_krux_code_is_on_its_stick(beside: bool) {
     let mut run = at_the_plan_with_a_passphrase();
     run.watch_text();
     board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
     board(&mut run, BoardPress::Customize);
+    add(&mut run, Thing::Pass(0), Zone::Vault(0, 0, 0));
     let vaults_place = (0..2).find(|&p| {
         let vault = own(BackUp::Board(Box::new(BoardPress::Zone(Zone::Files(p, 0)))));
         run.scroll_to(&vault);
@@ -608,22 +652,77 @@ fn a_krux_file_stops_the_plan(beside: bool) {
     ] {
         board(&mut run, step);
     }
+    off_the_paper(&mut run);
+    words_on_paper_checked(&mut run);
+    // The checklist's order: the vault, then the code, then the envelopes.
+    open(&mut run, Item::Vault(0));
+    for _ in 0..2 {
+        forward(&mut run);
+    }
+    open(&mut run, Item::KefCode(0));
+    super::backup_kef_paper::make_the_code(&mut run);
+    super::backup_kef_paper::check_the_code(&mut run);
+    for _ in 0..3 {
+        if !drawn(&run, EN.backup_flow_lock_and_write) {
+            forward(&mut run);
+        }
+    }
+    let at_the_sticks = drawn(&run, EN.backup_flow_lock_and_write);
+    assert!(at_the_sticks, "Write to sticks: {:?}", run.texts());
     forward(&mut run);
-    let why = EN.backup_file_not_written.replace("{}", "");
-    let lines = run.page_lines();
-    assert!(lines.iter().any(|l| l.contains(why.trim())), "{lines:?}");
-    assert!(!has(&run, &own(BackUp::Open(Item::Templates))), "{lines:?}");
-    assert!(run.fixtures.kept().is_none(), "nothing is locked");
-    // The rest of the plan stands: the file off its stick is all it takes.
-    let zones = [zone, Zone::Files(0, 0), Zone::Files(0, 1)];
-    let off = |z| own(BackUp::Board(Box::new(BoardPress::Off(z, Thing::Kef(0)))));
-    let on = zones.into_iter().find(|&z| {
-        run.scroll_to(&off(z));
-        has(&run, &off(z))
-    });
-    press(&mut run, &off(on.expect("the file is still on its stick")));
+    assert!(run.fixtures.kept().is_some(), "{:?}", run.texts());
+    let names: &[&str] = if beside {
+        &["stick"]
+    } else {
+        &["stick", "stick2"]
+    };
+    let (_kit, next) = sticks_put_in(&run, names);
+    let sticks = files_on(&next);
+    let mut held: Vec<usize> = sticks.iter().map(Vec::len).collect();
+    held.sort_unstable();
+    let want: &[usize] = if beside { &[3] } else { &[1, 2] };
+    assert_eq!(held, want, "{:?}", next.texts());
+    let codes = |s: &&Vec<OnIt>| s.iter().any(|(n, _)| n.ends_with(".kef"));
+    let stick = sticks.iter().find(codes).expect("the code's file");
+    let vault = |(n, _): &OnIt| n.ends_with(".kdbx");
+    assert_eq!(stick.iter().any(vault), beside);
+
+    let c = faraday_app_test::test_compute();
+    let file = ending(stick, ".kef");
+    let drawn = faraday_files::qr_in_png(c, ending(stick, ".png")).expect("a picture");
+    let text = faraday_codec::kef::base43_encode(file);
+    assert_eq!(drawn.as_slice(), [text.into_bytes()]);
+    let opened = faraday_testkit::krux_code_opened(file, PASS);
+    let opened = opened.expect("the code opens with its passphrase");
+    let english = faraday_bip::bip39::Language::English;
+    let words = faraday_keys::words::from_entropy(english, &opened);
+    let words = words.expect("a seed's entropy");
+    let words: Vec<&str> = words.indices().iter().map(|&i| english.word(i)).collect();
+    assert!(words.join(" ") == ORDINARY, "the seed's own words");
+}
+
+/// Invariant: A codex32 string put as a file on a stick, beside the same string in a vault, asks for its hold at the drop, and once the sticks are written its own stick holds the string typed in as text.
+/// Regression: Nothing made a string's file for a place, so a plan that kept one could not be locked.
+/// Owner: app
+#[test]
+fn a_codex32_strings_file_is_on_its_stick() {
+    let vault = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
+    let given = super::with_a_vault_given(vault, WIDE, Some([7; 32]));
+    let mut run = string_a_kept(given, true);
+    open(&mut run, Item::Vault(0));
+    for _ in 0..3 {
+        forward(&mut run);
+    }
+    open(&mut run, Item::Sticks);
     forward(&mut run);
-    assert!(has(&run, &own(BackUp::Open(Item::Templates))));
+    let (_kit, next) = sticks_put_in(&run, &["stick", "stick2"]);
+    let sticks = files_on(&next);
+    assert_eq!(sticks.len(), 2, "{:?}", next.texts());
+    let texts = |s: &&Vec<OnIt>| s.iter().any(|(n, _)| n.starts_with("codex32-"));
+    let stick = sticks.iter().find(texts).expect("the string's file");
+    let text = format!("{}\n", HAND_MADE[0]);
+    assert!(ending(stick, "-a.txt") == text.as_bytes());
+    assert!(!stick.iter().any(|(n, _)| n.ends_with(".kdbx")));
 }
 
 /// Invariant: A passphrase put as a file on a stick asks at once for the hold that saves it without encryption, by the file's name: Escape takes it off the plan again; put there once more and held for, it stays, and the plan goes on.

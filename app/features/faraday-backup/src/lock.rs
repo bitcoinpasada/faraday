@@ -15,6 +15,7 @@ use faraday_plan::{Answers, At, Item, Shape, Spot, What};
 use faraday_text::Text;
 
 use crate::files::FILE_ITEMS;
+use crate::plain_files::secret_file_seed;
 use crate::stick_files::made_here;
 use crate::{BackUp, Out, Own, Page, Refusal};
 
@@ -209,9 +210,7 @@ impl BackUp {
         // The plan as it is handed over: a key removed since still counts there.
         let mapped = self.kept_mapped()?;
         let away = |w: &What| {
-            let seed = w
-                .seed_stick_file_seed()
-                .and_then(|i| self.shape().seeds.get(i));
+            let seed = secret_file_seed(*w).and_then(|i| self.shape().seeds.get(i));
             seed.is_some_and(|s| !s.here)
         };
         let mut others = mapped.files_not_made();
@@ -255,7 +254,7 @@ impl BackUp {
             return Some(Refusal::ItemsLeft);
         }
         // A key that came or went since Make the checklist has changed what the plan is to keep.
-        self.kept_nowhere()
+        self.kept_nowhere().or_else(|| self.string_not_here(view))
     }
 
     /// The plan's answers with what this Lock and write makes as the text file in a picture's place

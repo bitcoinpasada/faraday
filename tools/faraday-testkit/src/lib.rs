@@ -572,6 +572,22 @@ pub fn krux_code(plaintext: &[u8], passphrase: &str, id: &[u8]) -> Result<Vec<u8
     .map_err(|e| KitError(format!("{e:?}")))
 }
 
+/// What the Krux encrypted code `envelope` holds, opened with `passphrase`.
+///
+/// # Errors
+///
+/// When the bytes are no code, or the passphrase does not open it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own read of a code the app made"
+)]
+pub fn krux_code_opened(envelope: &[u8], passphrase: &str) -> Result<Vec<u8>, KitError> {
+    let envelope = faraday_kef::unwrap(envelope).map_err(|e| KitError(format!("{e:?}")))?;
+    faraday_kef::open(&compute(), passphrase.as_bytes(), &envelope, &mut |_| true)
+        .map(|opened| opened.plaintext.to_vec())
+        .map_err(|e| KitError(format!("{e:?}")))
+}
+
 /// The test EFI image: a minimal PE32+ EFI application for Secure Boot signing, which does
 /// nothing if started.
 #[must_use]

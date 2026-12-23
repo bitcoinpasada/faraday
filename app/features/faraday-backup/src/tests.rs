@@ -44,6 +44,8 @@ mod old_support;
 mod paper_only_words_alone;
 mod plain_on_sticks;
 mod plans_differ;
+#[cfg(test)]
+mod strings_and_codes_on_sticks;
 // The quick paper backup's tests press the container's Continue: each file is a test file of its
 // own to the layer lints, as the crate's `#[cfg(test)]` modules are.
 #[cfg(test)]
@@ -78,6 +80,8 @@ pub(crate) struct Held {
     waiting: Vec<session::WaitingItem>,
     name: Text,
     outbox: Vec<session::FileView>,
+    /// The Outbox's files whose bytes a test tells, by their SHA-256.
+    shas: Vec<(faraday_kernel::FileId, [u8; 32])>,
 }
 
 impl Held {
@@ -96,6 +100,14 @@ impl Held {
             secret: false,
         };
         self.outbox = files.iter().map(file).collect();
+    }
+
+    /// As [`Held::put_out`], each file with the SHA-256 of its bytes.
+    pub(crate) fn put_out_as(&mut self, files: &[(u32, &str, [u8; 32])]) {
+        let named: Vec<_> = files.iter().map(|&(id, name, _)| (id, name)).collect();
+        self.put_out(&named);
+        let sha = |&(id, _, sha): &(u32, &str, _)| (faraday_kernel::FileId::minted(id), sha);
+        self.shas = files.iter().map(sha).collect();
     }
 
     /// The first wallet given another name.
@@ -126,6 +138,7 @@ impl Held {
             waiting: Vec::new(),
             name: Text::of("Key"),
             outbox: Vec::new(),
+            shas: Vec::new(),
         }
     }
 }
@@ -166,7 +179,8 @@ impl session::Read for Held {
     /// A file's hash says which file it is.
     fn file_sha(&self, id: faraday_kernel::FileId) -> Option<[u8; 32]> {
         let at = self.outbox.iter().position(|f| f.id == id)?;
-        Some([at as u8 + 1; 32])
+        let told = self.shas.iter().find(|(f, _)| *f == id);
+        Some(told.map_or([at as u8 + 1; 32], |(_, sha)| *sha))
     }
     fn seeded(&self) -> bool {
         false

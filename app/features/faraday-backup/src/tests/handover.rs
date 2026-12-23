@@ -17,7 +17,7 @@ use faraday_vault::records::{field, kind};
 
 use super::{Held, Run, Seen, checklist_run, go_on, is_done, items, on, stopped, tell, wallet_of};
 use crate::tests_plan::{Shelf, another_shelf, shelf, shelf_with};
-use crate::{Handover, Out, Own, Refusal, Step};
+use crate::{Handover, KeepPress, Out, Own, Refusal, Step};
 
 /// The first test seed with a passphrase, and its single-key wallet.
 pub(super) fn with_a_passphrase() -> Held {
@@ -98,7 +98,8 @@ pub(super) fn with(shelf: Shelf) -> TestView {
 }
 
 /// Save into on plan vault `v` as the vault owner answers it: everything sent is held and is this
-/// backup's, or the description alone where it was `stopped` part way. Whether each seed sent goes with its
+/// backup's, or the description alone where it was `stopped` part way. Asked first what of a key's
+/// set goes in with it, the sheet's Save is pressed. Whether each seed sent goes with its
 /// passphrase.
 pub(super) fn save_into(
     state: &mut Run,
@@ -108,6 +109,9 @@ pub(super) fn save_into(
 ) -> Vec<bool> {
     let _ = tell(state, cx, Own::Open(Item::Vault(v)));
     let mut asked = go_on(state, cx);
+    if state.inner().keeping().is_some() {
+        asked = tell(state, cx, Own::Keep(KeepPress::Save));
+    }
     assert_eq!(asked.changes.len(), 1);
     let (change, _) = changed(asked.changes.remove(0));
     let AnyChange::Vaults(Change::BackupSave(save)) = change else {

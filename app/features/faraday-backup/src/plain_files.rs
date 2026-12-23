@@ -11,14 +11,16 @@
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{Admit, Consent, PutOutbox};
-use faraday_kernel::{Ctx, FlowFx, WalletId};
+use faraday_kernel::{Ctx, FlowFx, View, WalletId};
 use faraday_keys::{Part, Reveal, fp_text};
-use faraday_plan::{Answers, At, Mapped, What};
+use faraday_plan::codex32::{CHARSET, string_of};
+use faraday_plan::{Answers, At, Mapped, Medium, What, Writing};
 use faraday_port::bytes::Bytes;
-use faraday_present::wallet_files::{ReadBack, seed_stick_name, seedqr_png};
+use faraday_present::wallet_files::{ReadBack, codex32qr_png, seed_stick_name, seedqr_png};
 use faraday_text::Text;
 
 use crate::board::BoardPress;
+use crate::codex32::rules::stick_name;
 use crate::{BackUp, Refusal};
 
 /// What a file of a seed on a stick holds.
@@ -27,6 +29,13 @@ enum Form {
     Words,
     SeedQr,
     Passphrase,
+    /// The codex32 string at this place of the character set, of the set with this threshold and
+    /// identifier, as text or as its Codex32QR.
+    Codex32 {
+        at: usize,
+        set: (u8, [u8; 4]),
+        qr: bool,
+    },
 }
 
 /// The one file a hold is for: no other file takes it.
@@ -73,7 +82,21 @@ pub enum PlainPress {
     Cancel,
 }
 
-/// The seed and the form of a file kept on a stick; none for what is no secret of a seed.
+/// The seed and the string of a codex32 string kept as a file, and whether as its Codex32QR.
+fn string_file(what: What) -> Option<(usize, usize, bool)> {
+    let What::Written(w) = what else { return None };
+    let (seed, at) = string_of(what).filter(|_| w.medium == Medium::File)?;
+    Some((seed, at, w.writing == Writing::Codex32Qr))
+}
+
+/// The seed a secret file kept on a stick is of; none for any other file.
+pub(crate) fn secret_file_seed(what: What) -> Option<usize> {
+    let string = string_file(what).map(|(seed, _, _)| seed);
+    what.seed_stick_file_seed().or(string)
+}
+
+/// The seed and the form of a file kept on a stick; none for what is neither a seed's words, SeedQR nor
+/// passphrase.
 fn seed_file(what: What) -> Option<(usize, Form)> {
     let form = if what.is_seed_qr_file() {
         Form::SeedQr
@@ -85,11 +108,41 @@ fn seed_file(what: What) -> Option<(usize, Form)> {
     Some((what.seed_stick_file_seed()?, form))
 }
 
+/// The name `file`, which is `what` of the plan, is written as on its stick.
+fn file_name(what: What, file: &HeldFor) -> Option<Text> {
+    let fp = fp_text(file.seed);
+    match file.form {
+        Form::Codex32 { at, .. } => stick_name(what, &fp, at),
+        _ => seed_stick_name(what, &fp),
+    }
+}
+
 impl BackUp {
+    /// Why the codex32 strings the plan keeps on sticks stop its Lock and write: the first that this
+    /// session does not hold is typed in its item before (`main`'s `backup_stick_string_missing`).
+    pub(crate) fn string_not_here(&self, view: &View<'_>) -> Option<Refusal> {
+        let answers = self.answers();
+        let mut strings = self.kept_mapped()?.stick_strings(answers).into_iter();
+        strings.find_map(|(seed, j)| {
+            let (form, index) = (answers.c32(seed)?, *CHARSET.get(j)?);
+            let own = self.c32_own(seed, view);
+            if own.is_some_and(|(key, _)| view.session.keys().holds_codex32(key, index)) {
+                return None;
+            }
+            let share = Text::from_char(char::from(index.to_ascii_uppercase()));
+            Some(Refusal::StringNotHere(share, form.id_text()))
+        })
+    }
+
     /// What a hold for `what` is held for; none for what is no seed's file, or whose key is not
     /// loaded.
     fn held_for(&self, what: What) -> Option<HeldFor> {
-        let (i, form) = seed_file(what)?;
+        let string = string_file(what).and_then(|(i, at, qr)| {
+            let form = self.answers().c32(i).filter(|f| f.k >= 2)?;
+            let set = (form.k, form.identifier);
+            Some((i, Form::Codex32 { at, set, qr }))
+        });
+        let (i, form) = string.or_else(|| seed_file(what))?;
         self.shape().seeds.get(i).filter(|s| s.here)?;
         Some(HeldFor {
             wallet: self.wallet()?,
@@ -130,7 +183,7 @@ impl BackUp {
         let Some((place, what, file)) = next else {
             return false;
         };
-        let name = seed_stick_name(what, &fp_text(file.seed)).unwrap_or_default();
+        let name = file_name(what, &file).unwrap_or_default();
         self.set_plain_asked(Some(PlainAsk {
             file,
             name,
@@ -251,22 +304,41 @@ impl BackUp {
             line.push(b'\n');
             (line.len() > 1).then(|| Bytes::new(line))
         };
-        let bytes = match file.form {
-            Form::Words => line(&keys.reveal(at, Reveal::BackupStick(Part::Words)))?,
-            Form::Passphrase => line(&keys.reveal(at, Reveal::BackupStick(Part::Passphrase)))?,
+        let (bytes, reads) = match file.form {
+            Form::Words => (
+                line(&keys.reveal(at, Reveal::BackupStick(Part::Words)))?,
+                None,
+            ),
+            Form::Passphrase => (
+                line(&keys.reveal(at, Reveal::BackupStick(Part::Passphrase)))?,
+                None,
+            ),
             Form::SeedQr => {
-                let why = Reveal::BackupStick(Part::SeedQr);
-                let (code, words) = keys.seedqr_matrix(cx.compute, at, false, why)?;
-                seedqr_png(cx.compute, &code, words, &fp)
+                let (code, words) =
+                    keys.seedqr_matrix(cx.compute, at, false, Reveal::BackupStick(Part::SeedQr))?;
+                let png = seedqr_png(cx.compute, &code, words, &fp);
+                (png, Some(ReadBack::Seed(fp)))
+            }
+            Form::Codex32 { at: j, qr, .. } => {
+                // The key's own string, and only while its set is the plan's.
+                let (seed, ..) = string_file(what)?;
+                let (at, _) = self.c32_own(seed, &cx.view)?;
+                let index = *CHARSET.get(j)?;
+                let string = keys.codex32_string(at, index, Reveal::BackupStick(Part::Codex32))?;
+                if qr {
+                    let png = codex32qr_png(cx.compute, &string, index)?;
+                    (png, Some(ReadBack::Codex32(fp, index)))
+                } else {
+                    (line(&string)?, None)
+                }
             }
         };
         let consent = Consent::held(cx.compute, hold, bytes.expose().as_slice());
         let put = PutOutbox {
-            name: seed_stick_name(what, &fp)?,
+            name: file_name(what, &file)?,
             bytes,
             admit: Admit::Held(consent),
         };
-        let reads = (file.form == Form::SeedQr).then_some(ReadBack::Seed(fp));
         Some((put, reads))
     }
 }

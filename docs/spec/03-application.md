@@ -849,10 +849,11 @@ composite is the one place the hand-over is written, and its test is one routing
 - **Built:** Write to sticks' foot, **Lock and write** (`faraday-backup` `lock.rs`), refused while
   any other item is to do, or a vault of the plan is not open or lacks something the plan puts there
   (`BackupLock`, asked of the vault owner first), or the plan keeps a codex32 string's or
-  a Krux code's file on a stick at a place (`Refusal::FileNotWritten`, at Make the checklist too: only the
-  description, a share, the software's own file and, each under its own hold (`plain_files.rs`,
-  `ShowFlow::plain_line`), a seed's words, SeedQR and passphrase are made there, by `stick_files.rs` after the
-  vaults' answer), or a sheet or public file it asks for now
+  a Krux code's file on the stick of files (`Refusal::FileNotWritten`, at Make the checklist too), or a codex32
+  string's file at a place whose string this session does not hold (`Refusal::StringNotHere`) (a place's
+  files are made by `stick_files.rs` after the vaults' answer: the description, a share, the software's own
+  file, a Krux code's pair and, each under its own hold (`plain_files.rs`, `ShowFlow::plain_line`), a seed's
+  words, SeedQR and passphrase and a codex32 string), or a sheet or public file it asks for now
   is not in the Outbox as it was made (`files_out`; `session::Changed::Renamed` has Back up look again): the
   checklist (the shape, the answers, the marks, the names of the files for the sticks, the keys the session
   holds of the wallet's seeds) goes to the wallet's backup flow (`faraday-backup-flow` `handed.rs`,
@@ -866,8 +867,7 @@ composite is the one place the hand-over is written, and its test is one routing
   vaults' seals and the keys that wait, are not compared) or a vault keeps it for the other key order; `Release`, sent by the backup flow for each key its wallet
   part holds once every stick is written, none before (`faraday-backup-flow` `write.rs`), and by the wallets area for each key held for the backup whose seed the plan keeps on no stick (only on paper), as Back up says once every item but Write to sticks is done, none before (`faraday-backup` `release.rs`); neither releases a key another wallet's backup keeps until its own last stick is written (`BackupFlow::keeps`).
 - **Open:** Write to sticks' rows' files under each row and their ticks once written, Back up opened again on the wallet after the unlock reading the carried marks
-  (its `Own::PastLock` is not sent), and the round after the lock (BACKUP-FLOW §15.8); the files kept on
-  a stick at a place (BACKUP-FLOW §17.12 item 6), whose plans are refused until they are written; a sheet written
+  (its `Own::PastLock` is not sent), and the round after the lock (BACKUP-FLOW §15.8); a sheet written
   out on a stick visit, which leaves the Outbox and is asked for again (`main` counts it); the Backups record's
   RAM-held date for a wallet whose plan no vault keeps (`main`'s `dated_add_to`), which Back up
   does not sync.

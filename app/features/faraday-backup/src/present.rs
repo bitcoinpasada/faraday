@@ -68,6 +68,10 @@ impl Worded for Refusal {
             Refusal::FileNotMade(file) => {
                 Line::Filled(Text::fill(EN.backup_file_not_made, &[file.as_str()]))
             }
+            Refusal::StringNotHere(share, set) => Line::Filled(Text::fill(
+                EN.c32_vault_missing,
+                &[share.as_str(), set.as_str()],
+            )),
             Refusal::FileNeedsKey(file) => {
                 Line::Filled(Text::fill(EN.backup_file_needs_key, &[file.as_str()]))
             }

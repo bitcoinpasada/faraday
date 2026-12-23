@@ -46,6 +46,7 @@ GAPS = {
     ("backup_stick", "Words"): "no flow yet: the words of a vault key saved to a stick; a fixture stick (a folder of the kit) keeps the written file's bytes on the scanned thread, so a flow needs the scan to tell the fixtures' blocks from the app's",
     ("backup_stick", "Passphrase"): "no flow yet: Back up lets a seed's passphrase out to the stick the plan keeps it on, under its own hold (faraday-backup plain_files.rs); as Words, the fixtures' own copy needs the scan to tell the fixtures' blocks from the app's",
     ("backup_stick", "SeedQr"): "no flow yet: Back up lets a seed's SeedQR picture out to the stick the plan keeps it on, under its own hold (faraday-backup plain_files.rs); as Words, the fixtures' own copy needs the scan to tell the fixtures' blocks from the app's",
+    ("backup_stick", "Codex32"): "no flow yet: Back up lets a key's codex32 string out to the stick the plan keeps it on, as text or as its Codex32QR, under its own hold (faraday-backup plain_files.rs); as Words, the fixtures' own copy needs the scan to tell the fixtures' blocks from the app's",
 }
 LEAKS = ROOT / "tools/faraday-leaks/tests/leaks"
 KEYS_SRC = ROOT / "core/faraday-keys/src"
