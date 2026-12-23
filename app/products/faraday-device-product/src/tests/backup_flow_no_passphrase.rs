@@ -114,7 +114,12 @@ fn a_file_that_opens_as_another_vault_is_closed_again() {
         press(&mut run, B::Unlock(1));
         let vault_2 = fill(EN.backup_flow_vault_n, &["2"]);
         let not_it = fill(EN.backup_flow_not_this_vault, &["test.kdbx", &vault_2]);
-        assert!(drawn(&run, &not_it), "signed {signed}: {:?}", run.texts());
+        // Under Vault 2's presses, further down than the small panel shows.
+        let lines = run.page_lines();
+        assert!(
+            lines.iter().any(|l| l.contains(&not_it)),
+            "signed {signed}: {lines:?}"
+        );
         // An open vault is taken at once, whatever is typed.
         press(&mut run, B::Open(0));
         run.typed("not its passphrase");
