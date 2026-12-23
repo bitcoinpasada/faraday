@@ -34,6 +34,7 @@ pub mod paperkey;
 mod parts;
 pub mod pick;
 pub mod plain_sheet;
+pub mod plan_row;
 pub mod psbt_words;
 pub mod randomness_row;
 pub mod reason_words;
