@@ -678,6 +678,17 @@ mod tests {
         state
     }
 
+    /// The ask over the worksheet, its rolls still in, answered Discard.
+    fn discarded(state: &mut DeviceApp, view: &TestView) {
+        let worksheet = state.device().keys().codex_shares();
+        assert!(worksheet.asking() && worksheet.make().seq_len() > 0);
+        send(
+            state,
+            sheet(faraday_codex_shares::Press::Discard.into()),
+            view,
+        );
+    }
+
     /// Invariant: Done on the loaded key's Made card ends New key's flow: the worksheet is gone and the app answers without a panic, back on the page before New key.
     /// Regression: Done sends a leave the product does not route, so the press panics the device app.
     /// Owner: app
@@ -779,22 +790,23 @@ mod tests {
         assert!(!faraday_kernel::AtLock::holds(state.device()).typed);
     }
 
-    /// Invariant: Back from the codex32 worksheet's first card, the person's discard, leaves New key's page and drops the worksheet with the rolls it held.
+    /// Invariant: Back from the codex32 worksheet's first card asks while it holds rolls and drops nothing; Discard there, the person's, drops the worksheet with them.
     /// Regression: The worksheet stays up over the next page with its rolls and strings after the person went back out of it, until the device is locked.
     /// Owner: app
     #[test]
     fn back_out_of_new_keys_page_drops_the_worksheet() {
         let view = TestView::device();
         let mut state = rolled(&view);
-        // Back goes a card at a time (Enter, Entropy, Identifier, Scheme); the first card's leaves.
+        // Back goes a card at a time (Enter, Entropy, Identifier, Scheme); the first card's asks.
         for _ in 0..4 {
             send(&mut state, Msg::Press(AppPress::Back), &view);
         }
+        discarded(&mut state, &view);
         let sheet = state.device().keys().codex_shares();
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
     }
 
-    /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it drops the worksheet, nothing of it held, and New key's Start shows; Back again leaves New key's page.
+    /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it asks, and Discard drops the worksheet, nothing of it held, and New key's Start shows; Back again leaves New key's page.
     /// Regression: Back on any card leaves the page and drops the worksheet with the person's rolls.
     /// Owner: app
     #[test]
@@ -817,8 +829,9 @@ mod tests {
         let sheet = state.device().keys().codex_shares();
         assert_eq!(sheet.make().open(), Some(Card::Scheme));
         assert!(sheet.make().seq_len() > 0);
-        // The first card's Back drops the worksheet and shows New key's Start; the next leaves.
+        // The first card's Back asks, and Discard shows New key's Start; the next Back leaves.
         send(&mut state, Msg::Press(AppPress::Back), &view);
+        discarded(&mut state, &view);
         let sheet = state.device().keys().codex_shares();
         assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
         assert_eq!(state.frame().nav().shown(), new_key);

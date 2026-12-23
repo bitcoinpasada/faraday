@@ -31,6 +31,20 @@ pub fn block<'s, K: Copy + Eq, A>(
     Block::Reveal(RevealModel::new(rows, open, mono, form))
 }
 
+/// A secret on a page whose one eye hides everything it shows (the codex32 worksheet): `masked` is
+/// what stands in its place while the page is hidden, none while it shows. A secret shown is
+/// drawn as the secret it is.
+#[must_use]
+pub fn or_masked<'s>(masked: Option<Shown<'s>>, secret: &'s str) -> Shown<'s> {
+    masked.unwrap_or_else(|| Shown::secret(secret))
+}
+
+/// `n` characters of a page hidden so: a bullet for each.
+#[must_use]
+pub fn dots(n: usize) -> Shown<'static> {
+    Shown::made(faraday_text::Text::of(&"\u{2022}".repeat(n))) // public text: bullets alone
+}
+
 /// The masked secret of `part`'s key `k` where the secret is a code (Convert's SeedQR): open, the
 /// code the feature lends, which it lends only while `part.is_open(k)`, drawn by the kit's reveal
 /// through the QR part; shut, or with nothing lent, the one row `label` holding nothing, which the

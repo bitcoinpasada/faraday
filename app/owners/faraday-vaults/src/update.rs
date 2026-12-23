@@ -1423,7 +1423,7 @@ pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
 }
 
 /// Whether the page's keys go to the dice entry on Make a new vault's card: to its number of
-/// rolls. The rolls' own box takes its keys by its own route.
+/// rolls. Its boxes take their keys by their own route; these are the ones no box took.
 pub fn dice_typed(state: &State) -> bool {
     state.list.inner().rolling().is_some_and(|r| r.focused) && state.dice.count_typed()
 }
