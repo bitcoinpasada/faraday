@@ -895,7 +895,8 @@ fn the_secret_sheets_save_into_leaves_out_what_was_unticked() {
         let name = cx.view.session.key(key).expect("the key").name.clone();
         let vault = faraday_present::vault_put::vault_label(&cx.view)
             .unwrap_or_else(|| faraday_text::Text::of(faraday_strings::EN.vaults_vault));
-        assert_eq!(said, [format!("{name} is in {vault}")]);
+        let told = format!("{} is in {}", name.as_str(), vault.as_str());
+        assert_eq!(said, [told]);
     }
 }
 

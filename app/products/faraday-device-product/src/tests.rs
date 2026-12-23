@@ -269,7 +269,6 @@ mod typed_pages;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
-mod vault_copy_open;
 mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;

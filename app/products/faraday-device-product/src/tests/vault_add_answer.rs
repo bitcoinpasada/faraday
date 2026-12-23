@@ -1,5 +1,8 @@
 //! Files' Add to vault, run whole by drawn presses: the vault owner's answer stands where the
 //! press was made.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 
