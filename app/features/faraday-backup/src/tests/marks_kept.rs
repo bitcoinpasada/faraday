@@ -37,7 +37,7 @@ fn the_marks_the_flow_carried_leave_their_items_done() {
         .map(|w| w.policy.checksum().to_owned());
     assert!(outs.iter().any(|o| matches!(
         o,
-        Out::Begun { wallet, checksum: c }
+        Out::Begun { wallet, checksum: c, .. }
             if *wallet == WalletId::minted(0) && Some(c.as_str()) == checksum.as_deref()
     )));
     let mut flow = checklist(&cx);

@@ -151,6 +151,7 @@ impl BackUp {
             Some(w) => fx.out(Out::Begun {
                 wallet,
                 checksum: Text::of(w.policy.checksum()),
+                same: wallet_same(&w.policy),
             }),
             None => fx,
         }

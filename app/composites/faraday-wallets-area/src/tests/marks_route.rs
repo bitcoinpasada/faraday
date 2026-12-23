@@ -15,10 +15,12 @@ fn begun_and_the_carried_marks_are_routed_between_back_up_and_its_flow() {
     let asked = backup_out(faraday_backup::Out::Begun {
         wallet: WalletId::minted(2),
         checksum: Text::of("qwer1234"),
+        same: Text::of("ab12"),
     });
     assert!(matches!(
         asked,
-        Route::To(Msg::BackUpBegun { wallet, checksum }) if wallet == WalletId::minted(2) && checksum.as_str() == "qwer1234"
+        Route::To(Msg::BackUpBegun { wallet, checksum, same })
+            if wallet == WalletId::minted(2) && (&*checksum, &*same) == ("qwer1234", "ab12")
     ));
     let marks = faraday_backup_flow::Marked {
         printed: true,

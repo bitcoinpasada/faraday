@@ -5,7 +5,7 @@ use faraday_app_test::{TestView, changed, seen};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, Done as SessionDone, FileKind};
 use faraday_kernel::shared::{AnyChange, Done};
-use faraday_kernel::vaults::{self, CopyAsk, CopyStop, Name, WalletCopied, WalletCopy};
+use faraday_kernel::vaults::{self, CopyAsk, CopyStop, Name, Part, WalletCopied, WalletCopy};
 use faraday_kernel::{ChangeReply, FlowMsg, StepFlow};
 use faraday_plan::What;
 use faraday_port::bytes::Bytes;
@@ -151,4 +151,29 @@ fn a_seeds_set_is_asked_about_and_the_answer_goes_with_the_copy() {
     let _ = f.own(Own::Keep(KeepPress::Tick(0, 0)), &view.ctx());
     let (change, _) = asked(f.own(Own::Keep(KeepPress::Save), &view.ctx()));
     assert_eq!(copy_of(change).asked, vec![(fp, vec![field])]);
+}
+
+/// Invariant: A copy that stops for a seed kept only on paper opens Add a key to type it back, one that stops for a codex32 string opens it on the codex32 form, and one that stops for anything else offers no such way.
+/// Regression: The card named what was missing and gave no way to it.
+/// Owner: app
+#[test]
+fn what_the_copy_lacks_is_typed_back_from_its_copy() {
+    let (mut f, view) = at_the_copy();
+    for (why, opens) in [
+        (CopyStop::OnPaper(1), Some(None)),
+        (
+            CopyStop::NotHere(Part::String(0, 24)),
+            Some(Some(faraday_forms::Form::Codex32.code())),
+        ),
+        (CopyStop::Locked(0), None),
+    ] {
+        let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
+        let _ = answer(&mut f, &view, reply, Err(why));
+        let outs = seen(f.own(Own::FromCopy, &view.ctx())).outs;
+        let opened = outs.iter().find_map(|o| match o {
+            crate::Out::AddKey(form) => Some(*form),
+            _ => None,
+        });
+        assert_eq!(opened, opens);
+    }
 }

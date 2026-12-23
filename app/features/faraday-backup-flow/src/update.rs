@@ -552,6 +552,12 @@ impl BackupFlow {
                 fx.note(Said::PastLock)
             };
         }
+        if matches!(m, Own::FromCopy) {
+            return match self.from_copy() {
+                Some(form) => fx.out(Out::AddKey(form.map(faraday_forms::Form::code))),
+                None => fx,
+            };
+        }
         if let Own::Plan(to) = m {
             let was = self.step;
             return match self.wallet_plan(&to, cx.compute) {
@@ -566,8 +572,13 @@ impl BackupFlow {
         }
         // Back up begun on a wallet: the marks this wallet's flow carried across its lock go back
         // to it where the flow is past the lock; nothing here changes, under a write too.
-        if let Own::BackUpBegun { wallet, checksum } = m {
-            return match self.carried_marks(&checksum) {
+        if let Own::BackUpBegun {
+            wallet,
+            checksum,
+            same,
+        } = m
+        {
+            return match self.carried_marks(&checksum, &same) {
                 Some(marks) => fx.out(Out::MarksKept {
                     wallet,
                     marks: Box::new(marks),
@@ -692,6 +703,7 @@ impl BackupFlow {
             | Own::Wallet(_)
             | Own::Plan(_)
             | Own::BackUpBegun { .. }
+            | Own::FromCopy
             | Own::Deleted { .. }
             | Own::Emptied { .. }
             | Own::Room { .. }
@@ -852,6 +864,7 @@ fn gated(m: &Own) -> Gated {
         | Own::Unlock(_)
         | Own::Create(_)
         | Own::NoPassphrase(_)
+        | Own::FromCopy
         | Own::AddPlace
         | Own::RemovePlace(_)
         | Own::Destroyed(_)

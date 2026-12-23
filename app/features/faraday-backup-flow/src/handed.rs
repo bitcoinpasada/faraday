@@ -264,14 +264,12 @@ pub(crate) fn plan_of(a: &Answers, m: &Mapped) -> Plan {
 }
 
 impl BackupFlow {
-    /// Whether this flow is a backup of the wallet with this checksum.
-    fn of_wallet(&self, checksum: &str) -> bool {
-        self.kind.is_wallet()
-            && self
-                .wallet
-                .as_ref()
-                .and_then(|w| w.checksum.as_ref())
-                .is_some_and(|c| c.as_str() == checksum)
+    /// Whether this flow is a backup of the wallet `same` names, in whatever order its description
+    /// writes the keys (`faraday_kernel::vaults::wallet_same`), or of the one with this checksum.
+    fn of_wallet(&self, checksum: &str, same: &str) -> bool {
+        let is = |kept: &Option<Text>, t: &str| kept.as_ref().is_some_and(|k| k.as_str() == t);
+        let part = self.wallet.as_ref().filter(|_| self.kind.is_wallet());
+        part.is_some_and(|w| is(&w.checksum, checksum) || is(&w.same, same))
     }
 
     /// A backup of this wallet is past its lock and not done (`main`'s `backup_locked_flow`): every
@@ -281,15 +279,24 @@ impl BackupFlow {
         self.made && !matches!(self.step, Step::Lock | Step::Done)
     }
 
-    /// What the person marked done on the checklist of the wallet with this checksum, where its
-    /// flow (this one or one beside it) is past its lock: Back up begun on the wallet again leaves
-    /// those items done (§10.2). No vault is among them: its item is done by what the vault holds, once
-    /// it is unlocked.
-    pub(crate) fn carried_marks(&self, checksum: &str) -> Option<Marked> {
-        core::iter::once(self)
-            .chain(self.beside.iter())
-            .find(|f| f.of_wallet(checksum) && f.past_lock())
-            .and_then(|f| Some(f.wallet.as_ref()?.marks.clone()))
+    /// What the person marked done on the checklist of the wallet with this checksum, or whose
+    /// description writes the same keys in another order (`same`), where its flow (this one or one
+    /// beside it) is past its lock (§10.2). The marks go by the seeds' numbers, so with the keys in
+    /// another order there are none. No vault is among them: its item is done by what the vault
+    /// holds, once it is unlocked.
+    pub(crate) fn carried_marks(&self, checksum: &str, same: &str) -> Option<Marked> {
+        let mut all = core::iter::once(self).chain(self.beside.iter());
+        let flow = all.find(|f| f.of_wallet(checksum, same) && f.past_lock())?;
+        let part = flow.wallet.as_ref()?;
+        let in_order = part
+            .checksum
+            .as_ref()
+            .is_some_and(|c| c.as_str() == checksum);
+        Some(if in_order {
+            part.marks.clone()
+        } else {
+            Marked::default()
+        })
     }
 
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in
@@ -298,10 +305,10 @@ impl BackupFlow {
     /// shown on its Lock step, for the lock that follows at once. A backup of the wallet past
     /// its lock keeps its plan: nothing is taken, and `false` says so (BACKUP-FLOW §15.8).
     pub(crate) fn take_wallet(&mut self, h: Handed, c: &Compute) -> bool {
-        let checksum = h.checksum.clone();
+        let (checksum, same) = (h.checksum.clone(), h.same.clone());
         let all = core::iter::once(&*self).chain(self.beside.iter());
         if all
-            .filter(|f| f.of_wallet(&checksum))
+            .filter(|f| f.of_wallet(&checksum, &same))
             .any(BackupFlow::past_lock)
         {
             return false;
@@ -309,9 +316,13 @@ impl BackupFlow {
         // The wallet's own flow comes to the front; a done one is dropped, as a new backup writes
         // everything its plan names.
         self.beside
-            .retain(|f| !(f.of_wallet(&checksum) && f.step == Step::Done));
-        if !self.of_wallet(&checksum) {
-            let fresh = match self.beside.iter().position(|f| f.of_wallet(&checksum)) {
+            .retain(|f| !(f.of_wallet(&checksum, &same) && f.step == Step::Done));
+        if !self.of_wallet(&checksum, &same) {
+            let fresh = match self
+                .beside
+                .iter()
+                .position(|f| f.of_wallet(&checksum, &same))
+            {
                 Some(at) => self.beside.remove(at),
                 None => BackupFlow::new(Kind::Wallet),
             };

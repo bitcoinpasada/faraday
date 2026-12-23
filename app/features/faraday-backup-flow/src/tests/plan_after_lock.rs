@@ -106,7 +106,9 @@ fn handed() -> Handed {
 fn a_backup_past_its_lock_takes_no_second_one() {
     let mut f = written(past_the_lock(|_| {}));
     let plan = f.wallet.as_ref().map(|w| w.answers.clone());
+    // Its keys written in another order, which is another checksum.
     let mut other = handed();
+    other.checksum = Text::of("zxcv5678");
     other.answers = answers(vault_holding(vec![What::Seed(0), What::Seed(1)]));
     let view = TestView::device();
     let fx = seen(f.own(Own::Wallet(Box::new(other)), &view.ctx()));

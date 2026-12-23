@@ -198,7 +198,9 @@ pub struct Model {
     to_flow: bool,
     /// The plan is a ready one for a wallet with a seed in strings, of which it places nothing.
     readied: bool,
-    /// An older copy was locked by itself past the lock: the good one is gone back to.
+    /// An older copy was locked by itself past the lock, at the end.
+    older_last: bool,
+    /// The good one is then gone back to by hand, not by the round.
     pub behind: bool,
 }
 
@@ -264,6 +266,7 @@ impl Model {
             flow_met: BTreeMap::new(),
             to_flow: false,
             readied: false,
+            older_last: false,
             behind: false,
         };
         for (name, bytes) in files {
@@ -1680,8 +1683,10 @@ impl Model {
                 self.step(Step::Other(768));
                 continue;
             }
-            if past && !self.behind && self.steps.is_multiple_of(3) {
-                self.behind = true;
+            if past && !self.older_last && self.steps.is_multiple_of(3) {
+                self.older_last = true;
+                // Put right by hand one time in two, else by the round.
+                self.behind = self.steps.is_multiple_of(2);
                 self.step(Step::Behind(turn));
                 continue;
             }

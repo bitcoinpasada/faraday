@@ -86,6 +86,8 @@ pub enum Own {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row: the file tried for it is given up.
     NoPassphrase(usize),
+    /// What the round's copy stopped for is typed back from its copy on paper: Add a key opens.
+    FromCopy,
     /// A key typed in the passphrase field, from the route the runtime sends keys through (04
     /// §12.6.7): the character is the passphrase's, so the variant is withheld from the log.
     #[withheld]
@@ -145,6 +147,8 @@ pub enum Own {
         wallet: WalletId,
         /// The wallet's descriptor checksum.
         checksum: Text,
+        /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+        same: Text,
     },
     /// A file was deleted from a stick (zeroing's `Deleted`): a slot that wrote it is not
     /// written any more, here and beside.
@@ -322,6 +326,9 @@ pub enum Out {
     Reveal(Gate),
     /// Lock, and write on the other side of it: the Lock card's one press.
     LockAndWrite,
+    /// Add a key opens to type back what the round's copy lacks, on this key form's code where one
+    /// is told (`faraday_forms::Form::code`).
+    AddKey(Option<u8>),
     /// Show the open vault of this file of Files, by the name it shows.
     ShowVault(FileId, Text),
     /// The Make card needs the time checked this power-on: Set the time is shown.
@@ -414,6 +421,8 @@ pub enum Press {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row.
     NoPassphrase(usize),
+    /// **Add the key from its copy**, or **Type share D from its copy**.
+    FromCopy,
     /// A key typed in the passphrase field, by the field's own route.
     PassKey(Typed),
     /// The GPG key's name or email on the Make card.
@@ -473,6 +482,7 @@ impl core::convert::From<Press> for Own {
             Press::Pass(p) => Own::Pass(p),
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
+            Press::FromCopy => Own::FromCopy,
             Press::PassKey(t) => Own::Key(t),
             Press::Entry(e) => Own::Entry(e, None),
             Press::EntryAt(e, p) => Own::Entry(e, Some(p)),

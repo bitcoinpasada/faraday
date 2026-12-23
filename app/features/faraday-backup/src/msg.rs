@@ -412,6 +412,8 @@ pub enum Out {
         wallet: WalletId,
         /// The wallet's descriptor checksum, which the flow knows the wallet by.
         checksum: faraday_text::Text,
+        /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+        same: faraday_text::Text,
     },
 }
 

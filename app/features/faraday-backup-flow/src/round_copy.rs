@@ -4,8 +4,9 @@
 //! description is read from the wallet files Files keeps, and the copy is asked again with them.
 
 use faraday_bip::policy::WalletId;
+use faraday_forms::Form;
 use faraday_kernel::session::{FileKind, ReadFile};
-use faraday_kernel::vaults::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
+use faraday_kernel::vaults::{CopyAsk, CopyStop, CopyVault, Part, WalletCopied, WalletCopy};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Public, Ticket, View, plain_at_lock};
 use faraday_port::bytes::Bytes;
 use faraday_present::keep::KeepAsk;
@@ -140,6 +141,23 @@ impl BackupFlow {
                 self.live.make_why = Some(MakeWhy::Copy(Box::new(why)));
                 none
             }
+        }
+    }
+
+    /// The way in that types back what the last copy stopped for: Add a key, on its codex32 form
+    /// for a string; `None` where nothing on paper is what it lacks.
+    pub(crate) fn from_copy(&self) -> Option<Option<Form>> {
+        let Some(MakeWhy::Copy(stop)) = &self.live.make_why else {
+            return None;
+        };
+        match **stop {
+            CopyStop::NotHere(Part::String(..)) | CopyStop::Unread(Part::String(..), _) => {
+                Some(Some(Form::Codex32))
+            }
+            CopyStop::OnPaper(_)
+            | CopyStop::NotHere(Part::Passphrase(_))
+            | CopyStop::Unread(Part::Passphrase(_) | Part::Seed(_), _) => Some(None),
+            _ => None,
         }
     }
 

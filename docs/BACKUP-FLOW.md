@@ -1296,14 +1296,15 @@ filled, sealed and written (§10.2), in a round of the flow
   next the flow takes such a change (`faraday-backup-flow`'s
   `wallet_edit.rs`: `Own::Plan`, with the refusals below), and no board
   sends one yet. **Copy the key** is built for a
-  GPG key's and Secure Boot keys' round: their record is copied from an
+  GPG key's and Secure Boot keys' round (their record is copied from an
   open vault the key was made in into the round's vaults, every one or
-  none (`vaults::PutEvery` with `EveryKey::From`). For a wallet's round
-  the vault owner's half is built (`vaults::WalletCopy`: each seed, the
-  description and the plan, into every added vault or none), and no card
-  gives it yet; its shares, passphrases kept alone and codex32 strings,
-  "{seed} is kept only on paper", **Add the key from its copy** and
-  **Type share D** are not built.
+  none: `vaults::PutEvery` with `EveryKey::From`) and for a wallet's
+  (`vaults::WalletCopy`: seeds, the description and the plan, shares,
+  passphrases kept alone and codex32 strings, `round_copy.rs`). Where it
+  stops for what no open vault holds, the card names it with **Add the
+  key from its copy** or **Type share D from its copy**, each of which
+  opens Add a key; the string typed there comes with its key, and is not
+  yet taken alone and checked in place, as on `main`.
 - What the copy of a wallet does (`faraday-vaults` `wallet_copy.rs`): a
   passphrase seed kept apart, loaded here with its passphrase and held by
   no vault, has its words alone saved to the vault added. A vault that

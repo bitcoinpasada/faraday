@@ -436,9 +436,10 @@ fn a_vault_that_lost_its_seed_past_the_lock_is_filled_by_the_round() {
     model.step(Step::LockOne(v));
     let step = model.look().flow.expect("the flow").step;
     assert_eq!(step, faraday_backup_flow::Step::Vaults);
+    until(&mut model, 8, |m| m.filled);
     model.finish();
     assert!(
-        model.filled && model.finished && model.faults.is_empty(),
+        model.finished && model.faults.is_empty(),
         "{:?}",
         faults(&model)
     );

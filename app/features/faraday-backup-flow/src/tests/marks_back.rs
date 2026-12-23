@@ -8,6 +8,7 @@ use faraday_text::Text;
 use crate::kept_tests::wallet_made;
 use crate::kind::{Kind, Step};
 use crate::sticks::Sealed;
+use crate::tests::plan_after_lock::past_the_lock;
 use crate::{BackupFlow, Out, Own};
 
 /// Vault `vault` of the plan, sealed whole.
@@ -21,11 +22,16 @@ fn sealed(vault: usize) -> Sealed {
 }
 
 fn begun(f: &mut BackupFlow, checksum: &str) -> Vec<Out> {
+    begun_on(f, checksum, "another")
+}
+
+fn begun_on(f: &mut BackupFlow, checksum: &str, same: &str) -> Vec<Out> {
     let view = TestView::device();
     seen(f.own(
         Own::BackUpBegun {
             wallet: WalletId::minted(3),
             checksum: Text::of(checksum),
+            same: Text::of(same),
         },
         &view.ctx(),
     ))
@@ -58,4 +64,20 @@ fn the_flow_past_its_lock_gives_back_its_marks() {
     let mut done = wallet_made();
     done.step = Step::Done;
     assert!(begun(&mut done, "qwer1234").is_empty());
+}
+
+/// Invariant: A wallet loaded with its keys written in another order is the one the backup past its lock is of: Back up is told so, without the marks, which go by the order of the keys.
+/// Regression: Its checksum is another, so Back up made a new checklist and saved a new plan over the one the backup is written by.
+/// Owner: app
+#[test]
+fn a_wallet_in_another_order_of_its_keys_is_past_its_lock_too() {
+    let mut f = past_the_lock(|h| h.marks.printed = true);
+    let same = "ab".repeat(16);
+    let marks = |outs: Vec<Out>| match outs.as_slice() {
+        [Out::MarksKept { marks, .. }] => Some(marks.printed),
+        _ => None,
+    };
+    assert_eq!(marks(begun_on(&mut f, "qwer1234", &same)), Some(true));
+    assert_eq!(marks(begun_on(&mut f, "zxcv5678", &same)), Some(false));
+    assert_eq!(marks(begun_on(&mut f, "zxcv5678", "cd")), None);
 }

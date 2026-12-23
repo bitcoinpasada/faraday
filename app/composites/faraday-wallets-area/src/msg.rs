@@ -148,6 +148,8 @@ pub enum Msg {
         wallet: faraday_kernel::WalletId,
         /// The wallet's descriptor checksum, which the flow knows the wallet by.
         checksum: faraday_text::Text,
+        /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+        same: faraday_text::Text,
     },
     /// The key a seed or a share read on the Scan of this key slot (from 0) of Make a new wallet
     /// loaded: it fills the slot.
@@ -627,6 +629,9 @@ pub enum Out {
     /// Set the time, the page shown kept to come back to: the wallet card's, in I moved every
     /// coin's place while the clock is not checked (`docs/BACKUP-FLOW.md` §18.4).
     SetTime,
+    /// Add a key opens, on this key form's code where one is told: a backup's round types back what
+    /// its copy lacks.
+    AddKey(Option<u8>),
     /// The vaults' sheet of the seeds they keep with no passphrase, over the page shown, for this
     /// wallet: the chart's Load with a passphrase (F62).
     VaultSeeds(faraday_kernel::WalletId),

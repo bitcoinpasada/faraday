@@ -809,7 +809,29 @@ impl BackupFlow {
             blocks.push(self.entry_field(Entry::Name, s.vaults_owner_name));
         }
         blocks.extend(self.make_why_line(s));
+        blocks.extend(self.from_copy_button(s));
         blocks
+    }
+
+    /// The way to type back what the last copy stopped for: the key, or one codex32 string by its
+    /// letter.
+    fn from_copy_button<'s>(&self, s: &Strings) -> Option<Block<'s, P>> {
+        self.from_copy()?;
+        let label = match &self.live.make_why {
+            Some(MakeWhy::Copy(why)) => match **why {
+                CopyStop::NotHere(Part::String(_, j)) => {
+                    Text::fill(s.c32_round_type, &[&string_letter(j)])
+                }
+                _ => Text::of(s.backup_flow_add_from_copy),
+            },
+            _ => return None,
+        };
+        Some(Block::Buttons(vec![button(
+            Shown::made(label),
+            Style::Tonal,
+            Offered::Yes(own(Press::FromCopy)),
+            false,
+        )]))
     }
 
     /// Why the last make or copy wrote nothing.

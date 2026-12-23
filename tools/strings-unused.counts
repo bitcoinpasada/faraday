@@ -5,7 +5,7 @@ address_check 1
 backups 2
 bip85 15
 boot_import 1
-codex32 71
+codex32 70
 common 176
 compact 63
 compare 0
@@ -50,5 +50,5 @@ tools 3
 transfer 2
 vanity 3
 vault 88
-vm_names 42
+vm_names 41
 wallet 10
