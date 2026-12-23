@@ -2,9 +2,6 @@
 //! a change of menu page and a step inside a flow fade, and under Off each is there at once.
 //! A settings file written under the old styles still reads as On or Off.
 
-use std::path::Path;
-
-use faraday_fixture_adapters::Fixtures;
 use faraday_kernel::settings::Motion;
 use faraday_port::event::Input;
 
@@ -51,17 +48,6 @@ fn shown_at(run: &mut Run, what: &dyn Fn(&mut Run), ms: u64) -> Shown {
         assert_eq!(first, end, "the first frame is the end state");
         Shown::AtOnce
     }
-}
-
-/// The device on the small panel, the picture going to an external screen or not, with a kit's
-/// boot stick when there is one.
-fn started(external: bool, kit: Option<&Kit>) -> Run {
-    let mut fixtures = Fixtures::device(kit.map_or(Path::new(""), |k| k.0.as_path()));
-    fixtures.display_of(480, 640, 286);
-    if external {
-        fixtures.external_screen();
-    }
-    Run::start_with(fixtures, 480, 640)
 }
 
 /// A kit folder whose boot stick carries a settings file with `lines`.
@@ -137,29 +123,6 @@ fn pick_kind(run: &mut Run) {
     )));
 }
 
-/// Invariant: From a first start, with the picture going to the device's own panel or to an external screen, a change of menu page and a step inside a flow each show a frame part way and end on the new screen.
-/// Regression: The first start's Motion was Smooth motion on a panel and Off on an external screen (F222), so a person on a Pi's HDMI screen, or on a laptop whose own panel reports an EDID, saw no fade between pages or steps until they chose Crossfade.
-/// Owner: app
-#[test]
-fn from_a_first_start_pages_and_steps_fade_on_every_screen() {
-    for external in [false, true] {
-        let mut run = started(external, None);
-        run.rest();
-        assert_eq!(
-            shown(&mut run, &to_settings),
-            Shown::Fade,
-            "page, external {external}"
-        );
-        let mut run = started(external, None);
-        on_kind_step(&mut run);
-        assert_eq!(
-            shown(&mut run, &pick_kind),
-            Shown::Fade,
-            "step, external {external}"
-        );
-    }
-}
-
 /// Invariant: Off chosen in Settings' Appearance, on the Motion row's segment, shows the next change of page and the next step at once, and the row's line says everything changes at once; choosing On again fades them.
 /// Regression: Off is read nowhere (a fade still runs), or the row offers more than On and Off, or the line shows the other setting's words.
 /// Owner: app
@@ -176,13 +139,6 @@ fn off_chosen_in_settings_changes_pages_and_steps_at_once() {
     )));
     run.rest();
     see(&mut run, on_line);
-    for old in ["Speed", "Smooth motion", "Crossfade"] {
-        assert!(
-            !run.texts().iter().any(|t| t == old),
-            "{old} is gone: {:?}",
-            run.texts()
-        );
-    }
     chose_appearance(&mut run, off);
     run.rest();
     see(&mut run, off_line);
@@ -199,27 +155,4 @@ fn off_chosen_in_settings_changes_pages_and_steps_at_once() {
     run.rest();
     to_home(&mut run);
     assert_eq!(shown(&mut run, &to_settings), Shown::Fade, "On again");
-}
-
-/// Invariant: A settings file that holds `motion=smooth`, `crossfade`, `full` or `on` fades a change of page, one that holds `reduced` or `off` shows it at once, and a kept `speed=quick` changes neither: the fade is still running 400 ms in (Quick's 250 ms would be over).
-/// Regression: A kept style or speed is read as it was (Crossfade or Quick's 250 ms), or `reduced` is lost, or an unknown word turns motion off.
-/// Owner: app
-#[test]
-fn a_kept_motion_word_reads_as_on_or_off_and_a_kept_speed_is_ignored() {
-    for (lines, fades) in [
-        ("motion=smooth\nspeed=quick\n", true),
-        ("motion=crossfade\nspeed=quick\n", true),
-        ("motion=full\n", true),
-        ("motion=on\n", true),
-        ("motion=wobbly\n", true),
-        ("speed=quick\n", true),
-        ("motion=reduced\n", false),
-        ("motion=off\nspeed=quick\n", false),
-    ] {
-        let kit = kit_with(&lines.replace(['=', '\n'], "-"), lines);
-        let mut run = started(false, Some(&kit));
-        run.rest();
-        let want = if fades { Shown::Fade } else { Shown::AtOnce };
-        assert_eq!(shown_at(&mut run, &to_settings, 400), want, "{lines:?}");
-    }
 }

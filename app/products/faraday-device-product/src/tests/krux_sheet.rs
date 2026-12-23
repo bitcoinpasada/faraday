@@ -82,6 +82,40 @@ pub(super) fn scanned_on_the_form(run: &mut Run) {
     run.rest();
 }
 
+/// Invariant: Back over a Krux code's passphrase sheet puts the sheet away and the page that asked stays.
+/// Regression: Back went past the sheet to the page before, or left the sheet up with its code held.
+/// Owner: app
+#[test]
+fn back_over_a_krux_codes_sheet_leaves_the_page_that_asked() {
+    use faraday_add_key::Press as Add;
+    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
+    open_keys_page(&mut run, faraday_kernel::Tool::AddKey);
+    run.rest();
+    tap(
+        &mut run,
+        add(|p| matches!(p, Add::Ways(faraday_ways_in::Press::OtherForms))),
+    );
+    tap(
+        &mut run,
+        add(|p| matches!(p, Add::Ways(faraday_ways_in::Press::Form(c)) if *c == Form::Krux.code())),
+    );
+    tap(&mut run, add(|p| *p == Add::KruxScan));
+    run.fixtures.camera_sees_qr(&code());
+    run.rest();
+    let passphrase = sheet(|k| {
+        matches!(
+            k,
+            KruxPress::Pass(Slot::Read, faraday_pass_field::Press::Box(_))
+        )
+    });
+    assert!(run.draws_where(&passphrase), "the sheet asks");
+    let page = run.page();
+    run.input(Input::Back);
+    run.rest();
+    assert!(!run.draws_where(&passphrase), "the sheet is away");
+    assert_eq!(run.page(), page, "the page that asked stays");
+}
+
 /// Presses the Seed card's way in of that name.
 pub(super) fn way(run: &mut Run, name: &str) {
     tap(run, seed(|p| named(p) == name));

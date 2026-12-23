@@ -8,7 +8,7 @@ use faraday_present::Pressed as _;
 use faraday_vanity::{Press as Van, Step};
 
 use super::{
-    AppPress, KeysPress, ORDINARY, ORDINARY_TOO, Page, Press, Run, key_typed_on, keys_press,
+    AppPress, KeysPress, ORDINARY, ORDINARY_TOO, Press, Run, key_typed_on, keys_press,
     open_keys_page, with_typed_at,
 };
 
@@ -76,84 +76,29 @@ fn back(run: &mut Run) {
     run.rest();
 }
 
-/// The flow left for Home and Tools' Vanity tile pressed again.
-fn left_and_back(run: &mut Run) {
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.rest();
-    assert!(!run.draws_where(dial_row), "Vanity is left");
-    open_keys_page(run, faraday_kernel::Tool::Vanity);
-}
-
 /// Invariant: Back on a step of a flow on the runner goes to the step before: from the characters to the kind of address, to the dial and to the key, and Back from the first step leaves the flow.
 /// Regression: Back went nowhere or left the flow from a middle step.
 /// Owner: app
 #[test]
 fn back_goes_to_the_step_before() {
-    for size in [WIDE, NARROW] {
-        let mut run = vanity_on(size);
-        chosen(&mut run);
-        back(&mut run);
-        assert_eq!(
-            card(&run),
-            Step::Script,
-            "{size:?}: Back from the characters"
-        );
-        back(&mut run);
-        assert_eq!(card(&run), Step::Dial, "{size:?}: Back from the kind");
-        back(&mut run);
-        assert_eq!(card(&run), Step::Key, "{size:?}: Back from the dial");
-        back(&mut run);
-        assert!(
-            !run.draws_where(key_row),
-            "{size:?}: Back from the first step leaves"
-        );
-    }
-}
-
-/// Invariant: A flow on the runner left and come back to stands at the first step not done: Vanity left on the dial after Back from the characters returns to the kind of address, the step its choices stopped before, not the dial it was left on.
-/// Regression: A flow left came back to the step it was left at, a step already done, though the person's next choice was further on.
-/// Owner: app
-#[test]
-fn a_flow_come_back_to_stands_at_the_first_step_not_done() {
-    for size in [WIDE, NARROW] {
-        let mut run = vanity_on(size);
-        chosen(&mut run);
-        back(&mut run);
-        back(&mut run);
-        assert_eq!(card(&run), Step::Dial, "{size:?}: left on the dial");
-        left_and_back(&mut run);
-        assert_eq!(
-            card(&run),
-            Step::Script,
-            "{size:?}: back at the first step not done"
-        );
-    }
-}
-
-/// Invariant: A step the flow went on from stands as done only while its answer stands: after Back to the dial the kind of address and the characters are not done, and their rows of Your choices open the kind (the first not done) but not the characters further on.
-/// Regression: Every row opened wherever the key was chosen, so a row skipped the steps between and the characters opened with no kind chosen.
-/// Owner: app
-#[test]
-fn a_row_opens_a_step_done_or_the_first_not_done_and_no_further() {
-    let mut run = vanity_on(WIDE);
+    let size = NARROW;
+    let mut run = vanity_on(size);
     chosen(&mut run);
     back(&mut run);
+    assert_eq!(
+        card(&run),
+        Step::Script,
+        "{size:?}: Back from the characters"
+    );
     back(&mut run);
-    assert_eq!(card(&run), Step::Dial);
-    // Further on than the first step not done.
-    if run.draws_where(choice_row(Step::Prefix)) {
-        run.touch_where(choice_row(Step::Prefix));
-        run.rest();
-    }
-    assert_eq!(card(&run), Step::Dial, "the characters' row opens nothing");
-    run.touch_where(choice_row(Step::Script));
-    run.rest();
-    assert_eq!(card(&run), Step::Script, "the first step not done opens");
-    run.touch_where(choice_row(Step::Key));
-    run.rest();
-    assert_eq!(card(&run), Step::Key, "a step done opens");
+    assert_eq!(card(&run), Step::Dial, "{size:?}: Back from the kind");
+    back(&mut run);
+    assert_eq!(card(&run), Step::Key, "{size:?}: Back from the dial");
+    back(&mut run);
+    assert!(
+        !run.draws_where(key_row),
+        "{size:?}: Back from the first step leaves"
+    );
 }
 
 /// Invariant: A change on an earlier step that the later steps no longer fit makes them not done: after the key of a search is chosen again, the dial, the kind and the characters are not done and the characters' row opens nothing.

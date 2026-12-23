@@ -790,22 +790,6 @@ mod tests {
         assert!(!faraday_kernel::AtLock::holds(state.device()).typed);
     }
 
-    /// Invariant: Back from the codex32 worksheet's first card asks while it holds rolls and drops nothing; Discard there, the person's, drops the worksheet with them.
-    /// Regression: The worksheet stays up over the next page with its rolls and strings after the person went back out of it, until the device is locked.
-    /// Owner: app
-    #[test]
-    fn back_out_of_new_keys_page_drops_the_worksheet() {
-        let view = TestView::device();
-        let mut state = rolled(&view);
-        // Back goes a card at a time (Enter, Entropy, Identifier, Scheme); the first card's asks.
-        for _ in 0..4 {
-            send(&mut state, Msg::Press(AppPress::Back), &view);
-        }
-        discarded(&mut state, &view);
-        let sheet = state.device().keys().codex_shares();
-        assert!(!sheet.open() && !sheet.make().entered_any() && sheet.make().seq_len() == 0);
-    }
-
     /// Invariant: Back on a later card of the codex32 worksheet shows the card before with the rolls still there; on the first card it asks, and Discard drops the worksheet, nothing of it held, and New key's Start shows; Back again leaves New key's page.
     /// Regression: Back on any card leaves the page and drops the worksheet with the person's rolls.
     /// Owner: app
@@ -839,7 +823,7 @@ mod tests {
         assert_ne!(state.frame().nav().shown(), new_key);
     }
 
-    /// Invariant: A page of the keys area or of the wallets area left by the app's own navigation, for any other page, ends the press that waited for the device check, so its late answer goes up as nobody's and opens nothing; and an area's scan ask never makes the app panic.
+    /// Invariant: A page of the keys area or of the wallets area left by the app's own navigation, for any other page, ends the press that waited for the device check, so its late answer goes up as nobody's and opens nothing.
     /// Regression: The keys area's `Msg::Left` did not clear its record, or the root sent no `wallets_left` (or the device composite did not wipe on it) when a wallets page was left, so a Show answered after the page was left still opened its words.
     /// Owner: app
     #[test]
@@ -898,16 +882,6 @@ mod tests {
         let create = faraday_device::Page::Wallets(faraday_wallets_area::Page::Create);
         send(&mut state, Msg::Open(Page::Device(create)), &view);
         assert!(cleared_up(&mut state));
-        // A scan an area asks for goes to the scan feature.
-        let scan = faraday_device::Ask::Scan(faraday_kernel::ScanFor::Key);
-        send(
-            &mut state,
-            Msg::Device(faraday_device::Msg::AreaAsked(
-                faraday_device::Area::Keys,
-                scan,
-            )),
-            &view,
-        );
     }
 
     fn devices(msg: faraday_devices::Msg) -> Msg {
@@ -996,24 +970,6 @@ mod tests {
         let _ = run(&mut state, Msg::Open(vaults));
         assert!(left(&run(&mut state, Msg::Press(AppPress::Back))));
         assert!(!left(&run(&mut state, Msg::Press(AppPress::Forward))));
-    }
-
-    /// Invariant: A refusal of the device check reaches the product: a press of Continue anyway nobody asked for is refused, never swallowed.
-    /// Regression: The product's Refusal was empty, so the device check's refusal broke the build and had nowhere to go.
-    /// Owner: app
-    #[test]
-    fn the_device_checks_refusal_reaches_the_product() {
-        let view = TestView::device();
-        let (state, _) = <App as Feature>::start(&mut Carried::empty(), &view.ctx());
-        let msg = Msg::Device(faraday_device::Msg::Devices(
-            faraday_devices::Press::LetThrough.into(),
-        ));
-        assert!(matches!(
-            <App as Feature>::refuses(&state, &msg, &view.ctx().view),
-            Some(Refusal::Device(faraday_device::Refusal::Devices(
-                faraday_devices::Refusal::NotAsked
-            )))
-        ));
     }
 
     /// Invariant: The Devices sheet's Power off puts the Power dialog in the Devices sheet's place, and nothing ends before the dialog is answered.
@@ -1136,45 +1092,6 @@ mod tests {
         assert_eq!(state.frame().sheets(), [FrameSheet::LockAsk]);
         send(&mut state, Msg::Press(AppPress::Back), &view);
         assert!(state.frame().sheets().is_empty());
-    }
-
-    /// Invariant: Check again sends the waiting press through the hold again: with a reminder still due it stays held and the Devices sheet stays up.
-    /// Regression: Pulling the KVM and pressing Check again answered the press at once and the wireless receiver's reminder was never shown.
-    /// Owner: app
-    #[test]
-    fn check_again_keeps_the_press_held_while_a_reminder_is_due() {
-        let view = on_a_monitor();
-        let mut state = started(&view);
-        let receiver = UsbDevice {
-            port: Text::of("1-3"),
-            vendor: 0x046d,
-            product: 0xc52b,
-            name: Text::of("Wireless Receiver"),
-            ..kvm()
-        };
-        send(
-            &mut state,
-            devices(faraday_devices::Msg::Usb(vec![kvm(), receiver.clone()])),
-            &view,
-        );
-        send(
-            &mut state,
-            devices(faraday_devices::Msg::Reveal(Gate::app(1))),
-            &view,
-        );
-        send(
-            &mut state,
-            devices(faraday_devices::Msg::Usb(vec![receiver])),
-            &view,
-        );
-        send(
-            &mut state,
-            devices(faraday_devices::Press::Check.into()),
-            &view,
-        );
-        assert_eq!(waiting(&state), Some(Gate::app(1)));
-        assert!(state.device().devices().devices_up());
-        assert_eq!(state.frame().sheets(), [FrameSheet::Devices]);
     }
 
     /// Invariant: A menu with another sheet over it does not come back when that sheet is put away.

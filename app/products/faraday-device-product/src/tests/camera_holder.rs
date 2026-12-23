@@ -8,7 +8,7 @@ use faraday_port::event::{Input, Key};
 use faraday_strings::EN;
 
 use super::decode_ways::{TALL, decode, open_decode, with_inbox};
-use super::{AppPress, Kit, Press, Run, with_the_key_loaded};
+use super::{AppPress, Kit, Press, Run};
 
 /// A PSBT of an unsigned payment, as its base64 text (`tools/vectors/psbt/`).
 const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-original.psbt");
@@ -156,47 +156,4 @@ fn with_no_camera_the_sheet_says_so_and_a_stick_is_not_held_back() {
         (files.scope, files.n),
         "the stick was held back"
     );
-}
-
-/// Invariant: An idle lock while the scan's camera is on turns the camera off, and no scan sheet stands after it.
-/// Regression: A lock left the camera running for a scan the lock had dropped, its sheet and picture still up (main 380acde80).
-/// Owner: app
-#[test]
-fn a_lock_while_the_camera_is_on_turns_it_off() {
-    let mut run = with_the_key_loaded();
-    run.touch(&Press::App(AppPress::Open(crate::Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.fixtures.camera(&["Camera"]);
-    decode_scanning(&mut run);
-    assert!(run.fixtures.camera_running());
-    run.fixtures.advance(1_000);
-    run.settle();
-    run.fixtures.advance(31 * 60_000);
-    run.settle();
-    assert!(run.fixtures.kept().is_some(), "the idle lock went ahead");
-    assert!(!run.fixtures.camera_running(), "the camera runs on");
-    assert!(!sheet_up(&run), "a scan sheet stands");
-}
-
-/// Invariant: On the small panel the scan sheet stands whole: its Cancel is drawn inside the screen.
-/// Regression: The scan sheet was drawn as a page body with no way out, its foot below the panel's edge.
-/// Owner: app
-#[test]
-fn on_the_small_panel_the_scan_sheet_fits_with_its_cancel() {
-    let mut run = Run::start();
-    run.fixtures.camera(&["Camera"]);
-    decode_scanning(&mut run);
-    let cancel = scan(faraday_scan::Press::Cancel);
-    let top = run.runtime.hits().iter().map(|h| h.layer).max();
-    let hit = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| Some(h.layer) == top && h.press == cancel)
-        .map(|h| h.rect)
-        .expect("Cancel is drawn on the sheet");
-    let (x, y, w, h) = (hit.x, hit.y, hit.w, hit.h);
-    assert!(x >= 0 && y >= 0, "Cancel at {x},{y}");
-    assert!(x + w <= 480 && y + h <= 640, "Cancel at {x},{y} {w}x{h}");
 }

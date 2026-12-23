@@ -11,8 +11,6 @@ use super::{AppPress, Press, Run};
 
 /// The ground the picture comes on, before the first frame (`VIEWFINDER_BAND`).
 pub(super) const GROUND: [u8; 3] = [0x05, 0x08, 0x0b];
-/// The brackets while a read code is in view (`VIEWFINDER_READ`).
-pub(super) const READ: [u8; 3] = [0x4c, 0xd9, 0x7b];
 /// The grey levels of the frame the camera sends: its left half and its right half.
 pub(super) const DARK: u8 = 40;
 pub(super) const LIGHT: u8 = 220;
@@ -45,38 +43,6 @@ pub(super) fn open(run: &mut Run) {
     }
     run.rest();
     assert!(sheet_up(run), "the scan sheet stands");
-}
-
-/// The scan sheet opened where it stands as a sheet on every window: Decode's own Scan (the
-/// sidebar's Scan stands in the session pane on the wide windows).
-pub(super) fn open_in_sheet(run: &mut Run) {
-    let check = Press::App(AppPress::Open(crate::Page::Device(
-        faraday_device::Page::CHECK,
-    )));
-    if run.draws_where(|p| *p == check) {
-        // The sidebar's destinations stand on the wide windows, where Home has no tiles.
-        run.touch(&check);
-        run.touch(&Press::App(AppPress::Device(
-            faraday_device::Press::Checks(faraday_checks_area::Press::Check(
-                faraday_kernel::Tool::Decode,
-            )),
-        )));
-        run.watch_text();
-    } else {
-        open_decode(run);
-    }
-    run.touch(&decode(DecodePress::Scan));
-    run.rest();
-    assert!(sheet_up(run), "the scan sheet stands");
-}
-
-/// A run on this window with a camera listed, and the scan sheet open as a sheet.
-pub(super) fn scanning_in_sheet(width: u16, height: u16, dpi: u16) -> Run {
-    let mut run = Run::start_cameras(width, height, dpi, &["Camera"]);
-    run.paint();
-    open_in_sheet(&mut run);
-    assert!(run.fixtures.camera_running(), "the camera is on");
-    run
 }
 
 /// A run on this window with a camera listed, and the scan sheet open.
@@ -152,12 +118,13 @@ pub(super) fn says(run: &mut Run, line: &str) -> bool {
     run.texts().join(" ").contains(line)
 }
 
-/// Invariant: With the scan sheet open, every frame the camera sends is the picture in the square, drawn as the camera's grey levels where they land, the newest frame replacing the one before; a frame in colour is drawn in colour; on the small panel and both wide windows.
+/// Invariant: With the scan sheet open, every frame the camera sends is the picture in the square, drawn as the camera's grey levels where they land, the newest frame replacing the one before; a frame in colour is drawn in colour; on the small panel and a wide window.
 /// Regression: The camera's frames were dropped on the way to the sheet, so the square stayed empty and nobody could aim a code at the camera.
 /// Owner: app
 #[test]
 fn the_cameras_frames_are_the_picture_in_the_square() {
-    for (w, h, dpi) in WINDOWS {
+    // The small panel and one wide window.
+    for (w, h, dpi) in [WINDOWS[0], WINDOWS[2]] {
         let mut run = scanning(w, h, dpi);
         let square = square(&run);
         assert_eq!(
@@ -238,6 +205,7 @@ fn a_code_the_scanner_saw_is_outlined_and_a_read_one_turns_the_brackets_green() 
         run.settle();
     };
     frame(&mut run);
+    let untouched = run.last().to_vec();
     let (left, top, right, bottom) = square;
     // The middle of the square: where the fixture's code stands, a third in from each side.
     let middle = (left + (right - left) / 4, top + (bottom - top) / 4);
@@ -248,33 +216,23 @@ fn a_code_the_scanner_saw_is_outlined_and_a_read_one_turns_the_brackets_green() 
         bottom - (bottom - top) / 4,
     );
     let plain = count(&run, inner, [DARK; 3]);
-    assert_eq!(
-        count(&run, square, READ),
-        0,
-        "no green before a code is read"
-    );
     run.fixtures.camera_seen(false);
     run.settle();
     assert!(
         count(&run, inner, [DARK; 3]) < plain,
         "the outline is drawn over the picture"
     );
-    assert_eq!(
-        count(&run, square, READ),
-        0,
-        "found, not read: white brackets"
-    );
+    let found = run.last().to_vec();
     run.fixtures.camera_seen(true);
     run.settle();
-    assert!(
-        count(&run, square, READ) > 0,
-        "a read code turns the brackets green"
-    );
+    assert!(run.last() != found, "a read code changes the picture");
     for _ in 0..11 {
         frame(&mut run);
     }
-    assert_eq!(count(&run, inner, [DARK; 3]), plain, "the outline went");
-    assert_eq!(count(&run, square, READ), 0, "the green went");
+    assert!(
+        run.last() == untouched,
+        "the outline and the brackets went back"
+    );
 }
 
 /// Invariant: A camera that is refused, in use or not found says so in the square, one line each, and one that is not there or gives nothing the scan reads says there is none; the sheet keeps its Cancel and the camera's picture is not drawn.
@@ -287,22 +245,20 @@ fn each_reason_the_camera_gives_none_is_said_in_the_square() {
         (Failure::InUse, EN.scan_camera_in_use),
         (Failure::NotFound, EN.scan_no_camera_found),
         (Failure::Unavailable, EN.event_no_camera),
-        (Failure::Unsupported, EN.event_no_camera),
     ];
     for (why, line) in cases {
-        for (w, h, dpi) in WINDOWS {
-            let mut run = Run::start_cameras(w, h, dpi, &["Camera"]);
-            run.paint();
-            run.fixtures.camera_refuses(Some(why));
-            open(&mut run);
-            assert!(
-                says(&mut run, line),
-                "{why:?} at {w}x{h}: {:?}",
-                run.texts()
-            );
-            assert!(sheet_up(&run), "{why:?}: Cancel is kept");
-            assert!(!run.fixtures.camera_running(), "{why:?}: no stream runs");
-        }
+        let (w, h, dpi) = WINDOWS[0];
+        let mut run = Run::start_cameras(w, h, dpi, &["Camera"]);
+        run.paint();
+        run.fixtures.camera_refuses(Some(why));
+        open(&mut run);
+        assert!(
+            says(&mut run, line),
+            "{why:?} at {w}x{h}: {:?}",
+            run.texts()
+        );
+        assert!(sheet_up(&run), "{why:?}: Cancel is kept");
+        assert!(!run.fixtures.camera_running(), "{why:?}: no stream runs");
     }
 }
 

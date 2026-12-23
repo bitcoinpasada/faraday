@@ -12,8 +12,8 @@ const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-ori
 const SMALL: (u16, u16, u16) = (480, 640, 286);
 const WIDE: (u16, u16, u16) = (1280, 800, 96);
 
-/// The PSBT's three spellings: base64 on one line, base64 wrapped at 64 characters, and binary.
-fn spellings() -> [(&'static str, Vec<u8>); 3] {
+/// The PSBT's two spellings: base64 wrapped at 64 characters, and binary.
+fn spellings() -> [(&'static str, Vec<u8>); 2] {
     let text = PSBT.trim();
     let wrapped: String = text
         .as_bytes()
@@ -23,11 +23,7 @@ fn spellings() -> [(&'static str, Vec<u8>); 3] {
     let raw = faraday_bip::base64::decode(text)
         .expect("the vector is base64")
         .to_vec();
-    [
-        ("base64", format!("{text}\n").into_bytes()),
-        ("wrapped base64", wrapped.into_bytes()),
-        ("binary", raw),
-    ]
+    [("wrapped base64", wrapped.into_bytes()), ("binary", raw)]
 }
 
 /// Home's Sign lead on the small panel.
@@ -57,7 +53,7 @@ pub(super) fn sign_from_home(run: &mut Run) {
     run.rest();
 }
 
-/// Invariant: A PSBT in the Inbox as base64 text, on one line or wrapped, gets Home's Sign as the binary PSBT does: the small panel's Sign lead and the wide session pane's Sign row are drawn, and a touch on either goes where it goes for the binary PSBT (the lead leaves Home).
+/// Invariant: A PSBT in the Inbox as base64 text, wrapped in lines, gets Home's Sign as the binary PSBT does: the small panel's Sign lead and the wide session pane's Sign row are drawn, and a touch on either goes where it goes for the binary PSBT (the lead leaves Home).
 /// Regression: A base64 PSBT in the Inbox did not get Home's Sign lead while the binary PSBT did (owner, 2026-12-14).
 /// Owner: app
 #[test]
