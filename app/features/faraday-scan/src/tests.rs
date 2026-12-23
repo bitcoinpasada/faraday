@@ -67,6 +67,7 @@ fn read_text(outs: &[Out]) -> Option<&str> {
         | Out::Code(..)
         | Out::Way(..)
         | Out::TypeWords
+        | Out::OwnCode
         | Out::Closed
         | Out::Received(_)
         | Out::Card(..)
