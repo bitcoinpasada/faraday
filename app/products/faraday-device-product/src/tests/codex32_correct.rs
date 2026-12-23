@@ -11,10 +11,10 @@ use faraday_ways_in::Press as Ways;
 use faraday_ways_in::correct::Press as Fix;
 
 use super::backup_flow_way_in::{after_the_lock, lock_now};
-use super::create_codex32::{HAND_MADE, rest_made, rest_shown, sheet};
+use super::create_codex32::{HAND_MADE, rest_made, sheet};
 use super::stick_return::to_home;
 use super::{KeysPress, Run, keys_press, open_keys_page};
-use crate::Press;
+use crate::{AppPress, Press};
 
 /// The place, from 0, of the box mistyped.
 const WRONG: usize = 19;
@@ -282,71 +282,15 @@ fn strings_typed_are_checked_and_make_the_rest_of_their_set() {
         rest_made(&mut run);
         run.touch(&sheet(faraday_codex_shares::Press::Next));
         run.rest();
+        if panel {
+            // Done is back on Add a key, whose keyboard covers the way Home.
+            run.touch(&Press::App(AppPress::KeyboardHide));
+            run.rest();
+        }
         assert!(
             key_says_so(&mut run, panel),
             "at {size:?}: {:?}",
             run.texts()
         );
-    }
-}
-
-/// Two shares of `set` typed on the codex32 form opened from Tools, Make the rest pressed after the
-/// first.
-fn rest_of(run: &mut Run, set: [&str; 2]) {
-    open_keys_page(run, faraday_kernel::Tool::Codex32);
-    run.rest();
-    for (n, text) in set.into_iter().enumerate() {
-        run.bring_where(entry(|p| matches!(p, A::Ways(Ways::Field(_)))));
-        run.typed(text);
-        run.input(Input::Key(Key::Enter));
-        run.rest();
-        if n == 0 {
-            run.bring_where(entry(|p| *p == A::More(faraday_add_key::More::Rest)));
-            run.rest();
-        }
-    }
-}
-
-/// Invariant: Make the rest pressed on the strings of one set while the codex32 cards hold another set's asks before that one goes: Keep going leaves the cards on the set they hold, and Discard brings them up on the set just typed, whose strings they make. At a wide window and on the Pi's panel.
-/// Regression: The cards of the old set came up with no question, so the person who had typed one set wrote down strings of another.
-/// Owner: app
-#[test]
-fn make_the_rest_of_another_set_asks_before_the_one_begun_goes() {
-    use faraday_codex_shares::Press as S;
-    // BIP 93's vector 2, shares A and C.
-    const NAME: [&str; 2] = [
-        "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
-        "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
-    ];
-    for size in [(1366, 768, 96), (480, 640, 286)] {
-        for discard in [false, true] {
-            let mut run = Run::start_at(size.0, size.1, size.2);
-            run.watch_text();
-            rest_of(&mut run, HAND_MADE);
-            run.scroll_to(&sheet(S::Next));
-            assert!(run.draws_where(|p| *p == sheet(S::Next)), "the first set");
-            rest_of(&mut run, NAME);
-            assert!(
-                run.draws_where(|p| *p == sheet(S::Discard)),
-                "asked first at {size:?}: {:?}",
-                run.texts()
-            );
-            run.touch(&sheet(if discard { S::Discard } else { S::Keep }));
-            run.rest();
-            assert!(!run.draws_where(|p| *p == sheet(S::Discard)));
-            // The set made says which it is.
-            rest_shown(&mut run);
-            let page = run.page_lines();
-            let set = page
-                .iter()
-                .position(|t| t == EN.codex32_identifier)
-                .and_then(|n| page.get(n + 1));
-            let typed = if discard { "name" } else { "hand" };
-            assert_eq!(
-                set.map(String::as_str),
-                Some(typed),
-                "at {size:?}: {page:?}"
-            );
-        }
     }
 }

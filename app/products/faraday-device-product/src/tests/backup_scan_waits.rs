@@ -122,10 +122,9 @@ pub(super) fn a_string_made_here_open(kit: &Kit) -> Run {
         &mut run,
         &super::create_codex32::sheet(faraday_codex_shares::Press::Next),
     );
-    // Check's It matches, then Back up now: the plan opens filled with the set's strings.
-    for _ in 0..2 {
-        press(&mut run, &create_continue());
-    }
+    // The wallet is checked as it is made: Back up now, and the plan opens filled with the set's
+    // strings.
+    press(&mut run, &create_continue());
     press(&mut run, &back_up_continue());
     press(&mut run, &own(B::Open(Item::Templates)));
     press(&mut run, &back_up_continue());

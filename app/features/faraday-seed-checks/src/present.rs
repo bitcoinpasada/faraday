@@ -332,7 +332,6 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
             if let Some(line) = warning {
                 blocks.push(lost(line.clone()));
             }
-            blocks.extend(f.mark().map(faraday_present::correction::mark_line));
         }
         Some(SeedAnswer::Not(without)) => {
             blocks.push(lost(Text::of(s.app_not_wallet_key)));
@@ -345,6 +344,10 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
             blocks.push(lost(line.clone()));
         }
         None => {}
+    }
+    // By every answer: a wrong repair gives a seed that is not the wallet's.
+    if f.seed_answer.is_some() {
+        blocks.extend(f.mark().map(faraday_present::correction::mark_line));
     }
     if let Some(w) = f.loaded(view) {
         blocks.push(good(Text::fill(s.mscheck_loaded_as, &[&w.name])));

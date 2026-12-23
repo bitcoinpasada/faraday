@@ -298,7 +298,7 @@ pub(super) fn rest_made(run: &mut Run) {
 }
 
 /// The same up to the card of the set made, with Lock in not pressed.
-pub(super) fn rest_shown(run: &mut Run) {
+fn rest_shown(run: &mut Run) {
     for _ in 0..2 {
         // The Worksheets card is longer than the window: its way on is scrolled to.
         run.scroll_to(&sheet(S::Next));

@@ -372,8 +372,9 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   the tick is on and without it in the re-entry; it has the `1` of `ms1`,
   which `main`'s lacked. The difference is on purpose: without it no whole
   string could be typed there. The Seed card's Result says the
-  mark beside the fingerprint, and Keep this key loads the key with it
-  (`KeepCheck`), which `main`'s did not. A stick put in takes a proposal
+  mark beside the fingerprint, and so does Check a multisig setup beside
+  its answer for a seed, a key of the setup or not; Keep this key loads
+  the key with it (`KeepCheck`), which `main`'s did not. A stick put in takes a proposal
   and a string checked off either form with the line. Tested in
   `app/features/faraday-add-key/src/correct_tests.rs`,
   `app/features/faraday-seed-checks/src/parts_tests.rs`, the wallet's chart

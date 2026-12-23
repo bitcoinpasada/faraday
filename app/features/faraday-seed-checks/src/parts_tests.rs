@@ -473,6 +473,61 @@ fn a_corrected_strings_mark_goes_with_the_key_kept() {
     }
 }
 
+/// Invariant: Check a seed against a setup, answered for a seed made from a corrected string, says beside the answer that a string was corrected, whether the seed is a key of the setup or not.
+/// Regression: The mark was drawn only where the seed was the wallet's key, so a seed a wrong repair gave read as a good backup of another wallet.
+/// Owner: app
+#[test]
+fn a_setup_checks_answer_says_a_string_was_corrected() {
+    use faraday_bip::keys::Network;
+    let path = "48h/0h/0h/2h";
+    let seed = u128::from_str_radix(STRINGS_SEED, 16)
+        .unwrap()
+        .to_be_bytes();
+    let c = faraday_app_test::test_compute();
+    let mut keys = faraday_keys::Keys::on(Network::Mainnet, true);
+    let facts = keys.check_read_seed(c, &seed).unwrap();
+    let xpub = keys
+        .check_xpub_at(c, &format!("m/{path}").parse().unwrap())
+        .unwrap();
+    // The other setup's second key is this seed's.
+    let not = crate::screen_tests::SETUP;
+    let (first, _) = not.split_once(",[4fc1dd4a").unwrap();
+    let ours = format!("{first},[{}/{path}]{xpub}/0/*))", facts.fingerprint);
+
+    let v = view();
+    for (setup, is_key) in [(not, false), (ours.as_str(), true)] {
+        let mut s = crate::screen_tests::begun(&v, true);
+        crate::screen_tests::setup_scanned(&mut s, &v, setup);
+        press(&mut s, Press::CheckSeed, &v);
+        press(&mut s, Press::Ways(faraday_ways_in::Press::OtherForms), &v);
+        assert!(tap(&mut s, &v, Form::Codex32.name()));
+        press(
+            &mut s,
+            Press::Correct(faraday_ways_in::correct::Press::Tick),
+            &v,
+        );
+        corrected(&mut s, STRINGS[0], &v);
+        line(&mut s, STRINGS[1], &v);
+        assert_eq!(open(&s), step::RESULT);
+        let said = crate::screen_tests::drawn(&s, &v);
+        assert_eq!(
+            !said.lost.iter().any(|t| t == EN.app_not_wallet_key),
+            is_key,
+            "{:?}",
+            said.lost
+        );
+        let marks = said.cautions.iter();
+        assert_eq!(
+            marks
+                .filter(|t| *t == EN.codex32_correct_entry_corrected)
+                .count(),
+            1,
+            "{:?}",
+            said.cautions
+        );
+    }
+}
+
 /// A string with the header of share A of the set of [`STRINGS`], of another secret.
 #[expect(
     clippy::disallowed_methods,
