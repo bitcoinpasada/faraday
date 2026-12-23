@@ -100,3 +100,21 @@ fn a_public_key_scanned_on_the_sheet_opens_its_restore() {
         assert_eq!(run.sheets(), usize::from(!restored_here));
     }
 }
+
+/// Invariant: Scan the paperkey pressed with a stick in leaves the camera off; with the stick out again the same press turns it on.
+/// Regression: The restore's scan turned the camera on while a stick was in (main 3c1f1d940).
+/// Owner: app
+#[test]
+fn scan_the_paperkey_keeps_the_camera_off_with_a_stick_in() {
+    let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = super::gpg_restore::typing_back_on(&kit.0, &cert, 1);
+    run.fixtures.camera(&["Camera"]);
+    run.rest();
+    super::backup_kef_paper::plug(&mut run, true);
+    press(&mut run, B::ScanPaperkey);
+    assert!(!run.fixtures.camera_running(), "{:?}", run.texts());
+    super::backup_kef_paper::plug(&mut run, false);
+    press(&mut run, B::ScanPaperkey);
+    assert!(run.fixtures.camera_running(), "{:?}", run.texts());
+}
