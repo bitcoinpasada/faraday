@@ -139,6 +139,7 @@ impl Spend {
             .map(|o| faraday_kernel::session::SpendOpen {
                 wallet: o.work.spend.wallet_id,
                 source: o.work.spend.source.clone(),
+                txid: faraday_bip::bitcoin::hashes::Hash::to_byte_array(o.work.spend.txid),
                 begun: o.work.done.iter().any(|done| *done),
                 finished: o.work.spend.finished.is_some(),
             })

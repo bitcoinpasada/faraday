@@ -576,6 +576,11 @@ impl State {
         self.loads.pass_seeds.is_some() || (self.loads.here && self.loads.sheet.is_some())
     }
 
+    /// Whether the Load sheet of vault `id` is up.
+    pub fn load_sheet_of(&self, id: VaultId) -> bool {
+        self.loads.sheet.as_ref().is_some_and(|l| l.vault == id)
+    }
+
     /// Whether the Load sheet, or the sheet of seeds kept with no passphrase, is up.
     pub fn sheet_is_up(&self) -> bool {
         self.other_sheet_up() || self.rekey.up.is_some()

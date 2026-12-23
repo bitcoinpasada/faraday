@@ -1,7 +1,7 @@
 //! What a plan puts where, read by the test itself from the plan's map: the pieces of each seed, the
 //! description and the plan, for each vault and each stick.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use faraday_plan::{Answers, At, KeyForm, Mapped, Medium, What};
 
@@ -41,6 +41,9 @@ pub struct Plan {
     pub on_paper: BTreeMap<usize, Vec<String>>,
     /// The seeds whose words are, whole.
     pub words_on_paper: BTreeMap<usize, Vec<String>>,
+    /// The seeds with strings on paper, each with those papers, and each such string by its index.
+    pub strings_on_paper: BTreeMap<usize, Vec<String>>,
+    pub paper_strings: BTreeSet<(usize, char)>,
     /// The first seed's earlier set was rotated away.
     pub rotated: bool,
     /// The map, for a trace.
@@ -48,17 +51,28 @@ pub struct Plan {
 }
 
 /// `text`, a plan's answers, less the lines a seal writes (how often a vault was sealed and which
-/// keys wait) and the rows with nothing ticked, which say what no row says.
+/// keys wait) and the rows with nothing ticked, which say what no row says. Its lines, and the pieces
+/// of each spot, in one order: a piece taken off and put back comes last there, and the plan is the same.
 pub fn bare(text: &str) -> String {
     let empty = |l: &str| {
         let mut parts = l.split(' ');
         matches!(parts.next(), Some("vault" | "sticks" | "pass"))
             && parts.nth(1).is_some_and(|ticks| !ticks.contains('1'))
     };
-    text.lines()
+    let in_order = |l: &str| {
+        let mut parts: Vec<&str> = l.split(' ').collect();
+        if parts.len() > 2 && parts[0] == "spot" {
+            parts[2..].sort_unstable();
+        }
+        parts.join(" ")
+    };
+    let mut lines: Vec<String> = text
+        .lines()
         .filter(|l| !l.starts_with("seals") && !l.starts_with("held") && !empty(l))
-        .collect::<Vec<_>>()
-        .join("\n")
+        .map(in_order)
+        .collect();
+    lines.sort_unstable();
+    lines.join("\n")
 }
 
 impl Plan {
@@ -95,6 +109,16 @@ impl Plan {
             What::Passphrase(i) => Some(i),
             _ => None,
         });
+        let string = |w: What| match w {
+            What::Written(c) if c.form == KeyForm::Codex32 => c.part(),
+            _ => None,
+        };
+        let strings_on_paper = papers(&|w| string(w).map(|(i, _)| i));
+        let places = map.iter().filter(|s| matches!(s.at, At::Place(_)));
+        let paper_strings = places
+            .flat_map(|s| s.holds.iter().filter_map(|(w, _)| string(*w)))
+            .map(|(i, j)| (order[i], faraday_plan::codex32::index_char(j)))
+            .collect();
         for spot in &map {
             // What another device keeps is no copy of this backup's.
             if !matches!(spot.at, At::Away | At::Software) {
@@ -175,6 +199,8 @@ impl Plan {
             passes,
             on_paper,
             words_on_paper,
+            strings_on_paper,
+            paper_strings,
             rotated: answers
                 .rotated
                 .iter()

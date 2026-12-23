@@ -10,7 +10,9 @@ use faraday_present::Drawn;
 use crate::names::{NameRefusal, checked};
 use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
+mod add_signatures;
 mod add_to_vault;
+mod after_import;
 mod for_key;
 mod gpg_restore_offer;
 mod make_wallet;
@@ -211,6 +213,34 @@ fn a_late_answer_to_a_rename_is_dropped() {
     // The answer to the live ask closes its popup.
     let _ = send(&mut state, &view, answer(second));
     assert!(!rename_open(&state, &view));
+}
+
+/// Invariant: A rename the session took of a file For the stick reaches the stick visit, with the names before and after, though the popup was closed meanwhile; one it refused does not.
+/// Regression: Files told nobody of a rename, so a vault renamed For the stick went over its copy there under the old name.
+/// Owner: app
+#[test]
+fn a_rename_is_told_to_the_stick_visit() {
+    let view = TestView::device().with_outbox_named("a.txt");
+    let told = |answer: session::Done| {
+        let mut state = start(&view);
+        open_rename(&mut state, &view, outbox(&view)[0]);
+        type_in(&mut state, &view, "1");
+        let asked = send(&mut state, &view, Msg::Key(Key::Enter))
+            .changes
+            .remove(0);
+        let _ = send(&mut state, &view, Msg::Key(Key::Escape));
+        let after = send(&mut state, &view, done(asked, Done::Session(answer)));
+        after.thens.into_iter().find_map(|m| match m {
+            Msg::StickVisit(faraday_stick_visit::Msg::OutRenamed { from, to }) => {
+                Some((from.as_str().to_owned(), to.as_str().to_owned()))
+            }
+            _ => None,
+        })
+    };
+    let took = told(session::Done::RenameFile(Ok(())));
+    assert_eq!(took, Some(("a.txt".to_owned(), "a1.txt".to_owned())));
+    let refused = session::Done::RenameFile(<session::RenameFile as Change>::fault());
+    assert!(told(refused).is_none());
 }
 
 /// Invariant: When the session does not take a name the popup stays up with the session's words, and changing the name takes the words away.
@@ -566,9 +596,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
         .into_iter()
         .filter_map(|o| match o {
             Out::Open(offer) => Some(offer),
-            Out::Scan(_)
-            | Out::Reveal(_)
-            | Out::Show
+            Out::Show
             | Out::KeyLoaded
             | Out::WalletMade(_)
             | Out::Home
@@ -581,6 +609,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::SettingsText
             | Out::SettingsWritten
             | Out::Unlock(..)
+            | Out::UnlockStop(_)
             | Out::Lock
             | Out::Files
             | Out::PowerOff
@@ -826,7 +855,7 @@ fn the_key_file_of_a_sealing_vault_is_not_removed() {
     assert_eq!(removals(fx), vec![other]);
 }
 
-/// Invariant: A file that comes in outside a stick visit is put in the Inbox by asking the session once under its name and bytes, and the session's refusal is said in its words.
+/// Invariant: A file a scan brings in is put in the Inbox by asking the session once under its name and bytes, and the session's refusal is said in its words.
 /// Regression: Nothing sent `PutInbox`, so a file a scan or another feature made never reached Files.
 /// Owner: app
 #[test]
@@ -837,7 +866,7 @@ fn a_file_that_comes_in_is_put_in_the_inbox() {
     let mut fx = send(
         &mut state,
         &view,
-        Msg::Arrive(faraday_text::Text::of("note.txt"), bytes),
+        Msg::TakeScanned(faraday_text::Text::of("note.txt"), bytes),
     );
     assert_eq!(fx.changes.len(), 1);
     let (any, _) = changed(fx.changes.remove(0));
@@ -849,7 +878,10 @@ fn a_file_that_comes_in_is_put_in_the_inbox() {
     let fx = send(
         &mut state,
         &view,
-        Msg::Arrived(Err(faraday_text::Text::of("no"))),
+        Msg::ScannedPut(
+            faraday_text::Text::of("note.txt"),
+            Err(faraday_text::Text::of("no")),
+        ),
     );
     assert_eq!(fx.notes.len(), 1);
 }
@@ -869,7 +901,7 @@ fn a_file_kept_under_another_name_is_told() {
         let mut fx = send(
             &mut state,
             &view,
-            Msg::Arrive(faraday_text::Text::of(name), bytes),
+            Msg::TakeScanned(faraday_text::Text::of(name), bytes),
         );
         let ok = Done::Session(session::Done::PutInbox(Ok(Arrived {
             file: id,
@@ -1140,6 +1172,7 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
         }],
         waiting: Vec::new(),
         to_sign: Vec::new(),
+        psbts: Vec::new(),
     };
     let giving = Giving {
         inner: view.ctx().view.session,
@@ -1210,7 +1243,7 @@ fn a_files_row_has_a_button_only_for_its_one_obvious_step() {
         .session
         .inbox()
         .iter()
-        .map(|f| crate::offers::button(&cx.view, f))
+        .map(|f| crate::offers::button(&cx.view, f, None))
         .collect();
     assert_eq!(
         buttons,
@@ -1252,7 +1285,7 @@ fn a_shares_row_has_restore_once_the_shares_make_the_seed() {
         let mut cx = view.ctx();
         cx.view.session = &giving;
         let file = &cx.view.session.inbox()[0];
-        assert_eq!(crate::offers::button(&cx.view, file), button);
+        assert_eq!(crate::offers::button(&cx.view, file, None), button);
         assert_eq!(
             crate::update::offered(&cx.view, id),
             [
@@ -1292,6 +1325,7 @@ fn the_inbox_panel_lists_short_sets_and_pairs_without_offering_a_part() {
         xpubs: Vec::new(),
         waiting: vec![text("codex32 shares · 1 of 2 in Files")],
         to_sign: Vec::new(),
+        psbts: Vec::new(),
     };
     let _ = part;
     let giving = Giving {
@@ -1488,6 +1522,40 @@ fn copy_in_is_refused_while_the_boot_imports_files_are_read() {
         )),
     );
     assert!(!refused(&fx));
+}
+
+/// Invariant: A file the boot import lists leaves the list as Write puts another over it on the stick, and with none left the import ends; a file written beside the listed ones changes nothing.
+/// Regression: The list kept the name, so Import brought in the file just written, of the same size, as the one the person had been shown (main c8bb85314).
+/// Owner: app
+#[test]
+fn a_listed_file_written_over_leaves_the_boot_imports_list() {
+    use faraday_kernel::shared::session as shared;
+    use faraday_port::Answer;
+    use faraday_port::storage::{StorageAnswer, Written};
+    use faraday_stick_visit::{Msg as Visit, Press as VPress};
+    let up_after = |wrote_as: &str| {
+        let (mut state, _) = boot_listed(&[("n.txt", 3)]);
+        let view = TestView::device()
+            .with_sticks(vec![a_stick("boot", true, &[("n.txt", 3)])])
+            .with_outbox_named("new.txt");
+        let file = outbox(&view)[0];
+        let visit = |p| Msg::StickVisit(Visit::Press(p));
+        let _ = send(&mut state, &view, visit(VPress::Out(file)));
+        let mut fx = send(&mut state, &view, visit(VPress::Write(stick_id("boot"))));
+        let bytes = faraday_port::bytes::Bytes::new(b"new".to_vec());
+        let took = Done::Session(shared::Done::TakeFile(Ok(bytes)));
+        let mut fx = send(&mut state, &view, done(fx.changes.remove(0), took));
+        let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+        let wrote_as = faraday_text::Text::of(wrote_as);
+        let wrote = StorageAnswer::Written(Ok(Written::Wrote { wrote_as }));
+        let mut queue = vec![reply(Answer::Storage(wrote)).0];
+        while let Some(msg) = queue.pop() {
+            queue.extend(send(&mut state, &view, msg).thens);
+        }
+        copy_refused(&mut state, &view)
+    };
+    assert!(up_after("new.txt"), "the list stands");
+    assert!(!up_after("n.txt"), "nothing is left to import");
 }
 
 /// Invariant: A second stick arriving while the boot import's list is up takes the list down: Copy on that stick's card is not refused for the import.

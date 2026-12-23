@@ -180,9 +180,9 @@ fn button<'s, P>(
     sends: impl Fn(Offered<Press>) -> Offered<P>,
 ) -> Option<ButtonModel<'s, P>> {
     let file = view.session.inbox().iter().find(|f| f.id == file)?;
-    let offer = crate::offers::button(view, file)?;
+    let offer = crate::offers::button(view, file, state.menus.spend.as_ref())?;
     let style = match offer {
-        crate::Offer::Sign(_) => Style::Tonal,
+        crate::Offer::Sign(_) | crate::Offer::AddSignatures(_) => Style::Tonal,
         _ => Style::Filled,
     };
     let label = Shown::made(crate::offers::label(offer, 0));

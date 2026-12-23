@@ -497,7 +497,7 @@ pub enum StorageAsk {
 pub enum StorageAnswer {
     Read(Result<Bytes, Failure>),
     Codes(Result<Codes, Failure>),             // the picture's bytes and each code's payload
-    Written(Result<Written, Failure>),         // Wrote { wrote_as } | NameTaken { on_stick, sha }
+    Written(Result<Written, Failure>),         // Wrote { wrote_as } | NameTaken { on_stick, sha }, no sha for a file not read
     Wiped(Result<Wiped, Failure>),             // Zeroed | NameOnly
     Space(Result<Room, Failure>),              // free, size; 0 and 0 for a folder
     Zeroing(Result<Zeroing, Failure>),         // next, total, done
