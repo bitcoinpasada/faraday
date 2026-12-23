@@ -10,6 +10,7 @@ use faraday_present::Drawn;
 use crate::names::{NameRefusal, checked};
 use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, body, over};
 
+mod add_signatures;
 mod add_to_vault;
 mod for_key;
 mod gpg_restore_offer;
@@ -1169,6 +1170,7 @@ fn the_inbox_panel_lists_what_the_files_give_and_a_press_asks_for_it() {
         }],
         waiting: Vec::new(),
         to_sign: Vec::new(),
+        psbts: Vec::new(),
     };
     let giving = Giving {
         inner: view.ctx().view.session,
@@ -1321,6 +1323,7 @@ fn the_inbox_panel_lists_short_sets_and_pairs_without_offering_a_part() {
         xpubs: Vec::new(),
         waiting: vec![text("codex32 shares · 1 of 2 in Files")],
         to_sign: Vec::new(),
+        psbts: Vec::new(),
     };
     let _ = part;
     let giving = Giving {
@@ -1517,6 +1520,40 @@ fn copy_in_is_refused_while_the_boot_imports_files_are_read() {
         )),
     );
     assert!(!refused(&fx));
+}
+
+/// Invariant: A file the boot import lists leaves the list as Write puts another over it on the stick, and with none left the import ends; a file written beside the listed ones changes nothing.
+/// Regression: The list kept the name, so Import brought in the file just written, of the same size, as the one the person had been shown (main c8bb85314).
+/// Owner: app
+#[test]
+fn a_listed_file_written_over_leaves_the_boot_imports_list() {
+    use faraday_kernel::shared::session as shared;
+    use faraday_port::Answer;
+    use faraday_port::storage::{StorageAnswer, Written};
+    use faraday_stick_visit::{Msg as Visit, Press as VPress};
+    let up_after = |wrote_as: &str| {
+        let (mut state, _) = boot_listed(&[("n.txt", 3)]);
+        let view = TestView::device()
+            .with_sticks(vec![a_stick("boot", true, &[("n.txt", 3)])])
+            .with_outbox_named("new.txt");
+        let file = outbox(&view)[0];
+        let visit = |p| Msg::StickVisit(Visit::Press(p));
+        let _ = send(&mut state, &view, visit(VPress::Out(file)));
+        let mut fx = send(&mut state, &view, visit(VPress::Write(stick_id("boot"))));
+        let bytes = faraday_port::bytes::Bytes::new(b"new".to_vec());
+        let took = Done::Session(shared::Done::TakeFile(Ok(bytes)));
+        let mut fx = send(&mut state, &view, done(fx.changes.remove(0), took));
+        let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+        let wrote_as = faraday_text::Text::of(wrote_as);
+        let wrote = StorageAnswer::Written(Ok(Written::Wrote { wrote_as }));
+        let mut queue = vec![reply(Answer::Storage(wrote)).0];
+        while let Some(msg) = queue.pop() {
+            queue.extend(send(&mut state, &view, msg).thens);
+        }
+        copy_refused(&mut state, &view)
+    };
+    assert!(up_after("new.txt"), "the list stands");
+    assert!(!up_after("n.txt"), "nothing is left to import");
 }
 
 /// Invariant: A second stick arriving while the boot import's list is up takes the list down: Copy on that stick's card is not refused for the import.

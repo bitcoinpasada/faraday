@@ -100,7 +100,6 @@ fn a_renamed_file_is_written_as_renamed_once_over_a_lock_too() {
     let _ = facts(&mut after, &view);
     let told = |renamed| vec![("new.kdbx".to_owned(), renamed)];
     assert_eq!(press_write(&mut after, &view), told(true));
-    tick_out(&mut after, &view, 0);
     let mut last = locked(&mut after, &view);
     let _ = facts(&mut last, &view);
     assert_eq!(press_write(&mut last, &view), told(false));

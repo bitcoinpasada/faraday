@@ -109,10 +109,12 @@ impl Feature for Device {
 
 /// The open spend came, found its wallet, had a step done, was finished or went: told to the
 /// wallets area, whose Spend from a backup follows the spend it began and asks before it gives
-/// one up. Sent only when the answer changes.
+/// one up, and to Files, which offers another signer's copy of it. Sent only when the answer changes.
 fn spending(state: &mut State) -> Effects<Msg, Out> {
     match state.spending_changed() {
-        Some(open) => Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::spending(open))),
+        Some(open) => Effects::none()
+            .then(Msg::Files(faraday_files_area::Msg::Spending(open.clone())))
+            .then(Msg::Wallets(faraday_wallets_area::Msg::spending(open))),
         None => Effects::none(),
     }
 }
@@ -1807,6 +1809,10 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         O::Sign(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Spend)),
             Msg::Signing(faraday_signing_area::Msg::spend_file(id)),
+        )),
+        O::AddSignatures(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::Spend)),
+            Msg::Signing(faraday_signing_area::Msg::spend_collect(id)),
         )),
         O::Decode(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Decode)),

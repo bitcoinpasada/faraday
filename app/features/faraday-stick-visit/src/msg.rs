@@ -224,6 +224,9 @@ impl From<Press> for Msg {
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
+    /// A file was written to the stick under this name: a file the boot import lists there by it
+    /// is another now.
+    Wrote(StickId, Text),
     /// Files opens on the stick's visit.
     Show,
     /// Files opens on the visit a page's button asked for: the parent goes back to that page,

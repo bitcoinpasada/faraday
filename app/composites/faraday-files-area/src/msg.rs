@@ -82,6 +82,9 @@ pub enum Msg {
     /// The GPG file whose menu opened, read: its menu offers the restore of its key where Faraday
     /// restores it.
     GpgRead(FileId, Result<Bytes, ()>),
+    /// The open spend came, changed or went: another signer's copy of its transaction is offered
+    /// Add to signatures.
+    Spending(Option<faraday_kernel::session::SpendOpen>),
     /// Home's Scan, or an open of a Krux code, read a wallet description: it is loaded as a wallet
     /// (its confirmation sheet first where the session asks for one) and landed on.
     Described(Text, ReadBy),

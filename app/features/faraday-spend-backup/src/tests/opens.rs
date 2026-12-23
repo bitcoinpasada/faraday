@@ -624,6 +624,7 @@ fn the_finished_spend_opens_put_everything_away() {
         Own::Spending(Some(session::SpendOpen {
             wallet: Some(id),
             source: Text::of("pay.psbt"),
+            txid: [0; 32],
             begun: true,
             finished,
         }))

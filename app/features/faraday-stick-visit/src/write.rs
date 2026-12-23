@@ -458,7 +458,8 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
                 crate::on_stick::told(&ask.stick, flight.sha.0, cx)
             } else {
                 Effects::none()
-            };
+            }
+            .out(Out::Wrote(ask.stick.clone(), wrote_as.clone()));
             // Written and read back: the same file in both places, under the name the stick
             // keeps it by (a Keep both's other name is another file).
             if faraday_fat::same_name(&wrote_as, &ask.name) {

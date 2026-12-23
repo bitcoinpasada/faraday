@@ -122,6 +122,9 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         // A file In Faraday's ⋮ on the visit's card opens the file's own menu, Files'.
         V::FileMenu(id) => Route::To(Msg::Press(Press::Files(FilesPress::Menu(id)))),
         V::FileFirst(id) => Route::To(Msg::First(id)),
+        V::Wrote(stick, name) => Route::To(Msg::BootImport(faraday_boot_import::Msg::Dropped(
+            stick, name,
+        ))),
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
         V::Asked => Route::Up(Out::Asked),
@@ -309,12 +312,18 @@ pub(crate) fn offered(view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
         .collect()
 }
 
-/// [`offered`], and for a public key read as its menu opened, Restore from its paperkey, where
+/// [`offered`], with Add to signatures for a copy of the open spend, and for a public key read as its menu opened, Restore from its paperkey, where
 /// Faraday restores its key.
 pub(crate) fn offered_in(menus: &Menus, view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
     let restores = menus.restores == Some(id);
-    offered(view, id)
-        .into_iter()
+    let all = offered(view, id);
+    let all = match held(view, id) {
+        Some((false, f)) => {
+            crate::offers::beside_spend(all, menus.spend.as_ref(), f, view.session.found())
+        }
+        _ => all,
+    };
+    all.into_iter()
         .chain(restores.then_some(crate::Offer::RestoreGpg(id)))
         .collect()
 }
@@ -416,6 +425,10 @@ impl Feature for Files {
                 {
                     state.menus.restores = Some(id);
                 }
+                Effects::none()
+            }
+            Msg::Spending(open) => {
+                state.menus.spend = open;
                 Effects::none()
             }
             Msg::Brought(brought) => state.loader.brought(brought),
@@ -777,6 +790,7 @@ impl Feature for Files {
             | Msg::ScannedPut(..)
             | Msg::KeepScanned(..)
             | Msg::ScannedKept(_)
+            | Msg::Spending(_)
             | Msg::TakePublicKey(..)
             | Msg::TakeFor(..)
             | Msg::TakenFor(..)
