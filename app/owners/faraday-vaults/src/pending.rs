@@ -6,12 +6,13 @@
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, Read as Session};
-use faraday_kernel::{Carried, CarryName, CarryValue, Ctx, KeyId, Notice, Public, shared};
+use faraday_kernel::vaults;
+use faraday_kernel::{Carried, CarryName, CarryValue, Ctx, Effects, KeyId, Notice, Public, shared};
 use faraday_keys::vault::{OpenVaults, RecordView, VaultId, key_record_id};
 use faraday_text::{Text, text};
 use faraday_vault::records::{BACKUP_PENDING, field, kind};
 
-use crate::State;
+use crate::{Msg, Out, State};
 
 /// The marks this session's locks made, across the next lock: public hashes only. An entry that
 /// does not read leaves every mark in its file.
@@ -230,28 +231,35 @@ fn covers(store: &OpenVaults, session: &dyn Session, r: RecordView<'_>, k: usize
 }
 
 /// The session's word that a key's copy is written, or that a backup flow keeps its hold, takes the
-/// key's marks off the open vaults ([`clear_for`]).
-pub(crate) fn follow(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) {
+/// key's marks off the open vaults ([`clear_for`]). Each vault so edited is told: the session
+/// holds the other keys of a marked record's words too, and would have the next seal mark them
+/// again.
+pub(crate) fn follow(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let mut fx = Effects::none();
     if let Notice::Shared(shared::Changed::Session(
         session::Changed::HeldReleased(key) | session::Changed::HeldByFlow(key),
     )) = notice
     {
-        clear_for(state, *key, cx);
+        for vault in clear_for(state, *key, cx) {
+            let edited = vaults::Changed::Edited(vault);
+            fx = fx.out(Out::Shared(shared::Changed::Vaults(edited)));
+        }
     }
+    fx
 }
 
 /// Costs what [`before_seal`] costs, for each open vault. A copy of session key `id` is written, or
 /// a backup flow keeps its hold from now: the mark comes off each record in the open vaults that
 /// copy covers, unless another passphrase of the words was made here and waits still, and the key's
-/// `held` line leaves every plan (`main`'s `held_clear_marks`).
-pub(crate) fn clear_for(state: &mut State, id: KeyId, cx: &Ctx<'_>) {
+/// `held` line leaves every plan (`main`'s `held_clear_marks`). The vaults changed.
+pub(crate) fn clear_for(state: &mut State, id: KeyId, cx: &Ctx<'_>) -> Vec<VaultId> {
     let (c, session) = (cx.compute, cx.view.session);
     let keys = session.keys();
     let Some(fp) = session.key(id).map(|k| k.fingerprint) else {
-        return;
+        return Vec::new();
     };
     let Some(k) = keys.position(fp) else {
-        return;
+        return Vec::new();
     };
     let other_made = keys.with_same_words(c, k).into_iter().any(|o| {
         o != k
@@ -261,6 +269,7 @@ pub(crate) fn clear_for(state: &mut State, id: KeyId, cx: &Ctx<'_>) {
     });
     let named = text!("{}", fp);
     let open: Vec<VaultId> = state.open.store.ids().collect();
+    let mut edited = Vec::new();
     for vault in open {
         let store = &mut state.open.store;
         if !writable(store, vault) {
@@ -296,8 +305,10 @@ pub(crate) fn clear_for(state: &mut State, id: KeyId, cx: &Ctx<'_>) {
         }
         if changed {
             state.open.edited(vault);
+            edited.push(vault);
         }
     }
+    edited
 }
 
 /// The plan's text without the `held` line of the key `named`; `None` where it has none.

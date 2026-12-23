@@ -412,3 +412,23 @@ fn a_string_whose_paper_is_lost_is_moved_from_the_other_vault() {
         faults(&model)
     );
 }
+
+/// Invariant: Where a key of a wallet's words with another passphrase is here too, the vaults Lock and write seals say the wallet's backup is done, and it reaches its end.
+/// Regression: That key was held by the mark on the wallet's own record alone, and still was at the seal after the mark had come off, so the record was marked again and the restored key signed nothing until its backup was written once more.
+/// Owner: app
+#[test]
+fn another_passphrase_of_the_words_leaves_no_mark_on_the_vaults() {
+    let mut model = Model::start(&Setup {
+        wallet: Wallet::Multisig,
+        held: true,
+        had: [vec![Had::Seed(0), Had::Wallet], Vec::new()],
+        come: [Come::Whole, Come::Whole, Come::Whole],
+        lost: false,
+    });
+    for step in [Step::Begin, Step::Ready(0), Step::LoadOther(1)] {
+        model.step(step);
+    }
+    model.finish();
+    assert_eq!(faults(&model), []);
+    assert!(model.finished);
+}

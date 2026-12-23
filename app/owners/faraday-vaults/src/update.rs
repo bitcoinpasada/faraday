@@ -415,7 +415,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     {
-        crate::pending::follow(state, notice, cx);
+        let unmarked = crate::pending::follow(state, notice, cx);
         // The pages are left: the camera ask of the GPG page ends, and its late answer is dropped.
         if matches!(notice, Notice::Left) {
             state.unlock_back = false;
@@ -507,7 +507,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         };
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
-        setting
+        unmarked
+            .and(setting)
             .and(read)
             .and(closed)
             .and(list)

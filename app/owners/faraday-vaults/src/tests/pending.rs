@@ -2,10 +2,11 @@
 //! covers the record's key, and at an unlock only in the file a lock of this session marked
 //! (`main`'s `backup_hold_passphrases`).
 
-use faraday_app_test::{TestView, test_compute};
+use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::Network;
 use faraday_kernel::session::{self, FileView, HoldOf, KeyView, WaitingItem, WalletView};
-use faraday_kernel::{Carried, Ctx, Edits, KeyId, WalletId};
+use faraday_kernel::shared::Changed;
+use faraday_kernel::{Carried, Ctx, Edits, Feature, KeyId, Notice, WalletId, vaults};
 use faraday_keys::Keys;
 use faraday_keys::vault::VaultId;
 use faraday_testkit::test_seeds;
@@ -13,8 +14,8 @@ use faraday_vault::Record;
 use faraday_vault::records::{BACKUP_PENDING, field, kind, words_payload};
 
 use super::{kept_open_for_tests, reopened, start};
-use crate::State;
 use crate::pending::{Marks, before_seal, clear_for, opened};
+use crate::{Out, State, Vaults};
 
 /// The backup of a session's key, as the session says it.
 #[derive(Clone, Copy, PartialEq)]
@@ -198,6 +199,26 @@ fn a_copy_takes_the_mark_off_the_records_it_covers() {
         copied(None, &[("one", Flow), ("two", Flow)]),
         "the holds are the flows'"
     );
+}
+
+/// Invariant: A vault whose mark comes off as a backup flow takes a key's hold is told as edited, and one that had none is not.
+/// Regression: The session was not told, so it went on holding another passphrase's key by the mark that was gone, and Lock and write sealed the vault as pending again.
+/// Owner: app
+#[test]
+fn a_vault_whose_mark_comes_off_is_told() {
+    let view = TestView::device().with_selftest_passed();
+    for (flags, want) in [(BACKUP_PENDING, true), (0, false)] {
+        let (mut state, id) = vault(&view, None, flags);
+        let session = Words::with(&[("", Flow), ("two", Typed)]);
+        let moved = Changed::Session(session::Changed::HeldByFlow(KeyId::minted(0)));
+        let cx = lent(&view, &session);
+        let fx = seen(Vaults::notice(&mut state, &Notice::Shared(&moved), &cx));
+        let told = fx.outs.iter().any(
+            |o| matches!(o, Out::Shared(Changed::Vaults(vaults::Changed::Edited(v))) if *v == id),
+        );
+        assert_eq!(told, want, "flags {flags}");
+        assert!(!marked(&state, id));
+    }
 }
 
 /// Invariant: A copy of a key takes its `held` line out of the plans in the open vaults, and no other line.
