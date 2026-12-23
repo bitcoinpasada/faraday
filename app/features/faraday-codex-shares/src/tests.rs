@@ -227,6 +227,7 @@ fn rest_and_add_refuse_what_is_in() {
             Codex32::parse(SHARE_C).expect("C"),
         ],
         mark: None,
+        rest_n: 0,
         begin: Begin::default(),
     };
     let mut s = State::new();
@@ -482,6 +483,7 @@ fn a_lock_leaves_no_secret() {
                 Codex32::parse(SHARE_C).expect("C"),
             ],
             mark: Some(Mark::Corrected),
+            rest_n: 0,
             begin: Begin::default(),
         },
         &view,
@@ -527,6 +529,7 @@ fn undo_leaves_a_given_set_whole() {
             Codex32::parse(SHARE_C).expect("C"),
         ],
         mark: None,
+        rest_n: 0,
         begin: Begin::default(),
     };
     let _ = send(&mut s, given, &view);
@@ -654,6 +657,7 @@ fn a_set_made_here_is_held_for_its_backup_and_one_typed_in_is_not() {
                 Codex32::parse(SHARE_C).expect("C"),
             ],
             mark: Some(Mark::Corrected),
+            rest_n: 0,
             begin: Begin::default(),
         },
         &view,

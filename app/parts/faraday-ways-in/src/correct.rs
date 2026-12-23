@@ -490,6 +490,11 @@ impl Correction {
 
     // ---- What the form does ----
 
+    /// The strings in are gone, all of them: so are their marks.
+    pub fn forget_marks(&mut self) {
+        self.noted.clear();
+    }
+
     /// The page was left: the tick goes off and what is shown closes. The marks of the strings in
     /// stay, for as long as the strings do.
     pub fn leave(&mut self) {

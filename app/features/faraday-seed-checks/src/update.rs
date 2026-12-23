@@ -308,6 +308,16 @@ impl StepFlow for Flow {
                 self.open = step::SEED;
             }
         }
+        // The page was left: Suggest corrections and Check a string are of one visit, as on Add a
+        // key. The strings in stay with their marks, and a string typed to add stays typed.
+        if matches!(notice, Notice::Left) {
+            self.correction.leave();
+            self.ways.take_unreadable(false);
+            if self.string_check.on() {
+                self.string_check.leave();
+                AtLock::at_lock(self.ways.field_mut());
+            }
+        }
         FlowFx::<Flow>::none()
     }
 
@@ -623,7 +633,7 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
         Ok(facts) => {
             // Words are taken again through the check; shares are gone once they are read.
             f.typed &= !f.shares;
-            key_read(f, facts, !passphrase.is_empty(), cx);
+            key_read(f, facts, !passphrase.is_empty(), None, cx);
         }
         // What was typed stays, for the person to correct or try again.
         Err(e) => f.problem = Some(Problem::Keys(e)),
@@ -640,13 +650,20 @@ fn tell(f: &mut Flow, cx: &Ctx<'_>) {
 
 /// The check holds a key just read: what it was read from goes, and the Account card opens (or
 /// Check a seed against it is answered).
-fn key_read(f: &mut Flow, facts: faraday_keys::CheckFacts, with_pass: bool, cx: &Ctx<'_>) {
+fn key_read(
+    f: &mut Flow,
+    facts: faraday_keys::CheckFacts,
+    with_pass: bool,
+    mark: Option<Mark>,
+    cx: &Ctx<'_>,
+) {
     reset_cards(f, step::ACCOUNT, false);
     f.facts = Some(Facts {
         fingerprint: facts.fingerprint,
         with_pass,
         words: facts.words,
         loaded: None,
+        mark,
     });
     f.words.clear();
     f.drop_waiting();
@@ -774,7 +791,8 @@ fn parts_done(f: &mut Flow, cx: &Ctx<'_>) {
                 Ok(seed) => match f.keys.check_read_codex32_set(cx.compute, &seed, typed) {
                     Ok(facts) => {
                         f.typed = false;
-                        key_read(f, facts, false, cx);
+                        let mark = f.correction.key_mark();
+                        key_read(f, facts, false, mark, cx);
                     }
                     Err(e) => f.problem = Some(Problem::Keys(e)),
                 },
@@ -873,6 +891,8 @@ fn take_part(f: &mut Flow, form: Form, text: &str, cx: &Ctx<'_>) {
         cx,
     );
     f.string_check.forget();
+    // What was proposed was for the line that stood there.
+    f.correction.close();
     add_part(f, cx);
     // A string checked stays in the line, and so does one whose correction is shown.
     if !f.correction.is_open() && !f.string_check.on() {
@@ -942,6 +962,7 @@ fn loaded(f: &mut Flow, id: KeyId, cx: &Ctx<'_>) {
         with_pass: info.has_passphrase,
         words: info.word_count.map(usize::from),
         loaded: Some(id),
+        mark: cx.view.session.key_mark(info.fingerprint),
     };
     reset_cards(f, step::SEED, true);
     f.facts = Some(facts);
@@ -1303,7 +1324,9 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
                 return FlowFx::<Flow>::none();
             };
             let ticket = f.keeping.begin();
-            return FlowFx::<Flow>::none().change(KeepCheck(taken), ticket, |ticket, done| {
+            let mark = f.mark();
+            let keep = KeepCheck { taken, mark };
+            return FlowFx::<Flow>::none().change(keep, ticket, |ticket, done| {
                 FlowMsg::Own(Own::Kept { ticket, done })
             });
         }

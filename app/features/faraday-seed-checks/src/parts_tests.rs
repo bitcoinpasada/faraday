@@ -416,3 +416,102 @@ fn a_string_checked_on_the_seed_card_does_not_go_in() {
     line(&mut s, STRINGS[1], &v);
     assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
 }
+
+/// `text` with box 20 mistyped, and what the paper has there.
+fn mistyped(text: &str) -> (String, char) {
+    let paper = char::from(text.as_bytes()[19]);
+    let mut wrong = text.to_owned();
+    wrong.replace_range(19..=19, if paper == 'q' { "p" } else { "q" });
+    (wrong, paper)
+}
+
+/// A string typed with a wrong box and corrected from the paper.
+fn corrected(s: &mut State, text: &str, v: &TestView) {
+    let (wrong, paper) = mistyped(text);
+    line(s, &wrong, v);
+    press(
+        s,
+        Press::Correct(faraday_ways_in::correct::Press::Mistyped),
+        v,
+    );
+    key(s, Field::Line, Key::Char(paper), v);
+}
+
+/// Invariant: A seed checked from a corrected string says so beside its fingerprint on the Result, and Keep this key sends the mark with the key, where the string was typed and where it took the place of another at its index.
+/// Regression: The card dropped the mark with the strings, so the key kept looked like one whose strings were typed right.
+/// Owner: app
+#[test]
+fn a_corrected_strings_mark_goes_with_the_key_kept() {
+    use crate::account::Account;
+    use faraday_kernel::session::Mark;
+    let v = view();
+    for replaced in [false, true] {
+        let mut s = on_form(&v, Form::Codex32);
+        press(
+            &mut s,
+            Press::Correct(faraday_ways_in::correct::Press::Tick),
+            &v,
+        );
+        if replaced {
+            line(&mut s, &other_a(), &v);
+        }
+        corrected(&mut s, STRINGS[0], &v);
+        if replaced {
+            press(&mut s, Press::ReplaceString, &v);
+        }
+        line(&mut s, STRINGS[1], &v);
+        assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+        press(&mut s, Press::Pick(Account::NativeSegwit), &v);
+        assert_eq!(open(&s), step::RESULT);
+        let said = crate::screen_tests::drawn(&s, &v).cautions;
+        assert!(
+            said.iter().any(|t| t == EN.codex32_correct_entry_corrected),
+            "{said:?}"
+        );
+        let (keep, _) = crate::tests::kept_change(&mut s, &v);
+        assert_eq!(keep.mark, Some(Mark::Corrected));
+    }
+}
+
+/// A string with the header of share A of the set of [`STRINGS`], of another secret.
+fn other_a() -> String {
+    use faraday_bip::codex32::Codex32;
+    let secret = Codex32::from_seed(2, *b"name", &[0x5a; 16]).expect("a secret");
+    let share = Codex32::parse(STRINGS[1]).expect("share C");
+    let made = Codex32::derive_share(&[secret, share], b'a').expect("a share");
+    made.encode().as_str().to_owned()
+}
+
+/// Invariant: A stick put in takes a correction proposed and a string checked off the Seed card with the line they came from, and so does a lock.
+/// Regression: The line went and the proposal, which holds the whole string, stayed up beside the stick and could still be taken.
+/// Owner: app
+#[test]
+fn a_stick_and_a_lock_take_the_proposal_and_the_string_checked() {
+    use faraday_ways_in::check::Press as Check;
+    use faraday_ways_in::correct::Press as Fix;
+    let v = view();
+    let stick = view().with_stick_attached();
+    for lock in [false, true] {
+        for check in [false, true] {
+            let mut s = on_form(&v, Form::Codex32);
+            if check {
+                press(&mut s, Press::Check(Check::Toggle), &v);
+                line(&mut s, STRINGS[0], &v);
+            } else {
+                press(&mut s, Press::Correct(Fix::Tick), &v);
+                line(&mut s, &mistyped(STRINGS[0]).0, &v);
+            }
+            let up = |s: &State| {
+                s.flow()
+                    .is_some_and(|f| f.correction.is_open() || f.string_check.sheet().is_some())
+            };
+            assert!(up(&s) && s.holds().typed);
+            if lock {
+                AtLock::at_lock(&mut s);
+            } else {
+                crate::compare_tests::stick_arrives(&mut s, &stick);
+            }
+            assert!(!up(&s) && !s.holds().typed);
+        }
+    }
+}

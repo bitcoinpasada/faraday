@@ -195,3 +195,61 @@ fn a_corrected_string_the_round_does_not_ask_for_leaves_no_mark() {
     assert_eq!(s.parts().count(Form::Codex32), 1);
     assert_eq!(s.correction.key_mark(), Some(Mark::Corrected));
 }
+
+/// Invariant: With Make the rest on and too few strings typed, Enter over the empty line and Add key load nothing and keep what is in, for the secret alone and for a share an open vault completes; with the button off again the key loads.
+/// Regression: The second Enter loaded the key and closed the form, so the rest of the set was never made.
+/// Owner: app
+#[test]
+fn enter_and_add_key_wait_while_the_rest_is_asked_for() {
+    let alone = TestView::device().with_selftest_passed();
+    let vault = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(crate::tests::Shelf::of_codex32(SHARE_C)));
+    for (view, string) in [(&alone, SECRET), (&vault, SHARE_A)] {
+        let mut s = form(view);
+        send(&mut s, Msg::Making(More::Rest, 3), view);
+        typed(&mut s, string, view);
+        for msg in [
+            || Msg::Key(Key::Enter),
+            || Msg::Press(Press::Recover),
+        ] {
+            assert_eq!(send(&mut s, msg(), view), Did::default());
+        }
+        assert_eq!(s.parts().count(Form::Codex32), 1);
+        send(&mut s, Msg::Press(Press::More(More::Rest)), view);
+        assert_eq!(send(&mut s, Msg::Press(Press::Recover), view).keys, 1);
+    }
+}
+
+/// Invariant: A stick put in takes a string checked and what was found of it off the form.
+/// Regression: The line went and "Checksum holds" stayed with the worksheet, every character of the string, to be opened beside the stick.
+/// Owner: app
+#[test]
+fn a_stick_takes_the_string_checked() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = form(&view);
+    send(&mut s, Msg::Press(Press::Check(Check::Toggle)), &view);
+    typed(&mut s, SHARE_A, &view);
+    assert!(found(&s).is_some() && s.checking.sheet().is_some());
+    faraday_kernel::AtLock::stick_arrived(&mut s);
+    assert!(found(&s).is_none() && s.checking.sheet().is_none() && s.line().is_empty());
+}
+
+/// Invariant: The strings of a round the session refuses go with their marks: the one asked for, typed clean after, is not said to be corrected.
+/// Regression: The strings were dropped and their marks kept, so a string typed right was drawn as corrected.
+/// Owner: app
+#[test]
+fn a_refused_rounds_marks_go_with_its_strings() {
+    use faraday_kernel::session::StringTaken;
+    let view = TestView::device().with_selftest_passed();
+    let mut s = crate::tests::for_string_c(&view);
+    send(&mut s, Msg::Press(Press::Correct(Fix::Tick)), &view);
+    let (wrong, paper) = mistyped(SHARE_C);
+    typed(&mut s, &wrong, &view);
+    send(&mut s, Msg::Press(Press::Correct(Fix::Mistyped)), &view);
+    send(&mut s, Msg::Key(Key::Char(paper)), &view);
+    assert!(s.correction.key_mark().is_some());
+    send(&mut s, Msg::StringTaken(StringTaken::OtherSeed), &view);
+    assert_eq!(typed(&mut s, SHARE_C, &view).keys, 1);
+    assert_eq!(s.correction.key_mark(), None);
+}

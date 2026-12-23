@@ -1155,7 +1155,12 @@ pub struct AddChild {
 /// Keep this key for a check: the check a flow's store gave up, moved in whole (the key and what
 /// it was read from; never `Clone`, not `Debug`, wiped as it drops). `main`'s `Keys::check_keep`
 /// and `check_keep_codex32`.
-pub struct KeepCheck(pub faraday_keys::TakenCheck);
+pub struct KeepCheck {
+    /// The check taken of the key.
+    pub taken: faraday_keys::TakenCheck,
+    /// What the key carries where a string of it came by a correction (`docs/CODEX32.md` §8.4).
+    pub mark: Option<Mark>,
+}
 
 /// `KeepCheck`'s refusal: `main`'s refusal, and the check moved back whole where it was not kept,
 /// for the flow to hold again. A session that is moving (the lock that follows wipes all) and a

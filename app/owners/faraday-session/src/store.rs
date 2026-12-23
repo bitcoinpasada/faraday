@@ -388,13 +388,13 @@ impl Store {
     pub(crate) fn keep_check(
         &mut self,
         c: &Compute,
-        taken: faraday_keys::TakenCheck,
+        keep: faraday_kernel::session::KeepCheck,
         vaults: &faraday_keys::vault::OpenVaults,
     ) -> Result<KeyId, faraday_kernel::session::NotKept> {
         use faraday_kernel::session::NotKept;
         let fp = self
             .keys
-            .keep_taken(c, taken, "", vaults)
+            .keep_taken(c, keep.taken, "", vaults)
             .map_err(|(why, check)| NotKept { why, check })?;
         let Some(record) = self.keys.find(fp).map(|info| info.id) else {
             return Err(NotKept {
@@ -406,6 +406,9 @@ impl Store {
         self.next = self.next.saturating_add(1);
         self.slots.push(Slot { id, record });
         self.sync();
+        if let Some(mark) = keep.mark {
+            self.note_mark(id, mark);
+        }
         Ok(id)
     }
 

@@ -487,9 +487,13 @@ impl State {
         self.form() == Form::Codex32
     }
 
-    /// Whether the form offers to make more of the set the strings in are of.
+    /// Whether the form offers to make more of the set the strings in are of: not while a backup's
+    /// round asks for one string, which goes to the session.
     pub(crate) fn offers_more(&self) -> bool {
-        self.corrects() && !self.checking.on() && self.parts.offers_more()
+        self.corrects()
+            && !self.checking.on()
+            && self.wanted_string().is_none()
+            && self.parts.offers_more()
     }
 
     /// What the strings in make now in place of the key: pressed, and `k` of them typed.
@@ -501,7 +505,10 @@ impl State {
     /// Whether strings that make the key go on now. While more of the set is to be made they wait
     /// for `k` typed: what the open vaults keep makes up a key's strings, not a worksheet's.
     pub(crate) fn goes_on(&self) -> bool {
-        self.making.is_none() || !self.parts.offers_more() || self.parts.makes_more()
+        self.making.is_none()
+            || !self.corrects()
+            || !self.parts.offers_more()
+            || self.parts.makes_more()
     }
 
     /// A field of the page has the keys by its own route: the line, the passphrase, or the grid

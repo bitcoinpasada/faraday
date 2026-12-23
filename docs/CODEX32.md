@@ -371,8 +371,10 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   the boxes**. The keyboard on screen is the codex32 one, with `?` while
   the tick is on and without it in the re-entry; it has the `1` of `ms1`,
   which `main`'s lacked. The difference is on purpose: without it no whole
-  string could be typed there. The Seed card loads no key, so it notes no
-  mark. Tested in
+  string could be typed there. The Seed card's Result says the
+  mark beside the fingerprint, and Keep this key loads the key with it
+  (`KeepCheck`), which `main`'s did not. A stick put in takes a proposal
+  and a string checked off either form with the line. Tested in
   `app/features/faraday-add-key/src/correct_tests.rs`,
   `app/features/faraday-seed-checks/src/parts_tests.rs`, the wallet's chart
   in `app/features/faraday-wallets/src/tests.rs` and, by presses, in the
@@ -470,8 +472,13 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   shares made by hand** (§6.3, §5.3) goes on to the form with Make the
   rest pressed and the strings in all the Scheme card's. With either
   pressed the strings wait for k typed: neither the secret alone nor what
-  an open vault keeps then loads the key, since a key loaded closes the
-  form with its strings, and the rest could no longer be made from them.
+  an open vault keeps then loads the key, by Enter or Add key either,
+  since a key loaded closes the form with its strings, and the rest could
+  no longer be made from them. Pressed off, the key loads. Where the cards
+  still hold a set whose key is not locked in, they ask before it goes:
+  Discard brings them up on the strings just typed, Keep going leaves them
+  on the set they hold. Begun for Make a new wallet, Lock in fills its
+  slot.
   New key's Start
   card then reads "Add a key you have · Type codex32 strings". Its first card is the
   strings it is made from and, for Make the rest, how many strings in all

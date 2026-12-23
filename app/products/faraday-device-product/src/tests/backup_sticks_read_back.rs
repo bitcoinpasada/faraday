@@ -481,6 +481,9 @@ fn string_a_for_the_vault(given: Run) -> Run {
     super::create_codex32::typing(&mut run, HAND_MADE[1]);
     run.input(Input::Key(Key::Enter));
     run.rest();
+    // The codex32 cards make the rest of the set, and what they lock in fills the slot.
+    super::create_codex32::rest_made(&mut run);
+    press(&mut run, &super::create_codex32::sheet(faraday_codex_shares::Press::Next));
     let plan = own(BackUp::Board(Box::new(BoardPress::Plan(
         Ready::PaperAndVault,
     ))));

@@ -115,6 +115,9 @@ pub(super) fn a_string_made_here_open(kit: &Kit) -> Run {
     typing(&mut run, HAND_MADE[1]);
     run.input(Input::Key(Key::Enter));
     run.rest();
+    // The codex32 cards make the rest of the set, and what they lock in fills the slot.
+    super::create_codex32::rest_made(&mut run);
+    press(&mut run, &super::create_codex32::sheet(faraday_codex_shares::Press::Next));
     // Check's It matches, then Back up now: the plan opens filled with the set's strings.
     for _ in 0..2 {
         press(&mut run, &create_continue());

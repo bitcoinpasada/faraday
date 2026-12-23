@@ -55,18 +55,31 @@ pub struct Found {
 plain_at_lock!(Found);
 
 /// Check a string on one form: off when the form opens.
-#[derive(AtLock)]
 pub struct Checking {
-    #[lock(session)]
     on: bool,
-    #[lock(session)]
     found: Option<Found>,
     /// The worksheet of the string checked, in the verification form.
-    #[lock(typed)]
     sheet: Wiped<Option<StringCheck>>,
     /// Every row of the worksheet is shown, not its final row alone.
-    #[lock(session)]
     whole: bool,
+}
+
+/// The worksheet is every character of the string typed.
+impl AtLock for Checking {
+    fn holds(&self) -> Holds {
+        Holds::secret(self.sheet.is_some())
+    }
+
+    fn hide(&mut self) {}
+
+    /// The string typed goes with a stick, and so does what was found of it.
+    fn stick_arrived(&mut self) {
+        self.forget();
+    }
+
+    fn at_lock(&mut self) {
+        *self = Checking::new();
+    }
 }
 
 impl Default for Checking {

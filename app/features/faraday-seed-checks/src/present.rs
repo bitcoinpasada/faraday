@@ -332,6 +332,7 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
             if let Some(line) = warning {
                 blocks.push(lost(line.clone()));
             }
+            blocks.extend(f.mark().map(faraday_present::correction::mark_line));
         }
         Some(SeedAnswer::Not(without)) => {
             blocks.push(lost(Text::of(s.app_not_wallet_key)));
@@ -680,6 +681,8 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
         Shown::made(Text::formatted(format_args!("{}", m.fingerprint))),
         false,
     )];
+    // It stays beside any comparison of the fingerprint (`docs/CODEX32.md` §8.4).
+    blocks.extend(f.mark().map(faraday_present::correction::mark_line));
     if let Some(w) = m.without {
         blocks.push(fact(
             s.seed_check_without,

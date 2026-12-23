@@ -292,7 +292,16 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
 /// From the first card of a set begun on strings typed in: the rest made, its sheets read, each
 /// string made skipped, and Lock in.
 pub(super) fn rest_made(run: &mut Run) {
+    rest_shown(run);
+    run.scroll_to(&sheet(S::Lock));
+    tap(run, &sheet(S::Lock));
+}
+
+/// The same up to the card of the set made, with Lock in not pressed.
+pub(super) fn rest_shown(run: &mut Run) {
     for _ in 0..2 {
+        // The Worksheets card is longer than the window: its way on is scrolled to.
+        run.scroll_to(&sheet(S::Next));
         assert!(
             has(run, &sheet(S::Next)),
             "the codex32 cards stand on the strings typed: {:?}",
@@ -303,8 +312,6 @@ pub(super) fn rest_made(run: &mut Run) {
     // A set of 2 of 3 with two strings typed has one more to make.
     tap(run, &sheet(S::Skip));
     tap(run, &sheet(S::Skip));
-    run.scroll_to(&sheet(S::Lock));
-    tap(run, &sheet(S::Lock));
 }
 
 /// Shares A and C of a 2-of-3 set `hand` of the 16-byte seed 5a5a…5a, which no sample uses, as a

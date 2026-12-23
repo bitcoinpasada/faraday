@@ -63,7 +63,8 @@ pub enum Msg {
     NewShares,
     /// The worksheet went on with shares made by hand: it closes, and Add a key opens on its
     /// codex32 form, Make the rest on with the Scheme card's strings in all. Begun for Make a new
-    /// wallet's slot, its key goes back as [`Msg::SlotHeld`]'s does.
+    /// wallet's slot, the worksheet opened on the strings typed fills it, and a key loaded from the
+    /// form goes back as [`Msg::SlotHeld`]'s does.
     Codex32ByHand {
         /// The worksheet was begun for a wallet's slot.
         slot: bool,

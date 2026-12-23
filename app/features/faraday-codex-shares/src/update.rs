@@ -193,9 +193,10 @@ impl Feature for CodexShares {
                         if state.make().ready_to_lock() {
                             let made_here = state.make().given_kind().is_none();
                             state.lock_made();
-                            // A set made here is held until its backup is done (`main`'s
-                            // made-here mark); one typed in or corrected is not.
-                            if let (Some(key), true) = (key, made_here) {
+                            // The set's facts go to the wallet it was begun for, whichever way it
+                            // came. A set made here is also held until its backup is done
+                            // (`main`'s made-here mark); one typed in or corrected is not.
+                            if let Some(key) = key {
                                 let (k, n) = state.make().k_n();
                                 let locked = Locked {
                                     key,
@@ -204,9 +205,12 @@ impl Feature for CodexShares {
                                     n,
                                     length: state.make().length().chars(),
                                 };
-                                return Effects::none()
-                                    .change(Hold(key), false, |_, ()| Msg::Held)
-                                    .out(Out::Locked(locked));
+                                let fx = Effects::none().out(Out::Locked(locked));
+                                return if made_here {
+                                    fx.change(Hold(key), false, |_, ()| Msg::Held)
+                                } else {
+                                    fx
+                                };
                             }
                         }
                     }

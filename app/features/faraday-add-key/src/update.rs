@@ -238,7 +238,7 @@ pub(crate) fn blocked(state: &State, view: &View<'_>, recovering: bool) -> Optio
     let form = state.form();
     if recovering
         && matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor)
-        && !state.parts.ready(form)
+        && !(state.parts.ready(form) && state.goes_on())
     {
         return Some(Refusal::NotReady);
     }

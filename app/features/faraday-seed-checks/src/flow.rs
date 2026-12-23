@@ -7,6 +7,7 @@
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_forms::Form;
+use faraday_kernel::session::Mark;
 use faraday_kernel::{AtLock, Holds, KeyId, Public, Waiting, Wiped};
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
@@ -92,6 +93,8 @@ pub(crate) struct Facts {
     pub(crate) words: Option<usize>,
     /// The session's key this is, taken as loaded; `None` where the check holds a key of its own.
     pub(crate) loaded: Option<KeyId>,
+    /// What the key carries where a string of it came by a correction (`docs/CODEX32.md` §8.4).
+    pub(crate) mark: Option<Mark>,
 }
 
 /// Why a card does not go on.
@@ -322,10 +325,17 @@ impl Flow {
     /// Whether a correction is shown that Continue, and a keyboard's Enter, takes a step on: never
     /// the step that takes boxes no one read, which its own button does alone.
     pub(crate) fn correction_goes_on(&self) -> bool {
-        matches!(
-            self.correction.step(),
-            Some(Fix::Caution | Fix::Pairs | Fix::Repairs)
-        )
+        match self.correction.step() {
+            Some(Fix::Caution | Fix::Repairs) => true,
+            // The last page's ways on are its own buttons: how the string came to be wrong.
+            Some(Fix::Pairs) => self.correction.page().is_some_and(|(at, of)| at + 1 < of),
+            _ => false,
+        }
+    }
+
+    /// What the seed read carries where a string of it came by a correction.
+    pub(crate) fn mark(&self) -> Option<Mark> {
+        self.facts.and_then(|x| x.mark)
     }
 
     /// Whether the Seed card shows the Krux code form: its two ways to a code, and nothing typed.
@@ -491,6 +501,8 @@ impl AtLock for Flow {
     fn stick_arrived(&mut self) {
         AtLock::stick_arrived(&mut self.pass);
         AtLock::stick_arrived(&mut self.ways);
+        AtLock::stick_arrived(&mut self.correction);
+        AtLock::stick_arrived(&mut self.string_check);
     }
 
     fn at_lock(&mut self) {
