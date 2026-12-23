@@ -127,12 +127,13 @@ fn the_end_card_draws_where_the_seed_is_kept() {
     let _ = typed_back(&mut state, &cx);
     let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
     for compact in [false, true] {
-        let (texts, _) = drawn(&state, &cx, compact);
+        // A line of the chart may wrap.
+        let texts = drawn(&state, &cx, compact).0.join(" ");
         for want in [
             Text::fill(EN.glance_place, &["1"]).as_str(),
             EN.mscheck_yours_single,
         ] {
-            assert!(texts.iter().any(|t| t == want), "{want}: {texts:?}");
+            assert!(texts.contains(want), "{want}: {texts}");
         }
     }
 }
