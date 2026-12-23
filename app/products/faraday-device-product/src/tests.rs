@@ -2013,8 +2013,10 @@ fn making_a_wallet_on(mut run: Run) -> Run {
     if has(&run, &make) {
         run.touch(&make);
     } else {
-        // Home leads with the backup to finish, which opens Wallets: its own button.
-        run.touch_where(|p| p.kind() == "faraday-home.FinishBackup");
+        // Home leads with the backup to finish: Wallets has the button too.
+        run.touch(&Press::App(AppPress::Open(Page::Device(
+            faraday_device::Page::WALLETS,
+        ))));
         run.rest();
         run.touch_where(|p| p.kind() == "faraday-wallets.Make");
     }

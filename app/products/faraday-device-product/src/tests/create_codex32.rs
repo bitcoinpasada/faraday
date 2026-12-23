@@ -204,7 +204,9 @@ fn the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad() {
         tap(&mut run, &sheet(S::Next));
         assert!(!has(&run, &sheet(S::Next)), "the codex32 cards are down");
         assert!(
-            shows(&run, "codex32 cash · 2 of 3"),
+            run.page_lines()
+                .iter()
+                .any(|l| l.contains("codex32 cash · 2 of 3")),
             "Check names the set: {:?}",
             run.texts()
         );

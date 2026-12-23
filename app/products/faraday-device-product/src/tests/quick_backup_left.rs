@@ -9,6 +9,13 @@ use faraday_strings::EN;
 use super::backup_release::{key_back_at, locked_with, press};
 use super::*;
 
+/// The page's lines but Back's, which names where the page was opened from.
+fn lines(run: &mut Run) -> Vec<String> {
+    let mut lines = run.page_lines();
+    lines.retain(|l| !l.starts_with("Back to "));
+    lines
+}
+
 /// Invariant: Continue the backup of the key, on Home on the small panel and in the session pane on a wide window, opens the quick paper backup on Make a copy, where it was left.
 /// Regression: Home's lead opened the Wallets page and the pane's row the key's details, so the backup under way had to be looked for.
 /// Owner: app
@@ -22,7 +29,7 @@ fn continue_the_backup_opens_the_screen_that_was_left() {
             press(&mut run, &create_flow(FlowPress::continue_hit()));
         }
         let left = run.page();
-        let says = run.page_lines();
+        let says = lines(&mut run);
         assert!(
             says.iter().any(|l| l.contains(EN.quick_more_ways)),
             "{says:?}"
@@ -38,6 +45,6 @@ fn continue_the_backup_opens_the_screen_that_was_left() {
         });
         run.rest();
         assert_eq!(run.page(), left, "{size:?}: {:?}", run.texts());
-        assert_eq!(run.page_lines(), says, "{size:?}");
+        assert_eq!(lines(&mut run), says, "{size:?}");
     }
 }
