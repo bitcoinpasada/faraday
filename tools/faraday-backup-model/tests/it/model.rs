@@ -1193,6 +1193,10 @@ impl Model {
     /// copied from another open vault, and Faraday locked.
     fn by_hand(&mut self) {
         self.pull_stick();
+        // By the papers the plan was made of, whichever the key was loaded from since.
+        if self.bundle != self.flow_bundle {
+            self.other_bundle();
+        }
         for id in self.numbers.values().copied().collect::<Vec<Id>>() {
             if !self.m.look().open.iter().any(|o| o.id == id)
                 && let Some(name) = self.newest.get(&id).cloned()
@@ -1776,6 +1780,10 @@ impl Model {
         };
         self.filled |= flow.step == FlowStep::Lock;
         let Some(why) = flow.stopped else { return };
+        // What the card asks for is typed from the papers the plan was made of.
+        if !matches!(why, CopyStop::Another(..)) && self.bundle != self.flow_bundle {
+            self.other_bundle();
+        }
         match why {
             // The key from its copy on paper, with its strings.
             CopyStop::OnPaper(i)
