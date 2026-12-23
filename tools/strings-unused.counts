@@ -5,7 +5,7 @@ address_check 1
 backups 2
 bip85 14
 boot_import 1
-codex32 66
+codex32 63
 common 173
 compact 63
 compare 0
@@ -33,7 +33,7 @@ screens_home 8
 screens_parts 11
 screens_restore 15
 screens_settings 6
-screens_sheets 14
+screens_sheets 13
 screens_sidebar 14
 screens_spend 17
 screens_visit 20
@@ -50,5 +50,5 @@ tools 3
 transfer 2
 vanity 3
 vault 88
-vm_names 40
+vm_names 33
 wallet 10

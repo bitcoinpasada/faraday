@@ -760,6 +760,9 @@ fn record_seals(state: &mut State) {
         };
         let (vault, parent) = (o.vault_id, o.digest.replace(digest));
         state.summaries.sealed(&vault, parent, digest, count);
+        if let Some(id) = id {
+            crate::contents::remember(state, id);
+        }
     }
 }
 
@@ -1520,6 +1523,8 @@ fn made_vault(
         parents: Vec::new(),
         seen: None,
         wallets: Vec::new(),
+        contents: Default::default(),
+        contents_file: None,
     });
     let open = faraday_vault_unlock::Open {
         file: made.file,
@@ -1698,6 +1703,9 @@ fn opened_vault(
     // What the vault keeps is read before the owners that follow vaults are told.
     if !state.seal.sealing() {
         state.open.warm_kept(cx.compute, cx.view.session);
+        if let Some(id) = state.open.each().last().map(|o| o.id) {
+            crate::contents::remember(state, id);
+        }
         fx = fx.and(keys_read::start(state, cx));
     }
     // The vault is open: told to every owner that follows vaults (03 §7).
@@ -1765,7 +1773,7 @@ fn opened_vault(
         (None, _) => fx,
     };
     // A backup flow asked for this file: it is told which vault is open.
-    let fx = fx.and(crate::flow_unlock::opened(state, from));
+    let fx = fx.and(crate::flow_unlock::opened(state, from, cx));
     match key_file {
         Some(key) => fx.change(faraday_kernel::session::RemoveFile(key), false, |_, _| {
             Msg::Removed
@@ -1827,6 +1835,8 @@ pub(crate) fn keep(
         parents: Vec::new(),
         seen: sha.map(|d| (count, d)),
         wallets: Vec::new(),
+        contents: Default::default(),
+        contents_file: None,
     });
     // The plans of the vaults open, and its own, may record a copy sealed more often.
     if crate::seals::unlocked(state, &vault, count, asks) {

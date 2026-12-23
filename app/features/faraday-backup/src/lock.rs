@@ -11,11 +11,13 @@ use faraday_kernel::vaults::{
     vault_others, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public, View};
-use faraday_plan::{Answers, At, Item, Shape, Spot, What, holds_at};
+use faraday_plan::{Answers, At, Item, Shape, Spot, What};
 use faraday_text::Text;
 
 use crate::files::FILE_ITEMS;
+use crate::plain_files::secret_file_seed;
 use crate::state::Stage;
+use crate::stick_files::made_here;
 use crate::{BackUp, Out, Own, Page, Refusal};
 
 /// The wallet's checklist as Lock and write hands it to the backup flow: public values only.
@@ -46,6 +48,8 @@ pub struct Handover {
     pub public: Vec<(Text, [u8; 32])>,
     /// The names of the seeds' files for the stick of files, each in the Outbox as a secret.
     pub seed_files: Vec<Text>,
+    /// The files made for the sticks at places, each in the Outbox.
+    pub stick_files: Vec<faraday_present::wallet_files::StickFile>,
     /// The blank templates are printed.
     pub printed: bool,
     /// The descriptor was shown as a code.
@@ -250,8 +254,8 @@ impl BackUp {
         self.remark();
     }
 
-    /// The first file the plan keeps on a stick that is not written there: one no item of the
-    /// checklist makes for its stick, or the words of a seed that is not loaded; else a stick that
+    /// The first file the plan keeps on a stick that is not written there: one neither an item of the
+    /// checklist nor Lock and write makes for its stick, or the words of a seed that is not loaded; else a stick that
     /// carries nothing. Asked of the plan as it is handed over, at Make the
     /// checklist and at Lock and write, so that nobody stands past the lock with a stick that cannot
     /// be written.
@@ -259,15 +263,17 @@ impl BackUp {
         // The plan as it is handed over: a key removed since still counts there.
         let mapped = self.kept_mapped()?;
         let away = |w: &What| {
-            let seed = w.words_file_seed().and_then(|i| self.shape().seeds.get(i));
+            let seed = secret_file_seed(*w).and_then(|i| self.shape().seeds.get(i));
             seed.is_some_and(|s| !s.here)
         };
-        let label = |w: What| w.label(self.kept_shape(), "");
-        if let Some((_, w)) = mapped.files_not_made().next() {
-            return Some(Refusal::FileNotWritten(label(w)));
+        let mut others = mapped.files_not_made();
+        if let Some((_, w)) = others.find(|&(at, w)| !made_here(at, w)) {
+            return Some(Refusal::FileNotWritten(self.file_label(w)));
         }
-        if let Some(w) = holds_at(&mapped.map, At::Files).into_iter().find(away) {
-            return Some(Refusal::FileNeedsKey(label(w)));
+        let on_a_stick = |s: &&Spot| matches!(s.at, At::Stick(..) | At::Files);
+        let mut kept = mapped.map.iter().filter(on_a_stick);
+        if let Some((w, _)) = kept.find_map(|s| s.holds.iter().find(|(w, _)| away(w))) {
+            return Some(Refusal::FileNeedsKey(self.file_label(*w)));
         }
         let empty = |s: &Spot| matches!(s.at, At::Stick(..) | At::Files) && s.holds.is_empty();
         let empty = mapped.map.iter().any(empty);
@@ -301,7 +307,15 @@ impl BackUp {
             return Some(Refusal::ItemsLeft);
         }
         // A key that came or went since Make the checklist has changed what the plan is to keep.
-        self.kept_nowhere()
+        self.kept_nowhere().or_else(|| self.string_not_here(view))
+    }
+
+    /// The plan's answers with what this Lock and write makes as the text file in a picture's place
+    /// marked (`main`'s `marked.wrote`).
+    fn answers_written(&self) -> Answers {
+        let mut answers = self.answers().clone();
+        answers.wrote(self.kept_shape());
+        answers
     }
 
     /// Costs a PBKDF2 per key record of each vault of the plan. The open vault each vault of the
@@ -367,9 +381,11 @@ impl BackUp {
             })
         });
         let vaults = vaults.collect::<Option<Vec<_>>>();
+        let mut plan = self.plan_save(wallet, cx);
+        plan.answers = self.answers_written();
         let ask = BackupLock {
             vaults: vaults.ok_or(Refusal::UnlockFirst)?,
-            plan: self.plan_save(wallet, cx),
+            plan,
         };
         Ok(FlowFx::<BackUp>::none().change(ask, false, |_, done| {
             faraday_kernel::FlowMsg::Own(Own::LockAnswered(done))
@@ -385,7 +401,9 @@ impl BackUp {
     ) -> FlowFx<BackUp> {
         let none = FlowFx::<BackUp>::none;
         let handed = match done {
-            Ok(()) => self.hand_over(cx),
+            // A second press asked too, before the first was answered: the first goes on.
+            Ok(()) if self.putting() => return none(),
+            Ok(()) => self.make_stick_files(cx),
             Err(why) => {
                 self.vaults_reread(cx);
                 Err(match why {
@@ -400,14 +418,14 @@ impl BackUp {
             }
         };
         match handed {
-            Ok(handover) => none().out(Out::LockAndWrite(Box::new(handover))),
+            Ok(fx) => fx,
             Err(why) => none().note(why),
         }
     }
 
     /// Costs what `opens` costs. The wallet's checklist, for the backup flow, as long as nothing has
     /// come to refuse Lock and write since it was pressed: a file may have left the Outbox.
-    fn hand_over(&self, cx: &Ctx<'_>) -> Result<Handover, Refusal> {
+    pub(crate) fn hand_over(&self, cx: &Ctx<'_>) -> Result<Handover, Refusal> {
         if let Some(why) = self.lock_refusal(&cx.view) {
             return Err(why);
         }
@@ -435,7 +453,7 @@ impl BackUp {
         let m = self.marks();
         Ok(Handover {
             shape: self.kept_shape().clone(),
-            answers: self.answers().clone(),
+            answers: self.answers_written(),
             checksum: Text::of(wallet.policy.checksum()),
             id: wallet.policy.id(),
             same: wallet_same(&wallet.policy),
@@ -453,6 +471,7 @@ impl BackUp {
                 .collect::<Option<_>>()
                 .ok_or(Refusal::ItemsLeft)?,
             seed_files: out(Item::SeedFiles),
+            stick_files: Vec::new(),
             printed: m.printed,
             shown: m.shown,
             envelopes: m.envelopes,

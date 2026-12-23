@@ -151,6 +151,15 @@ impl Made {
     pub fn wire(&self) -> &[u8] {
         &self.wire
     }
+
+    /// Costs what [`pair`] costs: the pair the code went to the Outbox as when it was made.
+    #[must_use]
+    pub fn pair(&self, c: &Compute) -> PutOutboxPairBeside {
+        let envelope = faraday_keys::kef::unwrap(&self.wire).ok();
+        let picture = self.picture();
+        let made_with = (self.version, self.count);
+        pair(false, envelope.as_ref(), &self.wire, picture, made_with, c)
+    }
 }
 
 /// What a toast says once the Outbox answered the pair.

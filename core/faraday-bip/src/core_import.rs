@@ -24,6 +24,8 @@
 use alloc::string::String;
 use core::fmt::Write;
 
+use faraday_crypto::work::Compute;
+
 use crate::policy::{Template, WalletPolicy};
 
 /// The last address index the import covers. Core's default gap limit
@@ -124,4 +126,26 @@ pub fn import_descriptors_pair(policy: &WalletPolicy) -> Option<String> {
         request(&receive, false),
         request(&change, true)
     ))
+}
+
+/// Costs a parse of a wallet and three checksums. Whether `text` is a file [`import_descriptors`] or
+/// [`import_descriptors_pair`] writes for the wallet its first descriptor describes: the same byte
+/// for byte, so that it holds nothing else.
+pub fn is_import_file(c: &Compute, text: &str) -> bool {
+    let first = text
+        .split_once("\"desc\": \"")
+        .and_then(|(_, after)| after.split(['#', '"']).next());
+    let Some(first) = first else { return false };
+    let multipath = first.replace("/0/*", "/<0;1>/*");
+    let Ok(policy) = WalletPolicy::parse_any(c, &multipath) else {
+        return false;
+    };
+    if policy.silent().is_some() {
+        return false;
+    }
+    let descriptor = policy.to_descriptor_checksummed();
+    let whole = |rescan| import_descriptors(&descriptor, rescan) == text;
+    whole(Rescan::Start)
+        || whole(Rescan::Now)
+        || import_descriptors_pair(&policy).is_some_and(|pair| pair == text)
 }

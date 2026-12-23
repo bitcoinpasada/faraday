@@ -327,7 +327,10 @@ own row, in the order the person chooses, and unlocks nothing by itself
   proved, and the stick the file was pressed from goes back to a new vault
   beside its files) and offers **A new vault beside it** (the plan's vault becomes new, written beside that
   file at step 6) or **Use another stick** (back to step 2 for that
-  place, which locks first when a vault is already open).
+  place, which locks first when a vault is already open);
+  in the round after the lock (§15.8) it offers neither, since the plan would
+  forget a vault that is sealed and on its sticks: a vault the round adds comes
+  off the plan again on the board.
 
 ### 4.4 Make the key
 
@@ -452,7 +455,8 @@ inserted before step 2.
 
 - **One step's card at a time** on the flow container (FLOW-CONTAINER;
   DESIGN §4.14), the head reading the kind ("Secure Boot keys", "GPG
-  key", "Bitcoin wallet") then "Step 2" (no total: the cards a plan
+  key") or a wallet's name ("Backup of Savings"; "Bitcoin wallet" for one
+  with no name) then "Step 2" (no total: the cards a plan
   skips change it); the earlier cards are rows in Your choices, "{card}"
   and its value, a press on one opening it. Steps 2 and 6 hold one
   sub-card per stick, each closing with its place and label when done.
@@ -688,11 +692,27 @@ and matched. A write made on the stick visit page does not count
   plan's stick of files are handed over by name, as the plan asks for
   them at that moment (`files_out`: made for these answers, this wallet's
   name and the keys loaded, and in the Outbox unchanged), and each goes to
-  the one stick the plan names for it and to no other. A file the plan
-  keeps on a stick at a place (a seed's words, SeedQR or passphrase, a
-  codex32 string, a Krux code, the description, a share, the software's
-  own file) is not made on next yet (§17.12 item 6): Make the checklist and
-  **Lock and write** refuse it, naming the file. Past the lock the flow
+  the one stick the plan names for it and to no other. The description,
+  a share and the software's own file kept on a stick at a place are made
+  by **Lock and write** itself, once the vaults are sealed, and handed
+  over once every one is in the Outbox; one that does not come to be
+  stops the lock, naming the file, and takes the others out again
+  (`stick_files.rs`). A seed's words, SeedQR and passphrase kept there are
+  made with them, each let out by the hold held for that one file
+  (`plain_files.rs`): asked at the drop on the board, else at **Lock and
+  write**, one file at a time before the vaults are asked. The hold is kept
+  while the file is on a stick of the plan and its key is loaded, and goes
+  with the backup and at a lock; a file whose key is not loaded stops the
+  plan by name, and so does the SeedQR of words that are not English. A
+  codex32 string's file is let out the same way, from the string the key
+  holds in this session; one that is not here stops **Lock and write**, by
+  its share and its set, before any hold is asked. A Krux code is no
+  secret and asks nothing: its stick takes the two files its item made,
+  found in the Outbox by their SHA-256, or put there again where it has
+  neither, and handed over by the names they have there: beside another
+  file of the name in Files they are given the next free one. Another file
+  under one of the names in the Outbox stops the lock and is not replaced. On an older plan's stick of files nothing makes either, and
+  Make the checklist refuses it by name. Past the lock the flow
   asks again: a stick owed a file, one whose file is gone, one whose seed's
   file is no longer marked a secret and one with nothing to write are
   refused with the reason and never read written, in a line kept over a
@@ -700,7 +720,14 @@ and matched. A write made on the stick visit page does not count
   file or sheet goes over with its SHA-256, kept over a lock, and other
   bytes under its name are refused too; made again on the wallet's own
   Public files, which past the lock makes with the plan's answers (as many
-  keys left off each split sheet), it is the plan's from then on. At Done
+  keys left off each split sheet), it is the plan's from then on. A
+  picture kept on a stick at a place is read back off it decoded, as
+  §17.13 item 7 has it: what each must read as (`ReadBack`: a public one's
+  SHA-256 of what its code holds, a SeedQR's key by its fingerprint) goes
+  over with the files and is kept over a lock. One that does not read is
+  written once more over itself, under the name it was written as. A
+  picture on the stick of files or of the public files is compared by its
+  bytes alone, as on main. At Done
   every file written moves from the Outbox to Files, the vaults with them,
   each in place of older copies of the same vault there:
   the next lock drops a seed's file there, and a copy deleted off its stick
@@ -771,10 +798,10 @@ and matched. A write made on the stick visit page does not count
   (owner, 2026-10-14), short of a secret file. Where the plan's map puts
   them on a stick that also keeps a vault copy (a board edit), the flow writes them there, with no warning and
   nothing blocked. A secret file never shares their stick, so a plan
-  accepted at the lock can be written: the stick is chosen as above,
-  and **Lock and write** refuses a plan that would still put a secret
-  file on it, before anything is sealed or made, naming the file and
-  the stick (`backup_flow_public_secret`). The backup's Learn page
+  accepted at the lock can be written: where the stick chosen as above
+  keeps a secret file, the public files get a stick of their own
+  (`plan_of`). A stick that would still take both is refused at the write,
+  naming the file and the stick (`backup_flow_public_secret`). The backup's Learn page
   states, as a fact, that a stick of public files is read on the online
   computer that runs the software or prints the sheets, and that
   whatever else is on that stick goes there with it (§14 item 6).

@@ -67,7 +67,7 @@ pub(super) fn pull_sheet(run: &Run) -> bool {
 }
 
 /// The passphrase typed twice and Make the code pressed, on the Krux code item; the code is made.
-fn make_the_code(run: &mut Run) {
+pub(super) fn make_the_code(run: &mut Run) {
     press(run, &own(B::KefPass(PassPress::Box(Which::First))));
     run.typed(PASS);
     press(run, &own(B::KefPass(PassPress::Box(Which::Again))));
@@ -85,6 +85,14 @@ fn make_the_code(run: &mut Run) {
         run.rest();
     }
     assert!(made(run), "the code is made: {:?}", run.texts());
+}
+
+/// Check my code pressed, and the passphrase the code was made under typed.
+pub(super) fn check_the_code(run: &mut Run) {
+    press(run, &own(B::KefCheck));
+    press(run, &own(B::KefCheckPass(PassPress::Box(Which::First))));
+    run.typed(PASS);
+    press(run, &back_up_continue());
 }
 
 /// A new wallet made by presses on `run` and its Back up's plan made the standard way with seed
@@ -145,13 +153,7 @@ fn at_the_code_made(run: Run) -> (Run, usize) {
 fn with_no_camera_a_krux_code_on_paper_is_done_once_checked() {
     let (mut run, before) = at_the_code_made(Run::start_at(1366, 768, 96));
     assert!(!has(&run, &own(B::KefScan)), "no Scan my copy");
-    press(&mut run, &own(B::KefCheck));
-    press(
-        &mut run,
-        &own(B::KefCheckPass(PassPress::Box(Which::First))),
-    );
-    run.typed(PASS);
-    press(&mut run, &back_up_continue());
+    check_the_code(&mut run);
     let texts = run.texts();
     assert!(
         texts.iter().any(|t| t == EN.kef_checked),

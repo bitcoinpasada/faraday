@@ -66,6 +66,22 @@ impl Codes {
             Self::Whole { name, .. } => vec![name.clone()],
         }
     }
+
+    /// What each picture's code holds, in the order [`Codes::names`] names them (`main`'s
+    /// `picture_payloads`): the text itself for one code, else each part; none when the text cannot
+    /// be sent as parts. Costs what [`Codes::names`] costs; no code is drawn.
+    #[must_use]
+    pub fn payloads(&self) -> Vec<Vec<u8>> {
+        match self {
+            Self::Text { text, .. } if !fits_one_code(text) => {
+                faraday_qr::bbqr::encode('U', text.as_bytes(), PARTS_AT)
+                    .map(|parts| parts.iter().map(|p| p.as_bytes().to_vec()).collect())
+                    .unwrap_or_default()
+            }
+            Self::Text { text, .. } | Self::Whole { text, .. } => vec![text.as_bytes().to_vec()],
+            Self::Parts(parts) => parts.iter().map(|(_, t)| t.as_bytes().to_vec()).collect(),
+        }
+    }
 }
 
 /// The part size of BBQr pictures (`main`'s `QR_PARTS[1]`).

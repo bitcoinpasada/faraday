@@ -502,6 +502,9 @@ macro_rules! words_screens_backup {
     /// Refusal of the checklist and of Lock and write: the plan keeps a file on a stick that is not
     /// written there yet. `{}`: the file as the plan names it.
     backup_file_not_written: "{} cannot be written to a stick yet; keep it on paper or in a vault",
+    /// Refusal of Lock and write: a file the plan keeps on a stick could not be made. `{}`: the file
+    /// as the plan names it.
+    backup_file_not_made: "{} could not be made for its stick; keep it another way",
     /// The same for a seed's file while its key is not loaded. `{}`: the file as the plan names it.
     backup_file_needs_key: "Load the key of {} first: the plan keeps it on a stick",
     /// The same for a stick the plan puts nothing on.

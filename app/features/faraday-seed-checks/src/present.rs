@@ -995,8 +995,9 @@ impl ShowFlow for Flow {
     }
 
     /// Check a multisig setup's page title, which its container's heading carries.
-    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
-        self.for_check.then_some(show.strings().mscheck_title)
+    fn page_title(&self, show: &Show<'_>) -> Option<Text> {
+        self.for_check
+            .then(|| Text::of(show.strings().mscheck_title))
     }
 
     fn choice(&self, a: &crate::Answer, show: &Show<'_>) -> ChoiceLine {

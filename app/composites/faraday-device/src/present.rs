@@ -91,6 +91,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         Page::Wallets(page) => Body::Wallets(Box::new(faraday_wallets_area::body(
             &state.wallets,
             page,
+            || state.visit(view),
             view,
             show,
         ))),

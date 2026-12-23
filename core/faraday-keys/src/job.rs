@@ -789,6 +789,13 @@ impl KeysLoaded {
         self.items.iter().map(|k| k.entry.fingerprint()).collect()
     }
 
+    /// The first key worked out as its fingerprint and all 32 bytes of what tells it from
+    /// another, and whether a passphrase made it: public.
+    pub fn first_identity(&self) -> Option<(Fingerprint, [u8; 32], bool)> {
+        let info = self.items.first()?.entry.info();
+        Some((info.fingerprint, info.id.0, info.has_passphrase))
+    }
+
     /// Whether the first key worked out is one of `policy`'s keys, all of it: the fingerprint
     /// `policy` names, and at that key's own path the same public key and chain code
     /// ([`KeysJob::check_at`], asked of the job before it ran). The fingerprint alone, four bytes,
