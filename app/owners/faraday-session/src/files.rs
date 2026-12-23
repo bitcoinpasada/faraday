@@ -16,8 +16,8 @@ use faraday_keys::{Keys, Refusal};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Sha256;
 use faraday_secrets::{
-    Exposure, Whole, classify, exposure, may_be_secret, picture_files, public_code,
-    sheet_holds_secret, text_holds_secret,
+    Exposure, Whole, classify, exposure, may_be_secret, picture_files, plain_among_holds_secret,
+    public_code, reads_otherwise_as_secret, sheet_holds_secret, text_holds_secret,
 };
 use faraday_text::Text;
 
@@ -82,13 +82,16 @@ pub(crate) struct Placed {
     pub changed: bool,
 }
 
-/// Costs a classification of each of the bytes' other readings (`faraday_codec::readings`: at
-/// most four, each linear in the file's length), and for bytes that read as no text and are
+/// Costs a classification of each of the bytes' other readings (`faraday_codec::readings`: four, or
+/// six where the bytes may be UTF-16, and one of the bytes as they are in lower case, each linear
+/// in the file's length), for bytes that pass for UTF-16 with a stretch of plain text among them a
+/// `text_holds_secret` of it, and for bytes that read as no text and are
 /// not `vouched`, what [`as_said`] costs for an enrolment file, an EFI image and a picture. Whether bytes
 /// read as a secret (`main`'s `put_item`, widened by SECURITY-MODEL, "What counts as secret
 /// text"): `faraday-secrets` classifies them, or any other reading of them (without a byte-order
 /// mark, as UTF-16 of either order, as Latin-1, with stray bytes as spaces, in lower case), as a
-/// kind anyone who has the file can use; or they are of no kind a reader names and read as no
+/// kind anyone who has the file can use; or a plain text among bytes that pass for UTF-16 holds a
+/// seed, a key or a share; or they are of no kind a reader names and read as no
 /// text in any of these forms, so nothing can be said of them, unless a whole read vouches for
 /// them: `vouched`, a put's own read of what the file is said to be ([`as_said`]), or else a
 /// Secure Boot enrolment file, an EFI image signed by a certificate it carries, or a picture
@@ -112,25 +115,27 @@ fn reads_as_secret_with(
     if exposure(kind) == Exposure::Secret {
         return true;
     }
-    if kind == FileKind::Other
-        && !vouched
-        && !text()
-        && ![
-            PublicFile::Enrolment,
-            PublicFile::EfiImage,
-            PublicFile::Picture,
-        ]
-        .into_iter()
-        .any(|what| as_said(c, what, bytes, kind))
-    {
-        return true;
+    if kind == FileKind::Other && !vouched {
+        // What passes for UTF-16 text may be a plain one behind a few odd bytes.
+        let secret = if text() {
+            plain_among_holds_secret(c, bytes)
+        } else {
+            ![
+                PublicFile::Enrolment,
+                PublicFile::EfiImage,
+                PublicFile::Picture,
+            ]
+            .into_iter()
+            .any(|what| as_said(c, what, bytes, kind))
+        };
+        if secret {
+            return true;
+        }
     }
     if picture_tells_secret(c, bytes) {
         return true;
     }
-    faraday_codec::readings::readings(bytes)
-        .iter()
-        .any(|t| exposure(classify(c, name, t.as_bytes())) == Exposure::Secret)
+    reads_otherwise_as_secret(c, name, bytes)
 }
 
 /// Whether `bytes` are hex digits alone, white space at the ends aside.
@@ -145,7 +150,11 @@ fn only_hex(bytes: &[u8]) -> bool {
 fn picture_tells_secret(c: &Compute, bytes: &[u8]) -> bool {
     faraday_codec::png::beside_the_drawing(bytes)
         .into_iter()
-        .flat_map(|aside| core::iter::once(aside).chain(aside.split(|b| *b == 0)))
+        .flat_map(|aside| {
+            // With no zero byte in it, the stretch is its one piece: the same bytes.
+            let pieces = aside.contains(&0).then(|| aside.split(|b| *b == 0));
+            core::iter::once(aside).chain(pieces.into_iter().flatten())
+        })
         .any(|piece| {
             core::str::from_utf8(piece).is_ok_and(|t| text_holds_secret(c, t))
                 || faraday_codec::readings::readings(piece)
@@ -561,8 +570,9 @@ impl Files {
 
     /// Costs a classification, for a vault a read of its header, for a file that starts as a proof
     /// a `Proof::parse` ([`timestamp::read`]). By the clock, in a release build on the build
-    /// machine: 0.2 to 0.5 s for a binary file of 18 MiB, 0.14 s for a picture of 4 MB, and 17 ms
-    /// for each KiB a picture of public codes holds beside its drawing ([`picture_tells_secret`]).
+    /// machine: 0.2 to 0.5 s for a binary file of 18 MiB, 0.14 s for a picture of 4 MB, and 0.14 to
+    /// 1.2 s, by what is written, for each MiB a picture of public codes holds beside its drawing
+    /// ([`picture_tells_secret`]).
     /// A file that came from a stick or a scan (`main`'s `put_item` into the Inbox). A file of a
     /// name the Inbox has, in letters
     /// of either case, with the same bytes, is that file read again: nothing changes. With other

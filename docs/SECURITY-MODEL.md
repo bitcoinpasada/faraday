@@ -133,10 +133,14 @@ internal error rather than carrying on.
 - **What counts as secret text** (owner, 2026-12-10). Before a file goes For the stick unsealed, its
   bytes are read for a secret in every common text form, not only lower-case UTF-8: a byte-order mark is
   dropped, UTF-16 (either order) and Latin-1 are decoded, and letter case is ignored before the words of
-  every seed list are looked for. Bytes that still do not read as text are never let out as public text:
+  every seed list are looked for. Any bytes may look like UTF-16 (a mark, a zero byte), so it is one
+  reading more: they are read byte for byte as well, and a stretch of plain text among them is looked
+  through for a seed, a key or a share.
+  Bytes that still do not read as text are never let out as public text:
   they need the person's hold, as any secret does. A harmless file in an odd encoding asks for a hold; a
   seed file saved by another tool never leaves unmarked. Built in the session's read of a file
-  (`reads_as_secret` in `faraday-session`, over `faraday_codec::readings`): an arrival in the Inbox,
+  (`reads_as_secret` in `faraday-session`, over `faraday_codec::readings`; Transfer asks the same of a
+  file it receives or sends): an arrival in the Inbox,
   a put into the Outbox and an Outbox file a lock carried are each read so. A file the reader names
   by a whole parse (a PSBT, a sealed file, a signed EFI image, an enrolment file, a picture of
   public codes) needs no hold for being binary. What a picture's file holds beside its drawing (a

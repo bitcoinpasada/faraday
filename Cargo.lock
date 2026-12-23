@@ -4283,6 +4283,7 @@ dependencies = [
  "faraday-files",
  "faraday-intake",
  "faraday-psbt",
+ "faraday-secrets",
  "faraday-tokens",
 ]
 

@@ -1317,7 +1317,7 @@ All in `tools/`, `layer = "tool"`; nothing a root ships depends on one (T1, `lin
 | `faraday-test-support` | `tools/faraday-test-support/` | `checks = "domain"` | none | the hostile-input sweep and the skip helper (07 §7.4, §9.2) |
 | `faraday-fontbake` | `tools/fontbake/` | | bip, crypto, organisms (the keyboards' keycaps) | bakes the fonts of `tools/fonts/` into `faraday-draw`'s `assets/` and `src/fonts_generated.rs` (`just fonts`) |
 | `costs-lint` | `tools/costs-lint/` | | none | who mints and takes `Compute` (§5.2) |
-| `op-cost` | `tools/op-cost/` | | bip, codec, crypto, entropy, files, intake, psbt | named costly operations' counts (F238); ~~core~~ |
+| `op-cost` | `tools/op-cost/` | | bip, codec, crypto, entropy, files, intake, psbt, secrets | named costly operations' counts (F238); ~~core~~ |
 | `faraday-crosscheck` | `tools/crosscheck/` | | the domain crates of `main`'s list but `faraday-core` (TS20); draw, for the picture requests alone | the cross-check server; `file_menu::sha256`'s use is its `hash` area's, now `faraday_crypto::sha256_whole` (section 10 §6) |
 
 The counting allocator `Counting` (`allocations() -> u64`, `reset()`) and the leak allocator `Leak`
