@@ -31,7 +31,7 @@ use super::{
     Contents, ORDINARY, Run, back_up, back_up_continue, contents, create_flow, files_press,
     files_press_visit, has,
 };
-use crate::Press;
+use crate::{AppPress, Press};
 
 const WIDE: (u16, u16, u16) = (1366, 768, 96);
 
@@ -748,6 +748,11 @@ fn a_krux_code_put_in_again_beside_an_older_one_is_on_its_stick() {
     let mut run = Run::start_with(fixtures, WIDE.0, WIDE.1);
     open_files(&mut run);
     run.touch_where(files_press_visit(|v| matches!(v, Visit::Copy(_))));
+    run.rest();
+    // Pulled with Files shown, the stick would bring up Unlock for the vault in the Outbox.
+    run.touch(&Press::App(AppPress::Open(crate::Page::Device(
+        faraday_device::Page::Home,
+    ))));
     run.rest();
     plug(&mut run, false);
     run.rest();
