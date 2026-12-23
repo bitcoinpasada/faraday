@@ -73,7 +73,7 @@ fn unlocked_after(run: &Run) -> Run {
 }
 
 /// Write to sticks reached with the plan's seed the one seed in its vault.
-fn at_write_with_one_seed() -> Run {
+pub(super) fn at_write_with_one_seed() -> Run {
     at_write_to_sticks_with(faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default())
 }
 

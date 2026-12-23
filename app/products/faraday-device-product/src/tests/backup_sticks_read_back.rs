@@ -20,7 +20,7 @@ use super::backup_flow_way_in::{backup_flow_page, kept_by};
 use super::backup_vault_save::at_the_plan_from;
 use super::create_codex32::HAND_MADE;
 use super::electrum_words::SEGWIT;
-use super::{ORDINARY, Run, back_up, back_up_continue, create_flow, has};
+use super::{Contents, ORDINARY, Run, back_up, back_up_continue, contents, create_flow, has};
 use crate::Press;
 
 const WIDE: (u16, u16, u16) = (1366, 768, 96);
@@ -345,6 +345,62 @@ fn a_codex32_string_is_on_the_stick() {
     let stick = saved_and_written(&mut run);
     let string = format!("string {}", HAND_MADE[0]);
     assert!(stick.contains(&string), "{stick:?}");
+}
+
+/// The one string that vault tab `from` keeps under Bitcoin keys moved to the other open vault, by its
+/// own page's Move to.
+fn string_moved(run: &mut Run, from: usize) {
+    run.touch(&Press::App(crate::AppPress::Open(super::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    run.rest();
+    let first = [Contents::Tab(from), Contents::Kind(0)];
+    for press in first {
+        let is = contents(move |c| *c == press);
+        run.bring_where(&is);
+        run.rest();
+        run.touch_where(is);
+        run.rest();
+    }
+    let item = contents(|c| matches!(c, Contents::Item(_)));
+    if run.draws_where(&item) {
+        run.touch_where(item);
+        run.rest();
+    }
+    for press in [Contents::MoveTo, Contents::CopyPick(0), Contents::CopyGo] {
+        let is = contents(move |c| *c == press);
+        run.bring_where(&is);
+        run.rest();
+        assert!(run.draws_where(&is), "{:?}", run.texts());
+        run.touch_where(is);
+        run.rest();
+    }
+    super::backup_vault_lacks::back_at_back_up(run);
+}
+
+/// Invariant: A codex32 string the plan keeps in a vault, found in another open vault, is brought to it by Move to on the string's own page: the vault's item, which waited for it, is done again with nothing typed and no Save into.
+/// Regression: Save into asks for the string to be typed, so with its paper lost there would be no way on.
+/// Owner: app
+#[test]
+fn move_to_brings_the_plans_string_to_its_vault() {
+    let vault = |name, id| faraday_testkit::empty_vault(name, id).unwrap_or_default();
+    let vaults = vec![
+        ("home.kdbx", vault("Home", 0x31)),
+        ("second.kdbx", vault("Second", 0x42)),
+    ];
+    let given = super::with_vaults_given(vaults, WIDE, Some([7; 32]));
+    let mut run = string_a_for_the_vault(given);
+    open(&mut run, Item::Vault(0));
+    for _ in 0..3 {
+        forward(&mut run);
+    }
+    let sticks = own(BackUp::Open(Item::Sticks));
+    assert!(has(&run, &sticks), "{:?}", run.texts());
+    super::backup_vault_lacks::second_unlocked(&mut run);
+    string_moved(&mut run, 0);
+    assert!(!has(&run, &sticks), "the vault waits: {:?}", run.texts());
+    string_moved(&mut run, 1);
+    assert!(has(&run, &sticks), "it is there: {:?}", run.texts());
 }
 
 /// The single key of [`HAND_MADE`] at its checklist, the vault of `given` open, string A for the
