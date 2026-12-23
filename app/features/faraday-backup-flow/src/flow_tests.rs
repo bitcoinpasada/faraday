@@ -692,3 +692,64 @@ fn the_flow_tells_the_pills_which_sticks_it_waits_for_and_which_are_in() {
     f.step = Step::Done;
     assert_eq!(f.sticks_wanted(), None);
 }
+
+/// Scratch: what a stick that the plan gives only files is written with.
+#[test]
+fn scratch_a_stick_of_files_alone() {
+    use crate::tests::plan_after_lock::{answers, past_the_lock, written};
+    use faraday_kernel::StepFlow as _;
+    use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
+    let string = |writing| {
+        What::Written(faraday_plan::Written {
+            form: KeyForm::Codex32,
+            seed: 0,
+            piece: Piece::Part(1),
+            writing,
+            medium: Medium::File,
+        })
+    };
+    let words = What::Written(faraday_plan::Written {
+        form: KeyForm::Words,
+        seed: 1,
+        piece: Piece::Whole,
+        writing: Writing::Words,
+        medium: Medium::File,
+    });
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut said = Vec::new();
+    for (what, name) in [
+        (string(Writing::Codex32String), "codex32 string"),
+        (words, "seed words"),
+        (What::PassphraseFile(1), "passphrase"),
+        (What::WalletFile(1), "description"),
+    ] {
+        let map = vec![
+            (At::Place(0), Vec::new()),
+            (At::Stick(0, 0), vec![What::VaultStick(0)]),
+            (At::Place(1), vec![What::words(1)]),
+            (At::Stick(1, 0), vec![what]),
+            (At::Vault(0), vec![What::Seed(0), What::Wallet]),
+        ];
+        let f = past_the_lock(|h| h.answers = answers(map));
+        let mut f = written(f);
+        let slot = f.slots.iter().position(|s| s.written.is_none());
+        let Some(slot) = slot else {
+            said.push(format!("{name}: no stick asked for"));
+            continue;
+        };
+        let sends = f.sends(slot, &cx.view).map(|s| s.len());
+        let mut r = reading(slot, "B", &[], None);
+        r.checked = true;
+        f.live.reading = Some(r);
+        let _ = f.confirm_stick(&cx);
+        let files = f.slots[slot].written.as_ref().map(|w| w.files.len());
+        said.push(format!(
+            "{name}: sends {sends:?}, written with {files:?} files, all written {}, waits {}, onward hidden {}",
+            f.all_written(),
+            f.waiting(),
+            matches!(f.onward(&cx.view), faraday_kernel::Onward::Hidden),
+        ));
+    }
+    panic!("SAID\n{}", said.join("\n"));
+}
