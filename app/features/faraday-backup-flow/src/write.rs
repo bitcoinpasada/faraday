@@ -789,6 +789,25 @@ impl BackupFlow {
         FlowFx::<BackupFlow>::none()
     }
 
+    /// A vault was locked by itself: a stick that stayed in is read again where its card asks for it,
+    /// refused before for what its vault was locked without, or written and to be written again.
+    pub(crate) fn stick_again(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let slot = self.write_slot();
+        let asked = |r: &Reading| {
+            matches!(r.problem, Some(Problem::NotWhole(..))) || r.bound && Some(r.slot) == slot
+        };
+        let again = self.live.writing.is_none() && self.live.reading.as_ref().is_some_and(asked);
+        let was = again.then(|| self.live.reading.take()).flatten();
+        let fx = self.sticks_at_write(cx);
+        // The computer lists a stick as it was put in: what this flow wrote to it since is known here.
+        if let (Some(was), Some(r)) = (was, self.live.reading.as_mut())
+            && was.id == r.id
+        {
+            r.listing = was.listing;
+        }
+        fx
+    }
+
     /// Every file written and read back: the stick counts, with the time only a checked clock
     /// gives, and waits to be pulled. A stick named after Bring in the sticks is bound to its slot.
     fn settle_written(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {

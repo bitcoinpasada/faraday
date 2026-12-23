@@ -182,7 +182,7 @@ pub fn word_key(typed: &mut SecretText, lang: Language, numbers: bool, key: Key)
 }
 
 /// The byte index of character `at` of `s` (its length for one past the end).
-fn byte_of(s: &str, at: usize) -> usize {
+pub(crate) fn byte_of(s: &str, at: usize) -> usize {
     s.char_indices().nth(at).map_or(s.len(), |(i, _)| i)
 }
 
@@ -201,6 +201,11 @@ fn splice(typed: &mut SecretText, (lo, hi): (usize, usize), insert: Option<char>
         typed.push(c);
     }
     typed.push_str(&tail);
+}
+
+/// Whether character `i` of `typed` is the Space between two places.
+fn space(typed: &str, i: usize) -> bool {
+    typed.chars().nth(i) == Some(' ')
 }
 
 /// One key of a Latin list typed on the computer's keyboard with the caret at `at` (characters
@@ -235,10 +240,28 @@ pub fn word_key_at(
             return word_key(typed, lang, numbers, key);
         }
         Key::Backspace => {
-            if off > 0 {
+            // A letter before the caret goes. At a word's first letter the word before is left
+            // alone, as on a list's own keyboard: the letters keyboard has no Space to part the
+            // two again. An empty place before it is closed, which is how a word placed too many
+            // goes; an emptied word keeps its place while the caret is in it.
+            let letter = off > 0 && !space(typed, off - 1);
+            let after_empty = off > 0 && !space(typed, off) && (off == 1 || space(typed, off - 2));
+            if letter || after_empty {
                 splice(typed, (off - 1, off), None);
                 *at = caret_at(n - 1, off - 1);
             }
+        }
+        // At a word's end the next word is gone on to, with no place made between them.
+        Key::Char(' ') if space(typed, off) && off > 0 && !space(typed, off - 1) => {
+            *at = caret_at(n, off + 1);
+        }
+        // In an empty place there is nothing to end.
+        Key::Char(' ') if space(typed, off) => {}
+        // At a word's first letter an empty place opens before it, the caret in it, for a word
+        // left out.
+        Key::Char(' ') if off == 0 || space(typed, off - 1) => {
+            splice(typed, (off, off), Some(' '));
+            *at = Some(off);
         }
         Key::Char(c) if c.is_ascii_alphabetic() || c == ' ' => {
             splice(typed, (off, off), Some(c.to_ascii_lowercase()));

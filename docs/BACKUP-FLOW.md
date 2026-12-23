@@ -361,7 +361,9 @@ stick of public files:
 
 - **Insert** "Insert the stick for Vault 1 (Place 1)", with a row per
   file it will hold: "{vault file} · {size}", the public files.
-- **Checks** on arrival:
+- **Checks** on arrival, and again of a stick that stays in when a vault
+  is locked by itself and its card asks for that stick (the vault was put
+  right, or its new file is to go there):
   - a stick bound at step 2 must read as it did then (label, serial,
     listing, the vault files' SHA-256, with what this flow wrote to it
     since): else "Not the stick read for
@@ -693,7 +695,8 @@ and matched. A write made on the stick visit page does not count
   it. A string of a set rotated away goes once its key is loaded, whatever
   holds it, and stays, named, while it is not (F361). What stays is
   named on the item ("Also in this vault, not in the plan for it"), as is
-  a passphrase stored with words the plan wants alone, and a string that
+  a passphrase stored with words the plan wants alone (an Electrum seed's
+  extension too, whether or not the key here was loaded with it), and a string that
   has the name of one another vault is to hold while its key is not
   loaded, so that nothing says whether it is that one.
 - **A seed whose key was removed** keeps, in Back up, the passphrase and
@@ -1266,9 +1269,16 @@ filled, sealed and written (§10.2), in a round of the flow
   again. A lock during the round resumes on its Vaults card (§9).
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
-  person's marks: Back up opened again after the lock reads them done. A
-  vault the lock sealed without something is not among them: its item is
-  to do, and its Save into puts back what it lacks.
+  person's marks: Back up opened again after the lock reads them done. Not
+  what was checked or skipped of a seed's codex32 strings, which stands
+  for the strings of the key it was typed beside and goes with it
+  (`docs/CODEX32.md` §9.4): they are typed again, as on `main`. Nor is
+  any vault, as on `main` (`backup_vault_fits`): its item is done by what
+  it holds and never by a mark, so after a lock each is to be unlocked
+  and saved into again, which writes nothing where it lacks nothing. One
+  locked by itself before the lock counts by what it was last seen to
+  hold, but where the plan puts a string, a share or a passphrase alone
+  there it is done only while it is open.
 - The plan such a change is read against is the one the flow keeps
   across the lock: the shape Lock and write handed over (each seed with
   whether it is here, has a passphrase, is kept as shares, and is

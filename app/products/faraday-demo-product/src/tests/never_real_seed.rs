@@ -10,8 +10,72 @@ use faraday_strings::EN;
 
 use super::Run;
 use super::vault_aids::{on_unlock, sample_vault, settle};
-use super::ways_in_paste::on_form;
 use crate::Press;
+
+fn add_key(is: impl Fn(&faraday_add_key::Press) -> bool) -> impl Fn(&Press) -> bool {
+    move |p| {
+        matches!(
+            p,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Keys(
+                faraday_keys_area::Press::AddKey(a)
+            ))) if is(a)
+        )
+    }
+}
+
+/// Add a key on `form`, opened from Tools by drawn hits, its Other forms opened first where the
+/// form is not among the first ways.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
+fn on_form(form: Form) -> Run {
+    let mut run = Run::start_at(1280, 800, 96);
+    run.runtime.record_ink(true);
+    settle(&mut run);
+    run.touch_where(&|p| {
+        matches!(
+            p,
+            Press::App(faraday_online::Press::Device(faraday_device::Press::Home(
+                faraday_home::Press::Place(faraday_home::Place::Tools)
+            )))
+        ) || *p
+            == Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
+                faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
+            )))
+    });
+    run.touch_where(&|p| {
+        *p == Press::App(faraday_online::Press::Device(faraday_device::Press::Tools(
+            faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
+        )))
+    });
+    let pick = add_key(move |a| {
+        matches!(
+            a,
+            faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c)) if *c == form.code()
+        )
+    });
+    if !run.draws_where(&pick) {
+        run.touch_where(&add_key(|a| {
+            matches!(
+                a,
+                faraday_add_key::Press::Ways(faraday_ways_in::Press::OtherForms)
+            )
+        }));
+    }
+    run.touch_where(&pick);
+    settle(&mut run);
+    run.touch_where(&add_key(|a| {
+        matches!(
+            a,
+            faraday_add_key::Press::Ways(faraday_ways_in::Press::Field(
+                faraday_text_field::Press::Field
+            ))
+        )
+    }));
+    settle(&mut run);
+    run
+}
 
 /// How many times the line is drawn.
 fn cautions(run: &Run) -> usize {

@@ -60,8 +60,6 @@ pub struct Begin {
     pub wallet: Option<WalletId>,
     /// Where the key goes.
     pub back: Back,
-    /// Every list's words go on the word keyboard (a small panel has none of its own).
-    pub on_keys: bool,
 }
 
 impl Begin {
@@ -74,7 +72,6 @@ impl Begin {
             wants: ways::Wants::Any,
             wallet: None,
             back: Back::Nowhere,
-            on_keys: false,
         }
     }
 
@@ -94,7 +91,6 @@ impl Begin {
             wants: ways::Wants::Any,
             wallet: None,
             back: Back::SignerCheck,
-            on_keys: false,
         }
     }
 
@@ -109,7 +105,6 @@ impl Begin {
             wants: ways::Wants::wallet(policy),
             wallet: Some(wallet),
             back: Back::Spend,
-            on_keys: false,
         }
     }
 
@@ -148,6 +143,8 @@ pub(crate) enum Problem {
     },
     /// The word in this place is on no word of the list at this place.
     NotInList { at: u16, language: u8 },
+    /// A box of the words is empty, with a word after it: its place.
+    EmptyBox(u16),
     /// The words are not a mnemonic: a count, a checksum.
     Mnemonic(bip39::Error),
     /// What was typed is no part of the key.
@@ -163,6 +160,17 @@ pub(crate) enum Problem {
     /// Words on the Electrum form that are no Electrum seed Faraday reads: a pre-2.0 seed, a 2FA
     /// seed, or none (`docs/KEY-FORMS.md` §8.1).
     Electrum(faraday_bip::electrum::Error),
+}
+
+impl From<faraday_word_grid::Fault> for Problem {
+    fn from(fault: faraday_word_grid::Fault) -> Problem {
+        match fault {
+            faraday_word_grid::Fault::NotInList { at, language } => {
+                Problem::NotInList { at, language }
+            }
+            faraday_word_grid::Fault::Empty { at } => Problem::EmptyBox(at),
+        }
+    }
 }
 
 /// Add a key's state.
@@ -240,7 +248,7 @@ impl State {
             pass::State::new(pass::Kind::Bip39, pass::Where::AddKey)
         };
         State {
-            ways: ways::State::new(begun.on_keys),
+            ways: ways::State::new(),
             begun,
             pass: pass.waiting_for_eye(),
             on_passphrase: false,
@@ -414,6 +422,13 @@ impl State {
     #[must_use]
     pub fn line_has_the_keys(&self) -> bool {
         self.ways.types_in_field() && !self.on_passphrase
+    }
+
+    /// A field of the page has the keys by its own route: the line, the passphrase, or the grid
+    /// once something is typed in it or it was pressed. Until then the first key starts the grid.
+    #[must_use]
+    pub fn a_field_has_the_keys(&self) -> bool {
+        self.line_has_the_keys() || self.on_passphrase || self.grid_has_caret()
     }
 
     /// The words grid has the keys: something is typed in it or a press put the caret there.

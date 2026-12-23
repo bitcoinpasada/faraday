@@ -94,7 +94,7 @@ New key entries (`faraday/faraday-core/src/keygen/entries.rs`)
 - Direct selection: a 5 or 6 among the first five rolls of a word is a "rerolled" face and is not recorded (`~197-203`).
 - Other procedures refuse 5 and 6 with `keygen_a_die_has_six` (`~217-218`).
 - A flip is taken only for Coins or Dice-by-die and not when full (`~175-181`, `~256-259`); a die-as-flip face outside 1..=6 is refused (`~267-270`).
-- Typing beyond what is needed is refused with `keygen_no_more_are` (`~296-299`).
+- Typing beyond what is needed is refused with `keygen_no_more_are` (`~296-299`). A gap on `next`: an entry too many is dropped with nothing said.
 - The entered record is capped at 1024 (`~168`).
 - Roller digits only while `roller_typing` (`~135-142`); `roller_room` is zero unless Dice is active and not locked (`~153-155`).
 - Words so far: the last word is the checksum word and live words never hold it (`faraday/faraday-core/src/keygen/words_so_far.rs:~36`, `~41-45`, `~180-185`); the gliding word is hidden from the grid (`~39-40`).

@@ -264,7 +264,6 @@ fn a_stale_compare_answer_is_dropped() {
         &mut s,
         Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
-            on_keys: false,
         }),
         &v,
     );
@@ -413,7 +412,6 @@ fn without_the_passphrase_names_the_plain_seeds_fingerprint() {
         &mut s,
         Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
-            on_keys: false,
         }),
         &v,
     );

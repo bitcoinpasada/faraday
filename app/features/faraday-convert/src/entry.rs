@@ -40,7 +40,7 @@ impl Convert {
 
     /// What both cards hold is forgotten; the card open stays, its field empty.
     pub(crate) fn forget_typed(&mut self) {
-        self.ways = faraday_ways_in::State::new(false);
+        self.ways = faraday_ways_in::State::new();
         self.open_field();
         self.typed_words = false;
         self.pass = pass_box();

@@ -202,8 +202,9 @@ fn all_texts(run: &mut Run) -> Vec<String> {
 fn rolls(run: &mut Run) -> Option<usize> {
     let texts = all_texts(run);
     let words: Vec<&str> = texts.iter().flat_map(|t| t.split_whitespace()).collect();
+    let line: Vec<&str> = EN.keygen_of_rolls.split("{}").map(str::trim).collect();
     words.windows(4).find_map(|w| {
-        (w[1] == "of" && w[3] == "rolls")
+        (w[1] == line[1] && w[3] == line[2])
             .then(|| w[0].parse().ok())
             .flatten()
     })
@@ -212,7 +213,8 @@ fn rolls(run: &mut Run) -> Option<usize> {
 /// Whether anything of the key is drawn: the roll just made, Words so far or its eye.
 fn working_drawn(run: &mut Run) -> bool {
     let texts = all_texts(run);
-    texts.iter().any(|t| t.starts_with("Last: "))
+    let last = EN.keygen_last.trim_end_matches("{}");
+    texts.iter().any(|t| t.starts_with(last))
         || texts.iter().any(|t| t.starts_with(EN.keygen_words_so_far))
         || run.draws_where(&|p| *p == making(M::Show))
 }
@@ -240,6 +242,7 @@ fn a_stick_put_in_mid_making_takes_no_roll_and_shows_nothing_in_the_demo() {
             working_drawn(&mut run),
             "{size:?}: the roll just made is drawn"
         );
+        let page = run.page();
         plug(&mut run, true);
         // The Lock sheet the stick raises is put away unanswered; the page stands under "Remove
         // the stick to keep working".
@@ -248,9 +251,13 @@ fn a_stick_put_in_mid_making_takes_no_roll_and_shows_nothing_in_the_demo() {
         )));
         run.touch_if_drawn(&|p| *p == away);
         rest(&mut run);
+        assert!(
+            !run.draws_where(&|p| *p == away),
+            "{size:?}: the sheet is gone"
+        );
+        assert_eq!(run.page(), page, "{size:?}: New key is still the page");
         let _ = roll(&mut run);
-        run.fixtures
-            .input(&[Scripted::Key(faraday_port::event::Key::Char('4'))]);
+        keyboard(&mut run, "4");
         rest(&mut run);
         assert!(
             !working_drawn(&mut run),
@@ -260,6 +267,10 @@ fn a_stick_put_in_mid_making_takes_no_roll_and_shows_nothing_in_the_demo() {
         plug(&mut run, false);
         assert!(roll(&mut run), "{size:?}: the pad takes a roll again");
         assert_eq!(rolls(&mut run), Some(2), "{size:?}: a roll counts again");
+        // The key that counted for nothing with the stick in is a roll with it out.
+        keyboard(&mut run, "4");
+        rest(&mut run);
+        assert_eq!(rolls(&mut run), Some(3), "{size:?}: a typed roll counts");
     }
 }
 

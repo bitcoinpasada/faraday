@@ -150,7 +150,9 @@ pub fn vault_needs(p: &Planned<'_>, v: usize) -> Vec<Need> {
         Need {
             part: Part::Seed(s),
             is: base.filter(|_| known).map(|b| Name::key(b, false)),
-            more: whole.filter(|_| has),
+            // Told whether or not a passphrase is known of here: a record of an Electrum seed with
+            // its extension is the same key's, and the key may be loaded without it.
+            more: whole,
         }
     });
     let alone = p.map.vault_passphrases(v).into_iter();

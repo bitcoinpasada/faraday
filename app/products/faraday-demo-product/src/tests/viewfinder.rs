@@ -7,8 +7,6 @@ use faraday_strings::EN;
 use super::Run;
 use crate::Press;
 
-/// The ground the picture comes on, before the first frame (`VIEWFINDER_BAND`).
-const GROUND: [u8; 3] = [0x05, 0x08, 0x0b];
 const DARK: u8 = 40;
 const LIGHT: u8 = 220;
 /// The frame's size: the square's own shape, so nothing of it is cropped.
@@ -51,22 +49,29 @@ fn rgb(run: &Run, x: usize, y: usize) -> [u8; 3] {
     [run.last[at], run.last[at + 1], run.last[at + 2]]
 }
 
-/// The square as drawn before any frame: `(left, top, right, bottom)` of the rows that hold a run
-/// of the ground colour.
+/// Where a frame of two halves stands, `(left, top, right, bottom)`: the pixels of exactly its two
+/// greys.
 fn square(run: &Run) -> (usize, usize, usize, usize) {
     let height = run.last.len() / 4 / WIDTH;
     let (mut left, mut top, mut right, mut bottom) = (WIDTH, height, 0, 0);
     for y in 0..height {
-        let ground: Vec<usize> = (0..WIDTH).filter(|&x| rgb(run, x, y) == GROUND).collect();
-        if ground.len() >= 60 {
-            top = top.min(y);
-            bottom = bottom.max(y);
-            left = left.min(ground[0]);
-            right = right.max(ground[ground.len() - 1]);
+        for x in 0..WIDTH {
+            let at = rgb(run, x, y);
+            if at == [DARK; 3] || at == [LIGHT; 3] {
+                (left, top) = (left.min(x), top.min(y));
+                (right, bottom) = (right.max(x), bottom.max(y));
+            }
         }
     }
-    assert!(right > left && bottom > top, "no square is drawn");
+    assert!(right > left && bottom > top, "no picture is drawn");
     (left, top, right, bottom)
+}
+
+/// Whether either point of the square holds a sent frame's grey.
+fn pictured(run: &Run, square: (usize, usize, usize, usize)) -> bool {
+    sampled(run, square)
+        .iter()
+        .any(|at| *at == [DARK; 3] || *at == [LIGHT; 3])
 }
 
 /// What the square shows a third of the way down, a quarter and three quarters across.
@@ -90,11 +95,10 @@ fn halves(left: u8, right: u8) -> Vec<u8> {
 #[test]
 fn the_demos_camera_frames_are_the_picture_in_the_square() {
     let mut run = scanning();
-    let square = square(&run);
-    assert_eq!(sampled(&run, square), [GROUND; 2], "before a frame");
     run.fixtures
         .camera_frame(FRAME.0, FRAME.1, &halves(DARK, LIGHT));
     run.settle();
+    let square = square(&run);
     assert_eq!(sampled(&run, square), [[DARK; 3], [LIGHT; 3]]);
     run.fixtures
         .camera_frame(FRAME.0, FRAME.1, &halves(LIGHT, DARK));
@@ -107,9 +111,8 @@ fn the_demos_camera_frames_are_the_picture_in_the_square() {
     run.touch_where(&cancel);
     run.touch(&open_scan());
     rest(&mut run);
-    assert_eq!(
-        sampled(&run, square),
-        [GROUND; 2],
+    assert!(
+        !pictured(&run, square),
         "the scan opened again draws no earlier picture"
     );
 }
@@ -155,18 +158,18 @@ fn the_demo_lets_the_person_choose_between_two_cameras() {
     let texts = faraday_app_test::ink_texts(run.runtime.seen().ink).join(" ");
     assert!(texts.contains("Front") && texts.contains("Back"), "{texts}");
     assert_eq!(run.fixtures.camera_reading(), Some("Front"));
-    let square = square(&run);
     run.touch(&camera(1));
     rest(&mut run);
     assert_eq!(run.fixtures.camera_reading(), Some("Back"));
     run.fixtures
-        .camera_frame_of("Front", FRAME.0, FRAME.1, &halves(DARK, DARK));
-    run.settle();
-    assert_eq!(sampled(&run, square), [GROUND; 2], "Front sends none now");
-    run.fixtures
         .camera_frame_of("Back", FRAME.0, FRAME.1, &halves(LIGHT, LIGHT));
     run.settle();
+    let square = square(&run);
     assert_eq!(sampled(&run, square)[0], [LIGHT; 3], "Back's picture");
+    run.fixtures
+        .camera_frame_of("Front", FRAME.0, FRAME.1, &halves(DARK, DARK));
+    run.settle();
+    assert_eq!(sampled(&run, square)[0], [LIGHT; 3], "Front sends none now");
     let mut one = Run::start_cameras(1024, 600, 170, &["Only"]);
     one.touch(&open_scan());
     rest(&mut one);

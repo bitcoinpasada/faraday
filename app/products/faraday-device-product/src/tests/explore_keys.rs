@@ -1,6 +1,9 @@
 //! Explore's keys, at the left of its card where the room holds both and over it where it does
 //! not: the session pane's rows, filtered to the keys. Driven by drawn presses and read from the
 //! text the page drew.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_addresses::ExplorePress;
 use faraday_kernel::CodeOf;

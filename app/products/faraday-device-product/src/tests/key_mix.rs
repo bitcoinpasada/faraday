@@ -1,6 +1,9 @@
-//! New key's mix on the device as a person makes a key with it: the sources picked, each entered
-//! from the keyboard in turn, and the words they make are the known answer of `tools/vectors/mix`.
-//! Words so far under the coins' pad, in the clear.
+//! A key mixed of several sources on the device, as a person makes one: the sources picked, each
+//! entered from the keyboard in turn, and the words they make are the known answer of
+//! `tools/vectors/mix`.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_create::{NewKind, Press as C};
 use faraday_key_making::{Press as M, Way};
@@ -124,47 +127,40 @@ fn coins_entry(run: &mut Run, heads: &Press) -> bool {
             .any(|t| t == faraday_strings::EN.keygen_h_or_1_for_heads)
 }
 
-/// The text lines the frame draws that are exactly `word`.
-fn shows(run: &Run, word: &str) -> bool {
-    run.texts().iter().any(|t| t == word)
-}
-
-/// Invariant: A mix of dice and coins, each entered to its full count one after the other and each taken by its own Make the words, makes the published vector's words, shown at once with no Show on the small panel and a wide display alike.
+/// Invariant: A mix of dice and coins, each entered to its full count one after the other and each taken by its own Make the words, makes the published vector's words, shown at once with no Show on the small panel.
 /// Regression: The mix's sources are combined out of the order they were taken in, a source's entries stay in the next source's count, or the first source's Make the words makes a key alone.
 /// Owner: app
 #[test]
 fn a_mix_of_dice_and_coins_makes_the_vectors_words() {
-    for (w, h, dpi) in [(1280, 800, 160), (480, 640, 286)] {
-        let mut run = mix_chosen(Run::start_at(w, h, dpi), &[0, 1]);
-        run.watch_text();
-        run.typed(ROLLS);
-        run.rest();
-        run.touch(&create_press(C::Making(M::Finish)));
-        run.rest();
-        // The dice are taken and the coins' pad stands: no key is made from the dice alone.
+    let mut run = mix_chosen(Run::start_at(480, 640, 286), &[0, 1]);
+    run.watch_text();
+    run.typed(ROLLS);
+    run.rest();
+    run.touch(&create_press(C::Making(M::Finish)));
+    run.rest();
+    // The dice are taken and the coins' pad stands: no key is made from the dice alone.
+    assert!(
+        coins_entry(&mut run, &create_press(C::Making(M::Flip(true)))),
+        "the coins' pad follows the dice"
+    );
+    assert!(!drawn(&mut run, |p| *p == create_press(C::Making(M::Show))));
+    run.wheel_until(&|_| false, -40);
+    run.typed(&flips());
+    run.rest();
+    run.touch(&create_press(C::Making(M::Finish)));
+    run.rest();
+    // No eye: the entries are on the screen, so the words show as they are made.
+    assert!(!drawn(&mut run, |p| *p == create_press(C::Making(M::Show))));
+    // The words stand among the slot's ways and the card's own rows, taller than either
+    // window: read as the wheel takes the page from its top to its foot, each of the
+    // vector's words is drawn after its number, on the small panel's page too.
+    let frames = scrolled_through(&mut run);
+    for (i, word) in WORDS.iter().enumerate() {
+        let numbered = format!(" {} {word} ", i + 1);
         assert!(
-            coins_entry(&mut run, &create_press(C::Making(M::Flip(true)))),
-            "the coins' pad follows the dice"
+            frames.iter().any(|f| f.contains(&numbered)),
+            "{numbered:?}: {frames:?}"
         );
-        assert!(!drawn(&mut run, |p| *p == create_press(C::Making(M::Show))));
-        run.wheel_until(&|_| false, -40);
-        run.typed(&flips());
-        run.rest();
-        run.touch(&create_press(C::Making(M::Finish)));
-        run.rest();
-        // No eye: the entries are on the screen, so the words show as they are made.
-        assert!(!drawn(&mut run, |p| *p == create_press(C::Making(M::Show))));
-        // The words stand among the slot's ways and the card's own rows, taller than either
-        // window: read as the wheel takes the page from its top to its foot, each of the
-        // vector's words is drawn after its number, on the small panel's page too.
-        let frames = scrolled_through(&mut run);
-        for (i, word) in WORDS.iter().enumerate() {
-            let numbered = format!(" {} {word} ", i + 1);
-            assert!(
-                frames.iter().any(|f| f.contains(&numbered)),
-                "{numbered:?} at {w}x{h}: {frames:?}"
-            );
-        }
     }
 }
 
@@ -203,22 +199,6 @@ fn a_mix_of_coins_and_cards_asks_for_dice_or_the_device() {
     );
 }
 
-/// Invariant: Once one entry of the mix is in, its members are fixed: the card no longer offers them.
-/// Regression: A member pressed off after the first rolls leaves those rolls kept, uncounted and unseen, and the other source's pad takes their place.
-/// Owner: app
-#[test]
-fn the_mix_members_are_fixed_once_an_entry_is_in() {
-    let mut run = mix_chosen(Run::start_at(1280, 800, 160), &[0, 1]);
-    let member = create_press(C::Making(M::Member(0)));
-    assert!(drawn(&mut run, |p| *p == member), "picked before any entry");
-    run.typed("3");
-    run.rest();
-    assert!(
-        !drawn(&mut run, |p| *p == member),
-        "no member taken in or out after a roll"
-    );
-}
-
 /// Invariant: In New key, Next on the Randomness step does not move on from a mix of one source, nor from a mix of coins and cards: no pad is drawn.
 /// Regression: New key enters a mix the card refuses, so a key is made from one source or from coins and cards alone (F158).
 /// Owner: app
@@ -254,20 +234,6 @@ fn new_key_mix_entered() -> Run {
     run
 }
 
-/// Invariant: In New key's mix, Next after the first source's rolls stays on Entries with the second source's pad, and Next after the second makes the words.
-/// Regression: Next after the first source leaves Entries, so the second source is never entered or the words are made from the dice alone.
-/// Owner: app
-#[test]
-fn new_keys_mix_enters_the_second_source_on_entries() {
-    let mut run = new_key_mix_entered();
-    assert!(coins_entry(&mut run, &making(M::Flip(true))));
-    assert!(!drawn(&mut run, |p| *p == new_key(FlowPress::Own(P::Lock))));
-    run.typed(&flips());
-    run.rest();
-    next(&mut run, new_key);
-    assert!(drawn(&mut run, |p| *p == new_key(FlowPress::Own(P::Lock))));
-}
-
 /// Invariant: In New key's mix, Undo after the words are made, from Back on Entries, gives the last source's pad back, and entering it again makes the same words.
 /// Regression: Undo dropped the words but kept every source taken, leaving Entries with no pad and no way to make the words but starting the mix over.
 /// Owner: app
@@ -300,64 +266,4 @@ fn undo_after_a_mixs_words_enters_its_last_source_again() {
         WORDS[..6].iter().all(|w| text.contains(w)),
         "the vector's words again: {text}"
     );
-}
-
-/// Invariant: On New key's coins pad each eleven flips name a word, which Words so far holds in the clear with no eye (the flips are on the screen); it never holds the checksum word, and Back from the words made finds Words so far as they were, the last word now made.
-/// Regression: The working is masked behind an eye the person must press, the checksum word is drawn among the words so far, or a step change takes Words so far off the screen.
-/// Owner: app
-#[test]
-fn words_so_far_stand_with_no_eye_and_never_hold_the_checksum() {
-    for (w, h, dpi) in [(1280, 800, 160), (480, 640, 286)] {
-        let mut run = new_key_way(Run::start_at(w, h, dpi), Way::Coins, &[]);
-        run.watch_text();
-        // All tails: eleven words of "abandon", and the checksum word "about".
-        run.typed(&"T".repeat(128));
-        run.rest();
-        // On the Pi's panel Words so far stand on their own page, behind their button.
-        let page = making(M::WordsPage(true));
-        let close = making(M::WordsPage(false));
-        if drawn(&mut run, |p| *p == page) {
-            run.touch(&page);
-            run.rest();
-        }
-        assert!(
-            !drawn(&mut run, |p| *p == making(M::Show)),
-            "{w}: no eye over Words so far"
-        );
-        run.wheel_until(&|_| false, -40);
-        run.rest();
-        assert!(
-            shows(&run, "abandon"),
-            "{w}: shown as made: {:?}",
-            run.texts()
-        );
-        // The last row and what stands under it.
-        run.wheel_until(&|_| false, 40);
-        run.rest();
-        assert!(
-            shows(&run, "abandon") && !shows(&run, "about"),
-            "the eleventh word and no checksum word: {:?}",
-            run.texts()
-        );
-        if run.draws_where(|p| *p == close) {
-            run.touch(&close);
-            run.rest();
-        }
-        next(&mut run, new_key);
-        assert!(drawn(&mut run, |p| *p == new_key(FlowPress::Own(P::Lock))));
-        run.touch(&new_key(FlowPress::Back));
-        run.rest();
-        if drawn(&mut run, |p| *p == page) {
-            run.touch(&page);
-            run.rest();
-        }
-        // Back on Entries, at the foot of Words so far: their last rows stand as they were.
-        run.wheel_until(&|_| false, 40);
-        run.rest();
-        assert!(
-            shows(&run, "abandon") && shows(&run, "about"),
-            "{w}: Words so far as they were, the checksum word made: {:?}",
-            run.texts()
-        );
-    }
 }

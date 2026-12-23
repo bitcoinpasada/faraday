@@ -4,8 +4,8 @@ use core::borrow::Borrow;
 use std::collections::VecDeque;
 
 use faraday_atoms::{
-    Anchor, ComponentId, FrameOut, KeptFrost, KeptRows, Laid, Pan, Pointer, Pressed, TextSize,
-    Theme, Ui,
+    Anchor, ComponentId, FrameOut, KeptFrost, KeptRows, Laid, Pan, Pointer, Pressed, Step,
+    TextSize, Theme, Ui,
     motion::{
         FADE_OUT_SHARE, FIRST_STEP_MS, MAX_STEP_MS, PageMotion, PageTurn, SHEET_FADE_MS,
         STEP_FADE_MS, STEP_FADE_OUT_MS, kept_at, lerp_rect, page_turn, pane_glide, turn_ease,
@@ -549,6 +549,11 @@ pub(crate) struct Painted<R: Root> {
     /// The field the on-screen keyboard last brought into view: its press, and its top and
     /// height in its page's content, pixels (`Runtime::osk_follow`).
     followed: Option<(R::Press, i32, i32)>,
+    /// A press just put the caret in a field: it is followed again, where the page was scrolled
+    /// away from what it types into.
+    follow_again: bool,
+    /// Shift is held: an arrow, Home, End and a press in a field grow its selection.
+    shift: bool,
     /// The ask a template made to bring a part into view and focus it (`FrameOut::bring`) that
     /// was last taken, with the page it was drawn on: its serial, and whether it is done (its
     /// first press has the focus, or a scroll of the person's ended it). Kept across frames that
@@ -659,6 +664,8 @@ impl<R: Root> Painted<R> {
             tips: faraday_atoms::tips::Tips::default(),
             typed_in: None,
             followed: None,
+            follow_again: false,
+            shift: false,
             brought: None,
             place: None,
             pan: None,
@@ -1874,14 +1881,21 @@ impl<R: Root> Runtime<R> {
         });
         let Some((key, id, rect, view, room)) = found else {
             self.frame.followed = None;
+            self.frame.follow_again = false;
             return;
         };
         // Where the field stands in its page, not on the screen: a scroll does not move it.
-        if self.frame.followed.as_ref() == Some(&key) {
+        // A field taller than its view is never whole in it: a press inside one moves nothing.
+        let again = core::mem::take(&mut self.frame.follow_again) && rect.h <= view.h;
+        if self.frame.followed.as_ref() == Some(&key) && !again {
             return;
         }
         self.frame.followed = Some(key);
         let f = self.scale().max(0.1);
+        // Where the glide the page is on will leave the field: a field that changes on the way (a
+        // word typed fast, its candidates one row fewer) is followed from there, not twice.
+        let mut rect = rect;
+        rect.y -= (self.motion.glide_left(&id) * f).round() as i32;
         let by = faraday_atoms::FocusAt::<R::Press>::follow_by(rect, view, f);
         if by != 0 {
             self.glide(id, by as f32 / f, room as f32 / f);
@@ -2431,17 +2445,28 @@ impl<R: Root> Runtime<R> {
                     let double = self.frame.placed_last.take().is_some_and(|(last, then)| {
                         last == up && now.saturating_sub(then) <= DOUBLE_PRESS_MS
                     });
-                    let place = self
-                        .frame
-                        .out
-                        .as_ref()
-                        .and_then(|out| out.place_at(&up, (at.x, at.y), double));
+                    let place =
+                        self.frame
+                            .out
+                            .as_ref()
+                            .and_then(|out| match self.frame.shift && !double {
+                                true => out.drag_at(&up, (at.x, at.y)),
+                                false => out.place_at(&up, (at.x, at.y), double),
+                            });
+                    // With Shift held in the field typed into, the selection grows from its caret,
+                    // which the field's own press might move.
+                    let grows = self.frame.shift
+                        && place.is_some()
+                        && self.frame.typing_field().is_some_and(|k| k.press == up);
                     if place.is_some() && !double {
                         self.frame.placed_last = Some((up.clone(), now));
                     }
                     self.mark_place(&up);
-                    self.pressed_control(up);
+                    if !grows {
+                        self.pressed_control(up);
+                    }
                     if let Some(place) = place {
+                        self.frame.follow_again = true;
                         self.pressed(place);
                     }
                 }
@@ -2574,9 +2599,32 @@ impl<R: Root> Runtime<R> {
         if field.keys.secret() && self.facts.facts.stick_in() {
             return key != Key::Tab;
         }
-        let Some(press) = field.keys.press(port::event::Typed {
-            key,
-            by: port::event::KeyBy::Hardware,
+        // Up, Down and, with Shift held, every key that moves the caret go by where the last frame
+        // drew the characters, which no field knows: they are the press that puts it there.
+        let out = self.frame.out.as_ref();
+        let grow = self.frame.shift;
+        let step = match key {
+            Key::Up => Some(Step::Up),
+            Key::Down => Some(Step::Down),
+            Key::Left if grow => Some(Step::Left),
+            Key::Right if grow => Some(Step::Right),
+            Key::Home if grow => Some(Step::Home),
+            Key::End if grow => Some(Step::End),
+            _ => None,
+        };
+        let placed = step
+            .zip(out)
+            .and_then(|(step, out)| out.step_at(&field.press, step, grow));
+        // On the first line and the last, Up and Down go on, to scroll.
+        let kept = |out: &FrameOut<R::Press>| out.placing.iter().any(|f| f.action == field.press);
+        if placed.is_none() && matches!(key, Key::Up | Key::Down) && out.is_some_and(kept) {
+            return false;
+        }
+        let Some(press) = placed.or_else(|| {
+            field.keys.press(port::event::Typed {
+                key,
+                by: port::event::KeyBy::Hardware,
+            })
         }) else {
             return false;
         };
@@ -2868,6 +2916,10 @@ impl<R: Root> Runtime<R> {
             Input::ScrollEnd { .. } => self.release_pan(),
             Input::Key(key) => self.key(key),
             Input::KeyUp(key) => self.key_up(key),
+            Input::Shift { held } => {
+                self.frame.shift = held;
+                self.root_input(&Input::Shift { held });
+            }
             other => self.root_input(&other),
         }
     }

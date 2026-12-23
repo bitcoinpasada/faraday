@@ -113,9 +113,6 @@ pub enum Msg {
     /// A press on the part. The entries it carries are secrets: withheld from the log.
     #[withheld]
     Press(Press),
-    /// A character typed into the entry box: an entry of the key, withheld.
-    #[withheld]
-    Typed(char),
     /// The passphrase pair's own messages.
     Pass(faraday_pass_field::Msg),
     /// This device's generator answered the press that asked (`session::DrawDevice`): 32 bytes, or why
@@ -180,7 +177,6 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             }
         }
         Msg::Press(press) => press_on(state, press),
-        Msg::Typed(c) => state.type_char(c),
         Msg::Pass(m) => {
             // After Lock in the passphrase is wiped and its field takes nothing.
             if state.locked() || !state.asks_passphrase() {
@@ -224,7 +220,7 @@ fn taken_with_a_stick(msg: &Msg) -> bool {
             Press::List(None) | Press::WordsPage(false) | Press::SkipNot | Press::Guide
         ),
         Msg::Pass(_) | Msg::QuizSeed(_) => true,
-        Msg::Typed(_) | Msg::Drawn(_) | Msg::Split(_) => false,
+        Msg::Drawn(_) | Msg::Split(_) => false,
     }
 }
 

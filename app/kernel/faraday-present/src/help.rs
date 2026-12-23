@@ -172,21 +172,10 @@ pub fn foot<'s>(running: &[Running], show: &Show<'s>) -> Option<BusyModel<'s>> {
 
 /// The passphrase part's read view mapped to the kit's model; the text only while the eye is
 /// open, through `Shown::secret`. A field that takes no typing offers neither its box nor its
-/// eye, and while a stick is attached it says so in place of its content.
-pub fn pass_model<'s, A: Pressed>(
-    v: faraday_pass_field::Read<'s>,
-    to: fn(PassPress) -> A,
-) -> PassModel<'s, A> {
-    pass_model_keyed(
-        v,
-        to,
-        faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
-    )
-}
-
-/// [`pass_model`] with the route a key typed in the field takes (04 §12.6.7): the page declares
-/// it, the runtime sends the keys through it and the on-screen keyboard is filled from it. Either
-/// way a press, a double press or a drag on the field places its caret, which the part keeps.
+/// eye, and while a stick is attached it says so in place of its content. The page
+/// declares the route a key typed in the field takes (04 §12.6.7): the runtime sends the keys
+/// through it and the on-screen keyboard is filled from it. A press, a double press or a drag on
+/// the field places its caret, which the part keeps.
 pub fn pass_model_keyed<'s, A: Pressed>(
     v: faraday_pass_field::Read<'s>,
     to: fn(PassPress) -> A,

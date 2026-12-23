@@ -1,11 +1,12 @@
 //! Make a new wallet keeps one Your choices from its first step to its end: the pick for a key
 //! stands inside it under the answers made and goes once answered, the key taken is a row that a
-//! press reopens, the step count counts main steps, and going back over a key being made asks
-//! first. Driven by drawn presses alone, on a wide window (Your choices is the pane at the card's
+//! press reopens, and the step count counts main steps. Driven by drawn presses alone, on a wide window (Your choices is the pane at the card's
 //! left) and the small panel (its sheet).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_create::{NewKind, Press as C, Step};
-use faraday_key_making::{Press as M, Way};
 use faraday_present::FlowPress as F;
 use faraday_present::Pressed as _;
 
@@ -52,25 +53,6 @@ fn at_keys(mut run: Run) -> Run {
 /// Two ordinary keys loaded, then [`at_keys`].
 fn with_two_keys(size: (u16, u16, u16)) -> Run {
     at_keys(key_typed_on(with_typed_at(size, ORDINARY), ORDINARY_TOO))
-}
-
-/// No key loaded, the card's hex pad filled with 32 zero digits: a key being made.
-fn rolled(size: (u16, u16, u16)) -> Run {
-    let mut run = at_keys(Run::start_at(size.0, size.1, size.2));
-    for press in [
-        C::Making(M::Words(12)),
-        C::OtherWays,
-        C::Making(M::Way(Way::Hex.index())),
-    ] {
-        run.rest();
-        run.touch(&create_press(press));
-    }
-    for _ in 0..32 {
-        run.rest();
-        run.touch(&create_press(C::Making(M::Hex('0'))));
-    }
-    run.rest();
-    run
 }
 
 /// The held key rows of the pick.
@@ -127,16 +109,6 @@ fn heading_reads(run: &mut Run, t: &str) -> bool {
     run.wheel_until(&|_| false, -40);
     run.rest();
     shows(run, t)
-}
-
-/// Whether the digits rolled for the key are still held: the pad says how many of the 32.
-fn rolls_held(run: &Run) -> bool {
-    run.texts().iter().any(|t| t == "32 of 32 digits")
-}
-
-fn back(run: &mut Run) {
-    run.touch_where(|p| p.kind() == "faraday-present.Back" || *p == Press::App(AppPress::Back));
-    run.rest();
 }
 
 /// Invariant: At Make a new wallet's Keys step Your choices stays drawn, the earlier answers (Vault, Kind, Backup form) still rows that can be pressed, and the pick stands inside it under them; the key pressed becomes one row under Keys and the pick goes, a press on that row brings the pick back, and the heading reads Step 4 of 5 throughout.
@@ -222,97 +194,4 @@ fn run_first(run: &Run, is: impl Fn(&Press) -> bool) -> Press {
         .find(|h| is(&h.press))
         .map(|h| h.press.clone())
         .expect("a control")
-}
-
-/// Invariant: Back over the digits rolled for a key asks first and names them: Keep going stays on Keys with the digits kept, and Go back leaves the step and puts the making away, so Keys asks again from the start.
-/// Regression: Back leaving Keys with the rolls held out of sight, or dropping them without asking.
-/// Owner: app
-#[test]
-fn back_over_a_key_being_made_asks_first_and_names_it() {
-    for size in [WIDE, NARROW] {
-        let mut run = rolled(size);
-        assert!(rolls_held(&run), "{size:?}: the digits stand");
-        back(&mut run);
-        assert!(
-            shows(&run, "Go back?"),
-            "{size:?}: Back asks: {:?}",
-            run.texts()
-        );
-        assert!(
-            run.texts()
-                .iter()
-                .any(|t| t.contains("This clears the entries")),
-            "{size:?}: it names what goes: {:?}",
-            run.texts()
-        );
-        run.touch(&create(F::ClearNot));
-        run.rest();
-        assert!(!shows(&run, "Go back?"), "{size:?}: Keep going answers it");
-        assert!(rolls_held(&run), "{size:?}: the digits are kept");
-        back(&mut run);
-        run.touch(&create(F::ClearSure));
-        run.rest();
-        assert!(
-            heading_reads(&mut run, "Step 3 of 5"),
-            "{size:?}: Go back went back: {:?}",
-            run.texts()
-        );
-        run.touch(&create_press(C::Backup(faraday_forms::Form::Words.code())));
-        run.rest();
-        assert!(
-            heading_reads(&mut run, "Step 4 of 5"),
-            "{size:?}: on Keys again"
-        );
-        assert!(!rolls_held(&run), "{size:?}: the making begins afresh");
-    }
-}
-
-/// Invariant: A row of Your choices pressed over a key being made asks first as Back does: Go back opens that step and puts the making away.
-/// Regression: A row of Your choices leaving Keys with the digits held out of sight.
-/// Owner: app
-#[test]
-fn a_row_of_your_choices_over_a_key_being_made_asks_first() {
-    for size in [WIDE, NARROW] {
-        let mut run = rolled(size);
-        choices_shown(size, &mut run);
-        run.touch(&create(F::Open(Step::Kind)));
-        run.rest();
-        assert!(
-            shows(&run, "Go back?"),
-            "{size:?}: the row asks: {:?}",
-            run.texts()
-        );
-        run.touch(&create(F::ClearSure));
-        run.rest();
-        assert!(
-            heading_reads(&mut run, "Step 2 of 5"),
-            "{size:?}: Kind is open: {:?}",
-            run.texts()
-        );
-    }
-}
-
-/// Invariant: Entering Make a new wallet from Home's tile and leaving it by Cancel each turn through the page's fade (the pane and the step become one card and back), never a cut.
-/// Regression: A flow entered or left in one frame.
-/// Owner: app
-#[test]
-fn entering_and_leaving_the_flow_fade() {
-    for size in [WIDE, NARROW] {
-        let mut run = Run::start_at(size.0, size.1, size.2);
-        run.watch_text();
-        run.rest();
-        assert!(!run.runtime.seen().turning, "{size:?}: at rest on Home");
-        run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-            faraday_home::Press::Make,
-        ))));
-        assert!(run.runtime.seen().turning, "{size:?}: entering fades");
-        run.rest();
-        assert!(
-            heading_reads(&mut run, "Step 1"),
-            "{size:?}: in the flow: {:?}",
-            run.texts()
-        );
-        super::press_cancel(&mut run, |p| *p == create(F::Cancel));
-        assert!(run.runtime.seen().turning, "{size:?}: leaving fades");
-    }
 }

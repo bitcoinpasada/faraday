@@ -2,6 +2,9 @@
 //! (`docs/KEY-FORMS.md` §8.4): the words typed on Add a key's Electrum form, Load its Electrum
 //! wallet from the key's details, the wallet's Back up, and Check my copy typed back. The words
 //! are Electrum's own test case (`tools/vectors/electrum/vectors.json`).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_port::event::{Input, Key};
 use faraday_present::{FlowPress, SessionPress};

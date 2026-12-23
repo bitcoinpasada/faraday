@@ -236,6 +236,8 @@ fn empty_field<A: Pressed>(m: &PassModel<'_, A>, ui: &mut Ui<'_, A>, press: Opti
             edges: Vec::new(),
             band: None,
             keys: m.keys.clone(),
+            reach: None,
+            caret: None,
         });
     }
 }

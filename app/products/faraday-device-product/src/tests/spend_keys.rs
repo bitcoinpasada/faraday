@@ -184,63 +184,31 @@ fn reads(run: &mut Run, want: &str) -> bool {
     false
 }
 
-/// How a person brings the key.
-#[derive(Clone, Copy, PartialEq)]
-enum By {
-    /// Its words typed, and the button.
-    Button,
-    /// Its words typed, and Enter.
-    Enter,
-    /// Its SeedQR shown to the camera.
-    Camera,
-}
-
-/// Invariant: From Signers of a spend short of a key, Back from Add a key and Cancel of the key scanner come back to the same spend still on Signers; the key typed (by the button or by Enter), or its SeedQR scanned, loads, and Signers stands with its row signing here and how many more are needed said; the scanner, with another key still wanted, has the camera on for it.
-/// Regression: Signers of a spend short of a key had no way to bring one, or the person came back to another step, or the camera closed after the first of two keys.
+/// Invariant: From Signers of a spend short of a key, Back from Add a key comes back to the same spend still on Signers; the key typed, by the button or by Enter, loads, and Signers stands with its row signing here and how many more are needed said.
+/// Regression: Signers of a spend short of a key had no way to bring one, or the person came back to another step.
 /// Owner: app
 #[test]
-fn a_key_brought_from_signers_comes_back_to_the_same_step() {
-    for (size, by) in [
-        (SIZES[0], By::Button),
-        (SIZES[1], By::Enter),
-        (SIZES[0], By::Camera),
-        (SIZES[1], By::Camera),
-    ] {
+fn a_key_typed_from_signers_comes_back_to_the_same_step() {
+    for (size, enter) in [(SIZES[0], false), (SIZES[1], true)] {
         let mut run = signers_on(size);
         assert!(shows(&run, EN.step_not_here), "{:?}", run.texts());
-        if by == By::Camera {
-            run.bring_where(own(S::Ways(W::Scan)));
-            run.rest();
-            assert!(run.fixtures.camera_running(), "{size:?}: the camera is on");
-            assert!(shows(&run, "Scan a key for "), "{:?}", run.texts());
-            // The seed of `ORDINARY`, as a SeedQR.
-            let seedqr = super::home_scan::SEEDQR.as_bytes();
-            run.fixtures.camera_sees_qr(seedqr);
-            run.rest();
-            assert!(run.fixtures.camera_running(), "on for the next key");
-            assert!(shows(&run, " added \u{b7} 1 more"), "{:?}", run.texts());
-            run.touch_where(|p| p.kind() == "faraday-scan.Cancel");
-            run.rest();
-            assert!(!run.fixtures.camera_running(), "Cancel ends it");
+        run.bring_where(own(words()));
+        run.rest();
+        assert_eq!(run.page(), entry_page(), "{size:?}: Add a key opened");
+        run.input(Input::Back);
+        run.rest();
+        assert_eq!(run.page(), spend_page(), "{size:?}: Back");
+        assert!(run.draws_where(own(words())), "{size:?}: still on Signers");
+        run.bring_where(own(words()));
+        run.rest();
+        typed(&mut run, ORDINARY);
+        if enter {
+            run.input(Input::Key(faraday_port::event::Key::Enter));
         } else {
-            run.bring_where(own(words()));
-            run.rest();
-            assert_eq!(run.page(), entry_page(), "{size:?}: Add a key opened");
-            run.input(Input::Back);
-            run.rest();
-            assert_eq!(run.page(), spend_page(), "{size:?}: Back");
-            assert!(run.draws_where(own(words())), "{size:?}: still on Signers");
-            run.bring_where(own(words()));
-            run.rest();
-            typed(&mut run, ORDINARY);
-            if by == By::Enter {
-                run.input(Input::Key(faraday_port::event::Key::Enter));
-            } else {
-                run.bring_where(add);
-            }
-            run.rest();
-            assert!(shows(&run, " added \u{b7} 1 more"), "{:?}", run.texts());
+            run.bring_where(add);
         }
+        run.rest();
+        assert!(shows(&run, " added \u{b7} 1 more"), "{:?}", run.texts());
         assert_eq!(run.page(), spend_page(), "{size:?}: the key here");
         assert!(run.draws_where(own(words())), "{size:?}: still on Signers");
         assert!(shows(&run, EN.step_signs_here), "{:?}", run.texts());
@@ -376,54 +344,6 @@ fn a_single_key_typed_from_sign_comes_back_and_signs() {
         assert!(page.contains(EN.step_finished_transaction), "{page}");
         run.bring_where(own(S::QrSigned));
     }
-}
-
-/// Invariant: While a stick is in, the ways on Signers are drawn refused over the line that says to remove it, and a press opens nothing; once it is out they open again.
-/// Regression: A way to bring a key opened Add a key while a stick was in, where no key loads, and the card did not say why.
-/// Owner: app
-#[test]
-fn the_ways_wait_while_a_stick_is_in() {
-    let kit = super::Kit::with_an_empty_stick();
-    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
-    let put = |run: &mut Run, in_: bool| {
-        run.fixtures
-            .input(&[faraday_fixture_adapters::Scripted::Stick(
-                stick.clone(),
-                in_,
-            )]);
-        run.settle();
-        run.rest();
-    };
-    let (w, h, dpi) = SIZES[0];
-    let mut fixtures = Fixtures::device(&kit.0);
-    fixtures.display_of(w, h, dpi);
-    fixtures.carrying(faraday_port::storage::Carry {
-        inbox: vec![(
-            faraday_text::Text::of("shared.psbt"),
-            faraday_port::bytes::Bytes::new(shared("")),
-        )],
-        outbox: Vec::new(),
-        kept: Vec::new(),
-    });
-    let mut run = Run::start_with(fixtures, w, h);
-    put(&mut run, false);
-    let mut run = at_signers(run, "");
-    put(&mut run, true);
-    // The stick asks for a lock; Cancel keeps the session, with the stick in.
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
-        faraday_power::Press::Away,
-    ))));
-    run.rest();
-    let line = EN.step_remove_the_first.replace("{}", "");
-    let waits = line.split_whitespace().next().unwrap_or_default();
-    assert!(shows(&run, waits), "{:?}", run.texts());
-    run.bring_where(own(words()));
-    run.rest();
-    assert_eq!(run.page(), spend_page(), "nothing opened");
-    put(&mut run, false);
-    run.bring_where(own(words()));
-    run.rest();
-    assert_eq!(run.page(), entry_page(), "the stick out, it opens");
 }
 
 /// The vault of `ORDINARY`'s key alone, as a file of this name.

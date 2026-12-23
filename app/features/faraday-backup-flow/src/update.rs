@@ -654,6 +654,7 @@ impl StepFlow for BackupFlow {
             Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
             Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => {
                 self.closed_one(*id, cx);
+                return self.stick_again(cx);
             }
             Notice::Shared(Changed::Vaults(vaults::Changed::Edited(id))) => {
                 self.vault_edited(*id, &cx.view);

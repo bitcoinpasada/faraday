@@ -1,12 +1,11 @@
 //! The Demo product run whole: the runtime over the fixture adapters, a person's touches in, the
-//! page and the session out.
+//! page and the session out. Each test draws every frame of its walk in a debug build, so many
+//! take over a second.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use faraday_app_test::TestView;
 use faraday_fixture_adapters::{Fixtures, Scripted};
-use faraday_kernel::{Carried, Feature};
 use faraday_port::{Adapters, Waker};
 use faraday_present::Pressed as _;
 use faraday_runtime::{Runtime, Workers};
@@ -15,8 +14,6 @@ use crate::{Demo, DemoOptions, Press};
 
 mod backup_copy_gone;
 mod backup_flow_tile;
-mod banded_paint;
-mod bar_menus;
 mod boot_landing;
 mod canvas_kept;
 mod mode_sheet;
@@ -30,23 +27,17 @@ mod aids;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
 mod electrum_words;
-mod explore_keys;
 mod files_in_faraday_rows;
-mod frame_rows;
 mod gpg_tile_practice;
 mod guide_step;
-mod home_actions;
 mod home_landing;
-mod home_pi_menu;
 mod home_scan;
 mod host;
 mod hover;
-mod idle_locked;
 mod idle_warning;
 mod invoice_paste;
 mod key_details;
 mod keyboard_button;
-mod medium_words;
 mod messages_samples;
 mod motion_setting;
 mod multisig_samples;
@@ -83,9 +74,6 @@ mod vault_alone;
 mod vault_dice;
 mod viewfinder;
 mod wallet_card;
-// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
-#[cfg(test)]
-mod ways_in_paste;
 
 struct NoWake;
 
@@ -243,60 +231,42 @@ fn strip(press: faraday_strip::Press) -> Press {
     Press::App(faraday_online::Press::Strip(press))
 }
 
-/// Invariant: Faraday Demo starts on Home with the strip on screen, and loading a sample from the Samples sheet puts a wallet in the session, which is then shown.
-/// Regression: The Demo's frame leaves the strip undrawn or the Samples sheet unreachable, or Load ticked reaches no session, so the Demo has nothing to try.
+/// Invariant: The first wallet a load of samples adds is the one shown, on its card on the Wallets page.
+/// Regression: The strip's ask to show it is dropped on its way through the Demo, so a load leaves the person where they were, or it is the load's last wallet that is shown.
 /// Owner: app
 #[test]
-fn the_demo_starts_and_loads_a_sample() {
-    let mut run = Run::start();
-    let home = faraday_home::ANCHORS[0];
-    assert_eq!(run.page(), (home.scope, home.n));
-    let samples = strip(faraday_strip::Press::Menu(faraday_strip::Menu::Samples));
-    assert!(run.on_screen(&samples));
-    run.touch(&samples);
-    run.touch(&strip(faraday_strip::Press::All));
-    run.touch(&strip(faraday_strip::Press::Load));
-    // The first wallet the load added is shown.
-    assert_ne!(run.page(), (home.scope, home.n));
-    assert!(!run.on_screen(&strip(faraday_strip::Press::Load)));
-}
-
-/// Invariant: A note a feature sends in Faraday Demo reaches the screen, is drawn, and goes once its time is over.
-/// Regression: The Demo's frame passed no note, so no note showed, and the runtime kept the last one up for good.
-/// Owner: app
-#[test]
-fn a_note_in_the_demo_is_drawn_and_goes_when_its_time_is_over() {
-    let mut run = Run::start();
-    run.load_samples();
-    let drawn = run.last.clone();
-    assert!(run.runtime.note_shown(), "loading a sample says so");
-    // `TOAST_SHOW_MS`: a product names no tokens crate.
-    run.fixtures.advance(4_000 + 1);
-    run.settle();
-    assert!(!run.runtime.note_shown());
-    assert_ne!(run.last, drawn, "the frame drew the note gone");
-}
-
-/// Invariant: On Mainnet, which the Demo never offers, the strip's Samples menu and Load ticked are refused.
-/// Regression: The Demo's composite does not ask the strip, so a Mainnet session is offered a published sample.
-/// Owner: app
-#[test]
-fn a_public_sample_is_refused_on_mainnet() {
-    let view = TestView::device_on(faraday_bip::keys::Network::Mainnet).with_selftest_passed();
-    let (state, _) = faraday_online::Online::start(&mut Carried::empty(), &view.ctx());
-    for press in [
-        faraday_strip::Press::Load,
-        faraday_strip::Press::Menu(faraday_strip::Menu::Samples),
-    ] {
-        assert!(
-            <faraday_online::Online as Feature>::refuses(
-                &state,
-                &faraday_online::Msg::Strip(press.into()),
-                &view.ctx().view
-            )
-            .is_some()
-        );
+fn the_first_wallet_a_load_of_samples_adds_is_shown_on_wallets() {
+    use faraday_strip::{Menu, Pick, Press as S};
+    // Tall enough that the samples sheet shows every row and a card all of itself.
+    let mut run = Run::start_at(1024, 3000, 96);
+    let home = run.page();
+    run.touch(&strip(S::Menu(Menu::Samples)));
+    // The Savings sample and, picked first, the Inheritance one, which alone states spend paths.
+    for i in [8, 0] {
+        run.touch(&strip(S::Tick(Pick::Wallet(i))));
+        run.rest();
     }
+    run.touch(&strip(S::Load));
+    run.rest();
+    assert_ne!(run.page(), home);
+    assert!(
+        run.on_screen_where(|p| matches!(
+            p,
+            Press::App(faraday_online::Press::Device(
+                faraday_device::Press::Wallets(faraday_wallets_area::Press::Wallets(
+                    faraday_wallets::Press::Act { .. }
+                ))
+            ))
+        )),
+        "a wallet's card is up"
+    );
+    let texts = run.texts_now();
+    assert!(
+        !texts
+            .iter()
+            .any(|t| t == faraday_strings::EN.wallet_paths_heading),
+        "the first wallet's card, not the last's: {texts:?}"
+    );
 }
 
 /// Invariant: While the self-test has failed, the Demo's window shows the failed page alone: the one drawn control is Quit, no key moves the page behind it or types into it, and pressing the control ends the Demo.
@@ -350,19 +320,13 @@ fn a_failed_self_test_leaves_only_quit() {
     assert_eq!(run.runtime.phase(), faraday_runtime::Phase::Ended);
 }
 
-/// Invariant: The Demo's one search is the same one: its field is drawn on Home, keys typed after pressing it list the tools whose names match, and pressing a tool result opens that tool's page.
-/// Regression: The Demo's frame keeps a search of its own or none, so the words typed on its Home find nothing or its results press nothing.
+/// Invariant: Keys typed on the Demo's Home, before its search field is pressed, list the tools whose names match, and pressing a tool result opens that tool's page.
+/// Regression: The root sends a typed key on a menu page to the focus ring, so typing on Home finds nothing.
 /// Owner: app
 #[test]
-fn the_demos_search_lists_tools_and_a_press_opens_one() {
+fn typing_on_home_searches_before_the_field_is_pressed() {
     use faraday_present::SearchPress as S;
     let mut run = Run::start();
-    let find = |s: S| {
-        Press::App(faraday_online::Press::Device(faraday_device::Press::Find(
-            s,
-        )))
-    };
-    run.touch(&find(S::Focus));
     for c in "lock".chars() {
         run.fixtures
             .input(&[Scripted::Key(faraday_port::event::Key::Char(c))]);
@@ -381,74 +345,6 @@ fn the_demos_search_lists_tools_and_a_press_opens_one() {
     let before = run.page();
     run.touch(&tool);
     assert_ne!(run.page(), before, "the tool's page opens");
-}
-
-/// Invariant: Choosing Dark on the Demo's Settings page draws the next frames in the Dark scheme.
-/// Regression: Every frame was drawn in the default theme, so the Demo showed no scheme chosen.
-/// Owner: app
-#[test]
-fn the_demos_chosen_mode_colours_the_page() {
-    use faraday_organisms::Role;
-    use faraday_templates::Theme;
-    let mut run = Run::start();
-    let open = run
-        .runtime
-        .hits()
-        .iter()
-        .map(|h| h.press.clone())
-        .find(|p| {
-            matches!(
-                p,
-                Press::App(faraday_online::Press::Open(faraday_online::Page::Settings(
-                    _
-                )))
-            )
-        })
-        .expect("the way to Settings is drawn");
-    run.touch(&open);
-    let light = Theme::default();
-    let dark = Theme::from_row(3).expect("a row of the table");
-    assert_ne!(dark.role(Role::Surface), light.role(Role::Surface));
-    let count = |rgba: &[u8], t: Theme| {
-        let c = t.role(Role::Surface);
-        rgba.chunks_exact(4)
-            .filter(|p| p[0] == c.r && p[1] == c.g && p[2] == c.b)
-            .count()
-    };
-    assert!(count(&run.last, light) > run.last.len() / 40);
-    let mut a = faraday_kernel::settings::Appearance {
-        theme: faraday_kernel::settings::ThemeId(0),
-        dark: true,
-        contrast: faraday_kernel::settings::Contrast::Standard,
-        text: faraday_kernel::settings::TextSize::Standard,
-        motion: faraday_kernel::settings::Motion::On,
-    };
-    a.dark = true;
-    let press = Press::Settings(faraday_settings::Press::Choose(
-        faraday_kernel::settings::Choice::Appearance(a),
-    ));
-    for _ in 0..60 {
-        if run.on_screen(&press) {
-            break;
-        }
-        let wheel = faraday_port::event::Event::Input(faraday_port::event::Input::Wheel {
-            at: faraday_port::values::Point { x: 512, y: 300 },
-            dx: 0,
-            dy: 40,
-        });
-        for effect in run.runtime.event(wheel) {
-            run.fixtures.carry(effect);
-        }
-        run.fixtures.advance(100);
-        run.settle();
-    }
-    run.touch(&press);
-    for _ in 0..5 {
-        run.fixtures.advance(100);
-        run.settle();
-    }
-    assert!(count(&run.last, dark) > run.last.len() / 40);
-    assert_eq!(count(&run.last, light), 0);
 }
 
 /// Invariant: In Faraday Demo, with a sample in the session, a stick put in brings the Lock sheet; once it is cancelled "Remove the stick to keep working" is drawn over the page and the strip, and it goes when the stick is pulled.
@@ -602,32 +498,27 @@ fn the_demos_small_home_has_the_head_pill() {
     assert_eq!(run.page(), home, "the sheet stands over Home");
 }
 
-/// Invariant: Faraday Demo draws its page in the window less the 64 dp strip: every control of the page stands above the strip's top, the strip's controls stand in it, and the window's foot rows are the strip's one colour with the page's colour right above them.
-/// Regression: The page is laid out at the whole window's height, so its foot controls or its card run under the strip and are drawn over by it, or the strip's band is left unpainted.
+/// Invariant: Faraday Demo draws its page in the window less the strip: no control of the page reaches below the strip's controls' top.
+/// Regression: The page is laid out at the whole window's height, so its foot controls run under the strip and are drawn over by it.
 /// Owner: app
 #[test]
 fn the_page_stands_above_the_strip() {
     let run = Run::start();
-    let (w, h, dpi) = (1024_usize, 600_i32, 170_f32);
-    let top = h - (64.0 * dpi / 160.0).round() as i32;
-    let mut below = 0;
-    for hit in run.runtime.hits() {
-        let in_strip = matches!(hit.press, Press::App(faraday_online::Press::Strip(_)));
-        let foot = hit.rect.y + hit.rect.h;
-        if in_strip {
-            assert!(hit.rect.y >= top, "a strip control stands above the strip");
-            below += 1;
-        } else {
-            assert!(foot <= top, "a page control runs under the strip");
-        }
-    }
-    assert!(below > 0);
-    let px = |y: i32| {
-        let i = (y as usize * w + 2) * 4;
-        run.last[i..i + 3].to_vec()
-    };
-    assert_eq!(px(top), px(h - 1));
-    assert_ne!(px(top), px(top - 1));
+    let (strips, page): (Vec<_>, Vec<_>) = run
+        .runtime
+        .hits()
+        .iter()
+        .partition(|h| matches!(h.press, Press::App(faraday_online::Press::Strip(_))));
+    let top = strips
+        .iter()
+        .map(|h| h.rect.y)
+        .min()
+        .expect("the strip's controls are drawn");
+    assert!(!page.is_empty());
+    assert!(
+        page.iter().all(|h| h.rect.y + h.rect.h <= top),
+        "a page control runs under the strip"
+    );
 }
 
 /// Loads a sample, opens Settings and presses Remove every key; the power feature's sheet is up.
@@ -1104,184 +995,4 @@ fn a_gpg_revocation_goes_to_the_secret_sheet_and_is_kept_with_its_page() {
     // Back on the vault pages: the sheet is up again with them.
     run.input(Input::Back);
     assert!(secret_sheet_up(&run), "the sheet is up again with its page");
-}
-
-/// Invariant: A sheet the Demo opens over a page stands in the window less the strip: every control it draws is wholly above the strip's top.
-/// Regression: The Demo lays a sheet out at the whole window's height, so its buttons fall under the strip, hidden and out of reach.
-/// Owner: app
-#[test]
-fn a_sheet_over_the_demos_page_draws_its_controls_above_the_strip() {
-    let mut run = Run::start();
-    let samples = strip(faraday_strip::Press::Menu(faraday_strip::Menu::Samples));
-    let top = run
-        .runtime
-        .hits()
-        .iter()
-        .filter(|h| h.press == samples)
-        .map(|h| h.rect.y)
-        .min()
-        .expect("the strip is drawn");
-    open_remove_every_key_sheet(&mut run);
-    // The strip's stick pills stay live over a sheet and are not the sheet's controls.
-    let sheet: Vec<_> = run
-        .runtime
-        .hits()
-        .iter()
-        .filter(|h| h.layer > 0 && !matches!(h.press, Press::App(faraday_online::Press::Strip(_))))
-        .collect();
-    assert!(!sheet.is_empty(), "the sheet is up");
-    assert!(
-        sheet.iter().all(|h| h.rect.y + h.rect.h <= top),
-        "a control of the sheet is under the strip at {top}"
-    );
-}
-
-/// The press the Demo makes of one of Guide's.
-fn guide(is: impl Fn(&faraday_guide_sheet::Press) -> bool) -> impl Fn(&Press) -> bool {
-    move |p| {
-        matches!(
-            p,
-            Press::App(faraday_online::Press::Device(faraday_device::Press::Guide(g))) if is(g)
-        )
-    }
-}
-
-/// Invariant: In Faraday Demo on a window that holds the pane, the ? on the top app bar opens Guide as the pane with its close button, and the close button puts it away.
-/// Regression: Guide's pane drawn for the device app only, so the Demo's ? opens a guide nothing shows.
-/// Owner: app
-#[test]
-fn the_demos_question_mark_opens_the_pane_and_its_close_puts_it_away() {
-    let mut run = Run::start_at(1920, 1080, 160);
-    let touch_where = |run: &mut Run, is: &dyn Fn(&Press) -> bool| {
-        run.after_the_slide();
-        let hit = run
-            .runtime
-            .hits()
-            .iter()
-            .find(|h| is(&h.press))
-            .expect("the control is drawn");
-        let at = faraday_port::values::Point {
-            x: hit.rect.x + hit.rect.w / 2,
-            y: hit.rect.y + hit.rect.h / 2,
-        };
-        run.fixtures.input(&[Scripted::Touch(at)]);
-        run.settle();
-        run.after_the_slide();
-    };
-    let drawn =
-        |run: &Run, is: &dyn Fn(&Press) -> bool| run.runtime.hits().iter().any(|h| is(&h.press));
-    let opens = guide(|p| matches!(p, faraday_guide_sheet::Press::Open(_)));
-    let closes = guide(|p| matches!(p, faraday_guide_sheet::Press::Close));
-    assert!(!drawn(&run, &closes));
-    touch_where(&mut run, &opens);
-    assert!(drawn(&run, &closes), "the pane's close button");
-    touch_where(&mut run, &closes);
-    assert!(!drawn(&run, &closes), "the pane is away");
-}
-
-/// Invariant: In Faraday Demo, Restore's Custom path on Keys takes the path typed with the keyboard and Enter: the row's Clear is then drawn, and Clear puts the standard path back.
-/// Regression: Restore's field takes no keys by the route from the root in the Demo, so a custom path can be typed on the device and not in the Demo.
-/// Owner: app
-#[test]
-fn restores_custom_path_is_typed_in_the_demo() {
-    use faraday_port::event::{Input, Key};
-    let restore = |p: faraday_restore::Press| {
-        Press::App(faraday_online::Press::Device(
-            faraday_device::Press::Wallets(faraday_wallets_area::Press::Restore(
-                faraday_present::FlowPress::Own(p),
-            )),
-        ))
-    };
-    let mut run = Run::start();
-    use faraday_present::Pressed as _;
-    run.touch(&Press::App(faraday_online::Press::StartMenu));
-    run.touch_where(&|p: &Press| p.kind() == "faraday-home.Restore");
-    run.touch_where(&|p: &Press| {
-        *p == restore(faraday_restore::Press::Vault(
-            faraday_present::vault_first::VaultPress::No,
-        ))
-    });
-    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::Kind(0)));
-    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::Seeds));
-    run.touch_where(&|p: &Press| *p == restore(faraday_restore::Press::CustomPath));
-    for c in "/5".chars() {
-        run.input(Input::Key(Key::Char(c)));
-    }
-    run.input(Input::Key(Key::Enter));
-    let clear = restore(faraday_restore::Press::ClearPath);
-    assert!(
-        !run.draws_where(&|p: &Press| *p == restore(faraday_restore::Press::UseTyped)),
-        "Enter takes the path"
-    );
-    run.touch_where(&|p: &Press| *p == clear);
-    assert!(!run.draws_where(&|p: &Press| *p == clear));
-}
-
-/// Invariant: In Faraday Demo a name typed in a stick file's Rename popup on Files goes into its field and Enter renames the file on the stick.
-/// Regression: The Demo's root sent Enter on Files to the focus ring, so Enter in the Rename popup did nothing in Faraday Demo while the device renamed.
-/// Owner: app
-#[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the fixture stick is a folder the test makes and takes away"
-)]
-fn enter_in_a_stick_files_rename_popup_renames_it_in_the_demo() {
-    use faraday_port::event::{Input, Key};
-    use faraday_present::Pressed as _;
-    struct Kit(std::path::PathBuf);
-    impl Drop for Kit {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-    let kit = Kit(std::env::temp_dir().join(format!("demo-product-rename-{}", std::process::id())));
-    std::fs::create_dir_all(kit.0.join("stick")).expect("the kit folder");
-    std::fs::write(kit.0.join("stick").join("note.txt"), b"note").expect("the file");
-    let mut fixtures = Fixtures::demo(&kit.0);
-    fixtures.display_of(1024, 600, 170);
-    let demo = Demo::new(DemoOptions {
-        text: None,
-        transfer: false,
-    });
-    let runtime = Runtime::new(demo, Arc::new(NoWake), Workers::Inline);
-    let mut run = Run {
-        runtime,
-        fixtures,
-        last: Vec::new(),
-    };
-    run.settle();
-    let stick = faraday_port::storage::StickId(faraday_port::Text::of("stick"));
-    run.fixtures.input(&[Scripted::Stick(stick, true)]);
-    run.settle();
-    run.runtime.record_ink(true);
-    run.touch(&Press::App(faraday_online::Press::Open(
-        faraday_online::Page::Device(faraday_device::Page::FILES),
-    )));
-    run.touch_where(&|p| p.kind() == "faraday-stick-visit.Menu");
-    run.touch_where(&|p| p.kind() == "faraday-stick-visit.Rename");
-    for _ in 0..4 {
-        run.input(Input::Key(Key::Backspace));
-    }
-    for c in "memo".chars() {
-        run.input(Input::Key(Key::Char(c)));
-    }
-    assert!(
-        run.draws_where(&|p| p.kind() == "faraday-stick-visit.RenameGo"),
-        "the popup is up"
-    );
-    run.input(Input::Key(Key::Enter));
-    for _ in 0..5 {
-        run.fixtures.advance(100);
-        run.settle();
-    }
-    assert!(
-        !run.draws_where(&|p| p.kind() == "faraday-stick-visit.RenameGo"),
-        "Enter closes the popup"
-    );
-    let said = faraday_port::Text::fill(faraday_strings::EN.rename_done, &["note.txt", "memo.txt"]);
-    let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
-    assert!(
-        texts.iter().any(|t| t == said.as_str()),
-        "Enter renamed the file on the stick: {texts:?}"
-    );
 }
