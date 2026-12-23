@@ -144,7 +144,7 @@ pub fn on_list(state: &State) -> bool {
 
 /// Whether a sheet of the vaults is up over the page that asked for it, whosever it is, and takes
 /// its keys: the seeds kept with no passphrase (`Top::VaultSeeds`), a Load sheet asked for there,
-/// and **Open this copy?** of a vault the import unlocks.
+/// and **Open this copy?** of a vault the import or a backup flow unlocks.
 #[must_use]
 pub fn seeds_asked(state: &State) -> bool {
     state.contents.seeds_asked() || state.unlock.asks_over_a_page()

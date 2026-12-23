@@ -187,62 +187,66 @@ pub(crate) fn after_a_seal(view: &TestView) -> State {
     State::start(&mut carried, &cx)
 }
 
-/// Invariant: a backup flow's unlock that finds an older copy of a vault (its seal older than the one a lock carried) keeps the copy locked, as Keep locked does, and answers the flow's ask as ended: no vault is open from the file and no copy is held at a question the flow's card does not draw.
-/// Regression: the flow's ask of an older copy was never answered, so its Vaults card waited for good with every row dimmed.
+/// Invariant: a backup flow's unlock that finds an older copy of a vault (its seal older than the one a lock carried) holds the copy unread at Open this copy?, over the flow's page, and tells the flow nothing until the person answers: Open answers with the vault open, Keep locked that it was kept locked, and a lock with the question up that the try ended; the last two leave no copy held or open.
+/// Regression: the copy was closed with no question asked, so an older copy could not be used from the backup flow and its row went back without a word; before that the ask was never answered.
 /// Owner: app
 #[test]
-fn a_backup_flows_unlock_of_an_older_copy_keeps_it_locked_and_answers() {
+fn a_backup_flows_unlock_of_an_older_copy_waits_for_the_persons_answer() {
     use faraday_kernel::feature::UnlockAnswer;
     use faraday_kernel::vaults::{self, Change, FlowUnlock};
     use faraday_kernel::{AnyChange, ChangeId, Done};
+    type Told = Vec<Result<faraday_keys::vault::VaultId, UnlockAnswer>>;
+    fn told(fx: faraday_app_test::Seen<Msg, crate::Out>, ask: ChangeId) -> Told {
+        let dones = fx.dones.into_iter().filter(|(at, _)| *at == ask);
+        dones
+            .filter_map(|(_, done)| match done {
+                Done::Vaults(vaults::Done::FlowUnlock(answer)) => Some(answer),
+                _ => None,
+            })
+            .collect()
+    }
     let view = TestView::device().with_selftest_passed().with_seeded();
     let cx = view.ctx();
-    let mut state = start(&view);
-    let id = open_from(&mut state, &cx, 7, Some(OPENED_FROM));
-    let _ = sealed(&mut state, &cx, id);
-    let mut carried = Carried::empty();
-    Vaults::carry(&mut state, &mut carried);
-    state.at_lock();
-    let mut later = State::start(&mut carried, &cx);
-    let ask = ChangeId {
-        generation: 0,
-        n: 1,
-    };
-    let _ = seen(Vaults::update(
-        &mut later,
-        Msg::Given(
-            ask,
-            AnyChange::Vaults(Change::FlowUnlock(FlowUnlock {
-                file: FileId::minted(1),
-                name: Text::of("a.kdbx"),
-                passphrase: SecretText::of("abc"),
-                known: None,
-                others: Vec::new(),
-            })),
-        ),
-        &cx,
-    ));
-    let mut opened = opened_of("a.kdbx", 7, 1);
-    opened.sha = Some([3; 32]);
-    let fx = seen(Vaults::update(
-        &mut later,
-        Msg::Opened(Box::new(opened)),
-        &cx,
-    ));
-    let answers: Vec<_> = fx
-        .dones
-        .into_iter()
-        .filter_map(|(at, done)| match done {
-            Done::Vaults(vaults::Done::FlowUnlock(answer)) => Some((at, answer)),
-            _ => None,
-        })
-        .collect();
-    assert!(
-        matches!(answers.as_slice(), [(at, Err(UnlockAnswer::Ended))] if *at == ask),
-        "the flow is told: {answers:?}"
-    );
-    assert!(later.open.held.is_none(), "no copy waits at the question");
-    assert!(later.open.each().is_empty(), "the copy stays locked");
+    let id = |n| ChangeId { generation: 0, n };
+    let ask = id(1);
+    for way in ["open", "keep", "lock"] {
+        let mut later = after_a_seal(&view);
+        let unlock = FlowUnlock {
+            file: FileId::minted(1),
+            name: Text::of("a.kdbx"),
+            passphrase: SecretText::of("abc"),
+            known: None,
+            others: Vec::new(),
+        };
+        let given = Msg::Given(ask, AnyChange::Vaults(Change::FlowUnlock(unlock)));
+        let _ = seen(Vaults::update(&mut later, given, &cx));
+        let mut opened = opened_of("a.kdbx", 7, 1);
+        opened.sha = Some([3; 32]);
+        let fx = Vaults::update(&mut later, Msg::Opened(Box::new(opened)), &cx);
+        assert!(told(seen(fx), ask).is_empty(), "{way}: not answered yet");
+        assert!(later.open.held.is_some() && later.open.each().is_empty());
+        assert!(crate::seeds_asked(&later), "{way}: over the flow's page");
+        let answered = match way {
+            "open" => Msg::OlderAnswered(true),
+            "keep" => Msg::OlderAnswered(false),
+            _ => Msg::Given(
+                id(2),
+                AnyChange::Vaults(Change::Close(vaults::Close {
+                    seal: false,
+                    idle: false,
+                })),
+            ),
+        };
+        let answer = told(seen(Vaults::update(&mut later, answered, &cx)), ask);
+        let right = match way {
+            "open" => matches!(answer.as_slice(), [Ok(_)]),
+            "keep" => matches!(answer.as_slice(), [Err(UnlockAnswer::KeptLocked)]),
+            _ => matches!(answer.as_slice(), [Err(UnlockAnswer::Ended)]),
+        };
+        assert!(right, "{way}: {answer:?}");
+        assert!(later.open.held.is_none(), "{way}: no copy is held");
+        assert_eq!(later.open.each().len(), usize::from(way == "open"), "{way}");
+    }
 }
 
 /// What a flow that asks for the vault known by `known` is told when `a.kdbx` opens beside another
