@@ -45,11 +45,13 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
     ))
 }
 
+mod backup_holds;
 mod device_own;
 mod empty_slot;
 mod hostile;
 mod key_offers;
 mod node;
+mod online;
 mod passphrase_new;
 mod shares;
 mod strings_kept;
@@ -1921,14 +1923,24 @@ fn the_carried_holds_cost_only_their_bad_lines() {
     let mut bytes = format!("held-keys 99\n{a}\n").into_bytes();
     bytes.extend_from_slice(b"\xff\n");
     bytes.extend_from_slice(format!("{b}\n{a}\n").as_bytes());
-    let held = crate::store::HeldKeys::decode(&bytes).expect("read");
+    let held = crate::holds::HeldKeys::decode(&bytes).expect("read");
     assert_eq!(
         held.encode().expose(),
         format!("held-keys 1\n{a}\n{b}\n").as_bytes()
     );
 
+    // A hold a backup flow keeps says so, with the key's fingerprint; what is not known after the
+    // digits, a word or a fingerprint that is none, leaves the hold.
+    let c = "ef".repeat(32);
+    let bytes = format!("held-keys 1\n{a} flow 0a0b0c0d\n{b} other\n{c} flow 0a0b\n");
+    let held = crate::holds::HeldKeys::decode(bytes.as_bytes()).expect("read");
+    assert_eq!(
+        held.encode().expose(),
+        format!("held-keys 1\n{a} flow 0a0b0c0d\n{b}\n{c}\n").as_bytes()
+    );
+
     let many: String = (0..5000u32).map(|n| format!("{n:064x}\n")).collect();
-    let held = crate::store::HeldKeys::decode(many.as_bytes()).expect("read");
+    let held = crate::holds::HeldKeys::decode(many.as_bytes()).expect("read");
     assert_eq!(held.0.len(), 1024);
 }
 
@@ -5420,12 +5432,17 @@ fn no_passphrase_key_and_no_kept_check_joins_after_the_self_test_fails() {
 
 /// A codex32 set of `seed`, split 2 of 3: its strings.
 fn codex_set(seed: &[u8], random: u8) -> Vec<String> {
+    named_set(seed, random, 7)
+}
+
+/// [`codex_set`], its identifier made of the byte `name`.
+fn named_set(seed: &[u8], random: u8, name: u8) -> Vec<String> {
     let c = faraday_app_test::test_compute();
     let mut owner = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     owner.add_seed(c, seed, "").expect("a key");
     let need = faraday_bip::codex32::symbols_for(seed.len());
     let mut bytes = vec![random; need + 4];
-    bytes[need..].fill(7);
+    bytes[need..].fill(name);
     owner
         .codex32_shares(0, 2, 3, &bytes, faraday_keys::Reveal::PaperForm)
         .expect("shares")
@@ -8343,7 +8360,7 @@ mod vault_key_source {
     /// An open vault with the key of [`WORDS`] kept, with `passphrase` stored beside it. The tests
     /// that open one take over 0.1 s: the lowest cost a vault file takes is stretched to make it
     /// and again to open it.
-    fn vault_with(passphrase: Option<&str>) -> (OpenVaults, VaultId) {
+    pub(super) fn vault_with(passphrase: Option<&str>) -> (OpenVaults, VaultId) {
         use faraday_crypto::Zeroizing;
         use faraday_keys::job::StretchJob;
         use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -8399,7 +8416,7 @@ mod vault_key_source {
     }
 
     /// The place of the vault's key record.
-    fn place(store: &OpenVaults, vault: VaultId) -> usize {
+    pub(super) fn place(store: &OpenVaults, vault: VaultId) -> usize {
         store
             .records(vault)
             .of(faraday_vault::records::kind::KEY)
@@ -8443,7 +8460,7 @@ mod vault_key_source {
         answer(&mut seen(Session::update(state, msg, cx)))
     }
 
-    fn view_with(store: OpenVaults) -> TestView {
+    pub(super) fn view_with(store: OpenVaults) -> TestView {
         TestView::device()
             .with_selftest_passed()
             .with_vaults(Box::new(Shelf(store)))

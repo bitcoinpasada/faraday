@@ -438,11 +438,12 @@ impl BackupFlow {
 
     /// Plan vault `v` was sealed with the key: its sealing is known, or it is a wallet's vault
     /// that Back up's Lock and write handed over, which the lock it asked sealed (the bytes are
-    /// read when its stick is written).
+    /// read when its stick is written). One that **Copy the key** filled is not, until a lock.
     pub(crate) fn vault_sealed(&self, v: usize) -> bool {
         // A vault whose contents changed since is not the one sealed: it left `made_in`.
         self.sealed_of(v).is_some()
             || self.made_in.contains(&v)
+                && !self.live.unsealed.contains(&v)
                 && self
                     .wallet
                     .as_ref()

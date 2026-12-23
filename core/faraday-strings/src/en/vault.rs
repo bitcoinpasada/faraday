@@ -330,8 +330,6 @@ macro_rules! words_vault {
     /// Line in `detail`.
     vault_expires: "Expires",
     /// Text in `detail`.
-    vault_make_the_key: "Make the key",
-    /// Text in `detail`.
     vault_make_the_keys: "Make the keys",
     /// Text in `detail`.
     vault_load_with_a_bip: "Load with a BIP-39 passphrase",
@@ -724,8 +722,6 @@ macro_rules! words_vault {
     vaults_unlock_in_use: "Finish or leave the Unlock under way in Vaults first",
     /// The same: Make a new vault is begun.
     vaults_create_in_use: "Finish or cancel Make a new vault first",
-    /// The same: a GPG key is being restored or made.
-    vaults_gpg_in_use: "Finish or cancel the GPG key under way in Vaults first",
     /// The same: an entry or a note is being typed.
     vaults_form_in_use: "Save or cancel what is typed in the vault first",
     /// Error in `vault_prompt_go`.
@@ -786,8 +782,6 @@ macro_rules! words_vault {
     vaults_totp_secret: "TOTP secret",
     /// Text in `vault_form`.
     vaults_text: "Text",
-    /// Text in `vault_form`.
-    vaults_name: "Name",
     /// Text in `vault_form`.
     vaults_email: "Email",
     /// Text in `vault_form`.

@@ -34,6 +34,8 @@ thread_local! {
     static LOOKED: RefCell<Option<Look>> = const { RefCell::new(None) };
     /// The lines told since they were last taken: notes and refused presses, in words.
     static TOLD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// The one codex32 string a round last asked Add a key for.
+    static ASKED: RefCell<Option<session::WantedString>> = const { RefCell::new(None) };
     /// The record to be moved or copied: the vault it is in, the one it goes to, its place, and
     /// whether it is moved.
     static STAGE: Cell<Option<(VaultId, VaultId, usize, bool)>> = const { Cell::new(None) };
@@ -61,6 +63,11 @@ pub fn want_look() {
 /// What was read, once.
 pub fn take_look() -> Option<Look> {
     LOOKED.with(|l| l.borrow_mut().take())
+}
+
+/// The one codex32 string a round asked Add a key for since this was last read.
+pub fn take_asked() -> Option<session::WantedString> {
+    ASKED.with(|a| a.borrow_mut().take())
 }
 
 /// The lines told since the last call.
@@ -99,6 +106,9 @@ pub enum Do {
     AddWallet(Box<WalletPolicy>, Text),
     /// Read a file of the Inbox or the Outbox.
     Read(faraday_kernel::FileId),
+    /// The one codex32 string a round asks for, typed on Add a key with those after it that prove
+    /// it: kept, the round is told as Add a key tells it.
+    TakeString(session::TakeString),
     /// A file brought in from a stick.
     Bring(Text, Vec<u8>),
 }
@@ -134,6 +144,8 @@ pub enum Msg {
     /// A file read.
     #[withheld]
     Read(Result<Bytes, faraday_keys::Refusal>),
+    /// The one codex32 string a round asks Add a key for.
+    Asked(session::WantedString),
     /// The person's Lock.
     Lock,
 }
@@ -145,6 +157,7 @@ fn out(out: AreaOut) -> faraday_kernel::effects::Route<Msg, Top> {
             seal: true,
             idle: false,
         })),
+        AreaOut::TypeString(wanted) => Route::To(Msg::Asked(wanted)),
         // A page, a code or a sheet of another part: the model has none.
         _ => Route::Drop,
     }
@@ -180,6 +193,10 @@ impl Feature for App {
                 if !why.is_empty() {
                     TOLD.with(|t| t.borrow_mut().push(why));
                 }
+                none()
+            }
+            Msg::Asked(wanted) => {
+                ASKED.with(|a| *a.borrow_mut() = Some(wanted));
                 none()
             }
             Msg::Read(got) => {
@@ -223,6 +240,10 @@ impl Feature for App {
                     false,
                     |_, d| failed("bring a file in", d),
                 ),
+                Do::TakeString(take) => none().change(take, false, |_, taken| match taken {
+                    session::StringTaken::Kept => Msg::Area(AreaMsg::StringKept),
+                    why => Msg::Failed(format!("a string of a key loaded: {why:?}")),
+                }),
                 Do::Read(file) => {
                     none().change(session::ReadFile(file), false, |_, d| Msg::Read(d))
                 }

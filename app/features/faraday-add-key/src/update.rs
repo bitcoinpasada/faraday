@@ -69,6 +69,7 @@ impl Feature for Feat {
             Msg::SeedCode(code) => crate::add::seed_code(state, code, cx),
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
+            Msg::StringTaken(taken) => crate::wanted::taken(state, taken),
             Msg::File(id) => {
                 let ticket = state.filing.begin();
                 Effects::none().change(ReadFile(id), ticket, |ticket, done| {
@@ -145,7 +146,8 @@ impl Feature for Feat {
                 Some(Refusal::Unchecked)
             }
             Msg::Press(Press::Add) => blocked(state, view, false),
-            Msg::Press(Press::Recover) => blocked(state, view, true),
+            // The one string a backup waits for is given again, to what proves it now.
+            Msg::Press(Press::Recover) => blocked(state, view, !state.wanted_is_in()),
             // A stick in is not refused here: the press waits for it to be pulled, as the Seed
             // card's does (F357).
             Msg::Press(Press::KruxScan | Press::KruxFile(_)) => {
@@ -189,6 +191,7 @@ impl Feature for Feat {
             | Msg::File(_)
             | Msg::FileRead(..)
             | Msg::Added(_)
+            | Msg::StringTaken(_)
             | Msg::VaultKey { .. } => None,
         }
     }

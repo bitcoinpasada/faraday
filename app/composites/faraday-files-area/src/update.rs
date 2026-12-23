@@ -496,8 +496,13 @@ impl Feature for Files {
             Msg::ScannedKept(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
             Msg::ScannedPut(asked, Ok(arrived)) => {
                 let fx = Effects::none().out(Out::Landed(Landed::File(arrived.file)));
+                // A GPG file has no row on Home to be marked, so where it went is said.
+                let gpg = held(&cx.view, arrived.file)
+                    .is_some_and(|(_, f)| f.kind == session::FileKind::Gpg);
                 if arrived.how == Arrival::Renamed {
                     fx.note(Refusal::KeptAs(asked, arrived.name))
+                } else if gpg {
+                    fx.note(Refusal::InFiles(arrived.name))
                 } else {
                     fx
                 }
@@ -612,6 +617,7 @@ impl Feature for Files {
                     | session::Changed::Held(_)
                     | session::Changed::Renamed
                     | session::Changed::HeldReleased(_)
+                    | session::Changed::HeldByFlow(_)
                     | session::Changed::Network(_),
                 )
                 | Changed::Vaults(_)

@@ -43,7 +43,6 @@ pub fn fault_text(s: &Strings, f: &Fault, names: &[(VaultId, Text)]) -> Text {
     };
     match f {
         Fault::NotPublic => Text::of(s.gpg_restore_not_public),
-        Fault::FileGone => Text::of(s.gpg_file_gone),
         Fault::Algorithm(a) => Text::fill(s.gpg_restore_algorithm, &[a]),
         Fault::Version(v) => Text::fill(s.gpg_restore_version, &[&num(u32::from(*v))]),
         Fault::Shape => Text::of(s.gpg_restore_shape),
@@ -66,12 +65,6 @@ pub fn fault_text(s: &Strings, f: &Fault, names: &[(VaultId, Text)]) -> Text {
         Fault::CrcMissing => Text::of(s.gpg_restore_crc_missing),
         Fault::After(n) => Text::fill(s.gpg_restore_after, &[&num(*n)]),
         Fault::InVault(id) => Text::fill(s.vault_holds_key, &[name_of(id)]),
-        Fault::NoVault => Text::of(s.secrets_no_vault_open),
-        Fault::NotKept(why, id) => {
-            crate::vault_put::put_words(s, *why, Some(&Text::of(name_of(id))))
-        }
-        Fault::NoName => Text::of(s.gpg_a_key_needs_a_name),
-        Fault::NoRandomness => Text::of(s.no_randomness),
         Fault::RemoveFirst => Text::of(s.gpg_restore_remove_first),
     }
 }

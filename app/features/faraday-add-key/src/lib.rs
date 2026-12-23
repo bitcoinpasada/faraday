@@ -18,6 +18,7 @@ mod state;
 mod tests;
 mod update;
 mod vault;
+mod wanted;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
