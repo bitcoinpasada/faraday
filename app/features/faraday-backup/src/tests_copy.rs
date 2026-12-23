@@ -210,8 +210,8 @@ fn misses(n: usize) -> String {
     line.as_str().to_owned()
 }
 
-/// Invariant: Check my copy hides the seed and takes the words typed back; a copy that differs names the first word that differs and leaves the item to do, and the matching copy, its last word taken by Enter, marks the item done.
-/// Regression: A copy was marked done without its words being compared with the seed.
+/// Invariant: Check my copy hides the seed and takes the words typed back; a copy that differs names the first word that differs, until it is typed again, and leaves the item to do, and the matching copy, its last word taken by Enter, marks the item done.
+/// Regression: A copy was marked done without its words being compared with the seed; or the line of the copy before stood beside the word being typed again.
 /// Owner: app
 #[test]
 fn check_my_copy_names_the_word_that_differs_and_a_match_marks_the_item_done() {
@@ -231,7 +231,9 @@ fn check_my_copy_names_the_word_that_differs_and_a_match_marks_the_item_done() {
     assert!(!is_done(&state, Item::Copy(0)));
 
     // The words before it stay: the last is typed again and taken by Enter.
-    typed(&mut state, &cx, WORD);
+    typed(&mut state, &cx, &WORD[..1]);
+    assert!(!named(&state), "the line goes once the word is typed again");
+    typed(&mut state, &cx, &WORD[1..]);
     key(&mut state, &cx, Key::Enter);
     assert!(is_done(&state, Item::Copy(0)));
     assert!(!AtLock::holds(&state).typed, "nothing typed is kept");
