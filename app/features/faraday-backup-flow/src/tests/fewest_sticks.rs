@@ -55,7 +55,6 @@ fn a_made_key_is_never_left_one_stick() {
     let (mut f, _) = <BackupFlow as Feature>::start(&mut carried, &v.ctx());
 
     let _ = send(&mut f, &v, FlowMsg::Own(Own::ChangePlan));
-    assert!(refused(f.inner(), &v.ctx().view), "Sticks − says why");
     for press in [
         vec![Own::Sticks(false)],
         vec![Own::Chip(0, Some(1)), Own::TakeOff(1, 0)],
@@ -68,6 +67,7 @@ fn a_made_key_is_never_left_one_stick() {
         assert!(!backup.all, "the second copy is still asked for");
         assert_eq!((backup.written, backup.places), (1, 2));
     }
+    assert!(refused(f.inner(), &v.ctx().view), "Sticks − says why");
 }
 
 /// Invariant: Before a GPG key is made, no card goes on with a plan of one stick, also where the plan was changed from a later card and that card opened again in Your choices.

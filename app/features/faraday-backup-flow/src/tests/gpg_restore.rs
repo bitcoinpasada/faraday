@@ -21,9 +21,9 @@ use crate::kind::{Kind, Step};
 use crate::test_support::kept_gpg_restore_at_vaults;
 use crate::{BackupFlow, LinePress, Own};
 
-type Run = Flow<BackupFlow>;
-type Msg = FlowMsg<Step, Own>;
-type Seen = faraday_app_test::Seen<Msg, <BackupFlow as Feature>::Out>;
+pub(super) type Run = Flow<BackupFlow>;
+pub(super) type Msg = FlowMsg<Step, Own>;
+pub(super) type Seen = faraday_app_test::Seen<Msg, <BackupFlow as Feature>::Out>;
 
 /// The vault owner with the test vault open.
 struct Owner(OpenVaults);
@@ -43,13 +43,13 @@ impl vaults::Read for Owner {
 }
 
 /// The app as the flow sees it: one vault open, its file in the Outbox.
-struct Around {
-    view: TestView,
+pub(super) struct Around {
+    pub(super) view: TestView,
     vault: VaultId,
 }
 
 impl Around {
-    fn new() -> Around {
+    pub(super) fn new() -> Around {
         let (open, vault) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
         let view = TestView::device()
             .with_selftest_passed()
@@ -64,7 +64,7 @@ impl Around {
         fx
     }
 
-    fn own(&self, f: &mut Run, m: Own) -> Seen {
+    pub(super) fn own(&self, f: &mut Run, m: Own) -> Seen {
         self.send(f, FlowMsg::Own(m))
     }
 
@@ -82,7 +82,7 @@ impl Around {
     }
 
     /// The flow a lock carried `f` as, at the next start.
-    fn started(&self, carried: &mut Carried) -> Run {
+    pub(super) fn started(&self, carried: &mut Carried) -> Run {
         <BackupFlow as Feature>::start(carried, &self.view.ctx()).0
     }
 
@@ -96,17 +96,23 @@ impl Around {
         self.started(&mut Carried::from_carry(carry, false).0)
     }
 
+    /// Vault `v` of the plan tried with the vault file and its passphrase: the vault owner answers
+    /// with the open vault.
+    pub(super) fn unlock(&self, f: &mut Run, v: usize) {
+        let _ = self.own(f, Own::UseFile(v, FileId::minted(0)));
+        for c in faraday_testkit::VAULT_PASSPHRASE.chars() {
+            let _ = self.own(f, Own::Key(key(Key::Char(c))));
+        }
+        let mut fx = self.own(f, Own::Unlock(v));
+        let (_, reply) = changed(fx.changes.remove(0));
+        let opened = reply(Done::Vaults(VaultDone::FlowUnlock(Ok(self.vault))));
+        let _ = self.send(f, opened.0);
+    }
+
     /// The same with its vault unlocked, at its Make card, the first `n` lines typed back.
     fn typed(&self, n: usize) -> Run {
         let mut f = self.at_vaults();
-        let _ = self.own(&mut f, Own::UseFile(0, FileId::minted(0)));
-        for c in faraday_testkit::VAULT_PASSPHRASE.chars() {
-            let _ = self.own(&mut f, Own::Key(key(Key::Char(c))));
-        }
-        let mut fx = self.own(&mut f, Own::Unlock(0));
-        let (_, reply) = changed(fx.changes.remove(0));
-        let opened = reply(Done::Vaults(VaultDone::FlowUnlock(Ok(self.vault))));
-        let _ = self.send(&mut f, opened.0);
+        self.unlock(&mut f, 0);
         let _ = self.send(&mut f, FlowMsg::Forward);
         assert_eq!(f.inner().at(), Step::Make);
         for line in the_key().1.lines().take(n) {

@@ -3,7 +3,7 @@
 //! key is being made, which a lock that stops ends.
 
 use faraday_app_test::TestView;
-use faraday_kernel::{Notice, StepFlow, View};
+use faraday_kernel::{Notice, Onward, StepFlow, View};
 use faraday_port::event::{Key, KeyBy, Typed};
 
 use crate::kind::{Kind, Step};
@@ -11,7 +11,7 @@ use crate::make::Entry;
 use crate::{BackupFlow, Own, Refusal};
 
 /// A flow of `kind` at its Make card with its vault unlocked, typing going to the name.
-fn at_make(kind: Kind) -> BackupFlow {
+pub(super) fn at_make(kind: Kind) -> BackupFlow {
     let mut f = BackupFlow::new(kind);
     let (_, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
     f.plan.vaults[0].salt = Some([1; 32]);
@@ -29,7 +29,7 @@ fn enter(f: &BackupFlow, view: &View<'_>) -> Option<Refusal> {
     f.refuses(&Own::EntryKey(typed), view)
 }
 
-/// Invariant: In Practice neither Make's button nor Enter in the owner's field makes a GPG key or Secure Boot keys; both are refused for Practice.
+/// Invariant: In Practice neither Make's button nor Enter in the owner's field makes a GPG key or Secure Boot keys; both are refused for Practice, the button as it is drawn too.
 /// Regression: Only the button was refused: Enter made a GPG key in Practice, and left Secure Boot keys being made for ever.
 /// Owner: app
 #[test]
@@ -39,6 +39,10 @@ fn practice_refuses_enter_as_it_refuses_make() {
     for kind in [Kind::Gpg, Kind::SecureBoot] {
         let mut f = at_make(kind);
         assert!(matches!(enter(&f, &cx.view), Some(Refusal::Practice)));
+        assert!(matches!(
+            f.onward(&cx.view),
+            Onward::Refused(Refusal::Practice)
+        ));
         assert!(matches!(f.forward(&cx), Err(Refusal::Practice)));
         assert!(!f.live.wait.live(), "nothing is being made");
     }
