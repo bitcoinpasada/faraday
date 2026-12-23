@@ -64,6 +64,8 @@ pub(crate) struct SavedInto {
     pub(crate) id: [u8; 32],
     /// The plan's vault it is, once a save was sent to it.
     pub(crate) number: Option<usize>,
+    /// It is open now.
+    pub(crate) open: bool,
     /// What it holds (`faraday_kernel::vaults::vault_holds`): read at a save's answer and whenever
     /// the vaults or the keys change; as it was last seen while it is locked.
     pub(crate) holds: Vec<KnownRecord>,
@@ -145,8 +147,19 @@ impl BackUp {
             .collect()
     }
 
+    /// As on `main` (`backup_vault_fits`): a vault locked by itself since it was saved into counts by
+    /// what it was last seen to hold, but where the plan puts a string, a share or a passphrase alone
+    /// there it is done only while it is open; and after a lock each is unlocked first.
     fn is_whole(&self, v: usize) -> bool {
+        let piece = |n: &Need| {
+            matches!(
+                n.part,
+                Part::String(..) | Part::Share(_) | Part::Passphrase(_)
+            )
+        };
+        let pieces = self.want(v).iter().any(piece);
         let saved = self.saved_into().iter().find(|s| s.number == Some(v));
+        let saved = saved.filter(|s| s.open || !pieces);
         saved
             .zip(self.barred(v))
             .is_some_and(|(s, bars)| is_as_planned(self.want(v), bars, &s.holds, &s.wrote))
@@ -172,9 +185,9 @@ impl BackUp {
         }
         let (store, keys) = (cx.view.vaults.open(), cx.view.session.keys());
         for s in self.saved_into_mut().iter_mut() {
-            let Some(open) = store.ids().find(|&v| store.vault_id(v) == Some(s.id)) else {
-                continue;
-            };
+            let open = store.ids().find(|&v| store.vault_id(v) == Some(s.id));
+            s.open = open.is_some();
+            let Some(open) = open else { continue };
             let read = read_vault(store, cx.compute, keys, open, &|t| {
                 faraday_intake::wallet::described(cx.compute, t)
             });
@@ -224,6 +237,7 @@ impl BackUp {
             None => self.saved_into_mut().push(SavedInto {
                 id,
                 number: Some(v),
+                open: true,
                 holds: Vec::new(),
                 wrote: Vec::new(),
             }),
@@ -259,7 +273,13 @@ impl BackUp {
             return Some(Refusal::OtherKeyOrder);
         }
         if Self::vault_target(view).is_none() {
-            return Some(Refusal::NoVaultOpen);
+            // One this backup saved into is to be unlocked, not made.
+            let saved = self.saved_into().iter().any(|s| s.number == Some(v));
+            return Some(if saved || self.past_lock() {
+                Refusal::UnlockFirst
+            } else {
+                Refusal::NoVaultOpen
+            });
         }
         self.taken_by(v, view).map(Refusal::VaultTaken)
     }
@@ -470,6 +490,7 @@ impl BackUp {
         self.set_saving_vault(None);
         if let Some(s) = self.saved_into_mut().iter_mut().find(|s| Some(s.id) == id) {
             s.holds = done.holds;
+            s.open = true;
             s.wrote = done.wrote;
         }
         let kept = self.want(v).iter().any(|n| n.part == Part::Plan);

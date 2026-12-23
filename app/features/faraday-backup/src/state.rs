@@ -804,6 +804,8 @@ impl BackUp {
         let mut kept = shape.clone();
         for (seed, was) in kept.seeds.iter_mut().zip(&self.kept.seeds) {
             seed.here |= was.here && seed.name == was.name;
+            // A key without words, which a vault alone holds, is one of the plan's as much.
+            seed.shares |= was.shares && seed.name == was.name && !seed.here;
         }
         self.kept.set(kept);
         self.shape.set(shape);

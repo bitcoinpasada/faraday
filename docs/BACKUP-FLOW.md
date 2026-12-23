@@ -1272,9 +1272,13 @@ filled, sealed and written (§10.2), in a round of the flow
   person's marks: Back up opened again after the lock reads them done. Not
   what was checked or skipped of a seed's codex32 strings, which stands
   for the strings of the key it was typed beside and goes with it
-  (`docs/CODEX32.md` §9.4): they are typed again, as on `main`. A
-  vault the lock sealed without something is not among them: its item is
-  to do, and its Save into puts back what it lacks.
+  (`docs/CODEX32.md` §9.4): they are typed again, as on `main`. Nor is
+  any vault, as on `main` (`backup_vault_fits`): its item is done by what
+  it holds and never by a mark, so after a lock each is to be unlocked
+  and saved into again, which writes nothing where it lacks nothing. One
+  locked by itself before the lock counts by what it was last seen to
+  hold, but where the plan puts a string, a share or a passphrase alone
+  there it is done only while it is open.
 - The plan such a change is read against is the one the flow keeps
   across the lock: the shape Lock and write handed over (each seed with
   whether it is here, has a passphrase, is kept as shares, and is

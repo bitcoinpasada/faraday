@@ -55,8 +55,6 @@ pub struct Handover {
     pub kef: Vec<usize>,
     /// Each Seed XOR part typed back: the seed and the part.
     pub parts: Vec<(usize, usize)>,
-    /// The plan vaults Save into wrote.
-    pub vaults: Vec<usize>,
     /// The items whose files are each in the Outbox, which the lock keeps for the sticks: the
     /// wallet's sheets, the public files, the seeds' files.
     pub files: Vec<Item>,
@@ -89,8 +87,9 @@ impl core::fmt::Debug for Handover {
 /// wallet's backup flow carried it across the lock (`docs/BACKUP-FLOW.md` §10.2): the unlock after
 /// it leaves those items done. Not what was checked of a seed's codex32 strings: that stands for the
 /// strings of the key it was typed beside, and nothing after a lock says that the key loaded then
-/// has the same (`main` keeps none of it over a lock). Public values only, as [`Handover`] handed
-/// them.
+/// has the same (`main` keeps none of it over a lock). Nor the vaults saved into: one is done while
+/// it is open and holds what the plan puts there, so after a lock each is unlocked and read again.
+/// Public values only, as [`Handover`] handed them.
 #[derive(Public, Default, PartialEq, Eq)]
 pub struct Returned {
     /// The blank templates are printed.
@@ -109,8 +108,6 @@ pub struct Returned {
     pub kef: Vec<usize>,
     /// Each Seed XOR part typed back: the seed and the part.
     pub parts: Vec<(usize, usize)>,
-    /// The plan vaults Save into wrote.
-    pub vaults: Vec<usize>,
     /// The items whose files were in the Outbox at the lock, kept for the sticks.
     pub files: Vec<Item>,
 }
@@ -179,7 +176,7 @@ impl BackUp {
     }
 
     /// The marks the wallet's backup flow carried across its lock, kept beside the ones made
-    /// since: a vault the flow sealed is done with no vault open. The rows are marked again.
+    /// since. The rows are marked again.
     pub(crate) fn keep_marks(&mut self, r: &Returned) {
         let m = self.marks_mut();
         m.printed |= r.printed;
@@ -191,7 +188,6 @@ impl BackUp {
         joined(&mut m.kef, &r.kef);
         joined(&mut m.parts, &r.parts);
         joined(&mut m.written, &r.files);
-        joined(&mut m.vaults, &r.vaults);
         self.remark();
     }
 
@@ -357,7 +353,6 @@ impl BackUp {
             phrased: m.phrased.clone(),
             kef: m.kef.clone(),
             parts: m.parts.clone(),
-            vaults: self.answers().vaults_made(self.kept_shape()),
             files: m.out.clone(),
         })
     }

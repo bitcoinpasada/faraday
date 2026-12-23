@@ -1302,7 +1302,6 @@ fn returned(m: faraday_backup_flow::Marked) -> faraday_backup::Returned {
         phrased: m.phrased,
         kef: m.kef,
         parts: m.parts,
-        vaults: m.vaults,
         files: m.files,
     }
 }
@@ -1339,7 +1338,6 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
             phrased: h.phrased,
             kef: h.kef,
             parts: h.parts,
-            vaults: h.vaults,
             files: h.files,
         },
     }

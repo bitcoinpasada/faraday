@@ -103,9 +103,6 @@ pub(crate) struct Marks {
     pub(crate) skipped: Vec<(usize, usize)>,
     /// The seeds whose Krux code was checked (and its drawn copy scanned, where it is on Paper).
     pub(crate) kef: Vec<usize>,
-    /// The plan's vaults the wallet's backup flow sealed past its lock, as it carried them across
-    /// it: done though none need be open. Before the lock no mark stands for a vault.
-    pub(crate) vaults: Vec<usize>,
     /// The files the sheets' and the public files' Make put in the Outbox, by item.
     pub(crate) files: Vec<(Item, Vec<Text>)>,
     /// The items whose files are each in the Outbox now.
@@ -160,7 +157,8 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
             !paper.is_empty() && paper.iter().all(|&j| marks.strings.contains(&(i, j)))
         }
         Item::KefCode(i) => marks.kef.contains(&i),
-        Item::Vault(v) => marks.vaults.contains(&v) || vaults.get(v) == Some(&true),
+        // Never by a mark: only what the vault holds, or was seen to (`BackUp::is_whole`).
+        Item::Vault(v) => vaults.get(v) == Some(&true),
         // Every file the item's Make put in the Outbox is there, or was written past the lock
         // (`main`'s rule).
         Item::Sheets | Item::PublicFiles | Item::SeedFiles => {

@@ -88,8 +88,6 @@ pub struct Marked {
     pub kef: Vec<usize>,
     /// Each Seed XOR part typed back: the seed and the part.
     pub parts: Vec<(usize, usize)>,
-    /// The plan vaults Save into wrote.
-    pub vaults: Vec<usize>,
     /// The items whose files were in the Outbox at the lock, kept for the sticks: the wallet's
     /// sheets, the public files, the seeds' files.
     pub files: Vec<Item>,
@@ -129,7 +127,7 @@ impl Marked {
     /// The kept line's fields, after its `wmarks` tag.
     pub(crate) fn encode(&self) -> Text {
         text!(
-            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}",
             u8::from(self.printed),
             u8::from(self.shown),
             u8::from(self.envelopes),
@@ -138,7 +136,6 @@ impl Marked {
             &*nums(&self.phrased),
             &*nums(&self.kef),
             &*pairs(&self.parts),
-            &*nums(&self.vaults),
             &*FILE_ITEMS
                 .iter()
                 .map(|i| if self.files.contains(i) { '1' } else { '0' })
@@ -148,7 +145,7 @@ impl Marked {
 
     /// The marks a kept line's fields hold; `None` for fields that do not read.
     pub(crate) fn read(f: &[&str]) -> Option<Marked> {
-        let [presses, typed, scanned, phrased, kef, parts, vaults, files] = *f else {
+        let [presses, typed, scanned, phrased, kef, parts, files] = *f else {
             return None;
         };
         let files = files.as_bytes();
@@ -168,7 +165,6 @@ impl Marked {
             phrased: read_nums(phrased)?,
             kef: read_nums(kef)?,
             parts: read_pairs(parts)?,
-            vaults: read_nums(vaults)?,
             files: FILE_ITEMS
                 .iter()
                 .zip(files)
@@ -287,18 +283,13 @@ impl BackupFlow {
 
     /// What the person marked done on the checklist of the wallet with this checksum, where its
     /// flow (this one or one beside it) is past its lock: Back up begun on the wallet again leaves
-    /// those items done (§10.2). A vault sealed without something the plan puts in it is not among
-    /// them: its item is to do, and its Save into puts back what it lacks.
+    /// those items done (§10.2). No vault is among them: its item is done by what the vault holds, once
+    /// it is unlocked.
     pub(crate) fn carried_marks(&self, checksum: &str) -> Option<Marked> {
         core::iter::once(self)
             .chain(self.beside.iter())
             .find(|f| f.of_wallet(checksum) && f.past_lock())
-            .and_then(|f| {
-                let mut marks = f.wallet.as_ref()?.marks.clone();
-                let sealed = |v: &usize| f.sealing.iter().any(|s| s.vault == *v);
-                marks.vaults.retain(sealed);
-                Some(marks)
-            })
+            .and_then(|f| Some(f.wallet.as_ref()?.marks.clone()))
     }
 
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in

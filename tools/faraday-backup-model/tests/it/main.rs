@@ -102,6 +102,8 @@ struct Sum {
     runs: u64,
     steps: u64,
     finished: u64,
+    /// How many loaded the key from the other bundle past the lock, a vault with a string locked.
+    other_past: u64,
     /// The items the model has no presses for, and how many runs met each.
     beyond: BTreeMap<String, u64>,
     /// Each rule broken, how, the first seed that did and how many did.
@@ -126,6 +128,7 @@ fn runs(next: &AtomicU64, last: u64, until: Instant, sum: &Mutex<Sum>) {
             Ok(model) => {
                 sum.steps += model.steps as u64;
                 sum.finished += u64::from(model.finished);
+                sum.other_past += u64::from(model.other_past);
                 for b in model.beyond {
                     *sum.beyond.entry(b).or_default() += 1;
                 }
@@ -203,10 +206,11 @@ fn long() {
         .into_inner()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     println!(
-        "{} runs, {} steps, {} to their end, beyond {:?}, {:?}",
+        "{} runs, {} steps, {} to their end, {} with the other bundle past the lock, beyond {:?}, {:?}",
         sum.runs,
         sum.steps,
         sum.finished,
+        sum.other_past,
         sum.beyond,
         begun.elapsed()
     );

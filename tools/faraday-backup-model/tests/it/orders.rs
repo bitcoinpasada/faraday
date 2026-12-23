@@ -327,3 +327,59 @@ fn what_was_typed_goes_with_the_key() {
     until(&mut model, 3, |m| done(m, Item::Vault(0)) == Some(true));
     assert_eq!(faults(&model), []);
 }
+
+/// Invariant: A vault the plan puts a string in is done only while it is open; and once the key is loaded from another set of the same name past the lock it is not, locked or open, until the string of that set is in it.
+/// Regression: Done was carried over the lock as a mark, so a vault nobody had opened read done beside papers typed back from the other set, which do not go with its string.
+/// Owner: app
+#[test]
+fn a_vault_with_a_string_is_done_only_while_it_is_open() {
+    let vault = Item::Vault(0);
+    let plan = vec![Had::Plan(Stored::StringC)];
+    let mut model = begun(Wallet::Codex32, Vec::new(), plan, [Come::Whole; 3]);
+    until(&mut model, 6, |m| done(m, vault) == Some(true));
+    let home = |m: &mut Model| m.look().open.iter().position(|o| o.id[31] == 0x31);
+    let at = home(&mut model).expect("Home is open");
+    model.step(Step::LockOne(at as u32));
+    assert_eq!(done(&mut model, vault), Some(false));
+    until(&mut model, 12, |m| m.look().flow.is_some());
+    model.items = true;
+    model.step(Step::Other(768));
+    assert!(home(&mut model).is_none());
+    assert_eq!(done(&mut model, vault), Some(false), "locked");
+    for n in 0..4 {
+        if home(&mut model).is_none() {
+            model.step(Step::Unlock(n));
+        }
+    }
+    assert_eq!(done(&mut model, vault), Some(false), "open");
+    until(&mut model, 8, |m| done(m, vault) == Some(true));
+    assert_eq!(faults(&model), []);
+}
+
+/// Invariant: A key without words that the plan puts in a vault is still to be put there once it is removed: the vault's item is not done without it.
+/// Regression: Such a key counted for the plan only while it was loaded, so the vault's item read done over a vault without the seed.
+/// Owner: app
+#[test]
+fn a_wordless_key_removed_is_still_the_vaults() {
+    let setup = Setup {
+        wallet: Wallet::Electrum,
+        held: false,
+        had: [vec![Had::Bare(0), Had::Wallet], Vec::new()],
+        come: [Come::Absent; 3],
+        lost: false,
+    };
+    let mut model = Model::start(&setup);
+    for step in [
+        Step::Begin,
+        Step::Ready(0),
+        NEXT,
+        Step::LockOne(0),
+        Step::RemoveAll,
+        NEXT,
+        NEXT,
+    ] {
+        model.step(step);
+    }
+    assert_eq!(done(&mut model, Item::Vault(0)), Some(false));
+    assert_eq!(faults(&model), []);
+}

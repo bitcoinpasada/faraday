@@ -177,6 +177,15 @@ pub struct Model {
     /// place, and which one the person means now.
     typed: BTreeMap<usize, bool>,
     bundle: bool,
+    /// The one meant at the last Lock and write: what the backup flow writes is of that one.
+    flow_bundle: bool,
+    /// The key was loaded from the other bundle once past the lock, at the end.
+    othered: bool,
+    /// The key came from the other bundle past a Lock and write, a vault of the plan with a string in
+    /// it locked and its item read on the checklist.
+    pub other_past: bool,
+    /// The person does Back up's items, not the sticks, past the lock.
+    pub items: bool,
     /// Asked for one string, the person types that one and no other, however often.
     pub sparing: bool,
     /// The seeds whose keys were here since Back up was begun, each with whether its passphrase was;
@@ -244,6 +253,10 @@ impl Model {
             sparing: false,
             typed: BTreeMap::new(),
             bundle: false,
+            flow_bundle: false,
+            othered: false,
+            other_past: false,
+            items: false,
             met: BTreeMap::new(),
             flow_met: BTreeMap::new(),
             to_flow: false,
@@ -397,6 +410,7 @@ impl Model {
                 self.numbers = before.said.saved_into.iter().filter_map(of).collect();
                 self.flow_order = self.order.clone();
                 self.flow_met = self.met.clone();
+                self.flow_bundle = self.bundle;
             }
             self.new_process();
             after_lock = true;
@@ -700,12 +714,11 @@ impl Model {
                 if !done {
                     continue;
                 }
-                let id = if said.past_lock {
-                    self.numbers.get(&v).copied()
-                } else {
-                    let is = |s: &&(Id, Option<usize>)| s.1 == Some(v);
-                    said.saved_into.iter().find(is).map(|s| s.0)
-                };
+                // The vault it was saved into, or past the lock the one it was locked as.
+                let is = |s: &&(Id, Option<usize>)| s.1 == Some(v);
+                let saved = said.saved_into.iter().find(is).map(|s| s.0);
+                let lock = self.numbers.get(&v).filter(|_| said.past_lock);
+                let id = saved.or(lock.copied());
                 if let Some(id) = id {
                     if ids.contains(&id) {
                         self.fault(1, "One vault file is done as two of the plan's".into());
@@ -735,8 +748,16 @@ impl Model {
             let met = self.met.clone();
             self.keeps("The checklist is done", &plan, &met);
         }
+        // The sticks are of the bundle meant at the lock, whichever the key is loaded from since.
+        let since = after.flow.is_some() && self.bundle != self.flow_bundle;
+        if since {
+            self.other_bundle();
+        }
         self.let_go(before, after);
         self.flow_says(before, after);
+        if since {
+            self.other_bundle();
+        }
         let own = matches!(
             step,
             Step::Delete(..)
@@ -902,9 +923,7 @@ impl Model {
                     self.load_wallet();
                 }
             }
-            Step::Other(n)
-                if self.truth.kind.has_strings() && !self.lost && look.flow.is_none() =>
-            {
+            Step::Other(n) if self.truth.kind.has_strings() && !self.lost => {
                 self.other_bundle();
                 let n = n - n % seeds as u32;
                 self.apply(Step::Again(n), look);
@@ -912,6 +931,8 @@ impl Model {
                 if !self.m.look().keys.iter().any(|k| k.fp == fp) {
                     // Refused, a stick in: no key has come from the other bundle.
                     self.other_bundle();
+                } else if going(look) {
+                    self.read_items();
                 }
             }
             Step::Again(n) | Step::Other(n) => {
@@ -1180,6 +1201,7 @@ impl Model {
     fn next(&mut self, a: u32, look: &Look) -> bool {
         let said = &look.said;
         if (!said.begun || said.past_lock || self.to_flow)
+            && !(self.items && said.begun)
             && let Some(flow) = &look.flow
             && flow.step != FlowStep::Done
         {
@@ -1248,6 +1270,34 @@ impl Model {
             }
         }
         false
+    }
+
+    /// Past the lock Back up is opened again and its checklist read, with the vaults of the plan that
+    /// keep it unlocked, but for one that holds a string, which stays as it is.
+    fn read_items(&mut self) {
+        for id in self.numbers.values().copied().collect::<Vec<Id>>() {
+            let holds = self.closed.get(&id).cloned().unwrap_or_default();
+            let any = |is: fn(&Kept) -> bool| holds.iter().any(is);
+            let plan = any(|k| matches!(k, Kept::Plan(_)));
+            if plan
+                && !any(|k| matches!(k, Kept::String(_)))
+                && let Some(name) = self.newest.get(&id).cloned()
+            {
+                self.unlock(&name);
+            }
+        }
+        let look = self.m.look();
+        self.begin(&look);
+        self.m.area(back(Own::Checklist));
+        let now = self.m.look();
+        self.other_past |= self.bundle != self.flow_bundle
+            && now.said.rows.iter().any(|r| {
+                let Item::Vault(v) = r.0 else { return false };
+                let id = self.numbers.get(&v).copied();
+                let shut = id.filter(|id| !now.open.iter().any(|o| o.id == *id));
+                let holds = shut.and_then(|id| self.closed.get(&id));
+                holds.is_some_and(|h| h.iter().any(|k| matches!(k, Kept::String(_))))
+            });
     }
 
     /// The person means the other bundle of the first seed's strings from now on.
@@ -1321,7 +1371,16 @@ impl Model {
             return;
         }
         let of = |id: &Id| look.said.saved_into.iter().find(|s| s.0 == *id);
-        let own = |o: &&crate::look::OpenVault| of(&o.id).and_then(|s| s.1) == Some(v);
+        // Past the lock a vault of the plan is the one it was locked as.
+        let lock = self
+            .numbers
+            .get(&v)
+            .copied()
+            .filter(|_| look.said.past_lock);
+        let own = |o: &&crate::look::OpenVault| {
+            let saved = of(&o.id).and_then(|s| s.1);
+            saved == Some(v) || saved.is_none() && lock == Some(o.id)
+        };
         let plan = self.plan(&look.said.answers);
         // One that holds another vault's seed or passphrase is refused.
         let barred = |o: &crate::look::OpenVault| {
@@ -1528,7 +1587,18 @@ impl Model {
                 }
                 continue;
             }
-            let past = look.flow.as_ref().is_some_and(|f| f.step != FlowStep::Done);
+            let past = going(&look);
+            // One time in three the key comes from the other bundle there; the sticks are then gone on
+            // with beside the one the lock was made with.
+            let other = !self.othered && self.steps % 3 == 1;
+            if past && (other || self.bundle != self.flow_bundle) && self.truth.kind.has_strings() {
+                self.othered = true;
+                if self.stick.is_some() {
+                    self.step(Step::StickOut);
+                }
+                self.step(Step::Other(768));
+                continue;
+            }
             if past && !self.behind && self.steps.is_multiple_of(3) {
                 self.behind = true;
                 self.step(Step::Behind(turn));
@@ -1640,4 +1710,10 @@ fn kinds(holds: &[Kept]) -> String {
         }
     };
     holds.iter().map(one).collect::<Vec<_>>().join(", ")
+}
+
+/// A wallet's backup flow is under way in `look`.
+fn going(look: &Look) -> bool {
+    let flow = look.flow.as_ref();
+    flow.is_some_and(|f| f.step != FlowStep::Done)
 }
