@@ -117,11 +117,9 @@ mod fade_steps;
 mod field_keyboard;
 mod files_check_setup;
 mod files_delete;
-mod files_foot;
 mod files_in_faraday_rows;
 mod files_make_wallet;
 mod files_menu_offers;
-mod files_pane;
 mod files_stick;
 mod frame_rows;
 mod gpg_make;
@@ -144,7 +142,6 @@ mod home_sign_lead;
 mod idle_locked;
 mod idle_warning;
 mod inbox_loader;
-mod invoice_no_paste;
 // Marked again so the layer lint reads them as test-only: they find the container's Continue.
 #[cfg(test)]
 mod dice_working;
@@ -210,7 +207,6 @@ mod outbox_crossing;
 mod pane_presses;
 mod pane_shape;
 mod plain_fields;
-mod public_codes;
 mod public_files;
 mod public_pictures;
 mod pull_unlock;

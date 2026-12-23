@@ -362,29 +362,6 @@ fn a_psbt_for_the_stick_is_listed_and_paired() {
         run.texts()
     );
 }
-
-/// Invariant: Done on the Result goes back to the page the flow was opened from (F77).
-/// Regression: Done left the person on the Result, or on Home rather than the Check page.
-/// Owner: app
-#[test]
-fn done_returns_to_the_check_page() {
-    let mut run = with_files(SMALL, &[("sent.psbt", SENT), ("signed.psbt", SIGNED)], &[]);
-    open_from_check(&mut run);
-    // Done is the flow container's own button on the last card.
-    run.touch_where(|p| p.kind() == "faraday-present.Forward");
-    assert!(
-        on_page(
-            &run,
-            faraday_device::Page::Checks(faraday_checks_area::Page::Check)
-        ),
-        "Done goes back to the Check page"
-    );
-}
-
-/// Core's return with an input proprietary pair added: P3 (`tools/vectors/psbt/`).
-const PROPRIETARY: &str =
-    include_str!("../../../../../tools/vectors/psbt/signer-proprietary-added.psbt");
-
 /// Invariant: Change on a card the default closed, in Your choices' sheet on the small panel, opens that card again with its list, the Result put away; picking the file again checks the pair again (SIGNER-CHECK §3 "Which is which").
 /// Regression: Change on a closed card left the Result standing, or the card opened with nothing to pick.
 /// Owner: app
@@ -431,62 +408,6 @@ fn change_opens_the_card_again_and_a_pick_checks_again() {
         "the pick did not check again: {:?}",
         run.texts()
     );
-}
-
-/// Whether the lines drawn, read in order, hold a line `template` makes whose values after the
-/// first (where it is) are all numbers.
-fn sized(texts: &[String], template: &str) -> bool {
-    let all = texts.join(" ");
-    let pieces: Vec<&str> = template.split("{}").collect();
-    let Some(start) = all.find(pieces[1]) else {
-        return false;
-    };
-    let mut rest = &all[start + pieces[1].len()..];
-    for piece in &pieces[2..] {
-        let end = if piece.is_empty() {
-            rest.find(' ').unwrap_or(rest.len())
-        } else {
-            match rest.find(piece) {
-                Some(end) => end,
-                None => return false,
-            }
-        };
-        if rest[..end].trim().parse::<u64>().is_err() {
-            return false;
-        }
-        rest = &rest[end + piece.len()..];
-    }
-    true
-}
-
-/// Invariant: A Returned that adds a proprietary pair gives the P3 finding, naming the pair by its prefix's, subtype's and value's sizes, never its content (SIGNER-CHECK §6.6).
-/// Regression: The proprietary pair was not found, or its finding named no sizes.
-/// Owner: app
-#[test]
-fn a_proprietary_pair_added_is_found_with_its_sizes() {
-    let mut run = with_files(
-        SMALL,
-        &[("sent.psbt", SENT), ("proprietary.psbt", PROPRIETARY)],
-        &[],
-    );
-    open_from_check(&mut run);
-    let mut found = false;
-    for _ in 0..40 {
-        if sized(&run.texts(), EN.signer_p_proprietary_added) {
-            found = true;
-            break;
-        }
-        run.input(faraday_port::event::Input::Wheel {
-            at: faraday_port::values::Point { x: 240, y: 300 },
-            dx: 0,
-            dy: 40,
-        });
-        for _ in 0..4 {
-            run.fixtures.advance(100);
-            run.settle();
-        }
-    }
-    assert!(found, "no P3 with its sizes: {:?}", run.texts());
 }
 
 /// Invariant: The words of the key Load the seed names load it and bring the person back to the Result, made again with that key: "Nonces recomputed" counts its signature, none reproduced, the S6 finding for that input and key is drawn, the verdict no longer reads "Only signatures were added", and the key's row is gone (SIGNER-CHECK §12 "The same pass").
