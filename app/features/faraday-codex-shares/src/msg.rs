@@ -23,8 +23,11 @@ pub enum Msg {
     /// character), so the variant is withheld from the log.
     #[withheld]
     Key(Key),
-    /// The app's Back: one card back, what the flow holds kept.
+    /// The app's Back: one card back, what the flow holds kept; over the ask, its Keep going.
     Back,
+    /// The worksheet is to be put away: Back from its first card, or New key asked for another
+    /// way. Entries are asked about first.
+    Leave,
     /// The flow begun fresh: the identifiers taken, the scheme fixed or not, the dice kept.
     Begin(Begin),
     /// The flow begun on strings typed into Add a key's codex32 form, and the strongest mark
@@ -158,6 +161,10 @@ pub enum Press {
     Sample,
     /// Cancel: the worksheet is put away, and everything it held with it (F51).
     Cancel,
+    /// Discard, on the ask before entries are lost.
+    Discard,
+    /// Keep going, on the same ask.
+    Keep,
     /// A face of the dice's pad, 1 to the dice's faces.
     Face(u8),
     /// A key of the codex32 keyboard on screen.

@@ -52,6 +52,8 @@ pub struct Made {
     typed: bool,
     /// The faces of the dice it was rolled with.
     faces: u8,
+    /// How it was made, as the review's row says it.
+    line: SecretText,
 }
 
 impl Drop for Made {
@@ -65,6 +67,11 @@ impl Made {
     #[must_use]
     pub fn rows(&self) -> &[DieRow] {
         &self.rows
+    }
+
+    /// How it was made, in words: as secret as the character.
+    pub(crate) fn line(&self) -> &SecretText {
+        &self.line
     }
 
     /// The symbol.
@@ -132,6 +139,8 @@ pub struct Make {
     dice: BookletChar,
     /// The pairs `seq` completed, struck ones included.
     rows: Zeroizing<Vec<DieRow>>,
+    /// The words of `dice` and of the pairs struck.
+    lines: crate::dice_view::DiceLines,
     /// The die whose pair just came out equal, until the next face.
     equal: Option<u8>,
     dice_choice: DiceChoice,
@@ -147,6 +156,8 @@ pub struct Make {
     view: u8,
     panel: u8,
     cell: Option<Cell>,
+    /// The working of the open cell, in words.
+    cell_lines: Vec<SecretText>,
     strings: Option<Held<Vec<Text>>>,
     fingerprint: Option<[u8; 4]>,
     at: usize,
@@ -198,6 +209,7 @@ impl Make {
             seq: Zeroizing::new(Vec::new()),
             dice: BookletChar::new(),
             rows: Zeroizing::new(Vec::new()),
+            lines: crate::dice_view::DiceLines::default(),
             equal: None,
             dice_choice: DiceChoice::default(),
             pending: None,
@@ -210,6 +222,7 @@ impl Make {
             view: 0,
             panel: 0,
             cell: None,
+            cell_lines: Vec::new(),
             strings: None,
             fingerprint: None,
             at: 0,
@@ -488,6 +501,16 @@ impl Make {
     #[must_use]
     pub fn dice(&self) -> &BookletChar {
         &self.dice
+    }
+
+    /// The words of the character in progress's rolls.
+    pub(crate) fn dice_lines(&self) -> &crate::dice_view::DiceLines {
+        &self.lines
+    }
+
+    /// The working of the open cell, in words.
+    pub(crate) fn cell_lines(&self) -> &[SecretText] {
+        &self.cell_lines
     }
 
     /// The pairs the character in progress has completed, struck ones included.
@@ -790,7 +813,7 @@ impl Make {
             | Press::Eye
             | Press::Check => self.view_press(press),
             // The parent's: Suggest draws through `suggest`, Lock in is `ready_to_lock`.
-            Press::Suggest | Press::Lock | Press::Cancel => {}
+            Press::Suggest | Press::Lock | Press::Cancel | Press::Discard | Press::Keep => {}
             // The pad's and the keyboard's: the host sends them as entries.
             Press::Face(_) | Press::Key(_) | Press::IdentifierKey(_) => {}
             // Pressing the identifier's box keeps the typing in it.
@@ -870,7 +893,9 @@ impl Make {
             | Press::Face(_)
             | Press::Key(_)
             | Press::Sample
-            | Press::Cancel => {}
+            | Press::Cancel
+            | Press::Discard
+            | Press::Keep => {}
         }
     }
 
@@ -1374,6 +1399,7 @@ impl Make {
                 }
             }
         }
+        self.lines = crate::dice_view::DiceLines::of(&self.dice, &self.rows);
     }
 
     /// Costs what [`Make::roll`] costs. A character, rolled (`seq`) or typed, into the share
@@ -1399,13 +1425,16 @@ impl Make {
             self.dice_choice.faces
         };
         if let Some(list) = self.made.get_mut(share) {
-            list.push(Made {
+            let mut made = Made {
                 seq,
                 rows,
                 value,
                 typed,
                 faces,
-            });
+                line: SecretText::new(),
+            };
+            made.line = crate::body::made_line(&made);
+            list.push(made);
         }
         self.note = None;
         if work.is_complete() {
@@ -1487,6 +1516,7 @@ impl Make {
         } else if self.seq.len() > rolled || (now != front && now.is_some()) {
             self.dice_open = true;
         }
+        self.cell_lines = crate::cell_view::lines(self);
     }
 
     // ----- The strings -----
@@ -1641,6 +1671,7 @@ mod leak {
             value: 17,
             typed: false,
             faces: 6,
+            line: SecretText::new(),
         };
         assert!(Leak::wiped(&seq, make));
         assert!(Leak::wiped(&row_form, make));

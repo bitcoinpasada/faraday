@@ -19,11 +19,12 @@ impl faraday_present::Page for CodexShares {
 
     fn draw(model: &Model<'_>, ui: &mut Ui<'_, Press>) {
         menu_page::draw_content_tools(&model.blocks, &model.tools, ui, scroll(model.round));
-        if let Some(cell) = &model.cell {
+        // The ask stands over an open cell's working too.
+        if let Some(dialog) = model.asking.as_ref().or(model.cell.as_ref()) {
             // Nothing under the dialog is within reach; a press beside it closes it.
             ui.clear_hits();
             let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
-            faraday_organisms::sheet::dialog(cell, ui, (0.0, w, h));
+            faraday_organisms::sheet::dialog(dialog, ui, (0.0, w, h));
         }
     }
 }

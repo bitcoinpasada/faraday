@@ -78,6 +78,9 @@ pub struct Convert {
     pub(crate) parts: u8,
     #[lock(public)]
     pub(crate) slip_t: u8,
+    /// The codex32 identifiers the parent lends (`Own::Others`).
+    #[lock(public)]
+    pub(crate) others: Vec<[u8; 4]>,
     #[lock(public)]
     pub(crate) slip: Vec<(u8, u8)>,
     #[lock(public)]
@@ -179,6 +182,7 @@ impl Convert {
             paths: Vec::new(),
             parts: 2,
             slip_t: 1,
+            others: Vec::new(),
             slip: vec![(2, 3)],
             k: 0,
             n: 1,

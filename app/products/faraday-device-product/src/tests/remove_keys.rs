@@ -21,7 +21,7 @@ fn loaded(n: usize) -> String {
     fill(EN.settings_loaded, &[&n.to_string(), noun])
 }
 
-fn power(press: faraday_power::Press) -> Press {
+pub(super) fn power(press: faraday_power::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Power(press)))
 }
 
