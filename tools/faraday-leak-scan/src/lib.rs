@@ -266,13 +266,18 @@ impl Default for Leak {
 // beside it and allocates nothing.
 unsafe impl GlobalAlloc for Leak {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        // SAFETY: the caller's layout, passed on.
-        let ptr = unsafe { System.alloc(layout) };
-        if !ptr.is_null() && layout.size() > 0 {
-            let owner = ARMED.try_with(Cell::get).unwrap_or(0);
-            if owner != 0 {
-                record(ptr as usize, layout.size(), owner);
-            }
+        let owner = ARMED.try_with(Cell::get).unwrap_or(0);
+        // A listed block starts as zeros: what an earlier block freed in its place is not taken
+        // for something the armed thread holds in the part of it not yet written.
+        let ptr = if owner == 0 {
+            // SAFETY: the caller's layout, passed on.
+            unsafe { System.alloc(layout) }
+        } else {
+            // SAFETY: the caller's layout, passed on.
+            unsafe { System.alloc_zeroed(layout) }
+        };
+        if !ptr.is_null() && layout.size() > 0 && owner != 0 {
+            record(ptr as usize, layout.size(), owner);
         }
         ptr
     }

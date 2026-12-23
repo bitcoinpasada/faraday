@@ -57,14 +57,43 @@ impl<A: Pressed> Ui<'_, A> {
         (fg, bg): (Paint, Paint),
         action: Option<A>,
     ) -> f32 {
-        use faraday_tokens::dims::{BODY_S, TAG_DOT_R, TAG_DOT_TEXT_X, TAG_H as H};
-        let width = self.chip_width(label);
-        self.fill(x, y, width, H, H / 2.0, bg);
+        self.chip_press_in(
+            (x, y),
+            (self.chip_width(label), faraday_tokens::dims::TAG_H),
+            label,
+            (fg, bg),
+            action,
+        )
+    }
+
+    /// [`Ui::chip_press`] in a row `row_h` tall from y, the chip in its middle: its press takes the
+    /// whole of the row's height. A chip wider than `room` is drawn that wide, its label fitted.
+    /// Returns its width.
+    pub fn chip_press_in(
+        &mut self,
+        (x, y): (f32, f32),
+        (room, row_h): (f32, f32),
+        label: &str,
+        (fg, bg): (Paint, Paint),
+        action: Option<A>,
+    ) -> f32 {
+        use faraday_tokens::dims::{BODY_S, TAG_DOT_R, TAG_DOT_TEXT_X, TAG_H as H, TAG_PAD};
+        let whole = self.chip_width(label);
+        let width = whole.min(room);
+        let top = y + (row_h - H) / 2.0;
+        self.fill(x, top, width, H, H / 2.0, bg);
         if let Some(a) = action {
-            self.press(Shape::new(x, y, width, H, H / 2.0), fg, a);
+            let shape = Shape::new(x, top, width, H, H / 2.0);
+            self.press_to(shape, (x, y, width, row_h), fg, a);
         }
-        self.dot(x + H / 2.0, y + H / 2.0, TAG_DOT_R, fg);
-        self.text_mid_as((x + TAG_DOT_TEXT_X, y, H), BODY_S, fg, label);
+        self.dot(x + H / 2.0, top + H / 2.0, TAG_DOT_R, fg);
+        let text_x = x + TAG_DOT_TEXT_X;
+        if whole > room {
+            let text_w = (width - TAG_DOT_TEXT_X - TAG_PAD).max(0.0);
+            self.text_fit_as((text_x, top, H, text_w), BODY_S, fg, label);
+        } else {
+            self.text_mid_as((text_x, top, H), BODY_S, fg, label);
+        }
         width
     }
 

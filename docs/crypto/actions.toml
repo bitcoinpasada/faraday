@@ -6478,6 +6478,7 @@ tests = [
   "core/faraday-psbt/tests/it/message.rs::a_signature_belongs_to_one_address",
   "core/faraday-psbt/tests/it/message.rs::a_witness_signature_that_is_not_der_is_malformed",
   "core/faraday-psbt/tests/it/message.rs::bip322_taproot_signature_with_sighash_byte_zero_is_refused",
+  "core/faraday-psbt/tests/it/hostile.rs::hostile_message_verify",
 ]
 crosscheck = "msg"
 independence = { class = "outside", author = "Bitcoin Core v31.1 (`signmessagewithprivkey`, `verifymessage`, `signrawtransactionwithkey`); btclib's `bms` and btclib-wallet's `bip322`, by the btclib developers, on btclib's own curve; btcd's `bip322` (pull request 2521), by Oliver Gugger and the btcd developers; python-ecdsa, by Brian Warner and Hubert Kario, for the first-nonce ECDSA signature of BIP-137; Core shares libsecp256k1's curve maths with Faraday's" }
@@ -6577,6 +6578,9 @@ tests = [
   "core/faraday-psbt/tests/it/transaction.rs::a_raw_transaction_is_wrapped_and_keeps_its_id",
   "core/faraday-psbt/tests/it/transaction.rs::a_previous_transaction_with_another_id_does_not_state_the_spent_output",
   "core/faraday-psbt/tests/it/transaction.rs::a_transaction_core_refuses_for_a_superfluous_witness_flag_is_refused",
+  "core/faraday-psbt/tests/it/transaction.rs::a_transaction_that_ends_in_a_white_space_byte_is_read",
+  "core/faraday-psbt/tests/it/hostile.rs::hostile_transaction",
+  "core/faraday-psbt/tests/it/hostile.rs::hostile_transaction_in_a_psbt",
 ]
 crosscheck = "tx"
 independence = { class = "outside-and-own", author = "btclib's `Tx.parse`, by the btclib developers; and Bitcoin Core v31.1's `decoderawtransaction`, by Bitcoin Core's contributors", ours = "the refusal of a transaction with no inputs, which neither judge makes (Core's `decoderawtransaction` reads bytes that begin with the marker `00 01` as a legacy transaction of no inputs), written in `area_tx.py`" }
