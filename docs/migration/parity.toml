@@ -354,11 +354,6 @@ held = "compiler: the AtLock derive, which makes every state field say what Lock
 commit = "f8fea5987"
 held = "lint: lint-leak-reveals, which fails on any function of faraday-keys that takes a Reveal and never reads it, so an accessor cannot hand its secret back for any reason passed in"
 
-# Backups' place rows were 28 units tall, below the touch target.
-[[fix]]
-commit = "3900930e7"
-held = "gone: a place's row on Backups is the kit's row (faraday-backups-list page.rs place_row, a RowModel), whose height is the row organism's and never the page's"
-
 # A wallet's description, plan record and flow were found by checksum.
 [[fix]]
 commit = "054836b32"
@@ -417,7 +412,7 @@ held = "gone: the boot import reads its pictures through its own asks of its own
 # A vault closed in the backup flow's id binding kept the nonce history open against it
 [[fix]]
 commit = "ecf9098df"
-held = "gone: the backup flow binds no vault ids and closes no vault; every close is the vault owner's, which lets the nonce history go in the same step (faraday-vaults history.rs closed, called at each close in update.rs)"
+held = "gone: the backup flow closes no vault itself; every close is the vault owner's, which lets the nonce history go in the same step (faraday-vaults history.rs closed, called at each close in update.rs and in let_go.rs close_alone, which closes the vault a flow's unlock found to be another)"
 
 # An xprv in a Caravan file's xpub field was handed to the descriptor parser.
 [[fix]]
@@ -688,11 +683,6 @@ held = "read: core/faraday-plan/src/lib.rs, `Alone::parts` and `Alone::balance_t
 [[fix]]
 commit = "7f4a3fa23"
 held = "read: kit/faraday-atoms/src/stepper.rs, `Ui::stepper`, which draws every stepper: on the wide layout the buttons start at the larger of the usual column and the label's own width and a gap, and on a small panel the label is fitted to the room before them"
-
-# Writing a stick showed in the link colour, as if it were a tappable link.
-[[fix]]
-commit = "e00205b22"
-held = "gone: the line is the kit's `Block::Heading` (faraday-backup-flow present.rs), which takes words and no colour; the kit inks it as text (faraday-organisms content.rs, OnSurfaceVariant), and a link is a block of its own"
 
 # A word grid showed a caret in every empty cell after the one being typed into.
 [[fix]]
@@ -1481,3 +1471,8 @@ held = "gone: the Lock sheet's way out is Cancel alone (faraday-power's `present
 [[fix]]
 commit = "f8df51208"
 held = "read: app/composites/faraday-files-area/src/present.rs, the In Faraday rows: `summary_last` (a stick in on a compact window) keeps the summary's section back and adds it after the file rows"
+
+# Backups' place rows were 28 units tall, below the touch target.
+[[fix]]
+commit = "3900930e7"
+held = "gone: a place's row on Backups is the kit's row (faraday-backups-list page.rs place_row, a RowModel), whose height is the row organism's and never the page's"

@@ -11,7 +11,7 @@
 
 use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::policy::WalletPolicy;
-use faraday_codec::{png, seedqr};
+use faraday_codec::seedqr;
 use faraday_crypto::Zeroizing;
 use faraday_forms::{Form, Medium, Writing};
 use faraday_kernel::session::{Admit, Consent, PublicFile, PutOutbox};
@@ -206,16 +206,18 @@ fn free_seed_number(view: &faraday_kernel::View<'_>) -> u32 {
         .unwrap_or(1)
 }
 
-/// A SeedQR as a picture, `scale` pixels a module as `main`'s picture made it: 640 pixels across
-/// at most. `None` for words of another list than English, which SeedQR does not number.
-fn seedqr_picture(c: &faraday_crypto::work::Compute, m: &Mnemonic) -> Option<Zeroizing<Vec<u8>>> {
+/// Costs a QR encoding and a PNG. The SeedQR of the words `m`, whose key's fingerprint is `fp`, as the
+/// picture Back up makes too. `None` for words of another list than English, which SeedQR does not
+/// number.
+fn seedqr_picture(c: &faraday_crypto::work::Compute, m: &Mnemonic, fp: &str) -> Option<Bytes> {
     if m.language() != Language::English {
         return None;
     }
     let matrix = seedqr::encode_seedqr(c, m).ok()?;
-    let modules = matrix.size() + 2 * faraday_codec::qr::QUIET_ZONE;
-    let scale = (640 / modules.max(1)).max(1);
-    Some(Zeroizing::new(png::qr_png(&matrix, scale)))
+    let words = m.word_count();
+    Some(faraday_present::wallet_files::seedqr_png(
+        c, &matrix, words, fp,
+    ))
 }
 
 /// Costs a parse of the record shown and, for a silent payments record, two key derivations per
@@ -517,6 +519,9 @@ pub(crate) fn write(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         .get(save.record)
         .filter(|r| store.version(save.vault) == save.version && r.kind() == kind::KEY);
     let words = record.and_then(|r| store.words_of(cx.compute, r, Reveal::OutboxFile(Part::Words)));
+    let found = &state.place.found;
+    let fp = found.of(save.vault, save.version, save.record);
+    let fp = fp.map(|k| k.1.clone()).unwrap_or_default();
     let stale = save.seed && words.is_none();
     let mut fx = Effects::none();
     let mut names = Vec::new();
@@ -528,13 +533,13 @@ pub(crate) fn write(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 };
                 let m: &Mnemonic = m;
                 let bytes = if line.what == What::Words {
-                    Some(words_line(m))
+                    // Moved, not copied: the wiping buffer's bytes are the Outbox write's own.
+                    Some(Bytes::new(core::mem::take(&mut *words_line(m))))
                 } else {
-                    seedqr_picture(cx.compute, m)
+                    seedqr_picture(cx.compute, m, &fp)
                 };
-                // Moved, not copied: the wiping buffer's bytes are the Outbox write's own.
-                let Some(mut bytes) = bytes else { continue };
-                vec![(name.clone(), Bytes::new(core::mem::take(&mut *bytes)))]
+                let Some(bytes) = bytes else { continue };
+                vec![(name.clone(), bytes)]
             }
             What::Descriptor
             | What::Core

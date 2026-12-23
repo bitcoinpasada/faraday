@@ -689,3 +689,284 @@ fn a_seed_taken_off_a_vault_waits_for_the_other_that_has_it() {
     let holds = filled_without_a_key(&mut model);
     assert_eq!(holds.map(|h| h.0), [false, true]);
 }
+
+/// A string the person takes off its vault past the lock, the key loaded from another set's papers
+/// by then: they delete it there by hand and lock, and its stick, written before with the string, is
+/// written again. Then the plan has it back.
+fn a_string_deleted_by_hand() -> Model {
+    let mut steps = vec![Step::MoveVault(2_451_849, 1_878_026), Step::ByHand];
+    steps.extend([Step::Next(1); 5]);
+    steps.push(Step::MoveBack);
+    let setup = Setup {
+        wallet: Wallet::Codex32,
+        held: false,
+        had: [
+            vec![Had::Old(0), Had::Plan(Stored::Paper)],
+            vec![Had::Old(0)],
+        ],
+        come: [Come::Whole; 3],
+        lost: false,
+        past: Past {
+            after: 2,
+            steps,
+            bare: true,
+            sparing: false,
+        },
+    };
+    let steps = [
+        Step::Begin,
+        Step::AddVault(0),
+        Step::AddVault(1_353_981_399),
+        Step::Shift(16_265_393, 7_471_091),
+        Step::Shift(7_445_241, 3_538_495),
+        Step::Shift(5_042_736, 2_648_560),
+        Step::Off(15_478_726),
+        Step::Off(9_091_103),
+        Step::Place(8_505_374, 10_534_152),
+        Step::NoPlan,
+        Step::Next(1),
+        Step::Next(13_036_393),
+        Step::Next(12_961_027),
+        Step::Behind(11_135_923),
+        Step::StickOut,
+    ];
+    Model::run(&setup, &steps, false)
+}
+
+/// Invariant: A string deleted by hand as the changed plan has it goes from its stick at the next write, and the seed still comes back from the vaults and the sticks: two other strings of its set are there.
+/// Regression: The model counted what the vault held by the set the key was loaded from since, so it did not know the string for one the person deleted; and nothing asked whether its set still gave the seed.
+/// Owner: app
+#[test]
+fn a_string_deleted_by_hand_leaves_a_set_that_gives_the_seed() {
+    let model = a_string_deleted_by_hand();
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
+    assert!(!model.left.is_empty(), "no last copy of a string went");
+    assert!(
+        model.left.iter().all(|l| l.in_vaults.len() >= 2),
+        "{:?}",
+        model.left
+    );
+}
+
+/// A piece of the plan's text taken from one spot and put at the end of the next.
+fn piece_moved(text: &str) -> String {
+    let mut lines: Vec<Vec<&str>> = text.lines().map(|l| l.split(' ').collect()).collect();
+    let spots: Vec<usize> = (0..lines.len())
+        .filter(|&n| lines[n][0] == "spot")
+        .collect();
+    let two = |w: &&[usize]| lines[w[0]].len() > 3 && lines[w[0]][1] != lines[w[1]][1];
+    let (from, to) = spots
+        .windows(2)
+        .find(two)
+        .map(|w| (w[0], w[1]))
+        .expect("two spots");
+    let piece = lines[from].pop().expect("a piece");
+    lines[to].push(piece);
+    lines.iter().map(|l| l.join(" ") + "\n").collect()
+}
+
+/// The plan's text with the pieces of each spot the other way round.
+fn pieces_turned(text: &str) -> String {
+    let turned = |l: &str| {
+        let mut parts: Vec<&str> = l.split(' ').collect();
+        if parts[0] == "spot" {
+            parts[2..].reverse();
+        }
+        parts.join(" ") + "\n"
+    };
+    text.lines().map(turned).collect()
+}
+
+/// Invariant: A plan with a piece taken off and put back is the plan it was: an older copy of a vault sealed under it, locked by itself, is whole on its stick. A copy of the plan that keeps a piece elsewhere is not.
+/// Regression: The model compared the two plans' text, in which the piece put back comes last, and called the stick's plan an older one.
+/// Owner: app
+#[test]
+fn a_piece_put_back_leaves_the_plan_as_it_was() {
+    let setup = Setup {
+        wallet: Wallet::Multisig,
+        held: false,
+        had: [vec![Had::Wallet], Vec::new()],
+        come: [Come::Whole, Come::Without(1), Come::Whole],
+        lost: false,
+        past: Past {
+            after: 0,
+            steps: vec![
+                Step::OffVault(3_701_380),
+                Step::ByHand,
+                Step::Next(1),
+                Step::MoveBack,
+            ],
+            bare: true,
+            sparing: true,
+        },
+    };
+    let steps = [
+        Step::Remove(9_209_498),
+        Step::Off(9_745_047),
+        Step::Next(14_518_670),
+        Step::Next(11_386_814),
+        Step::Next(11_320_008),
+        Step::Next(6_621_892),
+        Step::Next(6_144_195),
+        Step::Change,
+        Step::Off(828_151),
+        Step::Next(3_137_605),
+        Step::Next(13_505_661),
+        Step::Off(14_128_157),
+        Step::Next(3_974_335),
+        Step::Ready(11_170_023),
+        Step::AddVault(9_191_103),
+        Step::Again(16_395_257),
+        Step::Next(11_500_282),
+        Step::Keeps(3_545_881),
+        Step::Next(581_426),
+        Step::Next(11_625_954),
+        Step::Next(14_416_034),
+        Step::Current(7_440_886),
+        Step::LoadOther(8_618_902),
+        Step::StickIn(803_397),
+        Step::Next(15_604_906),
+        Step::Next(4_396_841),
+    ];
+    let mut model = Model::run(&setup, &steps, false);
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
+    assert_eq!(model.written_with(str::to_string), Vec::<String>::new());
+    assert_eq!(model.written_with(pieces_turned), Vec::<String>::new());
+    let elsewhere = model.written_with(piece_moved);
+    assert_eq!(elsewhere, ["A stick is written, lacking the plan as it is"]);
+}
+
+/// The order below, the papers of the set counted or not.
+fn a_seed_taken_off_its_vault(papers_count: bool) -> Model {
+    let mut steps = vec![Step::RemoveAll, Step::OffVault(793_216)];
+    steps.extend([Step::Next(1); 6]);
+    let setup = Setup {
+        wallet: Wallet::Codex32,
+        held: false,
+        had: [vec![Had::Old(0), Had::Old(1), Had::Old(2)], Vec::new()],
+        come: [Come::Without(0), Come::Whole, Come::Absent],
+        lost: false,
+        past: Past {
+            after: 1,
+            steps,
+            bare: false,
+            sparing: true,
+        },
+    };
+    let steps = [
+        Step::Begin,
+        Step::AddVault(3_856_958_328),
+        Step::Shift(4_228_237, 8_925_078),
+        Step::Shift(5_067_927, 7_156_448),
+        Step::Place(15_227_688, 12_558_820),
+        Step::Shift(16_104_173, 1_373_193),
+        Step::Shift(16_209_184, 5_935_485),
+    ];
+    let mut model = Model::start(&setup);
+    model.papers_count = papers_count;
+    for step in steps {
+        model.step(step);
+    }
+    model.finish();
+    model
+}
+
+/// Invariant: A codex32 seed taken off its vault past the lock goes, once its key is typed back, from the vault and its stick, and comes back from its strings: two of them are in the plan's vaults, on the sticks or on paper typed back before the lock.
+/// Regression: The model asked for a copy of the seed whole, and called the seed lost where its set still gave it back.
+/// Owner: app
+#[test]
+fn a_seed_taken_off_its_vault_comes_back_from_its_strings() {
+    let model = a_seed_taken_off_its_vault(true);
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
+    assert!(!model.left.is_empty(), "no last copy of the seed went");
+    for left in &model.left {
+        let stick = left.on_sticks.difference(&left.papers).count();
+        let paper = left.papers.difference(&left.on_sticks).count();
+        assert!(stick >= 1 && paper >= 1, "{left:?}");
+    }
+    let without = a_seed_taken_off_its_vault(false);
+    let lost = (3, "Next took the last copy of a seed".to_string());
+    assert!(faults(&without).contains(&lost), "{:?}", faults(&without));
+}
+
+/// Invariant: A vault whose good copy the person locked again by hand, its string not to be told by the key loaded, is filled by the round, and the backup reaches its end.
+/// Regression: The model locked the good copy again at every press and never went on with the round.
+/// Owner: app
+#[test]
+fn a_good_copy_that_cannot_be_told_leaves_the_round() {
+    let setup = Setup {
+        wallet: Wallet::Codex32,
+        held: true,
+        had: [vec![Had::Plan(Stored::StringC)], vec![Had::Seed(0)]],
+        come: [Come::Whole; 3],
+        lost: false,
+        past: Past {
+            after: 2,
+            steps: vec![
+                Step::OffVault(16_142_455),
+                Step::ByHand,
+                Step::Next(1),
+                Step::MoveBack,
+            ],
+            bare: true,
+            sparing: true,
+        },
+    };
+    let steps = [
+        Step::Begin,
+        Step::AddVault(0),
+        Step::AddVault(845_853_166),
+        Step::Shift(12_824_172, 10_479_749),
+        Step::Shift(10_832_397, 15_216_172),
+        Step::Shift(8_823_174, 8_796_382),
+        Step::Apart(12_796_414),
+        Step::NoPlan,
+        Step::Next(1),
+        Step::Older(16_410_383),
+        Step::Next(7_274_192),
+        Step::Next(5_745_727),
+        Step::Next(6_704_127),
+        Step::Next(16_646_144),
+        Step::RemoveAll,
+        Step::Unlock(8_283_854),
+        Step::Move(9_133_993, 8_221_514),
+        Step::Place(7_843_262, 15_487_377),
+        Step::Shift(334_545, 8_701_560),
+        Step::Next(11_837_367),
+        Step::Next(16_610_055),
+        Step::Next(2_929_250),
+        Step::Next(8_239_670),
+        Step::Next(12_801_159),
+        Step::Next(5_676_836),
+        Step::Older(6_092_005),
+        Step::Next(2_031_287),
+        Step::Next(13_257_084),
+        Step::Move(1_994_679, 15_696_007),
+        Step::Again(9_126_559),
+        Step::StickIn(3_615_473),
+        Step::Next(10_217_608),
+        Step::Next(11_399_551),
+        Step::StickIn(3_682_812),
+        Step::Next(8_966_971),
+    ];
+    let model = Model::run(&setup, &steps, false);
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
+    let did = "filled by the round after a good copy";
+    assert!(model.did.contains(did), "{:?}", model.did);
+}

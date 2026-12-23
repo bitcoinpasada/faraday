@@ -66,6 +66,9 @@ pub enum Msg {
         Text,
         faraday_kernel::feature::UnlockText,
     ),
+    /// The import gave up the unlock it asked for with this ticket (`Top::UnlockStopped`): nothing
+    /// of it opens and nothing is answered.
+    UnlockStopped(faraday_kernel::Ticket),
     /// Unlock ended an unlock the import asked for with the vault still locked: the import is told
     /// if this is the file it asked for.
     #[withheld]

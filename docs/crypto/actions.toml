@@ -2427,6 +2427,7 @@ functions = [
   "core/faraday-bip/src/core_import.rs::import_descriptors",
   "core/faraday-bip/src/core_import.rs::pair_descriptors",
   "core/faraday-bip/src/core_import.rs::import_descriptors_pair",
+  "core/faraday-bip/src/core_import.rs::is_import_file",
   "core/faraday-bip/src/policy.rs::WalletPolicy::same_text",
   "app/features/faraday-spend-backup/src/several.rs::read_path",
 ]
@@ -6150,6 +6151,7 @@ functions = [
   "core/faraday-psbt/src/finalize.rs::input_finishes",
   "core/faraday-psbt/src/verify.rs::input_place",
   "core/faraday-psbt/src/verify.rs::PsbtSeen::of",
+  "app/features/faraday-spend/src/state.rs::Spend::spends",
   "core/faraday-psbt/src/verify.rs::spent_output_of",
   "core/faraday-psbt/src/verify.rs::spent_outputs",
   "app/features/faraday-spend/src/txid.rs::says",
@@ -7140,6 +7142,7 @@ action = "Computes the SHA-256 of a whole file to show and keep."
 row = "file-hash"
 standards = ["FIPS 180-4"]
 screens = [
+  "faraday-backup",
   "faraday-backup-flow",
   "faraday-files-area",
   "faraday-stick-visit",
@@ -7159,6 +7162,9 @@ functions = [
   "app/features/faraday-stick-visit/src/write.rs::settings_text",
   "app/features/faraday-backup-flow/src/write.rs::hash",
   "app/features/faraday-backup-flow/src/write.rs::compare",
+  "app/features/faraday-backup/src/stick_files.rs::BackUp::krux_files",
+  "app/features/faraday-backup/src/stick_files.rs::BackUp::make_stick_files",
+  "app/kernel/faraday-present/src/wallet_files/stick.rs::pictures",
   "app/owners/faraday-gpg/src/update.rs::listed",
   "core/faraday-files/src/lib.rs::finish_vault_writes",
   "core/faraday-files/src/lib.rs::read",

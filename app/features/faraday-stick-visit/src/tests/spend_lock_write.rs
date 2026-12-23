@@ -101,7 +101,19 @@ fn a_spends_write_goes_with_the_sheet_that_asked_for_its_lock() {
     assert!(carried(&mut state).is_none());
 }
 
-/// Invariant: Once the next process has written a spend's results to its stick and read them back, the stick's card, which its arrival brings up, ends on Sign another, Lock and Power off; a write that failed, and a take-away's write kept the same way, end on none of them.
+/// Which of Sign another, Lock and Power off the stick's card ends on.
+fn end_card(state: &State, view: &TestView) -> [bool; 3] {
+    let drawn = view.showing(|v, show| {
+        let (_, card) = StickVisit::present(state, v, show).into_cards();
+        faraday_app_test::hits_of((1400, 3000), |ui| {
+            let _ = faraday_organisms::content::draw(&card, ui, (0.0, 0.0, 1400.0));
+        })
+    });
+    let all = [Press::SignAnother, Press::Lock, Press::PowerOff];
+    all.map(|p| drawn.iter().any(|h| h.press == p))
+}
+
+/// Invariant: Once the next process has written a spend's results to its stick and read them back, the stick's card, which its arrival brings up, ends on Sign another, Lock and Power off; a write that failed, and a take-away's write kept the same way, end on none of them, nor does what a write before the lock left said.
 /// Regression: The page after Lock and write said nothing of what to do next, where main ended on Finish's card.
 /// Owner: app
 #[test]
@@ -130,14 +142,18 @@ fn the_page_after_a_spends_write_ends_on_finishs_card() {
             super::write_answered(ask)
         };
         let _ = run(&mut state, &view, wrote);
-        let drawn = view.showing(|v, show| {
-            let (_, card) = StickVisit::present(&state, v, show).into_cards();
-            faraday_app_test::hits_of((1400, 3000), |ui| {
-                let _ = faraday_organisms::content::draw(&card, ui, (0.0, 0.0, 1400.0));
-            })
-        });
-        let all = [Press::SignAnother, Press::Lock, Press::PowerOff];
-        all.map(|p| drawn.iter().any(|h| h.press == p))
+        let ends = end_card(&state, &view);
+        // The process after the next lock is on its way to an end card of its own: the receipt it
+        // was given is of the write before that lock, and ends nothing.
+        let mut into = Carried::empty();
+        StickVisit::carry(&mut state, &mut into);
+        let (mut next, _) = StickVisit::start(&mut into, &view.ctx());
+        if !fails {
+            assert!(next.last_write().is_some(), "the receipt crosses the lock");
+        }
+        next.signed_end = true;
+        assert_eq!(end_card(&next, &view), [false; 3], "a receipt from before");
+        ends
     };
     assert_eq!(end(true, false), [true; 3]);
     assert_eq!(end(true, true), [false; 3], "nothing was written");

@@ -56,6 +56,7 @@ pub(super) fn handed(files: Vec<(What, Tag)>) -> Handed {
         opens: Vec::new(),
         public: Vec::new(),
         seed_files: Vec::new(),
+        stick_files: Vec::new(),
         marks: Marked::default(),
     }
 }

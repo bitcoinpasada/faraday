@@ -3394,6 +3394,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-board",
  "faraday-crypto",
  "faraday-intake",
  "faraday-kernel",

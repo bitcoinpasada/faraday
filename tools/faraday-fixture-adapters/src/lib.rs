@@ -1148,7 +1148,7 @@ impl Fixtures {
                     (Some(old), false, OnTaken::Ask) => {
                         return StorageAnswer::Written(Ok(Written::NameTaken {
                             on_stick: name,
-                            sha: Sha256(faraday_crypto::sha256(&old)),
+                            sha: Some(Sha256(faraday_crypto::sha256(&old))),
                         }));
                     }
                     (Some(_), false, OnTaken::Beside) => Text::of(&beside(name.as_str())),

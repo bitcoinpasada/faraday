@@ -52,7 +52,9 @@ impl State {
             .inbox()
             .iter()
             .filter(|f| !matches!(f.kind, FileKind::Psbt | FileKind::Vault))
-            .filter_map(|f| faraday_files_area::row_button(view, f).map(|(_, words)| (f.id, words)))
+            .filter_map(|f| {
+                faraday_files_area::row_button(&self.files, view, f).map(|(_, words)| (f.id, words))
+            })
             .collect();
         let menus = session
             .inbox()
@@ -67,7 +69,7 @@ impl State {
                         faraday_files_area::kind_words(f.kind)
                     },
                 ),
-                offers: faraday_files_area::menu(view, f)
+                offers: faraday_files_area::menu(&self.files, view, f)
                     .into_iter()
                     .map(|(_, words)| words)
                     .collect(),
@@ -116,7 +118,7 @@ pub(crate) fn vault_files(
                     .find(|w| w.failed.is_none() && w.name.as_str() == f.name.as_str())?;
                 Some(Wrote {
                     label: &r.label,
-                    same: sha == Some(written.sha.0),
+                    same: sha.is_some() && sha == written.sha.map(|s| s.0),
                 })
             });
             let on_stick = vaults.file_on_stick(f.id);

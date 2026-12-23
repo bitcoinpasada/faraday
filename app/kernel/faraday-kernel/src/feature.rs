@@ -134,6 +134,10 @@ pub use faraday_text::Text as UnlockName;
 pub enum UnlockAnswer {
     /// The vault is open.
     Opened,
+    /// The vault owner asks the person something over the page the import is on: **Open this
+    /// copy?**, or what the vault, open now, holds to load. `Opened` or `Ended` follows once that
+    /// is answered. Only the import is told it.
+    Asks,
     /// The passphrase is wrong: the vault stays locked.
     Wrong,
     /// The try ended with nothing to say of the vault: another unlock was under way, the page
@@ -142,6 +146,10 @@ pub enum UnlockAnswer {
     /// Another refusal (`main`'s `unlock_error`), as a fact: the asker words it. The vault stays
     /// locked.
     Refused(UnlockWhy),
+    /// The passphrase opened the file and it is not the vault asked for: where this unlock
+    /// opened it, it is closed again unless it was itself edited since. Only a backup flow asks for
+    /// one vault (`vaults::FlowUnlock`).
+    Another,
 }
 
 /// Why an unlock of a vault the Files area's import brought stopped, public facts only
@@ -332,6 +340,10 @@ pub enum Top {
     /// passphrase is a secret.
     #[withheld]
     UnlockAsked(crate::Ticket, crate::FileId, UnlockName, UnlockText),
+    /// The person cancelled the unlock of this ticket while it ran: the runtime gives
+    /// `Root::unlock_stopped`'s message to the vault owner, which opens nothing of it and answers
+    /// nothing.
+    UnlockStopped(crate::Ticket),
     /// How that unlock ended, for the ticket that asked: the runtime gives
     /// `Root::unlock_answered`'s message to the Files area, which takes it only for the ask it
     /// has out.

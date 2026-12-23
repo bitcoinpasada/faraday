@@ -9,8 +9,9 @@ mod checklist;
 mod files;
 mod kind;
 mod pictures;
-mod seed_names;
+mod seed;
 mod sheets;
+mod stick;
 
 pub use backing::Backing;
 pub use checklist::{Order, address_waits, for_software, inputs_of, kinds, parts, quorum_keys};
@@ -20,5 +21,6 @@ pub use files::{
 };
 pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use pictures::{Codes, Picture, part_line, pictures, pngs, specter_diy_parts, wallet_label};
-pub use seed_names::seed_stick_name;
+pub use seed::{codex32qr_png, seed_stick_name, seedqr_png};
 pub use sheets::{Built, vault_shares};
+pub use stick::{OnStick, ReadBack, StickFile, on_stick};

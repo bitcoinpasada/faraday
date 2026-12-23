@@ -13,7 +13,10 @@ use faraday_kernel::session::{
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, KeyId, Public, Underway, View};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{self, OnTaken, Sha256, StickId, StickInfo, Written as Answered};
+use faraday_port::storage::{
+    self, Codes, OnTaken, Sha256, StickId, StickInfo, Written as Answered,
+};
+use faraday_present::wallet_files::ReadBack;
 use faraday_text::{Text, text};
 
 use crate::figures::own_name;
@@ -61,7 +64,12 @@ pub struct Sending {
     pub len: u64,
     /// What its write does where its name is taken.
     pub taking: Taking,
+    /// The name this flow wrote it under where that picture did not read back: it is written over it.
+    pub again: Option<Text>,
 }
+
+/// What the codes of a public picture hold, and the SHA-256 that must have.
+type Held = (Vec<Bytes>, [u8; 32]);
 
 /// A vault's name taken by a file nothing proves: the write waits for the person (F203).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,8 +78,8 @@ pub struct Taken {
     pub name: Text,
     /// The file on the stick under that name.
     pub on_stick: Text,
-    /// That file's SHA-256.
-    pub sha: [u8; 32],
+    /// That file's SHA-256; none where it could not be read, and then it is never overwritten.
+    pub sha: Option<[u8; 32]>,
     /// The name **Save beside** writes under.
     pub beside: Text,
 }
@@ -88,15 +96,39 @@ fn hash(input: (At, Bytes), c: &Compute) -> FlowMsg<Step, Own> {
     })
 }
 
-/// The read back job: the file read back has the SHA-256 written.
-fn compare(input: (At, Bytes, [u8; 32]), c: &Compute) -> FlowMsg<Step, Own> {
-    let (at, bytes, sha) = input;
-    let same = faraday_crypto::sha256_whole(c, bytes.expose()) == sha;
+/// The read back job: the file read back has the SHA-256 written, and a public picture's codes hold what
+/// it was made to hold.
+fn compare(input: (At, Bytes, [u8; 32], Option<Held>), c: &Compute) -> FlowMsg<Step, Own> {
+    let (at, bytes, sha, held) = input;
+    let is = |bytes: &[u8], sha| faraday_crypto::sha256_whole(c, bytes) == sha;
+    let reads = held.is_none_or(|(codes, sha)| {
+        let all = codes.iter().flat_map(|code| code.expose().iter().copied());
+        is(&all.collect::<Vec<u8>>(), sha)
+    });
+    let same = reads && is(bytes.expose(), sha);
     FlowMsg::Own(Own::BackChecked {
         stick: at.stick,
         name: at.name,
         same,
     })
+}
+
+/// Whether the `codes` of a secret picture are its key's (`main`'s `secret_picture_reads`): there is
+/// one, and while the key with fingerprint `fp` is loaded it is the only one and holds the digits of its
+/// words, or its codex32 string at share index `at`.
+fn secret_reads(cx: &Ctx<'_>, fp: &Text, at: Option<u8>, codes: &[Bytes]) -> bool {
+    let keys = cx.view.session.keys();
+    let key = fp.parse().ok().and_then(|fp| keys.position(fp));
+    match (key, codes) {
+        (_, []) => false,
+        (None, _) => true,
+        (Some(key), [one]) => match at {
+            None => keys.seedqr_reads_as(cx.compute, key, one.expose()),
+            Some(at) => keys.codex32_reads_as(key, at, one.expose()),
+        }
+        .unwrap_or(true),
+        (Some(_), _) => false,
+    }
 }
 
 /// The first free name beside `name` among `listing`: its stem, `-2` and on, then its extension.
@@ -178,6 +210,7 @@ impl BackupFlow {
                     secret: false,
                     len: s.len as u64,
                     taking,
+                    again: None,
                 });
             } else if let Some(w) = self.wallet.as_ref().filter(|_| self.kind.is_wallet()) {
                 let lacks = w.lacks.iter().find(|(u, _)| *u == v);
@@ -199,7 +232,7 @@ impl BackupFlow {
         if let Some(owed) = self.owed_on(slot) {
             return Err(Problem::Owes(owed));
         }
-        let public = plain.iter().any(|n| self.public.contains(n));
+        let public = self.takes_no_secret(slot, &plain);
         for n in plain {
             let Some(file) = self.file_out(&n, view) else {
                 return Err(Problem::FileGone(n));
@@ -209,9 +242,8 @@ impl BackupFlow {
             }
             let secret = file.secret;
             let is = match &self.wallet {
-                Some(w) if self.public.contains(&n) => {
-                    let handed = w.public.iter().find(|(name, _)| *name == n);
-                    let handed = handed.map(|(_, sha)| *sha);
+                Some(_) if self.public.contains(&n) || self.public_sha(&n).is_some() => {
+                    let handed = self.public_sha(&n);
                     // One of Files has no hash here: its bytes are asked as they are taken.
                     let other = |now: [u8; 32]| Some(now) != handed;
                     if handed.is_none() || view.session.file_sha(file.id).is_some_and(other) {
@@ -230,6 +262,7 @@ impl BackupFlow {
                 is,
                 secret,
                 taking: Taking::Beside,
+                again: None,
             });
         }
         // A stick with nothing to write would count as written with nothing on it.
@@ -498,7 +531,6 @@ impl BackupFlow {
                 .collect(),
             retried: Vec::new(),
             aliases: Vec::new(),
-            qr: Vec::new(),
             vaults_open: sends
                 .iter()
                 .filter(|s| s.sealed.is_some())
@@ -607,13 +639,15 @@ impl BackupFlow {
         if let Some(w) = self.live.writing.as_mut() {
             w.pending.push((name.clone(), sha));
         }
+        // A picture that did not read back goes over itself, never over another file of its name.
+        let replace = next.again.is_some() || matches!(next.taking, Taking::Over(_));
         FlowFx::<BackupFlow>::none().ask(
             storage::Write {
                 stick: StickId(stick.clone()),
-                name: name.clone(),
+                name: next.again.unwrap_or_else(|| name.clone()),
                 bytes,
                 copies,
-                replace: matches!(next.taking, Taking::Over(_)),
+                replace,
                 renamed: false,
                 on_taken,
             },
@@ -626,7 +660,7 @@ impl BackupFlow {
                         Ok(Answered::Wrote { wrote_as }) => Wrote::As(wrote_as),
                         Ok(Answered::NameTaken { on_stick, sha }) => Wrote::Taken {
                             on_stick,
-                            sha: sha.0,
+                            sha: sha.map(|s| s.0),
                         },
                         Err(Failure::ReadOnly) => Wrote::ReadOnly,
                         Err(_) => Wrote::Failed,
@@ -636,7 +670,13 @@ impl BackupFlow {
         )
     }
 
-    /// The stick's answer to a file's write: written is read back; a name taken waits for the
+    /// What the picture `meant` must read back as; none for a file that is no picture of the plan's.
+    fn reads_as(&self, meant: &Text) -> Option<&ReadBack> {
+        let mut back = self.wallet.as_ref()?.readback.iter();
+        back.find(|(n, _)| n == meant).map(|(_, reads)| reads)
+    }
+
+    /// The stick's answer to a file's write: written is read back, a picture for its codes too; a name taken waits for the
     /// person; a failure is a file not written.
     pub(crate) fn wrote(
         &mut self,
@@ -657,7 +697,26 @@ impl BackupFlow {
         match how {
             Wrote::As(wrote_as) => {
                 w.aliases.retain(|(_, meant)| *meant != name);
-                w.aliases.push((wrote_as.clone(), name));
+                w.aliases.push((wrote_as.clone(), name.clone()));
+                if self.reads_as(&name).is_some() {
+                    return none.ask(
+                        storage::ReadCodes {
+                            stick: StickId(stick.clone()),
+                            name: wrote_as.clone(),
+                        },
+                        At {
+                            stick,
+                            name: wrote_as,
+                        },
+                        |at, read| {
+                            FlowMsg::Own(Own::CodesBack {
+                                stick: at.stick,
+                                name: at.name,
+                                read: read.ok(),
+                            })
+                        },
+                    );
+                }
                 none.ask(
                     storage::Read {
                         stick: StickId(stick.clone()),
@@ -695,7 +754,7 @@ impl BackupFlow {
                 none
             }
             Wrote::ReadOnly => self.stop(Problem::ReadOnly),
-            Wrote::Failed => self.failed(&name, cx),
+            Wrote::Failed => self.failed(&name, None, cx),
         }
     }
 
@@ -717,27 +776,62 @@ impl BackupFlow {
         cx: &Ctx<'_>,
     ) -> FlowFx<BackupFlow> {
         let none = FlowFx::<BackupFlow>::none();
-        let Some(meant) = self.meant(&name) else {
-            return none;
-        };
-        let Some(sha) = self
-            .live
-            .writing
-            .as_ref()
-            .filter(|w| w.id == stick)
-            .and_then(|w| w.pending.iter().find(|(n, _)| *n == meant))
-            .map(|(_, s)| *s)
-        else {
+        let Some((meant, sha)) = self.waited_for(&stick, &name) else {
             return none;
         };
         match bytes {
             Some(bytes) => none.job(Job::new(
                 READ_BACK,
-                (At { stick, name }, bytes, sha),
+                (At { stick, name }, bytes, sha, None),
                 compare,
             )),
-            None => self.failed(&meant, cx),
+            None => self.failed(&meant, None, cx),
         }
+    }
+
+    /// The file written as `name` on `stick` that is being read back: the name it was meant under and
+    /// the SHA-256 of the bytes written.
+    fn waited_for(&self, stick: &Text, name: &Text) -> Option<(Text, [u8; 32])> {
+        let meant = self.meant(name)?;
+        let w = self.live.writing.as_ref().filter(|w| w.id == *stick)?;
+        let (_, sha) = w.pending.iter().find(|(n, _)| *n == meant)?;
+        Some((meant, *sha))
+    }
+
+    /// Costs a parse of the words where the picture is of a loaded key's seed. A picture read back off
+    /// the stick (§17.12 item 10; `main`'s `flow_qr_answer`): what a secret one's codes hold is asked of
+    /// its key here and goes no further; its bytes, and what a public one's codes hold, are compared by
+    /// the read back job.
+    pub(crate) fn codes_back(
+        &mut self,
+        stick: Text,
+        name: Text,
+        read: Option<Codes>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        let Some((meant, sha)) = self.waited_for(&stick, &name) else {
+            return none;
+        };
+        let held = match (self.reads_as(&meant), &read) {
+            (Some(ReadBack::Codes(holds)), Some(_)) => Some(Some(*holds)),
+            (Some(ReadBack::Seed(fp)), Some(read)) => {
+                secret_reads(cx, fp, None, &read.codes).then_some(None)
+            }
+            (Some(ReadBack::Codex32(fp, at)), Some(read)) => {
+                secret_reads(cx, fp, Some(*at), &read.codes).then_some(None)
+            }
+            _ => None,
+        };
+        let (Some(holds), Some(read)) = (held, read) else {
+            return self.failed(&meant, Some(name), cx);
+        };
+        let held = holds.map(|holds| (read.codes, holds));
+        none.job(Job::new(
+            READ_BACK,
+            (At { stick, name }, read.picture, sha, held),
+            compare,
+        ))
     }
 
     /// The read back compared: the same file is written and the next is taken; another is a file
@@ -753,7 +847,8 @@ impl BackupFlow {
             return FlowFx::<BackupFlow>::none();
         };
         if !same {
-            return self.failed(&meant, cx);
+            let over = self.reads_as(&meant).is_some().then_some(name);
+            return self.failed(&meant, over, cx);
         }
         let Some(w) = self
             .live
@@ -786,9 +881,10 @@ impl BackupFlow {
         self.next_file(cx)
     }
 
-    /// A file that did not write or read back: a plain file is written once more, beside; a vault,
-    /// or a plain file the second time, stops the write and the stick counts nothing.
-    fn failed(&mut self, meant: &Text, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+    /// A file that did not write or read back: a plain file is written once more, beside, or `over` the
+    /// picture written under that name; a vault, or a plain file the second time, stops the write and the
+    /// stick counts nothing.
+    fn failed(&mut self, meant: &Text, over: Option<Text>, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let Some(w) = self.live.writing.as_mut() else {
             return FlowFx::<BackupFlow>::none();
         };
@@ -798,6 +894,7 @@ impl BackupFlow {
             w.pending.clear();
             if let Some(next) = w.queue.first_mut() {
                 next.taking = Taking::Beside;
+                next.again = over;
             }
             return self.next_file(cx);
         }
@@ -978,6 +1075,12 @@ impl BackupFlow {
         fx.change(ReleaseAway(away), (), |(), ()| FlowMsg::Own(Own::Released))
     }
 
+    /// The name taken whose file **Overwrite** may replace: one the stick could read.
+    pub(crate) fn overwritable(&self) -> Option<&Taken> {
+        let taken = self.live.writing.as_ref()?.taken.as_ref();
+        taken.filter(|t| t.sha.is_some())
+    }
+
     /// The file `name` a stick is written from: in the Outbox, or in Files, where a backup that is done
     /// has moved it (`written_to_files`). A secret one of Files is taken only where this flow moved it
     /// there: nothing else tells a seed's file from another of its name, an old or damaged copy that
@@ -1020,7 +1123,7 @@ impl BackupFlow {
     /// **Overwrite**, held, on a vault's name taken: the vault goes over the file the stick
     /// showed, and nothing else (F203).
     pub(crate) fn overwrite(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
-        self.answer_taken(|t| Taking::Over(t.sha), cx)
+        self.answer_taken(|t| t.sha.map_or(Taking::Beside, Taking::Over), cx)
     }
 
     /// **Save beside** on a vault's name taken: the vault goes under a free name.

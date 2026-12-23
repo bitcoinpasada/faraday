@@ -7,6 +7,8 @@
 )]
 
 use faraday_bip::bip39::{Language, Mnemonic};
+use faraday_bip::keys::Network;
+use faraday_keys::Keys;
 use faraday_keys::vault::{IntoRecord, OpenVaults, VaultId, gpg_field};
 use faraday_text::{Text, text};
 use faraday_vault::Record;
@@ -236,6 +238,114 @@ const SHARES_PLAN: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 
 /// kept for it with its sheet split between three places and its public files as QR pictures.
 pub(crate) fn shares_plan_vault() -> Result<Vec<u8>, Text> {
     plan_vault("savings", "Shares plan vault", Some(SHARES_PLAN))
+}
+
+/// The plan [`place_files_vault`] keeps: the seed's words on paper at the first place with a stick of
+/// the description as text, and at the second a stick of its picture and Bitcoin Core's file.
+const PLACE_FILES: &str = "seeds 1000\nplaces 2\nsplit 0\nwallet 1100\nsoftware 00010\nform 10\nomit 0\nvault 0 1\nsticks 0 00\nspot place0 w0\nspot place1\nspot stick0.0 wallettxt\nspot stick1.0 walletqr softwarefile\n";
+
+/// A vault under the test passphrase holding test key 1, the Spending wallet and a backup plan
+/// kept for it with the description's files on a stick at each of two places.
+pub(crate) fn place_files_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("spending", "Place files vault", Some(PLACE_FILES))
+}
+
+/// The plan [`place_seeds_vault`] keeps: at the first place the words on paper and a stick of them with
+/// the description, and at the second a stick of the SeedQR.
+const PLACE_SEEDS: &str = "seeds 1000\nplaces 2\nsplit 0\nwallet 1000\nsoftware 00000\nform 10\nomit 0\nvault 0 1\nsticks 0 00\nspot place0 w0\nspot place1\nspot stick0.0 file0 wallettxt\nspot stick1.0 qrfile0\n";
+
+/// A vault under the test passphrase holding test key 1, the Spending wallet and a backup plan
+/// kept for it with a file of the seed on a stick at each of two places.
+pub(crate) fn place_seeds_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("spending", "Place seeds vault", Some(PLACE_SEEDS))
+}
+
+/// The passphrase of the key [`place_passphrase_vault`] holds.
+pub(crate) const PLACE_PASSPHRASE: &str = "Out4711Alone";
+
+/// A vault under the test passphrase holding test key 1 with a passphrase of its own, that key's
+/// wallet and a backup plan kept for it: the words on paper, the description and the passphrase each
+/// on a stick. Its key's fingerprint is given with it.
+pub(crate) fn place_passphrase_vault() -> Result<(Vec<u8>, String), Text> {
+    const PLAN: &str = "seeds 1000\nplaces 2\nsplit 0\nwallet 1000\nsoftware 00000\nform 10\nomit 0\nvault 0 1\nsticks 0 00\nspot place0 w0\nspot place1\nspot stick0.0 wallettxt\nspot stick1.0 passfile0\n";
+    let c = compute();
+    let words = test_seeds()[0].words;
+    let mut keys = Keys::on(Network::Testnet, true);
+    let fp = keys
+        .add_words_with(&c, words, PLACE_PASSPHRASE, "Key", None)
+        .map_err(|e| text!("{e:?}"))?;
+    let key = key_record(words)?.with(field::KEY_PASSPHRASE, PLACE_PASSPHRASE.as_bytes());
+    let label = "Place passphrase vault";
+    let vault = key_plan_vault(label, 0x7d, vec![key], &keys, PLAN)?;
+    Ok((vault, fp.to_string()))
+}
+
+/// Shares A and C of BIP 93's second vector, any two of whose set `name` give its seed.
+pub(crate) const PLACE_STRINGS: [&str; 2] = [
+    "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
+    "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
+];
+
+/// A vault under the test passphrase holding [`PLACE_STRINGS`], the wallet of the key they give and
+/// a backup plan kept for it: share A as text beside the description on one stick, and share C as a
+/// picture on another.
+pub(crate) fn place_strings_vault() -> Result<Vec<u8>, Text> {
+    const PLAN: &str = "seeds 1000\nplaces 2\nsplit 0\nwallet 1000\nsoftware 00000\nform 10\nomit 0\nvault 0 1\nsticks 0 00\nspot place0\nspot place1\nspot stick0.0 xt0.29 wallettxt\nspot stick1.0 xp0.24\ncodex32 0 2 48 ac name 0\n";
+    /// The vector's seed.
+    const SEED: [u8; 16] = [
+        0xd1, 0x80, 0x8e, 0x09, 0x6b, 0x35, 0xb2, 0x09, 0xca, 0x12, 0x13, 0x2b, 0x26, 0x46, 0x62,
+        0xa5,
+    ];
+    let mut keys = Keys::on(Network::Testnet, true);
+    keys.add_seed(&compute(), &SEED, "Key")
+        .map_err(|e| text!("{e:?}"))?;
+    let share = |s: &str| {
+        Record::new(kind::CODEX32_SHARE)
+            .with(field::CODEX32_STRING, s.as_bytes())
+            .with(field::CODEX32_KEY, &[0xfa, 0xb6, 0x86, 0x8a])
+    };
+    let shares = PLACE_STRINGS.map(share).into();
+    key_plan_vault("Place strings vault", 0x7e, shares, &keys, PLAN)
+}
+
+/// A vault under the test passphrase holding `records`, the single-key wallet of the one key of
+/// `keys` and the backup plan `answers` kept for it.
+fn key_plan_vault(
+    label: &str,
+    id: u8,
+    mut records: Vec<Record>,
+    keys: &Keys,
+    answers: &str,
+) -> Result<Vec<u8>, Text> {
+    let none = || Text::of("the key of a test wallet");
+    let path = "m/84'/1'/0'".parse().map_err(|_| none())?;
+    let xpub = keys.xpub_at(&compute(), 0, &path).ok_or_else(none)?;
+    let fp = keys.all().next().ok_or_else(none)?.fingerprint;
+    let descriptor = format!("wpkh([{fp}/84h/1h/0h]{xpub}/<0;1>/*)");
+    let policy = faraday_bip::policy::WalletPolicy::parse_any(&compute(), &descriptor)
+        .map_err(|e| text!("{e:?}"))?;
+    let descriptor = policy.to_descriptor_checksummed();
+    records.push(
+        Record::new(kind::WALLET)
+            .with(field::WALLET, descriptor.as_bytes())
+            .with(field::WALLET_NAME, b"Kept"),
+    );
+    records.push(
+        Record::new(kind::PLAN)
+            .with(field::PLAN_WALLET, descriptor.as_bytes())
+            .with(field::PLAN_ANSWERS, answers.as_bytes()),
+    );
+    kdbx_vault(label, VAULT_PASSPHRASE, id, records)
+}
+
+/// The plan [`place_shares_vault`] keeps: the seed's words on paper at the first place, and a stick
+/// of one share of the description at each of three, the second's a picture.
+const PLACE_SHARES: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 00000\nform 10\nomit 1\nvault 0 100\nsticks 0 000\nspot place0 w0\nspot place1\nspot place2\nspot stick0.0 sharetxt0\nspot stick1.0 shareqr1\nspot stick2.0 sharetxt2\n";
+
+/// A vault under the test passphrase holding test key 1, the Savings wallet and a backup plan
+/// kept for it with a share's file on a stick at each of three places.
+pub(crate) fn place_shares_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("savings", "Place shares vault", Some(PLACE_SHARES))
 }
 
 /// Two vaults for the Savings wallet in two key orders, which are the same wallet: the first

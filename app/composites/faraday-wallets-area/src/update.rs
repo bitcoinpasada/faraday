@@ -1400,6 +1400,7 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
             .collect(),
         public: h.public,
         seed_files: h.seed_files,
+        stick_files: h.stick_files,
         marks: faraday_backup_flow::Marked {
             printed: h.printed,
             shown: h.shown,

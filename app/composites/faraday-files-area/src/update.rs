@@ -104,7 +104,9 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
         B::Listed => Route::To(Msg::ImportListed),
         B::Later => Route::Up(Out::Home),
         B::Ended => Route::Drop,
+        B::Landed => Route::To(Msg::ImportLanded),
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
+        B::Stop => Route::To(Msg::UnlockStop),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
     }
@@ -122,8 +124,9 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         // A file In Faraday's ⋮ on the visit's card opens the file's own menu, Files'.
         V::FileMenu(id) => Route::To(Msg::Press(Press::Files(FilesPress::Menu(id)))),
         V::FileFirst(id) => Route::To(Msg::First(id)),
-        // quiet: no press: the visit asks no scan.
-        V::Scan(_) => Route::Drop,
+        V::Wrote(stick, name) => Route::To(Msg::BootImport(faraday_boot_import::Msg::Dropped(
+            stick, name,
+        ))),
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
         V::Asked => Route::Up(Out::Asked),
@@ -277,7 +280,8 @@ fn as_written(state: &State, view: &View<'_>, id: FileId) -> Effects<Msg, Out> {
     let written = held(view, id)
         .filter(|(out, _)| *out)
         .and_then(|(_, f)| state.stick_visit.wrote_as(f.name.as_str()));
-    let Some((_, sha)) = written else {
+    // A secret's receipt keeps no hash to compare: it counts as changed.
+    let Some((_, Some(sha))) = written else {
         return Effects::none();
     };
     Effects::none().change(
@@ -310,12 +314,18 @@ pub(crate) fn offered(view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
         .collect()
 }
 
-/// [`offered`], and for a public key read as its menu opened, Restore from its paperkey, where
+/// [`offered`], with Add to signatures for a copy of the open spend, and for a public key read as its menu opened, Restore from its paperkey, where
 /// Faraday restores its key.
 pub(crate) fn offered_in(menus: &Menus, view: &View<'_>, id: FileId) -> Vec<crate::Offer> {
     let restores = menus.restores == Some(id);
-    offered(view, id)
-        .into_iter()
+    let all = offered(view, id);
+    let all = match held(view, id) {
+        Some((false, f)) => {
+            crate::offers::beside_spend(all, menus.spend.as_ref(), f, view.session.found())
+        }
+        _ => all,
+    };
+    all.into_iter()
         .chain(restores.then_some(crate::Offer::RestoreGpg(id)))
         .collect()
 }
@@ -392,7 +402,18 @@ impl Feature for Files {
                 }
             }
             Msg::Key(key) => typed(state, key, cx),
-            Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
+            Msg::Renamed {
+                ticket,
+                from,
+                to,
+                done,
+            } => {
+                let told = done
+                    .is_ok()
+                    .then(|| Msg::StickVisit(faraday_stick_visit::Msg::OutRenamed { from, to }));
+                renamed(state, ticket, done);
+                told.map_or_else(Effects::none, |msg| Effects::none().then(msg))
+            }
             Msg::Read(ticket, id, answer) => read(state, ticket, id, answer, cx),
             Msg::AsWritten(id, held) => {
                 if held == session::HeldDigest::Whole && state.menus.is_for(id) {
@@ -408,29 +429,16 @@ impl Feature for Files {
                 }
                 Effects::none()
             }
-            Msg::Arrive(name, bytes) => {
-                let asked = name.clone();
-                Effects::none().change(
-                    PutInbox {
-                        name,
-                        bytes,
-                        scanned: false,
-                    },
-                    asked,
-                    |asked, done| {
-                        Msg::Arrived(
-                            done.map(|arrived| {
-                                (arrived.how == Arrival::Renamed).then_some((asked, arrived.name))
-                            })
-                            .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-                        )
-                    },
-                )
+            Msg::Spending(open) => {
+                state.menus.spend = open;
+                Effects::none()
             }
-            Msg::Arrived(Ok(Some((asked, kept)))) => {
-                Effects::none().note(Refusal::KeptAs(asked, kept))
+            Msg::Brought(brought) => {
+                let held = cx.view.session.wallets().iter().map(|w| w.id);
+                state.wallets_before = (!brought.vaults.is_empty()).then(|| held.collect());
+                state.loader.brought(brought)
             }
-            Msg::Brought(brought) => state.loader.brought(brought),
+            Msg::ImportLanded => landed(state, cx),
             Msg::AfterPull(names) => state.loader.after_pull(&names, &cx.view),
             Msg::VisitPulled { load, for_key } => {
                 let for_key = for_key.then(|| std::mem::take(&mut state.key_for));
@@ -445,7 +453,9 @@ impl Feature for Files {
             Msg::First(id) => {
                 let files = cx.view.session.inbox();
                 let first = files.iter().find(|f| f.id == id);
-                match first.and_then(|f| crate::offers::button(&cx.view, f)) {
+                match first
+                    .and_then(|f| crate::offers::button(&cx.view, f, state.menus.spend.as_ref()))
+                {
                     Some(offer) => {
                         let press = Press::Files(FilesPress::Offer(offer));
                         Self::update(state, Msg::Press(press), cx)
@@ -454,6 +464,7 @@ impl Feature for Files {
                 }
             }
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
+            Msg::UnlockStop => state.loader.unlock_stop(),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer, &cx.view),
             Msg::Fetched(ticket, answer) => state.loader.fetched(ticket, answer, cx),
@@ -579,8 +590,7 @@ impl Feature for Files {
             Msg::Left => {
                 Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
             }
-            Msg::Arrived(Ok(None)) | Msg::Removed(Ok(())) => Effects::none(),
-            Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
+            Msg::Removed(Ok(())) => Effects::none(),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
         }
     }
@@ -773,11 +783,10 @@ impl Feature for Files {
             Msg::Zeroing(m) => Zeroing::refuses(&state.zeroing, m, view).map(Refusal::Zeroing),
             Msg::ZeroingDeleted { .. }
             | Msg::Key(_)
-            | Msg::Renamed(..)
+            | Msg::Renamed { .. }
             | Msg::Read(..)
             | Msg::AsWritten(..)
             | Msg::GpgRead(..)
-            | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
             | Msg::VisitPulled { .. }
@@ -785,7 +794,9 @@ impl Feature for Files {
             | Msg::VisitLoad(_)
             | Msg::First(_)
             | Msg::ImportListed
+            | Msg::ImportLanded
             | Msg::Unlock(_)
+            | Msg::UnlockStop
             | Msg::UnlockAnswered(..)
             | Msg::Put(..)
             | Msg::Fetched(..)
@@ -797,6 +808,7 @@ impl Feature for Files {
             | Msg::ScannedPut(..)
             | Msg::KeepScanned(..)
             | Msg::ScannedKept(_)
+            | Msg::Spending(_)
             | Msg::TakePublicKey(..)
             | Msg::TakeFor(..)
             | Msg::TakenFor(..)
@@ -807,7 +819,6 @@ impl Feature for Files {
             | Msg::PotentialWorked(..)
             | Msg::PotentialKey(..)
             | Msg::PotentialWallet(..)
-            | Msg::Arrived(_)
             | Msg::Removed(_)
             | Msg::Left => None,
             Msg::LoadKey(id) => match held(view, *id) {
@@ -954,22 +965,32 @@ fn rename_go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     };
     let file = r.file;
-    let Ok(Some(to)) = rename::check(r, cx.view.session.outbox()) else {
+    let outbox = cx.view.session.outbox();
+    let (Ok(Some(to)), Some(from)) = (
+        rename::check(r, outbox),
+        outbox.iter().find(|f| f.id == file).map(|f| f.name.clone()),
+    ) else {
         return Effects::none();
     };
     let ticket = state.menus.waiting.begin();
-    Effects::none().change(RenameFile { file, name: to }, ticket, |ticket, done| {
-        Msg::Renamed(
+    let rename = RenameFile {
+        file,
+        name: to.clone(),
+    };
+    Effects::none().change(rename, (ticket, from, to), |(ticket, from, to), done| {
+        Msg::Renamed {
             ticket,
-            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-        )
+            from,
+            to,
+            done: done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+        }
     })
 }
 
 /// The session's answer to a rename: only the one the popup asked last is taken.
-fn renamed(state: &mut State, ticket: Ticket, answer: Result<(), Text>) -> Effects<Msg, Out> {
+fn renamed(state: &mut State, ticket: Ticket, answer: Result<(), Text>) {
     if !state.menus.waiting.take(ticket) {
-        return Effects::none();
+        return;
     }
     match answer {
         Ok(()) => state.menus.rename = None,
@@ -979,7 +1000,6 @@ fn renamed(state: &mut State, ticket: Ticket, answer: Result<(), Text>) -> Effec
             }
         }
     }
-    Effects::none()
 }
 
 /// The session's answer to a read for Details: only the last one asked, for the file the sheet is
@@ -1006,6 +1026,33 @@ fn read(
         Err(words) => d.why = Some(words),
     }
     Effects::none()
+}
+
+/// The import is over with its last vault open: the wallets page comes up on the first wallet it
+/// loaded that a key held signs for, else the first it loaded (`main`'s `unlock_landed`). With none
+/// loaded, or a wallet's own sheet up, the page stays.
+fn landed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(before) = state.wallets_before.take() else {
+        return Effects::none();
+    };
+    if state.loader.sheet().is_some() {
+        return Effects::none();
+    }
+    let session = cx.view.session;
+    let signs = |w: &&faraday_kernel::shared::session::WalletView| {
+        let mut prints = w.policy.keys().iter().filter_map(|k| k.fingerprint());
+        prints.any(|f| session.keys().position_of(f.0).is_some())
+    };
+    let loaded = || {
+        let all = session.wallets().iter();
+        all.filter(|w| !before.contains(&w.id))
+    };
+    match loaded().find(signs).or_else(|| loaded().next()) {
+        Some(wallet) => Effects::none()
+            .out(Out::WalletMade(wallet.id))
+            .out(Out::KeyLoaded),
+        None => Effects::none(),
+    }
 }
 
 /// A key while the Rename popup is up: its characters go into the name, Enter renames, Escape

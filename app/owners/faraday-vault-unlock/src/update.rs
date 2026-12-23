@@ -43,6 +43,7 @@ impl Feature for VaultUnlock {
             Msg::Key(key) => typed(state, key, pass::By::Hardware, cx),
             Msg::Open(open) => picked(state, open),
             Msg::Import(import) => imported(state, *import),
+            Msg::Stop(file) => stop(state, file),
             Msg::Checked(free) => checked(state, free, cx),
             Msg::Room(free) => room(state, free, cx),
             Msg::Vault(got) => vault_read(state, got, cx),
@@ -331,6 +332,19 @@ fn imported(state: &mut State, import: Import) -> Effects<Msg, Out> {
     state.pending.phrase = Some(passphrase);
     state.imported = true;
     go(state)
+}
+
+/// The import gave up its unlock of `file`: it ends as Back ends one, and nobody is told, since the
+/// one that asked is the one that stopped it. A copy held at its question stays locked.
+fn stop(state: &mut State, file: faraday_kernel::FileId) -> Effects<Msg, Out> {
+    if !state.imported || state.pick.as_ref().is_none_or(|p| p.file != file) {
+        return Effects::none();
+    }
+    if state.older.is_some() {
+        return older_keep(state);
+    }
+    state.abandon();
+    Effects::none()
 }
 
 /// The refusals in `main`'s order (`vault_unlock_check`): a stick or a self-test not passed, an

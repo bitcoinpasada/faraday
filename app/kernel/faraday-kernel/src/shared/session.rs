@@ -400,6 +400,9 @@ pub struct Resuming {
     pub going: Going,
     /// The destination it stands under.
     pub tab: Tab,
+    /// Its row's own name, where it is a backup left on its own: whose it is ("Backup of Savings",
+    /// "GPG key"). None for a flow its kind names.
+    pub name: Option<Text>,
 }
 
 /// The destination a flow in progress stands under.
@@ -422,6 +425,8 @@ pub struct SpendOpen {
     pub wallet: Option<WalletId>,
     /// The name of the file or scan the transaction came from.
     pub source: Text,
+    /// The transaction's id.
+    pub txid: [u8; 32],
     /// A step of it is done, so giving it up loses something.
     pub begun: bool,
     /// Every signature is in and the transaction is made.
@@ -732,6 +737,9 @@ pub struct Found {
     /// one signed already that no key here is left to sign (`main`'s `spends_from` and
     /// `checked_not_signed`, which its Files offers Sign by).
     pub to_sign: Vec<FileId>,
+    /// Each PSBT of the Inbox with the id of its transaction, by which Files knows another
+    /// signer's copy of the open spend ([`SpendOpen::txid`]).
+    pub psbts: Vec<(FileId, [u8; 32])>,
 }
 
 static NOTHING_FOUND: Found = Found {
@@ -740,6 +748,7 @@ static NOTHING_FOUND: Found = Found {
     xpubs: Vec::new(),
     waiting: Vec::new(),
     to_sign: Vec::new(),
+    psbts: Vec::new(),
 };
 
 /// The vault files the Inbox and the Outbox hold, by what the way to a vault needs of them.
@@ -1724,7 +1733,8 @@ pub enum PublicFile {
     /// A signed message: the message, its address and its signature.
     SignedMessage,
     /// A wallet's public files: its descriptor, its record, its wallet file for another app, its
-    /// share: a file the reader reads as a wallet or a share and nothing else.
+    /// share: a file the reader reads as a wallet or a share and nothing else, or Bitcoin Core's
+    /// import file byte for byte as Faraday writes it.
     Wallet,
     /// An account key of a wallet (`[fingerprint/path]xpub`), or its signed BIP 129 key record: a
     /// file the reader reads as a public key and nothing else.
