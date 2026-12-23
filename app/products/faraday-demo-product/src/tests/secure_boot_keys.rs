@@ -1,11 +1,13 @@
 //! The Secure Boot keys sheet over a vault's record in Faraday Demo, whose root turns pages with the
 //! online app's own code: it goes down by Escape and comes back by the record, and waits under Add
-//! randomness and not under another page.
+//! randomness and not under another page. Add randomness itself, which the sheet opens, offers
+//! Pointer and keys here alone.
 
 use faraday_kernel::session::OwnSource;
 use faraday_port::event::{Input, Key};
 use faraday_randomness::Press as R;
 use faraday_secure_boot::Press as S;
+use faraday_strings::EN;
 use faraday_vault_contents::Press as Contents;
 
 use super::Run;
@@ -122,4 +124,57 @@ fn the_demos_sheet_does_not_follow_to_another_page() {
         run.rest();
         assert!(!up(&run), "not over the page opened");
     }
+}
+
+/// Invariant: In Faraday Demo Add randomness offers Pointer and keys, and each move of the pointer over its area is counted beside the keys typed; a move beside the area counts nothing, and what was taken is added as the pointer leaves the area.
+/// Regression: The page was started with nothing offered and no feature was told of the pointer's moves, so the source was offered nowhere, or would have counted keys alone.
+/// Owner: app
+#[test]
+fn the_pointers_moves_over_the_area_are_counted_and_added() {
+    let mut run = the_sheet();
+    recording(&mut run);
+    add_randomness(&mut run);
+    run.touch(&own(R::Source(OwnSource::PointerKeys)));
+    run.rest();
+    let area = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| h.press == own(R::Area))
+        .map(|h| h.rect)
+        .expect("the area is drawn");
+    let taken =
+        |moves: &str, keys: &str| faraday_strings::fill(EN.own_pointer_keys_taken, &[moves, keys]);
+    let to = |x, y| Input::Hover(Some(faraday_port::values::Point { x, y }));
+    // Under the area: the pointer is over nothing that counts it.
+    run.input(to(area.x + 10, area.y + area.h + 4));
+    for i in 1..=3 {
+        run.input(to(area.x + 10 * i, area.y + 10));
+    }
+    run.input(Input::Key(Key::Char('q')));
+    run.rest();
+    let counted = taken(
+        &format!("3 {}", EN.own_pointer_moves),
+        &format!("1 {}", EN.own_key),
+    );
+    assert!(texts(&run).contains(&counted), "{counted}: {}", texts(&run));
+    let once = |n: &str| faraday_strings::fill(EN.own_added_once, &[n]);
+    let four = once(&format!("4 {}", EN.own_pointer_keys));
+    assert!(!texts(&run).contains(&four), "nothing is added yet");
+    run.input(to(area.x + 10, area.y + area.h + 4));
+    run.rest();
+    assert!(texts(&run).contains(&four), "{four}: {}", texts(&run));
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the product test reads the text the page drew"
+)]
+fn recording(run: &mut Run) {
+    run.runtime.record_ink(true);
+}
+
+/// Everything drawn, as one line.
+fn texts(run: &Run) -> String {
+    faraday_app_test::ink_texts(run.runtime.seen().ink).join(" ")
 }

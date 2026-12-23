@@ -127,6 +127,8 @@ pub struct Ui<'f, A: Pressed> {
     pub edit: Edit<A>,
     /// Where each line of typing drew its characters this frame.
     pub fields: Vec<FieldAt<A>>,
+    /// The area that takes the pointer's moves, where the frame drew one.
+    pub(crate) moves: Option<crate::moves::Moves<A>>,
     /// The regions this frame scrolls, as the page or sheet that drew them reported them.
     pub(crate) regions: Vec<Scrolled>,
     pub(crate) anchors: Vec<(Anchor, Rect)>,
@@ -316,6 +318,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             faces: RefCell::new(Vec::new()),
             edit: Edit::default(),
             fields: Vec::new(),
+            moves: None,
             regions: Vec::new(),
             anchors: Vec::new(),
             pane_box: None,
@@ -584,6 +587,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             keyed,
             secret_typed,
             placing,
+            moves: self.moves,
             drawn_focus,
             focus_at,
             bring,
@@ -698,6 +702,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             faces: RefCell::new(Vec::new()),
             edit: child_edit,
             fields: Vec::new(),
+            moves: None,
             regions: Vec::new(),
             anchors: Vec::new(),
             pane_box: self.pane_box,
@@ -761,6 +766,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             hits,
             tab,
             fields,
+            moves,
             regions,
             anchors,
             pane_box,
@@ -814,6 +820,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             reach: f.reach,
             caret: f.caret,
         }));
+        self.moves = moves.map(|m| m.lifted(lift)).or(self.moves.take());
         self.anchors.extend(anchors);
         self.pane_box = pane_box.or(self.pane_box);
         self.laid

@@ -42,6 +42,13 @@ impl State {
         }
     }
 
+    /// The number of the step an open spend stands at, and its steps' numbers in order; none with
+    /// no spend open.
+    #[must_use]
+    pub fn spend_step(&self) -> Option<(u8, Vec<u8>)> {
+        self.spend.inner().step_numbers()
+    }
+
     /// The guide's section of the card the page on show stands at: the open flow's step, none
     /// where the guide's page has no section for it.
     #[must_use]

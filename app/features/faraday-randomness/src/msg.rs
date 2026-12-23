@@ -122,6 +122,10 @@ pub enum Press {
     /// A key typed in the box of rolls, from the route the runtime sends keys through
     /// (04 §12.6.7).
     RollKey(faraday_port::event::Typed),
+    /// Pointer and keys' area, pressed: nothing, its moves are what counts.
+    Area,
+    /// The pointer moved over that area, at this place in the frame's pixels; `None` once it left.
+    Moved(Option<(u16, u16)>),
     /// Take back the batch's last entry.
     Undo,
     /// Forget the batch.
@@ -148,6 +152,7 @@ impl Press {
                 | Press::Rank(_)
                 | Press::Suit(_)
                 | Press::RollKey(_)
+                | Press::Moved(_)
                 | Press::Dice(Pad::Face(_) | Pad::Key(_))
         )
     }
