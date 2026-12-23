@@ -76,8 +76,8 @@ fn typed(run: &mut Run, text: &str) {
     run.rest();
 }
 
-/// Add a key opened from Tools, Other forms opened and the Electrum seed words row pressed.
-pub(super) fn on_the_electrum_form(mut run: Run) -> Run {
+/// Add a key opened from Tools, on its words form.
+pub(super) fn on_add_a_key(mut run: Run) -> Run {
     run.watch_text();
     go_to(
         &mut run,
@@ -90,6 +90,12 @@ pub(super) fn on_the_electrum_form(mut run: Run) -> Run {
     run.scroll_to(&tile);
     run.touch(&tile);
     run.rest();
+    run
+}
+
+/// Add a key's Electrum form, opened from Tools.
+pub(super) fn on_the_electrum_form(run: Run) -> Run {
+    let mut run = on_add_a_key(run);
     run.touch_where(other_forms());
     run.rest();
     run.touch_where(electrum_row());
