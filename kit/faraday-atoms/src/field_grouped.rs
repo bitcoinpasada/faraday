@@ -197,6 +197,7 @@ impl<A: Pressed> Ui<'_, A> {
                     band: Some((top_px, bottom_px)),
                     keys: KeyFn::root(crate::Typing::Private),
                     reach: None,
+                    caret: (focused && k == caret_row).then(|| caret - r.from),
                 });
             }
             for f in &mut ui.fields[before..] {
