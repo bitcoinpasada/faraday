@@ -11,7 +11,7 @@ use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
 use super::plan_after_lock::{answers, past_the_lock, written};
-use super::stick_fixture::{Desk, Fixture};
+use super::stick_fixture::{Desk, Fixture, sha};
 use crate::flow_tests::reading;
 use crate::kind::{Kind, Step};
 use crate::plan::{PublicOn, Target};
@@ -191,7 +191,7 @@ fn public_stick_left(public: &[&str]) -> (BackupFlow, usize, Fingerprint) {
         let mut map = plan(&[], &[]);
         map[2].1.push(What::Sheet);
         h.answers = answers(map);
-        h.public = names(public);
+        h.public = handed(public);
         h.held = vec![key];
     });
     f.sealing.push(home());
@@ -295,6 +295,13 @@ fn carried(f: &BackupFlow) -> Vec<(Target, Vec<&str>)> {
         .collect()
 }
 
+/// Public files as Back up hands them over: each one's bytes are its name, as in the view.
+fn handed(all: &[&str]) -> Vec<(Text, [u8; 32])> {
+    all.iter()
+        .map(|n| (Text::of(n), sha(n.as_bytes())))
+        .collect()
+}
+
 fn names(all: &[&str]) -> Vec<Text> {
     all.iter().map(|n| Text::of(n)).collect()
 }
@@ -340,7 +347,7 @@ fn each_file_goes_to_the_stick_the_plan_names() {
     for (map, seeds, want) in rows {
         let given = |h: &mut Handed, public: &[&str]| {
             h.answers = answers(map.clone());
-            h.public = names(public);
+            h.public = handed(public);
             h.seed_files = names(seeds);
         };
         let f = past_the_lock(|h| given(h, &[SHEET]));
@@ -440,4 +447,31 @@ fn a_seeds_file_leaves_nothing_behind() {
         .collect();
     let want = ["home.kdbx", SEED].map(|n| Some(n.to_owned()));
     assert_eq!(moved, want);
+}
+
+/// Invariant: A public file put after the lock under the name of one handed over, with other bytes, is not written: the stick is refused with its name, over a later lock too, until this wallet's own Public files makes the file again; another wallet's making of one changes nothing.
+/// Regression: The name alone was asked, so another wallet's sheet, or shares with other keys left off, were written and the stick counted.
+/// Owner: app
+#[test]
+fn another_file_under_the_name_is_not_written() {
+    let (mut f, k, key) = public_stick_left(&[SHEET]);
+    let view = TestView::device().with_outbox_named(SHEET);
+    let made = |f: &mut BackupFlow, checksum: &str, sha| {
+        f.public_made(checksum, &Text::of(SHEET), sha);
+    };
+    let now = sha(SHEET.as_bytes());
+    // The plan's file is another than the one in the Outbox now.
+    made(&mut f, "qwer1234", [7; 32]);
+    for _ in 0..2 {
+        made(&mut f, "asdf5678", now);
+        let sent = f.sends(k, &view.ctx().view);
+        assert!(matches!(sent, Err(Problem::Replaced(n)) if n.as_str() == SHEET));
+        assert!(!f.all_written() && f.keeps(key));
+        f = locked_again(f);
+    }
+    made(&mut f, "qwer1234", now);
+    for _ in 0..2 {
+        assert!(f.sends(k, &view.ctx().view).is_ok());
+        f = locked_again(f);
+    }
 }

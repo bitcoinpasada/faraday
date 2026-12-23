@@ -121,6 +121,16 @@ pub enum Own {
         /// The wallet's descriptor checksum.
         checksum: Text,
     },
+    /// The wallet's Public files put this file in the Outbox, made from the plan's answers where the
+    /// wallet's flow is past its lock: it is the plan's file of the name from now on.
+    PublicMade {
+        /// The wallet's descriptor checksum.
+        checksum: Text,
+        /// The file's name.
+        name: Text,
+        /// The SHA-256 of its bytes.
+        sha: [u8; 32],
+    },
     /// A file was deleted from a stick (zeroing's `Deleted`): a slot that wrote it is not
     /// written any more, here and beside.
     Deleted {

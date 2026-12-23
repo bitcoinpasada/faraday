@@ -49,6 +49,8 @@ pub struct Sending {
     pub name: Text,
     /// A vault's SHA-256 as sealed: the bytes taken must have it. `None` for a plain file.
     pub sealed: Option<[u8; 32]>,
+    /// A wallet's public file's SHA-256 as it was handed over: the bytes taken must have it.
+    pub is: Option<[u8; 32]>,
     /// The file holds a secret: no hash of it is kept.
     pub secret: bool,
     /// Its length, where known.
@@ -175,6 +177,7 @@ impl BackupFlow {
                 out.push(Sending {
                     name: s.name.clone(),
                     sealed: Some(s.sha),
+                    is: None,
                     secret: false,
                     len: s.len as u64,
                     taking,
@@ -208,14 +211,26 @@ impl BackupFlow {
                 return Err(Problem::PublicSecret(n));
             }
             let secret = file.secret;
-            // A seed's file: its name says which seed, and its mark that the person let it out.
-            if self.wallet.is_some() && !secret && !self.public.contains(&n) {
-                return Err(Problem::Replaced(n));
-            }
+            let is = match &self.wallet {
+                Some(w) if self.public.contains(&n) => {
+                    let handed = w.public.iter().find(|(name, _)| *name == n);
+                    let handed = handed.map(|(_, sha)| *sha);
+                    // One of Files has no hash here: its bytes are asked as they are taken.
+                    let other = |now: [u8; 32]| Some(now) != handed;
+                    if handed.is_none() || view.session.file_sha(file.id).is_some_and(other) {
+                        return Err(Problem::Replaced(n));
+                    }
+                    handed
+                }
+                // A seed's file: its name says which seed, and its mark that the person let it out.
+                Some(_) if !secret => return Err(Problem::Replaced(n)),
+                _ => None,
+            };
             out.push(Sending {
                 len: outbox_len(&n, view),
                 name: n,
                 sealed: None,
+                is,
                 secret,
                 taking: Taking::Beside,
             });
@@ -574,6 +589,9 @@ impl BackupFlow {
         };
         if next.sealed.is_some_and(|s| s != sha) {
             return self.stop(Problem::NotChecked);
+        }
+        if next.is.is_some_and(|s| s != sha) {
+            return self.stop(Problem::Replaced(name));
         }
         let mut copies = Vec::new();
         if next.sealed.is_some() {

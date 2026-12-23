@@ -12,7 +12,7 @@ use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_pass_field::{Press as PassPress, Which};
 use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
-use faraday_port::storage::StickId;
+use faraday_port::storage::{Carry, StickId};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -168,17 +168,33 @@ pub(super) fn written_names(next: &Run) -> Vec<Vec<String>> {
 
 /// [`a_stick_put_in`], the empty sticks `names` put in one after another.
 pub(super) fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
+    let (kit, mut next) = with_sticks_out(kept_by(run), names);
+    put_in_after_another(&mut next, names);
+    (kit, next)
+}
+
+/// The process started from `carry`, the empty sticks `names` there and none of them put in.
+pub(super) fn with_sticks_out(carry: Carry, names: &[&str]) -> (super::Kit, Run) {
     let kit = super::Kit::with_empty_sticks(names);
     let mut fixtures = Fixtures::device(&kit.0);
     fixtures.display_of(480, 640, 286);
-    fixtures.carrying(kept_by(run));
+    fixtures.carrying(carry);
     let mut next = Run::start_with(fixtures, 480, 640);
-    let stick = |name: &str, attached| Scripted::Stick(StickId(Text::of(name)), attached);
     for name in names {
         next.fixtures.input(&[stick(name, false)]);
         next.settle();
     }
     next.watch_text();
+    (kit, next)
+}
+
+fn stick(name: &str, attached: bool) -> Scripted {
+    Scripted::Stick(StickId(Text::of(name)), attached)
+}
+
+/// The backup flow's Write card, from whatever page is up, and the sticks `names` put in one after
+/// another.
+pub(super) fn put_in_after_another(next: &mut Run, names: &[&str]) {
     // A lock from another page comes back on Home, with the backup's row there, under Unlock for the
     // vault that waits.
     if next.page() != backup_flow_page() {
@@ -187,14 +203,17 @@ pub(super) fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
             super::session_press(p) == Some(&faraday_present::SessionPress::Resume(going))
         };
         for _ in 0..4 {
-            if !next.draws_where(resume) {
+            if next.page() != backup_flow_page() && !next.draws_where(resume) {
                 next.input(Input::Back);
                 next.rest();
             }
         }
-        assert!(next.draws_where(resume), "{:?}", next.texts());
-        next.touch_where(resume);
-        next.rest();
+        // Back from a page opened over the flow is the flow itself.
+        if next.page() != backup_flow_page() {
+            assert!(next.draws_where(resume), "{:?}", next.texts());
+            next.touch_where(resume);
+            next.rest();
+        }
         assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
     }
     for (n, name) in names.iter().enumerate() {
@@ -206,15 +225,14 @@ pub(super) fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
         next.fixtures.input(&[stick(name, true)]);
         next.settle();
         next.rest();
-        if has(&next, &super::backup_flow_make::forward_press()) {
-            super::backup_flow_make::forward(&mut next);
+        if has(next, &super::backup_flow_make::forward_press()) {
+            super::backup_flow_make::forward(next);
         }
         for _ in 0..20 {
             next.settle();
             next.rest();
         }
     }
-    (kit, next)
 }
 
 /// Each vault file written to a stick of `next`, as the test kit reads it.
