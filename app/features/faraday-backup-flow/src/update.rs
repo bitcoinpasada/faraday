@@ -255,7 +255,7 @@ impl StepFlow for BackupFlow {
             // A session still holding what was made or typed brings in no stick.
             Step::Sticks if !view.facts.clean => Onward::Refused(Refusal::Waiting),
             Step::Sticks if self.step != Step::Sticks => Onward::Hidden,
-            Step::Sticks => Onward::of((!self.sticks_ready()).then_some(Refusal::Waiting)),
+            Step::Sticks => Onward::of(self.sticks_refusal()),
             // The Lock card of the step itself locks; one looked at again has none.
             Step::Lock if self.step == Step::Lock => Onward::Ready,
             Step::Lock => Onward::Hidden,
@@ -276,7 +276,7 @@ impl StepFlow for BackupFlow {
             // The Vaults card of the step itself goes on once every vault the plan uses is open;
             // one looked at again has none.
             Step::Vaults if self.step != Step::Vaults => Onward::Hidden,
-            Step::Vaults => Onward::of((!self.vaults_open()).then_some(Refusal::UnlockFirst)),
+            Step::Vaults => Onward::of(self.vaults_refusal()),
             // A wallet's keys are made by Make a new wallet: its Make card waits.
             Step::Make if self.kind.is_wallet() => Onward::Refused(Refusal::Waiting),
             // The Make card of the step makes the key, or copies it in the round; one looked at
@@ -313,8 +313,11 @@ impl StepFlow for BackupFlow {
             }
             Step::Sticks => {
                 // Only the card of the step itself moves the flow on; an earlier one is looked at.
-                if self.step != Step::Sticks || !cx.view.facts.clean || !self.sticks_ready() {
+                if self.step != Step::Sticks || !cx.view.facts.clean {
                     return Err(Refusal::Waiting);
+                }
+                if let Some(why) = self.sticks_refusal() {
+                    return Err(why);
                 }
                 self.step = self.next_after(Step::Sticks);
                 self.live.enter();
@@ -349,8 +352,8 @@ impl StepFlow for BackupFlow {
                 if self.step != Step::Vaults {
                     return Err(Refusal::Waiting);
                 }
-                if !self.vaults_open() {
-                    return Err(Refusal::UnlockFirst);
+                if let Some(why) = self.vaults_refusal() {
+                    return Err(why);
                 }
                 self.step = self.next_after(Step::Vaults);
                 self.live.enter();
@@ -503,24 +506,13 @@ impl StepFlow for BackupFlow {
         }
         // A press `main` ignores is ignored: the `Declined` says why, and nothing is shown.
         let dropped = match m {
-            Own::AddPlace => self.add_place().map(|()| Dropped::default()),
-            Own::RemovePlace(p) => self.remove_place(p, false),
-            Own::Destroyed(p) => self.remove_place(p, true),
-            Own::PlaceVault(p, v) => self.place_vault(p, v),
-            Own::AlsoVault(p, v) => self.also_vault(p, v),
-            Own::Together(p) => self.together(p).map(|()| Dropped::default()),
+            Own::Destroyed(p) => self.remove_place(p),
             Own::PublicAt(p) => {
                 self.public_at(p);
                 Ok(Dropped::default())
             }
             Own::VaultExisting(v) => {
                 self.toggle_existing(v);
-                Ok(Dropped::default())
-            }
-            Own::Continue => {
-                if self.continue_plan() {
-                    self.open_card(self.step);
-                }
                 Ok(Dropped::default())
             }
             Own::Want(s) => {
@@ -742,6 +734,28 @@ impl BackupFlow {
         (!edit::can_continue(&self.plan, self.kind))
             .then_some(Refusal::AtLeast(self.kind.min_places()))
     }
+
+    /// Why no card before the key is made goes on with the plan as it is now: it may have changed
+    /// since its own Continue, and the card gone on from been opened in Your choices.
+    pub(crate) fn plan_short(&self) -> Option<Refusal> {
+        if self.made {
+            None
+        } else {
+            self.where_refusal()
+        }
+    }
+
+    /// Why Bring in the sticks waits.
+    fn sticks_refusal(&self) -> Option<Refusal> {
+        self.plan_short()
+            .or_else(|| (!self.sticks_ready()).then_some(Refusal::Waiting))
+    }
+
+    /// Why the Vaults card waits.
+    fn vaults_refusal(&self) -> Option<Refusal> {
+        self.plan_short()
+            .or_else(|| (!self.vaults_open()).then_some(Refusal::UnlockFirst))
+    }
 }
 
 /// Whether `m` changes the plan, or goes on from its card: what a write under way ignores and a
@@ -797,15 +811,9 @@ fn gated(m: &Own) -> Gated {
         | Own::Open(_)
         | Own::Unlock(_)
         | Own::NoPassphrase(_)
-        | Own::AddPlace
-        | Own::RemovePlace(_)
         | Own::Destroyed(_)
-        | Own::PlaceVault(..)
-        | Own::AlsoVault(..)
-        | Own::Together(_)
         | Own::PublicAt(_)
         | Own::VaultExisting(_)
-        | Own::Continue
         | Own::ChangePlan => Gated::PlanPress,
     }
 }

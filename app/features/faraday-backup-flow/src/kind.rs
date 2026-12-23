@@ -38,25 +38,6 @@ impl Kind {
         })
     }
 
-    /// The vault category its keys are listed in.
-    pub fn category(self) -> usize {
-        match self {
-            Kind::Gpg => 4,
-            Kind::SecureBoot => 5,
-            // A wallet's keys are listed under Keys.
-            Kind::Wallet => 0,
-        }
-    }
-
-    /// The kind whose keys a vault category lists, when the flow makes them.
-    pub fn of_category(c: usize) -> Option<Kind> {
-        match c {
-            4 => Some(Kind::Gpg),
-            5 => Some(Kind::SecureBoot),
-            _ => None,
-        }
-    }
-
     /// The record type its keys are kept as.
     pub fn record_kind(self) -> u8 {
         match self {

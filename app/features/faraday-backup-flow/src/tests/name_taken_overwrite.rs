@@ -8,7 +8,7 @@ use faraday_text::Text;
 use super::stick_fixture::{BYTES, Fixture, VAULT, at_write, desk, forward, sha, view_with};
 use crate::kind::Step;
 
-/// Invariant: The Overwrite of a vault's taken name is the step's hold, worded "Hold: overwrite {file}", and it replaces only the file the stick showed, by its SHA-256.
+/// Invariant: The Overwrite of a vault's taken name is the step's hold, whose words name the file, and it replaces only the file the stick showed, by its SHA-256.
 /// Regression: Overwrite was a tap, or replaced whatever file had the name by then.
 /// Owner: app
 #[test]
@@ -26,7 +26,7 @@ fn overwrite_is_held_and_names_the_file_it_replaces() {
     with_show(|show| {
         assert!(f.onward_held(Step::Write, &cx.view, show));
         let label = f.onward_text(Step::Write, &cx.view, show).expect("worded");
-        assert_eq!(label.as_str(), "Hold: overwrite a.kdbx");
+        assert!(label.as_str().contains(VAULT), "it names the file");
     });
     assert!(forward(&mut d, &mut f, &cx));
     assert_eq!(

@@ -284,6 +284,9 @@ impl BackupFlow {
         if self.live.writing.is_some() {
             return Some(Refusal::Waiting);
         }
+        if let Some(why) = self.plan_short() {
+            return Some(why);
+        }
         if !self.vaults_open() {
             return Some(Refusal::UnlockFirst);
         }

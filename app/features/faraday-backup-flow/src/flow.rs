@@ -582,16 +582,8 @@ impl BackupFlow {
         Dropped { vaults: dropped }
     }
 
-    /// Add a place, keeping the first vault in use.
-    pub(crate) fn add_place(&mut self) -> Result<(), Declined> {
-        edit::add_place(&mut self.plan, self.kind)?;
-        self.sync_slots();
-        Ok(())
-    }
-
-    /// Takes place `p` out of the plan: before its write at once, after it only as "I destroyed
-    /// this copy". Its slots go, the places after it move up, its files go to the first slot left.
-    pub(crate) fn remove_place(&mut self, p: usize, destroyed: bool) -> Result<Dropped, Declined> {
+    /// **I destroyed this copy**: takes place `p`, written, out of the plan. Its slots go, the places after it move up, its files go to the first slot left.
+    pub(crate) fn remove_place(&mut self, p: usize) -> Result<Dropped, Declined> {
         let places = self.place_slots();
         let rules = Rules {
             kind: self.kind,
@@ -599,7 +591,7 @@ impl BackupFlow {
             made_in: &self.made_in,
             places: &places,
         };
-        let edit = edit::remove_place(&mut self.plan, &rules, p, destroyed)?;
+        let edit = edit::remove_place(&mut self.plan, &rules, p)?;
         let mut orphaned: Vec<Text> = Vec::new();
         let old = core::mem::take(&mut self.slots);
         for mut s in old {
@@ -621,54 +613,6 @@ impl BackupFlow {
         let dropped = self.settle(edit);
         self.sync_slots();
         Ok(dropped)
-    }
-
-    /// Place `p` keeps vault `v`'s stick alone.
-    pub(crate) fn place_vault(&mut self, p: usize, v: usize) -> Result<Dropped, Declined> {
-        let places = self.place_slots();
-        let rules = Rules {
-            kind: self.kind,
-            made: self.made,
-            made_in: &self.made_in,
-            places: &places,
-        };
-        let edit = edit::place_vault(&mut self.plan, &rules, p, v)?;
-        self.live.reading = None;
-        let dropped = self.settle(edit);
-        self.sync_slots();
-        Ok(dropped)
-    }
-
-    /// Place `p` also keeps the stick of vault `v`, or stops.
-    pub(crate) fn also_vault(&mut self, p: usize, v: usize) -> Result<Dropped, Declined> {
-        let places = self.place_slots();
-        let rules = Rules {
-            kind: self.kind,
-            made: self.made,
-            made_in: &self.made_in,
-            places: &places,
-        };
-        let edit = edit::also_vault(&mut self.plan, &rules, p, v)?;
-        self.live.reading = None;
-        let dropped = self.settle(edit);
-        self.sync_slots();
-        Ok(dropped)
-    }
-
-    /// **One stick for both**: a place that keeps several vaults keeps them on one stick, or on
-    /// one each.
-    pub(crate) fn together(&mut self, p: usize) -> Result<(), Declined> {
-        let places = self.place_slots();
-        let rules = Rules {
-            kind: self.kind,
-            made: self.made,
-            made_in: &self.made_in,
-            places: &places,
-        };
-        edit::together(&mut self.plan, &rules, p)?;
-        self.live.reading = None;
-        self.sync_slots();
-        Ok(())
     }
 
     /// A Sticks and vaults edit (`layout.rs`): the plan changes, the slots follow, and a chip
