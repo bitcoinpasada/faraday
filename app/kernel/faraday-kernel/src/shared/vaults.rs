@@ -14,11 +14,13 @@ use crate::lock::{AtLock, Holds};
 use crate::message::Public;
 
 mod amounts;
+mod contents;
 mod held;
 mod needs;
 mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
+pub use contents::{KnownKey, KnownWallet, Remembered, VaultHolds};
 pub use held::{
     Known, KnownRecord, Name, SetName, Unread, VaultRecord, fingerprint, read_vault, share_digest,
     vault_holds, vault_others, wallet_same,
@@ -276,6 +278,16 @@ pub trait Read {
     /// while drawing). `None` where no open vault keeps one, and outside the vault owner.
     fn kept_plan(&self, _wallet: crate::handle::WalletId) -> Option<&KeptPlan> {
         None
+    }
+    /// What open vault `_vault` holds now, changes not sealed among it, as read when a vault or
+    /// the session changed (never worked out while drawing). `None` outside the vault owner.
+    fn contents_of(&self, _vault: VaultId) -> Option<&VaultHolds> {
+        None
+    }
+    /// The vaults seen since power-on that are not open now, with what the file of each holds.
+    /// Empty outside the vault owner.
+    fn remembered(&self) -> Vec<Remembered<'_>> {
+        Vec::new()
     }
 }
 
@@ -713,6 +725,12 @@ pub struct FlowUnlock {
     pub name: Text,
     /// The passphrase typed.
     pub passphrase: faraday_text::secret::SecretText,
+    /// The identifier the plan knows the vault by, where it knows it: a file that opens as another
+    /// vault is closed again, and it alone (`UnlockAnswer::Another`).
+    pub known: Option<[u8; 32]>,
+    /// The identifiers of the plan's other vaults: a file that opens as one of them is closed
+    /// again too.
+    pub others: Vec<[u8; 32]>,
 }
 
 /// A backup flow's **Make {vault}** (`docs/BACKUP-FLOW.md` §4.3, §15.8): Make a new vault's form

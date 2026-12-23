@@ -121,6 +121,10 @@ pub struct Open {
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
     kept_in: Vec<KeptIn>,
+    /// What each open vault holds, at the store's version it was read at.
+    pub(crate) contents: Vec<(VaultId, u64, vaults::VaultHolds)>,
+    /// The store's version of each open vault at which `contents` was what its file held.
+    pub(crate) filed: Vec<(VaultId, u64)>,
     /// The plan the open vaults keep for each session wallet that has one, and the date its
     /// coins were last moved as those plans note it, read with `kept_in`.
     kept_plans: Vec<(faraday_kernel::WalletId, vaults::KeptPlan)>,
@@ -321,9 +325,14 @@ impl Open {
     /// `changes > 0` or `rekeyed`, and not read-only).
     pub fn changed(&self, id: VaultId) -> bool {
         self.store.read_only(id).is_none()
-            && (self.each.iter().any(|o| o.id == id && o.changes > 0)
-                || self.store.rekeyed(id)
-                || self.nonce_marks.contains(&id))
+            && (self.edited_itself(id) || self.nonce_marks.contains(&id))
+    }
+
+    /// Whether open vault `id` was changed itself, by an edit not taken back or a new passphrase,
+    /// memory step or key file (`main`'s `changes`). What waits for any vault's seal (signed
+    /// amounts, nonce entries) is no change of this one.
+    pub(crate) fn edited_itself(&self, id: VaultId) -> bool {
+        self.each.iter().any(|o| o.id == id && o.changes > 0) || self.store.rekeyed(id)
     }
 
     /// Each open vault holding changes a seal would write, by the name it shows: read at the end
@@ -482,6 +491,7 @@ impl Open {
     /// vault's wallets chosen to load at unlock the session does not hold: what Files' Load
     /// wallet with keys counts (`Read::file_is`).
     pub(crate) fn warm_kept(&mut self, c: &Compute, session: &dyn faraday_kernel::session::Read) {
+        self.read_contents(c);
         let now = (
             self.each
                 .iter()
@@ -979,10 +989,15 @@ pub struct State {
     /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
     #[lock(session)]
     pub(crate) import_live: faraday_kernel::Waiting,
-    /// The unlock a backup flow's Vaults card has out (`vaults::FlowUnlock`): the change to
-    /// answer and the file asked for, until it is answered, replaced by a second ask or a lock.
+    /// The vault that ask opened, while its Load sheet is up: the import is told `Opened` once the
+    /// sheet is gone (`main`'s `load_sheet_close`).
     #[lock(public)]
-    pub(crate) flow_unlock: Option<(faraday_kernel::ChangeId, faraday_kernel::FileId)>,
+    pub(crate) import_offers: Option<VaultId>,
+    /// The unlock a backup flow's Vaults card has out (`vaults::FlowUnlock`): the change to
+    /// answer, the file asked for and the vault it is to be, until it is answered, replaced by a
+    /// second ask or a lock.
+    #[lock(public)]
+    pub(crate) flow_unlock: Option<crate::flow_unlock::Asked>,
     /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
     #[lock(session)]
     pub(crate) flow_live: faraday_kernel::Waiting,
@@ -994,6 +1009,10 @@ pub struct State {
     /// (`VaultAsk::UnlockAndBack`), until that or until the vault pages are left.
     #[lock(public)]
     pub(crate) unlock_back: bool,
+    /// The key whose page is shown once the vault of this file is open (`VaultAsk::KeyPage`),
+    /// until that or until its Unlock or the vault pages are left.
+    #[lock(public)]
+    pub(crate) key_page: Option<(faraday_kernel::FileId, faraday_kernel::feature::KeyMark)>,
     /// A setup code carried through the unlock of the vault it goes into.
     #[lock(kept)]
     pub(crate) setup: crate::setup::Carried,
@@ -1054,8 +1073,10 @@ impl State {
             files_kept: Vec::new(),
             gates: Gates::default(),
             unlock_back: false,
+            key_page: None,
             setup: crate::setup::Carried::default(),
             import_ask: None,
+            import_offers: None,
             import_live: faraday_kernel::Waiting::default(),
             flow_unlock: None,
             flow_create: None,
@@ -1114,6 +1135,10 @@ impl vaults::Read for Reader<'_> {
 
     fn vault_keys(&self) -> &[VaultKeys] {
         &self.open.keys
+    }
+
+    fn contents_of(&self, vault: VaultId) -> Option<&vaults::VaultHolds> {
+        self.open.contents_of(vault)
     }
 
     fn unsealed(&self) -> &[Text] {
@@ -1252,6 +1277,22 @@ impl vaults::Read for State {
 
     fn vault_keys(&self) -> &[VaultKeys] {
         &self.open.keys
+    }
+
+    fn contents_of(&self, vault: VaultId) -> Option<&vaults::VaultHolds> {
+        self.open.contents_of(vault)
+    }
+
+    fn remembered(&self) -> Vec<vaults::Remembered<'_>> {
+        let open = |id: &[u8; 32]| self.open.each.iter().any(|o| o.vault_id == *id);
+        let all = self.summaries.all().iter().filter(|s| !open(&s.id));
+        all.map(|s| vaults::Remembered {
+            name: &s.name,
+            copies: &s.copies,
+            contents: &s.contents,
+            contents_file: s.contents_file,
+        })
+        .collect()
     }
 
     fn unsealed(&self) -> &[Text] {

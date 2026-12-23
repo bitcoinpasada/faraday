@@ -111,6 +111,9 @@ pub trait Root: Sized + 'static {
     /// message that gives it the ask. Default `None`: the passphrase is dropped, and wiped.
     fn unlock_asked(&self, ticket: Ticket, file: FileId, name: feature::UnlockName,
                     passphrase: feature::UnlockText) -> Option<Addr<Self>> { None }
+    /// The import's Cancel of that unlock (`Top::UnlockStopped`): the message that stops it.
+    /// Default `None`: nothing is stopped.
+    fn unlock_stopped(&self, ticket: Ticket) -> Option<Addr<Self>> { None }
     /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
     /// the Files area by the ticket. Default `None`: the answer is dropped.
     fn unlock_answered(&self, ticket: Ticket, answer: feature::UnlockAnswer) -> Option<Addr<Self>> { None }
@@ -306,13 +309,19 @@ pub enum Top {
     /// passphrase is a secret.
     #[withheld]
     UnlockAsked(Ticket, FileId, UnlockName, UnlockText),
+    /// The import's Cancel while that unlock runs: `Root::unlock_stopped`'s message to the vault
+    /// owner, which opens nothing of it.
+    UnlockStopped(Ticket),
     /// How that unlock ended (opened, wrong passphrase, or another refusal in words): the Files
     /// area takes it through `Root::unlock_answered`'s message, only for the ticket it has out.
+    /// `Asks` comes first, with the same ticket, where the vault owner asks the person something
+    /// over that page (**Open this copy?**, the Load sheet).
     UnlockAnswered(Ticket, UnlockAnswer),
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys): the file, its
     /// name and the ask, a small enum the vault owner matches once. `Root::vault_file`'s messages
     /// open the Vaults page and give the owner the ask on that file. A spend short of a key asks with
-    /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again.
+    /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again. The Done card of
+    /// a key's backup asks with `VaultAsk::KeyPage`: the vault opens on that key's page.
     VaultFile(FileId, UnlockName, VaultAsk),
     /// A TOTP setup code or vault entries a scan read on another page (the read card's **Add to
     /// {vault}** and **Unlock {vault}**): the open vault, or the vault file unlocked first, that the
@@ -1001,7 +1010,9 @@ pub trait FilesOwner: Feature {
   picture). A public file is let in only when a parse of the whole file says it is what it says,
   never its header alone, and it does not read as a secret: a PSBT, a transaction, a signed
   message, a sealed file, a PGP key or signature, and a wallet's file (a wallet or a wallet's share,
-  nothing else the reader names) as the scan part's reader reads them, as is a wallet's account key
+  nothing else the reader names) as the scan part's reader reads them, or Bitcoin Core's import file of a
+  wallet, which no reader takes in, byte for byte as Faraday writes it
+  (`faraday_bip::core_import::is_import_file`), as is a wallet's account key
   or its signed key record (`PublicFile::AccountKey`: a public key, nothing else the reader names); an EFI image signed over all
   its bytes by a certificate it carries (`faraday_sb::pe::signer`); an enrolment file read whole as
   a certificate, signature lists of certificates or a signed update of them
@@ -1071,7 +1082,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | Outbox files and their secret marks | the session | every file waiting to go to a stick, each let in held or as a public file said by kind (R21a), vaults sealed at this lock among them; a plain secret the person held to take away (F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, the SHA-256 of each such file and never its name, so a reused name does not keep it; it crosses every later lock until it is written to a stick (inventory `features/lock.md`) | the session |
 | held keys, `first`, `session.held-keys` | the session | the identities (a hash of public values) of the keys the session holds for their backup (keygen's `Hold`), a version line then one line of hex each, at most 1024, kept whether the key is here or not; a line that is not 64 hex digits is dropped alone, and an unknown version is read, not dropped (dropping would release the holds). Built: this part of `main`'s `backup-gate` (`features/lock.md`, "Held keys"). Not here: the backup flows' subjects (GPG, Secure Boot, wallet) and the wallet flows' held lists are the backup flow's own entry (`backup_flow.holds`, next row). Not `any_mode`: `main` kept nothing at a lock that changes the mode | the session: a key typed in again with a carried identity is held again, and a lock carries the hold again until `Release` |
 | checked wallets, `session.checked-wallets` | the session | the id of each wallet whose check passed since power-on (a hash of its descriptor, in hex), never the descriptor; an id that does not read is dropped | the session: a wallet added again with one of these ids reads checked |
-| vault summaries | the vault owner | seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |
+| vault summaries | the vault owner | what each vault's file holds, with that file's SHA-256 (public: wallets, plans, seeds by master id; VAULT §11), seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |
 | vault files on sticks, `vaults.on_stick` | the vault owner | the SHA-256 of each vault file the stick visit wrote to or read from a stick, with that stick's label, newest last, at most 256 (`main`'s receipt and `vault-from`) | the vault owner, which reads each open vault's standing from it (`vaults::Read::standings`) |
 | settings, `any_mode` | the settings owner | the person's choices, the clock's offset and whether it was checked (`features/settings-time.md`) | the settings owner |
 | mode, `any_mode` | the settings owner | always written: the mode asked for once the Lock sheet asked for it (`Top::ModeLock`) and was not closed without its Lock (`Top::ModeCancel`), or the mode an empty session moves to (`Top::ModeMove`, given by `Root::mode_moved`'s message); else the mode in use (`main`'s `next_mode.unwrap_or(in_use)`) | `Root::mode` (§7.5) |
@@ -1081,6 +1092,8 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
 | sticks visited, `device.sticks-seen`, `any_mode` | the device composite | the id of each stick listed that Files was shown for (one id to a line, at most 64), so a stick still in after a lock does not wear the Files badge's dot again; one pulled is forgotten at the next look (a process's first listing of sticks is that look; before it the carried ids stand) | the device composite |
 | the boot stick looked at, `boot_import.looked`, not `any_mode` (`main` kept nothing at a mode change) | the boot import | that a clean process looked at the boot stick, so its files are not listed again by the process after a lock (F328 point 6); a stick that came in while the process was not clean was not looked at, and the next process lists it | the boot import |
+| the last write's receipt, `stick_visit.receipt`, not `any_mode` | the stick visit | the stick's id and label, the time when known, whether a take-away's write made it, and each file's name, whether it was written and the SHA-256 of its bytes, none for a secret; until the next write replaces it (`main`'s `receipt`) | the stick visit: Files and Home say what was written, and a vault it wrote is unlocked at the pull |
+| the names given files For the stick, `stick_visit.renamed`, not `any_mode` | the stick visit | the new name of each Outbox file the person renamed that no write has put on a stick (`main`'s `renamed`) | the stick visit: the write that takes the file says it was renamed |
 | the boot stick looked at, `stick_visit.looked`, not `any_mode` | the stick visit | that a clean process took the boot stick, so with the stick still in after a lock Files opens on it (`main`); at a first look the page stays as it is | the stick visit |
 | what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The idle warning and the idle lock count from this build's own start, so what it comes to hold with no one there (a stick's files listed) does not lock it again at once. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
 | the wallet offered, `restore.wallet`, `any_mode` | Restore, for a whole description of another network, scanned or from Files' Load the wallet (03 §7.4, A36); the other features that take in a wallet send no `Follow` (03 §7.4's Open line) | after `Followed::Moves` only: the wallet's descriptor with its checksum (public keys and their origins) and the name it carried, as lines of tab-separated fields; an entry that does not read whole is none. The step is not kept: a whole description always opens Seeds | Restore, which shows its page and reads the description again on Seeds |
@@ -1092,7 +1105,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
 
 **Built:** the vault owner's seal at a lock (`faraday-vault-seal`, driven by `faraday-vaults` for the runtime's `Close`): every changed open vault is sealed one at a time on the heavy lane (`Job::seal`) from one session `Draw`, the file goes to the Outbox over the copy the vault was opened from (`PutOutboxOver`, the copy told by its SHA-256, replaced in the same change and only after the seal's file read back whole) and over nothing else, any other file of its name keeping it and the seal going under the first name free in the Outbox and the Inbox, the vault closes when the Outbox has it, `Close` is answered when the last is met, and what became of each vault (sealed with its count and digest, closed unwritten, lost and why) is carried as `vault-seal.sealed`; a lock the person asked for stops at a vault it cannot seal (no seed, a short or refused draw, a full or unwritable vault, memory, a refused put) with it open, and the Lock sheet names a vault past the ceiling and the seals waiting for randomness; an idle lock lets such a vault go, or stops for memory after sealing again without a new memory step.
-**Built since:** the `vault-summaries` entry carries each vault's highest seal count seen with its file's SHA-256, raised at every unlock and every seal, and an unlock of an older copy asks **Open this copy?** (09, `faraday-vault-unlock`); the passphrase and memory dialogs and the lock of one vault after them (09, `faraday-vault-contents`). The plan's `PLAN_ANSWERS` and `seals` lines are written and read (`faraday-vault-seal`, `plan.rs`; `faraday_plan::text::with_seals`). **Open:** the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal of a copy opened from the Inbox, which goes beside the stick's copy in the Outbox and leaves the write-back to replace it; the five-minute limit on a seal (the runtime's bound); the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs.
+**Built since:** the `vault-summaries` entry carries what each vault's file holds (its wallets by name, shape, checksum and id, the wallets it keeps a plan of and its seeds by their master ids) and the SHA-256 of that one file, read as it is unlocked and as it is sealed, and its highest seal count seen with its file's SHA-256, raised at every unlock and every seal, and an unlock of an older copy asks **Open this copy?** (09, `faraday-vault-unlock`); the passphrase and memory dialogs and the lock of one vault after them (09, `faraday-vault-contents`). The plan's `PLAN_ANSWERS` and `seals` lines are written and read (`faraday-vault-seal`, `plan.rs`; `faraday_plan::text::with_seals`). **Open:** the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal of a copy opened from the Inbox, which goes beside the stick's copy in the Outbox and leaves the write-back to replace it; the five-minute limit on a seal (the runtime's bound); the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs.
 
 **Built:** `session.checked-wallets`: the ids of the wallets whose check passed (`faraday_bip`'s `WalletId`, a hash of the whole descriptor, in hex), so a wallet added again after a lock reads checked, as `main`'s did. The descriptor is not carried: its xpubs would cross a lock that wipes the wallet. Not `any_mode`.
 

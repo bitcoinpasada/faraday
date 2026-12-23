@@ -335,6 +335,10 @@ where
     /// fill places it as the flow's dialog where Cancel's question does not stand.
     fn notice_line(&self, view: &View<'_>, show: &Show<'_>)
         -> Option<NoticeLine<<Self as ShowFlow>::Press>> { None }
+    /// A secret file the flow saves unencrypted once the person holds for it (F129). The fill places
+    /// Save without encryption? as the flow's dialog; the flow draws none of it.
+    fn plain_line(&self, view: &View<'_>, show: &Show<'_>)
+        -> Option<PlainLine<<Self as ShowFlow>::Press>> { None }
     /// The wallet the session held back for the wallet confirmation sheet (F254, F132), with
     /// the flow's presses for its hold and its Cancel. The sheet's rows are worked out once when
     /// the wallet is held (`confirm::WalletConfirm::of`); the fill places the sheet (the keys,
@@ -1415,7 +1419,7 @@ is built and finds none on a screen the walk does not reach.
 | The scroll of a step's card and of Your choices | the step-flow template, keyed by the page's anchor and the step | nothing | K10 | keyed by the step alone |
 | A refused press's reason (§12.6.2) | `route` and the runner give it; the runtime keeps it; the product frame words it; the template of the layer pressed draws it at its foot | the refusal from `refuses` or `forward` | `Offered` (V11); no block draws a refusal of a press | yes |
 | A step's own failure (a make the session refused, a path that is not one): the refusal line at the step's foot (§12.6.2) | the step-flow template, through the fill, which takes the runner's refusal of a press first and the step's failure where the runner has none | `ShowFlow::failure` | `lint-layers` K9 rule o counts `Block::Refused` in an app crate (a field's own line is what stays counted), ceiling only falling | yes (Restore, Make a new wallet and the seed checks; the other flows' cards still draw theirs, counted) |
-| A flow's end card: its ways on (Back up this wallet, Make another, Wallets) | the fill and the step-flow template, which draw them under the card's blocks, all secondary | `ShowFlow::ways_on` | the default is none, and a card that draws a Tonal row of its own is counted by K9 rule n | yes (Restore and Check a multisig setup's Result; Back up's end card is rows alone) |
+| A flow's end card: its ways on (Back up this wallet, Make another, Wallets) | the fill and the step-flow template, which draw them under the card's blocks, all secondary | `ShowFlow::ways_on`, and `ways_named` for a label that carries a value (**Unlock {vault}**) | the default is none, and a card that draws a Tonal row of its own is counted by K9 rule n | yes (Restore and Check a multisig setup's Result, a key's backup; Back up's end card is rows alone) |
 | A secret saved into the open vault or put out unprotected: Save into {vault}, or in its place the way to make or unlock one (decision 10), and the ways out; the vault's name; the words of a put the vault refused | `faraday-present`'s `vault_put` (`save_out`, `vault_label`, `put_words`) | `SaveOut`: each press as the flow's one gate offers it, and the labels of its ways out | `lint-layers` K9 rule p refuses `PutRefusal::Holds` and `AsksFirst` named outside `faraday-present` (the device's Secret out sheet keeps its own, counted) | yes (Lightning, Child keys and Silent payments) |
 | A field's refusal | the content organism: `FieldModel::error`, `Block::Refused`, each in the line a field in error draws under itself, a field that takes no press included | the refusal of the value | `Block::Heading` takes no role, so a refusal drawn as one is not in the error role; `Block::Lost` is for what is lost, not a refusal (review) | yes |
 | Notes and the stick's toasts | the runtime's queue, the product frame (`note_on`), the screen template's snackbar | `Fx::Note`; "{name} waits for the stick" is a note through the queue; "Remove the stick to keep working" is a notice that stays in the frame (`Stays::Warns`), not an `Fx::Note` | §10; V8 | the queue; not the frame's part |
@@ -1564,7 +1568,7 @@ line is the product frame's, along the window's foot under any sheet (DESIGN §4
 gives `FrameModel::busy` the first running job of a kind no step flow starts (making a vault,
 loading the samples), so no line is drawn twice. A `quiet` job shows none, and so does a kind
 `help::busy` has no words for. Work that is not a job (a stick being wiped, which the disk
-process counts) is drawn by its page as `Block::Progress`, a line and the share done. While a job runs the gate refuses every press but Back,
+process counts) is drawn by its page as `Block::Progress`, a line and the share done, or where it has no count (a stick's files being written) as `Block::Working`, the line and the still indicator. While a job runs the gate refuses every press but Back,
 Cancel, Lock and what changes how the screen is drawn (03 A29), so the controls are dimmed by V11.
 
 - **Rule V27.** No feature draws a busy line or a progress bar of a job: no block of the content
@@ -1673,7 +1677,7 @@ on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like ever
 or a message), with no constructor and no default without it; the frame lists the secret ones
 drawn (`FrameOut::secret_typed`), and with a stick in the runtime gives them no key (06's gate
 row). It also
-names the field's `KeyKind` (text, words, hex, path, address, text whose keyboard waits for a press, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
+names the field's `KeyKind` (text, words, hex, path, address, a codex32 string with `?` or without, text whose keyboard waits for a press, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
 so Tab finishes a word on a Latin list alone). `KeyFn::root(typing)` declares
@@ -1750,7 +1754,7 @@ A key goes, in order:
   path's keyboard that is never asked for (`KeyKind::PathByHand`, Explore's path box) comes up by
   the button alone, and that of a field on a page with more to press that it would cover
   (`KeyKind::TextOnPress`: Set the time, Core wallet's passphrase, Add a key's passphrase, the codex32 identifier, rolls
-  beside the dice faces) by a press on the field or the button. A letter typed with Shift on turns it off
+  beside the dice faces; `KeyKind::HexOnPress`: a paperkey's first line until a digit is typed) by a press on the field or the button. A letter typed with Shift on turns it off
   (`Keys::press`): the keyboard sends its own press after the field's (`Ui::keyboard_follows`);
   the address keyboard's Shift, which is base58, stays on. Its keys are
   the `keys` of the field typing goes to (the ring's field before the one drawn focused), its

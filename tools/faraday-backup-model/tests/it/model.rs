@@ -141,6 +141,21 @@ enum Secret {
     Words(usize),
     Pass(usize),
     String(usize, usize),
+    /// Every string of a seed's set that the plan has on paper: proved together, never counted.
+    Papers(usize),
+}
+
+/// The strings left of a set, each by its index.
+#[derive(Clone, Debug)]
+pub struct Left {
+    /// In a vault's file on a stick.
+    pub on_sticks: BTreeSet<char>,
+    /// In a vault, or in its file on a stick.
+    pub in_vaults: BTreeSet<char>,
+    /// On the plan's papers, typed back before the lock.
+    pub papers: BTreeSet<char>,
+    /// The seed whole in a vault the plan puts it in: in the vault, and in its file on a stick.
+    pub whole: (bool, bool),
 }
 
 /// A run.
@@ -208,8 +223,17 @@ pub struct Model {
     /// The good one is then gone back to by hand, not by the round.
     pub behind: bool,
     /// The secrets the person took out of a vault by hand past the lock, as the changed plan has it:
-    /// the stick with that vault's older file loses them when it is written again.
+    /// the stick with that vault's older file loses them when it is written again. Its strings are of
+    /// the bundle meant at the lock.
     by_hand: BTreeSet<Secret>,
+    /// Each time the last copy of a string or of a seed in strings went, what of its set was left.
+    pub left: Vec<Left>,
+    /// The papers of a set count where they were typed back before the lock; never, where a test
+    /// asks what stands without them.
+    pub papers_count: bool,
+    /// The good copies locked again over an older one, each with the plan it was good for: where that
+    /// did not fill the vault, the round does.
+    locked_again: BTreeSet<(Id, String)>,
     /// The seeds' words and passphrases whose checklist item was done when it was last listed, each
     /// with its papers then. A key removed since takes the item off the list and nothing off the paper.
     proved: BTreeMap<Secret, Vec<String>>,
@@ -298,6 +322,9 @@ impl Model {
             older_last: false,
             behind: false,
             by_hand: BTreeSet::new(),
+            left: Vec::new(),
+            papers_count: true,
+            locked_again: BTreeSet::new(),
             proved: BTreeMap::new(),
             checked: BTreeSet::new(),
             fresh: Vec::new(),
@@ -440,6 +467,11 @@ impl Model {
                 | Step::StickOut
         ) {
             self.tried.clear();
+        }
+        // Filled by the papers the plan was made of, whichever the key was loaded from since: what
+        // each place holds is counted by those strings, before the step as after it.
+        if step == Step::ByHand && self.bundle != self.flow_bundle {
+            self.other_bundle();
         }
         let before = self.m.look();
         self.order_of(&before);
@@ -650,7 +682,8 @@ impl Model {
         for (n, &i) in self.order.iter().enumerate() {
             let words = (Item::Copy(n), Secret::Words(i), &plan.words_on_paper);
             let pass = (Item::Passphrase(n), Secret::Pass(i), &plan.on_paper);
-            for (item, secret, papers) in [words, pass] {
+            let strings = (Item::Codex32(n), Secret::Papers(i), &plan.strings_on_paper);
+            for (item, secret, papers) in [words, pass, strings] {
                 let on = papers.get(&i).cloned().unwrap_or_default();
                 let listed = look.said.rows.iter().find(|r| r.0 == item).map(|r| r.1);
                 let holds = listed.unwrap_or_else(|| self.proved.get(&secret) == Some(&on));
@@ -783,22 +816,7 @@ impl Model {
                 }
             }
         }
-        let open: Vec<Id> = look.open.iter().map(|o| o.id).collect();
-        let closed = self.closed.iter().filter(|(id, _)| !open.contains(id));
-        let mut all: Vec<Vec<Kept>> = closed.map(|(_, holds)| holds.clone()).collect();
-        all.extend(look.open.iter().map(|o| o.holds.clone()));
-        let sticks: Vec<Vec<u8>> = self
-            .m
-            .sticks
-            .iter()
-            .flat_map(|s| s.1.iter())
-            .filter(|(n, _)| n.ends_with(".kdbx"))
-            .map(|(_, b)| b.clone())
-            .collect();
-        for bytes in sticks {
-            all.extend(self.file(&bytes).map(|f| f.1));
-        }
-        for holds in &all {
+        for holds in &self.vaults_now(look) {
             for (i, seed) in self.truth.seeds.iter().enumerate() {
                 let keys = holds.iter().filter(|k| self.truth.is_seed(i, k));
                 for k in keys {
@@ -821,6 +839,26 @@ impl Model {
             }
         }
         out
+    }
+
+    /// What each vault holds now, open or closed, and each vault file on a stick.
+    fn vaults_now(&mut self, look: &Look) -> Vec<Vec<Kept>> {
+        let open: Vec<Id> = look.open.iter().map(|o| o.id).collect();
+        let closed = self.closed.iter().filter(|(id, _)| !open.contains(id));
+        let mut all: Vec<Vec<Kept>> = closed.map(|(_, holds)| holds.clone()).collect();
+        all.extend(look.open.iter().map(|o| o.holds.clone()));
+        let sticks: Vec<Vec<u8>> = self
+            .m
+            .sticks
+            .iter()
+            .flat_map(|s| s.1.iter())
+            .filter(|(n, _)| n.ends_with(".kdbx"))
+            .map(|(_, b)| b.clone())
+            .collect();
+        for bytes in sticks {
+            all.extend(self.file(&bytes).map(|f| f.1));
+        }
+        all
     }
 
     /// The rules after `step`.
@@ -930,22 +968,122 @@ impl Model {
             let kept = |s: &Secret| match s {
                 Secret::Words(i) => words.contains_key(i) && checked.contains(s),
                 Secret::Pass(i) => passes.contains_key(i) && checked.contains(s),
-                Secret::String(..) => false,
+                Secret::String(..) | Secret::Papers(_) => false,
             };
-            let by_hand = self.by_hand.clone();
-            let kept = |s: &Secret| kept(s) || by_hand.contains(s);
             let gone = had.keys().filter(|s| !now.contains_key(s) && !kept(s));
             for secret in gone {
+                let by_hand = self.by_hand.contains(secret);
+                let excused = match *secret {
+                    // A copy of the seed whole may go while its strings give it back.
+                    Secret::Words(i) if !self.truth.seeds[i].strings.is_empty() => {
+                        self.comes_back(after, i)
+                    }
+                    Secret::String(i, _) => {
+                        by_hand && self.bundle == self.flow_bundle && self.comes_back(after, i)
+                    }
+                    _ => by_hand,
+                };
+                if excused {
+                    continue;
+                }
                 let kind = match secret {
                     Secret::Words(_) => "a seed",
                     Secret::Pass(_) => "a passphrase",
-                    Secret::String(..) => "a string",
+                    Secret::String(..) | Secret::Papers(_) => "a string",
                 };
                 let name = format!("{step:?}");
                 let name = name.split('(').next().unwrap_or_default();
                 self.fault(3, format!("{name} took the last copy of {kind}"));
             }
         }
+    }
+
+    /// Whether seed `i`, in strings, comes back once a copy of it or of a string is nowhere: from the
+    /// seed whole in a vault the plan still puts it in, or in that vault's file on a stick; or from
+    /// its set, two of the strings the backup is of in a vault, on a stick or on the plan's papers,
+    /// where those were typed back before the lock.
+    fn comes_back(&mut self, look: &Look, i: usize) -> bool {
+        let now = self.vaults_now(look);
+        let has = |s: &&String| {
+            let is = |k: &Kept| matches!(k, Kept::String(t) if t == *s);
+            now.iter().flatten().any(is)
+        };
+        // Never by the key loaded, nor by a vault the plan keeps the seed out of.
+        let puts = |w: &Want| matches!(w, Want::Seed(s, _) if *s == i);
+        let plan = self.flow_plan(look);
+        let kept_in: BTreeSet<Id> = plan
+            .iter()
+            .flat_map(|p| p.vaults.iter())
+            .filter(|(_, wants)| wants.iter().any(puts))
+            .filter_map(|(v, _)| self.numbers.get(v).copied())
+            .collect();
+        let whole = |holds: &Vec<Kept>| holds.iter().any(|k| self.truth.is_seed(i, k));
+        let in_vault = kept_in.iter().filter_map(|id| self.closed.get(id));
+        let mut seed_whole = (in_vault.into_iter().any(whole), false);
+        let seed = &self.truth.seeds[i];
+        let its = if self.bundle == self.flow_bundle {
+            seed.strings.clone()
+        } else {
+            seed.old.clone()
+        };
+        let kept = its.iter().filter(has).filter_map(|s| s.chars().nth(8));
+        let mut left: BTreeSet<char> = kept.collect();
+        let files: Vec<Vec<u8>> = self
+            .m
+            .sticks
+            .iter()
+            .flat_map(|s| s.1.values().cloned())
+            .collect();
+        let mut on_sticks = BTreeSet::new();
+        for bytes in files {
+            let (id, holds) = self.file(&bytes).unwrap_or_default();
+            seed_whole.1 |= kept_in.contains(&id) && holds.iter().any(|k| self.truth.is_seed(i, k));
+            let of = |c: &char| {
+                let is = |s: &&String| s.chars().nth(8) == Some(*c);
+                its.iter()
+                    .filter(is)
+                    .any(|s| holds.contains(&Kept::String(s.clone())))
+            };
+            on_sticks.extend(left.iter().copied().filter(of));
+        }
+        let mut said = Left {
+            on_sticks,
+            in_vaults: left.clone(),
+            papers: BTreeSet::new(),
+            whole: seed_whole,
+        };
+        if self.papers_count
+            && self.checked.contains(&Secret::Papers(i))
+            && let Some(plan) = self.flow_plan(look)
+        {
+            let papers = plan.paper_strings.iter().filter(|(s, _)| *s == i);
+            said.papers = papers.map(|(_, index)| *index).collect();
+            left.extend(said.papers.iter().copied());
+        }
+        self.left.push(said);
+        seed_whole.0 || seed_whole.1 || left.len() >= 2
+    }
+
+    /// Faults 1 of a stick whose file of a vault holds what the vault holds now, its copy of the plan
+    /// changed by `to`.
+    pub fn written_with(&mut self, to: impl Fn(&str) -> String) -> Vec<String> {
+        let look = self.m.look();
+        let plan = self.flow_plan(&look).expect("a backup past its lock");
+        let had = core::mem::take(&mut self.faults);
+        for (&v, wants) in &plan.vaults {
+            let id = self.numbers.get(&v).filter(|_| wants.contains(&Want::Plan));
+            let Some(holds) = id.and_then(|id| self.closed.get(id)) else {
+                continue;
+            };
+            let change = |k: &Kept| match k {
+                Kept::Plan(t) => Kept::Plan(to(t)),
+                k => k.clone(),
+            };
+            let holds: Vec<Kept> = holds.iter().map(change).collect();
+            self.claim_written(&plan, v, (&holds, [0; 32]));
+        }
+        let new = core::mem::replace(&mut self.faults, had);
+        new.into_iter().map(|f| f.what).collect()
     }
 
     /// What of seed `i` `plan` keeps in a vault or on a stick is on no written stick.
@@ -1233,10 +1371,6 @@ impl Model {
     /// copied from another open vault, and Faraday locked.
     fn by_hand(&mut self) {
         self.pull_stick();
-        // By the papers the plan was made of, whichever the key was loaded from since.
-        if self.bundle != self.flow_bundle {
-            self.other_bundle();
-        }
         for id in self.numbers.values().copied().collect::<Vec<Id>>() {
             if !self.m.look().open.iter().any(|o| o.id == id)
                 && let Some(name) = self.newest.get(&id).cloned()
@@ -1738,7 +1872,9 @@ impl Model {
     }
 
     /// Vault `v` of the plan was locked without something, past the lock: where an older copy of it
-    /// was locked over the good one, the good one is locked again. False where that is not so.
+    /// was locked over the good one, the good one is locked again, once for the plan as it is: its
+    /// string cannot be told where the key came without its strings, and then the round fills the
+    /// vault. False where that is not so.
     fn good_copy(&mut self, look: &Look, v: usize) -> bool {
         let Some(id) = self.numbers.get(&v).copied() else {
             return false;
@@ -1747,6 +1883,11 @@ impl Model {
         if self.behind
             && let Some(plan) = self.flow_plan(look)
         {
+            let once = (id, plan.text.clone());
+            if self.locked_again.contains(&once) {
+                self.did.insert("filled by the round after a good copy");
+                return false;
+            }
             let copies: Vec<Vec<u8>> = self
                 .older
                 .iter()
@@ -1777,6 +1918,7 @@ impl Model {
                 if let Some(n) = look.open.iter().position(|o| o.id == id) {
                     self.apply(Step::LockOne(n as u32), &look);
                 }
+                self.locked_again.insert(once);
                 return true;
             }
         }

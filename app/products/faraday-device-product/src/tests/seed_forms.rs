@@ -97,10 +97,11 @@ fn a_string_typed_and_one_read_by_the_camera_make_the_key() {
     run.typed(SHARE_A);
     run.input(Input::Key(Key::Enter));
     run.rest();
-    tap(
-        &mut run,
-        seed(|p| matches!(p, SeedPress::Ways(faraday_ways_in::Press::Scan))),
-    );
+    // The page scrolls above the keyboard on screen.
+    run.bring_where(seed(|p| {
+        matches!(p, SeedPress::Ways(faraday_ways_in::Press::Scan))
+    }));
+    run.rest();
     assert!(run.fixtures.camera_running(), "{size:?}: the card's Scan");
     run.fixtures.camera_sees_qr(SHARE_C.as_bytes());
     run.rest();

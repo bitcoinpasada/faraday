@@ -287,6 +287,31 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
     }
 }
 
+/// From the first card of a set begun on strings typed in: the rest made, its sheets read, each
+/// string made skipped, and Lock in.
+pub(super) fn rest_made(run: &mut Run) {
+    rest_shown(run);
+    run.scroll_to(&sheet(S::Lock));
+    tap(run, &sheet(S::Lock));
+}
+
+/// The same up to the card of the set made, with Lock in not pressed.
+fn rest_shown(run: &mut Run) {
+    for _ in 0..2 {
+        // The Worksheets card is longer than the window: its way on is scrolled to.
+        run.scroll_to(&sheet(S::Next));
+        assert!(
+            has(run, &sheet(S::Next)),
+            "the codex32 cards stand on the strings typed: {:?}",
+            run.texts()
+        );
+        tap(run, &sheet(S::Next));
+    }
+    // A set of 2 of 3 with two strings typed has one more to make.
+    tap(run, &sheet(S::Skip));
+    tap(run, &sheet(S::Skip));
+}
+
 /// Shares A and C of a 2-of-3 set `hand` of the 16-byte seed 5a5a…5a, which no sample uses, as a
 /// person who made the set by hand would have them written.
 pub(super) const HAND_MADE: [&str; 2] = [
@@ -294,8 +319,8 @@ pub(super) const HAND_MADE: [&str; 2] = [
     "ms12handc7ehtd2yc7ehtd2yc7ehtd2yc7whzczpgggnt640",
 ];
 
-/// Invariant: On the codex32 cards opened from Make a new wallet, shares made by hand go on to Add a key's codex32 form, and the strings typed there whole (the first then Add share, the second then Enter) load the key, which fills the single key's slot: Make a new wallet's page is up again and goes on to its Check. At a wide window and on the Pi's panel.
-/// Regression: Shares made by hand were typed on an Add a key that had forgotten the slot, so the key loaded on a bare page and the wallet was never made from it; or Enter on the form did nothing, the device passing it to no feature.
+/// Invariant: On the codex32 cards opened from Make a new wallet, shares made by hand go on to Add a key's codex32 form, and the strings typed there whole (the first then Add share, the second then Enter) bring the codex32 cards back on them, where the rest of the set is made and Lock in loads the key, which fills the single key's slot: Make a new wallet's page is up again and goes on to its Check. At a wide window and on the Pi's panel.
+/// Regression: Shares made by hand were typed on an Add a key that had forgotten the slot, so the key loaded on a bare page and the wallet was never made from it; or Enter on the form did nothing, the device passing it to no feature; or the strings loaded the key at once and the rest of the set was never made.
 /// Owner: app
 #[test]
 fn shares_made_by_hand_are_typed_for_the_slot_and_make_the_wallet() {
@@ -311,6 +336,8 @@ fn shares_made_by_hand_are_typed_for_the_slot_and_make_the_wallet() {
         typing(&mut run, HAND_MADE[1]);
         run.input(Input::Key(Key::Enter));
         run.rest();
+        rest_made(&mut run);
+        tap(&mut run, &sheet(S::Next));
         let create = faraday_create::ANCHORS[0];
         assert_eq!(
             run.page(),

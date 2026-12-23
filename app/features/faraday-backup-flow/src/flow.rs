@@ -208,6 +208,20 @@ impl BackupFlow {
         true
     }
 
+    /// Resume on the row of a backup left: the flow in progress under Wallets (`wallet`) or under
+    /// Tools is the one shown, on its step; the same flow the row is named by (`row_name`).
+    pub(crate) fn show_left(&mut self, wallet: bool) {
+        use faraday_kernel::StepFlow;
+        let its = |f: &BackupFlow| f.begun() && f.kind.is_wallet() == wallet;
+        if !its(self)
+            && let Some(at) = self.beside.iter().position(its)
+        {
+            let found = self.beside.remove(at);
+            self.swap_in(found);
+        }
+        self.on_screen = true;
+    }
+
     /// `next` becomes the flow shown; the one left goes beside it where it was begun.
     pub(crate) fn swap_in(&mut self, next: BackupFlow) {
         let mut shown = core::mem::replace(self, next);

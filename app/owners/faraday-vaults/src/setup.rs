@@ -226,6 +226,7 @@ fn put_away(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.unlock.picked().is_some() {
         // The page that asked for that unlock is not gone back to: the code's vault is shown.
         state.unlock_back = false;
+        state.key_page = None;
         let back = faraday_vault_unlock::Press::Back;
         fx = fx.and(Vaults::update(state, Msg::Unlock(back.into()), cx));
     }

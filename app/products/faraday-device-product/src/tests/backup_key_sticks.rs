@@ -23,6 +23,13 @@ pub(super) type Stick = Vec<(String, Vec<u8>)>;
 /// The process after the lock `run` made, its flow on Write: the empty sticks `names` put in and
 /// pulled one after another, each written. Returns what each holds, the flow at Done.
 pub(super) fn every_stick_written(run: &Run, names: &[&str]) -> Vec<Stick> {
+    at_done(run, names, |run| {
+        names.iter().map(|name| on(run, name)).collect()
+    })
+}
+
+/// The same process at its Done card, handed to `then` while its sticks are about.
+pub(super) fn at_done<T>(run: &Run, names: &[&str], then: impl FnOnce(&mut Run) -> T) -> T {
     let kit = Kit::with_empty_sticks(names);
     let mut fixtures = Fixtures::device(&kit.0);
     fixtures.display_of(480, 640, 286);
@@ -59,7 +66,7 @@ pub(super) fn every_stick_written(run: &Run, names: &[&str]) -> Vec<Stick> {
         "every stick is written: {:?}",
         next.texts()
     );
-    names.iter().map(|name| on(&next, name)).collect()
+    then(&mut next)
 }
 
 /// The stick `name` put in, or pulled.

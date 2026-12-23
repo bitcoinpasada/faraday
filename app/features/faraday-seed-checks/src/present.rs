@@ -345,6 +345,10 @@ fn check_result<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Bl
         }
         None => {}
     }
+    // By every answer: a wrong repair gives a seed that is not the wallet's.
+    if f.seed_answer.is_some() {
+        blocks.extend(f.mark().map(faraday_present::correction::mark_line));
+    }
     if let Some(w) = f.loaded(view) {
         blocks.push(good(Text::fill(s.mscheck_loaded_as, &[&w.name])));
     }
@@ -451,7 +455,13 @@ fn seed_card<'s>(f: &'s Flow, view: &View<'s>, show: &Show<'_>) -> Vec<Block<'s,
 /// string at an index already in, the line and Add share. Continue puts the parts together.
 fn parts_blocks<'s>(f: &'s Flow, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressing>> {
     let form = f.ways.form();
-    let mut blocks: Vec<Block<'s, Pressing>> = faraday_present::parts_in(&f.parts, form);
+    let mut blocks: Vec<Block<'s, Pressing>> =
+        faraday_present::parts_in_marked(&f.parts, form, |s| f.correction.mark_of(s));
+    if f.takes_strings() {
+        blocks.push(faraday_present::correction::tick(&f.correction, |p| {
+            FlowPress::Own(Press::Correct(p))
+        }));
+    }
     if let Some(clash) = &f.clash {
         blocks.extend(faraday_present::part_clash(
             clash,
@@ -459,22 +469,51 @@ fn parts_blocks<'s>(f: &'s Flow, view: &View<'s>, s: &'static Strings) -> Vec<Bl
             gate(f, view, Press::ReplaceString),
         ));
     }
-    let field = |p| Press::Ways(faraday_ways_in::Press::Field(p));
-    blocks.push(Block::Field(faraday_present::text_field_model(
-        &faraday_ways_in::Read::of(&f.ways).field(),
-        Some(Shown::plain(form.name())),
-        true,
-        gate(f, view, field(faraday_text_field::Press::Field)),
-        move |p| FlowPress::Own(field(p)),
+    let keys = || {
         faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
             FlowPress::Own(Press::Key(Field::Line, t))
         })
-        .tab(faraday_ways_in::tab_ready(&f.ways)),
-    )));
-    blocks.extend(faraday_present::never_real_seed(view.mode.online));
+        .of(faraday_present::correction::line_kind(&f.correction, form))
+    };
+    // What the correction shows stands in place of the line.
+    if f.correction.is_open() {
+        blocks.extend(faraday_present::correction::blocks(
+            &f.correction,
+            |p| FlowPress::Own(Press::Correct(p)),
+            (keys(), gate(f, view, Press::Retype)),
+        ));
+    } else {
+        let field = |p| Press::Ways(faraday_ways_in::Press::Field(p));
+        blocks.push(Block::Field(faraday_present::text_field_model(
+            &faraday_ways_in::Read::of(&f.ways).field(),
+            Some(Shown::plain(form.name())),
+            true,
+            gate(f, view, field(faraday_text_field::Press::Field)),
+            move |p| FlowPress::Own(field(p)),
+            keys().tab(faraday_ways_in::tab_ready(&f.ways)),
+        )));
+        blocks.extend(faraday_present::never_real_seed(view.mode.online));
+    }
+    if f.takes_strings() {
+        blocks.extend(faraday_present::check_string::found(
+            &f.string_check,
+            crate::CHECKED,
+            |p| FlowPress::Own(Press::Check(p)),
+        ));
+        let toggle = Press::Check(faraday_ways_in::check::Press::Toggle);
+        blocks.push(Block::Buttons(vec![faraday_present::check_string::button(
+            &f.string_check,
+            gate(f, view, toggle),
+        )]));
+    }
+    let add = if f.string_check.on() {
+        s.codex32_form_check_it
+    } else {
+        s.entry_form_add_share
+    };
     let scan = Press::Ways(faraday_ways_in::Press::Scan);
     blocks.push(Block::Buttons(vec![
-        button(f, view, s.entry_form_add_share, Style::Tonal, Press::Part),
+        button(f, view, add, Style::Tonal, Press::Part),
         button(f, view, s.entry_form_scan_a_qr, Style::Tonal, scan),
     ]));
     blocks
@@ -645,6 +684,8 @@ fn result_card<'s>(f: &'s Flow, view: &View<'_>, s: &'static Strings) -> Vec<Blo
         Shown::made(Text::formatted(format_args!("{}", m.fingerprint))),
         false,
     )];
+    // It stays beside any comparison of the fingerprint (`docs/CODEX32.md` §8.4).
+    blocks.extend(f.mark().map(faraday_present::correction::mark_line));
     if let Some(w) = m.without {
         blocks.push(fact(
             s.seed_check_without,
@@ -858,6 +899,12 @@ fn compare_blocks<'s>(
 impl ShowFlow for Flow {
     type Press = Press;
 
+    /// Over a codex32 string's correction on the Seed card Back gives the string back as typed.
+    fn back_says(&self) -> Option<&'static str> {
+        (self.open_card() == step::SEED && self.correction.is_open())
+            .then_some(faraday_strings::EN.codex32_correct_check_boxes)
+    }
+
     /// Practice's **Use faraday** while the passphrase pair is open and offers it (empty and
     /// untouched this visit): handed to the host strip, never drawn in the card. The pair hands
     /// one, which fills both.
@@ -995,8 +1042,9 @@ impl ShowFlow for Flow {
     }
 
     /// Check a multisig setup's page title, which its container's heading carries.
-    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
-        self.for_check.then_some(show.strings().mscheck_title)
+    fn page_title(&self, show: &Show<'_>) -> Option<Text> {
+        self.for_check
+            .then(|| Text::of(show.strings().mscheck_title))
     }
 
     fn choice(&self, a: &crate::Answer, show: &Show<'_>) -> ChoiceLine {

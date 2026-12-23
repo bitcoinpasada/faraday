@@ -3,10 +3,11 @@
 //! several keys through its confirmation sheet), what it leaves (a short set), and
 //! what the person is told.
 
-use faraday_fixture_adapters::Scripted;
+use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_port::event::Key;
 use faraday_port::storage::StickId;
 use faraday_present::Pressed as _;
+use faraday_runtime::Workers;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -53,16 +54,29 @@ fn imported(kit: &Kit) -> Run {
 }
 
 /// [`imported`] on a display of that width, height and density.
-pub(super) fn imported_at(kit: &Kit, (w, h, dpi): (u16, u16, u16)) -> Run {
-    let mut run = Run::start_kit(&kit.0, w, h, dpi);
+pub(super) fn imported_at(kit: &Kit, size: (u16, u16, u16)) -> Run {
+    let mut run = on_files(Workers::Inline, kit, size);
+    run.touch_where(go());
+    run.rest();
+    run
+}
+
+/// Import on the import's list.
+pub(super) fn go() -> impl Fn(&Press) -> bool {
+    import("faraday-boot-import.Go")
+}
+
+/// The product with the kit's boot stick in, on Files, its jobs run as `workers` says.
+pub(super) fn on_files(workers: Workers, kit: &Kit, (w, h, dpi): (u16, u16, u16)) -> Run {
+    let mut fixtures = Fixtures::device(&kit.0);
+    fixtures.display_of(w, h, dpi);
+    let mut run = Run::start_on(workers, fixtures, w, h);
     run.watch_text();
     go_to(
         &mut run,
         faraday_device::Page::FILES,
         faraday_home::Place::Files,
     );
-    run.rest();
-    run.touch_where(import("faraday-boot-import.Go"));
     run.rest();
     run
 }

@@ -130,6 +130,17 @@ impl State {
         self.aezeed
     }
 
+    /// Whether the codex32 string's field takes `?` for a character that cannot be read: only
+    /// while a correction is wanted (`docs/CODEX32.md` §8.4). What is typed stays.
+    pub fn take_unreadable(&mut self, on: bool) {
+        if self.form == Form::Codex32 {
+            let mark = char::from(faraday_bip::codex32::UNREADABLE);
+            let rules = field_rules(Form::Codex32);
+            self.field
+                .set_rules(if on { rules.alnum_and(mark) } else { rules });
+        }
+    }
+
     /// The text field types an LND aezeed's words, empty (Convert's From, whose way the table of
     /// forms does not list); what a form held is forgotten.
     pub fn open_aezeed(&mut self) {

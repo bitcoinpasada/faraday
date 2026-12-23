@@ -64,7 +64,16 @@ fn ways() -> faraday_wallets::Ways {
 }
 
 /// What `present` works out for the page the frame's navigation shows: the child that owns it.
-pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
+///
+/// `visit` gives what the last stick visit left, which the parent's files area holds: asked for
+/// the Backups page alone.
+pub fn body<'s>(
+    state: &'s State,
+    page: Page,
+    visit: impl FnOnce() -> faraday_backups_list::Visit,
+    view: &View<'s>,
+    show: &Show<'s>,
+) -> Body<'s> {
     match page {
         Page::WalletsStart => Body::WalletsStart(faraday_wallets::page(
             &state.wallets,
@@ -116,6 +125,7 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
                 make: built::CREATE,
                 restore: built::RESTORE,
             },
+            &visit(),
             view,
             show,
         )),

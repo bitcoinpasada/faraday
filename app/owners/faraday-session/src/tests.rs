@@ -2445,6 +2445,51 @@ fn a_secret_of_no_known_format_enters_the_outbox_only_with_its_hold() {
     assert_eq!(listed(&next), vec![("password.txt".to_owned(), true)]);
 }
 
+/// Invariant: Bitcoin Core's import file of a wallet, for Core 29 or later and for Core before it, goes in the Outbox with no hold as a wallet's public file, and is there after a lock; one with a seed's words put in it, or with anything of it changed, is refused.
+/// Regression: The file starts as a JSON list, which the wallet reader does not take in, so it was read as no wallet's file and refused: Bitcoin Core's file could not be made at all.
+/// Owner: app
+#[test]
+fn bitcoin_cores_import_file_enters_the_outbox() {
+    use faraday_bip::core_import::{Rescan, import_descriptors, import_descriptors_pair};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let c = faraday_app_test::test_compute();
+    let wallet = WalletPolicy::parse_any(c, &faraday_testkit::savings());
+    let wallet = wallet.expect("the wallet");
+    let descriptor = wallet.to_descriptor_checksummed();
+    let one = import_descriptors(&descriptor, Rescan::Start);
+    let pair = import_descriptors_pair(&wallet).expect("a file for Core before 29");
+    let put = |name: &str, text: &str| {
+        Change::PutOutbox(session::PutOutbox {
+            name: Text::of(name),
+            bytes: faraday_port::bytes::Bytes::new(text.as_bytes().to_vec()),
+            admit: Admit::Public(PublicFile::Wallet),
+        })
+    };
+    let words = faraday_testkit::test_seeds()[0].words;
+    let with_words = format!("\"note\": \"{words}\",\n    \"active\"");
+    for (n, name, file) in [(1, "core.json", &one), (4, "core-before-29.json", &pair)] {
+        let words_in = file.replacen("\"active\"", &with_words, 1);
+        let changed = file.replacen("999", "998", 1);
+        for (n, other) in [(n, words_in), (n + 1, changed)] {
+            assert_ne!(other, *file);
+            let done = only_done(give(&mut state, &cx, n, put(name, &other)));
+            assert!(matches!(
+                done,
+                session::Done::PutOutbox(Err(Refusal::SecretNotHeld))
+            ));
+        }
+        let done = only_done(give(&mut state, &cx, n + 2, put(name, file)));
+        assert!(matches!(done, session::Done::PutOutbox(Ok(_))));
+    }
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    let next = start(&mut carried, &view.ctx()).0;
+    let files = ["core-before-29.json", "core.json"].map(|n| (n.to_owned(), false));
+    assert_eq!(listed(&next), files);
+}
+
 /// `text` as the pictures of its BBQr parts, each `part` bytes of it.
 fn parts_of(text: &str, part: usize) -> Vec<(Text, faraday_port::bytes::Bytes)> {
     faraday_qr::bbqr::encode('U', text.as_bytes(), part)
@@ -3216,7 +3261,10 @@ fn a_moving_session_refuses_every_other_way_in() {
     assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
     let check = flow.check_take().expect("the check holds a key");
     let changes = [
-        Change::KeepCheck(session::KeepCheck(check)),
+        Change::KeepCheck(session::KeepCheck {
+            taken: check,
+            mark: None,
+        }),
         Change::AddFound(session::AddFound {
             key: KeyId::minted(1),
             suffix: words(),
@@ -5334,7 +5382,8 @@ fn keep_check(
     from: &mut faraday_keys::Keys,
 ) -> seen_type::Seen {
     let taken = from.check_take().expect("the check holds a key");
-    give(state, cx, n, Change::KeepCheck(session::KeepCheck(taken)))
+    let keep = session::KeepCheck { taken, mark: None };
+    give(state, cx, n, Change::KeepCheck(keep))
 }
 
 /// Invariant: Keep this key for a check of words, of words with a passphrase or of a master seed loads the key checked, as Add a key loads it, and the flow's store gives it up and holds no check after.
@@ -5368,6 +5417,26 @@ fn a_kept_check_joins_the_session_and_leaves_the_flows_store_empty() {
         )));
     }
     assert_eq!(state.store.keys().len(), 3);
+}
+
+/// Invariant: A check kept with the mark of a corrected codex32 string leaves the key carrying it.
+/// Regression: Keep this key dropped the mark, so a key of a string nobody read again looked like any other.
+/// Owner: app
+#[test]
+fn a_kept_check_of_a_corrected_string_carries_its_mark() {
+    use faraday_kernel::session::Mark;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
+    let read = flow.check_read_seed(cx.compute, &[7u8; 32]);
+    let facts = read.map_err(|_| ()).expect("the check reads");
+    let taken = flow.check_take().expect("the check holds a key");
+    let mark = Some(Mark::Repaired);
+    let keep = session::KeepCheck { taken, mark };
+    let fx = give(&mut state, &cx, 1, Change::KeepCheck(keep));
+    assert!(kept(&fx).is_ok());
+    assert_eq!(state.store.mark_of(facts.fingerprint), mark);
 }
 
 /// Invariant: A key that is already loaded, and any key while a stick is attached, are refused as Add a key refuses them, and the check comes back whole for the flow to hold again.
@@ -9207,6 +9276,7 @@ fn a_flow_a_job_stands_for_is_not_listed_again() {
             .map(|going| Resuming {
                 going: *going,
                 tab: Tab::Wallets,
+                name: None,
             })
             .collect(),
         ..Jobs::default()

@@ -276,6 +276,16 @@ fn type_the_words_instead_reaches_spend_only_for_its_own_scan() {
     }
 }
 
+/// The description made for a stick at a place.
+fn stick_file() -> faraday_present::wallet_files::StickFile {
+    faraday_present::wallet_files::StickFile {
+        what: faraday_plan::What::WalletFile(1),
+        name: Text::of("savings-descriptor.txt"),
+        sha: Some([6; 32]),
+        reads: None,
+    }
+}
+
 /// Invariant: Back up's Lock and write hands its flow the whole checklist: the wallet, what it opens and every mark as Back up had them.
 /// Regression: One mark or list is handed over as another, so after the unlock an item done shows as not done, or the other way round.
 /// Owner: app
@@ -314,6 +324,7 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
         }],
         public: vec![(Text::of("savings-backup.pdf"), [5; 32])],
         seed_files: vec![Text::of("seed-words.txt")],
+        stick_files: vec![stick_file()],
         printed: true,
         shown: false,
         envelopes: true,
@@ -346,6 +357,7 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
     assert_eq!(vault.file.as_str(), "v.fvault");
     assert!(vault.before == [Text::of("before")] && vault.others == [Text::of("other")]);
     assert!(to.public == [(Text::of("savings-backup.pdf"), [5; 32])]);
+    assert!(to.stick_files == [stick_file()]);
     assert!(to.seed_files == [Text::of("seed-words.txt")]);
     let marks = faraday_backup_flow::Marked {
         printed: true,
@@ -432,6 +444,7 @@ fn make_past_the_lock_is_the_plans() {
         }],
         public: Vec::new(),
         seed_files: Vec::new(),
+        stick_files: Vec::new(),
         marks: faraday_backup_flow::Marked::default(),
     };
     let own = faraday_backup_flow::Own::Wallet(Box::new(handed));

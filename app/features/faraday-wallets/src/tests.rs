@@ -1203,6 +1203,37 @@ fn the_card_offers_what_the_wallets_keys_here_can_do() {
     }
 }
 
+/// Invariant: A key held here that a corrected codex32 string made says so on its wallet's chart, a repaired one that nothing checked the repairs, and a key not held says neither.
+/// Regression: The chart compared fingerprints beside a key made of an unchecked string with nothing said of it.
+/// Owner: app
+#[test]
+fn the_chart_says_what_a_corrected_string_left_the_key() {
+    use faraday_strings::EN;
+    let lines = |view: &TestView| -> Vec<Vec<String>> {
+        let cx = view.ctx();
+        on_the_card(&came(&cx), &cx, |_, chart, _| {
+            let nodes = chart.rows.iter().flatten();
+            nodes
+                .map(|n| n.lines.iter().map(|l| l.text.as_str().to_owned()).collect())
+                .collect()
+        })
+    };
+    let held = |view: &TestView, words: &str| {
+        let all = lines(view);
+        all.iter().filter(|n| n.iter().any(|l| l == words)).count()
+    };
+    let (typed, repaired) = (
+        EN.codex32_correct_entry_corrected,
+        EN.codex32_correct_repairs_unchecked,
+    );
+    let one = savings_with(&[0]);
+    assert_eq!((held(&one, typed), held(&one, repaired)), (0, 0));
+    let one = one.with_key_mark(session::Mark::Corrected);
+    assert_eq!((held(&one, typed), held(&one, repaired)), (1, 0));
+    let one = one.with_key_mark(session::Mark::Repaired);
+    assert_eq!((held(&one, typed), held(&one, repaired)), (0, 1));
+}
+
 /// A silent payments wallet of the key `fp`: its points are the generator and its double, public
 /// keys and no key's own.
 fn silent_wallet(fp: Fingerprint) -> faraday_bip::silent_wallet::SilentWallet {

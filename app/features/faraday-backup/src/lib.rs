@@ -19,6 +19,7 @@ mod model;
 mod msg;
 mod old;
 mod old_card;
+mod plain_files;
 mod plan;
 mod present;
 mod quick;
@@ -26,7 +27,9 @@ mod quick_card;
 mod release;
 mod seed_files;
 mod shape;
+mod spots;
 mod state;
+mod stick_files;
 mod sticks_item;
 #[cfg(feature = "test-support")]
 pub mod test_support;
@@ -42,6 +45,8 @@ mod tests_kef;
 mod tests_names;
 #[cfg(test)]
 mod tests_plan;
+#[cfg(test)]
+mod tests_spots;
 mod update;
 mod vault;
 
@@ -60,7 +65,9 @@ pub use lock::{HandedVault, Handover, PlanNow, Returned};
 pub use model::Model;
 pub use msg::{From, KeepPress, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};
 pub use old::Old;
+pub use plain_files::PlainPress;
 pub use plan::recorded_plan;
+pub use spots::{KeptBackup, KeptSpot, kept_backup};
 pub use state::{BackUp, State};
 pub use update::{Answer, ItemState, Refusal, Step};
 

@@ -9,11 +9,16 @@
 
 use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{Template, WalletPolicy};
+use faraday_board::codex32::place_lines;
+use faraday_board::parts::old_part_number;
 use faraday_crypto::work::Compute;
 use faraday_kernel::View;
 use faraday_kernel::session::WaitingItem;
 use faraday_plan::kept::{Described, answers_in_order, note_in_order, reads_for};
-use faraday_plan::{Answers, At, Mark, Note, Seed, Shape, Tag, What, is_part, place_map};
+use faraday_plan::{
+    AloneKind, Answers, At, Mapped, Mark, Note, Seed, Shape, Tag, What, alone_on, is_part,
+};
+use faraday_strings::EN;
 use faraday_text::{Text, text};
 use faraday_vault::records::{field, kind};
 
@@ -25,6 +30,19 @@ pub(crate) struct Kept {
     pub(crate) mark: Option<Mark>,
     /// Its last check as the notes keep it: `None` never, empty with no date.
     pub(crate) checked: Option<String>, // public text: a date the plan keeps
+    /// The name of a kept old Seed XOR part or SLIP-39 share, with the number Back up and its
+    /// board give it (`docs/BACKUP-FLOW.md` §17.26); `None` for anything else.
+    old: Option<Text>,
+}
+
+impl Kept {
+    /// What it is called on the chart.
+    pub(crate) fn label(&self, shape: &Shape, medium_cap: &str) -> Text {
+        match &self.old {
+            Some(name) => name.clone(),
+            None => self.what.label(shape, medium_cap),
+        }
+    }
 }
 
 /// A node of the backup row: one place, vault, the files, the software or a seed on its own
@@ -36,6 +54,8 @@ pub(crate) struct Spot {
     pub(crate) tag: Tag,
     /// What it keeps.
     pub(crate) things: Vec<Kept>,
+    /// What it gives whoever finds it alone; `None` for a seed on its own device.
+    pub(crate) alone: Option<(Text, AloneKind)>,
 }
 
 /// A wallet's backup as an open vault's plan record keeps it.
@@ -178,6 +198,42 @@ fn worst(holds: &[(What, Tag)]) -> Tag {
         .unwrap_or(Tag::Public)
 }
 
+/// The name of `what` where it is an old part or share the plan `a` still keeps: "Seed 1: Old
+/// part 2 · still kept".
+fn old_name(shape: &Shape, a: &Answers, what: What) -> Option<Text> {
+    let (seed, chip) = match what {
+        What::XorKept(i, fp) => {
+            let n = Text::num(old_part_number(a, i, fp) as u64);
+            (i, Text::fill(EN.board_xor_old_chip, &[n.as_str()]))
+        }
+        What::Slip39Kept(i, _, g, m) => {
+            let (g, m) = (Text::num(g as u64 + 1), Text::num(m as u64 + 1));
+            let chip = Text::fill(EN.board_slip39_old_chip, &[g.as_str(), m.as_str()]);
+            (i, chip)
+        }
+        _ => return None,
+    };
+    let seed = shape.seeds.get(seed).map_or("?", |s| s.name.as_str());
+    Some(Text::fill(EN.glance_xor_old_part, &[seed, chip.as_str()]))
+}
+
+/// What the node at `at` gives whoever finds it alone (`main`'s chart): a vault is sealed; a
+/// place that gives nothing but keeps codex32 shares says how many.
+fn found_alone(shape: &Shape, a: &Answers, m: &Mapped, at: At) -> Option<(Text, AloneKind)> {
+    match at {
+        At::Vault(_) => return Some((Text::of(EN.glance_sealed), AloneKind::Sealed)),
+        At::Away => return None,
+        At::Place(_) | At::Stick(..) | At::Files | At::Software => {}
+    }
+    let found = alone_on(shape, a, m, at);
+    if let (At::Place(p), AloneKind::Nothing) = (at, found.kind())
+        && let Some(shares) = place_lines(shape, a, m, p).into_iter().next()
+    {
+        return Some(shares);
+    }
+    Some((Text::of(found.text()), found.kind()))
+}
+
 /// The backup the plan's answers `a` and notes give, of shape `shape`.
 fn mapped(
     c: &Compute,
@@ -186,8 +242,8 @@ fn mapped(
     places: Vec<Text>,
     notes: &[Note],
 ) -> Backup {
-    let map = place_map(c, &shape, a);
-    let map = faraday_plan::with_parts(&map, a);
+    let m = Mapped::of(c, &shape, a);
+    let map = faraday_plan::with_parts(&m.places, a);
     let spots = map
         .iter()
         .map(|spot| {
@@ -214,6 +270,7 @@ fn mapped(
                         what,
                         mark,
                         checked,
+                        old: old_name(&shape, a, what),
                     }
                 })
                 .collect();
@@ -225,6 +282,7 @@ fn mapped(
                     worst(&spot.holds)
                 },
                 things,
+                alone: found_alone(&shape, a, &m, spot.at),
             }
         })
         .collect();

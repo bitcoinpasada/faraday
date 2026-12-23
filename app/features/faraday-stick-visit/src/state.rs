@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use faraday_kernel::{AtLock, FileId, Public, Underway, Waiting, plain_at_lock};
+use faraday_kernel::{AtLock, CarryValue, FileId, Public, Underway, Waiting, plain_at_lock};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Sha256, StickId, StickInfo};
@@ -97,7 +97,7 @@ pub(crate) struct Detailing {
 }
 
 /// Why a read or a write failed, as the person is told.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub enum Why {
     /// The stick has no room left.
     NoRoom,
@@ -258,6 +258,14 @@ pub struct Sending {
     pub secret: bool,
 }
 
+impl Sending {
+    /// The hash its receipt keeps: none for a secret. A vault is sealed, though its file be no
+    /// longer listed.
+    pub(crate) fn kept_sha(&self) -> Option<Sha256> {
+        (self.vault || !self.secret).then_some(self.sha)
+    }
+}
+
 /// One row of the Already on the stick sheet: a file whose name is taken, and the name Keep both
 /// writes it under.
 #[derive(Public, PartialEq, Eq)]
@@ -389,22 +397,25 @@ pub enum Logged {
 }
 
 /// One file of the last write: what became of it.
-#[derive(Public, PartialEq, Eq)]
+#[derive(Public, CarryValue, PartialEq, Eq)]
 pub struct Receipted {
     /// The file's name.
     pub name: Text,
-    /// The SHA-256 of the bytes written.
-    pub sha: Sha256,
+    /// The SHA-256 of the bytes written; none for a secret, as a receipt crosses a lock and the
+    /// hash of a seed's words or of a passphrase is derived from it (`main`'s `hash_to_keep`).
+    pub sha: Option<Sha256>,
     /// Why it was not written, when it was not; else written, read back and matched.
     pub failed: Option<Why>,
 }
 
-/// What the last write wrote, kept for this process: "Written to STICK at 14:02" and a row per
-/// file. The next write replaces it.
-#[derive(Public, PartialEq, Eq)]
+/// What the last write wrote, kept across a lock until power-off: "Written to STICK at 14:02" and
+/// a row per file. The next write replaces it.
+#[derive(Public, CarryValue, PartialEq, Eq)]
 pub struct Receipt {
-    /// The write that made it, by its ticket.
-    pub ticket: u32,
+    /// The write that made it, by its ticket; none for one a lock carried, as no write of this
+    /// process made it.
+    #[carry(skip)]
+    pub ticket: Option<u32>,
     /// The stick it wrote to.
     pub stick: StickId,
     /// The stick's label.
@@ -419,8 +430,8 @@ pub struct Receipt {
 
 /// The stick visit. File bytes travel in a message and are gone with it, and names and hashes are
 /// public; it holds a secret only in `asks` and `pictures`, a picture's code on its way, which a
-/// lock wipes. A lock ends the process; only the write waiting crosses it
-/// (`carry`).
+/// lock wipes. A lock ends the process; what crosses it is the write
+/// waiting, the last write's receipt and the names the person gave (`carry`).
 #[derive(AtLock)]
 pub struct State {
     /// The sticks listed when the facts were last read.
@@ -504,9 +515,15 @@ pub struct State {
     /// The secret files left unprotected on each stick, noted for its card.
     #[lock(public)]
     pub(crate) unprotected: Vec<Unprotected>,
-    /// What the last write wrote.
+    /// What the last write wrote. A lock carries it.
     #[lock(public)]
     pub(crate) receipt: Option<Receipt>,
+    /// The files For the stick the person renamed, by their new names, until a write puts each on
+    /// a stick or it leaves the Outbox: that write tells the disk process so, and a vault going
+    /// over its same vault there takes the new name. Any other stick keeps its own name for it
+    /// (`main`'s `renamed`). A lock carries them.
+    #[lock(public)]
+    pub(crate) renamed: Vec<Text>,
     /// The files the write would write whose names are taken, while the sheet asks.
     #[lock(public)]
     pub(crate) taken: Vec<Taken>,
@@ -615,14 +632,14 @@ impl State {
     }
 
     /// The label of the stick the last write wrote the file named `name` to, read back matching,
-    /// and the SHA-256 of the bytes it wrote.
+    /// and the SHA-256 of the bytes it wrote (none for a secret).
     #[must_use]
-    pub fn wrote_as(&self, name: &str) -> Option<(&Text, &Sha256)> {
+    pub fn wrote_as(&self, name: &str) -> Option<(&Text, Option<&Sha256>)> {
         let r = self.receipt.as_ref()?;
         r.files
             .iter()
             .find(|f| f.failed.is_none() && faraday_fat::same_name(&f.name, name))
-            .map(|f| (&r.label, &f.sha))
+            .map(|f| (&r.label, f.sha.as_ref()))
     }
 
     /// The file of a stick the visit's popup or menu is for, the popup's first: what a parent
@@ -676,6 +693,7 @@ impl State {
             log: Vec::new(),
             unprotected: Vec::new(),
             receipt: None,
+            renamed: Vec::new(),
             taken: Vec::new(),
             taken_on: None,
             names: VecDeque::new(),
