@@ -492,6 +492,15 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ),
             _ => Effects::none(),
         },
+        // Practice's sample for a Krux code's copy: only Back up's Krux code item asks for that scan.
+        Msg::OwnCode => match state.waiting.scanned() {
+            Some(Area::Wallets) => <Device as Feature>::update(
+                state,
+                Msg::Wallets(faraday_wallets_area::Msg::OwnCode),
+                cx,
+            ),
+            _ => Effects::none(),
+        },
         // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
         // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
         // Convert and the checks area's Seed card, a block header's bytes to the tools area's
@@ -2017,6 +2026,7 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),
         faraday_scan::Out::Read(kind, text) => Route::To(Msg::Read(kind, text)),
         faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
+        faraday_scan::Out::OwnCode => Route::To(Msg::OwnCode),
         faraday_scan::Out::Code(kind, code) => Route::To(Msg::ReadCode(kind, code)),
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
         faraday_scan::Out::Way(ticket, gone) => Route::To(Msg::ScanWay(ticket, gone)),

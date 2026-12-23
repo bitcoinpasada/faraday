@@ -227,6 +227,17 @@ impl Feature for Wallets {
                 }
                 Some(_) | None => Effects::none(),
             },
+            Msg::OwnCode => match state.asked.scanned() {
+                Some(Asker::Backup) => when(built::BACKUP, || {
+                    route::<faraday_backup::BackUp>(
+                        &mut state.backup,
+                        FlowMsg::Own(faraday_backup::Own::Kef(faraday_backup::KefMsg::OwnCode)),
+                        cx,
+                    )
+                    .lift(Msg::Backup, backup_out)
+                }),
+                Some(_) | None => Effects::none(),
+            },
             Msg::SlotTook(fp) if built::RESTORE => route::<faraday_restore::Restore>(
                 &mut state.restore,
                 faraday_kernel::FlowMsg::Own(faraday_restore::Own::Took(fp)),
@@ -609,6 +620,7 @@ impl Feature for Wallets {
             | Msg::StringKept
             | Msg::SpendAsks(_)
             | Msg::TypeWords
+            | Msg::OwnCode
             | Msg::SlotTook(_)
             | Msg::Codex32Made(_)
             | Msg::SlotTyped(_)

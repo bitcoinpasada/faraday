@@ -6,7 +6,7 @@ backups 2
 bip85 14
 boot_import 1
 codex32 47
-common 173
+common 172
 compact 63
 compare 0
 create 0
@@ -45,7 +45,7 @@ spend_backup 91
 starter 8
 stick 4
 stick_files 14
-sweep 39
+sweep 32
 tools 3
 transfer 2
 vanity 3

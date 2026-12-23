@@ -23,6 +23,7 @@ pub mod help;
 pub mod how_view;
 pub mod keep;
 pub mod kef_code;
+pub mod kef_options;
 pub mod key_block;
 pub mod krux_way;
 pub mod lock_read;

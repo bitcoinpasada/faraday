@@ -12,6 +12,7 @@ pub(crate) use act::KefOnward;
 use faraday_kernel::{AtLock, Public, Waiting};
 use faraday_pass_field::{Kind, State as Pass, Where};
 use faraday_present::kef_code::{Check, Made};
+use faraday_present::kef_options::OptionsForm;
 
 /// What the item's last press, draw or seal said.
 #[derive(Public, Copy, PartialEq, Eq)]
@@ -45,7 +46,13 @@ pub(crate) struct Kef {
     /// The passphrase typed once more to check the code made.
     #[lock(typed)]
     check_pass: Pass,
-    /// The draw for the IV and the count's change.
+    /// The options the code is made with (`main`'s Options sheet).
+    #[lock(typed)]
+    options: OptionsForm,
+    /// The options' sheet is open.
+    #[lock(public)]
+    options_open: bool,
+    /// The draw for the IV, a random id and the count's change.
     #[lock(session)]
     draw: Waiting,
     /// The seal.
@@ -97,6 +104,8 @@ impl Default for Kef {
             seed: None,
             pass: Pass::pair(Kind::KefMake, Where::KefMake),
             check_pass: Pass::new(Kind::KefMake, Where::KefCheck),
+            options: OptionsForm::default(),
+            options_open: false,
             draw: Waiting::default(),
             seal: Waiting::default(),
             save: Waiting::default(),
@@ -127,6 +136,8 @@ impl Kef {
     pub(crate) fn put_away(&mut self) {
         self.pass = Pass::pair(Kind::KefMake, Where::KefMake);
         self.check_pass = Pass::new(Kind::KefMake, Where::KefCheck);
+        self.options = OptionsForm::default();
+        self.options_open = false;
         self.draw.forget();
         self.seal.forget();
         self.save.forget();

@@ -3,10 +3,13 @@
 //! **Not on Paper**, Check my code and **Make another**. Drawn only through the kit's blocks.
 
 use faraday_kernel::View;
-use faraday_organisms::content::Block;
-use faraday_organisms::{ButtonModel, CautionModel, CautionSize, KeyFn, Offered, Shown, Style};
+use faraday_organisms::content::{Block, Content};
+use faraday_organisms::{
+    ButtonModel, CautionModel, CautionSize, KeyFn, Offered, RowModel, Shown, Style,
+};
 use faraday_pass_field::Which;
 use faraday_present::kef_code::{Check, CodeCard, Copying, code_blocks};
+use faraday_present::kef_options::OptionWires;
 use faraday_present::{FlowPress, pass_model_keyed};
 use faraday_strings::Strings;
 
@@ -46,6 +49,30 @@ fn said_words(said: Said, s: &'static Strings) -> &'static str {
 }
 
 impl BackUp {
+    /// The Krux code's options in their sheet, while it is open over the item.
+    pub(crate) fn kef_sheet<'s>(
+        &'s self,
+        view: &View<'_>,
+        s: &'static Strings,
+    ) -> Option<faraday_present::FlowSheet<'s, crate::Step, Press>> {
+        let i = self.open_kef().filter(|&i| self.kef_options_offered(i))?;
+        let kef = self.kef();
+        if !kef.options_open {
+            return None;
+        }
+        let wires = OptionWires {
+            press: |p| FlowPress::Own(Press::KefOption(p)),
+            rounds: |t| FlowPress::Own(Press::KefRoundsKey(t)),
+            label: |t| FlowPress::Own(Press::KefLabelKey(t)),
+        };
+        Some(faraday_present::FlowSheet {
+            head: s.kef_form_options,
+            body: Content(kef.options.blocks(self.kef_plain(i, view), &wires, view, s)),
+            close: Press::KefOptions(false),
+            opening: 0,
+        })
+    }
+
     /// The card of seed `i`'s Krux code item.
     pub(crate) fn kef_blocks<'s>(
         &'s self,
@@ -72,6 +99,11 @@ impl BackUp {
                         }),
                     )));
                 }
+                blocks.push(Block::Rows(vec![RowModel::opens(
+                    Shown::plain(s.kef_form_options),
+                    Shown::made(kef.options.summary(self.kef_plain(i, view), s)),
+                    Offered::Yes(FlowPress::Own(Press::KefOptions(true))),
+                )]));
             }
             if let Some(said) = kef.said {
                 blocks.push(caution(said_words(said, s)));

@@ -107,6 +107,12 @@ impl State {
         }
     }
 
+    /// Whether the open scan offers the code its asker made as its sample: the Krux code item's
+    /// Scan my copy, in Practice (`docs/KEF.md` §15.1). The asker holds the code, so none is here.
+    pub(crate) fn own_code(&self, view: &View<'_>) -> bool {
+        view.mode.samples.is_some() && self.ask == Some(ScanFor::CheckKef)
+    }
+
     /// Whether the open scan takes Paste: any but a copy check (`ScanFor::Text`,
     /// `ScanFor::CheckCopy`, `ScanFor::CheckSeedQr`), which compares what the camera reads, and the Krux, vault entry and
     /// GPG paperkey scans, which `main` drew none on.
@@ -116,6 +122,7 @@ impl State {
                 ask,
                 ScanFor::Text
                     | ScanFor::CheckCopy
+                    | ScanFor::CheckKef
                     | ScanFor::CheckSeedQr { .. }
                     | ScanFor::Krux
                     | ScanFor::Entries
