@@ -477,6 +477,21 @@ pub fn place_seeds_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::place_seeds_vault()?)
 }
 
+/// A vault under the test vault's passphrase holding test key 1 with a passphrase, that
+/// key's wallet and a backup plan kept for it: the words on paper, the description on one stick and the
+/// passphrase on another. With it, the passphrase and the key's fingerprint.
+pub fn place_passphrase_vault() -> Result<(Vec<u8>, &'static str, String), KitError> {
+    let (file, fingerprint) = vault::place_passphrase_vault()?;
+    Ok((file, vault::PLACE_PASSPHRASE, fingerprint))
+}
+
+/// A vault under the test vault's passphrase holding the two codex32 shares given, the wallet of
+/// the key they make and a backup plan kept for it: the first share as text beside the description on
+/// one stick, the second as a picture on another.
+pub fn place_strings_vault() -> Result<(Vec<u8>, [&'static str; 2]), KitError> {
+    Ok((vault::place_strings_vault()?, vault::PLACE_STRINGS))
+}
+
 /// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
 /// plan kept for it: a share of the description on a stick at each of three places.
 pub fn place_shares_vault() -> Result<Vec<u8>, KitError> {
