@@ -16,20 +16,21 @@ use bitcoin::{Amount, ScriptBuf, Transaction, Txid, Witness, consensus};
 use zeroize::Zeroizing;
 
 /// A raw transaction, in hex text or in bytes, with whatever signature
-/// data it carries.
+/// data it carries. White space around either is ignored; bytes are read
+/// as they are first, since a transaction's own first or last byte (its
+/// version's or its lock time's) can be one that is white space in text.
 pub fn read_raw(bytes: &[u8]) -> Option<Transaction> {
     let trimmed = bytes.trim_ascii();
-    let raw = match core::str::from_utf8(trimmed).ok().and_then(|t| {
+    match core::str::from_utf8(trimmed).ok().and_then(|t| {
         let t = t.trim();
         let mut buf = Zeroizing::new(vec![0u8; t.len() / 2]);
         let n = faraday_crypto::hex::decode_into(t, &mut buf)?;
         buf.truncate(n);
         Some(buf)
     }) {
-        Some(decoded) => decoded,
-        None => Zeroizing::new(trimmed.to_vec()),
-    };
-    decode(&raw)
+        Some(decoded) => decode(&decoded),
+        None => decode(bytes).or_else(|| decode(trimmed)),
+    }
 }
 
 /// A transaction's bytes, read as Bitcoin Core reads them, with nothing
