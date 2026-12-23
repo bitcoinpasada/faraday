@@ -166,6 +166,31 @@ fn after_lock_and_write_every_stick_holds_the_key() {
     }
 }
 
+/// Invariant: A vault added to the plan once the key is made, and taken off again, leaves the backup as it was: Lock and write opens on Write at the next start and every stick is written with the key, for a GPG key and for Secure Boot keys.
+/// Regression: The round begun for the vault went on with none to fill, so Lock and write led back to Vaults every time and no stick was ever written.
+/// Owner: app
+#[test]
+fn a_vault_added_and_taken_off_again_leaves_the_backup_to_write() {
+    for (kind, kept) in KINDS.into_iter().enumerate() {
+        let mut run = ready(kept, 1);
+        forward(&mut run);
+        assert!(at_lock(&run), "the key is made: {:?}", run.texts());
+        for more in [true, false] {
+            open_card(&mut run, Step::Where);
+            press(&mut run, B::Vaults(more));
+            forward(&mut run);
+            assert_eq!(at_lock(&run), !more, "{:?}", run.texts());
+        }
+        forward(&mut run);
+        let sticks = every_stick_written(&run, &["one", "two"]);
+        if kind == 0 {
+            the_gpg_key_is_on(&sticks);
+        } else {
+            the_secure_boot_keys_are_on(&sticks);
+        }
+    }
+}
+
 /// The GPG key named "Test owner" is in the vault of each of `sticks`, and its public key on one.
 fn the_gpg_key_is_on(sticks: &[Stick]) {
     let keys: Vec<String> = sticks

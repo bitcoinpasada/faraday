@@ -10,12 +10,12 @@ use faraday_plan::text::plan_digest;
 use faraday_plan::{At, What};
 use faraday_text::Text;
 
-use crate::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::sticks::{Lack, Problem, Subject};
 use crate::tests::plan_after_lock::{
     Holds, SEEDS, answers, at_lock, change, past_the_lock, vault_holding, written,
 };
+use crate::{BackupFlow, Own};
 
 /// The vault owner with `open` open, after a lock that sealed `sealed`.
 struct Owner {
@@ -114,6 +114,39 @@ fn a_vault_the_key_was_deleted_from_is_not_written() {
     let _ = f.notice(&Notice::Shared(&edited), &view.ctx());
     let f = after_a_lock(f, Some(salt));
     assert_eq!(f.step, Step::Vaults);
+}
+
+/// A key's flow at its Lock card with a vault added to its plan, Continue pressed, and the vault
+/// taken off again.
+fn added_and_taken_off() -> BackupFlow {
+    let view = TestView::device();
+    let mut f = made_in([9; 32]);
+    let mut vaults = |more| {
+        f.live.open = Some(Step::Where);
+        let _ = f.own(Own::Vaults(more), &view.ctx());
+        if more {
+            assert!(f.forward(&view.ctx()).is_ok());
+            assert_eq!((f.step, f.adding), (Step::Vaults, true));
+        }
+    };
+    vaults(true);
+    vaults(false);
+    f
+}
+
+/// Invariant: A vault added to a made key's plan and taken off again leaves no round: Continue leads to the lock, and a lock with no Continue leads to the writes once it sealed the key's vault; with that vault not sealed the flow stays where it is unlocked.
+/// Regression: The round went on with no vault to fill, so every lock led back to Vaults and the key's sticks were never written.
+/// Owner: app
+#[test]
+fn a_vault_taken_off_again_ends_a_keys_round() {
+    let mut f = added_and_taken_off();
+    assert!(f.forward(&TestView::device().ctx()).is_ok());
+    assert_eq!((f.step, f.adding), (Step::Lock, false));
+
+    let f = after_a_lock(added_and_taken_off(), Some([9; 32]));
+    assert_eq!((f.step, f.adding), (Step::Write, false));
+    let f = after_a_lock(added_and_taken_off(), None);
+    assert_eq!((f.step, f.adding), (Step::Vaults, true));
 }
 
 /// What the first stick of `f` cannot be written for: the vault, and what it lacks where known.
