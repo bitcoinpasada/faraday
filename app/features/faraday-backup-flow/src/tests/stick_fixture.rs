@@ -294,8 +294,15 @@ impl Desk {
                     msgs.push(reply(Done::Session(session::Done::ToFiles(Ok(())))).0);
                     continue;
                 }
+                // The last stick written releases the keys that are not here.
+                if let AnyChange::Session(session::Change::ReleaseAway(_)) = what {
+                    msgs.push(reply(Done::Session(session::Done::ReleaseAway(()))).0);
+                    continue;
+                }
                 let AnyChange::Session(session::Change::TakeFile(take)) = what else {
-                    panic!("the flow changed something other than a take or a move to Files");
+                    panic!(
+                        "the flow changed something other than a take, a move to Files or a release"
+                    );
                 };
                 let name = outbox_name(cx, take.0);
                 let bytes = self

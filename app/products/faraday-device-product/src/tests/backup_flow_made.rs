@@ -166,6 +166,31 @@ fn after_lock_and_write_every_stick_holds_the_key() {
     }
 }
 
+/// Invariant: A vault added to the plan once the key is made, and taken off again, leaves the backup as it was: Lock and write opens on Write at the next start and every stick is written with the key, for a GPG key and for Secure Boot keys.
+/// Regression: The round begun for the vault went on with none to fill, so Lock and write led back to Vaults every time and no stick was ever written.
+/// Owner: app
+#[test]
+fn a_vault_added_and_taken_off_again_leaves_the_backup_to_write() {
+    for (kind, kept) in KINDS.into_iter().enumerate() {
+        let mut run = ready(kept, 1);
+        forward(&mut run);
+        assert!(at_lock(&run), "the key is made: {:?}", run.texts());
+        for more in [true, false] {
+            open_card(&mut run, Step::Where);
+            press(&mut run, B::Vaults(more));
+            forward(&mut run);
+            assert_eq!(at_lock(&run), !more, "{:?}", run.texts());
+        }
+        forward(&mut run);
+        let sticks = every_stick_written(&run, &["one", "two"]);
+        if kind == 0 {
+            the_gpg_key_is_on(&sticks);
+        } else {
+            the_secure_boot_keys_are_on(&sticks);
+        }
+    }
+}
+
 /// The GPG key named "Test owner" is in the vault of each of `sticks`, and its public key on one.
 fn the_gpg_key_is_on(sticks: &[Stick]) {
     let keys: Vec<String> = sticks
@@ -451,6 +476,36 @@ fn no_vault_holds_a_key(run: &Run) {
     assert!(!vaults[0].is_empty(), "test.kdbx holds what it held");
     let keys: Vec<_> = vaults.iter().map(|v| keys_in(v)).collect();
     assert_eq!(keys, vec![0; keys.len()]);
+}
+
+/// Whether the flow on the screen offers Cancel, on its bar or in the ⋮ menu.
+pub(super) fn cancel_offered(run: &mut Run) -> bool {
+    let cancel = |p: &Press| *p == flow(FlowPress::Cancel);
+    if run.draws_where(cancel) {
+        return true;
+    }
+    let more = Press::App(AppPress::More);
+    if !run.draws_where(|p| *p == more) {
+        return false;
+    }
+    run.touch(&more);
+    run.rest();
+    let offered = run.draws_where(cancel);
+    run.input(Input::Back);
+    run.rest();
+    offered
+}
+
+/// Invariant: A backup flow offers Cancel until its key is made, and none from then on: it ends only by finishing.
+/// Regression: Cancel was offered for a made key and took the flow away, so nothing was left to write its sticks or to release it, and its vaults said the backup was done.
+/// Owner: app
+#[test]
+fn a_flow_whose_key_is_made_offers_no_cancel() {
+    let mut run = ready(kept_secure_boot_in, 2);
+    assert!(cancel_offered(&mut run), "{:?}", run.texts());
+    forward(&mut run);
+    assert!(at_lock(&run), "{:?}", run.texts());
+    assert!(!cancel_offered(&mut run), "{:?}", run.texts());
 }
 
 /// Invariant: Cancel while the keys are being made ends the flow: the keys that come after go into no vault and no enrolment file waits in the Outbox.

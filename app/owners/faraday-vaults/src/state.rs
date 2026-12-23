@@ -1023,6 +1023,10 @@ pub struct State {
     /// the seal.
     #[lock(session)]
     pub(crate) amounts: Amounts,
+    /// The marks "backup pending" this session's locks made, and the files they are in: hashes
+    /// alone, carried by their entry.
+    #[lock(public)]
+    pub(crate) pending_marks: crate::pending::Marks,
     /// The vault being sealed alone for a new passphrase, until its seal ends: sealed, its Unlock
     /// opens for the one unlock with the new passphrase (F301).
     #[lock(public)]
@@ -1085,6 +1089,7 @@ impl State {
             scan_by: None,
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
+            pending_marks: crate::pending::Marks::start(carried),
             rekeying: None,
         }
     }

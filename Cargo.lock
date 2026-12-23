@@ -2707,6 +2707,7 @@ dependencies = [
  "faraday-organisms",
  "faraday-ots",
  "faraday-paper",
+ "faraday-plan",
  "faraday-port",
  "faraday-present",
  "faraday-psbt",

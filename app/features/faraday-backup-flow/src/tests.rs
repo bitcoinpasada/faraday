@@ -13,6 +13,7 @@ use faraday_present::wallet_files::seed_stick_name;
 mod another_vault;
 mod boot_part_stick;
 mod checked_stick_sheet;
+mod copy_key;
 mod fewest_sticks;
 mod files_on_sticks;
 mod first_vault_by_itself;

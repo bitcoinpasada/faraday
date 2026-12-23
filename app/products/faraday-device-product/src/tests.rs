@@ -291,11 +291,13 @@ mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
 mod vault_head;
+mod vault_hold;
 #[cfg(test)]
 mod vault_loads;
 mod vault_memory;
 mod vault_moved_rekey;
 mod vault_older;
+mod vault_online_mark;
 mod vault_rekey;
 mod vault_row_load;
 mod vault_save_panel;
@@ -1654,7 +1656,11 @@ fn with_the_vault_loaded() -> Run {
 }
 
 fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
-    let mut run = at_vaults_at(size);
+    all_loaded(at_vaults_at(size))
+}
+
+/// The one vault on Vaults' list unlocked, and everything its Load sheet offers loaded.
+fn all_loaded(mut run: Run) -> Run {
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(|p| {
@@ -1665,11 +1671,7 @@ fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
             ))
         )
     });
-    for n in 0..64 {
-        if run.draws_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n))) {
-            run.touch_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n)));
-        }
-    }
+    // Every record of the vaults given here loads at unlock, so the sheet opens with all of it ticked.
     run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
     run.after_the_slide();
     run

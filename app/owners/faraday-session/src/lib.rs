@@ -13,10 +13,12 @@ mod compare;
 mod files;
 mod found;
 mod held;
+mod holds;
 mod kef;
 mod model;
 mod msg;
 mod node;
+mod online;
 mod page;
 mod passphrase;
 mod present;
@@ -64,8 +66,14 @@ pub const JOBS: &[JobKind] = &[
     node::NODE,
     held::HELD_HASH,
     vault_key::VAULT_KEY,
+    online::MADE_ONLINE,
 ];
 /// What the feature carries through a lock.
-pub const CARRY: &[CarryName] = &[files::SECRET_OUT, files::PUBLIC_PICTURES, wallets::CHECKED];
+pub const CARRY: &[CarryName] = &[
+    files::SECRET_OUT,
+    files::PUBLIC_PICTURES,
+    wallets::CHECKED,
+    holds::COPIED,
+];
 /// Where each page and sheet remembers its scroll.
 pub const ANCHORS: &[Anchor] = &[];
