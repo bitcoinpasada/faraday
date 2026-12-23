@@ -452,7 +452,8 @@ inserted before step 2.
 
 - **One step's card at a time** on the flow container (FLOW-CONTAINER;
   DESIGN §4.14), the head reading the kind ("Secure Boot keys", "GPG
-  key", "Bitcoin wallet") then "Step 2" (no total: the cards a plan
+  key") or a wallet's name ("Backup of Savings"; "Bitcoin wallet" for one
+  with no name) then "Step 2" (no total: the cards a plan
   skips change it); the earlier cards are rows in Your choices, "{card}"
   and its value, a press on one opening it. Steps 2 and 6 hold one
   sub-card per stick, each closing with its place and label when done.

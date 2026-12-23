@@ -1412,13 +1412,17 @@ impl ShowFlow for BackupFlow {
         })
     }
 
-    /// The kind of key the flow backs up, before the step count.
-    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
+    /// What the flow backs up, before the step count: a named wallet by its name, any other key by
+    /// its kind.
+    fn page_title(&self, show: &Show<'_>) -> Option<Text> {
         let s = show.strings();
-        Some(if self.restore.is_some() {
-            s.gpg_restore_title
-        } else {
-            kind_name(s, self.kind)
+        let named = self.wallet.as_ref().filter(|w| !w.name.is_empty());
+        Some(match named {
+            _ if self.restore.is_some() => Text::of(s.gpg_restore_title),
+            Some(w) if self.kind.is_wallet() => {
+                Text::fill(s.sidebar_flow_backup_wallet, &[w.name.as_str()])
+            }
+            _ => Text::of(kind_name(s, self.kind)),
         })
     }
 }

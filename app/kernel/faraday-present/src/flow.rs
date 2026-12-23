@@ -199,7 +199,7 @@ where
     }
 
     /// The flow's own page title, which the container's heading carries before the step count.
-    fn page_title(&self, _show: &Show<'_>) -> Option<&'static str> {
+    fn page_title(&self, _show: &Show<'_>) -> Option<Text> {
         None
     }
 
@@ -899,7 +899,7 @@ where
         match inner.page_title(show) {
             Some(title) => Shown::made(Text::fill(
                 strings.flow_titled_step,
-                &[title, count.as_str()],
+                &[title.as_str(), count.as_str()],
             )),
             None => Shown::made(count),
         }

@@ -46,7 +46,11 @@ fn written(vault: Vec<u8>, names: &[&str], held: &[&str]) -> Vec<Vec<(String, Ve
         let hold = BackUp::Plain(PlainPress::Hold);
         run.hold(&super::back_up(faraday_present::FlowPress::Own(hold)));
     }
-    assert_eq!(after_the_lock(&run).page(), backup_flow_page());
+    let mut after = after_the_lock(&run);
+    assert_eq!(after.page(), backup_flow_page());
+    let headed = after.page_lines().join(" ");
+    let backup_of = EN.sidebar_flow_backup_wallet.replace("{}", "");
+    assert!(headed.contains(&backup_of), "{headed}");
     let (_kit, next) = sticks_put_in(&run, names);
     let on = |stick: &&str| {
         let written = next.fixtures.written().iter();
