@@ -5,7 +5,9 @@
 //! that stick's files (F203).
 
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{FileView, Release, TakeFile, ToFiles, WaitingItem};
+use faraday_kernel::session::{
+    FileKind, FileView, Release, RemoveFile, TakeFile, ToFiles, WaitingItem,
+};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, Public, Underway, View};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
@@ -941,6 +943,13 @@ impl BackupFlow {
         };
         let mut fx = FlowFx::<BackupFlow>::none();
         for f in view.session.outbox().iter().filter(|f| wrote(&f.name)) {
+            // An older copy of the vault, under any name, would be there to unlock by mistake.
+            let inbox = view.session.inbox().iter();
+            for old in
+                inbox.filter(|o| o.kind == FileKind::Vault && view.vaults.same_vault(o.id, f.id))
+            {
+                fx = fx.change(RemoveFile(old.id), (), |(), _| FlowMsg::Own(Own::Released));
+            }
             fx = fx.change(ToFiles(f.id), (), |(), _| FlowMsg::Own(Own::Released));
         }
         fx

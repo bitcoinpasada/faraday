@@ -570,38 +570,50 @@ fn another_a() -> String {
 /// Owner: app
 #[test]
 fn a_file_no_stick_would_get_stops_the_plan() {
-    for beside in [false, true] {
-        let mut run = at_the_plan_with_a_passphrase();
-        run.watch_text();
-        board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
-        board(&mut run, BoardPress::Customize);
-        let vaults_place = (0..2).find(|&p| {
-            let vault = own(BackUp::Board(Box::new(BoardPress::Zone(Zone::Files(p, 0)))));
-            run.scroll_to(&vault);
-            has(&run, &vault)
-        });
-        let vaults_place = vaults_place.expect("the vault's stick takes files");
-        let zone = if beside {
-            Zone::Files(vaults_place, 0)
-        } else {
-            Zone::NewStick(0)
-        };
-        add(&mut run, Thing::Pass(0), zone);
-        forward(&mut run);
-        let why = EN.backup_file_not_written.replace("{}", "");
-        let lines = run.page_lines();
-        assert!(lines.iter().any(|l| l.contains(why.trim())), "{lines:?}");
-        assert!(!has(&run, &own(BackUp::Open(Item::Templates))), "{lines:?}");
-        assert!(run.fixtures.kept().is_none(), "nothing is locked");
-        // The rest of the plan stands: the file off its stick is all it takes.
-        let zones = [zone, Zone::Files(0, 0), Zone::Files(0, 1)];
-        let off = |z| own(BackUp::Board(Box::new(BoardPress::Off(z, Thing::Pass(0)))));
-        let on = zones.into_iter().find(|&z| {
-            run.scroll_to(&off(z));
-            has(&run, &off(z))
-        });
-        press(&mut run, &off(on.expect("the file is still on its stick")));
-        forward(&mut run);
-        assert!(has(&run, &own(BackUp::Open(Item::Templates))));
-    }
+    a_passphrase_file_stops_the_plan(false);
+}
+
+/// Invariant: A passphrase as a file on the stick that keeps the vault makes no checklist either, and the vault's own file does not stand for it.
+/// Regression: The stick was not empty, so it read written with the vault alone and the passphrase's file was on none.
+/// Owner: app
+#[test]
+fn a_file_beside_a_vault_that_no_stick_would_get_stops_the_plan() {
+    a_passphrase_file_stops_the_plan(true);
+}
+
+/// The passphrase put as a file on the vault's stick (`beside`) or on one of its own: Continue makes no
+/// checklist and says why, nothing is locked, and with the file off its stick the plan goes on.
+fn a_passphrase_file_stops_the_plan(beside: bool) {
+    let mut run = at_the_plan_with_a_passphrase();
+    run.watch_text();
+    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    board(&mut run, BoardPress::Customize);
+    let vaults_place = (0..2).find(|&p| {
+        let vault = own(BackUp::Board(Box::new(BoardPress::Zone(Zone::Files(p, 0)))));
+        run.scroll_to(&vault);
+        has(&run, &vault)
+    });
+    let vaults_place = vaults_place.expect("the vault's stick takes files");
+    let zone = if beside {
+        Zone::Files(vaults_place, 0)
+    } else {
+        Zone::NewStick(0)
+    };
+    add(&mut run, Thing::Pass(0), zone);
+    forward(&mut run);
+    let why = EN.backup_file_not_written.replace("{}", "");
+    let lines = run.page_lines();
+    assert!(lines.iter().any(|l| l.contains(why.trim())), "{lines:?}");
+    assert!(!has(&run, &own(BackUp::Open(Item::Templates))), "{lines:?}");
+    assert!(run.fixtures.kept().is_none(), "nothing is locked");
+    // The rest of the plan stands: the file off its stick is all it takes.
+    let zones = [zone, Zone::Files(0, 0), Zone::Files(0, 1)];
+    let off = |z| own(BackUp::Board(Box::new(BoardPress::Off(z, Thing::Pass(0)))));
+    let on = zones.into_iter().find(|&z| {
+        run.scroll_to(&off(z));
+        has(&run, &off(z))
+    });
+    press(&mut run, &off(on.expect("the file is still on its stick")));
+    forward(&mut run);
+    assert!(has(&run, &own(BackUp::Open(Item::Templates))));
 }

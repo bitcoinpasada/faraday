@@ -701,7 +701,8 @@ and matched. A write made on the stick visit page does not count
   bytes under its name are refused too; made again on the wallet's own
   Public files, which past the lock makes with the plan's answers (as many
   keys left off each split sheet), it is the plan's from then on. At Done
-  every file written moves from the Outbox to Files, the vaults with them:
+  every file written moves from the Outbox to Files, the vaults with them,
+  each in place of older copies of the same vault there:
   the next lock drops a seed's file there, and a copy deleted off its stick
   is written again from there.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and

@@ -4,8 +4,9 @@
 use faraday_app_test::{TestView, changed, seen};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, WaitingItem};
-use faraday_kernel::shared::AnyChange;
-use faraday_kernel::{Carried, StepFlow as _};
+use faraday_kernel::shared::{AnyChange, vaults};
+use faraday_kernel::{Carried, FileId, StepFlow as _};
+use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
@@ -447,6 +448,59 @@ fn a_seeds_file_leaves_nothing_behind() {
         .collect();
     let want = ["home.kdbx", SEED].map(|n| Some(n.to_owned()));
     assert_eq!(moved, want);
+}
+
+/// The vault owner, who knows the Inbox's first vault for an older copy of the Outbox's.
+struct Copies(OpenVaults);
+
+impl vaults::Read for Copies {
+    fn open(&self) -> &OpenVaults {
+        &self.0
+    }
+
+    fn current(&self) -> Option<VaultId> {
+        None
+    }
+
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+
+    fn same_vault(&self, a: FileId, b: FileId) -> bool {
+        (a, b) == (FileId::minted(100), FileId::minted(0))
+    }
+}
+
+/// Invariant: At Done an older copy in Files of a vault the backup wrote goes, whatever its name, and another vault's file stays.
+/// Regression: The older copy stayed in Files beside the new one, to be unlocked by mistake later.
+/// Owner: app
+#[test]
+fn an_older_copy_of_a_written_vault_leaves_files() {
+    let (open, _) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let (mut f, k) = seeds_stick_left();
+    f.slots[k].written = Some(on_stick(&[SEED]));
+    let view = TestView::device()
+        .with_outbox_vault("home.kdbx")
+        .with_inbox_file("before.kdbx", session::FileKind::Vault)
+        .with_inbox_file("another.kdbx", session::FileKind::Vault)
+        .with_vaults(Box::new(Copies(open)));
+    let cx = view.ctx();
+    let new = cx.view.session.outbox()[0].id;
+    let old = cx.view.session.inbox()[0].id;
+    assert!(cx.view.vaults.same_vault(old, new));
+    let Ok(fx) = f.forward(&cx) else {
+        panic!("every stick is written: on to Done");
+    };
+    let mut changes = seen(fx).changes.into_iter().map(|c| changed(c).0);
+    assert!(matches!(
+        changes.next(),
+        Some(AnyChange::Session(session::Change::RemoveFile(session::RemoveFile(id)))) if id == old
+    ));
+    assert!(matches!(
+        changes.next(),
+        Some(AnyChange::Session(session::Change::ToFiles(session::ToFiles(id)))) if id == new
+    ));
+    assert!(changes.next().is_none());
 }
 
 /// Invariant: A public file put after the lock under the name of one handed over, with other bytes, is not written: the stick is refused with its name, over a later lock too, until this wallet's own Public files makes the file again; another wallet's making of one changes nothing.
