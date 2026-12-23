@@ -65,15 +65,35 @@ impl BackupFlow {
         });
         part.stick = files.collect();
         for s in &mut self.slots {
-            let Some(at) = target_stick(&m.map, s.target) else {
-                continue;
-            };
-            for what in holds_at(&m.map, at).into_iter().filter(|w| is_file(*w)) {
-                for name in made_as(&part.stick, what) {
-                    if !s.files.contains(name) {
-                        s.files.push(name.clone());
-                    }
+            for name in kept_on(&part.stick, m, s.target) {
+                if !s.files.contains(&name) {
+                    s.files.push(name);
                 }
+            }
+        }
+    }
+
+    /// The plan became `a`, mapped as `m`, past the lock: the public files go to the stick it names
+    /// for them now, each file made for a place to the stick that keeps it there now, and a stick
+    /// given other files than it had is to write again.
+    pub(crate) fn files_moved(&mut self, a: &Answers, m: &Mapped) {
+        let on = self
+            .wallet_public_target()
+            .filter(|_| public_stick_on(a, m));
+        let stick = self.wallet.as_ref().map_or(&[][..], |w| &w.stick);
+        for s in &mut self.slots {
+            let mut files = s.files.clone();
+            files.retain(|n| !self.public.contains(n) && !stick.iter().any(|f| f.name == *n));
+            let public = self.public.iter().filter(|_| on == Some(s.target)).cloned();
+            for name in public.chain(kept_on(stick, m, s.target)) {
+                if !files.contains(&name) {
+                    files.push(name);
+                }
+            }
+            let same = files.len() == s.files.len() && files.iter().all(|n| s.files.contains(n));
+            if !same {
+                s.files = files;
+                s.written = None;
             }
         }
     }
@@ -245,6 +265,17 @@ impl BackupFlow {
 fn seed_of(what: What) -> Option<usize> {
     let string = faraday_plan::codex32::string_of(what).map(|(i, _)| i);
     what.seed_stick_file_seed().or(string)
+}
+
+/// The names of the files, of those made for `stick`s at places, that the plan mapped as `m` keeps on
+/// the stick `target`.
+fn kept_on(stick: &[OnStick], m: &Mapped, target: Target) -> Vec<Text> {
+    let at = target_stick(&m.map, target);
+    at.into_iter()
+        .flat_map(|at| holds_at(&m.map, at))
+        .filter(|what| is_file(*what))
+        .flat_map(|what| made_as(stick, what).cloned())
+        .collect()
 }
 
 /// The names of the files `what` was made as.

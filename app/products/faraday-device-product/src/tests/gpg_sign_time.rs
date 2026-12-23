@@ -167,3 +167,29 @@ fn set_the_time_left_is_not_opened_again_by_forward() {
     run.rest();
     assert_eq!(run.page(), page, "nothing to open");
 }
+
+/// Invariant: A file signed by the hold on Sign with {key} is offered with Show as QR, which shows the signature on the app's code sheet with what it signs; Save picture puts {file}.asc.png in the Outbox beside {file}.asc, and Done shows the signing page again with the signature still offered.
+/// Regression: the signature's code was drawn on the page with no picture to save (`docs/QR.md` §4).
+/// Owner: app
+#[test]
+fn a_signature_made_is_shown_on_the_code_sheet_and_saved_as_a_picture() {
+    let mut run = at_the_sign_sheet();
+    run.hold(&gpg(faraday_gpg::Press::SignHold));
+    run.rest();
+    let code = gpg(faraday_gpg::Press::SignatureCode(0));
+    run.scroll_to(&code);
+    run.touch(&code);
+    run.rest();
+    let title = EN.gpg_gpg_signature.replace("{}", "release.pdf");
+    assert!(run.texts().contains(&title), "{:?}", run.texts());
+    super::outbox_crossing::save_the_picture(&mut run);
+    assert!(run.draws_where(|p| *p == code), "{:?}", run.texts());
+    let (mut names, _) = super::outbox_crossing::locked(&mut run);
+    names.sort();
+    assert!(
+        ["release.pdf.asc", "release.pdf.asc.png"]
+            .iter()
+            .all(|n| names.iter().any(|have| have == n)),
+        "{names:?}"
+    );
+}

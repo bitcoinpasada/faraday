@@ -28,6 +28,10 @@ pub enum Stays {
     WasThere(usize),
     /// It takes out of this vault of the plan a key another wallet there uses.
     OtherWallet(usize),
+    /// It takes a seed or its passphrase off the last place that keeps it.
+    Nowhere,
+    /// The backup is finished: its plan is what was written.
+    Done,
 }
 
 /// Whether the plan `m` keeps any of the description, whole or a share, on paper or in a file.
@@ -134,7 +138,7 @@ enum Foreign {
 
 impl BackupFlow {
     /// A wallet's backup past its lock and not done, whose plan may change with no write running.
-    fn plan_changes(&self) -> bool {
+    pub(crate) fn plan_changes(&self) -> bool {
         self.kind.is_wallet()
             && self.made
             && self.step != Step::Done
@@ -168,7 +172,23 @@ impl BackupFlow {
             (self.plan, self.slots) = kept;
             return Err(why);
         }
+        // As Make the checklist asks before the lock, and not of a held key alone: of a seed whose key
+        // was not here at the lock too.
+        let mut all = shape.clone();
+        all.seeds.iter_mut().for_each(|x| x.here = true);
+        let nowhere = |m: &Mapped, s| faraday_plan::kept_nowhere_on(&all, m, &[s]).is_some();
+        if (0..shape.seeds.len()).any(|s| nowhere(&now, s) && !nowhere(&was, s)) {
+            (self.plan, self.slots) = kept;
+            return Err(Stays::Nowhere);
+        }
+        self.put_by((&shape, &from, &was));
+        // What stopped the last copy, and what a vault was last sealed without, are of the plan
+        // before.
+        self.live.make_why = None;
+        let same =
+            |v: usize| sealed_marks(&was, &shape, &from, v) == sealed_marks(&now, &shape, to, v);
         if let Some(w) = self.wallet.as_mut() {
+            w.lacks.retain(|(v, _)| same(*v));
             w.answers = to.to_text();
             // Split another way, each share is another text, which cannot be made here.
             if from.split != to.split || from.omit != to.omit {
@@ -176,10 +196,52 @@ impl BackupFlow {
             }
         }
         self.live.reading = None;
+        // The public files go to the stick the plan names now, and what each stick is owed is worked
+        // out of it again.
+        self.files_moved(to, &now);
         self.owe(&shape, to, &now);
         self.unseal_changed(&shape, to, &now);
         self.made_plan_changed(false);
+        self.end_empty_round();
+        self.round_takes(&shape, to, &now);
         Ok(())
+    }
+
+    /// A round with no vault left to fill, the vault added taken off the plan again, is over: the
+    /// flow is back at its writes, or at the lock where a vault of the plan is not sealed.
+    pub(crate) fn end_empty_round(&mut self) {
+        if !self.adding || !self.round_vaults().is_empty() {
+            return;
+        }
+        self.adding = false;
+        let sealed = |v: &usize| self.vault_sealed(*v);
+        self.step = if self.plan.used_vaults().iter().all(sealed) {
+            Step::Write
+        } else {
+            Step::Lock
+        };
+    }
+
+    /// Costs a map of the plan for a wallet's flow in its round: what each vault the round fills
+    /// takes, worked out again at a start.
+    pub(crate) fn round_again(&mut self, c: &Compute) {
+        let kept = self.wallet.as_ref().filter(|_| self.adding);
+        if let Some((shape, a)) = kept.and_then(|w| Some((w.shape.shape(), w.answers()?))) {
+            let m = Mapped::of(c, &shape, &a);
+            self.round_takes(&shape, &a, &m);
+        }
+    }
+
+    /// What each vault the round fills takes of the plan `a`, mapped as `m`.
+    fn round_takes(&mut self, shape: &Shape, a: &Answers, m: &Mapped) {
+        let takes = self
+            .round_vaults()
+            .into_iter()
+            .map(|v| (v, sealed_marks(m, shape, a, v)))
+            .collect();
+        if let Some(w) = self.wallet.as_mut() {
+            w.takes = takes;
+        }
     }
 
     /// The plan drawn from the answers `a` mapped as `m`: what the flow knows of each vault stays,
@@ -267,6 +329,31 @@ impl BackupFlow {
         })
     }
 
+    /// The plan `was` is about to change: what it put in a vault that is still to fill may be there
+    /// by the person's hand, though no lock found it whole. It is looked for when the vault is sealed
+    /// (`still_holds`), and stands in the way of no change: nothing says that it is there.
+    fn put_by(&mut self, (shape, a, was): (&Shape, &Answers, &Mapped)) {
+        let filling = self.plan.used_vaults().into_iter();
+        let filling: Vec<usize> = filling.filter(|v| !self.made_in.contains(v)).collect();
+        let Some(part) = self.wallet.as_mut() else {
+            return;
+        };
+        for v in filling {
+            let at = part.put.iter().position(|(u, _)| *u == v);
+            let at = at.unwrap_or_else(|| {
+                part.put.push((v, Vec::new()));
+                part.put.len() - 1
+            });
+            let marks = &mut part.put[at].1;
+            let more = sealed_marks(was, shape, a, v);
+            for mark in more {
+                if !marks.contains(&mark) {
+                    marks.push(mark);
+                }
+            }
+        }
+    }
+
     /// Each vault the key was made in whose contents in the plan are not what it was sealed with is
     /// one to fill: its sealing is no copy of it, and its sticks are not written.
     fn unseal_changed(&mut self, shape: &Shape, a: &Answers, m: &Mapped) {
@@ -287,6 +374,7 @@ impl BackupFlow {
             .collect();
         self.made_in.retain(|v| !stale.contains(v));
         self.sealing.retain(|s| !stale.contains(&s.vault));
+        self.live.unsealed.retain(|v| !stale.contains(v));
         if let Some(w) = self.wallet.as_mut() {
             w.lacks.retain(|(v, _)| !stale.contains(v));
         }

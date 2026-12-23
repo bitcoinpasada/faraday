@@ -2066,6 +2066,36 @@ fn a_read_only_vault_offers_no_add() {
     }
 }
 
+/// Invariant: a vault that holds records offers to add every kind, whichever kind is shown; adding a GPG key to one that holds none begins its flow and leaves the GPG keys shown, with Restore from a paperkey under them.
+/// Regression: only the kind shown could be added, and a kind that held nothing was not listed, so a vault with an entry and no GPG key offered no way to make or restore one.
+/// Owner: app
+#[test]
+fn a_vault_with_records_offers_every_kind_to_add() {
+    let h = held();
+    let mut state = open(&h);
+    for shown in 0..crate::kinds::KINDS.len() {
+        press(&h, &mut state, Press::Kind(shown));
+        let drawn = presses(&h, &state);
+        for k in 0..crate::kinds::KINDS.len() {
+            let add = if k == shown {
+                Press::Add
+            } else {
+                Press::AddKind(k)
+            };
+            assert!(drawn.iter().any(|(p, _)| *p == add), "{k} from {shown}");
+        }
+    }
+    press(&h, &mut state, Press::Kind(2));
+    let restore = |state: &State| {
+        presses(&h, state)
+            .iter()
+            .any(|(p, _)| *p == Press::RestoreGpg)
+    };
+    assert!(!restore(&state));
+    press(&h, &mut state, Press::AddKind(4));
+    assert!(restore(&state));
+}
+
 fn held_store() -> (OpenVaults, VaultId) {
     let mut store = OpenVaults::default();
     let stretched = StretchJob::open(file().clone(), SecretText::of("abc")).run(test_compute());

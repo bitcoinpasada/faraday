@@ -214,6 +214,11 @@ impl Feature for Wallets {
                 Self::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
                     .out(Out::Open(Page::SpendBackup))
             }
+            Msg::StringKept => {
+                let own = faraday_backup_flow::Own::StringKept;
+                Self::update(state, Msg::BackupFlow(FlowMsg::Own(own)), cx)
+                    .out(Out::Open(Page::BackupFlow))
+            }
             Msg::SpendAsks(ask) => spend_asks(state, ask, cx),
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::SpendBackup) => {
@@ -271,8 +276,16 @@ impl Feature for Wallets {
                 };
                 Self::update(state, Msg::BackupFlow(FlowMsg::Own(made)), cx)
             }
-            Msg::BackUpBegun { wallet, checksum } => {
-                let begun = faraday_backup_flow::Own::BackUpBegun { wallet, checksum };
+            Msg::BackUpBegun {
+                wallet,
+                checksum,
+                same,
+            } => {
+                let begun = faraday_backup_flow::Own::BackUpBegun {
+                    wallet,
+                    checksum,
+                    same,
+                };
                 let flow = Msg::BackupFlow(faraday_kernel::FlowMsg::Own(begun));
                 let told = when(built::CREATE, || {
                     let begun = faraday_create::Own::BackUpBegun(wallet);
@@ -574,6 +587,7 @@ impl Feature for Wallets {
             | Msg::SpendWords(_)
             | Msg::SpendCode(..)
             | Msg::SpendCame(_)
+            | Msg::StringKept
             | Msg::SpendAsks(_)
             | Msg::TypeWords
             | Msg::SlotTook(_)
@@ -1319,7 +1333,19 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         ))),
         // Back up begun on a wallet, from any of its ways in: Make a new wallet and the wallet's
         // backup flow hear it.
-        B::Begun { wallet, checksum } => Route::To(Msg::BackUpBegun { wallet, checksum }),
+        // Past its lock the plan is the flow's, which takes the change or says why not.
+        B::PlanChanged { checksum, to } => Route::To(Msg::BackupFlow(
+            faraday_kernel::FlowMsg::Own(faraday_backup_flow::Own::Plan { checksum, to }),
+        )),
+        B::Begun {
+            wallet,
+            checksum,
+            same,
+        } => Route::To(Msg::BackUpBegun {
+            wallet,
+            checksum,
+            same,
+        }),
     }
 }
 
@@ -1398,8 +1424,18 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
         B::LockAndWrite => Route::Up(Out::Lock),
         // The Make card needs the time checked this power-on: Set the time is the device's.
         B::SetTime => Route::Up(Out::SetTime),
+        B::AddKey(form) => Route::Up(Out::AddKey(form)),
+        B::TypeString(string) => Route::Up(Out::TypeString(string)),
         // Secure Boot keys are the Secure Boot feature's to make, which the keys area holds.
         B::MakeSecureBoot { by, owner } => Route::Up(Out::MakeSecureBoot { by, owner }),
+        // A backup past its lock: Back up shows the plan its flow keeps.
+        B::PlanNow(now) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::PlanNow(Box::new(faraday_backup::PlanNow {
+                checksum: now.checksum,
+                shape: now.shape,
+                answers: now.answers,
+            })),
+        ))),
         // The wallet's flow is past its lock: Back up keeps the marks it carried.
         B::MarksKept { wallet, marks } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::MarksKept {

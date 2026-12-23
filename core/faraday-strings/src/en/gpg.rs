@@ -10,9 +10,6 @@ macro_rules! words_gpg {
     gpg_this_computer_s: "This computer's clock is not known",
     /// Error in `gpg_make`.
     gpg_a_key_needs_a_name: "A key needs a name or an email",
-    /// Toast after Make the key, once the vault owner kept it (F32: the result says where it is
-    /// kept). `{}`: the vault's name.
-    gpg_made_kept: "Key made · kept in {} with its revocation certificate",
     /// Text in `gpg_code`. `{}`: `faraday_pgp::fingerprint_text(&key.fi…`.
     gpg_fingerprint: "Fingerprint {}",
     /// Error in `gpg_code`.
@@ -25,8 +22,6 @@ macro_rules! words_gpg {
     gpg_gpg_revocation: "GPG revocation certificate",
     /// Text in `gpg_code`.
     gpg_revocation_warning: "Whoever has it can revoke the key",
-    /// Error in `gpg_code`.
-    gpg_file_gone: "That file is no longer in Files",
     /// Text in `gpg_code`. `{}`: `item.name`.
     gpg_gpg_signature: "GPG signature · {}",
     /// Text in `gpg_code`. `{}`: `item.name`.
@@ -212,8 +207,6 @@ macro_rules! words_gpg {
     gpg_vault_changed: "Nothing was changed. The vault changed.",
     /// Said when a restore is pressed in Practice, which makes no secrets.
     gpg_practice_restores_nothing: "Practice restores no keys",
-    /// Said when a restore press comes with no public key chosen.
-    gpg_restore_no_public_key: "Choose its public key first",
     /// Said when a key cannot be restored with a stick in the way or the self-test not passed.
     gpg_restore_remove_first: "Remove the stick first",
     /// Said when a revoked key is asked to renew.

@@ -43,6 +43,7 @@ mod old_share_destroyed;
 mod old_support;
 mod paper_only_words_alone;
 mod plain_on_sticks;
+mod plan_of_the_flow;
 mod plans_differ;
 #[cfg(test)]
 mod strings_and_codes_on_sticks;

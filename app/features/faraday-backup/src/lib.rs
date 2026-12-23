@@ -58,7 +58,7 @@ pub use codex32::rules::{
     stick_name, stick_name_is, stick_names,
 };
 pub use key::seed_gives_wallet;
-pub use lock::{HandedVault, Handover, Returned};
+pub use lock::{HandedVault, Handover, PlanNow, Returned};
 pub use model::Model;
 pub use msg::{From, KeepPress, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};
 pub use old::Old;

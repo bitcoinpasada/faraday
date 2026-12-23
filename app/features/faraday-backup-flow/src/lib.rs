@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod board_host;
 mod edit;
 mod figures;
 mod flow;
@@ -27,6 +28,7 @@ mod msg;
 mod pills;
 mod plan;
 mod present;
+mod round_copy;
 mod sealings;
 mod seed_names;
 mod state;
@@ -56,14 +58,14 @@ use faraday_port::values::Anchor;
 
 pub use flow::{BackupFlow, Dropped};
 pub use gpg_name::{is_public_key, scanned_gpg_name};
-pub use handed::{Handed, HandedVault, Marked};
+pub use handed::{Handed, HandedVault, Marked, PlanNow};
 pub use holds::{HOLDS, Hold, Holds};
 pub use kept::{KEPT, Kept};
 pub use key_backup::KeyBackup;
 pub use kind::{Kind, MIN_PLACES, Step};
 pub use make::{Entry, KeysNotMade, MAKE, MadeKeys, MakeWhy};
 pub use model::Model;
-pub use msg::{LinePress, Msg, Out, Own, Press, RoomRead, Said, Wrote};
+pub use msg::{KeepPress, LinePress, Msg, Out, Own, Press, RoomRead, Said, Wrote};
 pub use pills::SticksWanted;
 pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_stick};
 pub use state::State;

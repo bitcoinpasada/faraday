@@ -54,6 +54,8 @@ mod selftest_toast;
 // Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
 #[cfg(test)]
 mod backup_release;
+#[cfg(test)]
+mod backup_round;
 mod backup_scan_waits;
 mod backup_seed_files;
 mod backup_sticks_read_back;

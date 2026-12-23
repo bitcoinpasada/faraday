@@ -1,6 +1,7 @@
+use faraday_board::BoardPress;
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::vaults::PutEveryRefused;
+use faraday_kernel::vaults::{CopyStop, FlowCreated, PutEveryRefused, WalletCopied};
 use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, ScanFor, Ticket, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
@@ -73,12 +74,20 @@ pub enum Own {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row: the file tried for it is given up.
     NoPassphrase(usize),
+    /// What the round's copy stopped for is typed back from its copy on paper: Add a key opens.
+    FromCopy,
+    /// The string Add a key was opened for is kept with its key: the copy goes on.
+    StringKept,
     /// A key typed in the passphrase field, from the route the runtime sends keys through (04
     /// §12.6.7): the character is the passphrase's, so the variant is withheld from the log.
     #[withheld]
     Key(Typed),
     /// The vault owner's answer to vault `v`'s unlock: the vault opened, or why it stays locked.
     Unlocked(usize, Result<VaultId, UnlockAnswer>),
+    /// **Make {vault}** on vault `v`'s row: Make a new vault opens for it.
+    Create(usize),
+    /// The vault owner's answer to it: the vault made, or none.
+    VaultMade(usize, Option<FlowCreated>),
     /// A press on the GPG key's name or email on the Make card: typing goes to it, its caret
     /// where the press placed it (the text field's press), else at its end.
     Entry(Entry, Option<faraday_text_field::Press>),
@@ -98,6 +107,12 @@ pub enum Own {
     /// The vault owner's answer to the key's write into the plan's vaults, all or none (its
     /// ticket): written into every one, or the vault that refused and why.
     Put(Ticket, Result<(), PutEveryRefused>),
+    /// The vault owner's answer to a wallet's **Copy the key** (its ticket): what the flow keeps of
+    /// the vaults filled, or why none was changed.
+    Copied(Ticket, Box<Result<WalletCopied, CopyStop>>),
+    /// A wallet file of Files read for that copy (its ticket). Withheld: a file's bytes.
+    #[withheld]
+    DescriptionRead(Ticket, Result<Bytes, faraday_keys::Refusal>),
     /// The Secure Boot feature's keys for the Make card's ask (its ticket), or why none were
     /// made. Withheld and boxed: the record holds the private keys.
     #[withheld]
@@ -110,9 +125,17 @@ pub enum Own {
     /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
-    /// The wallet's plan changed after its lock, on the board that shows it: the answers as the
-    /// change leaves them (`docs/BACKUP-FLOW.md` §15.8).
-    Plan(Box<faraday_plan::Answers>),
+    /// A wallet's plan changed after its lock on Back up's board: the wallet by its description's
+    /// checksum, and the answers as the change leaves them (`docs/BACKUP-FLOW.md` §15.8). Its flow,
+    /// this one or one beside it, takes the change or says why not.
+    Plan {
+        /// The wallet's descriptor checksum.
+        checksum: Text,
+        /// The plan's answers. Boxed: they are large.
+        to: Box<faraday_plan::Answers>,
+    },
+    /// A press on the board of a wallet's plan card, after its lock.
+    Board(Box<BoardPress>),
     /// Back up begun on a wallet: where this wallet's flow is past its lock, the marks it carried
     /// go back to Back up (`Out::MarksKept`).
     BackUpBegun {
@@ -120,6 +143,8 @@ pub enum Own {
         wallet: WalletId,
         /// The wallet's descriptor checksum.
         checksum: Text,
+        /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+        same: Text,
     },
     /// The wallet's Public files put this file in the Outbox, made from the plan's answers where the
     /// wallet's flow is past its lock: it is the plan's file of the name from now on.
@@ -224,6 +249,8 @@ pub enum Own {
     },
     /// **Save as {name}** on a vault's name taken by a file nothing proves (F203).
     SaveBeside,
+    /// A press on the sheet that asks what the seeds' records keep, before a wallet's copy.
+    Keep(KeepPress),
     /// The Sticks and vaults card's Vaults stepper: one more vault, or one fewer.
     Vaults(bool),
     /// The Sticks and vaults card's Sticks stepper: one more stick, or one fewer.
@@ -243,6 +270,18 @@ pub enum Own {
     Released,
     /// The vault owner saw to the vaults taken out of the plan after the key was made.
     LetGo,
+}
+
+/// A press on the sheet that asks, before a wallet's **Copy the key**, what the record of a seed
+/// with a codex32 set or a BIP-85 origin keeps.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum KeepPress {
+    /// Seed `.0` of the sheet's field `.1` kept or left out.
+    Tick(usize, usize),
+    /// **Save**: the copy goes on, the choices standing for the rest of this backup's start.
+    Save,
+    /// **Cancel**, or the sheet closed: nothing is copied.
+    Cancel,
 }
 
 /// What a stick did with a file's write.
@@ -305,6 +344,12 @@ pub enum Out {
     Reveal(Gate),
     /// Lock, and write on the other side of it: the Lock card's one press.
     LockAndWrite,
+    /// Add a key opens to type back what the round's copy lacks, on this key form's code where one
+    /// is told (`faraday_forms::Form::code`).
+    AddKey(Option<u8>),
+    /// Add a key opens for the one codex32 string the round's copy lacks, whose key is loaded; it
+    /// comes back as [`Own::StringKept`].
+    TypeString(faraday_kernel::session::WantedString),
     /// Show the open vault of this file of Files, by the name it shows.
     ShowVault(FileId, Text),
     /// The Make card needs the time checked this power-on: Set the time is shown.
@@ -317,6 +362,9 @@ pub enum Out {
         /// The owner as typed.
         owner: Text,
     },
+    /// The plan of a wallet's backup past its lock, as its flow keeps it: after `MarksKept`, and
+    /// after each change of it, so that Back up's board shows and changes that plan and no older one.
+    PlanNow(Box<crate::PlanNow>),
     /// The answer to `Own::BackUpBegun`: the wallet's flow is past its lock, and this is what the
     /// person marked done on its checklist before the lock (`docs/BACKUP-FLOW.md` §10.2).
     /// Boxed: the marks are many lists.
@@ -351,8 +399,12 @@ pub enum Press {
     PutOff,
     /// **Cancel** in Check it later's dialog, or the dialog closed.
     LaterCancel,
+    /// A press on the sheet that asks what the seeds' records keep.
+    Keep(KeepPress),
     /// **Close** on a checked stick's sheet, or the sheet closed.
     SheetClose,
+    /// A press on the board of a wallet's plan card.
+    Board(Box<BoardPress>),
     /// **Change the plan** under a card.
     ChangePlan,
     /// **Use another {stick}** on the stick refused at Write.
@@ -375,12 +427,16 @@ pub enum Press {
     UseFile(usize, FileId),
     /// **Open {vault}** on vault `v`'s row.
     Open(usize),
+    /// **Make {vault}** on vault `v`'s row.
+    Create(usize),
     /// A press on the passphrase field.
     Pass(pass::Press),
     /// **Unlock {vault}** on vault `v`'s row.
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row.
     NoPassphrase(usize),
+    /// **Add the key from its copy**, or **Type share D from its copy**.
+    FromCopy,
     /// A key typed in the passphrase field, by the field's own route.
     PassKey(Typed),
     /// The GPG key's name or email on the Make card.
@@ -417,7 +473,9 @@ impl core::convert::From<Press> for Own {
             Press::AskLater(s) => Own::AskLater(s),
             Press::PutOff => Own::PutOff,
             Press::LaterCancel => Own::LaterCancel,
+            Press::Keep(p) => Own::Keep(p),
             Press::SheetClose => Own::SheetClose,
+            Press::Board(p) => Own::Board(p),
             Press::ChangePlan => Own::ChangePlan,
             Press::UseAnother => Own::UseAnother,
             Press::SaveBeside => Own::SaveBeside,
@@ -429,9 +487,11 @@ impl core::convert::From<Press> for Own {
             Press::UseBoot(s) => Own::UseBoot(s),
             Press::UseFile(v, file) => Own::UseFile(v, file),
             Press::Open(v) => Own::Open(v),
+            Press::Create(v) => Own::Create(v),
             Press::Pass(p) => Own::Pass(p),
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
+            Press::FromCopy => Own::FromCopy,
             Press::PassKey(t) => Own::Key(t),
             Press::Entry(e) => Own::Entry(e, None),
             Press::EntryAt(e, p) => Own::Entry(e, Some(p)),

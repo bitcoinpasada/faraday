@@ -9,10 +9,11 @@ use faraday_kernel::{Carried, FileId, StepFlow as _};
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing, form};
 use faraday_present::wallet_files::{ReadBack, StickFile};
+use faraday_strings::EN;
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
-use super::plan_after_lock::{answers, past_the_lock, written};
+use super::plan_after_lock::{answers, change, past_the_lock, written};
 use super::stick_fixture::{Desk, Fixture, sha};
 use crate::flow_tests::reading;
 use crate::kind::{Kind, Step};
@@ -389,6 +390,78 @@ fn a_stick_with_nothing_to_write_is_refused() {
     assert!(matches!(sent, Err(Problem::Nothing)));
 }
 
+/// Invariant: Past the lock a change of the plan that puts a file on a stick, a vault's or one of its own, is refused as files that stay as made, and the plan, its sticks and what they carry stay as they were.
+/// Regression: Nothing held that a file put on a vault's stick after the lock is refused as paper is: it would be owed for good, and the backup could never end.
+/// Owner: app
+#[test]
+fn no_file_comes_or_goes_with_a_change_past_the_lock() {
+    let given = |map: &[Holds]| {
+        let mut f = past_the_lock(|h| {
+            h.answers = answers(map.to_vec());
+            h.public = handed(&[SHEET]);
+        });
+        f.sealing.push(home());
+        written(f)
+    };
+    for (was, to) in [
+        (plan(&[], &[]), plan(&[string()], &[])),
+        (plan(&[], &[]), plan(&[], &[words()])),
+    ] {
+        let mut f = given(&was);
+        let kept = (f.plan.clone(), f.slots.clone());
+        assert_eq!(change(&mut f, to), [EN.backup_flow_files_after_lock]);
+        assert!(f.plan == kept.0 && f.slots == kept.1);
+    }
+}
+
+/// Invariant: A vault's stick added past the lock leaves the public files on the stick the plan names for them, which stays written, and owes nothing.
+/// Regression: What each stick is owed was that of the plan before, so a changed plan's sticks could be owed a file they have, or none though they lack one.
+/// Owner: app
+#[test]
+fn a_change_past_the_lock_keeps_the_public_files_where_they_are() {
+    let mut sheet = plan(&[], &[]);
+    sheet[2].1.push(What::Sheet);
+    let view = TestView::device().with_outbox_named(SHEET);
+    let mut f = past_the_lock(|h| {
+        h.answers = answers(sheet.clone());
+        h.public = handed(&[SHEET]);
+    });
+    let own = [(Target::Public, vec![SHEET])];
+    assert_eq!(carried(&f), own);
+    let k = f.slots.iter().position(|s| s.target == Target::Public);
+    let k = k.expect("its slot");
+    f.slots[k].written = Some(on_stick(&[SHEET]));
+    sheet.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+    sheet.push((At::Vault(1), vec![What::Seed(0)]));
+    assert!(change(&mut f, sheet).is_empty());
+    assert_eq!(carried(&f), own);
+    assert_eq!(owed(&f, &view), Vec::<usize>::new());
+    let public = f.slots.iter().find(|s| s.target == Target::Public);
+    assert!(public.is_some_and(|s| s.written.is_some()));
+}
+
+/// Invariant: A change past the lock that moves the stick the plan names for the public files gives them to that stick, and the stick that had them, written, is to write again without them.
+/// Regression: The files stayed on the stick Lock and write gave them, which the plan on show no longer names, and the stick it names was written without them.
+/// Owner: app
+#[test]
+fn the_public_files_follow_a_plan_changed_past_the_lock() {
+    let mut map = plan(&[], &[]);
+    map[0].1 = vec![What::Wallet, What::Sheet];
+    map[1] = (At::Stick(1, 0), vec![What::VaultStick(0)]);
+    map[2].1.push(What::Wallet);
+    let mut f = past_the_lock(|h| {
+        h.answers = answers(map.clone());
+        h.public = handed(&[SHEET]);
+    });
+    f.sealing.push(home());
+    assert_eq!(carried(&f), [(Target::Place(1), vec![SHEET])]);
+    f.slots[0].written = Some(on_stick(&["home.kdbx", SHEET]));
+    map.push((At::Stick(0, 0), vec![What::VaultStick(0)]));
+    assert!(change(&mut f, map).is_empty());
+    assert_eq!(carried(&f), [(Target::Place(0), vec![SHEET])]);
+    assert!(f.slots.iter().all(|s| s.written.is_none()));
+}
+
 /// A backup on the stick of files alone, which carries seed 2's words, made and at Write.
 fn seeds_stick_left() -> (BackupFlow, usize) {
     let mut f = past_the_lock(|h| {
@@ -615,6 +688,53 @@ fn a_file_at_a_place_goes_to_its_own_stick() {
     let (f, k, key) = description_on_sticks(&made[..1]);
     assert_eq!(owed(&f, &view), [k]);
     assert!(!f.all_written() && f.keeps(key));
+}
+
+/// Invariant: A description kept beside a vault and with the public files too stays on both sticks, written, when the plan changes past the lock; given a stick of its own at its place, it goes to that one, both sticks of the place are to write again, and nothing is owed.
+/// Regression: A change of the plan took every public file's name off the sticks at places, so the place's stick was owed its file for good and the backup could never end.
+/// Owner: app
+#[test]
+fn a_file_at_a_place_follows_a_plan_changed_past_the_lock() {
+    let text = What::WalletFile(form::TEXT);
+    let mut map = plan(&[text], &[]);
+    map[2].1.push(What::Sheet);
+    let mut f = past_the_lock(|h| {
+        h.answers = answers(map.clone());
+        h.public = handed(&[SHEET, TEXT]);
+        h.stick_files = vec![StickFile {
+            what: text,
+            name: Text::of(TEXT),
+            sha: Some(sha(TEXT.as_bytes())),
+            reads: None,
+        }];
+    });
+    f.sealing.push(home());
+    let both = [
+        (Target::Place(0), vec![TEXT]),
+        (Target::Public, vec![SHEET, TEXT]),
+    ];
+    assert_eq!(carried(&f), both);
+    for s in &mut f.slots {
+        s.written = Some(on_stick(&["home.kdbx", SHEET, TEXT]));
+    }
+    let view = TestView::device();
+    map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+    map.push((At::Vault(1), vec![What::Seed(0)]));
+    assert!(change(&mut f, map.clone()).is_empty());
+    assert_eq!(carried(&f), both);
+    let written = |f: &BackupFlow, t| f.slots.iter().any(|s| s.target == t && s.written.is_some());
+    assert!(written(&f, Target::Place(0)) && written(&f, Target::Public));
+
+    let beside = map.iter_mut().find(|(at, _)| *at == At::Stick(0, 0));
+    beside.expect("the vault's stick").1.retain(|w| *w != text);
+    map.push((At::Stick(0, 1), vec![text]));
+    assert!(change(&mut f, map).is_empty());
+    let mut on = carried(&f);
+    on.sort_by_key(|(t, _)| *t == Target::Public);
+    let own = (Target::PlaceFiles(0), vec![TEXT]);
+    assert_eq!(on, [own, both[1].clone()]);
+    assert!(!written(&f, Target::Place(0)) && !written(&f, Target::PlaceFiles(0)));
+    assert!(written(&f, Target::Public) && owed(&f, &view).is_empty());
 }
 
 /// Invariant: Another file under the name of one made for a place's stick is not written, over a later lock too, until this wallet's own Public files makes the file again.

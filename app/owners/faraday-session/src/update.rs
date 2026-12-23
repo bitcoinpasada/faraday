@@ -550,6 +550,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::RecordSet(_) if state.moving() => crate::records::moving(id),
         Change::RecordSet(record) => crate::records::record(state, id, record),
         Change::KeepStrings(keep) => crate::records::keep_strings(state, id, keep, cx.compute),
+        Change::TakeString(take) => {
+            crate::records::take_string(state, id, &take, cx.view.vaults.open(), cx.compute)
+        }
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {
