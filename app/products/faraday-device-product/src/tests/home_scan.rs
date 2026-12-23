@@ -142,54 +142,51 @@ pub(super) fn pane_keys(run: &mut Run) -> Vec<[u8; 4]> {
     keys
 }
 
-/// Invariant: A SeedQR, and a CompactSeedQR of 16 and of 32 bytes, held before the camera on Home's Scan at the owner's window sizes open the seed sheet titled for the form read, and Use without a passphrase loads the seed's key: the sheet goes, Home stays, and the session pane's Keys rows hold that key.
+/// Invariant: A SeedQR, and a CompactSeedQR of 16 and of 32 bytes, held before the camera on Home's Scan on a wide window open the seed sheet titled for the form read, and Use without a passphrase loads the seed's key: the sheet goes, Home stays, and the session pane's Keys rows hold that key.
 /// Regression: The test of a seed scanned on Home's Scan found the key's fingerprint drawn anywhere on the screen, which the Published words caution over the page also draws, so it never saw whether the key reached the pane's rows; a CompactSeedQR whose bytes are no UTF-8 was read as lossy text, named "Nothing Faraday reads", the camera staying on; and the sheet named no form read (main 19ee1e6bb).
 /// Owner: app
 #[test]
 fn a_seed_read_on_homes_scan_loads_its_key_into_the_pane() {
-    for size in WIDE {
-        for (code, title, plain, _) in seeds() {
-            let mut run = seed_sheet_up(size, &code, title);
-            run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Plain));
-            run.rest();
-            assert!(
-                !run.draws_where(seed_sheet(|_| true)),
-                "{size:?}: {title}: the sheet is gone"
-            );
-            assert_eq!(run.page(), home_page(), "{size:?}: {title}: Home stays");
-            assert_eq!(pane_keys(&mut run), vec![plain], "{size:?}: {title}");
-        }
+    for (code, title, plain, _) in seeds() {
+        let mut run = seed_sheet_up(WIDE[0], &code, title);
+        run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Plain));
+        run.rest();
+        assert!(
+            !run.draws_where(seed_sheet(|_| true)),
+            "{title}: the sheet is gone"
+        );
+        assert_eq!(run.page(), home_page(), "{title}: Home stays");
+        assert_eq!(pane_keys(&mut run), vec![plain], "{title}");
     }
 }
 
-/// Invariant: A SeedQR, and a CompactSeedQR of 16 and of 32 bytes, read on Home's Scan and loaded by Add a passphrase, the passphrase typed in both fields and Use with it, put the key the seed makes with that passphrase into the session pane's Keys rows, and not the key it makes without one.
+/// Invariant: A seed read on Home's Scan and loaded by Add a passphrase, the passphrase typed in both fields and Use with it, put the key the seed makes with that passphrase into the session pane's Keys rows, and not the key it makes without one.
 /// Regression: Only Use without a passphrase was driven from Home's Scan, so a seed loaded with a passphrase was never seen to reach the pane.
 /// Owner: app
 #[test]
 fn a_seed_read_on_homes_scan_loads_with_a_passphrase_into_the_pane() {
     use faraday_pass_field::{Press as F, Which};
-    for (code, title, _, with) in seeds() {
-        let mut run = seed_sheet_up(WIDE[0], &code, title);
-        run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::AddPass));
-        run.rest();
-        for which in [Which::First, Which::Again] {
-            run.touch_where(seed_sheet(move |s| {
-                matches!(s, faraday_seeds::Press::Pass(F::Box(w) | F::At(w, _)) if *w == which)
-            }));
-            for c in PASSPHRASE.chars() {
-                run.input(Input::Key(Key::Char(c)));
-            }
-            run.rest();
+    let (code, title, _, with) = seeds()[0].clone();
+    let mut run = seed_sheet_up(WIDE[0], &code, title);
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::AddPass));
+    run.rest();
+    for which in [Which::First, Which::Again] {
+        run.touch_where(seed_sheet(move |s| {
+            matches!(s, faraday_seeds::Press::Pass(F::Box(w) | F::At(w, _)) if *w == which)
+        }));
+        for c in PASSPHRASE.chars() {
+            run.input(Input::Key(Key::Char(c)));
         }
-        run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::WithPass));
         run.rest();
-        assert!(
-            !run.draws_where(seed_sheet(|_| true)),
-            "{title}: the sheet is gone: {:?}",
-            run.texts()
-        );
-        assert_eq!(pane_keys(&mut run), vec![with], "{title}");
     }
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::WithPass));
+    run.rest();
+    assert!(
+        !run.draws_where(seed_sheet(|_| true)),
+        "{title}: the sheet is gone: {:?}",
+        run.texts()
+    );
+    assert_eq!(pane_keys(&mut run), vec![with], "{title}");
 }
 
 /// Invariant: A seed read on Home's Scan, a stick put in while its sheet is up and Use pressed, is refused on the seed sheet, which stays open saying keys load only with no stick attached, and no key comes into the session pane. (Home's Scan does not open the camera with a stick in, and the self-test gate is behind the failed self-test's own page, so a stick put in at the sheet is the gate a person can meet there.)

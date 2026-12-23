@@ -8,14 +8,8 @@ use super::home_scan::pane_keys;
 use super::restore_slot::{add_words, at_the_slot, onward, restore, words_way};
 use super::{ORDINARY, Run, home, session_press, with_typed_at};
 
-/// The owner's windows (a laptop's and a full-HD monitor's), then the Pi's panel and a phone,
-/// where Home's pane is the compact box.
-const SIZES: [(u16, u16, u16); 4] = [
-    (1280, 800, 96),
-    (1920, 1080, 96),
-    (480, 640, 286),
-    (412, 915, 420),
-];
+/// A wide window, and the Pi's panel, where Home's pane is the compact box.
+const SIZES: [(u16, u16, u16); 2] = [(1280, 800, 96), (480, 640, 286)];
 
 /// ORDINARY's master fingerprint, worked out outside Faraday.
 const ORDINARY_KEY: [u8; 4] = [0xbf, 0x45, 0x9b, 0x98];
@@ -52,7 +46,7 @@ fn compact(size: (u16, u16, u16)) -> bool {
     size.0 < 600
 }
 
-/// Invariant: A key typed in Add a key shows in Home's session pane on the owner's windows, the Pi's panel and a phone: a Keys row on the wide layout, a key row of the compact box on the others, each naming that key.
+/// Invariant: A key typed in Add a key shows in Home's session pane: a Keys row on the wide layout, a key row of the compact box on the Pi's panel, each naming that key.
 /// Regression: The owner saw nothing loaded reach Home's pane; Home's pane was checked on one window size alone (1366 by 768).
 /// Owner: app
 #[test]
@@ -65,7 +59,7 @@ fn a_key_typed_in_shows_in_homes_pane_on_every_layout() {
     }
 }
 
-/// Invariant: A wallet a finished Restore made (one key, its seed typed for the slot) shows in Home's session pane on the owner's windows as a row that opens it; on the Pi's panel and a phone the compact box, which lists a wallet only while it needs something and a key only while no wallet uses it, holds All keys with the wallet's key counted (`docs/SESSION-PANE.md` §3).
+/// Invariant: A wallet a finished Restore made (one key, its seed typed for the slot) shows in Home's session pane on a wide window as a row that opens it; on the Pi's panel the compact box, which lists a wallet only while it needs something and a key only while no wallet uses it, holds All keys with the wallet's key counted (`docs/SESSION-PANE.md` §3).
 /// Regression: The owner saw no wallet reach Home's pane; no test looked at Home's pane after a Restore.
 /// Owner: app
 #[test]

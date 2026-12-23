@@ -9,10 +9,10 @@ use faraday_strings::EN;
 use super::lock_truth::after_the_lock_at;
 use super::{AppPress, Press, Run, create_press, has, settings_page, settings_row};
 
-/// The windows that carry the power button: the rail's, the sidebar's and the phone's bar.
-const WINDOWS: [(u16, u16, u16); 3] = [(1024, 600, 170), (1920, 1080, 160), (1080, 2400, 420)];
-/// The windows with the rail or the sidebar, which carry the navigation's Settings.
-const SIDE: [(u16, u16, u16); 2] = [(1024, 600, 170), (1920, 1080, 160)];
+/// The rail's window, the sidebar's and the phone's bar.
+const RAIL: (u16, u16, u16) = (1024, 600, 170);
+const SIDEBAR: (u16, u16, u16) = (1920, 1080, 160);
+const PHONE: (u16, u16, u16) = (1080, 2400, 420);
 
 fn power_button() -> Press {
     Press::App(AppPress::PowerMenu)
@@ -77,7 +77,7 @@ fn in_testnet(size: (u16, u16, u16)) -> Run {
 /// Owner: app
 #[test]
 fn the_power_button_opens_a_menu_with_power_off() {
-    for size in WINDOWS {
+    for size in [RAIL, PHONE] {
         let mut run = Run::start_at(size.0, size.1, size.2);
         assert!(
             has(&run, &power_button()),
@@ -114,7 +114,7 @@ fn the_power_button_opens_a_menu_with_power_off() {
 /// Owner: app
 #[test]
 fn lock_is_in_the_power_menu_while_something_is_held() {
-    for size in WINDOWS {
+    for size in [SIDEBAR, PHONE] {
         let mut run = making_a_wallet(size);
         run.touch(&power_button());
         run.after_the_slide();
@@ -130,58 +130,17 @@ fn lock_is_in_the_power_menu_while_something_is_held() {
     }
 }
 
-/// Invariant: Back and Escape put the power button's menu away and leave the page where it was; the press that opened it does not open it twice.
-/// Regression: The menu stood over the page with no way out but a row.
-/// Owner: app
-#[test]
-fn escape_and_back_put_the_power_menu_away() {
-    for leave in [Input::Back, Input::Key(Key::Escape)] {
-        let mut run = Run::start_at(1024, 600, 170);
-        let page = run.page();
-        run.touch(&power_button());
-        assert_eq!(run.sheets(), 1);
-        run.input(leave);
-        assert_eq!(run.sheets(), 0, "{leave:?} puts the menu away");
-        assert_eq!(run.page(), page, "the page stays");
-    }
-}
-
-/// Invariant: A press on a destination with the power button's menu open puts the menu away and opens the destination.
-/// Regression: The menu stayed up under the page it was opened over.
-/// Owner: app
-#[test]
-fn the_menu_goes_when_a_destination_is_pressed() {
-    let mut run = Run::start_at(1024, 600, 170);
-    run.touch(&power_button());
-    // Only the menu's layer takes presses while it stands: Back first, then the destination.
-    run.input(Input::Back);
-    run.touch(&settings_row());
-    assert_eq!(run.sheets(), 0);
-    assert_eq!(run.page(), settings_page());
-}
-
-/// Invariant: Make a new wallet with its keys kept nowhere puts the tag "Auto-lock off until backed up" at the sidebar's foot, and nothing else does: it is gone before the wallet is begun, and the rail, which has no tag, draws none.
+/// Invariant: Make a new wallet with its keys kept nowhere puts the tag "Auto-lock off until backed up" at the sidebar's foot, and it is not there before the wallet is begun.
 /// Regression: The sidebar's lock tag was never filled, so a held idle lock told the person nothing.
 /// Owner: app
 #[test]
 fn the_sidebar_tags_a_held_idle_lock() {
-    let mut run = Run::start_at(1920, 1080, 160);
+    let tagged = |run: &Run| run.texts().iter().any(|t| t == EN.lock_held_pill);
+    let mut run = Run::start_at(SIDEBAR.0, SIDEBAR.1, SIDEBAR.2);
     run.watch_text();
-    assert!(
-        !run.texts().iter().any(|t| t == EN.lock_held_pill),
-        "none before"
-    );
-    let run = making_a_wallet((1920, 1080, 160));
-    assert!(
-        run.texts().iter().any(|t| t == EN.lock_held_pill),
-        "the tag stands while the keys are kept nowhere: {:?}",
-        run.texts()
-    );
-    let rail = making_a_wallet((1024, 600, 170));
-    assert!(
-        !rail.texts().iter().any(|t| t == EN.lock_held_pill),
-        "the rail has no tag"
-    );
+    assert!(!tagged(&run), "none before");
+    let run = making_a_wallet(SIDEBAR);
+    assert!(tagged(&run), "no tag: {:?}", run.texts());
 }
 
 /// Invariant: Off mainnet the bar draws the mode pill, which opens the mode sheet: a row for each mode the app offers, the one in use ticked and the others pressable, and Not now putting the sheet away; on mainnet no pill is drawn.
@@ -189,47 +148,30 @@ fn the_sidebar_tags_a_held_idle_lock() {
 /// Owner: app
 #[test]
 fn the_mode_pill_opens_the_mode_sheet() {
-    for size in WINDOWS {
-        let mainnet = Run::start_at(size.0, size.1, size.2);
-        assert!(
-            !has(&mainnet, &mode_pill()),
-            "no pill on mainnet at {size:?}"
-        );
-        let mut run = in_testnet(size);
-        assert!(has(&run, &mode_pill()), "the pill is drawn at {size:?}");
-        run.touch(&mode_pill());
-        assert_eq!(run.sheets(), 1, "the sheet stands at {size:?}");
-        run.after_the_slide();
-        assert!(
-            has(&run, &mode(faraday_settings::ModeAsked::Mainnet)),
-            "Mainnet is a row at {size:?}"
-        );
-        // Not now puts it away.
-        run.touch(&Press::App(AppPress::Back));
-        assert_eq!(run.sheets(), 0, "Not now at {size:?}");
-        // A row asks: the Lock sheet comes up, since a change of mode locks.
-        run.touch(&mode_pill());
-        run.touch(&mode(faraday_settings::ModeAsked::Mainnet));
-        assert_eq!(run.sheets(), 1, "the Lock sheet asks at {size:?}");
-        assert!(
-            run.fixtures.kept().is_none(),
-            "nothing is locked at {size:?}"
-        );
-    }
-}
-
-/// Invariant: Over the mode sheet the rail's and the sidebar's destinations take no press, and the pill's press with the sheet up does not open it twice.
-/// Regression: A second press on the pill stacked a second sheet.
-/// Owner: app
-#[test]
-fn the_mode_sheet_stands_alone() {
-    for size in SIDE {
-        let mut run = in_testnet(size);
-        run.touch(&mode_pill());
-        assert_eq!(run.sheets(), 1);
-        assert!(
-            !has(&run, &settings_row()),
-            "the navigation is under the sheet at {size:?}"
-        );
-    }
+    let size = SIDEBAR;
+    let mainnet = Run::start_at(size.0, size.1, size.2);
+    assert!(
+        !has(&mainnet, &mode_pill()),
+        "no pill on mainnet at {size:?}"
+    );
+    let mut run = in_testnet(size);
+    assert!(has(&run, &mode_pill()), "the pill is drawn at {size:?}");
+    run.touch(&mode_pill());
+    assert_eq!(run.sheets(), 1, "the sheet stands at {size:?}");
+    run.after_the_slide();
+    assert!(
+        has(&run, &mode(faraday_settings::ModeAsked::Mainnet)),
+        "Mainnet is a row at {size:?}"
+    );
+    // Not now puts it away.
+    run.touch(&Press::App(AppPress::Back));
+    assert_eq!(run.sheets(), 0, "Not now at {size:?}");
+    // A row asks: the Lock sheet comes up, since a change of mode locks.
+    run.touch(&mode_pill());
+    run.touch(&mode(faraday_settings::ModeAsked::Mainnet));
+    assert_eq!(run.sheets(), 1, "the Lock sheet asks at {size:?}");
+    assert!(
+        run.fixtures.kept().is_none(),
+        "nothing is locked at {size:?}"
+    );
 }

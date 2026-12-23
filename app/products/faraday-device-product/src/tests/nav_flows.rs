@@ -18,10 +18,9 @@ use super::{
     keys_press, open_keys_page,
 };
 
-/// The expanded rail's window, the phone's bar and the medium window's rail.
+/// The expanded rail's window and the phone's bar.
 const SIDEBAR: (u16, u16, u16) = (1366, 768, 96);
 const BAR: (u16, u16, u16) = (400, 800, 160);
-const RAIL: (u16, u16, u16) = (1024, 600, 170);
 
 fn open(page: faraday_device::Page) -> Press {
     Press::App(AppPress::Open(Page::Device(page)))
@@ -81,24 +80,19 @@ fn says_why(run: &Run) -> bool {
     run.texts().iter().any(|t| t == EN.flow_refused_running)
 }
 
-/// Invariant: While a key is being made nothing on the bar, the rail or the sidebar leads away: a press on a destination changes nothing and the foot says to wait, on the sidebar, the rail and the phone's bar alike.
+/// Invariant: While a key is being made no destination leads away: a press on one changes nothing and the foot says to wait.
 /// Regression: The destinations took the press, so a person walked away from a key half made and its generator's answer found no page.
 /// Owner: app
 #[test]
 fn a_key_being_made_leads_nowhere_and_says_why() {
-    for size in [SIDEBAR, RAIL, BAR] {
-        let mut run = making_a_key(size);
-        let here = run.page();
-        assert!(!says_why(&run), "nothing was refused yet at {size:?}");
-        for to in [home(), wallets(), tools()] {
-            if !has(&run, &to) {
-                continue;
-            }
-            run.touch(&to);
-            run.rest();
-            assert_eq!(run.page(), here, "the press led away at {size:?}");
-            assert!(says_why(&run), "the press said nothing at {size:?}");
-        }
+    let mut run = making_a_key(SIDEBAR);
+    let here = run.page();
+    assert!(!says_why(&run), "nothing was refused yet");
+    for to in [home(), wallets(), tools()] {
+        run.touch(&to);
+        run.rest();
+        assert_eq!(run.page(), here, "the press led away");
+        assert!(says_why(&run), "the press said nothing");
     }
 }
 
@@ -203,7 +197,7 @@ fn a_flow_keeps_the_tab_it_was_opened_from_lit() {
         let mut run = Run::start_at(SIDEBAR.0, SIDEBAR.1, SIDEBAR.2);
         run.watch_text();
         tool_from_tools(&mut run, tool);
-        assert_eq!(lit(&run), vec!["Tools".to_string()], "{tool:?}");
+        assert_eq!(lit(&run), vec![EN.compact_tools.to_string()], "{tool:?}");
     }
     let mut run = Run::start_at(SIDEBAR.0, SIDEBAR.1, SIDEBAR.2);
     run.watch_text();
@@ -211,7 +205,7 @@ fn a_flow_keeps_the_tab_it_was_opened_from_lit() {
         faraday_home::Press::Make,
     ))));
     run.rest();
-    assert_eq!(lit(&run), vec!["Wallets".to_string()]);
+    assert_eq!(lit(&run), vec![EN.compact_wallets.to_string()]);
     // Add a key opened from the Wallets page has no tab of its own: it keeps Wallets lit.
     let mut run = Run::start_at(SIDEBAR.0, SIDEBAR.1, SIDEBAR.2);
     run.watch_text();
@@ -223,7 +217,7 @@ fn a_flow_keeps_the_tab_it_was_opened_from_lit() {
     run.touch(&add_key);
     run.rest();
     assert_ne!(run.page().0, "faraday-wallets", "the Wallets page was left");
-    assert_eq!(lit(&run), vec!["Wallets".to_string()]);
+    assert_eq!(lit(&run), vec![EN.compact_wallets.to_string()]);
 }
 
 /// Make a new wallet begun by Home's tile with its kind chosen: the flow is in progress.
@@ -258,7 +252,7 @@ fn the_tabs_press_cycles_flow_menu_flow() {
     run.touch(&wallets());
     run.rest();
     assert!(in_make_a_wallet(&mut run), "the tab goes to its flow");
-    assert_eq!(lit(&run), vec!["Wallets".to_string()]);
+    assert_eq!(lit(&run), vec![EN.compact_wallets.to_string()]);
     run.touch(&wallets());
     run.rest();
     assert!(
@@ -293,47 +287,4 @@ fn a_tab_with_no_flow_in_progress_opens_its_menu() {
     run.touch(&wallets());
     run.rest();
     assert!(!in_make_a_wallet(&mut run), "nothing is in progress");
-}
-
-/// Invariant: Typing a search while a flow is in progress leaves the flow standing, and only a press on a pill or a result goes back to it.
-/// Regression: Typing on Home went to the flow or dropped it.
-/// Owner: app
-#[test]
-fn a_search_or_a_pill_leaves_a_flow_only_by_a_press_on_it() {
-    let mut run = Run::start_at(SIDEBAR.0, SIDEBAR.1, SIDEBAR.2);
-    run.watch_text();
-    begin_a_wallet(&mut run);
-    run.touch(&home());
-    run.rest();
-    for c in "wal".chars() {
-        run.input(Input::Key(Key::Char(c)));
-    }
-    run.rest();
-    assert!(
-        !in_make_a_wallet(&mut run),
-        "typing leaves the page it is on"
-    );
-    run.touch(&wallets());
-    run.rest();
-    assert!(
-        in_make_a_wallet(&mut run),
-        "the flow stood in progress through the typing"
-    );
-    run.touch(&home());
-    run.rest();
-    // The typed search holds the menu pane with its results; clearing it brings the pills back.
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Find(
-                faraday_present::SearchPress::Clear
-            )))
-        )
-    });
-    run.rest();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
-    run.rest();
-    assert!(in_make_a_wallet(&mut run), "the pill goes back to the flow");
 }

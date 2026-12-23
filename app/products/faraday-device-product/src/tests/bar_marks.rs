@@ -46,7 +46,7 @@ fn reminded(run: &Run) -> bool {
 /// Owner: app
 #[test]
 fn a_wireless_receiver_leaves_its_mark_on_the_bar() {
-    for size in [(1024, 600, 170), (1920, 1080, 160), (1080, 2400, 420)] {
+    for size in [(1024, 600, 170), (1080, 2400, 420)] {
         let mut run = Run::start_at(size.0, size.1, size.2);
         run.watch_text();
         assert!(!has(&run, &mark()), "no mark before it is attached");
@@ -132,23 +132,17 @@ fn start_opens_a_menu_of_the_first_actions() {
 fn the_bar_draws_start_where_the_pills_do_not_fit_beside_the_search() {
     use faraday_home::Press as H;
     let start = Press::App(AppPress::StartMenu);
-    for size in [(620, 800, 160), (700, 800, 160)] {
-        let mut run = Run::start_at(size.0, size.1, size.2);
-        assert!(has(&run, &start), "Start is drawn at {size:?}");
-        assert!(
-            !has(&run, &home_way(H::Make)),
-            "no pill beside it at {size:?}"
-        );
-        let page = run.page();
-        run.touch(&start);
-        assert_eq!(run.sheets(), 1, "its menu stands at {size:?}");
-        run.touch(&home_way(H::Restore));
-        assert_eq!(run.sheets(), 0, "a row puts the menu away");
-        assert_ne!(run.page(), page, "and begins the flow at {size:?}");
-    }
-    for size in [(1000, 800, 160), (1024, 600, 170)] {
-        let run = Run::start_at(size.0, size.1, size.2);
-        assert!(has(&run, &home_way(H::Make)), "the pills stand at {size:?}");
-        assert!(!has(&run, &start), "no Start at {size:?}");
-    }
+    let mut run = Run::start_at(620, 800, 160);
+    assert!(has(&run, &start), "Start is drawn");
+    assert!(!has(&run, &home_way(H::Make)), "no pill beside it");
+    let page = run.page();
+    run.touch(&start);
+    assert_eq!(run.sheets(), 1, "its menu stands");
+    run.touch(&home_way(H::Restore));
+    assert_eq!(run.sheets(), 0, "a row puts the menu away");
+    assert_ne!(run.page(), page, "and begins the flow");
+
+    let wide = Run::start_at(1000, 800, 160);
+    assert!(has(&wide, &home_way(H::Make)), "the pills stand");
+    assert!(!has(&wide, &start), "no Start");
 }

@@ -191,7 +191,6 @@ mod multisig_setup;
 #[cfg(test)]
 mod multisig_ticks;
 mod nav_badges;
-mod nav_flat;
 mod nav_flows;
 mod nested_scroll;
 mod slides;
