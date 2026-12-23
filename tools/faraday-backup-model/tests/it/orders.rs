@@ -537,13 +537,17 @@ fn a_passphrase_on_paper_leaves_its_vault_past_the_lock() {
     assert_eq!(holds[0], (true, false));
 }
 
-/// Invariant: A seed taken off one vault past the lock while the other that has it is locked is not left there unsaid: the round asks for the other vault too, and the seed leaves the first.
-/// Regression: The round asked for the first vault alone, the seed stayed as nothing open showed it held elsewhere, and the vault was written with it.
+/// Invariant: A seed taken off one vault past the lock while the other that has it is locked: the round asks for the other vault too, and the seed leaves the first.
+/// Regression: The round asked for the first vault alone, and its copy stopped at the seed, which only the person could take out.
 /// Owner: app
 #[test]
 fn a_seed_taken_off_a_vault_waits_for_the_other_that_has_it() {
-    let mut model = past_the_lock(Wallet::Words, 1, &[]);
+    // Without the description the first vault takes nothing the other has.
+    let bare = BoardPress::Off(vault(0), Thing::Whole);
+    let mut model = past_the_lock(Wallet::Words, 1, &[bare]);
     model.step(Step::Press(BoardPress::Off(vault(0), Thing::Seed(0))));
+    model.step(NEXT);
+    assert_eq!(model.look().open.len(), 2, "both vaults are asked for");
     let holds = filled_without_a_key(&mut model);
     assert_eq!(holds.map(|h| h.0), [false, true]);
 }
