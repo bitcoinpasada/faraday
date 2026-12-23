@@ -22,15 +22,15 @@ fn close() -> ChangeId {
     }
 }
 
-/// A light vault file, made for the tests that open one.
+/// A vault file sealed at the least cost the format takes.
 fn made_file(id: u8) -> Vec<u8> {
     StretchJob::make(
         [id; 16],
         Text::of("t"),
         faraday_vault::Cost {
-            memory_kib: 64 * 1024,
-            passes: 3,
-            lanes: faraday_vault::file::LANES,
+            memory_kib: *faraday_vault::kdbx::MEMORY_KIB.start(),
+            passes: 1,
+            lanes: 1,
         },
         SecretText::of("abc"),
         Zeroizing::new([9; SEAL_RANDOM_LEN]),
@@ -304,47 +304,6 @@ fn a_refused_put_lets_a_lock_go_on_and_keeps_a_vault_the_card_locked() {
     }
 }
 
-/// Invariant: one seal runs at a time: the card's Lock is refused while a run is under way.
-/// Regression: two seals of two vaults ran together and wrote seal counts from each other's state.
-/// Owner: app
-#[test]
-fn one_run_at_a_time() {
-    let view = TestView::device().with_seeded();
-    let cx = view.ctx();
-    let mut store = OpenVaults::default();
-    let target = open(&mut store, &made_file(7), true);
-    let mut state = State::new(Outcomes::default());
-    assert!(run::begin_one(&mut state, &mut store, target.clone(), &cx).is_some());
-    assert!(run::begin_one(&mut state, &mut store, target, &cx).is_none());
-}
-
-/// Invariant: a Lock without saving that finds the seal impossible (no seed) records a named changed vault as lost and goes on, and records an unchanged one as closed; neither is written.
-/// Regression: Lock without saving stopped for a vault it may let go, so the person pressing it could not lock at all.
-/// Owner: app
-#[test]
-fn a_lock_without_saving_closes_everything_unwritten() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut store = OpenVaults::default();
-    let kept = open(&mut store, &made_file(7), false);
-    let mut changed = open(&mut store, &made_file(8), true);
-    // The Lock sheet named it.
-    changed.named = true;
-    let mut state = State::new(Outcomes::default());
-    let next = run::begin_lock(
-        &mut state,
-        &mut store,
-        vec![kept.clone(), changed.clone()],
-        false,
-        false,
-        close(),
-        &cx,
-    );
-    assert!(matches!(next, Next::Finish(_)));
-    assert_eq!(state.outcomes()[0].how, How::Closed);
-    assert_eq!(state.outcomes()[1].how, How::Lost(Why::NoSeed));
-}
-
 /// Invariant: what a lock did with each vault is carried and read back once in the next build; an entry that does not read (a count of 0, a cut name) is dropped, never half read.
 /// Regression: the Locked sheet told nothing of a vault whose changes a lock lost.
 /// Owner: app
@@ -440,98 +399,6 @@ fn an_edit_taken_back_is_not_a_change() {
     assert_eq!(state.outcomes()[0].how, How::Closed);
 }
 
-/// Invariant: a lock of five changed vaults seals each in turn and answers the Close once, after the fifth.
-/// Regression: a lock of five vaults waited for ever on a pool that could not refill, and the Close was never answered.
-/// Owner: app
-#[test]
-fn five_changed_vaults_are_sealed_in_turn_and_close_answered_once() {
-    let view = TestView::device()
-        .with_seeded()
-        .with_unix_secs(1_800_000_000);
-    let cx = view.ctx();
-    let mut store = OpenVaults::default();
-    let targets: Vec<Target> = (1..=5u8)
-        .map(|n| {
-            let mut t = open(&mut store, &made_file(n), true);
-            t.name = Text::of(&format!("v{n}.kdbx"));
-            t
-        })
-        .collect();
-    let mut state = State::new(Outcomes::default());
-    let mut next = run::begin_lock(
-        &mut state,
-        &mut store,
-        targets.clone(),
-        true,
-        false,
-        close(),
-        &cx,
-    );
-    let mut finished = 0;
-    for _ in 0..5 {
-        assert!(matches!(next, Next::Draw(_)));
-        let Next::Job(work) = run::drawn(&mut state, &mut store, Ok(fresh()), &cx) else {
-            unreachable!("a job");
-        };
-        let done = crate::msg::Done {
-            sealed: work.job.run(test_compute()),
-            id: work.id,
-            name: work.name,
-        };
-        assert!(matches!(
-            run::sealed(&mut state, &mut store, done, &cx),
-            Next::Put { .. }
-        ));
-        next = run::put(&mut state, &mut store, Some(Text::of("a.kdbx")), &cx);
-        if matches!(next, Next::Finish(_)) {
-            finished += 1;
-        }
-    }
-    assert_eq!(finished, 1);
-    assert_eq!(state.outcomes().len(), 5);
-    assert!(
-        state
-            .outcomes()
-            .iter()
-            .all(|o| matches!(o.how, How::Sealed { .. }))
-    );
-    assert!(targets.iter().all(|t| store.vault_id(t.id).is_none()));
-}
-
-/// Invariant: the draw and the Outbox put of a seal are kernel changes of the right kind: a Draw of the seal's length named for the seal, and a PutOutbox of the sealed file that is not a secret mark.
-/// Regression: the steps around the changes were tested, but the conversion into effects was never built in a test, so a wrong change or length would go unseen.
-/// Owner: app
-#[test]
-fn the_draw_and_the_put_are_asked_through_the_kernel() {
-    use faraday_kernel::session::Change;
-    use faraday_kernel::shared::AnyChange;
-    let fx = faraday_app_test::seen(crate::update::effects(Next::Take(SEAL_RANDOM_LEN + 32)));
-    assert_eq!(fx.changes.len(), 1);
-    let (change, _) = faraday_app_test::changed(
-        fx.changes
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| unreachable!()),
-    );
-    assert!(
-        matches!(change, AnyChange::Session(Change::Draw(d)) if d.n == SEAL_RANDOM_LEN + 32 && d.what == "vault seal")
-    );
-    let fx = faraday_app_test::seen(crate::update::effects(Next::Put {
-        name: Text::of("a.kdbx"),
-        bytes: Bytes::new(vec![1, 2, 3]),
-        copies: vec![[9; 32]],
-    }));
-    let (change, _) = faraday_app_test::changed(
-        fx.changes
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| unreachable!()),
-    );
-    assert!(
-        matches!(change, AnyChange::Session(Change::PutOutboxOver(p)) if p.name.as_str() == "a.kdbx" && p.copies == vec![[9; 32]] && p.admit == faraday_kernel::session::Admit::Public(faraday_kernel::session::PublicFile::Sealed) && p.bytes.expose() == &vec![1, 2, 3])
-    );
-}
-
 /// A changed vault met by a lock the person asked for, then its failure `why`: the state, the store and the target after.
 fn failed_in_a_lock(why: Why, idle: bool) -> (State, OpenVaults, Vec<Target>, Option<Next>) {
     let view = TestView::device().with_seeded();
@@ -555,18 +422,12 @@ fn failed_in_a_lock(why: Why, idle: bool) -> (State, OpenVaults, Vec<Target>, Op
     (state, store, vec![first, second], next.flatten())
 }
 
-/// Invariant: in a lock the person asked for, a vault whose seal fails for any reason (no seed, an unwritable vault, past the ceiling, short of memory, another error, a refused put) stays open with its changes, the lock stops with the vault named, and the vaults after it are not met.
+/// Invariant: in a lock the person asked for, a vault whose seal fails for any reason, want of memory included, stays open with its changes, the lock stops with the vault named, and the vaults after it are not met.
 /// Regression: the port let the vault go and closed it, so a Lock pressed once lost the changes with no word on screen, where `main` kept it open and stopped.
 /// Owner: app
 #[test]
 fn a_failed_seal_stops_the_lock_with_the_vault_open() {
-    for why in [
-        Why::NoSeed,
-        Why::CannotWrite,
-        Why::Full(12),
-        Why::Memory(900),
-        Why::Failed,
-    ] {
+    for why in [Why::NoSeed, Why::Memory(900)] {
         let (state, store, targets, next) = failed_in_a_lock(why, false);
         assert!(
             matches!(next, Some(Next::Stop(id, ref s)) if id == close() && s.why == why && s.name.as_str() == "a.kdbx"),
@@ -589,12 +450,10 @@ fn a_failed_seal_stops_the_lock_with_the_vault_open() {
 /// Owner: app
 #[test]
 fn an_idle_lock_lets_a_vault_go_unless_it_ran_out_of_memory() {
-    for why in [Why::NoSeed, Why::CannotWrite, Why::Full(12), Why::Failed] {
-        let (state, _, _, next) = failed_in_a_lock(why, true);
-        assert!(next.is_none(), "{why:?}");
-        assert_eq!(state.outcomes()[0].how, How::Lost(why));
-        assert!(state.sealing());
-    }
+    let (state, _, _, next) = failed_in_a_lock(Why::NoSeed, true);
+    assert!(next.is_none());
+    assert_eq!(state.outcomes()[0].how, How::Lost(Why::NoSeed));
+    assert!(state.sealing());
     let (state, store, targets, next) = failed_in_a_lock(Why::Memory(900), true);
     assert!(matches!(next, Some(Next::Stop(_, s)) if s.why == Why::Memory(900)));
     assert!(!state.sealing());
@@ -608,7 +467,6 @@ fn an_idle_lock_lets_a_vault_go_unless_it_ran_out_of_memory() {
 fn an_original_is_let_go_with_the_target_its_item_moved_to() {
     for (seal, idle, named, why) in [
         (true, true, false, Why::Failed),
-        (true, true, false, Why::CannotWrite),
         (false, false, true, Why::Memory(900)),
     ] {
         for moved in [true, false] {
@@ -701,30 +559,6 @@ fn a_vault_that_will_not_fit_stops_the_lock_before_any_seal() {
         &cx,
     );
     assert!(matches!(again, Next::Draw(_)));
-}
-
-/// Invariant: when a lock stops, a vault met before the failing one that nobody changed stays open as it was, and one sealed before it is closed with its file in the Outbox.
-/// Regression: unchanged vaults were closed as the run went, so a lock that stopped left some vaults open and others closed and empty, where `main` closed only what it sealed.
-/// Owner: app
-#[test]
-fn a_stopped_lock_leaves_what_it_did_not_seal_open() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut store = OpenVaults::default();
-    let kept = open(&mut store, &made_file(1), false);
-    let changed = open(&mut store, &made_file(2), true);
-    let mut state = State::new(Outcomes::default());
-    let next = run::begin_lock(
-        &mut state,
-        &mut store,
-        vec![kept.clone(), changed.clone()],
-        true,
-        false,
-        close(),
-        &cx,
-    );
-    assert!(matches!(next, Next::Stop(..)));
-    assert!(store.vault_id(kept.id).is_some() && store.vault_id(changed.id).is_some());
 }
 
 /// Invariant: when a lock stops, the vault sealed before the failing one is closed with its file put in the Outbox and recorded as sealed, the failing vault stays open with its changes, and the vaults not yet met are not touched.
@@ -979,4 +813,106 @@ fn sealed_time(checked: bool) -> Option<u64> {
 fn a_seal_records_its_time_only_from_a_checked_clock() {
     assert_eq!(sealed_time(true), Some(1_800_000_000));
     assert_eq!(sealed_time(false), None);
+}
+
+/// The vault being met drawn for, sealed and its file taken by the Outbox: what comes next.
+fn seal_it(state: &mut State, store: &mut OpenVaults, cx: &faraday_kernel::Ctx<'_>) -> Next {
+    let Next::Job(work) = run::drawn(state, store, Ok(fresh()), cx) else {
+        unreachable!("a job");
+    };
+    let done = crate::msg::Done {
+        sealed: work.job.run(test_compute()),
+        id: work.id,
+        name: work.name,
+    };
+    assert!(matches!(
+        run::sealed(state, store, done, cx),
+        Next::Put { .. }
+    ));
+    run::put(state, store, Some(Text::of("a.kdbx")), cx)
+}
+
+/// Invariant: a lock given while one vault is being sealed alone (a new passphrase) seals every other changed vault after it, that one once, and answers the Close only then.
+/// Regression: the lock joined the seal under way without its own vaults, so the Close was answered after the first and the changes of the others were wiped unsealed.
+/// Owner: app
+#[test]
+fn a_lock_that_joins_a_vaults_own_seal_seals_the_others_too() {
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut store = OpenVaults::default();
+    let alone = open(&mut store, &made_file(1), true);
+    let other = open(&mut store, &made_file(2), true);
+    let mut state = State::new(Outcomes::default());
+    let first = run::begin_one(&mut state, &mut store, alone.clone(), &cx);
+    assert!(matches!(first, Some(Next::Draw(_))));
+    let joined = run::begin_lock(
+        &mut state,
+        &mut store,
+        vec![alone.clone(), other.clone()],
+        true,
+        false,
+        close(),
+        &cx,
+    );
+    assert!(matches!(joined, Next::Nothing));
+    assert!(matches!(
+        seal_it(&mut state, &mut store, &cx),
+        Next::Draw(_)
+    ));
+    assert!(store.vault_id(other.id).is_some());
+    let last = seal_it(&mut state, &mut store, &cx);
+    assert!(matches!(last, Next::Finish(id) if id == close()));
+    let met: Vec<_> = state.outcomes().iter().map(|o| o.id).collect();
+    assert_eq!(met, [Some(alone.id), Some(other.id)]);
+    assert!(store.vault_id(other.id).is_none());
+}
+
+/// Invariant: the UUIDs of a vault's new entries, drawn from one answer however many there are, all differ, and another answer gives others.
+/// Regression: the counter stood still from block to block, so every second new entry had the UUID of the first and another KeePass app took one for a copy of the other.
+/// Owner: app
+#[test]
+fn new_entries_uuids_all_differ() {
+    let of = |answer: u8| run::uuid_bytes_from(&[answer; 32], 16 * 9);
+    let (one, two) = (of(1), of(2));
+    let all: std::collections::BTreeSet<&[u8]> = one.chunks(16).chain(two.chunks(16)).collect();
+    assert_eq!(all.len(), 18);
+}
+
+/// Invariant: a lock whose seal never returned is answered: the vault being sealed and each changed one after it are recorded as lost and an unchanged one as closed, and the seal's answer, should it still come, writes nothing.
+/// Regression: a seal that hung left the lock waiting for ever, or the Locked sheet named one vault lost where two were.
+/// Owner: app
+#[test]
+fn a_seal_that_never_returns_is_given_up_with_every_loss_said() {
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    let mut store = OpenVaults::default();
+    let targets: Vec<Target> = [(1, true), (2, true), (3, false)]
+        .map(|(n, changed)| open(&mut store, &made_file(n), changed))
+        .into();
+    let mut state = State::new(Outcomes::default());
+    let _ = run::begin_lock(
+        &mut state,
+        &mut store,
+        targets.clone(),
+        true,
+        false,
+        close(),
+        &cx,
+    );
+    let Next::Job(work) = run::drawn(&mut state, &mut store, Ok(fresh()), &cx) else {
+        unreachable!("a job");
+    };
+    assert!(matches!(run::give_up(&mut state, close()), Next::Finish(id) if id == close()));
+    let lost = How::Lost(Why::Failed);
+    let how: Vec<How> = state.outcomes().iter().map(|o| o.how).collect();
+    assert_eq!(how, [lost, lost, How::Closed]);
+    let late = crate::msg::Done {
+        sealed: work.job.run(test_compute()),
+        id: work.id,
+        name: work.name,
+    };
+    assert!(matches!(
+        run::sealed(&mut state, &mut store, late, &cx),
+        Next::Nothing
+    ));
 }

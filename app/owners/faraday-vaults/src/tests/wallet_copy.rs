@@ -385,7 +385,7 @@ fn an_added_vault_with_no_room_leaves_every_vault_unchanged() {
     round.stops(&cx, &CopyStop::Vault(name, PutRefusal::NoRoom));
 }
 
-/// Invariant: a key of the wallet an added vault held before the copy stays in it, though the plan does not put it there.
+/// Invariant: a key of the wallet an added vault held before the copy stays in it, though the plan does not put it there and another vault holds it too.
 /// Regression: taking out what the plan no longer keeps in a vault takes a key the person put there themselves.
 /// Owner: app
 #[test]
@@ -394,6 +394,8 @@ fn a_key_an_added_vault_held_before_the_copy_stays() {
     let cx = view.ctx();
     let mut round = Round::new(&view, &[0], false);
     round.holds(0, key(2, None));
+    let store = &mut round.state.open.store;
+    store.insert(round.holder, key(2, None)).expect("room");
     assert!(round.copy(&cx).is_ok());
     let records = round.state.open.store.records(round.added[0]);
     let network = cx.view.session.keys().network();
@@ -564,7 +566,7 @@ fn the_last_copy_of_a_key_in_two_added_vaults_stays() {
     );
 }
 
-/// Invariant: a key the plan no longer puts in an added vault stays while the vault keeps a record of another wallet.
+/// Invariant: a key the plan no longer puts in an added vault stays while the vault keeps a record of another wallet, though another vault holds the key too.
 /// Regression: the key was taken out though the other wallet's keys may come from it, and that wallet could no longer be signed for.
 /// Owner: app
 #[test]
@@ -576,6 +578,8 @@ fn a_key_stays_while_the_vault_keeps_another_wallet() {
     let text = Record::new(kind::WALLET).with(field::WALLET, other.descriptor.as_bytes());
     round.holds(0, text);
     round.held_nothing_before(0);
+    let store = &mut round.state.open.store;
+    store.insert(round.holder, key(2, None)).expect("room");
     assert!(round.copy(&view.ctx()).is_ok());
     assert_eq!(round.keys_with(0, [field::KEY]).len(), 2);
 }
