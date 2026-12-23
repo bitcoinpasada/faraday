@@ -280,8 +280,11 @@ fn a_public_key_in_files_is_restored_from_its_menu() {
 fn done_leads_to_the_restored_keys_page() {
     let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
     let mut run = typing_back(&cert, 1);
+    // The lock seals the vault the key went into.
+    run.fixtures.randomness([7; 32]);
     type_back(&mut run, &paperkey);
     forward(&mut run);
+    assert!(drawn(&run, EN.backup_flow_card_lock), "{:?}", run.texts());
     forward(&mut run);
     super::backup_key_sticks::at_done(&run, &["one", "two"], |run| {
         let vault = EN.backup_flow_vault_n.replace("{}", "1");
