@@ -999,6 +999,7 @@ fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     use faraday_randomness::Out as R;
     match out {
         R::Camera(on) => Route::To(Msg::RandomnessCamera(on)),
+        R::Late => Route::Up(Out::CameraLate),
         R::Left => Route::Up(Out::Leave(faraday_kernel::Ending::Left)),
         // quiet: no press: the randomness feature's report of what it used.
         R::Used { .. } => Route::Drop,
@@ -1253,6 +1254,7 @@ fn krux_dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
         faraday_randomness::Out::Camera(_) => {
             Route::To(Msg::KruxDice(faraday_randomness::Msg::Taken))
         }
+        faraday_randomness::Out::Late => Route::Up(Out::CameraLate),
         // quiet: Back of Add randomness's own page, which the tool does not draw.
         faraday_randomness::Out::Left => Route::Drop,
     }

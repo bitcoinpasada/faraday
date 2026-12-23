@@ -1,6 +1,6 @@
 //! Add randomness's batches, camera and lock, by what a person does on the page.
 
-use faraday_app_test::{Seen, TestView, asked, changed, seen};
+use faraday_app_test::{Seen, TestView, asked, changed, nth_ticket, seen};
 use faraday_entropy::{CameraNoise, CardDraws, CoinFlips, DiceRolls, POINTER_KEYS_BATCH};
 use faraday_kernel::session::{self, OwnSource};
 use faraday_kernel::{AnyChange, AtLock, Notice, route};
@@ -68,7 +68,11 @@ fn varied() -> faraday_port::bytes::Bytes {
 /// A camera on, the stream answered and one frame delivered.
 fn camera_on(state: &mut State, view: &TestView, luma: faraday_port::bytes::Bytes) {
     let _ = press(state, view, Press::Source(OwnSource::Camera));
-    let _ = run(state, view, Msg::Camera(Ok(Started { stream: stream() })));
+    let _ = run(
+        state,
+        view,
+        Msg::Camera(nth_ticket(1), Ok(Started { stream: stream() })),
+    );
     let _ = run(
         state,
         view,
@@ -193,7 +197,7 @@ fn the_camera_runs_only_while_camera_is_the_source() {
     let _ = run(
         &mut state,
         &view,
-        Msg::Camera(Ok(Started { stream: stream() })),
+        Msg::Camera(nth_ticket(1), Ok(Started { stream: stream() })),
     );
     let _ = run(
         &mut state,
@@ -260,24 +264,32 @@ fn a_camera_frame_is_added_only_with_enough_variation() {
     assert_eq!(batches, [(OwnSource::Camera, 1, noise.commitment())]);
 }
 
-/// Invariant: A camera that fails to start is not left on, and an answer that comes after the source changed turns the stream off.
-/// Regression: The holder keeps a camera flag for a stream that never ran, or leaves a late stream running.
+/// Invariant: A camera that fails to start is not left on; one that comes on after the source changed is told to the host and turned off by no order from here, which would end another holder's picture; and where Camera was chosen again since, the late answer is not taken for the new ask's.
+/// Regression: The holder keeps a camera flag for a stream that never ran, or the late answer turned off the camera the scan was reading by then.
 /// Owner: app
 #[test]
-fn a_late_or_failed_camera_answer_leaves_the_camera_off() {
+fn a_late_or_failed_camera_answer_leaves_the_camera_to_its_holder() {
     let view = TestView::device().with_cameras(cameras());
     let mut state = State::new(Offers::default());
+    let on = |n| Msg::Camera(nth_ticket(n), Ok(Started { stream: stream() }));
     let _ = press(&mut state, &view, Press::Source(OwnSource::Camera));
-    let failed = run(&mut state, &view, Msg::Camera(Err(Failure::InUse)));
+    let failed = Msg::Camera(nth_ticket(1), Err(Failure::InUse));
+    let failed = run(&mut state, &view, failed);
     assert!(matches!(failed.outs.as_slice(), [Out::Camera(false)]));
     let _ = press(&mut state, &view, Press::Source(OwnSource::Camera));
     let _ = press(&mut state, &view, Press::Source(OwnSource::Dice));
-    let late = run(
-        &mut state,
-        &view,
-        Msg::Camera(Ok(Started { stream: stream() })),
-    );
-    assert!(matches!(late.orders.as_slice(), [Order::CameraOff]));
+    let late = run(&mut state, &view, on(2));
+    assert!(late.orders.is_empty());
+    assert!(matches!(late.outs.as_slice(), [Out::Late]));
+    // Asked twice more, the first given up: its answer is nobody's, the second's is the page's.
+    for source in [OwnSource::Camera, OwnSource::Dice, OwnSource::Camera] {
+        let _ = press(&mut state, &view, Press::Source(source));
+    }
+    let late = run(&mut state, &view, on(3));
+    assert!(late.orders.is_empty() && late.outs.is_empty());
+    assert_eq!(state.stream, crate::state::Stream::Off);
+    let _ = run(&mut state, &view, on(4));
+    assert_eq!(state.stream, crate::state::Stream::On(stream()));
 }
 
 /// Invariant: Pointer and keys is refused where the product does not offer it; where it is, keys typed on it are batched and added when the source is left, the page is left or a batch fills.
@@ -406,7 +418,7 @@ fn the_camera_facts_of_its_own_stream_reach_the_page_and_its_end_turns_it_off() 
     let _ = run(
         &mut state,
         &view,
-        Msg::Camera(Ok(Started { stream: stream() })),
+        Msg::Camera(nth_ticket(1), Ok(Started { stream: stream() })),
     );
     let _ = run(&mut state, &view, fact(frame(other)));
     assert!(!state.page.frame_live(), "another stream's frame was taken");
@@ -428,7 +440,7 @@ fn the_camera_facts_of_its_own_stream_reach_the_page_and_its_end_turns_it_off() 
     let _ = run(
         &mut state,
         &view,
-        Msg::Camera(Ok(Started { stream: stream() })),
+        Msg::Camera(nth_ticket(1), Ok(Started { stream: stream() })),
     );
     let again = seen(<Randomness as faraday_kernel::Feature>::notice(
         &mut state,
