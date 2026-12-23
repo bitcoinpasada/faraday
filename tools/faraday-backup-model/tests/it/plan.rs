@@ -39,6 +39,8 @@ pub struct Plan {
     pub passes: Vec<usize>,
     /// The seeds whose passphrase is on paper.
     pub on_paper: Vec<usize>,
+    /// The seeds whose words are, whole.
+    pub words_on_paper: Vec<usize>,
     /// The first seed's earlier set was rotated away.
     pub rotated: bool,
     /// The map, for a trace.
@@ -69,6 +71,17 @@ impl Plan {
         let mut files = Vec::new();
         let (mut words, mut passes) = (Vec::new(), Vec::new());
         let mut strings: Vec<(usize, usize)> = Vec::new();
+        let words_on_paper = map
+            .iter()
+            .filter(|spot| matches!(spot.at, At::Place(_)))
+            .flat_map(|spot| &spot.holds)
+            .filter_map(|(w, _)| match *w {
+                What::Written(c) if c.on_paper() && c.part().is_none() && c.member().is_none() => {
+                    Some(order[c.seed])
+                }
+                _ => None,
+            })
+            .collect();
         let on_paper = map
             .iter()
             .filter(|spot| matches!(spot.at, At::Place(_)))
@@ -157,6 +170,7 @@ impl Plan {
             words,
             passes,
             on_paper,
+            words_on_paper,
             rotated: answers
                 .rotated
                 .iter()

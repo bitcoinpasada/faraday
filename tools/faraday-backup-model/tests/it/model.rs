@@ -7,7 +7,7 @@
 //! 2. A held key is let go only when every piece of it the plan keeps in a vault or on a stick is on
 //!    a written stick.
 //! 3. No step but the person's own delete leaves a secret in no place: the session, a vault, a stick
-//!    or, past the lock, the paper of the plan that a passphrase was typed back from.
+//!    or, past the lock, the paper of the plan that the words or a passphrase was typed back from.
 //! 4. No vault or stick that is said to be done holds what the plan keeps in another vault, unless
 //!    the app names it there.
 //! 5. From any state, with every key loaded and every vault unlocked, pressing what is offered
@@ -207,6 +207,14 @@ pub struct Model {
     older_last: bool,
     /// The good one is then gone back to by hand, not by the round.
     pub behind: bool,
+    /// The seeds whose words, and whose passphrase, were checked on paper at the last Lock and write.
+    checked: (BTreeSet<usize>, BTreeSet<usize>),
+    /// The vault files a seal wrote in this step, by the digest of their bytes, and the flow's plan
+    /// each was sealed under.
+    fresh: Vec<Id>,
+    sealed_under: BTreeMap<Id, String>,
+    /// The stick used for each stick of the plan.
+    used: BTreeMap<String, usize>,
     /// What the person still does past the lock.
     past: Past,
     /// What was done past the lock, for the count of a number of runs.
@@ -283,6 +291,10 @@ impl Model {
             readied: false,
             older_last: false,
             behind: false,
+            checked: (BTreeSet::new(), BTreeSet::new()),
+            fresh: Vec::new(),
+            sealed_under: BTreeMap::new(),
+            used: BTreeMap::new(),
             past: setup.past.clone(),
             did: BTreeSet::new(),
             moved: None,
@@ -344,6 +356,7 @@ impl Model {
             return;
         }
         if let Some((id, holds)) = self.file(bytes) {
+            self.fresh.push(faraday_crypto::sha256(bytes));
             self.closed.insert(id, holds);
             self.newest.insert(id, name.to_string());
             if self.older.last().is_none_or(|o| o.1 != bytes) {
@@ -438,6 +451,14 @@ impl Model {
                 self.flow_order = self.order.clone();
                 self.flow_met = self.met.clone();
                 self.flow_bundle = self.bundle;
+                self.checked = Default::default();
+                for (item, done) in &before.said.rows {
+                    match *item {
+                        Item::Copy(i) if *done => self.checked.0.insert(self.order[i]),
+                        Item::Passphrase(i) if *done => self.checked.1.insert(self.order[i]),
+                        _ => continue,
+                    };
+                }
             }
             self.new_process();
             after_lock = true;
@@ -534,6 +555,9 @@ impl Model {
         let Some(plan) = self.flow_plan(look) else {
             return;
         };
+        for sha in core::mem::take(&mut self.fresh) {
+            self.sealed_under.insert(sha, plan.text.clone());
+        }
         for (v, id) in &flow.vaults {
             let wants = plan.vaults.get(v).into_iter().flatten().cloned();
             self.put.entry(*id).or_default().extend(wants);
@@ -656,12 +680,40 @@ impl Model {
         }
     }
 
+    /// Rules 1 and 4 of the file of digest `sha` that a stick has of vault `v`. One sealed before the
+    /// plan last changed, which the change left as it was, keeps the plan it was sealed under
+    /// (`docs/BACKUP-FLOW.md` §15.7): counted, and no fault.
+    fn claim_written(&mut self, plan: &Plan, v: usize, (holds, sha): (&[Kept], Id)) {
+        let lacks = plan.lacks(&self.truth, v, holds);
+        let under = self.sealed_under.get(&sha).filter(|t| **t != plan.text);
+        let kept = |t: &&String| {
+            let of = |k: &Kept| matches!(k, Kept::Plan(p) if crate::plan::bare(p) == **t);
+            holds.iter().any(of)
+        };
+        if lacks.contains(&Want::Plan) && under.filter(kept).is_some() {
+            self.did.insert("kept the plan it was sealed under");
+            let mut now = holds.to_vec();
+            now.push(Kept::Plan(plan.text.clone()));
+            self.claim("A stick is written", plan, v, &now);
+            return;
+        }
+        self.claim("A stick is written", plan, v, holds);
+    }
+
     /// Rule 4 of what this backup itself put in vault `v` and its plan no longer does: it is taken
     /// out, or named. A string the plan lists nowhere stays (`docs/CODEX32.md` §9.5).
     fn taken_off(&mut self, says: &str, plan: &Plan, (v, id): (usize, Id), holds: &[Kept]) {
+        for kind in self.still_there(plan, (v, id), holds) {
+            self.fault(4, format!("{says}, with {kind} its plan took out"));
+        }
+    }
+
+    /// What of `holds` the backup put in vault `v` and `plan` took out.
+    fn still_there(&self, plan: &Plan, (v, id): (usize, Id), holds: &[Kept]) -> Vec<&'static str> {
         let put = self.put.get(&id).cloned().unwrap_or_default();
         let first = self.first.get(&id).cloned().unwrap_or_default();
         let here = plan.vaults.get(&v).cloned().unwrap_or_default();
+        let mut out = Vec::new();
         for k in holds.iter().filter(|k| !first.contains(k)) {
             let is = |w: &Want| plan.has(&self.truth, core::slice::from_ref(k), w);
             let kind = match put.iter().find(|w| is(w)) {
@@ -671,9 +723,10 @@ impl Model {
                 _ => continue,
             };
             if !here.iter().any(is) {
-                self.fault(4, format!("{says}, with {kind} its plan took out"));
+                out.push(kind);
             }
         }
+        out
     }
 
     /// Where each secret is held now: the session, a vault open or closed, a stick.
@@ -830,11 +883,18 @@ impl Model {
         );
         if !own && !locked {
             let now = self.places(after);
-            // A passphrase on the plan's paper past the lock was typed back from it before: no paper
-            // is made after.
-            let paper = self.flow_plan(after).map(|p| p.on_paper);
-            let paper = paper.unwrap_or_default();
-            let kept = |s: &Secret| matches!(s, Secret::Pass(i) if paper.contains(i));
+            // Paper typed back from before the lock is a place; no paper is made after it, and one
+            // nobody checked is none.
+            let plan = self.flow_plan(after);
+            let (words, passes) = plan
+                .map(|p| (p.words_on_paper, p.on_paper))
+                .unwrap_or_default();
+            let checked = self.checked.clone();
+            let kept = |s: &Secret| match s {
+                Secret::Words(i) => words.contains(i) && checked.0.contains(i),
+                Secret::Pass(i) => passes.contains(i) && checked.1.contains(i),
+                Secret::String(..) => false,
+            };
             let gone = had.keys().filter(|s| !now.contains_key(s) && !kept(s));
             for secret in gone {
                 let kind = match secret {
@@ -944,7 +1004,7 @@ impl Model {
             let v = self.numbers.iter().find(|n| *n.1 == id).map(|n| *n.0);
             if let Some(v) = v {
                 on.insert(v);
-                self.claim("A stick is written", &plan, v, &holds);
+                self.claim_written(&plan, v, (&holds, *sha));
                 self.taken_off("A stick is written", &plan, (v, id), &holds);
             }
         }
@@ -1658,6 +1718,7 @@ impl Model {
                 let named = self.named.get(&v).cloned().unwrap_or_default();
                 if !plan.lacks(&self.truth, v, &holds).is_empty()
                     || strays.iter().any(|s| !named.contains(s))
+                    || !self.still_there(&plan, (v, id), &holds).is_empty()
                 {
                     continue;
                 }
@@ -1833,6 +1894,16 @@ impl Model {
     /// The vault holds another string than the key's: the person has the plan's papers, by which the
     /// one that is not theirs is taken out of the vault, or the key comes from them again.
     fn right_string(&mut self) {
+        if self.bundle != self.flow_bundle {
+            self.other_bundle();
+            let fp = self.truth.seeds[0].fp;
+            let keys = self.m.look().keys;
+            if let Some(k) = keys.iter().find(|k| k.fp == fp) {
+                self.m.act(Do::RemoveKey(k.id));
+            }
+            self.load(0, Come::Whole);
+            return;
+        }
         let look = self.m.look();
         let seed = &self.truth.seeds[0];
         let fp = seed.fp;
@@ -1911,10 +1982,15 @@ impl Model {
     /// The backup flow past its lock: the next stick put in and written.
     fn flow_on(&mut self, look: &Look) {
         let Some(flow) = &look.flow else { return };
-        // A stick to write again is the one it was.
+        // A stick to write again is the one it was; a new one of the plan is one not used yet.
         match flow.sticks.iter().position(Option::is_none) {
-            Some(n) if self.stick != Some(n % STICKS.len()) => self.put_stick(n % STICKS.len()),
-            Some(_) => {}
+            Some(at) => {
+                let next = self.used.len() % STICKS.len();
+                let n = *self.used.entry(flow.targets[at].clone()).or_insert(next);
+                if self.stick != Some(n) {
+                    self.put_stick(n);
+                }
+            }
             None => self.pull_stick(),
         }
         self.m.area(AreaMsg::Show(Page::BackupFlow));

@@ -162,6 +162,8 @@ pub struct WalletSaid {
     /// The files each stick said to be written holds, by name and SHA-256; `None` for a stick
     /// still to write.
     pub sticks: Vec<Option<WroteFiles>>,
+    /// What tells each stick of `sticks` from the others, whatever its place among them.
+    pub targets: Vec<String>,
     /// The keys, by fingerprint, that wait for the last stick.
     pub held: Vec<Text>,
     /// What each vault was last sealed without is named on the card, by the plan's number.
@@ -204,6 +206,7 @@ pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> 
             .iter()
             .map(|s| s.written.as_ref().map(|w| w.files.clone()))
             .collect(),
+        targets: f.slots.iter().map(|s| format!("{:?}", s.target)).collect(),
         held: w.held.clone(),
         lacks: w.lacks.iter().map(|l| l.0).collect(),
         why: (0..f.slots.len()).map(|s| f.sends(s, view).err()).collect(),
