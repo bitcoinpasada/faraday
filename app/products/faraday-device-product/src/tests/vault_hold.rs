@@ -32,8 +32,13 @@ const SIZE: (u16, u16, u16) = (1366, 768, 96);
 /// A key made here and typed back after a lock, waiting for its backup, with the test vault
 /// unlocked beside it; and its words.
 fn held_beside_a_vault() -> (Run, String) {
+    held_beside(|_| faraday_testkit::test_vault())
+}
+
+/// [`held_beside_a_vault`], the vault being the one `of` makes for the key's words.
+fn held_beside(of: impl Fn(&str) -> Result<Vec<u8>, faraday_testkit::KitError>) -> (Run, String) {
     let (words, mut carry) = locked_with(|_| Vec::new());
-    let vault = faraday_testkit::test_vault().unwrap_or_default();
+    let vault = of(&words).unwrap_or_default();
     carry
         .outbox
         .push((Text::of("test.kdbx"), Bytes::new(vault)));
@@ -74,15 +79,8 @@ fn waits_after_a_fresh_start(vault: Vec<u8>) -> bool {
 /// Owner: app
 #[test]
 fn a_key_saved_in_a_vault_without_a_backup_waits_after_a_restart() {
-    let (carry, _) = locked_in_a_vault();
-    assert!(waits_after_a_fresh_start(vault_of(&carry)));
-}
-
-/// What a lock kept of a key made here and saved in the vault with no backup done, and the key's
-/// words.
-fn locked_in_a_vault() -> (Carry, String) {
     // Unlocked, the vault's contents are the page.
-    let (mut run, words) = held_beside_a_vault();
+    let (mut run, _) = held_beside_a_vault();
     for press in [
         (|c: &Contents| matches!(c, Contents::Add)) as fn(&Contents) -> bool,
         |c| matches!(c, Contents::SaveKey(_, _, false)),
@@ -92,7 +90,7 @@ fn locked_in_a_vault() -> (Carry, String) {
         run.rest();
     }
     lock_now(&mut run);
-    (kept_by(&run), words)
+    assert!(waits_after_a_fresh_start(vault_of(&kept_by(&run))));
 }
 
 /// Invariant: A vault that was locked while its key's backup was written says the backup is done once it is unlocked and locked again: after a restart that kept nothing, its key waits for nothing.
@@ -100,7 +98,11 @@ fn locked_in_a_vault() -> (Carry, String) {
 /// Owner: app
 #[test]
 fn a_vault_locked_while_its_key_was_backed_up_gives_back_a_key_that_signs() {
-    let (carry, words) = locked_in_a_vault();
+    // The vault holds the key's words already, with no mark: the lock makes it.
+    let (mut run, words) = held_beside(faraday_testkit::key_vault);
+    lock_now(&mut run);
+    let carry = kept_by(&run);
+    assert!(waits_after_a_fresh_start(vault_of(&carry)));
     let mut run = key_back_at(SIZE, Path::new(""), &words, carry);
     assert!(not_backed_up(&mut run), "{:?}", run.texts());
     let mut run = backed_up_on_paper(run, &words);

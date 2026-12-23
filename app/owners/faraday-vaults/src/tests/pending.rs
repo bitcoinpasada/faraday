@@ -346,41 +346,26 @@ fn a_vault_closed_unwritten_keeps_its_mark_for_each_key_that_waited() {
     }
 }
 
-/// Invariant: The mark a key is saved with while it waits comes off at the unlock of the file its vault was sealed into, once the key has its copy; one that was in the vault before, for a key not here, stays beside it.
-/// Regression: Only a mark the lock made was this session's, so a key saved before its backup and backed up with the vault locked was held after every restart, as on main.
+/// Invariant: The mark a key is saved with while it waits stays through every seal and unlock with that key here and its backup written: another passphrase of its words, not here, may wait still.
+/// Regression: The mark was noted for the keys here at the save, so with another passphrase of the words held and typed in at neither, the first one's backup took it off and the second signed after a restart with no backup.
 /// Owner: app
 #[test]
-fn the_mark_a_key_was_saved_with_comes_off_as_the_locks_does() {
+fn the_mark_a_key_was_saved_with_stays() {
     let view = TestView::device().with_selftest_passed();
     let one = Words::with(&[("one", Waits)]);
     let one_done = Words::with(&[("one", Copied)]);
-    // Saved beside the words alone, whose mark an earlier session left, or into a vault without.
-    for earlier in [false, true] {
-        let mut state = start(&view);
-        let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
-        if earlier {
-            put(&mut state, id, None, BACKUP_PENDING);
-        }
-        let cx = lent(&view, &one);
-        let fp = one.keys.all().next().expect("the key").fingerprint;
-        let record = crate::save::key_record(KeyId::minted(0), fp, true, &[], &cx);
-        let staged = faraday_keys::vault::Staged::Held(record.expect("its record"));
-        assert!(crate::update::put_staged(&mut state, Some(id), staged, false, &cx).is_ok());
-        let (mut next, now) = locked_and_opened(&view, state, id, &one, true);
-        // Of each marked record: whether it stores a passphrase.
-        let marks = |state: &State| -> Vec<bool> {
-            let records = state.open.store.records(now);
-            let marked = records.of(kind::KEY);
-            let marked = marked.filter(|(_, r)| crate::pending::pending(*r));
-            marked.map(|(_, r)| r.has(field::KEY_PASSPHRASE)).collect()
-        };
-        let (left, saved): (&[bool], &[bool]) = if earlier {
-            (&[false], &[false, true])
-        } else {
-            (&[], &[true])
-        };
-        assert_eq!(marks(&next), saved, "both are in the file, marked");
-        opened(&mut next, now, &lent(&view, &one_done));
-        assert_eq!(marks(&next), left, "the earlier session's stays");
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let cx = lent(&view, &one);
+    let fp = one.keys.all().next().expect("the key").fingerprint;
+    let record = crate::save::key_record(KeyId::minted(0), fp, true, &[], &cx);
+    let staged = faraday_keys::vault::Staged::Held(record.expect("its record"));
+    assert!(crate::update::put_staged(&mut state, Some(id), staged, false, &cx).is_ok());
+    // Locked while the key waits, then again with its backup written while the vault was locked.
+    let mut vault = (state, id);
+    for before in [&one, &one_done] {
+        vault = locked_and_opened(&view, vault.0, vault.1, before, true);
+        opened(&mut vault.0, vault.1, &lent(&view, &one_done));
+        assert!(marked(&vault.0, vault.1));
     }
 }

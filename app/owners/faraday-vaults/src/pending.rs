@@ -2,8 +2,8 @@
 //! `held.rs`): made before a vault is sealed for each key the session holds, taken off once a copy
 //! that covers the record's key is written, and at an unlock only where a lock of this session made
 //! the mark in that very file. Only this module changes a mark that is there already; a record put
-//! into a vault is marked as it is made (`key_record_flags`), and that mark is this session's too
-//! ([`saved`]).
+//! into a vault is marked as it is made (`key_record_flags`), and that mark no unlock takes off, as
+//! on `main`: another passphrase of its words may wait that is not here.
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, Read as Session};
@@ -203,38 +203,6 @@ fn rows(store: &OpenVaults, id: VaultId, held: &[faraday_keys::KeyId], cx: &Ctx<
             (!its.is_empty()).then(|| (at, flags(r), key_record_id(r), its))
         })
         .collect()
-}
-
-/// The ids of the key records of open vault `id` that say their backup is pending.
-pub(crate) fn marked_in(store: &OpenVaults, id: VaultId) -> Vec<[u8; 32]> {
-    let records = store.records(id);
-    let marked = records.of(kind::KEY).filter(|(_, r)| pending(*r));
-    marked.filter_map(|(_, r)| key_record_id(r)).collect()
-}
-
-/// Costs what [`before_seal`] costs. A record of this session was put into open vault `id`, which
-/// said `before` of its key records that their backup is pending ([`marked_in`]): one that says so
-/// and was not among them was marked now, for the keys here of its words that wait. Its mark comes
-/// off at an unlock as one the lock makes does; `main` took it for an earlier session's, so a key
-/// saved before its backup, and backed up with the vault locked, was held for good.
-pub(crate) fn saved(state: &mut State, id: VaultId, before: &[[u8; 32]], cx: &Ctx<'_>) {
-    let store = &state.open.store;
-    let Some(vault) = store.vault_id(id) else {
-        return;
-    };
-    if marked_in(store, id).iter().all(|r| before.contains(r)) {
-        return;
-    }
-    let from = store.opened_digest(id);
-    for (_, was, record, its) in rows(store, id, &waiting_here(cx.view.session), cx) {
-        if let Some(record) = record
-            && was & BACKUP_PENDING != 0
-            && !before.contains(&record)
-        {
-            let at = (id, vault, from);
-            state.pending_marks.note(at, record, &its, true);
-        }
-    }
 }
 
 /// Costs a comparison of two hashes for each held key and each key record, and a parse of the words
