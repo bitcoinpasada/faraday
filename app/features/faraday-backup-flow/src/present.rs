@@ -71,6 +71,7 @@ impl Worded for Said {
                     Stays::KeyWaits => Line::Fixed(s.backup_flow_held_stays),
                     Stays::WasThere(v) => of(s.backup_flow_held_before, v),
                     Stays::OtherWallet(v) => of(s.backup_flow_other_wallet_key, v),
+                    Stays::Done => Line::Fixed(s.backup_flow_done_stays),
                 }
             }
             Said::Certificate(medium) => Line::Filled(Text::fill(
@@ -556,7 +557,10 @@ impl BackupFlow {
     fn vaults_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         let files = crate::vaults_step::vault_files(view);
         let mut blocks: Vec<Block<'s, P>> = Vec::new();
-        for v in self.plan.used_vaults() {
+        // In the round, those it needs alone: another may be put away at its place.
+        let mut needed = self.needed_vaults();
+        needed.sort_unstable();
+        for v in needed {
             let value = if self.vault_open(v) {
                 Text::of(s.backup_flow_unlocked)
             } else if self.live.unlocking == Some(v) {
@@ -878,12 +882,28 @@ impl BackupFlow {
                 Text::fill(s.backup_flow_on_paper_only, &[&self.named_part(s, *part)])
             }
             CopyStop::Taken(vault, _) => Text::fill(s.backup_flow_set_up_holds_other, &[vault]),
+            CopyStop::Another(vault, Part::String(i, j)) => Text::fill(
+                s.backup_flow_another_string,
+                &[vault, &string_letter(*j), &set(*i, *j)],
+            ),
+            CopyStop::Another(vault, part) => {
+                Text::fill(s.backup_flow_stays, &[&self.named_part(s, *part), vault])
+            }
+            CopyStop::Stays(vault, what) => {
+                let part = self.stays_part(what);
+                let what = part.map(|p| self.named_part(s, p)).unwrap_or_default();
+                Text::fill(s.backup_flow_stays, &[&what, vault])
+            }
+            CopyStop::OtherWallet(v) => {
+                Text::fill(s.backup_flow_other_wallet_key, &[&Text::num(*v as u64 + 1)])
+            }
             CopyStop::OtherOrder(vault) => Text::fill(
                 s.vault_fault_wallet_why,
                 &[vault, s.backup_flow_copy_plan_kept],
             ),
             CopyStop::OnPaper(i) => Text::fill(s.backup_flow_on_paper_only, &[&seed(*i)]),
             CopyStop::NoDescription => Text::of(s.backup_flow_no_description),
+            CopyStop::NoPlan(vault) => Text::fill(s.backup_flow_no_plan, &[vault]),
             CopyStop::Vault(vault, why) => faraday_present::vault_put::put_words(
                 s,
                 *why,

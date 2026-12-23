@@ -308,7 +308,7 @@ own row, in the order the person chooses, and unlocks nothing by itself
   does the other rows' presses are dimmed; a file found to be an older
   copy stays locked, as **Keep locked** leaves it, until the flow asks
   **Open this copy?** itself (§4.2);
-- each new vault: **Create {vault}**, Make a new vault (decision 21's
+- each new vault: **Make {vault}**, Make a new vault (decision 21's
   Size, Name and passphrase), its own passphrase, once per vault of the
   plan. Where only Create applies (no vault found on the sticks, none
   open in memory), Make a new vault opens for the first new vault by
@@ -1312,6 +1312,30 @@ filled, sealed and written (§10.2), in a round of the flow
   makes. The description comes from an open vault, a wallet file in Files
   or the wallet loaded, and the plan from an open vault or, where none has
   it any more, from what the flow keeps.
+- What the plan took out of a vault goes from it only where the copy
+  sees it held elsewhere: in another open vault, with a key loaded, in
+  what the copy puts into another vault, or, for a passphrase, on the
+  paper it was checked on before the lock. A seed's words and its
+  passphrase may be held in two places. So a passphrase moved to another
+  vault, or taken off a vault while it is on paper too, leaves its seed's
+  vault with the words alone. What nothing else is seen to hold stops the
+  copy, which names it and the vault and changes nothing: "Passphrase of
+  b2e35a7d stays in Home: nothing else here holds it"; the vault that has
+  it is unlocked, or the key added from its copy. The Vaults card asks for
+  that vault where the plan has one. What the vault held before the backup
+  is never taken out. A codex32 string is never replaced: a vault that
+  holds another under the name of the plan's stops the copy, which names
+  both the string and the vault (`docs/CODEX32.md` §9.5). All of this is
+  looked for before anything is asked to be typed.
+- A vault that is to keep the plan while no open vault has it, and no
+  description is here to write it from, stops the copy with that: the
+  vault that has the plan is unlocked, the wallet loaded, or the plan
+  taken off that vault.
+- A vault locked with something the plan took out of it since is no copy
+  of the plan's vault, whoever locked it: the card says what it was locked
+  with, and it is filled again. What a vault was sealed with is worked out
+  from the plan at each seal, so a change back is a change too; and one
+  that **Copy the key** filled counts as sealed only once a lock sealed it.
 - What the copy of a wallet does (`faraday-vaults` `wallet_copy.rs`): a
   passphrase seed kept apart, loaded here with its passphrase and held by
   no vault, has its words alone saved to the vault added. A vault that

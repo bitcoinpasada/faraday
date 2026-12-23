@@ -13,7 +13,9 @@ use faraday_text::Text;
 
 use crate::kind::Step;
 use crate::make::MakeWhy;
-use crate::tests::plan_after_lock::{answers, past_the_lock, plan_of, vault_holding};
+use crate::tests::plan_after_lock::{
+    answers, change, past_the_lock, plan_of, vault_holding, with_a_second_vault,
+};
 use crate::{BackupFlow, KeepPress, Own};
 
 type Reply = ChangeReply<FlowMsg<Step, Own>>;
@@ -176,6 +178,8 @@ fn a_copy_that_goes_on_by_itself_waits_for_the_stick_to_be_out() {
     for on in [Own::Keep(KeepPress::Save), Own::StringKept] {
         let fx = seen(f.own(on, &stick_in.ctx()));
         assert!(fx.changes.is_empty() && fx.notes.len() == 1);
+        let string = CopyStop::NotHere(Part::String(0, 24));
+        f.live.make_why = Some(MakeWhy::Copy(Box::new(string)));
     }
     let (change, _) = asked(f.forward(&view.ctx()).expect("the stick is out"));
     assert_eq!(copy_of(change).asked, vec![(fp, vec![field])]);
@@ -240,4 +244,37 @@ fn a_string_of_a_key_loaded_is_asked_for_alone_and_the_copy_goes_on() {
     assert_eq!(w.indices, [29, 24, 13].map(letter));
     let (change, _) = asked(f.own(Own::StringKept, &view.ctx()));
     assert_eq!(copy_of(change).vaults.len(), 1);
+}
+
+/// Invariant: A string kept with its key sends on the copy that stopped for one, and no other flow's copy that stands at its Make card.
+/// Regression: Another backup's round at its Make card had its Copy the key pressed by a string kept for this one.
+/// Owner: app
+#[test]
+fn a_string_kept_sends_on_the_copy_that_waits_for_one() {
+    let (mut f, view) = at_the_copy();
+    let fx = seen(f.own(Own::StringKept, &view.ctx()));
+    assert!(fx.changes.is_empty() && fx.notes.is_empty());
+}
+
+/// Invariant: A vault the copy filled is sealed by a lock and by nothing else: a vault added to the plan and taken off again leaves the flow at its lock.
+/// Regression: The filled vault counted as sealed, so the flow went to its writes with nothing locked, and the stick was refused for a vault that lacked nothing.
+/// Owner: app
+#[test]
+fn a_vault_filled_and_not_locked_leaves_the_flow_at_its_lock() {
+    let (mut f, view) = at_the_copy();
+    let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
+    let copied = WalletCopied {
+        before: Vec::new(),
+        others: Vec::new(),
+        shares: Vec::new(),
+    };
+    let _ = answer(&mut f, &view, reply, Ok(copied));
+    assert_eq!(f.step, Step::Lock);
+    let filled = vault_holding(vec![What::Seed(0), What::Seed(1), What::Wallet]);
+    let mut two = filled.clone();
+    two.extend(with_a_second_vault().split_off(filled.len()));
+    assert!(change(&mut f, two).is_empty());
+    assert_eq!((f.step, f.adding), (Step::Vaults, true));
+    assert!(change(&mut f, filled).is_empty());
+    assert_eq!((f.step, f.adding), (Step::Lock, false));
 }

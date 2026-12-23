@@ -7,7 +7,7 @@ use faraday_bip::policy::WalletId;
 use faraday_plan::{Answers, Shape};
 use faraday_text::Text;
 
-use super::{Part, PutRefusal, Unread};
+use super::{Part, PutRefusal, Stays, Unread};
 use crate::message::Public;
 
 /// The copy of a wallet's backup into every vault the plan added after the lock, in one action or
@@ -77,11 +77,23 @@ pub enum CopyStop {
     OnPaper(usize),
     /// No vault of the plan holds the wallet's description, and Files has none.
     NoDescription,
+    /// The added vault of this name keeps the plan, no open vault has it, and it cannot be written
+    /// without the wallet's description, which nothing here has.
+    NoPlan(Text),
     /// This, a passphrase kept alone or a codex32 string, is in no open vault of the plan and not
     /// with its key: it is typed back from its copy first.
     NotHere(Part),
     /// This codex32 string is in an open vault and cannot be told from an older set's of its name.
     Unread(Part, Unread),
+    /// The added vault of this name holds another codex32 string under the name of this one, which
+    /// the plan puts there: which of them the plan means is the person's to say.
+    Another(Text, Part),
+    /// The added vault of this name holds this, which this backup put there and the plan no longer
+    /// does, and nothing else here holds it.
+    Stays(Text, Stays),
+    /// The added vault of this number holds a key the plan took out, which another wallet's record
+    /// there may need.
+    OtherWallet(usize),
     /// The added vault of this name holds this, which only another vault of the plan is to hold and
     /// the copy does not take out.
     Taken(Text, Part),

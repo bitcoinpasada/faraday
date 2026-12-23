@@ -14,7 +14,7 @@ use faraday_port::event::Typed;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use crate::wallet::gives;
+use crate::wallet::{gives, secret, shows};
 use crate::{BackupFlow, Own, Step};
 
 /// The vault files of the inbox and the outbox, by handle and name: what a vault of the plan can
@@ -84,12 +84,20 @@ impl BackupFlow {
             .filter(|(v, _)| need.contains(v))
             .flat_map(|(_, marks)| marks.iter().copied())
             .collect();
+        // What a vault of the round gives up leaves it only where it is seen held elsewhere: the
+        // vault that has it is asked for too, where none of the round takes it.
+        let round = part.sealed.iter().filter(|(v, _)| need.contains(v));
+        let mut gone: Vec<usize> = round
+            .flat_map(|(_, marks)| marks.iter().copied())
+            .filter(|&mark| secret(mark) && !want.iter().any(|&w| shows(&[w], mark)))
+            .collect();
         for v in open_first() {
             let had = part.sealed.iter().find(|(u, _)| *u == v);
             let had = had.map_or(&[][..], |(_, marks)| marks.as_slice());
-            let before = want.len();
+            let before = want.len() + gone.len();
             want.retain(|&mark| !gives(had, mark));
-            if want.len() < before {
+            gone.retain(|&mark| !shows(had, mark));
+            if want.len() + gone.len() < before {
                 need.push(v);
             }
         }

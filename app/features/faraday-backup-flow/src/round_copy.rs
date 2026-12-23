@@ -6,7 +6,9 @@
 use faraday_bip::policy::WalletId;
 use faraday_forms::Form;
 use faraday_kernel::session::{FileKind, ReadFile, WantedString};
-use faraday_kernel::vaults::{CopyAsk, CopyStop, CopyVault, Part, WalletCopied, WalletCopy};
+use faraday_kernel::vaults::{
+    CopyAsk, CopyStop, CopyVault, Name, Part, Stays, WalletCopied, WalletCopy,
+};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Public, Ticket, View, plain_at_lock};
 use faraday_port::bytes::Bytes;
 use faraday_present::keep::KeepAsk;
@@ -132,7 +134,7 @@ impl BackupFlow {
                 self.key_is_in(asked);
                 none
             }
-            Err(CopyStop::NoDescription) if self.live.described.is_none() => {
+            Err(CopyStop::NoDescription | CopyStop::NoPlan(_)) if self.live.described.is_none() => {
                 self.live.asked = Some(asked);
                 self.live.described = Some(Described {
                     texts: Vec::new(),
@@ -159,7 +161,14 @@ impl BackupFlow {
         let Some(MakeWhy::Copy(stop)) = &self.live.make_why else {
             return None;
         };
-        match **stop {
+        let stop = match &**stop {
+            CopyStop::Stays(_, what) => CopyStop::NotHere(self.stays_part(what)?),
+            CopyStop::NotHere(part) => CopyStop::NotHere(*part),
+            CopyStop::Unread(part, why) => CopyStop::Unread(*part, *why),
+            CopyStop::OnPaper(i) => CopyStop::OnPaper(*i),
+            _ => return None,
+        };
+        match stop {
             CopyStop::NotHere(Part::String(i, j)) | CopyStop::Unread(Part::String(i, j), _) => {
                 let string = self.wanted(i, j);
                 let loaded = |w: &WantedString| view.session.keys().find(w.key).is_some();
@@ -169,10 +178,43 @@ impl BackupFlow {
                 })
             }
             CopyStop::OnPaper(_)
-            | CopyStop::NotHere(Part::Passphrase(_))
+            | CopyStop::NotHere(Part::Passphrase(_) | Part::Seed(_))
             | CopyStop::Unread(Part::Passphrase(_) | Part::Seed(_), _) => Some(FromCopy::Key(None)),
             _ => None,
         }
+    }
+
+    /// The last copy stopped for a codex32 string.
+    pub(crate) fn waits_for_string(&self) -> bool {
+        let Some(MakeWhy::Copy(stop)) = &self.live.make_why else {
+            return false;
+        };
+        matches!(
+            **stop,
+            CopyStop::NotHere(Part::String(..))
+                | CopyStop::Unread(Part::String(..), _)
+                | CopyStop::Stays(_, Stays::Part(Part::String(..)))
+        )
+    }
+
+    /// The part of the plan that a vault still holds and the plan no longer puts there; `None` for a
+    /// record the flow knows no seed of.
+    pub(crate) fn stays_part(&self, what: &Stays) -> Option<Part> {
+        let of = |fp: &Text| {
+            let part = self.wallet.as_ref()?;
+            let is = |x: &Text| x.eq_ignore_ascii_case(fp);
+            let named = part.shape.seeds.iter().position(|x| is(&x.name));
+            named.or_else(|| part.base.iter().position(is))
+        };
+        Some(match what {
+            Stays::WithWords(s) => Part::Passphrase(*s),
+            Stays::Part(part) => *part,
+            Stays::Record(Name::Key(fp, _)) => Part::Seed(of(fp)?),
+            Stays::Record(Name::Passphrase(fp)) => Part::Passphrase(of(fp)?),
+            Stays::Record(Name::Share(_, n, _)) => Part::Share(usize::from(*n).checked_sub(1)?),
+            Stays::Record(Name::Wallet(_)) => Part::Wallet,
+            Stays::Record(Name::String(..) | Name::Plan(..)) => return None,
+        })
     }
 
     /// String `j` of seed `i`'s codex32 set, as the plan has it.
@@ -285,6 +327,9 @@ impl BackupFlow {
             let marks = takes.map_or_else(Vec::new, |(_, marks)| marks.clone());
             part.sealed.retain(|(u, _)| *u != v);
             part.sealed.push((v, marks));
+            if !self.live.unsealed.contains(&v) {
+                self.live.unsealed.push(v);
+            }
         }
     }
 }

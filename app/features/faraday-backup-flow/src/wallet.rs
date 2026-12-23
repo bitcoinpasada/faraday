@@ -101,6 +101,23 @@ pub(crate) fn gives(had: &[usize], mark: usize) -> bool {
         }
 }
 
+/// Whether `mark` stands for a secret, which leaves a vault only where it is held elsewhere.
+pub(crate) fn secret(mark: usize) -> bool {
+    !matches!(Mark::of(mark), Mark::Wallet | Mark::Share(_))
+        && !(OMIT_MARK..PASS_ALONE_MARK).contains(&mark)
+}
+
+/// Whether a vault sealed with the marks `had` holds the secret `mark` stands for: a passphrase alone
+/// or with its seed is one secret.
+pub(crate) fn shows(had: &[usize], mark: usize) -> bool {
+    match Mark::of(mark) {
+        Mark::Pass(s) | Mark::PassAlone(s) => {
+            had.contains(&(PASS_MARK + s)) || had.contains(&(PASS_ALONE_MARK + s))
+        }
+        _ => had.contains(&mark),
+    }
+}
+
 /// A wallet flow's kept part.
 #[derive(Public)]
 pub struct WalletPart {
