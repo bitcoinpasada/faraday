@@ -7,27 +7,25 @@ use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::{Pressing, Run, begun_run, go_on, tell};
-use crate::{Old, Own, Press, Step};
+use super::{Pressing, Run, begun_run, press_bar, tell};
+use crate::{Old, Press, Step};
 
 /// The key's own set's two parts, as the test kit records them: kept old parts once it is split
 /// again.
 pub(super) const OLD_A: [u8; 4] = [9, 9, 9, 0];
 pub(super) const OLD_B: [u8; 4] = [9, 9, 9, 1];
 
-/// The backup of the test wallet begun, the key's set split again into each of `splits` in turn,
-/// then its plan made into the checklist by the drawn Continue: the checklist's first save is
-/// still out.
-pub(super) fn split_again(cx: &Ctx<'_>, splits: &[[[u8; 4]; 2]]) -> Run {
+/// The backup of the test wallet begun and its plan made into the checklist, the key's set split
+/// again `splits` times on the seed's copy item, the parts put away, and Back to the checklist:
+/// the checklist's first save is still out.
+pub(super) fn split_again(cx: &Ctx<'_>, splits: u8) -> Run {
     let mut state = begun_run(cx);
-    for parts in splits {
-        let made = Own::PartsMade {
-            seed: 0,
-            parts: parts.to_vec(),
-        };
+    for salt in 1..=splits {
+        let (_, made) = super::split_parts::split_kept(&mut state, cx, salt);
         assert!(tell(&mut state, cx, made).notes.is_empty());
     }
-    let _ = go_on(&mut state, cx);
+    super::split_parts::put_away(&mut state, cx);
+    let _ = press_bar(&mut state, cx, Pressing::Back);
     assert_eq!(state.inner().at(), Step::Checklist);
     state
 }

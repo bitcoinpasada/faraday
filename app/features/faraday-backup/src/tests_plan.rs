@@ -17,6 +17,7 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use crate::board::BoardPress;
+use crate::tests::split_parts::split_kept;
 use crate::tests::{Held, Run, begun_run, go_on, held, on, planned_run, refused, tell, wallet_of};
 use crate::{Own, Refusal, Step};
 
@@ -245,9 +246,8 @@ fn a_removed_place_takes_its_name_with_it() {
 }
 
 /// The backup of a key with a Seed XOR set of two parts, begun on the plan a vault saved after
-/// `old` sets were replaced by new parts (each old set kept, as the plan keeps them), and the parts
-/// of a split again.
-fn after_old_sets(old: u8) -> (Held, Run, Own) {
+/// `old` sets were replaced by new parts (each old set kept, as the plan keeps them).
+fn after_old_sets(old: u8) -> (Held, Run) {
     let held = held("Spending", true, 2);
     let shape = begun_run(&on(&TestView::device(), &held))
         .inner()
@@ -266,29 +266,24 @@ fn after_old_sets(old: u8) -> (Held, Run, Own) {
         state.inner().answers().old_sets(0).count(),
         usize::from(old)
     );
-    let made = Own::PartsMade {
-        seed: 0,
-        parts: FRESH.to_vec(),
-    };
-    (held, state, made)
+    (held, state)
 }
-
-/// The parts a person's split of the key again would make.
-const FRESH: [[u8; 4]; 2] = [[7, 7, 7, 7], [8, 8, 8, 8]];
 
 /// Invariant: A key that has a Seed XOR set takes new parts while the saved plan keeps fewer than four old sets of it, the old set staying in the plan as one more.
 /// Regression: Back up did not read the saved plan before the split, so every key with a set was refused new parts.
 /// Owner: app
 #[test]
 fn a_saved_plan_with_room_takes_new_parts() {
-    let (held, mut state, made) = after_old_sets(3);
+    let (held, mut state) = after_old_sets(3);
     let view = TestView::device();
     let cx = on(&view, &held);
-    assert!(refused(&mut state, &cx, || Own::MakeParts { seed: 0 }).is_none());
+    let press = Own::MakeParts { seed: 0, parts: 2 };
+    assert!(state.inner().refuses(&press, &cx.view).is_none());
+    let (fresh, made) = split_kept(&mut state, &cx, 1);
     assert!(tell(&mut state, &cx, made).notes.is_empty());
     let answers = state.inner().answers();
     assert_eq!(answers.old_sets(0).count(), 4);
-    assert_eq!(answers.xor(0).map(|x| &x.parts[..]), Some(&FRESH[..]));
+    assert_eq!(answers.xor(0).map(|x| &x.parts[..]), Some(&fresh[..]));
 }
 
 /// Invariant: A key whose saved plan already keeps four old Seed XOR sets is refused new parts at the press, and parts that arrive anyway are dropped with the toast, so the plan never forgets parts the person still holds.
@@ -296,14 +291,19 @@ fn a_saved_plan_with_room_takes_new_parts() {
 /// Owner: app
 #[test]
 fn a_saved_plan_at_four_old_sets_refuses_new_parts() {
-    let (held, mut state, made) = after_old_sets(4);
+    let (held, mut state) = after_old_sets(4);
     let view = TestView::device();
     let cx = on(&view, &held);
     let before = state.inner().answers().clone();
     assert!(matches!(
-        refused(&mut state, &cx, || Own::MakeParts { seed: 0 }),
+        refused(&mut state, &cx, || Own::MakeParts { seed: 0, parts: 2 }),
         Some(Refusal::NoMoreOldParts)
     ));
+    let made = Own::PartsMade {
+        seed: 0,
+        parts: vec![[7, 7, 7, 7], [8, 8, 8, 8]],
+        kept: Ok(()),
+    };
     assert_eq!(tell(&mut state, &cx, made).notes.len(), 1);
     assert_eq!(*state.inner().answers(), before);
 }
@@ -313,13 +313,14 @@ fn a_saved_plan_at_four_old_sets_refuses_new_parts() {
 /// Owner: app
 #[test]
 fn a_save_after_new_parts_names_the_set_they_replaced() {
-    let (held, mut state, made) = after_old_sets(0);
+    let (held, mut state) = after_old_sets(0);
     let view = TestView::device().with_selftest_passed();
     let cx = on(&view, &held);
     let first = saves(go_on(&mut state, &cx).changes);
     assert!(first[0].replaced.is_empty());
     let old = state.inner().answers().xor(0).cloned();
     let _ = tell(&mut state, &cx, Own::PlanSaved(Ok(())));
+    let (_, made) = split_kept(&mut state, &cx, 1);
     let sent = saves(tell(&mut state, &cx, made).changes);
     assert_eq!(sent.len(), 1);
     assert_eq!(sent[0].replaced, [(0, old.expect("the key's set"))]);

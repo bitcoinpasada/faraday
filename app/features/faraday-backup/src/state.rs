@@ -128,9 +128,6 @@ pub struct BackUp {
     /// The fingerprint of each seed of the wallet.
     #[lock(session)]
     fps: Lost<Vec<Fingerprint>>,
-    /// How many parts each seed's Seed XOR set has, none where it has no set.
-    #[lock(session)]
-    parts: Lost<Vec<usize>>,
     /// What the person did that the plan does not show.
     #[lock(session)]
     marks: Lost<Marks>,
@@ -244,6 +241,9 @@ pub struct BackUp {
     /// The open copy item's seed or passphrase on show and its typed check: wiped at a lock.
     #[lock(typed)]
     copy: crate::copy::Copy,
+    /// The Seed XOR parts just made of a seed, until they are put away: wiped at a lock.
+    #[lock(typed)]
+    split: crate::split::Split,
     /// The quick paper backup under way (`docs/BACKUP-FLOW.md` §19): the screen shown and what
     /// its presses left, none on the board's way.
     #[lock(session)]
@@ -296,6 +296,7 @@ impl BackUp {
         AtLock::at_lock(&mut self.codex);
         self.kef.put_away();
         self.copy.put_away();
+        self.split.put_away();
     }
 
     pub(crate) fn new() -> BackUp {
@@ -309,7 +310,6 @@ impl BackUp {
             mapped: Lost::new(|| None),
             kept_mapped: Lost::new(|| None),
             fps: Lost::new(Vec::new),
-            parts: Lost::new(Vec::new),
             marks: Lost::new(Marks::default),
             rows: Lost::new(Vec::new),
             open: Lost::new(|| None),
@@ -343,6 +343,7 @@ impl BackUp {
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
             copy: crate::copy::Copy::default(),
+            split: crate::split::Split::default(),
             quick: Lost::new(|| None),
             boarded: Lost::new(|| false),
             old_answered: Lost::new(Vec::new),
@@ -721,16 +722,9 @@ impl BackUp {
         &mut self.marks
     }
 
-    /// How many parts seed `i`'s Seed XOR set has in the session, none where it has no set.
+    /// How many parts the plan's current Seed XOR set of seed `i` has, none where it has no set.
     pub(crate) fn parts_of(&self, i: usize) -> usize {
-        self.parts.get(i).copied().unwrap_or(0)
-    }
-
-    /// Seed `i`'s Seed XOR set has `n` parts, as a set just made says.
-    pub(crate) fn set_part_count(&mut self, i: usize, n: usize) {
-        if let Some(slot) = self.parts.get_mut(i) {
-            *slot = n;
-        }
+        self.answers.xor(i).map_or(0, |x| x.parts.len())
     }
 
     /// Opens row `n`, or closes the open one.
@@ -741,6 +735,11 @@ impl BackUp {
             self.copy.put_away();
             self.keeping.put(None);
             self.replacing.put(None);
+            // The parts made stay while the item open is of their seed, or none is: they come of
+            // fresh randomness, and parts made again are another set.
+            if let Some(seed) = item.and_then(crate::split::seed_of) {
+                self.split.keep_of(seed);
+            }
         }
         self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
@@ -899,16 +898,6 @@ impl BackUp {
         self.kept.set(kept);
         self.shape.set(shape);
         self.fps.set(seed_fingerprints(&wallet.policy));
-        let parts = self
-            .fps
-            .iter()
-            .map(|&fp| {
-                kept_key(view, fp)
-                    .and_then(|k| k.xor.as_ref())
-                    .map_or(0, |x| x.parts.len())
-            })
-            .collect();
-        self.parts.set(parts);
         true
     }
 
@@ -968,7 +957,7 @@ impl BackUp {
         let whole = self.vaults_whole();
         let cards = matches!(cx.view.facts.medium, faraday_port::values::Medium::SdCard);
         let asks = checklist::Asks {
-            parts: &self.parts,
+            plan: &self.answers,
             paper: &paper,
             copies: &copies,
             vaults: &whole,
@@ -986,7 +975,7 @@ impl BackUp {
         } else {
             // The vaults and their sticks as the plan has them with every key it had here.
             let asks = checklist::Asks {
-                parts: &self.parts,
+                plan: &self.answers,
                 paper: &paper,
                 copies: &copies,
                 vaults: &whole,
@@ -1192,7 +1181,7 @@ impl BackUp {
         let whole = self.vaults_whole();
         for r in self.rows.iter_mut() {
             let asks = checklist::Asks {
-                parts: &self.parts,
+                plan: &self.answers,
                 paper: &self.paper,
                 copies: &self.copies,
                 vaults: &whole,
@@ -1308,6 +1297,14 @@ impl BackUp {
 
     pub(crate) fn copy(&self) -> &crate::copy::Copy {
         &self.copy
+    }
+
+    pub(crate) fn split(&self) -> &crate::split::Split {
+        &self.split
+    }
+
+    pub(crate) fn split_mut(&mut self) -> &mut crate::split::Split {
+        &mut self.split
     }
 
     pub(crate) fn copy_mut(&mut self) -> &mut crate::copy::Copy {

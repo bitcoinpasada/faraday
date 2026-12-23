@@ -17,7 +17,7 @@ fn a_destroyed_old_part_leaves_the_plan_and_its_notes_go_with_the_next_save() {
     let view = TestView::device();
     let held = held("Spending", true, 2);
     let cx = on(&view, &held);
-    let mut state = split_again(&cx, &[[[7, 7, 7, 7], [8, 8, 8, 8]]]);
+    let mut state = split_again(&cx, 1);
     let a = Old::Part(0, OLD_A);
     let at = places_of(&state, a);
     assert_eq!(at.len(), 1);

@@ -2182,7 +2182,7 @@ pub enum VaultKeyRefusal {
 /// only, never a part or a share. The key is the one with fingerprint `key` (the first held, as
 /// `main`'s record found it). A key keeps one set of a kind: the first stays, and a second is
 /// refused, except a rotated set, which replaces the recorded set it rotated
-/// (`docs/decisions/F293.md`).
+/// (`docs/decisions/F293.md`), and new Seed XOR parts (`docs/decisions/F285.md`).
 pub struct RecordSet {
     /// The master fingerprint of the key the set is recorded for.
     pub key: Fingerprint,
@@ -2194,6 +2194,9 @@ pub struct RecordSet {
 pub enum SetMade {
     /// A Seed XOR set: each part's master fingerprint.
     Xor(faraday_vault::xor::XorFacts),
+    /// The Seed XOR set **Make new parts** made: it replaces the set the key has
+    /// (`docs/decisions/F285.md`), and is refused for a key with none.
+    XorAgain(faraday_vault::xor::XorFacts),
     /// A SLIP-39 set: identifier, exponent, thresholds, and each group's size and members made.
     Slip39(faraday_vault::slip39::Slip39Facts),
     /// A SLIP-39 set Rotate made of the set typed in (`old`): it replaces the facts of the held
