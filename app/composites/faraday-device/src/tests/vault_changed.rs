@@ -116,7 +116,7 @@ fn the_backups_page_is_told_what_the_last_visit_wrote() {
     written.at = Some(60);
     written.files.push(Receipted {
         name: Text::of("b.txt"),
-        sha: Sha256([2; 32]),
+        sha: Some(Sha256([2; 32])),
         failed: Some(faraday_stick_visit::Why::NoRoom),
     });
     let after = visit_of(&cx.view, Some(&written));
