@@ -905,11 +905,14 @@ impl Model {
             Step::Other(n)
                 if self.truth.kind.has_strings() && !self.lost && look.flow.is_none() =>
             {
-                let seed = &mut self.truth.seeds[0];
-                core::mem::swap(&mut seed.strings, &mut seed.old);
-                self.bundle = !self.bundle;
+                self.other_bundle();
                 let n = n - n % seeds as u32;
                 self.apply(Step::Again(n), look);
+                let fp = self.truth.seeds[0].fp;
+                if !self.m.look().keys.iter().any(|k| k.fp == fp) {
+                    // Refused, a stick in: no key has come from the other bundle.
+                    self.other_bundle();
+                }
             }
             Step::Again(n) | Step::Other(n) => {
                 let i = n as usize % seeds;
@@ -1245,6 +1248,13 @@ impl Model {
             }
         }
         false
+    }
+
+    /// The person means the other bundle of the first seed's strings from now on.
+    fn other_bundle(&mut self) {
+        let seed = &mut self.truth.seeds[0];
+        core::mem::swap(&mut seed.strings, &mut seed.old);
+        self.bundle = !self.bundle;
     }
 
     /// The strings the person has on paper typed into the item of seed `i` of the plan, each

@@ -77,8 +77,8 @@ fn an_older_sets_strings_replace_none_of_the_keys() {
     assert_eq!(given(3, &[&now[1]]), (StringsKept::Kept, whole));
 }
 
-/// Invariant: A string a vault has is told from an older set's of the same name by comparing it with the session's or by proving it with the others the key holds, never with the vault's own; with neither it is not known, but for what was found of that record while it could be.
-/// Regression: A string that could not be compared counted as the key's own.
+/// Invariant: A string a vault has is told from an older set's of the same name by comparing it with the session's or by proving it with the others the key holds, never with the vault's own; what was found of that record is known while its key is out, and not once the key is back with nothing to tell it by.
+/// Regression: A string that could not be compared counted as the key's own; and one that had been, beside the same key loaded from another set, went on counting as the plan's.
 /// Owner: app
 #[test]
 fn a_vaults_string_is_compared_proved_or_not_known() {
@@ -119,6 +119,8 @@ fn a_vaults_string_is_compared_proved_or_not_known() {
     assert_eq!(is(&two, 0), Some(SecretIs::TheKeys));
     assert_eq!(is(&two, 1), Some(SecretIs::Another));
     assert_eq!(is(&gone, 0), Some(SecretIs::TheKeys));
+    assert_eq!(is(&none, 0), Some(SecretIs::FewStrings));
+    assert_eq!(is(&gone, 0), Some(SecretIs::NoKey));
     let (store, id, at) = vault();
     let is = |keys, n: usize| store.secret_is(c, keys, id, at[n]);
     assert_eq!(is(&all, 0), Some(SecretIs::TheKeys));

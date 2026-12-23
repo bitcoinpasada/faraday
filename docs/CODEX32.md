@@ -1753,8 +1753,9 @@ before it replaces it, once the plan's string is here. Where it can be
 neither compared nor proved it is not known, the item is not done with it
 there, and its save says so and what to do: load the key, or type the
 string in the item. What was found of a record holds for that record while
-its vault is open, its key loaded or not, and goes into the file the vault
-is locked to. A key loaded with a set the plan lists as rotated away
+its vault is open and its key is out, until the key is loaded again with
+nothing to tell the string by, and goes into the file the vault is locked
+to. A key loaded with a set the plan lists as rotated away
 leaves the plan's form as it is; the key's facts then name the old set and
 the form the new one. A vault rotated before
 the plan recorded the old set is not cleaned up. The item is done when
