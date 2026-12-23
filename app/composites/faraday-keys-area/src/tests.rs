@@ -689,10 +689,12 @@ fn a_set_convert_makes_takes_no_identifier_of_the_plan() {
     use faraday_convert::{Own as Made, Press as To, Target};
     let view = TestView::device()
         .with_selftest_passed()
-        .with_key(faraday_testkit::TestSeed {
-            name: "Test key",
-            words: CONVERT_WORDS,
-        });
+        // BIP 93's third vector's three shares: a codex32 set is made of a codex32 key.
+        .with_codex32_key(&[
+            "ms13casha320zyxwvutsrqpnmlkjhgfedca2a8d0zehn8a0t",
+            "ms13cashcacdefghjklmnpqrstuvwxyz023949xq35my48dr",
+            "ms13cashd0wsedstcdcts64cd7wvy4m90lm28w4ffupqs7rm",
+        ]);
     let cx = view.ctx();
     let mut state = Keys::start(&mut Carried::empty(), &cx).0;
     state.plan_carries(vec![*b"name"]);
