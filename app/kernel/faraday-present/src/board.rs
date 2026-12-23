@@ -367,12 +367,12 @@ fn group<'s, A>(
     }
 }
 
-/// The plan's three checks, each a line of fact in its tone: a place lost, a place found that
-/// can spend, a place found that sees the balance.
-fn checks(v: &BoardView) -> Vec<(Shown<'static>, Fact)> {
-    let c = &v.check;
+/// The plan's three checks, each its label, its value and its tone: a place lost, a place found
+/// that can spend, a place found that sees the balance. The board draws them under the plan and
+/// the quick paper backup's end card as its strip.
+#[must_use]
+pub fn check_lines(c: &faraday_plan::Check) -> [(&'static str, &'static str, Fact); 3] {
     let [lost, spend, balance] = faraday_plan::CHECK_LINES;
-    let line = |label: &str, value: &str| Shown::made(Text::joined(&[label, value], ": "));
     let lost_value = if c.single {
         (EN.plan_no_single_place, Fact::Neutral)
     } else {
@@ -384,18 +384,27 @@ fn checks(v: &BoardView) -> Vec<(Shown<'static>, Fact)> {
             },
         )
     };
-    vec![
-        (line(lost, lost_value.0), lost_value.1),
+    [
+        (lost, lost_value.0, lost_value.1),
         (
-            line(spend, c.spend.text()),
+            spend,
+            c.spend.text(),
             match c.spend {
                 Found::Yes => Fact::Warns,
                 Found::OnlyWithVault => Fact::Neutral,
                 Found::No => Fact::Good,
             },
         ),
-        (line(balance, c.balance.text()), Fact::Neutral),
+        (balance, c.balance.text(), Fact::Neutral),
     ]
+}
+
+/// The plan's three checks as the board draws them, a line each.
+fn checks(v: &BoardView) -> Vec<(Shown<'static>, Fact)> {
+    check_lines(&v.check)
+        .into_iter()
+        .map(|(label, value, tone)| (Shown::made(Text::joined(&[label, value], ": ")), tone))
+        .collect()
 }
 
 /// The board's model: the read-only board's buttons, or, once opened for changes, the places,

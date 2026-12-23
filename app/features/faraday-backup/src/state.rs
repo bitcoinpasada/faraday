@@ -373,6 +373,11 @@ impl BackUp {
         self.boarded.set(true);
     }
 
+    /// Whether the quick paper backup under way was made the board's.
+    pub(crate) fn boarded(&self) -> bool {
+        *self.boarded
+    }
+
     /// A vault keeps the wallet's plan for the other key order, which it does not read.
     pub(crate) fn other_order(&self) -> bool {
         *self.other_order

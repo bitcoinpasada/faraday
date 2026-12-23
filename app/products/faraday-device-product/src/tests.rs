@@ -253,6 +253,7 @@ mod spend_keys;
 #[cfg(test)]
 mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+mod quick_backup_left;
 #[cfg(test)]
 mod spend_finish;
 mod spend_finish_backup;
