@@ -18,6 +18,17 @@ use crate::sticks::Problem;
 use crate::wallet::{SeedKept, ShapeKept, WalletPart, sealed_marks};
 use crate::wallet_edit::has_pieces;
 
+/// The plan of a wallet's backup past its lock, as its flow keeps it (`Out::PlanNow`): public
+/// values only.
+pub struct PlanNow {
+    /// The wallet's descriptor checksum.
+    pub checksum: Text,
+    /// What the plan is for: each seed with whether it was here and has a passphrase.
+    pub shape: Shape,
+    /// The plan's answers.
+    pub answers: Answers,
+}
+
 /// The wallet's checklist as Back up hands it over at its Lock and write.
 pub struct Handed {
     /// What the plan is for.
@@ -269,32 +280,74 @@ pub(crate) fn plan_of(a: &Answers, m: &Mapped) -> Plan {
 }
 
 impl BackupFlow {
-    /// Whether this flow is a backup of the wallet with this checksum.
-    fn of_wallet(&self, checksum: &str) -> bool {
-        self.kind.is_wallet()
-            && self
-                .wallet
-                .as_ref()
-                .and_then(|w| w.checksum.as_ref())
-                .is_some_and(|c| c.as_str() == checksum)
+    /// Whether this flow is a backup of the wallet `same` names, in whatever order its description
+    /// writes the keys (`faraday_kernel::vaults::wallet_same`), or of the one with this checksum.
+    fn of_wallet(&self, checksum: &str, same: &str) -> bool {
+        let is = |kept: &Option<Text>, t: &str| kept.as_ref().is_some_and(|k| k.as_str() == t);
+        let part = self.wallet.as_ref().filter(|_| self.kind.is_wallet());
+        part.is_some_and(|w| is(&w.checksum, checksum) || is(&w.same, same))
     }
 
     /// A backup of this wallet is past its lock and not done (`main`'s `backup_locked_flow`): every
     /// stick written included, until Done is pressed, and a change of its plan under way. One still
-    /// on Lock was never locked, or its lock was stopped, and takes a new Lock and write.
+    /// on Lock was never locked, or its lock was stopped, and takes a new Lock and write; but one
+    /// whose round filled a vault is on Lock past an earlier one.
     fn past_lock(&self) -> bool {
-        self.made && !matches!(self.step, Step::Lock | Step::Done)
+        let first = self.step == Step::Lock && self.live.unsealed.is_empty();
+        self.made && !first && self.step != Step::Done
     }
 
-    /// What the person marked done on the checklist of the wallet with this checksum, where its
-    /// flow (this one or one beside it) is past its lock: Back up begun on the wallet again leaves
-    /// those items done (§10.2). No vault is among them: its item is done by what the vault holds, once
-    /// it is unlocked.
-    pub(crate) fn carried_marks(&self, checksum: &str) -> Option<Marked> {
-        core::iter::once(self)
-            .chain(self.beside.iter())
-            .find(|f| f.of_wallet(checksum) && f.past_lock())
-            .and_then(|f| Some(f.wallet.as_ref()?.marks.clone()))
+    /// What the person marked done on the checklist of the wallet with this checksum, or whose
+    /// description writes the same keys in another order (`same`), where its flow (this one or one
+    /// beside it) is past its lock (§10.2). The marks go by the seeds' numbers, so with the keys in
+    /// another order there are none. No vault is among them: its item is done by what the vault
+    /// holds, once it is unlocked.
+    pub(crate) fn carried_marks(&self, checksum: &str, same: &str) -> Option<Marked> {
+        let mut all = core::iter::once(self).chain(self.beside.iter());
+        let flow = all.find(|f| f.of_wallet(checksum, same) && f.past_lock())?;
+        let part = flow.wallet.as_ref()?;
+        let in_order = part
+            .checksum
+            .as_ref()
+            .is_some_and(|c| c.as_str() == checksum);
+        Some(if in_order {
+            part.marks.clone()
+        } else {
+            Marked::default()
+        })
+    }
+
+    /// A finished backup, this one or one beside it, is of the wallet of this checksum.
+    pub(crate) fn finished(&self, checksum: &str) -> bool {
+        let mut all = core::iter::once(self).chain(&self.beside);
+        let its = |f: &BackupFlow| f.wallet.as_ref().and_then(|w| w.checksum.clone());
+        all.any(|f| f.step == Step::Done && its(f).is_some_and(|c| *c == *checksum))
+    }
+
+    /// The backup past its lock, this one or one beside it, of the wallet whose description has this
+    /// checksum: its seeds are numbered as the plan numbers them, and not in another order.
+    pub(crate) fn flow_past_lock(&mut self, checksum: &str) -> Option<&mut BackupFlow> {
+        if self.locked_as(checksum) {
+            return Some(self);
+        }
+        self.beside.iter_mut().find(|f| f.locked_as(checksum))
+    }
+
+    /// Whether this is a wallet's backup past its lock, whose description has this checksum.
+    fn locked_as(&self, checksum: &str) -> bool {
+        let part = self.wallet.as_ref();
+        let same = part.and_then(|w| w.checksum.as_ref()).map(Text::as_str) == Some(checksum);
+        same && self.kind.is_wallet() && self.past_lock()
+    }
+
+    /// The wallet's plan as it is now, told to Back up.
+    pub(crate) fn plan_now(&self, checksum: &Text) -> Option<crate::Out> {
+        let part = self.wallet.as_ref()?;
+        Some(crate::Out::PlanNow(Box::new(PlanNow {
+            checksum: checksum.clone(),
+            shape: part.shape.shape(),
+            answers: part.answers()?,
+        })))
     }
 
     /// How many keys the plan leaves off each split sheet, where the flow of the wallet with this
@@ -304,20 +357,14 @@ impl BackupFlow {
     pub fn plan_omits(&self, checksum: &str) -> Option<usize> {
         core::iter::once(self)
             .chain(self.beside.iter())
-            .find(|f| f.of_wallet(checksum) && f.past_lock())
+            .find(|f| f.locked_as(checksum))
             .and_then(|f| Some(f.wallet.as_ref()?.answers()?.omit))
     }
 
     /// The wallet's own Public files made file `name` again, with this SHA-256, from the plan's
     /// answers: past the lock it is the plan's file from now on, where the plan has one of the name.
     pub(crate) fn public_made(&mut self, checksum: &str, name: &Text, sha: [u8; 32]) {
-        let here = self.of_wallet(checksum) && self.past_lock();
-        let flow = if here {
-            Some(self)
-        } else {
-            let mut beside = self.beside.iter_mut();
-            beside.find(|f| f.of_wallet(checksum) && f.past_lock())
-        };
+        let flow = self.flow_past_lock(checksum);
         let Some(flow) = flow.filter(|f| f.public.contains(name)) else {
             return;
         };
@@ -337,10 +384,10 @@ impl BackupFlow {
     /// shown on its Lock step, for the lock that follows at once. A backup of the wallet past
     /// its lock keeps its plan: nothing is taken, and `false` says so (BACKUP-FLOW §15.8).
     pub(crate) fn take_wallet(&mut self, h: Handed, c: &Compute) -> bool {
-        let checksum = h.checksum.clone();
+        let (checksum, same) = (h.checksum.clone(), h.same.clone());
         let all = core::iter::once(&*self).chain(self.beside.iter());
         if all
-            .filter(|f| f.of_wallet(&checksum))
+            .filter(|f| f.of_wallet(&checksum, &same))
             .any(BackupFlow::past_lock)
         {
             return false;
@@ -348,9 +395,13 @@ impl BackupFlow {
         // The wallet's own flow comes to the front; a done one is dropped, as a new backup writes
         // everything its plan names.
         self.beside
-            .retain(|f| !(f.of_wallet(&checksum) && f.step == Step::Done));
-        if !self.of_wallet(&checksum) {
-            let fresh = match self.beside.iter().position(|f| f.of_wallet(&checksum)) {
+            .retain(|f| !(f.of_wallet(&checksum, &same) && f.step == Step::Done));
+        if !self.of_wallet(&checksum, &same) {
+            let fresh = match self
+                .beside
+                .iter()
+                .position(|f| f.of_wallet(&checksum, &same))
+            {
                 Some(at) => self.beside.remove(at),
                 None => BackupFlow::new(Kind::Wallet),
             };
@@ -441,6 +492,7 @@ impl BackupFlow {
             .iter()
             .map(|&v| (v, sealed_marks(&m, &h.shape, &h.answers, v)))
             .collect();
+        part.put.clear();
         part.marks = h.marks;
         part.public = h.public;
         self.owe(&h.shape, &h.answers, &m);

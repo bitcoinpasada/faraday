@@ -62,7 +62,7 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 /// What the last refusal says.
-fn problem_text(p: &Problem, s: &'static Strings) -> Text {
+fn problem_text(p: &Problem, begun: &crate::Begin, s: &'static Strings) -> Text {
     match p {
         Problem::Slot(why) => Text::of(match why {
             faraday_ways_in::SlotRefusal::NotAKey => s.app_not_wallet_key,
@@ -99,6 +99,10 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
                 Text::fill(s.forms_hex_length, &[&Text::num(*n as u64)])
             }
         },
+        Problem::Unwanted(why) => begun
+            .string
+            .as_ref()
+            .map_or_else(Text::new, |w| crate::wanted::words(why, w, s)),
         Problem::Keys(r) => faraday_present::refused::refusal_words(s, r),
         Problem::PastedCount(n) => Text::fill(
             s.paste_words_count,
@@ -211,7 +215,10 @@ impl Present for AddKey {
             Back::EmptySlot => Some(s.entry_add_key),
             _ => None,
         };
+        let string = state.wanted_string();
+        let string = string.map(|w| Text::fill(s.c32_round_heading, &[&w.letter(), &w.identifier]));
         blocks.push(Block::Heading(match asked.zip(state.begun.wanted) {
+            _ if string.is_some() => Shown::made(string.unwrap_or_default()),
             Some((line, fp)) => {
                 Shown::made(Text::fill(line, &[&Text::formatted(format_args!("{fp}"))]))
             }
@@ -276,7 +283,11 @@ impl Present for AddKey {
             blocks.extend(xprv_facts(f, s));
         }
         if let Some(p) = &state.problem {
-            blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
+            blocks.push(Block::Refused(Shown::made(problem_text(
+                p,
+                &state.begun,
+                s,
+            ))));
         }
         if state.ways.types_in_field() {
             blocks.push(Block::Field(line_field(state, view)));

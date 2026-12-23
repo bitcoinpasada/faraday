@@ -10,6 +10,7 @@ faraday-runtime = { path = "../../runtime/faraday-runtime", features = ["test-su
 faraday-settings = { path = "../../app/owners/faraday-settings" }
 faraday-session = { path = "../../app/owners/faraday-session" }
 faraday-vaults = { path = "../../app/owners/faraday-vaults" }
+faraday-vault-list = { path = "../../app/owners/faraday-vault-list" }
 faraday-vault-unlock = { path = "../../app/owners/faraday-vault-unlock" }
 faraday-vault-contents = { path = "../../app/owners/faraday-vault-contents" }
 faraday-wallets-area = { path = "../../app/composites/faraday-wallets-area", features = ["test-support"] }

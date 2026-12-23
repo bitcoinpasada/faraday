@@ -166,6 +166,9 @@ pub struct BackUp {
     /// writes the backup (`Own::PastLock`); a backup begun here is not.
     #[lock(session)]
     past_lock: Lost<bool>,
+    /// The plan shown is that flow's (`Own::PlanNow`), and a change of it goes there.
+    #[lock(session)]
+    flow_plan: Lost<bool>,
     /// The edits the board made to the map since the plan was last saved, in order: the notes on
     /// the map follow them when it is saved.
     #[lock(session)]
@@ -303,6 +306,7 @@ impl BackUp {
             naming: Lost::new(|| None),
             saved: Lost::new(|| false),
             past_lock: Lost::new(|| false),
+            flow_plan: Lost::new(|| false),
             edits: Lost::new(Vec::new),
             replaced: Lost::new(Vec::new),
             replaced_sent: Lost::new(|| 0),
@@ -550,6 +554,24 @@ impl BackUp {
         self.past_lock.put(past);
     }
 
+    /// Whether the plan shown is the one of the wallet's flow past its lock.
+    pub(crate) fn flow_plan(&self) -> bool {
+        *self.flow_plan
+    }
+
+    pub(crate) fn set_flow_plan(&mut self, its: bool) {
+        self.flow_plan.put(its);
+    }
+
+    /// What the wallet's flow past its lock knows of each seed is known here, and then what is here
+    /// now.
+    pub(crate) fn take_shape(&mut self, shape: Shape, view: &View<'_>) {
+        self.kept.set(shape.clone());
+        self.shape.set(shape);
+        // The wallet is loaded: its flow was found by it.
+        let _ = self.read_shape(view);
+    }
+
     /// The board as it is drawn, once the backup is begun.
     pub fn view(&self) -> Option<&BoardView> {
         (*self.view).as_ref()
@@ -708,6 +730,7 @@ impl BackUp {
     /// False where the wallet is not loaded.
     pub(crate) fn begin(&mut self, id: WalletId, from: From, cx: &Ctx<'_>) -> bool {
         let boarded = *self.wallet == Some(id) && *self.boarded;
+        let checked = *self.wallet == Some(id) && self.copy_checked(0);
         *self = BackUp::new();
         if boarded {
             self.boarded.set(true);
@@ -771,7 +794,8 @@ impl BackUp {
         self.rebuild(cx);
         // Make a new wallet's and Restore's single key backed up as words opens on the quick
         // paper backup (`docs/BACKUP-FLOW.md` §19.1), unless it was made the board's.
-        if !boarded && self.quick_takes(had_plan, &cx.view) {
+        // Nor where its words were checked already.
+        if !boarded && !checked && self.quick_takes(had_plan, &cx.view) {
             let name = (*self.wallet)
                 .and_then(|id| cx.view.session.wallet(id))
                 .map(|w| w.name.clone())
@@ -1007,14 +1031,43 @@ impl BackUp {
     pub(crate) fn set_answers(&mut self, answers: Answers, cx: &Ctx<'_>) {
         let seeds = self.shape.seeds.len();
         let before: Vec<bool> = (0..seeds).map(|i| self.kef_on_paper(i)).collect();
+        let papers = self.passphrase_papers();
         self.answers.set(answers);
         self.rebuild(cx);
+        self.papers_changed(&papers);
         let camera = !cx.view.facts.cameras.is_empty();
         let unscanned: Vec<usize> = (0..seeds)
             .filter(|&i| camera && !before[i] && self.kef_on_paper(i) && !self.kef().scanned(i))
             .collect();
         if self.marks().kef.iter().any(|i| unscanned.contains(i)) {
             self.marks_mut().kef.retain(|i| !unscanned.contains(i));
+            self.remark();
+        }
+    }
+
+    /// The places that keep each seed's passphrase on paper.
+    fn passphrase_papers(&self) -> Vec<Vec<usize>> {
+        let seeds = 0..self.shape.seeds.len();
+        seeds
+            .map(|i| self.copy_places(What::Passphrase(i)))
+            .collect()
+    }
+
+    /// The plan changed from one with the passphrases on paper at `was`. One whose key is not here is
+    /// not listed to be checked again, so a paper the change moved is no longer the one typed back.
+    fn papers_changed(&mut self, was: &[Vec<usize>]) {
+        if self.past_lock() {
+            return;
+        }
+        let now = self.passphrase_papers();
+        let changed = |i: usize| {
+            let here = self.shape.seeds.get(i).is_some_and(|s| s.here);
+            !here && was.get(i) != now.get(i)
+        };
+        let marked = self.marks().phrased.iter().copied();
+        let gone: Vec<usize> = marked.filter(|&i| changed(i)).collect();
+        if !gone.is_empty() {
+            self.marks_mut().phrased.retain(|i| !gone.contains(i));
             self.remark();
         }
     }

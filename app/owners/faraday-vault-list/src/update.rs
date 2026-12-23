@@ -56,6 +56,7 @@ impl Feature for VaultList {
         match msg {
             Msg::Press(Press::Create) => flow(state, FlowMsg::Own(Own::Begin(None))),
             Msg::CreateThen(title) => flow(state, FlowMsg::Own(Own::Begin(Some(title)))),
+            Msg::CreateNamed(name) => flow(state, FlowMsg::Own(Own::BeginNamed(name))),
             Msg::Press(Press::Open(file)) => {
                 if state.inner().busy() {
                     return Effects::none();
@@ -88,9 +89,13 @@ impl Feature for VaultList {
 
     fn refuses(state: &State, msg: &Msg, _view: &View<'_>) -> Option<Refusal> {
         match (msg, &state.inner().making) {
-            (Msg::Press(Press::Create) | Msg::CreateThen(_), Some(making)) => Some(
-                Refusal::Making(making.cost.memory_kib / 1024, making.cost.passes),
-            ),
+            (
+                Msg::Press(Press::Create) | Msg::CreateThen(_) | Msg::CreateNamed(_),
+                Some(making),
+            ) => Some(Refusal::Making(
+                making.cost.memory_kib / 1024,
+                making.cost.passes,
+            )),
             _ => None,
         }
     }
@@ -100,7 +105,15 @@ impl Feature for VaultList {
 pub(crate) fn own(state: &mut NewVault, m: Own, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     match m {
         // A make under way keeps its form: the press that opens a new one is refused (A9).
-        Own::Begin(_) if state.busy() => Effects::none(),
+        Own::Begin(_) | Own::BeginNamed(_) if state.busy() => Effects::none(),
+        Own::BeginNamed(name) => {
+            let fx = own(state, Own::Begin(None), cx);
+            if let Some(form) = state.create.form.as_mut() {
+                form.name =
+                    faraday_text_field::State::filled(faraday_text_field::Rules::public(), &name);
+            }
+            fx
+        }
         Own::Begin(then) => {
             // Every way in opens a blank form on the first passphrase, the eye closed.
             state.create.drop_form();

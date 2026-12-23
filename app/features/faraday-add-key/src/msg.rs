@@ -71,6 +71,8 @@ pub enum Msg {
     /// The session's answer to the key sent.
     #[withheld]
     Added(Result<KeyId, KeysRefusal>),
+    /// The session's answer to the string a backup's round asked for.
+    StringTaken(faraday_kernel::session::StringTaken),
     /// Files' Load of a share, or Restore's slot given a file: its bytes are asked for, and the
     /// seed words or the share in it go in as a scanned one would.
     File(FileId),
@@ -125,6 +127,8 @@ pub enum Out {
     Seed(Bytes),
     /// A key came in, or was in already and is taken as given.
     Added(Added),
+    /// The string a backup's round asked for (`Begin::string`) is kept with its key.
+    StringKept,
     /// As [`Out::Added`], for the key slot (from 0) of Make a new wallet Add a key was begun for.
     AddedFor(u8, Added),
     /// **Import a key file**: the visit of the stick that is in, from this page.
