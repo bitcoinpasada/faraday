@@ -36,7 +36,7 @@ pub use make::{Made, Make};
 pub use model::Model;
 pub use msg::{Locked, Msg, Out, Press};
 pub use present::correction_words;
-pub use state::State;
+pub use state::{Leaves, State};
 pub use types::*;
 pub use update::Refusal;
 

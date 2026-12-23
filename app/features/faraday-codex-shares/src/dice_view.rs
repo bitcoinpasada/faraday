@@ -3,16 +3,18 @@
 //! five dice as rows of words with the struck pairs, and the dice de-biasing sheet. A card draws
 //! what the model holds and works nothing out (A30).
 
-use faraday_entropy::booklet::{BOOKLET_DICE, TREE};
+use faraday_entropy::booklet::{BOOKLET_DICE, BookletChar, TREE};
 use faraday_organisms::content::{Block, Organism};
 use faraday_organisms::dice_sheet::{DiceSheetModel, DiceWords, DieTrack};
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
+use faraday_present::reveal::or_masked;
 use faraday_strings::EN;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
 use crate::Press;
 use crate::make::Make;
-use crate::types::{DIE_SIZES, DieColour};
+use crate::types::{DIE_SIZES, DieColour, DieRow};
 
 /// What a hidden roll shows.
 const DOT: &str = "\u{2022}";
@@ -101,11 +103,8 @@ pub(crate) fn chooser<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>) {
 }
 
 /// The line a die's row reads: "4 then 2 · lower · 0", the first value alone, or nothing.
-fn die_line(m: &Make, die: usize) -> Text {
-    let d = m.dice();
+fn die_line(d: &BookletChar, die: usize) -> Text {
     match (d.first(die), d.second(die)) {
-        (Some(_), Some(_)) if m.masked() => Text::of(EN.codex32_die_masked),
-        (Some(_), None) if m.masked() => Text::of(DOT),
         (Some(f), Some(s)) => {
             let bit = faraday_entropy::booklet::bit(f, s);
             Text::fill(
@@ -127,36 +126,74 @@ fn die_line(m: &Make, die: usize) -> Text {
     }
 }
 
-/// The five dice as rows ("Die 3", then what it rolled) and the struck pairs under them.
-pub(crate) fn rows<'s>(m: &Make, out: &mut Vec<Block<'s, Press>>) {
-    for die in 0..BOOKLET_DICE {
+/// What the rows of the dice say of the character in progress: the rolls and the bits, which make
+/// a share's character and so are as secret as it. Worked out as a face goes in, and held with it.
+#[derive(Default)]
+pub(crate) struct DiceLines {
+    /// Each die's line, empty where it has rolled nothing.
+    dice: [SecretText; BOOKLET_DICE],
+    /// Each struck pair's, in the order they were struck.
+    struck: Vec<SecretText>,
+}
+
+impl DiceLines {
+    /// The lines of the rolls `d` holds and of the struck pairs among `rows`. Cheap.
+    pub(crate) fn of(d: &BookletChar, rows: &[DieRow]) -> DiceLines {
+        DiceLines {
+            dice: core::array::from_fn(|die| SecretText::of(&die_line(d, die))),
+            struck: rows
+                .iter()
+                .filter(|r| r.bit().is_none())
+                .map(|r| {
+                    let n = |v: u8| Text::formatted(format_args!("{v}"));
+                    SecretText::of(&struck_line(r, &n(r.first), &n(r.second)))
+                })
+                .collect(),
+        }
+    }
+}
+
+/// A struck pair's line, its two values as `first` and `second` give them.
+fn struck_line(row: &DieRow, first: &Text, second: &Text) -> Text {
+    Text::fill(
+        EN.codex32_die_equal,
+        &[
+            &Text::formatted(format_args!("{}", usize::from(row.die) + 1)),
+            first,
+            second,
+        ],
+    )
+}
+
+/// The five dice as rows ("Die 3", then what it rolled) and the struck pairs under them; masked,
+/// each value is a bullet.
+pub(crate) fn rows<'s>(m: &'s Make, out: &mut Vec<Block<'s, Press>>) {
+    let lines = m.dice_lines();
+    for (die, line) in lines.dice.iter().enumerate() {
+        let d = m.dice();
+        let hidden = match (d.first(die), d.second(die)) {
+            (None, _) => Some(Shown::plain("")),
+            (Some(_), Some(_)) => m.masked().then(|| Shown::plain(EN.codex32_die_masked)),
+            (Some(_), None) => m.masked().then(|| Shown::plain(DOT)),
+        };
+        let value = or_masked(hidden, line);
         out.push(Block::Fact {
             label: Shown::made(Text::fill(
                 EN.codex32_die_n,
                 &[&Text::formatted(format_args!("{}", die + 1))],
             )),
-            value: Shown::made(die_line(m, die)),
+            value,
             mono: true,
         });
     }
-    for row in m.rows().iter().filter(|r| r.bit().is_none()) {
-        let (f, s) = if m.masked() {
-            (Text::of(DOT), Text::of(DOT))
-        } else {
-            (
-                Text::formatted(format_args!("{}", row.first)),
-                Text::formatted(format_args!("{}", row.second)),
-            )
-        };
+    let struck = m.rows().iter().filter(|r| r.bit().is_none());
+    for (row, line) in struck.zip(&lines.struck) {
+        let hidden = m.masked().then(|| {
+            let dot = Text::of(DOT);
+            Shown::made(struck_line(row, &dot, &dot))
+        });
         out.push(Block::Lost(CautionModel {
-            text: Shown::made(Text::fill(
-                EN.codex32_die_equal,
-                &[
-                    &Text::formatted(format_args!("{}", usize::from(row.die) + 1)),
-                    &f,
-                    &s,
-                ],
-            )),
+            text: or_masked(hidden, line),
             size: CautionSize::Body,
         }));
     }

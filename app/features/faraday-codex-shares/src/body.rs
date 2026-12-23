@@ -17,8 +17,10 @@ use faraday_organisms::{
 use faraday_organisms::{Tab as TabItem, TabKind, TabsModel};
 use faraday_port::event::Key;
 use faraday_port::values::Anchor;
+use faraday_present::reveal::{dots, or_masked};
 use faraday_strings::EN;
 use faraday_text::Text;
+use faraday_text::secret::SecretText;
 
 use crate::Press;
 use crate::make::Make;
@@ -439,28 +441,29 @@ fn dice_review<'s>(m: &'s Make, s: usize, out: &mut Vec<Block<'s, Press>>) {
             break;
         };
         let label = Text::fill(EN.codex32_box, &[&Text::num(n as u64 + 10)]);
-        let value = if m.masked() {
-            Text::of(EN.codex32_box_masked)
-        } else if made.typed() {
-            Text::fill(EN.codex32_box_typed, &[&letter(char_of(made.value()))])
-        } else {
-            let rows: Vec<Text> = made.rows().iter().map(|r| die_row(*r)).collect();
-            let bits: Text = made.bits().iter().map(|b| char::from(b'0' + b)).collect();
-            Text::fill(
-                EN.codex32_box_rolled,
-                &[
-                    &Text::joined(&rows, "  "),
-                    &bits,
-                    &letter(char_of(made.value())),
-                ],
-            )
-        };
+        let hidden = m.masked().then(|| Shown::plain(EN.codex32_box_masked));
+        let value = or_masked(hidden, made.line());
         out.push(Block::Fact {
             label: Shown::made(label),
-            value: Shown::made(value),
+            value,
             mono: true,
         });
     }
+}
+
+/// How a box's character was made, as the review's row says it: its die rows in order, its bits
+/// and the character, or that it was typed.
+pub(crate) fn made_line(made: &crate::Made) -> SecretText {
+    let value = letter(char_of(made.value()));
+    if made.typed() {
+        return SecretText::of(&Text::fill(EN.codex32_box_typed, &[&value]));
+    }
+    let rows: Vec<Text> = made.rows().iter().map(|r| die_row(*r)).collect();
+    let bits: Text = made.bits().iter().map(|b| char::from(b'0' + b)).collect();
+    SecretText::of(&Text::fill(
+        EN.codex32_box_rolled,
+        &[&Text::joined(&rows, "  "), &bits, &value],
+    ))
 }
 
 /// One die's pair as the booklet writes it: the die, its two values and the bit, `×` where the
@@ -516,14 +519,9 @@ pub(crate) fn strings<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block
             code,
             caption: Shown::plain(""),
         })),
-        None if hide => out.push(Block::Fact {
-            label: Shown::plain(EN.codex32_string),
-            value: Shown::made(Text::of(&"\u{2022}".repeat(s.len()))), // public text: bullets as many as the string has characters
-            mono: true,
-        }),
         None => out.push(Block::Fact {
             label: Shown::plain(EN.codex32_string),
-            value: Shown::secret(s),
+            value: or_masked(hide.then(|| dots(s.len())), s),
             mono: true,
         }),
     }
@@ -531,7 +529,7 @@ pub(crate) fn strings<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block
     if !typed.is_empty() {
         out.push(Block::Fact {
             label: Shown::plain(EN.codex32_type_it_back),
-            value: Shown::secret(typed),
+            value: or_masked(None, typed),
             mono: true,
         });
     }

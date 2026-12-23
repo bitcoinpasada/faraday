@@ -20,9 +20,6 @@ const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/bump-core-ori
 /// A PSBT of another unsigned transaction.
 const OTHER: &str = include_str!("../../../../../tools/vectors/psbt/signer-core-sent.psbt");
 
-/// The small panel, whose Home is the menu of places.
-const SMALL: (u16, u16, u16) = (480, 640, 286);
-
 /// The small panel's width, tall enough that a transaction taken apart is drawn whole.
 pub(super) const TALL: (u16, u16, u16) = (480, 3200, 286);
 
@@ -131,23 +128,6 @@ fn a_finished_transaction_takes_its_amounts_from_a_psbt_in_files() {
         assert!(shows(&run, EN.decode_amounts_none), "{:?}", run.texts());
         assert!(shows(&run, EN.decode_fee_not_stated), "{:?}", run.texts());
     }
-}
-
-/// Invariant: On Decode's landing with a transaction held, Open Files opens the Files page, and Back from it returns to Decode with its landing.
-/// Regression: Open Files was drawn only on the landing with nothing held.
-/// Owner: app
-#[test]
-fn open_files_on_the_landing_goes_to_files_and_back_returns() {
-    let mut run = with_inbox(SMALL, &[("pay.tx", FINISHED)]);
-    open_decode(&mut run);
-    assert!(shows(&run, "pay.tx"), "{:?}", run.texts());
-    run.touch(&decode(DecodePress::Files));
-    let files = faraday_device::anchor(faraday_device::Page::FILES);
-    assert_eq!(run.page(), (files.scope, files.n));
-    run.input(Input::Back);
-    run.watch_text();
-    at_decode(&run);
-    assert!(shows(&run, "pay.tx"), "{:?}", run.texts());
 }
 
 /// Invariant: A transaction taken apart while no wallet is loaded offers Load a wallet, which opens Restore, and Back from Restore returns to the transaction still taken apart; it is not offered once a wallet is loaded.

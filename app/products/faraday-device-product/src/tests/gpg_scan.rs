@@ -1,6 +1,9 @@
 //! A restore's Scan the paperkey on the device, by drawn presses and the fixture's camera: the
 //! scanner opens with the camera on over the Make card, and a paperkey's code held before it fills
 //! every line, so Restore the key keeps the key as the lines typed back do.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_backup_flow::Press as B;
 use faraday_strings::EN;

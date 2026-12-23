@@ -2431,9 +2431,9 @@ feature = ["randomness"]
 
 [[module]]
 main = "faraday/faraday-core/src/fresh/roller/five.rs"
-fate = "port"
-next = ["app/parts/faraday-dice/src/five.rs", "app/features/faraday-randomness/src/state.rs", "app/features/faraday-randomness/src/update.rs"]
-feature = ["randomness"]
+fate = "drop"
+next = []
+why = "the five-dice roller: `main` dropped it for codex32, the one entry it rolled for (F260), and kept it for its tour alone; `next` has neither"
 
 [[module]]
 main = "faraday/faraday-core/src/fresh/roller/screen.rs"
@@ -2443,9 +2443,9 @@ feature = ["randomness"]
 
 [[module]]
 main = "faraday/faraday-core/src/fresh/roller/five_screen.rs"
-fate = "port"
-next = ["app/features/faraday-randomness/src/model.rs", "app/features/faraday-randomness/src/present.rs"]
-feature = ["randomness"]
+fate = "drop"
+next = []
+why = "the five-dice roller: `main` dropped it for codex32, the one entry it rolled for (F260), and kept it for its tour alone; `next` has neither"
 
 [[module]]
 main = "faraday/faraday-core/src/fresh/roller/five_tests.rs"

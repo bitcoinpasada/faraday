@@ -1,5 +1,5 @@
-use faraday_kernel::Message;
 use faraday_kernel::session::{NoRandomness, OwnSource};
+use faraday_kernel::{Message, Ticket};
 use faraday_port::ask::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_port::camera::{Failure, Started};
@@ -30,8 +30,8 @@ pub enum Msg {
         /// The frame's brightness values.
         luma: Bytes,
     },
-    /// The camera's answer to being turned on.
-    Camera(Result<Started, Failure>),
+    /// The camera's answer to being turned on, by the ask's ticket.
+    Camera(Ticket, Result<Started, Failure>),
     /// A stream ended without being asked to (`CameraFact::Ended`): the holder's own turns its
     /// camera off; another's is dropped.
     Ended {
@@ -82,6 +82,9 @@ impl From<Press> for Msg {
 pub enum Out {
     /// The camera on or off (06 §6.2).
     Camera(bool),
+    /// The camera came on for an ask ended since: the host, who knows whether another holds the
+    /// camera now, turns it off where none does.
+    Late,
     /// Add randomness was left.
     Left,
     /// The dice entry's Use: the words the rolls made for the host's tag, their bits and which

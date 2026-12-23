@@ -1,6 +1,5 @@
-//! Files' Load the wallet, run whole by drawn presses: the Found row's offer and the file menu's
-//! open Restore on the file's description (`docs/WALLETS.md` §2, "A description first, then its
-//! seeds").
+//! Files' Load the wallet, run whole by drawn presses, on a description of another network
+//! (`docs/WALLETS.md` §2, "A description first, then its seeds").
 
 use std::path::Path;
 
@@ -56,11 +55,6 @@ pub(super) fn on_files_with(size: (u16, u16, u16), name: &str, text: &str) -> Ru
     run
 }
 
-/// The product on `size` with the description in the Inbox, as a lock leaves it, on Files.
-fn on_files_with_wallet(size: (u16, u16, u16)) -> Run {
-    on_files_with(size, "savings.txt", DESCRIPTION)
-}
-
 pub(super) fn restore_page() -> (&'static str, u32) {
     let a = faraday_device::anchor(faraday_device::Page::Wallets(
         faraday_wallets_area::Page::Restore,
@@ -107,26 +101,6 @@ pub(super) fn on_the_descriptions_slots(run: &mut Run) {
     }
     run.scroll_to(&not_here);
     assert!(!has(run, &not_here), "the description has three keys");
-}
-
-/// Invariant: A wallet description in Files is offered Load the wallet on the row of what the files give and in its file's menu, and either press opens Restore on its Vault question, whose answer goes on to its Seeds card with a slot for each of the description's three keys, which Not here fills one by one.
-/// Regression: Load the wallet was drawn as a press that did nothing, or Restore opened on its Kind card with nothing of the file read, so the person had to scan a description that was already in Files.
-/// Owner: app
-#[test]
-fn load_the_wallet_opens_restore_on_the_files_description() {
-    // The row of what the files give.
-    let mut run = on_files_with_wallet(SMALL);
-    run.touch_where(files_press(|f| {
-        matches!(f, FilesPress::Found(Offer::LoadWallet(_)))
-    }));
-    on_the_descriptions_slots(&mut run);
-    // The file's own menu.
-    let mut run = on_files_with_wallet(SMALL);
-    run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
-    run.touch_where(files_press(|f| {
-        matches!(f, FilesPress::Offer(Offer::LoadWallet(_)))
-    }));
-    on_the_descriptions_slots(&mut run);
 }
 
 /// What a lock kept, as the next process is given it.

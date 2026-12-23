@@ -281,7 +281,7 @@ The cross-check fetches nothing, ever.
    (area `entropy`, for dice, coins and hex; cards, the camera, the
    device's draw and a mix are Faraday's own, held by the frozen vectors
    and the Rust tests that read them, not cross-checked), Faraday Demo's
-   dice rollers and the booklet's dice (the same), SeedQR
+   dice roller and the booklet's dice (held by Rust tests alone), SeedQR
    and the QR encoder (`seedqr`), BBQr and numbered parts (`bbqr`), UR
    (`ur`), the vanity search (`vanity`), the Lightning node keys and the aezeed read by
    LND's own Go code (`lightning`, in `tools/reference/lnd/`, its modules pinned by `go.sum`),

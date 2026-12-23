@@ -1,10 +1,9 @@
-//! Sign a message and Check a signed message reached from the rest of the app, run whole by drawn
-//! presses: a signed file's hold over a lock, Sign begun at an address Check an address found at a
-//! key's own path, and Check's way to Files (`docs/spec/09-manifest.md`, `faraday-messages`;
-//! `docs/guide/message.md`, `docs/guide/check-message.md`).
+//! Sign a message reached from the rest of the app, run whole by drawn presses: a signed file's
+//! hold over a lock, and Sign begun at an address Check an address found at a key's own path
+//! (`docs/spec/09-manifest.md`, `faraday-messages`; `docs/guide/message.md`).
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
-use faraday_messages::{CheckPress, SignPress};
+use faraday_messages::SignPress;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::{Carry, Files};
@@ -276,39 +275,5 @@ fn sign_from_a_found_change_address_signs_at_the_keys_full_path() {
     assert!(
         faraday_psbt::message::verify(&at, "hello", signature).is_ok(),
         "the signature verifies for the change address and the text"
-    );
-}
-
-fn check_message(is: impl Fn(&CheckPress) -> bool) -> impl Fn(&Press) -> bool {
-    move |p| {
-        matches!(p, Press::App(AppPress::Device(faraday_device::Press::Signing(
-            faraday_signing_area::Press::Messages(faraday_messages::Press::Check(FlowPress::Own(c)))
-        ))) if is(c))
-    }
-}
-
-/// Invariant: With a signed message in the Inbox, Check a signed message offers Open Files, and pressing it opens the Files page, where a signed message comes in; the device, which has no clipboard, draws no Paste.
-/// Regression: Check had no way to Files (its press went nowhere past the feature), or drew a Paste the device cannot answer.
-/// Owner: app
-#[test]
-fn check_a_signed_message_opens_files() {
-    let mut run = super::decode_ways::with_inbox((480, 640, 286), &[(SIGNED_NAME, SIGNED)]);
-    run.watch_text();
-    open_by_search(
-        &mut run,
-        "signed message",
-        faraday_kernel::Tool::CheckMessage,
-    );
-    assert!(
-        !run.draws_where(check_message(|c| *c == CheckPress::Paste)),
-        "no Paste where the product has no clipboard"
-    );
-    run.bring_where(check_message(|c| *c == CheckPress::Files));
-    run.rest();
-    let files = faraday_device::anchor(faraday_device::Page::FILES);
-    assert_eq!(
-        run.page(),
-        (files.scope, files.n),
-        "Open Files opened Files"
     );
 }

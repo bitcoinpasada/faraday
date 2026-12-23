@@ -583,7 +583,8 @@ impl Files {
         }
         // `main`'s `hex_code_is_text`: a scanned code of hex digits is no key to load, and a lock
         // drops it as it does any text.
-        if scanned && kind == FileKind::KeyLine && only_hex(bytes.expose()) {
+        let hash = scanned && kind == FileKind::KeyLine && only_hex(bytes.expose());
+        if hash {
             kind = FileKind::Text;
         }
         // A picture is what its codes hold: one whose every code is public is vouched for by that
@@ -595,6 +596,9 @@ impl Files {
         let text = || *read.get_or_init(|| faraday_codec::readings::reads_as_text(bytes.expose()));
         let secret = match &picture {
             Some(p) if !p.public && !p.kept => true,
+            // In capitals too, which the readings below put in small letters and read as a key's
+            // line.
+            _ if hash => false,
             vouch => {
                 let vouched = vouch.is_some();
                 reads_as_secret_with(c, name.as_str(), bytes.expose(), kind, vouched, text)

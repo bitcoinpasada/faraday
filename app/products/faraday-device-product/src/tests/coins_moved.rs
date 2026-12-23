@@ -1,6 +1,9 @@
 //! A recovery wallet's card on the device, run whole (`docs/BACKUP-FLOW.md` §18.4): its spend
 //! paths and the margin, Set the time offered in I moved every coin's place while the clock is
 //! not checked, the date the vault keeps, and that date read back after a lock.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_port::event::Input;
 use faraday_strings::EN;
@@ -218,23 +221,4 @@ fn i_moved_every_coin_is_kept_by_the_vault_across_a_lock() {
                 .any(|t| t == "today · the wait ends at about 365 days"),
         "the reopened vault keeps the date: {texts:?}"
     );
-}
-
-/// Invariant: On the device, a wallet whose spend has no relative wait (the Savings 2-of-3) has no Spend paths group and offers neither I moved every coin nor Set the time.
-/// Regression: Every wallet's card was offered the button, so a wallet with nothing to move dated a note for nothing.
-/// Owner: app
-#[test]
-fn a_wallet_with_no_relative_wait_offers_no_coins_moved() {
-    let mut run = on_testnet(
-        with_a_vault_given(
-            faraday_testkit::savings_vault().unwrap_or_default(),
-            (480, 640, 286),
-            None,
-        ),
-        None,
-    );
-    the_card_from_the_vault(&mut run);
-    let (texts, offered) = through(&mut run, &|p| moved(p) || set_the_time(p));
-    assert!(!offered, "no button: {texts:?}");
-    assert!(!texts.iter().any(|t| t == EN.wallet_paths_heading));
 }

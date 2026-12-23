@@ -3,7 +3,7 @@ use faraday_kernel::{AtLock, Carried, Ctx, Effects, Feature, Notice, Public, Sam
 
 use crate::make::Make;
 use crate::types::Card;
-use crate::{CodexShares, Locked, Msg, Out, Press, State};
+use crate::{CodexShares, Leaves, Locked, Msg, Out, Press, State};
 
 /// What the Lock in press is refused for, before `update` sees it (`main`'s `keygen_codex32_lock`:
 /// no key is accepted before the self-test passes, nor with a stick in the way, and only a set
@@ -35,6 +35,13 @@ impl Feature for CodexShares {
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Fx {
+        // Under the ask nothing of the worksheet takes a press or a key.
+        if state.asking()
+            && matches!(&msg, Msg::Key(_) | Msg::Typed(_) | Msg::Press(_))
+            && !matches!(&msg, Msg::Press(Press::Discard | Press::Keep))
+        {
+            return Effects::none();
+        }
         match msg {
             Msg::Press(Press::Suggest) => {
                 if state.make().suggest_draws() {
@@ -94,14 +101,34 @@ impl Feature for CodexShares {
                 state.reset();
                 Effects::none().out(Out::Done)
             }
+            Msg::Back | Msg::Leave if state.asking() => {
+                state.keep();
+                Effects::none()
+            }
             Msg::Back => {
                 state.step_back();
                 Effects::none()
             }
-            // Cancel puts the worksheet away: what it held is dropped, and wipes.
+            Msg::Leave => {
+                state.leave(Leaves::Back);
+                Effects::none()
+            }
+            // Cancel puts the worksheet away: what it held is dropped, and wipes. Entries are
+            // asked about first (`main`'s `flow_cancel`).
             Msg::Press(Press::Cancel) => {
-                state.reset();
-                Effects::none().out(Out::Cancelled)
+                if state.leave(Leaves::Cancel) {
+                    Effects::none().out(Out::Cancelled)
+                } else {
+                    Effects::none()
+                }
+            }
+            Msg::Press(Press::Discard) => match state.sure() {
+                Some(Leaves::Cancel) => Effects::none().out(Out::Cancelled),
+                Some(Leaves::Back) | None => Effects::none(),
+            },
+            Msg::Press(Press::Keep) => {
+                state.keep();
+                Effects::none()
             }
             Msg::Press(press) => act(state, &press, cx),
             Msg::Key(key) | Msg::Typed(Press::Key(key)) => {
@@ -224,11 +251,14 @@ impl Feature for CodexShares {
                 | Press::Face(_)
                 | Press::Key(_)
                 | Press::Sample
-                | Press::Cancel,
+                | Press::Cancel
+                | Press::Discard
+                | Press::Keep,
             )
             | Msg::Key(_)
             | Msg::Typed(_)
             | Msg::Back
+            | Msg::Leave
             | Msg::Begin(_)
             | Msg::Given { .. }
             | Msg::Sample(_)
