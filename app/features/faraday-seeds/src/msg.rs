@@ -129,8 +129,6 @@ pub enum Msg {
     SweepLeft,
     /// That page is shown again: the sheet is up as it was.
     SweepBack,
-    /// Typing in the sheet's passphrase fields has paused: the key the two make is worked out.
-    Paused,
     /// A job's answer: its ticket, what it worked out and the key it gave.
     Worked {
         /// The ticket of the sheet's job.

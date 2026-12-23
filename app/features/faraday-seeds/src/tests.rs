@@ -370,6 +370,58 @@ fn a_stale_answer_loads_nothing() {
     );
 }
 
+/// The time told to the sheet at `now_ms`, as the runtime tells it once a second.
+fn time_at(state: &mut State, now_ms: u64) -> faraday_app_test::Seen<Msg, Out> {
+    let view = ready().with_now(now_ms);
+    seen(Seeds::notice(
+        state,
+        &Notice::Facts(faraday_kernel::FactsChanged::Time),
+        &view.ctx(),
+    ))
+}
+
+/// Invariant: Once typing has paused, the key the passphrase typed twice alike makes is worked out and shown before the person chooses: not while typing goes on, not for a passphrase typed once, once for each pair, and a choice pressed meanwhile does not wait for it.
+/// Regression: Nothing told the sheet that typing had paused, so a mistyped passphrase showed no fingerprint to check before its key was used.
+/// Owner: app
+#[test]
+fn the_passphrases_key_is_shown_once_typing_pauses() {
+    let at = |ms| ready().with_now(ms);
+    let mut state = State::new();
+    let _ = open_words(&mut state, &at(0), &test_words("bacon"));
+    let _ = press(&mut state, &at(0), Press::AddPass);
+    type_into(&mut state, &at(1_000), "ab");
+    assert!(time_at(&mut state, 5_000).jobs.is_empty(), "typed once");
+    let _ = route::<Seeds>(&mut state, Msg::Key(Key::Tab), &at(5_000).ctx());
+    type_into(&mut state, &at(6_000), "ab");
+    assert!(time_at(&mut state, 6_300).jobs.is_empty(), "still typing");
+    let fx = time_at(&mut state, 7_000);
+    let _ = finish_job(&mut state, &at(7_000), fx);
+    let shown = state.read().sheet().and_then(|s| s.with());
+    let words = test_words("bacon");
+    let made = faraday_keys::identity::fingerprint_of_words(test_compute(), &words, "ab").ok();
+    assert!(shown.is_some() && shown == made, "the pair's own key");
+    assert!(
+        time_at(&mut state, 8_000).jobs.is_empty(),
+        "worked out once"
+    );
+
+    // Changed to another pair, then chosen while its key is being worked out.
+    type_into(&mut state, &at(9_000), "c");
+    assert!(state.read().sheet().is_some_and(|s| s.with().is_none()));
+    let _ = route::<Seeds>(&mut state, Msg::Key(Key::Tab), &at(9_000).ctx());
+    type_into(&mut state, &at(9_000), "c");
+    let mut out = time_at(&mut state, 10_000);
+    let (_, late) = work(out.jobs.remove(0));
+    let fx = press(&mut state, &at(10_000), Press::WithPass);
+    assert_eq!(fx.jobs.len(), 1, "the choice goes on");
+    let _ = route::<Seeds>(&mut state, late, &at(10_000).ctx());
+    let fx = finish_job(&mut state, &at(10_000), fx);
+    assert!(fx.outs.iter().any(|o| matches!(
+        o,
+        Out::Typed { passphrase, .. } if passphrase.as_str() == "abc"
+    )));
+}
+
 /// Invariant: A stick arriving drops the key being worked out for the passphrase typed, and a passphrase carried to the next seed read.
 /// Regression: The key of a passphrase the stick emptied loads when its job answers, or a carried passphrase fills the next seed's fields after a stick came and went (main e867840c5).
 /// Owner: app

@@ -111,7 +111,7 @@ pub(super) fn from_tools(run: &mut Run) {
 }
 
 /// The seed read by the tab's scanner and loaded with no passphrase.
-fn seed_scanned(run: &mut Run) {
+pub(super) fn seed_scanned(run: &mut Run) {
     seed_read(run, SEEDQR);
 }
 
@@ -131,7 +131,7 @@ fn seed_read(run: &mut Run, code: &str) {
 
 /// Check the money answered, the payment written and the PSBT read by the tab's scanner: Spend's
 /// page is up.
-fn psbt_scanned(run: &mut Run, psbt: &[u8]) {
+pub(super) fn psbt_scanned(run: &mut Run, psbt: &[u8]) {
     run.bring_where(forward());
     run.rest();
     run.bring_where(forward());

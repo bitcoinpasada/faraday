@@ -153,6 +153,7 @@ mod key_details;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
+mod key_removed;
 #[cfg(test)]
 mod keyboard_hide;
 #[cfg(test)]

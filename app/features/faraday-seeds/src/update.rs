@@ -90,7 +90,6 @@ impl Feature for Seeds {
                 state.sweep_mut().set_away(false);
                 Effects::none()
             }
-            Msg::Paused => paused(state),
             Msg::Worked { ticket, step, fp } => worked(state, ticket, step, fp, cx),
             Msg::Added {
                 ticket,
@@ -151,6 +150,7 @@ impl Feature for Seeds {
                     }
                 }
             }
+            Notice::Facts(FactsChanged::Time) => return paused(state, cx),
             // Nothing else: a page left keeps what was given until a lock, and the runtime's hide
             // takes it off the screen (A13), as the default `notice` does.
             _ => {}
@@ -449,6 +449,7 @@ fn work(w: Work, c: &Compute) -> Msg {
 /// for the answer. A loaded key's words stay in the session: it works the key out in its own job
 /// (`WithPassphrase`, answering the fingerprint and adding nothing).
 fn start(state: &mut State, step: Step, passphrase: SecretText) -> Effects<Msg, Out> {
+    let showing = matches!(step, Step::With);
     let ticket = state.read_mut().ticket();
     let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
@@ -458,6 +459,8 @@ fn start(state: &mut State, step: Step, passphrase: SecretText) -> Effects<Msg, 
         Source::Loaded(fp) => {
             let key = fp.0;
             s.job = Some(ticket);
+            s.showing = showing;
+            s.typed_at = None;
             s.job_pass = Some(SecretText::of(passphrase.as_str()));
             return Effects::none().change(
                 WithPassphrase {
@@ -476,8 +479,10 @@ fn start(state: &mut State, step: Step, passphrase: SecretText) -> Effects<Msg, 
     };
     let words = SecretText::of(words.as_str());
     s.job = Some(ticket);
+    s.showing = showing;
+    s.typed_at = None;
     s.job_pass = Some(SecretText::of(passphrase.as_str()));
-    Effects::none().job(Job::new(
+    let job = Job::new(
         WORK,
         Work {
             ticket,
@@ -486,17 +491,24 @@ fn start(state: &mut State, step: Step, passphrase: SecretText) -> Effects<Msg, 
             passphrase,
         },
         work,
-    ))
+    );
+    // Nobody waits for the key shown while typing: it has no busy line.
+    Effects::none().job(if showing { job.quiet() } else { job })
 }
 
 /// A choice: its key is worked out on the worker, then the seed loads as chosen.
 fn choose(state: &mut State, with_pass: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some(s) = state.read().sheet() else {
+    let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
     if s.busy() {
         return Effects::none();
     }
+    // A key still being worked out to show is not waited for: the choice works out its own.
+    s.job = None;
+    s.job_pass = None;
+    s.showing = false;
+    s.typed_at = None;
     // A loaded key with no passphrase is its own fingerprint: no job.
     if let (Source::Loaded(fp), false) = (&s.source, with_pass) {
         let fp = *fp;
@@ -511,11 +523,23 @@ fn choose(state: &mut State, with_pass: bool, cx: &Ctx<'_>) -> Effects<Msg, Out>
     start(state, Step::Choose { with_pass }, passphrase)
 }
 
-/// Typing has paused: the key the two fields make is worked out once they match.
-fn paused(state: &mut State) -> Effects<Msg, Out> {
-    let Some(s) = state.read().sheet() else {
+/// How long after the last character the key a typed passphrase makes is worked out (`main`'s
+/// `TYPED_PAUSE_MS`).
+const TYPED_PAUSE_MS: u64 = 400;
+
+/// Once typing has paused, the key the two fields make is worked out, where they match. The time
+/// comes once a second, so the pause is between that and a second more.
+fn paused(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(s) = state.read_mut().sheet.as_mut() else {
         return Effects::none();
     };
+    let now = cx.view.clock.now_ms;
+    if s.typed_at
+        .is_none_or(|at| now < at.saturating_add(TYPED_PAUSE_MS))
+    {
+        return Effects::none();
+    }
+    s.typed_at = None;
     if s.busy() || !s.pass.ready() {
         return Effects::none();
     }
@@ -538,6 +562,7 @@ fn worked(
         return Effects::none();
     }
     s.job = None;
+    s.showing = false;
     let hashed = s.job_pass.take().unwrap_or_default();
     match step {
         Step::With => {
@@ -1005,6 +1030,7 @@ fn typed_pass(state: &mut State, key: Key, by: pass::By, cx: &Ctx<'_>) -> Effect
             // and a job out for the pair before this key is dropped.
             s.cancel_job();
             s.problem = None;
+            s.typed_at = s.pass.ready().then_some(cx.view.clock.now_ms);
         }
         pass::Last::Nothing | pass::Last::Moved | pass::Last::Escape | pass::Last::Ignored => {}
     }
