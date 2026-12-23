@@ -13,7 +13,7 @@ use faraday_present::FlowPress;
 use faraday_strings::EN;
 
 use super::backup_files_make::kept_names;
-use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
+use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn, kept_by, lock_now};
 use super::backup_sticks_read_back::{sticks_put_in, written_names};
 use super::coins_moved::{on_testnet, the_card_from_the_vault, wallets};
 use super::{Run, back_up, back_up_continue, go_to, has, with_a_vault_given};
@@ -68,8 +68,8 @@ pub(super) fn begin_back_up(run: &mut Run) {
     forward(run);
 }
 
-/// Invariant: On the device, a plan kept by a vault with the seed's words file and the public files on the stick of files lists both on Back up's checklist; the seeds' Make opens the Secret out sheet with the seed's warning, which Escape puts away with nothing made, whose Save without encryption and hold put the words file in the Outbox, say that it waits for the stick unprotected and mark the item done; Make them marks the public files done; the plan then reaches Write to sticks, whose Lock and write keeps both for the sticks, and the sticks written hold them, never on one stick.
-/// Regression: The seeds' files had no Make and never read done, so a plan holding them never reached Lock and write.
+/// Invariant: On the device, a plan kept by a vault with the seed's words file and the public files on the stick of files lists both on Back up's checklist; the seeds' Make opens the Secret out sheet with the seed's warning, which Escape puts away with nothing made, whose Save without encryption and hold put the words file in the Outbox, say that it waits for the stick unprotected and mark the item done; Make them marks the public files done; the plan then reaches Write to sticks, whose Lock and write keeps both for the sticks, and the sticks written hold them, never on one stick; at Done none of its files waits for a stick, and the lock after it keeps nothing of the words file.
+/// Regression: The seeds' files had no Make and never read done, so a plan holding them never reached Lock and write; then the words file, once written, stayed in the Outbox over every later lock.
 /// Owner: app
 #[test]
 fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
@@ -163,7 +163,7 @@ fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
     let next = after_the_lock(&run);
     assert_eq!(next.page(), backup_flow_page(), "the backup flow opens");
     // The sticks written: the seed's file and the public files, never on one stick.
-    let (_kit, next) = sticks_put_in(&run, &["stick", "stick2", "stick3"]);
+    let (_kit, mut next) = sticks_put_in(&run, &["stick", "stick2", "stick3"]);
     let sticks = written_names(&next);
     let with = |end: &str| {
         let has = |s: &&Vec<String>| s.iter().any(|n| n.ends_with(end));
@@ -175,6 +175,33 @@ fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
         "{sticks:?} {:?}",
         next.texts()
     );
+    // Done, then locked again: nothing the lock keeps is the seed's file or says its hash, and of
+    // the plan's files none waits For the stick (the vault is on no stick of this plan).
+    let written = next.fixtures.written().iter();
+    let mut seeds = written.filter(|(_, n, _)| n.as_str().ends_with("-words.txt"));
+    let (id, name, _) = seeds.next().expect("the seed's file was written");
+    let text = next.fixtures.on_stick(id, name.as_str());
+    let text = text.expect("the seed's file is on its stick").to_vec();
+    if !drawn(&next, EN.backup_flow_done_button) {
+        super::backup_flow_make::forward(&mut next);
+    }
+    assert!(
+        drawn(&next, EN.backup_flow_done_button),
+        "{:?}",
+        next.texts()
+    );
+    lock_now(&mut next);
+    let kept = kept_by(&next);
+    assert_eq!(kept_names(&next), ["test.kdbx"]);
+    let hash = faraday_crypto::sha256(&text);
+    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    for (name, bytes) in kept.inbox.iter().chain(&kept.kept) {
+        let says = |what: &[u8]| bytes.expose().windows(what.len()).any(|w| w == what);
+        assert!(
+            !says(&text) && !says(&hash) && !says(hex.as_bytes()),
+            "{name:?} keeps something of the seed's file"
+        );
+    }
 }
 
 /// Invariant: the seed's words file offered on the Secret out sheet, its key's words already in the open vault, reads "In" the vault by name and offers no way to save them there again, on the sheet or on the hold that follows; the way out unprotected stays.
