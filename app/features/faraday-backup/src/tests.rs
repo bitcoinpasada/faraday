@@ -16,6 +16,7 @@ use crate::{BackUp, From, Out, Own, Press, Refusal, Step};
 mod back_up_key;
 mod codex32_set;
 // The Krux code on Paper presses the container's Continue, as the quick paper backup's tests do.
+mod files_made;
 mod handover;
 mod held_in_part;
 #[cfg(test)]
