@@ -3393,6 +3393,7 @@ dependencies = [
  "faraday-core-import",
  "faraday-create",
  "faraday-kernel",
+ "faraday-key-making",
  "faraday-keys",
  "faraday-organisms",
  "faraday-plan",
