@@ -3,6 +3,7 @@
 //! gathers them from the session, the vault area and the wallets area's ages (`main`'s `Faraday`
 //! fields the list read).
 
+use faraday_kernel::FileId;
 use faraday_port::values::Medium;
 use faraday_text::Text;
 
@@ -101,6 +102,10 @@ pub struct Summary {
     pub copies: Vec<[u8; 32]>,
     /// The ids of the wallets whose plan it keeps.
     pub plan_ids: Vec<Text>,
+    /// Its seeds were not worked out: `keys` says nothing of what it holds.
+    pub keys_unread: bool,
+    /// A file of Files that is a copy of it, which Unlock opens.
+    pub file: Option<FileId>,
 }
 
 impl Summary {
@@ -160,6 +165,8 @@ impl Facts<'_> {
 
     /// Whether an open or known vault holds the wallet with id `id` (hex).
     pub fn wallet_in_a_vault(&self, id: &str) -> bool {
+        let open = |o: &OpenVault| o.wallets.iter().any(|(_, w)| w == id);
         self.vaults.summaries.iter().any(|s| s.holds_wallet_id(id))
+            || (!id.is_empty() && self.vaults.open.iter().any(open))
     }
 }

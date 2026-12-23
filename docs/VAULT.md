@@ -1415,8 +1415,9 @@ in a locked vault only when the seed's master id, the session key's or
 the one the backup's record kept, is the summary's for that key: the
 fingerprint finds the candidate, the id says it is that seed (refuse
 what cannot be verified rather than assume: F65's rule, which
-`CLAUDE.md` keeps since F72). The summaries are rebuilt on unlock, after
-every change made on a vault screen and as the session seals, and
+`CLAUDE.md` keeps since F72). What a summary says a vault holds is what
+its file holds: read on unlock and as the vault is sealed, so a change
+let go with the vault is not in it. The summaries are
 written into the kept state at lock under the key `vault-summaries`,
 which the next process reads back. They are gone at power-off, with the
 rest of `/run/faraday`.

@@ -2349,6 +2349,7 @@ screens = [
   "faraday-decode",
   "faraday-core-import",
   "faraday-wallets",
+  "faraday-wallets-area",
   "faraday-files-area",
   "faraday-restore",
   "faraday-create",

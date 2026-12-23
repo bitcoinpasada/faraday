@@ -1,11 +1,14 @@
 use faraday_kernel::{Clock, Show, View};
+use faraday_plan::age::Interval;
 use faraday_present::Present;
+use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::area::Area;
 use crate::entries::{Known, entries};
-use crate::facts::{Facts, Waiting};
-use crate::lines::record_lines;
+use crate::facts::{Facts, Waiting, ages};
+use crate::gather::Visit;
+use crate::lines::{no_plan_kept_lines, record_lines};
 use crate::{BackupsList, Model, State, Ways};
 
 /// The record of a loaded wallet's backup: its own, by id; else a record kept before ids were
@@ -52,61 +55,109 @@ pub(crate) fn when(clock: &Clock, zone_min: Option<i16>) -> (Text, i16) {
 impl Present for BackupsList {
     type Model<'s> = Model<'s>;
 
-    /// The page with no way in built; the composite draws it through [`page`].
+    /// The page with no way in built and no stick visit; the composite draws it through [`page`].
     fn present<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
-        page(state, Ways::default(), view, show)
+        page(state, Ways::default(), &Visit::default(), view, show)
     }
 }
 
-/// The loaded wallets, each with the map its record keeps, and the ways in built. The open
-/// vaults' wallets, the plans they keep, the locked vaults' summaries, the last visit's receipt
-/// and the ages are the composite's to give (`Facts`): none is read from the view yet.
-pub fn page<'s>(state: &'s State, ways: Ways, view: &View<'s>, _show: &Show<'s>) -> Model<'s> {
-    {
-        let outbox: Vec<Waiting> = view
-            .session
-            .outbox()
-            .iter()
-            .map(|f| Waiting {
-                name: f.name.clone(),
-                secret: f.secret,
-            })
-            .collect();
-        let vaults = crate::facts::Vaults::default();
-        let (today, tz_min) = when(&view.clock, view.settings.zone_min);
-        // No wallet's wait is read from the session yet, so no check interval is known.
-        let age = crate::facts::ages(today, None);
+/// Every wallet known, each with the map its record keeps or the plan an open vault does, the
+/// dates of its checks read against its own interval; and the ways in built. `visit` is what the
+/// last stick visit left, which the parent holds.
+pub fn page<'s>(
+    state: &'s State,
+    ways: Ways,
+    visit: &Visit,
+    view: &View<'s>,
+    _show: &Show<'s>,
+) -> Model<'s> {
+    let outbox: Vec<Waiting> = view
+        .session
+        .outbox()
+        .iter()
+        .map(|f| Waiting {
+            name: f.name.clone(),
+            secret: f.secret,
+        })
+        .collect();
+    let keys = crate::gather::session_keys(view);
+    let vaults = crate::gather::vaults(view, visit, &keys);
+    let (today, tz_min) = when(&view.clock, view.settings.zone_min);
+    let area = state.area();
+    // A wallet's map, its places' dates read against its own interval.
+    let lines = |id: &str, sum: &str| {
+        let read = state.read(id);
+        let age = ages(today.clone(), read.map(|r| r.interval));
         let facts = Facts {
             medium: view.facts.medium,
             tz_min,
             outbox: &outbox,
-            receipt: None,
+            receipt: visit.receipt.as_ref(),
             age: &age,
             vaults: &vaults,
-            keys: &[],
+            keys: &keys,
         };
-        let area = state.area();
-        let loaded: Vec<Known> = view
-            .session
-            .wallets()
-            .iter()
-            .enumerate()
-            .map(|(i, w)| {
-                let id = w.policy.id().to_hex();
-                let sum = Text::of(w.policy.checksum());
-                let lines = record_of(area, view, &id, &sum)
-                    .map(|r| record_lines(&facts, area, r, &[], &[]));
-                Known {
-                    sum,
-                    id,
-                    name: w.name.clone(),
-                    shape: Text::default(),
-                    wallet: Some(i),
-                    lines,
-                }
-            })
-            .collect();
-        let entries = entries(&facts, area, loaded, Vec::new());
-        Model::of(entries, area.at(), ways).opened(area.open())
+        let record = record_of(area, view, id, sum).or_else(|| read?.plan.as_ref())?;
+        let (names, notes) = read.map_or((&[][..], &[][..]), |r| (&r.names[..], &r.notes[..]));
+        Some(record_lines(&facts, area, record, names, notes))
+    };
+    let loaded: Vec<Known> = view
+        .session
+        .wallets()
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let id = w.policy.id().to_hex();
+            let sum = Text::of(w.policy.checksum());
+            Known {
+                lines: lines(&id, &sum),
+                sum,
+                id,
+                name: w.name.clone(),
+                shape: faraday_kernel::session::kind_line(&w.policy, &EN),
+                wallet: Some(i),
+            }
+        })
+        .collect();
+    let from_vaults: Vec<Known> = state
+        .reads()
+        .iter()
+        .map(|r| Known {
+            lines: lines(&r.id, &r.sum),
+            sum: r.sum.clone(),
+            id: r.id.clone(),
+            name: r.name.clone(),
+            shape: r.shape.clone(),
+            wallet: None,
+        })
+        .collect();
+    // A wallet known only from a locked vault: its wait is not known here, so 12 months (`main`).
+    let age = ages(today.clone(), Some(Interval::default()));
+    let facts = Facts {
+        medium: view.facts.medium,
+        tz_min,
+        outbox: &outbox,
+        receipt: visit.receipt.as_ref(),
+        age: &age,
+        vaults: &vaults,
+        keys: &keys,
+    };
+    let mut entries = entries(&facts, area, loaded, from_vaults);
+    // No record is written by a backup yet: a wallet no open vault keeps a plan of may have one
+    // the app does not know of, so none is said not to exist.
+    for e in entries.iter_mut().filter(|e| e.lines.is_none()) {
+        e.lines = Some(no_plan_kept_lines());
     }
+    let mut model = Model::of(entries, area.at(), ways).opened(area.open());
+    if let Some(e) = model.entries.get(model.at) {
+        let loaded = e.wallet.and_then(|i| view.session.wallets().get(i));
+        model.wallet = loaded.map(|w| w.id);
+        model.part_way = loaded.is_some_and(|w| view.facts.backups.part_way(w));
+        model.unlock = vaults
+            .summaries
+            .iter()
+            .find(|s| e.unlock.is_some() && s.holds_wallet_id(&e.id))
+            .map(|s| (s.file, s.name.clone()));
+    }
+    model
 }

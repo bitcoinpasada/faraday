@@ -480,6 +480,12 @@ fn a_seed_is_in_a_vault_only_when_all_32_bytes_of_its_id_match() {
     assert_eq!(summary_has_seed(&s, fp, Some([6; 32])), Some(false));
     assert_eq!(summary_has_seed(&s, [9; 4], Some([5; 32])), Some(false));
     assert_eq!(summary_has_seed(&s, fp, None), None);
+    // A vault whose seeds were not worked out says nothing of any.
+    let unread = Summary {
+        keys_unread: true,
+        ..Summary::default()
+    };
+    assert_eq!(summary_has_seed(&unread, fp, Some([5; 32])), None);
     let old = summary("v", &[(fp, None)], 1);
     assert_eq!(summary_has_seed(&old, fp, Some([5; 32])), None);
     assert!(summary_fits(&s, "w", false, &[Some(true)], &[Some(false)]));
@@ -989,13 +995,13 @@ fn shown_lines(view: &faraday_kernel::View<'_>, r: Record) -> Option<Vec<Line>> 
     let mut state = State::new();
     state.area_mut().set_records(vec![r]);
     faraday_app_test::with_show(|show| {
-        let mut model = page(&state, Ways::default(), view, show);
+        let mut model = page(&state, Ways::default(), &Visit::default(), view, show);
         assert_eq!(model.entries.len(), 1);
         model.entries.remove(0).lines
     })
 }
 
-/// Invariant: A loaded wallet shows the map of its own record, told by its whole id: a record of the same checksum under another id is another wallet's, and one kept with no id is its own.
+/// Invariant: A loaded wallet shows the map of its own record, told by its whole id: a record of the same checksum under another id is another wallet's, and one kept with no id is its own. A wallet with neither reads as its plan not kept.
 /// Regression: The record was looked up by checksum, so a wallet read as backed up by another wallet's record.
 /// Owner: app
 /// Slow (over 0.1 s): loading the test wallet derives its keys.
@@ -1003,7 +1009,7 @@ fn shown_lines(view: &faraday_kernel::View<'_>, r: Record) -> Option<Vec<Line>> 
 fn a_wallet_shows_no_map_of_another_wallet_with_its_checksum() {
     let view = with_spending();
     let cx = view.ctx();
-    let shows = |r| shown_lines(&cx.view, r).is_some();
+    let shows = |r| shown_lines(&cx.view, r) != Some(no_plan_kept_lines());
     assert!(shows(of_spending(&cx.view, |id, _| (id, t("other")))));
     assert!(!shows(of_spending(&cx.view, |_, sum| (t("aa"), sum))));
     assert!(shows(of_spending(&cx.view, |_, sum| (t(""), sum))));
@@ -1086,4 +1092,38 @@ fn a_vault_file_takes_the_time_of_the_visit_that_wrote_it() {
     assert!(timed("STICK", "a.kdbx"));
     assert!(!timed("OTHER", "a.kdbx"));
     assert!(!timed("STICK", "b.kdbx"));
+}
+
+/// Invariant: A wallet's dated copy reads due by that wallet's own interval: one whose wait gives it 30 days is due after 60, and one with no wait is not.
+/// Regression: The page read every wallet's dates by one interval, so a copy of a wallet with a short wait read as checked long after it was due.
+/// Owner: app
+/// Slow (over 0.1 s): loading the test wallet derives its keys.
+#[test]
+fn a_dated_copy_is_due_by_its_own_wallets_interval() {
+    // 2026-10-23, the check 60 days before it.
+    let view = with_spending().with_checked_clock(1_792_713_600);
+    let cx = view.ctx();
+    let tone = |days: Option<u32>| {
+        let plan = of_spending(&cx.view, |id, sum| (id, sum));
+        let mut state = State::new();
+        state.set_reads(vec![Read {
+            id: plan.id.clone(),
+            sum: plan.sum.clone(),
+            name: t("Spending"),
+            shape: Text::default(),
+            interval: faraday_plan::age::Interval::of(days),
+            plan: Some(plan),
+            names: vec![t("Bank box")],
+            notes: vec![Note::Checked(At::Place(0), What::Seed(0), t("2026-08-24"))],
+        }]);
+        faraday_app_test::with_show(|show| {
+            let model = page(&state, Ways::default(), &Visit::default(), &cx.view, show);
+            assert_eq!(model.entries.len(), 1, "the loaded wallet is listed once");
+            let lines = model.entries[0].lines.as_ref().expect("its plan's places");
+            assert_eq!(lines[0].place, "Bank box");
+            lines[0].tone
+        })
+    };
+    assert_eq!(tone(Some(30)), Tone::Warn);
+    assert_eq!(tone(None), Tone::Ok);
 }

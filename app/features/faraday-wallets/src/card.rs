@@ -435,12 +435,9 @@ fn chart<'s>(
 /// The interval wallet `id`'s places are checked within: 12 months, or the margin of its
 /// shortest relative wait where that is shorter (`docs/BACKUP-FLOW.md` §18.3).
 fn interval(state: &State, id: WalletId) -> Interval {
-    Interval::of(
-        state
-            .waits(id)
-            .and_then(|w| w.shortest.as_ref())
-            .map(|s| s.margin),
-    )
+    state
+        .waits(id)
+        .map_or_else(|| Interval::of(None), |w| w.interval())
 }
 
 /// The age of a place as its things' checks give it, on `today`; `None` for a node that is not a

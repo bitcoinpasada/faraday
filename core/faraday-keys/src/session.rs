@@ -389,6 +389,11 @@ impl Entry {
     pub(crate) fn fingerprint(&self) -> Fingerprint {
         self.info.fingerprint
     }
+
+    /// What the key says about itself in public.
+    pub(crate) fn info(&self) -> &KeyInfo {
+        &self.info
+    }
 }
 
 /// One sample New key hands out (`docs/MODES.md` §7): public data.

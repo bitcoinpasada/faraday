@@ -11,6 +11,7 @@ mod add_file;
 mod backup_save;
 #[cfg(test)]
 mod codes_tests;
+mod contents;
 #[cfg(test)]
 mod copies_tests;
 mod files_kept;

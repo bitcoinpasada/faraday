@@ -29,10 +29,10 @@ pub fn summary_fits(
 
 /// Whether locked vault summary `s` holds seed `fp` whose master id is `id`: `Some(true)` when
 /// an entry of that fingerprint has that id, `Some(false)` when no entry has the fingerprint or
-/// every one has another id, `None` when an entry of the fingerprint has no id or `id` is not
+/// every one has another id, `None` when its seeds were not worked out, an entry of the fingerprint has no id or `id` is not
 /// known, so nothing is verified.
 pub fn summary_has_seed(s: &Summary, fp: [u8; 4], id: Option<[u8; 32]>) -> Option<bool> {
-    let mut unknown = false;
+    let mut unknown = s.keys_unread;
     for (i, k) in s.keys.iter().enumerate() {
         if *k != fp {
             continue;
