@@ -1,6 +1,9 @@
 //! New key from Tools ends on a result card, not a toast: the key's name and fingerprint with no
-//! word of its secret, Make a wallet with this key, Another and Done. Walked as a person walks
-//! it, by presses on the drawn hits, from Tools through the quiz.
+//! word of its secret, and Make a wallet with this key. Walked as a person walks it, by presses on
+//! the drawn hits, from Tools through the quiz.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_key_making::Press as M;
 use faraday_keygen::Press as P;
@@ -160,40 +163,6 @@ fn make_a_wallet_with_this_key_opens_make_a_new_wallet_on_it() {
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     assert!(
         has(&run, &new_key(FlowPress::Own(P::Start(0)))) && !has(&run, &another()),
-        "New key opens on its Start"
-    );
-}
-
-/// Invariant: Another, on the result card, opens New key again on its first step, with nothing ticked, and the key already made stays.
-/// Regression: Another did not exist, so a second key began only from Tools again, through Home.
-/// Owner: app
-#[test]
-fn another_begins_new_key_again_from_its_start() {
-    let (mut run, _) = on_the_card();
-    press(&mut run, &another());
-    assert!(!has(&run, &another()), "the card is gone");
-    assert!(
-        has(&run, &new_key(FlowPress::Own(P::Start(0)))),
-        "New key's Start is drawn"
-    );
-    assert!(
-        !has(&run, &new_key(FlowPress::Own(P::Making(M::Words(12))))),
-        "no later step is"
-    );
-}
-
-/// Invariant: Done on the result card ends the flow, and New key opened from Tools afterwards begins on its first step rather than on the card.
-/// Regression: The finished flow kept its place, so the next New key came up on the end of the last.
-/// Owner: app
-#[test]
-fn done_ends_new_key_and_the_next_one_begins_afresh() {
-    let (mut run, _) = on_the_card();
-    press(&mut run, &done());
-    assert!(!has(&run, &another()), "the card is gone");
-    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
-    assert!(!has(&run, &another()), "New key does not open on the card");
-    assert!(
-        has(&run, &new_key(FlowPress::Own(P::Start(0)))),
         "New key opens on its Start"
     );
 }

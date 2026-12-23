@@ -683,7 +683,7 @@ impl Convert {
             return;
         };
         let taken = if target == Target::Codex32 {
-            crate::taken::ids(&cx.view)
+            crate::taken::ids(&cx.view, &self.others)
         } else {
             Vec::new()
         };
@@ -1188,6 +1188,10 @@ impl StepFlow for Convert {
             Own::Share { ticket, answer } => self.share_held(ticket, answer, cx),
             Own::VaultKey { ticket, answer } => self.vault_key_loaded(ticket, answer),
             Own::Forgot => FlowFx::<Convert>::none(),
+            Own::Others(ids) => {
+                self.others = ids;
+                FlowFx::<Convert>::none()
+            }
             Own::Field(m) => self.field_msg(m, cx),
             Own::Pasted(ticket, answer) => self.pasted(ticket, answer, cx),
             Own::Pass(m) => self.pass_msg(m, cx),
@@ -1312,6 +1316,7 @@ impl StepFlow for Convert {
             | Own::VaultKey { .. }
             | Own::Scanned(_)
             | Own::ScannedCode(_)
+            | Own::Others(_)
             | Own::Forgot => None,
             // A typed key with a stick in goes nowhere: the words, share and passphrase fields
             // are secret fields and refuse it themselves, and the root sends the page (a

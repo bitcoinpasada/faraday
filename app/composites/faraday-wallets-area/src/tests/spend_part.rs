@@ -9,7 +9,7 @@ use crate::{Msg, Out, Wallets};
 const SLIP39: &str = "duckling enlarge academic academic agency result length solution fridge kidney coal piece deal husband erode duke ajar critical decision keyboard";
 const CODEX32: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
 
-/// Invariant: A SLIP-39 share and a codex32 string read by the tab's scanner go to Add a key, each with its own form and as read; while keys may not load neither goes, and a text that is no part never does.
+/// Invariant: A SLIP-39 share and a codex32 string read by the tab's scanner go to Add a key, each with its own form and as read; while keys may not load neither goes and the tab says why, and a text that is no part never does.
 /// Regression: The scanner took a share and did nothing with it, or sent one to the key store before the self-test passed.
 /// Owner: app
 #[test]
@@ -37,4 +37,12 @@ fn a_part_of_a_key_goes_to_its_form_once_keys_may_load() {
     let blocked = TestView::device();
     assert!(parts(&blocked, SLIP39).is_empty());
     assert!(parts(&blocked, CODEX32).is_empty());
+    let cx = blocked.ctx();
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let msg = Msg::SpendPart(Bytes::new(SLIP39.as_bytes().to_vec()));
+    let _ = Wallets::update(&mut state, msg, &cx);
+    assert!(matches!(
+        state.spend_backup.inner().error(),
+        Some(faraday_spend_backup::Refusal::KeysMayNotLoad)
+    ));
 }

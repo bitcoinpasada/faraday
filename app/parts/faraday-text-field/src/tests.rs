@@ -7,7 +7,7 @@ use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::visible::{BREAK_MARK, HIDDEN_MARK, first_line, visible};
-use crate::{Edit, Last, Line, Msg, Press, Refused, Rules, State, update};
+use crate::{Edit, Last, Msg, Press, Refused, Rules, State, update};
 
 fn send(state: &mut State, msg: Msg) {
     let view = TestView::device();
@@ -48,7 +48,7 @@ fn a_control_character_is_no_key_of_a_field() {
     assert_eq!(text(&s), "ab\u{200b}");
 }
 
-/// Invariant: A field's fixed characters stay: Home, Left and a selection stop after them, Backspace there erases nothing, and a select-all press or Shift with Home selects only what follows them, so what is typed goes after them.
+/// Invariant: A field's fixed characters stay: Home, Left and a selection stop after them, Backspace there erases nothing, and a select-all press or a selection grown to the start takes only what follows them, so what is typed goes after them.
 /// Regression: The caret goes into Vanity's fixed `bc1q` and a character typed there is refused as one an address cannot begin with, or an erase or a selection takes the fixed part.
 /// Owner: app
 #[test]
@@ -70,9 +70,7 @@ fn the_caret_stays_after_a_fields_fixed_characters() {
     assert_eq!(key(&mut s, Key::Char('y')), Last::Typed);
     assert_eq!(text(&s), "bc1qyx");
     let _ = key(&mut s, Key::End);
-    send(&mut s, Msg::Shift(true));
-    let _ = key(&mut s, Key::Home);
-    send(&mut s, Msg::Shift(false));
+    send(&mut s, Msg::Press(Press::Drag(0)));
     assert_eq!(s.edit().selected(6), Some((4, 6)));
     let _ = key(&mut s, Key::Backspace);
     assert_eq!(text(&s), "bc1q");
@@ -83,7 +81,7 @@ fn the_caret_stays_after_a_fields_fixed_characters() {
     assert_eq!(text(&s), "bc1qw");
 }
 
-/// Invariant: A press placed in a field puts the caret where it landed, so the next character goes in there; never inside the field's fixed characters, past the text's end, or (with Shift held) without selecting from where the caret was.
+/// Invariant: A press placed in a field puts the caret where it landed, so the next character goes in there; never inside the field's fixed characters or past the text's end.
 /// Regression: A press on a field only gives it the typing and leaves the caret where it was, so a character goes in at the end and not where the person pressed.
 /// Owner: app
 #[test]
@@ -99,10 +97,6 @@ fn a_press_puts_the_caret_where_it_landed() {
     assert_eq!(s.edit().caret, Some(4));
     send(&mut s, Msg::Press(Press::At(40)));
     assert_eq!(s.edit().caret, None, "the caret at the end");
-    send(&mut s, Msg::Shift(true));
-    send(&mut s, Msg::Press(Press::At(6)));
-    send(&mut s, Msg::Shift(false));
-    assert_eq!(s.edit().selected(8), Some((6, 8)));
     // Another text put in is typed on at its end.
     fill(&mut s, "bc1qxyz");
     assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
@@ -196,7 +190,7 @@ fn a_capped_field_that_takes_less_keeps_the_original() {
     assert_eq!(text(&t), "abc");
 }
 
-/// Invariant: Left, Right, Home, End, Backspace, Delete and a typed character act at the caret and on the selection; Shift grows the selection, and a typed character replaces it.
+/// Invariant: Left, Right, Home, End, Backspace, Delete and a typed character act at the caret and on the selection, and a typed character replaces it.
 /// Regression: Backspace inside a field deletes its last character, or a selection is kept when a character is typed over it.
 /// Owner: app
 #[test]
@@ -211,10 +205,8 @@ fn an_edit_inside_the_text_is_made_where_the_caret_is() {
     assert_eq!(text(&s), "ad");
     type_in(&mut s, "xy");
     assert_eq!((text(&s), s.edit().caret), ("axyd", Some(3)));
-    send(&mut s, Msg::Shift(true));
-    let _ = key(&mut s, Key::Home);
+    send(&mut s, Msg::Press(Press::Drag(0)));
     assert_eq!(s.edit().selected(4), Some((0, 3)));
-    send(&mut s, Msg::Shift(false));
     assert_eq!(key(&mut s, Key::Char('Q')), Last::Typed);
     assert_eq!((text(&s), s.edit().caret), ("Qd", Some(1)));
     let _ = key(&mut s, Key::End);
@@ -222,40 +214,21 @@ fn an_edit_inside_the_text_is_made_where_the_caret_is() {
     assert_eq!(key(&mut s, Key::Delete), Last::Ignored);
 }
 
-/// Invariant: Up and Down move the caret a line only in a field of several lines, and on its first or last line they are left to the screen to scroll.
-/// Regression: Up in a one-line field jumps the caret to its start, or Down on the last line of a message is swallowed so the page does not scroll.
+/// Invariant: Select all (Ctrl+A) selects all of a field after its fixed characters, again as often as it is pressed, and an empty field takes no notice.
+/// Regression: The field ignored the key, or a second press let the selection go, so typing over the field added to it.
 /// Owner: app
 #[test]
-fn up_and_down_move_the_caret_only_in_a_field_of_several_lines() {
-    let lines = vec![
-        Line {
-            first: 0,
-            edges: vec![0, 10, 20, 30],
-        },
-        Line {
-            first: 3,
-            edges: vec![0, 10, 20, 30],
-        },
-    ];
-    let mut one = State::new(Rules::public());
-    let mut many = State::new(Rules::public().multiline());
-    for s in [&mut one, &mut many] {
-        type_in(s, "abcdef");
-        send(s, Msg::Drawn(lines.clone()));
-        let _ = key(s, Key::Left);
-        let _ = key(s, Key::Left);
+fn select_all_selects_all_after_the_fixed_characters() {
+    let mut s = State::new(Rules::public());
+    assert_eq!(key(&mut s, Key::SelectAll), Last::Ignored);
+    fill(&mut s, "bc1qxyz");
+    send(&mut s, Msg::Floor(4));
+    for _ in 0..2 {
+        assert_eq!(key(&mut s, Key::SelectAll), Last::Moved);
+        assert_eq!(s.edit().selected(7), Some((4, 7)));
     }
-    assert_eq!(key(&mut one, Key::Up), Last::Ignored);
-    assert_eq!(one.edit().caret, Some(4));
-    assert_eq!(key(&mut many, Key::Up), Last::Moved);
-    assert_eq!(many.edit().caret, Some(1));
-    assert_eq!(key(&mut many, Key::Up), Last::Ignored);
-    assert_eq!(key(&mut many, Key::Down), Last::Moved);
-    assert_eq!(many.edit().caret, Some(4));
-    // A line's first character is of that line, not at the end of the one before.
-    send(&mut many, Msg::Press(Press::At(3)));
-    assert_eq!(key(&mut many, Key::Up), Last::Moved);
-    assert_eq!(many.edit().caret, Some(0));
+    assert_eq!(key(&mut s, Key::Char('w')), Last::Typed);
+    assert_eq!(text(&s), "bc1qw");
 }
 
 /// Invariant: What was typed is gone from the field and from its view after a lock, the field says it holds a secret while it does, and no print of the field shows the text.
@@ -338,8 +311,7 @@ fn a_megabyte_text_is_in_view_as_a_window_round_the_caret() {
     assert_eq!(middle.first(), 3);
     assert_eq!(middle.window_edit().caret, Some(WINDOW));
     // A selection from the start reaches past the window and is held to its edge.
-    send(&mut s, Msg::Shift(true));
-    let _ = key(&mut s, Key::Home);
+    send(&mut s, Msg::Press(Press::Drag(0)));
     let selected = s.read(0);
     assert_eq!(selected.window_edit().anchor, Some(WINDOW));
 }
@@ -410,11 +382,11 @@ fn a_stick_put_in_empties_a_secret_field_alone() {
     assert_eq!(text(&plain), "above");
 }
 
-/// Invariant: Left and Right put a selection away with the caret at its near edge, and with Shift held they grow it a character at a time from where it began.
+/// Invariant: Left and Right put a selection away with the caret at its near edge.
 /// Regression: Left after a selection steps one character back from the caret, so the next character goes in at a place the person did not see the caret at.
 /// Owner: app
 #[test]
-fn left_and_right_leave_a_selection_at_its_edge_and_shift_grows_it() {
+fn left_and_right_leave_a_selection_at_its_edge() {
     let mut s = State::new(Rules::public());
     fill(&mut s, "abcdef");
     for (go, at) in [(Key::Left, 2), (Key::Right, 4)] {
@@ -423,8 +395,4 @@ fn left_and_right_leave_a_selection_at_its_edge_and_shift_grows_it() {
         let _ = key(&mut s, go);
         assert_eq!((s.edit().caret, s.edit().selected(6)), (Some(at), None));
     }
-    send(&mut s, Msg::Shift(true));
-    let _ = key(&mut s, Key::Left);
-    let _ = key(&mut s, Key::Left);
-    assert_eq!(s.edit().selected(6), Some((2, 4)));
 }

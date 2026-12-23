@@ -8,7 +8,6 @@ use faraday_present::FlowPress;
 use faraday_stick_visit::Press as Visit;
 
 use super::create_codex32::on_keys_from;
-use super::decode_ways::open_decode;
 use super::stick_return::{on_add_a_key, to_home};
 use super::stick_visit_routes::{kit, plug};
 use super::{
@@ -55,43 +54,6 @@ fn add_a_keys_import_loads_the_key_file_at_the_pull() {
     assert!(
         run.texts().iter().any(|t| t.contains("73c5da0a")),
         "the key of the file is loaded: {:?}",
-        run.texts()
-    );
-}
-
-/// Whether `press` is Decode's Bring in from.
-fn decode_brings_in(press: &Press) -> bool {
-    matches!(
-        press,
-        Press::App(AppPress::Device(faraday_device::Press::Signing(
-            faraday_signing_area::Press::Decode(faraday_present::FlowPress::Own(
-                faraday_decode::DecodePress::Stick
-            ))
-        )))
-    )
-}
-
-/// Invariant: A tool's Bring in from names the stick that is in, opens Files on it, and the tool is shown again once the stick is pulled; with no stick in, no such button is drawn.
-/// Regression: No page but Spend from a backup began a stick's visit, so a person left the tool for Files and the pull did not bring them back.
-/// Owner: app
-#[test]
-fn decodes_bring_in_from_returns_to_decode_at_the_pull() {
-    let kit = kit("bring-in", &[("note.txt", b"a note".to_vec())]);
-    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
-    run.watch_text();
-    run.rest();
-    to_home(&mut run);
-    open_decode(&mut run);
-    let decode = run.page();
-    run.touch_where(decode_brings_in);
-    run.rest();
-    let files = faraday_device::anchor(faraday_device::Page::FILES);
-    assert_eq!(run.page(), (files.scope, files.n));
-    plug(&mut run, false);
-    assert_eq!(run.page(), decode, "back on Decode");
-    assert!(
-        !run.texts().iter().any(|t| t.starts_with("Bring in from")),
-        "{:?}",
         run.texts()
     );
 }

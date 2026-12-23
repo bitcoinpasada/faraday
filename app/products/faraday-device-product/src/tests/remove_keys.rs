@@ -1,5 +1,8 @@
 //! Settings' Remove every key, driven as a person drives it: the button on Settings' Lock and
 //! power card, the sheet it opens while a key is kept nowhere else, and the sheet's hold.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_port::event::{Input, Key, TouchPhase};
 use faraday_strings::{EN, fill};
@@ -21,7 +24,7 @@ fn loaded(n: usize) -> String {
     fill(EN.settings_loaded, &[&n.to_string(), noun])
 }
 
-fn power(press: faraday_power::Press) -> Press {
+pub(super) fn power(press: faraday_power::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Power(press)))
 }
 

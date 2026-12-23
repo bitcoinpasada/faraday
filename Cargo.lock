@@ -1408,6 +1408,7 @@ dependencies = [
  "faraday-present",
  "faraday-public-files",
  "faraday-qr",
+ "faraday-randomness",
  "faraday-scan",
  "faraday-secrets",
  "faraday-secure-boot",
@@ -1533,7 +1534,6 @@ version = "0.0.0"
 dependencies = [
  "faraday-entropy",
  "faraday-port",
- "serde_json",
  "zeroize",
 ]
 
@@ -3394,6 +3394,7 @@ dependencies = [
  "faraday-core-import",
  "faraday-create",
  "faraday-kernel",
+ "faraday-key-making",
  "faraday-keys",
  "faraday-organisms",
  "faraday-plan",

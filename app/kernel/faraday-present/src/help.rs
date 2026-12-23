@@ -271,6 +271,30 @@ pub fn pass_field_model<'s, A: Pressed>(
     }
 }
 
+/// A small number typed on a page (how many dice a click rolls), which is no secret: its digits,
+/// and `key` the press a key typed in it makes. It has no caret to place: a key adds a digit at
+/// its end or takes the last.
+pub fn number_field_model<'s, A: Pressed>(
+    digits: &str,
+    label: Shown<'s>,
+    focused: bool,
+    offered: Offered<A>,
+    key: fn(faraday_port::event::Typed) -> A,
+) -> faraday_organisms::FieldModel<'s, A> {
+    faraday_organisms::FieldModel {
+        keys: faraday_organisms::KeyFn::new(
+            faraday_organisms::Typing::Public(faraday_organisms::PublicField::Number),
+            key,
+        ),
+        edit: None,
+        label: Some(label),
+        text: Shown::made(Text::of(digits)), // public text: a count
+        focused,
+        error: None,
+        offered,
+    }
+}
+
 /// A plain typed field (a name, a code, a note) as the kit's field, from the text-field part's
 /// read view: the characters in view (borrowed from the part, never copied into a `Text`), the
 /// caret and the selection the part keeps, and the page's key route with a press, a double press

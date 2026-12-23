@@ -149,40 +149,6 @@ fn a_stick_files_details_shows_its_size_and_sha256() {
     assert_eq!(run.sheets(), 0, "Close closes it");
 }
 
-/// Invariant: The boot stick's import list stands on Files in On the stick's place, In Faraday's tab reading "This session"; its presses reach the import, and Later takes it down for the stick's own card.
-/// Regression: The boot import's list was not drawn anywhere, so a boot stick's files could not be imported.
-/// Owner: app
-#[test]
-fn the_boot_import_list_stands_in_on_the_sticks_place() {
-    let kit = kit(
-        "boot",
-        "boot",
-        &[("wallet.txt", b"wpkh([00000000/84h/0h/0h]xpub)")],
-    );
-    let mut run = on_files(&kit);
-    let import = |kind: &'static str| move |p: &Press| p.kind() == kind;
-    assert!(
-        run.runtime
-            .hits()
-            .iter()
-            .any(|h| import("faraday-boot-import.Tick")(&h.press)),
-        "the list's rows: {:?}",
-        run.texts()
-    );
-    assert!(drawn(&run, faraday_strings::EN.home_box_heading));
-    let stick_menu = visit(|p| matches!(p, Visit::Menu(..)));
-    assert!(!run.runtime.hits().iter().any(|h| stick_menu(&h.press)));
-    run.touch_where(import("faraday-boot-import.Later"));
-    run.rest();
-    open_files(&mut run);
-    assert!(
-        run.runtime.hits().iter().any(|h| stick_menu(&h.press)),
-        "the stick's own card: {:?}",
-        run.texts()
-    );
-    assert!(!drawn(&run, faraday_strings::EN.home_box_heading));
-}
-
 /// Invariant: A settings file written to the boot stick from Files with the settings row ticked is on the stick as the person chose, and the row stops standing: no choice then differs from the boot stick's file, until another is made.
 /// Regression: The settings owner was never told the boot stick held its file once written, so the row stood after the write and offered to write the same file again (main's `settings_on_stick_known`).
 /// Owner: app

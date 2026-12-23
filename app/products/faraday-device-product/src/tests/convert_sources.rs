@@ -1,6 +1,9 @@
 //! Convert a seed's sources on the device as a person brings one in from the From card: an LND
 //! aezeed typed in its card, a SLIP-39 set typed share by share, and a key added through Add a
 //! key, which comes back to Convert.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_convert::{Press as C, SetAct, Target};
 use faraday_port::event::{Input, Key};

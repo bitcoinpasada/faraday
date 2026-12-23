@@ -3003,6 +3003,7 @@ fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
         band: lines.then_some((10, 50)),
         keys: keys.clone(),
         reach: None,
+        caret: None,
     });
     ui.typing_here(Press(false), keys);
 }

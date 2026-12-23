@@ -10,10 +10,6 @@ faraday-entropy = { path = "../../../core/faraday-entropy" }
 faraday-port = { path = "../../../core/faraday-port" }
 zeroize = { workspace = true }
 
-[dev-dependencies]
-# The known answers of `tools/vectors/roller`.
-serde_json = { workspace = true, features = ["std"] }
-
 [lints]
 workspace = true
 

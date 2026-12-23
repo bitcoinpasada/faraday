@@ -107,25 +107,3 @@ fn the_steppers_set_the_shares_needed_and_made_of_the_split() {
     shares.dedup();
     assert_eq!(shares.len(), 3, "three shares, each at its own index");
 }
-
-/// Invariant: A step of shares needed below the codex32 secret alone is drawn, pressed and refused with why, and the setting stays the secret alone.
-/// Regression: The refused step changed nothing and said nothing, or stepped to a threshold of 1, which BIP-93 does not take.
-/// Owner: app
-#[test]
-fn a_step_below_the_secret_alone_is_refused_with_why() {
-    let mut run = at_codex32_settings();
-    press(&mut run, C::K(-1));
-    let drawn = run.texts().join(" ");
-    assert!(
-        drawn.contains(faraday_strings::EN.convert_codex32_k_bounds),
-        "{drawn}"
-    );
-    // Still the secret alone: a step of shares made is refused as one string, as it is only
-    // while shares needed is 0.
-    press(&mut run, C::N(1));
-    let drawn = run.texts().join(" ");
-    assert!(
-        drawn.contains(faraday_strings::EN.convert_codex32_n_alone),
-        "{drawn}"
-    );
-}

@@ -171,7 +171,7 @@ fn message(text: &str) -> Msg {
     Msg::Signing(faraday_signing_area::Msg::sign_message_text(text))
 }
 
-/// Invariant: A private key the Sweep sheet refuses (one of another network, or any in Practice) stays on the card, and no sheet opens; an aezeed's way is not taken with a stick in.
+/// Invariant: A private key the Sweep sheet refuses (one of another network, or one while another waits there) stays on the card, and the sheet is as it was; so does a seed while Add a key is adding a key, and an aezeed with a stick in.
 /// Regression: The card went, and the key or the words with it.
 /// Owner: app
 #[test]
@@ -184,6 +184,36 @@ fn a_secret_its_flow_refuses_stays_on_the_card() {
     let (_, notes) = pressed(&mut state, &Way::Sweep, &cx);
     assert_eq!(notes, 1);
     assert!(state.scan.read().card().is_some() && !state.wallets.sweep_open());
+    // A key waits on the Sweep sheet already: it is not replaced, and once it is done with the
+    // other is taken.
+    let other = "KyZpNDKnfs94vbrwhJneDi77V6jF64PWPF8x5cdJb8ifgg2DUc9d";
+    let mut state = read_for(Area::Signing, scan, other.as_bytes(), &cx);
+    let first = b"KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn".to_vec();
+    let first = faraday_wallets_area::Msg::sweep_card(Bytes::new(first));
+    let _ = sent(&mut state, Msg::Wallets(first), &cx);
+    assert!(state.wallets.sweep_open());
+    let (_, notes) = pressed(&mut state, &Way::Sweep, &cx);
+    assert_eq!(notes, 1);
+    assert!(state.scan.read().card().is_some());
+    let done = Msg::Wallets(faraday_wallets_area::Msg::sweep_close());
+    let _ = sent(&mut state, done, &cx);
+    let _ = go(&mut state, &Way::Sweep, &cx);
+    assert!(!state.scan.open() && state.wallets.sweep_open());
+    // A key is being added: the seed waits on the card.
+    let words = faraday_app_test::test_seeds()[0].words;
+    let mut state = read_for(Area::Signing, scan, words.as_bytes(), &cx);
+    let typed = faraday_add_key::Msg::Typed {
+        words: faraday_text::secret::SecretText::of(faraday_app_test::test_seeds()[1].words),
+        passphrase: faraday_text::secret::SecretText::new(),
+    };
+    let _ = sent(
+        &mut state,
+        Msg::Keys(faraday_keys_area::Msg::AddKey(typed)),
+        &cx,
+    );
+    let (_, notes) = pressed(&mut state, &Way::Key, &cx);
+    assert_eq!(notes, 1);
+    assert!(state.scan.read().card().is_some());
     let mut state = read_for(Area::Signing, scan, AEZEED.as_bytes(), &cx);
     let stick = TestView::device()
         .with_selftest_passed()
@@ -312,6 +342,46 @@ fn a_late_camera_is_turned_off_only_where_nobody_holds_one() {
         let _ = settle(&mut state, Msg::Scan(Press::Cancel.into()), &cx);
         let mut orders = Vec::new();
         let mut waiting = vec![camera_on(1, STREAM)];
+        while let Some(msg) = waiting.pop() {
+            let fx = seen(Device::update(&mut state, msg, &cx));
+            orders.extend(fx.orders);
+            waiting.extend(fx.thens);
+        }
+        orders.iter().any(|o| matches!(o, Order::CameraOff))
+    };
+    assert!(off(false));
+    assert!(!off(true));
+}
+
+/// Invariant: A camera that comes on for Add randomness after the person left its Camera is turned off, and never while the scan reads by it.
+/// Regression: Camera in Add randomness, another source, then a page's Scan: the first ask's late answer turned off the camera the scan was reading.
+/// Owner: app
+#[test]
+fn a_late_camera_of_randomness_leaves_the_scans_running() {
+    use faraday_kernel::session::OwnSource;
+    use faraday_randomness::{Msg as R, Press as P};
+    let camera = faraday_port::camera::CameraInfo {
+        id: faraday_port::camera::CameraId(faraday_text::Text::of("camera")),
+        name: faraday_text::Text::of("Camera"),
+    };
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_cameras(vec![camera]);
+    let cx = view.ctx();
+    let randomness = |m| Msg::Keys(faraday_keys_area::Msg::Randomness(m));
+    let off = |scanning: bool| {
+        let mut state = Device::start(&mut Carried::empty(), &cx).0;
+        for source in [OwnSource::Camera, OwnSource::Dice] {
+            let _ = sent(&mut state, randomness(P::Source(source).into()), &cx);
+        }
+        if scanning {
+            let ask = Ask::Scan(faraday_kernel::ScanFor::AddKey);
+            let _ = sent(&mut state, Msg::AreaAsked(Area::Keys, ask), &cx);
+        }
+        let started = faraday_port::camera::Started { stream: STREAM };
+        let late = randomness(R::Camera(faraday_app_test::nth_ticket(1), Ok(started)));
+        let mut waiting = vec![late];
+        let mut orders = Vec::new();
         while let Some(msg) = waiting.pop() {
             let fx = seen(Device::update(&mut state, msg, &cx));
             orders.extend(fx.orders);

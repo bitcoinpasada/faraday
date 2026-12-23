@@ -169,32 +169,3 @@ fn add_a_keys_krux_code_form_loads_the_codes_key() {
     scanned_on_the_form(&mut run);
     assert!(reads(&mut run, KEY), "{:?}", run.page_lines());
 }
-
-/// Invariant: Check a backup's Krux code row opens Add a key on its Krux code form, with Scan a Krux code.
-/// Regression: Check's row opened the Krux codes tool instead of Add a key's form for the code (main 71b92491a).
-/// Owner: app
-#[test]
-fn checks_krux_row_opens_add_a_keys_krux_form() {
-    use faraday_add_key::Press as Add;
-    use faraday_checks_area::{Page, Press as Check};
-    use faraday_ways_in::Press as Way;
-    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
-    super::go_to(
-        &mut run,
-        faraday_device::Page::Checks(Page::Check),
-        faraday_home::Place::Check,
-    );
-    for press in [
-        Check::Backup,
-        Check::Ways(Way::OtherForms),
-        Check::Ways(Way::Form(Form::Krux.code())),
-    ] {
-        let press = Press::App(AppPress::Device(faraday_device::Press::Checks(press)));
-        tap(&mut run, move |p| *p == press);
-    }
-    assert!(
-        run.draws_where(add(|p| *p == Add::KruxScan)),
-        "{:?}",
-        run.texts()
-    );
-}

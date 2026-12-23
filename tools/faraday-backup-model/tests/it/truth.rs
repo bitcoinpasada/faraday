@@ -315,9 +315,13 @@ impl Truth {
         } else {
             let form = C32::of_set(0, &facts.expect("a set"));
             let string = |n: usize| What::codex32_share(0, form.indices[n]);
-            let mut paper = vec![vec![string(0)], vec![string(2)]];
-            let vaults = if stored == Stored::StringC {
-                vec![vec![string(1)], vec![What::Wallet]]
+            let (kept, second) = match stored {
+                Stored::StringD => (2, 1),
+                _ => (1, 2),
+            };
+            let mut paper = vec![vec![string(0)], vec![string(second)]];
+            let vaults = if matches!(stored, Stored::StringC | Stored::StringD) {
+                vec![vec![string(kept)], vec![What::Wallet]]
             } else {
                 paper.push(vec![string(1)]);
                 vec![vec![What::SeedPassphrase(1), What::Wallet]]
@@ -347,7 +351,7 @@ impl Truth {
             }
         };
         // The vault of the string keeps no plan: only what the item asks tells a copy of it.
-        plan.set_keeps_plan(0, stored != Stored::StringC);
+        plan.set_keeps_plan(0, !matches!(stored, Stored::StringC | Stored::StringD));
         plan.rotated.push((0, 2, GONE));
         plan
     }
@@ -416,6 +420,8 @@ pub enum Stored {
     Paper,
     /// String C in one vault, the others on paper, the description in another vault.
     StringC,
+    /// As that, with string D in the vault and C on paper.
+    StringD,
     /// The second seed and the description in one vault, the first seed's strings on paper.
     SecondSeed,
 }

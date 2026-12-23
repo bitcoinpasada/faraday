@@ -1,6 +1,9 @@
 //! Files' Load the wallet on a Coldcard export, run whole by drawn presses: an export of a
 //! single-sig and a silent payments account asks which loads on the account sheet over Restore
 //! (`docs/INTEROP.md` §5), and an export of one account loads with no sheet.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_files_area::{FilesPress, Offer};
 use faraday_port::event::Key;
