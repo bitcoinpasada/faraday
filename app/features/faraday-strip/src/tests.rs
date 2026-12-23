@@ -288,3 +288,49 @@ fn every_sample_on_the_sheet_can_be_loaded() {
     };
     assert_eq!(seed.expose().as_slice(), [1; 64].as_slice());
 }
+
+/// Invariant: In Practice, a sample spend a page asks for is put in the Inbox under the sample's file name, once; nothing else is asked of the session.
+/// Regression: The sample asked for is dropped on its way, or the strip loads nothing, so the button does nothing when pressed.
+/// Owner: app
+#[test]
+fn in_practice_the_sample_spend_is_put_in_the_inbox() {
+    let view = practice();
+    let mut state = State::new();
+    let mut fx = seen(route::<Strip>(
+        &mut state,
+        Msg::Ask(SampleAsk::Spend),
+        &view.ctx(),
+    ));
+    assert!(fx.refused.is_empty());
+    assert_eq!(fx.changes.len(), 1);
+    let (any, _) = changed(fx.changes.remove(0));
+    let AnyChange::Session(session::Change::PutInbox(put)) = any else {
+        panic!("the Inbox was not asked");
+    };
+    let spend = SAMPLES
+        .wallets
+        .iter()
+        .find(|w| !w.spend.is_empty())
+        .map(|w| w.spend)
+        .expect("a sample wallet has a spend");
+    assert_eq!(put.name.as_str(), faraday_strings::EN.sample_spend_file);
+    assert_eq!(put.bytes.expose().as_slice(), spend);
+}
+
+/// Invariant: Off Practice, on Testnet too, a sample a page asks for is refused and nothing is put in the Inbox.
+/// Regression: The strip answers an ask by the network alone, so a public sample reaches a session that keeps real keys.
+/// Owner: app
+#[test]
+fn a_sample_is_refused_off_practice() {
+    let view = TestView::device_on(faraday_bip::keys::Network::Testnet)
+        .with_samples(&TAKEN)
+        .with_selftest_passed();
+    let mut state = State::new();
+    let fx = seen(route::<Strip>(
+        &mut state,
+        Msg::Ask(SampleAsk::Spend),
+        &view.ctx(),
+    ));
+    assert!(fx.changes.is_empty());
+    assert!(!fx.refused.is_empty());
+}

@@ -74,6 +74,74 @@ fn a_file_waiting_for_the_stick_is_renamed_with_a_caret() {
     );
 }
 
+/// Shift held while the caret key `go` is pressed `times`.
+fn with_shift(run: &mut Run, go: Key, times: usize) {
+    use faraday_port::event::Input;
+    run.input(Input::Shift { held: true });
+    for _ in 0..times {
+        key(run, go);
+    }
+    run.input(Input::Shift { held: false });
+}
+
+/// Invariant: In a plain field Shift with an arrow or Home selects from where the caret was, a character typed takes the selection's place, and Ctrl+A selects all of the field.
+/// Regression: Shift and Ctrl+A reached no field, so a name could be replaced only by erasing it a character at a time.
+/// Owner: app
+#[test]
+fn shift_with_an_arrow_and_ctrl_a_select_in_a_plain_field() {
+    let mut run = on_files_with_outbox("note.txt");
+    run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
+    run.touch_where(files_press(|f| matches!(f, FilesPress::Rename(_))));
+    run.rest();
+    retyped(&mut run, 4, "abcdef");
+    with_shift(&mut run, Key::Left, 2);
+    typed(&mut run, "X");
+    assert!(shows(&run, "abcdX"), "{:?}", run.texts());
+    key(&mut run, Key::Left);
+    with_shift(&mut run, Key::Right, 1);
+    typed(&mut run, "Y");
+    assert!(shows(&run, "abcdY"), "{:?}", run.texts());
+    key(&mut run, Key::Left);
+    with_shift(&mut run, Key::Home, 1);
+    typed(&mut run, "Z");
+    assert!(shows(&run, "ZY"), "{:?}", run.texts());
+    key(&mut run, Key::SelectAll);
+    typed(&mut run, "new");
+    key(&mut run, Key::Enter);
+    run.rest();
+    assert!(
+        run.texts().iter().any(|t| t == "new.txt"),
+        "what was typed over it all is the name: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: A press in a field with Shift held selects from the caret to where it landed, and a character typed takes the selection's place.
+/// Regression: The press moved the caret and let the selection go, or the field's own press put the caret at the end first.
+/// Owner: app
+#[test]
+fn a_press_with_shift_held_selects_to_where_it_landed() {
+    use faraday_port::event::Input;
+    let mut run = on_files_with_outbox("note.txt");
+    run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
+    run.touch_where(files_press(|f| matches!(f, FilesPress::Rename(_))));
+    run.rest();
+    retyped(&mut run, 4, "abcdef");
+    run.rest();
+    key(&mut run, Key::Left);
+    let (x, y, _, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, "abcdef")
+        .expect("the name is drawn");
+    run.input(Input::Shift { held: true });
+    run.fixtures
+        .input(&[faraday_fixture_adapters::Scripted::Touch(
+            faraday_port::values::Point { x, y: y + h / 2 },
+        )]);
+    run.settle();
+    run.input(Input::Shift { held: false });
+    typed(&mut run, "Z");
+    assert!(shows(&run, "Zf"), "{:?}", run.texts());
+}
+
 /// A kit of one stick, named `stick`, holding `note.txt`; `tag` keeps each test's folder its own.
 #[expect(
     clippy::disallowed_methods,

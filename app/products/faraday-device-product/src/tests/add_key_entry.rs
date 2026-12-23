@@ -33,9 +33,10 @@ fn typed_on_add_key(words: &str) -> Run {
 /// Owner: app
 #[test]
 fn leaving_add_a_key_keeps_the_words_typed_there() {
-    let mut run = typed_on_add_key("leader kingdom");
-    let (before, away, after) = drawn_after_leaving_and_back(&mut run, "kingdom");
-    assert!(before, "the words typed are drawn on the page");
+    let mut run = typed_on_add_key("leader kingd");
+    let typed = run.texts();
+    let (before, away, after) = drawn_after_leaving_and_back(&mut run, "kingd");
+    assert!(before, "the words typed are drawn on the page: {typed:?}");
     assert!(!away, "the page away draws none of them");
     assert!(after, "the words are there when the page is shown again");
 }

@@ -143,6 +143,32 @@ fn a_saved_plan_replaces_the_one_the_wallet_kept() {
     assert_eq!(plans(&store, id), 1);
 }
 
+/// Invariant: A save into a vault that keeps two copies of the wallet's plan leaves one, though one of the two is the plan as it is now.
+/// Regression: A copy that was the plan already ended the save, so an older one moved in beside it stayed, and the backup went on saying the vaults keep different copies whatever was pressed.
+/// Owner: app
+#[test]
+fn a_save_makes_two_copies_of_a_plan_one() {
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, _) = wallets();
+    let text = policy.to_descriptor_checksummed();
+    let answers = Answers::defaults(&shape(&policy));
+    let names = vec![String::from("Home"); answers.places];
+    let now = source(&policy, &text, &answers, &names);
+    assert_eq!(plan::save(&mut store, c, id, &now), Ok(Saved::Written));
+    let mut before = answers.clone();
+    before.split = !before.split;
+    let old = Record::new(kind::PLAN)
+        .with(field::PLAN_WALLET, text.as_bytes())
+        .with(field::PLAN_ANSWERS, before.to_text().as_bytes());
+    store.insert(id, old).expect("room");
+    assert_eq!(plans(&store, id), 2);
+    assert_eq!(plan::save(&mut store, c, id, &now), Ok(Saved::Written));
+    assert_eq!(plans(&store, id), 1);
+    assert_eq!(plan::save(&mut store, c, id, &now), Ok(Saved::Kept));
+}
+
 /// Invariant: A plan kept for the same keys in another order, whose shares the wallet does not read, is neither written over nor forgotten.
 /// Regression: The save replaced any record of the wallet, so the shares of the other order were lost with the record (main d43313d75).
 /// Owner: app

@@ -61,13 +61,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         // holds that gate, not its owner; a clear and the count still go.
         Msg::Pick(_) | Msg::Key(..) | Msg::Fill(_) | Msg::Put(..) if cx.view.facts.stick_in() => {}
         Msg::Press(press) => press_in(state, press),
-        Msg::Pick(n) => {
-            state.last = None;
-            state.keyed_at = None;
-            if let Some(w) = state.keys.as_mut() {
-                w.commit_candidate(usize::from(n));
-            }
-        }
+        Msg::Pick(n) => state.pick(usize::from(n)),
         Msg::Key(key, numbers) => state.last = Some(key_in(state, key, numbers)),
         Msg::Fill(text) => state.fill(text.as_str()),
         Msg::Put(at, idx) => {

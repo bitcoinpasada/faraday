@@ -1014,6 +1014,32 @@ fn an_xprv_shows_where_it_sits_before_it_loads() {
     assert!(!texts(&view, &s).iter().any(|t| t == "Depth"));
 }
 
+/// Invariant: Electrum's words with an empty box among them are refused by that box, and nothing is sent.
+/// Regression: The form read the words left as a seed of its own, or said that a word was on no list.
+/// Owner: app
+#[test]
+fn electrums_words_with_an_empty_box_are_refused() {
+    const SEGWIT: &str =
+        "bitter grass shiver impose acquire brush forget axis eager alone wine silver";
+    let view = TestView::device().with_selftest_passed();
+    let mut s = State::new();
+    choose(&mut s, Form::Electrum, &view);
+    type_text(&mut s, SEGWIT);
+    type_text(&mut s, " ");
+    let mut words = SEGWIT.split(' ');
+    let (first, second) = (words.next().unwrap_or(""), words.next().unwrap_or(""));
+    let end = first.len() + 1 + second.len();
+    let _ = press(&mut s, Press::WordsAt(end), &view);
+    for _ in 0..second.len() {
+        let _ = route::<AddKey>(&mut s, Msg::Key(Key::Backspace), &view.ctx());
+    }
+    assert!(sent(&mut s, Msg::Press(Press::Add), &view).is_none());
+    assert!(matches!(
+        s.problem,
+        Some(crate::state::Problem::EmptyBox(2))
+    ));
+}
+
 /// Invariant: Add a key's Scan asks for its own scan, and Electrum's seed words read by it open the Electrum seed words form with the words in it, from whatever form stood; BIP-39 words scanned do not open it.
 /// Regression: Scanned Electrum words go to the words form, which refuses their BIP-39 checksum, or are dropped, so the person cannot add the key they scanned; or BIP-39 words open the Electrum form.
 /// Owner: app

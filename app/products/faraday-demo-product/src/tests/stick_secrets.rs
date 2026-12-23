@@ -202,8 +202,9 @@ fn all_texts(run: &mut Run) -> Vec<String> {
 fn rolls(run: &mut Run) -> Option<usize> {
     let texts = all_texts(run);
     let words: Vec<&str> = texts.iter().flat_map(|t| t.split_whitespace()).collect();
+    let line: Vec<&str> = EN.keygen_of_rolls.split("{}").map(str::trim).collect();
     words.windows(4).find_map(|w| {
-        (w[1] == "of" && w[3] == "rolls")
+        (w[1] == line[1] && w[3] == line[2])
             .then(|| w[0].parse().ok())
             .flatten()
     })
@@ -212,7 +213,8 @@ fn rolls(run: &mut Run) -> Option<usize> {
 /// Whether anything of the key is drawn: the roll just made, Words so far or its eye.
 fn working_drawn(run: &mut Run) -> bool {
     let texts = all_texts(run);
-    texts.iter().any(|t| t.starts_with("Last: "))
+    let last = EN.keygen_last.trim_end_matches("{}");
+    texts.iter().any(|t| t.starts_with(last))
         || texts.iter().any(|t| t.starts_with(EN.keygen_words_so_far))
         || run.draws_where(&|p| *p == making(M::Show))
 }

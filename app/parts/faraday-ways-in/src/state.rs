@@ -59,15 +59,20 @@ pub struct State {
     pub(crate) aezeed: bool,
 }
 
+impl Default for State {
+    fn default() -> State {
+        State::new()
+    }
+}
+
 impl State {
-    /// The words form, the other forms put away; `on_keys`: every list's words go on the word
-    /// keyboard.
+    /// The words form, the other forms put away.
     #[must_use]
-    pub fn new(on_keys: bool) -> State {
+    pub fn new() -> State {
         State {
             form: Form::Words,
             other_forms: false,
-            grid: grid::State::new(on_keys),
+            grid: grid::State::new(),
             field: field::State::new(field_rules(Form::Words)),
             aezeed: false,
         }
@@ -137,12 +142,9 @@ impl State {
     /// Forgets what the form holds and shows `form` with the chips of the other forms. Electrum's
     /// words are typed on a grid of the English list at its own counts (`docs/KEY-FORMS.md` §8.1).
     pub fn choose_form(&mut self, form: Form) {
-        let on_keys = self.grid.on_keys();
         self.grid = match form.typing() {
-            Typing::ElectrumWords => {
-                grid::State::english_only(on_keys, &faraday_bip::electrum::WORD_COUNTS)
-            }
-            _ => grid::State::new(on_keys),
+            Typing::ElectrumWords => grid::State::english_only(&faraday_bip::electrum::WORD_COUNTS),
+            _ => grid::State::new(),
         };
         self.field = field::State::new(field_rules(form));
         self.aezeed = false;
@@ -172,8 +174,7 @@ impl AtLock for State {
         self.grid.at_lock();
         self.field.at_lock();
         self.field = field::State::new(field_rules(Form::Words));
-        let on_keys = self.grid.on_keys();
-        self.grid = grid::State::new(on_keys);
+        self.grid = grid::State::new();
         self.aezeed = false;
         self.form = Form::Words;
         self.other_forms = false;

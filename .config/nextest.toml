@@ -43,8 +43,7 @@ default-filter = '''not (
       | test(/::(which_copy_was_this_dates_the_copy_named)$/)
       | test(/::(your_choices_stays_at_keys_with_the_pick_inside_it_and_the_key_taken_is_a_row)$/)))
   | (package(faraday-demo-product) & (test(/^tests::(home_landing|idle_warning|motion_setting|multisig_samples|samples_picks)::/)
-      | test(/::(a_pages_aid_stands_in_the_strip_only_while_its_page_is_on_show)$/)
-      | test(/::(the_demos_signed_psbt_reads_back_off_its_codes)$/)))
+      | test(/::(a_pages_aid_stands_in_the_strip_only_while_its_page_is_on_show)$/)))
   | (package(faraday-draw) & test(/::paths_across_band_edges_and_below_the_first_band_are_painted_whole$/))
 )'''
 
