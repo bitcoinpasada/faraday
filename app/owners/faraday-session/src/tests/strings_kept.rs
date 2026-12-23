@@ -200,6 +200,7 @@ fn a_string_is_proved_by_another_typed_after_it() {
 }
 
 /// Invariant: A string of another seed's set of the same name, one that too few strings are here to prove and one whose key is not loaded are each refused as that, and the key keeps nothing and knows no set after it.
+/// Regression: The plan's set became the key's before the string was proved, or a string of another seed was kept with it, so a vault was given a share that does not rebuild the wallet's seed.
 /// Owner: app
 #[test]
 fn a_string_not_proved_of_its_key_changes_nothing() {
