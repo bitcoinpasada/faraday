@@ -217,7 +217,8 @@ pub enum Own {
     TakeOff(usize, usize),
     /// **Use the boot stick** on the waiting figure of slot `s`.
     UseBoot(usize),
-    /// The session released a key held for this backup, once every stick was written.
+    /// The session released a key held for this backup, once every stick was written, or moved a
+    /// file the backup wrote to Files, once it is done.
     Released,
     /// The session took the wallet's holds as this flow's: the lock follows.
     HoldsTaken,
