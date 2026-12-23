@@ -1569,9 +1569,9 @@ of the zone's row below. While the board takes changes (Customize
 backup, §17.6) a placed chip shows its forms as small toggles on the
 chip itself ("◉ 9a6a2580 [✓ Words] [✓ SeedQR] ×"; the description's
 Text, QR or File, whichever its zone allows): one tap turns a form on or
-off, and the last form on stays on. Where the toggles do not fit beside
-the name they wrap to a line under it. There is no forms popup (owner,
-2026-10-19). On the read-only board the chip reads its forms as text
+off, and the last form on stays on. The toggles stand under the name and
+wrap at the chip's width, never past its box, each row a press target
+tall. There is no forms popup (owner, 2026-10-19). On the read-only board the chip reads its forms as text
 ("9a6a2580 · Words · SeedQR"), with no toggles. Where a lock wrote the
 description's text file in the picture's place (the key waited for its
 backup), the board that takes changes says so on each of the
@@ -2269,7 +2269,8 @@ the visible way to place, move, copy and take off without dragging.
    own press target; the rest of the chip drags or selects as today.
    A chip is a row as tall as the touch-target floor (48 dp; 44 dp on
    the 2.8-inch's compact and short layout, F188), so its ⋮ and × take a
-   full press with the chips stacked.
+   full press with the chips stacked. A vault's ⋮ and × are as wide as
+   they are tall.
    Not shown on the read-only board (before Customize backup).
 2. **A list chip's ⋮: Add to…**, one menu listing every box that can
    take the item, grouped under each place's name (as the place is
