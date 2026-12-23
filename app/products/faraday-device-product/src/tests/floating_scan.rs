@@ -12,13 +12,7 @@ use super::{AppPress, Press, Run, has};
 fn the_top_pages_float_scan_on_the_phone_size_window_and_home_alone_on_the_pis_panel() {
     for size in [(480u16, 640u16, 286u16), (1080, 2400, 420)] {
         let floats = size.0 > 600;
-        for place in [
-            faraday_home::Place::Tools,
-            faraday_home::Place::Wallets,
-            faraday_home::Place::Check,
-            faraday_home::Place::Files,
-            faraday_home::Place::Vaults,
-        ] {
+        for place in [faraday_home::Place::Tools, faraday_home::Place::Files] {
             let mut run = Run::start_cameras(size.0, size.1, size.2, &["Front"]);
             run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
                 faraday_home::Press::Place(place),

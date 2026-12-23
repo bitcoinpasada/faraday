@@ -38,7 +38,7 @@ pub use lines::{Line, Tone, backup_line_from, no_plan_kept_lines, record_lines};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use present::page;
-pub use record::{CopyRead, Dated, KefMark, Record, Spot, place_line, worse};
+pub use record::{CopyRead, Dated, KefMark, Record, Spot, place_line};
 pub use state::State;
 pub use vault_state::{summary_fits, summary_has_seed, vault_state};
 

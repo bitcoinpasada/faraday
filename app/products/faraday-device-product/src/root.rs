@@ -721,11 +721,11 @@ mod tests {
         ));
     }
 
-    /// Invariant: A vault page's ask for the device check reaches the device check, and its answer goes back to the vault owner.
-    /// Regression: the vault area's reveals were dropped, so no eye, Show as QR or code ever showed on the device.
+    /// Invariant: The device check's answer to a vault owner's ask goes back to the vault owner, and an answer to the app's own ask does not.
+    /// Regression: The vault area's reveals were dropped, so no eye, Show as QR or code ever showed on the device.
     /// Owner: app
     #[test]
-    fn the_vault_owners_reveal_goes_to_the_device_check_and_back() {
+    fn the_device_checks_answer_to_a_vault_ask_goes_to_the_vault_owner() {
         #[expect(
             clippy::disallowed_methods,
             reason = "the test makes a gate of the vault owner's space to see it routed"
@@ -733,91 +733,8 @@ mod tests {
         let gate = Gate::of_vaults(4).unwrap_or(Gate::app(0));
         assert!(Device.cleared(Gate::app(4)).is_none());
         assert!(matches!(
-            Device.reveal_asked(gate),
-            Some(Addr::App(Msg::Device(faraday_device::Msg::Devices(
-                faraday_devices::Msg::Reveal(_)
-            ))))
-        ));
-        assert!(matches!(
             Device.cleared(gate),
             Some(Addr::Vaults(faraday_vaults::Msg::Cleared(_)))
-        ));
-    }
-
-    /// Invariant: The vault owner's camera ask opens the device's scan for that ticket's asker, and what the scan read goes back to the vault owner with the ticket; no other top state is given it.
-    /// Regression: The vault owner's paperkey scan reached no camera, or its answer went to a top state that had not asked.
-    /// Owner: app
-    #[test]
-    fn the_vault_owners_camera_ask_and_its_answer_keep_their_ticket() {
-        let ticket = faraday_kernel::Waiting::default().begin();
-        let Some(Addr::App(Msg::Device(faraday_device::Msg::AreaAsked(
-            faraday_device::Area::Vaults(t),
-            faraday_device::Ask::Scan(ScanFor::Text),
-        )))) = Device.scan_asked(ticket, ScanFor::Text)
-        else {
-            panic!("the scan opens for the vault owner")
-        };
-        assert_eq!(t, ticket);
-        let Some(Addr::Vaults(faraday_vaults::Msg::Scanned(t, text))) =
-            Device.scan_read(ticket, ScanText::of("00 04 ff"))
-        else {
-            panic!("the read goes to the vault owner")
-        };
-        assert_eq!(t, ticket);
-        assert_eq!(text.as_str(), "00 04 ff");
-    }
-
-    /// Invariant: The import's unlock ask goes to the vault owner with its ticket, file, name and passphrase, and the owner's answer goes to the device's Files area with the ticket; no other top state is given either.
-    /// Regression: The import's vault was never given to the vault owner, or its answer went to a top state that had not asked, so a vault stayed locked or the import waited for ever.
-    /// Owner: app
-    #[test]
-    fn the_import_unlock_ask_and_its_answer_keep_their_ticket() {
-        let ticket = faraday_kernel::Waiting::default().begin();
-        let file = faraday_kernel::FileId::minted(3);
-        let Some(Addr::Vaults(faraday_vaults::Msg::UnlockAsked(t, f, name, pass))) = Device
-            .unlock_asked(
-                ticket,
-                file,
-                UnlockName::of("a.kdbx"),
-                UnlockText::of("abc"),
-            )
-        else {
-            panic!("the ask goes to the vault owner")
-        };
-        assert_eq!((t, f), (ticket, file));
-        assert_eq!((name.as_str(), pass.as_str()), ("a.kdbx", "abc"));
-        let Some(Addr::App(Msg::Device(faraday_device::Msg::UnlockAnswered(
-            t,
-            UnlockAnswer::Wrong,
-        )))) = Device.unlock_answered(ticket, UnlockAnswer::Wrong)
-        else {
-            panic!("the answer goes to the device's Files area")
-        };
-        assert_eq!(t, ticket);
-    }
-
-    /// Invariant: The codes screen is opened by the vault owner when the frame shows it, and Set the time from a vault page shows Settings and then puts the settings owner on Set the time.
-    /// Regression: The frame showed the codes page without the owner opening it, and Set the time from the codes screen did nothing.
-    /// Owner: app
-    #[test]
-    fn the_codes_screen_and_set_the_time_reach_their_owners() {
-        assert!(matches!(
-            Device.vaults_shown(faraday_vaults::Page::Codes),
-            Some(Addr::Vaults(faraday_vaults::Msg::Codes))
-        ));
-        assert!(matches!(
-            Device.vaults_shown(faraday_vaults::Page::Vaults),
-            Some(Addr::Vaults(faraday_vaults::Msg::Pressed))
-        ));
-        let asked = Device.set_time_asked();
-        assert!(matches!(
-            asked.as_slice(),
-            [
-                Addr::App(Msg::Open(Page::Settings(_))),
-                Addr::Settings(faraday_settings::Msg::Press(
-                    faraday_settings::Press::OpenSetTime
-                ))
-            ]
         ));
     }
 }

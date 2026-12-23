@@ -118,11 +118,12 @@ fn an_import_put_off_waits_on_home_and_its_press_brings_the_list_back() {
     }
 }
 
-/// Invariant: A flow begun and left waits on Home with Resume, on the phone's box and in the wide pane's band, and a touch on it returns to the flow; on Tools the flows in progress are a group of their own, "In progress", which Home's band has none of.
+/// Invariant: A flow begun and left waits on Home with Resume, on the phone's box and in the wide pane's band, and a touch on it returns to the flow; on Tools the flows in progress are a group of their own, which Home's band has none of.
 /// Regression: Home and the session pane named no flow in progress, so a flow left for another page was found only by its tab (owner, 2026-12-15).
 /// Owner: app
 #[test]
 fn a_flow_in_progress_waits_with_resume_on_home_and_tools_groups_it() {
+    let group = faraday_strings::EN.session_group_progress;
     for size in [BAR, WIDE] {
         let mut run = Run::start_at(size.0, size.1, size.2);
         run.watch_text();
@@ -135,7 +136,7 @@ fn a_flow_in_progress_waits_with_resume_on_home_and_tools_groups_it() {
         assert!(run.draws_where(resume), "{size:?}: Home offers Resume");
         if size == WIDE {
             assert!(
-                !run.texts().iter().any(|t| t == "In progress"),
+                !run.texts().iter().any(|t| t == group),
                 "the wide Home's band holds the flow, no group: {:?}",
                 run.texts()
             );
@@ -147,7 +148,7 @@ fn a_flow_in_progress_waits_with_resume_on_home_and_tools_groups_it() {
             run.rest();
             assert!(run.draws_where(resume), "Tools offers Resume");
             assert!(
-                run.texts().iter().any(|t| t == "In progress"),
+                run.texts().iter().any(|t| t == group),
                 "Tools' flows are a group of their own: {:?}",
                 run.texts()
             );

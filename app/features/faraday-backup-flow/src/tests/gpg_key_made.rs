@@ -1,0 +1,96 @@
+//! A GPG key made on the Make card: from all the randomness it asked for and nothing less, and
+//! where its public key goes.
+
+use faraday_app_test::{TestView, changed, seen, work};
+use faraday_kernel::session::{self, Done as SessionDone};
+use faraday_kernel::shared::AnyChange;
+use faraday_kernel::vaults::{Change as VaultChange, Done as VaultDone};
+use faraday_kernel::{Done, FileId, FlowMsg, StepFlow};
+use faraday_port::bytes::Bytes;
+use faraday_port::event::{Key, KeyBy, Typed};
+use faraday_text::Text;
+
+use super::make_refused::at_make;
+use crate::kind::{Kind, Step};
+use crate::{BackupFlow, MakeWhy, Own};
+
+fn view() -> TestView {
+    TestView::device()
+        .with_selftest_passed()
+        .with_seeded()
+        .with_checked_clock(1_700_000_000)
+}
+
+/// A GPG key's flow at Make with a name typed, Make pressed and `n` bytes drawn for it: the flow
+/// as it is once every answer it waited for came, and the public files it asked the Outbox to take.
+fn made_from(n: usize, view: &TestView) -> (BackupFlow, Vec<Text>) {
+    let cx = view.ctx();
+    let mut f = at_make(Kind::Gpg);
+    let _ = f.own(Own::PublicAt(1), &cx);
+    let typed = Typed {
+        key: Key::Char('T'),
+        by: KeyBy::Hardware,
+    };
+    let _ = f.own(Own::EntryKey(typed), &cx);
+    let mut put = Vec::new();
+    let mut todo = vec![
+        f.forward(&cx)
+            .unwrap_or_else(|_| panic!("Make makes the key")),
+    ];
+    while let Some(fx) = todo.pop() {
+        let fx = seen(fx);
+        let mut answers: Vec<_> = fx.jobs.into_iter().map(|j| work(j).1).collect();
+        for c in fx.changes {
+            let (what, reply) = changed(c);
+            let done = match what {
+                AnyChange::Session(session::Change::Draw(_)) => {
+                    Done::Session(SessionDone::Draw(Ok(Bytes::new(vec![7; n]))))
+                }
+                AnyChange::Vaults(VaultChange::PutEvery(_)) => {
+                    Done::Vaults(VaultDone::PutEvery(Ok(())))
+                }
+                AnyChange::Session(session::Change::PutOutbox(file)) => {
+                    put.push(file.name);
+                    Done::Session(SessionDone::PutOutbox(Ok(FileId::minted(1))))
+                }
+                _ => panic!("the flow asked for something else"),
+            };
+            answers.push(reply(done).0);
+        }
+        for m in answers {
+            if let FlowMsg::Own(m) = m {
+                todo.push(f.own(m, &cx));
+            }
+        }
+    }
+    (f, put)
+}
+
+/// Invariant: Where the system gave fewer bytes than a GPG key takes, no key is made, and the card says there was no randomness.
+/// Regression: A short draw filled part of the key's seeds and left the rest zero, so the key could be guessed.
+/// Owner: app
+#[test]
+fn too_few_random_bytes_make_no_key() {
+    let (f, put) = made_from(63, &view());
+    assert!(!f.made && put.is_empty());
+    assert_eq!(f.step, Step::Make);
+    assert!(matches!(f.live.make_why, Some(MakeWhy::NoRandomness)));
+}
+
+/// Invariant: A GPG key's public key goes to the Outbox once every vault has the key and waits for the stick the person chose for the public files; where the Outbox holds a file of another kind under its name, that file stays and the public key is not put.
+/// Regression: The public key was on no stick's list, or on the first stick whatever the person chose, or it replaced a file of the person's.
+/// Owner: app
+#[test]
+fn the_public_key_waits_for_the_stick_of_the_public_files() {
+    let (f, put) = made_from(64, &view());
+    assert!(f.made && f.step == Step::Lock);
+    assert_eq!(put.len(), 1);
+    assert_eq!(f.slots[1].files, put);
+    assert!(f.slots[0].files.is_empty());
+
+    let taken = view().with_outbox_named(put[0].as_str());
+    let (f, put) = made_from(64, &taken);
+    assert!(f.made, "the key is made all the same");
+    assert!(put.is_empty());
+    assert!(f.slots[1].files.is_empty());
+}

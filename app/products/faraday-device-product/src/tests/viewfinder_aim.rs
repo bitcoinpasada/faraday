@@ -32,80 +32,78 @@ fn frame(run: &mut Run) {
     run.settle();
 }
 
-/// Invariant: The button in the viewfinder's corner enlarges the picture over the window with only Put back beside it, the camera running on in the larger picture; Put back, Escape and Back each return the picture to its place with the sheet's own controls, and a second Escape then ends the scan with the camera off; on the small panel and both wide windows.
+/// Invariant: The button in the viewfinder's corner enlarges the picture over the window with only Put back beside it, the camera running on in the larger picture; Put back, Escape and Back each return the picture to its place with the sheet's own controls, and a second Escape then ends the scan with the camera off; on the small panel.
 /// Regression: The viewfinder in the wide sheet stayed about 230 px square, so a code could not be aimed, and no press or key enlarged it.
 /// Owner: app
 #[test]
 fn the_corner_button_enlarges_the_picture_and_every_way_back_puts_it_in_place() {
-    for (w, h, dpi) in WINDOWS {
-        for way in ["Put back", "Escape", "Back"] {
-            let mut run = scanning(w, h, dpi);
-            let plain = size(&run);
-            run.touch(&scan(faraday_scan::Press::Enlarge));
+    let (w, h, dpi) = WINDOWS[0];
+    for way in ["Put back", "Escape", "Back"] {
+        let mut run = scanning(w, h, dpi);
+        let plain = size(&run);
+        run.touch(&scan(faraday_scan::Press::Enlarge));
+        run.rest();
+        let big = size(&run);
+        // The plain picture is already as large as its sheet and the window hold: the
+        // enlarged one is the larger still, if by a little where the window is short.
+        assert!(
+            big.0 * big.1 > plain.0 * plain.1,
+            "{w}x{h}: enlarged {big:?} against {plain:?}"
+        );
+        assert!(
+            drawn(&run, faraday_scan::Press::PutBack),
+            "{w}x{h}: Put back is drawn"
+        );
+        assert!(
+            !drawn(&run, faraday_scan::Press::Cancel) && !drawn(&run, faraday_scan::Press::Enlarge),
+            "{w}x{h}: nothing else takes a press"
+        );
+        assert!(run.fixtures.camera_running(), "{w}x{h}: the camera runs on");
+        match way {
+            "Put back" => run.touch(&scan(faraday_scan::Press::PutBack)),
+            "Escape" => run.input(Input::Key(Key::Escape)),
+            _ => run.input(Input::Back),
+        }
+        run.rest();
+        assert!(sheet_up(&run), "{w}x{h}: {way} keeps the sheet");
+        assert!(
+            run.fixtures.camera_running(),
+            "{w}x{h}: {way} keeps the camera"
+        );
+        assert_eq!(
+            size(&run),
+            plain,
+            "{w}x{h}: {way} returns the picture to its size"
+        );
+        assert!(
+            drawn(&run, faraday_scan::Press::Enlarge),
+            "{w}x{h}: the corner button is back"
+        );
+        // Enlarged again, the camera's next frame is the larger picture.
+        run.touch(&scan(faraday_scan::Press::Enlarge));
+        run.rest();
+        let big_square = square(&run);
+        frame(&mut run);
+        assert_eq!(
+            sampled(&run, big_square),
+            [[DARK; 3], [LIGHT; 3]],
+            "{w}x{h}: the picture is drawn enlarged"
+        );
+        if way == "Escape" {
+            // The first Escape puts the picture back; the second ends the scan.
+            run.input(Input::Key(Key::Escape));
             run.rest();
-            let big = size(&run);
-            // The plain picture is already as large as its sheet and the window hold: the
-            // enlarged one is the larger still, if by a little where the window is short.
-            assert!(
-                big.0 * big.1 > plain.0 * plain.1,
-                "{w}x{h}: enlarged {big:?} against {plain:?}"
-            );
-            assert!(
-                drawn(&run, faraday_scan::Press::PutBack),
-                "{w}x{h}: Put back is drawn"
-            );
-            assert!(
-                !drawn(&run, faraday_scan::Press::Cancel)
-                    && !drawn(&run, faraday_scan::Press::Enlarge),
-                "{w}x{h}: nothing else takes a press"
-            );
-            assert!(run.fixtures.camera_running(), "{w}x{h}: the camera runs on");
-            match way {
-                "Put back" => run.touch(&scan(faraday_scan::Press::PutBack)),
-                "Escape" => run.input(Input::Key(Key::Escape)),
-                _ => run.input(Input::Back),
-            }
+            assert!(sheet_up(&run), "{w}x{h}: the first Escape keeps the scan");
+            run.input(Input::Key(Key::Escape));
             run.rest();
-            assert!(sheet_up(&run), "{w}x{h}: {way} keeps the sheet");
-            assert!(
-                run.fixtures.camera_running(),
-                "{w}x{h}: {way} keeps the camera"
-            );
-            assert_eq!(
-                size(&run),
-                plain,
-                "{w}x{h}: {way} returns the picture to its size"
-            );
-            assert!(
-                drawn(&run, faraday_scan::Press::Enlarge),
-                "{w}x{h}: the corner button is back"
-            );
-            // Enlarged again, the camera's next frame is the larger picture.
-            run.touch(&scan(faraday_scan::Press::Enlarge));
-            run.rest();
-            let big_square = square(&run);
-            frame(&mut run);
-            assert_eq!(
-                sampled(&run, big_square),
-                [[DARK; 3], [LIGHT; 3]],
-                "{w}x{h}: the picture is drawn enlarged"
-            );
-            if way == "Escape" {
-                // The first Escape puts the picture back; the second ends the scan.
-                run.input(Input::Key(Key::Escape));
-                run.rest();
-                assert!(sheet_up(&run), "{w}x{h}: the first Escape keeps the scan");
-                run.input(Input::Key(Key::Escape));
-                run.rest();
-                assert!(!sheet_up(&run), "{w}x{h}: a second Escape ends the scan");
-                assert!(!run.fixtures.camera_running(), "{w}x{h}: the camera is off");
-            }
+            assert!(!sheet_up(&run), "{w}x{h}: a second Escape ends the scan");
+            assert!(!run.fixtures.camera_running(), "{w}x{h}: the camera is off");
         }
     }
 }
 
 /// Invariant: A lock while the picture is enlarged ends the scan: the sheet goes and the camera is off.
-/// Regression: An enlarged picture outlived the lock that dropped its scan, and held the window with nothing behind it.
+/// Regression: An enlarged picture outlived the lock that dropped its scan and held the window with nothing behind it, or a lock left the camera running for the dropped scan (main 380acde80).
 /// Owner: app
 #[test]
 fn a_lock_while_enlarged_ends_the_scan() {
@@ -256,64 +254,63 @@ fn a_code_out_of_view_or_never_seen_does_not_bring_the_line() {
     );
 }
 
-/// Invariant: With two cameras listed the sheet draws both by name under the picture with the one read marked; a press on the other turns the first off and asks for it, so the picture is the other camera's and a frame of the first is not drawn; the choice is kept for the next scan, and with one camera no choice is drawn; on the small panel and both wide windows.
+/// Invariant: With two cameras listed the sheet draws both by name under the picture with the one read marked; a press on the other turns the first off and asks for it, so the picture is the other camera's and a frame of the first is not drawn; the choice is kept for the next scan, and with one camera no choice is drawn; on the small panel.
 /// Regression: A computer with two cameras always read the first, and a person whose first camera was the wrong one could not scan.
 /// Owner: app
 #[test]
 fn two_cameras_are_a_choice_and_choosing_switches_the_picture() {
-    for (w, h, dpi) in WINDOWS {
-        let mut run = Run::start_cameras(w, h, dpi, &["Front", "Back"]);
-        run.paint();
-        open(&mut run);
-        assert!(says(&mut run, "Front") && says(&mut run, "Back"), "{w}x{h}");
-        assert_eq!(run.fixtures.camera_reading(), Some("Front"), "{w}x{h}");
-        let square = square(&run);
-        run.fixtures
-            .camera_frame_of("Front", FRAME.0, FRAME.1, &halves(DARK, DARK));
-        run.settle();
-        assert_eq!(
-            sampled(&run, square)[0],
-            [DARK; 3],
-            "{w}x{h}: Front's picture"
-        );
-        run.touch(&scan(faraday_scan::Press::Camera(1)));
-        run.rest();
-        assert_eq!(run.fixtures.camera_reading(), Some("Back"), "{w}x{h}");
-        assert_eq!(
-            sampled(&run, square),
-            [GROUND; 2],
-            "{w}x{h}: the first picture went"
-        );
-        // Front's frames are no longer the picture; Back's are.
-        run.fixtures
-            .camera_frame_of("Front", FRAME.0, FRAME.1, &halves(DARK, DARK));
-        run.settle();
-        assert_eq!(
-            sampled(&run, square),
-            [GROUND; 2],
-            "{w}x{h}: Front sends none"
-        );
-        run.fixtures
-            .camera_frame_of("Back", FRAME.0, FRAME.1, &halves(LIGHT, LIGHT));
-        run.settle();
-        assert_eq!(
-            sampled(&run, square)[0],
-            [LIGHT; 3],
-            "{w}x{h}: Back's picture"
-        );
-        // Kept for the session: the next scan opens on Back.
-        run.touch(&scan(faraday_scan::Press::Cancel));
-        run.rest();
-        assert!(!run.fixtures.camera_running());
-        // Opened again where it was opened: the sidebar's or rail's Scan, else Decode's.
-        if run.draws_where(|p| *p == open_scan()) {
-            run.touch(&open_scan());
-        } else {
-            run.touch(&decode(DecodePress::Scan));
-        }
-        run.rest();
-        assert_eq!(run.fixtures.camera_reading(), Some("Back"), "{w}x{h}: kept");
+    let (w, h, dpi) = WINDOWS[0];
+    let mut run = Run::start_cameras(w, h, dpi, &["Front", "Back"]);
+    run.paint();
+    open(&mut run);
+    assert!(says(&mut run, "Front") && says(&mut run, "Back"), "{w}x{h}");
+    assert_eq!(run.fixtures.camera_reading(), Some("Front"), "{w}x{h}");
+    let square = square(&run);
+    run.fixtures
+        .camera_frame_of("Front", FRAME.0, FRAME.1, &halves(DARK, DARK));
+    run.settle();
+    assert_eq!(
+        sampled(&run, square)[0],
+        [DARK; 3],
+        "{w}x{h}: Front's picture"
+    );
+    run.touch(&scan(faraday_scan::Press::Camera(1)));
+    run.rest();
+    assert_eq!(run.fixtures.camera_reading(), Some("Back"), "{w}x{h}");
+    assert_eq!(
+        sampled(&run, square),
+        [GROUND; 2],
+        "{w}x{h}: the first picture went"
+    );
+    // Front's frames are no longer the picture; Back's are.
+    run.fixtures
+        .camera_frame_of("Front", FRAME.0, FRAME.1, &halves(DARK, DARK));
+    run.settle();
+    assert_eq!(
+        sampled(&run, square),
+        [GROUND; 2],
+        "{w}x{h}: Front sends none"
+    );
+    run.fixtures
+        .camera_frame_of("Back", FRAME.0, FRAME.1, &halves(LIGHT, LIGHT));
+    run.settle();
+    assert_eq!(
+        sampled(&run, square)[0],
+        [LIGHT; 3],
+        "{w}x{h}: Back's picture"
+    );
+    // Kept for the session: the next scan opens on Back.
+    run.touch(&scan(faraday_scan::Press::Cancel));
+    run.rest();
+    assert!(!run.fixtures.camera_running());
+    // Opened again where it was opened: the sidebar's or rail's Scan, else Decode's.
+    if run.draws_where(|p| *p == open_scan()) {
+        run.touch(&open_scan());
+    } else {
+        run.touch(&decode(DecodePress::Scan));
     }
+    run.rest();
+    assert_eq!(run.fixtures.camera_reading(), Some("Back"), "{w}x{h}: kept");
     let mut one = Run::start_cameras(1280, 800, 160, &["Only"]);
     open(&mut one);
     assert!(

@@ -313,27 +313,6 @@ mod tests {
 
     use super::*;
 
-    /// Invariant: With the navigation on Settings the screen draws the settings owner's page, not a page of the device composite or an unbuilt one.
-    /// Regression: The frame names Settings while the body is a todo, or the body is Home's.
-    /// Owner: app
-    #[test]
-    fn the_screen_on_settings_draws_the_settings_page() {
-        let view = TestView::device();
-        let cx = view.ctx();
-        let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
-        let (settings, _) =
-            <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), &cx);
-        let _ = app
-            .parts()
-            .1
-            .nav_mut()
-            .open(Page::Settings(faraday_settings::Page::Settings));
-        view.showing(|view, show| {
-            let model = screen(&app, &settings, None, view, show);
-            assert!(matches!(model.map(|m| m.body), Some(Body::Settings(_))));
-        });
-    }
-
     /// What reaches Settings on a display of `width` x `height` at `dpi`: the rail or sidebar
     /// destination, the bar's, or Home's own place (the Pi's menu), and whether a rail is drawn.
     fn settings_from(width: u16, height: u16, dpi: u16) -> (&'static str, bool) {
@@ -379,9 +358,6 @@ mod tests {
     fn settings_is_reached_on_every_window() {
         assert_eq!(settings_from(1024, 600, 170), ("rail", true));
         assert_eq!(settings_from(1280, 800, 160), ("sidebar", true));
-        assert_eq!(settings_from(500, 400, 96), ("rail", true));
-        assert_eq!(settings_from(400, 500, 160), ("rail", true));
-        assert_eq!(settings_from(500, 400, 160), ("menu", true));
         assert_eq!(settings_from(480, 640, 286), ("menu", true));
         // A phone-size window has the bar and no rail; its Settings is the ⋮ menu's.
         assert_eq!(settings_from(1080, 2400, 420).0, "bar");

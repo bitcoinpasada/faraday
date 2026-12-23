@@ -3,8 +3,7 @@
 //! by tabs; this file reads what comes off a stick, so every malformed input is refused or spoils
 //! its flow, and none panics.
 //!
-//! The wallet part's lines are `wallet.rs`'s. Not here: the restore file's lines of a GPG key
-//! restored from its paperkey; a `restore` line spoils its flow.
+//! The wallet part's lines are `wallet.rs`'s.
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::{CarryName, CarryValue, Public};
@@ -131,14 +130,6 @@ fn has_version(body: &str) -> bool {
         .next()
         .map(|l| l.split('\t').collect::<Vec<_>>())
         == Some(vec!["version", VERSION])
-}
-
-/// The numbers of `list` split by commas; `None` when one does not read. An empty list is none.
-fn numbers(list: &str) -> Option<Vec<usize>> {
-    list.split(',')
-        .filter(|x| !x.is_empty())
-        .map(|x| x.parse().ok())
-        .collect()
 }
 
 fn joined(list: &[usize]) -> Text {
