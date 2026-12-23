@@ -610,6 +610,7 @@ impl Feature for Files {
                     | session::Changed::WalletGone(_)
                     | session::Changed::FileCame(_)
                     | session::Changed::Held(_)
+                    | session::Changed::Renamed
                     | session::Changed::HeldReleased(_)
                     | session::Changed::Network(_),
                 )

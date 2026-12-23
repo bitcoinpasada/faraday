@@ -10,10 +10,11 @@ use faraday_kernel::vaults::{
     BackupLock, BackupRefusal, BackupRefused, LockRefused, LockVault, read_vault, vault_holds,
     vault_others, wallet_same,
 };
-use faraday_kernel::{Ctx, FlowFx, Public};
-use faraday_plan::{Answers, Item, Shape};
+use faraday_kernel::{Ctx, FlowFx, Public, View};
+use faraday_plan::{Answers, At, Item, Shape, What, holds_at};
 use faraday_text::Text;
 
+use crate::files::FILE_ITEMS;
 use crate::{BackUp, Out, Own, Page, Refusal};
 
 /// The wallet's checklist as Lock and write hands it to the backup flow: public values only.
@@ -39,6 +40,10 @@ pub struct Handover {
     pub shares: Vec<Option<Text>>,
     /// The open vault each vault of the plan is.
     pub opens: Vec<HandedVault>,
+    /// The names of the wallet's sheets and public files the plan asks for, each in the Outbox.
+    pub public: Vec<Text>,
+    /// The names of the seeds' files for the stick of files, each in the Outbox as a secret.
+    pub seed_files: Vec<Text>,
     /// The blank templates are printed.
     pub printed: bool,
     /// The descriptor was shown as a code.
@@ -191,10 +196,27 @@ impl BackUp {
         self.remark();
     }
 
+    /// The first file the plan keeps on a stick that is not written there: one no item of the
+    /// checklist makes for its stick, or the words of a seed that is not loaded. Asked at Make the
+    /// checklist and at Lock and write, so that nobody stands past the lock with a stick that cannot
+    /// be written.
+    pub(crate) fn file_not_written(&self) -> Option<Refusal> {
+        let (shape, mapped) = (self.shape(), self.mapped()?);
+        let away = |w: &What| {
+            let seed = w.words_file_seed().and_then(|i| shape.seeds.get(i));
+            seed.is_some_and(|s| !s.here)
+        };
+        let unmade = mapped.files_not_made().map(|(_, w)| w).next();
+        unmade
+            .or_else(|| holds_at(&mapped.map, At::Files).into_iter().find(away))
+            .map(|w| Refusal::FileNotWritten(w.label(shape, "")))
+    }
+
     /// Why Lock and write is not offered: a vault keeps the plan for the other key order, the
-    /// open vaults keep copies of the plan that differ, an item before it is still to do, or the
-    /// plan keeps a seed or a passphrase nowhere.
-    pub(crate) fn lock_refusal(&self) -> Option<Refusal> {
+    /// open vaults keep copies of the plan that differ, the plan keeps a file on a stick that is not
+    /// written there, an item before it is still to do or its files are not in the Outbox as the
+    /// plan asks for them now, or the plan keeps a seed or a passphrase nowhere.
+    pub(crate) fn lock_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         // Before any vault is asked for: no unlock helps a backup whose plan is already locked.
         if self.past_lock() {
             return Some(Refusal::PastLock);
@@ -205,10 +227,14 @@ impl BackUp {
         if self.plans_differ() {
             return Some(Refusal::PlansDiffer);
         }
+        if let Some(why) = self.file_not_written() {
+            return Some(why);
+        }
+        let files = |i: Item| FILE_ITEMS.contains(&i) && self.files_out(i, view).is_none();
         if self
             .rows()
             .iter()
-            .any(|r| r.item != Item::Sticks && !r.done)
+            .any(|r| r.item != Item::Sticks && (!r.done || files(r.item)))
         {
             return Some(Refusal::ItemsLeft);
         }
@@ -261,7 +287,7 @@ impl BackUp {
     /// Lock and write: the vault owner is asked whether every vault of the plan holds what the plan
     /// puts in it now, and has the lock seal each. The checklist is handed over at its answer.
     pub(crate) fn lock_and_write(&self, cx: &Ctx<'_>) -> Result<FlowFx<BackUp>, Refusal> {
-        if let Some(why) = self.lock_refusal() {
+        if let Some(why) = self.lock_refusal(&cx.view) {
             return Err(why);
         }
         let wallet = self.wallet().and_then(|id| cx.view.session.wallet(id));
@@ -317,8 +343,16 @@ impl BackUp {
         }
     }
 
-    /// Costs what `opens` costs. The wallet's checklist, for the backup flow.
+    /// Costs what `opens` costs. The wallet's checklist, for the backup flow, as long as nothing has
+    /// come to refuse Lock and write since it was pressed: a file may have left the Outbox.
     fn hand_over(&self, cx: &Ctx<'_>) -> Result<Handover, Refusal> {
+        if let Some(why) = self.lock_refusal(&cx.view) {
+            return Err(why);
+        }
+        let out = |i: Item| {
+            let listed = self.index_of(i).and_then(|_| self.files_out(i, &cx.view));
+            listed.unwrap_or_default()
+        };
         let wallet = self
             .wallet()
             .and_then(|id| cx.view.session.wallet(id))
@@ -345,6 +379,8 @@ impl BackUp {
                 .mapped()
                 .map_or_else(Vec::new, |m| self.share_digests(m, cx)),
             opens,
+            public: [out(Item::Sheets), out(Item::PublicFiles)].concat(),
+            seed_files: out(Item::SeedFiles),
             printed: m.printed,
             shown: m.shown,
             envelopes: m.envelopes,

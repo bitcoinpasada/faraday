@@ -52,6 +52,8 @@ fn the_held_key_is_released_only_when_every_stick_is_written() {
     f.step = Step::Write;
     f.made = true;
     if let Some(part) = f.wallet.as_mut() {
+        // The plan keeps no file on a stick.
+        part.owed = Some(Vec::new());
         part.held.push(Text::of(&fp.to_string()));
     }
     assert_eq!(f.slots.len(), 2);

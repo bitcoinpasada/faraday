@@ -9,7 +9,7 @@ use faraday_backup::Press as BackUp;
 use faraday_backup::board::{BoardPress, Ready};
 use faraday_backup_flow::{Press as Sticks, Step};
 use faraday_fixture_adapters::{Fixtures, Scripted};
-use faraday_plan::Item;
+use faraday_plan::{Answers, At, Item, Spot, Tag, What};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::{Carry, StickId};
@@ -62,13 +62,28 @@ impl Drop for StickKit {
 /// The backup of the wallet `name`, its one vault sealed and its one stick not written, as the
 /// backup flow keeps it across a lock: `fp` is the key it keeps until the stick is.
 fn open_backup(checksum: &str, name: &str, fp: &str, shown: bool) -> String {
+    // The key and the wallet in Vault 1, whose stick is at Place 1, and nothing else.
+    let spot = |at, holds: &[What]| Spot {
+        at,
+        holds: holds.iter().map(|&w| (w, Tag::Sealed)).collect(),
+    };
+    let plan = Answers {
+        places: 1,
+        map: Some(vec![
+            spot(At::Place(0), &[]),
+            spot(At::Stick(0, 0), &[What::VaultStick(0)]),
+            spot(At::Vault(0), &[What::Seed(0), What::Wallet]),
+        ]),
+        ..Answers::default()
+    };
     format!(
         "flow\tw\t5\t1\t0\t{checksum}\t{name}\t{on}\nplan\t0\t\t0\t0\tp\n\
          wallet\t{checksum}\t{name}\t{fp}\nwid\t{id}\nwbase\t{fp}\nwshape\t1\t1\t0\t1\t0\t0\n\
-         wseed\t{fp}\t1\t0\t0\nplace\t0\t0\n\
+         wseed\t{fp}\t1\t0\t0\nwans\t{answers}\nplace\t0\t0\n\
          vault\t0\t0\t{checksum}.fvault\t{salt}\t0\t\t\t1\t\n\
          slot\t0\tp0\nseal\t0\t{checksum}.fvault\t{len}\t{VAULT_SHA}\n",
         on = u8::from(shown),
+        answers = plan.to_text().replace('\n', "|"),
         id = if shown { "ab" } else { "cd" }.repeat(32),
         salt = "09".repeat(32),
         len = VAULT.len(),
