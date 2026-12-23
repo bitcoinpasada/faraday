@@ -57,7 +57,11 @@ pub fn check(form: &C32, j: usize, typed: &str, made: Option<&str>) -> Found {
     // Box 4 is the threshold, 5 to 8 the identifier, 9 the index.
     let header: [(bool, usize); 3] = [
         (s.threshold == form.k, 4),
-        (s.identifier == form.identifier, 5),
+        (
+            s.identifier == form.identifier
+                || crate::brk("a_valid_string_that_is_not_the_one_asked_is_not_accepted"),
+            5,
+        ),
         (s.index == j, 9),
     ];
     match header.iter().find(|(ok, _)| !ok) {
@@ -70,7 +74,12 @@ pub fn check(form: &C32, j: usize, typed: &str, made: Option<&str>) -> Found {
 /// person destroyed counts for nothing, so it is not taken.
 pub fn not_destroyed(found: Found, destroyed: &[usize]) -> Found {
     match found {
-        Found::Holds(j) if destroyed.contains(&j) => Found::Differs(Differs::Destroyed(j)),
+        Found::Holds(j)
+            if destroyed.contains(&j)
+                && !crate::brk("a_destroyed_index_is_neither_taken_nor_made_again") =>
+        {
+            Found::Differs(Differs::Destroyed(j))
+        }
         other => other,
     }
 }
@@ -107,7 +116,10 @@ pub fn prove(
     let mut base: Vec<&str> = good
         .iter()
         .copied()
-        .filter(|s| !faraday_intake::codex32::is_secret(s))
+        .filter(|s| {
+            !faraday_intake::codex32::is_secret(s)
+                || crate::brk("a_share_is_never_proved_by_the_secret")
+        })
         .collect();
     let mut rest: Vec<(usize, &str)> = Vec::new();
     for (n, &p) in pending.iter().enumerate() {
@@ -134,7 +146,9 @@ pub fn prove(
         let first: Vec<(usize, &str)> = rest.drain(..take).collect();
         let mut joint = base.clone();
         joint.extend(first.iter().map(|x| x.1));
-        if rebuilds(&joint) != Some(true) {
+        if rebuilds(&joint) != Some(true)
+            && !crate::brk("strings_that_rebuild_another_key_check_nothing")
+        {
             out.failed = true;
             return out;
         }
@@ -197,7 +211,10 @@ pub fn rotation(form: &C32, marks: &[(usize, Mark)]) -> Rotation {
         .collect();
     // Strings whose index is not known may be anywhere.
     let maybe = out.len() + usize::from(form.unknown);
-    if maybe >= form.need() {
+    if maybe > form.need()
+        || maybe == form.need()
+            && !crate::brk("rotating_is_not_enough_once_the_threshold_of_strings_may_be_out")
+    {
         return Rotation::NotEnough { maybe };
     }
     Rotation::Destroy { held, out }
@@ -223,7 +240,11 @@ pub fn stick_name(what: What, fp: &str, j: usize) -> Option<Text> {
     if c.form != faraday_plan::KeyForm::Codex32 || c.medium != Medium::File {
         return None;
     }
-    let fp = faraday_text::Text::lowercase(fp);
+    let fp = if crate::brk("a_string_is_written_to_a_stick_under_its_lower_case_name") {
+        Text::of(fp)
+    } else {
+        faraday_text::Text::lowercase(fp)
+    };
     let index = index_char(j);
     match c.writing {
         Writing::Codex32String => Some(faraday_text::text!("codex32-{}-{index}.txt", fp.as_str())),

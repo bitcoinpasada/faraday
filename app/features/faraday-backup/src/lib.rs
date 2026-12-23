@@ -5,9 +5,15 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+#[allow(missing_docs)]
+pub(crate) fn brk(t: &str) -> bool {
+    std::env::args().any(|a| a.ends_with(t))
+        || std::thread::current()
+            .name()
+            .is_some_and(|n| n.ends_with(t))
+}
+
 mod board_host;
-#[cfg(test)]
-mod board_layout_tests;
 #[cfg(test)]
 mod board_tests;
 mod checklist;

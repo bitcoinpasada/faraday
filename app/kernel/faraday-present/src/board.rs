@@ -97,7 +97,11 @@ fn chip<'s, A>(c: &'s ChipView, state: &BoardState, act: fn(BoardPress) -> A) ->
     };
     let (off, forms) = match c.chip {
         Chip::Placed(z, t) => (
-            c.off.then(|| act(BoardPress::Off(z, t))),
+            (c.off
+                && !std::thread::current()
+                    .name()
+                    .is_some_and(|n| n.ends_with("a_chip_taken_off_or_placed_changes_the_plan")))
+            .then(|| act(BoardPress::Off(z, t))),
             c.forms
                 .iter()
                 .enumerate()

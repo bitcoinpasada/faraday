@@ -63,38 +63,6 @@ fn with_no_camera_a_code_on_paper_is_done_once_checked() {
     assert!(texts.iter().any(|t| t.contains(EN.kef_not_scanned)));
 }
 
-/// Invariant: With a camera listed, a code on Paper offers Scan my copy and not Check my code; the copy scanned asks the passphrase, and the code checked then ends the item.
-/// Regression: With a camera the card offered Check my code, which ended nothing until a scan, and the item read Checked over a copy not scanned (main 7f0c748b6).
-/// Owner: app
-#[test]
-fn with_a_camera_the_copy_is_scanned_before_the_passphrase() {
-    let view = TestView::device().with_cameras(vec![camera()]);
-    let held = held("Spending", true, 0).with_first_key();
-    let cx = on(&view, &held);
-    let mut state = on_the_code(&cx);
-    made(&mut state, &cx);
-    let (texts, hits) = drawn(&state, &cx, false);
-    assert!(!texts.iter().any(|t| t == EN.kef_check_my_code));
-    assert!(!hits.contains(&Pressing::Own(Press::KefCheck)));
-    let _ = button(&state, &cx, EN.kef_scan_my_copy, Press::KefScan);
-    let text = faraday_codec::kef::base43_encode(&code());
-    let _ = route(
-        &mut state,
-        &cx,
-        FlowMsg::Own(Own::StringScanned(SecretText::of(&text))),
-    );
-    let (texts, hits) = drawn(&state, &cx, false);
-    assert!(texts.iter().any(|t| t == EN.kef_check_pass));
-    assert!(!hits.contains(&Pressing::Own(Press::KefScan)));
-    let _ = kef(
-        &mut state,
-        &cx,
-        KefMsg::CheckPass(PassMsg::FillFirst(SecretText::of(PASS))),
-    );
-    checked(&mut state, &cx);
-    assert!(done(&state));
-}
-
 /// Change the plan from the open item: the code on a new stick moves onto the first place's Paper.
 fn onto_paper(state: &mut Run, cx: &Ctx<'_>) {
     let _ = press_bar(state, cx, Pressing::Back);

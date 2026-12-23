@@ -122,7 +122,10 @@ pub fn warnings(
         let need = f.need();
         for p in 0..places {
             let here = at_place(p);
-            if f.k >= 2 && here.len() >= need {
+            if (f.k >= 2
+                || crate::brk("a_codex32_set_of_the_secret_alone_raises_no_count_warnings"))
+                && here.len() >= need
+            {
                 out.push(Text::fill(
                     EN.c32_warn_place_seed,
                     &[

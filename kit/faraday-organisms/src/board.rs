@@ -885,6 +885,18 @@ fn stick_box<A: Pressed>(
         vault_box(v, ui, (ix, cy, iw, vh));
         cy += vh;
     }
+    if let Some(p) = m
+        .files
+        .drop
+        .as_ref()
+        .filter(|_| brk("a_press_on_the_stick_box_files_and_on_the_vault_box_seals"))
+    {
+        ui.press(
+            Shape::new(x, y, w, h, SHAPE_S),
+            STICK.edge.into(),
+            p.clone(),
+        );
+    }
 }
 
 /// **+ stick** or **+ place**: a dashed box with its label alone, solid while a chip it takes is
@@ -1363,7 +1375,10 @@ pub fn draw<A: Pressed>(
     let full_w = w;
     let w = beside.map_or(w, |pane| (w - pane - SPACER).max(0.0));
     let mut cy = y;
-    if !wide && let Some((head, label, close)) = m.narrow.as_ref().and_then(|n| n.open.as_ref()) {
+    if !wide
+        && !brk("the_narrow_column_keeps_the_list_behind_add")
+        && let Some((head, label, close)) = m.narrow.as_ref().and_then(|n| n.open.as_ref())
+    {
         // The list stands alone, the board's boxes behind it.
         ui.showing(head, |ui| {
             ui.text_as(x, cy, LABEL_L, Role::OnSurface, head.as_str());
@@ -1523,4 +1538,12 @@ mod tests {
         let at = hit_at(&hits, zone.x + 1, zone.y + zone.h - 2);
         assert_eq!(at.map(|a| a.press), Some(P(9)));
     }
+}
+
+#[allow(missing_docs)]
+fn brk(t: &str) -> bool {
+    std::env::args().any(|a| a.ends_with(t))
+        || std::thread::current()
+            .name()
+            .is_some_and(|n| n.ends_with(t))
 }

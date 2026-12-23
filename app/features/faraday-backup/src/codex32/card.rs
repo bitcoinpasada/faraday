@@ -378,7 +378,7 @@ impl BackUp {
                 }
                 // The set's actions are a split set's (`main` draws them for a threshold of 2 or
                 // more).
-                if form.k >= 2 {
+                if form.k >= 2 || crate::brk("a_set_that_is_not_split_draws_no_set_actions") {
                     blocks.push(Block::Buttons(vec![
                         gated(
                             EN.c32_add_a_share,
@@ -443,7 +443,9 @@ impl BackUp {
                 if st.is_some_and(|s| s.made(j).is_some()) {
                     let shown = self.codex().shown(i);
                     let drawn = st.and_then(|s| s.qr()).filter(|_| shown.is_some());
-                    if shown.is_some_and(|s| s.len() == 48) {
+                    if shown.is_some_and(|s| s.len() == 48)
+                        || crate::brk("a_codex32qr_to_copy_is_drawn_only_after_the_device_check")
+                    {
                         blocks.push(Block::Buttons(vec![
                             chosen_button(EN.codex32_string, Press::Qr, drawn.is_none()),
                             chosen_button(EN.codex32_codex32qr, Press::Qr, drawn.is_some()),

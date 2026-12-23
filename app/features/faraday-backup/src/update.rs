@@ -401,7 +401,9 @@ impl StepFlow for BackUp {
         // the edits that followed; so is a change while that first save waits for its answer,
         // held and sent once the answer comes, so that its edits are not taken as saved with it.
         if self.begun()
-            && (self.saved() || waiting)
+            && (self.saved()
+                || waiting
+                    && !crate::brk("a_share_is_added_from_its_own_field_and_kept_in_the_vault"))
             && self.stage() == Stage::Checklist
             && *self.answers() != before
         {

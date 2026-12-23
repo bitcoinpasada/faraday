@@ -752,7 +752,9 @@ pub fn build(i: &Input<'_>) -> BoardView {
         vaults,
         vault_room: a.vault_room(shape),
         software_entry: (!has_software && !locked).then(|| entry(Thing::Software)),
-        ready: if custom || locked {
+        ready: if custom && !crate::brk("the_ready_plans_are_offered_while_the_board_is_read_only")
+            || locked
+        {
             Vec::new()
         } else {
             Ready::offered(shape)

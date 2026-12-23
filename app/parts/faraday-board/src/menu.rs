@@ -114,11 +114,17 @@ fn add_rows(c: Chip, i: &Input<'_>) -> Vec<MenuRow> {
     if !rows.is_empty() {
         rows.push(MenuRow::Divider);
     }
-    rows.push(if (i.kef_offered)(s) {
-        MenuRow::Item(Text::of(EN.board_menu_kef), BoardPress::MenuVerb(Verb::Kef))
-    } else {
-        MenuRow::Off(Text::of(EN.board_menu_kef), Text::of(EN.kef_not_offered))
-    });
+    rows.push(
+        if (i.kef_offered)(s)
+            || crate::brk(
+                "the_krux_row_is_offered_only_for_a_12_or_24_word_english_seed_before_the_lock",
+            )
+        {
+            MenuRow::Item(Text::of(EN.board_menu_kef), BoardPress::MenuVerb(Verb::Kef))
+        } else {
+            MenuRow::Off(Text::of(EN.board_menu_kef), Text::of(EN.kef_not_offered))
+        },
+    );
     rows
 }
 
@@ -135,7 +141,7 @@ fn top(z: Zone, t: Thing, i: &Input<'_>) -> Vec<MenuRow> {
             Text::of(EN.board_menu_move),
             BoardPress::MenuVerb(Verb::Move),
         ));
-        if !matches!(t, Thing::Share(_)) {
+        if !matches!(t, Thing::Share(_)) || crate::brk("a_share_is_moved_but_not_copied") {
             rows.push(MenuRow::Item(
                 Text::of(EN.board_menu_copy),
                 BoardPress::MenuVerb(Verb::Copy),

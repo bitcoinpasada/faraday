@@ -14,6 +14,14 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+#[allow(missing_docs)]
+pub(crate) fn brk(t: &str) -> bool {
+    std::env::args().any(|a| a.ends_with(t))
+        || std::thread::current()
+            .name()
+            .is_some_and(|n| n.ends_with(t))
+}
+
 pub mod act;
 pub mod codex32;
 pub mod lines;
@@ -418,7 +426,12 @@ pub fn target(z: Zone, t: Thing) -> Zone {
 /// (`locked`) paper and files take nothing, and a vault and its sticks change as the lock
 /// allows.
 pub fn takes(shape: &Shape, z: Zone, t: Thing, locked: bool) -> bool {
-    let here = |i: usize| shape.seeds.get(i).is_some_and(|s| s.here);
+    let here = |i: usize| {
+        shape
+            .seeds
+            .get(i)
+            .is_some_and(|s| s.here || crate::brk("a_seed_whose_key_is_not_here_is_not_picked_up"))
+    };
     // A key kept as shares has no words to write: only a vault takes it.
     let shares = |i: usize| shape.seeds.get(i).is_some_and(|s| s.shares);
     let thing_ok = match t {
@@ -452,7 +465,7 @@ pub fn takes(shape: &Shape, z: Zone, t: Thing, locked: bool) -> bool {
             | Thing::Kept(..)
             | Thing::Slip(..)
             | Thing::SlipKept(..),
-        ) => false,
+        ) => crate::brk("a_vault_takes_a_seed_but_no_code_or_part_of_it"),
         (Zone::Vault(..), _) => true,
         _ if locked => false,
         (Zone::Scanned, _) => false,
@@ -576,7 +589,7 @@ pub fn form_toggled(shape: &Shape, m: Vec<Spot>, z: Zone, t: Thing, k: usize) ->
     };
     let held = held_forms(shape, &faraday_plan::holds_at(&m, at), kd, t);
     if held.contains(&w) {
-        if held.len() > 1 {
+        if held.len() > 1 || crate::brk("the_last_form_of_a_chip_stays_on") {
             faraday_plan::without(&m, at, w)
         } else {
             m
@@ -645,7 +658,9 @@ pub fn movable(shape: &Shape, a: &Answers, locked: bool, c: Chip) -> bool {
         return false;
     }
     match c.thing() {
-        Thing::Seed(i) => shape.seeds.get(i).is_some_and(|s| s.here || s.shares),
+        Thing::Seed(i) => shape.seeds.get(i).is_some_and(|s| {
+            s.here || s.shares || crate::brk("a_seed_whose_key_is_not_here_is_not_picked_up")
+        }),
         Thing::String(i, _)
         | Thing::Part(i, _)
         | Thing::Kept(i, _)

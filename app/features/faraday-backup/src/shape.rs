@@ -40,6 +40,8 @@ fn held_for_backup(view: &View<'_>, fp: Fingerprint) -> bool {
 /// wallets the split sheets rebuild (`faraday_intake::rebuild`, the rule the sheets are made by).
 fn splits(policy: &WalletPolicy) -> bool {
     faraday_intake::rebuild::splits(policy)
+        && !(crate::brk("partial_descriptions_are_offered_only_for_a_description_that_splits")
+            && policy.tapscript_quorum().is_some())
 }
 
 /// The wallet's seed alone gives it back when Restore, made from that seed with nothing assumed

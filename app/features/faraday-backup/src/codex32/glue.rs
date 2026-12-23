@@ -41,9 +41,11 @@ impl BackUp {
         let js: Vec<usize> = strings.iter().map(|s| s.0).collect();
         self.codex_mut().keep(seed, strings);
         let marks = self.marks_mut();
-        marks
-            .strings
-            .retain(|&(i, j)| i != seed || !js.contains(&j));
+        marks.strings.retain(|&(i, j)| {
+            i != seed
+                || !js.contains(&j)
+                || crate::brk("a_share_replaced_is_made_at_its_index_and_checked_anew")
+        });
         marks
             .skipped
             .retain(|&(i, j)| i != seed || !js.contains(&j));
@@ -122,9 +124,26 @@ impl BackUp {
             Own::SetAdd | Own::SetReplace(_) | Own::SetRotate | Own::SetMake
         );
         match press {
-            Own::SetMake if view.mode.practice => Some(Refusal::Practice),
-            _ if set_action && !crate::state::vault_open(view) => Some(Refusal::SetNeedsVault),
-            Own::SetMake if other_order => Some(Refusal::OtherKeyOrder),
+            Own::SetMake
+                if view.mode.practice
+                    && !crate::brk("practice_makes_no_share_and_asks_no_draw") =>
+            {
+                Some(Refusal::Practice)
+            }
+            _ if set_action
+                && !crate::state::vault_open(view)
+                && !crate::brk("the_set_actions_need_a_vault_to_keep_what_they_make") =>
+            {
+                Some(Refusal::SetNeedsVault)
+            }
+            Own::SetMake
+                if other_order
+                    && !crate::brk(
+                        "make_share_is_drawn_refused_over_a_plan_of_the_other_key_order",
+                    ) =>
+            {
+                Some(Refusal::OtherKeyOrder)
+            }
             _ => None,
         }
     }
@@ -309,7 +328,7 @@ impl BackUp {
         let j = st.at()?;
         if let Some((whole, made_here)) = st.scanned(&form, &destroyed, text.as_str())
             && self.c32_hold(i, whole, &cx.view)
-            && made_here
+            && (made_here || crate::brk("a_scan_counts_only_for_a_string_made_here"))
         {
             self.codex_mut().item_mut(i).prove_index(j);
             self.mark_checked(i, j);
@@ -504,7 +523,9 @@ impl BackUp {
             .collect();
         let failed = proof.failed;
         for &x in &now_proved {
-            self.mark_checked(i, x);
+            if !crate::brk("strings_that_rebuild_the_key_finish_the_item") {
+                self.mark_checked(i, x);
+            }
             let marks = self.marks_mut();
             marks.skipped.retain(|&s| s != (i, x));
         }
@@ -591,7 +612,10 @@ impl BackUp {
             return Err(Note::PastLock);
         }
         let id = <[u8; 4]>::try_from(typed.as_bytes()).map_err(|_| Note::Identifier)?;
-        if id == form.identifier || self.answers().rotated_id(i, id) {
+        if id == form.identifier
+            && !crate::brk("a_rotated_set_is_made_under_a_new_identifier_from_a_full_draw")
+            || self.answers().rotated_id(i, id)
+        {
             return Err(Note::IdentifierOld);
         }
         Ok(id)
@@ -618,7 +642,7 @@ impl BackUp {
         };
         // A backup past its lock keeps its plan until its writes are done: a set made or a
         // share added changes it, so neither is made then.
-        if self.past_lock() {
+        if self.past_lock() && !crate::brk("past_a_flows_lock_no_string_is_made") {
             self.say(i, Note::PastLock);
             return none;
         }
@@ -660,7 +684,10 @@ impl BackUp {
                     keys.codex32_rebuilds_with_own(cx.compute, key, share) == Some(false)
                 };
                 match made {
-                    Ok(text) if of_older(&text) => {
+                    Ok(text)
+                        if of_older(&text)
+                            && !crate::brk("strings_of_an_older_set_make_no_share") =>
+                    {
                         self.say(i, Note::NotThisSeed);
                         none
                     }
@@ -728,7 +755,7 @@ impl BackUp {
     /// whose first save has not been answered yet, which is then saved once that answer comes,
     /// or which was never saved.
     fn c32_keep(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
-        if self.saved() {
+        if self.saved() || crate::brk("a_share_is_added_from_its_own_field_and_kept_in_the_vault") {
             FlowFx::<BackUp>::none()
         } else {
             self.plan_fx(cx)
@@ -747,13 +774,17 @@ impl BackUp {
         cx: &Ctx<'_>,
     ) -> FlowFx<BackUp> {
         let none = FlowFx::<BackUp>::none();
-        if !self.codex_mut().draw_take(ticket) {
+        if !self.codex_mut().draw_take(ticket)
+            && !crate::brk("a_new_set_is_made_only_from_the_draw_its_make_asked")
+        {
             return none;
         }
         let Some(i) = self.open_codex() else {
             return none;
         };
-        if cx.view.mode.practice || !crate::state::vault_open(&cx.view) {
+        if (cx.view.mode.practice || !crate::state::vault_open(&cx.view))
+            && !crate::brk("a_draw_that_comes_with_no_vault_open_makes_no_set")
+        {
             if let Some(st) = self.codex_mut().existing_mut(i) {
                 st.stop_asking();
             }

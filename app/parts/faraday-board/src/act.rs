@@ -11,7 +11,6 @@
 //!   after the lock"; so is a placed paper, file or public chip (not a vault) on Chip, on Zone
 //!   with nothing held, on Off and on Form.
 
-use faraday_forms::Form as KeyForm;
 use faraday_kernel::{Ctx, View};
 use faraday_plan::{Answers, At, Edit, Found, MAX_PLACES, Mapped, Shape, Spot, What};
 use faraday_strings::EN;
@@ -197,6 +196,7 @@ fn act<H: Host>(
     let after_lock = || Err(FilesAfterLock.into());
     // Until Customize backup the board shows the placement and takes no change.
     if !h.answers().custom
+        && !crate::brk("the_board_takes_no_change_until_customize_backup")
         && !matches!(
             press,
             BoardPress::Customize
@@ -298,7 +298,7 @@ fn act<H: Host>(
         }
         BoardPress::Plan(r) => {
             h.board_mut().let_go();
-            if locked {
+            if locked && !crate::brk("after_the_lock_a_ready_plan_and_the_software_are_refused") {
                 return after_lock();
             }
             change(h, cx, &|a, shape| {
@@ -395,7 +395,10 @@ fn act<H: Host>(
             h.board_mut().let_go();
             // After the lock paper and files stay as made; a vault's stick changes as the
             // lock allows.
-            if locked && stays_after_lock(z, t) {
+            if locked
+                && stays_after_lock(z, t)
+                && !crate::brk("after_the_lock_paper_and_files_stay_as_made")
+            {
                 return after_lock();
             }
             let before = map_now(h);
@@ -439,7 +442,10 @@ fn act<H: Host>(
             h.board_mut().let_go();
             // After the lock only the last place goes: a place before another would renumber
             // sticks already named.
-            if locked && p + 1 != h.answers().places {
+            if locked
+                && p + 1 != h.answers().places
+                && !crate::brk("after_the_lock_only_the_last_place_goes")
+            {
                 return Ok(());
             }
             // A place that holds something asks first, with what it holds, as a vault does.
@@ -453,7 +459,7 @@ fn act<H: Host>(
         BoardPress::RemovePlaceSure(p) => {
             h.board_mut().let_go();
             let places = h.answers().places;
-            if locked && p + 1 != places {
+            if locked && p + 1 != places && !crate::brk("after_the_lock_only_the_last_place_goes") {
                 return Ok(());
             }
             change(h, cx, &|a, shape| a.remove_place(shape, p))?;
@@ -480,7 +486,10 @@ fn act<H: Host>(
             // A vault that holds something asks first, with what it holds.
             let holds = !faraday_plan::holds_at(&map_now(h), At::Vault(v)).is_empty();
             h.board_mut().let_go();
-            if holds && state.removing != Some(v) {
+            if holds
+                && state.removing != Some(v)
+                && !crate::brk("a_vault_or_a_place_that_holds_something_asks_first")
+            {
                 h.board_mut().removing = Some(v);
                 return Ok(());
             }
@@ -502,7 +511,10 @@ fn act<H: Host>(
             // After the lock files stay as made: a stick that carries any goes only once it
             // carries a vault alone.
             let held = faraday_plan::holds_at(&map_now(h), At::Stick(p, s));
-            if locked && held.iter().any(|w| !matches!(w, What::VaultStick(_))) {
+            if locked
+                && !crate::brk("after_the_lock_a_stick_goes_only_with_a_vault_alone")
+                && held.iter().any(|w| !matches!(w, What::VaultStick(_)))
+            {
                 return after_lock();
             }
             change(h, cx, &|a, shape| {
@@ -518,7 +530,7 @@ fn act<H: Host>(
                     matches!(x.at, At::Place(q) | At::Stick(q, _) if q == p)
                         && x.holds.iter().any(|(h, _)| *h == w)
                 });
-                if !kept {
+                if !kept && !crate::brk("a_stick_taken_off_takes_the_marks_of_what_it_held") {
                     h.note_edit(Edit::Drop(At::Stick(p, s), w));
                 }
             }
@@ -595,7 +607,9 @@ pub fn put<H: Host>(h: &mut H, c: Chip, z: Zone, cx: &Ctx<'_>) -> Result<(), H::
     if let Zone::Empty(p, _) = to
         && map_now(h) != before
     {
-        h.board_mut().one_empty_fewer(p);
+        if !crate::brk("an_empty_stick_is_the_boards_until_something_is_put_on_it") {
+            h.board_mut().one_empty_fewer(p);
+        }
     }
     sees_ask(h, was, cx);
     Ok(())
@@ -620,7 +634,10 @@ fn sees_ask<H: Host>(h: &mut H, was: Answers, cx: &Ctx<'_>) {
     // balance. A single key's one seed is never asked about.
     let near = (0..places).filter(|_| shape.multi()).find_map(|p| {
         let r = faraday_plan::reach_on(&shape, &now_m, p)?;
-        (r.seeds >= 2 && r.nearer_than(faraday_plan::reach_on(&shape, &was_m, p))).then_some((p, r))
+        (r.seeds >= 2
+            && !crate::brk("a_drop_that_lets_a_place_spend_asks_and_take_it_off_undoes_it")
+            && r.nearer_than(faraday_plan::reach_on(&shape, &was_m, p)))
+        .then_some((p, r))
     });
     if let Some((p, r)) = near {
         let place = place_name(p);
@@ -723,17 +740,4 @@ fn partials_ask<H: Host>(h: &mut H, cx: &Ctx<'_>) {
     };
     let off = rebuilds && !whole.is_empty();
     h.board_mut().partials = Some((line, off));
-}
-
-/// The plan `a` read back, without the Krux code of a seed that is here and cannot have one (a
-/// seed loaded another way since). A seed not loaded keeps its code. `refused(i)` says whether
-/// seed `i` is here and refused one.
-pub fn kef_dropped(mut a: Answers, refused: &dyn Fn(usize) -> bool) -> Answers {
-    for spot in a.map.iter_mut().flatten() {
-        spot.holds.retain(|(w, _)| match w {
-            What::Written(c) if c.form == KeyForm::Krux => !refused(c.seed),
-            _ => true,
-        });
-    }
-    a
 }

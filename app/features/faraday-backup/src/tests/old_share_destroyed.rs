@@ -2,15 +2,14 @@
 //! (`docs/BACKUP-FLOW.md` §17.26, F293).
 
 use faraday_app_test::TestView;
-use faraday_kernel::session::Read;
-use faraday_kernel::{Carried, StepFlow, WalletId};
 use faraday_strings::EN;
 use faraday_vault::slip39::{Group, Slip39Facts};
 
-use super::old_support::{destroyed, places_of, to_checklist};
-use super::{drawn, held, on, press_drawn};
+use super::handover::with;
+use super::old_support::{destroyed, places_of};
+use super::{begun_run, checklist_run, drawn, held, on, press_drawn};
+use crate::Old;
 use crate::tests_plan::shelf;
-use crate::{BackUp, From, Old, Own};
 
 /// A one-group set of three shares, two of which recover it, under `identifier`.
 fn set(identifier: u16) -> Slip39Facts {
@@ -33,34 +32,16 @@ fn set(identifier: u16) -> Slip39Facts {
 fn a_destroyed_old_share_leaves_the_plan_and_the_rest_rebuild_while_enough_are_kept() {
     let mut held = held("Spending", true, 0);
     assert!(held.keys_mut().set_slip39(0, Some(set(100))));
-    let policy = held
-        .wallet(WalletId::minted(0))
-        .expect("the wallet")
-        .policy
-        .clone();
     // The plan a vault saved while the key's set was the one with identifier 100, its shares
     // placed.
-    let saved = {
-        let view = TestView::device();
-        let cx = on(&view, &held);
-        let (mut flow, _) = <BackUp as StepFlow>::start(&mut Carried::empty(), &cx);
-        let _ = flow.own(
-            Own::Begin {
-                wallet: WalletId::minted(0),
-                from: From::Wallet,
-            },
-            &cx,
-        );
-        flow.answers().clone()
-    };
+    let first = TestView::device();
+    let saved = begun_run(&on(&first, &held)).inner().answers().clone();
     // The key's set is another one now.
     assert!(held.keys_mut().set_slip39(0, None));
     assert!(held.keys_mut().set_slip39(0, Some(set(200))));
-    let view = TestView::device()
-        .with_selftest_passed()
-        .with_vaults(Box::new(shelf(&policy, &saved)));
+    let view = with(shelf(&held.wallets_ref()[0].policy, &saved));
     let cx = on(&view, &held);
-    let mut state = to_checklist(&cx);
+    let mut state = checklist_run(&cx);
     let old: Vec<Old> = crate::old::kept(state.inner().answers())
         .into_iter()
         .map(|(o, _)| o)

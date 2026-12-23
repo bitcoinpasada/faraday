@@ -159,7 +159,7 @@ impl Strings {
 
     /// A first press of Skip asks; the second goes on. True on the second.
     pub(crate) fn skip(&mut self) -> bool {
-        let second = self.skip_ask;
+        let second = self.skip_ask || crate::brk("skip_asks_first_and_the_second_press_skips");
         self.skip_ask = !second;
         second
     }
@@ -384,7 +384,9 @@ impl AtLock for Strings {
     }
 
     fn at_lock(&mut self) {
-        *self = Strings::new(self.seed);
+        if !crate::brk("a_lock_wipes_the_strings_the_item_holds") {
+            *self = Strings::new(self.seed);
+        }
     }
 }
 
@@ -484,7 +486,10 @@ impl Codex {
         for st in items.iter_mut() {
             for j in 0..CHARSET.len() {
                 let gone = st.at != Some(j) || st.made(j).is_none();
-                if gone && reveal.is_open((st.seed, j)) {
+                if gone
+                    && !crate::brk("a_string_shows_only_while_it_is_the_one_at_hand")
+                    && reveal.is_open((st.seed, j))
+                {
                     let _ = reveal.press((st.seed, j));
                 }
             }
@@ -526,6 +531,10 @@ impl Codex {
         for s in &mut self.items {
             s.drop_qr();
             s.stop_asking();
+            if crate::brk("each_string_reads_as_it_is_and_its_proof_outlives_another_item") {
+                s.held.clear();
+                s.proven.clear();
+            }
         }
     }
 

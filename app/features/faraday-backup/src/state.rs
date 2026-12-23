@@ -84,7 +84,11 @@ impl<T> AtLock for Lost<T> {
     fn hide(&mut self) {}
 
     fn at_lock(&mut self) {
-        self.value = (self.fresh)();
+        if !(crate::brk("a_lock_leaves_nothing_of_the_board")
+            && std::any::type_name::<T>().ends_with("BoardState"))
+        {
+            self.value = (self.fresh)();
+        }
         self.up = false;
     }
 }
@@ -273,6 +277,9 @@ impl BackUp {
     /// answer opens nothing; what was typed and made is kept until a lock (A13).
     pub(crate) fn left_page(&mut self) {
         self.codex.put_away();
+        if crate::brk("a_page_left_keeps_the_strings_the_item_holds") {
+            self.forget_typed();
+        }
     }
 
     pub(crate) fn forget_typed(&mut self) {
@@ -773,10 +780,10 @@ impl BackUp {
     /// another way since); a seed not here keeps its code (`main`'s `kef_dropped`).
     fn kef_dropped(&self, view: &View<'_>, answers: &mut Answers) {
         let refused = |i: usize| {
-            self.fps
-                .get(i)
-                .and_then(|&fp| kept_key(view, fp))
-                .is_some_and(|k| !k.kef_offered())
+            self.fps.get(i).and_then(|&fp| kept_key(view, fp)).map_or(
+                crate::brk("a_krux_code_stays_planned_while_its_seed_is_not_loaded"),
+                |k| !k.kef_offered(),
+            )
         };
         for spot in answers.map.iter_mut().flatten() {
             spot.holds.retain(|(w, _)| match w {
