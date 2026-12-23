@@ -162,6 +162,11 @@ impl session::Read for Held {
     fn outbox(&self) -> &[session::FileView] {
         &self.outbox
     }
+    /// A file's hash says which file it is.
+    fn file_sha(&self, id: faraday_kernel::FileId) -> Option<[u8; 32]> {
+        let at = self.outbox.iter().position(|f| f.id == id)?;
+        Some([at as u8 + 1; 32])
+    }
     fn seeded(&self) -> bool {
         false
     }

@@ -223,7 +223,7 @@ cargo +nightly fuzz run --fuzz-dir fuzz decode_luma fuzz/artifacts/decode_luma/r
 | `psbt_diff` | `faraday_psbt::Psbt::parse_bytes`, `inspect` and `PsbtV2::to_v0` against rust-bitcoin (`bitcoin::Psbt`) on the same bytes: Faraday's answer to what rust-bitcoin reads, a PSBT read written back as it came, each input's amount, each output's amount, script and address, the totals and the fee against the transaction and the previous outputs, and a version 2 PSBT's transaction, amounts and fee against its own fields |
 | `signer_check` | `faraday_psbt::signer::check` and `nonce_view` over two files (sent, returned) read as version 0 or version 2; a file written canonically, against itself, has no Blocked or Danger finding but a repeated nonce |
 | `policy` | `faraday_bip::policy::WalletPolicy::parse_any` |
-| `message_verify` | `faraday_psbt::message::verify` over the test vector key's four addresses; `parse_signed` on the whole input, its result verified |
+| `message_verify` | `faraday_psbt::message::verify` over the test vector key's four addresses; `parse_signed` on the whole input, its result verified over them and the address it names |
 | `xkey` | `faraday_bip::xkey::decode_xpriv` / `decode_xpub`, `slip132::decode_xpub` |
 | `pgp_armor` | `faraday_pgp::read_public` |
 | `pgp_verify` | `faraday_pgp::verify_detached` with the input as the signature, the signed data and the certificate, against the GnuPG-made release-sums fixture (F134): what it takes is the fixture's own signature over the fixture's sums |

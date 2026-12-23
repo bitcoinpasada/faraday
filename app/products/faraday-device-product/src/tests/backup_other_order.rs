@@ -1,5 +1,7 @@
 //! Back up's Save into, pressed while a vault opened since keeps the wallet's plan for the other
 //! key order (`docs/BACKUP-FLOW.md` §10.2).
+//!
+//! The walk opens two vaults over three processes, so it takes over a second.
 
 #![cfg(test)]
 

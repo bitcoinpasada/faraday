@@ -56,6 +56,11 @@ pub(super) fn open_card(run: &mut Run) {
 /// The session's one wallet's card opened on the Wallets page and its Public files sheet up.
 pub(super) fn open_sheet(run: &mut Run) {
     open_card(run);
+    open_sheet_of_the_card(run);
+}
+
+/// The Public files sheet of the wallet's card that is up.
+pub(super) fn open_sheet_of_the_card(run: &mut Run) {
     let files = card(|c| matches!(c, faraday_wallets::Press::PublicFiles(_)));
     run.scroll_where(&files);
     run.touch_where(&files);

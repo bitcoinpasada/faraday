@@ -100,7 +100,19 @@ pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) 
         Page::Checks(page) => {
             Body::Checks(faraday_checks_area::body(&state.checks, page, view, show))
         }
-        Page::Tools(page) => Body::Tools(faraday_tools_area::body(&state.tools, page, view, show)),
+        Page::Tools(page) => {
+            let waits = faraday_tools_area::Waits {
+                gpg: state.wallets.gpg_resumable(),
+                secure_boot: state.wallets.secure_boot_resumable(),
+            };
+            Body::Tools(faraday_tools_area::body(
+                &state.tools,
+                page,
+                view,
+                show,
+                waits,
+            ))
+        }
         Page::Files(page) => Body::Files(faraday_files_area::body(&state.files, page, view, show)),
     }
 }

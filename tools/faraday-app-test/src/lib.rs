@@ -203,6 +203,12 @@ impl session::Read for TestSession {
         &self.outbox
     }
 
+    /// A named file's bytes are its name.
+    fn file_sha(&self, id: faraday_kernel::FileId) -> Option<[u8; 32]> {
+        let file = self.outbox.iter().find(|f| f.id == id && !f.secret)?;
+        Some(faraday_crypto::sha256(file.name.as_bytes()))
+    }
+
     fn seeded(&self) -> bool {
         self.seeded
     }

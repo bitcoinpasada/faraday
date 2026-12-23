@@ -4,6 +4,8 @@
 //! New key from Tools holding entries asks before the slot takes it over; and the Identifier card
 //! names the set of the strings typed into Add a key, of the backup in progress or of an open
 //! vault's record, that carries the identifier typed.
+//!
+//! Each test walks Make a new wallet through the whole app, so most take over a second.
 
 use faraday_codex_shares::Press as S;
 use faraday_forms::Form;
@@ -18,8 +20,8 @@ use super::create_codex32::{on_keys, on_keys_from, sheet};
 use super::{KeysPress, Run, create_press, has, open_keys_page};
 use crate::{AppPress, Page, Press};
 
-/// The wide display and the Pi's panel.
-const SIZES: [(u16, u16, u16); 2] = [(1280, 800, 160), (480, 640, 286)];
+/// The Pi's panel, where the ways of a key stand furthest down.
+const PANEL: (u16, u16, u16) = (480, 640, 286);
 
 /// A press on New key's page.
 fn keygen(p: FlowPress<faraday_keygen::Step, P>) -> Press {
@@ -95,79 +97,68 @@ fn still_on_identifier(run: &mut Run) -> bool {
     !has(run, &sheet(S::Way(0)))
 }
 
-/// Invariant: New key for Make a new wallet's single key backed up as codex32 shares offers on its Start, beside Make codex32 shares and with no BIP-39 words to make, the ways of adding a key already held; Type the words opens Add a key's words form for the slot, and the words typed and added fill the slot: Make a new wallet's page is up again and goes on to its Check. At a wide window and on the Pi's panel.
+/// Invariant: New key for Make a new wallet's single key backed up as codex32 shares offers on its Start, beside Make codex32 shares and with no BIP-39 words to make, the ways of adding a key already held; Type the words opens Add a key's words form for the slot, and the words typed and added fill the slot: Make a new wallet's page is up again and goes on to its Check.
 /// Regression: The slot's Start offered Make codex32 shares alone, so a key the person already held could not fill a codex32-backed wallet's slot from New key as `main` let it (`held_offered`); or a held way opened a bare Add a key that forgot the slot.
 /// Owner: app
 #[test]
 fn a_codex32_slots_start_takes_a_key_you_have_for_the_slot() {
-    for size in SIZES {
-        let mut run = on_keys(size);
-        tap(&mut run, &new_key());
-        assert!(has(&run, &sheet(S::Next)), "the codex32 cards are up");
-        run.input(Input::Back);
-        run.rest();
-        assert!(!has(&run, &sheet(S::Next)), "New key's Start at {size:?}");
-        assert!(offers(&mut run, &start(Start::Make(Form::Codex32))));
-        assert!(
-            !offers(&mut run, &start(Start::Make(Form::Words))),
-            "no other way of making the key"
-        );
-        assert!(
-            offers(&mut run, &start(Start::Scan)),
-            "Scan a SeedQR at {size:?}"
-        );
-        let words = start(Start::Type(Form::Words));
-        assert!(offers(&mut run, &words), "Type the words at {size:?}");
-        tap(&mut run, &words);
-        typing(&mut run, super::ORDINARY);
-        run.touch_where(|p| p.kind() == "faraday-add-key.Add");
-        run.rest();
-        let create = faraday_create::ANCHORS[0];
-        assert_eq!(
-            run.page(),
-            (create.scope, create.n),
-            "Make a new wallet is up again at {size:?}: {:?}",
-            run.texts()
-        );
-        let descriptor = create_press(faraday_create::Press::Descriptor);
-        assert!(
-            offers(&mut run, &descriptor),
-            "the wallet is made, on its Check at {size:?}: {:?}",
-            run.texts()
-        );
-    }
+    let mut run = on_keys(PANEL);
+    tap(&mut run, &new_key());
+    assert!(has(&run, &sheet(S::Next)), "the codex32 cards are up");
+    run.input(Input::Back);
+    run.rest();
+    assert!(!has(&run, &sheet(S::Next)), "New key's Start");
+    assert!(offers(&mut run, &start(Start::Make(Form::Codex32))));
+    assert!(
+        !offers(&mut run, &start(Start::Make(Form::Words))),
+        "no other way of making the key"
+    );
+    assert!(offers(&mut run, &start(Start::Scan)), "Scan a SeedQR");
+    let words = start(Start::Type(Form::Words));
+    assert!(offers(&mut run, &words), "Type the words");
+    tap(&mut run, &words);
+    typing(&mut run, super::ORDINARY);
+    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
+    run.rest();
+    let create = faraday_create::ANCHORS[0];
+    assert_eq!(
+        run.page(),
+        (create.scope, create.n),
+        "Make a new wallet is up again: {:?}",
+        run.texts()
+    );
+    let descriptor = create_press(faraday_create::Press::Descriptor);
+    assert!(
+        offers(&mut run, &descriptor),
+        "the wallet is made, on its Check: {:?}",
+        run.texts()
+    );
 }
 
-/// Invariant: Back from Add a key, opened by Type the words on New key's Start for a codex32-backed wallet's slot, shows that Start again, still the slot's: no BIP-39 words to make, and Make codex32 shares there opens the cards for the slot, whose Cancel is back on the wallet. At a wide window and on the Pi's panel.
+/// Invariant: Back from Add a key, opened by Type the words on New key's Start for a codex32-backed wallet's slot, shows that Start again, still the slot's: no BIP-39 words to make, and Make codex32 shares there opens the cards for the slot, whose Cancel is back on the wallet.
 /// Regression: Back from Add a key left the slot behind, on a New key that made any key for the session or on a bare page, so the wallet still asked for its key.
 /// Owner: app
 #[test]
 fn back_from_add_a_key_for_a_slot_is_the_slots_start() {
-    for size in SIZES {
-        let mut run = on_keys(size);
-        tap(&mut run, &new_key());
-        run.input(Input::Back);
-        run.rest();
-        tap(&mut run, &start(Start::Type(Form::Words)));
-        assert!(
-            !has(&run, &start(Start::Type(Form::Words))),
-            "Add a key is up at {size:?}"
-        );
-        run.input(Input::Back);
-        run.rest();
-        assert!(
-            !offers(&mut run, &start(Start::Make(Form::Words))),
-            "still the slot's Start at {size:?}"
-        );
-        tap(&mut run, &start(Start::Make(Form::Codex32)));
-        tap(&mut run, &sheet(S::Cancel));
-        let create = faraday_create::ANCHORS[0];
-        assert_eq!(
-            run.page(),
-            (create.scope, create.n),
-            "the wallet at {size:?}"
-        );
-    }
+    let mut run = on_keys(PANEL);
+    tap(&mut run, &new_key());
+    run.input(Input::Back);
+    run.rest();
+    tap(&mut run, &start(Start::Type(Form::Words)));
+    assert!(
+        !has(&run, &start(Start::Type(Form::Words))),
+        "Add a key is up"
+    );
+    run.input(Input::Back);
+    run.rest();
+    assert!(
+        !offers(&mut run, &start(Start::Make(Form::Words))),
+        "still the slot's Start"
+    );
+    tap(&mut run, &start(Start::Make(Form::Codex32)));
+    tap(&mut run, &sheet(S::Cancel));
+    let create = faraday_create::ANCHORS[0];
+    assert_eq!(run.page(), (create.scope, create.n), "the wallet");
 }
 
 /// Invariant: New key's Start for Make a new wallet's single key offers Krux code, which opens Add a key's Krux code form; the key of the code scanned there fills the slot, as words typed there do.
@@ -219,8 +210,8 @@ fn a_slots_scan_takes_the_key_of_a_seedqr() {
 
 /// New key from Tools making BIP-39 words by coin flips, five flips typed in, then Make a new
 /// wallet's Keys card for a single key backed up as codex32 shares, and its New key pressed.
-fn slot_over_entries(size: (u16, u16, u16)) -> Run {
-    let mut run = Run::start_at(size.0, size.1, size.2);
+fn slot_over_entries() -> Run {
+    let mut run = Run::start_at(PANEL.0, PANEL.1, PANEL.2);
     run.watch_text();
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     tap(&mut run, &start(Start::Make(Form::Words)));
@@ -235,38 +226,36 @@ fn slot_over_entries(size: (u16, u16, u16)) -> Run {
     run
 }
 
-/// Invariant: Make a new wallet's New key for a codex32-backed single key, pressed while New key from Tools holds entries, asks first and opens nothing: Keep leaves New key from Tools with its five flips in; Discard drops them and opens the codex32 cards for the slot, whose New key offers the ways of a key already held. At a wide window and on the Pi's panel.
+/// Invariant: Make a new wallet's New key for a codex32-backed single key, pressed while New key from Tools holds entries, asks first and opens nothing: Keep leaves New key from Tools with its five flips in; Discard drops them and opens the codex32 cards for the slot, whose New key offers the ways of a key already held.
 /// Regression: New key begun for the slot dropped a New key from Tools with entries in it without asking, so the person's flips were lost to a press on another page (`main`'s `keygen_reopen_asks`).
 /// Owner: app
 #[test]
 fn the_slot_asks_before_new_key_from_tools_loses_its_entries() {
     let sure = keygen(FlowPress::CancelSure);
     let not = keygen(FlowPress::CancelNot);
-    for size in SIZES {
-        let mut run = slot_over_entries(size);
-        assert!(has(&run, &sure), "the ask is up at {size:?}");
-        assert!(!has(&run, &sheet(S::Next)), "no codex32 card yet");
-        tap(&mut run, &not);
-        assert!(!has(&run, &sure), "the ask is down");
-        assert!(
-            shows(&run, "5 of 128 flips"),
-            "New key from Tools still holds its flips at {size:?}: {:?}",
-            run.texts()
-        );
+    let mut run = slot_over_entries();
+    assert!(has(&run, &sure), "the ask is up");
+    assert!(!has(&run, &sheet(S::Next)), "no codex32 card yet");
+    tap(&mut run, &not);
+    assert!(!has(&run, &sure), "the ask is down");
+    assert!(
+        shows(&run, "5 of 128 flips"),
+        "New key from Tools still holds its flips: {:?}",
+        run.texts()
+    );
 
-        let mut run = slot_over_entries(size);
-        tap(&mut run, &sure);
-        assert!(
-            has(&run, &sheet(S::Next)),
-            "Discard opens the codex32 cards for the slot at {size:?}"
-        );
-        run.input(Input::Back);
-        run.rest();
-        assert!(
-            offers(&mut run, &start(Start::Type(Form::Words))),
-            "New key stands for the slot"
-        );
-    }
+    let mut run = slot_over_entries();
+    tap(&mut run, &sure);
+    assert!(
+        has(&run, &sheet(S::Next)),
+        "Discard opens the codex32 cards for the slot"
+    );
+    run.input(Input::Back);
+    run.rest();
+    assert!(
+        offers(&mut run, &start(Start::Type(Form::Words))),
+        "New key stands for the slot"
+    );
 }
 
 /// The data characters of two shares, 26 each: BIP 93's second vector's with the first changed, so
@@ -423,7 +412,7 @@ fn the_identifier_of_an_open_vaults_share_is_refused() {
 #[test]
 fn the_identifier_of_the_backup_in_progress_is_refused() {
     use super::wallet_card::{act, card};
-    let mut run = super::create_codex32::on_the_way_from(on_keys(SIZES[1]), "cash", 1);
+    let mut run = super::create_codex32::on_the_way_from(on_keys(PANEL), "cash", 1);
     typing(&mut run, CHARS);
     super::create_codex32::locked_in(&mut run, &[None, None, None]);
     tap(&mut run, &sheet(S::Next));

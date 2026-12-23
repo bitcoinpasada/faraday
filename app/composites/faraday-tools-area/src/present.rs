@@ -10,7 +10,7 @@ use faraday_templates::menu_page::{Body as Sections, Face, Mark, MenuPageModel, 
 use faraday_templates::panes::{Left, Mode, Narrow, Panes, Tile};
 
 use crate::catalog::{drawn, groups, tile};
-use crate::needs::{Need, need};
+use crate::needs::{Need, Waits, need};
 use crate::{Body, Model, Msg, Over, Page, Press, Refusal, SCROLL, State, TILE_SCROLL, Tools};
 
 impl Worded for Refusal {
@@ -42,6 +42,7 @@ fn need_line(need: Need, show: &Show<'_>) -> &'static str {
         Need::CopySigned => s.catalog_copy_a_signed,
         Need::MakeVault => s.catalog_make_a_vault,
         Need::UnlockVault => s.catalog_unlock_a_vault,
+        Need::Continue => s.backup_flow_continue_make,
     }
 }
 
@@ -51,9 +52,15 @@ fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
 }
 
 /// A tile as the page draws it: its name, its line or what it needs first, and its press.
-fn face<'s>(state: &State, view: &View<'s>, show: &Show<'s>, tool: Tool) -> Face<'s, Press> {
+fn face<'s>(
+    state: &State,
+    view: &View<'s>,
+    show: &Show<'s>,
+    waits: Waits,
+    tool: Tool,
+) -> Face<'s, Press> {
     let def = tile(show.strings(), tool);
-    let need = need(tool, view);
+    let need = need(tool, waits, view);
     Face {
         mark: Mark::None,
         name: Shown::plain(def.name),
@@ -65,14 +72,19 @@ fn face<'s>(state: &State, view: &View<'s>, show: &Show<'s>, tool: Tool) -> Face
 }
 
 /// Every tile by group; the one search's results replace them while words are typed.
-fn sections<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<'s, Press>> {
+fn sections<'s>(
+    state: &State,
+    view: &View<'s>,
+    show: &Show<'s>,
+    waits: Waits,
+) -> Vec<Section<'s, Press>> {
     let s = show.strings();
     groups(s)
         .into_iter()
         .filter_map(|group| {
             let faces: Vec<_> = drawn()
                 .filter(|&t| tile(s, t).group == group)
-                .map(|t| face(state, view, show, t))
+                .map(|t| face(state, view, show, waits, t))
                 .collect();
             (!faces.is_empty()).then(|| Section {
                 label: Some(Shown::plain(group)),
@@ -84,12 +96,12 @@ fn sections<'s>(state: &State, view: &View<'s>, show: &Show<'s>) -> Vec<Section<
 
 impl Tools {
     /// The Tools page: every flow by group on the menu page, the one search over it.
-    fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Model<'s> {
+    fn catalog<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>, waits: Waits) -> Model<'s> {
         Model {
             page: MenuPageModel::new(
                 SCROLL,
                 usize::MAX,
-                sections(state, view, show),
+                sections(state, view, show, waits),
                 Panes {
                     left: Left::Session(Mode::Tools),
                     tile: Tile::Fill,
@@ -103,10 +115,16 @@ impl Tools {
 }
 
 /// What `present` works out for the page the frame's navigation shows: the catalog, or the child
-/// that owns the page.
-pub fn body<'s>(state: &'s State, page: Page, view: &View<'s>, show: &Show<'s>) -> Body<'s> {
+/// that owns the page. `waits` is what the parent knows of the keys' backup flows in progress.
+pub fn body<'s>(
+    state: &'s State,
+    page: Page,
+    view: &View<'s>,
+    show: &Show<'s>,
+    waits: Waits,
+) -> Body<'s> {
     match page {
-        Page::Catalog => Body::Catalog(Box::new(Tools::catalog(state, view, show))),
+        Page::Catalog => Body::Catalog(Box::new(Tools::catalog(state, view, show, waits))),
         Page::Tools => Body::Tools(Box::new(Calculators::present(
             &state.calculators,
             view,

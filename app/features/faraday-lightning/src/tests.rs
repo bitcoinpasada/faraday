@@ -5,13 +5,13 @@ use faraday_bip::keys::Network;
 use faraday_codec::bolt12;
 use faraday_kernel::reveal::Answer;
 use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, StepFlow, route};
-use faraday_kernel::{FileId, Gate, Notice, session};
+use faraday_kernel::{Gate, Notice};
 use faraday_organisms::content::Block;
 use faraday_pass_field::By;
 use faraday_port::Text;
-use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_testkit::{TestSeed, test_seeds};
+use faraday_text::secret::SecretText;
 
 mod hsm_file;
 mod pick;
@@ -612,39 +612,31 @@ fn showing_the_private_key_works_nothing_out() {
     });
 }
 
-/// Invariant: After Clear, only the file asked for since fills the field; an earlier file's late text is dropped.
-/// Regression: Clear counted the asks again from one, so the file asked for before it was read in place of the one asked for after.
+/// Invariant: After Clear, only the paste asked for since fills the field; an earlier paste's late text is dropped.
+/// Regression: Clear counted the asks again from one, so the clipboard asked for before it was read in place of the one asked for after.
 /// Owner: app
 #[test]
-fn a_file_asked_for_before_clear_never_fills_the_field_after_it() {
+fn a_paste_asked_for_before_clear_never_fills_the_field_after_it() {
     let coffee = published("cup of coffee");
-    let file = |text: &str| {
-        faraday_kernel::Done::Session(session::Done::ReadFile(Ok(Bytes::new(
-            text.as_bytes().to_vec(),
-        ))))
-    };
     with_cx(|cx| {
         let mut flow = InvoiceFlow::new();
-        let ask = |flow: &mut InvoiceFlow, n| {
-            faraday_app_test::seen(flow.own(InvoiceOwn::File(FileId::minted(n)), cx))
-                .changes
-                .remove(0)
-        };
-        let give = |flow: &mut InvoiceFlow, change, text: &str| match faraday_app_test::done(
-            change,
-            file(text),
-        ) {
-            FlowMsg::Own(m) => {
-                let _ = flow.own(m, cx);
+        let ask = |flow: &mut InvoiceFlow| {
+            let mut fx = faraday_app_test::seen(flow.own(InvoiceOwn::Paste, cx));
+            let (_, reply) = faraday_app_test::asked(fx.asks.remove(0));
+            move |text: &str| {
+                let clip = faraday_port::Answer::Clipboard(Ok(SecretText::of(text)));
+                match reply(clip) {
+                    (FlowMsg::Own(m), _) => m,
+                    _ => panic!("the answer is the page's own message"),
+                }
             }
-            _ => panic!("the answer is the page's own message"),
         };
-        let before = ask(&mut flow, 1);
+        let before = ask(&mut flow);
         let _ = flow.own(InvoiceOwn::Clear, cx);
-        let after = ask(&mut flow, 2);
-        give(&mut flow, before, "lno1");
+        let after = ask(&mut flow);
+        let _ = flow.own(before("lno1"), cx);
         assert!(flow.field().is_empty());
-        give(&mut flow, after, &format!("{coffee}\n"));
+        let _ = flow.own(after(&format!("{coffee}\n")), cx);
         assert!(matches!(flow.read(), Some(Read::Invoice(_))));
     });
 }

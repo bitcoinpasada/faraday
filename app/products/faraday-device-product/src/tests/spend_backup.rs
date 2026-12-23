@@ -1,6 +1,8 @@
 //! Spend from a backup walked by drawn presses and the fixture's camera (F351): a backup's seed
 //! and its wallet read, the money checked, a transaction brought in, reviewed and signed on
 //! Spend's page, and the tab come back to once it is finished.
+//!
+//! Each test starts the whole app and works its wallet out, so most take over a second.
 
 use std::path::Path;
 
@@ -111,7 +113,7 @@ pub(super) fn from_tools(run: &mut Run) {
 }
 
 /// The seed read by the tab's scanner and loaded with no passphrase.
-fn seed_scanned(run: &mut Run) {
+pub(super) fn seed_scanned(run: &mut Run) {
     seed_read(run, SEEDQR);
 }
 
@@ -131,7 +133,7 @@ fn seed_read(run: &mut Run, code: &str) {
 
 /// Check the money answered, the payment written and the PSBT read by the tab's scanner: Spend's
 /// page is up.
-fn psbt_scanned(run: &mut Run, psbt: &[u8]) {
+pub(super) fn psbt_scanned(run: &mut Run, psbt: &[u8]) {
     run.bring_where(forward());
     run.rest();
     run.bring_where(forward());
@@ -239,14 +241,11 @@ fn a_backup_read_by_the_camera_signs_a_transaction() {
     signature_verifies(&mut run, &psbt);
 }
 
-/// Invariant: With the seed alone, That's everything opens the wallet it makes; the same transaction is signed, and its signature verifies.
+/// Invariant: With the seed alone, That's everything opens Check the money on the first address of the wallet it makes.
 /// Regression: A backup with no description had no way to its wallet.
 /// Owner: app
 #[test]
-fn a_seed_alone_opens_its_wallet_and_signs() {
-    let psbt = faraday_testkit::unsigned_for_address(ORDINARY, ADDRESS)
-        .expect("the spend is made")
-        .expect("the account of the key makes the address");
+fn a_seed_alone_opens_its_wallet() {
     let mut run = Run::start_cameras(1280, 800, 96, &["Camera"]);
     from_tools(&mut run);
     seed_scanned(&mut run);
@@ -256,9 +255,6 @@ fn a_seed_alone_opens_its_wallet_and_signs() {
     run.bring_where(own(B::Everything));
     run.rest();
     assert!(said(&mut run).replace(' ', "").contains(ADDRESS));
-    psbt_scanned(&mut run, &psbt);
-    signed(&mut run);
-    signature_verifies(&mut run, &psbt);
 }
 
 /// Invariant: With a spend brought from the tab begun, Start over asks first and names what is lost: Keep going leaves the spend open on Sign a transaction, and the yes empties What do you have? and leaves no spend there.

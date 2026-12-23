@@ -5,7 +5,9 @@
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{Carry, Files};
+use faraday_present::Pressed as _;
 use faraday_stick_visit::Press as Visit;
+use faraday_strings::EN;
 
 use super::stick_visit_routes::{kit, open_files, plug};
 use super::{AppPress, Kit, Press, Run, files_press_visit};
@@ -453,8 +455,8 @@ fn a_key_behind_an_addresss_first_letters_does_not_outlive_a_lock() {
     keeps("keys", &all, false);
 }
 
-/// Invariant: The stick's notice of its unprotected secrets names the picture of a private key, imported on the person's own tick or left out on the visit's.
-/// Regression: A key's picture the person ticked came in with nothing said of it, and only one left out was named.
+/// Invariant: The stick's notice of its unprotected secrets names the picture of a private key, imported on the person's own tick or left out on the visit's, and its button opens the Delete sheet with that file ticked.
+/// Regression: A key's picture the person ticked came in with nothing said of it, and only one left out was named; or the notice named a secret and had no way to delete it.
 /// Owner: app
 #[test]
 fn a_private_keys_picture_is_in_the_sticks_notice() {
@@ -474,6 +476,13 @@ fn a_private_keys_picture_is_in_the_sticks_notice() {
             "own {own}: {:?}",
             run.texts()
         );
+        // Its button opens the Delete sheet with that secret ticked.
+        let sheets = run.sheets();
+        run.bring_where(|p| p.kind() == "faraday-stick-visit.DeleteUnprotected");
+        run.rest();
+        assert!(run.sheets() > sheets, "own {own}: {:?}", run.texts());
+        let ticked = faraday_strings::fill(EN.stick_wipe_delete_zeros, &["1", EN.stick_wipe_file]);
+        assert!(says(&run, &ticked), "own {own}: {:?}", run.texts());
     }
 }
 

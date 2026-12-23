@@ -1,4 +1,4 @@
-use faraday_kernel::{CodeOf, Message, PublicCode, SecretOut, Ticket, WalletId};
+use faraday_kernel::{CodeOf, FileId, Message, PublicCode, SecretOut, Ticket, WalletId};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
@@ -71,6 +71,11 @@ pub enum Msg {
     Made(Ticket, Ready, Option<Text>),
     /// A worker made the code of a row, to show or as its picture, as the press asked.
     Coded(Ticket, Coded),
+    /// The composite's word for a press on Make of a wallet whose backup is past its lock: the kind,
+    /// made with this many keys left off each split sheet, as the plan has it.
+    AsPlanned(PublicFile, usize),
+    /// The session put a file made for this wallet in the Outbox, under this name.
+    Went(WalletId, Text, FileId),
     /// The session answered a file put in the Outbox: its name and whether it was put.
     Put(Text, bool),
     /// Back up's checklist asks for a wallet's sheets or public files (its **Make it** and
@@ -100,6 +105,16 @@ pub enum Out {
         /// The files' names.
         names: Vec<Text>,
     },
+    /// A file made for this wallet went to the Outbox: a backup of it past its lock takes it for the
+    /// plan's file of the name.
+    Went {
+        /// The wallet.
+        wallet: WalletId,
+        /// The file's name.
+        name: Text,
+        /// Which file of the Outbox it is.
+        file: FileId,
+    },
     /// The wallet's descriptor to show as a code on the QR sheet.
     Code(CodeOf, Text),
     /// A public text to show as a code on the QR sheet, in its own words.
@@ -123,4 +138,19 @@ pub enum Press {
     More,
     /// Put the sheet away.
     Close,
+}
+
+impl Press {
+    /// The kind of public file this press makes from the wallet, which a backup's plan may keep.
+    #[must_use]
+    pub fn makes(&self) -> Option<PublicFile> {
+        match self {
+            // The `sp()` descriptor is no public file: it goes to the Secret out sheet.
+            Press::Make(PublicFile::SpDescriptor) => None,
+            Press::Make(what) => Some(*what),
+            Press::Png(CodeRow::File(PublicFile::Descriptor)) => Some(PublicFile::DescriptorQr),
+            Press::Png(CodeRow::File(PublicFile::SpecterDiy)) => Some(PublicFile::SpecterDiyQr),
+            _ => None,
+        }
+    }
 }
