@@ -40,11 +40,11 @@ impl Putting {
 /// Whether Lock and write makes `what` for the stick at `at`; a plan that keeps another file there is
 /// refused with its name.
 pub(crate) fn made_here(at: At, what: What) -> bool {
-    matches!(at, At::Stick(..))
-        && matches!(
-            what,
-            What::WalletFile(_) | What::ShareFile(..) | What::SoftwareFile
-        )
+    let public = matches!(
+        what,
+        What::WalletFile(_) | What::ShareFile(..) | What::SoftwareFile
+    );
+    matches!(at, At::Stick(..)) && (public || what.seed_stick_file_seed().is_some())
 }
 
 impl BackUp {
@@ -63,9 +63,9 @@ impl BackUp {
         all
     }
 
-    /// Costs the files' making (`on_stick`). What each thing the plan keeps on a stick is made as; the
-    /// refusal names the first that does not come to be.
-    fn stick_files(&self, cx: &Ctx<'_>) -> Result<Vec<(What, OnStick)>, Refusal> {
+    /// Costs the files' making (`on_stick`, `plain_file`). What each thing the plan keeps on a stick is
+    /// made as; the refusal names the first that does not come to be.
+    fn stick_files(&self, cx: &Ctx<'_>) -> Result<Vec<(What, Made)>, Refusal> {
         let whats = self.on_sticks();
         if whats.is_empty() {
             return Ok(Vec::new());
@@ -75,9 +75,15 @@ impl BackUp {
         let inputs = inputs_of(wallet, Some(self.answers().omit), cx);
         let software = &self.answers().software;
         let made = whats.into_iter().map(|what| {
-            let files = on_stick(cx.compute, &inputs, what, software);
-            files
-                .map(|f| (what, f))
+            let made = if what.seed_stick_file_seed().is_some() {
+                self.plain_file(what, cx).map(|(name, bytes, held)| {
+                    let admit = Admit::Held(held);
+                    Made::Secret(PutOutbox { name, bytes, admit })
+                })
+            } else {
+                on_stick(cx.compute, &inputs, what, software).map(Made::Public)
+            };
+            made.map(|f| (what, f))
                 .ok_or_else(|| Refusal::FileNotMade(self.file_label(what)))
         });
         made.collect()
@@ -99,8 +105,22 @@ impl BackUp {
             return Ok(fx.out(Out::LockAndWrite(handover)));
         }
         let (mut labels, mut asks) = (Vec::new(), Vec::new());
-        for (what, OnStick { texts, pictures }) in made {
+        for (what, made) in made {
             let label = self.file_label(what);
+            let OnStick { texts, pictures } = match made {
+                Made::Public(files) => files,
+                Made::Secret(put) => {
+                    let name = put.name.clone();
+                    handover.stick_files.push(StickFile {
+                        what,
+                        name,
+                        sha: None,
+                    });
+                    asks.push(Ask::One(put));
+                    labels.push(label);
+                    continue;
+                }
+            };
             for (name, bytes) in texts.iter().chain(&pictures) {
                 let sha = faraday_crypto::sha256_whole(cx.compute, bytes.expose());
                 // It would take the place of the checklist's own file of that name.
@@ -184,6 +204,14 @@ impl BackUp {
             _ => fx,
         }
     }
+}
+
+/// What a thing of the plan is made as.
+enum Made {
+    /// Public files.
+    Public(OnStick),
+    /// A seed's file, with the hold that lets it out.
+    Secret(PutOutbox),
 }
 
 /// What is asked of the Outbox at once.

@@ -11,7 +11,7 @@ use faraday_kernel::vaults::{
     vault_others, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public, View};
-use faraday_plan::{Answers, At, Item, Shape, Spot, What, holds_at};
+use faraday_plan::{Answers, At, Item, Shape, Spot, What};
 use faraday_text::Text;
 
 use crate::files::FILE_ITEMS;
@@ -209,15 +209,19 @@ impl BackUp {
         // The plan as it is handed over: a key removed since still counts there.
         let mapped = self.kept_mapped()?;
         let away = |w: &What| {
-            let seed = w.words_file_seed().and_then(|i| self.shape().seeds.get(i));
+            let seed = w
+                .seed_stick_file_seed()
+                .and_then(|i| self.shape().seeds.get(i));
             seed.is_some_and(|s| !s.here)
         };
         let mut others = mapped.files_not_made();
         if let Some((_, w)) = others.find(|&(at, w)| !made_here(at, w)) {
             return Some(Refusal::FileNotWritten(self.file_label(w)));
         }
-        if let Some(w) = holds_at(&mapped.map, At::Files).into_iter().find(away) {
-            return Some(Refusal::FileNeedsKey(self.file_label(w)));
+        let on_a_stick = |s: &&Spot| matches!(s.at, At::Stick(..) | At::Files);
+        let mut kept = mapped.map.iter().filter(on_a_stick);
+        if let Some((w, _)) = kept.find_map(|s| s.holds.iter().find(|(w, _)| away(w))) {
+            return Some(Refusal::FileNeedsKey(self.file_label(*w)));
         }
         let empty = |s: &Spot| matches!(s.at, At::Stick(..) | At::Files) && s.holds.is_empty();
         let empty = mapped.map.iter().any(empty);

@@ -26,7 +26,7 @@ use crate::{BackUp, From, Out, Own, Refusal};
 
 /// The plan with the key and its wallet in a vault, whose stick keeps `beside` too, and a stick of
 /// `alone` at another place.
-fn plan(beside: &[What], alone: &[What]) -> Answers {
+pub(super) fn plan(beside: &[What], alone: &[What]) -> Answers {
     let secret = |w: &What| (*w, Tag::Secret);
     let spot = |at, holds: Vec<What>| Spot {
         at,
@@ -48,7 +48,7 @@ fn plan(beside: &[What], alone: &[What]) -> Answers {
     }
 }
 
-/// Invariant: A plan that keeps a codex32 string, seed words or a passphrase as a file on a stick, alone or beside a vault, makes no checklist and no Lock and write, and the line names the file; without the file it makes one.
+/// Invariant: A plan that keeps a codex32 string or a Krux code as a file on a stick, alone or beside a vault, makes no checklist and no Lock and write, and the line names the file; without the file it makes one.
 /// Regression: The plan was locked and written although nothing made such a file, so its stick was empty and the session's keys were gone.
 /// Owner: app
 #[test]
@@ -65,7 +65,7 @@ fn a_plan_with_a_file_on_a_stick_stops_before_the_lock() {
         })
     };
     let string = written(KeyForm::Codex32, Piece::Part(29), Writing::Codex32String);
-    let words = written(KeyForm::Words, Piece::Whole, Writing::Words);
+    let krux = What::kef_code(0);
     let begun = |answers: &Answers| {
         let view = with(shelf(policy, answers));
         let cx = on(&view, &held);
@@ -78,12 +78,7 @@ fn a_plan_with_a_file_on_a_stick_stops_before_the_lock() {
         Some(Refusal::FileNotWritten(file)) => Some(file.clone()),
         _ => None,
     };
-    for answers in [
-        plan(&[], &[string]),
-        plan(&[], &[words]),
-        plan(&[], &[What::PassphraseFile(0)]),
-        plan(&[What::PassphraseFile(0)], &[]),
-    ] {
+    for answers in [plan(&[], &[string]), plan(&[], &[krux]), plan(&[krux], &[])] {
         let (drawn, pressed, locks) = begun(&answers);
         let named = file(&drawn).expect("the file is named");
         assert!(!named.is_empty());

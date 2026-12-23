@@ -248,6 +248,16 @@ pub(crate) fn place_files_vault() -> Result<Vec<u8>, Text> {
     plan_vault("spending", "Place files vault", Some(PLACE_FILES))
 }
 
+/// The plan [`place_seeds_vault`] keeps: at the first place the words on paper and a stick of them with
+/// the description, and at the second a stick of the SeedQR.
+const PLACE_SEEDS: &str = "seeds 1000\nplaces 2\nsplit 0\nwallet 1000\nsoftware 00000\nform 10\nomit 0\nvault 0 1\nsticks 0 00\nspot place0 w0\nspot place1\nspot stick0.0 file0 wallettxt\nspot stick1.0 qrfile0\n";
+
+/// A vault under the test passphrase holding test key 1, the Spending wallet and a backup plan
+/// kept for it with a file of the seed on a stick at each of two places.
+pub(crate) fn place_seeds_vault() -> Result<Vec<u8>, Text> {
+    plan_vault("spending", "Place seeds vault", Some(PLACE_SEEDS))
+}
+
 /// The plan [`place_shares_vault`] keeps: the seed's words on paper at the first place, and a stick
 /// of one share of the description at each of three, the second's a picture.
 const PLACE_SHARES: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 00000\nform 10\nomit 1\nvault 0 100\nsticks 0 000\nspot place0 w0\nspot place1\nspot place2\nspot stick0.0 sharetxt0\nspot stick1.0 shareqr1\nspot stick2.0 sharetxt2\n";

@@ -60,8 +60,8 @@ pub use faraday_templates::flow::{
 };
 pub use flow::{
     AccountLine, AddressLine, ChipLine, ChoiceLine, ConfirmLine, ConfirmTicks, FlowPress,
-    FlowSheet, KeepLine, KeyLine, LeadLine, NoticeLine, PressOf, Question, RegisterLine, ShowFlow,
-    fill,
+    FlowSheet, KeepLine, KeyLine, LeadLine, NoticeLine, PlainLine, PressOf, Question, RegisterLine,
+    ShowFlow, fill,
 };
 /// The container's own Continue, for a test to read. Only a dev-dependency turns it on.
 #[cfg(feature = "test-support")]

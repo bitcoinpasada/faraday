@@ -335,6 +335,10 @@ where
     /// fill places it as the flow's dialog where Cancel's question does not stand.
     fn notice_line(&self, view: &View<'_>, show: &Show<'_>)
         -> Option<NoticeLine<<Self as ShowFlow>::Press>> { None }
+    /// A secret file the flow saves unencrypted once the person holds for it (F129). The fill places
+    /// Save without encryption? as the flow's dialog; the flow draws none of it.
+    fn plain_line(&self, view: &View<'_>, show: &Show<'_>)
+        -> Option<PlainLine<<Self as ShowFlow>::Press>> { None }
     /// The wallet the session held back for the wallet confirmation sheet (F254, F132), with
     /// the flow's presses for its hold and its Cancel. The sheet's rows are worked out once when
     /// the wallet is held (`confirm::WalletConfirm::of`); the fill places the sheet (the keys,

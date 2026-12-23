@@ -1,5 +1,5 @@
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{AtLock, Ctx, Flow, Holds, Ticket, View, WaitingSet, WalletId};
+use faraday_kernel::{AtLock, Ctx, Flow, HoldDone, Holds, Ticket, View, WaitingSet, WalletId};
 use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
 use faraday_present::FlowPress;
 use faraday_present::board::Naming;
@@ -8,6 +8,7 @@ use crate::board::{BoardState, BoardView};
 use crate::checklist::{self, Marks, Row};
 use crate::codex32::Codex;
 use crate::codex32::set::SetStep;
+use crate::plain_files::{HeldFor, PlainAsk};
 use crate::shape::{kept_key, seed_fingerprints, shape_of};
 use crate::{From, Out, Press, Step};
 
@@ -188,6 +189,12 @@ pub struct BackUp {
     /// them.
     #[lock(session)]
     puts: WaitingSet<usize>,
+    /// The holds kept for the seeds' files the plan has on sticks, each with the one file it is for.
+    #[lock(session)]
+    plain_holds: Lost<Vec<(HeldFor, HoldDone)>>,
+    /// The hold asked for such a file.
+    #[lock(session)]
+    plain_asked: Lost<Option<PlainAsk>>,
     /// The last thing the board added to the map since the plan was last saved, and where.
     #[lock(session)]
     added: Lost<Option<(At, What)>>,
@@ -316,6 +323,8 @@ impl BackUp {
             sending: Lost::new(|| None),
             putting: Lost::new(|| None),
             puts: WaitingSet::default(),
+            plain_holds: Lost::new(Vec::new),
+            plain_asked: Lost::new(|| None),
             added: Lost::new(|| None),
             view: Lost::new(|| None),
             paper: Lost::new(Vec::new),
@@ -603,6 +612,12 @@ impl BackUp {
 
     pub(crate) fn note_added(&mut self, at: At, what: What) {
         self.added.set(Some((at, what)));
+    }
+
+    /// The board's last press is undone: the first `edits` stay, and `added` is what it added last.
+    pub(crate) fn edits_back(&mut self, edits: usize, added: Option<(At, What)>) {
+        self.edits.truncate(edits);
+        self.added.set(added);
     }
 
     /// Whether a Krux code can be made of seed `i`: 12 or 24 words of the English list, a lookup
@@ -956,6 +971,7 @@ impl BackUp {
         self.copies.set(copies);
         self.rows.set(rows);
         self.mapped.set(Some(mapped));
+        self.holds_prune();
         // The files the plan now asks for, read against the Outbox as it stands.
         self.files_reread(cx);
         self.keep_open();
@@ -1026,6 +1042,44 @@ impl BackUp {
             self.marks_mut().kef.retain(|i| !unscanned.contains(i));
             self.remark();
         }
+    }
+
+    /// The hold kept for `file`.
+    pub(crate) fn plain_hold(&self, file: &HeldFor) -> Option<&HoldDone> {
+        let mut holds = self.plain_holds.iter();
+        holds.find(|(f, _)| f == file).map(|(_, hold)| hold)
+    }
+
+    /// How many holds are kept.
+    #[cfg(test)]
+    pub(crate) fn plain_held_count(&self) -> usize {
+        self.plain_holds.len()
+    }
+
+    /// A hold held for `file` is kept.
+    pub(crate) fn plain_held(&mut self, file: HeldFor, hold: HoldDone) {
+        self.plain_holds.push((file, hold));
+    }
+
+    /// The holds of the files `stays` says stay; the others go.
+    pub(crate) fn plain_holds_keep(&mut self, stays: impl Fn(&HeldFor) -> bool) {
+        if !self.plain_holds.is_empty() {
+            self.plain_holds.retain(|(f, _)| stays(f));
+        }
+    }
+
+    /// The hold asked for now.
+    pub(crate) fn plain_asked(&self) -> Option<&PlainAsk> {
+        self.plain_asked.as_ref()
+    }
+
+    pub(crate) fn set_plain_asked(&mut self, ask: Option<PlainAsk>) {
+        self.plain_asked.set(ask);
+    }
+
+    pub(crate) fn take_plain_asked(&mut self) -> Option<PlainAsk> {
+        self.plain_asked.as_ref()?;
+        self.plain_asked.take()
     }
 
     /// A Lock and write puts its files in the Outbox: what it is to hand over, and the asks.

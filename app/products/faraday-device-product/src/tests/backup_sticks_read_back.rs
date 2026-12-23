@@ -567,25 +567,25 @@ fn another_a() -> String {
     strings.find(named).expect("string A")
 }
 
-/// Invariant: A plan with the passphrase as a file on a stick, on a stick of its own or beside the vault, makes no checklist: Continue is refused on the plan with the file's name, nothing is locked, and with the file taken off the plan goes on.
-/// Regression: The plan was locked, the stick was written empty and read written, and the key was let go: the passphrase was in no backup.
+/// Invariant: A plan with the seed's Krux code as a file on a stick, on a stick of its own or beside the vault, makes no checklist: Continue is refused on the plan with the file's name, nothing is locked, and with the file taken off the plan goes on.
+/// Regression: The plan was locked, the stick was written empty and read written, and the key was let go: the code was in no backup.
 /// Owner: app
 #[test]
 fn a_file_no_stick_would_get_stops_the_plan() {
-    a_passphrase_file_stops_the_plan(false);
+    a_krux_file_stops_the_plan(false);
 }
 
-/// Invariant: A passphrase as a file on the stick that keeps the vault makes no checklist either, and the vault's own file does not stand for it.
-/// Regression: The stick was not empty, so it read written with the vault alone and the passphrase's file was on none.
+/// Invariant: A Krux code as a file on the stick that keeps the vault makes no checklist either, and the vault's own file does not stand for it.
+/// Regression: The stick was not empty, so it read written with the vault alone and the code's file was on none.
 /// Owner: app
 #[test]
 fn a_file_beside_a_vault_that_no_stick_would_get_stops_the_plan() {
-    a_passphrase_file_stops_the_plan(true);
+    a_krux_file_stops_the_plan(true);
 }
 
-/// The passphrase put as a file on the vault's stick (`beside`) or on one of its own: Continue makes no
+/// The seed's Krux code put as a file on the vault's stick (`beside`) or on one of its own: Continue makes no
 /// checklist and says why, nothing is locked, and with the file off its stick the plan goes on.
-fn a_passphrase_file_stops_the_plan(beside: bool) {
+fn a_krux_file_stops_the_plan(beside: bool) {
     let mut run = at_the_plan_with_a_passphrase();
     run.watch_text();
     board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
@@ -601,7 +601,13 @@ fn a_passphrase_file_stops_the_plan(beside: bool) {
     } else {
         Zone::NewStick(0)
     };
-    add(&mut run, Thing::Pass(0), zone);
+    for step in [
+        BoardPress::Menu(Chip::List(Thing::Seed(0))),
+        BoardPress::MenuVerb(Verb::Kef),
+        BoardPress::MenuTo(zone),
+    ] {
+        board(&mut run, step);
+    }
     forward(&mut run);
     let why = EN.backup_file_not_written.replace("{}", "");
     let lines = run.page_lines();
@@ -610,12 +616,45 @@ fn a_passphrase_file_stops_the_plan(beside: bool) {
     assert!(run.fixtures.kept().is_none(), "nothing is locked");
     // The rest of the plan stands: the file off its stick is all it takes.
     let zones = [zone, Zone::Files(0, 0), Zone::Files(0, 1)];
-    let off = |z| own(BackUp::Board(Box::new(BoardPress::Off(z, Thing::Pass(0)))));
+    let off = |z| own(BackUp::Board(Box::new(BoardPress::Off(z, Thing::Kef(0)))));
     let on = zones.into_iter().find(|&z| {
         run.scroll_to(&off(z));
         has(&run, &off(z))
     });
     press(&mut run, &off(on.expect("the file is still on its stick")));
+    forward(&mut run);
+    assert!(has(&run, &own(BackUp::Open(Item::Templates))));
+}
+
+/// Invariant: A passphrase put as a file on a stick asks at once for the hold that saves it without encryption, by the file's name: Escape takes it off the plan again; put there once more and held for, it stays, and the plan goes on.
+/// Regression: Nothing was asked, so a secret went on the plan as a plain file with no word of what that means.
+/// Owner: app
+#[test]
+fn a_passphrase_put_on_a_stick_asks_for_its_hold() {
+    let mut run = at_the_plan_with_a_passphrase();
+    run.watch_text();
+    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    board(&mut run, BoardPress::Customize);
+    // The vault's stick is the place's first.
+    let off = BoardPress::Off(Zone::Files(0, 1), Thing::Pass(0));
+    let off = own(BackUp::Board(Box::new(off)));
+    let hold = own(BackUp::Plain(faraday_backup::PlainPress::Hold));
+    for held in [false, true] {
+        add(&mut run, Thing::Pass(0), Zone::NewStick(0));
+        let lines = run.page_lines();
+        assert!(lines.iter().any(|l| l.contains("passphrase-")), "{lines:?}");
+        let titled = lines.join(" ").contains(EN.plain_title);
+        assert!(titled, "held {held}: {lines:?}");
+        if held {
+            run.hold(&hold);
+        } else {
+            run.input(Input::Key(Key::Escape));
+        }
+        run.rest();
+        assert!(!has(&run, &hold), "the sheet is put away");
+        run.scroll_to(&off);
+        assert_eq!(has(&run, &off), held, "{:?}", run.page_lines());
+    }
     forward(&mut run);
     assert!(has(&run, &own(BackUp::Open(Item::Templates))));
 }

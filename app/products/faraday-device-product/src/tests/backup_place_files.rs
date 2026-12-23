@@ -1,9 +1,10 @@
-//! The public files a wallet's plan keeps on sticks at places, by the presses a person makes, for a
-//! plan a vault kept (`docs/BACKUP-FLOW.md` §17.12 item 6): Lock and write makes them, and each is
-//! read off the stick of its own place.
+//! The files a wallet's plan keeps on sticks at places, by the presses a person makes, for a plan a
+//! vault kept (`docs/BACKUP-FLOW.md` §17.12 item 6): Lock and write makes them, a seed's under a hold of
+//! its own, and each is read off the stick of its own place.
 
 #![cfg(test)]
 
+use faraday_backup::{PlainPress, Press as BackUp};
 use faraday_strings::EN;
 
 use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
@@ -14,8 +15,9 @@ use super::coins_moved::{on_testnet, the_card_from_the_vault};
 use super::{back_up_continue, with_a_vault_given};
 
 /// The files on each of the sticks `names`, put in one after another once the plan of `vault` was
-/// locked and written, with everything of its checklist done.
-fn written(vault: Vec<u8>, names: &[&str]) -> Vec<Vec<(String, Vec<u8>)>> {
+/// locked and written, with everything of its checklist done; `held` are the files whose hold Lock and
+/// write asks for, in turn.
+fn written(vault: Vec<u8>, names: &[&str], held: &[&str]) -> Vec<Vec<(String, Vec<u8>)>> {
     let given = with_a_vault_given(vault, (1366, 768, 96), None);
     let mut run = on_testnet(given, Some([7; 32]));
     the_card_from_the_vault(&mut run);
@@ -35,6 +37,15 @@ fn written(vault: Vec<u8>, names: &[&str]) -> Vec<Vec<(String, Vec<u8>)>> {
     run.scroll_to(&forward);
     run.touch(&forward);
     run.rest();
+    for file in held {
+        assert!(run.fixtures.kept().is_none(), "nothing is locked yet");
+        let lines = run.page_lines();
+        let titled = lines.join(" ").contains(EN.plain_title);
+        assert!(titled, "{lines:?}");
+        assert!(lines.iter().any(|l| l.contains(file)), "{file}: {lines:?}");
+        let hold = BackUp::Plain(PlainPress::Hold);
+        run.hold(&super::back_up(faraday_present::FlowPress::Own(hold)));
+    }
     assert_eq!(after_the_lock(&run).page(), backup_flow_page());
     let (_kit, next) = sticks_put_in(&run, names);
     let on = |stick: &&str| {
@@ -80,7 +91,7 @@ fn descriptor_of(id: &str) -> String {
 #[test]
 fn each_places_stick_holds_its_files_of_the_description() {
     let vault = faraday_testkit::place_files_vault().expect("a vault");
-    let sticks = written(vault, &["stick", "stick2"]);
+    let sticks = written(vault, &["stick", "stick2"], &[]);
     let descriptor = descriptor_of("spending");
     let bare = descriptor.split('#').next().expect("a descriptor");
     assert_eq!(names(&sticks[0]), ["spending-descriptor.txt"]);
@@ -99,7 +110,7 @@ fn each_places_stick_holds_its_files_of_the_description() {
 #[test]
 fn each_places_stick_holds_its_share() {
     let vault = faraday_testkit::place_shares_vault().expect("a vault");
-    let sticks = written(vault, &["stick", "stick2", "stick3"]);
+    let sticks = written(vault, &["stick", "stick2", "stick3"], &[]);
     let files = [
         "savings-share-1-of-3.txt",
         "savings-share-2-of-3.png",
@@ -122,4 +133,30 @@ fn each_places_stick_holds_its_share() {
         let held = shares.iter().filter(|s| s.contains(&key)).count();
         assert_eq!(held, 2, "{key}");
     }
+}
+
+/// Invariant: On the device, a kept plan with the seed's words beside the description on one place's stick and its SeedQR on another's asks at Lock and write for a hold for each, by its name, and nothing is locked before the last; the two sticks written then hold just those files, and each gives the seed's words.
+/// Regression: Nothing made a seed's file for a place: its stick was put away empty and read written, and the key was gone.
+/// Owner: app
+#[test]
+fn each_places_stick_holds_its_file_of_the_seed() {
+    let vault = faraday_testkit::place_seeds_vault().expect("a vault");
+    let seed = faraday_testkit::test_seeds()[0];
+    let descriptor = descriptor_of("spending");
+    let fp = descriptor.split(['[', '/']).nth(1).expect("its key");
+    let files = [format!("seed-{fp}.txt"), format!("seedqr-{fp}.png")];
+    let files = [files[0].as_str(), files[1].as_str()];
+    let sticks = written(vault, &["stick", "stick2"], &files);
+    // A public file may stand beside a secret on a place's stick.
+    let mut first = names(&sticks[0]);
+    first.sort_unstable();
+    assert_eq!(first, [files[0], "spending-descriptor.txt"]);
+    assert_eq!(names(&sticks[1]), files[1..]);
+    assert_eq!(says(&sticks[0], files[0]), format!("{}\n", seed.words));
+    let number = |w| {
+        let n = faraday_bip::bip39::Language::English.index_of(w);
+        format!("{:04}", n.expect("a word"))
+    };
+    let words: String = seed.words.split(' ').map(number).collect();
+    assert_eq!(says(&sticks[1], files[1]), words);
 }

@@ -464,6 +464,13 @@ pub fn place_files_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::place_files_vault()?)
 }
 
+/// A vault under the test vault's passphrase holding test key 1, the Spending wallet and a backup
+/// plan kept for it: the seed's words and the description on a stick at the first of two places, and its SeedQR
+/// as a picture on one at the second.
+pub fn place_seeds_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::place_seeds_vault()?)
+}
+
 /// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
 /// plan kept for it: a share of the description on a stick at each of three places.
 pub fn place_shares_vault() -> Result<Vec<u8>, KitError> {

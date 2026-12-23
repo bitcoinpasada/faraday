@@ -9,6 +9,7 @@ mod checklist;
 mod files;
 mod kind;
 mod pictures;
+mod seed;
 mod sheets;
 mod stick;
 
@@ -20,5 +21,6 @@ pub use files::{
 };
 pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use pictures::{Codes, Picture, part_line, pictures, pngs, specter_diy_parts, wallet_label};
+pub use seed::{seed_stick_name, seedqr_png};
 pub use sheets::{Built, vault_shares};
 pub use stick::{OnStick, StickFile, on_stick};

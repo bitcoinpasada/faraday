@@ -114,6 +114,8 @@ pub enum Own {
     StickFileGone,
     /// A press on the sheet that asks what the seeds' records keep before Save into.
     Keep(KeepPress),
+    /// A press on **Save without encryption?**.
+    Plain(crate::PlainPress),
     /// The answer to the question whether to replace the strings a vault holds under the names of
     /// the plan's.
     Replace(bool),
@@ -446,6 +448,8 @@ pub enum KeepPress {
 pub enum Press {
     /// A press on the sheet that asks what the seeds' records keep.
     Keep(KeepPress),
+    /// A press on **Save without encryption?**.
+    Plain(crate::PlainPress),
     /// The answer to the question whether to replace the strings a vault holds.
     Replace(bool),
     /// Change the plan.
@@ -573,6 +577,7 @@ impl core::convert::From<Press> for Own {
             Press::ChangePlan => Own::ChangePlan,
             Press::AddPassphrase => Own::AddPassphrase,
             Press::Keep(k) => Own::Keep(k),
+            Press::Plain(p) => Own::Plain(p),
             Press::Replace(yes) => Own::Replace(yes),
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),

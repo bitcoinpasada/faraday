@@ -693,8 +693,14 @@ and matched. A write made on the stick visit page does not count
   by **Lock and write** itself, once the vaults are sealed, and handed
   over once every one is in the Outbox; one that does not come to be
   stops the lock, naming the file, and takes the others out again
-  (`stick_files.rs`). A secret's file there (a seed's words, SeedQR or
-  passphrase, a codex32 string, a Krux code) is not made on next yet
+  (`stick_files.rs`). A seed's words, SeedQR and passphrase kept there are
+  made with them, each let out by the hold held for that one file
+  (`plain_files.rs`): asked at the drop on the board, else at **Lock and
+  write**, one file at a time before the vaults are asked. The hold is kept
+  while the file is on a stick of the plan and its key is loaded, and goes
+  with the backup and at a lock; a file whose key is not loaded stops the
+  plan by name, and so does the SeedQR of words that are not English. A
+  codex32 string's or a Krux code's file there is not made on next yet
   (§17.12 item 6): Make the checklist and **Lock and write** refuse it,
   naming the file. Past the lock the flow
   asks again: a stick owed a file, one whose file is gone, one whose seed's

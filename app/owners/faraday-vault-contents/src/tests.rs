@@ -3167,7 +3167,7 @@ fn key_page(h: &Held) -> State {
     state
 }
 
-/// Invariant: Save to a stick offers a key's words and its SeedQR under neutral names (`seed-1.txt`, `seedqr-1.png`, no fingerprint), holds no bytes of either until Save is held, and then writes both to the Outbox as secrets let out; an unticked line is not written and Cancel writes nothing.
+/// Invariant: Save to a stick offers a key's words and its SeedQR under neutral names (`seed-1.txt`, `seedqr-1.png`, no fingerprint), holds no bytes of either until Save is held, and then writes both to the Outbox as secrets let out, the SeedQR titled with the seed's fingerprint; an unticked line is not written and Cancel writes nothing.
 /// Regression: Save wrote a seed to the Outbox without the hold, kept the words in the popup's state, or wrote a line the person had unticked.
 /// Owner: app
 #[test]
@@ -3198,7 +3198,15 @@ fn save_to_a_stick_makes_a_keys_words_and_seedqr_only_at_the_hold() {
     assert_eq!(written[0].0, "seed-1.txt");
     assert_eq!(written[0].1, format!("{WORDS}\n").into_bytes());
     assert_eq!(written[1].0, "seedqr-1.png");
-    assert!(written[1].1.starts_with(&[0x89, b'P', b'N', b'G']));
+    // The picture is Back up's own, titled with the seed's fingerprint.
+    let c = faraday_app_test::test_compute();
+    let m = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, WORDS);
+    let m = m.expect("words");
+    let fp = faraday_keys::identity::fingerprint_of_mnemonic(c, &m, "").expect("a fingerprint");
+    let code = faraday_codec::seedqr::encode_seedqr(c, &m).expect("a code");
+    let fp = faraday_keys::fp_text(fp);
+    let picture = faraday_present::wallet_files::seedqr_png(c, &code, m.word_count(), &fp);
+    assert!(written[1].1[..] == picture.expose()[..]);
     // Both answered: what waits for the stick is said once.
     let mut said = 0;
     for (_, _, _, reply) in written {

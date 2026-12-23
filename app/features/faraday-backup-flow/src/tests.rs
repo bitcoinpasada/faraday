@@ -7,7 +7,8 @@ use faraday_text::Text;
 use crate::edit::{self, Declined, PlaceSlots, Rules, remove_place};
 use crate::kind::Kind;
 use crate::plan::{Plan, Target, VaultPlan, stick_target, target_stick};
-use crate::seed_names::{seed_stick_file_of, seed_stick_name};
+use crate::seed_names::seed_stick_file_of;
+use faraday_present::wallet_files::seed_stick_name;
 
 mod boot_part_stick;
 mod checked_stick_sheet;
