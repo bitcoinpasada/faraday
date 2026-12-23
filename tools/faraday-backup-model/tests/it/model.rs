@@ -251,7 +251,7 @@ pub struct Model {
     pub did: BTreeSet<&'static str>,
     /// The thing last moved past the lock, the vault it was in and the one it went to, if any.
     moved: Option<(Thing, Zone, Option<Zone>)>,
-    /// What each vault held before the backup.
+    /// What each vault held before the backup under way was begun.
     first: BTreeMap<Id, Vec<Kept>>,
     /// What the flow's plans put in each vault, now or earlier.
     put: BTreeMap<Id, BTreeSet<Want>>,
@@ -1484,6 +1484,13 @@ impl Model {
             self.met.clear();
             self.proved.clear();
             self.readied = false;
+            // What a backup left unfinished put in a vault was there before this one.
+            if !look.said.begun && look.flow.is_none() {
+                self.first = self.closed.clone();
+                let open = look.open.iter().map(|o| (o.id, o.holds.clone()));
+                self.first.extend(open);
+                self.put.clear();
+            }
             self.m.area(back(Own::Begin {
                 wallet: w.0,
                 from: faraday_backup::From::Wallet,
