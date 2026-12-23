@@ -173,12 +173,10 @@ fn with_the_time_set(mut run: Run) -> Run {
 #[test]
 fn show_the_descriptor_opens_the_wallets_code() {
     let mut run = back_ups_plan_on(Run::start_at(1366, 768, 96));
-    for p in [BoardPress::Software] {
-        let p = board(p);
-        assert!(seek(&mut run, &|q| *q == p), "{:?}", run.texts());
-        run.touch(&p);
-        run.rest();
-    }
+    let software = board(BoardPress::Software);
+    assert!(seek(&mut run, &|p| *p == software), "{:?}", run.texts());
+    run.touch(&software);
+    run.rest();
     press(&mut run, &back_up_continue());
     press(&mut run, &own(B::Open(Item::Templates)));
     press(&mut run, &back_up_continue());

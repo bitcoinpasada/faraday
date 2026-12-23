@@ -139,3 +139,24 @@ pub(super) fn vaults_kept(run: &Run) -> Vec<Vec<String>> {
         })
         .collect()
 }
+
+/// The one file of the sticks written in `next` whose name ends with `end`: the stick it is on and
+/// its bytes, which are those the lock of `run` kept under that name.
+pub(super) fn the_kept_file(run: &Run, next: &Run, end: &str) -> (StickId, Vec<u8>) {
+    let written = next.fixtures.written().iter();
+    let mut named = written.filter(|(_, name, _)| name.as_str().ends_with(end));
+    let (stick, name, _) = named
+        .next()
+        .unwrap_or_else(|| panic!("{end} is on no stick: {:?}", next.texts()));
+    assert!(named.next().is_none(), "{end} is written once");
+    let bytes = next.fixtures.on_stick(stick, name.as_str());
+    let bytes = bytes.expect("a file written is on the stick").to_vec();
+    let kept = run.fixtures.kept().expect("the lock kept the session");
+    let kept = kept.outbox.iter().find(|(n, _)| n == name);
+    let (_, kept) = kept.expect("the file was kept for the stick");
+    assert!(
+        !bytes.is_empty() && bytes == *kept.expose(),
+        "{name:?} is whole"
+    );
+    (stick.clone(), bytes)
+}
