@@ -175,7 +175,7 @@ pub(super) fn press(run: &mut Run, p: &Press) {
 
 /// A new wallet of the key in the session, backed up on paper alone: the templates printed, the
 /// words typed back, the envelopes ready.
-fn backed_up_on_paper(run: Run, words: &str) -> Run {
+pub(super) fn backed_up_on_paper(run: Run, words: &str) -> Run {
     let own = |p: BackUp| back_up(FlowPress::Own(p));
     let mut run = making_a_wallet_on(run);
     for _ in 0..3 {

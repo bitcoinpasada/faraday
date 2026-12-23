@@ -2,7 +2,8 @@
 //! `held.rs`): made before a vault is sealed for each key the session holds, taken off once a copy
 //! that covers the record's key is written, and at an unlock only where a lock of this session made
 //! the mark in that very file. Only this module changes a mark that is there already; a record put
-//! into a vault is marked as it is made (`key_record_flags`).
+//! into a vault is marked as it is made (`key_record_flags`), and that mark is this session's too
+//! ([`saved`]).
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{self, Read as Session};
@@ -67,7 +68,10 @@ impl Marks {
 
     /// Record `record` of open vault `open`, opened from the file `from`, is marked for `keys`:
     /// afresh when `fresh`, else added to a mark this session made in that file or for this seal.
-    /// A mark from an earlier session stays unknown here.
+    /// A mark from an earlier session stays unknown here. A mark this session made in that file
+    /// is for `keys` too from now on, whatever this seal does: one that writes nothing leaves
+    /// that file as the vault, and its mark must not come off while one of them waits (the
+    /// condition `main` states above its `note_sealed_for`, as keys here go one at a time).
     fn note(
         &mut self,
         (open, vault, from): (VaultId, [u8; 32], Option<[u8; 32]>),
@@ -75,6 +79,10 @@ impl Marks {
         keys: &[[u8; 32]],
         fresh: bool,
     ) {
+        let its = |s: &&mut Sealed| s.vault == vault && s.record == record && Some(s.file) == from;
+        for mark in self.sealed.iter_mut().filter(its) {
+            add(&mut mark.keys, keys);
+        }
         let waiting = self
             .waiting
             .iter()
@@ -88,11 +96,7 @@ impl Marks {
                 None => return,
             },
         };
-        for key in keys {
-            if !all.contains(key) {
-                all.push(*key);
-            }
-        }
+        add(&mut all, keys);
         self.waiting.push(Waiting {
             open,
             vault,
@@ -102,7 +106,8 @@ impl Marks {
     }
 
     /// Open vault `open` was sealed into the file whose SHA-256 is `file`: the marks made in it are
-    /// that file's. A seal that writes nothing ties none.
+    /// that file's. A seal that writes nothing ties none ([`Marks::note`] has added its keys to
+    /// the file the vault stays in).
     pub(crate) fn sealed(&mut self, open: Option<VaultId>, file: [u8; 32]) {
         let (its, rest): (Vec<Waiting>, Vec<Waiting>) = core::mem::take(&mut self.waiting)
             .into_iter()
@@ -125,6 +130,15 @@ impl Marks {
             .rev()
             .find(|s| s.vault == vault && s.record == record && s.file == file)
             .map(|s| s.keys.as_slice())
+    }
+}
+
+/// Adds each of `more` that `keys` does not have.
+fn add(keys: &mut Vec<[u8; 32]>, more: &[[u8; 32]]) {
+    for key in more {
+        if !keys.contains(key) {
+            keys.push(*key);
+        }
     }
 }
 
@@ -161,28 +175,22 @@ fn of_its_words(
         .collect()
 }
 
-/// Costs a comparison of two hashes for each held key and each key record, and a parse of the words
-/// of either the first time. Before open vault `id` is sealed: every key record of a held key's
-/// words says so, whichever passphrase it stores, as a pending record holds every key of its words
-/// (`main`'s `held_sweep`). A key whose hold a backup flow keeps is not among them. A vault marked
-/// anew is changed.
-pub(crate) fn before_seal(state: &mut State, id: VaultId, cx: &Ctx<'_>) {
-    let session = cx.view.session;
-    let held: Vec<faraday_keys::KeyId> = session
+/// The identities of the session's keys that wait for their backup, those whose hold a backup flow
+/// keeps left out.
+fn waiting_here(session: &dyn Session) -> Vec<faraday_keys::KeyId> {
+    session
         .key_ids()
         .into_iter()
         .filter(|k| session.hold_is_stored(*k))
         .filter_map(|k| identity(session, k))
-        .collect();
-    let store = &mut state.open.store;
-    let Some(vault) = store.vault_id(id) else {
-        return;
-    };
-    if held.is_empty() || !writable(store, id) {
-        return;
-    }
-    let from = store.opened_digest(id);
-    let rows: Vec<Row> = store
+        .collect()
+}
+
+/// Costs a comparison of two hashes for each of `held` and each key record of open vault `id`, and
+/// a parse of the words of either the first time. The key records of the words of `held`.
+fn rows(store: &OpenVaults, id: VaultId, held: &[faraday_keys::KeyId], cx: &Ctx<'_>) -> Vec<Row> {
+    let session = cx.view.session;
+    store
         .records(id)
         .of(kind::KEY)
         .filter_map(|(at, r)| {
@@ -194,9 +202,58 @@ pub(crate) fn before_seal(state: &mut State, id: VaultId, cx: &Ctx<'_>) {
                 .collect();
             (!its.is_empty()).then(|| (at, flags(r), key_record_id(r), its))
         })
-        .collect();
+        .collect()
+}
+
+/// The ids of the key records of open vault `id` that say their backup is pending.
+pub(crate) fn marked_in(store: &OpenVaults, id: VaultId) -> Vec<[u8; 32]> {
+    let records = store.records(id);
+    let marked = records.of(kind::KEY).filter(|(_, r)| pending(*r));
+    marked.filter_map(|(_, r)| key_record_id(r)).collect()
+}
+
+/// Costs what [`before_seal`] costs. A record of this session was put into open vault `id`, which
+/// said `before` of its key records that their backup is pending ([`marked_in`]): one that says so
+/// and was not among them was marked now, for the keys here of its words that wait. Its mark comes
+/// off at an unlock as one the lock makes does; `main` took it for an earlier session's, so a key
+/// saved before its backup, and backed up with the vault locked, was held for good.
+pub(crate) fn saved(state: &mut State, id: VaultId, before: &[[u8; 32]], cx: &Ctx<'_>) {
+    let store = &state.open.store;
+    let Some(vault) = store.vault_id(id) else {
+        return;
+    };
+    if marked_in(store, id).iter().all(|r| before.contains(r)) {
+        return;
+    }
+    let from = store.opened_digest(id);
+    for (_, was, record, its) in rows(store, id, &waiting_here(cx.view.session), cx) {
+        if let Some(record) = record
+            && was & BACKUP_PENDING != 0
+            && !before.contains(&record)
+        {
+            let at = (id, vault, from);
+            state.pending_marks.note(at, record, &its, true);
+        }
+    }
+}
+
+/// Costs a comparison of two hashes for each held key and each key record, and a parse of the words
+/// of either the first time. Before open vault `id` is sealed: every key record of a held key's
+/// words says so, whichever passphrase it stores, as a pending record holds every key of its words
+/// (`main`'s `held_sweep`). A key whose hold a backup flow keeps is not among them. A vault marked
+/// anew is changed.
+pub(crate) fn before_seal(state: &mut State, id: VaultId, cx: &Ctx<'_>) {
+    let held = waiting_here(cx.view.session);
+    let store = &mut state.open.store;
+    let Some(vault) = store.vault_id(id) else {
+        return;
+    };
+    if held.is_empty() || !writable(store, id) {
+        return;
+    }
+    let from = store.opened_digest(id);
     let mut changed = false;
-    for (at, was, record, its) in rows {
+    for (at, was, record, its) in rows(store, id, &held, cx) {
         let fresh = was & BACKUP_PENDING == 0;
         if let Some(record) = record {
             state

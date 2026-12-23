@@ -242,10 +242,28 @@ fn a_copy_takes_the_keys_line_out_of_the_plans() {
     assert_eq!(now, Some("places 1\nheld 01020304\n"));
 }
 
+/// The marks of `from` as the next start reads them.
+fn over_a_lock(from: &Marks) -> Marks {
+    let mut carried = Carried::empty();
+    from.carry(&mut carried);
+    Marks::start(&mut carried)
+}
+
 /// The vault sealed while `before` held, its marks carried over a lock, and its file (or `other`,
-/// another copy of it) unlocked while `after` is the session. Whether the mark is still there.
-fn unlocked(view: &TestView, flags: u8, before: &Words, after: &Words, same_file: bool) -> bool {
-    let (mut state, id) = vault(view, None, flags);
+/// another copy of it) open again, the unlock not read yet.
+fn open_again(view: &TestView, flags: u8, before: &Words, same_file: bool) -> (State, VaultId) {
+    let (state, id) = vault(view, None, flags);
+    locked_and_opened(view, state, id, before, same_file)
+}
+
+/// [`open_again`] of the vault open in `state`.
+fn locked_and_opened(
+    view: &TestView,
+    mut state: State,
+    id: VaultId,
+    before: &Words,
+    same_file: bool,
+) -> (State, VaultId) {
     before_seal(&mut state, id, &lent(view, before));
     assert!(marked(&state, id));
     let file = reopened(&mut state, id, "a.kdbx", 1);
@@ -255,9 +273,13 @@ fn unlocked(view: &TestView, flags: u8, before: &Words, after: &Words, same_file
     let digest = next.open.store.opened_digest(now).expect("its digest");
     let written = if same_file { digest } else { [9; 32] };
     state.pending_marks.sealed(Some(id), written);
-    let mut carried = Carried::empty();
-    state.pending_marks.carry(&mut carried);
-    next.pending_marks = Marks::start(&mut carried);
+    next.pending_marks = over_a_lock(&state.pending_marks);
+    (next, now)
+}
+
+/// [`open_again`], unlocked while `after` is the session. Whether the mark is still there.
+fn unlocked(view: &TestView, flags: u8, before: &Words, after: &Words, same_file: bool) -> bool {
+    let (mut next, now) = open_again(view, flags, before, same_file);
     opened(&mut next, now, &lent(view, after));
     marked(&next, now)
 }
@@ -288,4 +310,66 @@ fn an_unlock_clears_only_this_sessions_mark_once_every_key_has_its_copy() {
     );
     let typed = Words::with(&[("one", Typed)]);
     assert!(unlocked(&view, 0, &one, &typed, true), "no copy");
+}
+
+/// Invariant: A vault closed with nothing written, or its changes lost, keeps its mark at the next unlock while another passphrase that waited as it closed has no copy, here or not; once that one has its copy too the mark comes off.
+/// Regression: The mark was noted for the first passphrase alone, as only a seal that wrote a file noted the second, so the first one's backup took it off and the second signed after a restart with no backup.
+/// Owner: app
+#[test]
+fn a_vault_closed_unwritten_keeps_its_mark_for_each_key_that_waited() {
+    let view = TestView::device().with_selftest_passed();
+    let one = Words::with(&[("one", Waits)]);
+    let two = Words::with(&[("two", Waits)]);
+    let one_done = Words::with(&[("one", Copied)]);
+    let all_done = Words::with(&[("one", Copied), ("two", Copied)]);
+    for lost in [false, true] {
+        let (mut state, id) = open_again(&view, 0, &one, true);
+        if lost {
+            // The mark is off the open vault, and the seal that would have written it again is not
+            // made: the file still says the key waits.
+            opened(&mut state, id, &lent(&view, &one_done));
+            assert!(!marked(&state, id));
+        }
+        before_seal(&mut state, id, &lent(&view, &two));
+        assert!(marked(&state, id));
+        let changed = state.open.each().iter().any(|o| o.changes > 0);
+        assert_eq!(changed, lost, "a vault with nothing new is not written");
+
+        state.pending_marks = over_a_lock(&state.pending_marks);
+        opened(&mut state, id, &lent(&view, &one_done));
+        assert!(
+            marked(&state, id),
+            "the second waits, not here; lost {lost}"
+        );
+        opened(&mut state, id, &lent(&view, &all_done));
+        assert!(!marked(&state, id));
+    }
+}
+
+/// Invariant: The mark a key is saved with while it waits comes off at the unlock of the file its vault was sealed into, once the key has its copy; one that was in the vault before, for a key not here, stays beside it.
+/// Regression: Only a mark the lock made was this session's, so a key saved before its backup and backed up with the vault locked was held after every restart, as on main.
+/// Owner: app
+#[test]
+fn the_mark_a_key_was_saved_with_comes_off_as_the_locks_does() {
+    let view = TestView::device().with_selftest_passed();
+    let one = Words::with(&[("one", Waits)]);
+    let one_done = Words::with(&[("one", Copied)]);
+    // Saved beside the words alone, whose mark an earlier session left, or into a vault without.
+    for earlier in [false, true] {
+        let mut state = start(&view);
+        let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+        if earlier {
+            put(&mut state, id, None, BACKUP_PENDING);
+        }
+        let cx = lent(&view, &one);
+        let fp = one.keys.all().next().expect("the key").fingerprint;
+        let record = crate::save::key_record(KeyId::minted(0), fp, true, &[], &cx);
+        let staged = faraday_keys::vault::Staged::Held(record.expect("its record"));
+        assert!(crate::update::put_staged(&mut state, Some(id), staged, false, &cx).is_ok());
+        let (mut next, now) = locked_and_opened(&view, state, id, &one, true);
+        assert!(marked(&next, now));
+        opened(&mut next, now, &lent(&view, &one_done));
+        let pending = crate::pending::marked_in(&next.open.store, now);
+        assert_eq!(pending.len(), usize::from(earlier));
+    }
 }

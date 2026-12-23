@@ -1125,7 +1125,8 @@ pub(crate) fn target(state: &State, vault: Option<VaultId>) -> Option<VaultId> {
     }
 }
 
-/// A record put in open vault `vault`, else the current one, with every check of a put: the vault
+/// Costs what `pending::saved` costs where the record is a key's that waits for its backup. A
+/// record put in open vault `vault`, else the current one, with every check of a put: the vault
 /// is open, not sealing, asked first for a share of a set it holds (unless `also`), and has room.
 pub(crate) fn put_staged(
     state: &mut State,
@@ -1150,6 +1151,7 @@ pub(crate) fn put_staged(
     if !also && state.open.store.relates(v, &staged) {
         return Err(PutRefusal::AsksFirst);
     }
+    let marked = crate::pending::marked_in(&state.open.store, v);
     match faraday_vault_contents::apply(
         &mut state.open.store,
         cx.compute,
@@ -1158,6 +1160,7 @@ pub(crate) fn put_staged(
         Edit::Copy(staged),
     ) {
         Ok(_) => {
+            crate::pending::saved(state, v, &marked, cx);
             state.open.edited(v);
             Ok(v)
         }

@@ -16,7 +16,7 @@ use faraday_vault_contents::Press as Contents;
 
 use super::backup_flow_way_in::{kept_by, lock_now};
 use super::backup_lock_write::{forward, save_into_from, write_to_sticks_from};
-use super::backup_release::{key_back_at, locked_with};
+use super::backup_release::{backed_up_on_paper, key_back_at, locked_with};
 use super::backup_vault_save::{planned, vault_unlocked};
 use super::new_key_shares::not_backed_up;
 use super::vaults_marks::to_vaults;
@@ -72,8 +72,15 @@ fn waits_after_a_fresh_start(vault: Vec<u8>) -> bool {
 /// Owner: app
 #[test]
 fn a_key_saved_in_a_vault_without_a_backup_waits_after_a_restart() {
+    let (carry, _) = locked_in_a_vault();
+    assert!(waits_after_a_fresh_start(vault_of(&carry)));
+}
+
+/// What a lock kept of a key made here and saved in the vault with no backup done, and the key's
+/// words.
+fn locked_in_a_vault() -> (Carry, String) {
     // Unlocked, the vault's contents are the page.
-    let (mut run, _) = held_beside_a_vault();
+    let (mut run, words) = held_beside_a_vault();
     for press in [
         (|c: &Contents| matches!(c, Contents::Add)) as fn(&Contents) -> bool,
         |c| matches!(c, Contents::SaveKey(_, _, false)),
@@ -83,7 +90,22 @@ fn a_key_saved_in_a_vault_without_a_backup_waits_after_a_restart() {
         run.rest();
     }
     lock_now(&mut run);
-    assert!(waits_after_a_fresh_start(vault_of(&kept_by(&run))));
+    (kept_by(&run), words)
+}
+
+/// Invariant: A vault that was locked while its key's backup was written says the backup is done once it is unlocked and locked again: after a restart that kept nothing, its key waits for nothing.
+/// Regression: The mark was taken off the vaults open as the copy was written alone, so a vault locked then held its key for good (main 1f9ca48db).
+/// Owner: app
+#[test]
+fn a_vault_locked_while_its_key_was_backed_up_gives_back_a_key_that_signs() {
+    let (carry, words) = locked_in_a_vault();
+    let mut run = key_back_at(SIZE, Path::new(""), &words, carry);
+    assert!(not_backed_up(&mut run), "{:?}", run.texts());
+    let mut run = backed_up_on_paper(run, &words);
+    assert!(!not_backed_up(&mut run), "{:?}", run.texts());
+    let mut run = vault_unlocked(run);
+    lock_now(&mut run);
+    assert!(!waits_after_a_fresh_start(vault_of(&kept_by(&run))));
 }
 
 /// Invariant: The vault that Back up's Lock and write sealed says the backup is done: unlocked after a restart that kept nothing, its key waits for nothing.
