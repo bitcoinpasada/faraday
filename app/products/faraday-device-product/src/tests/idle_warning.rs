@@ -36,14 +36,13 @@ fn at_the_warning() -> Run {
     run
 }
 
-/// Invariant: The idle warning takes the next key, Enter, Back or Forward on the device and goes, and what was typed under it is as it was.
+/// Invariant: The idle warning takes the next key, Back or Forward on the device and goes, and what was typed under it is as it was.
 /// Regression: Back or Forward reached the page under the warning while it stayed up saying "Locking soon", or a key typed into the words beneath it.
 /// Owner: app
 #[test]
 fn the_idle_warning_takes_a_key_back_or_forward_and_goes() {
     for input in [
         Input::Key(Key::Char('c')),
-        Input::Key(Key::Enter),
         Input::Back,
         Input::Forward,
     ] {

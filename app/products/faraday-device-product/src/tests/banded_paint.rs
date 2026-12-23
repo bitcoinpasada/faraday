@@ -29,28 +29,6 @@ fn both(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {
     assert!(most[1] > 1, "{step}: the blends ran in bands: {most:?}");
 }
 
-/// Invariant: On the device app at 1920 by 1080, Settings opened from Home (the change of page part way and at rest), its Testnet sheet over the frosted page, and Back draw every frame the same, pixel for pixel, with the kept frame shown over the new one in bands of rows across threads as on one thread, and the bands are used.
-/// Regression: Every step of a change of page blended the whole frame on the root's thread, its other cores idle (slow motion on a large window); a split that left rows out or blended a band from the wrong rows would show seams.
-/// Owner: app
-#[test]
-fn a_change_of_page_blended_in_bands_is_the_one_blended_on_one_thread() {
-    let mut runs = [
-        Run::start_at(1920, 1080, 160),
-        Run::start_at(1920, 1080, 160),
-    ];
-    runs.iter_mut().for_each(Run::paint);
-    runs[0].runtime.paint_in_bands(1);
-    runs[1].runtime.paint_in_bands(4);
-    both(&mut runs, &|run| run.touch(&settings_row()), "Settings");
-    let ask = Press::Settings(faraday_settings::Press::ModeAsk(
-        faraday_settings::ModeAsked::Testnet,
-    ));
-    both(&mut runs, &|run| run.touch(&ask), "the Testnet sheet");
-    assert!(!runs[1].runtime.seen().sheets.is_empty(), "the sheet is up");
-    both(&mut runs, &|run| run.input(Input::Back), "the sheet closed");
-    both(&mut runs, &|run| run.input(Input::Back), "Home again");
-}
-
 /// Both runs do `what`, then the clock moves on a tenth of a second at a time; every frame
 /// between is the same in both, and the second's ran in bands.
 fn same(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {

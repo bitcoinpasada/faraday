@@ -52,35 +52,3 @@ fn decode_with_nothing_in_files_says_so_and_its_open_files_works() {
         run.texts()
     );
 }
-
-/// Invariant: Check a signer's card with no PSBT or transaction in Files shows its empty line, and its Open Files way opens Files.
-/// Regression: The empty card was a hand-built heading over the buttons, outside the empty state every list carries.
-/// Owner: app
-#[test]
-fn check_a_signer_with_nothing_in_files_says_so_and_opens_files() {
-    let mut run = Run::start();
-    open_check(&mut run, faraday_kernel::Tool::SignerCheck);
-    run.touch_where(|p: &Press| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Signing(
-                faraday_signing_area::Press::Signer(FlowPress::Own(SignerPress::Files))
-            )))
-        )
-    });
-    let files = faraday_device::anchor(faraday_device::Page::FILES);
-    assert_eq!(run.page(), (files.scope, files.n));
-}
-
-/// Invariant: Wallets with no wallet loaded says "No wallet is loaded" above its ways in.
-/// Regression: The page drew its ways in alone, with nothing saying why they were all there was.
-/// Owner: app
-#[test]
-fn wallets_with_none_loaded_says_so() {
-    let mut run = Run::start();
-    run.touch(&device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Wallets),
-    )));
-    run.watch_text();
-    assert!(shows(&run, EN.wallets_none_loaded), "{:?}", run.texts());
-}

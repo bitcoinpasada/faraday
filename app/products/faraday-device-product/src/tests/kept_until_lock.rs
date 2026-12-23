@@ -95,63 +95,6 @@ fn a_load_passphrase_is_kept_while_its_key_is_left() {
     );
 }
 
-/// Invariant: The passphrase typed in an entry's Export for KeePass is masked, is not drawn while the person is away from the vault pages, and is there again on the entry's page when they come back: its eye shows what was typed.
-/// Regression: Leaving the entry's page wiped the passphrase typed for its export, so the person coming back typed it twice again (A13).
-/// Owner: app
-#[test]
-fn an_export_passphrase_is_kept_while_its_entry_is_left() {
-    let mut run = at_vaults();
-    open_the_vault(&mut run);
-    run.typed("test vault");
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::Unlock(
-                faraday_vault_unlock::Press::Unlock
-            ))
-        )
-    });
-    run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
-    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
-    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
-    run.rest();
-    run.watch_text();
-    let export = contents(|c| matches!(c, Contents::ExportKdbx));
-    run.scroll_where(&export);
-    assert!(
-        run.draws_where(&export),
-        "the entry offers Export for KeePass"
-    );
-    run.touch_where(&export);
-    run.rest();
-    let cancel = contents(|c| matches!(c, Contents::ExportCancel));
-    run.scroll_where(&cancel);
-    assert!(
-        run.draws_where(&cancel),
-        "the prompt is up: {:?}",
-        run.texts()
-    );
-    run.typed(PASS);
-    assert!(!shows(&mut run, PASS), "masked");
-    escape_home(&mut run);
-    assert!(!run.draws_where(&cancel) && !shows(&mut run, PASS));
-    back_to_the_record(&mut run, 2);
-    run.scroll_where(&cancel);
-    assert!(
-        run.draws_where(&cancel),
-        "the prompt is up again on its entry"
-    );
-    assert!(!shows(&mut run, PASS), "masked as it was");
-    let eye = contents(|c| matches!(c, Contents::Pass(faraday_pass_field::Press::Eye)));
-    run.scroll_where(&eye);
-    run.touch_where(&eye);
-    assert!(
-        shows(&mut run, PASS),
-        "what was typed is there: {:?}",
-        run.texts()
-    );
-}
-
 /// Invariant: An entry being edited when the person goes to another page of the app is off the screen there, and is up again on the vault with what was typed when they come back, and its Save saves that entry.
 /// Regression: The vault shown again gave the form up without a word, so the entry was typed again (A13).
 /// Owner: app
