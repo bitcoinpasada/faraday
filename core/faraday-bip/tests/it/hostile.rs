@@ -11,7 +11,7 @@ use faraday_bip::miniscript::descriptor::DescriptorPublicKey;
 use faraday_bip::musig::{
     AggNonce, PartialSig, PubNonce, SecNonce, parse_musig_expr, parse_tr_musig,
 };
-use faraday_bip::policy::{WalletPolicy, parse_script_descriptor};
+use faraday_bip::policy::{PolicyKey, WalletPolicy, parse_script_descriptor};
 use faraday_bip::silent_wallet::{self, SilentWallet};
 use faraday_bip::slip39::{self, Share};
 use faraday_bip::{address, coldcard, multisig_config, silent, slip132, wif, xkey};
@@ -302,4 +302,94 @@ fn hostile_seed_parts() {
             let _ = Share::parse(t);
         },
     );
+}
+
+/// Every extended key `text` gives a cosigner's reader, by any of the ways it reads a key file.
+fn cosigners(text: &str) -> Vec<PolicyKey> {
+    let mut keys: Vec<PolicyKey> = SignerRecord::parse(text)
+        .map(|r| r.key)
+        .into_iter()
+        .collect();
+    for line in coldcard::cosigner_keys(text) {
+        keys.push(PolicyKey::parse(&line).expect("a key of an export reads as a line"));
+    }
+    for line in text.lines() {
+        if let Some(Ok(line)) = slip132::key_line(line) {
+            // The key alone where its origin is one the policy reader refuses.
+            let key = line.text.rsplit(']').next().unwrap_or_default();
+            keys.push(PolicyKey::parse(key).expect("a key read reads again"));
+        }
+        keys.extend(PolicyKey::parse(line));
+    }
+    keys
+}
+
+/// Invariant: No damaged cosigner's key file makes its readers panic or hang, and each key read from one is a key of the undamaged file; a BSMS record that still verifies says what the undamaged one says.
+/// Regression: A key's checksum is not compared, so a mistyped or altered key joins a wallet as another cosigner.
+/// Owner: domain
+#[test]
+fn hostile_key_file() {
+    let bsms = include_str!("../../../../fuzz/corpus/key_file/bsms-signer-3.txt");
+    let record = SignerRecord::parse(bsms).expect("the seed is a record");
+    record.verify().expect("the seed verifies");
+    let signed = record.signed_text();
+    let line = include_str!("../../../../fuzz/corpus/key_file/origin-xpub.txt");
+    for (seed, keys) in [
+        (bsms, 1),
+        (&*format!("{bsms}\n{bsms}"), 1),
+        (line, 1),
+        (
+            include_str!("../../../../fuzz/corpus/key_file/slip132-zpub.txt"),
+            1,
+        ),
+        (
+            include_str!("../../../../fuzz/corpus/key_file/coldcard-multisig.json"),
+            3,
+        ),
+    ] {
+        let mut known: Vec<_> = cosigners(seed).iter().map(|k| *k.xpub()).collect();
+        known.dedup();
+        assert_eq!(known.len(), keys, "the keys of a seed");
+        let signed = signed.clone();
+        sweep("key_file", &[seed.as_bytes()], move |b| {
+            let Some(t) = text(b) else { return };
+            for key in cosigners(t) {
+                assert!(known.contains(key.xpub()), "another key: {}", key.xpub());
+                assert_eq!(PolicyKey::parse(&key.key_text()).as_ref(), Ok(&key));
+            }
+            if let Ok(record) = SignerRecord::parse(t)
+                && record.verify().is_ok()
+            {
+                assert_eq!(record.signed_text(), signed, "another record");
+            }
+        });
+    }
+}
+
+/// Invariant: No key of a sound checksum over damaged bytes makes the key line readers panic or hang, and one that reads is exactly the bytes it is written from.
+/// Regression: A field of the key (its depth, parent or chain code) is dropped or filled in when its version is rewritten, so the key read is another one.
+/// Owner: domain
+#[test]
+fn hostile_key_file_bytes() {
+    let line = include_str!("../../../../fuzz/corpus/key_file/origin-xpub.txt").trim();
+    let zpub = include_str!("../../../../fuzz/corpus/key_file/slip132-zpub.txt").trim();
+    for seed in [line, zpub] {
+        let (origin, key) = seed.split_once(']').expect("an origin");
+        let bytes = bitcoin::base58::decode_check(key).expect("a checksum");
+        let origin = format!("{origin}]");
+        assert!(matches!(slip132::key_line(seed), Some(Ok(_))));
+        sweep("key_file", &[&bytes], move |b| {
+            let key = bitcoin::base58::encode_check(b);
+            for line in [format!("{origin}{key}"), key] {
+                if let Some(Ok(read)) = slip132::key_line(&line) {
+                    let plain = read.text.rsplit(']').next().unwrap_or_default();
+                    let plain = bitcoin::base58::decode_check(plain).expect("a checksum");
+                    assert_eq!(plain[4..], b[4..], "another key");
+                }
+                if let Ok(read) = PolicyKey::parse(&line) {
+                    assert_eq!(read.xpub().encode()[..], *b, "another key");
+                }
+            }
+        });
+    }
 }
