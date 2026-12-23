@@ -17,9 +17,9 @@ fn vault(store: &mut OpenVaults) -> VaultId {
         [1; 16],
         Text::of("t"),
         faraday_vault::Cost {
-            memory_kib: 64 * 1024,
-            passes: 3,
-            lanes: faraday_vault::file::LANES,
+            memory_kib: *faraday_vault::kdbx::MEMORY_KIB.start(),
+            passes: 1,
+            lanes: 1,
         },
         SecretText::of("abc"),
         Zeroizing::new([9; SEAL_RANDOM_LEN]),

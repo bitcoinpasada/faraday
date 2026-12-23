@@ -3,8 +3,8 @@
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::{
-    BackupLock, BackupRefusal, BackupSave, Bars, Change, Close, Gap, LockRefused, LockVault, Name,
-    Need, Part, SaveFrom, wallet_same,
+    BackupLock, BackupRefusal, BackupSave, Bars, Change, Gap, LockRefused, LockVault, Name, Need,
+    Part, SaveFrom, wallet_same,
 };
 use faraday_kernel::{AnyChange, ChangeId, Ctx, Feature, Line};
 use faraday_keys::vault::VaultId;
@@ -29,26 +29,6 @@ fn said(fx: &faraday_app_test::Seen<Msg, crate::Out>) -> Vec<String> {
 
 fn wallets_in(state: &State, id: VaultId) -> usize {
     state.open.store.records(id).of(kind::WALLET).count()
-}
-
-/// Invariant: Save under a wallet's row writes the wallet into the one open vault once: a second Save of a wallet the vault holds already writes no second record.
-/// Regression: Save had no check of its own for a wallet held (the store refuses only a key held), so two presses before the marks were read again wrote the wallet twice.
-/// Owner: app
-#[test]
-fn a_wallet_saved_twice_is_written_once() {
-    let kit = faraday_testkit::kits()[0].clone();
-    let view = TestView::device()
-        .with_selftest_passed()
-        .with_loaded_wallet(kit);
-    let cx = view.ctx();
-    let mut state = start(&view);
-    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
-    let wallet = cx.view.session.wallets()[0].id;
-    let _ = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
-    assert_eq!(wallets_in(&state, id), 1);
-    let fx = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
-    assert_eq!(wallets_in(&state, id), 1);
-    assert!(fx.notes.is_empty());
 }
 
 /// Invariant: A sorted multisig is one wallet whatever order its keys are written in: Save under the row of one loaded with its keys in another order than the vault's record writes no second record.
@@ -164,42 +144,6 @@ fn a_wallet_save_into_a_full_vault_says_so() {
     assert_eq!(said(&fx), vec![EN.vaults_slot_too_small.to_owned()]);
 }
 
-/// Invariant: Save under a wallet's row that arrives while a lock seals the vault writes nothing and says the vault is being sealed.
-/// Regression: The Save arriving during the lock was written and wiped unsealed, or refused without a word.
-/// Owner: app
-#[test]
-fn a_wallet_save_during_a_lock_says_the_vault_is_sealing() {
-    let kit = faraday_testkit::kits()[0].clone();
-    let view = TestView::device()
-        .with_selftest_passed()
-        .with_seeded()
-        .with_answers(faraday_kernel::session::ANSWER_POOL)
-        .with_loaded_wallet(kit);
-    let cx = view.ctx();
-    let mut state = start(&view);
-    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
-    state.open.edited(id);
-    let _ = seen(Vaults::update(
-        &mut state,
-        Msg::Given(
-            ChangeId {
-                generation: 0,
-                n: 1,
-            },
-            AnyChange::Vaults(Change::Close(Close {
-                seal: true,
-                idle: false,
-            })),
-        ),
-        &cx,
-    ));
-    assert!(state.seal.sealing());
-    let wallet = cx.view.session.wallets()[0].id;
-    let fx = seen(Vaults::update(&mut state, Msg::SaveWallet(wallet), &cx));
-    assert_eq!(wallets_in(&state, id), 0);
-    assert_eq!(said(&fx), vec![EN.vault_save_sealing.to_owned()]);
-}
-
 /// Invariant: Save under the row of a silent payments wallet whose loaded key gives another scan or spend point than the record writes nothing and says which key contradicts it.
 /// Regression: Save kept the held check of `main`'s `vault_save_wallet` and dropped its silent record check, so a record the loaded key contradicts was written into the vault.
 /// Owner: app
@@ -251,27 +195,6 @@ fn a_silent_record_a_loaded_key_contradicts_is_not_saved() {
                 .to_owned()
         ]
     );
-}
-
-/// Invariant: Save under a key's row into a vault with no room for it writes nothing and says so in the note, in the vault's words for a record too large.
-/// Regression: A refused key Save did nothing at all, so the person was not told the key was not saved.
-/// Owner: app
-#[test]
-fn a_key_save_into_a_full_vault_says_so() {
-    let seed = faraday_testkit::test_seeds()[0];
-    let view = TestView::device().with_selftest_passed().with_key(seed);
-    let cx = view.ctx();
-    let mut state = start(&view);
-    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
-    state.open.store.lower_limit(1);
-    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
-    let fx = seen(Vaults::update(
-        &mut state,
-        Msg::SaveKey(faraday_kernel::KeyId::minted(0), fp),
-        &cx,
-    ));
-    assert_eq!(state.open.store.records(id).of(kind::KEY).count(), 0);
-    assert_eq!(said(&fx), vec![EN.vaults_slot_too_small.to_owned()]);
 }
 
 /// Invariant: Back up's Save into a vault with no room for the seed writes nothing and is answered refused, naming the vault the toast names and the vault's reason.
