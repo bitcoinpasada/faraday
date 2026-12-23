@@ -11,7 +11,6 @@
 //!   after the lock"; so is a placed paper, file or public chip (not a vault) on Chip, on Zone
 //!   with nothing held, on Off and on Form.
 
-use faraday_forms::Form as KeyForm;
 use faraday_kernel::{Ctx, View};
 use faraday_plan::{Answers, At, Edit, Found, MAX_PLACES, Mapped, Shape, Spot, What};
 use faraday_strings::EN;
@@ -723,17 +722,4 @@ fn partials_ask<H: Host>(h: &mut H, cx: &Ctx<'_>) {
     };
     let off = rebuilds && !whole.is_empty();
     h.board_mut().partials = Some((line, off));
-}
-
-/// The plan `a` read back, without the Krux code of a seed that is here and cannot have one (a
-/// seed loaded another way since). A seed not loaded keeps its code. `refused(i)` says whether
-/// seed `i` is here and refused one.
-pub fn kef_dropped(mut a: Answers, refused: &dyn Fn(usize) -> bool) -> Answers {
-    for spot in a.map.iter_mut().flatten() {
-        spot.holds.retain(|(w, _)| match w {
-            What::Written(c) if c.form == KeyForm::Krux => !refused(c.seed),
-            _ => true,
-        });
-    }
-    a
 }

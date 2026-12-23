@@ -5,6 +5,8 @@ use faraday_kernel::Public;
 use faraday_plan::{Answers, Item, Mapped, Shape};
 use faraday_text::Text;
 
+use crate::files::FilesFor;
+
 /// What a title says, without its words: the words are `present`'s.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -103,8 +105,11 @@ pub(crate) struct Marks {
     pub(crate) skipped: Vec<(usize, usize)>,
     /// The seeds whose Krux code was checked (and its drawn copy scanned, where it is on Paper).
     pub(crate) kef: Vec<usize>,
-    /// The files the sheets' and the public files' Make put in the Outbox, by item.
-    pub(crate) files: Vec<(Item, Vec<Text>)>,
+    /// The files the sheets' and the public files' Make put in the Outbox, by item, with what
+    /// they were made for.
+    pub(crate) files: Vec<(Item, FilesFor, Vec<Text>)>,
+    /// What the sheets' or the public files' Make last asked for, until its files are listed.
+    pub(crate) asked: Option<(Item, FilesFor)>,
     /// The items whose files are each in the Outbox now.
     pub(crate) out: Vec<Item>,
     /// The items whose files the wallet's backup flow wrote to sticks past the lock, as it

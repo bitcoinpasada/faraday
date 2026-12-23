@@ -47,7 +47,9 @@ impl Of {
     }
 }
 
-/// What the last comparison found, as the card says it.
+/// What the last comparison found, as the card says it. What it says of a copy being typed goes once
+/// the copy is typed on or changed, not at a Space after the last word, which is taken at its last
+/// letter.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Found {
     /// The copy matches.
@@ -55,7 +57,7 @@ pub(crate) enum Found {
     /// The copy differs, as the line says.
     Differs(Text),
     /// The words typed are not a copy to compare yet, as the line says: a box is empty, or its
-    /// word is on no list. It goes with the next key or press.
+    /// word is on no list.
     Refused(Text),
 }
 
@@ -388,6 +390,14 @@ impl Copy {
     /// once the last is taken, a passphrase at Enter; the key's words or passphrase stay in the
     /// key store, which says only whether they match.
     pub(crate) fn key(&mut self, of: Of, key: Key, place: Option<usize>, cx: &Ctx<'_>) -> bool {
+        let types = match key {
+            Key::Char(c) => !c.is_whitespace(),
+            Key::Backspace | Key::Delete => true,
+            _ => false,
+        };
+        if types {
+            self.found = None;
+        }
         let Some(check) = self.check_mut(of) else {
             return false;
         };
@@ -734,6 +744,7 @@ impl crate::BackUp {
         let Some(of) = self.open_copy() else {
             return;
         };
+        self.copy_mut().found = None;
         if let Some(grid) = self.copy_mut().check_mut(of).and_then(WordCheck::grid_mut) {
             let _ = faraday_word_grid::update(grid, msg, cx);
         }

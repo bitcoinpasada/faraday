@@ -1,13 +1,12 @@
 //! **Back up this key** on a key's details opens the backup of the wallet picked for the key on
 //! that key's own item (`docs/WALLETS.md` §13).
 
-use faraday_app_test::{TestView, seen};
+use faraday_app_test::TestView;
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{Carried, Ctx, StepFlow, WalletId};
+use faraday_kernel::{Carried, Ctx, Feature, StepFlow, WalletId};
 use faraday_plan::Item;
 
-use super::{begun, held, items, on};
-use crate::state::Stage;
+use super::{Run, checklist_run, held, items, on, tell, ticked};
 use crate::{BackUp, Out, Own, Page, Step};
 
 /// The fingerprint of test seed `n`.
@@ -17,13 +16,12 @@ fn key(cx: &Ctx<'_>, n: usize) -> Fingerprint {
 }
 
 /// **Back up this key** for test seed `n` on the test wallet.
-fn back_up(flow: &mut BackUp, cx: &Ctx<'_>, n: usize) -> Vec<Out> {
+fn back_up(state: &mut Run, cx: &Ctx<'_>, n: usize) -> Vec<Out> {
     let own = Own::BeginKey {
         wallet: WalletId::minted(0),
         key: key(cx, n),
     };
-    assert!(flow.refuses(&own, &cx.view).is_none());
-    seen(flow.own(own, cx)).outs
+    tell(state, cx, own).outs
 }
 
 /// Invariant: Back up this key on a wallet of several keys opens the backup under way as it stands, on that key's copy item, where every item before it is done; an item before it not done stays before it, and opening ticks nothing. With no backup under way the wallet's backup begins on its plan.
@@ -35,33 +33,28 @@ fn back_up_this_key_opens_that_keys_item_and_ticks_nothing() {
     let held = held("Savings", true, 0);
     let cx = on(&view, &held);
 
-    let (mut fresh, _) = <BackUp as StepFlow>::start(&mut Carried::empty(), &cx);
+    let (mut fresh, _) = <BackUp as Feature>::start(&mut Carried::empty(), &cx);
     let outs = back_up(&mut fresh, &cx, 1);
     assert!(matches!(
         outs.as_slice(),
         [Out::Open(Page::Backup), Out::Begun { .. }]
     ));
-    assert_eq!(fresh.stage(), Stage::Plan);
+    assert_eq!(fresh.inner().at(), Step::Plan);
 
-    let mut flow = begun(&cx);
-    assert!(flow.forward(&cx).is_ok());
-    let ticked = |flow: &BackUp| -> Vec<Item> {
-        let done = flow.rows().iter().filter(|r| r.done);
-        done.map(|r| r.item).collect()
-    };
+    let mut state = checklist_run(&cx);
     // The templates are to do first: the key's item does not open past them.
-    let _ = back_up(&mut flow, &cx, 1);
-    assert_ne!(flow.at(), Step::Item(Item::Copy(1)));
-    assert!(ticked(&flow).is_empty());
+    let _ = back_up(&mut state, &cx, 1);
+    assert_ne!(state.inner().at(), Step::Item(Item::Copy(1)));
+    assert!(ticked(&state).is_empty());
 
-    let _ = flow.own(Own::Next(Item::Templates), &cx);
-    let _ = flow.own(Own::Copied { seed: 0 }, &cx);
-    let was = ticked(&flow);
+    let _ = tell(&mut state, &cx, Own::Next(Item::Templates));
+    let _ = tell(&mut state, &cx, Own::Copied { seed: 0 });
+    let was = ticked(&state);
     assert_eq!(was, [Item::Templates, Item::Copy(0)]);
-    let list = items(&flow);
-    let outs = back_up(&mut flow, &cx, 1);
+    let list = items(state.inner());
+    let outs = back_up(&mut state, &cx, 1);
     assert!(matches!(outs.as_slice(), [Out::Open(Page::Backup)]));
-    assert_eq!(flow.at(), Step::Item(Item::Copy(1)));
-    assert_eq!(ticked(&flow), was, "nothing is ticked and nothing undone");
-    assert_eq!(items(&flow), list);
+    assert_eq!(state.inner().at(), Step::Item(Item::Copy(1)));
+    assert_eq!(ticked(&state), was, "nothing is ticked and nothing undone");
+    assert_eq!(items(state.inner()), list);
 }
