@@ -9,10 +9,10 @@ use faraday_keys::kef::{
     COUNT_MIN, COUNT_SETTING_MAX, DEFAULT_COUNT, DEFAULT_ID_LEN, DEFAULT_VERSION, ID_MAX,
     LONG_ID_LEN, WRITTEN_VERSIONS,
 };
-use faraday_organisms::content::Block;
+use faraday_organisms::content::{Block, EmptyModel};
 use faraday_organisms::{
-    ButtonModel, EmptyModel, FieldEdit, FieldModel, KeyFn, Offered, Pressed, PublicField, RowModel,
-    Shown, Style, SwitchModel, Typing,
+    ButtonModel, FieldEdit, FieldModel, KeyFn, Offered, Pressed, PublicField, RowModel, Shown,
+    Style, SwitchModel, Typing,
 };
 use faraday_port::event::Typed;
 use faraday_strings::Strings;
@@ -283,7 +283,7 @@ impl AtLock for Rounds {
 }
 
 /// The option a typed field of the options is for.
-#[derive(Debug, Public, Copy, PartialEq, Eq)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum OptionField {
     /// The rounds.
     Rounds,
@@ -292,7 +292,7 @@ pub enum OptionField {
 }
 
 /// A press on the options.
-#[derive(Debug, Public, PartialEq)]
+#[derive(Public, PartialEq)]
 pub enum OptionPress {
     /// A version, 20 or 5.
     Version(u8),
