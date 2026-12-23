@@ -115,6 +115,9 @@ pub enum KeyKind {
     Zhuyin,
     /// Hex digits.
     Hex,
+    /// Hex digits, on a page that has more to press than the field (a paperkey's first line, over
+    /// its scan): the small panel's keyboard comes up by a press on the field, not by itself.
+    HexOnPress,
     /// A derivation path.
     Path,
     /// A derivation path whose keyboard never rises by itself on the small panel: the bar's
@@ -126,13 +129,20 @@ pub enum KeyKind {
     TextOnPress,
     /// A Bitcoin address: its keyboard's Shift is base58's other case, and stays on.
     Address,
+    /// A codex32 string, or characters of one.
+    Codex32,
+    /// A codex32 string whose boxes that cannot be read are typed as `?` (`docs/CODEX32.md` §8.4).
+    Codex32Unreadable,
 }
 
 impl KeyKind {
     /// Whether the small panel's keyboard comes up as soon as a field of this kind takes typing.
     #[must_use]
     pub fn rises_by_itself(self) -> bool {
-        !matches!(self, KeyKind::PathByHand | KeyKind::TextOnPress)
+        !matches!(
+            self,
+            KeyKind::PathByHand | KeyKind::TextOnPress | KeyKind::HexOnPress
+        )
     }
 
     /// Whether a press on a field of this kind brings the small panel's keyboard up.

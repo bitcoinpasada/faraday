@@ -237,13 +237,9 @@ fn a_backup_written_releases_no_key_another_wallets_backup_keeps() {
             open
         });
         let mut run = key_back(&kit.0, &words, carry);
-        // Home leads with the backup to finish, which opens Wallets; the tab pressed again shows
-        // the flow left on it.
+        // Home leads with the backup to finish, which opens the flow that keeps the key, its
+        // wallet not loaded.
         run.touch_where(|p| p.kind() == "faraday-home.FinishBackup");
-        run.rest();
-        run.touch(&Press::App(AppPress::Open(crate::Page::Device(
-            faraday_device::Page::WALLETS,
-        ))));
         run.rest();
         assert_eq!(run.page(), backup_flow_page(), "{:?}", run.texts());
         stick(&mut run, true);

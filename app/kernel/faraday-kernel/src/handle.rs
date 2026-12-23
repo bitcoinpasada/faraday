@@ -264,6 +264,9 @@ pub enum ScanFor {
     /// the seed's words or a Krux code, compared by the asker and never loaded or filed; a code
     /// that is no UTF-8 goes up as its bytes whole.
     CheckCopy,
+    /// Back up's Krux code item's Scan my copy: what `CheckCopy` takes. In Practice the scanner
+    /// offers the code made as its sample (`docs/KEF.md` §15.1).
+    CheckKef,
     /// Convert a seed's Check my copy on a SeedQR result (`compact` false) or a CompactSeedQR
     /// one (true): that form of code alone goes up, compared by Convert and never loaded or
     /// filed; every other kind, the other SeedQR form among them, is named on the scanner's line

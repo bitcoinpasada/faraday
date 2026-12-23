@@ -111,8 +111,6 @@ macro_rules! words_screens_backup {
     backup_shown: "Shown",
     /// Text in `backup_body`.
     backup_not_shown: "Not shown",
-    /// Text in `backup_body`.
-    backup_make_button: "Make it",
     /// Row in `backup_body`.
     backup_backup_sheet: "Backup sheet",
     /// Row in `backup_body`.

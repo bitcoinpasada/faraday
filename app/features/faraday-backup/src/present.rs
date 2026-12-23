@@ -5,6 +5,7 @@ use faraday_organisms::board::BoardModel;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, RevealForm, RowModel, Shown, Style};
 use faraday_plan::Item;
+use faraday_present::kef_options::Problem;
 use faraday_present::vault_put::string_letter;
 use faraday_present::{ChipLine, ChoiceLine, FlowPress, LeadLine, ShowFlow, board};
 use faraday_strings::EN;
@@ -108,6 +109,11 @@ impl Worded for Refusal {
             Refusal::KefPassphrase => Line::Fixed(EN.kef_refuse_passphrase),
             Refusal::KefCheckEmpty => Line::Fixed(EN.seed_read_type_passphrase),
             Refusal::SeedNotShown => Line::Fixed(EN.quick_show_first),
+            Refusal::KefOptions(why) => Line::Fixed(match why {
+                Problem::Count => EN.kef_refuse_count,
+                Problem::Id => EN.kef_refuse_id,
+                Problem::Version => EN.kef_refuse_version,
+            }),
             Refusal::KefNotOffered => Line::Fixed(EN.kef_not_offered),
         }
     }
@@ -351,13 +357,14 @@ impl ShowFlow for BackUp {
         })
     }
 
-    /// Blank template's sheet on the quick paper backup.
+    /// Blank template's sheet on the quick paper backup, or the Krux code's Options.
     fn sheet<'s>(
         &'s self,
         view: &View<'s>,
-        _show: &Show<'s>,
+        show: &Show<'s>,
     ) -> Option<faraday_present::FlowSheet<'s, Step, Press>> {
         self.quick_sheet(view)
+            .or_else(|| self.kef_sheet(view, show.strings()))
     }
 
     /// The map of the backup under the rows, once the checklist stands: the plan card is the map

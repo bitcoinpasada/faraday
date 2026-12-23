@@ -391,6 +391,11 @@ impl BackUp {
         self.boarded.set(true);
     }
 
+    /// Whether the quick paper backup under way was made the board's.
+    pub(crate) fn boarded(&self) -> bool {
+        *self.boarded
+    }
+
     /// A vault keeps the wallet's plan for the other key order, which it does not read.
     pub(crate) fn other_order(&self) -> bool {
         *self.other_order
@@ -654,6 +659,15 @@ impl BackUp {
             .get(i)
             .and_then(|&fp| kept_key(view, fp))
             .is_some_and(|k| k.kef_offered())
+    }
+
+    /// The bytes of seed `i`'s words, which the code holds.
+    pub(crate) fn kef_plain(&self, i: usize, view: &View<'_>) -> usize {
+        self.fps
+            .get(i)
+            .and_then(|&fp| kept_key(view, fp))
+            .and_then(|k| k.word_count)
+            .map_or(0, |n| usize::from(n) * 4 / 3)
     }
 
     /// The identifiers the codex32 forms of the plan in hand carry, lower case, for a set made

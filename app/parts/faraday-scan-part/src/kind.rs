@@ -304,7 +304,7 @@ pub fn asked(ask: ScanFor, kind: Kind) -> bool {
         ScanFor::GpgPublic => kind == Kind::Gpg,
         // A backup copy's check compares whatever it reads and never loads it: every read goes
         // to Back up's comparison, which names what is not a SeedQR (`main`'s `copy_scanned`).
-        ScanFor::CheckCopy => true,
+        ScanFor::CheckCopy | ScanFor::CheckKef => true,
         // Convert's Check my copy takes the form of code its result is, and names every other
         // kind on the line, the other SeedQR form among them (`main`'s `convert_copy_scanned`).
         ScanFor::CheckSeedQr { compact } => {

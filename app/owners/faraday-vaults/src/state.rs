@@ -1009,6 +1009,10 @@ pub struct State {
     /// (`VaultAsk::UnlockAndBack`), until that or until the vault pages are left.
     #[lock(public)]
     pub(crate) unlock_back: bool,
+    /// The key whose page is shown once the vault of this file is open (`VaultAsk::KeyPage`),
+    /// until that or until its Unlock or the vault pages are left.
+    #[lock(public)]
+    pub(crate) key_page: Option<(faraday_kernel::FileId, faraday_kernel::feature::KeyMark)>,
     /// A setup code carried through the unlock of the vault it goes into.
     #[lock(kept)]
     pub(crate) setup: crate::setup::Carried,
@@ -1069,6 +1073,7 @@ impl State {
             files_kept: Vec::new(),
             gates: Gates::default(),
             unlock_back: false,
+            key_page: None,
             setup: crate::setup::Carried::default(),
             import_ask: None,
             import_offers: None,

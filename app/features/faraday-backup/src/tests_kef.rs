@@ -263,10 +263,7 @@ fn check_my_code_and_the_scanned_copy_end_the_item() {
     assert!(!texts.iter().any(|t| t == EN.kef_check_my_code));
     let scan = button(&state, &cx, EN.kef_scan_my_copy, Press::KefScan);
     let fx = press_drawn(&mut state, &cx, false, scan);
-    assert!(matches!(
-        fx.outs.as_slice(),
-        [Out::Scan(ScanFor::CheckCopy)]
-    ));
+    assert!(matches!(fx.outs.as_slice(), [Out::Scan(ScanFor::CheckKef)]));
     let _ = route(
         &mut state,
         &cx,

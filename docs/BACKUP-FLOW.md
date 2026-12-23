@@ -413,9 +413,11 @@ its vault and place ("Stick 2 · Vault 1 (Place 1)") as the headline, the
 stick's label and the files written as the supporting line, the time at
 the right. **Unlock {vault}** opens Unlock with the vault picked and
 lands on the key's page, where it signs; for a wallet, the checklist's
-done card (NEW-WALLET §14.6), with nothing For the stick. **Done**, a
-filled button (tonal beside Unlock), leaves the flow as the back arrow
-does.
+done card (NEW-WALLET §14.6), with nothing For the stick. For Secure
+Boot keys it reads **Unlock {vault} for the enrolment files**. It is
+tonal, under the list; **Done**, the card's filled button, leaves the
+flow as the back arrow does.
+**Open:** a wallet's Done card has no **Unlock {vault}** yet.
 
 ### 4.8 Changing the plan
 
@@ -3300,16 +3302,17 @@ the board); Make a copy (Show the SeedQR, Krux code, Blank template and
 its sheet, Make a backup plan, **I wrote them down** refused until the
 seed was shown), Check my copy (Show the seed goes back to Make a copy),
 the Krux code card (no **Not on Paper** on the short path), the end card
-(the first receive address and its code, Show wallet QR, Change the
-plan, Open the wallet); Templates and Envelopes recorded at the match;
+(the plan's three checks, the passphrase recommendation, the first
+receive address and its code, Show wallet QR, Lock, Power off or Quit
+online, Change the plan, Open the wallet); Templates and Envelopes recorded at the match;
 Paper only keeps the words alone; the backup tells `Out::Complete` once
 at the match, and the wallets area hands Make a new wallet its
 `BackedUp` there, so the idle lock returns; leaving keeps the state and
 Begin again reopens the screen left (Check my copy once the copy was
-shown); **Make a backup plan** opens the board from then on.
-**Open:** the checks strip and the wallet chart on the end card, its
-Lock and Power off; the **Continue the backup** labels on Make a new wallet, the key's page
-and Home.
+shown); **Make a backup plan** opens the board from then on, as it was
+left; **Continue the backup** on Home, in the session pane, on the key's
+details and on the wallet's card opens the backup that keeps the key.
+**Open:** the wallet's chart on the end card.
 
 ### 19.1 Which wallets take it
 

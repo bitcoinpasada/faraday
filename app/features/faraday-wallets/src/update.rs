@@ -324,6 +324,16 @@ fn acted(wallet: WalletId, act: Act, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match act {
         Act::Spend => Effects::none().out(Out::SpendFrom(wallet)),
         Act::AddKey => Effects::none().out(Out::AddKey),
+        // Continue the backup: the one left part way, as it was left.
+        Act::BackUp
+            if cx
+                .view
+                .session
+                .wallet(wallet)
+                .is_some_and(|w| cx.view.facts.backups.part_way(w)) =>
+        {
+            Effects::none().out(Out::FinishBackup(wallet))
+        }
         Act::BackUp => Effects::none().out(Out::BackUp(wallet)),
         Act::FinishBackup => Effects::none().out(Out::FinishBackup(wallet)),
         Act::CheckAddress => Effects::none().out(Out::Go(Tool::CheckAddress)),

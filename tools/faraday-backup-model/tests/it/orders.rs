@@ -949,3 +949,101 @@ fn a_good_copy_that_cannot_be_told_leaves_the_round() {
     let did = "filled by the round after a good copy";
     assert!(model.did.contains(did), "{:?}", model.did);
 }
+
+/// Invariant: A string the person took off the plan and deleted from its vault may go from the stick too, with no two strings of its set left, while the vault's file there keeps the seed whole.
+/// Regression: The model asked for two strings of the set, and called the string lost beside the seed itself.
+/// Owner: app
+#[test]
+fn a_string_goes_from_the_vault_that_keeps_its_seed_whole() {
+    let mut steps = vec![Step::OffVault(8_106_279), Step::ByHand];
+    steps.extend([Step::Next(1); 4]);
+    steps.push(Step::MoveBack);
+    let setup = Setup {
+        wallet: Wallet::Codex32,
+        held: true,
+        had: [
+            vec![Had::Gone(0), Had::Gone(1), Had::Gone(2), Had::Old(0)],
+            vec![Had::Old(0), Had::Old(1), Had::Old(2)],
+        ],
+        come: [Come::Whole; 3],
+        lost: false,
+        past: Past {
+            after: 1,
+            steps,
+            bare: true,
+            sparing: true,
+        },
+    };
+    let steps = [
+        Step::Begin,
+        Step::AddVault(0),
+        Step::AddVault(427_767_012),
+        Step::Shift(9_430_031, 14_362_123),
+        Step::Shift(10_210_551, 1_301_308),
+        Step::AddVault(16_285_682),
+        Step::Place(14_411_780, 3_297_184),
+        Step::NoPlan,
+        Step::DropVault(13_085_592),
+        Step::Next(1_061_696),
+        Step::Next(16_215_321),
+        Step::Next(2_630_597),
+        Step::Off(11_714_500),
+        Step::Change,
+        Step::Next(15_152_190),
+        Step::Next(16_693_738),
+        Step::Next(1_947_363),
+        Step::Next(5_494_068),
+    ];
+    let model = Model::run(&setup, &steps, false);
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
+    let left = model.left.last().expect("no last copy of a string went");
+    assert!(left.whole.1 && left.in_vaults.len() < 2, "{left:?}");
+}
+
+/// Invariant: What a backup locked before its end put in a vault was there before the next one is begun: the next one's plan, a passphrase moved to another vault and back, leaves it there, and the stick is written.
+/// Regression: The model took what the first backup had saved for the second's own, and called the stick's seed one its plan took out.
+/// Owner: app
+#[test]
+fn what_an_unfinished_backup_left_was_there_before_the_next() {
+    let setup = Setup {
+        wallet: Wallet::Multisig,
+        held: false,
+        had: [vec![Had::Wallet], Vec::new()],
+        come: [Come::Without(0), Come::Seed, Come::Seed],
+        lost: false,
+        past: Past {
+            after: 1,
+            steps: vec![
+                Step::MoveVault(11_657_642, 2_611_515),
+                Step::ByHand,
+                Step::Next(1),
+                Step::MoveBack,
+            ],
+            bare: true,
+            sparing: true,
+        },
+    };
+    let steps = [
+        Step::Begin,
+        Step::Ready(1),
+        Step::Place(14_300_413, 13_869_528),
+        Step::Next(1),
+        Step::Next(2_853_710),
+        Step::Next(12_381_813),
+        Step::Next(8_534_993),
+        Step::Next(13_510_487),
+        Step::Next(3_474_413),
+        Step::Next(14_912_523),
+        Step::Lock,
+    ];
+    let model = Model::run(&setup, &steps, false);
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
+}

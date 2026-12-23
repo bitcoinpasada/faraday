@@ -175,6 +175,9 @@ pub enum Msg {
     VaultLeads(faraday_kernel::feature::VaultLead),
     /// The scan of a seed ended with Type the words instead: the area that asked for it is told.
     TypeWords,
+    /// The scan ended with Practice's sample for the Krux code item's copy: the area that asked
+    /// for it is told.
+    OwnCode,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT): the area that asked
     /// for the scan is told.
     #[withheld]
@@ -344,6 +347,12 @@ impl Msg {
     #[must_use]
     pub fn sheet_back() -> Msg {
         Msg::Keys(faraday_keys_area::Msg::sheet_back())
+    }
+
+    /// Back over the correction of a codex32 string on Add a key: the string back as typed.
+    #[must_use]
+    pub fn correction_back() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::correction_back())
     }
 
     /// Back from New key's worksheet on its first card: the worksheet is discarded (A13).

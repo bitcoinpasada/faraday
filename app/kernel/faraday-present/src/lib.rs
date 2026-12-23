@@ -10,7 +10,9 @@ pub mod account;
 pub mod aids;
 pub mod backup_row;
 pub mod board;
+pub mod check_string;
 pub mod confirm;
+pub mod correction;
 pub mod descriptor_row;
 pub mod end_card;
 pub mod fee_bump;
@@ -21,6 +23,7 @@ pub mod help;
 pub mod how_view;
 pub mod keep;
 pub mod kef_code;
+pub mod kef_options;
 pub mod key_block;
 pub mod krux_way;
 pub mod lock_read;
@@ -49,6 +52,7 @@ pub mod vault_put;
 pub mod vault_words;
 pub mod wallet_files;
 mod words;
+pub mod worksheet;
 
 /// The kit's press bound and its derive, for a feature's `msg` module, which names no kit crate
 /// (01 §5).
@@ -108,7 +112,7 @@ pub use help::{
     small_panel, text_field_model, text_size, wallet_key_added, ways_model, window_by,
 };
 pub use ots_words::ots_error_words;
-pub use parts::{part_clash, part_problem, parts_in, string_is};
+pub use parts::{part_clash, part_problem, parts_in, parts_in_marked, string_is};
 pub use pick::{PickDecl, PickTake};
 pub use psbt_words::{psbt_error_words, psbt_reason_words, psbt_unchecked_words};
 pub use randomness_row::{own_count, own_nouns, own_status, randomness_row};
@@ -119,6 +123,8 @@ pub use stages::{Page, Present};
 pub use vault_words::{unlock_why, vault_error, vault_export_error, vault_stopped};
 pub use words::{Grid, word_fault, word_grid};
 
+#[cfg(test)]
+mod correction_tests;
 #[cfg(test)]
 mod gate_tests;
 #[cfg(test)]

@@ -116,6 +116,8 @@ pub enum Refusal {
     /// **Krux code** on the quick paper backup for a seed no Krux code is made of: 12 or 24
     /// words of the English list (`docs/KEF.md` §6).
     KefNotOffered,
+    /// A count, an id or a version in the Krux code's options no code is made with.
+    KefOptions(faraday_present::kef_options::Problem),
 }
 
 /// Where an item stands, as its row of Your choices shows it.
@@ -610,6 +612,9 @@ impl StepFlow for BackUp {
 impl BackUp {
     fn own_step(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         match m {
+            // Made the board's by Make a backup plan: the board or the checklist opens again as it
+            // was left (`docs/BACKUP-FLOW.md` §19.3).
+            Own::Begin { wallet, from } if self.boarded() => self.reopen_or_begin(wallet, from, cx),
             Own::Begin { wallet, from } => self.begin_told(wallet, from, cx),
             Own::BeginKey { wallet, key } => self.begin_key(wallet, key, cx),
             Own::Finish { wallet } => self.reopen_or_begin(wallet, crate::From::Wallet, cx),

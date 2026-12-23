@@ -487,7 +487,7 @@ fn back_goes_to_the_card_before_and_leaves_from_the_first() {
 }
 
 /// The change Keep this key sent, and the reply that turns the session's answer into the flow's message.
-fn kept_change(
+pub(crate) fn kept_change(
     s: &mut State,
     v: &TestView,
 ) -> (
@@ -548,7 +548,7 @@ fn a_refused_keep_shows_the_refusal_and_holds_the_check_again() {
     let (taken, reply) = kept_change(&mut s, &v);
     let no = faraday_kernel::session::NotKept {
         why: faraday_keys::Refusal::Duplicate(fp),
-        check: Some(taken.0),
+        check: Some(taken.taken),
     };
     let msg = answered(reply, Err(no));
     send(&mut s, msg, &v);
@@ -590,7 +590,7 @@ fn a_late_answer_to_keep_is_dropped() {
     let (_own, fresh) = kept_change(&mut s, &v);
     let no = faraday_kernel::session::NotKept {
         why: faraday_keys::Refusal::Duplicate(fp),
-        check: Some(taken.0),
+        check: Some(taken.taken),
     };
     let msg = answered(stale, Err(no));
     let fx = seen(<SeedChecks as Feature>::update(&mut s, msg, &v.ctx()));

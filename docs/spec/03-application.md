@@ -786,10 +786,11 @@ composite is the one place the hand-over is written, and its test is one routing
   scanned**, no **Scan my copy** is offered and the item is done once its code is checked (`kef_mark`);
   on the quick paper backup (`docs/BACKUP-FLOW.md` §19) the item is its third card and **Not on Paper**
   is not offered there (**Make a backup plan** changes the plan).
-- **Open:** the Krux code item's: the code's options (version, rounds, id) stay at Krux's defaults (the
-  tool's Options card is not offered on the item); Practice's sample for the scanner; the Backups record
-  of the code (its two file names and status) and reading it back after the lock, so a code made here is
-  kept only until the lock.
+- **Built:** the item's **Options** sheet, before the code is made: the version, the rounds and the id
+  (`faraday_present::kef_options`, whose rules the Krux tool shares); and in Practice the scanner offers
+  the code made as its sample (`ScanFor::CheckKef`).
+- **Open:** the Krux code item's: the Backups record of the code (its two file names and status) and
+  reading it back after the lock, so a code made here is kept only until the lock.
 - **Built:** the copy items' bodies (`faraday-backup`, `copy.rs`; `docs/WALLETS.md` §13): Copy seed
   by hand and a passphrase on paper show the words with their numbers (or the passphrase) through
   the reveal part (`faraday_kernel::reveal::Reveal`, drawn by `faraday_present::reveal::block`,
@@ -925,7 +926,7 @@ composite is the one place the hand-over is written, and its test is one routing
   passphrase and the Seed XOR parts, the scan, the vault, seed files, sheets, public
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
   is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);
-  the quick paper backup; the wallet done card; saving the plan into the open vaults and the
+  the wallet's chart on the quick paper backup's end card; saving the plan into the open vaults and the
   Backups record; a Taproot multisig's split and the flow-kept
   shape of a backup past its lock.
 

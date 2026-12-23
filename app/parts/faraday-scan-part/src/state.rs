@@ -230,6 +230,7 @@ fn secrets_of(ask: ScanFor) -> Secrets {
         | ScanFor::AddKey
         | ScanFor::Text
         | ScanFor::CheckCopy
+        | ScanFor::CheckKef
         | ScanFor::CheckSeedQr { .. }
         | ScanFor::Entries
         | ScanFor::Paperkey
@@ -529,9 +530,11 @@ impl State {
                         || faraday_keys::gpg::is_paperkey(code))
                 {
                     (None, "txt", Zeroizing::new(code.to_vec()))
-                } else if matches!(ask, ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. })
-                    && (core::str::from_utf8(code).is_err()
-                        || faraday_intake::compact_seedqr(code).is_some())
+                } else if matches!(
+                    ask,
+                    ScanFor::CheckCopy | ScanFor::CheckKef | ScanFor::CheckSeedQr { .. }
+                ) && (core::str::from_utf8(code).is_err()
+                    || faraday_intake::compact_seedqr(code).is_some())
                 {
                     // A copy check compares the code as read: a CompactSeedQR's entropy is
                     // seldom text, and the lossy, trimmed text above would never match it.

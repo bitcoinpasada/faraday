@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Losses, Notice,
-    Onward, Public, Reach, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Losses,
+    Notice, Onward, Public, Reach, StepFlow, Steps, View, Width,
 };
 
 use faraday_kernel::shared::Changed;
@@ -340,7 +340,11 @@ impl StepFlow for BackupFlow {
                 self.step = self.next_after(Step::Sticks);
                 self.live.enter();
                 self.open_card(self.step);
-                Ok(fx)
+                // Sent as the press is, so that it waits for the stick as the press does.
+                Ok(match self.first_to_make(&cx.view) {
+                    Some(v) => fx.then(FlowMsg::Own(Own::Create(v))),
+                    None => fx,
+                })
             }
             // **Lock and write**: the lock is asked of the session; the step does not change
             // here, the carry moves it on to Write (`reset_for_lock`).
@@ -619,6 +623,19 @@ impl BackupFlow {
             }
             return fx.out(Out::Open);
         }
+        if let Own::ResumeHeld(fingerprint) = &m {
+            if self.live.writing.is_none() && !self.resume_held(*fingerprint) {
+                return fx;
+            }
+            return fx.out(Out::Open);
+        }
+        if let Own::ShowLeft(wallet) = m {
+            // A write under way stays on show.
+            if self.live.writing.is_none() {
+                self.show_left(wallet);
+            }
+            return fx.out(Out::Open);
+        }
         // A copy gone from its stick is a fact, not a press: taken whatever the step and under a
         // write, here and in the flows beside, with one note where a written slot is undone.
         let gone = match &m {
@@ -702,6 +719,15 @@ impl BackupFlow {
                     _ => fx,
                 };
             }
+            Own::UnlockDone(v) => {
+                let file = self
+                    .done_file(v, &cx.view)
+                    .filter(|_| self.shown() == Step::Done);
+                return match (file, self.key_mark()) {
+                    (Some((file, name)), Some(key)) => fx.out(Out::KeyPage(file, name, key)),
+                    _ => fx,
+                };
+            }
             Own::PaperkeyScanned(text) => {
                 self.paperkey_scanned(&text, &cx.view);
                 Ok(Dropped::default())
@@ -709,6 +735,8 @@ impl BackupFlow {
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
+            | Own::ResumeHeld(_)
+            | Own::ShowLeft(_)
             | Own::Wallet(_)
             | Own::Plan { .. }
             | Own::BackUpBegun { .. }
@@ -790,7 +818,7 @@ impl BackupFlow {
             Own::Key(key) => return self.pass_key(key, cx),
             // Each answers with the next ask of the key's making, where there is one.
             Own::EntryKey(key) => return self.entry_key(key, cx),
-            Own::Drew(ticket, drew) => return self.drew(ticket, drew),
+            Own::Drew(ticket, drew) => return self.drew(ticket, drew, &cx.view),
             Own::Made(ticket, made) => return self.made_key(ticket, *made),
             Own::Put(ticket, put) => return self.put_answered(ticket, put, &cx.view),
             Own::Keep(press) => return self.keep_press(press, cx),
@@ -861,12 +889,15 @@ fn gated(m: &Own) -> Gated {
         | Own::UseAnother
         | Own::Begin(_)
         | Own::Resume(..)
+        | Own::ResumeHeld(_)
+        | Own::ShowLeft(_)
         | Own::Restore(_)
         | Own::RestoreRead(..)
         | Own::Line(_)
         | Own::ScanPaperkey
         | Own::PaperkeyScanned(_)
         | Own::ShowVault(_)
+        | Own::UnlockDone(_)
         | Own::Wallet(_)
         | Own::Plan { .. }
         | Own::BackUpBegun { .. }

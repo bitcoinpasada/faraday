@@ -42,6 +42,7 @@ fn up(outs: &[Out]) -> Option<Vec<u8>> {
         Out::Camera(_)
         | Out::Way(..)
         | Out::TypeWords
+        | Out::OwnCode
         | Out::Closed
         | Out::Received(_)
         | Out::Card(..)

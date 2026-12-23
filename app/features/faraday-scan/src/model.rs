@@ -76,6 +76,9 @@ pub struct Sheet<'s> {
     /// signed elsewhere: handed to the host strip ([`faraday_present::Present::aids`]), never drawn
     /// in the foot.
     pub(crate) samples: Vec<bool>,
+    /// Practice's sample on the Krux code item's Scan my copy, the code made there: handed to the
+    /// host strip too.
+    pub(crate) own_code: bool,
 }
 
 impl Model<'_> {

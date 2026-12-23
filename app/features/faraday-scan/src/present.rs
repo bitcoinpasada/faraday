@@ -47,7 +47,9 @@ fn title(ask: ScanFor, view: &View<'_>) -> Text {
         ScanFor::Entries => EN.scan_title_totp,
         ScanFor::Paperkey => EN.gpg_restore_scan_paperkey,
         ScanFor::GpgPublic => EN.gpg_restore_scan,
-        ScanFor::Text | ScanFor::CheckCopy | ScanFor::CheckSeedQr { .. } => EN.scan_scan_your_copy,
+        ScanFor::Text | ScanFor::CheckCopy | ScanFor::CheckKef | ScanFor::CheckSeedQr { .. } => {
+            EN.scan_scan_your_copy
+        }
         ScanFor::File => EN.scan_scan_what_you,
         ScanFor::Any
         | ScanFor::Home
@@ -317,6 +319,7 @@ impl Present for Scan {
                     }),
                     foot,
                     samples: Vec::new(),
+                    own_code: false,
                 }))
             }
             None => {
@@ -402,6 +405,7 @@ impl Present for Scan {
                             !state.enlarged && state.sample(elsewhere, view).is_some()
                         })
                         .collect(),
+                    own_code: !state.enlarged && state.own_code(view),
                 }))
             }
         }
@@ -426,6 +430,13 @@ impl Present for Scan {
                     Shown::plain(label),
                     Shown::plain(short),
                     Offered::Yes(Press::Sample(elsewhere)),
+                );
+            }
+            if sheet.own_code {
+                aids.offer(
+                    Shown::plain(EN.scan_sample_krux),
+                    Shown::plain(EN.samples_aid_short),
+                    Offered::Yes(Press::OwnCode),
                 );
             }
         }
