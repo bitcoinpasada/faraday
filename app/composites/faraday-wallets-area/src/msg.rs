@@ -31,6 +31,8 @@ pub enum Msg {
     BackupFlow(faraday_backup_flow::Msg),
     /// A message for the backups list feature.
     BackupsList(faraday_backups_list::Msg),
+    /// A place's row of the Backups page was pressed on this wallet.
+    BackupPlace(faraday_kernel::WalletId, faraday_plan::At),
     /// A message for the spend backup feature.
     SpendBackup(faraday_spend_backup::Msg),
     /// A register sheet's ticks for wallet `wallet`, which the sheet asked about as `from`: the
@@ -334,6 +336,14 @@ impl Msg {
         ))
     }
 
+    /// The backup flow's page is on screen now.
+    #[must_use]
+    pub fn backup_flow_shown() -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::Shown,
+        ))
+    }
+
     /// A wallet is opened: its page shows (Check a signed message found its address in it).
     #[must_use]
     pub fn open_wallet(id: faraday_kernel::WalletId) -> Msg {
@@ -582,6 +592,8 @@ pub enum Out {
     /// Make a new wallet's **Unlock {vault}** on a locked vault of Files: the vault owner's Unlock
     /// opens on the file, under the name the vault goes by.
     Unlock(FileId, faraday_text::Text),
+    /// Show the vaults: the locked vault that holds a wallet of Backups has no file in Files.
+    Vaults,
     /// Sign a message at the address Check an address found: the parent opens Sign a message,
     /// which the signing area holds, begun there.
     SignMessage(faraday_kernel::session::MessageAt),

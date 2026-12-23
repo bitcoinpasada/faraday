@@ -23,7 +23,7 @@ use crate::live::Purpose;
 use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
 use crate::round_copy::FromCopy;
-use crate::sticks::{Lack, Problem};
+use crate::sticks::{Confirm, Lack, Problem};
 use crate::{Answer, BackupFlow, KeepPress, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
 use faraday_present::vault_put::string_letter;
@@ -155,16 +155,7 @@ impl BackupFlow {
     /// What the stick of `t` is called, in the medium's noun.
     fn target_name(&self, s: &Strings, medium: Medium, t: &Target) -> Text {
         let m = Words::of(s, medium).noun();
-        let vaults = |t: &Target| match t {
-            Target::Place(p) => self
-                .plan
-                .places
-                .get(*p)
-                .map(|vs| vault_names(s, vs))
-                .unwrap_or_default(),
-            Target::PlaceVault(_, v) | Target::Another(_, Some(v), _) => vault_name(s, *v),
-            _ => Text::new(),
-        };
+        let vaults = |t: &Target| self.target_vaults(s, t);
         match t {
             t if t.vault_stick() && self.setup => {
                 Text::fill(s.backup_flow_stick_for_vault, &[m, &vaults(t)])
@@ -178,6 +169,35 @@ impl BackupFlow {
             Target::PlaceFiles(p) | Target::Another(p, None, _) => {
                 Text::fill(s.backup_flow_place_files, &[&place_name(s, *p)])
             }
+            _ => Text::new(),
+        }
+    }
+
+    /// What the stick of `t` is for, after its pill's name: "Vault 2 (Place 2)", "Files".
+    fn target_what(&self, s: &Strings, medium: Medium, t: &Target) -> Text {
+        let vaults = self.target_vaults(s, t);
+        match t {
+            t if t.vault_stick() && self.setup => vaults,
+            t if t.vault_stick() => {
+                let place = t.place().map(|p| place_name(s, p)).unwrap_or_default();
+                Text::formatted(format_args!("{} ({})", vaults.as_str(), place.as_str()))
+            }
+            Target::Files => Text::of(s.backup_flow_for_files),
+            Target::Public => Text::of(s.backup_flow_for_public),
+            _ => self.target_name(s, medium, t),
+        }
+    }
+
+    /// The names of the vaults on the stick of `t`.
+    fn target_vaults(&self, s: &Strings, t: &Target) -> Text {
+        match t {
+            Target::Place(p) => self
+                .plan
+                .places
+                .get(*p)
+                .map(|vs| vault_names(s, vs))
+                .unwrap_or_default(),
+            Target::PlaceVault(_, v) | Target::Another(_, Some(v), _) => vault_name(s, *v),
             _ => Text::new(),
         }
     }
@@ -498,7 +518,7 @@ impl BackupFlow {
                 };
                 RowModel::pick(
                     Shown::made(title),
-                    Shown::made(supporting),
+                    Shown::made(self.with_mark(k, supporting, view, s)),
                     if live {
                         Offered::Yes(own(Press::Want(k)))
                     } else {
@@ -509,6 +529,9 @@ impl BackupFlow {
             })
             .collect();
         let mut blocks = vec![Block::Rows(rows)];
+        if self.step == Step::Sticks {
+            blocks.extend(self.stick_in(view, s));
+        }
         // Check it later, for the figure pressed last, else the first that may be put off: drawn
         // only where it acts, so never refused. An earlier card looked at again has none.
         let later = self
@@ -548,6 +571,63 @@ impl BackupFlow {
             blocks.push(Block::Buttons(buttons));
         }
         blocks
+    }
+
+    /// Under the figures, the stick the flow asks for, or what the one in is and asks.
+    fn stick_in<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let medium = view.facts.medium;
+        let m = Words::of(s, medium).noun();
+        let mut blocks = Vec::new();
+        let reading = self.live.reading.as_ref();
+        if reading.is_none()
+            && !self.live.crowd
+            && let Some(k) = self.wanted_to_bind()
+        {
+            blocks.extend(self.insert_line(k, view, s));
+        }
+        blocks.extend(self.stick_lines(view, s));
+        blocks.extend(self.stick_questions(view, s));
+        if let Some(r) = reading {
+            if r.bound {
+                let pull = Text::fill(s.backup_flow_pull, &[m]);
+                blocks.push(Block::Heading(Shown::made(pull)));
+            } else if r.problem.is_none() && !r.space_pending && r.pending.is_empty() {
+                blocks.push(self.use_another_button(m, s));
+            }
+        }
+        blocks
+    }
+
+    /// The stick of slot `k` asked for.
+    fn insert_line<'s>(&self, k: usize, view: &View<'_>, s: &Strings) -> Option<Block<'s, P>> {
+        let at = self.slots.get(k)?;
+        let medium = view.facts.medium;
+        let words = Words::of(s, medium);
+        // On a device by its pill's name first, "Insert Stick 3: Vault 2 (Place 2)".
+        let insert = match self.pill_of(k, view) {
+            Some(n) => Text::fill(
+                s.backup_flow_insert_n,
+                &[
+                    &words.pill_name(n),
+                    &self.target_what(s, medium, &at.target),
+                ],
+            ),
+            None => Text::fill(
+                s.backup_flow_insert,
+                &[&self.target_name(s, medium, &at.target)],
+            ),
+        };
+        Some(Block::Heading(Shown::made(insert)))
+    }
+
+    /// Use another stick.
+    fn use_another_button<'s>(&self, m: &str, s: &Strings) -> Block<'s, P> {
+        Block::Buttons(vec![button(
+            Shown::made(Text::fill(s.backup_flow_use_another, &[m])),
+            Style::Outlined,
+            Offered::Yes(own(Press::UseAnother)),
+            false,
+        )])
     }
 
     /// **Change the plan**, under every card but Where, which is the plan, and Done; none while a write is
@@ -677,7 +757,10 @@ impl BackupFlow {
                     Words::of(s, view.facts.medium).noun(),
                     s,
                 )),
-                UnlockAnswer::Opened | UnlockAnswer::Asks | UnlockAnswer::Ended => None,
+                UnlockAnswer::Opened
+                | UnlockAnswer::Asks
+                | UnlockAnswer::Ended
+                | UnlockAnswer::Another => None,
             },
             (_, Some((w, file))) if *w == v => Some(Text::fill(
                 s.backup_flow_not_this_vault,
@@ -723,28 +806,64 @@ impl BackupFlow {
                     no_pass(),
                 ]));
             }
-            (None, _) => {
-                let name = vault_name(s, v);
-                blocks.push(Block::Buttons(
-                    files
-                        .iter()
-                        .map(|(id, file)| {
-                            button(
-                                Shown::made(Text::fill(
-                                    s.backup_flow_use_file,
-                                    &[file.as_str(), name.as_str()],
-                                )),
-                                Style::Outlined,
-                                offer(Press::UseFile(v, *id)),
-                                false,
-                            )
-                        })
-                        .collect(),
-                ));
-            }
+            (None, _) => blocks.push(self.files_for(v, files, s, &offer)),
         }
         blocks.extend(lost);
+        if self.without_passphrase(v) {
+            let stick = Words::of(s, view.facts.medium).noun();
+            blocks.push(Block::Buttons(vec![
+                button(
+                    Shown::plain(s.backup_flow_new_vault_beside),
+                    Style::Outlined,
+                    offer(Press::BesideIt(v)),
+                    false,
+                ),
+                button(
+                    Shown::made(Text::fill(s.backup_flow_use_another, &[stick])),
+                    Style::Outlined,
+                    offer(Press::AnotherStick(v)),
+                    false,
+                ),
+            ]));
+            // The other files, for a vault the plan does not know yet.
+            let known = self.plan.vaults.get(v).is_some_and(|vp| vp.salt.is_some());
+            let tried = self.vault_file(v);
+            let rest: Vec<_> = files
+                .iter()
+                .filter(|(_, file)| Some(file) != tried)
+                .cloned()
+                .collect();
+            if tried.is_some() && !known && !rest.is_empty() {
+                blocks.push(self.files_for(v, &rest, s, &offer));
+            }
+        }
         blocks
+    }
+
+    /// **Use {file} for {vault}**, for each of `files`.
+    fn files_for<'s>(
+        &self,
+        v: usize,
+        files: &[(faraday_kernel::FileId, Text)],
+        s: &Strings,
+        offer: &impl Fn(Press) -> Offered<P>,
+    ) -> Block<'s, P> {
+        let name = vault_name(s, v);
+        let line =
+            |file: &Text| Text::fill(s.backup_flow_use_file, &[file.as_str(), name.as_str()]);
+        Block::Buttons(
+            files
+                .iter()
+                .map(|(id, file)| {
+                    button(
+                        Shown::made(line(file)),
+                        Style::Outlined,
+                        offer(Press::UseFile(v, *id)),
+                        false,
+                    )
+                })
+                .collect(),
+        )
     }
 
     /// The key as made or not (BACKUP-FLOW §4.4): made, the vaults it is in; at the step, a GPG
@@ -1122,29 +1241,157 @@ impl BackupFlow {
                     .unwrap_or_default();
                 Text::fill(s.backup_flow_public_secret, &[n, &public])
             }
-            Problem::Unreadable | Problem::Memory(_) => {
-                Text::fill(s.backup_flow_unreadable, &[m, m])
+            Problem::Unreadable => Text::fill(s.backup_flow_unreadable, &[m, m]),
+            Problem::Memory(need, free) => faraday_present::memory_short(s, *need, *free),
+        }
+    }
+
+    /// What the stick in is: two in at once, why it is refused and which of the backup's it is, or
+    /// which other one it reads as.
+    fn stick_lines<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let medium = view.facts.medium;
+        let words = Words::of(s, medium);
+        let m = words.noun();
+        let mut blocks = Vec::new();
+        let reading = self.live.reading.as_ref();
+        let label = reading.map(|r| r.label.clone()).unwrap_or_default();
+        if self.live.crowd {
+            blocks.push(lost(Text::fill(s.backup_flow_one_at_a_time, &[m])));
+        }
+        let problem = reading
+            .and_then(|r| r.problem.as_ref())
+            .or(self.live.problem.as_ref());
+        if let Some(p) = problem {
+            blocks.push(lost(self.problem_line(s, medium, p, &label)));
+            // Which of the backup's sticks it is, if any.
+            if let Some(is) = self.refused_as(view) {
+                let numbered = is.and_then(|k| self.pill_of(k, view));
+                let which = match numbered {
+                    Some(n) => Some(words.pill_line(s.backup_flow_this_is_n, n)),
+                    None if view.facts.abilities.names_sticks => {
+                        Some(Text::fill(s.backup_flow_not_ours, &[words.nouns()]))
+                    }
+                    None => None,
+                };
+                blocks.extend(which.map(|w| Block::Heading(Shown::made(w))));
+            }
+            if reading.is_some_and(|r| r.problem.is_some()) {
+                blocks.push(self.use_another_button(m, s));
             }
         }
+        // A stick not yet settled that reads as another of them: said above its hold.
+        let like = self
+            .reads_as_other(view)
+            .and_then(|k| self.pill_of(k, view));
+        if let Some(n) = like {
+            let line = words.pill_line(s.backup_flow_reads_as, n);
+            blocks.push(Block::Heading(Shown::made(line)));
+        }
+        blocks
+    }
+
+    /// The questions about the stick read at Bring in the sticks (BACKUP-FLOW §4.2): which copy of a
+    /// vault to unlock, which file is a vault, and the files a vault goes beside.
+    fn stick_questions<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+        let mut blocks = Vec::new();
+        let Some(r) = self.live.reading.as_ref() else {
+            return blocks;
+        };
+        if r.bound || r.problem.is_some() || r.space_pending || !r.pending.is_empty() {
+            return blocks;
+        }
+        let choice = |text: Text, style: Style, press: Press| {
+            button(Shown::made(text), style, Offered::Yes(own(press)), false)
+        };
+        if let Some((v, _, from)) = &r.differs {
+            blocks.push(lost(Text::fill(
+                s.backup_flow_copies_differ,
+                &[&r.label, &vault_name(s, *v), from],
+            )));
+            let copy = |label: &Text| Text::fill(s.backup_flow_use_copy, &[label]);
+            blocks.push(Block::Buttons(vec![
+                choice(copy(&r.label), Style::Outlined, Press::UseCopy(true)),
+                choice(copy(from), Style::Outlined, Press::UseCopy(false)),
+            ]));
+            return blocks;
+        }
+        if let Some(v) = self.unsettled() {
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.backup_flow_which_vault,
+                &[&vault_name(s, v)],
+            ))));
+            let new = self.plan.vaults.get(v).is_some_and(|p| !p.existing);
+            if new {
+                blocks.push(Block::Buttons(vec![choice(
+                    Text::of(s.backup_flow_beside),
+                    Style::Outlined,
+                    Press::PickBeside(v),
+                )]));
+            }
+            let rows = self.offered(v, view).into_iter().map(|f| {
+                let size = size_text(s, f.len as u64);
+                // What this session has seen of it tells two apart.
+                let about = match view.vaults.vault_of_copy(&f.sha) {
+                    Some((_, name)) => Text::fill(s.backup_flow_figure_about, &[&size, &name]),
+                    None => size,
+                };
+                RowModel::pick(
+                    Shown::made(f.name.clone()),
+                    Shown::made(about),
+                    Offered::Yes(own(Press::PickFile(v, f.name))),
+                )
+            });
+            blocks.push(Block::Rows(rows.collect()));
+            return blocks;
+        }
+        for (v, files) in self.goes_beside(view) {
+            let name = vault_name(s, v);
+            blocks.push(Block::Heading(Shown::made(Text::fill(
+                s.backup_flow_goes_beside,
+                &[&name],
+            ))));
+            let rows = files.iter().map(|f| {
+                RowModel::info(
+                    Shown::made(f.name.clone()),
+                    Shown::made(size_text(s, f.len as u64)),
+                )
+            });
+            blocks.push(Block::Rows(rows.collect()));
+            let uses = files.into_iter().map(|f| {
+                choice(
+                    Text::fill(s.backup_flow_use_file, &[&f.name, &name]),
+                    Style::Outlined,
+                    Press::UseBeside(v, f.name),
+                )
+            });
+            blocks.push(Block::Buttons(uses.collect()));
+        }
+        blocks
+    }
+
+    /// The bound stick's row says which pill to mark on it, while it is in: `about`, then that.
+    fn with_mark(&self, k: usize, about: Text, view: &View<'_>, s: &Strings) -> Text {
+        let mark = self.to_mark().filter(|m| *m == k);
+        let Some(n) = mark.and_then(|k| self.pill_of(k, view)) else {
+            return about;
+        };
+        let words = Words::of(s, view.facts.medium);
+        let line = words.pill_line(s.backup_flow_mark_as, n);
+        Text::fill(s.backup_flow_figure_about, &[&about, &line])
     }
 
     /// The Write card (BACKUP-FLOW §4.6): the stick asked for and the files it takes, what its
     /// read or write found, and a row for each stick with what was written to it.
     fn write_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         let medium = view.facts.medium;
-        let m = Words::of(s, medium).noun();
+        let words = Words::of(s, medium);
+        let m = words.noun();
         let mut blocks = Vec::new();
         let slot = self
             .write_slot()
             .filter(|_| self.step == Step::Write && !self.all_written());
-        if let Some(k) = slot
-            && let Some(at) = self.slots.get(k)
-        {
-            let name = self.target_name(s, medium, &at.target);
-            blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.backup_flow_insert,
-                &[&name],
-            ))));
+        if let Some(k) = slot {
+            blocks.extend(self.insert_line(k, view, s));
             match self.sends(k, view) {
                 // No stick helps: said before one is put in, as after.
                 Err(
@@ -1170,24 +1417,7 @@ impl BackupFlow {
             }
         }
         let reading = self.live.reading.as_ref();
-        let label = reading.map(|r| r.label.clone()).unwrap_or_default();
-        if self.live.crowd {
-            blocks.push(lost(Text::fill(s.backup_flow_one_at_a_time, &[m])));
-        }
-        let problem = reading
-            .and_then(|r| r.problem.as_ref())
-            .or(self.live.problem.as_ref());
-        if let Some(p) = problem {
-            blocks.push(lost(self.problem_line(s, medium, p, &label)));
-            if reading.is_some_and(|r| r.problem.is_some()) {
-                blocks.push(Block::Buttons(vec![button(
-                    Shown::made(Text::fill(s.backup_flow_use_another, &[m])),
-                    Style::Outlined,
-                    Offered::Yes(own(Press::UseAnother)),
-                    false,
-                )]));
-            }
-        }
+        blocks.extend(self.stick_lines(view, s));
         if let Some(w) = &self.live.writing {
             match (&w.taken, w.queue.first()) {
                 (Some(t), _) => {
@@ -1222,15 +1452,15 @@ impl BackupFlow {
         let rows = self
             .slots
             .iter()
-            .map(|slot| {
+            .enumerate()
+            .map(|(k, slot)| {
+                let about = match &slot.written {
+                    Some(w) => Text::fill(s.backup_flow_written_place, &[&w.label]),
+                    None => Text::of(s.backup_flow_figure_waiting),
+                };
                 RowModel::info(
                     Shown::made(self.target_name(s, medium, &slot.target)),
-                    match &slot.written {
-                        Some(w) => {
-                            Shown::made(Text::fill(s.backup_flow_written_place, &[&w.label]))
-                        }
-                        None => Shown::plain(s.backup_flow_figure_waiting),
-                    },
+                    Shown::made(self.with_mark(k, about, view, s)),
                 )
             })
             .collect();
@@ -1286,14 +1516,26 @@ impl ShowFlow for BackupFlow {
         }
     }
 
-    /// At Write: **Hold: overwrite {file}** on a vault's name taken (F203); **This is {stick}**
-    /// or a second copy's hold on the stick read.
+    /// At Bring in the sticks, **This is {stick}** or its hold on the stick read. At Write: **Hold:
+    /// overwrite {file}** on a vault's name taken (F203); **This is {stick}** or a second copy's hold
+    /// on the stick read.
     fn onward_text(&self, at: Step, view: &View<'_>, show: &Show<'_>) -> Option<Text> {
+        let s = show.strings();
+        let medium = view.facts.medium;
+        if at == Step::Sticks && self.step == Step::Sticks {
+            let line = match self.confirms()? {
+                Confirm::Tap => s.backup_flow_confirm_place,
+                Confirm::Hold => s.backup_flow_hold_confirm_place,
+            };
+            let slot = self.slots.get(self.live.reading.as_ref()?.slot)?;
+            return Some(Text::fill(
+                line,
+                &[&self.target_name(s, medium, &slot.target)],
+            ));
+        }
         if at != Step::Write || self.step != Step::Write {
             return None;
         }
-        let s = show.strings();
-        let medium = view.facts.medium;
         let m = Words::of(s, medium).noun();
         if let Some(t) = self.overwritable() {
             return Some(Text::fill(s.vault_taken_overwrite, &[&t.on_stick]));
@@ -1319,11 +1561,13 @@ impl ShowFlow for BackupFlow {
         })
     }
 
-    /// Overwrite, and a stick's second or later copy, are held.
+    /// Overwrite, a stick's second or later copy, and a stick that reads as another's are held.
     fn onward_held(&self, at: Step, _view: &View<'_>, _show: &Show<'_>) -> bool {
-        at == Step::Write
+        let bind = at == Step::Sticks && self.confirms() == Some(Confirm::Hold);
+        let write = at == Step::Write
             && self.step == Step::Write
-            && (self.overwritable().is_some() || self.awaiting() == Some(true))
+            && (self.overwritable().is_some() || self.awaiting() == Some(true));
+        bind || write
     }
 
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
@@ -1447,13 +1691,17 @@ impl ShowFlow for BackupFlow {
         })
     }
 
-    /// The kind of key the flow backs up, before the step count.
-    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
+    /// What the flow backs up, before the step count: a named wallet by its name, any other key by
+    /// its kind.
+    fn page_title(&self, show: &Show<'_>) -> Option<Text> {
         let s = show.strings();
-        Some(if self.restore.is_some() {
-            s.gpg_restore_title
-        } else {
-            kind_name(s, self.kind)
+        let named = self.wallet.as_ref().filter(|w| !w.name.is_empty());
+        Some(match named {
+            _ if self.restore.is_some() => Text::of(s.gpg_restore_title),
+            Some(w) if self.kind.is_wallet() => {
+                Text::fill(s.sidebar_flow_backup_wallet, &[w.name.as_str()])
+            }
+            _ => Text::of(kind_name(s, self.kind)),
         })
     }
 }

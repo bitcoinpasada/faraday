@@ -539,8 +539,8 @@ impl ShowFlow for NewVault {
         })
     }
 
-    fn page_title(&self, show: &Show<'_>) -> Option<&'static str> {
-        Some(show.strings().vault_create_a_vault)
+    fn page_title(&self, show: &Show<'_>) -> Option<Text> {
+        Some(Text::of(show.strings().vault_create_a_vault))
     }
 
     /// The size's row stands for Opens on and Unlock cost until Customise.

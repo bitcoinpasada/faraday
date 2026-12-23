@@ -88,7 +88,7 @@ impl BackupFlow {
         self.vaults_of(k)
             .iter()
             .map(|&v| match self.plan.vaults.get(v).map_or(0, |p| p.len) {
-                0 => faraday_vault::file::file_len(faraday_vault::file::STEP) as u64,
+                0 => new_vault_len(),
                 n => n as u64,
             })
             .sum()
@@ -158,7 +158,8 @@ impl BackupFlow {
 
     /// Every stick is Checked or Checked when written, none being read: Continue is live.
     pub(crate) fn sticks_ready(&self) -> bool {
-        self.live.reading.is_none() && (0..self.slots.len()).all(|s| !self.needs_bind(s))
+        let read = self.live.reading.is_none() && self.live.taking_in.is_empty();
+        read && (0..self.slots.len()).all(|s| !self.needs_bind(s))
     }
 
     /// What reading a stick for `slot` is for: a stick bound already is checked at the write, any
@@ -306,6 +307,11 @@ impl BackupFlow {
             r.problem = Some(p);
         }
     }
+}
+
+/// The length of a new vault's file.
+pub(crate) fn new_vault_len() -> u64 {
+    faraday_vault::file::file_len(faraday_vault::file::STEP) as u64
 }
 
 /// Whether `n`, a file on a stick, is one of `files` the flow writes there, or a numbered copy of

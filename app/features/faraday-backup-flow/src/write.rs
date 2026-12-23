@@ -11,12 +11,15 @@ use faraday_kernel::session::{
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, Public, Underway, View};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
-use faraday_port::storage::{self, OnTaken, Sha256, StickId, StickInfo, Written as Answered};
+use faraday_port::storage::{
+    self, Codes, OnTaken, Sha256, StickId, StickInfo, Written as Answered,
+};
+use faraday_present::wallet_files::ReadBack;
 use faraday_text::{Text, text};
 
 use crate::figures::own_name;
 use crate::live::{Purpose, Reading, Writing};
-use crate::sticks::{Bound, Confirm, Problem, Written};
+use crate::sticks::{Bound, Confirm, Problem, VaultRead, Written};
 use crate::{BackupFlow, Own, RoomRead, Step, Wrote};
 
 /// Hashes the bytes of a file taken from the Outbox before its write.
@@ -59,7 +62,12 @@ pub struct Sending {
     pub len: u64,
     /// What its write does where its name is taken.
     pub taking: Taking,
+    /// The name this flow wrote it under where that picture did not read back: it is written over it.
+    pub again: Option<Text>,
 }
+
+/// What the codes of a public picture hold, and the SHA-256 that must have.
+type Held = (Vec<Bytes>, [u8; 32]);
 
 /// A vault's name taken by a file nothing proves: the write waits for the person (F203).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -86,15 +94,39 @@ fn hash(input: (At, Bytes), c: &Compute) -> FlowMsg<Step, Own> {
     })
 }
 
-/// The read back job: the file read back has the SHA-256 written.
-fn compare(input: (At, Bytes, [u8; 32]), c: &Compute) -> FlowMsg<Step, Own> {
-    let (at, bytes, sha) = input;
-    let same = faraday_crypto::sha256_whole(c, bytes.expose()) == sha;
+/// The read back job: the file read back has the SHA-256 written, and a public picture's codes hold what
+/// it was made to hold.
+fn compare(input: (At, Bytes, [u8; 32], Option<Held>), c: &Compute) -> FlowMsg<Step, Own> {
+    let (at, bytes, sha, held) = input;
+    let is = |bytes: &[u8], sha| faraday_crypto::sha256_whole(c, bytes) == sha;
+    let reads = held.is_none_or(|(codes, sha)| {
+        let all = codes.iter().flat_map(|code| code.expose().iter().copied());
+        is(&all.collect::<Vec<u8>>(), sha)
+    });
+    let same = reads && is(bytes.expose(), sha);
     FlowMsg::Own(Own::BackChecked {
         stick: at.stick,
         name: at.name,
         same,
     })
+}
+
+/// Whether the `codes` of a secret picture are its key's (`main`'s `secret_picture_reads`): there is
+/// one, and while the key with fingerprint `fp` is loaded it is the only one and holds the digits of its
+/// words, or its codex32 string at share index `at`.
+fn secret_reads(cx: &Ctx<'_>, fp: &Text, at: Option<u8>, codes: &[Bytes]) -> bool {
+    let keys = cx.view.session.keys();
+    let key = fp.parse().ok().and_then(|fp| keys.position(fp));
+    match (key, codes) {
+        (_, []) => false,
+        (None, _) => true,
+        (Some(key), [one]) => match at {
+            None => keys.seedqr_reads_as(cx.compute, key, one.expose()),
+            Some(at) => keys.codex32_reads_as(key, at, one.expose()),
+        }
+        .unwrap_or(true),
+        (Some(_), _) => false,
+    }
 }
 
 /// The first free name beside `name` among `listing`: its stem, `-2` and on, then its extension.
@@ -141,6 +173,25 @@ fn others(listing: &[(Text, u64)], own: &[Text]) -> Vec<Text> {
     names
 }
 
+/// Asks the stick `id` for its room.
+pub(crate) fn ask_room(fx: FlowFx<BackupFlow>, id: &StickId) -> FlowFx<BackupFlow> {
+    fx.ask(
+        storage::Space { stick: id.clone() },
+        id.0.clone(),
+        |stick, room| {
+            FlowMsg::Own(Own::Room {
+                stick,
+                room: match room {
+                    Ok(r) => RoomRead::Free(r.free),
+                    Err(Failure::NotFat) => RoomRead::NotFat,
+                    Err(Failure::ReadOnly) => RoomRead::ReadOnly,
+                    Err(_) => RoomRead::Unreadable,
+                },
+            })
+        },
+    )
+}
+
 impl BackupFlow {
     /// The slot the Write card is for: the stick being written or read, else the stick the person
     /// pressed, else the first not written.
@@ -176,6 +227,7 @@ impl BackupFlow {
                     secret: false,
                     len: s.len as u64,
                     taking,
+                    again: None,
                 });
             } else if let Some(w) = self.wallet.as_ref().filter(|_| self.kind.is_wallet()) {
                 let lacks = w.lacks.iter().find(|(u, _)| *u == v);
@@ -197,7 +249,7 @@ impl BackupFlow {
         if let Some(owed) = self.owed_on(slot) {
             return Err(Problem::Owes(owed));
         }
-        let public = plain.iter().any(|n| self.public.contains(n));
+        let public = self.takes_no_secret(slot, &plain);
         for n in plain {
             let Some(file) = self.file_out(&n, view) else {
                 return Err(Problem::FileGone(n));
@@ -207,9 +259,8 @@ impl BackupFlow {
             }
             let secret = file.secret;
             let is = match &self.wallet {
-                Some(w) if self.public.contains(&n) => {
-                    let handed = w.public.iter().find(|(name, _)| *name == n);
-                    let handed = handed.map(|(_, sha)| *sha);
+                Some(_) if self.public.contains(&n) || self.public_sha(&n).is_some() => {
+                    let handed = self.public_sha(&n);
                     // One of Files has no hash here: its bytes are asked as they are taken.
                     let other = |now: [u8; 32]| Some(now) != handed;
                     if handed.is_none() || view.session.file_sha(file.id).is_some_and(other) {
@@ -228,6 +279,7 @@ impl BackupFlow {
                 is,
                 secret,
                 taking: Taking::Beside,
+                again: None,
             });
         }
         // A stick with nothing to write would count as written with nothing on it.
@@ -273,7 +325,9 @@ impl BackupFlow {
             })
             .collect();
         self.live.crowd = ins.len() > 1;
-        if self.live.crowd || self.live.writing.is_some() || self.live.reading.is_some() {
+        // A stick put in while another page shows is not the flow's.
+        let busy = self.live.writing.is_some() || self.live.reading.is_some();
+        if self.live.crowd || busy || !self.on_screen {
             return fx;
         }
         let Some(info) = ins.into_iter().find(held) else {
@@ -282,61 +336,7 @@ impl BackupFlow {
         let Some(slot) = self.write_slot() else {
             return fx;
         };
-        let problem = if faraday_boot::layout::is_boot_label(info.label.as_bytes()) {
-            Some(Problem::Boot)
-        } else {
-            match sticks.problems.iter().find(|(id, _)| *id == info.id) {
-                Some((_, true)) => Some(Problem::ReadOnly),
-                Some((_, false)) => Some(Problem::NotFat),
-                None => None,
-            }
-        };
-        self.live.problem = None;
-        self.live.reading = Some(Reading {
-            id: info.id.0.clone(),
-            slot,
-            purpose: self.bind_purpose(slot),
-            label: info.label.clone(),
-            make: info.make.clone(),
-            serial: info.serial,
-            listing: info.files.clone(),
-            pending: Vec::new(),
-            space_pending: problem.is_none(),
-            free: None,
-            files: crate::live::ReadFiles::default(),
-            problem: problem.clone(),
-            short: None,
-            picks: Vec::new(),
-            bound: false,
-            hold: false,
-            differs: None,
-            declined: Vec::new(),
-            boot: on_boot,
-            checked: false,
-            first: false,
-            chosen: false,
-            under: Underway,
-        });
-        if problem.is_some() {
-            return fx;
-        }
-        fx.ask(
-            storage::Space {
-                stick: info.id.clone(),
-            },
-            info.id.0.clone(),
-            |stick, room| {
-                FlowMsg::Own(Own::Room {
-                    stick,
-                    room: match room {
-                        Ok(r) => RoomRead::Free(r.free),
-                        Err(Failure::NotFat) => RoomRead::NotFat,
-                        Err(Failure::ReadOnly) => RoomRead::ReadOnly,
-                        Err(_) => RoomRead::Unreadable,
-                    },
-                })
-            },
-        )
+        self.start_reading(info, slot, on_boot, cx)
     }
 
     /// The room on the stick read: a stick that is not FAT32, cannot be written or cannot be
@@ -357,7 +357,7 @@ impl BackupFlow {
             RoomRead::Unreadable => r.problem = Some(Problem::Unreadable),
         }
         r.space_pending = false;
-        self.check_read(cx)
+        self.read_settled(cx)
     }
 
     /// Whether the stick read holds a file this flow wrote for another stick: by what
@@ -388,7 +388,7 @@ impl BackupFlow {
     /// this flow wrote for another stick, and its files fit. Then a stick named after Bring in
     /// the sticks waits for **This is {stick}**, a second or later copy for its hold; any other
     /// is written at once.
-    fn check_read(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+    pub(crate) fn check_read(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let none = FlowFx::<BackupFlow>::none();
         let Some(r) = self.live.reading.as_ref() else {
             return none;
@@ -413,7 +413,8 @@ impl BackupFlow {
             && let (Some(b), Some(t)) = (bound, target)
             && (b.label != r.label
                 || b.serial != r.serial
-                || others(&b.listing, &own) != others(&r.listing, &own))
+                || others(&b.listing, &own) != others(&r.listing, &own)
+                || !self.same_vaults(r, b, &own))
         {
             problem = Some(Problem::NotRead(t));
         }
@@ -435,10 +436,19 @@ impl BackupFlow {
             .max()
             .unwrap_or(0);
         let purpose = r.purpose;
+        let declined = bound.is_some_and(|b| !b.declined.is_empty());
+        let like = (purpose == Purpose::Bind)
+            .then(|| self.reads_as_bound(r))
+            .flatten();
+        if let Some((target, true)) = like {
+            self.refuse(Problem::BoundTo(target));
+            return none;
+        }
+        let alike = like.is_some();
         let Some(r) = self.live.reading.as_mut() else {
             return none;
         };
-        r.hold = copy > 0;
+        r.hold = copy > 0 || declined || alike;
         if purpose == Purpose::Bind || r.hold {
             r.checked = true;
             return none;
@@ -496,7 +506,6 @@ impl BackupFlow {
                 .collect(),
             retried: Vec::new(),
             aliases: Vec::new(),
-            qr: Vec::new(),
             vaults_open: sends
                 .iter()
                 .filter(|s| s.sealed.is_some())
@@ -605,13 +614,15 @@ impl BackupFlow {
         if let Some(w) = self.live.writing.as_mut() {
             w.pending.push((name.clone(), sha));
         }
+        // A picture that did not read back goes over itself, never over another file of its name.
+        let replace = next.again.is_some() || matches!(next.taking, Taking::Over(_));
         FlowFx::<BackupFlow>::none().ask(
             storage::Write {
                 stick: StickId(stick.clone()),
-                name: name.clone(),
+                name: next.again.unwrap_or_else(|| name.clone()),
                 bytes,
                 copies,
-                replace: matches!(next.taking, Taking::Over(_)),
+                replace,
                 renamed: false,
                 on_taken,
             },
@@ -634,7 +645,13 @@ impl BackupFlow {
         )
     }
 
-    /// The stick's answer to a file's write: written is read back; a name taken waits for the
+    /// What the picture `meant` must read back as; none for a file that is no picture of the plan's.
+    fn reads_as(&self, meant: &Text) -> Option<&ReadBack> {
+        let mut back = self.wallet.as_ref()?.readback.iter();
+        back.find(|(n, _)| n == meant).map(|(_, reads)| reads)
+    }
+
+    /// The stick's answer to a file's write: written is read back, a picture for its codes too; a name taken waits for the
     /// person; a failure is a file not written.
     pub(crate) fn wrote(
         &mut self,
@@ -655,7 +672,26 @@ impl BackupFlow {
         match how {
             Wrote::As(wrote_as) => {
                 w.aliases.retain(|(_, meant)| *meant != name);
-                w.aliases.push((wrote_as.clone(), name));
+                w.aliases.push((wrote_as.clone(), name.clone()));
+                if self.reads_as(&name).is_some() {
+                    return none.ask(
+                        storage::ReadCodes {
+                            stick: StickId(stick.clone()),
+                            name: wrote_as.clone(),
+                        },
+                        At {
+                            stick,
+                            name: wrote_as,
+                        },
+                        |at, read| {
+                            FlowMsg::Own(Own::CodesBack {
+                                stick: at.stick,
+                                name: at.name,
+                                read: read.ok(),
+                            })
+                        },
+                    );
+                }
                 none.ask(
                     storage::Read {
                         stick: StickId(stick.clone()),
@@ -693,7 +729,7 @@ impl BackupFlow {
                 none
             }
             Wrote::ReadOnly => self.stop(Problem::ReadOnly),
-            Wrote::Failed => self.failed(&name, cx),
+            Wrote::Failed => self.failed(&name, None, cx),
         }
     }
 
@@ -715,27 +751,62 @@ impl BackupFlow {
         cx: &Ctx<'_>,
     ) -> FlowFx<BackupFlow> {
         let none = FlowFx::<BackupFlow>::none();
-        let Some(meant) = self.meant(&name) else {
-            return none;
-        };
-        let Some(sha) = self
-            .live
-            .writing
-            .as_ref()
-            .filter(|w| w.id == stick)
-            .and_then(|w| w.pending.iter().find(|(n, _)| *n == meant))
-            .map(|(_, s)| *s)
-        else {
+        let Some((meant, sha)) = self.waited_for(&stick, &name) else {
             return none;
         };
         match bytes {
             Some(bytes) => none.job(Job::new(
                 READ_BACK,
-                (At { stick, name }, bytes, sha),
+                (At { stick, name }, bytes, sha, None),
                 compare,
             )),
-            None => self.failed(&meant, cx),
+            None => self.failed(&meant, None, cx),
         }
+    }
+
+    /// The file written as `name` on `stick` that is being read back: the name it was meant under and
+    /// the SHA-256 of the bytes written.
+    fn waited_for(&self, stick: &Text, name: &Text) -> Option<(Text, [u8; 32])> {
+        let meant = self.meant(name)?;
+        let w = self.live.writing.as_ref().filter(|w| w.id == *stick)?;
+        let (_, sha) = w.pending.iter().find(|(n, _)| *n == meant)?;
+        Some((meant, *sha))
+    }
+
+    /// Costs a parse of the words where the picture is of a loaded key's seed. A picture read back off
+    /// the stick (§17.12 item 10; `main`'s `flow_qr_answer`): what a secret one's codes hold is asked of
+    /// its key here and goes no further; its bytes, and what a public one's codes hold, are compared by
+    /// the read back job.
+    pub(crate) fn codes_back(
+        &mut self,
+        stick: Text,
+        name: Text,
+        read: Option<Codes>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        let Some((meant, sha)) = self.waited_for(&stick, &name) else {
+            return none;
+        };
+        let held = match (self.reads_as(&meant), &read) {
+            (Some(ReadBack::Codes(holds)), Some(_)) => Some(Some(*holds)),
+            (Some(ReadBack::Seed(fp)), Some(read)) => {
+                secret_reads(cx, fp, None, &read.codes).then_some(None)
+            }
+            (Some(ReadBack::Codex32(fp, at)), Some(read)) => {
+                secret_reads(cx, fp, Some(*at), &read.codes).then_some(None)
+            }
+            _ => None,
+        };
+        let (Some(holds), Some(read)) = (held, read) else {
+            return self.failed(&meant, Some(name), cx);
+        };
+        let held = holds.map(|holds| (read.codes, holds));
+        none.job(Job::new(
+            READ_BACK,
+            (At { stick, name }, read.picture, sha, held),
+            compare,
+        ))
     }
 
     /// The read back compared: the same file is written and the next is taken; another is a file
@@ -751,7 +822,8 @@ impl BackupFlow {
             return FlowFx::<BackupFlow>::none();
         };
         if !same {
-            return self.failed(&meant, cx);
+            let over = self.reads_as(&meant).is_some().then_some(name);
+            return self.failed(&meant, over, cx);
         }
         let Some(w) = self
             .live
@@ -768,12 +840,24 @@ impl BackupFlow {
             w.done
                 .push((name.clone(), if secret { [0; 32] } else { sha }));
         }
-        let (slot, len) = (w.slot, w.queue.remove(0).len);
+        let sent = w.queue.remove(0);
+        let (slot, len) = (w.slot, sent.len);
         w.vaults_open.retain(|n| *n != meant);
         // The stick is known again with the file this flow put on it, whatever name the vault has
         // when it is sealed once more.
-        let bound = self.slots.get_mut(slot).and_then(|s| s.bound.as_mut());
-        let read = self.live.reading.as_mut().filter(|r| r.id == stick);
+        let mut bound = self.slots.get_mut(slot).and_then(|s| s.bound.as_mut());
+        let mut read = self.live.reading.as_mut().filter(|r| r.id == stick);
+        if let Some(b) = &mut bound {
+            b.vaults.retain(|f| f.name != name);
+            b.vaults.extend(sent.sealed.map(|sha| VaultRead {
+                name: name.clone(),
+                len: usize::try_from(len).unwrap_or(usize::MAX),
+                sha,
+            }));
+        }
+        if let Some(r) = &mut read {
+            r.files.forget(&name);
+        }
         for listing in [bound.map(|b| &mut b.listing), read.map(|r| &mut r.listing)]
             .into_iter()
             .flatten()
@@ -784,9 +868,10 @@ impl BackupFlow {
         self.next_file(cx)
     }
 
-    /// A file that did not write or read back: a plain file is written once more, beside; a vault,
-    /// or a plain file the second time, stops the write and the stick counts nothing.
-    fn failed(&mut self, meant: &Text, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+    /// A file that did not write or read back: a plain file is written once more, beside, or `over` the
+    /// picture written under that name; a vault, or a plain file the second time, stops the write and the
+    /// stick counts nothing.
+    fn failed(&mut self, meant: &Text, over: Option<Text>, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let Some(w) = self.live.writing.as_mut() else {
             return FlowFx::<BackupFlow>::none();
         };
@@ -796,6 +881,7 @@ impl BackupFlow {
             w.pending.clear();
             if let Some(next) = w.queue.first_mut() {
                 next.taking = Taking::Beside;
+                next.again = over;
             }
             return self.next_file(cx);
         }
@@ -858,22 +944,37 @@ impl BackupFlow {
         };
         let time = cx.view.clock.checked();
         let reading = self.live.reading.as_mut().filter(|r| r.id == w.id);
-        let (make, listing, free) = reading
+        let (make, listing, free, others) = reading
             .as_ref()
-            .map(|r| (r.make.clone(), r.listing.clone(), r.free))
+            .map(|r| {
+                let files = r.files.iter().map(|(f, _)| f.clone());
+                (r.make.clone(), r.listing.clone(), r.free, files.collect())
+            })
             .unwrap_or_default();
+        let first = self.slots.get(w.slot).is_some_and(|s| s.bound.is_none());
         if let Some(r) = reading {
             r.bound = true;
+            r.first |= first && !r.boot;
         }
         if let Some(s) = self.slots.get_mut(w.slot) {
             let boot = s.boot;
             if s.bound.is_none() {
+                // The stick's own vault files, and those just written.
+                let mut vaults: Vec<VaultRead> = others;
+                vaults.extend(self.sealing.iter().filter_map(|sealed| {
+                    let (name, _) = w.done.iter().find(|(_, sha)| *sha == sealed.sha)?;
+                    Some(VaultRead {
+                        name: name.clone(),
+                        len: sealed.len,
+                        sha: sealed.sha,
+                    })
+                }));
                 s.bound = Some(Bound {
                     label: w.label.clone(),
                     make,
                     serial: w.serial,
                     listing,
-                    vaults: Vec::new(),
+                    vaults,
                     free,
                     at: time,
                     confirm: Confirm::Tap,

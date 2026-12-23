@@ -168,7 +168,7 @@ pub fn record_lines(
                     let age = (f.age)(&checks);
                     dated_state(age, checks.iter().any(Option::is_some), r.place_checked(i))
                 }
-                At::Vault(_) => crate::vault_state::vault_state(f, r, &s.copies),
+                At::Vault(_) => crate::vault_state::vault_state(f, r, s),
                 At::Away => (Text::of(EN.backups_not_here), Tone::Dim),
                 _ if !s.secret.is_empty() && secret_out(f, &s.secret) => (
                     Text::fill(

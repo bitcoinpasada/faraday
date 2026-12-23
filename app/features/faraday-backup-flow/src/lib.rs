@@ -6,6 +6,7 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+mod bind;
 mod board_host;
 mod edit;
 mod figures;
@@ -56,6 +57,7 @@ mod tests;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use bind::READ_VAULT;
 pub use flow::{BackupFlow, Dropped};
 pub use gpg_name::{is_public_key, scanned_gpg_name};
 pub use handed::{Handed, HandedVault, Marked, PlanNow};
@@ -71,12 +73,12 @@ pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_s
 pub use state::State;
 pub use sticks::{Bound, Confirm, Pick, Problem, Sealed, Slot, Subject, VaultRead, Written};
 pub use update::{Answer, Refusal};
-pub use wallet::{Again, ReadBack, SeedKept, ShapeKept, WalletPart};
+pub use wallet::{Again, SeedKept, ShapeKept, WalletPart};
 pub use wallet_edit::Stays;
 pub use write::{READ_BACK, Sending, Taken, Taking, WRITE};
 
 /// The jobs this feature runs.
-pub const JOBS: &[JobKind] = &[WRITE, READ_BACK, MAKE];
+pub const JOBS: &[JobKind] = &[WRITE, READ_BACK, MAKE, READ_VAULT];
 /// The values this feature carries across a lock.
 pub const CARRY: &[CarryName] = &[HOLDS, KEPT];
 /// Each page (06 §4.2).

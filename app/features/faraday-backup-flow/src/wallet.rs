@@ -9,6 +9,7 @@
 use faraday_bip::policy::WalletId;
 use faraday_kernel::Public;
 use faraday_plan::{Answers, Mapped, Seed, Shape};
+use faraday_present::wallet_files::ReadBack;
 use faraday_text::{Text, text};
 
 use crate::handed::Marked;
@@ -162,6 +163,8 @@ pub struct WalletPart {
     /// The SHA-256 of each public file and sheet handed over, by name: another file under the name is
     /// not written.
     pub(crate) public: Vec<(Text, [u8; 32])>,
+    /// The files made at Lock and write for the sticks at places, each with what of the plan it is.
+    pub(crate) stick: Vec<OnStick>,
     /// The files the plan keeps on its sticks that the flow has none to write for, as this start saw
     /// the plan; `None` until it is worked out, which counts as one owed. Not kept over the next lock.
     pub(crate) owed: Option<Vec<Owed>>,
@@ -173,6 +176,18 @@ pub struct WalletPart {
     pub(crate) marks: Marked,
 }
 
+/// A file made for a stick at a place.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct OnStick {
+    /// What of the plan it is, or is a part of (`faraday_plan::what_code`).
+    pub(crate) what: Text,
+    /// Its name.
+    pub(crate) name: Text,
+    /// Its SHA-256: another file under the name is not written. None for a secret, of which nothing is
+    /// kept.
+    pub(crate) sha: Option<[u8; 32]>,
+}
+
 /// A file the plan keeps on a stick that the flow does not have.
 #[derive(Public, PartialEq, Eq)]
 pub(crate) struct Owed {
@@ -180,18 +195,6 @@ pub(crate) struct Owed {
     pub(crate) on: Option<Target>,
     /// The file as the plan names it; none for the public files.
     pub(crate) file: Option<Text>,
-}
-
-/// What a picture written to a stick must read back as.
-#[derive(Public, PartialEq, Eq)]
-pub enum ReadBack {
-    /// A public picture: the SHA-256 of what its codes hold.
-    Codes([u8; 32]),
-    /// The SeedQR of the seed with this fingerprint (as text).
-    Seed(Text),
-    /// The Codex32QR at this share index (a bech32 character) of the set of the key with this
-    /// fingerprint (as text).
-    Codex32(Text, u8),
 }
 
 /// The state of Make a new wallet or Restore, kept while its vaults are set up across a lock.
@@ -307,6 +310,7 @@ impl WalletPart {
             lacks: Vec::new(),
             takes: Vec::new(),
             public: Vec::new(),
+            stick: Vec::new(),
             owed: None,
             again: None,
             readback: Vec::new(),
@@ -443,6 +447,15 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
     }
     for (name, sha) in &w.public {
         out.push_str(&text!("wpub\t{}\t{}\n", &*clean(name), &*hex(sha)));
+    }
+    for f in &w.stick {
+        let sha = f.sha.as_ref().map(hex).unwrap_or_default();
+        out.push_str(&text!(
+            "wstick\t{}\t{}\t{}\n",
+            &*clean(&f.what),
+            &*clean(&f.name),
+            &*sha
+        ));
     }
     if w.marks != Marked::default() {
         out.push_str(&text!("wmarks\t{}\n", &*w.marks.encode()));
@@ -619,6 +632,19 @@ pub(crate) fn read_line(
             }
             None => false,
         },
+        ["wstick", what, name, sha] => {
+            let sha = match (sha, hex_array(sha)) {
+                ("", _) => None,
+                (_, Some(sha)) => Some(sha),
+                _ => return Some(false),
+            };
+            part(wallet).stick.push(OnStick {
+                what: Text::of(what),
+                name: Text::of(name),
+                sha,
+            });
+            true
+        }
         ["wsetup", on] => {
             part(wallet);
             *setup = on == "1";

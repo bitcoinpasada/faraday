@@ -87,16 +87,7 @@ pub fn entries(
             }
             let lines = match area.record(wid) {
                 Some(r) => Some(record_lines(f, area, r, &[], &[])),
-                None if s.plans_wallet_id(wid) => Some(vec![Line {
-                    place: Text::of(EN.backups_plan),
-                    holds: Text::default(),
-                    tag: None,
-                    public_too: false,
-                    state: Text::fill(EN.backups_in_locked, &[&s.name]),
-                    tone: Tone::Dim,
-                    at: None,
-                    paper: false,
-                }]),
+                None if s.plans_wallet_id(wid) => Some(plan_in_locked_lines(s)),
                 None => Some(no_plan_kept_lines()),
             };
             out.push(Entry {
@@ -111,11 +102,28 @@ pub fn entries(
         }
     }
     for e in out.iter_mut().filter(|e| e.lines.is_none()) {
-        if f.wallet_in_a_vault(&e.id) {
+        let mut summaries = f.vaults.summaries.iter();
+        if let Some(s) = summaries.find(|s| s.plans_wallet_id(&e.id)) {
+            e.lines = Some(plan_in_locked_lines(s));
+        } else if f.wallet_in_a_vault(&e.id) {
             e.lines = Some(no_plan_kept_lines());
         }
     }
     out
+}
+
+/// The line of a wallet whose plan the locked vault of `s` keeps.
+fn plan_in_locked_lines(s: &Summary) -> Vec<Line> {
+    vec![Line {
+        place: Text::of(EN.backups_plan),
+        holds: Text::default(),
+        tag: None,
+        public_too: false,
+        state: Text::fill(EN.backups_in_locked, &[&s.name]),
+        tone: Tone::Dim,
+        at: None,
+        paper: false,
+    }]
 }
 
 /// How many wallets are known and how many of them have no map: Home's two counts. `mapped`

@@ -5,6 +5,7 @@
 use faraday_app_test::TestView;
 use faraday_organisms::chart::NodeModel;
 use faraday_organisms::{Offered, Role};
+use faraday_strings::EN;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
@@ -31,12 +32,17 @@ const PAST: u64 = WITHIN + 30 * 86_400;
 
 /// The plan record of the Savings wallet, whose first place is Home.
 fn plan() -> Record {
+    plan_of(PLAN, &NOTES)
+}
+
+/// The plan record of the Savings wallet with these answers and notes.
+fn plan_of(answers: &str, notes: &[&str]) -> Record {
     let savings = savings_policy().to_descriptor_checksummed();
     let mut record = Record::new(kind::PLAN)
         .with(field::PLAN_WALLET, savings.as_bytes())
-        .with(field::PLAN_ANSWERS, PLAN.as_bytes());
+        .with(field::PLAN_ANSWERS, answers.as_bytes());
     record.push(field::PLAN_PLACE, b"Home");
-    for note in NOTES {
+    for note in notes {
         record.push(field::PLAN_NOTE, note.as_bytes());
     }
     record
@@ -102,4 +108,35 @@ fn a_place_checked_over_a_year_ago_is_marked_and_named_on_the_card() {
             assert!(to.contains(&(2, 0)) && !to.contains(&(2, 1)) && !to.contains(&(2, 2)));
         });
     }
+}
+
+/// The plan above with parts of sets since replaced still kept: part 2 of an old Seed XOR set at
+/// the second place, and share 2 of an old SLIP-39 set at the third.
+const KEPT: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 01100\nform 10\nomit 1\nvault 0 100\nsticks 0 000\nxorold 0 01010100,01010101\nslip39old 0 5 0 1 2/3:0,1,2\nspot place0 w0 share0\nspot place1 share1 xork0.01010101\nspot place2 share2 slipk0.5.0.1\nspot files wallet\n";
+
+/// Invariant: On the chart a kept old Seed XOR part and a kept old SLIP-39 share carry the number Back up gives them, and each place says what it gives whoever finds it alone.
+/// Regression: The part was named by a fingerprint Back up never shows, so the person could not tell which sheet to destroy (main f8c207ab9); or a place said nothing of what a finder gets.
+/// Owner: app
+#[test]
+fn a_kept_old_part_has_back_ups_number_and_each_place_says_what_it_gives() {
+    let view: TestView = savings_with(&[0]).with_vaults(shelf_of(vec![plan_of(KEPT, &[])]));
+    let cx = view.ctx();
+    on_the_card(&came(&cx), &cx, |_, chart, _| {
+        let nodes = &chart.rows[2];
+        let says = |n: usize, part: &str| {
+            nodes[n]
+                .lines
+                .iter()
+                .any(|l| l.text.as_str().contains(part))
+        };
+        assert!(says(1, "Old part 2 "), "the second part");
+        assert!(says(2, "Old group 1 share 2 "), "the second share");
+        let last = |n: usize| nodes[n].lines.last().expect("a line").text.as_str();
+        for place in 0..3 {
+            assert_eq!(last(place), EN.plan_nothing, "place {place}");
+        }
+        let files = nodes.last().expect("the files' node or the software's");
+        let given = files.lines.last().expect("a line").text.as_str();
+        assert_eq!(given, EN.plan_sees_balance);
+    });
 }

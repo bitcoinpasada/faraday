@@ -39,6 +39,16 @@ impl ReadFiles {
         self.0.push((read, bytes));
     }
 
+    /// The files read, each with its bytes moved out.
+    pub(crate) fn into_files(self) -> Vec<(VaultRead, Bytes)> {
+        self.0
+    }
+
+    /// The file `name` was written over: what was read of it is no longer so.
+    pub(crate) fn forget(&mut self, name: &str) {
+        self.0.retain(|(f, _)| f.name.as_str() != name);
+    }
+
     /// The files read: what was read of each, and its bytes.
     pub fn iter(&self) -> impl Iterator<Item = &(VaultRead, Bytes)> {
         self.0.iter()
@@ -94,9 +104,10 @@ pub struct Reading {
     /// Why it cannot be used, or is refused.
     #[lock(session)]
     pub(crate) problem: Option<Problem>,
-    /// Why a vault file on the stick was not read: this computer has not the memory for it.
+    /// A vault file on the stick was not read, as this computer has not the memory for it: the MiB
+    /// it needs, and those free where the computer says.
     #[lock(session)]
-    pub(crate) short: Option<Text>,
+    pub(crate) short: Option<(u32, Option<u32>)>,
     /// How each vault the stick keeps is kept on it, as chosen.
     #[lock(session)]
     pub(crate) picks: Vec<(usize, Pick)>,
@@ -113,6 +124,10 @@ pub struct Reading {
     /// The vaults whose copy on this stick was declined.
     #[lock(session)]
     pub(crate) declined: Vec<usize>,
+    /// The vaults the plan has whose copy on this stick was pressed to unlock: each is taken into
+    /// Files when the stick is bound.
+    #[lock(session)]
+    pub(crate) taking: Vec<usize>,
     /// The stick is the medium the machine started from: it stays in.
     #[lock(session)]
     pub(crate) boot: bool,
@@ -159,10 +174,6 @@ pub struct Writing {
     /// A name a file was sent again under, with the name the flow meant it under.
     #[lock(session)]
     pub(crate) aliases: Vec<(Text, Text)>,
-    /// Pictures written whose codes are being read back: the name written as, the name meant, and
-    /// the file's SHA-256.
-    #[lock(session)]
-    pub(crate) qr: Vec<(Text, Text, [u8; 32])>,
     /// The vault files sent and not yet written.
     #[lock(session)]
     pub(crate) vaults_open: Vec<Text>,
@@ -216,6 +227,9 @@ pub struct Live {
     /// For each known vault, the slot and the stick's file name of the file tried for it.
     #[lock(session)]
     pub(crate) tried_from: Vec<(usize, usize, Text)>,
+    /// The vaults whose file off a stick the Inbox was asked to take and has not answered.
+    #[lock(session)]
+    pub(crate) taking_in: Vec<usize>,
     /// The vault being unlocked.
     #[lock(session)]
     pub(crate) unlocking: Option<usize>,

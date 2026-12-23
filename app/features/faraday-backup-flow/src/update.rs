@@ -275,6 +275,8 @@ impl StepFlow for BackupFlow {
             // A session still holding what was made or typed brings in no stick.
             Step::Sticks if !view.facts.clean => Onward::Refused(Refusal::Waiting),
             Step::Sticks if self.step != Step::Sticks => Onward::Hidden,
+            // The stick read waits for **This is {stick}** or its hold.
+            Step::Sticks if self.confirms().is_some() => Onward::Ready,
             Step::Sticks => Onward::of(self.sticks_refusal()),
             // The Lock card of the step itself locks; one looked at again has none.
             Step::Lock if self.step == Step::Lock => Onward::Ready,
@@ -327,12 +329,16 @@ impl StepFlow for BackupFlow {
                 self.leave_board();
                 self.board_follow(cx);
                 self.open_card(self.step);
-                Ok(fx)
+                // A stick already in is read for the first that waits.
+                Ok(self.sticks_changed(cx))
             }
             Step::Sticks => {
                 // Only the card of the step itself moves the flow on; an earlier one is looked at.
                 if self.step != Step::Sticks || !cx.view.facts.clean {
                     return Err(Refusal::Waiting);
+                }
+                if self.confirms().is_some() {
+                    return Ok(self.bind_stick(cx));
                 }
                 if let Some(why) = self.sticks_refusal() {
                     return Err(why);
@@ -416,6 +422,10 @@ impl StepFlow for BackupFlow {
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let fx = self.take(m, cx);
         self.board_follow(cx);
+        // What the message changed may ask for the stick that is in.
+        if self.step == Step::Sticks && self.live.reading.is_none() {
+            return fx.and(self.sticks_changed(cx));
+        }
         fx
     }
 
@@ -429,9 +439,9 @@ impl StepFlow for BackupFlow {
                 self.leave_board();
                 self.board_follow(cx);
             }
-            // The sticks changed: at Write, the stick put in is read, or a stick pulled stops
-            // its write (BACKUP-FLOW §4.6).
-            Notice::Facts(FactsChanged::Sticks) => return self.sticks_at_write(cx),
+            // The sticks changed: at Bring in the sticks and at Write the stick put in is read, or a
+            // stick pulled ends its reading or stops its write (BACKUP-FLOW §4.2, §4.6).
+            Notice::Facts(FactsChanged::Sticks) => return self.sticks_changed(cx),
             Notice::Shared(Changed::Vaults(vaults::Changed::Closed(id))) => {
                 self.closed_one(*id, cx);
                 return self.stick_again(cx);
@@ -513,6 +523,14 @@ impl BackupFlow {
         // The Write step's stick: its read, its files' writes and the answers to them.
         let m = match m {
             Own::Room { stick, room } => return self.room(&stick, room, cx),
+            Own::Shown => return self.page_shown(cx),
+            Own::MemoryFree { stick, free } => return self.memory_free(&stick, free, cx),
+            Own::VaultCame { stick, name, bytes } => {
+                return self.vault_came(stick, name, bytes, cx);
+            }
+            Own::VaultLooked { stick, name, file } => {
+                return self.vault_looked(&stick, name, file, cx);
+            }
             Own::Took { stick, name, bytes } => return self.took(stick, name, bytes),
             Own::Hashed {
                 stick,
@@ -522,6 +540,7 @@ impl BackupFlow {
             } => return self.hashed(stick, name, bytes, sha, cx),
             Own::Wrote { stick, name, how } => return self.wrote(stick, name, how, cx),
             Own::ReadBack { stick, name, bytes } => return self.read_back(stick, name, bytes, cx),
+            Own::CodesBack { stick, name, read } => return self.codes_back(stick, name, read, cx),
             Own::BackChecked { stick, name, same } => {
                 return self.back_checked(stick, name, same, cx);
             }
@@ -670,6 +689,26 @@ impl BackupFlow {
                 self.ask_later(s);
                 Ok(Dropped::default())
             }
+            Own::PickFile(v, name) => {
+                self.pick_file(v, &name, &cx.view);
+                Ok(Dropped::default())
+            }
+            Own::PickBeside(v) => {
+                self.pick_beside(v, &cx.view);
+                Ok(Dropped::default())
+            }
+            Own::UseCopy(stick) => {
+                self.use_copy(stick, &cx.view);
+                Ok(Dropped::default())
+            }
+            Own::UseBeside(v, name) => {
+                self.use_beside(v, &name, &cx.view);
+                Ok(Dropped::default())
+            }
+            Own::VaultInFiles { vault, tries, name } => {
+                self.vault_in_files(vault, tries, name);
+                Ok(Dropped::default())
+            }
             Own::PutOff => {
                 self.put_off_asked();
                 Ok(Dropped::default())
@@ -716,11 +755,16 @@ impl BackupFlow {
             | Own::PublicMade { .. }
             | Own::Deleted { .. }
             | Own::Emptied { .. }
+            | Own::Shown
+            | Own::MemoryFree { .. }
+            | Own::VaultCame { .. }
+            | Own::VaultLooked { .. }
             | Own::Room { .. }
             | Own::Took { .. }
             | Own::Hashed { .. }
             | Own::Wrote { .. }
             | Own::ReadBack { .. }
+            | Own::CodesBack { .. }
             | Own::BackChecked { .. }
             | Own::SaveBeside
             | Own::Released
@@ -755,6 +799,14 @@ impl BackupFlow {
             }
             Own::NoPassphrase(v) => {
                 self.no_passphrase(v);
+                Ok(Dropped::default())
+            }
+            Own::BesideIt(v) => {
+                self.new_beside(v);
+                Ok(Dropped::default())
+            }
+            Own::AnotherStick(v) => {
+                self.another_stick(v);
                 Ok(Dropped::default())
             }
             Own::Unlocked(v, answer) => {
@@ -863,11 +915,17 @@ fn gated(m: &Own) -> Gated {
         | Own::PublicMade { .. }
         | Own::Deleted { .. }
         | Own::Emptied { .. }
+        | Own::Shown
+        | Own::MemoryFree { .. }
+        | Own::VaultCame { .. }
+        | Own::VaultLooked { .. }
+        | Own::VaultInFiles { .. }
         | Own::Room { .. }
         | Own::Took { .. }
         | Own::Hashed { .. }
         | Own::Wrote { .. }
         | Own::ReadBack { .. }
+        | Own::CodesBack { .. }
         | Own::BackChecked { .. }
         | Own::SaveBeside
         | Own::UseBoot(_)
@@ -893,10 +951,16 @@ fn gated(m: &Own) -> Gated {
         | Own::PutOn(..)
         | Own::TakeOff(..)
         | Own::UseFile(..)
+        | Own::PickFile(..)
+        | Own::PickBeside(_)
+        | Own::UseCopy(_)
+        | Own::UseBeside(..)
         | Own::Open(_)
         | Own::Unlock(_)
         | Own::Create(_)
         | Own::NoPassphrase(_)
+        | Own::BesideIt(_)
+        | Own::AnotherStick(_)
         | Own::FromCopy
         | Own::StringKept
         | Own::Board(_)

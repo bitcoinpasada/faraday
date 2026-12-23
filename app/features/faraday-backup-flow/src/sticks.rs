@@ -161,8 +161,8 @@ pub enum Problem {
     /// Cannot be written.
     ReadOnly,
     /// A vault file on it that the plan needs is not read: this computer has not the memory for
-    /// it (the line says what it needs and what is free).
-    Memory(Text),
+    /// it: the MiB it needs, and those free where the computer says.
+    Memory(u32, Option<u32>),
     /// Too little room: needed and free, bytes.
     NoRoom(u64, u64),
     /// The plan gives an existing vault and the stick holds none.

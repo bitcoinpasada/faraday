@@ -7,7 +7,7 @@ use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Typed;
-use faraday_port::storage::StickId;
+use faraday_port::storage::{Codes, StickId};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -74,6 +74,10 @@ pub enum Own {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row: the file tried for it is given up.
     NoPassphrase(usize),
+    /// **A new vault beside it**: vault `v` of the plan becomes a new one.
+    BesideIt(usize),
+    /// **Use another stick** for vault `v`: back to Bring in the sticks for its places.
+    AnotherStick(usize),
     /// What the round's copy stopped for is typed back from its copy on paper: Add a key opens.
     FromCopy,
     /// The string Add a key was opened for is kept with its key: the copy goes on.
@@ -178,7 +182,53 @@ pub enum Own {
         /// The stick's FAT volume serial, if it has one.
         serial: Option<u32>,
     },
-    /// What the stick read at Write said of its room.
+    /// The flow's page opened, or was come back to.
+    Shown,
+    /// The memory this computer has free, MiB, asked before a stick's vault files are read.
+    MemoryFree {
+        /// The stick's id.
+        stick: Text,
+        /// The MiB free; none where the computer does not say.
+        free: Option<u32>,
+    },
+    /// A vault file read off a stick; `None` where it did not read.
+    #[withheld]
+    VaultCame {
+        /// The stick's id.
+        stick: Text,
+        /// The file's name.
+        name: Text,
+        /// Its bytes.
+        bytes: Option<Bytes>,
+    },
+    /// The read job's answer: the file's SHA-256 and its bytes; `None` where it is no vault.
+    #[withheld]
+    VaultLooked {
+        /// The stick's id.
+        stick: Text,
+        /// The file's name.
+        name: Text,
+        /// Its SHA-256 and its bytes.
+        file: Option<([u8; 32], Bytes)>,
+    },
+    /// The Inbox's answer to a vault file taken off a stick for a vault of the plan.
+    VaultInFiles {
+        /// The plan's vault.
+        vault: usize,
+        /// The file is tried beside the vault's proved copy.
+        tries: bool,
+        /// The name it has in Files; `None` where it was not taken.
+        name: Option<Text>,
+    },
+    /// The stick's file of this name is vault `v`.
+    PickFile(usize, Text),
+    /// **A new vault beside them** for vault `v`.
+    PickBeside(usize),
+    /// Which copy of a vault to unlock: the stick's, or the one in Files.
+    UseCopy(bool),
+    /// **Use {file} for {vault}** on the card of the stick read.
+    UseBeside(usize, Text),
+    /// What the stick read said of its room.
     Room {
         /// The stick's id.
         stick: Text,
@@ -226,6 +276,17 @@ pub enum Own {
         name: Text,
         /// Its bytes.
         bytes: Option<Bytes>,
+    },
+    /// A picture read back off the stick after its write, with what its codes hold; `None` where it did
+    /// not read.
+    #[withheld]
+    CodesBack {
+        /// The stick's id.
+        stick: Text,
+        /// The name it was written as.
+        name: Text,
+        /// Its bytes and its codes.
+        read: Option<Codes>,
     },
     /// The read back job's answer: whether the file read back is the one written.
     BackChecked {
@@ -386,6 +447,14 @@ pub enum Press {
     AskLater(usize),
     /// **Check it later** in its dialog.
     PutOff,
+    /// A vault file of the stick read, pressed as vault `v`.
+    PickFile(usize, Text),
+    /// **A new vault beside them** for vault `v`.
+    PickBeside(usize),
+    /// **Use {label}'s copy**: the stick's, or the one in Files.
+    UseCopy(bool),
+    /// **Use {file} for {vault}** on the card of the stick read.
+    UseBeside(usize, Text),
     /// **Cancel** in Check it later's dialog, or the dialog closed.
     LaterCancel,
     /// A press on the sheet that asks what the seeds' records keep.
@@ -424,6 +493,10 @@ pub enum Press {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row.
     NoPassphrase(usize),
+    /// **A new vault beside it** under vault `v`'s I do not have its passphrase.
+    BesideIt(usize),
+    /// **Use another stick** there.
+    AnotherStick(usize),
     /// **Add the key from its copy**, or **Type share D from its copy**.
     FromCopy,
     /// A key typed in the passphrase field, by the field's own route.
@@ -461,6 +534,10 @@ impl core::convert::From<Press> for Own {
             Press::Want(s) => Own::Want(s),
             Press::AskLater(s) => Own::AskLater(s),
             Press::PutOff => Own::PutOff,
+            Press::PickFile(v, name) => Own::PickFile(v, name),
+            Press::PickBeside(v) => Own::PickBeside(v),
+            Press::UseCopy(stick) => Own::UseCopy(stick),
+            Press::UseBeside(v, name) => Own::UseBeside(v, name),
             Press::LaterCancel => Own::LaterCancel,
             Press::Keep(p) => Own::Keep(p),
             Press::SheetClose => Own::SheetClose,
@@ -480,6 +557,8 @@ impl core::convert::From<Press> for Own {
             Press::Pass(p) => Own::Pass(p),
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
+            Press::BesideIt(v) => Own::BesideIt(v),
+            Press::AnotherStick(v) => Own::AnotherStick(v),
             Press::FromCopy => Own::FromCopy,
             Press::PassKey(t) => Own::Key(t),
             Press::Entry(e) => Own::Entry(e, None),

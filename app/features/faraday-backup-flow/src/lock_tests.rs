@@ -243,6 +243,7 @@ fn a_labelled_vault_the_lock_would_lose_is_named_once_on_the_card() {
                 name: Text::of("Home"),
                 over: Some(12),
                 short: None,
+                taking: Vec::new(),
                 moved: None,
             }],
             3,
