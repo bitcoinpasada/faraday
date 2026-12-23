@@ -1,5 +1,8 @@
 //! A wallet's chart loads a key an open vault keeps, run whole (`main`'s chart key node's Load
 //! from vault).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_strings::EN;
 

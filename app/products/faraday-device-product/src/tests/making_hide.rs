@@ -3,6 +3,9 @@
 //! and the words made are off the screen, and they come back with no press once the check lets
 //! the device through or the person returns. Make a new wallet's Keys card and New key's
 //! Entries step draw the same making.
+//!
+//! A test here takes over a second in a debug build: it starts the whole app for each way to make
+//! a key and each window, and walks it press by press.
 
 use std::path::Path;
 

@@ -52,13 +52,15 @@ const ABANDON: &str =
 const PSBT: &str = include_str!("psbt.txt");
 
 /// The operations, by name.
-const OPERATIONS: [(&str, fn()); 15] = [
+const OPERATIONS: [(&str, fn()); 17] = [
     ("mnemonic-parse-24", mnemonic_parse),
     ("mnemonic-to-seed", mnemonic_to_seed),
     ("seed-xor-combine", seed_xor_combine),
     ("psbt-read", psbt_read),
     ("psbt-sign", psbt_sign),
     ("text-file-words-1mib", text_file_words),
+    ("text-beside-key-64kib", text_beside_key),
+    ("picture-remark-64kib", picture_remark),
     ("qr-in-png-limit", qr_in_png_limit),
     ("draw-cards-1366x768", draw_cards),
     ("draw-cards-banded-1366x768", draw_cards_banded),
@@ -73,6 +75,30 @@ const OPERATIONS: [(&str, fn()); 15] = [
 /// A sentence of plain English, repeated to about 1 MiB: what a note on a
 /// stick looks like to the readers of a text file.
 const SENTENCE: &str = "The quick brown fox jumps over the lazy dog while the weather stays mild and the notes pile up on the desk. ";
+
+/// The account key of a published test seed, a public thing a text can stand beside.
+const ACCOUNT_KEY: &str = "[3442193e/84h/0h/0h]xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+
+/// A file of short words on no list beside an account key: each is looked for on every list, in
+/// case the file holds a seed as well.
+fn text_beside_key() {
+    let file = format!("{ACCOUNT_KEY}\n{}", "aa ".repeat((64 << 10) / 3));
+    let kind = faraday_secrets::classify(&Compute::unchecked(), "keys.txt", file.as_bytes());
+    assert!(!faraday_secrets::may_be_secret(kind));
+    black_box(kind);
+}
+
+/// One search of a picture's remark for a secret, of the several an arrival makes (the remark whole
+/// and cut at its zero bytes, each as it is and in its other readings): lines of twelve words of the seed list, which are no
+/// seed (each is the published vector's with its last word another), and lines of prose.
+fn picture_remark() {
+    let words = "abandon ".repeat(12);
+    let unit = format!("{}\n{SENTENCE}\n", words.trim_end());
+    let remark = unit.repeat((64 << 10) / unit.len());
+    let holds = faraday_secrets::text_holds_secret(&Compute::unchecked(), &remark);
+    assert!(!holds);
+    black_box(holds);
+}
 
 fn text_file_words() {
     let text = SENTENCE.repeat((1 << 20) / SENTENCE.len());

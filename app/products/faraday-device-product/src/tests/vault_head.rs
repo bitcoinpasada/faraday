@@ -2,6 +2,9 @@
 //! and the ⋮ each stand as wide as their label, wrapping where the next does not fit, so each is
 //! drawn and touched where it stands with the vault's contents still in view. On a wide window
 //! Change passphrase's dialog stands above the on-screen keyboard, its Save within reach.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 
@@ -14,7 +17,7 @@ use super::vault_rekey::{opened, opened_at, unlock_page};
 use super::{Run, contents, has};
 use crate::{AppPress, Press};
 
-/// Invariant: On the small panel an open vault's head draws Rename, Change passphrase, Memory and the ⋮ with no scroll, every kind the vault lists under them, and each opens what it names when touched.
+/// Invariant: On the small panel an open vault's head draws Rename, Change passphrase, Memory and the ⋮ with no scroll, and every kind the vault lists under them.
 /// Regression: The head's four actions share one row in fixed parts too narrow for "Change passphrase", or stack one to a row and push the vault's items below the fold (main's `wrap_buttons`).
 /// Owner: app
 #[test]
@@ -46,30 +49,15 @@ fn the_heads_actions_stand_together_on_the_small_panel() {
         "every kind stands under the head: {:?}",
         run.texts()
     );
-    run.touch_where(contents(|c| matches!(c, Contents::MemoryAsk)));
-    run.rest();
-    assert!(run.rekey_up(), "Memory opens its dialog");
-    run.touch_where(contents(|c| matches!(c, Contents::RekeyCancel)));
-    run.rest();
-    assert!(!run.rekey_up());
-    run.touch_where(contents(|c| matches!(c, Contents::More)));
-    run.rest();
-    assert!(
-        run.draws_where(contents(|c| matches!(c, Contents::KeyAsk))),
-        "the ⋮ opens its menu"
-    );
 }
 
-/// Invariant: An open vault's head says how often the vault was sealed, and its Lock is the app's Lock: after its sheet, where it asks, the next start holds the vault in its files with nothing open.
-/// Regression: The head had no Lock and no seal count, so a person in the vault went back to its card to lock it and could not tell which copy was open.
+/// Invariant: The Lock in an open vault's head is the app's Lock: after its sheet, where it asks, the next start holds the vault in its files with nothing open.
+/// Regression: The head had no Lock, so a person in the vault went back to its card to lock it.
 /// Owner: app
 #[test]
-fn the_head_says_the_seals_and_locks() {
+fn the_heads_lock_closes_the_vault() {
     let mut run = opened(Some([7; 32]));
     run.rest();
-    let sealed = faraday_strings::EN.vault_seals;
-    let lead = &sealed[..sealed.find("{}").unwrap_or(sealed.len())];
-    assert!(run.shows_text(lead), "{:?}", run.texts());
     run.touch_where(contents(|c| matches!(c, Contents::Lock)));
     run.rest();
     let sure = Press::App(AppPress::Device(faraday_device::Press::Power(

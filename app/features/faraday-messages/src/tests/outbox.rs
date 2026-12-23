@@ -12,7 +12,7 @@ use faraday_text::secret::SecretText;
 
 use crate::sign::{SignedFile, SignedFiles};
 use crate::tests::{NESTED, OF_SPENDING, SPENDING, Session, session, wallet, with_cx};
-use crate::tests_sign::{at_the_signature, placed};
+use crate::tests_sign::{asked_to_sign, at_the_signature, placed};
 use crate::{
     CheckFlow, CheckOwn, CheckRefusal, CheckStep, Outcome, SignFlow, SignOwn, SignRefusal,
 };
@@ -147,6 +147,22 @@ fn a_file_placed_after_its_wallet_left_keeps_its_signer() {
     assert!(held(&flow).holds(FILE));
 }
 
+/// Invariant: A signature that comes once its wallet has left the session, the flow not yet told, is put in the Outbox under the key it was asked of, so the file is held once that key is seen waiting.
+/// Regression: The signer was read when the signature came, no wallet named it, and the file was noted under no key and held for none.
+/// Owner: app
+#[test]
+fn a_signature_that_comes_after_its_wallet_left_keeps_its_signer() {
+    let (mut flow, signed) = with_cx(&session(&[OF_SPENDING], false), asked_to_sign);
+    let mut without = with_file(false);
+    without.wallets.retain(|w| w.id != wallet(SPENDING));
+    with_cx(&without, |cx| {
+        let mut put = seen(flow.own(signed, cx));
+        placed(&mut flow, cx, &mut put, FILE);
+    });
+    with_cx(&with_file(true), |cx| keys_changed(&mut flow, cx));
+    assert!(held(&flow).holds(FILE));
+}
+
 /// Invariant: A signed file no longer in the Outbox is forgotten, and a flow begun anew keeps the signed files noted.
 /// Regression: A file written and let go is still held under its name, so a later file of that name is held back; or Another drops a hold.
 /// Owner: app
@@ -178,8 +194,12 @@ fn a_lock_carries_the_signed_files_and_their_holds() {
     });
     assert!(held(&next).holds(FILE));
     let entry = SignedFiles(vec![SignedFile::noted(FILE, [1, 2, 3, 4], true)]);
-    assert_eq!(SignedFiles::decode(entry.encode().expose()), Some(entry));
-    assert_eq!(SignedFiles::decode(&[5, 0, b'a']), None);
+    let written = entry.encode();
+    let written = written.expose();
+    assert_eq!(SignedFiles::decode(written), Some(entry));
+    for cut in 0..written.len() {
+        assert_eq!(SignedFiles::decode(&written[..cut]), None, "cut at {cut}");
+    }
 }
 
 /// Spending's change address 3, at its key's full path, as Check an address hands it.

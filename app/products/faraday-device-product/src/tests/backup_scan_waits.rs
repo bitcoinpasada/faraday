@@ -102,14 +102,11 @@ fn scan_my_copy_of_a_seedqr_waits_for_the_stick_to_be_out() {
 /// The shares A and C of a set, by index: the bech32 values of `a` and `c`.
 const SHARES: [usize; 2] = [29, 24];
 
-/// Invariant: Scan my copy of a codex32 string made here (a share of a rotated set), pressed with a stick in, opens the Pull sheet with the camera off, and the camera comes on once the stick is pulled.
-/// Regression: The codex32 strings' scan opened the camera with a stick in, where the Krux code's waited (F357 point 2).
-/// Owner: app
-#[test]
-fn scan_my_copy_of_a_codex32_string_waits_for_the_stick_to_be_out() {
-    let kit = Kit::with_an_empty_stick();
+/// The codex32 item's string `a`, a share of a rotated set and so one made here, open to be typed
+/// back, with the test vault open.
+pub(super) fn a_string_made_here_open(kit: &Kit) -> Run {
     // Only with a vault open is a set rotated.
-    let mut run = with_a_vault_open(&kit);
+    let mut run = with_a_vault_open(kit);
     run = on_the_way_from(on_keys_from(run), "hand", 2);
     typing(&mut run, HAND_MADE[0]);
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Keys(
@@ -133,9 +130,22 @@ fn scan_my_copy_of_a_codex32_string_waits_for_the_stick_to_be_out() {
     }
     typing(&mut run, "cash");
     press(&mut run, &own(B::SetMake));
-    let open = |run: &mut Run| press(run, &own(B::OpenString(SHARES[0])));
     if !has(&run, &own(B::ScanCopy)) {
-        open(&mut run);
+        open_string(&mut run);
     }
-    waits_for_the_stick(&mut run, &B::ScanCopy, open);
+    run
+}
+
+fn open_string(run: &mut Run) {
+    press(run, &own(B::OpenString(SHARES[0])));
+}
+
+/// Invariant: Scan my copy of a codex32 string made here (a share of a rotated set), pressed with a stick in, opens the Pull sheet with the camera off, and the camera comes on once the stick is pulled.
+/// Regression: The codex32 strings' scan opened the camera with a stick in, where the Krux code's waited (F357 point 2).
+/// Owner: app
+#[test]
+fn scan_my_copy_of_a_codex32_string_waits_for_the_stick_to_be_out() {
+    let kit = Kit::with_an_empty_stick();
+    let mut run = a_string_made_here_open(&kit);
+    waits_for_the_stick(&mut run, &B::ScanCopy, open_string);
 }

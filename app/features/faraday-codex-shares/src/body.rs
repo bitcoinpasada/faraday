@@ -529,7 +529,7 @@ pub(crate) fn strings<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block
     if !typed.is_empty() {
         out.push(Block::Fact {
             label: Shown::plain(EN.codex32_type_it_back),
-            value: or_masked(None, typed),
+            value: or_masked(hide.then(|| dots(typed.chars().count())), typed),
             mono: true,
         });
     }

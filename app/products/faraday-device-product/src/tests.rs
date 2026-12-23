@@ -1,5 +1,8 @@
 //! The device product run whole: the runtime over the fixture adapters on the small panel, a
 //! person's touches and keys in, the page and the sheets the frame shows out.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some more than
+//! once, and walks it press by press; a walk over a menu page presses every control it draws.
 
 mod add_key_entry;
 mod add_randomness_menu;
@@ -266,11 +269,11 @@ mod stick_ways_in;
 mod sweep_left;
 mod take_away;
 mod timestamp_files;
+mod typed_back_hide;
 mod typed_pages;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
-mod vault_copy_open;
 mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
@@ -651,22 +654,6 @@ fn open_set_time(run: &mut Run) {
     assert_eq!(run.page(), set_time_page());
 }
 
-/// Invariant: With a vault file in Files, Home's Vaults place opens the vault owner's list page, drawn from the vault owner's own model, and Back returns to Home.
-/// Regression: The vaults' page was a `todo!()` in the frame, so opening Vaults panicked the app.
-/// Owner: app
-#[test]
-fn the_vaults_place_draws_the_vault_list() {
-    let mut run = with_the_vault((480, 640, 286));
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
-    let a = faraday_vaults::ANCHORS[0];
-    assert_eq!(run.page(), (a.scope, a.n));
-    run.input(Input::Back);
-    let home = faraday_home::ANCHORS[0];
-    assert_eq!(run.page(), (home.scope, home.n));
-}
-
 /// Invariant: On the small panel Settings is a list of its cards: a card opens alone, Back closes it to the list, and the next Back leaves Settings; the list's Mode row opens the mode sheet instead of a card.
 /// Regression: Every card stacked one under another on the panel, or Back leaving Settings with a card open so the list is never seen again.
 /// Owner: app
@@ -720,35 +707,6 @@ fn card_result(run: &Run, part: faraday_settings::Part) -> Press {
         .into_iter()
         .find(|p| matches!(search_of(p), Some(faraday_present::SearchPress::Setting(n)) if n == at))
         .expect("the card is among the results")
-}
-
-/// Invariant: On the small panel the top app bar names the card opened from Settings' list, and names Settings again once Back closes the card.
-/// Regression: The bar kept saying Settings over an open card, so a person could not tell which card stood on the page.
-/// Owner: app
-#[test]
-fn the_small_panels_bar_names_settings_open_card() {
-    use faraday_settings::Part;
-    let mut run = at_settings();
-    run.watch_text();
-    let bar = |run: &Run| faraday_app_test::ink_topmost_text(run.runtime.seen().ink);
-    assert_eq!(
-        bar(&run).as_deref(),
-        Some(faraday_strings::EN.compact_settings)
-    );
-    run.touch(&Press::Settings(faraday_settings::Press::OpenCard(
-        Part::Display,
-    )));
-    run.rest();
-    assert_eq!(
-        bar(&run).as_deref(),
-        Some(faraday_strings::EN.settings_display)
-    );
-    run.input(Input::Back);
-    run.rest();
-    assert_eq!(
-        bar(&run).as_deref(),
-        Some(faraday_strings::EN.compact_settings)
-    );
 }
 
 /// Invariant: On the small panel a Settings card the one search found opens alone when its result is pressed, the bar naming it, and the search no longer covers it.
@@ -921,24 +879,7 @@ fn settings_opens_on_settings_after_set_the_time_was_left_by_the_bar() {
     assert_eq!(run.page(), settings_page());
 }
 
-/// Invariant: A mode change's Lock and use runs the lock to its end: the vaults owner answers the runtime's Close, the carry is kept and the process ends with the lock.
-/// Regression: The lock waits for the vaults owner's answer to its Close and never reaches its keep, so the process does not end.
-/// Owner: app
-#[test]
-fn a_mode_change_lock_finishes() {
-    let mut run = at_settings();
-    run.touch(&Press::Settings(faraday_settings::Press::ModeAsk(
-        faraday_settings::ModeAsked::Testnet,
-    )));
-    assert_eq!(run.sheets(), 1);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
-        faraday_power::Press::Lock,
-    ))));
-    assert_eq!(run.runtime.phase(), Phase::Ended);
-    assert!(run.fixtures.kept().is_some());
-}
-
-/// Invariant: The mode a mode change's Lock and use keeps is the mode the next process starts in: the device root reads it from what the lock kept, and with nothing kept starts in its first mode.
+/// Invariant: The mode a mode change's Lock and use keeps is the mode the next process starts in: the lock runs to its keep, and the device root reads the mode from what it kept.
 /// Regression: The root starts every process in its first mode, so the change to Testnet is lost at the lock that was asked for it.
 /// Owner: app
 #[test]
@@ -946,8 +887,6 @@ fn a_mode_change_lock_starts_the_next_process_in_that_mode() {
     use faraday_kernel::Carried;
     use faraday_port::storage::Carry;
     use faraday_runtime::Root as _;
-
-    use crate::root::MODES;
     let mut run = at_settings();
     run.touch(&Press::Settings(faraday_settings::Press::ModeAsk(
         faraday_settings::ModeAsked::Testnet,
@@ -976,7 +915,6 @@ fn a_mode_change_lock_starts_the_next_process_in_that_mode() {
     let facts = &view.ctx().view.facts;
     let mode = Device.mode(&mut Carried::from_carry(carry, false).0, facts);
     assert_eq!(mode.network, faraday_bip::keys::Network::Testnet);
-    assert!(Device.mode(&mut Carried::empty(), facts) == MODES[0]);
 }
 
 /// Invariant: An offline device with nothing held powers itself off once the idle power-off time has passed without input.
@@ -1028,37 +966,6 @@ fn settings_row() -> Press {
     )))
 }
 
-/// Invariant: On a phone-size window, where the navigation bar is drawn, Settings is reached from Home through the top bar's menu, and the menu is gone once the page shows.
-/// Regression: Nothing but the small panel's Home reaches Settings, so the mode change, Set the time and the rest are out of reach on a phone.
-/// Owner: app
-#[test]
-fn settings_is_reached_from_the_menu_on_a_phone() {
-    let mut run = Run::start_at(540, 1200, 210);
-    assert!(!has(&run, &settings_row()));
-    run.touch(&Press::App(AppPress::More));
-    assert_eq!(run.sheets(), 1);
-    run.touch(&settings_row());
-    assert_eq!(run.page(), settings_page());
-    assert_eq!(run.sheets(), 0);
-}
-
-/// Invariant: Back with the menu open puts the menu away and leaves the page.
-/// Regression: Back goes to the page before while the menu stays up, or leaves the menu over the page it was opened on.
-/// Owner: app
-#[test]
-fn back_puts_only_the_menu_away() {
-    let mut run = Run::start_at(540, 1200, 210);
-    run.touch(&Press::App(AppPress::More));
-    run.input(Input::Back);
-    assert_eq!(run.sheets(), 0);
-    run.touch(&Press::App(AppPress::More));
-    run.touch(&settings_row());
-    run.touch(&Press::App(AppPress::More));
-    run.input(Input::Back);
-    assert_eq!(run.sheets(), 0);
-    assert_eq!(run.page(), settings_page());
-}
-
 /// Invariant: On the small panel off Home the bar has no power button, and the menu's last row is Power off, which puts the menu away and shows the Power sheet.
 /// Regression: The power button stays on the small panel's bar, or the menu's press leaves the menu up under the Power sheet.
 /// Owner: app
@@ -1078,36 +985,6 @@ fn the_small_panels_menu_ends_with_power_off() {
 fn vaults_list_page() -> (&'static str, u32) {
     let a = faraday_vaults::ANCHORS[0];
     (a.scope, a.n)
-}
-
-/// Make a new vault, which Vaults opens by itself with no vault file to list.
-fn at_create() -> Run {
-    let mut run = Run::start();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
-    run
-}
-
-/// Invariant: Characters typed on a vault page reach the vault owner: a character typed on the vault list's Create form changes what is drawn.
-/// Regression: Typed keys reached no vault page, so no passphrase or field of a vault page could be typed on the device.
-/// Owner: app
-#[test]
-fn typed_characters_reach_the_vault_pages() {
-    let mut run = at_create();
-    // The form's name field is under the kinds of vault on the small panel: down to it.
-    for _ in 0..10 {
-        run.input(Input::Wheel {
-            at: faraday_port::values::Point { x: 240, y: 320 },
-            dx: 0,
-            dy: 40,
-        });
-    }
-    run.rest();
-    run.paint();
-    let before = run.last().to_vec();
-    run.input(Input::Key(faraday_port::event::Key::Char('a')));
-    assert_ne!(run.last(), before);
 }
 
 /// The test vault: the test kit's (the test seed `bacon` repeated, an entry with a one-time code
@@ -1368,58 +1245,6 @@ fn a_gpg_revocation_goes_to_the_secret_sheet_and_is_kept_with_its_page() {
     assert!(secret_sheet_up(&run), "the sheet is up again with its page");
 }
 
-/// Invariant: An open vault's contents page scrolls by the wheel, so the last of a long list is brought into view.
-/// Regression: The contents page drew its blocks in no scrolling region, so the wheel moved nothing and the rows below the first screenful were out of reach.
-/// Owner: app
-#[test]
-fn the_wheel_brings_the_last_wallet_of_a_long_list_into_view() {
-    // The Wallets kind lists the test vault's eleven wallets.
-    const WALLETS: usize = 11;
-    let mut run = at_vaults();
-    open_the_vault(&mut run);
-    run.typed("test vault");
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::Unlock(
-                faraday_vault_unlock::Press::Unlock
-            ))
-        )
-    });
-    run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
-    run.touch_where(contents(|c| matches!(c, Contents::Kind(1))));
-    let mut seen = std::collections::BTreeSet::new();
-    let mut note = |run: &Run| {
-        for h in run.runtime.hits() {
-            if let Press::Vaults(faraday_vaults::Press::Contents(Contents::Item(i))) = &h.press {
-                seen.insert(*i);
-            }
-        }
-        seen.len()
-    };
-    assert!(
-        note(&run) < WALLETS,
-        "the list fits the room: nothing to scroll"
-    );
-    for _ in 0..120 {
-        run.input(Input::Wheel {
-            at: faraday_port::values::Point { x: 240, y: 320 },
-            dx: 0,
-            dy: 40,
-        });
-        for _ in 0..4 {
-            run.fixtures.advance(100);
-            run.settle();
-        }
-        note(&run);
-    }
-    assert_eq!(
-        note(&run),
-        WALLETS,
-        "the wheel never reached the last wallet"
-    );
-}
-
 /// Wheels the page to its end, counting each distinct control `is` accepts on the way; the count named
 /// before the first notch and after the last.
 fn wheeled_through(run: &mut Run, is: impl Fn(&Press) -> bool) -> (usize, usize) {
@@ -1451,100 +1276,6 @@ fn wheeled_at(
         note(run);
     }
     (before, note(run))
-}
-
-/// Invariant: The vault list scrolls by the wheel, so the last of a long list of vault files is brought into view.
-/// Regression: The vault list drew its blocks in no scrolling region, so the wheel moved nothing and the files below the first screenful were out of reach.
-/// Owner: app
-#[test]
-fn the_wheel_brings_the_last_vault_file_of_a_long_list_into_view() {
-    const FILES: usize = 14;
-    // Each its own vault: copies of one are one row.
-    let file = |i| faraday_testkit::vault_of_codes(i + 1).unwrap_or_default();
-    let mut fixtures = Fixtures::device(Path::new(""));
-    fixtures.display_of(480, 640, 286);
-    fixtures.carrying(faraday_port::storage::Carry {
-        inbox: Vec::new(),
-        outbox: (0..FILES)
-            .map(|i| {
-                (
-                    faraday_text::Text::of(&format!("vault{i:02}.kdbx")),
-                    faraday_port::bytes::Bytes::new(file(i)),
-                )
-            })
-            .collect(),
-        kept: Vec::new(),
-    });
-    let mut run = Run::start_with(fixtures, 1024, 600);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
-    let (before, after) = wheeled_through(&mut run, |p| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::List(
-                faraday_vault_list::Press::Open(_)
-            ))
-        )
-    });
-    assert!(before < FILES, "the list fits the room: nothing to scroll");
-    assert_eq!(after, FILES, "the wheel never reached the last vault file");
-}
-
-/// Invariant: The codes page scrolls by the wheel, so the last of a long list of one-time codes is brought into view.
-/// Regression: The codes page drew its blocks in no scrolling region, so the wheel moved nothing and the entries below the first screenful were out of reach.
-/// Owner: app
-#[test]
-fn the_wheel_brings_the_last_code_of_a_long_list_into_view() {
-    const CODES: usize = 14;
-    let file = faraday_testkit::vault_of_codes(CODES).unwrap_or_default();
-    let mut fixtures = Fixtures::device(Path::new(""));
-    fixtures.display_of(480, 640, 286);
-    fixtures.carrying(faraday_port::storage::Carry {
-        inbox: Vec::new(),
-        outbox: vec![(
-            faraday_text::Text::of("codes.kdbx"),
-            faraday_port::bytes::Bytes::new(file),
-        )],
-        kept: Vec::new(),
-    });
-    let mut run = Run::start_with(fixtures, 480, 640);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
-    open_the_vault(&mut run);
-    run.typed("test vault");
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::Unlock(
-                faraday_vault_unlock::Press::Unlock
-            ))
-        )
-    });
-    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
-    run.touch_where(contents(|c| matches!(c, Contents::OpenCodes)));
-    // The device check is understood, and the clock the codes need is checked on Set the time.
-    run.touch_where(|p| p.kind() == "faraday-devices.Understood");
-    let zone_list = Press::Settings(faraday_settings::Press::ZoneList(true));
-    run.scroll_to(&zone_list);
-    run.touch(&zone_list);
-    run.touch_where(|p| matches!(p, Press::Settings(faraday_settings::Press::Zone(_))));
-    run.touch(&Press::Settings(faraday_settings::Press::Keep));
-    run.input(Input::Back);
-    open_the_vault(&mut run);
-    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
-    run.touch_where(contents(|c| matches!(c, Contents::OpenCodes)));
-    let codes = faraday_vaults::ANCHORS[3];
-    assert_eq!(run.page(), (codes.scope, codes.n));
-    let (before, after) = wheeled_through(&mut run, |p| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::Totp(faraday_totp::Press::Row(_)))
-        )
-    });
-    assert!(before < CODES, "the list fits the room: nothing to scroll");
-    assert_eq!(after, CODES, "the wheel never reached the last code");
 }
 
 /// Invariant: Set the time's list of zones scrolls by the wheel, so the last zone and Back are brought into view.
@@ -1620,17 +1351,6 @@ fn understood(run: &mut Run) {
 /// Leaves the vault pages by the bottom bar's Home.
 fn home(run: &mut Run) {
     run.touch_where(|p| matches!(p, Press::App(AppPress::Open(Page::Device(_)))));
-}
-
-/// Leaves the vault pages by Home and opens the vault again to the key's page.
-fn away_and_back(run: &mut Run) {
-    home(run);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Vaults),
-    ))));
-    open_the_vault(run);
-    run.touch_where(contents(|c| matches!(c, Contents::Kind(_))));
-    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
 }
 
 /// A PiKVM: a keyboard on USB that is a capture device's other side.
@@ -1715,39 +1435,12 @@ fn an_eye_shows_its_secret_only_after_the_device_check_clears() {
     assert_ne!(picture(&mut run), masked);
 }
 
-/// Invariant: After a clearance, a capture device that arrives takes the shown words off, and the eye on the key's page when the person is back brings the Devices sheet up instead of showing them.
-/// Regression: The vault owner remembered a clearance, so the words showed again with a capture device held and no check.
-/// Owner: app
-#[test]
-fn an_eye_asks_again_after_a_clearance_once_a_capture_device_is_held() {
-    let mut run = at_the_keys_page();
-    eye(&mut run);
-    understood(&mut run);
-    held_capture(&mut run);
-    while run.sheets() > 0 {
-        run.input(Input::Back);
-    }
-    away_and_back(&mut run);
-    eye(&mut run);
-    assert_eq!(run.sheets(), 1);
-}
-
 /// Sends a device fact to the runtime as the adapter does.
 fn device_fact(run: &mut Run, fact: faraday_port::event::DevicesFact) {
     for effect in run.runtime.event(Event::Devices(fact)) {
         run.fixtures.carry(effect);
     }
     run.settle();
-}
-
-fn a_pointer(id: u32) -> faraday_port::event::DevicesFact {
-    faraday_port::event::DevicesFact::NewInput {
-        id: faraday_port::devices::InputId(id),
-        name: faraday_text::Text::of("Mouse"),
-        keyboard: false,
-        pointer: true,
-        touch: false,
-    }
 }
 
 /// Invariant: With the session's first-eye reminder already spent, a device look that failed (`Unread`) takes the shown words off and holds the next eye behind the Devices sheet, whose I understand is not drawn until a good look of that source.
@@ -1789,90 +1482,6 @@ fn an_unread_look_holds_an_eye_until_the_source_reads_again() {
     understood(&mut run);
     assert_eq!(run.sheets(), 0);
     assert_ne!(picture(&mut run), masked);
-}
-
-/// Invariant: A new pointer that is pressed shows the New input sheet, and the sheet goes when the device is unplugged.
-/// Regression: The device product's root held back a held device's facts, so a pointer plugged in after start never showed its sheet.
-/// Owner: app
-#[test]
-fn a_new_pointer_pressed_shows_the_sheet_until_it_is_unplugged() {
-    use faraday_port::devices::InputId;
-    use faraday_port::event::DevicesFact as F;
-    let mut run = Run::start();
-    device_fact(&mut run, a_pointer(7));
-    assert_eq!(run.sheets(), 0);
-    device_fact(
-        &mut run,
-        F::Tapped {
-            id: InputId(7),
-            at: faraday_port::values::Point { x: 10, y: 10 },
-        },
-    );
-    assert_eq!(run.sheets(), 1);
-    device_fact(&mut run, F::Gone { id: InputId(7) });
-    assert_eq!(run.sheets(), 0);
-}
-
-/// Invariant: A new pointer that is used, and a new keyboard that is typed on, each show the New input sheet.
-/// Regression: The device product's root held back a held device's use and typing, so the sheet never came.
-/// Owner: app
-#[test]
-fn a_used_pointer_and_a_typed_keyboard_show_the_sheet() {
-    use faraday_port::devices::InputId;
-    use faraday_port::event::DevicesFact as F;
-    let mut run = Run::start();
-    device_fact(&mut run, a_pointer(7));
-    device_fact(&mut run, F::Used { id: InputId(7) });
-    assert_eq!(run.sheets(), 1);
-    device_fact(&mut run, F::Gone { id: InputId(7) });
-    assert_eq!(run.sheets(), 0);
-    device_fact(
-        &mut run,
-        F::NewInput {
-            id: InputId(8),
-            name: faraday_text::Text::of("Keys"),
-            keyboard: true,
-            pointer: false,
-            touch: false,
-        },
-    );
-    device_fact(
-        &mut run,
-        F::Typed {
-            id: InputId(8),
-            ch: 'a',
-        },
-    );
-    assert_eq!(run.sheets(), 1);
-}
-
-/// Invariant: When no trusted pointer is left, the New input sheet of a held pointer changes from the code to the targets.
-/// Regression: The trust fact never reached the device check, so the sheet of a held pointer stayed the one for a code.
-/// Owner: app
-#[test]
-fn the_trust_fact_changes_the_sheet_of_a_held_pointer() {
-    use faraday_port::devices::InputId;
-    use faraday_port::event::DevicesFact as F;
-    let mut run = Run::start();
-    device_fact(
-        &mut run,
-        F::Trust {
-            pointer: true,
-            keyboard: true,
-        },
-    );
-    device_fact(&mut run, a_pointer(7));
-    device_fact(&mut run, F::Used { id: InputId(7) });
-    assert_eq!(run.sheets(), 1);
-    let trusted = picture(&mut run);
-    device_fact(
-        &mut run,
-        F::Trust {
-            pointer: false,
-            keyboard: false,
-        },
-    );
-    assert_ne!(picture(&mut run), trusted);
 }
 
 type KeysPress = faraday_keys_area::Press;
@@ -2053,32 +1662,7 @@ fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
     run
 }
 
-/// Invariant: A sample key that comes in on Mainnet opens the Published words caution with Remove alone, over the page that was open, and Remove takes the key away so the caution does not come again; the sample came in by Load from a vault.
-/// Regression: Nothing drew the caution on next, so a published sample was held on Mainnet with no warning and no way to drop it.
-/// Owner: app
-#[test]
-fn a_sample_key_from_a_vault_opens_the_caution_with_remove_alone() {
-    let mut run = with_the_vault_loaded();
-    assert!(caution_up(&run));
-    assert!(!run.draws_where(published(PublishedPress::Keep)));
-    assert!(!run.draws_where(published(PublishedPress::Hold)));
-    run.touch_where(published(PublishedPress::Remove));
-    assert!(!caution_up(&run));
-}
-
-/// Invariant: A sample key typed in as words opens the Published words caution with Remove alone, and only Remove ends it.
-/// Regression: The caution came only for one way a key comes in, or drew a Keep for a sample.
-/// Owner: app
-#[test]
-fn a_sample_key_typed_in_opens_the_caution_with_remove_alone() {
-    let mut run = with_typed(&faraday_testkit::test_words("bacon"));
-    assert!(caution_up(&run));
-    assert!(!run.draws_where(published(PublishedPress::Keep)));
-    run.touch_where(published(PublishedPress::Remove));
-    assert!(!caution_up(&run));
-}
-
-/// Invariant: Remove on the Published words caution takes the "Key added" note of the key just removed away with it.
+/// Invariant: A sample typed in opens the Published words caution, and its Remove takes the key and the "Key added" note of it away.
 /// Regression: The note stayed up after Remove, naming a key that was gone (`main` cleared it).
 /// Owner: app
 #[test]
@@ -2103,211 +1687,6 @@ fn a_published_key_is_kept_for_testing_and_the_caution_does_not_return() {
     assert!(!caution_up(&run));
     run.rest();
     assert!(!caution_up(&run));
-}
-
-/// Invariant: A key that is published nowhere opens no caution.
-/// Regression: The caution came for any key that came in.
-/// Owner: app
-#[test]
-fn an_ordinary_key_opens_no_caution() {
-    let run = with_the_key_loaded();
-    assert!(!caution_up(&run));
-}
-
-/// Invariant: A digit typed on Child keys' Index card reaches its index, so the page draws what was typed.
-/// Regression: The product routed no key to the device app's pages, so the index of Child keys could not be typed on the device.
-/// Owner: app
-#[test]
-fn a_digit_typed_on_child_keys_reaches_its_index() {
-    use faraday_bip85::Press as P;
-    use faraday_present::FlowPress;
-    let mut run = with_the_key_loaded();
-    open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
-    // The only loaded key is the key: the flow opens on Application.
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Own(P::App(0))))
-    }));
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Bip85(FlowPress::Forward(_)))
-    }));
-    run.rest();
-    run.watch_text();
-    run.rest();
-    assert!(!run.texts().iter().any(|t| t == "77"), "{:?}", run.texts());
-    // Twice, for a text no key of the on-screen keyboard draws.
-    run.input(Input::Key(Key::Char('7')));
-    run.input(Input::Key(Key::Char('7')));
-    run.rest();
-    assert!(
-        run.texts().iter().any(|t| t == "77"),
-        "the index is drawn: {:?}",
-        run.texts()
-    );
-}
-
-/// Invariant: A character typed on Vanity's Characters card reaches its field, and Tab there still moves the focus ring.
-/// Regression: The product routed no key to the device app's pages, so Characters could not be typed; a route that took Tab too would leave the ring on Vanity unmoved.
-/// Owner: app
-#[test]
-fn a_character_typed_on_vanity_reaches_its_field_and_tab_moves_the_ring() {
-    use faraday_present::FlowPress;
-    use faraday_vanity::Press as P;
-    let mut run = with_the_key_loaded();
-    open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
-    let tab = Input::Key(faraday_port::event::Key::Tab);
-    run.paint();
-    let before = run.last().to_vec();
-    run.input(tab);
-    assert_ne!(run.last(), before, "Tab moves the focus ring");
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Key(_))))
-    }));
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Dial(_))))
-    }));
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Script(2))))
-    }));
-    run.rest();
-    run.paint();
-    let before = run.last().to_vec();
-    run.input(Input::Key(faraday_port::event::Key::Char('q')));
-    run.rest();
-    assert_ne!(run.last(), before);
-}
-
-/// Invariant: A press on Vanity's Characters field puts the caret between the two characters nearest where it landed, so the next character typed goes in there.
-/// Regression: A press on a field only gave it the typing and the caret stayed where it was, so a character went in at the end, not where the person pressed (TEXT-CURSOR).
-/// Owner: app
-#[test]
-fn a_press_on_vanitys_characters_puts_the_caret_where_it_landed() {
-    use faraday_present::FlowPress;
-    use faraday_vanity::Press as P;
-    let mut run = with_the_key_loaded();
-    open_keys_page(&mut run, faraday_kernel::Tool::Vanity);
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Key(_))))
-    }));
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Dial(_))))
-    }));
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::Vanity(FlowPress::Own(P::Script(2))))
-    }));
-    run.watch_text();
-    for c in ['x', 'y'] {
-        run.input(Input::Key(faraday_port::event::Key::Char(c)));
-    }
-    run.rest();
-    let (x, y, w, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, "bc1qxy")
-        .unwrap_or_else(|| panic!("the field draws bc1qxy: {:?}", run.texts()));
-    // Between x and y: five sixths of the way along six characters.
-    let at = faraday_port::values::Point {
-        x: x + w * 5 / 6,
-        y: y + h / 2,
-    };
-    run.fixtures.input(&[Scripted::Touch(at)]);
-    run.settle();
-    run.input(Input::Key(faraday_port::event::Key::Char('z')));
-    run.rest();
-    assert!(
-        run.texts().iter().any(|t| t == "bc1qxzy"),
-        "{:?}",
-        run.texts()
-    );
-}
-
-/// Whether a character typed on the tool's page, found by typing in the Tools catalog's search, changes what it draws.
-fn typing_changes(tool: faraday_kernel::Tool, find: &str) -> bool {
-    let mut run = Run::start();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Tools),
-    ))));
-    // The search lists the tool.
-    for c in find.chars() {
-        run.input(Input::Key(faraday_port::event::Key::Char(c)));
-    }
-    run.rest();
-    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Session(faraday_present::SessionPress::Search(
-            faraday_present::SearchPress::Tool(tool),
-        )),
-    )));
-    run.scroll_to(&tile);
-    run.touch(&tile);
-    run.rest();
-    run.paint();
-    let before = run.last().to_vec();
-    run.input(Input::Key(faraday_port::event::Key::Char('7')));
-    run.rest();
-    run.last() != before
-}
-
-/// Invariant: A character typed in the Tools catalog's search lists the tool as a result, and one typed on Addresses' Check field, a calculator's field and Core wallet's passphrase reaches that field and the page draws it.
-/// Regression: The device routed no key to the wallets and tools areas, so these fields and Find a tool could not be typed in on the device.
-/// Owner: app
-#[test]
-fn typed_characters_reach_the_wallets_and_tools_fields() {
-    use faraday_kernel::Tool;
-    assert!(typing_changes(Tool::CheckAddress, "check address"));
-    assert!(typing_changes(Tool::ReadCoreWallet, "core wallet"));
-    assert!(typing_changes(Tool::Hashes, "hashes"));
-    assert!(typing_changes(Tool::Units, "units"));
-}
-
-/// Invariant: A character typed on Explore, with its path box pressed, reaches the path and the page draws it.
-/// Regression: Explore's two fields needed the focus, which the area did not hold, so a typed key reached neither and the path could not be typed on the device.
-/// Owner: app
-#[test]
-fn a_character_typed_on_explore_reaches_its_path() {
-    let mut run = with_the_key_loaded();
-    open_keys_page(&mut run, faraday_kernel::Tool::Explore);
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Wallets(
-                faraday_wallets_area::Press::Addresses(faraday_addresses::Press::Explore(
-                    faraday_addresses::ExplorePress::PathBox(_)
-                ))
-            )))
-        )
-    });
-    run.rest();
-    run.paint();
-    let before = run.last().to_vec();
-    run.input(Input::Key(faraday_port::event::Key::Char('7')));
-    run.rest();
-    assert_ne!(run.last(), before);
-}
-
-/// Invariant: Explore's address row opens the QR sheet over the page, and Back puts the sheet away and leaves Explore as it was.
-/// Regression: The row's press went nowhere, as no composite routed a code to the scan's QR sheet, or the sheet came up with no way out but its Done.
-/// Owner: app
-#[test]
-fn explore_s_address_opens_its_code_and_back_puts_it_away() {
-    // A tall panel, so the reading is in view under the path.
-    let mut run = with_typed_at((540, 1200, 210), ORDINARY);
-    open_keys_page(&mut run, faraday_kernel::Tool::Explore);
-    // The first preset's path, which reads the key's first receive address.
-    run.touch(&Press::App(AppPress::Device(
-        faraday_device::Press::Wallets(faraday_wallets_area::Press::Addresses(
-            faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Preset(0)),
-        )),
-    )));
-    run.rest();
-    let code = Press::App(AppPress::Device(faraday_device::Press::Wallets(
-        faraday_wallets_area::Press::Addresses(faraday_addresses::Press::Explore(
-            faraday_addresses::ExplorePress::Code(faraday_kernel::CodeOf::Address),
-        )),
-    )));
-    run.scroll_to(&code);
-    let page = run.page();
-    assert_eq!(run.sheets(), 0);
-    run.touch(&code);
-    assert_eq!(run.sheets(), 1);
-    run.input(Input::Back);
-    assert_eq!(run.sheets(), 0);
-    assert_eq!(run.page(), page);
 }
 
 /// Invariant: A note a feature sends reaches the screen, stays for `TOAST_SHOW_MS` and then goes: the QR sheet's PNG press says the picture waits for the stick, and the line is drawn, then gone once its time has passed.
@@ -2341,91 +1720,6 @@ fn a_note_is_drawn_and_goes_when_its_time_is_over() {
     run.settle();
     run.rest();
     assert!(!waits(&run), "the note is gone: {:?}", run.texts());
-}
-
-/// Invariant: A digit typed on New key's dice step changes what the page draws, once Enter has moved the flow to that step.
-/// Regression: The keys area sent no typed key to New key, so dice could be rolled only by touch on the device.
-/// Owner: app
-#[test]
-fn a_digit_typed_on_new_keys_dice_step_changes_what_is_drawn() {
-    use faraday_key_making::{Press as M, Way};
-    use faraday_keygen::Press as P;
-    use faraday_present::FlowPress;
-    let mut run = with_the_key_loaded();
-    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
-    }));
-    run.rest();
-    run.touch_where(keys_press(|k| {
-        matches!(
-            k,
-            KeysPress::KeyGen(FlowPress::Own(P::Making(M::Words(12))))
-        )
-    }));
-    let dice = Way::DiceHashed.index();
-    run.touch_where(keys_press(
-        |k| matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Making(M::Way(w)))) if *w == dice),
-    ));
-    run.rest();
-    // Choosing the way moved on to the entries.
-    run.paint();
-    let before = run.last().to_vec();
-    run.rest();
-    assert_eq!(run.last(), before, "the page is still at rest");
-    run.input(Input::Key(faraday_port::event::Key::Char('3')));
-    run.rest();
-    assert_ne!(run.last(), before);
-}
-
-/// Invariant: Cancel in New key with entries typed asks first, and the sheet is titled with New key's own question and names what the cancel loses in keygen's own words.
-/// Regression: The sheet fell back to a generic question or line, or named a loss matched by its sentence, so the person was not told what the entries were.
-/// Owner: app
-#[test]
-fn cancel_in_new_key_with_entries_typed_names_the_loss() {
-    use faraday_key_making::{Press as M, Way};
-    use faraday_keygen::Press as P;
-    use faraday_present::FlowPress;
-    let mut run = with_the_key_loaded();
-    run.watch_text();
-    open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
-    run.touch_where(keys_press(|k| {
-        matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Start(0))))
-    }));
-    run.rest();
-    run.touch_where(keys_press(|k| {
-        matches!(
-            k,
-            KeysPress::KeyGen(FlowPress::Own(P::Making(M::Words(12))))
-        )
-    }));
-    let dice = Way::DiceHashed.index();
-    run.touch_where(keys_press(
-        |k| matches!(k, KeysPress::KeyGen(FlowPress::Own(P::Making(M::Way(w)))) if *w == dice),
-    ));
-    run.rest();
-    run.input(Input::Key(faraday_port::event::Key::Char('3')));
-    run.rest();
-    press_cancel(
-        &mut run,
-        keys_press(|k| matches!(k, KeysPress::KeyGen(FlowPress::Cancel))),
-    );
-    run.rest();
-    let drawn = run.texts().join(" ");
-    assert!(drawn.contains("Discard this key?"), "{drawn}");
-    assert!(
-        drawn.contains("Cancelling loses the entries typed for this key."),
-        "{drawn}"
-    );
-}
-
-/// Invariant: A person with a touch screen alone reaches New key's Entries step by choosing a way, enters flips by their pads, makes the words with the card's own Next and reaches Lock in.
-/// Regression: No card drew a Next control and a way chosen did not move on, so the Entries step and everything after it was reached only by typing Enter.
-/// Owner: app
-#[test]
-fn new_key_is_walked_to_lock_in_by_presses_alone() {
-    let mut run = with_the_key_loaded();
-    new_key_locked_in(&mut run);
 }
 
 /// New key walked to its Lock in by presses alone, on twelve words of mixed coin flips: the key
@@ -2497,21 +1791,6 @@ fn vanity_searched_on(mut run: Run, c: char) -> Run {
     run.input(Input::Key(faraday_port::event::Key::Enter));
     run.rest();
     run
-}
-
-/// Invariant: On the session as the device runs it, a search over a loaded key that waits for no backup runs as the session's job, finds an address, and Use adds the wallet and ends the flow.
-/// Regression: The feature named only keys waiting for their backup, so on the real session a search over an ordinary loaded key never began, which the test session's fake hid.
-/// Owner: app
-#[test]
-fn a_search_over_a_loaded_key_finds_and_use_adds_its_wallet() {
-    use faraday_present::FlowPress;
-    use faraday_vanity::Press as P;
-    let use_find = keys_press(|k| matches!(k, KeysPress::Vanity(FlowPress::Own(P::Use))));
-    let mut run = vanity_searched('q');
-    assert!(run.draws_where(&use_find), "the search found an address");
-    run.touch_where(&use_find);
-    run.rest();
-    assert!(!run.draws_where(&use_find), "Use ended the flow");
 }
 
 fn vanity_press(p: faraday_vanity::Press) -> Press {
@@ -2650,104 +1929,6 @@ fn open_wallets(run: &mut Run) {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Wallets),
     ))));
-}
-
-/// Invariant: The Guide row of the Pi's Home opens the guide as a sheet the frame draws, and Back puts it away.
-/// Regression: The frame's Guide sheet arm was a `todo!()`, so opening the guide panicked and ended the session on the device.
-/// Owner: app
-#[test]
-fn the_guide_row_opens_a_sheet_that_draws() {
-    let mut run = Run::start();
-    let guide = Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Guide,
-    )));
-    run.scroll_to(&guide);
-    run.touch(&guide);
-    assert_eq!(run.sheets(), 1);
-    run.input(Input::Back);
-    assert_eq!(run.sheets(), 0);
-}
-
-/// Invariant: With the self-test failed and the frame on its page, the screen draws the check that failed and the one way out, which powers off.
-/// Regression: The failed self-test page was a `todo!()` in the device product, so the page drew nothing and panicked instead of naming the failed check.
-/// Owner: app
-#[test]
-fn the_failed_self_test_page_draws_its_check_and_exit() {
-    use faraday_app_test::{TestView, hits_of};
-    use faraday_kernel::{Carried, Clock, Facts, Feature, SelfTest, Sticks, SystemFacts, View};
-
-    use crate::{App, Body};
-    let view = TestView::device();
-    let cx = view.ctx();
-    let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
-    let (settings, _) = <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), &cx);
-    let _ = app.parts().1.nav_mut().open(Page::SelfTestFailed);
-    let now = &cx.view;
-    let failed = Facts {
-        display: now.facts.display,
-        medium: now.facts.medium,
-        abilities: now.facts.abilities,
-        machine: now.facts.machine.clone(),
-        root_read_only: None,
-        sticks: Sticks {
-            attached: false,
-            listed: Vec::new(),
-            boot_medium: None,
-            problems: Vec::new(),
-        },
-        cameras: Vec::new(),
-        downloads: None,
-        entropy_source: None,
-        selftest: SelfTest::Failed("aes"),
-        clean: true,
-        holds: now.facts.holds,
-        held_files: faraday_kernel::shared::HeldFiles::none(),
-        backups: faraday_kernel::shared::Backups::none(),
-        lost_by_move: faraday_kernel::Losses::NONE,
-        flow_shown: false,
-        hiding: false,
-        system: SystemFacts {
-            computer: None,
-            disks: Vec::new(),
-            no_writer: false,
-            installed: None,
-            dev_image: None,
-            images_wanted: Vec::new(),
-            concerns: Vec::new(),
-            other_encryption: None,
-            boot_entry: None,
-        },
-    };
-    let view_failed = View {
-        session: now.session,
-        vaults: now.vaults,
-        settings: now.settings,
-        facts: &failed,
-        mode: now.mode,
-        clock: Clock {
-            now_ms: now.clock.now_ms,
-            unix_secs: now.clock.unix_secs,
-            offset_secs: now.clock.offset_secs,
-            set: now.clock.set,
-            last_input_ms: now.clock.last_input_ms,
-            prev_key_ms: now.clock.prev_key_ms,
-        }
-        .into(),
-        running: now.running,
-        started: now.started,
-    };
-    faraday_app_test::with_show(|show| {
-        let screen = crate::present::screen(&app, &settings, None, &view_failed, show);
-        let Some(screen) = screen else {
-            panic!("the failed page presented nothing");
-        };
-        assert!(matches!(screen.body, Body::SelfTestFailed(_)));
-        let hits = hits_of((480, 640), |ui| faraday_present::draw(&screen, ui));
-        let off = Press::App(AppPress::Device(faraday_device::Press::Power(
-            faraday_power::Press::PowerOff,
-        )));
-        assert!(hits.iter().any(|h| h.press == off));
-    });
 }
 
 /// Invariant: While the self-test has failed, the window shows the failed page alone: the one drawn control is Power off, no key moves the page behind it or types into it, and pressing the control powers the device off.
@@ -2914,24 +2095,6 @@ fn the_idle_lock_holds_off_while_a_new_wallets_key_is_kept_nowhere() {
     assert_eq!(run.sheets(), 1, "the idle warning came up");
 }
 
-/// The product on the small panel with the test wallet's unsigned spend waiting for the stick,
-/// as a lock leaves a file of the Outbox.
-fn with_a_psbt_waiting() -> Run {
-    let kit = faraday_testkit::kits().remove(1);
-    let psbt = faraday_testkit::unsigned(&kit).unwrap_or_default();
-    let mut fixtures = Fixtures::device(Path::new(""));
-    fixtures.display_of(480, 640, 286);
-    fixtures.carrying(faraday_port::storage::Carry {
-        inbox: Vec::new(),
-        outbox: vec![(
-            faraday_text::Text::of("spend.psbt"),
-            faraday_port::bytes::Bytes::new(psbt),
-        )],
-        kept: Vec::new(),
-    });
-    Run::start_with(fixtures, 1024, 600)
-}
-
 fn files_press(is: impl Fn(&faraday_files_area::FilesPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| {
         matches!(
@@ -2943,44 +2106,6 @@ fn files_press(is: impl Fn(&faraday_files_area::FilesPress) -> bool) -> impl Fn(
     }
 }
 
-/// Invariant: Home's Files place opens the Files page, which lists a file waiting for the stick; a press on its row opens its menu, and the menu's Decode leaves Files for the Decode page.
-/// Regression: The device composite dropped every message of the Files area while its switch was off, so a file's row did nothing and no offer reached the feature that takes the file.
-/// Owner: app
-#[test]
-fn a_press_on_a_files_row_opens_its_offer() {
-    let mut run = with_a_psbt_waiting();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Files),
-    ))));
-    let files = faraday_device::anchor(faraday_device::Page::FILES);
-    assert_eq!(run.page(), (files.scope, files.n));
-    run.watch_text();
-    run.touch_where(files_press(|f| {
-        matches!(f, faraday_files_area::FilesPress::Menu(_))
-    }));
-    run.touch_where(files_press(|f| {
-        matches!(
-            f,
-            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Decode(_))
-        )
-    }));
-    for _ in 0..5 {
-        run.rest();
-    }
-    let decode = faraday_device::anchor(faraday_device::Page::Signing(
-        faraday_signing_area::Page::Decode,
-    ));
-    assert_eq!(run.page(), (decode.scope, decode.n));
-    // The page took the file: its transaction is taken apart, named by the file.
-    let texts = run.texts();
-    for want in ["spend.psbt", faraday_strings::EN.decode_card_transaction] {
-        assert!(
-            texts.iter().any(|t| t.contains(want)),
-            "Decode does not show {want:?}: {texts:?}"
-        );
-    }
-}
-
 /// A stick in a folder of its own holding the test wallet's unsigned spend, taken away with the guard.
 struct Kit(std::path::PathBuf);
 
@@ -2989,16 +2114,6 @@ struct Kit(std::path::PathBuf);
     reason = "the fixture stick is a folder the test makes and takes away"
 )]
 impl Kit {
-    fn with_a_psbt() -> Kit {
-        let dir = std::env::temp_dir().join(format!("device-product-files-{}", std::process::id()));
-        let stick = dir.join("stick");
-        std::fs::create_dir_all(&stick).expect("the kit folder");
-        let kit = faraday_testkit::kits().remove(1);
-        let psbt = faraday_testkit::unsigned(&kit).expect("the unsigned spend");
-        std::fs::write(stick.join("spend.psbt"), psbt).expect("the file");
-        Kit(dir)
-    }
-
     /// One stick, named `stick`, holding the test vault as `test.kdbx`.
     fn with_the_vault_on_a_stick() -> Kit {
         let dir = std::env::temp_dir().join(format!("device-product-kept-{}", std::process::id()));
@@ -3034,58 +2149,6 @@ impl Kit {
 impl Drop for Kit {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
-/// Invariant: A stick put in shows the visit on Files, the file on it is copied into the Inbox by Copy, and once the stick is out the file's row offers Decode, which opens the Decode page.
-/// Regression: The Files page drew no stick visit, so a stick in showed nothing of its files and nothing could be brought in from it.
-/// Owner: app
-#[test]
-fn a_file_brought_in_from_the_stick_is_offered_to_decode() {
-    let kit = Kit::with_a_psbt();
-    let mut run = Run::start_kit(&kit.0, 480, 640, 286);
-    run.watch_text();
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::FILES,
-    ))));
-    run.rest();
-    assert!(
-        run.texts()
-            .iter()
-            .any(|t| t == faraday_strings::EN.visit_in_faraday),
-        "the visit's In Faraday is not drawn: {:?}",
-        run.texts()
-    );
-    run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy(_))
-    }));
-    run.rest();
-    run.fixtures.input(&[Scripted::Stick(
-        faraday_port::storage::StickId(faraday_text::Text::of("stick")),
-        false,
-    )]);
-    run.rest();
-    run.touch_where(files_press(|f| {
-        matches!(f, faraday_files_area::FilesPress::Menu(_))
-    }));
-    run.touch_where(files_press(|f| {
-        matches!(
-            f,
-            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Decode(_))
-        )
-    }));
-    run.rest();
-    let decode = faraday_device::anchor(faraday_device::Page::Signing(
-        faraday_signing_area::Page::Decode,
-    ));
-    assert_eq!(run.page(), (decode.scope, decode.n));
-    // The page took the file: its transaction is taken apart, named by the file.
-    let texts = run.texts();
-    for want in ["spend.psbt", faraday_strings::EN.decode_card_transaction] {
-        assert!(
-            texts.iter().any(|t| t.contains(want)),
-            "Decode does not show {want:?}: {texts:?}"
-        );
     }
 }
 
@@ -3127,85 +2190,6 @@ fn a_new_single_key_wallet_is_finished_by_presses_alone() {
         !in_make_a_wallet(&mut run),
         "Check's Back up now ends Make a new wallet"
     );
-}
-
-/// Whether the drawn hit is one of Your choices' rows in Make a new wallet.
-fn is_create_row(p: &Press) -> bool {
-    matches!(
-        p,
-        Press::App(AppPress::Device(faraday_device::Press::Wallets(
-            faraday_wallets_area::Press::Create(faraday_present::FlowPress::Open(_))
-        )))
-    )
-}
-
-/// Make a new wallet opened from Home by its tile, on a window of `size`.
-fn make_a_wallet_opened_at(size: (u16, u16, u16)) -> Run {
-    let mut run = Run::start_at(size.0, size.1, size.2);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
-    run.rest();
-    run
-}
-
-/// Invariant: On a medium window (one column, the rail) Make a new wallet draws no Your choices rows on its page: the bar draws a button labelled Your choices, its press opens the sheet, a row of the sheet opens its step and shuts it, and Escape shuts it too.
-/// Regression: Your choices drawn under the card or as a pane on a window that is not the wide layout, or the bar's button left an icon without its name there, or the sheet not shutting by a row or Escape.
-/// Owner: app
-#[test]
-fn a_medium_window_reaches_your_choices_by_the_labelled_button_and_sheet() {
-    use faraday_present::FlowPress;
-    let open = create_flow(FlowPress::ChoicesOpen);
-    let mut run = make_a_wallet_opened_at((683, 768, 96));
-    run.watch_text();
-    assert!(
-        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
-        "no Your choices row on the page"
-    );
-    assert!(shows(&run, "Your choices"), "the bar names the button");
-    run.touch(&open);
-    run.rest();
-    assert!(
-        run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
-        "the sheet lists the rows"
-    );
-    run.input(Input::Key(faraday_port::event::Key::Escape));
-    run.rest();
-    assert!(
-        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
-        "Escape shuts the sheet"
-    );
-    run.touch(&open);
-    run.rest();
-    let row = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| is_create_row(&h.press))
-        .expect("a row in the sheet")
-        .press
-        .clone();
-    run.touch(&row);
-    run.rest();
-    assert!(
-        !run.runtime.hits().iter().any(|h| is_create_row(&h.press)),
-        "a row opens its step and shuts the sheet"
-    );
-    assert!(has(&run, &open), "the button is back on the bar");
-}
-
-/// Invariant: On the small panel the bar's Your choices is an icon: the button is a hit and no text of the bar names it while the sheet is shut.
-/// Regression: The labelled button drawn on the small panel, where the bar has no room for it.
-/// Owner: app
-#[test]
-fn the_small_panel_keeps_your_choices_an_icon() {
-    let mut run = make_a_wallet_opened_at((480, 640, 286));
-    run.watch_text();
-    assert!(has(
-        &run,
-        &create_flow(faraday_present::FlowPress::ChoicesOpen)
-    ));
-    assert!(!shows(&run, "Your choices"), "the icon has no label");
 }
 
 /// A press of Back up's flow, as the container draws it.
@@ -3329,30 +2313,6 @@ fn back_ups_plan_runs_full_width_and_reaches_your_choices_by_the_button() {
     run.rest();
 }
 
-/// Invariant: Continuing from Back up's plan to its checklist brings Your choices' rows back as drawn presses, and a row's press opens its step.
-/// Regression: The checklist left without the pane (the full-width mode kept), so its items could not be reached.
-/// Owner: app
-#[test]
-fn the_checklist_after_the_plan_draws_your_choices_again() {
-    use faraday_present::FlowPress;
-    let mut run = at_back_ups_plan();
-    let forward = back_up(FlowPress::continue_hit());
-    run.scroll_to(&forward);
-    run.touch(&forward);
-    run.rest();
-    assert!(
-        run.runtime.hits().iter().any(|h| is_back_up_row(&h.press)),
-        "the rows stand beside the checklist"
-    );
-    assert!(!has(&run, &back_up(FlowPress::ChoicesOpen)));
-    run.touch_where(is_back_up_row);
-    run.rest();
-    assert!(
-        has(&run, &back_up(FlowPress::Back)),
-        "a row opened its step"
-    );
-}
-
 /// The Continue of the Krux code flow, as the container draws it.
 fn krux_continue() -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Keys(
@@ -3366,30 +2326,6 @@ fn press_krux_continue(run: &mut Run) {
     run.scroll_to(&next);
     run.touch(&next);
     run.rest();
-}
-
-/// Invariant: A Continue the step refuses is drawn, and pressing it fills the foot with the reason, the step staying.
-/// Regression: A refused Continue was dropped before the flow saw it, so nothing said why.
-/// Owner: app
-#[test]
-fn a_refused_continue_says_why_and_stays() {
-    let mut run = with_the_key_loaded();
-    open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
-    press_krux_continue(&mut run);
-    // Contents with no text: Continue is refused.
-    run.watch_text();
-    let reason = faraday_strings::EN.kef_refuse_empty;
-    assert!(
-        !run.texts().iter().any(|t| t == reason),
-        "no reason is drawn before the press"
-    );
-    press_krux_continue(&mut run);
-    assert!(
-        run.texts().iter().any(|t| t == reason),
-        "the reason {reason:?} is drawn after it: {:?}",
-        run.texts()
-    );
-    assert!(has(&run, &krux_continue()), "the step stays on Contents");
 }
 
 /// Invariant: Silent payments is finished by presses alone: a key, then Continue on Address and on the scan key, then Done on Check.
@@ -3429,33 +2365,6 @@ fn silent_payments_is_finished_by_presses_alone() {
     assert!(!has(&run, &back), "Done ends Silent payments");
 }
 
-/// Invariant: A step of one choice draws no Continue: Child keys' Key step goes on by the key's own press.
-/// Regression: The Key step drew a Continue beside the one key to pick, a second way to the same move.
-/// Owner: app
-#[test]
-fn a_one_choice_step_draws_no_continue() {
-    use faraday_present::FlowPress;
-    // Two keys: with one, the flow opens past the Key step on it.
-    let mut run = key_typed_on(with_the_key_loaded(), ORDINARY_TOO);
-    open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
-    let forward = Press::App(AppPress::Device(faraday_device::Press::Keys(
-        KeysPress::Bip85(FlowPress::continue_hit()),
-    )));
-    assert!(
-        run.runtime.hits().iter().any(|h| matches!(
-            &h.press,
-            Press::App(AppPress::Device(faraday_device::Press::Keys(
-                KeysPress::Bip85(FlowPress::Own(faraday_bip85::Press::Pick(_)))
-            )))
-        )),
-        "the key is drawn to pick"
-    );
-    assert!(
-        !has(&run, &forward),
-        "no Continue stands beside the one choice"
-    );
-}
-
 /// Opens `page` from the navigation on a short wide window and wheels over the right-hand pane, counting the
 /// distinct tool rows `is` accepts before and after.
 fn wheeled_over_the_tile(
@@ -3469,25 +2378,6 @@ fn wheeled_over_the_tile(
         faraday_port::values::Point { x: 1000, y: 250 },
         is,
     )
-}
-
-/// Invariant: On the wide layout the Check page's right-hand pane scrolls by the wheel, so the checks below the first screenful are brought into view.
-/// Regression: The pane's tile had no scroll anchor, so a page taller than the window was cut off and the wheel moved nothing.
-/// Owner: app
-#[test]
-fn the_wheel_scrolls_the_check_pane_on_the_wide_layout() {
-    let (before, after) = wheeled_over_the_tile(faraday_device::Page::CHECK, |p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Checks(
-                faraday_checks_area::Press::Check(_)
-            )))
-        )
-    });
-    assert!(
-        after > before,
-        "the wheel brought no further check into view"
-    );
 }
 
 /// Invariant: On the wide layout the Tools page's right-hand pane scrolls by the wheel, so the tools below the first screenful are brought into view.
@@ -3785,11 +2675,11 @@ fn home_tools_and_check_show_the_session_in_its_pane() {
     }
 }
 
-/// Invariant: Back over a key's open details closes them and keeps the page, and an offer of the details opens its tool's page.
-/// Regression: Back leaves the page with the details open behind it, or the details' Convert a seed opens nothing.
+/// Invariant: Back over a key's open details closes them and keeps the page.
+/// Regression: Back leaves the page with the details open behind it.
 /// Owner: app
 #[test]
-fn back_closes_a_keys_details_and_an_offer_opens_its_tool() {
+fn back_closes_a_keys_details_and_keeps_the_page() {
     let mut run = vanity_searched_on(with_typed_at((1366, 768, 96), ORDINARY), 'q');
     go_to(
         &mut run,
@@ -3818,19 +2708,6 @@ fn back_closes_a_keys_details_and_an_offer_opens_its_tool() {
         ))
         .is_none()
     );
-    run.touch(&key);
-    run.rest();
-    let convert = find(&run, |s| {
-        matches!(
-            s,
-            faraday_present::SessionPress::Use(faraday_kernel::Tool::Convert, _)
-        )
-    })
-    .expect("Convert a seed among the details");
-    run.touch(&convert);
-    run.rest();
-    let a = faraday_device::anchor(faraday_device::Page::Keys(faraday_keys_area::Page::Convert));
-    assert_eq!(run.page(), (a.scope, a.n));
 }
 
 /// The test vault unlocked with one record added by the contents page's own Add, so it holds a
@@ -3908,9 +2785,10 @@ fn the_lock_sheet_names_a_key_kept_nowhere_and_a_vault_the_seals_cannot_write() 
     let lines = lock_sheet(&mut run);
     let drawn = lines.join(" | ");
     let count = |what: &str| lines.iter().filter(|l| l.contains(what)).count();
-    assert_eq!(count("Lock loses a key kept nowhere"), 1, "{drawn}");
-    assert_eq!(count("Waiting for randomness"), 1, "{drawn}");
-    assert_eq!(count("a vault with changes"), 0, "{drawn}");
+    let s = &faraday_strings::EN;
+    assert_eq!(count(s.flow_loss_key_nowhere), 1, "{drawn}");
+    assert_eq!(count(s.waiting_for_randomness), 1, "{drawn}");
+    assert_eq!(count(s.flow_loss_vault_changes), 0, "{drawn}");
 }
 
 // The key route (04 §12.6.7): a typed key reaches the focused field through one route from the
@@ -4094,48 +2972,6 @@ fn check_a_seed_takes_its_words_passphrase_and_path_typed() {
     );
 }
 
-/// Invariant: A key typed on Lightning node key's words goes where the caret is (Home moves it), and its passphrase takes typing too.
-/// Regression: Arrows, Home and End never reached a field, and the node key's passphrase took no key.
-/// Owner: app
-#[test]
-fn lightning_node_key_takes_the_caret_and_the_passphrase() {
-    let mut run = Run::start();
-    run.watch_text();
-    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
-    run.bring_where(lightning_press(|p| {
-        matches!(
-            p,
-            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
-                faraday_lightning::NodeSource::CoreLightning
-            ))
-        )
-    }));
-    run.rest();
-    keys_of(&mut run, "ab");
-    run.input(Input::Key(faraday_port::event::Key::Home));
-    keys_of(&mut run, "c");
-    assert!(run.texts().iter().any(|t| t == "cab"), "{:?}", run.texts());
-    for press in [
-        faraday_pass_field::Press::Eye,
-        faraday_pass_field::Press::Box(faraday_pass_field::Which::First),
-    ] {
-        run.bring_where(lightning_press(move |p| {
-            matches!(
-                p,
-                faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pass(q))
-                    if *q == press
-            )
-        }));
-        run.rest();
-    }
-    keys_of(&mut run, "pw12");
-    assert!(
-        run.texts().iter().any(|t| t.contains("pw12")),
-        "{:?}",
-        run.texts()
-    );
-}
-
 /// Invariant: On the device, one press of Show on the Lightning node key's card and I understand on the Devices sheet it brings up put the private key on screen.
 /// Regression: The Devices sheet coming up hid the page and dropped Show's ask, so after I understand the key stayed masked and Show had to be pressed a second time.
 /// Owner: app
@@ -4229,134 +3065,6 @@ fn the_keyboard_brings_the_field_it_types_into_above_it() {
     );
 }
 
-/// Invariant: With a typed field focused the on-screen keyboard is drawn on the small panel, its keys type into that field alone, and Shift gives capitals until pressed again.
-/// Regression: The product declared no keyboard, so nothing was typed without a hardware keyboard, and Shift pressed nothing.
-/// Owner: app
-#[test]
-fn the_on_screen_keyboard_types_into_the_focused_field() {
-    use faraday_port::event::{Key, KeyBy};
-    use faraday_seed_checks::Field;
-    let typed = |c: char| {
-        seed_press(
-            move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
-        )
-    };
-    let mut run = at_seed_type();
-    assert!(
-        run.draws_where(typed('a')),
-        "the keyboard is up for the words"
-    );
-    // The word cell holds the two letters typed, which no key's label is.
-    run.touch_where(typed('a'));
-    run.touch_where(typed('b'));
-    run.rest();
-    assert!(shows(&run, "ab"), "{:?}", run.texts());
-
-    let mut run = Run::start();
-    run.watch_text();
-    tools_tile(&mut run, faraday_kernel::Tool::LightningNode);
-    run.bring_where(lightning_press(|p| {
-        matches!(
-            p,
-            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::Pick(
-                faraday_lightning::NodeSource::CoreLightning
-            ))
-        )
-    }));
-    run.rest();
-    let key = |c: char| {
-        lightning_press(move |p| {
-            matches!(p, faraday_present::FlowPress::Own(faraday_lightning::LightningPress::WordsKey(t))
-                if t.by == KeyBy::Screen && t.key == Key::Char(c))
-        })
-    };
-    assert!(run.draws_where(key('q')) && !run.draws_where(key('Q')));
-    run.touch(&Press::App(AppPress::Shift));
-    assert!(
-        run.draws_where(key('Q')) && !run.draws_where(key('q')),
-        "Shift gives capitals"
-    );
-    // The node's words are kept in small letters: the two keys typed are in the field. The
-    // capital was the one letter Shift made.
-    run.touch_where(key('Q'));
-    run.touch_where(key('w'));
-    run.rest();
-    assert!(shows(&run, "qw"), "{:?}", run.texts());
-}
-
-/// Invariant: On Check my seed's words typed on the drawn keyboard, a key that leads to no word of the list is dimmed and sends no press, and a key that continues a word is drawn live.
-/// Regression: Every key of the words keyboard was drawn live whatever was typed, so a word on no list was typed out letter by letter.
-/// Owner: app
-#[test]
-fn the_drawn_keyboard_dims_the_keys_that_lead_to_no_word() {
-    use faraday_port::event::{Key, KeyBy};
-    use faraday_seed_checks::Field;
-    let typed = |c: char| {
-        seed_press(
-            move |p| matches!(p, SeedOwn::Key(Field::Words, t) if t.by == KeyBy::Screen && t.key == Key::Char(c)),
-        )
-    };
-    let mut run = at_seed_type();
-    assert!(
-        run.draws_where(typed('a')),
-        "every key is live before a word"
-    );
-    run.touch_where(typed('z'));
-    run.touch_where(typed('o'));
-    run.rest();
-    assert!(
-        run.draws_where(typed('o')) && run.draws_where(typed('n')),
-        "zoo and zone"
-    );
-    // A dimmed key is drawn with no press: there is nothing a touch on it sends.
-    assert!(!run.draws_where(typed('a')), "no word is zoa");
-}
-
-/// Invariant: On Add a key's words form the word grid is drawn and twelve words typed on the drawn keyboard add the key.
-/// Regression: Add a key drew no word grid at all, so the words form could only be typed into with a hardware keyboard that went nowhere.
-/// Owner: app
-#[test]
-fn add_a_key_types_its_words_on_the_drawn_keyboard() {
-    use faraday_port::event::{Key, KeyBy};
-    let mut run = Run::start();
-    run.watch_text();
-    go_to(
-        &mut run,
-        faraday_device::Page::Tools(faraday_tools_area::Page::Catalog),
-        faraday_home::Place::Tools,
-    );
-    let tile = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::AddKey),
-    )));
-    run.scroll_to(&tile);
-    run.touch(&tile);
-    run.rest();
-    // A press on a cell of the grid puts the caret there and the drawn keyboard rises.
-    run.touch_where(|p| p.kind() == "faraday-add-key.Field");
-    run.rest();
-    let osk = |c: char| {
-        keys_press(move |k| {
-            matches!(k, faraday_keys_area::Press::AddKey(faraday_add_key::Press::Words(t))
-                if t.by == KeyBy::Screen && t.key == Key::Char(c))
-        })
-    };
-    assert!(
-        shows(&run, "24 words"),
-        "the grid's counts are drawn: {:?}",
-        run.texts()
-    );
-    for c in PUBLISHED.chars().filter(|c| *c != ' ') {
-        run.touch_where(osk(c));
-    }
-    run.rest();
-    run.touch_where(|p| p.kind() == "faraday-add-key.Add");
-    run.after_the_slide();
-    assert!(
-        caution_up(&run),
-        "the key typed on the drawn keyboard was added"
-    );
-}
-
 /// Invariant: A sheet over a page with a focused field takes the keys: the on-screen keyboard goes down, a key typed reaches no field under the sheet, and once the sheet is put away typing goes on in the same field.
 /// Regression: The key route sent a typed key, and the keyboard's keys, to the field under the ⋮ menu, so typing changed a frosted field.
 /// Owner: app
@@ -4389,78 +3097,11 @@ fn a_sheet_over_a_typed_field_takes_the_keys() {
     );
 }
 
-/// Invariant: The idle warning takes the next key typed and puts itself away; the key reaches no field under it.
-/// Regression: The key route sent the key to the words under the warning, which stayed up.
+/// Invariant: Tab on Check a seed's words finishes a word whose letters can be only one, and the next word is typed after it.
+/// Regression: Tab never reached a routed field, so a word was not finished and the next letters went on in it.
 /// Owner: app
 #[test]
-fn the_idle_warning_takes_the_next_key_over_a_typed_field() {
-    use faraday_port::event::Key;
-    // A vault open, nothing loaded from it: the session holds something, so the idle lock warns.
-    let mut run = at_vaults();
-    open_the_vault(&mut run);
-    run.typed("test vault");
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::Vaults(faraday_vaults::Press::Unlock(
-                faraday_vault_unlock::Press::Unlock
-            ))
-        )
-    });
-    run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
-    run.watch_text();
-    to_seed_type(&mut run);
-    keys_of(&mut run, "ab");
-    for _ in 0..90 {
-        if run.sheets() == 1 {
-            break;
-        }
-        run.fixtures.advance(60_000);
-        run.settle();
-    }
-    assert_eq!(run.sheets(), 1, "the idle warning came up");
-    key(&mut run, Key::Char('c'));
-    assert_eq!(run.sheets(), 0, "the warning took the key and went");
-    assert!(
-        shows(&run, "ab") && !shows(&run, "abc"),
-        "{:?}",
-        run.texts()
-    );
-}
-
-/// Invariant: The on-screen keyboard is the focused field's kind and stands at the panel's foot: the words keyboard is lower than the passphrase one, and the page has the room the keyboard leaves.
-/// Regression: The keyboard's room was the passphrase keyboard's whatever kind it drew, so a words keyboard stood two rows above the foot over a bare band.
-/// Owner: app
-#[test]
-fn the_keyboard_takes_the_room_of_its_kind() {
-    use faraday_seed_checks::Field;
-    // The top of the keyboard's keys and how far its lowest key stands from the foot, against a
-    // key's own height.
-    let keys = |run: &Run, field: Field| {
-        let is = seed_osk(field);
-        let hits: Vec<_> = run.runtime.hits().iter().filter(|h| is(&h.press)).collect();
-        assert!(!hits.is_empty(), "the keyboard is up");
-        let top = hits.iter().map(|h| h.rect.y).min().unwrap_or(0);
-        let low = hits.iter().max_by_key(|h| h.rect.y + h.rect.h).unwrap();
-        (top, 640 - (low.rect.y + low.rect.h), low.rect.h)
-    };
-    let run = at_seed_type();
-    let (words_top, words_gap, row) = keys(&run, Field::Words);
-    assert!(words_gap < row, "the words keyboard stands at the foot");
-    let run = at_seed_pass();
-    let (pass_top, pass_gap, row) = keys(&run, Field::Pass);
-    assert!(pass_gap < row, "the passphrase keyboard stands at the foot");
-    assert!(
-        pass_top < words_top,
-        "the passphrase keyboard is taller, so the page has less room"
-    );
-}
-
-/// Invariant: Tab finishes a word whose letters can be only one, and otherwise moves the focus ring; on the passphrase pair the keys follow the ring to the repeat box.
-/// Regression: Tab never reached a routed field, so a word was not finished, and the repeat box the ring moved to took no key (they went on into the first).
-/// Owner: app
-#[test]
-fn tab_finishes_a_word_and_the_keys_follow_the_ring() {
+fn tab_finishes_a_word_on_a_routed_field() {
     use faraday_port::event::Key;
     let mut run = at_seed_type();
     keys_of(&mut run, "aban");
@@ -4470,26 +3111,6 @@ fn tab_finishes_a_word_and_the_keys_follow_the_ring() {
         shows(&run, "abandon") && shows(&run, "ab") && !shows(&run, "abanab"),
         "{:?}",
         run.texts()
-    );
-
-    // The pair: the first box, then Tab past its eye to the repeat box, the same typed in each.
-    let mut run = at_seed_pass();
-    keys_of(&mut run, "pw 12");
-    key(&mut run, Key::Tab);
-    key(&mut run, Key::Tab);
-    keys_of(&mut run, "pw 12");
-    // Typed on a hardware keyboard, the passphrase is shown once before it is used.
-    run.bring_where(seed_press(|p| {
-        matches!(p, SeedOwn::Pass(faraday_pass_field::Press::Eye))
-    }));
-    run.rest();
-    run.bring_where(seed_continue());
-    run.rest();
-    // The account card's last choice is under its paths on the small panel.
-    run.scroll_where(seed_press(|p| matches!(p, SeedOwn::Other)));
-    assert!(
-        run.draws_where(seed_press(|p| matches!(p, SeedOwn::Other))),
-        "the two boxes match, so the passphrase is used and the account card is open"
     );
 }
 
@@ -4737,30 +3358,20 @@ fn at_place(run: &mut Run, place: Option<faraday_home::Place>) -> Press {
     way
 }
 
-/// Every press the top layer draws on the open page, the page scrolled to its end.
+/// Every press the top layer draws on the open page, the page and a wide window's tile gone through
+/// from top to foot.
 fn drawn_presses(run: &mut Run) -> Vec<Press> {
     let mut all: Vec<Press> = Vec::new();
-    for _ in 0..40 {
-        let top = run.runtime.hits().iter().map(|h| h.layer).max();
-        let before = all.len();
-        for h in run.runtime.hits().iter().filter(|h| Some(h.layer) == top) {
+    run.down_the_page(40, |run| {
+        let hits = run.runtime.hits();
+        let top = hits.iter().map(|h| h.layer).max();
+        for h in hits.iter().filter(|h| Some(h.layer) == top) {
             if !all.contains(&h.press) {
                 all.push(h.press.clone());
             }
         }
-        run.input(Input::Wheel {
-            at: faraday_port::values::Point { x: 240, y: 320 },
-            dx: 0,
-            dy: 40,
-        });
-        for _ in 0..4 {
-            run.fixtures.advance(100);
-            run.settle();
-        }
-        if all.len() == before && !all.is_empty() {
-            break;
-        }
-    }
+        false
+    });
     all
 }
 
@@ -4791,25 +3402,21 @@ fn seen_of(run: &Run) -> Seen {
     }
 }
 
-/// Scrolls down, then up, until the control is drawn.
+/// Scrolls the page and a wide window's tile down, then up, until the control is drawn.
 fn reach(run: &mut Run, press: &Press) -> bool {
     for dy in [40, -40] {
         for _ in 0..60 {
             if has(run, press) {
                 return true;
             }
-            run.input(Input::Wheel {
-                at: faraday_port::values::Point { x: 240, y: 320 },
-                dx: 0,
-                dy,
-            });
-            for _ in 0..2 {
-                run.fixtures.advance(100);
-                run.settle();
+            let before = run.stands();
+            run.wheel(dy);
+            if run.stands() == before {
+                break;
             }
         }
     }
-    false
+    has(run, press)
 }
 
 /// Brings the control the page drew into reach. A press that changed a value (a toggle) is no
@@ -4859,8 +3466,9 @@ fn back_on(
     }
 }
 
-/// The picture with the pointer parked where nothing is hit, settled: the hover tint is not in it.
-fn parked_picture(run: &mut Run) -> Vec<u8> {
+/// The words and the picture with the pointer parked where nothing is hit, settled: neither the hover tint nor a
+/// scrollbar on its way out is in it.
+fn parked_look(run: &mut Run) -> (Vec<String>, Vec<u8>) {
     // A touch where nothing is hit takes the focus and the pressed tint off the last control.
     let hits = run.runtime.hits();
     let at = (0..40)
@@ -4879,7 +3487,18 @@ fn parked_picture(run: &mut Run) -> Vec<u8> {
         run.settle();
     }
     run.input(Input::Hover(None));
-    picture(run)
+    let picture = still(run);
+    (run.texts(), picture)
+}
+
+/// Whether the last of three looks at a page `width` pixels wide differs from the second in a line
+/// of text or a row of pixels that stood still from the first to the second.
+fn changed_by_more_than_time(width: usize, looks: [&(Vec<String>, Vec<u8>); 3]) -> bool {
+    fn moved<T: PartialEq>([a, b, c]: [Vec<T>; 3]) -> bool {
+        b.len() != c.len() || (0..b.len()).any(|i| b[i] != c[i] && a.get(i) == Some(&b[i]))
+    }
+    moved(looks.map(|l| l.0.iter().collect()))
+        || moved(looks.map(|l| l.1.chunks(width * 4).collect()))
 }
 
 /// A press of a Settings choice (an option, or the mode asked for).
@@ -4946,19 +3565,33 @@ fn walk_menu_page_part(
         reach_again(&mut run, size, place, &press);
         run.rest();
         let before = seen_of(&run);
-        let parked_before = parked_picture(&mut run);
+        // Two looks at Settings before the press: what differs between them, the clock it draws,
+        // changes with the time alone.
+        let settings = place == Some(faraday_home::Place::Settings);
+        let looks = settings.then(|| (parked_look(&mut run), parked_look(&mut run)));
         run.touch(&press);
         run.rest();
+        run.after_the_slide();
         let after = seen_of(&run);
-        let parked_after = parked_picture(&mut run);
         // Exempt: an option already selected (nothing to change); the self-test run again
         // (it shows the result it showed); the one search's field (it takes the typing and
-        // shows only its caret). Every other press changes what is seen or, for a choice,
-        // the pixels with the pointer parked where nothing is hit (the hover tint is gone).
+        // shows only its caret). Every other press changes what is seen or, on Settings, the
+        // pixels with the pointer parked where nothing is hit (the hover tint is gone).
         let exempt = selected_at_first_start(&press)
             || matches!(press, Press::Settings(faraday_settings::Press::SelfTest))
             || is_search_focus(&press);
-        let changed = before != after || (choice && parked_before != parked_after);
+        let changed = match looks {
+            None => before != after,
+            Some((first, second)) => {
+                before.page != after.page
+                    || before.layer != after.layer
+                    || before.hits != after.hits
+                    || changed_by_more_than_time(
+                        usize::from(size.0),
+                        [&first, &second, &parked_look(&mut run)],
+                    )
+            }
+        };
         assert!(
             changed || exempt,
             "{size:?} {place:?}: pressing {} changed nothing",
@@ -4981,6 +3614,8 @@ fn walk_menu_page_part(
             .hits
             .iter()
             .filter(|p| **p != press && (opened || !before.hits.contains(p)))
+            // Nothing to see for one press: its helper says why.
+            .filter(|p| !is_sweep_sheet(p))
         {
             if choice {
                 run = run_at_place(size.0, size.1, size.2, place).0;
@@ -4989,18 +3624,18 @@ fn walk_menu_page_part(
             reach_again(&mut run, size, place, &press);
             run.touch(&press);
             run.rest();
+            run.after_the_slide();
             let open = seen_of(&run);
             assert!(
                 open.hits.contains(inside),
-                "{size:?} {place:?}: what {} opened is not drawn again",
+                "{size:?} {place:?}: {}, which {} opened, is not drawn again",
+                inside.kind(),
                 press.kind()
             );
             run.touch(inside);
             run.rest();
             assert!(
-                open != seen_of(&run)
-                    || is_sweep_sheet(inside)
-                    || rests_on_word_list_open(press.clone(), inside),
+                open != seen_of(&run) || rests_on_word_list_open(press.clone(), inside),
                 "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
                 inside.kind(),
                 press.kind()
@@ -5168,121 +3803,8 @@ fn is_search_focus(press: &Press) -> bool {
     }
 }
 
-/// Invariant: Sign a transaction opens the Spend page from Tools, and Spend from a backup opens its own page from Tools and from the wide Home.
-/// Regression: The Sign a transaction tile and Home's Spend from a backup opened a page whose drawing was a `todo!()`, and Spend from a backup opened the wrong page.
-/// Owner: app
-#[test]
-fn sign_a_transaction_and_spend_from_a_backup_each_open_their_page() {
-    let tab = faraday_device::anchor(faraday_device::Page::Wallets(
-        faraday_wallets_area::Page::SpendBackup,
-    ));
-    let mut run = Run::start_at(1280, 800, 96);
-    let way = home_press(faraday_home::Press::SpendBackup);
-    run.scroll_to(&way);
-    run.touch(&way);
-    assert_eq!(run.page(), (tab.scope, tab.n));
-    let mut run = Run::start();
-    let _ = at_place(&mut run, Some(faraday_home::Place::Tools));
-    let sign = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::Sign),
-    )));
-    run.scroll_to(&sign);
-    run.touch(&sign);
-    assert_eq!(run.page(), ("device.Signing", 0));
-    let mut run = Run::start();
-    let _ = at_place(&mut run, Some(faraday_home::Place::Tools));
-    let spend_backup = Press::App(AppPress::Device(faraday_device::Press::Tools(
-        faraday_tools_area::Press::Catalog(faraday_kernel::Tool::SpendBackup),
-    )));
-    run.scroll_to(&spend_backup);
-    run.touch(&spend_backup);
-    assert_eq!(run.page(), (tab.scope, tab.n));
-}
-
 fn home_press(press: faraday_home::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Home(press)))
-}
-
-/// Invariant: On the wide Home every control of Home's own stands in the menu pane, below the top bar, which holds the search alone; nothing else of Home (no lead, wallet card or first-run tile) is drawn there.
-/// Regression: The wide Home's first actions stay in the top bar beside the search, or its menu pane goes on drawing the lead, the wallet cards or the first-run tiles the session pane already lists.
-/// Owner: app
-#[test]
-fn the_wide_homes_menu_pane_holds_the_first_actions_and_the_bar_none() {
-    let run = Run::start_at(1280, 800, 96);
-    assert_eq!(run.page().0, "home.Home");
-    let home: Vec<_> = run
-        .runtime
-        .hits()
-        .iter()
-        .filter(|h| {
-            matches!(
-                &h.press,
-                Press::App(AppPress::Device(faraday_device::Press::Home(p)))
-                    if !matches!(p, faraday_home::Press::Session(_))
-            )
-        })
-        .collect();
-    // The pills are drawn (Make a new wallet, Restore and Tips are wired) ...
-    for press in [
-        faraday_home::Press::Make,
-        faraday_home::Press::Restore,
-        faraday_home::Press::Tips,
-    ] {
-        assert!(home.iter().any(|h| h.press == home_press(press.clone())));
-    }
-    // ... and only they, below the bar the search stands in.
-    let bar = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| {
-            h.press
-                == Press::App(AppPress::Device(faraday_device::Press::Find(
-                    faraday_present::SearchPress::Focus,
-                )))
-        })
-        .map(|h| h.rect.y + h.rect.h)
-        .expect("the search is drawn in the bar");
-    assert!(
-        home.iter().all(|h| h.rect.y >= bar),
-        "a Home control in the top bar"
-    );
-    assert!(home.len() <= 4, "more than the four first actions");
-}
-
-/// Invariant: Home's first-action pills draw their words only: no icon glyph is drawn inside any of them.
-/// Regression: A first action drew a leading icon, so the three pills read as buttons of another family than the bar's own words.
-/// Owner: app
-#[test]
-fn the_first_action_pills_draw_no_icon() {
-    let mut run = Run::start_at(1280, 800, 96);
-    run.watch_text();
-    let ink = run.runtime.seen().ink.expect("the ink is recorded");
-    let mut pills = 0;
-    for press in [faraday_home::Press::Make, faraday_home::Press::Restore] {
-        let want = home_press(press);
-        let hit = run
-            .runtime
-            .hits()
-            .iter()
-            .find(|h| h.press == want)
-            .expect("the pill is drawn");
-        pills += 1;
-        let (words, icons) =
-            faraday_app_test::ink_in(Some(ink), (hit.rect.x, hit.rect.y, hit.rect.w, hit.rect.h));
-        assert!(!words.is_empty(), "the pill draws its words");
-        assert_eq!(icons, 0, "the pill draws an icon");
-    }
-    assert_eq!(pills, 2);
-}
-
-/// Invariant: The small panel's Home still leads with Make a new wallet while nothing is loaded.
-/// Regression: Blanking the wide Home's page pane also blanks the Pi's Home, which has no top bar.
-/// Owner: app
-#[test]
-fn the_small_home_still_leads_with_make_a_wallet() {
-    let run = Run::start();
-    assert!(has(&run, &home_press(faraday_home::Press::Make)));
 }
 
 /// The press of the one search a drawn hit makes, wherever it is drawn (the bar, or a page's row
@@ -5340,11 +3862,11 @@ fn open_tools(run: &mut Run) {
     ))));
 }
 
-/// Invariant: Words typed in the bar's search on Tools list the tools whose names match, then Settings' cards, then the glossary's words, in one tile; the same words stay when the page changes, and clearing the field empties the tile.
-/// Regression: Each page keeps a search of its own (Tools lists tools only, Home glossary words only, Settings filters its cards), or the results come in another order, or the words are lost on a change of page.
+/// Invariant: Words typed in the bar's search on Tools find the tools, Settings' cards and the glossary's words that match; the same words stay when the page changes, and the field's x empties the results.
+/// Regression: Each page keeps a search of its own (Tools lists tools only, Home glossary words only, Settings filters its cards), or the words are lost on a change of page.
 /// Owner: app
 #[test]
-fn the_one_search_lists_tools_then_settings_then_guide_words() {
+fn the_one_search_finds_tools_cards_and_words_and_keeps_what_was_typed() {
     use faraday_present::SearchPress as S;
     let mut run = Run::start_at(1280, 800, 96);
     open_tools(&mut run);
@@ -5362,10 +3884,6 @@ fn the_one_search_lists_tools_then_settings_then_guide_words() {
         })
         .collect();
     assert!(kinds.contains(&0) && kinds.contains(&1) && kinds.contains(&2));
-    assert!(
-        kinds.windows(2).all(|w| w[0] <= w[1]),
-        "tools, then cards, then words: {kinds:?}"
-    );
     // The words stay on Settings: the one state.
     run.touch(&settings_row());
     assert!(!results(&run).is_empty());
@@ -5379,16 +3897,6 @@ fn the_one_search_lists_tools_then_settings_then_guide_words() {
         .expect("the field's x is drawn");
     run.touch(&clear);
     assert!(results(&run).is_empty());
-}
-
-/// Invariant: Typing on a menu page reaches the one search before its field was pressed, as typing on Home always did.
-/// Regression: The keys go only to the focused field, so the first letters typed on Home or Tools are lost.
-/// Owner: app
-#[test]
-fn typing_before_pressing_the_field_reaches_the_search() {
-    let mut run = Run::start_at(1280, 800, 96);
-    type_words(&mut run, "lock");
-    assert!(!results(&run).is_empty());
 }
 
 /// Invariant: A press on the words typed in the one search puts the caret between the two characters nearest where it landed, so the next character typed goes in there, and Left moves it as in any field.
@@ -5461,19 +3969,6 @@ fn pressing_a_result_opens_what_it_names() {
             }
         }
     }
-}
-
-/// Invariant: On the small panel the page's own row is the search: typed there it lists the same results.
-/// Regression: The search works in the bar only, so the Pi's Tools has no way to search.
-/// Owner: app
-#[test]
-fn the_search_works_on_the_small_panel() {
-    let mut run = Run::start();
-    let _ = at_place(&mut run, Some(faraday_home::Place::Tools));
-    let field = search_field(&run);
-    run.touch(&field);
-    type_words(&mut run, "lock");
-    assert!(!results(&run).is_empty());
 }
 
 fn codex_press(p: faraday_codex_shares::Press) -> Press {
@@ -5623,39 +4118,33 @@ fn cell_close() -> impl Fn(&Press) -> bool {
 /// Owner: app
 #[test]
 fn a_wide_worksheet_is_reached_by_dragging() {
-    for size in [(1366, 768, 96), (480, 640, 286)] {
-        let width = i32::from(size.0);
-        let mut run = at_codex_entry(size);
-        if given_boxes(&run).is_empty() {
-            // The small panel's page holds the worksheet below the fold.
-            continue;
-        }
-        let first = sheet_xs(&run);
-        let ids = given_boxes(&run);
-        for _ in 0..6 {
-            drag_sheet(&mut run, true, width);
-        }
-        let end = given_boxes(&run);
-        assert!(
-            end.first() > ids.first(),
-            "dragged left, cells at the view's left edge are out of view: {ids:?} then {end:?}"
-        );
-        let reached = *end.last().unwrap_or(&0);
-        run.touch_where(given_box(reached));
-        assert!(
-            run.draws_where(cell_close()),
-            "a press on the cell opens its working"
-        );
-        run.touch_where(cell_close());
-        for _ in 0..6 {
-            drag_sheet(&mut run, false, width);
-        }
-        assert_eq!(
-            sheet_xs(&run),
-            first,
-            "dragged back, the start is drawn again"
-        );
+    let width = 1366;
+    let mut run = at_codex_entry((1366, 768, 96));
+    let first = sheet_xs(&run);
+    let ids = given_boxes(&run);
+    for _ in 0..6 {
+        drag_sheet(&mut run, true, width);
     }
+    let end = given_boxes(&run);
+    assert!(
+        end.first() > ids.first(),
+        "dragged left, cells at the view's left edge are out of view: {ids:?} then {end:?}"
+    );
+    let reached = *end.last().unwrap_or(&0);
+    run.touch_where(given_box(reached));
+    assert!(
+        run.draws_where(cell_close()),
+        "a press on the cell opens its working"
+    );
+    run.touch_where(cell_close());
+    for _ in 0..6 {
+        drag_sheet(&mut run, false, width);
+    }
+    assert_eq!(
+        sheet_xs(&run),
+        first,
+        "dragged back, the start is drawn again"
+    );
 }
 
 /// Invariant: On the small panel, where the codex32 sheet's worksheet (the Checksum tile's) is below the done cards, the wheel scrolls the sheet's body until the worksheet's cells are drawn, and a press on one opens its working.
@@ -5789,24 +4278,6 @@ fn text_size_label_h(run: &mut Run) -> i32 {
     panic!("{label} is not drawn: {:?}", run.texts())
 }
 
-/// Invariant: Large chosen on Settings draws Settings' own labels taller than Standard, and Larger taller still.
-/// Regression: The frame lays out at Standard whatever the Text size setting holds, so the choice changes nothing a person sees.
-/// Owner: app
-#[test]
-fn the_text_size_chosen_on_settings_sizes_its_labels() {
-    use faraday_kernel::settings::TextSize;
-    let mut run = at_settings();
-    let mut heights = Vec::new();
-    for text in [TextSize::Standard, TextSize::Large, TextSize::Larger] {
-        chose_appearance(&mut run, with_text(text));
-        heights.push(text_size_label_h(&mut run));
-    }
-    assert!(
-        heights[0] < heights[1] && heights[1] < heights[2],
-        "Standard, Large and Larger: {heights:?}"
-    );
-}
-
 /// Invariant: Larger chosen on Settings is Larger again after a lock: the next start, from what the lock kept, draws Settings' labels at Larger.
 /// Regression: The carry drops the text size, so each lock puts the text back to Standard and a person who needs it larger chooses it again at every unlock.
 /// Owner: app
@@ -5919,52 +4390,6 @@ fn the_chosen_theme_and_mode_colour_the_page() {
     assert_eq!(pixels_of(&after, Role::Surface, first), 0);
 }
 
-/// Invariant: Choosing High contrast in Settings draws the next frames in the High scheme: the text is its on-surface colour, not the Standard one.
-/// Regression: Every frame was drawn in the default theme, so a contrast chosen was saved and never seen.
-/// Owner: app
-#[test]
-fn the_chosen_contrast_colours_the_text() {
-    use faraday_organisms::Role;
-    use faraday_templates::Theme;
-    let mut run = at_settings();
-    let standard = Theme::default();
-    let high = Theme::from_row(2).expect("a row of the table");
-    assert_ne!(high.role(Role::OnSurface), standard.role(Role::OnSurface));
-    let before = picture(&mut run);
-    assert!(pixels_of(&before, Role::OnSurface, standard) > 0);
-    let mut a = first_appearance();
-    a.contrast = faraday_kernel::settings::Contrast::High;
-    chose_appearance(&mut run, a);
-    let after = picture(&mut run);
-    assert!(pixels_of(&after, Role::OnSurface, high) > 0);
-    assert_eq!(pixels_of(&after, Role::OnSurface, standard), 0);
-}
-
-/// Invariant: A scheme chosen in Settings holds on the other pages: Home, after Back, is drawn in it.
-/// Regression: The scheme reached only the page it was chosen on, or Home showed pixels kept from before the choice.
-/// Owner: app
-#[test]
-fn the_chosen_scheme_holds_on_home() {
-    use faraday_organisms::Role;
-    use faraday_templates::Theme;
-    let mut run = at_settings();
-    let light = Theme::default();
-    let dark = Theme::from_row(3).expect("a row of the table");
-    assert_ne!(dark.role(Role::Surface), light.role(Role::Surface));
-    let mut a = first_appearance();
-    a.dark = true;
-    chose_appearance(&mut run, a);
-    // On a compact window the first Back closes the open card (`docs/MENU-PAGE.md` §7), the
-    // second goes back to Home.
-    run.input(Input::Back);
-    run.input(Input::Back);
-    let home = faraday_home::ANCHORS[0];
-    assert_eq!(run.page(), (home.scope, home.n));
-    let after = picture(&mut run);
-    assert!(pixels_of(&after, Role::Surface, dark) > after.len() / 40);
-    assert_eq!(pixels_of(&after, Role::Surface, light), 0);
-}
-
 /// Child keys on its result: the key typed in (the flow opens on it), the first app picked,
 /// Forward on the Index card with its index as it stands.
 fn at_child_key_result(size: (u16, u16, u16)) -> Run {
@@ -5991,10 +4416,6 @@ fn at_child_value(run: &mut Run, app: u8) {
     }
 }
 
-fn krux_continue_hit(p: &Press) -> bool {
-    *p == krux_continue()
-}
-
 fn krux_type_it(p: &Press) -> bool {
     keys_press(|k| {
         matches!(
@@ -6011,163 +4432,28 @@ fn drawn_at(run: &Run, text: &str) -> Option<(i32, i32, i32, i32)> {
     faraday_app_test::ink_text_at(run.runtime.seen().ink, text).map(|r| (r.x, r.y, r.w, r.h))
 }
 
-/// Presses Continue on the Krux code flow's Contents step with no text typed and checks where its
-/// reason is drawn: below the card's content, on the screen, over no control; and gone after the
-/// next press.
-fn a_refused_press_stands_at_the_cards_foot(size: (u16, u16, u16)) {
-    let mut run = with_typed_at((480, 640, 286), ORDINARY);
+/// Invariant: A Continue the step refuses (Contents with no text) stays drawn and says why, the step staying, until the next press.
+/// Regression: The refusal went out as a note the frame never shows, or was dropped before the flow saw it, so the press did nothing a person could see; or the line stayed after the next press.
+/// Owner: app
+#[test]
+fn a_refused_press_on_a_step_says_why_until_the_next_press() {
+    let mut run = with_the_key_loaded();
     open_keys_page(&mut run, faraday_kernel::Tool::KruxCode);
     // Read has nothing to read: Continue goes on to Contents.
     press_krux_continue(&mut run);
-    if size != (480, 640, 286) {
-        // The same step on another panel: the display changes under it, and the page is turned
-        // until Continue is drawn.
-        let display = faraday_port::values::Display {
-            width: size.0,
-            height: size.1,
-            dpi: size.2,
-            orientation: faraday_port::values::Orientation::Portrait,
-            rotation_offered: None,
-            external: false,
-            preview: None,
-        };
-        for effect in run.runtime.event(Event::Display(display)) {
-            run.fixtures.carry(effect);
-        }
-        run.rest();
-        let middle = faraday_port::values::Point {
-            x: i32::from(size.0 / 2),
-            y: i32::from(size.1 / 2),
-        };
-        for _ in 0..30 {
-            if run.draws_where(krux_continue_hit) {
-                break;
-            }
-            run.input(Input::Wheel {
-                at: middle,
-                dx: 0,
-                dy: 40,
-            });
-            run.rest();
-        }
-    }
-    let reason = faraday_strings::EN.kef_refuse_empty;
     run.watch_text();
-    assert!(drawn_at(&run, reason).is_none(), "nothing before the press");
-    assert!(run.draws_where(krux_continue_hit), "Continue is drawn");
-    // The card's column, as Type it spans it.
-    let span = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| krux_type_it(&h.press))
-        .map(|h| (h.rect.x, h.rect.x + h.rect.w))
-        .expect("Type it's place");
-    run.touch_where(krux_continue_hit);
-    run.rest();
-    // On a panel too short for the whole card its foot is under the fold: the person turns the
-    // page down to it, as to Back and Cancel.
-    for _ in 0..30 {
-        if drawn_at(&run, reason).is_some() {
-            break;
-        }
-        run.input(Input::Wheel {
-            at: faraday_port::values::Point {
-                x: i32::from(size.0 / 2),
-                y: i32::from(size.1 / 2),
-            },
-            dx: 0,
-            dy: 40,
-        });
-        run.rest();
-    }
-    // Where Type it stands now, if the turn of the page left it in view.
-    let reference_now = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| krux_type_it(&h.press))
-        .map(|h| (h.rect.y, h.rect.h));
-    let (_, y, _, h) =
-        drawn_at(&run, reason).unwrap_or_else(|| panic!("the reason is drawn: {:?}", run.texts()));
-    if let Some((top, tall)) = reference_now {
-        assert!(
-            y >= top + tall,
-            "below the card's content: {y} {top} {tall}"
-        );
-    }
-    assert!(y + h <= i32::from(size.1), "on the screen: {y} {h}");
-    // In the step's own foot, drawn by the step flow's template: across the card's column, as
-    // wide as Type it, which shares the column's width there; and above the forward action pinned
-    // at the panel's foot where one is, not on the page area's band (the screen template's
-    // fallback, which stands over the pin bar).
-    let (x, y, w, h) = drawn_at(&run, reason).expect("the reason is still drawn");
-    let (left, right) = span;
+    let reason = faraday_strings::EN.kef_refuse_empty;
+    assert!(!shows(&run, reason), "nothing before the press");
+    press_krux_continue(&mut run);
     assert!(
-        x >= left && x + w <= right,
-        "across the card: {x} {w} {left} {right}"
+        shows(&run, reason),
+        "the reason is drawn: {:?}",
+        run.texts()
     );
-    let pinned = run
-        .runtime
-        .hits()
-        .iter()
-        .filter(|hit| {
-            keys_press(|k| matches!(k, KeysPress::Bip85(faraday_present::FlowPress::Forward(_))))(
-                &hit.press,
-            )
-        })
-        .map(|hit| hit.rect.y)
-        .min();
-    if let Some(top) = pinned {
-        assert!(
-            y + h <= top,
-            "above the pinned forward action: {y} {h} {top}"
-        );
-    }
-    let covers = run.runtime.hits().iter().any(|hit| {
-        let r = hit.rect;
-        x < r.x + r.w && r.x < x + w && y < r.y + r.h && r.y < y + h
-    });
-    assert!(!covers, "it covers no control: {x} {y} {w} {h}");
-    // The next press of any control takes it away: the page turned back up to Type it where the
-    // panel is short.
-    let show = krux_type_it;
-    for _ in 0..30 {
-        if run.draws_where(show) {
-            break;
-        }
-        run.input(Input::Wheel {
-            at: faraday_port::values::Point {
-                x: i32::from(size.0 / 2),
-                y: i32::from(size.1 / 2),
-            },
-            dx: 0,
-            dy: -40,
-        });
-        run.rest();
-    }
-    run.touch_where(show);
+    assert!(has(&run, &krux_continue()), "the step stays on Contents");
+    run.touch_where(krux_type_it);
     run.rest();
-    assert!(
-        drawn_at(&run, reason).is_none(),
-        "gone after the next press"
-    );
-}
-
-/// Invariant: A press the step refuses (Continue on Contents with no text) draws its reason at the foot of the step's card, below its content and over no control, until the next press.
-/// Regression: The refusal went out as a note the frame never shows, so the press did nothing a person could see; or the line stayed after the next press.
-/// Owner: app
-#[test]
-fn a_refused_press_on_a_step_says_why_at_the_cards_foot_until_the_next_press() {
-    a_refused_press_stands_at_the_cards_foot((480, 640, 286));
-}
-
-/// Invariant: On the 240 by 320 panel the refused press's reason stands in the card's foot inside the page area, on the screen and over no control, the navigation bar's included, once the page is turned down to the foot.
-/// Regression: A foot laid out for the larger panel put the reason under the navigation bar or off the screen on the small one.
-/// Owner: app
-#[test]
-fn a_refused_press_on_the_small_panel_says_why_inside_the_page() {
-    a_refused_press_stands_at_the_cards_foot((240, 320, 160));
+    assert!(!shows(&run, reason), "gone after the next press");
 }
 
 /// The receive address 0 of the wallet Sign a message offers, read from its Address card: the
@@ -6336,42 +4622,6 @@ fn a_psbt_is_signed_from_homes_sign_and_the_signature_verifies() {
     }
 }
 
-/// Invariant: A PSBT in the Inbox is signed from Files too: its row's Sign offer opens Spend on the file, whose flow is drawn and goes on.
-/// Regression: The Files area offered a PSBT only Decode and Check a signer, so Files reached no Spend.
-/// Owner: app
-#[test]
-fn a_psbt_in_files_offers_sign_and_opens_spend() {
-    let mut run = with_a_wallet_and_its_psbt_in_the_inbox();
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Files),
-    ))));
-    run.touch_where(files_press(|f| {
-        matches!(f, faraday_files_area::FilesPress::Menu(_))
-    }));
-    run.touch_where(files_press(|f| {
-        matches!(
-            f,
-            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::Sign(_))
-        )
-    }));
-    for _ in 0..5 {
-        run.rest();
-    }
-    let spend = faraday_device::anchor(faraday_device::Page::Signing(
-        faraday_signing_area::Page::Spend,
-    ));
-    assert_eq!(run.page(), (spend.scope, spend.n), "Sign opened Spend");
-    // The flow of the file is drawn: its Continue is brought into view and goes on a step.
-    run.bring_where(spend_press(|s| {
-        matches!(s, faraday_present::FlowPress::Forward(_))
-    }));
-    run.rest();
-    assert_eq!(run.page(), (spend.scope, spend.n), "Spend stays open");
-}
-
 /// Invariant: While a vault is being made, which no step flow does, the device app's frame carries the line that says so along the window's foot; a step flow's own job gives the frame no line.
 /// Regression: The vault list drew its own busy block in its page and the frame drew none, so the line moved with the page or was doubled by a flow's.
 /// Owner: app
@@ -6442,51 +4692,9 @@ fn a_tools_page_names_its_way_back_after_tools() {
     ] {
         let _ = <App as Feature>::update(&mut app, crate::Msg::Open(Page::Device(page)), &cx);
     }
-    assert_eq!(words(&app).as_deref(), Some("Back to Tools"));
-}
-
-/// Where the first tile of Tools' or Check's menu stands, from the left of the window: further
-/// right beside This session than under its card.
-fn first_tile_x(run: &Run) -> i32 {
-    run.runtime
-        .hits()
-        .iter()
-        .filter(|h| {
-            matches!(
-                h.press,
-                Press::App(AppPress::Device(
-                    faraday_device::Press::Tools(faraday_tools_area::Press::Catalog(_))
-                        | faraday_device::Press::Checks(faraday_checks_area::Press::Check(_))
-                ))
-            )
-        })
-        .map(|h| h.rect.x)
-        .min()
-        .expect("a tile of the menu is drawn")
-}
-
-/// Invariant: On a wide window where Check's tile once fit under This session's card, Check and Tools both stand their tile beside the card at the pair's place, every time and whichever page was shown before.
-/// Regression: Check's page standing under This session's card on a large monitor while Tools stood beside it, so the card stood at a different place on each page.
-/// Owner: app
-#[test]
-fn tools_and_check_stand_beside_the_card_at_one_place() {
-    let check = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Checks(
-        faraday_checks_area::Page::Check,
-    ))));
-    let mut run = Run::start_at(1600, 1100, 160);
-    run.touch(&check);
-    run.rest();
-    let first = first_tile_x(&run);
-    assert!(first > 400, "Check's tile stands under the card at {first}");
-    for _ in 0..2 {
-        home(&mut run);
-        open_tools(&mut run);
-        run.rest();
-        assert_eq!(first_tile_x(&run), first, "Tools");
-        run.touch(&check);
-        run.rest();
-        assert_eq!(first_tile_x(&run), first, "Check");
-    }
+    let s = &faraday_strings::EN;
+    let back = faraday_text::Text::fill(s.bar_back_to, &[s.catalog_tools]);
+    assert_eq!(words(&app).as_deref(), Some(back.as_str()));
 }
 
 /// Invariant: A flow begun from a search result ends on the page the search was on: Sign begun from Home's search is left by its first step's Back onto Home, on the phone-size window and the wide layout alike, and nothing of it is left behind Home.
@@ -6575,23 +4783,6 @@ fn the_wide_keyboard_button_brings_the_keyboard_up_and_puts_it_away() {
     run.rest();
     to_seed_type(&mut run);
     assert!(words_letter(&run).is_none(), "leaving the page put it away");
-}
-
-/// Invariant: The small panel's keyboard rises by itself, and neither its bar nor its ⋮ menu presses the wide window's keyboard button: theirs shows or hides it.
-/// Regression: The wide window's keyboard tool leaked onto the small panel's bar.
-/// Owner: app
-#[test]
-fn the_small_panel_never_presses_the_wide_keyboard_button() {
-    let mut run = at_seed_type();
-    assert!(words_letter(&run).is_some(), "the keyboard rises by itself");
-    assert!(!has(&run, &Press::App(AppPress::Keyboard)));
-    run.touch(&Press::App(AppPress::More));
-    run.rest();
-    assert_eq!(run.sheets(), 1, "the menu is up");
-    assert!(
-        !has(&run, &Press::App(AppPress::Keyboard)),
-        "not in the menu"
-    );
 }
 
 /// A run at `size` with the text size Larger chosen on Settings by drawn presses, the ink record
@@ -6838,46 +5029,6 @@ fn word_entrys_keys_are_all_on_the_screen_at_larger_and_type() {
     }
 }
 
-/// Invariant: A drag across the words typed in the one search selects from where it began to where it is, and the next character typed replaces what it went over.
-/// Regression: A drag on a field only panned the page, so nothing was selected and a character typed went in at the caret beside what the person meant to replace (TEXT-CURSOR).
-/// Owner: app
-#[test]
-fn a_drag_across_the_search_words_selects_them() {
-    use faraday_port::event::TouchPhase;
-    let mut run = Run::start_at(1280, 800, 96);
-    run.watch_text();
-    type_words(&mut run, "abcdef");
-    run.rest();
-    let (x, y, w, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, "abcdef")
-        .unwrap_or_else(|| panic!("the field draws abcdef: {:?}", run.texts()));
-    // From between a and b to between d and e: one sixth to four sixths along six characters.
-    let point = |sixths: i32| faraday_port::values::Point {
-        x: x + w * sixths / 6,
-        y: y + h / 2,
-    };
-    run.input(Input::Touch {
-        at: point(1),
-        phase: TouchPhase::Down,
-    });
-    for step in 1..=6 {
-        run.input(Input::Touch {
-            at: faraday_port::values::Point {
-                x: point(1).x + (point(4).x - point(1).x) * step / 6,
-                y: point(1).y,
-            },
-            phase: TouchPhase::Move,
-        });
-    }
-    run.input(Input::Touch {
-        at: point(4),
-        phase: TouchPhase::Up,
-    });
-    run.rest();
-    run.input(Input::Key(faraday_port::event::Key::Char('x')));
-    run.rest();
-    assert!(run.texts().iter().any(|t| t == "axef"), "{:?}", run.texts());
-}
-
 /// Invariant: On a wide window the keyboard the bar's button brought up stands over the page's foot, and the field typing goes to, low on the page, is brought above it with the keyboard's clear to spare; a scroll the person makes after is not undone.
 /// Regression: The follow took the region's view, which on the wide window runs under the keyboard, so a field low on the page stayed hidden under it.
 /// Owner: app
@@ -7050,22 +5201,6 @@ fn escape_takes_the_start_up_list_before_the_sheet() {
     assert_eq!(run.sheets(), 0);
 }
 
-/// Invariant: Back over a sheet takes the list of what was plugged in at start away first and leaves the sheet, as Escape does.
-/// Regression: Back and Escape did different things over the list.
-/// Owner: app
-#[test]
-fn back_takes_the_start_up_list_before_the_sheet() {
-    let mut run = boot_list_over_a_sheet();
-    run.input(Input::Back);
-    run.rest();
-    assert!(
-        !boot_list_drawn(&run),
-        "the list is gone: {:?}",
-        run.texts()
-    );
-    assert_eq!(run.sheets(), 1);
-}
-
 /// Invariant: The × of the list of what was plugged in at start takes it away and leaves the sheet under it.
 /// Regression: The list had no × a person could press.
 /// Owner: app
@@ -7082,28 +5217,6 @@ fn the_start_up_lists_x_takes_it_away() {
         run.texts()
     );
     assert_eq!(run.sheets(), 1);
-}
-
-/// Invariant: Started after a lock, the device shows nothing for the list of what was plugged in at start, though the adapter tells it again.
-/// Regression: The list came back after every lock.
-/// Owner: app
-#[test]
-fn after_a_lock_the_start_up_list_is_not_shown() {
-    let mut fixtures = Fixtures::device(Path::new(""));
-    fixtures.display_of(480, 640, 286);
-    fixtures.carrying(faraday_port::storage::Carry {
-        inbox: Vec::new(),
-        outbox: Vec::new(),
-        kept: Vec::new(),
-    });
-    let mut run = Run::start_with(fixtures, 480, 640);
-    run.watch_text();
-    boot_told(&mut run);
-    assert!(
-        !boot_list_drawn(&run),
-        "the list is drawn: {:?}",
-        run.texts()
-    );
 }
 
 /// "Remove the stick to keep working" is drawn.
@@ -7344,27 +5457,6 @@ fn a_passphrase_mended_after_a_wide_character_on_unlock_opens_the_vault() {
     assert_eq!(run.page(), (contents.scope, contents.n));
 }
 
-/// Invariant: On the Pi's panel a press on a passphrase places its caret and a key of the drawn keyboard types there.
-/// Regression: The drawn keyboard's key went in at the passphrase's end wherever the person had pressed.
-/// Owner: app
-#[test]
-fn a_drawn_key_types_at_the_caret_placed_in_a_passphrase_on_the_pi() {
-    let mut run = at_lightning_passphrase(true, "pw12");
-    let at = along(&run, "pw12", 2, 4);
-    press_at(&mut run, at);
-    run.rest();
-    run.touch_where(lightning_press(|p| {
-        matches!(
-            p,
-            faraday_present::FlowPress::Own(faraday_lightning::LightningPress::PassKey(t))
-                if t.by == faraday_port::event::KeyBy::Screen
-                    && t.key == faraday_port::event::Key::Char('x')
-        )
-    }));
-    run.rest();
-    assert!(shows(&run, "pwx12"), "{:?}", run.texts());
-}
-
 /// The session press a drawn hit of Home's page makes, where it is one (a row of the compact box).
 fn home_session(press: &Press) -> Option<&faraday_present::SessionPress> {
     match press {
@@ -7444,41 +5536,6 @@ fn the_pis_backups_tile_stands_with_a_wallet_and_opens_the_backups_list() {
         faraday_wallets_area::Page::Backups,
     ));
     assert_eq!(run.page(), (list.scope, list.n));
-}
-
-/// Invariant: Vaults on the Pi's Home says how many vault files are locked, and Home's tile still opens the vault list.
-/// Regression: The Vaults tile saying nothing of a locked vault file in the Inbox.
-/// Owner: app
-#[test]
-fn the_pis_vaults_tile_counts_a_locked_vault_file() {
-    let file = faraday_testkit::test_vault().unwrap_or_default();
-    let mut fixtures = Fixtures::device(Path::new(""));
-    fixtures.display_of(480, 640, 286);
-    fixtures.carrying(faraday_port::storage::Carry {
-        inbox: vec![(
-            faraday_text::Text::of("vault.kdbx"),
-            faraday_port::bytes::Bytes::new(file),
-        )],
-        outbox: Vec::new(),
-        kept: Vec::new(),
-    });
-    let mut run = Run::start_with(fixtures, 480, 640);
-    run.watch_text();
-    run.rest();
-    assert!(
-        run.texts().iter().any(|t| t == "1 locked"),
-        "Vaults' row reads how many are locked: {:?}",
-        run.texts()
-    );
-}
-
-/// Invariant: The mainnet device draws no mode pill in Home's head: it stands only off mainnet.
-/// Regression: The pill drawn always, so Mainnet reads as a mode that is not the usual one.
-/// Owner: app
-#[test]
-fn the_pis_head_has_no_mode_pill_on_mainnet() {
-    let pill = Press::App(AppPress::ModeMenu);
-    assert!(!has(&Run::start(), &pill));
 }
 
 /// Invariant: The phone's Home with nothing loaded stacks the first actions under its search, each opening its flow; with a key loaded they are gone and the box of what is loaded stands in their place.

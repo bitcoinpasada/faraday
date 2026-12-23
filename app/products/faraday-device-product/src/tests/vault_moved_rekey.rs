@@ -1,5 +1,8 @@
 //! Change passphrase on a vault an item was moved out of, run whole (`docs/VAULT.md` §7.2,
 //! `main`'s `vault_lock_one`): the vault the item went to is locked first.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 
