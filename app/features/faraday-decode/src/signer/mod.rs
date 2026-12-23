@@ -592,6 +592,7 @@ impl StepFlow for SignerFlow {
             session::Changed::FileCame(_)
             | session::Changed::Held(_)
             | session::Changed::HeldReleased(_)
+            | session::Changed::HeldByFlow(_)
             | session::Changed::Renamed => Fx::none(),
         }
     }

@@ -6,9 +6,9 @@
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    FileKind, FileView, Release, RemoveFile, TakeFile, ToFiles, WaitingItem,
+    FileKind, FileView, HoldToFlow, Release, RemoveFile, TakeFile, ToFiles, WaitingItem,
 };
-use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, Public, Underway, View};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, KeyId, Public, Underway, View};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{self, OnTaken, Sha256, StickId, StickInfo, Written as Answered};
@@ -827,7 +827,9 @@ impl BackupFlow {
         let asked = |r: &Reading| {
             matches!(r.problem, Some(Problem::NotWhole(..))) || r.bound && Some(r.slot) == slot
         };
-        let again = self.live.writing.is_none() && self.live.reading.as_ref().is_some_and(asked);
+        // While the round fills a vault the stick waits, with what this flow wrote to it.
+        let at_write = self.step == Step::Write && self.live.writing.is_none();
+        let again = at_write && self.live.reading.as_ref().is_some_and(asked);
         let was = again.then(|| self.live.reading.take()).flatten();
         let fx = self.sticks_at_write(cx);
         // The computer lists a stick as it was put in: what this flow wrote to it since is known here.
@@ -896,6 +898,31 @@ impl BackupFlow {
             self.live.reading = None;
         }
         self.release_written(cx)
+    }
+
+    /// The hold of each of the wallet's keys the session holds moves to this flow, before the lock
+    /// seals the vaults that keep them: a vault of the backup says the backup is done, and the keys
+    /// sign nothing until the last stick is written (`main`'s `wallet_hold_move`). The lock follows
+    /// the session's answer.
+    pub(crate) fn holds_to_flow(&self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let session = cx.view.session;
+        let ours = |id: &KeyId| {
+            session.key(*id).is_some_and(|k| {
+                let fp = text!("{}", k.fingerprint);
+                self.wallet.as_ref().is_some_and(|w| w.held.contains(&fp))
+            })
+        };
+        let keys = session
+            .waiting()
+            .iter()
+            .filter_map(|item| match item {
+                WaitingItem::Held(id) => Some(*id),
+                WaitingItem::Psbt(_) => None,
+            })
+            .filter(ours)
+            .collect();
+        FlowFx::<BackupFlow>::none()
+            .change(HoldToFlow(keys), (), |(), ()| FlowMsg::Own(Own::HoldsTaken))
     }
 
     /// Every stick written: the session releases each key held for this backup (the wallet's

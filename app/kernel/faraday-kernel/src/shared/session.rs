@@ -27,6 +27,17 @@ pub trait Read {
     fn keys(&self) -> &Keys;
     /// Fingerprint, name, held, sample, made online.
     fn key(&self, id: KeyId) -> Option<KeyView<'_>>;
+    /// Whether key `id` is held for its backup and a copy of it in a vault should say so: not
+    /// while a wallet's backup flow keeps the hold until its sticks are written, as the vaults
+    /// that backup seals are its copy.
+    fn hold_is_stored(&self, id: KeyId) -> bool {
+        self.key(id).is_some_and(|k| k.held)
+    }
+    /// What the session knows of the backup of the key with this identity, whether the key is here
+    /// or not.
+    fn hold_of(&self, _key: faraday_keys::KeyId) -> HoldOf {
+        HoldOf::default()
+    }
     /// The handles of the keys held, in the order they came: handles only, so a part can pick a
     /// loaded key and name it in a change.
     fn key_ids(&self) -> Vec<KeyId> {
@@ -118,6 +129,15 @@ pub trait Read {
     fn edits(&self) -> Edits;
 }
 
+/// What the session knows of a key's backup, by the key's identity.
+#[derive(Public, Copy, Default, PartialEq, Eq)]
+pub struct HoldOf {
+    /// Made here and waiting for its backup, no backup flow keeping the hold.
+    pub made_here: bool,
+    /// A copy of it was written since the app started, and neither the session nor a flow holds it.
+    pub copied: bool,
+}
+
 /// What the session shows of a key: public data only.
 pub struct KeyView<'a> {
     /// The key's master fingerprint.
@@ -132,7 +152,8 @@ pub struct KeyView<'a> {
     pub made_online: bool,
 }
 
-/// The marks of a session key's vault key record: its backup is pending while the key is held, and
+/// The marks of a session key's vault key record: its backup is pending while the hold is one a
+/// copy says ([`Read::hold_is_stored`]), and
 /// it was written on an online computer when the key was made online or the app runs online
 /// (`main`'s `written_online`). Every way a session key is saved into a vault marks it so.
 #[must_use]
@@ -905,6 +926,8 @@ pub enum Changed {
     Held(KeyId),
     /// A held key was released.
     HeldReleased(KeyId),
+    /// A held key's hold is a backup flow's from now: the copies in the vaults do not say it.
+    HeldByFlow(KeyId),
     /// The network changed.
     Network(Network),
 }
@@ -1991,8 +2014,14 @@ pub struct MarkWritten {
 /// A key and its copy written.
 pub struct Hold(pub KeyId);
 
-/// Releases a held key.
+/// Releases a held key: a copy of it is written. The key of its words alone, which that copy
+/// covers, is released with it; another passphrase of them is not.
 pub struct Release(pub KeyId);
+
+/// The holds of these keys are a wallet's backup flow's until it releases them: the vaults it
+/// seals from here say the backup is done, and the keys sign nothing until the last stick is
+/// written.
+pub struct HoldToFlow(pub Vec<KeyId>);
 
 /// Read an LND aezeed as Convert's source: the 24 words as typed (separated by spaces) and the
 /// aezeed's passphrase, both moved in and wiped as the job ends. The owner reads the words, runs
@@ -2140,6 +2169,72 @@ pub enum StringsKept {
     Differs,
 }
 
+/// The one codex32 string a backup's round after its lock takes for a vault and does not find: what
+/// tells it, from the plan the flow keeps (`main`'s `plan::codex32::Wanted`). Public facts.
+#[derive(Public, PartialEq, Eq)]
+pub struct WantedString {
+    /// The master fingerprint of the key it is of.
+    pub key: Fingerprint,
+    /// How many strings rebuild the seed.
+    pub threshold: u8,
+    /// The set's identifier, four characters in lower case.
+    pub identifier: Text,
+    /// Each string's length in characters.
+    pub length: u8,
+    /// How many strings of the set exist whose index is not known.
+    pub unknown: u8,
+    /// The share indices of the plan's strings, each a character in lower case.
+    pub indices: Vec<u8>,
+    /// The share index of the one wanted.
+    pub index: u8,
+}
+
+impl WantedString {
+    /// The set, as a key keeps it.
+    #[must_use]
+    pub fn set(&self) -> faraday_vault::codex32::SetFacts {
+        let made = faraday_vault::codex32::State::Made;
+        faraday_vault::codex32::SetFacts {
+            threshold: self.threshold,
+            identifier: <[u8; 4]>::try_from(self.identifier.as_bytes()).unwrap_or_default(),
+            length: self.length,
+            unknown: self.unknown,
+            strings: self.indices.iter().map(|&i| (i, made)).collect(),
+        }
+    }
+
+    /// The share's letter, as shown.
+    #[must_use]
+    pub fn letter(&self) -> Text {
+        Text::from_char(char::from(self.index.to_ascii_uppercase())) // public text: a string's letter
+    }
+}
+
+/// Keep with a held key the one codex32 string typed from its copy for a backup's round after the
+/// lock (`docs/CODEX32.md` §9.5; `main`'s `c32_round_take`): proved to be of the key with those typed
+/// after it, the strings the key keeps and the open vaults', and kept only then. The plan's set
+/// becomes what the key says of its set where it knew none or another. One not kept changes nothing.
+pub struct TakeString {
+    /// The string asked for.
+    pub wanted: WantedString,
+    /// The string typed, then those of its set typed after it to prove it, moved in.
+    pub strings: Vec<SecretText>,
+}
+
+/// What became of the string of a [`TakeString`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StringTaken {
+    /// The key keeps it.
+    Kept,
+    /// It is of another seed.
+    OtherSeed,
+    /// It cannot be told: too few strings of the set are here, or the key keeps another in its
+    /// place.
+    Unproved,
+    /// The key is not here.
+    NoKey,
+}
+
 /// Why a [`RecordSet`] recorded nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordRefusal {
@@ -2253,6 +2348,8 @@ pub enum Change {
     Hold(Hold),
     /// Releases a key.
     Release(Release),
+    /// Moves the holds of keys to a backup flow.
+    HoldToFlow(HoldToFlow),
     /// Decrypts an aezeed from its words and passphrase.
     ReadAezeed(ReadAezeed),
     /// Stops reading the aezeed.
@@ -2271,6 +2368,8 @@ pub enum Change {
     RecordSet(RecordSet),
     /// Keeps strings of a key's codex32 set with the key.
     KeepStrings(KeepStrings),
+    /// Keep the one string a backup's round asks for with its key.
+    TakeString(TakeString),
     /// Reads a Lightning node from an aezeed or an `hsm_secret` file.
     ReadNode(ReadNode),
 }
@@ -2373,6 +2472,8 @@ pub enum Done {
     Hold(()),
     /// The key was released.
     Release(()),
+    /// The holds are the flow's.
+    HoldToFlow(()),
     /// The fingerprint of the aezeed's key, or why not.
     ReadAezeed(Result<Fingerprint, AezeedRefusal>),
     /// The aezeed read stopped.
@@ -2391,6 +2492,8 @@ pub enum Done {
     RecordSet(Result<(), RecordRefusal>),
     /// How a [`KeepStrings`] ended.
     KeepStrings(StringsKept),
+    /// How a [`TakeString`] ended.
+    TakeString(StringTaken),
     /// The node read, or why none was.
     ReadNode(Result<faraday_keys::lightning::Node, NodeRefusal>),
 }
@@ -2445,6 +2548,7 @@ change!(Session, ToFiles => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, Hold => (), ());
 change!(Session, Release => (), ());
+change!(Session, HoldToFlow => (), ());
 change!(Session, ReadAezeed => Result<Fingerprint, AezeedRefusal>, Err(AezeedRefusal::Stopped));
 change!(Session, StopAezeed => (), ());
 change!(Session, ForgetAezeed => (), ());
@@ -2453,6 +2557,7 @@ change!(Session, ForgetSet => (), ());
 change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
 change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));
 change!(Session, KeepStrings => StringsKept, StringsKept::Nothing);
+change!(Session, TakeString => StringTaken, StringTaken::Unproved);
 change!(Session, ReadNode => Result<faraday_keys::lightning::Node, NodeRefusal>, Err(NodeRefusal::Stopped));
 
 /// Read a Lightning node key from an LND aezeed or a Core Lightning `hsm_secret` file in Files,

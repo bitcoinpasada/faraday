@@ -1163,8 +1163,6 @@ macro_rules! words_common {
     secrets_keys: "keys",
     /// Text in `offer_seed`.
     secrets_a_wallet_s: "A wallet's seed",
-    /// Toast in `secret_to_vault`.
-    secrets_no_vault_open: "No vault is open",
     /// Toast in `secret_to_vault`. `{}`: `out.name`, `vault`.
     secrets_saved_to_vault: "{} is in {}",
     /// Text in `secret_unprotected`. `{}`: `name`, `self.medium.for_the()`.

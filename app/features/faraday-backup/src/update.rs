@@ -396,6 +396,11 @@ impl StepFlow for BackUp {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let before = self.answers().clone();
+        // Past the lock the plan is the flow's: any other message that changes it sends the change
+        // there.
+        let theirs = self.past_lock()
+            && !Self::begins(&m)
+            && !matches!(m, Own::PlanNow(_) | Own::PastLock(_));
         // A save already out when the message came (not one the message itself sent).
         let waiting = self.save_waiting();
         // A copy matched and known by its place is dated in the plan's notes.
@@ -407,6 +412,9 @@ impl StepFlow for BackUp {
         let fx = fx.and(self.release_on_paper(cx));
         // A codex32 string on show is only the one at hand.
         self.codex_mut().settle();
+        if theirs && self.begun() && *self.answers() != before {
+            return fx.and(self.plan_to_flow(before, cx));
+        }
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
         // the edits that followed; so is a change while that first save waits for its answer,
         // held and sent once the answer comes, so that its edits are not taken as saved with it.
@@ -463,6 +471,7 @@ impl StepFlow for BackUp {
                     FlowFx::<BackUp>::none()
                 }
                 session::Changed::Held(_)
+                | session::Changed::HeldByFlow(_)
                 | session::Changed::WalletCame(_)
                 | session::Changed::WalletGone(_)
                 | session::Changed::Network(_) => FlowFx::<BackUp>::none(),
@@ -512,6 +521,7 @@ impl StepFlow for BackUp {
             Own::Board(_)
             | Own::PastLock(_)
             | Own::MarksKept { .. }
+            | Own::PlanNow(_)
             | Own::Rename(_)
             | Own::OldDestroyed(_)
             | Own::OldKept(_)
@@ -705,6 +715,10 @@ impl BackUp {
             // The flow's answer to `Out::Begun`: taken only for the backup begun on that wallet.
             Own::MarksKept { wallet, marks } => {
                 self.marks_kept(wallet, &marks, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::PlanNow(now) => {
+                self.plan_now(*now, cx);
                 FlowFx::<BackUp>::none()
             }
             // An answer with no backup begun (one that ended) has nothing to mark.
@@ -959,6 +973,11 @@ impl BackUp {
         let Some(mapped) = self.mapped() else {
             return Some(Refusal::NoWallet);
         };
+        // A backup past its lock keeps its plan until its writes are done (`docs/BACKUP-FLOW.md`
+        // §15.8), whatever the board was changed to.
+        if self.past_lock() {
+            return Some(Refusal::PastLock);
+        }
         // A vault keeps the plan for the other key order: the plan made now would be lost.
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
@@ -1010,9 +1029,13 @@ impl BackUp {
     /// The plan put in the open vaults, as Make the checklist keeps it (`main`'s `plan_save`): the
     /// vault owner writes it where a vault keeps it, else into the current one. Nothing where the
     /// wallet is gone. This backup is begun outside a wallet's flow, which has no vaults of its
-    /// own to write or to leave out, so nothing is deleted.
+    /// own to write or to leave out, so nothing is deleted. Nothing either for a backup past its
+    /// lock, whose plan is the wallet's flow's.
     pub(crate) fn plan_fx(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         use faraday_kernel::vaults::{Plan, PlanChange};
+        if self.past_lock() {
+            return FlowFx::<BackUp>::none();
+        }
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return FlowFx::<BackUp>::none();
         };

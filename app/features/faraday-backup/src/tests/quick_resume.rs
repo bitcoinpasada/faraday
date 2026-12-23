@@ -47,3 +47,20 @@ fn begin_again_opens_the_screen_left() {
             .any(|o| matches!(o, Out::Complete(From::Create)))
     );
 }
+
+/// Invariant: Back up this key on a key whose words were typed back and matched opens the plan, not the quick paper backup, which has nothing left to ask.
+/// Regression: The short path began again from its first screen and asked for the seed to be shown and written once more.
+/// Owner: app
+#[test]
+fn a_checked_key_takes_no_quick_backup() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let (mut state, _) = begun_quick(&cx, From::Create);
+    written(&mut state, &cx);
+    let _ = super::quick_support::typed_back(&mut state, &cx);
+    let _ = super::press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    let key = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let _ = begin(&mut state, &cx, From::Key(key));
+    assert!(state.inner().quick().is_none());
+}

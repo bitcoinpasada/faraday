@@ -1,9 +1,8 @@
-//! Why a paperkey or a public key was not taken, or a key made was not, as public facts the
-//! owner's card words (`docs/GPG-PAPERKEY.md` §4.4). `faraday-pgp`'s and `faraday-keys`' refusals are theirs and are
+//! Why a paperkey or a public key was not taken, as public facts the owner's card words
+//! (`docs/GPG-PAPERKEY.md` §4.4). `faraday-pgp`'s and `faraday-keys`' refusals are theirs and are
 //! not `Public`, so each is read once into this.
 
 use faraday_kernel::Public;
-use faraday_kernel::vaults::PutRefusal;
 use faraday_keys::gpg::{CodeRefused, LineError, LineRefused};
 use faraday_keys::vault::VaultId;
 use faraday_pgp::Refusal;
@@ -14,8 +13,6 @@ use faraday_port::Text;
 pub enum Fault {
     /// Not one armoured public key block Faraday takes as public.
     NotPublic,
-    /// The public key's file is no longer in Files.
-    FileGone,
     /// A key of another algorithm, as `gpg --list-keys` names it.
     Algorithm(Text),
     /// A key of another OpenPGP version.
@@ -61,15 +58,7 @@ pub enum Fault {
     After(u32),
     /// An open vault holds the key already.
     InVault(VaultId),
-    /// No vault is open to keep the key in.
-    NoVault,
-    /// The vault owner did not keep the key in this vault, and why.
-    NotKept(PutRefusal, VaultId),
-    /// Make a key: the name and the email are both empty (F32: GnuPG refuses an empty user ID).
-    NoName,
-    /// Make a key: the session gave no randomness for the seeds.
-    NoRandomness,
-    /// Make a key: a stick came in, or the self-test is not passed, before the seeds came.
+    /// A stick is in, or the self-test is not passed.
     RemoveFirst,
 }
 

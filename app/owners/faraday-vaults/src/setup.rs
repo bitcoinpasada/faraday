@@ -92,7 +92,6 @@ pub(crate) enum NotTaken {
 pub(crate) enum Over {
     Unlock,
     NewVault,
-    Gpg,
     Form,
 }
 
@@ -104,7 +103,6 @@ impl Worded for NotTaken {
             NotTaken::StickIn => Line::Fixed(EN.read_need_no_stick),
             NotTaken::Over(Over::Unlock) => Line::Fixed(EN.vaults_unlock_in_use),
             NotTaken::Over(Over::NewVault) => Line::Fixed(EN.vaults_create_in_use),
-            NotTaken::Over(Over::Gpg) => Line::Fixed(EN.vaults_gpg_in_use),
             NotTaken::Over(Over::Form) => Line::Fixed(EN.vaults_form_in_use),
             NotTaken::Unsaved(why) => why.words(show),
             NotTaken::NoEntry => Line::Fixed(EN.vaults_not_a_totp_setup),
@@ -170,8 +168,6 @@ fn over(state: &State, mine: bool) -> Option<Over> {
         Some(Over::Unlock)
     } else if state.list.inner().creating() {
         Some(Over::NewVault)
-    } else if state.gpg.in_use() {
-        Some(Over::Gpg)
     } else if state.contents.form_in_use() {
         Some(Over::Form)
     } else {
