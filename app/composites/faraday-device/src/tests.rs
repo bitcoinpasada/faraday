@@ -1607,7 +1607,8 @@ fn add_randomness_hears_its_camera() {
         generation: 1,
         n: 1,
     };
-    let started = faraday_randomness::Msg::Camera(Ok(Started { stream }));
+    let started =
+        faraday_randomness::Msg::Camera(faraday_app_test::nth_ticket(1), Ok(Started { stream }));
     let answer = keys(faraday_keys_area::Msg::Randomness(started));
     let _ = settle(&mut state, answer, &cx);
     let ended = Msg::CameraFact(CameraFact::Ended {
