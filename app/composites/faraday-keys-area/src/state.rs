@@ -23,6 +23,8 @@ pub(crate) enum Reopens {
     Codex32Slot,
     /// Make SLIP-39 shares, from its own tile.
     Shares,
+    /// Make codex32 shares, from its own tile.
+    Codex32,
 }
 
 /// The area's state.
@@ -67,9 +69,19 @@ pub struct State {
     /// asks, and its Discard opens New key that way (`main`'s `keygen_reopen_asks`).
     #[lock(public)]
     pub(crate) reopens: Option<Reopens>,
+    /// The identifiers of the codex32 sets the backup in progress places, as the parent, which
+    /// holds the wallets area too, last lent them.
+    #[lock(public)]
+    pub(crate) planned: Vec<[u8; 4]>,
 }
 
 impl State {
+    /// The parent's word of the identifiers the backup in progress places, before each message:
+    /// what makes a codex32 set here takes none of them.
+    pub fn plan_carries(&mut self, identifiers: Vec<[u8; 4]>) {
+        self.planned = identifiers;
+    }
+
     /// New key's state.
     #[must_use]
     pub fn keygen(&self) -> &faraday_keygen::State {
@@ -116,7 +128,7 @@ impl State {
     }
 
     /// Whether the page's keys go to the dice entry on the Krux tool's card: to its number of
-    /// rolls. The rolls' own box takes its keys by its own route.
+    /// rolls. Its boxes take their keys by their own route; these are the ones no box took.
     #[must_use]
     pub fn krux_rolling(&self) -> bool {
         self.krux.inner().rolling() && self.krux_dice.count_typed()
@@ -157,6 +169,7 @@ impl State {
             asked: Asked::default(),
             camera: false,
             reopens: None,
+            planned: Vec::new(),
         }
     }
 }

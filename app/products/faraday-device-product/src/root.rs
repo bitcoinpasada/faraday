@@ -213,8 +213,8 @@ impl Root for Device {
             Input::Back if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
             Input::Back | Input::Key(Key::Escape) => Some(Addr::App(AppPress::Back.into())),
             Input::Forward => Some(Addr::App(AppPress::Forward.into())),
-            // A vault page's fields take their keys by their own route; only Make a new vault's dice
-            // entry, which declares none, has them from here. Escape stays Back.
+            // A vault page's fields take their keys by their own route; Make a new vault's dice entry
+            // has from here the ones no box of it took. Escape stays Back.
             Input::Key(Key::Char(c)) if vaults_shown && dice_typed => {
                 Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
             }

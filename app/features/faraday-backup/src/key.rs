@@ -86,14 +86,14 @@ impl BackUp {
         }
     }
 
-    /// The seeds whose copy by hand is made and checked in every form the plan copies them in
-    /// (`main`'s `seed_copy_checked`), and the wallet, while its checklist is not done.
+    /// The seeds whose copy by hand is made and checked ([`BackUp::copy_checked`]), and the
+    /// wallet, while its checklist is not done.
     pub(crate) fn say_backups(&self, into: &mut Backups) {
         let Some(wallet) = self.wallet() else {
             return;
         };
-        for r in self.rows() {
-            if let (Item::Copy(i), true) = (r.item, r.done)
+        for i in 0..self.shape().seeds.len() {
+            if self.copy_checked(i)
                 && let Some(fp) = self.fingerprint_of(i)
             {
                 into.add_copied(fp);
@@ -102,5 +102,16 @@ impl BackUp {
         if self.stage() == Stage::Checklist && !self.all_done() {
             into.add_part_way(wallet);
         }
+    }
+
+    /// Whether seed `i`'s copy by hand gives its key back as checked: its words in every form the
+    /// plan copies them in and, for a key with a passphrase or an Electrum extension, that
+    /// passphrase too. The words alone open another, empty wallet, so a passphrase the plan has no
+    /// line to check on leaves the key not checked. (`main`'s `seed_copy_checked` went by the
+    /// words alone.)
+    fn copy_checked(&self, i: usize) -> bool {
+        let done = |item: Item| self.rows().iter().any(|r| r.item == item && r.done);
+        let passphrase = self.shape().seeds.get(i).is_some_and(|s| s.passphrase);
+        done(Item::Copy(i)) && (!passphrase || done(Item::Passphrase(i)))
     }
 }

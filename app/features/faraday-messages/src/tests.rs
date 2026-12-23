@@ -442,3 +442,32 @@ fn a_checked_message_is_drawn_with_hidden_characters_marked() {
         assert_eq!(drawn, Some(marked));
     });
 }
+
+/// Invariant: A text is taken as the message to sign only where the field holds it whole and no message typed waits for its signature.
+/// Regression: A text over the field's most was dropped by the field, and the flow opened empty.
+/// Owner: app
+#[test]
+fn a_text_that_would_be_lost_is_not_taken_to_sign() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = <crate::Messages as faraday_kernel::Feature>::start(
+        &mut faraday_kernel::Carried::empty(),
+        &cx,
+    )
+    .0;
+    let text = |n: usize| SecretText::of(&"a".repeat(n));
+    assert!(state.takes_text(&text(100_000)).is_ok());
+    assert!(matches!(
+        state.takes_text(&text(100_001)),
+        Err(SignRefusal::TooLong)
+    ));
+    let _ = faraday_app_test::seen(route::<crate::Messages>(
+        &mut state,
+        crate::Msg::sign_text(text(3)),
+        &cx,
+    ));
+    assert!(matches!(
+        state.takes_text(&text(5)),
+        Err(SignRefusal::Typed)
+    ));
+}

@@ -485,8 +485,8 @@ each at the text size the person's system asks for.
   `BODY_S`; a monospaced value is its role `.mono()`.
 
   Built (L5, part 2): Spend from a backup, the seeds, Backups, Wipe, Vanity, Codes,
-  Boot import, Lightning, the plan's cards, BIP 85, Silent payments and
-  the roller's five-dice screen draw by role and `BUTTON_H`.
+  Boot import, Lightning, the plan's cards, BIP 85 and Silent payments
+  draw by role and `BUTTON_H`.
 
   Built (L5, part 3): the key generator, the codex32 screens (work,
   dice, worksheet, backup and correction), Create and

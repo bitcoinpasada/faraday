@@ -1,4 +1,4 @@
-use faraday_kernel::{AtLock, Holds, Public, Wiped, plain_at_lock};
+use faraday_kernel::{AtLock, Holds, Public, Waiting, Wiped, plain_at_lock};
 use faraday_port::ask::AskId;
 
 use crate::dice::{DiceEntry, Part};
@@ -18,8 +18,6 @@ pub struct Offers {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Stream {
     Off,
-    /// `camera::On` is asked and not answered.
-    Starting,
     /// The stream the `Started` answer named.
     On(AskId),
 }
@@ -34,6 +32,9 @@ pub struct State {
     pub(crate) page: Own,
     #[lock(session)]
     pub(crate) stream: Stream,
+    /// The answer to the last `camera::On`: one to an ask before it is late.
+    #[lock(session)]
+    pub(crate) asking: Waiting,
     /// A batch was just added from the page and the page shows it, with Done and Another.
     #[lock(session)]
     pub(crate) done: bool,
@@ -55,6 +56,7 @@ impl State {
             offers,
             page: Own::unchosen(),
             stream: Stream::Off,
+            asking: Waiting::default(),
             done: false,
             dice: Wiped::new(
                 DiceEntry::default(),
@@ -66,8 +68,13 @@ impl State {
         }
     }
 
-    /// Whether typing goes to the roller's number of rolls: the one part of the entry whose keys
-    /// come by the page, the rolls' box having its own route.
+    /// Whether the camera runs or was asked to.
+    pub(crate) fn camera_on(&self) -> bool {
+        self.asking.live() || self.stream != Stream::Off
+    }
+
+    /// Whether typing goes to the roller's number of rolls, for the page's keys that no box of the
+    /// entry took by its own route.
     #[must_use]
     pub fn count_typed(&self) -> bool {
         self.focus == Some(Part::Rolls)

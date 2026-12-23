@@ -8660,28 +8660,32 @@ mod set_records {
     }
 }
 
-/// Invariant: Hex digits a scan read are plain text in Files, dropped at a lock as any text is, and the same digits a stick brought are a key's line, to be loaded or not.
+/// Invariant: Hex digits a scan read, in small letters or capitals, are plain text in Files, not marked as a secret and dropped at a lock as any text is, and the same digits a stick brought are a key's line, to be loaded or not.
 /// Regression: A transaction id or a file's hash read by a scan was listed as a key with Load, and could not be kept as a note.
 /// Owner: app
 #[test]
 fn scanned_hex_digits_are_text_and_no_key() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
-    let txid = "f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16";
-    for (scanned, kind) in [
-        (true, session::FileKind::Text),
-        (false, session::FileKind::KeyLine),
-    ] {
-        let mut state = start(&mut Lockbox::empty(), &cx).0;
-        let put = session::PutInbox {
-            name: Text::of("scanned.txt"),
-            bytes: faraday_port::bytes::Bytes::new(txid.as_bytes().to_vec()),
-            scanned,
-        };
-        let _ = give(&mut state, &cx, 1, Change::PutInbox(put));
-        assert_eq!(state.inbox()[0].kind, kind);
-        state.at_lock();
-        assert!(state.inbox().is_empty());
+    let small = "f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16";
+    for txid in [small.to_owned(), small.to_uppercase()] {
+        for (scanned, kind) in [
+            (true, session::FileKind::Text),
+            (false, session::FileKind::KeyLine),
+        ] {
+            let mut state = start(&mut Lockbox::empty(), &cx).0;
+            let put = session::PutInbox {
+                name: Text::of("scanned.txt"),
+                bytes: faraday_port::bytes::Bytes::new(txid.as_bytes().to_vec()),
+                scanned,
+            };
+            let _ = give(&mut state, &cx, 1, Change::PutInbox(put));
+            let file = &state.inbox()[0];
+            assert_eq!(file.kind, kind, "{txid}");
+            assert_eq!(file.secret, !scanned, "{txid}");
+            state.at_lock();
+            assert!(state.inbox().is_empty());
+        }
     }
 }
 

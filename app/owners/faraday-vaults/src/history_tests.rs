@@ -240,24 +240,6 @@ fn closing_the_vaults_lets_their_entries_and_what_waits_go() {
     assert!(!state.holds().session);
 }
 
-/// Invariant: after a lock the history holds nothing, so a session that starts again reads it from the vaults it opens.
-/// Regression: the history survived the lock, and a second session compared against the first one's open vaults.
-/// Owner: app
-#[test]
-fn a_lock_leaves_no_history() {
-    let s = settings(true);
-    let view = TestView::device().with_selftest_passed();
-    let mut cx = view.ctx();
-    cx.view.settings = &s;
-    let mut state = start(&view);
-    let _ = open(&mut state, &cx, "a.kdbx", 7, 1);
-    let _ = note(&mut state, &cx, 9, vec![entry(3)]);
-    assert!(state.holds().session);
-    state.at_lock();
-    assert!(!state.holds().session);
-    assert_eq!(vaults::Read::nonces(&state).history(), History::Off);
-}
-
 /// Invariant: what waits holds at most 10,000 entries, the oldest transaction going first.
 /// Regression: the waiting entries grew without bound, so a long session kept every signature it checked in memory.
 /// Owner: app

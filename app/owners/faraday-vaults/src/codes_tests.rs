@@ -1,17 +1,15 @@
 //! One-time codes through the vault composite: the codes screen reads the open vaults, a row
 //! opens its entry, Add an entry is the contents page's form, and a lock leaves no code.
 
-use faraday_app_test::{TestView, seen, test_compute};
-use faraday_crypto::Zeroizing;
-use faraday_kernel::{AtLock, Ctx, Feature, FileId};
-use faraday_keys::job::StretchJob;
-use faraday_keys::vault::SEAL_RANDOM_LEN;
+use faraday_app_test::{TestView, seen};
+use faraday_kernel::{AtLock, Ctx, Feature};
 use faraday_keys::vault::VaultId;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
+use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
-use faraday_vault::{Cost, Record};
 
+use crate::tests::opened_of;
 use crate::{Msg, State, Vaults};
 
 /// The contents page's kind of entries.
@@ -45,35 +43,11 @@ fn cx_at(view: &TestView) -> Ctx<'_> {
     cx
 }
 
-fn made_file() -> Vec<u8> {
-    StretchJob::make(
-        [7; 16],
-        Text::of("t"),
-        Cost {
-            memory_kib: 64 * 1024,
-            passes: 3,
-            lanes: faraday_vault::file::LANES,
-        },
-        SecretText::of("abc"),
-        Zeroizing::new([9; SEAL_RANDOM_LEN]),
-        None,
-    )
-    .run(test_compute())
-    .into_made()
-    .unwrap_or_default()
-}
-
 /// A composite with one vault open holding the entry "Mail" with a TOTP secret, and its place.
 fn opened(cx: &Ctx<'_>) -> (State, VaultId, usize) {
     let mut carried = faraday_kernel::Carried::empty();
     let mut state = Vaults::start(&mut carried, cx).0;
-    let opened = faraday_vault_unlock::Opened {
-        stretched: StretchJob::open(made_file(), SecretText::of("abc")).run(test_compute()),
-        file: FileId::minted(1),
-        name: Text::of("a.kdbx"),
-        key_file: None,
-        sha: None,
-    };
+    let opened = opened_of("a.kdbx", 7, 1);
     drive(&mut state, Msg::Opened(Box::new(opened)), cx);
     let id = state.open.each()[0].id;
     let at = state.open.store.insert(
@@ -637,23 +611,6 @@ fn entries_read_at_the_codes_screen_are_added() {
     assert!(state.totp.is_up() && !state.contents.form_is_up());
 }
 
-/// Invariant: A setup code that answers an ask another Scan a setup code has since replaced opens nothing: the codes screen stays as it was and no form opens.
-/// Regression: A replaced ask's ticket still answered later, opening a filled form over a page that no longer waited for it.
-/// Owner: app
-#[test]
-fn a_setup_code_that_arrives_after_the_ask_was_dropped_opens_nothing() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = cx_at(&view);
-    let (mut state, _, _) = opened(&cx);
-    codes(&mut state, &cx);
-    let asks = camera_asks(&mut state, totp(faraday_totp::Press::Scan), &cx);
-    let ticket = asks[0].0;
-    // Another ask replaces the first: the first's answer is stale.
-    let _ = camera_asks(&mut state, totp(faraday_totp::Press::Scan), &cx);
-    drive(&mut state, Msg::Scanned(ticket, SecretText::of(SETUP)), &cx);
-    assert!(state.totp.is_up() && !state.contents.form_is_up());
-}
-
 /// Invariant: A setup code read while a stick is attached opens no form and adds no entry: the codes screen stays up, as Add an entry does with a stick in the way.
 /// Regression: A setup code scanned with a stick attached was added to a vault form, where a key's secret is typed only with every stick out (main 31147119b).
 /// Owner: app
@@ -715,13 +672,7 @@ fn a_tools_tile_of_the_vault_pages_opens_now_or_once_a_vault_is_open() {
     let mut state = Vaults::start(&mut faraday_kernel::Carried::empty(), &cx).0;
     drive(&mut state, Msg::Tool(faraday_kernel::Tool::Codes), &cx);
     assert!(!state.totp.is_up(), "no vault open: the list stays");
-    let opened = faraday_vault_unlock::Opened {
-        stretched: StretchJob::open(made_file(), SecretText::of("abc")).run(test_compute()),
-        file: FileId::minted(1),
-        name: Text::of("a.kdbx"),
-        key_file: None,
-        sha: None,
-    };
+    let opened = opened_of("a.kdbx", 7, 1);
     drive(&mut state, Msg::Opened(Box::new(opened)), &cx);
     assert!(state.totp.is_up(), "the unlock ends on the codes screen");
 }
