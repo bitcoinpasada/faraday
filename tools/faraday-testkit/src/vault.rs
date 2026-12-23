@@ -403,6 +403,19 @@ pub(crate) fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, Tex
     kdbx_vault("Wallet vault", VAULT_PASSPHRASE, 0x6c, records)
 }
 
+/// A vault under the test passphrase holding the key of `words` and a share record for each of
+/// `shares`: the wallet's name, the sheet and the wallet's description.
+pub(crate) fn share_vault(words: &str, shares: &[(&str, &str, &str)]) -> Result<Vec<u8>, Text> {
+    let mut records = vec![key_record(words)?];
+    records.extend(shares.iter().map(|(name, sheet, descriptor)| {
+        Record::new(kind::WALLET_SHARE)
+            .with(field::SHARE, sheet.as_bytes())
+            .with(field::SHARE_WALLET_NAME, name.as_bytes())
+            .with(field::SHARE_WALLET, descriptor.as_bytes())
+    }));
+    kdbx_vault("Share vault", VAULT_PASSPHRASE, 0x6f, records)
+}
+
 /// A vault under the test passphrase, empty, that Faraday opens read-only: its format is newer
 /// than the one this build writes (`docs/VAULT.md` §7), so no record is put in it and a lock
 /// closes it as it is.

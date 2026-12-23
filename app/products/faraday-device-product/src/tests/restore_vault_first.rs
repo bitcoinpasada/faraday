@@ -14,7 +14,7 @@ const WIDE: (u16, u16, u16) = (1280, 800, 160);
 const SMALL: (u16, u16, u16) = (480, 640, 286);
 
 /// A press of Restore's container: a row of Your choices.
-fn restore_flow(p: FlowPress<Step, R>) -> Press {
+pub(super) fn restore_flow(p: FlowPress<Step, R>) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
         faraday_wallets_area::Press::Restore(p),
     )))

@@ -520,22 +520,3 @@ pub fn parts_made(c: &Compute, inp: &Inputs, backing: &dyn Backing, parts: Vec<P
     }
     out
 }
-
-/// What an answer goes on to do once its files are For the stick.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Then {
-    /// A wallet's files of one kind.
-    Out,
-    /// The backup's checklist opens.
-    Checklist,
-    /// The checklist's Make the files: the backup's screen is brought up to date with them.
-    Files,
-}
-
-/// Whether a worker's answer is still applied: dropped where the person is no longer on the
-/// screen and sheet they pressed on, where the wallet's id is gone, and, except for
-/// [`Then::Out`], where the backup is no longer open for that wallet.
-#[must_use]
-pub fn answer_kept(same_place: bool, wallet_found: bool, backup_open: bool, then: Then) -> bool {
-    same_place && wallet_found && (backup_open || then == Then::Out)
-}

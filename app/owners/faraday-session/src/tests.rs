@@ -47,6 +47,7 @@ mod node;
 mod passphrase_new;
 mod shares;
 mod strings_kept;
+mod timestamp;
 
 mod seen_type {
     pub(super) type Seen = faraday_app_test::Seen<crate::Msg, crate::Out>;
@@ -8691,7 +8692,11 @@ fn psbt_in_inbox(state: &mut State, name: &str, text: &str) -> faraday_kernel::F
         panic!("the fixture does not read");
     };
     let bytes = faraday_port::bytes::Bytes::new(psbt.to_bytes());
-    state.files.put_inbox(c, &Text::of(name), bytes, false).file
+    let mainnet = faraday_bip::keys::Network::Mainnet;
+    state
+        .files
+        .put_inbox(c, mainnet, &Text::of(name), bytes, false)
+        .file
 }
 
 /// Invariant: Each PSBT the session holds is one row of Waiting, fewest signatures first and a finished one's signatures counted, with Sign pressed on its own; a file waiting for the stick is a row of Home's band and not of a page's.

@@ -2,7 +2,7 @@
 //! card refuses, and which answers are taken.
 
 use faraday_app_test::{TestView, test_compute};
-use faraday_kernel::session::{self, FileKind, FileView, HeldDigest};
+use faraday_kernel::session::{self, FileKind, FileView, HeldDigest, ProofFile, TimestampFile};
 use faraday_kernel::{AtLock, Ctx, FileId, StepFlow, Ticket};
 use faraday_organisms::content::Block;
 use faraday_ots::HashOp;
@@ -33,6 +33,52 @@ fn view() -> TestView {
         .with_inbox_file("a.ots", FileKind::Other)
         .with_inbox_file("a.txt", FileKind::Other)
         .with_inbox_file("h.hex", FileKind::Text)
+        // As the session holds them: a proof is binary, so it is marked secret.
+        .with_secret_file("a.ots")
+        .with_timestamp_file("a.ots", whole_proof())
+        .with_timestamp_file("h.hex", a_header())
+}
+
+fn whole_proof() -> TimestampFile {
+    TimestampFile {
+        proof: Some(ProofFile::Whole),
+        ..TimestampFile::default()
+    }
+}
+
+fn a_header() -> TimestampFile {
+    TimestampFile {
+        header: true,
+        ..TimestampFile::default()
+    }
+}
+
+fn to_compare() -> TimestampFile {
+    TimestampFile {
+        compared: true,
+        ..TimestampFile::default()
+    }
+}
+
+/// The handles of the files the open card offers, in its order.
+fn offered(f: &OtsCheck, view: &faraday_kernel::View<'_>) -> Vec<FileId> {
+    faraday_app_test::with_show(|show| {
+        f.card(view, show)
+            .0
+            .into_iter()
+            .flat_map(|b| match b {
+                Block::Rows(r) | Block::List { rows: r, .. } => r,
+                _ => Vec::new(),
+            })
+            .filter_map(|r| match r.offered {
+                faraday_organisms::Offered::Yes(faraday_present::FlowPress::Own(Press::Pick(
+                    _,
+                    id,
+                ))) => Some(id),
+                _ => None,
+            })
+            .collect()
+    })
 }
 
 const PROOF_ID: u32 = 100;
@@ -381,26 +427,62 @@ fn leaving_the_tool_keeps_it_and_cancel_ends_it() {
     assert!(!f.holds().any());
 }
 
-/// Invariant: The Proof card offers the held files that may be a proof, each as a press that picks it.
-/// Regression: The card drew no rows, so no file could be chosen.
+/// Invariant: Each card offers what fits it and nothing else: Proof the file that is a proof, though it is held as a secret, File each that is no proof, Header the header.
+/// Regression: A real proof was held as a secret, so the Proof card said no file was in Files and the check could not begin.
 /// Owner: app
 #[test]
-fn the_proof_card_draws_a_row_for_each_held_file() {
+fn each_card_offers_the_files_that_fit_it() {
     let v = view();
-    let f = OtsCheck::new();
-    let rows = v.showing(|view, show| {
-        let content = f.card(view, show);
-        content
-            .0
-            .into_iter()
-            .map(|b| match b {
-                Block::Rows(r) | Block::List { rows: r, .. } => r.len(),
-                _ => 0,
-            })
-            .sum::<usize>()
-    });
-    assert_eq!(rows, 2);
-    let _ = (Press::Another, test_compute());
+    let cx = v.ctx();
+    let mut f = OtsCheck::new();
+    let at = |n: &[u32]| n.iter().map(|n| FileId::minted(*n)).collect::<Vec<_>>();
+    for (step, ids) in [
+        (Step::Proof, at(&[PROOF_ID])),
+        (Step::File, at(&[FILE_ID, HEADER_ID])),
+        (Step::Header, at(&[HEADER_ID])),
+    ] {
+        assert!(f.open(step));
+        assert_eq!(offered(&f, &cx.view), ids);
+    }
+}
+
+/// Invariant: A proof and a header are asked of the session by the read that gives no other file's bytes; a file that only starts as a proof is refused with its reason, takes the older proof and the Result with it, and is not asked for.
+/// Regression: The two were asked for by a read that gives any held file, a seed's words among them; or a damaged proof was not offered and the card never said what was wrong with it.
+/// Owner: app
+#[test]
+fn a_proof_and_a_header_are_read_and_a_damaged_proof_says_why() {
+    let v = view()
+        .with_inbox_file("cut.ots", FileKind::Other)
+        .with_secret_file("cut.ots")
+        .with_timestamp_file(
+            "cut.ots",
+            TimestampFile {
+                proof: Some(ProofFile::Broken(faraday_ots::Error::Truncated)),
+                ..TimestampFile::default()
+            },
+        );
+    let cx = v.ctx();
+    for (which, id) in [(Which::Proof, PROOF_ID), (Which::Header, HEADER_ID)] {
+        let mut f = OtsCheck::new();
+        let mut fx = faraday_app_test::seen(f.own(Own::Pick(which, FileId::minted(id)), &cx));
+        let (request, _) = faraday_app_test::changed(fx.changes.remove(0));
+        assert!(matches!(
+            request,
+            faraday_kernel::shared::AnyChange::Session(session::Change::ReadTimestamp(read))
+                if read.0 == FileId::minted(id)
+        ));
+    }
+    let mut f = OtsCheck::new();
+    all_three(&mut f, &cx, FILE);
+    let cut = Own::Pick(Which::Proof, FileId::minted(103));
+    assert!(f.refuses(&cut, &cx.view).is_none());
+    let fx = faraday_app_test::seen(f.own(cut, &cx));
+    assert!(fx.changes.is_empty() && !f.waiting.live());
+    assert!(f.proof.is_none() && f.result().is_none());
+    assert_eq!(
+        f.refused[0],
+        Some(Why::Proof(faraday_ots::Error::Truncated))
+    );
 }
 
 const PDF_PROOF: &[u8] =
@@ -410,6 +492,7 @@ const PDF_PROOF: &[u8] =
 struct Held<'a> {
     inner: &'a dyn session::Read,
     inbox: Vec<FileView>,
+    told: Vec<(u32, TimestampFile)>,
 }
 
 impl session::Read for Held<'_> {
@@ -431,6 +514,13 @@ impl session::Read for Held<'_> {
     fn inbox(&self) -> &[FileView] {
         &self.inbox
     }
+    fn timestamp_file(&self, id: FileId) -> TimestampFile {
+        self.told
+            .iter()
+            .find(|(n, _)| FileId::minted(*n) == id)
+            .map(|(_, told)| *told)
+            .unwrap_or_default()
+    }
     fn outbox(&self) -> &[FileView] {
         self.inner.outbox()
     }
@@ -451,7 +541,7 @@ fn held(id: u32, name: &str, kind: FileKind, secret: bool) -> FileView {
     }
 }
 
-/// Invariant: Only a key line, on the File card, before a proof or with one naming a hash the session compares in, is drawn and picked among the files the session marks secret; any other secret kind, and a key line on the Proof or Header card, is not drawn and its press is refused as a secret and asks for nothing.
+/// Invariant: Of the files the session marks secret that are no proof or header, only a key line and one the session tells as a file to compare are drawn and picked, on the File card, before a proof or with one naming a hash the session compares in; any other, and those on the Proof or Header card, is not drawn and its press is refused as a secret and asks for nothing.
 /// Regression: A held file that may hold a secret (seed words, a key line on another card) was offered or its bytes were read once a proof was in.
 /// Owner: app
 #[test]
@@ -464,39 +554,46 @@ fn a_secret_file_is_not_drawn_and_not_read() {
             held(100, "seed.txt", FileKind::KeyLine, true),
             held(101, "plain.txt", FileKind::Other, false),
             held(102, "words.txt", FileKind::Words, true),
+            held(103, "photo.png", FileKind::Other, true),
+            held(104, "seedqr.png", FileKind::Other, true),
         ],
+        told: vec![(103, to_compare())],
     };
     cx.view.session = &files;
     let mut f = OtsCheck::new();
     let drawn = |f: &mut OtsCheck, step: Step| {
         assert!(f.open(step));
-        faraday_app_test::with_show(|show| {
-            f.card(&cx.view, show)
-                .0
-                .into_iter()
-                .map(|b| match b {
-                    Block::Rows(r) | Block::List { rows: r, .. } => r.len(),
-                    _ => 0,
-                })
-                .sum::<usize>()
-        })
+        offered(f, &cx.view)
     };
-    // No proof in: the key line is offered as well as the plain file; the other secret is not.
-    assert_eq!(drawn(&mut f, Step::File), 2);
+    let on_file: Vec<FileId> = [100, 101, 103].map(FileId::minted).into();
+    // No proof in: the key line and the binary file are offered as well as the plain file; words
+    // and a picture that holds a secret are not.
+    assert_eq!(drawn(&mut f, Step::File), on_file);
     let pick = Own::Pick(Which::File, FileId::minted(100));
     assert!(f.refuses(&pick, &cx.view).is_none());
     // The SHA-256 proof in: the same; words and other cards stay out.
     give(&mut f, &cx, Which::Proof, PROOF_ID, PROOF);
-    assert_eq!(drawn(&mut f, Step::File), 2);
+    assert_eq!(drawn(&mut f, Step::File), on_file);
     assert!(f.refuses(&pick, &cx.view).is_none());
-    let words = Own::Pick(Which::File, FileId::minted(102));
-    assert!(matches!(f.refuses(&words, &cx.view), Some(Refusal::Secret)));
+    for id in [102, 104] {
+        let secret = Own::Pick(Which::File, FileId::minted(id));
+        assert!(matches!(
+            f.refuses(&secret, &cx.view),
+            Some(Refusal::Secret)
+        ));
+        assert!(
+            faraday_app_test::seen(f.own(secret, &cx))
+                .changes
+                .is_empty()
+        );
+    }
     let on_header = Own::Pick(Which::Header, FileId::minted(100));
     assert!(matches!(
         f.refuses(&on_header, &cx.view),
         Some(Refusal::Secret)
     ));
-    assert_eq!(drawn(&mut f, Step::Header), 1, "the plain file only");
+    assert!(drawn(&mut f, Step::Header).is_empty());
+    assert!(drawn(&mut f, Step::Proof).is_empty());
     let plain = Own::Pick(Which::File, FileId::minted(101));
     assert!(f.refuses(&plain, &cx.view).is_none());
 }
@@ -556,6 +653,7 @@ fn digest_from_key_line(said: HeldDigest) -> OtsCheck {
     let files = Held {
         inner: cx.view.session,
         inbox: vec![held(100, "digest.txt", FileKind::KeyLine, true)],
+        told: Vec::new(),
     };
     cx.view.session = &files;
     let mut f = OtsCheck::new();
@@ -632,6 +730,7 @@ fn a_secret_key_line_file_gives_the_result_main_gave() {
     let f = digest_from_key_line(HeldDigest::Neither);
     assert_eq!(verdict(&f), Some(Verdict::FileDiffers));
     assert_eq!(f.refused[1], None);
+    assert!(f.typed_in(Field::Hash).is_empty(), "no digest is shown");
     let f = digest_from_key_line(HeldDigest::Gone);
     assert!(f.file.is_none() && f.result().is_none());
     assert_eq!(f.refused[1], Some(Why::FileGone));
@@ -711,6 +810,7 @@ fn a_key_line_file_chosen_before_the_proof_waits_for_it() {
     let files = Held {
         inner: cx.view.session,
         inbox: vec![held(100, "digest.txt", FileKind::KeyLine, true)],
+        told: Vec::new(),
     };
     cx.view.session = &files;
     let mut f = OtsCheck::new();

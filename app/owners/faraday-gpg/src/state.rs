@@ -89,6 +89,11 @@ pub struct State {
     /// The key shown: its vault and place in it.
     #[lock(public)]
     pub(crate) shown: Option<(VaultId, usize)>,
+    /// The fingerprint of the key shown, read when its page was opened: it finds the key again
+    /// where the vault's records moved, and goes with every edit of its record. None for a record
+    /// that reads as no key, which is edited nowhere.
+    #[lock(public)]
+    pub(crate) key: Option<[u8; 20]>,
     /// The paperkey's eye (04 §12.6.6): it asks the device check, and the paperkey is made only
     /// on the answer to that ask. Its count of asks goes on across a lock, so an answer to an ask
     /// made before one opens nothing.
@@ -150,6 +155,7 @@ impl State {
             sheet: None,
             kept: None,
             shown: None,
+            key: None,
             reveal: Reveal::new(0),
             names: Vec::new(),
             term: None,

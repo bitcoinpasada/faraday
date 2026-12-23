@@ -224,6 +224,7 @@ mod restore_sheet;
 mod restore_slot;
 #[cfg(test)]
 mod restore_vault_first;
+mod restore_vault_sheets;
 mod rotation_turns;
 mod rows_kept;
 mod scan_askers;
@@ -277,6 +278,7 @@ mod stick_visit_routes;
 mod stick_ways_in;
 mod sweep_left;
 mod take_away;
+mod timestamp_files;
 mod tool_tiles;
 mod typed_pages;
 mod vault_add_answer;

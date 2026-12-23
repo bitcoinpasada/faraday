@@ -212,7 +212,7 @@ impl Feature for Gpg {
                 }
             }
             Notice::Shared(_) | Notice::Facts(FactsChanged::Time) | Notice::Facts(_) => {}
-            Notice::LockStopped => {}
+            Notice::LockStopped => return stopped(state, cx),
         }
         Effects::none()
     }
@@ -361,18 +361,39 @@ impl Feature for Gpg {
     }
 }
 
-/// A key is shown: a paperkey made for another key goes.
-fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
-    let is_key = cx
-        .view
-        .vaults
-        .open()
-        .records(vault)
-        .get(record)
-        .is_some_and(|r| r.kind() == kind::GPG);
-    if !is_key {
-        return;
+/// Costs two Ed25519 public keys, and as much for each GPG key of the vault where the one shown
+/// moved. A lock stopped: what it wrote into the vault before it sealed anything (the nonce
+/// history) may have moved the records. The key shown is found again by its fingerprint, with the
+/// term or the reason given for it; one no longer there takes its page with it, which is said.
+fn stopped(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some((vault, record)) = state.shown else {
+        return Effects::none();
+    };
+    let records = cx.view.vaults.open().records(vault);
+    let is = |r| gpg_facts(r).is_some_and(|f| Some(f.fingerprint) == state.key);
+    if records.get(record).is_some_and(is) {
+        return Effects::none();
     }
+    let now = records.of(kind::GPG).find(|(_, r)| is(*r)).map(|(i, _)| i);
+    end_sign(state);
+    *state.paperkey = None;
+    state.reveal.forget();
+    state.shown = now.map(|i| (vault, i));
+    if now.is_some() {
+        return Effects::none();
+    }
+    state.term = None;
+    state.revoking = None;
+    Effects::none().note(Told::Refused(GpgRefusal::NoRecord))
+}
+
+/// Costs two Ed25519 public keys. A key is shown: a paperkey made for another key goes.
+fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
+    let records = cx.view.vaults.open().records(vault);
+    let Some(r) = records.get(record).filter(|r| r.kind() == kind::GPG) else {
+        return;
+    };
+    let key = gpg_facts(r).map(|f| f.fingerprint);
     if state.shown != Some((vault, record)) {
         end_sign(state);
         *state.paperkey = None;
@@ -381,6 +402,18 @@ fn show(state: &mut State, vault: VaultId, record: usize, cx: &Ctx<'_>) {
         state.revoking = None;
     }
     state.shown = Some((vault, record));
+    state.key = key;
+}
+
+/// `edit` of the key shown, by its place and its fingerprint as its page was opened.
+fn edit_of(state: &State, edit: GpgChange) -> Option<GpgEdit> {
+    let (vault, record) = state.shown?;
+    Some(GpgEdit {
+        vault,
+        record,
+        fingerprint: state.key?,
+        edit,
+    })
 }
 
 fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -942,7 +975,7 @@ fn renew(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if cx.view.clock.checked().is_none() {
         return Effects::none().out(Out::SetTime);
     }
-    let (Some((vault, record, r)), Some(years), Some(now)) = (
+    let (Some((_, _, r)), Some(years), Some(now)) = (
         shown_key(state, &cx.view),
         state.term,
         rules::clock(cx.view.clock.known()),
@@ -961,24 +994,17 @@ fn renew(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             .saturating_sub(facts.created)
             .saturating_add(y.saturating_mul(rules::YEAR)),
     };
-    let edit = GpgEdit {
-        vault,
-        record,
-        edit: GpgChange::Renew { at, expiry },
+    let Some(edit) = edit_of(state, GpgChange::Renew { at, expiry }) else {
+        return Effects::none();
     };
     Effects::none().change(edit, Which::Renew(years), Msg::Edited)
 }
 
 /// The key is marked revoked, as importing its own revocation certificate marks it in GnuPG.
 fn mark_revoked(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let (Some((vault, record)), Some(now)) = (state.shown, rules::clock(cx.view.clock.known()))
-    else {
+    let now = rules::clock(cx.view.clock.known());
+    let Some(edit) = now.and_then(|now| edit_of(state, GpgChange::MarkRevoked(now))) else {
         return Effects::none();
-    };
-    let edit = GpgEdit {
-        vault,
-        record,
-        edit: GpgChange::MarkRevoked(now),
     };
     Effects::none().change(edit, Which::Revoke, Msg::Edited)
 }
@@ -986,7 +1012,7 @@ fn mark_revoked(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// Makes the revocation certificate a record lacks, with the clock as it is: nothing is made
 /// while the clock is not checked or the record keeps one (`main`'s `gpg_keep_revocation`).
 fn keep_revocation(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some((vault, record, r)) = shown_key(state, &cx.view) else {
+    let Some((_, _, r)) = shown_key(state, &cx.view) else {
         return Effects::none();
     };
     let Some(now) = cx.view.clock.checked().and_then(|t| rules::clock(Some(t))) else {
@@ -995,10 +1021,8 @@ fn keep_revocation(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if r.has(gpg_field::REVOCATION) {
         return Effects::none();
     }
-    let edit = GpgEdit {
-        vault,
-        record,
-        edit: GpgChange::KeepRevocation(now),
+    let Some(edit) = edit_of(state, GpgChange::KeepRevocation(now)) else {
+        return Effects::none();
     };
     Effects::none().change(edit, Which::Keep, Msg::Edited)
 }
@@ -1533,17 +1557,15 @@ const DESCRIPTION_MAX: usize = 200;
 /// sheet. A record that keeps none has one made at the checked clock and kept first, then
 /// exported (F32); with the clock not checked, Set the time opens instead.
 fn export_revocation(state: &State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some((vault, record, r)) = shown_key(state, &cx.view) else {
+    let Some((_, _, r)) = shown_key(state, &cx.view) else {
         return Effects::none();
     };
     if !r.has(gpg_field::REVOCATION) {
         let Some(now) = cx.view.clock.checked().and_then(|t| rules::clock(Some(t))) else {
             return Effects::none().out(Out::SetTime);
         };
-        let edit = GpgEdit {
-            vault,
-            record,
-            edit: GpgChange::KeepRevocation(now),
+        let Some(edit) = edit_of(state, GpgChange::KeepRevocation(now)) else {
+            return Effects::none();
         };
         return Effects::none().change(edit, Which::KeepAndExport, Msg::Edited);
     }
@@ -1593,7 +1615,8 @@ fn make_revocation(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some((vault, record, r)) = shown_key(state, &cx.view) else {
         return Effects::none();
     };
-    let Some(facts) = gpg_facts(r) else {
+    // The reason given is for the key shown: no other's certificate is made with it.
+    let Some(facts) = gpg_facts(r).filter(|f| Some(f.fingerprint) == state.key) else {
         return Effects::none();
     };
     let why = Reveal::OutboxFile(Part::Revocation);

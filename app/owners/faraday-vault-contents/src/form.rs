@@ -42,7 +42,11 @@ pub(crate) struct Form {
     pub(crate) kind: u8,
     /// The record being edited, by place; `None` adds one.
     pub(crate) record: Option<usize>,
+    /// The vault's version when the form opened: `record` is a place, good only in that version.
+    pub(crate) version: u64,
     pub(crate) fields: Vec<FormField>,
+    /// Something was typed in it, or a setup code read into it, since it opened.
+    pub(crate) typed: bool,
     /// The field typing goes to.
     pub(crate) focus: usize,
     /// Why the last Save was refused; the form stays.
@@ -137,7 +141,9 @@ impl Form {
             vault,
             kind: k,
             record: record.filter(|_| existing.is_some()),
+            version: store.version(vault),
             fields,
+            typed: false,
             focus: 0,
             error: None,
             saving: false,
@@ -150,6 +156,7 @@ impl Form {
     /// where nothing is typed yet.
     pub(crate) fn fill_setup(&mut self, code: SecretText, cx: &Ctx<'_>) {
         let names = faraday_vault::entries::otpauth_names(code.as_str());
+        self.typed = true;
         for f in &mut self.fields {
             match (&mut f.slot, f.number) {
                 (Slot::Plain(t), field::TITLE) if t.is_empty() => {
@@ -172,6 +179,12 @@ impl Form {
                 _ => {}
             }
         }
+    }
+
+    /// Whether the vault changed since the form opened over a record, whose place may now be
+    /// another's. A name's form uses no place: the vault has one name.
+    pub(crate) fn stale(&self, store: &OpenVaults) -> bool {
+        self.holds_secrets() && self.record.is_some() && self.version != store.version(self.vault)
     }
 
     /// Whether what is typed in it is secret: an entry's or a note's form. A name is not.
@@ -258,11 +271,13 @@ impl Form {
                     k => k,
                 };
                 let _ = faraday_pass_field::update(p, PassMsg::Key(key, By::Hardware), cx);
+                self.typed |= p.last() == faraday_pass_field::Last::Typed;
             }
             // With a stick attached no field of an entry or note takes typing (`stick::refuses`).
             Slot::Plain(_) if stick && secret => {}
             Slot::Plain(text) => {
                 let _ = faraday_text_field::update(text, faraday_text_field::Msg::Key(key), cx);
+                self.typed |= text.last() == faraday_text_field::Last::Typed;
             }
         }
         Typed::Nothing
@@ -291,6 +306,7 @@ impl Form {
             .collect();
         Edit::Form {
             at: self.record,
+            version: self.version,
             kind: self.kind,
             fields,
         }
@@ -328,6 +344,9 @@ pub(crate) struct Trim {
 pub(crate) struct Forms {
     pub(crate) form: Option<Form>,
     pub(crate) trim: Option<Trim>,
+    /// A form went with something typed in it, by neither its Save nor its Cancel: said once, at
+    /// the end of the message or notice that took it.
+    pub(crate) lost: bool,
 }
 
 impl Forms {

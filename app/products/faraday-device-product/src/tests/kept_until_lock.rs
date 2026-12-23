@@ -1,6 +1,6 @@
 //! Secrets the person gave, kept off the screen while their page is left and there again when
 //! it is shown (A13): a passphrase typed for a vault key's load, one typed for an entry's Export
-//! for KeePass, and the Secret out sheet with the secret it holds. A lock wipes them (the owners'
+//! for KeePass, an entry half typed, and the Secret out sheet with the secret it holds. A lock wipes them (the owners'
 //! own tests: the vault contents' and the device composite's; the leak flows).
 
 use faraday_port::event::{Input, Key};
@@ -9,7 +9,10 @@ use faraday_strings::EN;
 use faraday_vault_contents::Press as Contents;
 
 use super::silent::{at_the_address_in, own};
-use super::{ORDINARY, Run, at_the_keys_page, at_vaults, contents, open_the_vault, with_typed_at};
+use super::{
+    ORDINARY, Run, at_the_keys_page, at_vaults, contents, open_the_vault, with_the_vault,
+    with_typed_at,
+};
 use crate::{AppPress, Page, Press};
 
 /// What the passphrase typed is: never drawn while its eye is shut.
@@ -147,6 +150,54 @@ fn an_export_passphrase_is_kept_while_its_entry_is_left() {
         "what was typed is there: {:?}",
         run.texts()
     );
+}
+
+/// Invariant: An entry being edited when the person goes to another page of the app is off the screen there, and is up again on the vault with what was typed when they come back, and its Save saves that entry.
+/// Regression: The vault shown again gave the form up without a word, so the entry was typed again (A13).
+/// Owner: app
+#[test]
+fn an_entry_half_typed_is_up_again_when_its_vault_is_shown_again() {
+    // A wide window, where the navigation is drawn beside the form.
+    let mut run = with_the_vault((1366, 768, 96));
+    run.watch_text();
+    let vaults = Press::App(AppPress::Open(Page::Vaults(faraday_vaults::Page::Vaults)));
+    run.touch(&vaults);
+    run.rest();
+    open_the_vault(&mut run);
+    run.typed("test vault");
+    run.touch_where(|p| {
+        matches!(
+            p,
+            Press::Vaults(faraday_vaults::Press::Unlock(
+                faraday_vault_unlock::Press::Unlock
+            ))
+        )
+    });
+    run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
+    run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
+    run.touch_where(contents(|c| matches!(c, Contents::Item(_))));
+    run.rest();
+    let edit = contents(|c| matches!(c, Contents::Edit));
+    run.scroll_where(&edit);
+    run.touch_where(&edit);
+    run.rest();
+    run.typed("Renamed");
+    let save = contents(|c| matches!(c, Contents::FormSave));
+    assert!(shows(&mut run, "EmailRenamed"), "{:?}", run.texts());
+    run.touch(&Press::App(AppPress::Open(Page::Settings(
+        faraday_settings::Page::Settings,
+    ))));
+    run.rest();
+    assert!(!run.draws_where(&save) && !shows(&mut run, "EmailRenamed"));
+    run.touch(&vaults);
+    run.rest();
+    open_the_vault(&mut run);
+    assert!(shows(&mut run, "EmailRenamed"), "{:?}", run.texts());
+    run.scroll_where(&save);
+    run.touch_where(&save);
+    run.rest();
+    assert!(!run.draws_where(&save), "saved: {:?}", run.texts());
+    assert!(shows(&mut run, "EmailRenamed"), "{:?}", run.texts());
 }
 
 /// Invariant: The Secret out sheet up over a page goes off the screen when the person leaves the page (the sheet covers the navigation: the mouse's Forward), and is up again, with the same secret, when they come back.

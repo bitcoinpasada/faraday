@@ -45,6 +45,7 @@ faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-restore = { path = "../../features/faraday-restore" }
 faraday-calculators = { path = "../../features/faraday-calculators" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
+faraday-ots-check = { path = "../../features/faraday-ots-check" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-keys = { path = "../../../core/faraday-keys" }

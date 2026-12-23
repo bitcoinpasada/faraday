@@ -966,6 +966,12 @@ pub mod session {
         /// carries (of several PSBTs the fewest is signed first) and what its first input
         /// spends; `None` for any other file.
         fn psbt_seen(&self, id: FileId) -> Option<&PsbtSeen>;
+        /// What a file of the Inbox is to Check a timestamp, told once when it came in, never
+        /// while drawing: whether it starts as a proof and how the rest reads, whether it is a
+        /// block header, and whether it is a binary file held as a secret that may be compared with
+        /// a digest (of kind `Other`, reads as no text, gave no code); nothing for any other file, and nothing for
+        /// a file held as a secret that has a kind or reads as text.
+        fn timestamp_file(&self, id: FileId) -> TimestampFile;
         /// What the Inbox's files give together, worked out by the session owner when files,
         /// wallets or keys change, never while drawing: public facts only, by file handle.
         fn found(&self) -> &Found;
@@ -1381,7 +1387,8 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `Seed`, `AddOwn` | the adapter's entropy; the person's own accumulator | `()` |
 | `PutOutbox`, `TakeFile`, `RemoveFile`, `RenameFile`, `MarkWritten` | the file's bytes (`Bytes`); `PutOutbox` also `admit: Admit`, the person's hold (`Held(Consent)`, F129, "Hold to save without encryption") or what the public file is (`Public(PublicFile)`, 05 R21a) | `Result<FileId, Refusal>`; `TakeFile` the bytes |
 | `ReadFile` | the file's handle | `Result<Bytes, Refusal>`: a copy of the bytes, the file stays listed; the asker keeps only what it shows (size and SHA-256) and lets the bytes drop |
-| `HeldIsDigest` | the file's handle, the hash (`HeldHash`: SHA-256, SHA-1 or RIPEMD-160) and the digest (`Vec<u8>`, of that hash's length or the answer is `Neither`) | `HeldDigest`: `Whole` (the whole file's hash under that kind is it, checked first as `main` did), `Text` (SHA-256 only, as `main` read text: the file's text is it in 64 hex digits of either case with white space around), `Neither`, or `Gone` (not held); read in place, no byte comes out, so a file held as a secret (a key line) is compared without being read by the asker. A file over 3 MiB is hashed as the session's job (`session.held_hash`, a copy of the bytes for the job's time only, answered when it ends, or as `Gone` by a lock that comes first), as `main` hashed it in the background. **Built.** |
+| `ReadTimestamp` | the file's handle | `Result<Bytes, Refusal>`: a copy of the bytes of a held file that `timestamp_file` says is a whole proof or a block header, though it is marked secret for being binary; refused, with no byte, for any other file. **Built.** |
+| `HeldIsDigest` | the file's handle, the hash (`HeldHash`: SHA-256, SHA-1 or RIPEMD-160) and the digest (`Vec<u8>`, of that hash's length or the answer is `Neither`) | `HeldDigest`: `Whole` (the whole file's hash under that kind is it, checked first as `main` did), `Text` (SHA-256 only, as `main` read text: the file's text is it in 64 hex digits of either case with white space around), `Neither`, or `Gone` (not held); read in place, no byte comes out, so a file held as a secret (a key line, a binary file) is compared without being read by the asker. A file over 3 MiB is hashed as the session's job (`session.held_hash`, a copy of the bytes for the job's time only, answered when it ends, or as `Gone` by a lock that comes first), as `main` hashed it in the background. **Built.** |
 | `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `admit` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutOutboxOver` | as `PutOutboxBeside`, and `copies`: the SHA-256 of each earlier copy it may replace | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutInbox` | the file's name and bytes (`Bytes`) | `Result<Arrived, Refusal>`: the handle, the name it has and whether it was listed, listed already or kept under another name |

@@ -14,6 +14,8 @@ use faraday_present::confirm::given_checksum;
 use faraday_text::{Text, text};
 
 use crate::config::Unread;
+use crate::state::Described;
+use crate::vault_sheets::FromVaults;
 use crate::{NotRead, Out, Own, Restore, Step};
 
 /// What a move carries of Restore: put only in the build that answered `Moves`.
@@ -151,26 +153,31 @@ impl Restore {
     /// Files' Restore from the share files (`main`'s `restore_open_on_shares`): a restore still
     /// without its description keeps the pieces it has, any other begins again; Description opens
     /// and each file is read in turn.
-    pub(crate) fn sheets(&mut self, ids: Vec<FileId>) -> FlowFx<Restore> {
-        if self.made.is_some() || self.described.is_some() || self.done[Step::Seeds.index()] {
+    pub(crate) fn sheets(&mut self, ids: Vec<FileId>, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        // A wallet the vaults made whole is no answer of the person's: their pieces stay.
+        if self.made.is_some()
+            || !self.on_the_vaults() && (self.described.is_some() || self.done[Step::Seeds.index()])
+        {
             self.begin_again();
         }
         self.account_ask = None;
         self.close_field();
         self.wallet_changed();
-        if self.vault.answer().is_some() {
+        if self.vault.answer().is_some() && !self.on_the_vaults() {
             self.at = Step::Description;
         }
         self.sheets = ids;
         self.sheet_unread = None;
-        self.next_sheet()
+        self.next_sheet(cx)
     }
 
     /// The next share file's bytes asked for; none once every one was read, or the pieces say the
-    /// whole wallet. Where they do not, why the first file that gave nothing did not is said then.
-    fn next_sheet(&mut self) -> FlowFx<Restore> {
-        if self.sheets.is_empty() || self.described.is_some() {
+    /// whole wallet. Where they do not, the open vaults are asked (`ask_vaults`), and, where that
+    /// leaves it short still, why the first file that gave nothing did not is said too.
+    fn next_sheet(&mut self, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        if self.sheets.is_empty() || (self.described.is_some() && !self.on_the_vaults()) {
             self.sheets.clear();
+            self.ask_vaults(cx);
             let fx = FlowFx::<Restore>::none();
             return match self.sheet_unread.take() {
                 Some(why) if self.described.is_none() => fx.note(why),
@@ -185,6 +192,43 @@ impl Restore {
                 got: done.ok(),
             })
         })
+    }
+
+    /// Costs what `vault_sheets::of_vaults` costs, and a parse of the wallet it makes whole. What the
+    /// open vaults' share sheets say beside the pieces, worked out again. A wallet they make whole
+    /// is what the page stands on, the pieces staying what the person gave; the same one as before
+    /// the person's last sheet stands as it did, its slots with it. Anything else is shown on
+    /// Description while it holds. A wallet the page stands on already, whoever gave it, is not
+    /// asked about: a change of the vaults alone takes none away.
+    pub(crate) fn ask_vaults(&mut self, cx: &Ctx<'_>) {
+        let stood = self.stood.take();
+        self.from_vaults = FromVaults::Nothing;
+        if self.described.is_some() || self.made.is_some() {
+            return;
+        }
+        let open = cx.view.vaults.open();
+        let say = crate::vault_sheets::of_vaults(cx.compute, open, &self.pieces);
+        let FromVaults::Whole(policy) = say else {
+            self.from_vaults = say;
+            return;
+        };
+        if let Some((described, taken)) = stood
+            && described.policy.same_text() == policy.same_text()
+        {
+            self.described = Some(described);
+            self.taken = taken;
+            self.go_to_seeds();
+            return;
+        }
+        let network = cx.view.session.keys().network();
+        let made = Described::of(*policy, self.pieces.name(), network);
+        let taken = made.and_then(|mut described| {
+            described.from_vaults = true;
+            self.stand_on(described)
+        });
+        if let Err(why) = taken {
+            self.from_vaults = FromVaults::NotTaken(Box::new(NotRead::from(why)));
+        }
     }
 
     /// Costs a read of the text as a piece, and a parse of the wallet once the pieces say all of
@@ -214,7 +258,7 @@ impl Restore {
             Ok(Read::Elsewhere(net, kept)) => return self.follow(net, kept),
             Ok(Read::Taken) => {}
         }
-        self.next_sheet()
+        self.next_sheet(cx)
     }
 
     /// Everything in hand goes: the flow stands on Kind as new, past the Vault question if it was
