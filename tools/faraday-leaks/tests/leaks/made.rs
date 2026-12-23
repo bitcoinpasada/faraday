@@ -759,12 +759,12 @@ fn kept_by(run: &Run) -> faraday_port::storage::Carry {
     }
 }
 
-/// The device started on the test network, which the wallet of `files_plan_vault` is of, with that
-/// vault in its Outbox: the network chosen in Settings, and the lock that follows.
-fn on_testnet_with_the_plan() -> Run {
+/// The device started on the test network, which the wallet of `vault` is of, with that vault in
+/// its Outbox: the network chosen in Settings, and the lock that follows.
+fn on_testnet_with(vault: Vec<u8>) -> Run {
     use faraday_settings::{ModeAsked, Part, Press as S};
     let settings = |f: fn(&S) -> bool| move |p: &Press| matches!(p, Press::Settings(s) if f(s));
-    let mut run = Run::tall_with(faraday_testkit::files_plan_vault().unwrap_or_default());
+    let mut run = Run::tall_with(vault);
     let page = |p: &Press| {
         matches!(
             p,
@@ -797,13 +797,8 @@ fn on_testnet_with_the_plan() -> Run {
     next
 }
 
-/// The kept plan's wallet opened from its vault, its Back up begun, and the checklist's item of the
-/// seeds' files opened; `seedqr`, with the seed copied on paper as a SeedQR too, which the
-/// checklist has done first.
-fn at_the_seeds_files(run: &mut Run, seedqr: bool) {
-    use faraday_backup::Press as B;
-    use faraday_backup::board::{BoardPress, Chip, Thing, Zone};
-    unlocked(run);
+/// The Back up of the kept plan's wallet begun, its vault open: the plan's board.
+fn at_the_kept_plan(run: &mut Run) {
     run.touch_where(|p| {
         *p == Press::App(AppPress::Open(faraday_device_product::Page::Device(
             faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
@@ -824,6 +819,16 @@ fn at_the_seeds_files(run: &mut Run, seedqr: bool) {
         )
     }));
     run.rest();
+}
+
+/// The kept plan's wallet opened from its vault, its Back up begun, and the checklist's item of the
+/// seeds' files opened; `seedqr`, with the seed copied on paper as a SeedQR too, which the
+/// checklist has done first.
+fn at_the_seeds_files(run: &mut Run, seedqr: bool) {
+    use faraday_backup::Press as B;
+    use faraday_backup::board::{BoardPress, Chip, Thing, Zone};
+    unlocked(run);
+    at_the_kept_plan(run);
     let item = |item| wallets(move |w| matches!(w, W::Backup(F::Own(B::Open(i))) if *i == item));
     if seedqr {
         board(
@@ -890,7 +895,7 @@ fn seed_files() -> [(&'static str, Vec<u8>); 2] {
 /// The seeds' file of the form at `form` on the Secret out sheet offered, cancelled, offered again
 /// and let out, then a lock.
 fn seed_file_let_out(form: usize) {
-    let mut run = on_testnet_with_the_plan();
+    let mut run = on_testnet_with(faraday_testkit::files_plan_vault().unwrap_or_default());
     run.fixtures.randomness_from([0x5a; 32]);
     at_the_seeds_files(&mut run, form == 1);
     harness::watch(&[&seed_files()[form].1]);
@@ -929,4 +934,107 @@ fn backup_seed_words_let_out() {
 #[test]
 fn backup_seedqr_picture_let_out() {
     seed_file_let_out(1);
+}
+
+/// The kept plan of `vault`, a codex32 string of whose key is `typed` where the vault alone does not
+/// load it, walked to Lock and write, the hold of each of its `holds` secret files
+/// held, and the lock that asks for: `form` is in the Outbox's file whose name ends with `end` alone.
+fn let_out_to_a_stick(vault: Vec<u8>, typed: Option<&str>, holds: usize, end: &str, form: Vec<u8>) {
+    use faraday_backup::{PlainPress, Press as B};
+    let own = |press: B| wallets(move |w| matches!(w, W::Backup(F::Own(b)) if *b == press));
+    let mut run = on_testnet_with(vault);
+    run.fixtures.randomness_from([0x5a; 32]);
+    unlocked(&mut run);
+    // An unlock does not gather the open vaults' codex32 strings yet: one typed has the vault's
+    // complete it.
+    if let Some(string) = typed {
+        harness::add_codex32_key(&mut run, string);
+    }
+    at_the_kept_plan(&mut run);
+    forward(&mut run);
+    let templates = own(B::Open(faraday_plan::Item::Templates));
+    if run.draws_where(&templates) {
+        // The template printed, then the paper copy's words typed back.
+        run.touch_where(&templates);
+        run.rest();
+        forward(&mut run);
+        forward(&mut run);
+        run.typed_at_once(&["bacon"; 24].join(" "));
+    } else {
+        // With nothing on paper the list begins at its envelopes.
+        run.bring_where(own(B::Open(faraday_plan::Item::Envelopes)));
+        run.rest();
+    }
+    let last = faraday_strings::EN.backup_flow_lock_and_write;
+    run.ink(true);
+    for _ in 0..5 {
+        if lines(&run).iter().any(|l| l == last) {
+            break;
+        }
+        forward(&mut run);
+    }
+    assert!(
+        lines(&run).iter().any(|l| l == last),
+        "the plan is at Lock and write: {:?}",
+        lines(&run)
+    );
+    run.ink(false);
+    harness::watch(&[&form]);
+    let kept = harness::copies();
+    forward(&mut run);
+    harness::no_more_than("the file before its hold", kept);
+    for _ in 0..holds {
+        assert!(!run.ended(), "nothing locks before the last hold");
+        harness::hold_where(&mut run, own(B::Plain(PlainPress::Hold)));
+    }
+    for _ in 0..40 {
+        if run.ended() {
+            break;
+        }
+        run.settle();
+        run.rest();
+    }
+    if !run.ended() {
+        panic!("Lock and write did not lock: {}", run.on_screen());
+    }
+    harness::only_in_the_outbox(&mut run, "a stick's file after the lock", &[end], form);
+}
+
+/// Invariant: A SeedQR's picture and the words that a backup plan keeps on sticks, each let out by its own hold at Lock and write, are after its lock in their files of the Outbox alone.
+/// Regression: The backup, its hold or what the lock keeps of the backup held the seed beside the stick's file.
+/// Owner: app
+#[test]
+fn backup_seed_let_out_to_its_sticks() {
+    for ((_, form), end) in seed_files().into_iter().zip([".txt", ".png"]) {
+        let vault = faraday_testkit::place_seeds_vault().unwrap_or_default();
+        let name = if end == ".txt" { "seed" } else { "seedqr" };
+        let_out_to_a_stick(vault, None, 2, &format!("{name}-9a6a2580{end}"), form);
+    }
+}
+
+/// Invariant: A passphrase that a backup plan keeps on a stick, let out by its hold at Lock and write, is after its lock in that file of the Outbox alone.
+/// Regression: The backup, its hold or what the lock keeps of the backup held the passphrase beside the stick's file.
+/// Owner: app
+#[test]
+fn backup_passphrase_let_out_to_its_stick() {
+    let (vault, passphrase, fp) =
+        faraday_testkit::place_passphrase_vault().unwrap_or_else(|e| panic!("the vault: {e:?}"));
+    let file = format!("passphrase-{}.txt", fp.to_lowercase());
+    let_out_to_a_stick(vault, None, 1, &file, passphrase.as_bytes().to_vec());
+}
+
+/// Invariant: A codex32 string that a backup plan keeps on a stick, as text or as its Codex32QR, let out by its own hold at Lock and write, is after its lock in that file of the Outbox alone.
+/// Regression: The backup, its hold or what the lock keeps of the backup held the string or its picture beside the stick's file.
+/// Owner: app
+#[test]
+fn backup_codex32_strings_let_out_to_their_sticks() {
+    let vault =
+        || faraday_testkit::place_strings_vault().unwrap_or_else(|e| panic!("the vault: {e:?}"));
+    let (_, [text, drawn]) = vault();
+    let c = faraday_app_test::test_compute();
+    let picture = faraday_present::wallet_files::codex32qr_png(c, drawn, b'c');
+    let picture = picture.expect("the string's Codex32QR").expose().clone();
+    for (end, form) in [("-a.txt", text.as_bytes().to_vec()), ("-c.png", picture)] {
+        let_out_to_a_stick(vault().0, Some(text), 2, end, form);
+    }
 }

@@ -122,6 +122,24 @@ impl State {
 }
 
 impl State {
+    /// What the row of `going` is named by where it is a backup flow left on its own, all of a
+    /// wallet's backup that a lock leaves or a key's from Tools: whose backup it is. None while the
+    /// flow is a part of making the wallet or of its Back up, and for any other flow.
+    #[must_use]
+    pub fn begun_name(
+        &self,
+        going: session::Going,
+        s: &faraday_strings::Strings,
+    ) -> Option<faraday_text::Text> {
+        use session::Going;
+        let flow = self.backup_flow.inner();
+        match going {
+            Going::Create if self.make_page() == Page::BackupFlow => flow.row_name(true, s),
+            Going::Keys => flow.row_name(false, s),
+            _ => None,
+        }
+    }
+
     /// The sticks the backup flow in progress waits for, for the stick pills.
     #[must_use]
     pub fn backup_sticks(&self) -> Option<faraday_backup_flow::SticksWanted> {

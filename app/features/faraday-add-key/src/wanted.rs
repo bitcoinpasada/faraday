@@ -128,7 +128,10 @@ pub(crate) fn taken(state: &mut State, taken: StringTaken) -> Effects<Msg, Out> 
             state.reset(Begin::add_a_key());
             return Effects::none().out(Out::StringKept);
         }
-        StringTaken::OtherSeed | StringTaken::NoKey => state.parts.clear(),
+        StringTaken::OtherSeed | StringTaken::NoKey => {
+            state.parts.clear();
+            state.correction.forget_marks();
+        }
         StringTaken::Unproved => {}
     }
     let why = if several && taken == StringTaken::OtherSeed {

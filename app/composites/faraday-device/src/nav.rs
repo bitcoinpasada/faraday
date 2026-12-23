@@ -314,18 +314,17 @@ where
     // destination's top page (on the Pi's menu, every page but Home), Back to the page behind,
     // named after its destination, as its bar named it.
     let top = here.is_some_and(|p| P::of(p) == shown);
-    let named = |to: P| {
-        let press = (d.press)(FramePress::Back);
-        match to.under().map_or("", |p| p.name(s)) {
-            // A key's or a signing page has no destination to name: Back alone.
-            "" => BackLink {
-                name: Shown::plain(s.tip_back),
-                phrase: Shown::plain(s.tip_back),
-                tip: Shown::plain(s.tip_back),
-                press,
-            },
-            name => faraday_present::way_back(Shown::plain(name), press, show),
-        }
+    // Back that says what it does, not where it lands.
+    let alone = |name: &'static str| BackLink {
+        name: Shown::plain(name),
+        phrase: Shown::plain(name),
+        tip: Shown::plain(name),
+        press: (d.press)(FramePress::Back),
+    };
+    let named = |to: P| match to.under().map_or("", |p| p.name(s)) {
+        // A key's or a signing page has no destination to name: Back alone.
+        "" => alone(s.tip_back),
+        name => faraday_present::way_back(Shown::plain(name), (d.press)(FramePress::Back), show),
     };
     // A page that gives its own way back (a vault's GPG keys, a key's details) is below its
     // destination's list, which alone floats Scan.
@@ -333,6 +332,12 @@ where
     let back = owned.or_else(|| {
         if home || (top && !small && !owner_alone) {
             return None;
+        }
+        // Over the correction of a codex32 string Back stays on the page, the string as typed.
+        if shown.device().is_some_and(|page| page.is_add_key())
+            && device.keys().add_key().correcting()
+        {
+            return Some(alone(s.codex32_correct_check_boxes));
         }
         Some(named(pages.behind()?))
     });
@@ -682,7 +687,6 @@ fn stick_pills<'s, R: Pressed>(
     view: &View<'s>,
     s: &'static faraday_strings::Strings,
 ) -> Option<PillsModel<'s, R>> {
-    use faraday_port::values::Medium;
     use faraday_stick_visit::{PillsFor, Wanted};
     use faraday_templates::screen::StripPill;
     if !view.facts.abilities.names_sticks
@@ -707,24 +711,11 @@ fn stick_pills<'s, R: Pressed>(
         asks_out: false,
         lit: &lit,
     });
-    let card = matches!(view.facts.medium, Medium::SdCard);
+    let words = faraday_kernel::medium::Words::of(s, view.facts.medium);
     let pills = all
         .iter()
         .map(|p| {
-            let name = if p.n == 1 {
-                Text::of(if card {
-                    s.backup_flow_pill_boot_card
-                } else {
-                    s.stick_pill_boot
-                })
-            } else {
-                let word = if card {
-                    s.backup_flow_pill_card_or_stick
-                } else {
-                    s.backup_flow_pill_stick
-                };
-                Text::fill(s.backup_flow_pill, &[word, &p.n.to_string()])
-            };
+            let name = words.pill_name(p.n);
             let state = if p.inserted {
                 s.stick_pill_inserted
             } else {

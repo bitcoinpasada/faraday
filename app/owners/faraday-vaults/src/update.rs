@@ -1,6 +1,6 @@
 use faraday_gpg::Gpg;
 use faraday_kernel::Never;
-use faraday_kernel::feature::{KeyFlow, VaultLead};
+use faraday_kernel::feature::{KeyFlow, KeyMark, VaultLead};
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{
@@ -105,7 +105,40 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     };
     fx.and(covered(state, cx))
         .and(unlock_left(state))
+        .and(import_offered(state))
         .and(crate::room::ask(state))
+}
+
+/// The Load sheet of the vault the import opened is gone, however it went: the import is told the
+/// vault is open, and goes on to its next.
+fn import_offered(state: &mut State) -> Effects<Msg, Out> {
+    match state.import_offers {
+        Some(vault) if !state.contents.load_sheet_of(vault) => {
+            state.import_offers = None;
+            import_answered(state, faraday_kernel::feature::UnlockAnswer::Opened)
+        }
+        Some(_) | None => Effects::none(),
+    }
+}
+
+/// The ticket of the import's live ask, where it is for `file`.
+fn import_asks(state: &State, file: faraday_kernel::FileId) -> Option<faraday_kernel::Ticket> {
+    let (ticket, asked) = state.import_ask.filter(|_| state.import_live.live())?;
+    (asked == file).then_some(ticket)
+}
+
+/// The import's ask is answered and over; one a lock ended says nothing.
+fn import_answered(
+    state: &mut State,
+    answer: faraday_kernel::feature::UnlockAnswer,
+) -> Effects<Msg, Out> {
+    match state.import_ask.take().filter(|_| state.import_live.live()) {
+        Some((ticket, _)) => {
+            state.import_live.forget();
+            Effects::none().out(Out::UnlockAnswered(ticket, answer))
+        }
+        None => Effects::none(),
+    }
 }
 
 /// Unlock, asked for by a page that waits for the vault (`unlock_back`), ended with the vault
@@ -113,6 +146,7 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 fn unlock_left(state: &mut State) -> Effects<Msg, Out> {
     if state.unlock.picked().is_none() {
         state.setup.drop_code();
+        state.key_page = None;
     }
     if state.unlock_back && state.unlock.picked().is_none() {
         state.unlock_back = false;
@@ -256,6 +290,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::UnlockAsked(ticket, file, name, passphrase) => {
                 // A second ask replaces the first: the answer of the first is never sent.
                 state.import_ask = Some((ticket, file));
+                state.import_offers = None;
                 let _ = state.import_live.begin();
                 Vaults::update(
                     state,
@@ -274,6 +309,19 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     cx,
                 )
             }
+            Msg::UnlockStopped(ticket) => match state.import_ask {
+                Some((asked, file)) if asked == ticket && state.import_live.live() => {
+                    state.import_ask = None;
+                    state.import_offers = None;
+                    state.import_live.forget();
+                    Vaults::update(
+                        state,
+                        Msg::Unlock(faraday_vault_unlock::Msg::Stop(file)),
+                        cx,
+                    )
+                }
+                Some(_) | None => Effects::none(),
+            },
             Msg::ImportNotOpened(file, why) => {
                 match state.import_ask.filter(|_| state.import_live.live()) {
                     Some((ticket, asked)) if asked == file => {
@@ -419,6 +467,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         // The pages are left: the camera ask of the GPG page ends, and its late answer is dropped.
         if matches!(notice, Notice::Left) {
             state.unlock_back = false;
+            state.key_page = None;
             state.setup.drop_code();
             state.scan.forget();
             // A tile waiting for a vault to open is not wanted once the pages are left.
@@ -713,6 +762,9 @@ fn record_seals(state: &mut State) {
         };
         let (vault, parent) = (o.vault_id, o.digest.replace(digest));
         state.summaries.sealed(&vault, parent, digest, count);
+        if let Some(id) = id {
+            crate::contents::remember(state, id);
+        }
     }
 }
 
@@ -1473,6 +1525,8 @@ fn made_vault(
         parents: Vec::new(),
         seen: None,
         wallets: Vec::new(),
+        contents: Default::default(),
+        contents_file: None,
     });
     let open = faraday_vault_unlock::Open {
         file: made.file,
@@ -1520,9 +1574,15 @@ fn kept(
             )
             .and(crate::seals::tell(state, cx));
             // A backup flow's unlock ends on the flow's card, where the question is not drawn:
-            // the copy stays locked, as Keep locked leaves it, and the flow is told.
+            // the copy stays locked, as Keep locked leaves it, and the flow is told. The import's
+            // is asked over the page it is on, and the import waits for the answer.
             if crate::flow_unlock::asks(state, from) {
                 fx.and(older_at_lock(state, cx))
+            } else if let Some(ticket) = import_asks(state, from) {
+                fx.out(Out::UnlockAnswered(
+                    ticket,
+                    faraday_kernel::feature::UnlockAnswer::Asks,
+                ))
             } else {
                 fx
             }
@@ -1645,6 +1705,9 @@ fn opened_vault(
     // What the vault keeps is read before the owners that follow vaults are told.
     if !state.seal.sealing() {
         state.open.warm_kept(cx.compute, cx.view.session);
+        if let Some(id) = state.open.each().last().map(|o| o.id) {
+            crate::contents::remember(state, id);
+        }
         fx = fx.and(keys_read::start(state, cx));
     }
     // The vault is open: told to every owner that follows vaults (03 §7).
@@ -1655,6 +1718,7 @@ fn opened_vault(
     }
     // The vault is open: Unlock ends here, and is not left.
     let back = core::mem::take(&mut state.unlock_back);
+    let key_page = state.key_page.take().filter(|(file, _)| *file == from);
     let setup = state.setup.take_for(from);
     // Nothing of the passphrase or the key file is remembered, and the key file's copy
     // in Files is gone.
@@ -1666,8 +1730,18 @@ fn opened_vault(
     // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`). A backup
     // flow's unlock ends on the flow's card, with nothing offered over it: the vault has its tab,
     // so View contents shows it. So does one that goes back to the page that asked for the vault.
-    let fx = if back || crate::flow_unlock::asks(state, from) {
+    // The import's stays on the page the import is on, with what the vault holds offered over it.
+    let imported = import_asks(state, from);
+    // One asked for a key ends on that key's page, with nothing offered over it.
+    let opened = state.open.each().last().map(|o| o.id);
+    let fx = if let (Some((_, key)), Some(id)) = (key_page, opened) {
+        let tab = keep_tab(state, cx);
+        fx.and(tab).and(show_key(state, id, key, cx))
+    } else if back || crate::flow_unlock::asks(state, from) {
         fx.and(keep_tab(state, cx))
+    } else if imported.is_some() {
+        let fx = fx.and(keep_tab(state, cx));
+        fx.and(offer_imported(state, cx))
     } else {
         fx.and(show_contents(state, cx))
     };
@@ -1686,20 +1760,28 @@ fn opened_vault(
         Some(tool) => fx.and(tile_opens(state, tool, cx)),
         None => fx,
     };
-    // The import asked for this file: it is told the vault is open.
-    let fx = match state.import_ask.filter(|_| state.import_live.live()) {
-        Some((ticket, asked)) if asked == from => {
-            state.import_ask = None;
-            state.import_live.forget();
+    // The import asked for this file: it is told the vault is open, and first that its Load sheet
+    // is up, where it is, so its next vault waits for it (`main`'s `import_unlocked`).
+    let offered = state.open.each().last().map(|o| o.id);
+    let fx = match (
+        imported,
+        offered.filter(|v| state.contents.load_sheet_of(*v)),
+    ) {
+        (Some(ticket), Some(vault)) => {
+            state.import_offers = Some(vault);
             fx.out(Out::UnlockAnswered(
                 ticket,
-                faraday_kernel::feature::UnlockAnswer::Opened,
+                faraday_kernel::feature::UnlockAnswer::Asks,
             ))
         }
-        Some(_) | None => fx,
+        (Some(_), None) => fx.and(import_answered(
+            state,
+            faraday_kernel::feature::UnlockAnswer::Opened,
+        )),
+        (None, _) => fx,
     };
     // A backup flow asked for this file: it is told which vault is open.
-    let fx = fx.and(crate::flow_unlock::opened(state, from));
+    let fx = fx.and(crate::flow_unlock::opened(state, from, cx));
     match key_file {
         Some(key) => fx.change(faraday_kernel::session::RemoveFile(key), false, |_, _| {
             Msg::Removed
@@ -1761,6 +1843,8 @@ pub(crate) fn keep(
         parents: Vec::new(),
         seen: sha.map(|d| (count, d)),
         wallets: Vec::new(),
+        contents: Default::default(),
+        contents_file: None,
     });
     // The plans of the vaults open, and its own, may record a copy sealed more often.
     if crate::seals::unlocked(state, &vault, count, asks) {
@@ -1786,6 +1870,18 @@ fn keep_tab(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Contents(faraday_vault_contents::Msg::OpenAside(id, name)),
         cx,
     )
+}
+
+/// What the vault open last holds is offered to load, over the page the import is on.
+fn offer_imported(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match state.open.each().last().map(|o| o.id) {
+        Some(id) => Vaults::update(
+            state,
+            Msg::Contents(faraday_vault_contents::Msg::OfferImported(id)),
+            cx,
+        ),
+        None => Effects::none(),
+    }
 }
 
 /// The vault open last has its tab and its page up.
@@ -1850,7 +1946,15 @@ fn file_asked(
     use faraday_kernel::feature::VaultAsk;
     // Unlock for the page that asked: the vault opened next is not shown over the way back.
     state.unlock_back = ask == VaultAsk::UnlockAndBack && state.open.opened_from(file).is_none();
+    state.key_page = None;
     match ask {
+        VaultAsk::KeyPage(key) => match state.open.opened_from(file).map(|o| o.id) {
+            Some(id) => show_key(state, id, key, cx),
+            None => {
+                state.key_page = Some((file, key));
+                open_file(state, file, name, cx)
+            }
+        },
         VaultAsk::Unlock | VaultAsk::UnlockAndBack | VaultAsk::ViewContents => {
             open_file(state, file, name, cx)
         }
@@ -2080,6 +2184,29 @@ fn open_entry(
     })
 }
 
+/// The page of the key `key` names in open vault `id`, in its kind of the contents; that kind's
+/// list where the vault does not hold it.
+fn show_key(state: &mut State, id: VaultId, key: KeyMark, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_vault_contents::{Msg as C, Press as P};
+    let (listed, of, mark): (usize, u8, &[u8]) = match &key {
+        KeyMark::Gpg(print) => (GPG_KEYS, kind::GPG, print),
+        KeyMark::SecureBoot(owner) => (SECURE_BOOT, kind::SECURE_BOOT, owner),
+    };
+    let record = state
+        .open
+        .store
+        .records(id)
+        .of(of)
+        .find(|(_, r)| crate::put_every::known_by(*r).is_some_and(|k| k == mark))
+        .map(|(at, _)| C::Press(P::Item(at)));
+    [C::Show(id), C::Press(P::Kind(listed))]
+        .into_iter()
+        .chain(record)
+        .fold(Effects::none(), |fx, m| {
+            fx.and(Vaults::update(state, Msg::Contents(m), cx))
+        })
+}
+
 /// Whether the entry form of the vault last shown is refused: a read-only vault, or a stick in
 /// the way (Inside a vault's form).
 pub(crate) fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
@@ -2155,3 +2282,5 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 pub(crate) const ENTRIES: usize = 2;
 /// The contents' GPG keys kind.
 const GPG_KEYS: usize = 4;
+/// The contents' Secure Boot keys kind.
+const SECURE_BOOT: usize = 5;

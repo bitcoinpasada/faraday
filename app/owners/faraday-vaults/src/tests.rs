@@ -25,6 +25,7 @@ mod moved_first;
 mod names_written;
 mod plan_seals;
 mod put_every;
+mod remembered;
 mod save_panel;
 mod sealed_at_lock;
 mod setup_code;
@@ -128,6 +129,11 @@ const LEAST: Cost = Cost {
 /// What Unlock hands over for a vault file made for the test.
 pub(crate) fn opened_of(name: &str, vault: u8, file: u32) -> faraday_vault_unlock::Opened {
     opened_at(name, vault, file, LEAST)
+}
+
+/// The vault file `bytes` opened with `passphrase`, as Unlock's job hands it over.
+pub(crate) fn stretched(bytes: Vec<u8>, passphrase: &str) -> faraday_keys::job::Stretched {
+    StretchJob::open(bytes, SecretText::of(passphrase)).run(faraday_app_test::test_compute())
 }
 
 /// [`opened_of`] with the file sealed at `cost`.

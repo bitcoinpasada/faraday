@@ -5,7 +5,8 @@
 use faraday_keys::vault::VaultId;
 use faraday_organisms::content::Block;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, KeyFn, KeyKind, Offered, Shown, Style, Typing,
+    ButtonModel, BytesModel, CautionModel, CautionSize, KeyFn, KeyKind, Offered, Shown, Style,
+    Typing,
 };
 use faraday_paperkey::{Fault, Live, RestoreFrom, local_secs};
 use faraday_pgp::{fingerprint_text, utc_date};
@@ -14,6 +15,10 @@ use faraday_port::event::Typed;
 use faraday_strings::Strings;
 
 use crate::Pressed;
+
+/// The bytes of a paperkey's line that stand on a line of the panel where all 22 do not fit
+/// (`docs/GPG-PAPERKEY.md` §4.5).
+const ROW_BYTES: usize = 11;
 
 /// The owner's presses of the lines being typed, each as offered now.
 pub struct Presses<A> {
@@ -109,7 +114,11 @@ pub fn head_blocks<'s, A>(from: &RestoreFrom, zone: Option<i16>, s: &Strings) ->
             &[&date(u64::from(t))],
         ))));
     }
-    blocks.push(fact(s.gpg_restore_line_one, from.line_one(), true));
+    blocks.push(Block::Bytes(BytesModel {
+        label: Shown::plain(s.gpg_restore_line_one),
+        bytes: Shown::made(from.line_one()),
+        row: ROW_BYTES,
+    }));
     blocks
 }
 
@@ -152,13 +161,20 @@ pub fn line_blocks<'s, A: Pressed>(
         Some(n) => Text::fill(s.gpg_restore_line_of, &[&next, &Text::num(n as u64)]),
         None => Text::fill(s.gpg_restore_line, &[&next]),
     };
+    // Nothing typed or checked yet: Next line and Scan the paperkey show first, and the small
+    // panel's keyboard comes up by a press on the line.
+    let kind = if checked == 0 && live.line().text().is_empty() {
+        KeyKind::HexOnPress
+    } else {
+        KeyKind::Hex
+    };
     let mut line = crate::text_field_model(
         &live.line(),
         Some(Shown::made(label)),
         focused,
         presses.line,
         presses.at,
-        KeyFn::new(Typing::Private, presses.key).of(KeyKind::Hex),
+        KeyFn::new(Typing::Private, presses.key).of(kind),
     );
     line.error = live.error().map(|f| Shown::made(fault_text(s, f, names)));
     blocks.push(Block::Field(line));

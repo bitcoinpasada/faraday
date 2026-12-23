@@ -59,18 +59,21 @@ impl State {
                 } else {
                     Tab::Wallets
                 },
+                name: self.wallets.begun_name(going, &faraday_strings::EN),
             })
             .collect();
         if self.signing.spend_begun() || here.contains(&Going::Spend) {
             flows.push(Resuming {
                 going: Going::Spend,
                 tab: Tab::Wallets,
+                name: None,
             });
         }
         if self.signing.sign_begun() {
             flows.push(Resuming {
                 going: Going::Message,
                 tab: Tab::Wallets,
+                name: None,
             });
         }
         flows
@@ -86,6 +89,10 @@ impl State {
             .left_flows
             .iter()
             .find(|(_, p)| p.going() == Some(going))
+            // The backup flow left on show may be a key's from Tools, which is no part of a wallet's.
+            .filter(|(_, p)| {
+                *p != Page::Wallets(W::BackupFlow) || !self.wallets.backup_flow_on_tools()
+            })
         {
             return *page;
         }

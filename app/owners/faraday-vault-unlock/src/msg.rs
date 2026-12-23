@@ -46,6 +46,9 @@ pub enum Msg {
     /// for it and pressed. Refused while an unlock is under way, the passphrase wiped.
     #[withheld]
     Import(Box<Import>),
+    /// The import's unlock of this file is given up: nothing of it opens, the answer of a job that
+    /// runs dropped and wiped.
+    Stop(faraday_kernel::FileId),
     /// What this computer has free at the press, MiB, when it says.
     Checked(Option<u32>),
     /// What this computer has free once the copies are held, MiB, when it says: the job's limits.

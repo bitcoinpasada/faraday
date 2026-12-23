@@ -105,8 +105,23 @@ pub enum Own {
     VaultSaved(faraday_kernel::vaults::BackupSaved),
     /// The vaults' answer to Lock and write.
     LockAnswered(Result<(), faraday_kernel::vaults::LockRefused>),
+    /// The Outbox's answer to files Lock and write made for a stick, by the ask: which they are, or
+    /// that they were refused.
+    StickFilesPut(
+        faraday_kernel::Ticket,
+        Result<Vec<faraday_kernel::FileId>, ()>,
+    ),
+    /// The same of a Krux code's picture and file, with the names they were given there.
+    StickPairPut(
+        faraday_kernel::Ticket,
+        Result<faraday_kernel::session::PlacedPair, ()>,
+    ),
+    /// A file put for a Lock and write that was stopped left the Outbox.
+    StickFileGone,
     /// A press on the sheet that asks what the seeds' records keep before Save into.
     Keep(KeepPress),
+    /// A press on **Save without encryption?**.
+    Plain(crate::PlainPress),
     /// The answer to the question whether to replace the strings a vault holds under the names of
     /// the plan's.
     Replace(bool),
@@ -468,6 +483,8 @@ pub enum KeepPress {
 pub enum Press {
     /// A press on the sheet that asks what the seeds' records keep.
     Keep(KeepPress),
+    /// A press on **Save without encryption?**.
+    Plain(crate::PlainPress),
     /// The answer to the question whether to replace the strings a vault holds.
     Replace(bool),
     /// Change the plan.
@@ -603,6 +620,7 @@ impl core::convert::From<Press> for Own {
             Press::ChangePlan => Own::ChangePlan,
             Press::AddPassphrase => Own::AddPassphrase,
             Press::Keep(k) => Own::Keep(k),
+            Press::Plain(p) => Own::Plain(p),
             Press::Replace(yes) => Own::Replace(yes),
             Press::Open(n) => Own::Open(n),
             Press::Board(p) => Own::Board(*p),

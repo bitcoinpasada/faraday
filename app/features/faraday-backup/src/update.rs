@@ -54,6 +54,11 @@ pub enum Refusal {
     /// The plan keeps this file on a stick and Faraday does not write it there yet: the file as the
     /// plan names it.
     FileNotWritten(faraday_text::Text),
+    /// A file the plan keeps on a stick could not be made: the file as the plan names it.
+    FileNotMade(faraday_text::Text),
+    /// The plan keeps this codex32 string on a stick and this session does not hold it: its share index
+    /// and its set's identifier.
+    StringNotHere(faraday_text::Text, faraday_text::Text),
     /// A stick of the plan carries nothing.
     EmptyStick,
     /// The plan keeps this file of a seed on the stick of files and the seed's key is not loaded.
@@ -263,10 +268,14 @@ impl StepFlow for BackUp {
                 }
                 // Write to sticks' Continue (and Enter) is Lock and write.
                 if let Some(Item::Sticks) = item {
+                    // One already under way, its files not all in the Outbox yet, goes on.
+                    if self.putting() {
+                        return Ok(FlowFx::<BackUp>::none());
+                    }
                     // The files the plan asks for now, looked for again: an item whose file went,
                     // or is not the plan's any more, is to do again.
                     self.files_reread(cx);
-                    return self.lock_and_write(cx);
+                    return self.lock_press(cx);
                 }
                 // Make it and Make them are the sheets' and the public files' Continue (and
                 // Enter) until the item is done.
@@ -453,6 +462,8 @@ impl StepFlow for BackUp {
                     }
                     if !matches!(changed, session::Changed::KeyCame(_)) {
                         self.set_open(None);
+                        // A file still on the plan is asked for again at Lock and write.
+                        self.set_plain_asked(None);
                         self.c32_gone(&cx.view);
                     }
                     if !self.keys_changed(cx) {
@@ -560,6 +571,9 @@ impl StepFlow for BackUp {
             | Own::PlanSaved(_)
             | Own::VaultSaved(_)
             | Own::LockAnswered(_)
+            | Own::StickFilesPut(..)
+            | Own::StickPairPut(..)
+            | Own::StickFileGone
             | Own::AddPassphrase
             | Own::Dated(_)
             | Own::StringsKept(_)
@@ -583,6 +597,7 @@ impl StepFlow for BackUp {
             | Own::CopyWhich(_)
             | Own::ShowDescriptor => None,
             Own::Keep(_) => self.keeping().is_none().then_some(Refusal::NotListed),
+            Own::Plain(_) => self.plain_asked().is_none().then_some(Refusal::NotListed),
             Own::Replace(_) => self.replacing().is_none().then_some(Refusal::NotListed),
             Own::Quick(p) => self.quick_refusal(*p, view),
         }
@@ -654,7 +669,11 @@ impl BackUp {
             }
             Own::VaultSaved(done) => self.vault_saved(done, cx),
             Own::LockAnswered(done) => self.lock_answered(done, cx),
+            Own::StickFilesPut(ask, done) => self.stick_files_put(ask, done),
+            Own::StickPairPut(ask, done) => self.stick_pair_put(ask, done),
+            Own::StickFileGone => FlowFx::<BackUp>::none(),
             Own::Keep(p) => self.keep_press(p, cx),
+            Own::Plain(p) => self.plain_press(p, cx),
             Own::Replace(yes) => self.replace_answered(yes, cx),
             // The line stands only for a single key loaded here with no passphrase.
             Own::AddPassphrase => match self.fingerprint_of(0) {
@@ -666,7 +685,7 @@ impl BackUp {
             Own::Board(press) => {
                 // A press elsewhere on the board leaves the name as typed.
                 self.name_close(true);
-                match self.board_press(press, cx) {
+                match self.board_pressed(press, cx) {
                     Some(refusal) => FlowFx::<BackUp>::none().note(refusal),
                     None => FlowFx::<BackUp>::none(),
                 }

@@ -11,6 +11,7 @@ use faraday_molecules::address::AddressModel;
 use faraday_molecules::appearance::{AppearanceModel, SegmentedRowModel};
 use faraday_molecules::buttons::draw_items;
 use faraday_molecules::caution::CautionModel;
+use faraday_molecules::code_box::{self, BytesModel};
 use faraday_molecules::flow_text::FlowText;
 use faraday_molecules::masked::{RevealModel, fact};
 use faraday_molecules::options::{ChoiceModel, info_button};
@@ -134,6 +135,9 @@ pub enum Block<'s, A> {
         /// The fact's value.
         value: Shown<'s>,
     },
+    /// Bytes in hex pairs in their code box, under what they are, broken after a set count where
+    /// one line does not hold them (line 1 of a paperkey).
+    Bytes(BytesModel<'s>),
     /// A summary row that opens what it sums up: its label above, its value in the mono face and
     /// wrapped, never cut, a chevron at its end; the whole row takes the press and is a touch
     /// target tall at least (`docs/DESIGN.md` §4.5, the descriptor's row).
@@ -232,6 +236,9 @@ pub enum Block<'s, A> {
     /// A line of work that is not a job, with the share of it done (a stick being wiped). A job's
     /// busy line is the step-flow fill's or the product frame's, never a block (04 V27).
     Progress(ProgressLineModel<'s>),
+    /// A line of work that is not a job and has no count (a stick's files being written): in the
+    /// text's colour, the still progress indicator under it.
+    Working(Shown<'s>),
     /// A caution line.
     Caution(CautionModel<'s>),
     /// A bespoke organism: worksheet, chart, board, ways-in.
@@ -413,6 +420,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::Warned { label, value } => {
             faraday_molecules::masked::fact_warned(ui, at, (label, value))
         }
+        Block::Bytes(m) => code_box::draw_bytes(m, ui, at),
         Block::Summary {
             label,
             value,
@@ -478,6 +486,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::ButtonsBy(m) => draw_items(&m.items, &m.rule, m.end, ui, at),
         Block::Wrapped(items) => faraday_molecules::buttons::draw_wrapped(items, ui, at),
         Block::Progress(m) => status::draw_progress_line(m, ui, at),
+        Block::Working(line) => status::draw_working(line, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
         Block::Field(m) => faraday_atoms::field::draw(m, ui, at),
         Block::AddressField(m) => ui.address_field(m, at),

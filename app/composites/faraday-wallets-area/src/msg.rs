@@ -31,6 +31,8 @@ pub enum Msg {
     BackupFlow(faraday_backup_flow::Msg),
     /// A message for the backups list feature.
     BackupsList(faraday_backups_list::Msg),
+    /// A place's row of the Backups page was pressed on this wallet.
+    BackupPlace(faraday_kernel::WalletId, faraday_plan::At),
     /// A message for the spend backup feature.
     SpendBackup(faraday_spend_backup::Msg),
     /// A register sheet's ticks for wallet `wallet`, which the sheet asked about as `from`: the
@@ -518,6 +520,15 @@ impl Msg {
         ))
     }
 
+    /// Resume on the row of a backup left on its own: the wallet's, or with `wallet` false the
+    /// key's from Tools, is shown on its step, and its page opens.
+    #[must_use]
+    pub fn resume_left(wallet: bool) -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::ShowLeft(wallet),
+        ))
+    }
+
     /// A public key of Files was chosen to restore its GPG key from its paperkey: the backup flow
     /// that restores it is shown, its unfinished one or a new one, and opens its page.
     #[must_use]
@@ -588,6 +599,8 @@ pub enum Out {
     /// Make a new wallet's **Unlock {vault}** on a locked vault of Files: the vault owner's Unlock
     /// opens on the file, under the name the vault goes by.
     Unlock(FileId, faraday_text::Text),
+    /// Show the vaults: the locked vault that holds a wallet of Backups has no file in Files.
+    Vaults,
     /// Sign a message at the address Check an address found: the parent opens Sign a message,
     /// which the signing area holds, begun there.
     SignMessage(faraday_kernel::session::MessageAt),
@@ -599,7 +612,7 @@ pub enum Out {
     Slot(faraday_restore::Slot),
     /// Spend from a backup asks the vault owner for the vault of this file of Files, by its name:
     /// its Unlock, or the Load sheet of it open; a restore's Make card for the vault that holds
-    /// the key already.
+    /// the key already, and its Done card for the page of the key a vault holds.
     Vault(
         faraday_kernel::FileId,
         faraday_text::Text,

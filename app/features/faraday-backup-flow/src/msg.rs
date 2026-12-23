@@ -1,5 +1,5 @@
 use faraday_board::BoardPress;
-use faraday_kernel::feature::UnlockAnswer;
+use faraday_kernel::feature::{KeyMark, UnlockAnswer};
 use faraday_kernel::session::NoRandomness;
 use faraday_kernel::vaults::{CopyStop, FlowCreated, PutEveryRefused, WalletCopied};
 use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, ScanFor, Ticket, WalletId};
@@ -7,7 +7,7 @@ use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Typed;
-use faraday_port::storage::StickId;
+use faraday_port::storage::{Codes, StickId};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -48,6 +48,9 @@ pub enum Own {
     /// keeps the key of this fingerprint held is shown on its step, and its page opens. Nothing
     /// where none does.
     ResumeHeld(faraday_bip::keys::Fingerprint),
+    /// **Resume** on the session pane's row of a backup left: the wallet's (true) or the key's from
+    /// Tools (false) is shown on its step, and its page opens.
+    ShowLeft(bool),
     /// A public key of Files was chosen to restore its key from its paperkey: the file is read.
     Restore(FileId),
     /// The file of the public key chosen, for the ticket that asked: its restore's flow is shown.
@@ -65,6 +68,8 @@ pub enum Own {
     PaperkeyScanned(Bytes),
     /// The open vault that already holds the key restored, pressed under why it was refused.
     ShowVault(VaultId),
+    /// **Unlock {vault}** on the Done card: plan vault `v`, which opens on the page of the key.
+    UnlockDone(usize),
     /// **Use another** on the stick being read.
     UseAnother,
     /// Vault `v` is tried with this vault file of the inbox or the outbox.
@@ -78,6 +83,10 @@ pub enum Own {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row: the file tried for it is given up.
     NoPassphrase(usize),
+    /// **A new vault beside it**: vault `v` of the plan becomes a new one.
+    BesideIt(usize),
+    /// **Use another stick** for vault `v`: back to Bring in the sticks for its places.
+    AnotherStick(usize),
     /// What the round's copy stopped for is typed back from its copy on paper: Add a key opens.
     FromCopy,
     /// The string Add a key was opened for is kept with its key: the copy goes on.
@@ -231,6 +240,17 @@ pub enum Own {
         /// Its bytes.
         bytes: Option<Bytes>,
     },
+    /// A picture read back off the stick after its write, with what its codes hold; `None` where it did
+    /// not read.
+    #[withheld]
+    CodesBack {
+        /// The stick's id.
+        stick: Text,
+        /// The name it was written as.
+        name: Text,
+        /// Its bytes and its codes.
+        read: Option<Codes>,
+    },
     /// The read back job's answer: whether the file read back is the one written.
     BackChecked {
         /// The stick's id.
@@ -286,8 +306,8 @@ pub enum Wrote {
     Taken {
         /// The name of the file on the stick.
         on_stick: Text,
-        /// That file's SHA-256.
-        sha: [u8; 32],
+        /// That file's SHA-256; none where it could not be read.
+        sha: Option<[u8; 32]>,
     },
     /// Not written: the stick cannot be written.
     ReadOnly,
@@ -345,6 +365,9 @@ pub enum Out {
     TypeString(faraday_kernel::session::WantedString),
     /// Show the open vault of this file of Files, by the name it shows.
     ShowVault(FileId, Text),
+    /// Unlock the vault of this file of Files, by the name it shows, then show the page of this
+    /// key of it; at once where the vault is open.
+    KeyPage(FileId, Text, KeyMark),
     /// The Make card needs the time checked this power-on: Set the time is shown.
     SetTime,
     /// The Make card asks the Secure Boot feature for an owner's keys: `by` is the ask, which
@@ -428,6 +451,10 @@ pub enum Press {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row.
     NoPassphrase(usize),
+    /// **A new vault beside it** under vault `v`'s I do not have its passphrase.
+    BesideIt(usize),
+    /// **Use another stick** there.
+    AnotherStick(usize),
     /// **Add the key from its copy**, or **Type share D from its copy**.
     FromCopy,
     /// A key typed in the passphrase field, by the field's own route.
@@ -454,6 +481,8 @@ pub enum Press {
     ScanPaperkey,
     /// The open vault that already holds the key, by its name.
     ShowVault(VaultId),
+    /// **Unlock {vault}** on the Done card, for plan vault `v`.
+    UnlockDone(usize),
 }
 
 impl core::convert::From<Press> for Own {
@@ -484,6 +513,8 @@ impl core::convert::From<Press> for Own {
             Press::Pass(p) => Own::Pass(p),
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
+            Press::BesideIt(v) => Own::BesideIt(v),
+            Press::AnotherStick(v) => Own::AnotherStick(v),
             Press::FromCopy => Own::FromCopy,
             Press::PassKey(t) => Own::Key(t),
             Press::Entry(e) => Own::Entry(e, None),
@@ -497,6 +528,7 @@ impl core::convert::From<Press> for Own {
             Press::LineAgain(n) => Own::Line(LinePress::Again(n)),
             Press::ScanPaperkey => Own::ScanPaperkey,
             Press::ShowVault(id) => Own::ShowVault(id),
+            Press::UnlockDone(v) => Own::UnlockDone(v),
         }
     }
 }
@@ -512,6 +544,8 @@ pub enum Said {
     PastLock,
     /// A change of the wallet's plan after the lock, refused.
     Stays(crate::Stays),
+    /// A stick was put in before the key pressed for was made: none was made.
+    PullFirst,
     /// A GPG key was made and its certificate waits in the Outbox for this medium.
     Certificate(faraday_port::values::Medium),
 }

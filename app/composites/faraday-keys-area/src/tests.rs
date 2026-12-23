@@ -189,6 +189,60 @@ fn new_key_asked_for_again_asks_before_the_worksheet_loses_its_characters() {
     }
 }
 
+/// Invariant: Make the rest pressed on the strings of one set while the codex32 cards hold another set's characters asks first, and Add a key's page left for the ask's page leaves it up; Keep going keeps the characters, and Discard brings the cards up on the set just typed.
+/// Regression: Leaving Add a key took the ask away with what it was for, so the cards of the old set came up with no question and the person who had typed one set wrote down strings of another.
+/// Owner: app
+#[test]
+fn the_rest_of_another_set_asks_before_the_one_begun_goes() {
+    use faraday_add_key::{More, Msg as Add, Press as AddPress};
+    use faraday_codex_shares::Press as Sheet;
+    // BIP 93's vector 2, shares A and C.
+    const NAME: [&str; 2] = [
+        "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm",
+        "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn",
+    ];
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let sheet = |p: Sheet| Msg::CodexShares(p.into());
+    let key = |c| Msg::CodexShares(faraday_codex_shares::Msg::Key(Key::Char(c)));
+    for discard in [false, true] {
+        let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+        let mut begin = vec![Msg::NewCodex32, sheet(Sheet::Next)];
+        begin.extend("cash".chars().map(key));
+        begin.extend([Sheet::Next, Sheet::Way(1), Sheet::Next].map(sheet));
+        begin.push(key('q'));
+        for msg in begin {
+            let _ = settle(&mut state, msg, &cx);
+        }
+        let _ = settle(&mut state, Msg::OpenForm(Form::Codex32.code()), &cx);
+        let typed = |state: &mut State, text: &str| {
+            for c in text.chars() {
+                let _ = settle(state, Msg::AddKey(Add::Key(Key::Char(c))), &cx);
+            }
+            settle(state, Msg::AddKey(Add::Key(Key::Enter)), &cx)
+        };
+        let _ = typed(&mut state, NAME[0]);
+        let rest = Msg::AddKey(Add::Press(AddPress::More(More::Rest)));
+        let _ = settle(&mut state, rest, &cx);
+        let opened = typed(&mut state, NAME[1]);
+        assert!(
+            opened.iter().any(|o| matches!(o, Out::Open(Page::KeyGen))),
+            "New key's page opens"
+        );
+        // The product says so of the page the press was on, once the other is up.
+        let _ = settle(&mut state, Msg::PageLeft(Page::Entry), &cx);
+        assert!(state.codex_shares.asking(), "asked first");
+        let answer = if discard { Sheet::Discard } else { Sheet::Keep };
+        let _ = settle(&mut state, sheet(answer), &cx);
+        assert!(!state.codex_shares.asking());
+        assert_eq!(
+            state.codex_shares.make().identifier().as_str(),
+            if discard { "name" } else { "cash" }
+        );
+        assert!(state.codex_shares.open());
+    }
+}
+
 /// The labels of the sources the Add randomness page draws as chosen, and whether it draws Add.
 fn randomness_drawn(state: &crate::State, view: &TestView) -> (Vec<String>, bool) {
     view.showing(|view, show| {
@@ -1312,4 +1366,50 @@ fn the_secure_boot_keys_sheet_comes_up_and_its_presses_go_up() {
 
     let _ = settle(&mut state, press(faraday_secure_boot::Press::Close), &cx);
     assert!(!secure_boot_up(&state, &cx));
+}
+
+/// Invariant: Shares made by hand, typed on Add a key's codex32 form once the worksheet hands over, open the worksheet again on what they make: the rest of the set, with the strings in all the Scheme card had.
+/// Regression: The form opened with nothing pressed, so the shares typed loaded the key and the rest was never made; or the Scheme card's count was lost.
+/// Owner: app
+#[test]
+fn shares_made_by_hand_come_back_to_the_worksheet_for_the_rest() {
+    use faraday_codex_shares::Press as Sheet;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let sheet = |k| Msg::CodexShares(faraday_codex_shares::Msg::Key(Key::Char(k)));
+    let line = |k| Msg::AddKey(faraday_add_key::Msg::Key(k));
+    let mut waiting = vec![Msg::OpenCodex32];
+    // Any 3 of 5, which is not what three strings typed would start on by themselves.
+    waiting.extend([Sheet::Split(1), Sheet::Next].map(|p| Msg::CodexShares(p.into())));
+    waiting.extend("name".chars().map(sheet));
+    waiting.extend([Sheet::Next, Sheet::Way(2), Sheet::Next].map(|p| Msg::CodexShares(p.into())));
+    // BIP 93's vector 3: three strings of a set of 3.
+    for string in [
+        "ms13casha320zyxwvutsrqpnmlkjhgfedca2a8d0zehn8a0t",
+        "ms13cashcacdefghjklmnpqrstuvwxyz023949xq35my48dr",
+        "ms13cashd0wsedstcdcts64cd7wvy4m90lm28w4ffupqs7rm",
+    ] {
+        waiting.extend(string.chars().map(|c| line(Key::Char(c))));
+        waiting.push(line(Key::Enter));
+    }
+    waiting.reverse();
+    let mut opened = None;
+    while let Some(msg) = waiting.pop() {
+        let fx = seen(Keys::update(&mut state, msg, &cx));
+        assert!(fx.changes.is_empty(), "no key is loaded");
+        opened = fx
+            .outs
+            .iter()
+            .find_map(|o| match o {
+                Out::Open(page) => Some(*page),
+                _ => None,
+            })
+            .or(opened);
+        waiting.extend(fx.thens);
+    }
+    let make = state.codex_shares.make();
+    assert!(state.codex_shares.open() && opened == Some(Page::KeyGen));
+    assert_eq!(make.given_kind(), Some(faraday_codex_shares::Given::Rest));
+    assert_eq!(make.k_n(), (3, 5));
 }

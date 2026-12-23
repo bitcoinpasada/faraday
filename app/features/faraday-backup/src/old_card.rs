@@ -47,7 +47,7 @@ fn line<'s>(text: Text) -> Block<'s, Pressed> {
 
 impl BackUp {
     /// Place `p`'s name: as the saved plan names it, else "Place 1".
-    fn old_place_name(&self, p: usize) -> Text {
+    pub(crate) fn old_place_name(&self, p: usize) -> Text {
         match self.names().get(p).filter(|n| !n.is_empty()) {
             Some(name) => Text::of(name),
             None => place_name(p),

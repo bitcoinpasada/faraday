@@ -57,6 +57,8 @@ pub(crate) fn not_the_slots(
             let seed = faraday_keys::operations::slip39_seed(c, &set, pass.as_bytes()).ok()?;
             refusal(wants, || Material::Seed(&seed), "", cx)
         }
+        // A corrected string's key is the key inside, checked as it is without its mark.
+        KeyInput::Corrected(key, _) => not_the_slots(wants, key, pass, cx),
         // A set made on this device comes from no file.
         KeyInput::Codex32(_) => Some(Text::of(EN.app_not_wallet_key)),
     }

@@ -45,6 +45,12 @@ pub enum Page {
     MultisigCheck,
 }
 
+/// The view of the worksheet of a codex32 string checked, which keeps where it was panned to.
+pub(crate) const CHECKED: Anchor = Anchor {
+    scope: "seed_checks.SeedCheck",
+    n: 2,
+};
+
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
 /// The entries this feature carries over a lock.
@@ -59,6 +65,7 @@ pub const ANCHORS: &[Anchor] = &[
         scope: "seed_checks.MultisigCheck",
         n: 1,
     },
+    CHECKED,
 ];
 
 #[cfg(test)]

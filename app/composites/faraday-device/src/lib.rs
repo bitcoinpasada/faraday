@@ -105,6 +105,8 @@ impl Page {
             Page::Keys(K::Vanity) => T::Public(F::Address),
             Page::Keys(K::Bip85) => T::Public(F::Number),
             Page::Wallets(W::Create | W::CoreWallet | W::Backup | W::SpendBackup) => T::Private,
+            // The backup flow's sticks come in on its page, so it does not ask them out: its
+            // passphrase and paperkey lines take their keys by routes of their own, declared secret.
             Page::Wallets(W::WalletsStart | W::Wallets | W::BackupFlow | W::Backups) => {
                 T::Public(F::Name)
             }
@@ -127,6 +129,12 @@ impl Page {
     #[must_use]
     pub fn is_new_key(&self) -> bool {
         matches!(self, Page::Keys(faraday_keys_area::Page::KeyGen))
+    }
+
+    /// Add a key's page, whose codex32 form's correction Back closes first.
+    #[must_use]
+    pub fn is_add_key(&self) -> bool {
+        matches!(self, Page::Keys(faraday_keys_area::Page::Entry))
     }
 
     /// Whether a stick arriving while the page is shown is taken by it, never by the stick visit:

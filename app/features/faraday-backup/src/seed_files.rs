@@ -11,6 +11,7 @@ use faraday_kernel::{Ack, Ctx, FlowFx, Keep, SecretFile, SecretOut, View};
 use faraday_keys::{Part, Reveal, fp_text};
 use faraday_plan::Item;
 use faraday_port::bytes::Bytes;
+use faraday_present::wallet_files::seedqr_png;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -134,10 +135,7 @@ impl BackUp {
             && let Some((code, count)) =
                 keys.seedqr_matrix(cx.compute, place, compact, Reveal::OutboxFile(Part::SeedQr))
         {
-            let fps = fp_text(fp);
-            let title = Text::fill(EN.secrets_seed, &[fps.as_str()]);
-            let line = Text::fill(EN.secrets_words_secret, &[&Text::num(count as u64)]);
-            let png = faraday_organisms::labelled_png(cx.compute, &code, &title, &[line.as_str()]);
+            let png = seedqr_png(cx.compute, &code, count, &fp_text(fp));
             let (label, end) = if compact {
                 (EN.secrets_compact_seedqr, ENDS[2])
             } else {

@@ -247,9 +247,11 @@ fn work(w: Work, c: &Compute) -> Msg {
                 .ok_or_else(Text::new)
         }
         // A key of these takes no passphrase, so none is worked out.
-        KeyInput::Seed(_) | KeyInput::Xprv(_) | KeyInput::Electrum(_) | KeyInput::Codex32(_) => {
-            Err(Text::new())
-        }
+        KeyInput::Seed(_)
+        | KeyInput::Xprv(_)
+        | KeyInput::Electrum(_)
+        | KeyInput::Codex32(_)
+        | KeyInput::Corrected(..) => Err(Text::new()),
     };
     Msg::PotentialWorked(w.ticket, made)
 }

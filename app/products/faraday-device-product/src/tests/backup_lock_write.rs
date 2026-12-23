@@ -18,7 +18,7 @@ use faraday_text::Text;
 use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn, kept_by};
 use super::backup_vault_save::at_the_plan_from;
 use super::{ORDINARY, Run, back_up, back_up_continue};
-use crate::Press;
+use crate::{AppPress, Page, Press};
 
 fn own(p: BackUp) -> Press {
     back_up(FlowPress::Own(p))
@@ -155,4 +155,66 @@ fn the_vault_of_the_plan_is_written_to_its_stick_after_the_lock() {
         .filter(|(_, name, _)| name.as_str().ends_with(".kdbx"))
         .count();
     assert_eq!(vaults, 1, "the vault's file: {:?}", next.texts());
+}
+
+/// Invariant: After Back up's Lock and write, Home's row of the backup left is named by the wallet, and its Resume opens that backup.
+/// Regression: The row read Make a new wallet, which nothing on the screen said was the backup to finish (main d10ebf773).
+/// Owner: app
+#[test]
+fn after_the_lock_homes_row_says_whose_backup_is_left() {
+    let mut run = at_write_to_sticks();
+    forward(&mut run);
+    let mut next = after_the_lock(&run);
+    let resume = |p: &Press| {
+        let going = faraday_kernel::session::Going::Create;
+        super::session_press(p) == Some(&faraday_present::SessionPress::Resume(going))
+    };
+    let home = faraday_device::Page::Home;
+    next.touch(&Press::App(AppPress::Open(Page::Device(home))));
+    next.rest();
+    let lines = next.page_lines();
+    let backup_of = EN.sidebar_flow_backup_wallet.replace("{}", "");
+    assert!(lines.iter().any(|l| l.starts_with(&backup_of)), "{lines:?}");
+    next.scroll_where(resume);
+    next.touch_where(resume);
+    next.rest();
+    assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
+}
+
+/// Invariant: With a wallet's backup and Secure Boot keys' backup both left part way, each row on Home opens its own backup, whichever was open last.
+/// Regression: Both rows opened the backup shown last, so the wallet's row opened the Secure Boot keys' and the other way round.
+/// Owner: app
+#[test]
+fn each_backup_left_is_opened_by_its_own_row() {
+    use faraday_kernel::session::Going;
+    let mut run = at_write_to_sticks();
+    forward(&mut run);
+    let mut next = after_the_lock(&run);
+    // Secure Boot keys' backup begun beside it: its first card done.
+    super::backup_flow_way_in::press_the_tile(&mut next);
+    super::backup_flow_make::forward(&mut next);
+    let wallets = EN.sidebar_flow_backup_wallet.replace("{}", "");
+    let keys = EN.backup_flow_kind_sb;
+    for (going, its) in [
+        (Going::Create, wallets.as_str()),
+        (Going::Keys, keys),
+        (Going::Create, wallets.as_str()),
+    ] {
+        let home = faraday_device::Page::Home;
+        next.touch(&Press::App(AppPress::Open(Page::Device(home))));
+        next.rest();
+        let resume = |p: &Press| {
+            super::session_press(p) == Some(&faraday_present::SessionPress::Resume(going))
+        };
+        next.scroll_where(resume);
+        next.touch_where(resume);
+        next.rest();
+        assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
+        let headed = |t: &String| t.starts_with(its) && t.contains("Step");
+        assert!(
+            next.texts().iter().any(headed),
+            "{going:?}: {:?}",
+            next.texts()
+        );
+    }
 }

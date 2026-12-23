@@ -90,6 +90,12 @@ impl Waits {
             .collect()
     }
 
+    /// The interval the wallet's copies are checked within: 12 months, or the margin of its
+    /// shortest relative wait where that is shorter (`docs/BACKUP-FLOW.md` §18.3).
+    pub fn interval(&self) -> crate::age::Interval {
+        crate::age::Interval::of(self.shortest.as_ref().map(|s| s.margin))
+    }
+
     /// The margin in words: `about 328 days of arriving`; a wait in 512-second units in days
     /// without the "about". `None` where no path has a relative wait.
     pub fn margin_text(&self) -> Option<String> {

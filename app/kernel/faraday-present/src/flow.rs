@@ -68,6 +68,12 @@ where
         None
     }
 
+    /// What Back does where it stays on the open step, in place of the step before's name: none
+    /// where it goes back.
+    fn back_says(&self) -> Option<&'static str> {
+        None
+    }
+
     /// One line of Your choices: never a secret (`Answer: Public`).
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
 
@@ -147,6 +153,17 @@ where
         None
     }
 
+    /// A secret file the flow saves unencrypted once the person holds for it (F129). The template places
+    /// **Save without encryption?** as the flow's dialog ([`crate::plain_sheet`]); the flow draws none
+    /// of it.
+    fn plain_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<PlainLine<<Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The next things a person would do from the flow's end card (Back up this wallet, Make
     /// another, Wallets), each a label and the flow's own press. The template draws them under the
     /// card's blocks, all secondary, since the container's Done is the step's one primary
@@ -157,6 +174,17 @@ where
         _view: &View<'_>,
         _show: &Show<'_>,
     ) -> Vec<(&'static str, <Self as ShowFlow>::Press)> {
+        Vec::new()
+    }
+
+    /// The ways on whose label carries a value ("Unlock {vault}"), before those of
+    /// [`ShowFlow::ways_on`] and drawn as they are.
+    fn ways_named(
+        &self,
+        _at: Self::Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Vec<(Text, <Self as ShowFlow>::Press)> {
         Vec::new()
     }
 
@@ -188,7 +216,7 @@ where
     }
 
     /// The flow's own page title, which the container's heading carries before the step count.
-    fn page_title(&self, _show: &Show<'_>) -> Option<&'static str> {
+    fn page_title(&self, _show: &Show<'_>) -> Option<Text> {
         None
     }
 
@@ -565,6 +593,16 @@ pub struct KeepLine<'a, P> {
     pub cancel: P,
 }
 
+/// A secret file about to be saved unencrypted, with the flow's presses.
+pub struct PlainLine<P> {
+    /// What goes where.
+    pub plain: faraday_kernel::Plain,
+    /// What the hold held to its end sends.
+    pub hold: P,
+    /// What Cancel and closing the sheet send.
+    pub cancel: P,
+}
+
 /// The lead row of Your choices: a title over an answer, and the flow's own press a row on it
 /// sends, none for a row that only says.
 pub struct LeadLine<P> {
@@ -878,7 +916,7 @@ where
         match inner.page_title(show) {
             Some(title) => Shown::made(Text::fill(
                 strings.flow_titled_step,
-                &[title, count.as_str()],
+                &[title.as_str(), count.as_str()],
             )),
             None => Shown::made(count),
         }
@@ -903,15 +941,15 @@ where
         }) | (u32::from(inner.face(at)) << 16),
     };
     let mut card = inner.card(view, show);
-    let ways = inner.ways_on(at, view, show);
+    let named = inner.ways_named(at, view, show).into_iter();
+    let fixed = inner.ways_on(at, view, show).into_iter();
+    let ways: Vec<_> = named
+        .map(|(label, press)| (Shown::made(label), press))
+        .chain(fixed.map(|(label, press)| (Shown::plain(label), press)))
+        .map(|(label, press)| ButtonModel::new(label, Style::Tonal, own(press)))
+        .collect();
     if !ways.is_empty() {
-        card.0.push(Block::Buttons(
-            ways.into_iter()
-                .map(|(label, press)| {
-                    ButtonModel::new(Shown::plain(label), Style::Tonal, own(press))
-                })
-                .collect(),
-        ));
+        card.0.push(Block::Buttons(ways));
     }
     let mut model = FlowModel::new(
         heading,
@@ -924,7 +962,9 @@ where
     );
     // The bar's way back is named after the step before (FLOW-CONTAINER §2); the first step's
     // leaves the flow, named as the page's own.
-    if let Some(before) = inner.before(at, &steps.list) {
+    if let Some(words) = inner.back_says() {
+        model = model.with_before(Shown::plain(words), Shown::plain(words));
+    } else if let Some(before) = inner.before(at, &steps.list) {
         let link = crate::way_back(shown(inner.title(before, show)), (), show);
         model = model.with_before(link.name, link.phrase);
     }
@@ -1131,6 +1171,24 @@ where
             strings,
             |i, k| own((line.tick)(i, k)),
             (own(line.save), FlowPress::Own(line.cancel)),
+        )));
+    } else if let Some(line) = inner.plain_line(view, show) {
+        model = model.with_asking(Box::new(crate::plain_sheet::plain_sheet(
+            &line.plain,
+            view,
+            crate::plain_sheet::PlainPresses {
+                hold: FlowPress::Own(line.hold),
+                cancel: FlowPress::Own(line.cancel),
+                vault: None,
+                id: Anchor {
+                    scope: "flow plain hold",
+                    n: 0,
+                },
+                scroll: Anchor {
+                    scope: "flow plain",
+                    n: 0,
+                },
+            },
         )));
     } else if let Some(q) = inner.question(view, show) {
         model = model.with_asking(Box::new(q.dialog(FlowPress::Own)));

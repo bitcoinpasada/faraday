@@ -319,7 +319,7 @@ Wallets, where the keys are listed (no Explore page is a destination on this bui
 menu-page template places it where the page's panes say `Left::Session(Mode::Home)`: under the
 head on the Pi and above the search row on the phone; Home declares nothing else about it.
 
-**Built:** the box's first rows are the flows in progress, each with its name, "in progress" and Resume as its one press (§1); the jobs are Home's lead (§1).
+**Built:** the box's first rows are the flows in progress, each with its name, "in progress" and Resume as its one press (§1), a backup left on its own named by whose it is ("Backup of Savings", "GPG key"); the jobs are Home's lead (§1).
 
 **Open:** a flow in progress's second line is not `main`'s open step: `next` has no names for the steps.
 
