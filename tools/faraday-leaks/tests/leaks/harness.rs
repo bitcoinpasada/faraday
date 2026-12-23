@@ -403,9 +403,15 @@ pub fn no_more_than(what: &str, before: usize) {
     );
 }
 
-/// Leaves the page for Home, through the drawn Home entry of the rail.
+/// Leaves the page for Home, through the drawn Home entry of the rail or of the bar at the foot,
+/// whose place the on-screen keyboard takes while it is up: it is hidden first.
 pub fn home(run: &mut Run) {
     use faraday_device_product::{AppPress, Page};
+    let hide = |p: &Press| *p == Press::App(AppPress::KeyboardHide);
+    if run.draws_where(hide) {
+        run.touch_where(hide);
+        run.rest();
+    }
     run.touch_where(|p| *p == Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home))));
     run.rest();
 }

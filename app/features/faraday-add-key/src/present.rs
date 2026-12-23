@@ -79,17 +79,15 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
                 &Text::formatted(format_args!("{wanted}")),
             ],
         ),
-        Problem::NotInList { at, language } => Text::fill(
-            s.forms_word_not_in_list,
-            &[
-                &Text::num(u64::from(*at)),
-                &Text::of(
-                    faraday_word_grid::LANGUAGES
-                        .get(usize::from(*language))
-                        .map_or("", |l| l.name()),
-                ),
-            ],
-        ),
+        Problem::NotInList { at, language } => {
+            faraday_present::word_fault(faraday_word_grid::Fault::NotInList {
+                at: *at,
+                language: *language,
+            })
+        }
+        Problem::EmptyBox(at) => {
+            faraday_present::word_fault(faraday_word_grid::Fault::Empty { at: *at })
+        }
         Problem::Mnemonic(e) => faraday_strings::bip::bip39_error(e),
         Problem::Part(why) => faraday_present::part_problem(why, s),
         Problem::Hex(r) => match r {

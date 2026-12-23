@@ -203,6 +203,11 @@ fn splice(typed: &mut SecretText, (lo, hi): (usize, usize), insert: Option<char>
     typed.push_str(&tail);
 }
 
+/// Whether character `i` of `typed` is the Space between two places.
+fn space(typed: &str, i: usize) -> bool {
+    typed.chars().nth(i) == Some(' ')
+}
+
 /// One key of a Latin list typed on the computer's keyboard with the caret at `at` (characters
 /// into `typed`; `None` at the end, where [`word_key`] handles every key as it always did).
 /// Left, Right, Home and End move it; a letter, Space, Backspace and Delete edit at it; no word is
@@ -235,17 +240,29 @@ pub fn word_key_at(
             return word_key(typed, lang, numbers, key);
         }
         Key::Backspace => {
-            let c = |i: usize| typed.chars().nth(i);
-            let gap = c(off) == Some(' ') && (off == 0 || c(off - 1) == Some(' '));
-            // An earlier word emptied keeps its place, as one open on a list's own keyboard does:
-            // the letters keyboard has no Space to make it again. Delete closes it.
-            if off > 0 && !gap {
+            // A letter before the caret goes. At a word's first letter the word before is left
+            // alone, as on a list's own keyboard: the letters keyboard has no Space to part the
+            // two again. An empty place before it is closed, which is how a word placed too many
+            // goes; an emptied word keeps its place while the caret is in it.
+            let letter = off > 0 && !space(typed, off - 1);
+            let after_empty = off > 0 && !space(typed, off) && (off == 1 || space(typed, off - 2));
+            if letter || after_empty {
                 splice(typed, (off - 1, off), None);
                 *at = caret_at(n - 1, off - 1);
             }
         }
-        // Where a word already starts, a Space would only leave an empty place before it.
-        Key::Char(' ') if off == 0 || typed.chars().nth(off - 1) == Some(' ') => {}
+        // At a word's end the next word is gone on to, with no place made between them.
+        Key::Char(' ') if space(typed, off) && off > 0 && !space(typed, off - 1) => {
+            *at = caret_at(n, off + 1);
+        }
+        // In an empty place there is nothing to end.
+        Key::Char(' ') if space(typed, off) => {}
+        // At a word's first letter an empty place opens before it, the caret in it, for a word
+        // left out.
+        Key::Char(' ') if off == 0 || space(typed, off - 1) => {
+            splice(typed, (off, off), Some(' '));
+            *at = Some(off);
+        }
         Key::Char(c) if c.is_ascii_alphabetic() || c == ' ' => {
             splice(typed, (off, off), Some(c.to_ascii_lowercase()));
             *at = caret_at(n + 1, off + 1);

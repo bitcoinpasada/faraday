@@ -467,7 +467,7 @@ the organisms' re-exports (K7).
 | `file_sheet` | `details`, `rename`, `Sha`: a file's Details facts and its Rename popup's blocks, one for a file Files holds and a file on a stick |
 | `flow` | `ShowFlow`, `FlowPress`, the blanket `Present` and `Page` for every `ShowFlow`, `fill` (04 §5) |
 | `pick` | `PickDecl`, `PickTake`: a step's pick as the flow declares it, which the fill builds into the template's `Pick` in the pane's order (04 §12.6.10); `key_line`, `wallet_name`: a key's line and a wallet's name as the session pane gives them, shared with the session owner; `PickDecl::apart` (a row the flow holds apart from the session, at the end of Keys), `PickDecl::wallets_in` and `PickTake::refused_by`; `pick_of` (test support): a step's pick as the fill builds it, for a feature's crate tests |
-| `help` | `offer`, `line`, `busy`, `foot`, `pass_model`, `refused` (04 §2; `Refused::drawn` to the kit's `Drawn`); `busy` is the fill's and `foot` the product frame's alone, refused elsewhere by `disallowed-methods` (04 V27) |
+| `help` | `offer`, `line`, `busy`, `foot`, `pass_model_keyed`, `refused` (04 §2; `Refused::drawn` to the kit's `Drawn`); `busy` is the fill's and `foot` the product frame's alone, refused elsewhere by `disallowed-methods` (04 V27) |
 | `fee_bump` | `Words`, `Tone`, `Fact`, `checked`, `from_review`, `line`, `bump_facts`, `blocks`, `heading`, `fact_blocks`, and the transaction words they and Check a signer's differences use (`btc_text`, `sequence_text`, `locktime_text`, `outpoint`, `amount`, `seq`, `lock`, `naming`, `rate`, `fee_value`, `n`): a fee bump result in words, made once, and as kit blocks (the result line and its lines in its tone, its facts, **Compare** where the host offers it) |
 | `nonce_card` | `headline`, `history_lines`, `row_verdict`, `card`, `input_list`, `not_finished`, `why_not_finished`, `not_finished_words`, `NotFinished`, `line`, `SHOWN`: a nonce check as kit blocks, its headline, the history's line, each signature's row (at most `SHOWN`, then how many more), the inputs to choose from (All inputs and every input with its verdict or warning) and why it is not finished, worded once whether a page says it or a refusal carries it |
 | `key_block` | `entries`, `block`, `KeyEntry`, `KeyState`: the keys of a wallet of more than one key as kit blocks (DESIGN §4, Key block; F286), each key's number, fingerprint, path and state over its extended key whole, the press that ticks one nothing else vouches for, and the count not checked; `block` is Review's, one **Every key checked** line once none is unchecked. Spend's Review and register sheet draw their keys through it |
@@ -482,8 +482,7 @@ pub fn line<'s>(l: &'s Line) -> Shown<'s>;
 pub fn busy<'s>(running: &[Running], kind: JobKind, show: &Show<'s>) -> Option<BusyModel<'s>>;
 /// The product frame's line: the first running job no step flow starts (04 §12.6.3, V27).
 pub fn foot<'s>(running: &[Running], show: &Show<'s>) -> Option<BusyModel<'s>>;
-pub fn pass_model<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A) -> PassModel<'s, A>;
-pub fn pass_model_keyed<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A, keys: KeyFn<A>) -> PassModel<'s, A>; // `pass_model` with `KeyFn::root()`: the route a typed key takes (04 §12.6.7)
+pub fn pass_model_keyed<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, to: fn(PassPress) -> A, keys: KeyFn<A>) -> PassModel<'s, A>; // the route a typed key takes (04 §12.6.7)
 pub fn pass_field_model<'s, A: Pressed>(v: faraday_pass_field::Read<'s>, label: Shown<'s>, focused: bool, offered: Offered<A>, keys: KeyFn<A>) -> FieldModel<'s, A>; // a form's secret field: its dots or its text shown, its caret where the part keeps it
 
 // flow
@@ -530,7 +529,7 @@ pub enum SecretKind { SeedWords, SeedQr, CompactSeedQr, Codex32Secret, Codex32Sh
                       Entries, Wallet }
 ```
 
-**Built:** `faraday-pass-field`: the kinds, the stick rule, the pair, the eye and its wait for a hardware passphrase, its caret and selection (a press, a double press and a drag place them; Left, Right, Home, End, Delete and select all; an edit spliced through `SecretText`), the wipes, and its `Read` (which the presentation kernel's `pass_model` maps to the kit's `PassModel`, whose box and eye are offered or not).
+**Built:** `faraday-pass-field`: the kinds, the stick rule, the pair, the eye and its wait for a hardware passphrase, its caret and selection (a press, a double press and a drag place them; Left, Right, Home, End, Delete and select all; an edit spliced through `SecretText`), the wipes, and its `Read` (which the presentation kernel's `pass_model_keyed` maps to the kit's `PassModel`, whose box and eye are offered or not).
 
 **Built:** `faraday-secrets`: who may read a file (`exposure`; `classify` and `read_key` are the scan part's, re-exported), the text check (`check`, `TextCheck`, `SecretKind`, which refuses what the scan part's classifier calls a secret) and the Secret out sheet's state and messages; the sheet's write to the Outbox is the session's `PutOutbox` change, which the session owner serves; the unprotected file goes to the Outbox with `PutOutbox { secret: true }`, as `main`'s `outbox_secret`, and `main`'s `made` (a convert set's public facts) has no place until the convert feature is built. The sheet's Save with its passphrase (`Press::VaultWithPassphrase`, drawn by `faraday-device` where the key has a BIP-39 passphrase or an Electrum extension) writes the key's record with it; Save writes it without.
 

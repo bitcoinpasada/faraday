@@ -175,6 +175,7 @@ pub(crate) fn find_field<A: Pressed>(
                         edges: Vec::new(),
                         band: None,
                         keys: route.keys.clone(),
+                        reach: None,
                     });
                 }
                 if route.focused {

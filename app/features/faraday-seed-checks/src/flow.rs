@@ -98,6 +98,8 @@ pub enum Problem {
     NotSeed,
     /// A word is on no list: its place and the list it was looked up in.
     NotInList { at: u16, language: u8 },
+    /// A box of the words is empty, with a word after it: its place.
+    EmptyBox(u16),
     /// The words do not make a mnemonic.
     Mnemonic(faraday_bip::bip39::Error),
     /// What was typed is no part of a key.
@@ -112,6 +114,17 @@ pub enum Problem {
     Path(PathError),
     /// The setup is refused: the line why, which names nothing of it.
     Setup(Text),
+}
+
+impl From<faraday_word_grid::Fault> for Problem {
+    fn from(fault: faraday_word_grid::Fault) -> Problem {
+        match fault {
+            faraday_word_grid::Fault::NotInList { at, language } => {
+                Problem::NotInList { at, language }
+            }
+            faraday_word_grid::Fault::Empty { at } => Problem::EmptyBox(at),
+        }
+    }
 }
 
 /// The setup Check a multisig setup's Setup card read from a code: public, the wallet it reads

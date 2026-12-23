@@ -23,6 +23,11 @@ pub enum Fault {
         /// The place of the language in the list.
         language: u8,
     },
+    /// The box in this place (counted from 1) is empty, with a word after it.
+    Empty {
+        /// The box's place, counted from 1.
+        at: u16,
+    },
 }
 
 /// The words' indices on the list: inline, wiped on drop, never copied and printed by count only.
@@ -184,6 +189,21 @@ impl State {
             Some(w) => w.committed(),
             None => self.typed.split_whitespace().count(),
         }
+    }
+
+    /// How many words are taken: all in but the one being typed, at the end or, with the caret
+    /// past its first letter, in its box.
+    #[must_use]
+    pub fn taken(&self) -> usize {
+        if let Some(w) = self.keys.as_ref() {
+            return w.committed();
+        }
+        let (first, word) = self.typing();
+        let begun = !self.typed.is_empty() && !self.typed.ends_with(' ');
+        let at_end = first + word.chars().count() == self.typed.chars().count();
+        let inside = !word.is_empty() && self.at.is_some_and(|at| at > first);
+        let typing = usize::from(begun) + usize::from(inside && !(begun && at_end));
+        self.filled().saturating_sub(typing)
     }
 
     /// How many places before the last hold no word on a Latin list: words emptied, whose boxes
@@ -412,9 +432,11 @@ impl State {
             // A word begun and not taken, or one open for an edit with the words after it held
             // aside, is on show and is no word: the words before it alone are not the key.
             if w.unfinished() {
-                return Err(Fault::NotInList {
-                    at: u16::try_from(w.committed() + 1).unwrap_or(u16::MAX),
-                    language,
+                let at = u16::try_from(w.committed() + 1).unwrap_or(u16::MAX);
+                return Err(if w.prefix().is_empty() {
+                    Fault::Empty { at }
+                } else {
+                    Fault::NotInList { at, language }
                 });
             }
             for i in w.committed_indices() {
@@ -422,16 +444,19 @@ impl State {
             }
             return Ok(out);
         }
-        // Counted by its box: a word emptied keeps its own.
-        for (k, word) in self.typed.split(' ').enumerate() {
+        // What is drawn in a box is the word in its place, and what is taken is the boxes in their
+        // order: an empty one with a word after it is none to pass over.
+        let typed = self.typed.trim_end_matches(' ');
+        if typed.is_empty() {
+            return Ok(out);
+        }
+        for (k, word) in typed.split(' ').enumerate() {
+            let at = u16::try_from(k + 1).unwrap_or(u16::MAX);
             if word.is_empty() {
-                continue;
+                return Err(Fault::Empty { at });
             }
             let Some(i) = words::typed_index(lang, word) else {
-                return Err(Fault::NotInList {
-                    at: u16::try_from(k + 1).unwrap_or(u16::MAX),
-                    language,
-                });
+                return Err(Fault::NotInList { at, language });
             };
             if !out.push(i) {
                 break;

@@ -648,7 +648,9 @@ impl crate::BackUp {
             } else {
                 EN.copy_check_passphrase_matches
             }))),
-            Some(Found::Differs(line)) => blocks.push(Block::Refused(Shown::plain(line))),
+            Some(Found::Differs(line) | Found::Refused(line)) => {
+                blocks.push(Block::Refused(Shown::plain(line)))
+            }
             None => {}
         }
         blocks.extend(self.copy_after(of, view));

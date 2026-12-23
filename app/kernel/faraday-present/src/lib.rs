@@ -117,7 +117,7 @@ pub use screen::{Drawn, GuideDrawn, NoteOn, ScreenModel, draw, note_on, refused_
 pub use session_press::{SearchPress, SessionPress, SessionRefusal, keys_wait};
 pub use stages::{Page, Present};
 pub use vault_words::{unlock_why, vault_error, vault_export_error, vault_stopped};
-pub use words::{Grid, word_grid};
+pub use words::{Grid, word_fault, word_grid};
 
 #[cfg(test)]
 mod gate_tests;

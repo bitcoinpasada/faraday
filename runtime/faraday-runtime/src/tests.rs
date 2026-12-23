@@ -3002,6 +3002,7 @@ fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
         edges: Vec::new(),
         band: lines.then_some((10, 50)),
         keys: keys.clone(),
+        reach: None,
     });
     ui.typing_here(Press(false), keys);
 }

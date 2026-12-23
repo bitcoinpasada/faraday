@@ -54,6 +54,9 @@ pub(crate) enum Found {
     Matches,
     /// The copy differs, as the line says.
     Differs(Text),
+    /// The words typed are not a copy to compare yet, as the line says: a box is empty, or its
+    /// word is on no list. It goes with the next key or press.
+    Refused(Text),
 }
 
 /// What a copy item shows through the reveal part, each behind its own device check: seed `i`'s
@@ -405,6 +408,9 @@ impl Copy {
         let Some(place) = place else {
             return false;
         };
+        if matches!(self.found, Some(Found::Refused(_))) {
+            self.found = None;
+        }
         let keys = cx.view.session.keys();
         let electrum = self.electrum;
         let Some(check) = self.check_mut(of) else {
@@ -415,15 +421,20 @@ impl Copy {
                 if check.taken() < check.count() {
                     return false;
                 }
+                let Some(grid) = check.grid_mut() else {
+                    return false;
+                };
+                let typed = match grid.take_indices() {
+                    Ok(typed) => typed,
+                    // Said, with every word kept: the box named is put right and compared again.
+                    Err(fault) => {
+                        self.found = Some(Found::Refused(faraday_present::word_fault(fault)));
+                        return false;
+                    }
+                };
                 let read = if electrum {
-                    faraday_copy_check::electrum_words_match(keys, place, check)
+                    faraday_copy_check::electrum_words_match(keys, place, &typed)
                 } else {
-                    let Some(grid) = check.grid_mut() else {
-                        return false;
-                    };
-                    let Ok(typed) = grid.take_indices() else {
-                        return false;
-                    };
                     keys.words_match(cx.compute, place, typed.as_slice())
                 };
                 match read {
@@ -654,7 +665,7 @@ impl crate::BackUp {
                 }
                 self.copy_settle(of, &cx.view, faraday_plan::What::seed_qr(i));
             }
-            Found::Differs(_) => {
+            Found::Differs(_) | Found::Refused(_) => {
                 let marks = self.marks_mut();
                 match marks.misses.iter_mut().find(|(s, _)| *s == i) {
                     Some((_, n)) => *n = n.saturating_add(1),

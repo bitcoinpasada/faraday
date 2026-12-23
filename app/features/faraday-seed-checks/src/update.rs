@@ -560,8 +560,8 @@ fn words(f: &mut Flow) {
     let lang = f.language();
     let idx = match f.ways.grid_mut().take_indices() {
         Ok(idx) => idx,
-        Err(grid::Fault::NotInList { at, language }) => {
-            f.problem = Some(Problem::NotInList { at, language });
+        Err(fault) => {
+            f.problem = Some(Problem::from(fault));
             return;
         }
     };
@@ -1422,6 +1422,7 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
     }
     match field {
         Field::Words if f.open == step::SEED && f.types_words() => {
+            f.problem = None;
             let _ = grid::update(f.ways.grid_mut(), grid::Msg::Key(key, false), cx);
         }
         Field::Line if f.open == step::SEED && f.takes_parts() => {

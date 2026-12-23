@@ -143,6 +143,8 @@ pub(crate) enum Problem {
     },
     /// The word in this place is on no word of the list at this place.
     NotInList { at: u16, language: u8 },
+    /// A box of the words is empty, with a word after it: its place.
+    EmptyBox(u16),
     /// The words are not a mnemonic: a count, a checksum.
     Mnemonic(bip39::Error),
     /// What was typed is no part of the key.
@@ -158,6 +160,17 @@ pub(crate) enum Problem {
     /// Words on the Electrum form that are no Electrum seed Faraday reads: a pre-2.0 seed, a 2FA
     /// seed, or none (`docs/KEY-FORMS.md` §8.1).
     Electrum(faraday_bip::electrum::Error),
+}
+
+impl From<faraday_word_grid::Fault> for Problem {
+    fn from(fault: faraday_word_grid::Fault) -> Problem {
+        match fault {
+            faraday_word_grid::Fault::NotInList { at, language } => {
+                Problem::NotInList { at, language }
+            }
+            faraday_word_grid::Fault::Empty { at } => Problem::EmptyBox(at),
+        }
+    }
 }
 
 /// Add a key's state.

@@ -101,7 +101,15 @@ A field has the whole of this only when it is (a) a `typing_target`,
   within a word and on past its edge into the next cell, a press on a
   cell puts it there, and an edit is made in place (`edit::splice_text`),
   what follows held in a `SecretText`, no word completed part way
-  through but by a press on one of its candidates, which puts the caret back at the end. A word shown as bullets shows the caret at its end. A list
+  through but by a press on one of its candidates, which puts the caret back at the end. What is drawn in a box is the word
+  in its place, and what is taken is the boxes in their order: a word
+  emptied keeps its box, and an empty box with a word after it is refused
+  by its number (`Fault::Empty`). Backspace at a word's first letter leaves
+  the word before it alone and closes an empty box before it, as Delete in
+  the empty box does. Space at a word's end goes on to the next word; at a
+  word's first letter it opens an empty box before it, for a word left out.
+  A press anywhere in a box is that box's, and in one past the words the end
+  of what is typed. A word shown as bullets shows the caret at its end. A list
   typed on its own keyboard holds words taken and the keys of the one
   being typed: the caret moves within those keys, and past their edge a
   word taken earlier is opened again in its cell (`WordEntry::open_word`)

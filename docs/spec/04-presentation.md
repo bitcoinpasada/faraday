@@ -1730,8 +1730,8 @@ A key goes, in order:
 - **Rule V30.** No feature, composite or area routes keys by page or step: the root sends a key
   to the focused field, and the field's `keys` names the press, one press per field. Held by
   `lint-layers`' ratchet (`tools/lint-layers-v30.json`, counts only fall): each `KeyFn::root()`
-  in an app crate and each call of `pass_model(` (the passphrase wrapper that declares no route)
-  is a field off the route.
+  in an app crate is a field off the route. A passphrase's model takes its route
+  (`pass_model_keyed`): there is none without.
   What a page types with no field drawn (Add randomness's coins and cards, a key made on Make a wallet's card, the codex32 worksheet's
   entry, the dice entry's number of rolls) still comes through `Root::input`, by page.
   Scan's read card declares none (`KeyFn::root()`) and needs none: its masked field shows what was
@@ -1746,7 +1746,7 @@ A key goes, in order:
   hidden there, it stays down until a field is pressed, Show keyboard is, or the page is left. A
   path's keyboard that is never asked for (`KeyKind::PathByHand`, Explore's path box) comes up by
   the button alone, and that of a field on a page with more to press that it would cover
-  (`KeyKind::TextOnPress`: Set the time, Core wallet's passphrase, the codex32 identifier, rolls
+  (`KeyKind::TextOnPress`: Set the time, Core wallet's passphrase, Add a key's passphrase, the codex32 identifier, rolls
   beside the dice faces) by a press on the field or the button. A letter typed with Shift on turns it off
   (`Keys::press`): the keyboard sends its own press after the field's (`Ui::keyboard_follows`);
   the address keyboard's Shift, which is base58, stays on. Its keys are

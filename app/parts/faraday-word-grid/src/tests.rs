@@ -158,31 +158,64 @@ fn a_candidate_takes_the_place_of_the_word_the_caret_is_in() {
     assert!(hidden.candidates().is_empty());
 }
 
-/// Invariant: A word of a Latin list erased letter by letter keeps its place, empty, however often Backspace is pressed, and a word typed there goes in between the two beside it; a word after it that is on no list is still named by its box.
-/// Regression: The empty place closed, so the next letters were added to the word before, or the refusal named the box of another word.
+/// Invariant: A word of a Latin list erased letter by letter keeps its box, empty, and while a word stands after it the words are refused by that box; a word typed there goes in between the two beside it.
+/// Regression: The empty box was passed over, so words taken out of their places were taken in another order with nothing said.
 /// Owner: app
 #[test]
-fn an_emptied_word_keeps_its_place() {
+fn an_empty_box_with_a_word_after_it_is_refused_by_its_place() {
     let mut s = english();
-    keys(&mut s, "zoo act zzz ");
+    keys(&mut s, "zoo act add ");
     send(&mut s, Msg::Place(7));
     for _ in 0..5 {
         key(&mut s, Key::Backspace);
     }
-    assert_eq!(given(&mut s), Err(Fault::NotInList { at: 3, language: 0 }));
+    assert_eq!(given(&mut s), Err(Fault::Empty { at: 2 }));
     keys(&mut s, "ab");
     send(&mut s, Msg::Pick(0));
-    assert_eq!(s.typed(), "zoo abandon zzz ");
+    let words = ["zoo", "abandon", "add"].map(index);
+    assert_eq!(given(&mut s), Ok(words.to_vec()));
+    // Emptied with none after it, a box is no word left out.
+    send(&mut s, Msg::Place(15));
+    for _ in 0..3 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(given(&mut s), Ok(words[..2].to_vec()));
 }
 
-/// Invariant: With a real keyboard a Space at a word's end, the caret there, opens a place for another word after it.
-/// Regression: The Space was dropped, so a word left out could be put in only by typing every word after it again.
+/// Invariant: Backspace at a word's first letter leaves the word before it alone, however often it is pressed; an empty place before it is closed.
+/// Regression: The word was glued to the one before it, every word after it moved up a box, and the letters keyboard has no Space to part the two.
 /// Owner: app
 #[test]
-fn a_space_at_a_words_end_makes_room_for_another() {
+fn backspace_at_a_words_first_letter_never_reaches_the_word_before() {
+    let mut s = english();
+    keys(&mut s, "zoo abandon act ");
+    send(&mut s, Msg::Place(8));
+    for _ in 0..9 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(s.typed(), "zoo don act ");
+    send(&mut s, Msg::Place(7));
+    for _ in 0..9 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(s.typed(), "zoo  act ");
+    send(&mut s, Msg::Place(5));
+    for _ in 0..9 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(given(&mut s), Ok(["zoo", "act"].map(index).to_vec()));
+}
+
+/// Invariant: With a real keyboard a Space at a word's end goes on to the next word and makes no box between them; a second one, at that word's first letter, opens a box before it for a word left out.
+/// Regression: The Space that ends a word corrected in the middle left an empty box after it, so an ordinary correction was refused at Add.
+/// Owner: app
+#[test]
+fn a_space_goes_on_to_the_next_word_and_a_second_makes_room() {
     let mut s = english();
     keys(&mut s, "zoo act ");
     send(&mut s, Msg::Place(3));
+    keys(&mut s, " ");
+    assert_eq!((s.typed(), s.at()), ("zoo act ", Some(4)));
     keys(&mut s, " add");
     let words = ["zoo", "add", "act"].map(index);
     assert_eq!(given(&mut s), Ok(words.to_vec()));
@@ -364,7 +397,7 @@ fn a_word_not_finished_is_no_end_of_the_words() {
     for _ in 0..3 {
         key(&mut s, Key::Backspace);
     }
-    refused(&mut s, 13);
+    assert_eq!(given(&mut s), Err(Fault::Empty { at: 13 }));
     // Typed whole again, the words after it stand as they were.
     keys(&mut s, "abandon ");
     assert_eq!(given(&mut s), Ok(all));

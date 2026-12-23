@@ -516,8 +516,8 @@ fn add_words(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let lang = state.ways.grid().language();
     let idx = match state.ways.grid_mut().take_indices() {
         Ok(idx) => idx,
-        Err(grid::Fault::NotInList { at, language }) => {
-            state.problem = Some(Problem::NotInList { at, language });
+        Err(fault) => {
+            state.problem = Some(Problem::from(fault));
             return Effects::none();
         }
     };

@@ -11,7 +11,7 @@ use faraday_organisms::{
 };
 use faraday_port::values::Typed;
 use faraday_text::Text;
-use faraday_word_grid::{Board, Read};
+use faraday_word_grid::{Board, Fault, Read};
 
 /// What a screen declares of its word grid: how a press on each part of it is its own press.
 pub struct Grid<'g, A> {
@@ -47,6 +47,27 @@ fn keyboard_of(board: Board) -> (KeyboardKind, KeyKind) {
         Board::Jamo => (KeyboardKind::Jamo, KeyKind::Jamo),
         Board::Pinyin => (KeyboardKind::Pinyin, KeyKind::Pinyin),
         Board::Zhuyin => (KeyboardKind::Zhuyin, KeyKind::Zhuyin),
+    }
+}
+
+/// What a refusal of the words typed says, naming the box: every screen that takes the words says
+/// it.
+#[must_use]
+pub fn word_fault(fault: Fault) -> Text {
+    let s = &faraday_strings::EN;
+    match fault {
+        Fault::NotInList { at, language } => Text::fill(
+            s.forms_word_not_in_list,
+            &[
+                &Text::num(u64::from(at)),
+                &Text::of(
+                    faraday_word_grid::LANGUAGES
+                        .get(usize::from(language))
+                        .map_or("", |l| l.name()),
+                ),
+            ],
+        ),
+        Fault::Empty { at } => Text::fill(s.forms_word_box_empty, &[&Text::num(u64::from(at))]),
     }
 }
 

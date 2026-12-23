@@ -199,6 +199,7 @@ fn edges<A: Pressed>(
         edges,
         band: Some(band),
         keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
+        reach: None,
     });
 }
 
@@ -272,6 +273,7 @@ fn cells<A: Pressed>(
             Role::OnSurfaceVariant,
             &(k + 1).to_string(),
         );
+        let noted = ui.fields.len();
         if let Some(cell) = cells.get(k) {
             cell_word(
                 ui,
@@ -284,6 +286,12 @@ fn cells<A: Pressed>(
             );
         } else if let Some(a) = &press {
             edges(ui, (cx + cut.text_x, cy, cell_h), (*end, &[0.0]), a);
+        }
+        // A press anywhere in a box is that box's.
+        let half = cut.gap / 2.0;
+        let reach = (ui.px(cx - half + ui.ox), ui.px(cx + cellw + half + ui.ox));
+        for f in &mut ui.fields[noted..] {
+            f.reach = Some(reach);
         }
     }
     let rows_h = boxes.div_ceil(cut.cols) as f32 * pitch;
@@ -561,6 +569,34 @@ mod tests {
             assert!(edges.windows(2).all(|w| w[0] < w[1]), "{edges:?}");
         }
         assert_eq!(run(Offered::No), (0, Vec::new()));
+    }
+
+    /// Invariant: A press anywhere in a box puts the caret in that box's word, also where the end of the word in the next box is nearer.
+    /// Regression: The nearest edge across took the press, so one at an empty box's left edge went to the end of the word before it.
+    /// Owner: kit
+    #[test]
+    fn a_press_in_a_box_is_that_boxs() {
+        let mut c = canvas(160);
+        let mut store = MotionStore::new();
+        let pointer = at_rest(None);
+        let mut ui: Ui<'_, P> = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+        let mut model = typed(Offered::Yes(P(9)));
+        if let WordGridModel::Cells { keys, .. } = &mut model {
+            *keys =
+                faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private).placed(|p| P(p.to as _));
+        }
+        draw(&model, &mut ui, (0.0, 0.0, 400.0));
+        let out = ui.finish();
+        let boxes: Vec<_> = out.hits.iter().map(|h| h.rect).collect();
+        // The left and right edge of the first three boxes: "abandon", "ability" and an empty one.
+        for (n, places) in [(0, 0..=7), (1, 8..=15), (2, 15..=15)] {
+            let r = boxes[n];
+            for x in [r.x + 1, r.right() - 2] {
+                let at = out.place_at(&P(9), (x, r.y + r.h / 2), false);
+                let at = at.expect("the grid keeps its caret").0;
+                assert!(places.contains(&(at as usize)), "box {n} at {x}: {at}");
+            }
+        }
     }
 
     /// Invariant: On a small panel each pill of the word being typed takes its press on a touch target, whatever stands over and under its rows.
