@@ -2,13 +2,13 @@
 
 **Kind:** Spec
 **Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the sheet it begins on in `app/owners/faraday-gpg` and the flow in `app/features/faraday-backup-flow`; the public key and the paperkey scanned as codes, and the paperkey shown as a code
-**Open:** the code this document cites is at `next`'s paths, and the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4); §8 and §9 are `main`'s text, not checked against `next`; of §4.2 and §4.5, the flow's chip, Done's way to the key's page, the wrap after 11 bytes, and a small panel's step opening with the keyboard down are not built
+**Open:** of §4.2 and §4.5, the flow's chip, Done's way to the key's page, the wrap after 11 bytes, and a small panel's step opening with the keyboard down are not built
 
 A person whose GPG key's vault is lost, but who wrote down its paperkey,
 brings the key back into a vault and signs with it again (F169). The
 paperkey is shown on the key's page, behind its eye (F32, F123); with its public
 key it rebuilds the key in GnuPG (`paperkey --pubring … --secrets …` and
-`gpg --import`, as Learn's GPG page said) and, as this
+`gpg --import`, as `main`'s Learn page on GPG said) and, as this
 document says, in Faraday.
 
 The owner's ask (2026-10-15):
@@ -482,14 +482,12 @@ certificate. Restore does not ask for the time first (decision 58).
 - Drawing reads the restore's public state kept on the flow (the lines'
   states, the count, the error), updated at each event; the
   certificate's facts are read once when it is chosen and kept with it.
-  The budget tests in `faraday/faraday-core/src/work/budget/` gain a
-  key press in step 4 that does no costly work.
 
 ### 7.3 Strings
 
 In `core/faraday-strings/src/en/`, prefix `gpg_restore_`.
 
-The revoked line reuses the key page's. The Learn page carries the why
+The revoked line reuses the key page's. The guide page carries the why
 (§9).
 
 ## 8. Tests
@@ -571,55 +569,55 @@ tools themselves fail where they are missing, as
 18. Renew and Make a revocation on the restored record give the same
     certificate and revocation as on the original.
 
-**The flow** (`faraday/faraday-core/tests/all/gpg.rs`):
+**The lines** (`app/parts/faraday-paperkey/src/tests.rs`):
 
-19. A certificate in Files, Restore from its paperkey, the plan, the
-    vaults, the lines typed as key presses: a mistyped line shows its
-    error and does not advance; once fixed, the flow goes on; **Restore
-    the key** saves into every vault of the plan; the key's page shows
-    the same fingerprint and signs at once.
-20. A lock at step 4 wipes the lines; the flow comes back to step 4
-    with the certificate and asks for line 1 again.
-21. The key already in an open vault: refused, nothing saved.
-22. A budget test: a key press on step 4 does no costly work.
-23. The sheet with no public key in Files: **Scan the public key**; a
-    code that is not a public key named on the scanner and filed
-    nowhere; the certificate's code filed as `{name}-{fp8}.asc` and the
-    flow open on it; an RSA key's code filed and the sheet saying why
-    (`faraday/faraday-core/tests/all/gpg_restore.rs`).
+19. A mistyped line shows its error, keeps what was typed and does not
+    advance; every line typed, or the whole read from a code, restores
+    the key its public key names; a code is taken once for each ask.
+
+**The flow** (`app/features/faraday-backup-flow/src/tests/gpg_restore.rs`,
+and through the whole app `app/products/faraday-device-product/src/tests/gpg_restore.rs`,
+`gpg_scan.rs`, `domain_words.rs` and `home_landing.rs`):
+
+20. A certificate in Files, Restore from its paperkey or a row of the
+    sheet, the plan, the vaults, the lines typed as key presses;
+    **Restore the key** saves into every vault of the plan, and the key
+    waits for no backup, so it signs at once.
+21. A lock, Cancel and another flow shown forget the lines; the flow
+    comes back with the certificate and asks for line 1 again. A stick
+    put in empties the line being typed and keeps those checked.
+22. The key already in an open vault: refused in the vault's words,
+    nothing saved.
+23. The sheet's **Scan the public key**: a code that is not a public key
+    named on the scanner and filed nowhere; the certificate's code filed
+    and the flow open on it; one not restored here filed and the sheet
+    saying why. Home's Scan files the certificate, says so and leaves
+    **Restore from its paperkey** in its menu (F356).
 24. paperkey 1.6's printed lines and its raw form, scanned at step 4,
     fill every line and restore the key that typing them restores; a
     code with a digit changed is refused at its line, a byte of the raw
     form changed by the whole's CRC, a code cut before its CRC line and
     another key's code are refused, and the lines typed before are kept
-    (`core/faraday-keys/tests/it/vault.rs`, and the flow in
-    `faraday/faraday-core/tests/all/gpg_restore.rs`).
+    (`core/faraday-keys/tests/it/vault.rs`).
 
 **Fuzzing:** two targets in `fuzz/fuzz_targets/`, beside
 `pgp_armor`: `pgp_paperkey.rs`, the paperkey text and raw readers, and
 `pgp_restore.rs`, the certificate reader with the restore over arbitrary
 entries (`fuzz/README.md`).
 
-**Snapshots:** a tour, gpg-restore, of the sheet and its scanner, the
-plan card with the public key and line 1, step 4 before a line with **Scan the paperkey**,
-with a line checked, one typed and one in error, and a refusal, at the
-sizes `docs/LAYOUT.md` names. The scanners' routing is fuzzed by
+The scanners' routing is fuzzed by
 `fuzz/faraday/fuzz_targets/app_scanned.rs`, which opens each scan purpose.
 
 F79's cross-check has no OpenPGP reference; GPG is judged by GnuPG and
 paperkey themselves (F32), and these tests are that.
 
-## 9. Learn and Guide
+## 9. Guide
 
-Learn's GPG page, "Restoring a key from its paperkey", said
-how a key comes back: why the public key is needed and how it comes in
-(a stick, a file from elsewhere or its code), the ways in, the seven
-lines and what is typed on each, a paperkey scanned as a code, what a
-line that does not end by itself means, what Restore the key checks,
-and that only keys Faraday made, with no passphrase, are restored. On
-the backup flow's screen while it restores a GPG key, Learn opens on
-that page. "The paperkey" keeps the GnuPG commands for a computer that
-is not Faraday.
+The guide's page, `docs/guide/gpg-restore.md`, says how a key comes back:
+what the sheet lists and how a public key comes in, the plan, the lines
+and what ends each, a paperkey scanned as a code, what is refused, and
+that only a key of Faraday's shape is restored. On the backup flow's
+screen for a GPG key, the guide opens on that page, at the step shown.
 
 ## 12. Moving a key to a vault on another machine
 
