@@ -765,6 +765,11 @@ fn secrets(state: &mut State, msg: faraday_secrets::Msg, cx: &Ctx<'_>) -> Effect
     };
     <faraday_secrets::State as AtLock>::at_lock(&mut state.secrets);
     let made = state.recording.take();
+    // Where the secret went is said, as the sheet that asked is gone.
+    let fx = match crate::sheet::saved(&finished, &cx.view) {
+        Some(saved) => fx.note(saved),
+        None => fx,
+    };
     match (finished, made) {
         // The files are written: the set is on its key now.
         (F::SavedToVault { .. } | F::Unprotected { .. }, Some(made)) => {
