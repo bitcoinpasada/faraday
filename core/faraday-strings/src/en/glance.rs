@@ -183,6 +183,10 @@ macro_rules! words_glance {
     glance_sheet_check_seed_copy: "Check a copy of this seed",
     /// Text in `view`.
     glance_sheet_its_passphrase: "Its passphrase",
+    /// Text in `key_lines`: a key node's way to the check of its passphrase.
+    glance_check_its_passphrase: "Check its passphrase",
+    /// Text in `pass_check`, while the key the passphrase makes is worked out.
+    glance_checking_passphrase: "Checking the passphrase",
     /// Row in `view`.
     glance_sheet_show_key_xpub: "Show its xpub",
     /// Text in `view`.

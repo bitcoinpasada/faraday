@@ -917,10 +917,10 @@ composite is the one place the hand-over is written, and its test is one routing
   board: the flow template has no step-sheet slot, and the wallets area, which carries a page's
   sheets, is not changed here), the vault's name typed in its box (the plan record keeps no vault name),
   the Tab walk limited to the chips' dots (Tab walks every control; the ring on the dots is the atoms' own), the sheet-waiting
-  save without encryption, a tour that reaches the board, and the structure chart's backup row (the
-  chart organism draws a node's last-check line, To check, Older copy, Set the time and a node that
-  opens ending in a chevron, but the wallets area builds the chart and feeds it no backup row, no
-  node's sheet and no open vault's chart: the clock's check and a place's last check are not fed to it);
+  save without encryption, a tour that reaches the board, and of the structure chart an open vault's
+  own chart, a place's Older copy, and in a node's sheet a place's Rename, the ways to its
+  checklist item (Change in the plan, the envelope, Write it again, Type and Scan my copy),
+  and the sheet beside the chart on a wide window;
   the plan's questions; the
   item cards (the shown seed and SeedQR, the typed-back check of the words, the
   passphrase and the Seed XOR parts, the scan, the vault, seed files, sheets, public

@@ -12,6 +12,7 @@ mod flows;
 mod held_tests;
 mod model;
 mod msg;
+mod notes;
 mod page;
 mod present;
 mod state;

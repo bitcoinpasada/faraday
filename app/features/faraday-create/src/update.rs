@@ -985,8 +985,12 @@ impl MakeWallet {
                 }
                 FlowFx::<MakeWallet>::none()
             }
+            // A wallet still being made keeps what it has, as `main`'s did, and is the one the
+            // money moves to; a finished one gives way to a new one.
             Own::MoveFrom(id) => {
-                AtLock::at_lock(self);
+                if self.draft.built() {
+                    AtLock::at_lock(self);
+                }
                 self.draft.moving = Some(id);
                 FlowFx::<MakeWallet>::none()
             }

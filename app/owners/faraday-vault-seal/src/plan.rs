@@ -480,6 +480,19 @@ pub fn prepare_notes(
                 add.push(Note::Checked(at, what, date.duplicate()));
             }
         }
+        NoteEdit::KeyChecked(fp, date) => {
+            notes.retain(|(_, n)| !matches!(n, Some(Note::KeyChecked(f, _)) if f == fp));
+            add.push(Note::KeyChecked(*fp, date.duplicate()));
+        }
+        // One mark a thing: a later one replaces it.
+        NoteEdit::Marked { things, mark } => {
+            for &(at, what) in things {
+                notes.retain(
+                    |(_, n)| !matches!(n, Some(Note::Marked(a, x, _)) if *a == at && *x == what),
+                );
+                add.push(Note::Marked(at, what, *mark));
+            }
+        }
         NoteEdit::Holder(fp, name) => {
             notes.retain(|(_, n)| !matches!(n, Some(Note::Holder(f, _)) if f == fp));
             if !name.is_empty() {
@@ -539,6 +552,11 @@ pub fn notes_of(edit: &faraday_kernel::vaults::NoteEdit) -> Vec<Note> {
         NoteEdit::Check { things, date } => things
             .iter()
             .map(|&(at, what)| Note::Checked(at, what, date.duplicate()))
+            .collect(),
+        NoteEdit::KeyChecked(fp, date) => vec![Note::KeyChecked(*fp, date.duplicate())],
+        NoteEdit::Marked { things, mark } => things
+            .iter()
+            .map(|&(at, what)| Note::Marked(at, what, *mark))
             .collect(),
         NoteEdit::Holder(fp, name) if !name.is_empty() => vec![Note::Holder(*fp, name.duplicate())],
         NoteEdit::VaultName(v, name) if !name.is_empty() => {

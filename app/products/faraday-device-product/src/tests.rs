@@ -306,6 +306,7 @@ mod vault_stick;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
+mod wallet_chart_marks;
 mod wallet_chart_vault_key;
 mod wallet_hand_tick;
 mod wallet_sheet;

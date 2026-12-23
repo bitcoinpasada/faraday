@@ -586,6 +586,7 @@ fn plan_refusal_words(why: faraday_kernel::vaults::PlanRefusal) -> Text {
     Text::of(match why {
         PlanRefusal::NoVault | PlanRefusal::Unwritable => EN.vaults_cannot_write,
         PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
+        PlanRefusal::NotCurrent => EN.chart_edit_not_current,
         PlanRefusal::NoRoom => EN.vaults_slot_too_small,
         PlanRefusal::Short { need, free } => {
             return faraday_present::memory_short(&EN, need, free);
