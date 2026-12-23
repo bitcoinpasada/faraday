@@ -41,6 +41,8 @@ struct TestSession {
     /// The key the Published words caution waits on (`with_published_key`): the place of its
     /// seed, whether it is a sample and whether it was written online.
     published: Option<(usize, bool, bool)>,
+    /// What every loaded key carries of a corrected codex32 string (`with_key_mark`).
+    key_mark: Option<session::Mark>,
 }
 
 /// The vaults as the Lock sheet reads them: none open, the vaults a sealing Lock cannot seal and
@@ -158,6 +160,10 @@ impl session::Read for TestSession {
         })
     }
 
+    fn key_mark(&self, _fp: faraday_bip::keys::Fingerprint) -> Option<session::Mark> {
+        self.key_mark
+    }
+
     fn published_pending(&self) -> Option<faraday_kernel::KeyId> {
         self.published.map(|(n, ..)| published_id(n))
     }
@@ -248,6 +254,8 @@ pub struct TestView {
     started: Started,
     held: u32,
     published: Option<(usize, bool, bool)>,
+    /// What every loaded key carries of a corrected codex32 string (`with_key_mark`).
+    key_mark: Option<session::Mark>,
     outbox: Vec<String>,
     /// The Inbox's files, by name and kind (a test answers the read of one itself).
     inbox: Vec<(String, session::FileKind)>,
@@ -346,6 +354,7 @@ impl TestView {
                 wallets: Vec::new(),
                 edits: faraday_kernel::Edits::NONE,
                 published: None,
+                key_mark: None,
             }),
             vaults: Box::new(shared::Empty::new()),
             settings: facts::settings(),
@@ -374,6 +383,7 @@ impl TestView {
             started: Started::Power,
             held: 0,
             published: None,
+            key_mark: None,
             outbox: Vec::new(),
             inbox: Vec::new(),
             timestamps: Vec::new(),
@@ -617,6 +627,7 @@ impl TestView {
             wallets,
             edits: self.edits,
             published: self.published,
+            key_mark: self.key_mark,
         });
         self.rebuild_vaults();
     }
@@ -876,6 +887,14 @@ impl TestView {
             self.seeds.push(faraday_testkit::test_seeds()[0]);
         }
         self.published = Some((0, sample, made_online));
+        self.rebuild_session();
+        self
+    }
+
+    /// Every loaded key's strings went in by a correction that left `mark` (`docs/CODEX32.md` §8.4).
+    #[must_use]
+    pub fn with_key_mark(mut self, mark: session::Mark) -> Self {
+        self.key_mark = Some(mark);
         self.rebuild_session();
         self
     }

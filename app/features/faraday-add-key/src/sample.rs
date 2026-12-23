@@ -227,6 +227,7 @@ fn pasted_line(state: &mut State, text: &SecretText, cx: &Ctx<'_>) -> Effects<Ms
     state.problem = None;
     if ways::paste(&mut state.ways, text, cx) {
         state.already = false;
+        state.checking.forget();
         // A paste is typing: the sample aid is gone for the visit.
         state.sample.typed = true;
         if state.form() == Form::Xprv {

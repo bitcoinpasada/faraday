@@ -1171,7 +1171,7 @@ fn the_seed_step_offers_the_vaults_ways_to_its_seed() {
 }
 
 /// An open vault that keeps the seed of one key, as the vaults' owner reads it.
-struct Shelf(
+pub(crate) struct Shelf(
     faraday_keys::vault::OpenVaults,
     [faraday_kernel::vaults::VaultKeys; 1],
 );
@@ -1191,6 +1191,19 @@ impl Shelf {
             wallet_keys: Vec::new(),
         };
         Shelf(store, [read])
+    }
+
+    /// An open vault that keeps the codex32 string `text`.
+    pub(crate) fn of_codex32(text: &str) -> Shelf {
+        use faraday_vault::records::{field, kind};
+        let fp = faraday_bip::keys::Fingerprint([0x73, 0xc5, 0xda, 0x0a]);
+        let mut shelf = Shelf::keeping(fp);
+        let record = faraday_vault::Record::new(kind::CODEX32_SHARE)
+            .with(field::CODEX32_STRING, text.as_bytes())
+            .with(field::CODEX32_KEY, &fp.0);
+        let vault = shelf.1[0].vault;
+        shelf.0.insert(vault, record).expect("kept");
+        shelf
     }
 }
 
@@ -1406,9 +1419,9 @@ fn not_kept(s: &State) -> Option<NotKept> {
     })
 }
 
-/// Add a key opened for string C of set "name", with C typed and not proved.
-fn with_string_c(view: &TestView) -> State {
-    use faraday_kernel::session::{StringTaken, WantedString};
+/// Add a key opened for string C of set "name".
+pub(crate) fn for_string_c(view: &TestView) -> State {
+    use faraday_kernel::session::WantedString;
     let mut s = State::new();
     let begun = crate::Begin::for_string(WantedString {
         key: faraday_bip::keys::Fingerprint([1, 2, 3, 4]),
@@ -1422,6 +1435,13 @@ fn with_string_c(view: &TestView) -> State {
     for msg in [Msg::Begin(begun), Msg::FormKept(Form::Codex32.code())] {
         let _ = route::<AddKey>(&mut s, msg, &view.ctx());
     }
+    s
+}
+
+/// The same with C typed and not proved.
+fn with_string_c(view: &TestView) -> State {
+    use faraday_kernel::session::StringTaken;
+    let mut s = for_string_c(view);
     let given = seen(route::<AddKey>(
         &mut s,
         Msg::Press(Press::Recover),

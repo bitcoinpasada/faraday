@@ -164,7 +164,14 @@ fn loose<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Vec<Face<'s, Pre
         .map(|k| Face {
             mark: Mark::Beside(Icon::Keys.into()),
             name: Shown::made(k.display_name()),
-            line: Shown::plain(s.app_wallet_from_key),
+            line: match view.session.key_mark(k.fingerprint) {
+                Some(mark) => Shown::made(Text::of(&format!(
+                    "{} \u{b7} {}",
+                    faraday_present::correction::mark_words(mark),
+                    s.app_wallet_from_key
+                ))),
+                None => Shown::plain(s.app_wallet_from_key),
+            },
             warn: false,
             tags: Vec::new(),
             offered: gate(state, view, Press::FromKey(k.fingerprint)),

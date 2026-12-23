@@ -3261,7 +3261,10 @@ fn a_moving_session_refuses_every_other_way_in() {
     assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
     let check = flow.check_take().expect("the check holds a key");
     let changes = [
-        Change::KeepCheck(session::KeepCheck(check)),
+        Change::KeepCheck(session::KeepCheck {
+            taken: check,
+            mark: None,
+        }),
         Change::AddFound(session::AddFound {
             key: KeyId::minted(1),
             suffix: words(),
@@ -5379,7 +5382,8 @@ fn keep_check(
     from: &mut faraday_keys::Keys,
 ) -> seen_type::Seen {
     let taken = from.check_take().expect("the check holds a key");
-    give(state, cx, n, Change::KeepCheck(session::KeepCheck(taken)))
+    let keep = session::KeepCheck { taken, mark: None };
+    give(state, cx, n, Change::KeepCheck(keep))
 }
 
 /// Invariant: Keep this key for a check of words, of words with a passphrase or of a master seed loads the key checked, as Add a key loads it, and the flow's store gives it up and holds no check after.
@@ -5413,6 +5417,26 @@ fn a_kept_check_joins_the_session_and_leaves_the_flows_store_empty() {
         )));
     }
     assert_eq!(state.store.keys().len(), 3);
+}
+
+/// Invariant: A check kept with the mark of a corrected codex32 string leaves the key carrying it.
+/// Regression: Keep this key dropped the mark, so a key of a string nobody read again looked like any other.
+/// Owner: app
+#[test]
+fn a_kept_check_of_a_corrected_string_carries_its_mark() {
+    use faraday_kernel::session::Mark;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
+    let read = flow.check_read_seed(cx.compute, &[7u8; 32]);
+    let facts = read.map_err(|_| ()).expect("the check reads");
+    let taken = flow.check_take().expect("the check holds a key");
+    let mark = Some(Mark::Repaired);
+    let keep = session::KeepCheck { taken, mark };
+    let fx = give(&mut state, &cx, 1, Change::KeepCheck(keep));
+    assert!(kept(&fx).is_ok());
+    assert_eq!(state.store.mark_of(facts.fingerprint), mark);
 }
 
 /// Invariant: A key that is already loaded, and any key while a stick is attached, are refused as Add a key refuses them, and the check comes back whole for the flow to hold again.

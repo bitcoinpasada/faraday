@@ -20,7 +20,7 @@ fn read(view: &TestView) -> (String, String, String) {
     view.showing(|v, _| {
         let key = v.session.keys().all().next().expect("one key").clone();
         let list = crate::lock_read::keys(v, &EN);
-        let line = crate::pick::key_line(&key, &[], &EN);
+        let line = crate::pick::key_line(&key, None, &[], &EN);
         (
             list[0].line.as_str().to_owned(),
             line.as_str().to_owned(),
