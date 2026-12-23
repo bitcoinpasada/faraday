@@ -11,6 +11,7 @@ use faraday_ways_in::Press as Ways;
 use faraday_ways_in::correct::Press as Fix;
 
 use super::backup_flow_way_in::{after_the_lock, lock_now};
+use super::create_codex32::HAND_MADE;
 use super::stick_return::to_home;
 use super::{KeysPress, Run, keys_press, open_keys_page};
 use crate::Press;
@@ -43,7 +44,7 @@ fn says(run: &Run, what: &str) -> bool {
 
 /// Whether a key's row says its entry was corrected, where the window lists the keys: on a wide
 /// window the session pane beside Home, on the small panel Wallets.
-fn key_says_so(run: &mut Run, panel: bool) -> bool {
+fn key_says(run: &mut Run, panel: bool, marked: &str) -> bool {
     // Home draws no way to itself.
     let home = faraday_device::anchor(faraday_device::Page::Home);
     if run.page() != (home.scope, home.n) {
@@ -58,12 +59,33 @@ fn key_says_so(run: &mut Run, panel: bool) -> bool {
         );
         run.rest();
     }
-    let marked = EN.codex32_correct_entry_corrected;
-    says(run, marked) || run.page_lines().join(" ").contains(marked)
+    page_says(run, marked)
 }
 
-/// Invariant: A codex32 string with one wrong box, typed with Suggest corrections pressed, shows the box, gives the string back for editing at Back or Escape, takes the box typed again from the paper, by the keyboard on screen where there is no other, and loads the key; the key's row then says the entry was corrected, on a wide window's session pane and on the small panel, until a lock.
-/// Regression: The correction stood in no form, so the string was only refused; or the re-entry took no key on the panel, or the key read as one typed right.
+fn key_says_so(run: &mut Run, panel: bool) -> bool {
+    key_says(run, panel, EN.codex32_correct_entry_corrected)
+}
+
+/// Whether the page says `what`, on screen or further down it.
+fn page_says(run: &mut Run, what: &str) -> bool {
+    says(run, what) || run.page_lines().join(" ").contains(what)
+}
+
+/// A key of the keyboard on screen.
+fn on_screen(key: Key) -> impl Fn(&Press) -> bool {
+    entry(move |p| matches!(p, A::Line(t) if t.by == KeyBy::Screen && t.key == key))
+}
+
+/// `text` with the boxes at `at` (from 0) each as `other` says.
+fn boxes_as(text: &str, at: &[usize], other: impl Fn(char) -> char) -> String {
+    let boxes = text.chars().enumerate();
+    boxes
+        .map(|(i, c)| if at.contains(&i) { other(c) } else { c })
+        .collect()
+}
+
+/// Invariant: A codex32 string with one wrong box is refused as before with nothing proposed; with Suggest corrections pressed it shows the box, gives the string back for editing at Back or Escape, takes the box typed again from the paper, by the keyboard on screen where there is no other, and loads the key; the key's row then says the entry was corrected, on a wide window's session pane and on the small panel, until a lock.
+/// Regression: The correction stood in no form, so the string was only refused, or one was offered unasked; or the re-entry took no key on the panel, or the key read as one typed right.
 /// Owner: app
 #[test]
 fn a_wrong_box_of_a_codex32_string_is_typed_again_and_the_key_says_so() {
@@ -73,14 +95,20 @@ fn a_wrong_box_of_a_codex32_string_is_typed_again_and_the_key_says_so() {
         run.watch_text();
         open_keys_page(&mut run, faraday_kernel::Tool::Codex32);
         run.rest();
-        run.bring_where(entry(|p| *p == A::Correct(Fix::Tick)));
-        run.rest();
-        run.bring_where(entry(|p| matches!(p, A::Ways(Ways::Field(_)))));
+        let line = entry(|p| matches!(p, A::Ways(Ways::Field(_))));
+        let mistyped = entry(|p| *p == A::Correct(Fix::Mistyped));
+        run.bring_where(&line);
         run.typed(&string);
         run.input(Input::Key(Key::Enter));
         run.rest();
+        assert!(page_says(&mut run, EN.codex32_form_secret_fails));
+        assert!(!run.draws_where(&mistyped), "nothing is proposed unasked");
+        run.bring_where(entry(|p| *p == A::Correct(Fix::Tick)));
+        run.rest();
+        run.bring_where(&line);
+        run.input(Input::Key(Key::Enter));
+        run.rest();
         // Back, and the keyboard's Escape, is Check the boxes: the string is back as typed.
-        let mistyped = entry(|p| *p == A::Correct(Fix::Mistyped));
         run.input(if panel {
             Input::Back
         } else {
@@ -88,7 +116,7 @@ fn a_wrong_box_of_a_codex32_string_is_typed_again_and_the_key_says_so() {
         });
         run.rest();
         assert!(!run.draws_where(&mistyped), "Back closes the correction");
-        run.bring_where(entry(|p| matches!(p, A::Ways(Ways::Field(_)))));
+        run.bring_where(&line);
         run.input(Input::Key(Key::Enter));
         run.rest();
         run.bring_where(&mistyped);
@@ -110,4 +138,96 @@ fn a_wrong_box_of_a_codex32_string_is_typed_again_and_the_key_says_so() {
         let mut next = after_the_lock(&run);
         assert!(!key_says_so(&mut next, true), "a lock drops the line");
     }
+}
+
+/// Invariant: On the small panel, by touch: `?` is on the keyboard while Suggest corrections is on and not otherwise, a string typed whole with it is taken from the checksum after its caution and says it is not checked; a string of a damaged paper is typed again after its repairs, by Enter over them, a wrong box refused and the right one taken, with no `?` on that keyboard; the key's row then says the repairs are unchecked.
+/// Regression: A box nobody can read had no key a person could find, or the `ms1` every string begins with had none; Enter did nothing over the repairs; or a string nothing checked read as one typed right.
+/// Owner: app
+#[test]
+fn unreadable_and_damaged_strings_are_repaired_by_touch_on_the_panel() {
+    let mut run = Run::start_at(480, 640, 286);
+    run.watch_text();
+    open_keys_page(&mut run, faraday_kernel::Tool::Codex32);
+    run.rest();
+    let line = entry(|p| matches!(p, A::Ways(Ways::Field(_))));
+    let fix = |f: Fix| entry(move |p| *p == A::Correct(f));
+    let unread = on_screen(Key::Char('?'));
+    run.bring_where(&line);
+    run.rest();
+    assert!(
+        run.draws_where(on_screen(Key::Char('1'))),
+        "the keyboard is up"
+    );
+    assert!(!run.draws_where(&unread), "no box is unreadable unasked");
+    run.bring_where(fix(Fix::Tick));
+    run.rest();
+    run.bring_where(&line);
+    run.rest();
+    for c in boxes_as(HAND_MADE[0], &[WRONG, 29], |_| '?').chars() {
+        run.touch_where(on_screen(Key::Char(c)));
+    }
+    run.touch_where(on_screen(Key::Enter));
+    run.rest();
+    run.bring_where(fix(Fix::Unreadable));
+    run.rest();
+    assert!(page_says(&mut run, EN.codex32_correct_from_checksum));
+    run.bring_where(fix(Fix::Take));
+    run.rest();
+    assert!(page_says(&mut run, EN.codex32_correct_repaired_not_checked));
+
+    let paper = char::from(HAND_MADE[1].as_bytes()[WRONG]);
+    let typed = if paper == 'q' { 'p' } else { 'q' };
+    run.bring_where(&line);
+    run.typed(&boxes_as(HAND_MADE[1], &[WRONG], |_| typed));
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    run.bring_where(fix(Fix::Damaged));
+    run.rest();
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    assert!(!run.draws_where(&unread), "the paper is read again");
+    run.touch_where(on_screen(Key::Char(typed)));
+    run.rest();
+    assert!(page_says(&mut run, EN.codex32_correct_differs));
+    run.touch_where(on_screen(Key::Char(paper)));
+    run.rest();
+    assert!(key_says(
+        &mut run,
+        true,
+        EN.codex32_correct_repairs_unchecked
+    ));
+}
+
+/// Invariant: With a proposal up, Back closes the sheet a Krux code read there opened and the proposal stays; Back again gives the string back as typed.
+/// Regression: Back dropped the proposal nobody could see and left the sheet up over the page.
+/// Owner: app
+#[test]
+fn back_closes_a_sheet_over_a_proposal_before_the_proposal() {
+    let (string, _) = mistyped();
+    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
+    open_keys_page(&mut run, faraday_kernel::Tool::Codex32);
+    run.rest();
+    run.bring_where(entry(|p| *p == A::Correct(Fix::Tick)));
+    run.rest();
+    run.bring_where(entry(|p| matches!(p, A::Ways(Ways::Field(_)))));
+    run.typed(&string);
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    super::seed_forms::tap(&mut run, entry(|p| *p == A::Ways(Ways::Scan)));
+    run.fixtures.camera_sees_qr(&super::krux_sheet::code());
+    run.rest();
+    let asked = super::krux_sheet::sheet(|_| true);
+    assert!(run.draws_where(&asked), "the code's sheet asks");
+    run.input(Input::Back);
+    run.rest();
+    assert!(!run.draws_where(&asked), "the sheet is away");
+    let mistyped = entry(|p| *p == A::Correct(Fix::Mistyped));
+    run.scroll_where(&mistyped);
+    assert!(run.draws_where(&mistyped), "the proposal stays");
+    run.input(Input::Back);
+    run.rest();
+    assert!(!run.draws_where(&mistyped), "Back again closes it");
+    let line = entry(|p| matches!(p, A::Ways(Ways::Field(_))));
+    run.scroll_where(&line);
+    assert!(run.draws_where(&line), "the string is back, on the page");
 }

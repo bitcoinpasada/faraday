@@ -9,8 +9,10 @@ use faraday_bip::codex32::{CORRECTION_BOUND, Refusal as Decoded};
 use faraday_kernel::session::Mark;
 use faraday_organisms::chart::LineModel;
 use faraday_organisms::content::Block;
+use faraday_organisms::keyboard::{KeyboardKind, key_bit};
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, FieldModel, KeyFn, Offered, Pressed, Role, Shown, Style,
+    ButtonModel, CautionModel, CautionSize, FieldModel, KeyFn, KeyKind, Offered, Pressed, Role,
+    Shown, Style,
 };
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -279,7 +281,10 @@ fn retype<'s, A: Pressed>(
 ) {
     out.push(Block::Buttons(groups(c, to)));
     out.push(Block::Field(FieldModel {
-        keys,
+        // Every box but those of `ms1`, which is never changed.
+        keys: keys
+            .of(KeyKind::Codex32)
+            .live(!key_bit(KeyboardKind::Codex32, '1')),
         edit: None,
         label: Some(Shown::plain(EN.codex32_correct_type_again)),
         text: or_masked(None, c.typed_line().unwrap_or_default()),

@@ -362,10 +362,17 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   decode is the press's that adds the string. The form's line takes `?`
   only while the tick is on, a string scanned into the form is offered a
   correction as one typed is, and leaving the page turns the tick off,
-  the strings in and their marks staying. Back over what it shows, and a
-  keyboard's Escape, is **Check the boxes**. Tested in
-  `app/features/faraday-add-key/src/correct_tests.rs` and, by presses on
-  the device, `codex32_correct.rs`.
+  the strings in and their marks staying. Back over what it shows is
+  **Check the boxes**, and the bar names it so; on `main` Back left the
+  page, and the string had to be typed again for one press. A sheet over
+  the page closes first. A keyboard's Escape is the same, but in the
+  re-entry the first Escape leaves the field and the second is **Check
+  the boxes**. The keyboard on screen is the codex32 one, with `?` while
+  the tick is on and without it in the re-entry; it has the `1` of `ms1`,
+  which `main`'s lacked, so no whole string could be typed there. Tested in
+  `app/features/faraday-add-key/src/correct_tests.rs`, the wallet's chart
+  in `app/features/faraday-wallets/src/tests.rs` and, by presses, in the
+  device's and Faraday Demo's `codex32_correct.rs`.
 - **Make codex32 shares** (C5, §6, §7), the feature
   `app/features/faraday-codex-shares` (`state.rs` and `update.rs`, the
   flow's state and presses; `present.rs`, its cards), opened from New key's Start card

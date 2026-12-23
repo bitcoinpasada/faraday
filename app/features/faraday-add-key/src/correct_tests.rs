@@ -228,3 +228,24 @@ fn a_corrected_string_of_another_key_is_refused_for_the_slot() {
         Some(crate::state::Problem::WrongKey { .. })
     ));
 }
+
+/// Invariant: With a string of a set in, one typed with a wrong identifier box is told that those boxes are the set's, and no change to them is proposed.
+/// Regression: The form offered no string of the set to the correction, so the person was asked to change a box the set fixes, or a string of another set was made of it.
+/// Owner: app
+#[test]
+fn the_boxes_the_set_fixes_are_never_proposed() {
+    use faraday_bip::codex32::Refusal;
+    const A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+    // Share C with box 6 mistyped: "name" typed "nqme".
+    const C: &str = "ms12nqmecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
+    let view = TestView::device().with_selftest_passed();
+    let mut s = form(true, &view);
+    typed(&mut s, A, &view);
+    assert!(enter(&mut s, &view).is_none());
+    typed(&mut s, C, &view);
+    assert!(enter(&mut s, &view).is_none());
+    assert_eq!(s.correction.step(), None, "nothing is proposed");
+    let refused = s.correction.refusal().map(|(why, _)| why);
+    assert_eq!(refused, Some(Refusal::HeaderFixed));
+    assert_eq!(s.parts().count(Form::Codex32), 1);
+}

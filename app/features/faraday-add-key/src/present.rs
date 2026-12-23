@@ -175,6 +175,18 @@ fn button<'s>(
     }
 }
 
+/// The keyboard of the line: the codex32 form's own, with `?` while corrections are suggested.
+fn line_kind(state: &State) -> faraday_organisms::KeyKind {
+    use faraday_organisms::KeyKind;
+    if !state.corrects() {
+        KeyKind::Text
+    } else if state.correction.takes_unreadable() {
+        KeyKind::Codex32Unreadable
+    } else {
+        KeyKind::Codex32
+    }
+}
+
 /// The line of a form typed as text, drawn from the ways-in part's text field: private, with the
 /// field's own caret, selection and keys. Tab is the line's own where the word typed can become
 /// one word only.
@@ -193,6 +205,7 @@ fn line_field<'s>(state: &'s State, view: &View<'s>) -> faraday_organisms::Field
         ),
         |p| Press::Ways(faraday_ways_in::Press::Field(p)),
         faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::Line)
+            .of(line_kind(state))
             .tab(faraday_ways_in::tab_ready(&state.ways)),
     )
 }
