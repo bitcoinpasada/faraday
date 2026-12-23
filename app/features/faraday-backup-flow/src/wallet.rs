@@ -13,6 +13,7 @@ use faraday_text::{Text, text};
 
 use crate::handed::Marked;
 use crate::kept::{clean, hex, hex_array};
+use crate::plan::Target;
 
 /// The most seeds a kept shape may name; more is a corrupt state.
 const MAX_SEEDS: usize = 64;
@@ -123,12 +124,24 @@ pub struct WalletPart {
     /// What each vault was last sealed without, by the plan's number, as this start saw it: for the
     /// Write card's words alone, so not kept over the next lock.
     pub(crate) lacks: Vec<(usize, crate::sticks::Lack)>,
+    /// The files the plan keeps on its sticks that the flow has none to write for, as this start saw
+    /// the plan; `None` until it is worked out, which counts as one owed. Not kept over the next lock.
+    pub(crate) owed: Option<Vec<Owed>>,
     /// What Make a new wallet or Restore keeps while the vaults are set up across a lock.
     pub(crate) again: Option<Again>,
     /// What each picture the write step puts on a stick must read back as, by its name.
     pub(crate) readback: Vec<(Text, ReadBack)>,
     /// What the person marked done on the wallet's checklist before its Lock and write.
     pub(crate) marks: Marked,
+}
+
+/// A file the plan keeps on a stick that the flow does not have.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct Owed {
+    /// The stick; none where the flow has no such stick.
+    pub(crate) on: Option<Target>,
+    /// The file as the plan names it; none for the public files.
+    pub(crate) file: Option<Text>,
 }
 
 /// What a picture written to a stick must read back as.
@@ -253,6 +266,7 @@ impl WalletPart {
             base: Vec::new(),
             shares: Vec::new(),
             lacks: Vec::new(),
+            owed: None,
             again: None,
             readback: Vec::new(),
             marks: Marked::default(),
