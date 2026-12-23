@@ -619,6 +619,13 @@ impl BackupFlow {
             }
             return fx.out(Out::Open);
         }
+        if let Own::ShowLeft(wallet) = m {
+            // A write under way stays on show.
+            if self.live.writing.is_none() {
+                self.show_left(wallet);
+            }
+            return fx.out(Out::Open);
+        }
         // A copy gone from its stick is a fact, not a press: taken whatever the step and under a
         // write, here and in the flows beside, with one note where a written slot is undone.
         let gone = match &m {
@@ -702,6 +709,15 @@ impl BackupFlow {
                     _ => fx,
                 };
             }
+            Own::UnlockDone(v) => {
+                let file = self
+                    .done_file(v, &cx.view)
+                    .filter(|_| self.shown() == Step::Done);
+                return match (file, self.key_mark()) {
+                    (Some((file, name)), Some(key)) => fx.out(Out::KeyPage(file, name, key)),
+                    _ => fx,
+                };
+            }
             Own::PaperkeyScanned(text) => {
                 self.paperkey_scanned(&text, &cx.view);
                 Ok(Dropped::default())
@@ -709,6 +725,7 @@ impl BackupFlow {
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
+            | Own::ShowLeft(_)
             | Own::Wallet(_)
             | Own::Plan { .. }
             | Own::BackUpBegun { .. }
@@ -790,7 +807,7 @@ impl BackupFlow {
             Own::Key(key) => return self.pass_key(key, cx),
             // Each answers with the next ask of the key's making, where there is one.
             Own::EntryKey(key) => return self.entry_key(key, cx),
-            Own::Drew(ticket, drew) => return self.drew(ticket, drew),
+            Own::Drew(ticket, drew) => return self.drew(ticket, drew, &cx.view),
             Own::Made(ticket, made) => return self.made_key(ticket, *made),
             Own::Put(ticket, put) => return self.put_answered(ticket, put, &cx.view),
             Own::Keep(press) => return self.keep_press(press, cx),
@@ -861,12 +878,14 @@ fn gated(m: &Own) -> Gated {
         | Own::UseAnother
         | Own::Begin(_)
         | Own::Resume(..)
+        | Own::ShowLeft(_)
         | Own::Restore(_)
         | Own::RestoreRead(..)
         | Own::Line(_)
         | Own::ScanPaperkey
         | Own::PaperkeyScanned(_)
         | Own::ShowVault(_)
+        | Own::UnlockDone(_)
         | Own::Wallet(_)
         | Own::Plan { .. }
         | Own::BackUpBegun { .. }

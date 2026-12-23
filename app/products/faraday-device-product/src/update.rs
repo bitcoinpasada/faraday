@@ -488,6 +488,13 @@ fn back(state: &mut DeviceApp, cx: &Ctx<'_>) -> Effects<Msg, Top> {
         {
             Effects::none().then(Msg::Device(faraday_device::Msg::sheet_discard()))
         }
+        // Below every sheet's arm, since a sheet stands over the page. Back over the correction of
+        // a codex32 string gives the string back as typed: the page stays (`docs/CODEX32.md` §8.4).
+        None if matches!(state.frame().nav().shown(), Page::Device(p) if p.is_add_key())
+            && state.device().keys().add_key().correcting() =>
+        {
+            Effects::none().then(Msg::Device(faraday_device::Msg::correction_back()))
+        }
         None => {
             let left = state.parts().1.nav_mut().back();
             if let Some(Page::Device(left)) = left {

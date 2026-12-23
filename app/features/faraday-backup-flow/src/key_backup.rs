@@ -2,11 +2,15 @@
 //! and `waits`): how many of the places the plan gives a key made here are written. A key no flow
 //! made here (unlocked from a stick) has none, and signs at once.
 
+use faraday_kernel::feature::KeyMark;
 use faraday_kernel::shared::Backups;
 use faraday_kernel::vaults::GpgBackup;
+use faraday_kernel::{FileId, View};
+use faraday_text::Text;
 
 use crate::flow::BackupFlow;
 use crate::kind::Kind;
+use crate::vaults_step::vault_files;
 
 /// How far the backup of a key made in a flow is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,7 +32,7 @@ impl BackupFlow {
             .chain(self.beside.iter())
             .filter(|f| f.kind == Kind::Gpg && f.made && f.restore.is_none())
             .filter_map(|f| {
-                let fingerprint = fingerprint(f.subject.as_ref()?.id.as_str())?;
+                let fingerprint = bytes(f.subject.as_ref()?.id.as_str())?;
                 let (written, places) = f.written_of();
                 Some(GpgBackup {
                     fingerprint,
@@ -48,6 +52,29 @@ impl BackupFlow {
                 .subject
                 .as_ref()
                 .is_some_and(|s| crate::make::names(s.id.as_str(), subject))
+    }
+
+    /// The key this flow made or restored, by what its page is found by; none for a wallet.
+    pub(crate) fn key_mark(&self) -> Option<KeyMark> {
+        let id = self.subject.as_ref()?.id.as_str();
+        match self.kind {
+            Kind::Gpg => bytes(id).map(KeyMark::Gpg),
+            Kind::SecureBoot => bytes(id).map(KeyMark::SecureBoot),
+            Kind::Wallet => None,
+        }
+    }
+
+    /// The file of Files the Done card's **Unlock {vault}** opens for plan vault `v`, with the
+    /// name it shows: an open vault's own, else the file with the very bytes the sticks were
+    /// written with, never one told by its name alone.
+    pub(crate) fn done_file(&self, v: usize, view: &View<'_>) -> Option<(FileId, Text)> {
+        if let Some(id) = self.open_id(v) {
+            return Some((view.vaults.source_of(id)?, view.vaults.name_of(id)?.clone()));
+        }
+        let sha = self.sealed_of(v)?.sha;
+        vault_files(view)
+            .into_iter()
+            .find(|(file, _)| view.vaults.file_sha(*file) == Some(sha))
     }
 
     /// The wallet this flow made, to the screens that cannot read it (`Facts::backups`), while its
@@ -79,10 +106,10 @@ impl BackupFlow {
     }
 }
 
-/// The 20 bytes of a fingerprint in hex.
-fn fingerprint(hex: &str) -> Option<[u8; 20]> {
-    let mut out = [0u8; 20];
-    if hex.len() != 40 {
+/// The `N` bytes of a public value in hex.
+fn bytes<const N: usize>(hex: &str) -> Option<[u8; N]> {
+    let mut out = [0u8; N];
+    if hex.len() != 2 * N {
         return None;
     }
     for (b, pair) in out.iter_mut().zip(hex.as_bytes().chunks_exact(2)) {

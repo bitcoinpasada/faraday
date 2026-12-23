@@ -1,4 +1,3 @@
-use faraday_bip::codex32::{CORRECTION_BOUND, Refusal as Decoded};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::Content;
 use faraday_organisms::{Offered, Shown};
@@ -6,7 +5,6 @@ use faraday_present::Present;
 use faraday_present::aids::Aids;
 use faraday_text::Text;
 
-use crate::correct::{Correction, Mark};
 use crate::screen;
 use crate::{CodexShares, Model, Note, Place, Press, Refusal, State};
 
@@ -40,41 +38,6 @@ impl Worded for Place {
             Place::Plan => Line::Fixed(s.codex32_used_in_plan),
             Place::Vault(name) => Line::Filled(Text::fill(s.codex32_used_in_vault, &[name])),
         }
-    }
-}
-
-impl Worded for Mark {
-    fn words(&self, show: &Show<'_>) -> Line {
-        let s = show.strings();
-        Line::Fixed(match self {
-            Mark::Corrected => s.codex32_correct_entry_corrected,
-            Mark::Repaired => s.codex32_correct_repairs_unchecked,
-        })
-    }
-}
-
-/// The correction's refusal, in words, for a string of `len` characters: the longest run of
-/// unreadable boxes it can fill is 13 in a short string and 15 in a long one.
-pub fn correction_words(r: &Decoded, len: usize, show: &Show<'_>) -> Line {
-    let s = show.strings();
-    match r {
-        Decoded::Malformed(e) => Line::Filled(Text::fill(
-            s.codex32_correct_malformed,
-            &[&faraday_strings::bip::codex32_error(e)],
-        )),
-        Decoded::HeaderFixed => Line::Fixed(s.codex32_correct_header_fixed),
-        Decoded::TooManyUnreadable => Line::Filled(Text::fill(
-            s.codex32_correct_too_many_unreadable,
-            &[
-                &Text::num(CORRECTION_BOUND as u64),
-                &Text::num(Correction::run_bound(len) as u64),
-            ],
-        )),
-        Decoded::NotFound => Line::Fixed(s.codex32_correct_not_found),
-        Decoded::NotAString(e) => Line::Filled(Text::fill(
-            s.codex32_correct_not_a_string,
-            &[&faraday_strings::bip::codex32_error(e)],
-        )),
     }
 }
 

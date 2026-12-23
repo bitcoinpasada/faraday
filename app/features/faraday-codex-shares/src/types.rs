@@ -333,12 +333,6 @@ pub struct Begin {
     pub for_wallet: bool,
 }
 
-/// A symbol's character, lowercase, from a masked scan of the whole alphabet.
-#[must_use]
-pub fn char_of(v: u8) -> char {
-    char::from(faraday_bip::codex32::symbol_char(v & 31))
-}
-
 /// A character's symbol value, either case; `None` outside the alphabet.
 #[must_use]
 pub fn symbol_of(c: char) -> Option<u8> {

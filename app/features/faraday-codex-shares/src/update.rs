@@ -68,7 +68,8 @@ impl Feature for CodexShares {
                 {
                     Some(key) => Effects::none().change(
                         AddKey {
-                            key: KeyInput::Codex32(key),
+                            // The key says what the strings typed in carry (`docs/CODEX32.md` §8.4).
+                            key: KeyInput::Codex32(key).marked(state.make().mark()),
                             passphrase: None,
                         },
                         0u8,
@@ -154,9 +155,14 @@ impl Feature for CodexShares {
                 kind,
                 strings,
                 mark,
+                rest_n,
                 begin,
             } => {
-                state.put(Make::given(kind, strings, mark, begin));
+                let mut make = Make::given(kind, strings, mark, begin);
+                if rest_n > 0 {
+                    make.rest_of(rest_n);
+                }
+                state.put(make);
                 Effects::none()
             }
             // The sample asked for by Use a sample: kept, and put in where the entry still
@@ -187,9 +193,10 @@ impl Feature for CodexShares {
                         if state.make().ready_to_lock() {
                             let made_here = state.make().given_kind().is_none();
                             state.lock_made();
-                            // A set made here is held until its backup is done (`main`'s
-                            // made-here mark); one typed in or corrected is not.
-                            if let (Some(key), true) = (key, made_here) {
+                            // The set's facts go to the wallet it was begun for, whichever way it
+                            // came. A set made here is also held until its backup is done
+                            // (`main`'s made-here mark); one typed in or corrected is not.
+                            if let Some(key) = key {
                                 let (k, n) = state.make().k_n();
                                 let locked = Locked {
                                     key,
@@ -198,9 +205,12 @@ impl Feature for CodexShares {
                                     n,
                                     length: state.make().length().chars(),
                                 };
-                                return Effects::none()
-                                    .change(Hold(key), false, |_, ()| Msg::Held)
-                                    .out(Out::Locked(locked));
+                                let fx = Effects::none().out(Out::Locked(locked));
+                                return if made_here {
+                                    fx.change(Hold(key), false, |_, ()| Msg::Held)
+                                } else {
+                                    fx
+                                };
                             }
                         }
                     }
@@ -304,7 +314,7 @@ fn worksheet<'a>(state: &'a mut State, cx: &Ctx<'_>) -> Option<&'a mut Make> {
 /// The Entropy card's Continue on shares made by hand hands over to Add a key, once.
 fn handed(state: &State, was: bool) -> Fx {
     if state.make().by_hand() && !was {
-        Effects::none().out(Out::ByHand)
+        Effects::none().out(Out::ByHand(state.make().k_n().1))
     } else {
         Effects::none()
     }

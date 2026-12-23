@@ -211,6 +211,15 @@ pub enum SetupAnswer {
     Refused,
 }
 
+/// A key kept in a vault, by the public value its page is found by.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum KeyMark {
+    /// A GPG key's fingerprint.
+    Gpg([u8; 20]),
+    /// The owner GUID of Secure Boot keys.
+    SecureBoot([u8; 16]),
+}
+
 /// What a vault file's line in Files asks of the vault owner (`Top::VaultFile`). Each ask is one
 /// arm of the vault owner's answer, so a new line of Files that reaches the vault on a file is a
 /// new value here and its arm there.
@@ -221,6 +230,9 @@ pub enum VaultAsk {
     /// **Unlock {vault}** where a page is short of a key (Sign a transaction): Unlock on the file,
     /// and the page that asked is shown again once the vault is open, or on Back.
     UnlockAndBack,
+    /// **Unlock {vault}** on the Done card of a key's backup: Unlock on the file, then the page of
+    /// that key; at once where the vault is open.
+    KeyPage(KeyMark),
     /// **View contents** on the file an open vault came from: that vault's contents.
     ViewContents,
     /// **Load wallet with keys** on the file an open vault came from: that vault's contents with
