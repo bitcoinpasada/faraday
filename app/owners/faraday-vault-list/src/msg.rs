@@ -26,6 +26,8 @@ pub enum Msg {
     /// Make a new vault for an item that waits for it: its page's title, where it has a public
     /// one, for the card's "Then:" chip (VAULT §7.2).
     CreateThen(Option<Text>),
+    /// Make a new vault for a backup flow: a blank form with this name.
+    CreateNamed(Text),
     /// A key typed on Make a new vault: the name, or a passphrase.
     #[withheld]
     Key(Key),
@@ -48,6 +50,8 @@ pub enum Own {
     /// A blank form, on the first passphrase; for an item that waits for the vault, its public
     /// title where it has one (`Some(None)` for an item without one).
     Begin(Option<Option<Text>>),
+    /// A blank form as `Begin` opens, with this name.
+    BeginNamed(Text),
     /// A press on the step's card.
     Press(CreatePress),
     /// A press on the dice entry, whose rolls are the passphrase.

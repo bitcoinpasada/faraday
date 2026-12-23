@@ -552,6 +552,11 @@ impl<R: Root> Runtime<R> {
                     self.queue.push(Item::Msg(addr));
                 }
             }
+            Top::VaultCreate => {
+                for addr in self.root.vault_create() {
+                    self.queue.push(Item::Msg(addr));
+                }
+            }
             Top::UnlockLeft => {
                 let told = self.root.unlock_left();
                 self.tell(told);

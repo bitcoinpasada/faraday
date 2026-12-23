@@ -475,6 +475,14 @@ impl Root for Demo {
         ]
     }
 
+    /// A backup flow's Make {vault}: its page is kept, and Make a new vault opens on Vaults.
+    fn vault_create(&self) -> Vec<Addr<Self>> {
+        vec![
+            Addr::App(Msg::UnlockAndBack),
+            Addr::Vaults(faraday_vaults::Msg::FlowCreates),
+        ]
+    }
+
     /// A vault's Unlock left with the vault locked: the page that asked for it is shown again.
     fn unlock_left(&self) -> Option<Addr<Self>> {
         Some(Addr::App(Msg::UnlockDone))

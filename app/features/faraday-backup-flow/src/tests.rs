@@ -13,6 +13,7 @@ use crate::kind::Kind;
 use crate::plan::{Plan, Target, VaultPlan, stick_target, target_stick};
 use crate::seed_names::{seed_stick_file_of, seed_stick_name};
 
+mod another_vault;
 mod boot_part_stick;
 mod checked_stick_sheet;
 mod gpg_restore;
@@ -43,6 +44,7 @@ mod take_off_keeps_the_key;
 mod two_sticks_in;
 mod use_the_boot_stick;
 mod vault_on_no_stick;
+mod wallet_round;
 mod write_a_stick;
 mod written_stick_keeps_its_vaults;
 mod written_time_is_checked;

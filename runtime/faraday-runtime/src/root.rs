@@ -220,6 +220,11 @@ pub trait Root: Sized + 'static {
     fn restore_gpg(&self) -> Vec<Addr<Self>> {
         Vec::new()
     }
+    /// A backup flow's Make {vault} (`Top::VaultCreate`): the messages that show the vault pages,
+    /// the page that asked kept, and open Make a new vault, in order. Default none.
+    fn vault_create(&self) -> Vec<Addr<Self>> {
+        Vec::new()
+    }
     /// The Unlock a page asked for, to come back to it, was left with the vault locked
     /// (`Top::UnlockLeft`): the message that shows that page again. Default `None`: the person
     /// stays on the vaults.

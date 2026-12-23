@@ -109,6 +109,14 @@ pub fn kept_gpg_at_vaults(vaults: usize) -> (Text, Bytes) {
     (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
 }
 
+/// The same of a plan whose one vault is new, kept at two places and not made yet.
+#[must_use]
+pub fn kept_gpg_at_new_vault() -> (Text, Bytes) {
+    let mut f = BackupFlow::with_plan(Kind::Gpg, crate::Plan::key_default());
+    f.step = Step::Vaults;
+    (Text::of(KEPT_NAME), Kept::of(&[&f]).encode())
+}
+
 /// The same of a GPG key restored from its paperkey, for the armoured public key `cert`.
 #[must_use]
 pub fn kept_gpg_restore_at_vaults(cert: &[u8], vaults: usize) -> (Text, Bytes) {

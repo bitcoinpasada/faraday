@@ -55,6 +55,7 @@ impl Feature for VaultList {
         };
         match msg {
             Msg::Press(Press::Create) => flow(state, FlowMsg::Own(Own::Begin(None))),
+            Msg::CreateNamed(name) => flow(state, FlowMsg::Own(Own::BeginNamed(name))),
             Msg::CreateThen(title) => flow(state, FlowMsg::Own(Own::Begin(Some(title)))),
             Msg::Press(Press::Open(file)) => {
                 if state.inner().busy() {
@@ -100,15 +101,13 @@ impl Feature for VaultList {
 pub(crate) fn own(state: &mut NewVault, m: Own, cx: &Ctx<'_>) -> FlowFx<NewVault> {
     match m {
         // A make under way keeps its form: the press that opens a new one is refused (A9).
-        Own::Begin(_) if state.busy() => Effects::none(),
-        Own::Begin(then) => {
-            // Every way in opens a blank form on the first passphrase, the eye closed.
-            state.create.drop_form();
-            state.create.form = Some(CreateForm::starting());
-            state.create.focus = Some(Focus::Phrase(0, false));
-            state.failed = None;
-            state.then = then;
-            Effects::none().ask(Memory, false, |_, free| FlowMsg::Own(Own::Memory(free)))
+        Own::Begin(_) | Own::BeginNamed(_) if state.busy() => Effects::none(),
+        Own::Begin(then) => begin(state, then, CreateForm::starting()),
+        Own::BeginNamed(name) => {
+            let mut form = CreateForm::starting();
+            let rules = faraday_text_field::Rules::public();
+            form.name = faraday_text_field::State::filled(rules, name.as_str());
+            begin(state, None, form)
         }
         Own::Press(press) => press_on(state, press, cx),
         Own::Pad(pad) => pad_pressed(state, pad),
@@ -126,6 +125,16 @@ pub(crate) fn own(state: &mut NewVault, m: Own, cx: &Ctx<'_>) -> FlowFx<NewVault
         Own::KeyAgain(got) => key_again(state, got),
         Own::Removed => Effects::none(),
     }
+}
+
+/// Every way in opens a form on the first passphrase, the eye closed.
+fn begin(state: &mut NewVault, then: Option<Option<Text>>, form: CreateForm) -> FlowFx<NewVault> {
+    state.create.drop_form();
+    state.create.form = Some(form);
+    state.create.focus = Some(Focus::Phrase(0, false));
+    state.failed = None;
+    state.then = then;
+    Effects::none().ask(Memory, false, |_, free| FlowMsg::Own(Own::Memory(free)))
 }
 
 /// A notice: at a lock that stopped, a make under way is over, whether it waits for its
