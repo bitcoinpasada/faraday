@@ -367,9 +367,20 @@ fn the_mark_a_key_was_saved_with_comes_off_as_the_locks_does() {
         let staged = faraday_keys::vault::Staged::Held(record.expect("its record"));
         assert!(crate::update::put_staged(&mut state, Some(id), staged, false, &cx).is_ok());
         let (mut next, now) = locked_and_opened(&view, state, id, &one, true);
-        assert!(marked(&next, now));
+        // Of each marked record: whether it stores a passphrase.
+        let marks = |state: &State| -> Vec<bool> {
+            let records = state.open.store.records(now);
+            let marked = records.of(kind::KEY);
+            let marked = marked.filter(|(_, r)| crate::pending::pending(*r));
+            marked.map(|(_, r)| r.has(field::KEY_PASSPHRASE)).collect()
+        };
+        let (left, saved): (&[bool], &[bool]) = if earlier {
+            (&[false], &[false, true])
+        } else {
+            (&[], &[true])
+        };
+        assert_eq!(marks(&next), saved, "both are in the file, marked");
         opened(&mut next, now, &lent(&view, &one_done));
-        let pending = crate::pending::marked_in(&next.open.store, now);
-        assert_eq!(pending.len(), usize::from(earlier));
+        assert_eq!(marks(&next), left, "the earlier session's stays");
     }
 }
