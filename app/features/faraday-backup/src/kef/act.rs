@@ -555,15 +555,6 @@ impl BackUp {
         self.kef().code(i).is_none() && !self.kef().sealing()
     }
 
-    /// The bytes of seed `i`'s words, which the code holds.
-    pub(crate) fn kef_plain(&self, i: usize, view: &View<'_>) -> usize {
-        self.fps
-            .get(i)
-            .and_then(|&fp| crate::shape::kept_key(view, fp))
-            .and_then(|k| k.word_count)
-            .map_or(0, |n| usize::from(n) * 4 / 3)
-    }
-
     /// A stick arrived: the typed passphrases are wiped and the jobs dropped, as the Krux tool
     /// does (`main`'s `pass_field::stick_arrived`). With nothing typed and no job out there is
     /// nothing to drop, so Check my code opened with the stick in stands as the stick goes.
