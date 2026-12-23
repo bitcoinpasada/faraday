@@ -321,9 +321,14 @@ impl Open {
     /// `changes > 0` or `rekeyed`, and not read-only).
     pub fn changed(&self, id: VaultId) -> bool {
         self.store.read_only(id).is_none()
-            && (self.each.iter().any(|o| o.id == id && o.changes > 0)
-                || self.store.rekeyed(id)
-                || self.nonce_marks.contains(&id))
+            && (self.edited_itself(id) || self.nonce_marks.contains(&id))
+    }
+
+    /// Whether open vault `id` was changed itself, by an edit not taken back or a new passphrase,
+    /// memory step or key file (`main`'s `changes`). What waits for any vault's seal (signed
+    /// amounts, nonce entries) is no change of this one.
+    pub(crate) fn edited_itself(&self, id: VaultId) -> bool {
+        self.each.iter().any(|o| o.id == id && o.changes > 0) || self.store.rekeyed(id)
     }
 
     /// Each open vault holding changes a seal would write, by the name it shows: read at the end

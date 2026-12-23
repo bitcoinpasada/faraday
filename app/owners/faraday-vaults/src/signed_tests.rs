@@ -393,3 +393,60 @@ fn a_vaults_signed_amounts_are_not_sealed_into_another_vault() {
     );
     assert_eq!(written(&later, a).len(), 1);
 }
+
+/// Another vault than the flow asked for, opened from its file: whether the flow is told so.
+fn opened_for_another(state: &mut State, cx: &faraday_kernel::Ctx<'_>) -> bool {
+    let ask = Change::FlowUnlock(vaults::FlowUnlock {
+        file: faraday_kernel::FileId::minted(1),
+        name: faraday_text::Text::of("a.kdbx"),
+        passphrase: faraday_text::secret::SecretText::of("abc"),
+        known: Some([9; 32]),
+        others: Vec::new(),
+    });
+    let _ = given(state, cx, ask);
+    let opened = Msg::Opened(Box::new(opened_of("a.kdbx", 7, 1)));
+    let fx = seen(Vaults::update(state, opened, cx));
+    fx.dones.iter().any(|(_, done)| {
+        matches!(
+            done,
+            faraday_kernel::Done::Vaults(vaults::Done::FlowUnlock(Err(
+                faraday_kernel::feature::UnlockAnswer::Another
+            )))
+        )
+    })
+}
+
+/// Invariant: with a transaction signed here still waiting for a seal, a backup flow's unlock that opens another vault than the one asked for closes it again all the same, nothing written into it; the transaction goes on waiting and is written into the next vault sealed.
+/// Regression: what waits for any vault's seal counted as a change of the vault just opened, so the wrong vault stayed open and the next lock wrote into it; or the close dropped what waited.
+/// Owner: app
+#[test]
+fn a_noted_transaction_does_not_keep_another_vault_open() {
+    let s = settings(true);
+    let view = TestView::device().with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.settings = &s;
+    let mut state = start(&view);
+    note(&mut state, &cx, 9, &[5000, 700]);
+    assert!(opened_for_another(&mut state, &cx));
+    assert!(state.open.each().is_empty(), "the other vault is closed");
+    let right = open(&mut state, &cx, "b.kdbx", 8, 2);
+    sealing_close(&mut state, &cx);
+    assert_eq!(written(&state, right).len(), 1, "it went on waiting");
+}
+
+/// Invariant: another vault than the one asked for that was edited since it opened stays open, its edit not sealed yet.
+/// Regression: the vault was closed with what had just been put in it.
+/// Owner: app
+#[test]
+fn another_vault_with_an_edit_of_its_own_stays_open() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = open(&mut state, &cx, "a.kdbx", 7, 1);
+    state.open.edited(id);
+    state.flow_unlock = Some(crate::flow_unlock::Asked::of_another(1));
+    let _ = state.flow_live.begin();
+    let file = faraday_kernel::FileId::minted(1);
+    let _ = seen(crate::flow_unlock::opened(&mut state, file, &cx));
+    assert_eq!(state.open.each().len(), 1);
+}

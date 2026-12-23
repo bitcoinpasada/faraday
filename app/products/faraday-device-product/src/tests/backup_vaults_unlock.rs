@@ -96,11 +96,11 @@ fn the_vaults_card_unlocks_its_vault_and_goes_on_to_make() {
     );
 }
 
-/// Invariant: I do not have its passphrase, under the vault being opened, gives up the file tried for it: the passphrase field closes and the row offers the vault files again; nothing is unlocked.
-/// Regression: The file tried for a vault could not be given up, so a vault whose passphrase the person lacks held the Vaults card.
+/// Invariant: I do not have its passphrase, under the vault being opened, closes the passphrase field; the row still offers the file, and nothing is unlocked.
+/// Regression: The passphrase field could not be left, so a vault whose passphrase the person lacks held the Vaults card.
 /// Owner: app
 #[test]
-fn i_do_not_have_its_passphrase_gives_the_file_up() {
+fn i_do_not_have_its_passphrase_closes_the_field() {
     let mut run = at_the_vaults_card();
     press(&mut run, |b| matches!(b, B::UseFile(0, _)));
     assert!(
@@ -110,10 +110,10 @@ fn i_do_not_have_its_passphrase_gives_the_file_up() {
     press(&mut run, |b| matches!(b, B::NoPassphrase(0)));
     assert!(
         !run.draws_where(is_own(|b| matches!(b, B::Unlock(0)))),
-        "Unlock is gone with the file"
+        "Unlock is gone with the field"
     );
-    // The row offers the file again.
-    press(&mut run, |b| matches!(b, B::UseFile(0, _)));
+    // The row offers to open the file again.
+    press(&mut run, |b| matches!(b, B::Open(0)));
     assert!(
         !drawn(&run, EN.backup_flow_unlocked),
         "nothing was unlocked"

@@ -21,6 +21,20 @@ pub(crate) struct Asked {
 }
 
 impl Asked {
+    /// An ask of the file `file` that is to be a vault no test makes.
+    #[cfg(test)]
+    pub(crate) fn of_another(file: u32) -> Asked {
+        Asked {
+            id: ChangeId {
+                generation: 0,
+                n: 1,
+            },
+            file: FileId::minted(file),
+            known: Some([9; 32]),
+            others: Vec::new(),
+        }
+    }
+
     /// Whether a vault known by `identifier` is another than the one asked for.
     fn is_another(&self, identifier: &[u8; 32]) -> bool {
         self.known.is_some_and(|known| known != *identifier) || self.others.contains(identifier)
@@ -86,7 +100,8 @@ pub(crate) fn not_opened(state: &mut State, file: FileId, why: UnlockAnswer) -> 
 
 /// The vault opened from `file` is kept: the flow's ask of that file is told which it is. One that
 /// is another vault than the flow asked for is closed again, and it alone: this unlock has just
-/// opened it, so only a change made since (a setup code that waited for it) keeps it open.
+/// opened it, so only an edit of its own made since (a setup code that waited for it) keeps it
+/// open. Signed amounts and nonce entries that wait for a seal are not in it, and go on waiting.
 pub(crate) fn opened(state: &mut State, file: FileId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(asked) = taken(state, file) else {
         return Effects::none();
@@ -99,7 +114,7 @@ pub(crate) fn opened(state: &mut State, file: FileId, cx: &Ctx<'_>) -> Effects<M
     if !identifier.is_some_and(|i| asked.is_another(&i)) {
         return answer(asked.id, Ok(open));
     }
-    let closed = if state.open.changed(open) {
+    let closed = if state.open.edited_itself(open) {
         Effects::none()
     } else {
         close_alone(state, open, cx)

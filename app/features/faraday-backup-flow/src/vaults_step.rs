@@ -165,9 +165,10 @@ impl BackupFlow {
         )
     }
 
-    /// **I do not have its passphrase**: the file tried for vault `v` is given up. A vault the plan
-    /// knows goes back to its own copy; any other is offered **A new vault beside it** and **Use
-    /// another stick**, put away by a second press (`main`'s `F::NoPass`).
+    /// **I do not have its passphrase**: vault `v`'s passphrase field closes. A vault the plan knows
+    /// goes back to its own copy where another file was tried; any other keeps its file and is
+    /// offered **A new vault beside it** and **Use another stick**, put away by a second press
+    /// (`main`'s `F::NoPass`).
     pub(crate) fn no_passphrase(&mut self, v: usize) {
         if self.step != Step::Vaults || self.vault_open(v) || self.live.unlocking.is_some() {
             return;
@@ -175,8 +176,8 @@ impl BackupFlow {
         let Some(vp) = self.plan.vaults.get_mut(v) else {
             return;
         };
-        let known = vp.trying.take().is_some() && vp.salt.is_some();
-        self.live.no_pass = (!known && self.live.no_pass != Some(v)).then_some(v);
+        let given_up = vp.salt.is_some() && vp.trying.take().is_some();
+        self.live.no_pass = (!given_up && self.live.no_pass != Some(v)).then_some(v);
         if self.live.opening == Some(v) {
             self.live.opening = None;
             self.live.pass = None;
@@ -234,11 +235,18 @@ impl BackupFlow {
             .collect()
     }
 
-    /// The file tried for vault `v` is another vault: it is given up and the row says so.
+    /// The file tried for vault `v` is another vault, and the row says so. A vault the plan knows
+    /// goes back to its own copy; any other keeps the file, with the ways on that need no
+    /// passphrase of it (`main`'s `flow_bind_ids`).
     fn not_this_vault(&mut self, v: usize) {
         let file = self.vault_file(v).cloned().unwrap_or_default();
-        if let Some(vp) = self.plan.vaults.get_mut(v) {
+        let Some(vp) = self.plan.vaults.get_mut(v) else {
+            return;
+        };
+        if vp.salt.is_some() {
             vp.trying = None;
+        } else {
+            self.live.no_pass = Some(v);
         }
         self.live.opening = None;
         self.live.pass = None;
