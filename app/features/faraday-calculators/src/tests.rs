@@ -542,7 +542,7 @@ fn a_name_that_is_no_loaded_key_needs_its_origin() {
     assert_eq!(word(&s, Head::Wallet), Some(Word::KeysNeedOrigins));
 }
 
-/// Invariant: A change of the field's lines, caret or shift, which changes no text, does not work the calculator out again.
+/// Invariant: A change of the field's caret or selection, which changes no text, does not work the calculator out again.
 /// Regression: Every message to the field ran the calculator again, so a caret blink recompiled a policy.
 /// Owner: app
 #[test]
@@ -554,7 +554,10 @@ fn only_a_change_of_text_works_the_calculator_out_again() {
     type_text(&mut s, &cx, "abc");
     assert!(s.outcome().is_some());
     s.set_outcome(None);
-    for m in [FieldMsg::Shift(true), FieldMsg::Drawn(Vec::new())] {
+    for m in [
+        FieldMsg::Press(faraday_text_field::Press::At(1)),
+        FieldMsg::Key(faraday_port::event::Key::SelectAll),
+    ] {
         let _ = own(&mut s, &cx, Own::Field(m));
         assert!(s.outcome().is_none());
     }

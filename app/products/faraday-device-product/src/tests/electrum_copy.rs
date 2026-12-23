@@ -2,6 +2,9 @@
 //! (`docs/KEY-FORMS.md` §8.4): the words typed on Add a key's Electrum form, Load its Electrum
 //! wallet from the key's details, the wallet's Back up, and Check my copy typed back. The words
 //! are Electrum's own test case (`tools/vectors/electrum/vectors.json`).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_port::event::{Input, Key};
 use faraday_present::{FlowPress, SessionPress};
@@ -15,7 +18,7 @@ use crate::{AppPress, Press};
 pub(super) const LAST: &str = "silver";
 
 /// An extension of the person's own, typed on Add a key's Electrum form.
-const EXTENSION: &str = "Électrum pass";
+pub(super) const EXTENSION: &str = "Électrum pass";
 
 pub(super) fn is(want: fn(&SessionPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| session_press(p).is_some_and(want)
@@ -54,7 +57,7 @@ pub(super) fn seek(run: &mut Run, is: &dyn Fn(&Press) -> bool) -> bool {
 /// Electrum's segwit words loaded with `extension` on the wide window, their wallet loaded from
 /// the key's details, and its Back up begun from the wallet's card on its page: the checklist
 /// made and walked to the copy item.
-fn at_the_copy(extension: &str) -> Run {
+pub(super) fn at_the_copy(extension: &str) -> Run {
     let mut run = on_the_electrum_form(Run::start_at(1280, 800, 96));
     add(&mut run, SEGWIT, extension);
     run.touch_where(is(|s| matches!(s, SessionPress::Key(_))));

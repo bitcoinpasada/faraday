@@ -1,8 +1,7 @@
 //! An Electrum seed on Back up's board under Customize backup, as a person moves it
 //! (`docs/KEY-FORMS.md` §8.4, `docs/BACKUP-FLOW.md` §10): its one copy by hand is Electrum's
 //! words on paper, so its chip offers no BIP-39 form (words, SeedQR, a file) where it is placed
-//! or copied, while a BIP-39 seed's chip keeps its own. The words are Electrum's own test case
-//! (`tools/vectors/electrum/vectors.json`).
+//! or copied. The words are Electrum's own test case (`tools/vectors/electrum/vectors.json`).
 
 use faraday_backup::board::{BoardPress, Chip, Thing, Verb, Zone};
 use faraday_present::{FlowPress, SessionPress};
@@ -11,7 +10,7 @@ use faraday_text::Text;
 
 use super::electrum_copy::{backs_up, is, seek};
 use super::electrum_words::{SEGWIT, add, on_the_electrum_form};
-use super::{Run, back_up, back_up_continue, back_ups_plan_at, has};
+use super::{Run, back_up, back_up_continue, has};
 use crate::{AppPress, Press};
 
 /// A press of the board, as the flow's container carries it.
@@ -164,14 +163,4 @@ fn an_electrum_seeds_chip_offers_only_its_own_words_on_paper() {
         "no blank template: {:?}",
         run.texts()
     );
-}
-
-/// Invariant: Beside an Electrum seed, a BIP-39 seed's chip on paper under Customize backup still offers its two forms, its words and its SeedQR.
-/// Regression: Holding an Electrum seed to its own words took BIP-39's forms from every seed's chip.
-/// Owner: app
-#[test]
-fn a_bip39_seeds_chip_keeps_its_words_and_seedqr() {
-    let mut run = back_ups_plan_at((1280, 800, 96));
-    customise(&mut run);
-    assert_eq!(toggles(&run), vec![0, 1], "words and SeedQR to choose");
 }

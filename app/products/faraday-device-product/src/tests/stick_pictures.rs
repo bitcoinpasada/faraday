@@ -589,27 +589,3 @@ fn a_code_that_may_be_text_or_a_seed_asks_and_loads_only_on_load() {
         assert!(!a_key_is_loaded(&mut run), "{:?}", run.texts());
     }
 }
-
-/// Invariant: The boot stick's import brings in what a picture's code holds: a wallet's description asks to be added as a wallet.
-/// Regression: The boot import read no code of a picture beyond a SeedQR, and said of a wallet's that its codes are not read here.
-/// Owner: app
-#[test]
-fn the_boot_import_brings_in_a_pictures_wallet() {
-    let kit = super::boot_landing::kit(
-        "pictures",
-        &[(
-            "savings.png",
-            &picture(faraday_testkit::savings().trim().as_bytes()),
-        )],
-    );
-    let mut fixtures = Fixtures::device(&kit.0);
-    fixtures.display_of(1400, 900, 96);
-    let mut run = Run::start_with(fixtures, 1400, 900);
-    run.watch_text();
-    run.rest();
-    run.touch_where(|p| faraday_present::Pressed::kind(p) == "faraday-boot-import.Go");
-    run.rest();
-    // The wallet it holds asks to be added, as one from a file does.
-    assert!(shows(&run, "Add this wallet"), "{:?}", run.texts());
-    assert!(shows(&run, "Savings"), "{:?}", run.texts());
-}

@@ -4,8 +4,8 @@
 use faraday_bip::diceware::List;
 use faraday_organisms::content::Block;
 use faraday_organisms::{
-    ButtonModel, CautionModel, CautionSize, Face, FieldModel, Look, Offered, PadModel, Pill,
-    Pressed, Shown, Style, WordGridModel,
+    ButtonModel, CautionModel, CautionSize, Face, FieldModel, KeyFn, KeyKind, Look, Offered,
+    PadModel, Pill, Pressed, Shown, Style, Typing, WordGridModel,
 };
 use faraday_strings::{EN, fill};
 use faraday_text::Text;
@@ -22,21 +22,18 @@ pub struct Ask<A> {
     pub wrap: fn(Pad) -> A,
     /// The press that puts the keys on the rolls.
     pub on_rolls: A,
-    /// The route a key typed in the rolls takes: the host's press of `Pad::Key` ([`rolls_keys`]).
-    pub keys: faraday_organisms::KeyFn<A>,
+    /// The press a key typed in the entry's boxes makes: the host's of `Pad::Key`.
+    pub keys: fn(faraday_port::event::Typed) -> A,
     /// Whether the computer's roller is offered.
     pub roller: bool,
     /// The passphrase's cost in bits, for the strength line.
     pub cost_bits: f32,
 }
 
-/// The route of the rolls' box, as every host gives it: `press` is the host's own press of
-/// `Pad::Key`. The rolls are a secret, and their keyboard comes up by a press on the box.
-pub fn rolls_keys<A: 'static>(
-    press: fn(faraday_port::event::Typed) -> A,
-) -> faraday_organisms::KeyFn<A> {
-    faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, press)
-        .of(faraday_organisms::KeyKind::TextOnPress)
+/// The route of the rolls' box: the rolls are a secret, and their keyboard comes up by a press on
+/// the box.
+fn rolls_keys<A: 'static>(press: fn(faraday_port::event::Typed) -> A) -> KeyFn<A> {
+    KeyFn::new(Typing::Private, press).of(KeyKind::TextOnPress)
 }
 
 /// The strength line for `rolls` read in `list`, and whether it counts as strong.
@@ -107,7 +104,7 @@ pub fn blocks<'s, A: Pressed>(
     let per = fill(EN.vault_dice_per_word, &[&list.dice_per_word().to_string()]);
     out.push(para(Shown::made(Text::of(&per))));
     out.push(Block::Field(FieldModel {
-        keys: ask.keys.clone(),
+        keys: rolls_keys(ask.keys),
         edit: None,
         label: Some(Shown::plain(EN.keygen_dice_faces_caption)),
         text: Shown::secret(rolls),
@@ -132,7 +129,8 @@ pub fn blocks<'s, A: Pressed>(
             .iter()
             .zip(dice_word_indices(rolls, list))
             .map(|(w, i)| Pill {
-                word: Shown::plain(*w),
+                // A passphrase's word: as secret as the rolls that spell it.
+                word: faraday_present::reveal::or_masked(None, w),
                 press: (ask.wrap)(Pad::Word(place, i)),
             })
             .collect(),
@@ -149,6 +147,17 @@ pub fn blocks<'s, A: Pressed>(
     });
     out.push(para(Shown::made(dice_aim(list))));
     if ask.roller {
+        let roller = entry.roller();
+        if roller.per() == PerClick::Typed {
+            // Over the buttons: where Number was pressed is in view, and what is under it may not be.
+            out.push(Block::Field(faraday_present::number_field_model(
+                roller.typed(),
+                Shown::plain(EN.roller_number),
+                focus == Some(Part::Rolls),
+                Offered::Yes((ask.wrap)(Pad::Roller(Act::Count))),
+                ask.keys,
+            )));
+        }
         out.push(Block::Buttons(roller_buttons(entry, &ask.wrap)));
     }
     let use_words = ButtonModel {

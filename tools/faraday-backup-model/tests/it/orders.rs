@@ -383,3 +383,32 @@ fn a_wordless_key_removed_is_still_the_vaults() {
     assert_eq!(done(&mut model, Item::Vault(0)), Some(false));
     assert_eq!(faults(&model), []);
 }
+
+/// Invariant: A string the plan puts in one vault, whose paper is lost and whose one copy is in another, is brought there by that vault's own **Move to** once Save into asked for it: the item is then done and the backup reaches its end.
+/// Regression: Save into looks for a string among the loaded key's alone and asks for it to be typed, which nobody can whose paper is lost.
+/// Owner: app
+#[test]
+fn a_string_whose_paper_is_lost_is_moved_from_the_other_vault() {
+    let setup = Setup {
+        wallet: Wallet::Codex32,
+        held: false,
+        had: [Vec::new(), vec![Had::Plan(Stored::StringD), Had::String(2)]],
+        come: [Come::Without(2), Come::Whole, Come::Whole],
+        lost: true,
+    };
+    let mut model = Model::start(&setup);
+    model.step(Step::Begin);
+    let string = |m: &Model, vault: &str| {
+        let holds = m.holds(vault).iter();
+        holds.filter(|k| matches!(k, Kept::String(_))).count()
+    };
+    until(&mut model, 6, |m| string(m, "home.kdbx") == 1);
+    assert_eq!(string(&model, "office.kdbx"), 0, "moved, not copied");
+    assert_eq!(done(&mut model, Item::Vault(0)), Some(true));
+    model.finish();
+    assert!(
+        model.finished && model.faults.is_empty(),
+        "{:?}",
+        faults(&model)
+    );
+}

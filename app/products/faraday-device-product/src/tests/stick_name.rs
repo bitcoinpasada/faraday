@@ -79,6 +79,18 @@ fn typed(run: &mut Run, text: &str) {
     }
 }
 
+/// The stick out and in again, on Files: its listing as it now stands.
+fn listed_again(run: &mut Run) {
+    let id = StickId(Text::of("stick"));
+    for inn in [false, true] {
+        run.fixtures.input(&[Scripted::Stick(id.clone(), inn)]);
+        run.settle();
+        run.rest();
+    }
+    go_to(run, faraday_device::Page::FILES, faraday_home::Place::Files);
+    run.rest();
+}
+
 /// Invariant: Rename stick names the stick shown, by Enter or by the popup's Rename: the line under the field says how the label is written (in capitals), and the visit says the stick is named so.
 /// Regression: The stick's name could not be written from the device: the strings of its popup and its line were never used.
 /// Owner: app
@@ -117,18 +129,7 @@ fn the_new_name_is_the_tab_of_the_stick_on_the_small_panel() {
     typed(&mut run, "box");
     key(&mut run, Key::Enter);
     answered(&mut run);
-    let id = StickId(Text::of("stick"));
-    for inn in [false, true] {
-        run.fixtures.input(&[Scripted::Stick(id.clone(), inn)]);
-        run.settle();
-        run.rest();
-    }
-    go_to(
-        &mut run,
-        faraday_device::Page::FILES,
-        faraday_home::Place::Files,
-    );
-    run.rest();
+    listed_again(&mut run);
     assert!(
         drawn(&run, &Text::fill(EN.backups_on_stick, &["BOX"])),
         "{:?}",
@@ -187,6 +188,13 @@ fn the_stick_name_popup_closed_by_cancel_names_nothing() {
     typed(&mut run, "gone");
     run.touch_where(visit(|p| matches!(p, Visit::Cancel)));
     assert_eq!(run.sheets(), 0, "Cancel closes it");
+    answered(&mut run);
+    listed_again(&mut run);
+    assert!(
+        drawn(&run, &Text::fill(EN.backups_on_stick, &["stick"])),
+        "{:?}",
+        run.texts()
+    );
     assert!(
         !drawn(&run, &Text::fill(EN.backups_on_stick, &["GONE"])),
         "{:?}",

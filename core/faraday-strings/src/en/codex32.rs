@@ -152,7 +152,7 @@ macro_rules! words_codex32 {
     roller_to_the_end: "To the end",
     /// The typed number's field when it is empty.
     roller_number: "Number",
-    // ----- The five-dice roller (docs/CODEX32.md §5.5), faraday-core/src/fresh/roller/ -----
+    // ----- The words of simulated dice (docs/CODEX32.md §5.6) -----
     /// Heading of the codex32 dice step's roller, beside the entry for real dice.
     roller_or_let_faraday_roll: "Or let Faraday roll",
     /// Result's entropy row after the roller made every value.

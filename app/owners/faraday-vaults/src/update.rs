@@ -1414,13 +1414,16 @@ pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
         )))),
         // The area holds no camera for it: one it asked for is told to be off.
         faraday_randomness::Out::Camera(_) => Route::To(Msg::Dice(faraday_randomness::Msg::Taken)),
+        // quiet: the entry alone is drawn here, never the page's camera, so none is asked for and
+        // none answers; and this owner does not know who holds the camera.
+        faraday_randomness::Out::Late => Route::Drop,
         // quiet: Back of Add randomness's own page, which no vault page draws.
         faraday_randomness::Out::Left => Route::Drop,
     }
 }
 
 /// Whether the page's keys go to the dice entry on Make a new vault's card: to its number of
-/// rolls. The rolls' own box takes its keys by its own route.
+/// rolls. Its boxes take their keys by their own route; these are the ones no box took.
 pub fn dice_typed(state: &State) -> bool {
     state.list.inner().rolling().is_some_and(|r| r.focused) && state.dice.count_typed()
 }

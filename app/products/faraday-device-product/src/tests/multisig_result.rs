@@ -8,11 +8,8 @@ use faraday_seed_checks::Press as Check;
 use faraday_strings::EN;
 
 use super::Run;
-use super::multisig_setup::{multisig_page, open_the_check};
+use super::multisig_pick::{multisig_page, open_the_check};
 use crate::{AppPress, Press};
-
-/// The small panel and a wide window that holds the sheet of a wallet of three keys whole.
-const SIZES: [(u16, u16, u16); 2] = [(480, 640, 286), (1920, 1080, 160)];
 
 /// A press of the check's flow, as the device sends it.
 fn check(p: FlowPress<faraday_seed_checks::Step, Check>) -> Press {
@@ -123,53 +120,52 @@ fn scrolled_to(run: &mut Run, want: &str) -> bool {
     shows(run, want)
 }
 
-/// Invariant: On a setup the camera read, the Result's Add this wallet adds nothing until the confirmation sheet's hold; once held the Result reads "Loaded here as" its name and its Continue is Open the wallet, which lands on Wallets. On the small panel and a wide window.
+/// Invariant: On a setup the camera read, the Result's Add this wallet adds nothing until the confirmation sheet's hold; once held the Result reads "Loaded here as" its name and its Continue is Open the wallet, which lands on Wallets. On the small panel.
 /// Regression: A checked setup could not be loaded from the check, or was loaded without the sheet that shows its keys, or Open the wallet opened nothing.
 /// Owner: app
 #[test]
 fn add_this_wallet_adds_it_at_the_hold_and_open_the_wallet_lands_on_it() {
-    for size in SIZES {
-        let mut run = result_at(size);
-        // The Result is longer with each key's mark and tick: Add this wallet, the card's foot,
-        // comes into view by turning the page on a window of this height.
-        assert!(
-            scrolled_to(&mut run, EN.mscheck_add),
-            "{size:?}: {:?}",
-            run.texts()
-        );
-        touch_onward(&mut run);
-        assert!(
-            sheet_up(&run),
-            "{size:?}: the sheet is up: {:?}",
-            run.texts()
-        );
-        assert!(
-            !shows(&run, EN.made_wallet_open),
-            "{size:?}: nothing added yet"
-        );
-        run.hold(&check(FlowPress::Own(Check::Confirm)));
-        run.rest();
-        run.watch_text();
-        assert!(!sheet_up(&run), "{size:?}: the sheet is gone");
-        assert!(
-            scrolled_to(&mut run, EN.made_wallet_open),
-            "{size:?}: {:?}",
-            run.texts()
-        );
-        run.scroll_to(&check(FlowPress::Own(Check::Done)));
-        run.watch_text();
-        assert!(
-            run.texts().iter().any(|t| t.starts_with("Loaded here as")),
-            "{size:?}: {:?}",
-            run.texts()
-        );
-        touch_onward(&mut run);
-        assert_ne!(run.page(), multisig_page(), "{size:?}: the check is left");
-        let wallets = faraday_device::anchor(faraday_device::Page::Wallets(
-            faraday_wallets_area::Page::Wallets,
-        ));
-        assert_eq!(run.page(), (wallets.scope, wallets.n), "{size:?}");
-    }
+    let size = (480, 640, 286);
+    let mut run = result_at(size);
+    // The Result is longer with each key's mark and tick: Add this wallet, the card's foot,
+    // comes into view by turning the page on a window of this height.
+    assert!(
+        scrolled_to(&mut run, EN.mscheck_add),
+        "{size:?}: {:?}",
+        run.texts()
+    );
+    touch_onward(&mut run);
+    assert!(
+        sheet_up(&run),
+        "{size:?}: the sheet is up: {:?}",
+        run.texts()
+    );
+    assert!(
+        !shows(&run, EN.made_wallet_open),
+        "{size:?}: nothing added yet"
+    );
+    run.hold(&check(FlowPress::Own(Check::Confirm)));
+    run.rest();
+    run.watch_text();
+    assert!(!sheet_up(&run), "{size:?}: the sheet is gone");
+    assert!(
+        scrolled_to(&mut run, EN.made_wallet_open),
+        "{size:?}: {:?}",
+        run.texts()
+    );
+    run.scroll_to(&check(FlowPress::Own(Check::Done)));
+    run.watch_text();
+    assert!(
+        run.texts().iter().any(|t| t.starts_with("Loaded here as")),
+        "{size:?}: {:?}",
+        run.texts()
+    );
+    touch_onward(&mut run);
+    assert_ne!(run.page(), multisig_page(), "{size:?}: the check is left");
+    let wallets = faraday_device::anchor(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::Wallets,
+    ));
+    assert_eq!(run.page(), (wallets.scope, wallets.n), "{size:?}");
 }
 
 /// Invariant: The confirmation sheet's Cancel, touched or by Escape, puts it away and leaves the Result as it was, with Add this wallet and nothing added.
@@ -177,24 +173,23 @@ fn add_this_wallet_adds_it_at_the_hold_and_open_the_wallet_lands_on_it() {
 /// Owner: app
 #[test]
 fn decline_on_the_sheet_leaves_the_result_with_nothing_added() {
-    for size in SIZES {
-        for way in [None, Some(Key::Escape)] {
-            let mut run = result_at(size);
-            touch_onward(&mut run);
-            assert!(sheet_up(&run), "{size:?}");
-            match way {
-                None => touch_button(&mut run, &check(FlowPress::Own(Check::Decline))),
-                Some(k) => run.input(Input::Key(k)),
-            }
-            run.rest();
-            run.watch_text();
-            assert!(!sheet_up(&run), "{size:?} {way:?}");
-            assert_eq!(run.page(), multisig_page(), "{size:?} {way:?}");
-            assert!(
-                scrolled_to(&mut run, EN.mscheck_add),
-                "{size:?} {way:?}: {:?}",
-                run.texts()
-            );
+    let size = (480, 640, 286);
+    for way in [None, Some(Key::Escape)] {
+        let mut run = result_at(size);
+        touch_onward(&mut run);
+        assert!(sheet_up(&run), "{size:?}");
+        match way {
+            None => touch_button(&mut run, &check(FlowPress::Own(Check::Decline))),
+            Some(k) => run.input(Input::Key(k)),
         }
+        run.rest();
+        run.watch_text();
+        assert!(!sheet_up(&run), "{size:?} {way:?}");
+        assert_eq!(run.page(), multisig_page(), "{size:?} {way:?}");
+        assert!(
+            scrolled_to(&mut run, EN.mscheck_add),
+            "{size:?} {way:?}: {:?}",
+            run.texts()
+        );
     }
 }

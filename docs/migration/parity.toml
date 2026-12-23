@@ -272,7 +272,7 @@ held = "gone: next's codex32 entry has no input panel of its own height: the pad
 # In the codex32 Demo only card, Previous, Next and Play moved with the step's text.
 [[fix]]
 commit = "988c3cf21"
-held = "gone: next has no Demo only card: Faraday Demo's host strip took its place in the app (F118, docs/LAYOUT.md §16); the codex32 roller in the strip is not built on next yet (docs/CODEX32.md §5.5, its Open line), and its buttons are built with it"
+held = "gone: next has no Demo only card: Faraday Demo's host strip took its place in the app (F118, docs/LAYOUT.md §16); the codex32 roller's buttons went with the roller (F260)"
 
 # Check my copy's camera answered when a code arrived after the result had changed.
 [[fix]]
@@ -1411,3 +1411,8 @@ held = "read: adapters/faraday-storage/src/memory.rs, `cgroup_free_mib` and `ava
 [[fix]]
 commit = "74cd78c7d"
 held = "read: adapters/faraday-scanner/src/lib.rs, `Scanner::stop` and `look_until`: `halt.store` before the thread is joined, and `image.set_stop` handing the reader that flag"
+
+# At 480 wide with a stick in, Select all and the summary sat ahead of the file rows.
+[[fix]]
+commit = "f8df51208"
+held = "read: app/composites/faraday-files-area/src/present.rs, the In Faraday rows: `summary_last` (a stick in on a compact window) keeps the summary's section back and adds it after the file rows"

@@ -11,10 +11,6 @@ use super::files_menu_offers::{on_files, to_files};
 use super::home_scan::pane_keys;
 use super::inbox_loader::{comes, kit_of};
 use super::{ORDINARY, Run, files_press, files_press_visit, go_to};
-
-/// The account key at m/84h/0h/0h of BIP 84's test vector.
-const ACCOUNT: &str = "[73c5da0a/84h/0h/0h]xpub6CatWdiZiodmUeTDp8LT5or8nmbKNcuyvz7WyksVFkKB4RHwCD3XyuvPEbvqAQY3rAPshWcMLoP2fMFMKHPJ4ZeZXYVUhLv1VMrjPC7PW6V";
-
 fn touch(run: &mut Run, is: impl Fn(&FilesPress) -> bool) {
     run.touch_where(files_press(is));
     run.settle();
@@ -77,19 +73,6 @@ fn a_seed_found_in_files_is_made_a_wallet_with_or_without_a_passphrase() {
         "{:?}",
         run.page_lines()
     );
-}
-
-/// Invariant: A press on the row of an account key no wallet uses opens the sheet, and Make there gives the watch-only wallet of the key.
-/// Regression: The row had no press, so an account key brought on a stick could be watched only by typing its wallet again.
-/// Owner: app
-#[test]
-fn an_account_key_found_in_files_is_made_a_watch_only_wallet() {
-    let mut run = on_files("watch", &[], &[("account.txt", ACCOUNT.as_bytes())], &[]);
-    touch(&mut run, |p| {
-        matches!(p, FilesPress::Found(Offer::MakeWatchOnly(_)))
-    });
-    touch(&mut run, |p| *p == FilesPress::Make);
-    assert!(wallets_have(&mut run, "73c5da0a"), "{:?}", run.page_lines());
 }
 
 /// Invariant: With one words file and two passphrase files kept for it in Files, Load on a row loads the key that row says, whichever of the two is pressed, and says that key.

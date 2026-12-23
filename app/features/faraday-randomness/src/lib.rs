@@ -27,13 +27,11 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use dice::{DiceEntry, Part, Used, dice_aim, dice_word_indices, dice_words};
-pub use die::{ROW_H, die_alone, five_dice};
-pub use faraday_dice::{
-    Act, FiveAct, FiveRoller, Pad, PerClick, REACHES, Reach, Roller, STRONG_BITS, Sim, Where,
-};
+pub use die::{ROW_H, die_alone};
+pub use faraday_dice::{Act, Pad, PerClick, Roller, STRONG_BITS, Sim};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
-pub use screen::{Ask, blocks as dice_entry_blocks, rolls_keys};
+pub use screen::{Ask, blocks as dice_entry_blocks};
 pub use state::{Offers, State};
 pub use update::Refusal;
 

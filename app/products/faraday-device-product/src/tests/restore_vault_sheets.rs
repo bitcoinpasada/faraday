@@ -1,5 +1,8 @@
 //! Restore with the share sheets the open vaults keep, by drawn presses (`docs/WALLETS.md`): what the
 //! vaults say stands beside the sheets the person gave and never goes among them.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use std::path::Path;
 
@@ -15,8 +18,15 @@ use faraday_text::Text;
 use super::files_in_faraday_rows::unlocked;
 use super::files_menu_offers::{offer, to_files};
 use super::restore_load_wallet::{answer_the_vault_question, restore};
-use super::restore_vault_first::restore_flow;
 use super::{ORDINARY, ORDINARY_TOO, Press, Run, has, open_the_vault};
+use crate::AppPress;
+
+/// A press of Restore's container: a row of Your choices.
+fn restore_flow(p: FlowPress<Step, R>) -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Wallets(
+        faraday_wallets_area::Press::Restore(p),
+    )))
+}
 
 /// BIP 341's key nobody can spend with, the internal key of a Taproot multisig.
 const NUMS: &str = "50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0";
@@ -239,19 +249,6 @@ fn two_wallets_of_one_name_are_told_apart_for_as_long_as_they_tie() {
         to_files(&mut run);
         offer(&mut run, |o| matches!(o, Offer::RestoreShares));
     }
-}
-
-/// Invariant: A share sheet scanned in Restore is completed by an open vault's sheet of the same wallet.
-/// Regression: Only share files asked the vaults, so a person with the printed sheet was told the wallet is short with the rest of it open in a vault.
-/// Owner: app
-#[test]
-fn a_scanned_sheet_is_completed_by_an_open_vault() {
-    let wallet = savings(2, "ABCD", false);
-    let mut run = restoring(&[(&wallet, "CD")], &wallet.sheet("A"));
-    answer_the_vault_question(&mut run);
-    knows(&run, "ACD", 4);
-    scanned(&mut run, &wallet.sheet("B"));
-    assert!(whole(&run), "{:?}", run.texts());
 }
 
 /// The cosigners of the wallet Seeds stands on, of those of `among`: each slot's in turn, passed

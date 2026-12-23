@@ -5,7 +5,6 @@ use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 
 use crate::edit::Edit;
-use crate::lines::{self, Line};
 use crate::rules::Refused;
 use crate::state::{Last, State};
 
@@ -16,15 +15,15 @@ pub enum Press {
     Field,
     /// A press on the field landed between this many characters of the text and the rest: the
     /// caret goes there, as the runtime found it from the edges the last frame drew
-    /// (`KeyFn::placed`); with Shift held the selection runs from where it was.
+    /// (`KeyFn::placed`).
     At(usize),
     /// A second press on the field soon after one that placed its caret, landing between this
     /// many characters and the rest: all of the field is selected, or, where all was, the caret
     /// goes there.
     All(usize),
-    /// A drag that began in the field is now between this many characters and the rest: the
-    /// caret goes there and the selection runs from where the drag began (the press that began it
-    /// placed the caret there).
+    /// A drag that began in the field is now between this many characters and the rest, or a caret
+    /// key or a press took the caret there with Shift held: the selection runs from where the
+    /// caret was, or from where one begun already runs.
     Drag(usize),
 }
 
@@ -51,10 +50,6 @@ pub enum Msg {
     /// One key; the character is typed text, so the variant is withheld from the log.
     #[withheld]
     Key(Key),
-    /// Shift went down (`true`) or up.
-    Shift(bool),
-    /// Where the last frame drew each line of the field.
-    Drawn(Vec<Line>),
     /// Replaces the text, with the caret at its end; withheld. A text over the field's cap is not
     /// taken.
     #[withheld]
@@ -101,8 +96,6 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             state.last = key_in(state, key);
             state.relayout();
         }
-        Msg::Shift(held) => state.shift = held,
-        Msg::Drawn(lines) => state.lines = lines,
         Msg::Fill(text) => {
             state.last = Last::Nothing;
             if state.rules.most.is_none_or(|m| text.len() <= m) {
@@ -134,26 +127,16 @@ fn key_in(state: &mut State, key: Key) -> Last {
     let floor = state.floor.min(n);
     let e = state.edit.floored(floor, n);
     let (caret, selected) = (e.caret_in(n), e.selected(n));
-    let shift = state.shift;
-    // The caret moved to `to`, never before the fixed characters: with Shift the selection grows
-    // from where it began.
-    let go = |state: &mut State, to: usize, grow: bool| {
-        let anchor = if grow { e.anchor.or(Some(caret)) } else { None };
-        state.edit = Edit::placed(to.max(floor), anchor, n);
+    // The caret moved to `to`, never before the fixed characters, and the selection let go.
+    let go = |state: &mut State, to: usize| {
+        state.edit = Edit::placed(to.max(floor), None, n);
         Last::Moved
     };
     match key {
-        Key::Up | Key::Down if state.rules.lines => {
-            match lines::line_step(&state.lines, caret, key == Key::Up) {
-                Some(to) => go(state, to, shift),
-                // On the first line or the last: the key goes on, to scroll as it would.
-                None => Last::Ignored,
-            }
-        }
         Key::Left | Key::Right => {
             let left = key == Key::Left;
             let to = match selected {
-                Some((lo, hi)) if !shift => {
+                Some((lo, hi)) => {
                     if left {
                         lo
                     } else {
@@ -163,11 +146,15 @@ fn key_in(state: &mut State, key: Key) -> Last {
                 _ if left => caret.saturating_sub(1),
                 _ => (caret + 1).min(n),
             };
-            go(state, to, shift)
+            go(state, to)
         }
         // Home and End let a selection go and put the caret at the field's start or end.
-        Key::Home => go(state, floor, shift),
-        Key::End => go(state, n, shift),
+        Key::Home => go(state, floor),
+        Key::End => go(state, n),
+        Key::SelectAll if n > floor => {
+            state.edit = Edit::placed(n, Some(floor), n);
+            Last::Moved
+        }
         Key::Char(c) => match state.rules.takes(c) {
             Ok(Some(c)) => {
                 let (lo, hi) = selected.unwrap_or((caret, caret));
@@ -222,13 +209,10 @@ fn splice(state: &mut State, (lo, hi): (usize, usize), insert: Option<char>) -> 
     Last::Typed
 }
 
-/// Puts the caret `to` characters in, never before the fixed characters; with Shift held the
-/// selection runs from where it was.
+/// Puts the caret `to` characters in, never before the fixed characters.
 fn place_at(state: &mut State, to: usize) {
     let n = state.chars();
-    let e = state.edit;
-    let anchor = state.shift.then(|| e.anchor.unwrap_or(e.caret_in(n)));
-    state.edit = Edit::placed(to.min(n), anchor, n).floored(state.floor, n);
+    state.edit = Edit::placed(to.min(n), None, n).floored(state.floor, n);
     state.last = Last::Moved;
 }
 

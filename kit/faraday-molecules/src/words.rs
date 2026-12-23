@@ -200,6 +200,7 @@ fn edges<A: Pressed>(
         band: Some(band),
         keys: faraday_atoms::KeyFn::root(faraday_atoms::Typing::Private),
         reach: None,
+        caret: None,
     });
 }
 

@@ -1,5 +1,8 @@
 //! Add a key on the row of a wallet too few of whose keys are here, from presses: by typing, by a
 //! scan and by a stick's files.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use std::path::Path;
 

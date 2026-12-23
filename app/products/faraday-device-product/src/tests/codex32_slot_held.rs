@@ -2,8 +2,8 @@
 //! worksheet's identifier, as a person meets them on the device: the slot's Start offers the
 //! ways of adding a key already held beside Make codex32 shares, and one of them fills the slot;
 //! New key from Tools holding entries asks before the slot takes it over; and the Identifier card
-//! names the set of the strings typed into Add a key, or of an open vault's record, that carries
-//! the identifier typed.
+//! names the set of the strings typed into Add a key, of the backup in progress or of an open
+//! vault's record, that carries the identifier typed.
 
 use faraday_codex_shares::Press as S;
 use faraday_forms::Form;
@@ -138,6 +138,38 @@ fn a_codex32_slots_start_takes_a_key_you_have_for_the_slot() {
     }
 }
 
+/// Invariant: Back from Add a key, opened by Type the words on New key's Start for a codex32-backed wallet's slot, shows that Start again, still the slot's: no BIP-39 words to make, and Make codex32 shares there opens the cards for the slot, whose Cancel is back on the wallet. At a wide window and on the Pi's panel.
+/// Regression: Back from Add a key left the slot behind, on a New key that made any key for the session or on a bare page, so the wallet still asked for its key.
+/// Owner: app
+#[test]
+fn back_from_add_a_key_for_a_slot_is_the_slots_start() {
+    for size in SIZES {
+        let mut run = on_keys(size);
+        tap(&mut run, &new_key());
+        run.input(Input::Back);
+        run.rest();
+        tap(&mut run, &start(Start::Type(Form::Words)));
+        assert!(
+            !has(&run, &start(Start::Type(Form::Words))),
+            "Add a key is up at {size:?}"
+        );
+        run.input(Input::Back);
+        run.rest();
+        assert!(
+            !offers(&mut run, &start(Start::Make(Form::Words))),
+            "still the slot's Start at {size:?}"
+        );
+        tap(&mut run, &start(Start::Make(Form::Codex32)));
+        tap(&mut run, &sheet(S::Cancel));
+        let create = faraday_create::ANCHORS[0];
+        assert_eq!(
+            run.page(),
+            (create.scope, create.n),
+            "the wallet at {size:?}"
+        );
+    }
+}
+
 /// Invariant: New key's Start for Make a new wallet's single key offers Krux code, which opens Add a key's Krux code form; the key of the code scanned there fills the slot, as words typed there do.
 /// Regression: The form forgot what Add a key was begun for, so the code's key was loaded and Make a new wallet still asked for one; or the row opened a form with no way to a code (main 30d954098).
 /// Owner: app
@@ -237,6 +269,74 @@ fn the_slot_asks_before_new_key_from_tools_loses_its_entries() {
     }
 }
 
+/// The data characters of two shares, 26 each: BIP 93's second vector's with the first changed, so
+/// the key is no published sample.
+const CHARS: &str = "q20zyxwvutsrqpnmlkjhgfedcaacdefghjklmnpqrstuvwxyz023";
+
+/// Make codex32 shares from its Tools tile, a set `cash` whose first characters are typed.
+fn worksheet_begun(mut run: Run, typed: &str) -> Run {
+    run.watch_text();
+    open_keys_page(&mut run, faraday_kernel::Tool::MakeCodex32);
+    tap(&mut run, &sheet(S::Next));
+    typing(&mut run, "cash");
+    tap(&mut run, &sheet(S::Next));
+    tap(&mut run, &sheet(S::Way(1)));
+    tap(&mut run, &sheet(S::Next));
+    typing(&mut run, typed);
+    run
+}
+
+/// Whether the characters after `typed` finish the set, the last of them and none before it: only
+/// where those before are still in, and nothing was typed beside them.
+fn rest_finishes(run: &mut Run, typed: &str) -> bool {
+    let (rest, last) = CHARS[typed.len()..].split_at(CHARS.len() - typed.len() - 1);
+    let done = |run: &mut Run| {
+        if offers(run, &sheet(S::Next)) {
+            tap(run, &sheet(S::Next));
+        }
+        offers(run, &sheet(S::Tab(0)))
+    };
+    typing(run, rest);
+    let early = done(run);
+    typing(run, last);
+    !early && done(run)
+}
+
+/// Invariant: With characters typed, Make codex32 shares' Cancel and Back from its first card ask before they go; over the ask Back is Keep going, a character typed changes nothing, and Discard leaves New key on its Start.
+/// Regression: Cancel, or one Back too many, dropped a worksheet half filled from paper with nothing asked (`main`'s `flow_cancel`).
+/// Owner: app
+#[test]
+fn the_worksheet_asks_before_cancel_or_back_loses_its_characters() {
+    let begun = &CHARS[..5];
+    let discard = sheet(S::Discard);
+    let mut run = worksheet_begun(Run::start_at(480, 640, 286), begun);
+    tap(&mut run, &sheet(S::Cancel));
+    assert!(
+        has(&run, &discard) && shows(&run, EN.flow_cancel_key_title),
+        "Cancel asks: {:?}",
+        run.texts()
+    );
+    typing(&mut run, "q");
+    run.input(Input::Back);
+    run.rest();
+    assert!(!has(&run, &discard), "Back is Keep going");
+    assert!(rest_finishes(&mut run, begun), "nothing was lost or typed");
+
+    let mut run = worksheet_begun(Run::start_at(480, 640, 286), begun);
+    for _ in 0..4 {
+        assert!(!has(&run, &discard), "a card back loses nothing");
+        run.input(Input::Back);
+        run.rest();
+    }
+    assert!(has(&run, &discard), "Back from the first card asks");
+    tap(&mut run, &discard);
+    assert!(!has(&run, &sheet(S::Next)), "the worksheet is away");
+    assert!(
+        offers(&mut run, &start(Start::Make(Form::Codex32))),
+        "New key's Start"
+    );
+}
+
 /// Shares A of a 2-of-3 set `hand`, as written by a person who made the set by hand.
 const HAND_A: &str = "ms12handannnnnnnnnnnnnnnnnnnnnnnnnnz469mdue22sgh";
 
@@ -315,4 +415,36 @@ fn the_identifier_of_an_open_vaults_share_is_refused() {
     typing(&mut run, "nama");
     tap(&mut run, &sheet(S::Next));
     assert!(has(&run, &sheet(S::Way(0))), "another identifier goes on");
+}
+
+/// Invariant: An identifier carried by the codex32 set a backup in progress places is refused on Make codex32 shares' Identifier card, which says this backup plan uses it, also once that set's key is removed and the key itself can no longer be named.
+/// Regression: The worksheet was not told the plan's identifiers, so with the key gone a set made here could take the one its strings are being written down under, and shares of the two mix (main d3498f6d9)
+/// Owner: app
+#[test]
+fn the_identifier_of_the_backup_in_progress_is_refused() {
+    use super::wallet_card::{act, card};
+    let mut run = super::create_codex32::on_the_way_from(on_keys(SIZES[1]), "cash", 1);
+    typing(&mut run, CHARS);
+    super::create_codex32::locked_in(&mut run, &[None, None, None]);
+    tap(&mut run, &sheet(S::Next));
+    super::open_wallets(&mut run);
+    run.rest();
+    run.touch_where(card(|c| matches!(c, faraday_wallets::Press::Open(_))));
+    run.rest();
+    run.touch_where(act(faraday_wallets::Act::BackUp));
+    run.rest();
+    super::to_home(&mut run);
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Settings),
+    ))));
+    run.rest();
+    tap(&mut run, &super::remove_keys::remove_every());
+    run.hold(&super::remove_keys::power(faraday_power::Press::RemoveKeys));
+    identifier_typed(&mut run, "cash");
+    assert!(
+        shows(&run, EN.codex32_used_in_plan),
+        "the card names the plan: {:?}",
+        run.texts()
+    );
+    assert!(still_on_identifier(&mut run), "Continue is refused");
 }

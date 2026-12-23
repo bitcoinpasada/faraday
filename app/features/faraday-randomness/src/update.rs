@@ -3,7 +3,7 @@
 use faraday_kernel::session::{self, OwnSource};
 use faraday_kernel::session::{Draw, NoRandomness};
 use faraday_kernel::settings::Motion;
-use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, View};
+use faraday_kernel::{Carried, Ctx, Effects, FactsChanged, Feature, Notice, Public, Ticket, View};
 use faraday_port::Order;
 use faraday_port::bytes::{Bytes, EntropyBytes};
 use faraday_port::camera;
@@ -49,13 +49,11 @@ impl Feature for Randomness {
                 }
                 Effects::none()
             }
-            Msg::Camera(answer) => camera_answered(state, answer),
+            Msg::Camera(ticket, answer) => camera_answered(state, ticket, answer),
             Msg::Ended { stream } if state.stream == Stream::On(stream) => camera_gone(state),
             Msg::Ended { .. } => Effects::none(),
-            Msg::Taken => match state.stream {
-                Stream::Starting | Stream::On(_) => camera_gone(state),
-                Stream::Off => Effects::none(),
-            },
+            Msg::Taken if state.camera_on() => camera_gone(state),
+            Msg::Taken => Effects::none(),
             Msg::Added => Effects::none(),
             Msg::Drew(answer) => drew(state, answer, cx),
         }
@@ -117,7 +115,7 @@ impl Feature for Randomness {
             | Msg::Typed(_)
             | Msg::Key(_)
             | Msg::Frame { .. }
-            | Msg::Camera(_)
+            | Msg::Camera(..)
             | Msg::Ended { .. }
             | Msg::Taken
             | Msg::Added
@@ -199,43 +197,45 @@ fn typed(state: &mut State, key: &Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// Camera on while Camera is the source chosen and only then; the one that goes off says so.
 fn sync_camera(state: &mut State) -> Effects<Msg, Out> {
-    match (state.page.wants_camera(), state.stream) {
-        (true, Stream::Off) => {
-            state.stream = Stream::Starting;
+    match (state.page.wants_camera(), state.camera_on()) {
+        (true, false) => {
+            let ticket = state.asking.begin();
             Effects::none()
-                .ask(camera::On { camera: None }, 0u8, |_, answer| {
-                    Msg::Camera(answer)
-                })
+                .ask(camera::On { camera: None }, ticket, Msg::Camera)
                 .out(Out::Camera(true))
         }
-        (false, Stream::Starting | Stream::On(_)) => {
+        (false, true) => {
             state.stream = Stream::Off;
+            state.asking.forget();
             state.page.camera_off();
             Effects::none()
                 .order(Order::CameraOff)
                 .out(Out::Camera(false))
         }
-        (true, Stream::Starting | Stream::On(_)) | (false, Stream::Off) => Effects::none(),
+        (true, true) | (false, false) => Effects::none(),
     }
 }
 
 fn camera_answered(
     state: &mut State,
+    ticket: Ticket,
     answer: Result<camera::Started, camera::Failure>,
 ) -> Effects<Msg, Out> {
-    match (answer, state.stream) {
-        (Ok(started), Stream::Starting) => {
+    let live = state.asking.take(ticket);
+    match answer {
+        Ok(started) if live => {
             state.stream = Stream::On(started.stream);
             Effects::none()
         }
-        // The page was left or the source changed before the answer: the stream is turned off.
-        (Ok(_), Stream::Off | Stream::On(_)) => Effects::none().order(Order::CameraOff),
-        (Err(_), Stream::Starting) => {
-            state.stream = Stream::Off;
+        Err(_) if live => {
             state.page.camera_off();
             Effects::none().out(Out::Camera(false))
         }
-        (Err(_), Stream::Off | Stream::On(_)) => Effects::none(),
+        // The page was left or the source changed before the answer: whoever knows the camera's
+        // holder turns the stream off, unless this page has asked for it again since, whose ask
+        // came after the order that ended the late one.
+        Ok(_) if !state.camera_on() => Effects::none().out(Out::Late),
+        Ok(_) | Err(_) => Effects::none(),
     }
 }
 
@@ -243,6 +243,7 @@ fn camera_answered(
 /// the page's camera is off as when it did not start.
 fn camera_gone(state: &mut State) -> Effects<Msg, Out> {
     state.stream = Stream::Off;
+    state.asking.forget();
     state.page.camera_off();
     Effects::none().out(Out::Camera(false))
 }

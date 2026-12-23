@@ -18,7 +18,7 @@ enum Press {
     Field,
 }
 
-fn route_of(state: &State) -> (KeyKind, Option<u64>, bool) {
+fn route_of(state: &State) -> (KeyKind, Option<u64>) {
     let count = |n: u8| Offered::Yes(Press::Count(n));
     let blocks = word_grid(
         &Read::of(state),
@@ -36,27 +36,26 @@ fn route_of(state: &State) -> (KeyKind, Option<u64>, bool) {
     );
     for b in &blocks {
         if let Block::Words(WordGridModel::Cells { keys, .. }) = b {
-            return (keys.kind(), keys.live_keys(), keys.places());
+            return (keys.kind(), keys.live_keys());
         }
     }
     panic!("the grid draws its cells");
 }
 
-/// Invariant: A list typed on a keyboard of its own raises that keyboard through the route, with a kana that starts no word dimmed; the BIP-39 letters are dimmed by what the typed ones can become, and a press on a cell places the caret.
+/// Invariant: A list typed on a keyboard of its own raises that keyboard through the route, with a kana that starts no word dimmed; the BIP-39 letters are dimmed by what the typed ones can become.
 /// Regression: The route named only text or BIP-39 words, so Japanese was typed on the Latin letters and no key was ever dimmed.
 /// Owner: app
 #[test]
 fn the_route_names_the_lists_keyboard_and_its_live_keys() {
     let view = TestView::device();
     let mut s = State::new();
-    let (kind, live, places) = route_of(&s);
+    let (kind, live) = route_of(&s);
     assert_eq!(kind, KeyKind::Words);
-    assert!(places);
     assert!(live.is_some_and(|m| m & key_bit(KeyboardKind::Bip39, 'q') != 0));
     for c in "zo".chars() {
         let _ = seen(update(&mut s, Msg::Key(Key::Char(c), false), &view.ctx()));
     }
-    let (_, live, _) = route_of(&s);
+    let (_, live) = route_of(&s);
     let live = live.unwrap_or(0);
     assert!(live & key_bit(KeyboardKind::Bip39, 'o') != 0);
     assert_eq!(live & key_bit(KeyboardKind::Bip39, 'a'), 0);
@@ -66,7 +65,7 @@ fn the_route_names_the_lists_keyboard_and_its_live_keys() {
         Msg::Press(GridPress::Language(6)),
         &view.ctx(),
     ));
-    let (kind, live, _) = route_of(&s);
+    let (kind, live) = route_of(&s);
     assert_eq!(kind, KeyKind::Kana);
     let live = live.unwrap_or(0);
     let (a, n) = (

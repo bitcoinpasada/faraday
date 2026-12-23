@@ -34,9 +34,10 @@ thread_local! {
     static LOOKED: RefCell<Option<Look>> = const { RefCell::new(None) };
     /// The lines told since they were last taken: notes and refused presses, in words.
     static TOLD: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
-    /// The record to be moved: the vault it is in, the one it goes to and its place.
-    static STAGE: Cell<Option<(VaultId, VaultId, usize)>> = const { Cell::new(None) };
-    /// The move of that record, as the vault's page asks it.
+    /// The record to be moved or copied: the vault it is in, the one it goes to, its place, and
+    /// whether it is moved.
+    static STAGE: Cell<Option<(VaultId, VaultId, usize, bool)>> = const { Cell::new(None) };
+    /// The move or the copy of that record, as the vault's page asks it.
     static STAGED: RefCell<Option<Edit>> = const { RefCell::new(None) };
     /// The last file read for the test.
     static READ: RefCell<Option<Vec<u8>>> = const { RefCell::new(None) };
@@ -67,9 +68,10 @@ pub fn take_told() -> Vec<String> {
     TOLD.with(|t| core::mem::take(&mut *t.borrow_mut()))
 }
 
-/// Record `at` of open vault `from` is to be moved to `to`: the edit is made at the next look.
-pub fn want_staged(from: VaultId, to: VaultId, at: usize) {
-    STAGE.with(|s| s.set(Some((from, to, at))));
+/// Record `at` of open vault `from` is to be moved to `to`, or with `mv` false copied there: the edit
+/// is made at the next look.
+pub fn want_staged(from: VaultId, to: VaultId, at: usize, mv: bool) {
+    STAGE.with(|s| s.set(Some((from, to, at, mv))));
 }
 
 /// That edit, once.
@@ -315,13 +317,20 @@ impl Root for Model {
             WANTED.with(|w| w.set(false));
             let seen = look(app.area(), view);
             LOOKED.with(|l| *l.borrow_mut() = Some(seen));
-            if let Some((from, to, at)) = STAGE.with(Cell::take) {
+            if let Some((from, to, at, mv)) = STAGE.with(Cell::take) {
                 let store = view.vaults.open();
-                let edit = store.stage(from, at, &[], false).map(|record| Edit::Move {
-                    to,
-                    at,
-                    version: store.version(from),
-                    record,
+                let staged = store.stage(from, at, &[], false);
+                let edit = staged.map(|record| {
+                    if mv {
+                        Edit::Move {
+                            to,
+                            at,
+                            version: store.version(from),
+                            record,
+                        }
+                    } else {
+                        Edit::Copy(record)
+                    }
                 });
                 STAGED.with(|s| *s.borrow_mut() = edit);
             }

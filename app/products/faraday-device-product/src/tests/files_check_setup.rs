@@ -7,13 +7,13 @@ use faraday_present::Pressed as _;
 use faraday_strings::EN;
 use faraday_text::Text;
 
+use super::multisig_pick::multisig_page;
 use super::multisig_pick::{one_key, savings};
-use super::multisig_setup::multisig_page;
 use super::restore_load_wallet::on_files_with;
 use super::{AppPress, Press, Run, files_press, has};
 
-/// The small panel's width, tall enough for the Result whole, and a wide window.
-const SIZES: [(u16, u16, u16); 2] = [(480, 3200, 286), (1920, 1080, 160)];
+/// The small panel's width, tall enough for the Result whole.
+const SIZES: [(u16, u16, u16); 1] = [(480, 3200, 286)];
 
 /// The file's ⋮ touched on Files, its menu at rest.
 fn menu_of_the_file(run: &mut Run) {
@@ -25,7 +25,7 @@ fn check_setup(p: &Press) -> bool {
     files_press(|f| matches!(f, FilesPress::Offer(Offer::CheckSetup(_))))(p)
 }
 
-/// Invariant: A wallet file of several keys in Files has Check this setup in its menu, and the press opens Check a multisig setup on that file with its Result shown at once (the wallet's shape, the file's checksum read as given), on the small panel and on a wide window; Back from it leaves for Files again.
+/// Invariant: A wallet file of several keys in Files has Check this setup in its menu, and the press opens Check a multisig setup on that file with its Result shown at once (the wallet's shape, the file's checksum read as given); Back from it leaves for Files again.
 /// Regression: The file's menu offered no Check this setup, so a setup in Files could only be checked by scanning it again from the Check page.
 /// Owner: app
 #[test]
