@@ -3,6 +3,8 @@
 //! gathers them from the session, the vault area and the wallets area's ages (`main`'s `Faraday`
 //! fields the list read).
 
+use faraday_kernel::FileId;
+use faraday_kernel::vaults::KnownKey;
 use faraday_port::values::Medium;
 use faraday_text::Text;
 
@@ -52,14 +54,19 @@ pub fn ages(
     }
 }
 
-/// An open vault, as the list reads it: the seeds it keeps (by fingerprint, each told by all 32
-/// bytes of its master id) and the wallets its records describe.
+/// An open vault, as the list reads it: the seeds it keeps and the wallets its records describe.
+/// The default is one not read, which says nothing of what it holds.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OpenVault {
-    /// The seeds the vault keeps, by fingerprint.
-    pub keys: Vec<[u8; 4]>,
+    /// Its records were read: a wallet not among `wallets` is not in it.
+    pub read: bool,
+    /// The seeds the vault keeps; `None` while they are not worked out.
+    pub seeds: Option<Vec<KnownKey>>,
     /// (descriptor checksum, wallet id in hex).
     pub wallets: Vec<(Text, Text)>,
+    /// The file it was opened from, by its place among the vault files; `None` where Files no
+    /// longer has it. Another copy of the vault is not it.
+    pub source: Option<usize>,
 }
 
 /// Where a vault file stands against what was written to a stick: the kernel's one rule
@@ -72,13 +79,14 @@ use faraday_kernel::vaults::Currency;
 pub struct VaultFile {
     /// The file's name.
     pub name: Text,
-    /// The open vault it is, by index.
+    /// The open vault it is a copy of, by index: the file that vault was opened from is its
+    /// [`OpenVault::source`].
     pub open: Option<usize>,
     /// The SHA-256 of the file, where it was read.
     pub sha: Option<[u8; 32]>,
-    /// A summary is remembered of it.
+    /// What it holds is remembered: of this very file, not of another copy of its vault.
     pub summarised: bool,
-    /// Where the file stands against what was written to a stick.
+    /// Where the file stands against what was written to a stick; `None` where it is not known.
     pub currency: Option<Currency>,
 }
 
@@ -87,20 +95,21 @@ pub struct VaultFile {
 pub struct Summary {
     /// The vault's name.
     pub name: Text,
-    /// The seeds it holds, by fingerprint, and each one's master id where one is kept.
-    pub keys: Vec<[u8; 4]>,
-    /// The master id of each seed, where one is kept.
-    pub ids: Vec<Option<[u8; 32]>>,
+    /// The seeds it holds; `None` where they were not worked out.
+    pub seeds: Option<Vec<KnownKey>>,
     /// Each wallet's name and shape.
     pub wallets: Vec<(Text, Text)>,
     /// The descriptor checksum of each wallet.
     pub sums: Vec<Text>,
     /// The id of each wallet, in hex.
     pub wallet_ids: Vec<Text>,
-    /// The hashes of the files seen to be copies of it.
-    pub copies: Vec<[u8; 32]>,
+    /// The hash of the one file that holds what is said here; `None` where it is not known.
+    pub contents_file: Option<[u8; 32]>,
     /// The ids of the wallets whose plan it keeps.
     pub plan_ids: Vec<Text>,
+    /// A file of Files that is a copy of it, which Unlock opens: the one of `contents_file`
+    /// where it is there.
+    pub file: Option<FileId>,
 }
 
 impl Summary {
@@ -145,21 +154,28 @@ pub struct Facts<'a> {
 }
 
 impl Facts<'_> {
-    /// Seed `fp`'s master id: the session key's, else the one record `r` kept.
+    /// Seed `fp`'s master id: the session key's, else the one record `r` kept. `None` where two
+    /// keys of the session have that fingerprint: which of them the plan means is not known.
     pub(crate) fn seed_id(
         &self,
         r: Option<&crate::record::Record>,
         fp: [u8; 4],
     ) -> Option<[u8; 32]> {
-        self.keys
+        let mut ids = self
+            .keys
             .iter()
-            .find(|(f, _)| *f == fp)
-            .map(|(_, id)| *id)
-            .or_else(|| r?.id_of(fp))
+            .filter(|(f, _)| *f == fp)
+            .map(|(_, id)| *id);
+        match ids.next() {
+            Some(id) => ids.all(|other| other == id).then_some(id),
+            None => r?.id_of(fp),
+        }
     }
 
     /// Whether an open or known vault holds the wallet with id `id` (hex).
     pub fn wallet_in_a_vault(&self, id: &str) -> bool {
+        let open = |o: &OpenVault| o.wallets.iter().any(|(_, w)| w == id);
         self.vaults.summaries.iter().any(|s| s.holds_wallet_id(id))
+            || (!id.is_empty() && self.vaults.open.iter().any(open))
     }
 }

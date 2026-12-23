@@ -348,6 +348,9 @@ impl Feature for Wallets {
                 Some((who, scan)) => scanned(state, who, scan, text, cx),
                 None => Effects::none(),
             },
+            Msg::BackupPlace(wallet, at) => {
+                when(built::BACKUP, || crate::backups::place(state, wallet, at))
+            }
             // A binary code: the Sweep sheet's scan takes one (a PSBT), and Back up's Scan my
             // copy (a Compact SeedQR's entropy), and a restore's Scan the paperkey (its raw form);
             // any other child's scan takes text, so its ask is
@@ -453,6 +456,9 @@ impl Feature for Wallets {
             <faraday_backup_flow::BackupFlow as Feature>::notice(&mut state.backup_flow, notice, cx)
                 .lift(Msg::BackupFlow, backup_flow_out)
         }));
+        if built::BACKUPS_LIST {
+            crate::backups::noticed(state, notice, cx);
+        }
         fx = fx.and(when(built::BACKUPS_LIST, || {
             <faraday_backups_list::BackupsList as Feature>::notice(
                 &mut state.backups_list,
@@ -572,6 +578,7 @@ impl Feature for Wallets {
             | Msg::Backup(_)
             | Msg::BackupFlow(_)
             | Msg::BackupsList(_)
+            | Msg::BackupPlace(..)
             | Msg::SpendBackup(_)
             | Msg::Registered { .. }
             | Msg::TickKey { .. }
@@ -715,8 +722,12 @@ fn shown(state: &mut State, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Page::Silent
         | Page::Backup
         | Page::BackupFlow
-        | Page::Backups
         | Page::SpendBackup => Effects::none(),
+        // A wallet renamed since the vaults last changed names its files anew.
+        Page::Backups => {
+            crate::backups::read(state, cx);
+            Effects::none()
+        }
     }
 }
 
@@ -1454,6 +1465,18 @@ fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
         B::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
         // quiet: a stale press of a way not built, which is not drawn.
         B::CreateWallet | B::RestoreWallet => Route::Drop,
+        B::OpenWallet(wallet) => Route::To(Msg::open_wallet(wallet)),
+        B::BackUp {
+            wallet,
+            part_way: true,
+        } => Route::To(Msg::finish_backup(wallet)),
+        B::BackUp {
+            wallet,
+            part_way: false,
+        } => Route::To(Msg::back_up(wallet)),
+        B::Place(wallet, at) => Route::To(Msg::BackupPlace(wallet, at)),
+        B::Unlock(file, name) => Route::Up(Out::Unlock(file, name)),
+        B::Vaults => Route::Up(Out::Vaults),
     }
 }
 

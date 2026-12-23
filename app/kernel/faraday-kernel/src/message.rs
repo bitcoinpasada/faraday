@@ -10,7 +10,8 @@ use faraday_forms::Form as KeyForm;
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::vault::VaultId;
 use faraday_ots::Error as OtsError;
-use faraday_plan::{At, Item, Tag, What};
+use faraday_plan::age::Interval;
+use faraday_plan::{At, Item, Note, Tag, What};
 use faraday_port::AskId;
 use faraday_port::event::EventKind;
 use faraday_port::storage::{Sha256, StickId, StickMake};
@@ -101,6 +102,8 @@ public_domain!(
     Orientation,
     VaultId,
     What,
+    Note,
+    Interval,
     Item,
     WalletPolicy,
     KeyForm,

@@ -354,6 +354,11 @@ held = "compiler: the AtLock derive, which makes every state field say what Lock
 commit = "f8fea5987"
 held = "lint: lint-leak-reveals, which fails on any function of faraday-keys that takes a Reveal and never reads it, so an accessor cannot hand its secret back for any reason passed in"
 
+# Backups' place rows were 28 units tall, below the touch target.
+[[fix]]
+commit = "3900930e7"
+held = "gone: a place's row on Backups is the kit's row (faraday-backups-list page.rs place_row, a RowModel), whose height is the row organism's and never the page's"
+
 # A wallet's description, plan record and flow were found by checksum.
 [[fix]]
 commit = "054836b32"

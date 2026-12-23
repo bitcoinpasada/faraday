@@ -1,5 +1,7 @@
-use faraday_kernel::Message;
+use faraday_kernel::{FileId, Message, WalletId};
+use faraday_plan::At;
 use faraday_present::Pressed;
+use faraday_text::Text;
 
 #[derive(Message)]
 /// What the list's page sends.
@@ -21,6 +23,22 @@ pub enum Out {
     CreateWallet,
     /// Begin Restore an existing wallet, from a list with no wallet.
     RestoreWallet,
+    /// Open this wallet's card.
+    OpenWallet(WalletId),
+    /// Begin this wallet's backup, or take up the one left part way.
+    BackUp {
+        /// The wallet.
+        wallet: WalletId,
+        /// Its backup was left part way.
+        part_way: bool,
+    },
+    /// Open what makes this place of the wallet's backup: its item of the checklist, where one is
+    /// made, else Back up.
+    Place(WalletId, At),
+    /// Unlock the vault of this file of Files, by its name, and come back here.
+    Unlock(FileId, Text),
+    /// Show the vaults: the one to unlock has no file in Files.
+    Vaults,
 }
 
 /// What a press on this feature's page sends.
@@ -38,6 +56,14 @@ pub enum Press {
     Make,
     /// Restore an existing wallet.
     Restore,
+    /// Open the wallet.
+    Open(WalletId),
+    /// Back up the wallet, or Continue.
+    BackUp(WalletId),
+    /// A place of the wallet's backup.
+    Place(WalletId, At),
+    /// Unlock the vault that holds the wallet: its file, where Files has one, and its name.
+    Unlock(Option<FileId>, Text),
 }
 
 /// A session row's press is named by the row alone: the pane's own press has no `Debug`.
@@ -49,6 +75,10 @@ impl core::fmt::Debug for Press {
             Press::Session(_) => f.write_str("Session(..)"),
             Press::Make => f.write_str(stringify!(Make)),
             Press::Restore => f.write_str(stringify!(Restore)),
+            Press::Open(w) => f.debug_tuple(stringify!(Open)).field(w).finish(),
+            Press::BackUp(w) => f.debug_tuple(stringify!(BackUp)).field(w).finish(),
+            Press::Place(w, at) => f.debug_tuple(stringify!(Place)).field(w).field(at).finish(),
+            Press::Unlock(file, _) => f.debug_tuple(stringify!(Unlock)).field(file).finish(),
         }
     }
 }

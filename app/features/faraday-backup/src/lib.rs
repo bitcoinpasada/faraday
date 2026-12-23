@@ -26,6 +26,7 @@ mod quick_card;
 mod release;
 mod seed_files;
 mod shape;
+mod spots;
 mod state;
 mod sticks_item;
 #[cfg(feature = "test-support")]
@@ -42,6 +43,8 @@ mod tests_kef;
 mod tests_names;
 #[cfg(test)]
 mod tests_plan;
+#[cfg(test)]
+mod tests_spots;
 mod update;
 mod vault;
 
@@ -61,6 +64,7 @@ pub use model::Model;
 pub use msg::{From, KeepPress, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};
 pub use old::Old;
 pub use plan::recorded_plan;
+pub use spots::{KeptBackup, KeptSpot, kept_backup};
 pub use state::{BackUp, State};
 pub use update::{Answer, ItemState, Refusal, Step};
 
