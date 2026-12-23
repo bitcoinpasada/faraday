@@ -2,6 +2,8 @@
 //! by the presses a person makes, Lock and write, every stick written, then each vault file opened
 //! with the test kit's reader and compared with what the plan puts in that vault. What a vault is
 //! to hold is written here as the person gave it, never as Faraday's own rule says it.
+//!
+//! Each walk makes a wallet, a vault and a stick through the whole app, so each takes over a second.
 
 #![cfg(test)]
 
@@ -242,7 +244,7 @@ pub(super) fn vault_files(next: &Run) -> Vec<Vec<String>> {
         .iter()
         .filter(|(_, name, _)| name.as_str().ends_with(".kdbx"))
         .filter_map(|(id, name, _)| next.fixtures.on_stick(id, name.as_str()))
-        .map(|file| faraday_testkit::backup_lines(file).unwrap_or_default())
+        .map(|file| faraday_testkit::backup_lines(file).expect("the vault opens"))
         .collect()
 }
 

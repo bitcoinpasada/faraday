@@ -1,5 +1,7 @@
 //! A spend short of nothing but a backup: a key made here waits for it, and Signers leads to that
 //! backup, begun there or left part way.
+//!
+//! The walk makes a key, locks and starts again, so it takes over a second.
 
 use faraday_backup::Press as BackUp;
 use faraday_backup::board::BoardPress;

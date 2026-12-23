@@ -407,9 +407,16 @@ pub fn string_vault(label: &str, id: u8, string: &str, key: [u8; 4]) -> Result<V
 
 /// What vault file `file` under the test vault's passphrase keeps of a backup, a line for each
 /// record as the file holds it, sorted: `words` (then `+` and the passphrase or extension stored
-/// with them), `passphrase`, `string`, `share`, `wallet`, `plan`.
+/// with them, and `, a child` where the record names the key it comes from), `passphrase`, `string`,
+/// `share`, `wallet`, `plan` (its answers, then its notes), `gpg` (the fingerprint and the user IDs), `secure boot` (the
+/// certificates of PK, KEK and db).
 pub fn backup_lines(file: &[u8]) -> Result<Vec<String>, KitError> {
-    Ok(vault::backup_lines(file)?)
+    backup_lines_under(file, VAULT_PASSPHRASE)
+}
+
+/// [`backup_lines`] of a vault file under `passphrase`.
+pub fn backup_lines_under(file: &[u8], passphrase: &str) -> Result<Vec<String>, KitError> {
+    Ok(vault::backup_lines(file, passphrase)?)
 }
 
 /// A vault labelled "Wallet vault" under the test vault's passphrase holding the key of `words` and

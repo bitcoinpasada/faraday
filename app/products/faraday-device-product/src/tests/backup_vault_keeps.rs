@@ -1,5 +1,7 @@
 //! Save into on a vault item of Back up for a key that is a BIP-85 child: what the vault keeps of
-//! its origin is asked, by the presses a person makes.
+//! its origin is asked, by the presses a person makes, and read out of the vault the lock sealed.
+//!
+//! The walk goes through three flows of the whole app, so it takes over a second.
 
 #![cfg(test)]
 
@@ -11,14 +13,15 @@ use faraday_keys_area::Press as KeysPress;
 use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
-use faraday_vault_contents::Press as Contents;
 
+use super::backup_flow_way_in::lock_now;
+use super::backup_key_sticks::vaults_kept;
 use super::backup_vault_save::vault_unlocked;
 use super::{
-    ORDINARY, Run, at_child_value, back_up, back_up_continue, contents, key_typed_on, keys_press,
-    open_keys_page, with_the_vault,
+    ORDINARY, Run, at_child_value, back_up, back_up_continue, has, key_typed_on, keys_press,
+    open_keys_page, with_a_vault_given,
 };
-use crate::{AppPress, Press};
+use crate::Press;
 
 fn own(p: BackUp) -> Press {
     back_up(FlowPress::Own(p))
@@ -48,7 +51,15 @@ fn child_words() -> String {
 /// Save into pressed on the vault item of Back up's checklist, for a wallet made on a key recorded as a child of
 /// [`ORDINARY`], with the test vault open.
 fn at_the_childs_save_into() -> Run {
-    let mut run = key_typed_on(vault_unlocked(with_the_vault((1600, 1100, 160))), ORDINARY);
+    let mut run = key_typed_on(
+        vault_unlocked(with_a_vault_given(
+            faraday_testkit::test_vault().expect("the test vault"),
+            (1600, 1100, 160),
+            // A lock seals with fresh bytes.
+            Some([7; 32]),
+        )),
+        ORDINARY,
+    );
     open_keys_page(&mut run, faraday_kernel::Tool::Bip85);
     at_child_value(&mut run, 0);
     for p in [Child::Load, Child::Record(true), Child::Wallet] {
@@ -100,51 +111,34 @@ fn at_the_childs_save_into() -> Run {
     run
 }
 
-/// Invariant: Save into on a vault item whose seed is a BIP-85 child asks first what the vault keeps; Escape puts the question away with nothing saved; its Save with the origin unticked saves the key, whose page in the vault then offers no origin to take off.
+/// Invariant: Save into on a vault item whose seed is a BIP-85 child asks first what the vault keeps; Escape puts the question away with nothing saved; its Save writes the child's words into the vault the lock seals, with where it came from only while that is ticked.
 /// Regression: The origin went into the vault with the seed and the person never asked, so a vault meant to hold one key named the key it came from.
 /// Owner: app
 #[test]
 fn save_into_asks_before_a_child_seeds_origin_goes_into_a_vault() {
-    let mut run = at_the_childs_save_into();
-    let forward = back_up_continue();
+    let words = format!("words {}", child_words());
     let tick = own(BackUp::Keep(KeepPress::Tick(0, 0)));
     let save = own(BackUp::Keep(KeepPress::Save));
-    assert!(
-        run.draws_where(|p| *p == tick),
-        "the question: {:?}",
-        run.texts()
-    );
-    run.input(Input::Key(Key::Escape));
-    run.rest();
-    assert!(!run.draws_where(|p| *p == save), "put away");
-
-    run.scroll_to(&forward);
-    run.touch(&forward);
-    run.rest();
-    run.touch(&tick);
-    run.touch(&save);
-    run.rest();
-    assert!(!run.draws_where(|p| *p == save), "answered");
-
-    run.touch(&Press::App(AppPress::Open(crate::Page::Vaults(
-        faraday_vaults::Page::Vaults,
-    ))));
-    run.rest();
-    super::open_the_vault(&mut run);
-    run.rest();
-    run.touch_where(contents(|c| matches!(c, Contents::Kind(0))));
-    run.rest();
-    // The vault's own key is first; the one saved is after it.
-    run.touch_where(contents(|c| matches!(c, Contents::Item(n) if *n > 0)));
-    run.rest();
-    assert!(
-        run.draws_where(contents(|c| matches!(c, Contents::ItemBack))),
-        "the key's page: {:?}",
-        run.texts()
-    );
-    assert!(
-        !run.draws_where(contents(|c| matches!(c, Contents::TrimAsk(_)))),
-        "its origin stayed out: {:?}",
-        run.texts()
-    );
+    for origin in [false, true] {
+        let mut run = at_the_childs_save_into();
+        assert!(has(&run, &tick), "the question: {:?}", run.texts());
+        run.input(Input::Key(Key::Escape));
+        run.rest();
+        assert!(!has(&run, &save), "put away");
+        let forward = back_up_continue();
+        run.scroll_to(&forward);
+        run.touch(&forward);
+        run.rest();
+        if !origin {
+            run.touch(&tick);
+        }
+        run.touch(&save);
+        run.rest();
+        assert!(!has(&run, &save), "answered");
+        lock_now(&mut run);
+        let vault = vaults_kept(&run).concat();
+        let child: Vec<_> = vault.iter().filter(|l| l.starts_with(&words)).collect();
+        assert_eq!(child.len(), 1, "saved once: {vault:?}");
+        assert_eq!(child[0].ends_with(", a child"), origin, "{child:?}");
+    }
 }
