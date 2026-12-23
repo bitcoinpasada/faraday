@@ -104,7 +104,8 @@ fn resealed(bytes: &[u8]) -> Vec<u8> {
     let mut at = 8;
     while let Some(len) = out.get(at..at + 4) {
         let len = u32::from_be_bytes(len.try_into().expect("four bytes")) as usize;
-        let end = at + 8 + len;
+        // A length damaged to near 4 GiB runs past a 32-bit address space.
+        let end = at.saturating_add(8).saturating_add(len);
         let Some(crc) = out.get(at + 4..end).map(faraday_crypto::crc32) else {
             break;
         };
