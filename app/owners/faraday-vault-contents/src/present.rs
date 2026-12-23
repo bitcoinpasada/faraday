@@ -447,15 +447,9 @@ fn add_rows<'s>(
     };
     let others = (0..kinds::KINDS.len())
         .filter(|other| *other != k)
-        .map(|other| ButtonModel {
-            icon: Some(Icon::Add),
-            ..button(
-                state,
-                view,
-                short(other),
-                Style::Outlined,
-                Press::AddKind(other),
-            )
+        .map(|other| {
+            let press = Press::AddKind(other);
+            button(state, view, short(other), Style::Outlined, press).icon(Icon::Add)
         })
         .collect();
     blocks.push(Block::Wrapped(others));

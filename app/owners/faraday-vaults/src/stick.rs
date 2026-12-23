@@ -26,7 +26,6 @@ pub(crate) fn waits(state: &State, msg: &Msg, view: &View<'_>) -> bool {
         Msg::List(m) => faraday_vault_list::waits_for_the_stick(&state.list, m),
         Msg::Unlock(m) => faraday_vault_unlock::waits_for_the_stick(&state.unlock, m),
         Msg::Contents(m) => faraday_vault_contents::waits_for_the_stick(&state.contents, m),
-        Msg::Gpg(m) => faraday_gpg::waits_for_the_stick(&state.gpg, m, view),
         // A setup code is scanned into the form Add an entry opens, which the codes screen's own
         // Add an entry opens too.
         Msg::ScanAsked(Asker::Totp, _)

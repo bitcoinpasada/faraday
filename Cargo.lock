@@ -1681,7 +1681,6 @@ dependencies = [
  "faraday-strings",
  "faraday-templates",
  "faraday-text",
- "faraday-text-field",
  "faraday-vault",
 ]
 
@@ -2213,11 +2212,13 @@ dependencies = [
 name = "faraday-paperkey"
 version = "0.0.0"
 dependencies = [
+ "faraday-app-test",
  "faraday-crypto",
  "faraday-kernel",
  "faraday-keys",
  "faraday-pgp",
  "faraday-port",
+ "faraday-testkit",
  "faraday-text-field",
 ]
 

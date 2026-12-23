@@ -2085,12 +2085,20 @@ fn a_vault_with_records_offers_every_kind_to_add() {
         press(&h, &mut state, Press::Kind(shown));
         let drawn = presses(&h, &state);
         for k in 0..crate::kinds::KINDS.len() {
-            let add = if k == shown { Press::Add } else { Press::AddKind(k) };
+            let add = if k == shown {
+                Press::Add
+            } else {
+                Press::AddKind(k)
+            };
             assert!(drawn.iter().any(|(p, _)| *p == add), "{k} from {shown}");
         }
     }
     press(&h, &mut state, Press::Kind(2));
-    let restore = |state: &State| presses(&h, state).iter().any(|(p, _)| *p == Press::RestoreGpg);
+    let restore = |state: &State| {
+        presses(&h, state)
+            .iter()
+            .any(|(p, _)| *p == Press::RestoreGpg)
+    };
     assert!(!restore(&state));
     press(&h, &mut state, Press::AddKind(4));
     assert!(restore(&state));
