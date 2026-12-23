@@ -272,3 +272,67 @@ fn a_public_key_in_files_is_restored_from_its_menu() {
         }
     }
 }
+
+/// Invariant: Once a restored key's sticks are written, the Done card's Unlock names the plan's first vault and, its passphrase typed, ends on that key's own page, where it signs.
+/// Regression: Done only left the flow, and the person looked for the key through the vault list, the vault's contents and its GPG keys.
+/// Owner: app
+#[test]
+fn done_leads_to_the_restored_keys_page() {
+    let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let mut run = typing_back(&cert, 1);
+    type_back(&mut run, &paperkey);
+    forward(&mut run);
+    forward(&mut run);
+    super::backup_key_sticks::at_done(&run, &["one", "two"], |run| {
+        let vault = EN.backup_flow_vault_n.replace("{}", "1");
+        let label = EN.backup_flow_unlock_vault.replace("{}", &vault);
+        assert!(drawn(run, &label), "{:?}", run.texts());
+        run.bring_where(is_own(|b| matches!(b, B::UnlockDone(0))));
+        run.rest();
+        run.typed(faraday_testkit::VAULT_PASSPHRASE);
+        run.touch_where(|p| {
+            matches!(
+                p,
+                Press::Vaults(faraday_vaults::Press::Unlock(
+                    faraday_vault_unlock::Press::Unlock
+                ))
+            )
+        });
+        run.rest();
+        let lines = run.page_lines();
+        assert!(
+            lines.iter().any(|l| l.contains("Restored <")),
+            "the key is named: {lines:?}"
+        );
+        run.scroll_where(|p| *p == gpg(faraday_gpg::Press::Sign));
+        assert!(run.draws_where(|p| *p == gpg(faraday_gpg::Press::Sign)));
+    });
+}
+
+/// Invariant: On the Pi's panel a restore's Make card opens with the on-screen keyboard down, Next line and Scan the paperkey in reach; a press on the line brings up its hex keys, which type into it, and it stays up for the lines after.
+/// Regression: The keyboard stood over the card as it opened, with the scan that fills every line under it.
+/// Owner: app
+#[test]
+fn a_restores_first_line_waits_for_a_press_to_raise_the_keyboard() {
+    let osk = is_own(|b| {
+        matches!(b, B::LineKey(t)
+            if t.by == faraday_port::event::KeyBy::Screen && t.key == Key::Char('0'))
+    });
+    let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    let mut run = typing_back(&cert, 1);
+    assert!(!run.draws_where(&osk), "down: {:?}", run.texts());
+    for way in [B::NextLine, B::ScanPaperkey] {
+        let drawn = run.draws_where(is_own(|b| *b == way));
+        assert!(drawn, "{:?}", run.texts());
+    }
+    run.bring_where(is_own(|b| matches!(b, B::Line | B::LineAt(_))));
+    run.rest();
+    assert!(run.draws_where(&osk), "up: {:?}", run.texts());
+    run.touch_where(&osk);
+    run.rest();
+    run.input(Input::Key(Key::Backspace));
+    run.typed(paperkey.lines().next().expect("line 1"));
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    assert!(run.draws_where(&osk), "up for line 2: {:?}", run.texts());
+}

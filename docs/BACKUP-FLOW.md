@@ -410,9 +410,11 @@ its vault and place ("Stick 2 · Vault 1 (Place 1)") as the headline, the
 stick's label and the files written as the supporting line, the time at
 the right. **Unlock {vault}** opens Unlock with the vault picked and
 lands on the key's page, where it signs; for a wallet, the checklist's
-done card (NEW-WALLET §14.6), with nothing For the stick. **Done**, a
-filled button (tonal beside Unlock), leaves the flow as the back arrow
-does.
+done card (NEW-WALLET §14.6), with nothing For the stick. For Secure
+Boot keys it reads **Unlock {vault} for the enrolment files**. It is
+tonal, under the list; **Done**, the card's filled button, leaves the
+flow as the back arrow does.
+**Open:** a wallet's Done card has no **Unlock {vault}** yet.
 
 ### 4.8 Changing the plan
 

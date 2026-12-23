@@ -24,6 +24,55 @@ pub enum Size {
     Small,
 }
 
+/// Bytes in hex pairs, a space between, under what they are.
+pub struct BytesModel<'s> {
+    /// What the bytes are.
+    pub label: Shown<'s>,
+    /// The bytes, as they are written.
+    pub bytes: Shown<'s>,
+    /// How many stand on a line where one line does not hold them all.
+    pub row: usize,
+}
+
+/// `bytes` in the boxes they stand in: one where it fits `w`, else one for each `row` of them.
+fn rows<'b, A: Pressed>(ui: &Ui<'_, A>, (bytes, row): (&'b str, usize), w: f32) -> Vec<&'b str> {
+    if ui.measure(BODY_M.size, W::M, bytes) + 2.0 * GAP <= w {
+        return vec![bytes];
+    }
+    let mut rows = Vec::new();
+    let mut rest = bytes;
+    while let Some((at, _)) = rest.match_indices(' ').nth(row.max(1) - 1) {
+        rows.push(&rest[..at]);
+        rest = &rest[at + 1..];
+    }
+    rows.push(rest);
+    rows
+}
+
+/// Draws the label and the bytes in their code box: one box where it fits `w`, else a box for
+/// each `row` of them, one under the other. Returns the height.
+pub fn draw_bytes<A: Pressed>(
+    m: &BytesModel<'_>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let size = BODY_M.size;
+    ui.showing(&m.label, |ui| {
+        ui.showing(&m.bytes, |ui| {
+            let bytes = m.bytes.as_str();
+            let label = ui.wrap_as((x, y, w), BODY_S, Role::OnSurfaceVariant, m.label.as_str());
+            let top = label + GAP_SMALL;
+            let h = height_at(ui, size);
+            let mut used = top;
+            for row in rows(ui, (bytes, m.row), w) {
+                code_box(ui, (x, y + used), size, row);
+                used += h + GAP_SMALL;
+            }
+            used - GAP_SMALL
+        })
+    })
+}
+
 /// The height of a code box at `size`.
 pub fn height_at<A: Pressed>(ui: &Ui<'_, A>, size: f32) -> f32 {
     ui.line(size, W::M) + 2.0 * GAP_SMALL
@@ -70,4 +119,28 @@ pub fn draw<A: Pressed>(
             lead_h + GAP_SMALL + h
         })
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use faraday_atoms::ui::testing::{P, at_rest, canvas};
+    use faraday_atoms::{MotionStore, Theme};
+
+    /// Invariant: Bytes that fit the width stand in one box; where they do not, they break after the count given and nowhere else, so no byte is cut and none is left out.
+    /// Regression: A paperkey's 22 bytes broke wherever the panel ended, so they could not be laid beside the paper's line.
+    /// Owner: kit
+    #[test]
+    fn bytes_break_after_their_count_alone() {
+        const BYTES: &str = "00 04 A1 B2 C3 D4 E5 F6";
+        let mut c = canvas(600);
+        let mut store = MotionStore::new();
+        let pointer = at_rest(None);
+        let ui: Ui<'_, P> = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+        let whole = ui.measure(BODY_M.size, W::M, BYTES) + 2.0 * GAP;
+        assert_eq!(rows(&ui, (BYTES, 4), whole), [BYTES]);
+        let broken = rows(&ui, (BYTES, 4), whole - 1.0);
+        assert_eq!(broken, ["00 04 A1 B2", "C3 D4 E5 F6"]);
+        assert_eq!(rows(&ui, (BYTES, 5), whole / 2.0).join(" "), BYTES);
+    }
 }

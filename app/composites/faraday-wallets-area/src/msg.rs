@@ -593,7 +593,7 @@ pub enum Out {
     Slot(faraday_restore::Slot),
     /// Spend from a backup asks the vault owner for the vault of this file of Files, by its name:
     /// its Unlock, or the Load sheet of it open; a restore's Make card for the vault that holds
-    /// the key already.
+    /// the key already, and its Done card for the page of the key a vault holds.
     Vault(
         faraday_kernel::FileId,
         faraday_text::Text,

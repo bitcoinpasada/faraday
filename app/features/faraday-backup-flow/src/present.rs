@@ -12,7 +12,9 @@ use faraday_pass_field::Which;
 use faraday_port::values::Medium;
 use faraday_present::board;
 use faraday_present::paperkey::{Presses, fault_text, head_blocks, line_blocks};
-use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, pass_model_keyed, refused};
+use faraday_present::{
+    ChipLine, ChoiceLine, FlowPress, Question, ShowFlow, pass_model_keyed, refused,
+};
 use faraday_strings::Strings;
 use faraday_text::{Text, text};
 
@@ -20,7 +22,7 @@ use crate::Stays;
 use crate::edit;
 use crate::kind::Kind;
 use crate::live::Purpose;
-use crate::make::{Entry, MakeWhy};
+use crate::make::{Entry, MakeWhy, hex};
 use crate::plan::Target;
 use crate::round_copy::FromCopy;
 use crate::sticks::{Lack, Problem};
@@ -60,6 +62,7 @@ impl Worded for Said {
         match self {
             Said::Dropped => Line::Fixed(show.strings().backup_flow_dropped),
             Said::CopyGone => Line::Fixed(show.strings().backup_flow_first_gone_toast),
+            Said::PullFirst => Line::Fixed(show.strings().backup_flow_pull_to_unlock_toast),
             Said::PastLock => Line::Fixed(show.strings().backup_flow_past_lock),
             Said::Stays(why) => {
                 let s = show.strings();
@@ -1321,6 +1324,37 @@ impl ShowFlow for BackupFlow {
             Step::Lock => w.backup_flow_card_lock,
             Step::Write => w.medium_write_the_sticks,
             Step::Done => w.backup_flow_card_done,
+        })
+    }
+
+    /// The Done card's way to the key: **Unlock {vault}**, the first of the plan's vaults, which
+    /// opens on the key's page (BACKUP-FLOW §4.7; `main`'s `done_body`).
+    fn ways_named(&self, at: Step, view: &View<'_>, show: &Show<'_>) -> Vec<(Text, Press)> {
+        let s = show.strings();
+        if at != Step::Done || !self.all_written() || self.key_mark().is_none() {
+            return Vec::new();
+        }
+        let first = self.plan.used_vaults().first().copied();
+        let Some(v) = first.filter(|&v| self.done_file(v, view).is_some()) else {
+            return Vec::new();
+        };
+        // A Secure Boot set's page holds its enrolment files.
+        let label = match self.kind {
+            Kind::SecureBoot => s.backup_flow_unlock_for_enrolment,
+            Kind::Gpg | Kind::Wallet => s.backup_flow_unlock_vault,
+        };
+        let vault = vault_name(s, v);
+        vec![(Text::fill(label, &[vault.as_str()]), Press::UnlockDone(v))]
+    }
+
+    /// A restore's key: its fingerprint's last eight digits (`docs/GPG-PAPERKEY.md` §4.2). It only
+    /// says.
+    fn chip(&self, _view: &View<'_>, _show: &Show<'_>) -> Option<ChipLine<Press>> {
+        let from = self.restore.as_ref()?;
+        let last = from.fingerprint.last_chunk::<4>()?;
+        Some(ChipLine {
+            label: Line::Filled(hex(last)),
+            press: None,
         })
     }
 

@@ -519,11 +519,13 @@ impl BackupFlow {
         }
     }
 
-    /// The bytes drawn for the key: the make job runs with them; none drawn makes nothing.
+    /// The bytes drawn for the key: the make job runs with them; none drawn makes nothing, and
+    /// neither does a stick put in since the press, which is said (`main`'s `flow_make_work`).
     pub(crate) fn drew(
         &mut self,
         ticket: Ticket,
         drew: Result<Bytes, NoRandomness>,
+        view: &View<'_>,
     ) -> FlowFx<BackupFlow> {
         let none = FlowFx::<BackupFlow>::none();
         let Some((now, user_id, expiry)) = self
@@ -532,6 +534,10 @@ impl BackupFlow {
         else {
             return none;
         };
+        if stick_in_the_way(view.facts).is_some() {
+            self.live.asked = None;
+            return none.note(Said::PullFirst);
+        }
         let input = match drew {
             Ok(drawn) if drawn.expose().len() >= DRAWN => Input {
                 ticket: self.live.wait.begin(),

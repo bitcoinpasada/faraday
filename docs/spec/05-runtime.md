@@ -312,7 +312,8 @@ pub enum Top {
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys): the file, its
     /// name and the ask, a small enum the vault owner matches once. `Root::vault_file`'s messages
     /// open the Vaults page and give the owner the ask on that file. A spend short of a key asks with
-    /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again.
+    /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again. The Done card of
+    /// a key's backup asks with `VaultAsk::KeyPage`: the vault opens on that key's page.
     VaultFile(FileId, UnlockName, VaultAsk),
     /// A TOTP setup code or vault entries a scan read on another page (the read card's **Add to
     /// {vault}** and **Unlock {vault}**): the open vault, or the vault file unlocked first, that the

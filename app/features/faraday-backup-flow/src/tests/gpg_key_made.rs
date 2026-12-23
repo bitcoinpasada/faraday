@@ -94,3 +94,39 @@ fn the_public_key_waits_for_the_stick_of_the_public_files() {
     assert!(put.is_empty());
     assert!(f.slots[1].files.is_empty());
 }
+
+/// Invariant: A stick put in after Make was pressed and before the randomness for a GPG key came makes no key: nothing is worked out or written, the person is told to pull it, and with the stick out Make can be pressed again.
+/// Regression: The flow looked for a stick only at the press, so a key was made with a stick in.
+/// Owner: app
+#[test]
+fn a_stick_put_in_before_the_randomness_makes_no_key() {
+    let out = view();
+    let mut f = at_make(Kind::Gpg);
+    let typed = Typed {
+        key: Key::Char('T'),
+        by: KeyBy::Hardware,
+    };
+    let _ = f.own(Own::EntryKey(typed), &out.ctx());
+    let press = |f: &mut BackupFlow| {
+        let fx = f.forward(&out.ctx());
+        let mut fx = seen(fx.unwrap_or_else(|_| panic!("Make makes the key")));
+        let (asked, reply) = changed(fx.changes.remove(0));
+        assert!(matches!(
+            asked,
+            AnyChange::Session(session::Change::Draw(_))
+        ));
+        let drawn = Bytes::new(vec![7; 64]);
+        match reply(Done::Session(SessionDone::Draw(Ok(drawn)))).0 {
+            FlowMsg::Own(m) => m,
+            _ => panic!("the flow's own answer"),
+        }
+    };
+    let drew = press(&mut f);
+    let stick = view().with_stick_attached();
+    let fx = seen(f.own(drew, &stick.ctx()));
+    assert!(fx.jobs.is_empty() && fx.changes.is_empty());
+    assert_eq!(fx.notes.len(), 1, "why is said");
+    assert!(!f.made && f.step == Step::Make);
+    let drew = press(&mut f);
+    assert_eq!(seen(f.own(drew, &out.ctx())).jobs.len(), 1);
+}

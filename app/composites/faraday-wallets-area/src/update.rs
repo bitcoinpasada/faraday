@@ -1415,6 +1415,11 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
             name,
             faraday_kernel::feature::VaultAsk::ViewContents,
         )),
+        B::KeyPage(file, name, key) => Route::Up(Out::Vault(
+            file,
+            name,
+            faraday_kernel::feature::VaultAsk::KeyPage(key),
+        )),
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::BackupFlow, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::BackupFlow, gate))),
         // A lock reaches the runtime only as the power feature's `Top::Lock` (05 R6): the Lock

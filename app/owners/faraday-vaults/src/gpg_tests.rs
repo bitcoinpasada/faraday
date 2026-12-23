@@ -455,3 +455,69 @@ fn a_gpg_keys_item_opens_the_keys_page_and_back_shows_the_item_again() {
     let _ = drive(&mut state, Msg::Contents(C::Press(P::Back)), &cx);
     assert_eq!(state.gpg.shown(), None);
 }
+
+/// Invariant: Unlock asked for a key ends on that key's page, with no Load sheet over it, and an open vault shows it at once; an Unlock left forgets the key, so the vault opened next from the same file shows its contents.
+/// Regression: Unlock on a backup's Done card ended in the vault's contents, the key to be found there by hand.
+/// Owner: app
+#[test]
+fn an_unlock_asked_for_a_key_ends_on_its_page() {
+    use faraday_kernel::FileId;
+    use faraday_kernel::feature::{KeyMark, VaultAsk};
+    use faraday_vault_unlock::{Msg as U, Press as P};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let opened = || {
+        let mut opened = opened_of("a.kdbx", 7, 1);
+        opened.stretched = crate::tests::stretched(
+            faraday_testkit::gpg_vault().expect("the vault"),
+            faraday_testkit::VAULT_PASSPHRASE,
+        );
+        Msg::Opened(Box::new(opened))
+    };
+    let key = create(
+        &Zeroizing::new([0x31; 32]),
+        &Zeroizing::new([0x42; 32]),
+        THEN,
+        Text::of("Test <test@example.org>"),
+        0,
+    );
+    let send = |state: &mut State, msg| {
+        let _ = seen(Vaults::update(state, msg, &cx));
+    };
+    let ask = || {
+        let mark = KeyMark::Gpg(key.facts.fingerprint);
+        Msg::FileAsked(
+            FileId::minted(1),
+            Text::of("a.kdbx"),
+            VaultAsk::KeyPage(mark),
+        )
+    };
+    let on_the_key = |state: &State| {
+        let shown = state.gpg.shown().filter(|_| state.gpg.is_up());
+        shown.is_some_and(|(id, at)| {
+            let facts = state.open.store.records(id).get(at).and_then(gpg_facts);
+            facts.is_some_and(|f| f.fingerprint == key.facts.fingerprint)
+        })
+    };
+
+    let mut state = start(&view);
+    send(&mut state, ask());
+    assert!(state.unlock.picked().is_some() && !on_the_key(&state));
+    send(&mut state, opened());
+    assert!(on_the_key(&state) && !state.contents.sheet_is_up());
+    send(&mut state, Msg::Gpg(faraday_gpg::Press::Back.into()));
+    assert!(!on_the_key(&state));
+    send(&mut state, ask());
+    assert!(on_the_key(&state), "an open vault shows it at once");
+
+    let mut state = start(&view);
+    send(&mut state, ask());
+    send(&mut state, Msg::Unlock(U::Press(P::Back)));
+    let again = VaultAsk::Unlock;
+    send(
+        &mut state,
+        Msg::FileAsked(FileId::minted(1), Text::of("a.kdbx"), again),
+    );
+    send(&mut state, opened());
+    assert!(state.contents.is_up() && !on_the_key(&state));
+}

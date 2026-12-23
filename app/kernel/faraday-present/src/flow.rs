@@ -160,6 +160,17 @@ where
         Vec::new()
     }
 
+    /// The ways on whose label carries a value ("Unlock {vault}"), before those of
+    /// [`ShowFlow::ways_on`] and drawn as they are.
+    fn ways_named(
+        &self,
+        _at: Self::Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Vec<(Text, <Self as ShowFlow>::Press)> {
+        Vec::new()
+    }
+
     /// What the open step could not do, in the error role (a make the session refused, a path
     /// that is not one): the step's own refusal. The template stands it at the step's foot, as it
     /// does the refusal of a press (§12.6.2), where the runner holds none: a card never draws one.
@@ -903,15 +914,15 @@ where
         }) | (u32::from(inner.face(at)) << 16),
     };
     let mut card = inner.card(view, show);
-    let ways = inner.ways_on(at, view, show);
+    let named = inner.ways_named(at, view, show).into_iter();
+    let fixed = inner.ways_on(at, view, show).into_iter();
+    let ways: Vec<_> = named
+        .map(|(label, press)| (Shown::made(label), press))
+        .chain(fixed.map(|(label, press)| (Shown::plain(label), press)))
+        .map(|(label, press)| ButtonModel::new(label, Style::Tonal, own(press)))
+        .collect();
     if !ways.is_empty() {
-        card.0.push(Block::Buttons(
-            ways.into_iter()
-                .map(|(label, press)| {
-                    ButtonModel::new(Shown::plain(label), Style::Tonal, own(press))
-                })
-                .collect(),
-        ));
+        card.0.push(Block::Buttons(ways));
     }
     let mut model = FlowModel::new(
         heading,
