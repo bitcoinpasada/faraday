@@ -5,13 +5,14 @@
 
 use faraday_kernel::feature::{UnlockAnswer, UnlockWhy};
 use faraday_kernel::session::FileKind;
-use faraday_kernel::vaults::FlowUnlock;
+use faraday_kernel::vaults::{FlowCreate, FlowMade, FlowUnlock};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, View};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::event::Typed;
 use faraday_text::Text;
 
+use crate::plan::VaultPlan;
 use crate::{BackupFlow, Own, Step};
 
 /// The vault files of the inbox and the outbox, by handle and name: what a vault of the plan can
@@ -69,6 +70,7 @@ impl BackupFlow {
             return;
         };
         vp.trying = Some(name);
+        self.live.no_pass = None;
         self.open_vault(v);
     }
 
@@ -155,21 +157,35 @@ impl BackupFlow {
                 file,
                 name,
                 passphrase,
+                known: self.plan.vaults.get(v).and_then(|vp| vp.salt),
+                others: self.other_salts(v),
             },
             v,
             |v, done| FlowMsg::Own(Own::Unlocked(v, done)),
         )
     }
 
-    /// **I do not have its passphrase**: the file tried for vault `v` is given up, and its row
-    /// offers a file again.
+    /// Whether a press of the Vaults card acts on vault `v`: at the step, the vault not open, and
+    /// neither an unlock nor Make a new vault under way.
+    fn vault_free(&self, v: usize) -> bool {
+        self.step == Step::Vaults
+            && !self.vault_open(v)
+            && self.live.unlocking.is_none()
+            && self.live.creating.is_none()
+    }
+
+    /// **I do not have its passphrase**: the file tried for vault `v` is given up. A vault the plan
+    /// knows goes back to its own copy; any other is offered **A new vault beside it** and **Use
+    /// another stick**, put away by a second press (`main`'s `F::NoPass`).
     pub(crate) fn no_passphrase(&mut self, v: usize) {
-        if self.step != Step::Vaults || self.vault_open(v) || self.live.unlocking.is_some() {
+        if !self.vault_free(v) {
             return;
         }
-        if let Some(vp) = self.plan.vaults.get_mut(v) {
-            vp.trying = None;
-        }
+        let Some(vp) = self.plan.vaults.get_mut(v) else {
+            return;
+        };
+        let tried = vp.trying.take().is_some() && vp.salt.is_some();
+        self.live.no_pass = (!tried && self.live.no_pass != Some(v)).then_some(v);
         if self.live.opening == Some(v) {
             self.live.opening = None;
             self.live.pass = None;
@@ -177,9 +193,103 @@ impl BackupFlow {
         self.live.vault_why = None;
     }
 
-    /// The vault owner's answer to vault `v`'s unlock. An open vault that is another vault of
-    /// the plan, or whose identifier differs from the one the plan knows, is not taken: "{file}
-    /// is not {vault}". Otherwise the plan knows the vault by its file and identifier from now.
+    /// Whether vault `v`'s row offers what is left without its passphrase.
+    pub(crate) fn without_passphrase(&self, v: usize) -> bool {
+        self.live.no_pass == Some(v) && self.vault_free(v)
+    }
+
+    /// **A new vault beside it**, where the row offers it: vault `v` of the plan becomes a new one,
+    /// written beside the file on the stick, which stays as it is, in Files too.
+    pub(crate) fn new_beside(&mut self, v: usize) {
+        if self.without_passphrase(v) {
+            self.beside_it(v);
+            self.live.not_it = None;
+        }
+    }
+
+    /// **Use another stick**: back to Bring in the sticks for vault `v`'s places, where the vault is
+    /// an existing one with no file chosen.
+    pub(crate) fn another_stick(&mut self, v: usize) {
+        if !self.without_passphrase(v) {
+            return;
+        }
+        let Some(vp) = self.plan.vaults.get_mut(v) else {
+            return;
+        };
+        *vp = VaultPlan {
+            existing: true,
+            ..VaultPlan::default()
+        };
+        for s in &mut self.slots {
+            let of_vault = s
+                .target
+                .place()
+                .and_then(|p| self.plan.places.get(p))
+                .is_some_and(|vs| vs.contains(&v));
+            if of_vault {
+                s.bound = None;
+            }
+        }
+        self.step = Step::Sticks;
+        self.live.enter();
+        self.live.open = Some(Step::Sticks);
+    }
+
+    /// Whether vault `v` is a new one still to be made.
+    pub(crate) fn to_make(&self, v: usize) -> bool {
+        self.plan
+            .vaults
+            .get(v)
+            .is_some_and(|vp| !vp.existing && !vp.found())
+    }
+
+    /// **Make {vault}**: Make a new vault opens on its own page with `name`, and the flow's page is
+    /// shown again once it ends.
+    pub(crate) fn create_vault(&mut self, v: usize, name: Text) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        if !self.vault_free(v) || !self.to_make(v) {
+            return none;
+        }
+        self.live.creating = Some(v);
+        self.live.opening = None;
+        self.live.pass = None;
+        none.change(FlowCreate { name }, v, |v, made| {
+            FlowMsg::Own(Own::VaultMade(v, made))
+        })
+    }
+
+    /// The vault made for vault `v`, the plan's from now by its file and identifier; one made whose
+    /// unlock was left is opened from its row. None where Make a new vault was left.
+    pub(crate) fn vault_made(&mut self, v: usize, made: Option<FlowMade>) {
+        if self.live.creating != Some(v) {
+            return;
+        }
+        self.live.creating = None;
+        let Some(FlowMade { file, id, open }) = made else {
+            return;
+        };
+        if let Some(open) = open {
+            self.vault_opened(v, file, id, open);
+        } else if let Some(vp) = self.plan.vaults.get_mut(v) {
+            vp.file = Some(file);
+            vp.salt = Some(id);
+        }
+    }
+
+    /// The identifiers of the plan's vaults but `v`.
+    fn other_salts(&self, v: usize) -> Vec<[u8; 32]> {
+        let vaults = self.plan.vaults.iter().enumerate();
+        vaults
+            .filter(|(w, _)| *w != v)
+            .filter_map(|(_, vp)| vp.salt)
+            .collect()
+    }
+
+    /// The vault owner's answer to vault `v`'s unlock. A file that opened as another vault of the
+    /// plan, or as one whose identifier differs from the one the plan knows, is not taken: "{file}
+    /// is not {vault}". The vault owner has closed it again where this unlock opened it; one that
+    /// was open before stays open. Otherwise the plan knows the vault by its file and identifier
+    /// from now.
     pub(crate) fn unlocked(
         &mut self,
         v: usize,
@@ -194,6 +304,7 @@ impl BackupFlow {
             Ok(id) => id,
             // Another unlock took its place, or the try ended with nothing to say.
             Err(UnlockAnswer::Ended) => return,
+            Err(UnlockAnswer::Another) => return self.not_this_vault(v),
             Err(why) => {
                 self.live.vault_why = Some((v, why));
                 return;
@@ -204,23 +315,31 @@ impl BackupFlow {
             return;
         };
         let known = self.plan.vaults.get(v).and_then(|vp| vp.salt);
-        let other = self
-            .plan
-            .vaults
-            .iter()
-            .enumerate()
-            .any(|(w, vp)| w != v && vp.salt == Some(identifier));
         let differs = known.is_some_and(|k| k != identifier);
-        let file = self.vault_file(v).cloned().unwrap_or_default();
-        if other || differs {
-            if let Some(vp) = self.plan.vaults.get_mut(v) {
-                vp.trying = None;
-            }
-            self.live.opening = None;
-            self.live.pass = None;
-            self.live.not_it = Some((v, file));
-            return;
+        if differs || self.other_salts(v).contains(&identifier) {
+            return self.not_this_vault(v);
         }
+        let Some(file) = self.vault_file(v).cloned() else {
+            return;
+        };
+        self.vault_opened(v, file, identifier, id);
+    }
+
+    /// The file tried for vault `v` is another vault: it is given up and the row says so.
+    fn not_this_vault(&mut self, v: usize) {
+        let Some(file) = self.vault_file(v).cloned() else {
+            return;
+        };
+        if let Some(vp) = self.plan.vaults.get_mut(v) {
+            vp.trying = None;
+        }
+        self.live.opening = None;
+        self.live.pass = None;
+        self.live.not_it = Some((v, file));
+    }
+
+    /// Vault `v` of the plan is open: known by its file and its identifier from now.
+    fn vault_opened(&mut self, v: usize, file: Text, identifier: [u8; 32], id: VaultId) {
         if let Some(vp) = self.plan.vaults.get_mut(v) {
             vp.file = Some(file);
             vp.trying = None;
@@ -232,6 +351,7 @@ impl BackupFlow {
         self.live.pass = None;
         self.live.vault_why = None;
         self.live.not_it = None;
+        self.live.no_pass = None;
     }
 
     /// A vault the vault owner closed is not open for the flow any more.

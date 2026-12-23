@@ -104,6 +104,8 @@ impl Page {
             Page::Keys(K::Vanity) => T::Public(F::Address),
             Page::Keys(K::Bip85) => T::Public(F::Number),
             Page::Wallets(W::Create | W::CoreWallet | W::Backup | W::SpendBackup) => T::Private,
+            // The backup flow's sticks come in on its page, so it does not ask them out: its
+            // passphrase and paperkey lines take their keys by routes of their own, declared secret.
             Page::Wallets(W::WalletsStart | W::Wallets | W::BackupFlow | W::Backups) => {
                 T::Public(F::Name)
             }

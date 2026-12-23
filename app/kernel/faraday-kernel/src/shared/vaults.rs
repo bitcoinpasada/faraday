@@ -713,6 +713,31 @@ pub struct FlowUnlock {
     pub name: Text,
     /// The passphrase typed.
     pub passphrase: faraday_text::secret::SecretText,
+    /// The identifier the plan knows the vault by, where it knows it: a file that opens as another
+    /// vault is closed again, and it alone (`UnlockAnswer::Another`).
+    pub known: Option<[u8; 32]>,
+    /// The identifiers of the plan's other vaults: a file that opens as one of them is closed
+    /// again too.
+    pub others: Vec<[u8; 32]>,
+}
+
+/// A backup flow's **Make {vault}** (`docs/BACKUP-FLOW.md` §4.3): Make a new vault opens on its
+/// own page, named for the plan's vault, and the page that asked is shown again once the vault is
+/// made and unlocked, or left. Answered once; an ask made while another is under way ends that one.
+pub struct FlowCreate {
+    /// The name the form starts with.
+    pub name: Text,
+}
+
+/// The vault a [`FlowCreate`] made.
+#[derive(Public)]
+pub struct FlowMade {
+    /// Its file, in the outbox.
+    pub file: Text,
+    /// Its identifier.
+    pub id: [u8; 32],
+    /// Its handle, where it was unlocked; none where its unlock was left.
+    pub open: Option<VaultId>,
 }
 
 /// How far the backup of a GPG key a backup flow made is written (`docs/BACKUP-FLOW.md` §8).
@@ -936,6 +961,8 @@ pub enum Change {
     LetGo(LetGo),
     /// Unlocks a vault file a backup flow names.
     FlowUnlock(FlowUnlock),
+    /// Makes a vault for a backup flow.
+    FlowCreate(FlowCreate),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -1119,6 +1146,8 @@ pub enum Done {
     LetGo(()),
     /// The vault a backup flow named was opened, or stays locked and why.
     FlowUnlock(Result<VaultId, crate::feature::UnlockAnswer>),
+    /// The vault a backup flow asked for, or none where Make a new vault was left.
+    FlowCreate(Option<FlowMade>),
 }
 
 /// Whether `notice` says a vault was opened: what an app that keeps a page for a vault's Unlock
@@ -1199,6 +1228,7 @@ change!(
     FlowUnlock => Result<VaultId, crate::feature::UnlockAnswer>,
     Err(crate::feature::UnlockAnswer::Ended)
 );
+change!(Vaults, FlowCreate => Option<FlowMade>, None);
 
 /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
 /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified against

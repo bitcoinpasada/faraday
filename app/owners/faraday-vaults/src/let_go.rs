@@ -72,33 +72,38 @@ fn one(
 /// Open vault `id` is closed unsealed, and its files leave Files: each whose bytes are a copy of
 /// the vault known by `identifier`.
 fn close(state: &mut State, id: VaultId, identifier: &[u8; 32], cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let session = cx.view.session;
+    let known = state.summaries.of(identifier);
+    let copies: Vec<_> = session
+        .outbox()
+        .iter()
+        .chain(session.inbox())
+        .filter(|f| f.kind == FileKind::Vault)
+        .filter(|f| {
+            state
+                .file_shas
+                .of(f.id)
+                .is_some_and(|sha| known.is_some_and(|s| s.copies.contains(&sha)))
+        })
+        .map(|f| f.id)
+        .collect();
+    let closed = close_alone(state, id, cx);
+    // The vault's seal wrote no key file: one made for it goes, one chosen stays in Files.
+    let files = state.open.settle_keys(false, |_| false);
+    files.into_iter().chain(copies).fold(closed, |fx, file| {
+        fx.change(RemoveFile(file), false, |_, _| Msg::Removed)
+    })
+}
+
+/// Open vault `id` is closed unsealed, and every other stays open. Its files stay in Files.
+pub(crate) fn close_alone(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.open.store.close(id);
     let gone = state.open.sync();
-    // The vault's seal wrote no key file: one made for it goes, one chosen stays in Files.
-    let mut files = state.open.settle_keys(false, |_| false);
     let before = state.nonces.generation();
     history::closed(state);
     signed::closed(state);
     state.open.unread();
-    let session = cx.view.session;
-    files.extend(
-        session
-            .outbox()
-            .iter()
-            .chain(session.inbox())
-            .filter(|f| f.kind == FileKind::Vault)
-            .filter(|f| {
-                state.file_shas.of(f.id).is_some_and(|sha| {
-                    let known = state.summaries.of(identifier);
-                    known.is_some_and(|s| s.copies.contains(&sha))
-                })
-            })
-            .map(|f| f.id),
-    );
-    let fx = files.into_iter().fold(Effects::none(), |fx, file| {
-        fx.change(RemoveFile(file), false, |_, _| Msg::Removed)
-    });
-    fx.and(history::told(state, before))
+    history::told(state, before)
         .and(told_closed(state, gone, false))
         .and(forget_closed(state, cx))
 }

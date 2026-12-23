@@ -21,11 +21,11 @@ fn list(press: ListPress) -> Press {
     Press::Vaults(faraday_vaults::Press::List(press))
 }
 
-fn flow(press: FlowPress<faraday_vault_list::Step, CreatePress>) -> Press {
+pub(super) fn flow(press: FlowPress<faraday_vault_list::Step, CreatePress>) -> Press {
     list(ListPress::Flow(press))
 }
 
-fn passphrase_box(which: Which) -> Press {
+pub(super) fn passphrase_box(which: Which) -> Press {
     flow(FlowPress::Own(CreatePress::Pass(0, PassPress::Box(which))))
 }
 
@@ -63,7 +63,7 @@ impl Run {
     }
 
     /// Types `text` into passphrase box `which`, pressed first as a person does.
-    fn type_into(&mut self, which: Which, text: &str) {
+    pub(super) fn type_into(&mut self, which: Which, text: &str) {
         self.touch(&passphrase_box(which));
         for c in text.chars() {
             self.input(faraday_port::event::Input::Key(

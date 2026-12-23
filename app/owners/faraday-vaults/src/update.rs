@@ -116,7 +116,9 @@ fn unlock_left(state: &mut State) -> Effects<Msg, Out> {
     }
     if state.unlock_back && state.unlock.picked().is_none() {
         state.unlock_back = false;
-        return Effects::none().out(Out::UnlockLeft);
+        return Effects::none()
+            .out(Out::UnlockLeft)
+            .and(crate::flow_create::end(state));
     }
     Effects::none()
 }
@@ -227,8 +229,14 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::CreateLeft => {
                 let alone = core::mem::take(&mut state.alone);
-                Effects::none().then(ended()).out(Out::VaultsBack(alone))
+                let fx = Effects::none().then(ended()).out(Out::VaultsBack(alone));
+                // A backup flow asked for the vault: its page is shown again.
+                if state.flow_create.is_none() {
+                    return fx;
+                }
+                fx.out(Out::UnlockLeft).and(crate::flow_create::end(state))
             }
+            Msg::FlowCreates => crate::flow_create::begin(state, cx),
             Msg::List(m) => {
                 // A form begun anew is not the one Vaults opened by itself.
                 if matches!(
@@ -898,6 +906,8 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.
         AnyChange::Vaults(Change::FlowUnlock(ask)) => crate::flow_unlock::asked(state, id, ask, cx),
+        // A backup flow's Make {vault}: answered once the vault is made and open, or left.
+        AnyChange::Vaults(Change::FlowCreate(ask)) => crate::flow_create::asked(state, id, ask),
         // A backup flow's Make: the key made, into every vault given or into none.
         AnyChange::Vaults(Change::PutEvery(every)) => {
             let (answer, told) = crate::put_every::put_every(state, every, cx);
@@ -1453,6 +1463,7 @@ fn made_vault(
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     let made_id = hex_id(&made.id);
+    crate::flow_create::made(state, made.file, &made.name, made_id);
     state.summaries.merge(Summary {
         file: made.name.clone(),
         id: made_id,
@@ -1688,7 +1699,8 @@ fn opened_vault(
         Some(_) | None => fx,
     };
     // A backup flow asked for this file: it is told which vault is open.
-    let fx = fx.and(crate::flow_unlock::opened(state, from));
+    let fx = fx.and(crate::flow_unlock::opened(state, from, cx));
+    let fx = fx.and(crate::flow_create::opened(state, from));
     match key_file {
         Some(key) => fx.change(faraday_kernel::session::RemoveFile(key), false, |_, _| {
             Msg::Removed

@@ -129,6 +129,8 @@ pub enum Msg {
     /// GPG key, KeePass export. With no vault open the list stays, and the tile opens once a
     /// vault is.
     Tool(faraday_kernel::Tool),
+    /// Vaults is shown for a backup flow's Make {vault} (`Top::VaultCreate`): the form opens.
+    FlowCreates,
     /// **Restore from a paperkey** on the contents: the GPG page's sheet of Files' public keys,
     /// with the name each open vault shows.
     RestoreGpg,

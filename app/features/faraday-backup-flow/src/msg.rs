@@ -1,7 +1,7 @@
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::session::NoRandomness;
 use faraday_kernel::vaults::PutEveryRefused;
-use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, ScanFor, Ticket, WalletId};
+use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, Public, ScanFor, Ticket, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
@@ -85,6 +85,14 @@ pub enum Own {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row: the file tried for it is given up.
     NoPassphrase(usize),
+    /// **Make {vault}** on new vault `v`'s row: Make a new vault opens for it, with this name.
+    CreateVault(usize, Text),
+    /// The vault owner's answer to it: the vault made, or none where it was left.
+    VaultMade(usize, Option<faraday_kernel::vaults::FlowMade>),
+    /// **A new vault beside it**: vault `v` of the plan becomes a new one.
+    BesideIt(usize),
+    /// **Use another stick** for vault `v`: back to Bring in the sticks for its places.
+    AnotherStick(usize),
     /// A key typed in the passphrase field, from the route the runtime sends keys through (04
     /// §12.6.7): the character is the passphrase's, so the variant is withheld from the log.
     #[withheld]
@@ -110,6 +118,16 @@ pub enum Own {
     /// The vault owner's answer to the key's write into the plan's vaults, all or none (its
     /// ticket): written into every one, or the vault that refused and why.
     Put(Ticket, Result<(), PutEveryRefused>),
+    /// The vault owner's answer to a wallet's Copy the key (its ticket): what it wrote, or why
+    /// nothing was.
+    WalletCopied(
+        Ticket,
+        Result<faraday_kernel::vaults::WalletCopied, faraday_kernel::vaults::CopyStop>,
+    ),
+    /// A press on the sheet that asks what the seeds' records keep, before that copy.
+    Keep(KeepPress),
+    /// **Add the key from its copy**, under a seed kept only on paper: Add a key opens.
+    AddFromCopy,
     /// The Secure Boot feature's keys for the Make card's ask (its ticket), or why none were
     /// made. Withheld and boxed: the record holds the private keys.
     #[withheld]
@@ -293,6 +311,8 @@ pub enum Out {
     PublicKeys,
     /// A press that would show a secret.
     Reveal(Gate),
+    /// A seed is to be typed back from its copy on paper: Add a key opens.
+    AddKey,
     /// Lock, and write on the other side of it: the Lock card's one press.
     LockAndWrite,
     /// Show the open vault of this file of Files, by the name it shows.
@@ -322,6 +342,18 @@ impl core::convert::From<Ending> for Out {
     fn from(ending: Ending) -> Out {
         Out::Leave(ending)
     }
+}
+
+/// A press on the sheet that asks, before a wallet's Copy the key, what the record of a seed with a
+/// codex32 set or a BIP-85 origin keeps.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum KeepPress {
+    /// Seed `.0` of the sheet's field `.1` kept or left out.
+    Tick(usize, usize),
+    /// **Save**: the copy goes on, with the choices standing for the rest of this visit.
+    Save,
+    /// **Cancel**, or the sheet closed: nothing is copied.
+    Cancel,
 }
 
 /// What a press on one of the flow's own controls sends: only the controls a card draws.
@@ -381,6 +413,16 @@ pub enum Press {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row.
     NoPassphrase(usize),
+    /// A press on the sheet that asks what the seeds' records keep.
+    Keep(KeepPress),
+    /// **Add the key from its copy**.
+    AddFromCopy,
+    /// **Make {vault}** on new vault `v`'s row, by the name it shows.
+    CreateVault(usize, Text),
+    /// **A new vault beside it** under vault `v`'s I do not have its passphrase.
+    BesideIt(usize),
+    /// **Use another stick** there.
+    AnotherStick(usize),
     /// A key typed in the passphrase field, by the field's own route.
     PassKey(Typed),
     /// The GPG key's name or email on the Make card.
@@ -437,6 +479,11 @@ impl core::convert::From<Press> for Own {
             Press::Pass(p) => Own::Pass(p),
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
+            Press::Keep(p) => Own::Keep(p),
+            Press::AddFromCopy => Own::AddFromCopy,
+            Press::CreateVault(v, name) => Own::CreateVault(v, name),
+            Press::BesideIt(v) => Own::BesideIt(v),
+            Press::AnotherStick(v) => Own::AnotherStick(v),
             Press::PassKey(t) => Own::Key(t),
             Press::Entry(e) => Own::Entry(e, None),
             Press::EntryAt(e, p) => Own::Entry(e, Some(p)),

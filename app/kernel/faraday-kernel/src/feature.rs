@@ -142,6 +142,9 @@ pub enum UnlockAnswer {
     /// Another refusal (`main`'s `unlock_error`), as a fact: the asker words it. The vault stays
     /// locked.
     Refused(UnlockWhy),
+    /// The passphrase opened the file and it is not the vault asked for: it is closed again. Only
+    /// a backup flow asks for one vault (`vaults::FlowUnlock`).
+    Another,
 }
 
 /// Why an unlock of a vault the Files area's import brought stopped, public facts only
@@ -375,6 +378,10 @@ pub enum Top {
     /// gives each message of `Root::restore_gpg` in turn, the app's Vaults page and the vault
     /// owner's Restore a GPG key sheet; with none, the press is dropped.
     RestoreGpg,
+    /// A backup flow's **Make {vault}** (`vaults::FlowCreate`): the runtime gives each message of
+    /// `Root::vault_create` in turn, the app's Vaults page, the page that asked kept, and the vault
+    /// owner's Make a new vault; with none, nothing opens.
+    VaultCreate,
     /// The Unlock asked for with `VaultAsk::UnlockAndBack` was left with the vault locked (Back,
     /// Escape, Keep locked): the runtime gives `Root::unlock_left`'s message to the app, which
     /// shows again the page that asked; with none, the person stays on the vaults.
