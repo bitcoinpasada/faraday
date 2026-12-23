@@ -60,6 +60,9 @@ impl BackUp {
         {
             return false;
         }
+        if crate::brk("a_single_key_from_create_or_restore_opens_on_make_a_copy") {
+            return false;
+        }
         let shape = self.shape();
         if !shape.words_alone() || shape.vaults > 0 {
             return false;
@@ -144,7 +147,13 @@ impl BackUp {
     /// **I wrote them down** (Make a copy's Continue): refused until the seed was shown.
     pub(crate) fn quick_wrote_refusal(&self) -> Option<Refusal> {
         match self.quick() {
-            Some(q) if q.at == QuickAt::Copy && !q.shown => Some(Refusal::SeedNotShown),
+            Some(q)
+                if q.at == QuickAt::Copy
+                    && !q.shown
+                    && !crate::brk("i_wrote_them_down_waits_for_the_seed_shown") =>
+            {
+                Some(Refusal::SeedNotShown)
+            }
             _ => None,
         }
     }
@@ -200,7 +209,8 @@ impl BackUp {
             return;
         };
         let of = Of::Words(0);
-        let back = at == QuickAt::Check
+        let back = !crate::brk("show_the_seed_on_check_my_copy_goes_back_to_make_a_copy")
+            && at == QuickAt::Check
             && !self.quick_copied()
             && self.copy().check(of).is_none()
             && self.copy().reveal().asked(Shows::Text(of));
@@ -228,7 +238,9 @@ impl BackUp {
             // board's from now on.
             QuickPress::Plan => {
                 self.set_quick(None);
-                self.set_boarded();
+                if !crate::brk("make_a_backup_plan_opens_the_board_for_good") {
+                    self.set_boarded();
+                }
                 self.set_open(None);
                 self.set_stage(Stage::Plan);
                 self.board_refresh(cx);
@@ -326,6 +338,9 @@ impl BackUp {
     /// the plan keeps no copy of its passphrase: the end card shows no receive address then, nor
     /// its code (F31; `main` draws the row only while none is held).
     pub(crate) fn quick_receive_held(&self, view: &View<'_>) -> bool {
+        if crate::brk("the_end_card_shows_no_address_while_the_key_waits") {
+            return false;
+        }
         let held = faraday_present::confirm::held_keys(view);
         self.wallet()
             .and_then(|id| view.session.wallet(id))
@@ -348,17 +363,30 @@ impl BackUp {
         let marks = self.marks();
         if !marks.printed || !marks.envelopes {
             let marks = self.marks_mut();
-            marks.printed = true;
+            marks.printed = !crate::brk("the_match_completes_the_checklist_and_is_told_once");
             marks.envelopes = true;
             self.remark();
         }
-        if !self.all_done() || self.quick().is_some_and(|q| q.told) {
+        if !self.all_done() && !crate::brk("krux_code_adds_its_card_after_check_my_copy")
+            || self.quick().is_some_and(|q| q.told)
+        {
             return none;
         }
         let receive = self
             .wallet()
             .and_then(|id| cx.view.session.wallet(id))
-            .and_then(|w| w.policy.address_at(cx.compute, w.network, false, 0).ok())
+            .and_then(|w| {
+                w.policy
+                    .address_at(
+                        cx.compute,
+                        w.network,
+                        false,
+                        u32::from(crate::brk(
+                            "the_end_card_gives_the_first_address_and_the_wallets_code",
+                        )),
+                    )
+                    .ok()
+            })
             .map(|a| Text::of(&a.to_string())); // public text: the wallet's first receive address
         if let Some(q) = self.quick_mut() {
             q.receive = receive;

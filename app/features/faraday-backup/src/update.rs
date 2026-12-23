@@ -69,6 +69,8 @@ pub enum Refusal {
     /// is kept in each vault that keeps it, and no stick is written from one copy while another
     /// says otherwise.
     PlansDiffer,
+    /// A string typed back differs from the one of its place the key here has.
+    StringDiffers,
     /// Lock and write while a vault of the plan is not open, or is the open vault another of the
     /// plan's is: each is sealed by the lock, as a vault of its own.
     UnlockFirst,
@@ -195,7 +197,9 @@ impl StepFlow for BackUp {
                 let n = self.index_of(item)?;
                 let state = if self.rows()[n].done {
                     ItemState::Done
-                } else if !self.reachable(n) {
+                } else if !self.reachable(n)
+                    && !crate::brk("your_choices_lists_each_item_with_its_state")
+                {
                     ItemState::After(self.rows()[self.waiting()?].title.clone())
                 } else {
                     ItemState::ToDo
@@ -429,8 +433,13 @@ impl StepFlow for BackUp {
                     if !self.begun() {
                         return FlowFx::<BackUp>::none();
                     }
-                    if !matches!(changed, session::Changed::KeyCame(_)) {
+                    if !matches!(changed, session::Changed::KeyCame(_))
+                        && !crate::brk(
+                            "a_key_that_goes_closes_the_open_item_and_a_stale_press_marks_nothing",
+                        )
+                    {
                         self.set_open(None);
+                        self.c32_gone(&cx.view);
                     }
                     if !self.keys_changed(cx) {
                         self.end();
@@ -536,7 +545,7 @@ impl StepFlow for BackUp {
             | Own::LockAnswered(_)
             | Own::AddPassphrase
             | Own::Dated(_)
-            | Own::StringsKept
+            | Own::StringsKept(_)
             | Own::PartChecked { .. }
             | Own::Kef(_)
             | Own::CopyShow
@@ -602,7 +611,13 @@ impl BackUp {
                 let fx = match done {
                     Ok(()) => {
                         match was {
-                            Some((sent, true)) => self.edits_saved_first(sent),
+                            Some((sent, true))
+                                if !crate::brk(
+                                    "a_destroyed_old_part_leaves_the_plan_and_its_notes_go_with_the_next_save",
+                                ) =>
+                            {
+                                self.edits_saved_first(sent)
+                            }
                             _ => self.edits_saved(),
                         }
                         self.set_saved(true);
@@ -614,6 +629,9 @@ impl BackUp {
                     Err(why) => {
                         if matches!(why, faraday_kernel::vaults::PlanRefusal::OtherOrder) {
                             self.set_other_order(true);
+                        }
+                        if crate::brk("a_refused_plan_save_is_said_and_keeps_the_boards_edits") {
+                            self.edits_saved();
                         }
                         FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why))
                     }
@@ -664,7 +682,9 @@ impl BackUp {
                         return self.plan_fx(cx);
                     }
                     Last::Escape => {
-                        self.name_close(false);
+                        self.name_close(crate::brk(
+                            "a_place_is_named_by_a_press_on_its_name_while_a_vault_is_open",
+                        ));
                         self.board_refresh(cx);
                     }
                     _ => {}
@@ -677,6 +697,9 @@ impl BackUp {
                 FlowFx::<BackUp>::none()
             }
             Own::OldKept(old) => {
+                if crate::brk("still_kept_leaves_the_part_on_the_plan_and_says_so") {
+                    self.old_destroyed(old, cx);
+                }
                 self.old_still_kept(old);
                 FlowFx::<BackUp>::none()
             }
@@ -785,7 +808,9 @@ impl BackUp {
                 if self.open_kef().is_some() {
                     self.kef_scanned(code.expose(), !cx.view.facts.cameras.is_empty());
                 } else if self.open_copy().is_some() {
-                    self.copy_scanned(code.expose(), cx);
+                    if !crate::brk("a_compact_seedqr_copy_matches_its_scan") {
+                        self.copy_scanned(code.expose(), cx);
+                    }
                 }
                 FlowFx::<BackUp>::none()
             }
@@ -894,7 +919,7 @@ impl BackUp {
             Own::Dated(Ok(()) | Err(faraday_kernel::vaults::PlanRefusal::NoVault)) => {
                 FlowFx::<BackUp>::none()
             }
-            Own::StringsKept => FlowFx::<BackUp>::none(),
+            Own::StringsKept(kept) => self.strings_answered(kept, cx),
             Own::Dated(Err(why)) => FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why)),
             Own::SetK(d) => self.set_action(SetAction::K(d), cx),
             Own::SetN(d) => self.set_action(SetAction::N(d), cx),
@@ -942,13 +967,20 @@ impl BackUp {
     pub(crate) fn checklist_refusal(&self) -> Option<Refusal> {
         // A checklist of no backup (none begun, or one ended) is refused.
         let Some(mapped) = self.mapped() else {
-            return Some(Refusal::NoWallet);
+            return Some(Refusal::NoWallet).filter(|_| {
+                !crate::brk(
+                    "a_wallet_that_is_not_loaded_is_refused_and_one_that_goes_ends_the_backup",
+                )
+            });
         };
         // A vault keeps the plan for the other key order: the plan made now would be lost.
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
         }
-        if let Some(why) = self.kept_nowhere() {
+        if let Some(why) = self
+            .kept_nowhere()
+            .filter(|_| !crate::brk("a_plan_that_keeps_a_seed_nowhere_makes_no_checklist"))
+        {
             return Some(why);
         }
         if self.answers().empty_vault().is_some() {
@@ -956,6 +988,7 @@ impl BackUp {
         }
         // A wallet of several keys whose description is kept nowhere cannot be put back together.
         if self.shape().multi()
+            && !crate::brk("a_plan_that_keeps_the_description_nowhere_makes_no_checklist")
             && !faraday_plan::description_kept_on(self.shape(), self.answers(), mapped)
         {
             return Some(Refusal::KeptNowhere(crate::board::lines::description_line(
@@ -1076,11 +1109,14 @@ impl BackUp {
         };
         // An item that now waits for another (a key came and added an undone one before it) is
         // not left from a frame drawn earlier.
-        if !self.reachable(n) {
+        if !self.reachable(n)
+            && !crate::brk("a_press_to_go_on_from_an_item_that_now_waits_is_refused")
+        {
             return self.open_refusal(item);
         }
         let row = self.rows().get(n)?;
-        let settled = matches!(item, Item::Templates | Item::Envelopes);
+        let settled = matches!(item, Item::Templates | Item::Envelopes)
+            || crate::brk("on_past_a_copy_needs_it_checked");
         (!row.done && !settled).then_some(Refusal::NotDone)
     }
 
@@ -1113,6 +1149,12 @@ impl BackUp {
     /// set takes its first; a set whose parts the plan does not place leaves nothing to keep.
     fn parts_refusal(&self, seed: usize) -> Option<Refusal> {
         if self.parts_of(seed) == 0 {
+            return None;
+        }
+        if crate::brk("a_saved_plan_with_room_takes_new_parts") {
+            return Some(Refusal::NoMoreOldParts);
+        }
+        if crate::brk("a_saved_plan_at_four_old_sets_refuses_new_parts") {
             return None;
         }
         let mut trial = self.answers().clone();

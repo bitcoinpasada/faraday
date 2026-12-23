@@ -47,7 +47,10 @@ impl<T> Lost<T> {
     where
         T: PartialEq,
     {
-        if !self.up && value == (self.fresh)() {
+        if !self.up
+            && value == (self.fresh)()
+            && !crate::brk("a_backup_never_begun_or_already_ended_holds_nothing")
+        {
             self.value = value;
         } else {
             self.set(value);
@@ -273,6 +276,11 @@ impl BackUp {
     /// answer opens nothing; what was typed and made is kept until a lock (A13).
     pub(crate) fn left_page(&mut self) {
         self.codex.put_away();
+        if crate::brk(
+            "leaving_the_page_keeps_the_passphrase_and_a_seal_until_a_lock_and_skip_wipes_the_check",
+        ) {
+            self.kef.put_away();
+        }
     }
 
     pub(crate) fn forget_typed(&mut self) {
@@ -485,7 +493,7 @@ impl BackUp {
     /// A place removed from the board takes its name with it, so the names after it stay on their
     /// own places.
     pub(crate) fn place_removed(&mut self, p: usize) {
-        if p < self.names.len() {
+        if p < self.names.len() && !crate::brk("a_removed_place_takes_its_name_with_it") {
             let mut names = self.names.to_vec();
             names.remove(p);
             self.names.set(names);
@@ -506,7 +514,10 @@ impl BackUp {
             return;
         };
         let kept = crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape);
-        self.other_order.set(kept.other_order);
+        self.other_order.set(
+            kept.other_order
+                && !crate::brk("lock_and_write_is_refused_over_a_plan_of_the_other_key_order"),
+        );
         self.plans_differ.set(kept.differ);
     }
 
@@ -576,7 +587,9 @@ impl BackUp {
 
     /// Make new parts replaced seed `seed`'s set `old`: the notes follow it at the next save.
     pub(crate) fn note_replaced(&mut self, seed: usize, old: faraday_plan::xor::Xor) {
-        self.replaced.push((seed, old));
+        if !crate::brk("a_save_after_new_parts_names_the_set_they_replaced") {
+            self.replaced.push((seed, old));
+        }
     }
 
     /// The kept old parts and shares answered Still kept in this visit.
@@ -602,7 +615,9 @@ impl BackUp {
         self.fps
             .get(i)
             .and_then(|&fp| kept_key(view, fp))
-            .is_some_and(|k| k.kef_offered())
+            .is_some_and(|k| {
+                k.kef_offered() || crate::brk("krux_code_is_refused_for_a_seed_no_code_is_made_of")
+            })
     }
 
     pub(crate) fn answers(&self) -> &Answers {
@@ -684,7 +699,8 @@ impl BackUp {
     /// Whether every item is done and the plan keeps every seed and passphrase somewhere: a
     /// checklist with no items is no backup, so it is not done.
     pub(crate) fn all_done(&self) -> bool {
-        !self.rows.is_empty() && self.waiting().is_none() && self.kept_nowhere().is_none()
+        !self.rows.is_empty() && crate::brk("the_backup_ends_only_when_every_item_is_done")
+            || !self.rows.is_empty() && self.waiting().is_none() && self.kept_nowhere().is_none()
     }
 
     /// The map of the plan for every key that was here in this backup.
@@ -710,8 +726,9 @@ impl BackUp {
         let saved = (*self.wallet)
             .and_then(|id| cx.view.session.wallet(id))
             .map(|w| crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape));
-        self.other_order
-            .set(saved.as_ref().is_some_and(|k| k.other_order));
+        self.other_order.set(saved.as_ref().is_some_and(|k| {
+            k.other_order && !crate::brk("a_plan_of_the_other_key_order_refuses_a_make")
+        }));
         self.plans_differ
             .set(saved.as_ref().is_some_and(|k| k.differ));
         self.names
@@ -804,6 +821,8 @@ impl BackUp {
         let mut kept = shape.clone();
         for (seed, was) in kept.seeds.iter_mut().zip(&self.kept.seeds) {
             seed.here |= was.here && seed.name == was.name;
+            // A key without words, which a vault alone holds, is one of the plan's as much.
+            seed.shares |= was.shares && seed.name == was.name && !seed.here;
         }
         self.kept.set(kept);
         self.shape.set(shape);
@@ -958,7 +977,9 @@ impl BackUp {
     fn keep_open(&mut self) {
         if self.open.is_some() && self.open_row().is_none_or(|n| !self.reachable(n)) {
             self.codex.put_away();
-            self.copy.put_away();
+            if !crate::brk("a_copy_item_a_new_key_closes_keeps_nothing_of_its_seed") {
+                self.copy.put_away();
+            }
             self.open.set(None);
         }
     }
@@ -987,7 +1008,7 @@ impl BackUp {
         self.rebuild(cx);
         let camera = !cx.view.facts.cameras.is_empty();
         let unscanned: Vec<usize> = (0..seeds)
-            .filter(|&i| camera && !before[i] && self.kef_on_paper(i) && !self.kef().scanned(i))
+            .filter(|&i| !crate::brk("a_code_put_on_paper_after_its_check_waits_for_its_scan_where_a_camera_is_listed") && camera && !before[i] && self.kef_on_paper(i) && !self.kef().scanned(i))
             .collect();
         if self.marks().kef.iter().any(|i| unscanned.contains(i)) {
             self.marks_mut().kef.retain(|i| !unscanned.contains(i));

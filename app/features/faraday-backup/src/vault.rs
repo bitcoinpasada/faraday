@@ -64,6 +64,8 @@ pub(crate) struct SavedInto {
     pub(crate) id: [u8; 32],
     /// The plan's vault it is, once a save was sent to it.
     pub(crate) number: Option<usize>,
+    /// It is open now.
+    pub(crate) open: bool,
     /// What it holds (`faraday_kernel::vaults::vault_holds`): read at a save's answer and whenever
     /// the vaults or the keys change; as it was last seen while it is locked.
     pub(crate) holds: Vec<KnownRecord>,
@@ -145,8 +147,19 @@ impl BackUp {
             .collect()
     }
 
+    /// As on `main` (`backup_vault_fits`): a vault locked by itself since it was saved into counts by
+    /// what it was last seen to hold, but where the plan puts a string, a share or a passphrase alone
+    /// there it is done only while it is open; and after a lock each is unlocked first.
     fn is_whole(&self, v: usize) -> bool {
+        let piece = |n: &Need| {
+            matches!(
+                n.part,
+                Part::String(..) | Part::Share(_) | Part::Passphrase(_)
+            )
+        };
+        let pieces = self.want(v).iter().any(piece);
         let saved = self.saved_into().iter().find(|s| s.number == Some(v));
+        let saved = saved.filter(|s| s.open || !pieces);
         saved
             .zip(self.barred(v))
             .is_some_and(|(s, bars)| is_as_planned(self.want(v), bars, &s.holds, &s.wrote))
@@ -172,9 +185,9 @@ impl BackUp {
         }
         let (store, keys) = (cx.view.vaults.open(), cx.view.session.keys());
         for s in self.saved_into_mut().iter_mut() {
-            let Some(open) = store.ids().find(|&v| store.vault_id(v) == Some(s.id)) else {
-                continue;
-            };
+            let open = store.ids().find(|&v| store.vault_id(v) == Some(s.id));
+            s.open = open.is_some();
+            let Some(open) = open else { continue };
             let read = read_vault(store, cx.compute, keys, open, &|t| {
                 faraday_intake::wallet::described(cx.compute, t)
             });
@@ -191,11 +204,9 @@ impl BackUp {
     pub(crate) fn strings_to_type(&self, view: &View<'_>) -> Vec<(usize, usize)> {
         let keys = view.session.keys();
         let here = |i: usize, j: usize| {
-            let set = self.answers().c32(i)?;
+            self.answers().c32(i)?;
             let k = self.fingerprint_of(i).and_then(|fp| keys.position(fp))?;
-            let known = keys.info(k)?.codex32.as_ref().is_some_and(|held| {
-                held.threshold == set.k && held.identifier.eq_ignore_ascii_case(&set.identifier)
-            });
+            let known = self.c32_own(i, view).is_some();
             Some(known && keys.holds_codex32(k, faraday_plan::codex32::CHARSET[j]))
         };
         let mut out = Vec::new();
@@ -226,6 +237,7 @@ impl BackUp {
             None => self.saved_into_mut().push(SavedInto {
                 id,
                 number: Some(v),
+                open: true,
                 holds: Vec::new(),
                 wrote: Vec::new(),
             }),
@@ -237,7 +249,11 @@ impl BackUp {
     fn taken_by(&self, v: usize, view: &View<'_>) -> Option<usize> {
         let id = view.vaults.open().vault_id(Self::vault_target(view)?)?;
         let s = self.saved_into().iter().find(|s| s.id == id)?;
-        s.number.filter(|&n| n != v && self.is_whole(n))
+        s.number.filter(|&n| {
+            !crate::brk("two_vaults_of_the_plan_are_never_one_open_vault")
+                && n != v
+                && self.is_whole(n)
+        })
     }
 
     /// The open vault a vault item saves into: the current one. This backup is begun outside a
@@ -261,7 +277,13 @@ impl BackUp {
             return Some(Refusal::OtherKeyOrder);
         }
         if Self::vault_target(view).is_none() {
-            return Some(Refusal::NoVaultOpen);
+            // One this backup saved into is to be unlocked, not made.
+            let saved = self.saved_into().iter().any(|s| s.number == Some(v));
+            return Some(if saved || self.past_lock() {
+                Refusal::UnlockFirst
+            } else {
+                Refusal::NoVaultOpen
+            });
         }
         self.taken_by(v, view).map(Refusal::VaultTaken)
     }
@@ -270,7 +292,10 @@ impl BackUp {
     /// only another vault of the plan than `v` is to hold, but for what this backup itself wrote
     /// there: a save would put enough to spend in one vault (`main`'s `backup_vault_taken`).
     fn holds_anothers(&self, v: usize, cx: &Ctx<'_>) -> Option<Part> {
-        let bars = self.barred(v).filter(|b| !b.others.is_empty())?;
+        let bars = self.barred(v).filter(|b| {
+            !crate::brk("a_vault_that_holds_anothers_seed_is_not_saved_into")
+                && !b.others.is_empty()
+        })?;
         let (store, keys) = (cx.view.vaults.open(), cx.view.session.keys());
         let vault = Self::vault_target(&cx.view)?;
         let read = read_vault(store, cx.compute, keys, vault, &|t| {
@@ -397,7 +422,9 @@ impl BackUp {
                     session.key(*k).is_some_and(|k| k.fingerprint == fp)
                 };
                 let id = session.key_ids().into_iter().find(is)?;
-                let whole = matches!(need.is, Some(Name::Key(_, true)));
+                let whole =
+                    crate::brk("a_passphrase_is_saved_only_into_the_vault_the_plan_keeps_it_in")
+                        || matches!(need.is, Some(Name::Key(_, true)));
                 Some(SaveFrom::Key(id, fp, whole))
             }
             Part::Passphrase(i) => self.fingerprint_of(i).map(SaveFrom::Passphrase),
@@ -472,6 +499,7 @@ impl BackUp {
         self.set_saving_vault(None);
         if let Some(s) = self.saved_into_mut().iter_mut().find(|s| Some(s.id) == id) {
             s.holds = done.holds;
+            s.open = true;
             s.wrote = done.wrote;
         }
         let kept = self.want(v).iter().any(|n| n.part == Part::Plan);
@@ -545,7 +573,10 @@ impl BackUp {
         let stays = self.staying(v).into_iter();
         stays
             .filter_map(|s| match s {
-                Stays::WithWords(i) => Some(need(Part::Passphrase(i), None)),
+                Stays::WithWords(i) => {
+                    (!crate::brk("a_passphrase_beside_words_wanted_alone_is_named"))
+                        .then_some(need(Part::Passphrase(i), None))
+                }
                 Stays::Part(part) => Some(need(part, None)),
                 Stays::Record(name) => Some(need(self.part_of(&name)?, Some(name))),
             })

@@ -7,16 +7,16 @@ use faraday_organisms::content::{Block, Organism};
 use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::{FlowPress, ShowFlow};
 
-use crate::tests::{begun, on};
+use crate::tests::{Run, begun_run, on, tell};
 use crate::tests_plan::{held_of, saved_answers, shelf, wallets};
-use crate::{BackUp, Own, Press, Step};
+use crate::{Own, Press, Step};
 
 type Drawn = Vec<Hit<FlowPress<Step, Press>>>;
 
 /// What the board draws now, as hits.
-fn drawn(cx: &Ctx<'_>, flow: &BackUp) -> Drawn {
+fn drawn(cx: &Ctx<'_>, state: &Run) -> Drawn {
     faraday_app_test::with_show(|show| {
-        let blocks = flow.card(&cx.view, show).0;
+        let blocks = state.inner().card(&cx.view, show).0;
         faraday_app_test::hits_of((2400, 6000), |ui| {
             for b in &blocks {
                 if let Block::Part(Organism::Board(m)) = b {
@@ -28,25 +28,25 @@ fn drawn(cx: &Ctx<'_>, flow: &BackUp) -> Drawn {
 }
 
 /// Presses the drawn hit of `press`, as a person does.
-fn press(cx: &Ctx<'_>, flow: &mut BackUp, press: Press) {
-    let hits = drawn(cx, flow);
+fn press(cx: &Ctx<'_>, state: &mut Run, press: Press) {
+    let hits = drawn(cx, state);
     assert!(
         hits.iter()
             .any(|h| h.press == FlowPress::Own(press.clone())),
         "the board draws the control"
     );
-    drop(seen(flow.own(Own::from(press), cx)));
+    drop(tell(state, cx, Own::from(press)));
 }
 
 /// A key typed while the name's box is the keyboard's place: the field the board drew routes it,
 /// as the runtime does, and the press it names is what the flow is sent.
-fn key(cx: &Ctx<'_>, flow: &mut BackUp, k: Key) {
+fn key(cx: &Ctx<'_>, state: &mut Run, k: Key) {
     let typed = Typed {
         key: k,
         by: KeyBy::Hardware,
     };
     let routed = faraday_app_test::with_show(|show| {
-        let blocks = flow.card(&cx.view, show).0;
+        let blocks = state.inner().card(&cx.view, show).0;
         let mut keys = None;
         faraday_app_test::hits_of((2400, 6000), |ui| {
             for b in &blocks {
@@ -61,11 +61,11 @@ fn key(cx: &Ctx<'_>, flow: &mut BackUp, k: Key) {
     let Some(FlowPress::Own(p)) = routed else {
         panic!("the open name's field takes the key");
     };
-    drop(seen(flow.own(Own::from(p), cx)));
+    drop(tell(state, cx, Own::from(p)));
 }
 
-fn rename_drawn(cx: &Ctx<'_>, flow: &BackUp) -> bool {
-    drawn(cx, flow)
+fn rename_drawn(cx: &Ctx<'_>, state: &Run) -> bool {
+    drawn(cx, state)
         .iter()
         .any(|h| h.press == FlowPress::Own(Press::Rename(0)))
 }
@@ -81,9 +81,9 @@ fn a_place_is_named_by_a_press_on_its_name_while_a_vault_is_open() {
 
     let shut = TestView::device().with_selftest_passed();
     let cx = on(&shut, &held);
-    let flow = begun(&cx);
+    let state = begun_run(&cx);
     assert!(
-        !rename_drawn(&cx, &flow),
+        !rename_drawn(&cx, &state),
         "no vault open: the name is no control"
     );
 
@@ -91,26 +91,32 @@ fn a_place_is_named_by_a_press_on_its_name_while_a_vault_is_open() {
         .with_selftest_passed()
         .with_vaults(Box::new(shelf(&policy, &saved)));
     let cx = on(&open, &held);
-    let mut flow = begun(&cx);
+    let mut state = begun_run(&cx);
     assert!(
-        rename_drawn(&cx, &flow),
+        rename_drawn(&cx, &state),
         "a vault open: the name is a control"
     );
-    press(&cx, &mut flow, Press::Rename(0));
+    press(&cx, &mut state, Press::Rename(0));
     for c in "Safe".chars() {
-        key(&cx, &mut flow, Key::Char(c));
+        key(&cx, &mut state, Key::Char(c));
     }
-    key(&cx, &mut flow, Key::Escape);
+    key(&cx, &mut state, Key::Escape);
     assert!(
-        flow.names().first().is_none_or(String::is_empty),
+        state.inner().names().first().is_none_or(String::is_empty),
         "Escape drops what was typed"
     );
-    press(&cx, &mut flow, Press::Rename(0));
+    press(&cx, &mut state, Press::Rename(0));
     for c in "Safe".chars() {
-        key(&cx, &mut flow, Key::Char(c));
+        key(&cx, &mut state, Key::Char(c));
     }
-    key(&cx, &mut flow, Key::Enter);
-    assert_eq!(flow.names().first().map(String::as_str), Some("Safe"));
-    assert_eq!(flow.view().map(|v| v.places[0].name.as_str()), Some("Safe"));
-    assert!(rename_drawn(&cx, &flow), "the name can be typed again");
+    key(&cx, &mut state, Key::Enter);
+    assert_eq!(
+        state.inner().names().first().map(String::as_str),
+        Some("Safe")
+    );
+    assert_eq!(
+        state.inner().view().map(|v| v.places[0].name.as_str()),
+        Some("Safe")
+    );
+    assert!(rename_drawn(&cx, &state), "the name can be typed again");
 }

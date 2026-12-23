@@ -94,7 +94,8 @@ impl BackUp {
     /// **Still kept** on a kept old part or share the plan keeps: it stays where it is, marked
     /// as answered for this visit, and the plan is as it was.
     pub(crate) fn old_still_kept(&mut self, old: Old) {
-        let on = kept(self.answers()).iter().any(|(o, _)| *o == old);
+        let on = crate::brk("still_kept_on_a_part_no_longer_kept_marks_nothing")
+            || kept(self.answers()).iter().any(|(o, _)| *o == old);
         if on && !self.old_answered().contains(&old) {
             self.old_answered_mut().push(old);
         }

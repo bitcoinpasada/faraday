@@ -5,6 +5,8 @@ use faraday_kernel::Public;
 use faraday_plan::{Answers, Item, Mapped, Shape};
 use faraday_text::Text;
 
+use crate::files::FilesFor;
+
 /// What a title says, without its words: the words are `present`'s.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -103,11 +105,11 @@ pub(crate) struct Marks {
     pub(crate) skipped: Vec<(usize, usize)>,
     /// The seeds whose Krux code was checked (and its drawn copy scanned, where it is on Paper).
     pub(crate) kef: Vec<usize>,
-    /// The plan's vaults the wallet's backup flow sealed past its lock, as it carried them across
-    /// it: done though none need be open. Before the lock no mark stands for a vault.
-    pub(crate) vaults: Vec<usize>,
-    /// The files the sheets' and the public files' Make put in the Outbox, by item.
-    pub(crate) files: Vec<(Item, Vec<Text>)>,
+    /// The files the sheets' and the public files' Make put in the Outbox, by item, with what
+    /// they were made for.
+    pub(crate) files: Vec<(Item, FilesFor, Vec<Text>)>,
+    /// What the sheets' or the public files' Make last asked for, until its files are listed.
+    pub(crate) asked: Option<(Item, FilesFor)>,
     /// The items whose files are each in the Outbox now.
     pub(crate) out: Vec<Item>,
     /// The items whose files the wallet's backup flow wrote to sticks past the lock, as it
@@ -145,12 +147,19 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
             let c = copies.get(i).copied().unwrap_or_default();
             (c.typed || c.scan)
                 && (!c.typed || marks.typed.contains(&i))
-                && (!c.scan || marks.scanned.contains(&i))
+                && (!c.scan
+                    || crate::brk(
+                        "a_seedqr_the_plan_adds_after_the_words_matched_is_still_to_check",
+                    )
+                    || marks.scanned.contains(&i))
         }
         Item::Passphrase(i) => marks.phrased.contains(&i),
         Item::Parts(i) => {
             let n = parts.get(i).copied().unwrap_or(0);
-            n > 0 && (0..n).all(|j| marks.parts.contains(&(i, j)))
+            n > 0
+                && crate::brk("the_seed_xor_item_is_done_when_every_part_is_typed_back")
+                && (0..n).any(|j| marks.parts.contains(&(i, j)))
+                || n > 0 && (0..n).all(|j| marks.parts.contains(&(i, j)))
         }
         Item::ShowDescriptor => marks.shown,
         Item::Envelopes => marks.envelopes,
@@ -160,7 +169,8 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
             !paper.is_empty() && paper.iter().all(|&j| marks.strings.contains(&(i, j)))
         }
         Item::KefCode(i) => marks.kef.contains(&i),
-        Item::Vault(v) => marks.vaults.contains(&v) || vaults.get(v) == Some(&true),
+        // Never by a mark: only what the vault holds, or was seen to (`BackUp::is_whole`).
+        Item::Vault(v) => vaults.get(v) == Some(&true),
         // Every file the item's Make put in the Outbox is there, or was written past the lock
         // (`main`'s rule).
         Item::Sheets | Item::PublicFiles | Item::SeedFiles => {
@@ -196,7 +206,9 @@ pub(crate) fn waiting(rows: &[Row]) -> Option<usize> {
 
 /// Whether row `at` may open: every row before it is done.
 pub(crate) fn reachable(rows: &[Row], at: usize) -> bool {
-    at < rows.len() && rows[..at].iter().all(|r| r.done)
+    at < rows.len()
+        && crate::brk("an_item_waiting_on_an_undone_one_takes_no_press_and_says_what_it_waits_for")
+        || at < rows.len() && rows[..at].iter().all(|r| r.done)
 }
 
 /// The blank templates the plan prints: those of the words, the codex32 strings and the Krux

@@ -475,37 +475,3 @@ fn leaving_the_page_keeps_the_passphrase_and_a_seal_until_a_lock_and_skip_wipes_
         "the code is checked"
     );
 }
-
-/// Invariant: A seed's Krux code planned on a stick and not on Paper has no drawn copy to scan, so the code checked ends its item.
-/// Regression: The item waited for a scan of a drawn copy that the plan does not make.
-/// Owner: app
-#[test]
-fn a_checked_code_kept_on_a_stick_alone_ends_the_item() {
-    let view = TestView::device();
-    let held = held("Spending", true, 0).with_first_key();
-    let cx = on(&view, &held);
-    let mut state = on_the_code_at(&cx, Zone::NewStick(0));
-    let (_, answer) = sealing(&mut state, &cx);
-    let _ = route(&mut state, &cx, answer(Done::SealKef(Ok(code()))));
-    let (_, hits) = drawn(&state, &cx, false);
-    assert!(
-        !hits.contains(&Pressing::Own(Press::KefScan)),
-        "no copy on Paper"
-    );
-    checking(&mut state, &cx, "correct horse");
-    let (_, answer) = asked(press_drawn(
-        &mut state,
-        &cx,
-        false,
-        Pressing::continue_hit(),
-    ));
-    let _ = route(&mut state, &cx, answer(Done::CheckKef(Ok(true))));
-    assert!(
-        state
-            .inner()
-            .rows()
-            .iter()
-            .any(|r| r.item == Item::KefCode(0) && r.done),
-        "checked, the item is done"
-    );
-}

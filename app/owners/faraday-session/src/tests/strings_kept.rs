@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::Done as Shared;
-use faraday_kernel::session::{Change, Done, KeepStrings};
+use faraday_kernel::session::{Change, Done, KeepStrings, StringsKept};
 use faraday_keys::vault::SecretIs;
 use faraday_text::secret::SecretText;
 
@@ -30,7 +30,7 @@ fn strings_typed_back_are_kept_with_their_key() {
         let fx = give(&mut state, &cx, n, Change::KeepStrings(keep));
         let kept = matches!(
             fx.dones.first(),
-            Some((_, Shared::Session(Done::KeepStrings(true))))
+            Some((_, Shared::Session(Done::KeepStrings(StringsKept::Kept))))
         );
         (kept, state.store.keys().holds_codex32(0, b'a'))
     };
@@ -38,8 +38,47 @@ fn strings_typed_back_are_kept_with_their_key() {
     assert_eq!(keep(2, &codex_set(&seed, 1)), (true, true));
 }
 
-/// Invariant: A string a vault has is told from an older set's of the same name by comparing it with the session's or by proving it with the others the key holds, never with the vault's own; with neither it is not known, but for what was found of that record while it could be.
-/// Regression: A string that could not be compared counted as the key's own.
+/// Invariant: Strings of an older set of the same name take the place of none the key keeps, and none of them is kept, though they rebuild the key among themselves: given by a backup they are said to differ, and a vault's are left.
+/// Regression: The strings given proved each other and replaced the key's, so an older set's string counted as the plan's after it.
+/// Owner: app
+#[test]
+fn an_older_sets_strings_replace_none_of_the_keys() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let seed: Vec<u8> = (1..=16).collect();
+    let (now, old) = (codex_set(&seed, 1), codex_set(&seed, 2));
+    let keys = state.store.keys_mut();
+    let key = keys.add_seed(cx.compute, &seed, "").expect("a key");
+    assert!(keys.set_codex32(0, Some(codex_facts(&now))));
+    let two = [now[0].as_str(), now[2].as_str()];
+    assert_eq!(keys.keep_codex32(cx.compute, 0, &two), 2);
+    let all: Vec<&str> = old.iter().map(String::as_str).collect();
+    assert_eq!(keys.keep_codex32(cx.compute, 0, &all), 0);
+    let mut given = |n, strings: &[&String]| {
+        let keep = KeepStrings {
+            key,
+            set: codex_facts(&now),
+            strings: strings.iter().map(|s| SecretText::of(s)).collect(),
+        };
+        let fx = give(&mut state, &cx, n, Change::KeepStrings(keep));
+        let keys = state.store.keys();
+        let is = |s: &String| keys.codex32_reads_as(0, s.as_bytes()[8], s.as_bytes());
+        let has = [is(&now[0]), is(&now[1]), is(&now[2])];
+        match fx.dones.into_iter().next() {
+            Some((_, Shared::Session(Done::KeepStrings(kept)))) => (kept, has),
+            _ => panic!("an answer"),
+        }
+    };
+    let own = [Some(true), None, Some(true)];
+    assert_eq!(given(1, &[&old[0], &old[1]]), (StringsKept::Differs, own));
+    assert_eq!(given(2, &[&old[1]]), (StringsKept::Nothing, own));
+    let whole = [Some(true); 3];
+    assert_eq!(given(3, &[&now[1]]), (StringsKept::Kept, whole));
+}
+
+/// Invariant: A string a vault has is told from an older set's of the same name by comparing it with the session's or by proving it with the others the key holds, never with the vault's own; what was found of that record is known while its key is out, and not once the key is back with nothing to tell it by.
+/// Regression: A string that could not be compared counted as the key's own; and one that had been, beside the same key loaded from another set, went on counting as the plan's.
 /// Owner: app
 #[test]
 fn a_vaults_string_is_compared_proved_or_not_known() {
@@ -80,6 +119,8 @@ fn a_vaults_string_is_compared_proved_or_not_known() {
     assert_eq!(is(&two, 0), Some(SecretIs::TheKeys));
     assert_eq!(is(&two, 1), Some(SecretIs::Another));
     assert_eq!(is(&gone, 0), Some(SecretIs::TheKeys));
+    assert_eq!(is(&none, 0), Some(SecretIs::FewStrings));
+    assert_eq!(is(&gone, 0), Some(SecretIs::NoKey));
     let (store, id, at) = vault();
     let is = |keys, n: usize| store.secret_is(c, keys, id, at[n]);
     assert_eq!(is(&all, 0), Some(SecretIs::TheKeys));

@@ -68,6 +68,7 @@ impl Worded for Refusal {
             Refusal::Practice => Line::Fixed(EN.practice_refused),
             Refusal::SetNeedsVault => Line::Fixed(EN.c32_set_needs_vault),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
+            Refusal::StringDiffers => Line::Fixed(EN.c32_not_the_keys),
             Refusal::PlansDiffer => Line::Fixed(EN.backup_plans_differ),
             Refusal::UnlockFirst => Line::Fixed(EN.backup_flow_unlock_first),
             Refusal::PastLock => Line::Fixed(EN.backup_flow_past_lock),
@@ -585,7 +586,8 @@ impl crate::BackUp {
                             place: |to| FlowPress::Own(Press::CopyAt(to)),
                             field: Offered::Yes(FlowPress::Own(Press::CopyField)),
                             focused: true,
-                            online: view.mode.online,
+                            online: view.mode.online
+                                && !crate::brk("check_my_copy_cautions_on_an_online_product_alone"),
                         },
                     ));
                 }

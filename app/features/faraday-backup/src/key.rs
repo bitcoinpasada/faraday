@@ -48,7 +48,7 @@ impl BackUp {
             && !self.all_done()
             && self.quick().is_none()
             && cx.view.session.wallet(wallet).is_some();
-        if under_way {
+        if under_way && !crate::brk("back_up_this_key_opens_that_keys_item_and_ticks_nothing") {
             FlowFx::<BackUp>::none().out(Out::Open(Page::Backup))
         } else {
             self.begin_told(wallet, from, cx)
@@ -93,8 +93,13 @@ impl BackUp {
             return;
         };
         for r in self.rows() {
-            if let (Item::Copy(i), true) = (r.item, r.done)
-                && let Some(fp) = self.fingerprint_of(i)
+            if let (Item::Copy(i), true) = (
+                r.item,
+                r.done
+                    || crate::brk(
+                        "a_key_is_said_to_have_its_copy_checked_only_once_every_form_matched",
+                    ) && matches!(r.item, Item::Copy(i) if self.marks().typed.contains(&i)),
+            ) && let Some(fp) = self.fingerprint_of(i)
             {
                 into.add_copied(fp);
             }

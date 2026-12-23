@@ -1,24 +1,22 @@
 //! A key the plan keeps only on paper is released once every item of its checklist is done
 //! (`docs/BACKUP-FLOW.md` §10.2), and not before.
 
-use faraday_app_test::{TestView, seen};
+use faraday_app_test::TestView;
+use faraday_kernel::KeyId;
 use faraday_kernel::session::WaitingItem;
-use faraday_kernel::{FlowFx, KeyId, StepFlow};
 use faraday_plan::Item;
 
-use super::{begun, held, items, on};
-use crate::{BackUp, Out, Own};
+use super::{Seen, go_on, held, items, on, planned_run, tell};
+use crate::{Out, Own};
 
 /// The keys the effects say are kept on paper, for the wallets area to release.
-fn released(fx: FlowFx<BackUp>) -> Vec<KeyId> {
-    seen(fx)
-        .outs
-        .into_iter()
-        .filter_map(|o| match o {
-            Out::OnPaper(k) => Some(k),
-            _ => None,
-        })
-        .collect()
+fn released(fx: Seen) -> Vec<KeyId> {
+    let outs = fx.outs.into_iter();
+    outs.filter_map(|o| match o {
+        Out::OnPaper(k) => Some(k),
+        _ => None,
+    })
+    .collect()
 }
 
 /// Invariant: A wallet whose plan keeps its key only on paper releases the key the session holds for its backup when the last item of the checklist is done, once, and releases nothing while an item is left.
@@ -30,26 +28,17 @@ fn a_key_kept_only_on_paper_is_released_when_the_last_item_is_done() {
     let mut held = held("Spending", true, 0).with_first_key();
     held.waiting = vec![WaitingItem::Held(KeyId::minted(0))];
     let cx = on(&view, &held);
-    let mut flow = begun(&cx);
     // A plan of paper alone: the templates, the copy and the envelopes; no stick to write.
-    let mut answers = flow.answers().clone();
-    answers.wallet = [false; 4];
-    flow.set_answers(answers, &cx);
-    assert!(flow.forward(&cx).is_ok());
+    let mut state = planned_run(&held, |a| a.wallet = [false; 4]);
+    let _ = go_on(&mut state, &cx);
     assert_eq!(
-        items(&flow),
+        items(state.inner()),
         [Item::Templates, Item::Copy(0), Item::Envelopes]
     );
-    assert!(released(flow.own(Own::Next(Item::Templates), &cx)).is_empty());
-    assert!(
-        released(flow.own(Own::Copied { seed: 0 }, &cx)).is_empty(),
-        "the envelopes are left: the key stays held"
-    );
-    let fx = flow.forward(&cx).expect("the envelopes open");
-    assert!(released(fx).is_empty());
-    assert_eq!(
-        released(flow.own(Own::Next(Item::Envelopes), &cx)),
-        vec![KeyId::minted(0)],
-        "the last item done releases the key"
-    );
+    for own in [Own::Next(Item::Templates), Own::Copied { seed: 0 }] {
+        assert!(released(tell(&mut state, &cx, own)).is_empty());
+    }
+    assert!(released(go_on(&mut state, &cx)).is_empty());
+    let last = Own::Next(Item::Envelopes);
+    assert_eq!(released(tell(&mut state, &cx, last)), [KeyId::minted(0)]);
 }

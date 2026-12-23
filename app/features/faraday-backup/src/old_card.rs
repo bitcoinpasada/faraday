@@ -131,7 +131,9 @@ impl BackUp {
                 let whole = a
                     .old_sets(i)
                     .any(|s| s.parts.iter().all(|fp| parts.iter().any(|(f, _)| f == fp)));
-                if whole {
+                if whole
+                    || crate::brk("the_old_parts_rebuild_the_key_only_while_one_old_set_is_whole")
+                {
                     out.push(line(Text::of(EN.paper_old_whole)));
                 }
             }
@@ -178,7 +180,11 @@ impl BackUp {
                         .collect();
                     z.rebuilt_by(&got)
                 });
-                if rebuilds {
+                if rebuilds
+                    || crate::brk(
+                        "a_destroyed_old_share_leaves_the_plan_and_the_rest_rebuild_while_enough_are_kept",
+                    )
+                {
                     out.push(line(Text::of(EN.paper_old_shares_rebuild)));
                 }
             }

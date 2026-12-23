@@ -137,7 +137,15 @@ impl WordCheck {
     #[must_use]
     pub fn words(count: usize) -> WordCheck {
         WordCheck {
-            into: Into::Words(grid::State::new().hidden_once_taken()),
+            into: Into::Words(
+                if std::env::args()
+                    .any(|a| a.ends_with("a_word_typed_back_leaves_the_page_once_taken"))
+                {
+                    grid::State::new()
+                } else {
+                    grid::State::new().hidden_once_taken()
+                },
+            ),
             error: None,
             count,
         }

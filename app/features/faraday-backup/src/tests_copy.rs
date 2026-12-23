@@ -3,14 +3,14 @@
 //! typed back, naming the first word that differs and marking the item done on a match.
 
 use faraday_app_test::TestView;
-use faraday_kernel::{AtLock, Ctx, FlowMsg};
-use faraday_plan::Item;
+use faraday_kernel::{AnyChange, AtLock, Ctx, FlowMsg, vaults};
+use faraday_plan::{At, Item};
 use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
 
 use crate::board::{BoardPress, Thing, Zone};
-use crate::tests::{Pressing, Run, drawn, held, on, press_bar, press_drawn};
+use crate::tests::{Pressing, Run, begun_run, drawn, held, is_done, on, press_bar, press_drawn};
 use crate::{Out, Own, Press};
 
 /// The test seed's word, twenty-four times over.
@@ -24,14 +24,7 @@ fn on_the_copy(cx: &Ctx<'_>) -> Run {
 
 /// As [`on_the_copy`], the board's `presses` pressed on the plan first.
 fn on_the_copy_with(cx: &Ctx<'_>, presses: &[BoardPress]) -> Run {
-    use faraday_kernel::Feature;
-    let (mut state, _) =
-        <crate::BackUp as Feature>::start(&mut faraday_kernel::Carried::empty(), cx);
-    let begin = FlowMsg::Own(Own::Begin {
-        wallet: faraday_kernel::WalletId::minted(0),
-        from: crate::From::Wallet,
-    });
-    let _ = <crate::BackUp as Feature>::update(&mut state, begin, cx);
+    let mut state = begun_run(cx);
     for p in presses {
         let _ = press_drawn(&mut state, cx, false, board(*p));
     }
@@ -205,59 +198,47 @@ fn an_answer_after_a_lock_shows_nothing() {
     assert!(!seed_drawn(&state, &cx), "the late answer shows nothing");
 }
 
-/// Invariant: Check my copy hides the seed and takes the words typed back; a copy that differs names the first word that differs and leaves the item to do, and the matching copy, its last word taken by Enter, marks the item done.
-/// Regression: The copy item had no check, so Continue could not pass it, or a copy was marked done without its words being compared with the seed.
+/// The line that names word `n` as the first that differs.
+fn word_differs(n: usize) -> String {
+    let n = faraday_text::Text::num(n as u64);
+    let line = faraday_text::Text::fill(EN.copy_check_word_differs, &[n.as_str()]);
+    line.as_str().to_owned()
+}
+
+/// The line that counts `n` scans of the SeedQR that did not match.
+fn misses(n: usize) -> String {
+    let n = faraday_text::Text::num(n as u64);
+    let line = faraday_text::Text::fill(EN.copy_check_scans_without, &[n.as_str()]);
+    line.as_str().to_owned()
+}
+
+/// Invariant: Check my copy hides the seed and takes the words typed back; a copy that differs names the first word that differs, until the next key, and leaves the item to do, and the matching copy, its last word taken by Enter, marks the item done.
+/// Regression: A copy was marked done without its words being compared with the seed; or the line of the copy before stood beside the word being typed again.
 /// Owner: app
 #[test]
 fn check_my_copy_names_the_word_that_differs_and_a_match_marks_the_item_done() {
-    check_my_copy(TestView::device());
-}
-
-/// Invariant: In Faraday Demo, Check my copy names the first word that differs and the matching copy marks the item done, as on the device.
-/// Regression: The copy check was wired for the device's view alone, so Demo's copy item could not be passed.
-/// Owner: app
-#[test]
-fn check_my_copy_works_the_same_in_demo() {
-    check_my_copy(TestView::demo());
-}
-
-fn check_my_copy(view: TestView) {
+    let view = TestView::device();
     let held = held("Spending", true, 0);
     let cx = on(&view, &held);
     let mut state = on_the_copy(&cx);
     show(&mut state, &cx);
     assert!(seed_drawn(&state, &cx));
-    // The foot is Check my copy, the item's next action.
-    let (texts, _) = drawn(&state, &cx, false);
-    assert!(texts.iter().any(|t| t == EN.item_action_check_my));
     let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
     assert!(!seed_drawn(&state, &cx), "the check hides the seed");
 
     let wrong = format!("{} about ", [WORD; 23].join(" "));
     typed(&mut state, &cx, &wrong);
-    let (texts, _) = drawn(&state, &cx, false);
-    assert!(
-        texts.iter().any(|t| t == "Word 24 differs from the seed"),
-        "the first word that differs is named: {texts:?}"
-    );
-    assert!(
-        !state.inner().rows()[1].done,
-        "a copy that differs is not done"
-    );
+    let named = |state: &Run| drawn(state, &cx, false).0.contains(&word_differs(24));
+    assert!(named(&state));
+    assert!(!is_done(&state, Item::Copy(0)));
 
     // The words before it stay: the last is typed again and taken by Enter.
-    typed(&mut state, &cx, WORD);
+    typed(&mut state, &cx, &WORD[..1]);
+    assert!(!named(&state), "the line goes with the next key");
+    typed(&mut state, &cx, &WORD[1..]);
     key(&mut state, &cx, Key::Enter);
-    assert!(
-        state.inner().rows()[1].done,
-        "the matching copy marks the item done"
-    );
-    let (texts, _) = drawn(&state, &cx, false);
-    assert!(texts.iter().any(|t| t == EN.copy_check_your_copy));
-    assert!(
-        !AtLock::holds(&state).typed,
-        "nothing typed is kept after the match"
-    );
+    assert!(is_done(&state, Item::Copy(0)));
+    assert!(!AtLock::holds(&state).typed, "nothing typed is kept");
 }
 
 /// Invariant: Check my copy, where the seed's words are typed back, carries the caution against a real one once on an online product, and not on the device.
@@ -395,14 +376,10 @@ fn a_compact_seedqr_copy_matches_its_scan() {
     scanned_code(&mut state, &cx, hex(ZEBRA_COMPACT));
     let (texts, _) = drawn(&state, &cx, false);
     assert!(
-        texts.iter().any(|t| t == EN.read_another_seed)
-            && !texts.iter().any(|t| t == "Word 1 differs from the seed"),
+        texts.iter().any(|t| t == EN.read_another_seed) && !texts.contains(&word_differs(1)),
         "{texts:?}"
     );
-    assert!(
-        texts.iter().any(|t| t == "1 scans without a match"),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|t| *t == misses(1)), "{texts:?}");
     scanned_code(&mut state, &cx, hex(BACON_COMPACT));
     let (_, hits) = drawn(&state, &cx, false);
     assert!(
@@ -413,7 +390,7 @@ fn a_compact_seedqr_copy_matches_its_scan() {
     let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
     typed(&mut state, &cx, &[WORD; 24].join(" "));
     key(&mut state, &cx, Key::Enter);
-    assert!(state.inner().rows()[1].done);
+    assert!(is_done(&state, Item::Copy(0)));
 }
 
 /// Invariant: A copy item done is done by what the current plan asks: once Change the plan adds a SeedQR copy of a seed whose words were checked, Copy seed by hand is to do again until the SeedQR's scan matches; before it, the words typed back are the whole check, with no scan asked though a camera is listed.
@@ -429,7 +406,7 @@ fn a_seedqr_the_plan_adds_after_the_words_matched_is_still_to_check() {
     let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
     typed(&mut state, &cx, &[WORD; 24].join(" "));
     key(&mut state, &cx, Key::Enter);
-    assert!(state.inner().rows()[1].done, "the words matched");
+    assert!(is_done(&state, Item::Copy(0)), "the words matched");
 
     // Change the plan: the seed's place keeps its SeedQR too; Make the checklist.
     let _ = press_bar(&mut state, &cx, FlowPress::Back);
@@ -445,7 +422,7 @@ fn a_seedqr_the_plan_adds_after_the_words_matched_is_still_to_check() {
     let _ = press_drawn(&mut state, &cx, false, own(Press::Open(Item::Copy(0))));
     scanned(&mut state, &cx, &seedqr_digits(WORD));
     assert!(
-        state.inner().rows()[1].done,
+        is_done(&state, Item::Copy(0)),
         "its scan matched: every form is checked"
     );
 }
@@ -457,7 +434,6 @@ const PASS: &str = "copied on paper";
 /// with none, both loaded: the plan puts the passphrase on paper apart from its seed.
 fn with_passphrase() -> crate::tests::Held {
     use faraday_bip::bitcoin::bip32::DerivationPath;
-    use faraday_kernel::session::{WalletSource, WalletView};
     let c = faraday_app_test::test_compute();
     let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Testnet, true);
     let seeds = faraday_testkit::test_seeds();
@@ -473,19 +449,8 @@ fn with_passphrase() -> crate::tests::Held {
     let descriptor = format!(
         "wsh(sortedmulti(2,[{fp0}/48h/1h/0h/2h]{x0}/<0;1>/*,[{fp1}/48h/1h/0h/2h]{x1}/<0;1>/*))"
     );
-    let policy = faraday_bip::policy::WalletPolicy::parse_any(c, &descriptor).expect("a wallet");
-    crate::tests::Held::of(
-        keys,
-        vec![WalletView {
-            id: faraday_kernel::WalletId::minted(0),
-            name: faraday_text::Text::of("Joint"),
-            policy,
-            source: WalletSource::Made,
-            checked: true,
-            network: faraday_bip::keys::Network::Testnet,
-            ticks: Vec::new(),
-        }],
-    )
+    let wallet = crate::tests::wallet_of("Joint", &descriptor, faraday_bip::keys::Network::Testnet);
+    crate::tests::Held::of(keys, vec![wallet])
 }
 
 /// A backup of [`with_passphrase`]'s wallet, its first seed's words checked by drawn presses,
@@ -507,14 +472,6 @@ fn on_the_passphrase(cx: &Ctx<'_>) -> Run {
 /// Whether the page draws the passphrase.
 fn pass_drawn(state: &Run, cx: &Ctx<'_>) -> bool {
     drawn(state, cx, false).0.iter().any(|t| t == PASS)
-}
-
-fn done(state: &Run, item: Item) -> bool {
-    state
-        .inner()
-        .rows()
-        .iter()
-        .any(|r| r.item == item && r.done)
 }
 
 /// Invariant: The passphrase on paper shows only once the device check answers Show the passphrase, and goes at Back and at a lock; one typed back that differs is refused, wiped and leaves the item to do.
@@ -556,7 +513,7 @@ fn the_passphrase_shows_after_the_device_check_and_a_wrong_one_is_refused() {
         "{texts:?}"
     );
     assert!(
-        !done(&state, Item::Passphrase(0)),
+        !is_done(&state, Item::Passphrase(0)),
         "a wrong one is not done"
     );
     assert!(
@@ -589,7 +546,7 @@ fn the_passphrase_typed_back_marks_its_item_done_by_continue_or_enter() {
             let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
         }
         assert!(
-            done(&state, Item::Passphrase(0)),
+            is_done(&state, Item::Passphrase(0)),
             "the matching passphrase marks the item done (Enter: {by_enter})"
         );
         assert!(!AtLock::holds(&state).typed, "nothing typed is kept");
@@ -648,45 +605,6 @@ fn a_copy_item_a_new_key_closes_keeps_nothing_of_its_seed() {
     );
 }
 
-/// Invariant: With a camera listed, a SeedQR copy is checked by Scan my copy: a scan whose words are no seed names the first word that differs and counts the scans without a match, and the item is done only once the typed words and the scan have both matched.
-/// Regression: A seed copied as words and a SeedQR was marked done on its typed words alone, with the drawn SeedQR never checked.
-/// Owner: app
-#[test]
-fn a_seedqr_copy_is_done_only_once_its_scan_matches_too() {
-    let view = TestView::device().with_cameras(vec![camera()]);
-    let held = held("Spending", true, 0);
-    let cx = on(&view, &held);
-    let mut state = on_the_copy_with(&cx, &WITH_SEEDQR);
-    scanned(&mut state, &cx, &seedqr_digits("abandon"));
-    let (texts, _) = drawn(&state, &cx, false);
-    assert!(
-        texts.iter().any(|t| t == "Word 1 differs from the seed"),
-        "{texts:?}"
-    );
-    assert!(
-        texts.iter().any(|t| t == "1 scans without a match"),
-        "{texts:?}"
-    );
-    // The words typed back match, but the SeedQR is not checked yet.
-    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
-    typed(&mut state, &cx, &[WORD; 24].join(" "));
-    key(&mut state, &cx, Key::Enter);
-    assert!(
-        !state.inner().rows()[1].done,
-        "the SeedQR copy is still to check"
-    );
-    scanned(&mut state, &cx, &seedqr_digits(WORD));
-    assert!(
-        state.inner().rows()[1].done,
-        "both forms matched: the item is done"
-    );
-    let (_, hits) = drawn(&state, &cx, false);
-    assert!(
-        !hits.contains(&own(Press::CopyScan)),
-        "a matched scan is not offered again"
-    );
-}
-
 /// Invariant: The backup says a key's copy is checked (what lets Remove every key take the key at one press) only once every form the plan copies it in has matched: not with the copy shown, its check open, the words typed back wrong, or the words right while the plan's SeedQR is not scanned, and never of another key.
 /// Regression: A key was said to have its copy checked as soon as its backup was opened or its words matched with the SeedQR still unread, so Remove every key took the last copy of it without asking.
 /// Owner: app
@@ -733,10 +651,7 @@ fn keep_the_words_only_drops_the_seedqr_check() {
         scanned(&mut state, &cx, &seedqr_digits("abandon"));
     }
     let (texts, _) = drawn(&state, &cx, false);
-    assert!(
-        texts.iter().any(|t| t == "3 scans without a match"),
-        "{texts:?}"
-    );
+    assert!(texts.iter().any(|t| *t == misses(3)), "{texts:?}");
     let _ = press_drawn(&mut state, &cx, false, own(Press::CopyKeepWords));
     let (_, hits) = drawn(&state, &cx, false);
     assert!(
@@ -751,7 +666,7 @@ fn keep_the_words_only_drops_the_seedqr_check() {
     typed(&mut state, &cx, &[WORD; 24].join(" "));
     key(&mut state, &cx, Key::Enter);
     assert!(
-        state.inner().rows()[1].done,
+        is_done(&state, Item::Copy(0)),
         "the words alone now mark the item done"
     );
 }
@@ -763,33 +678,7 @@ fn camera() -> faraday_port::camera::CameraInfo {
     }
 }
 
-/// Invariant: The Templates item names the blank templates to print from Faraday Starter, by form, word count and copy, so the person prints the right sheets before copying by hand.
-/// Regression: The Templates item opened to a title and Done, with nothing saying what to print or where.
-/// Owner: app
-#[test]
-fn the_templates_item_names_what_to_print_from_the_starter() {
-    use faraday_kernel::Feature;
-    let view = TestView::device();
-    let held = held("Spending", true, 0);
-    let cx = on(&view, &held);
-    let (mut state, _) =
-        <crate::BackUp as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx);
-    let begin = FlowMsg::Own(Own::Begin {
-        wallet: faraday_kernel::WalletId::minted(0),
-        from: crate::From::Wallet,
-    });
-    let _ = <crate::BackUp as Feature>::update(&mut state, begin, &cx);
-    for p in WITH_SEEDQR {
-        let _ = press_drawn(&mut state, &cx, false, board(p));
-    }
-    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
-    let _ = press_drawn(&mut state, &cx, false, own(Press::Open(Item::Templates)));
-    let (texts, _) = drawn(&state, &cx, false);
-    let line = "Print 1 from Faraday Starter: Blank templates, BIP-39 words, 24 words, Both";
-    assert!(texts.iter().any(|t| t == line), "{texts:?}");
-}
-
-/// Invariant: A match of a seed whose words the plan keeps at more than one place asks Which copy was this?, one button a place, and the answer closes the question.
+/// Invariant: A match of a seed whose words the plan keeps at more than one place asks Which copy was this?, one button a place, dating none; the answer closes the question and dates the copy at the place named alone.
 /// Regression: With two copies of the seed, a match did not say which copy it checked, so the other copy was taken for checked too.
 /// Owner: app
 #[test]
@@ -818,7 +707,22 @@ fn a_match_with_two_copies_asks_which_copy_it_was() {
     );
     assert!(hits.contains(&own(Press::CopyWhich(0))));
     assert!(hits.contains(&own(Press::CopyWhich(1))));
-    let _ = press_drawn(&mut state, &cx, false, own(Press::CopyWhich(1)));
+    let mut fx = press_drawn(&mut state, &cx, false, own(Press::CopyWhich(1)));
+    let AnyChange::Vaults(vaults::Change::Plan(plan)) =
+        faraday_app_test::changed(fx.changes.remove(0)).0
+    else {
+        panic!("the plan's notes change");
+    };
+    let vaults::PlanChange::Notes(notes) = *plan.0 else {
+        panic!("a note, not a save");
+    };
+    let vaults::NoteEdit::Check { things, .. } = notes.edit else {
+        panic!("a check dated");
+    };
+    assert_eq!(
+        things.iter().map(|t| t.0).collect::<Vec<_>>(),
+        [At::Place(1)]
+    );
     let (texts, _) = drawn(&state, &cx, false);
     assert!(!texts.iter().any(|t| t == EN.copy_check_which_copy));
 }

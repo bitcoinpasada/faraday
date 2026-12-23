@@ -3,15 +3,12 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_bip::keys::Network;
-use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::session::{WalletSource, WalletView};
-use faraday_kernel::{StepFlow, WalletId};
+use faraday_kernel::StepFlow;
 use faraday_keys::Keys;
 use faraday_plan::Item;
-use faraday_text::Text;
 
 use super::quick_support::{begun_quick, quick};
-use super::{Held, drawn, on, press_bar};
+use super::{Held, drawn, on, press_bar, wallet_of};
 use crate::{From, Own, QuickPress, Refusal};
 
 /// The first key of 15 words and its single-key wallet: no Krux code is made of it.
@@ -25,18 +22,9 @@ fn fifteen_words() -> Held {
     let derivation: faraday_bip::bitcoin::bip32::DerivationPath = path.parse().expect("a path");
     let xpub = keys.xpub_at(c, 0, &derivation).expect("an xpub");
     let descriptor = format!("wpkh([{fp}/84h/1h/0h]{xpub}/<0;1>/*)");
-    let policy = WalletPolicy::parse_any(c, &descriptor).expect("a wallet");
     Held::of(
         keys,
-        vec![WalletView {
-            id: WalletId::minted(0),
-            name: Text::of("Fifteen"),
-            policy,
-            source: WalletSource::Made,
-            checked: true,
-            network: Network::Testnet,
-            ticks: Vec::new(),
-        }],
+        vec![wallet_of("Fifteen", &descriptor, Network::Testnet)],
     )
 }
 

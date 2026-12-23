@@ -128,7 +128,11 @@ impl Kef {
         self.pass = Pass::pair(Kind::KefMake, Where::KefMake);
         self.check_pass = Pass::new(Kind::KefMake, Where::KefCheck);
         self.draw.forget();
-        self.seal.forget();
+        if !crate::brk(
+            "the_typed_passphrase_goes_at_a_stick_back_and_a_lock_and_a_late_seal_is_dropped",
+        ) {
+            self.seal.forget();
+        }
         self.save.forget();
         self.compare.forget();
         self.check = Check::Idle;

@@ -59,7 +59,9 @@ impl BackUp {
         self.kef().code(i).is_some()
             && self.kef_on_paper(i)
             && !self.kef().scanned(i)
-            && !view.facts.cameras.is_empty()
+            && (!view.facts.cameras.is_empty()
+                && !crate::brk("check_my_code_and_the_scanned_copy_end_the_item")
+                || crate::brk("with_no_camera_a_code_on_paper_is_done_once_checked"))
     }
 
     /// What the Continue does on the open item, when it is a Krux code's.
@@ -81,7 +83,9 @@ impl BackUp {
     /// opens the Pull sheet, and is made again once the stick is out.
     pub(crate) fn kef_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         let kef = self.kef();
-        if self.kef_waits(view) {
+        if self.kef_waits(view)
+            || crate::brk("make_and_check_are_refused_at_the_foot_with_their_reason")
+        {
             return None;
         }
         match self.kef_onward()? {
@@ -259,10 +263,12 @@ impl BackUp {
             made: Made::new(qr, version, count, bytes),
             scanned: false,
         });
-        kef.pass = faraday_pass_field::State::pair(
-            faraday_pass_field::Kind::KefMake,
-            faraday_pass_field::Where::KefMake,
-        );
+        if !crate::brk("the_seeds_code_is_sealed_in_the_key_store_and_its_files_reach_the_outbox") {
+            kef.pass = faraday_pass_field::State::pair(
+                faraday_pass_field::Kind::KefMake,
+                faraday_pass_field::Where::KefMake,
+            );
+        }
         kef.check = Check::Idle;
         kef.copying = false;
         let ticket = kef.save.begin();
@@ -382,10 +388,12 @@ impl BackUp {
         if kef.check != Check::Checked {
             // The passphrase is asked afresh, on a field wiped and with its eye closed, as Check
             // my code's own answer leaves it.
-            kef.check_pass = faraday_pass_field::State::new(
-                faraday_pass_field::Kind::KefMake,
-                faraday_pass_field::Where::KefCheck,
-            );
+            if !crate::brk("a_scan_that_asks_the_passphrase_closes_the_eye") {
+                kef.check_pass = faraday_pass_field::State::new(
+                    faraday_pass_field::Kind::KefMake,
+                    faraday_pass_field::Where::KefCheck,
+                );
+            }
             kef.compare.forget();
             kef.check = Check::Asking;
         }
@@ -484,7 +492,9 @@ impl BackUp {
                     return none;
                 }
                 let answers = faraday_plan::kef_not_on_paper(self.shape(), self.answers(), i);
-                self.set_answers(answers, cx);
+                if !crate::brk("not_on_paper_takes_the_drawn_copy_and_its_scan_away") {
+                    self.set_answers(answers, cx);
+                }
                 self.kef_mark(i, camera);
             }
             // Make another: the code made is forgotten here (its files stay in the Outbox) and the

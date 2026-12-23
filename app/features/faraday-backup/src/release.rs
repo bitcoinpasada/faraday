@@ -19,7 +19,15 @@ impl BackUp {
             return Vec::new();
         }
         let rows = self.rows();
-        if rows.is_empty() || rows.iter().any(|r| r.item != Item::Sticks && !r.done) {
+        if rows.is_empty()
+            || rows.iter().any(|r| {
+                r.item != Item::Sticks
+                    && !r.done
+                    && !crate::brk(
+                        "a_key_kept_only_on_paper_is_released_when_the_last_item_is_done",
+                    )
+            })
+        {
             return Vec::new();
         }
         let Some(m) = self.mapped() else {
@@ -27,7 +35,10 @@ impl BackUp {
         };
         let writes = rows.iter().any(|r| r.item == Item::Sticks);
         (0..self.shape().seeds.len())
-            .filter(|&i| !(writes && m.seed_on_stick(i)))
+            .filter(|&i| {
+                crate::brk("a_key_whose_passphrase_only_a_vault_keeps_stays_held")
+                    || !(writes && m.seed_on_stick(i))
+            })
             .filter(|&i| faraday_plan::kept_nowhere_on(self.shape(), m, &[i]).is_none())
             .filter_map(|i| self.fingerprint_of(i))
             .collect()

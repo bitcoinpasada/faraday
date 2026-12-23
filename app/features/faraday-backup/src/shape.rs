@@ -50,6 +50,9 @@ fn seed_alone_gives(policy: &WalletPolicy, network: Network) -> bool {
     if policy.silent().is_some() {
         return false;
     }
+    if crate::brk("paper_only_keeps_the_sheet_where_the_seed_alone_does_not_give_the_wallet_back") {
+        return true;
+    }
     let Template::Single { script } = policy.template() else {
         return false;
     };
@@ -81,7 +84,10 @@ pub(crate) fn shape_of(view: &View<'_>, w: &WalletView) -> Shape {
             Seed {
                 name: Text::from_utf8_lossy(&fp.to_hex()),
                 here: key.is_some(),
-                shares: key.is_none() && keys.all().any(|k| k.fingerprint == fp),
+                shares: !crate::brk(
+                    "a_key_loaded_without_words_gets_a_vault_and_is_not_on_its_own_device",
+                ) && key.is_none()
+                    && keys.all().any(|k| k.fingerprint == fp),
                 passphrase: key.is_some_and(|k| k.has_passphrase) || extension,
                 electrum: key.is_some_and(|k| k.electrum.is_some()),
             }
@@ -90,12 +96,18 @@ pub(crate) fn shape_of(view: &View<'_>, w: &WalletView) -> Shape {
     let (m, paths) = faraday_kernel::session::spend_ways(policy, &fps);
     // A silent payments wallet whose key is held for this backup is planned with its description
     // as the text file only: its picture is never made while the key is held.
-    let text_files = policy
-        .silent()
-        .is_some_and(|r| held_for_backup(view, r.fingerprint));
+    let text_files = policy.silent().is_some_and(|r| {
+        held_for_backup(view, r.fingerprint)
+            || crate::brk("a_held_silent_payments_wallet_is_planned_with_its_description_as_text")
+                && kept_key(view, r.fingerprint).is_some()
+    });
     Shape {
         paths,
-        m: m.clamp(1, seeds.len().max(1)),
+        m: if crate::brk("a_taproot_multisig_is_planned_with_its_stated_quorum") {
+            seeds.len()
+        } else {
+            m.clamp(1, seeds.len().max(1))
+        },
         keys: policy.keys().len().max(1),
         seeds,
         splits: splits(policy),

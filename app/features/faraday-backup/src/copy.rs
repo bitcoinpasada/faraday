@@ -47,7 +47,8 @@ impl Of {
     }
 }
 
-/// What the last comparison found, as the card says it.
+/// What the last comparison found, as the card says it. What it says of a copy being typed goes with
+/// the next key or press.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Found {
     /// The copy matches.
@@ -55,7 +56,7 @@ pub(crate) enum Found {
     /// The copy differs, as the line says.
     Differs(Text),
     /// The words typed are not a copy to compare yet, as the line says: a box is empty, or its
-    /// word is on no list. It goes with the next key or press.
+    /// word is on no list.
     Refused(Text),
 }
 
@@ -123,9 +124,18 @@ impl Copy {
     /// part drops its ask but keeps its count, so no later ask has an earlier one's gate.
     pub(crate) fn put_away(&mut self) {
         let mut reveal = core::mem::replace(&mut self.reveal, Part::new(0));
-        reveal.forget();
+        if !crate::brk("an_answer_after_a_lock_shows_nothing") {
+            reveal.forget();
+        }
         *self = Copy {
             reveal,
+            qr: if crate::brk(
+                "the_seedqr_grid_shows_after_the_device_check_and_goes_when_hidden_left_or_locked",
+            ) {
+                self.qr.take()
+            } else {
+                None
+            },
             ..Copy::default()
         };
     }
@@ -133,6 +143,11 @@ impl Copy {
     /// Off the screen: the reveal part closes and what it showed is dropped; the ask out stays
     /// (the device check's own sheet hides the page while it asks).
     fn close(&mut self) {
+        if crate::brk(
+            "the_seed_shows_after_the_device_check_and_goes_when_the_item_is_left_or_locked",
+        ) {
+            return;
+        }
         self.reveal.hide();
         self.shown = None;
         self.qr = None;
@@ -180,6 +195,12 @@ impl Copy {
             return;
         };
         let keys = cx.view.session.keys();
+        if let (true, Some(p)) = (
+            crate::brk("showing_the_seed_to_copy_works_nothing_out"),
+            place,
+        ) {
+            let _ = keys.words_fingerprint(cx.compute, p);
+        }
         match (k, place) {
             (Shows::Text(of), Some(place)) if open == Some(of) => {
                 // An Electrum key's words and extension leave only as a paper form, which a copy
@@ -388,6 +409,10 @@ impl Copy {
     /// once the last is taken, a passphrase at Enter; the key's words or passphrase stay in the
     /// key store, which says only whether they match.
     pub(crate) fn key(&mut self, of: Of, key: Key, place: Option<usize>, cx: &Ctx<'_>) -> bool {
+        if !crate::brk("check_my_copy_names_the_word_that_differs_and_a_match_marks_the_item_done")
+        {
+            self.found = None;
+        }
         let Some(check) = self.check_mut(of) else {
             return false;
         };
@@ -395,6 +420,13 @@ impl Copy {
             Typed::Nothing => false,
             Typed::Close => {
                 self.check = None;
+                false
+            }
+            Typed::Compare
+                if crate::brk(
+                    "the_passphrase_typed_back_marks_its_item_done_by_continue_or_enter",
+                ) =>
+            {
                 false
             }
             Typed::Compare | Typed::Words => self.compare(of, place, cx),
@@ -408,9 +440,6 @@ impl Copy {
         let Some(place) = place else {
             return false;
         };
-        if matches!(self.found, Some(Found::Refused(_))) {
-            self.found = None;
-        }
         let keys = cx.view.session.keys();
         let electrum = self.electrum;
         let Some(check) = self.check_mut(of) else {
@@ -469,7 +498,12 @@ impl Copy {
         };
         // Matched or not, a passphrase typed is wiped; matched words are too.
         let matched = found == Found::Matches;
-        if matched || matches!(of, Of::Passphrase(_)) {
+        if matched
+            || matches!(of, Of::Passphrase(_))
+                && !crate::brk(
+                    "the_passphrase_shows_after_the_device_check_and_a_wrong_one_is_refused",
+                )
+        {
             self.check = None;
         }
         self.found = Some(found);
@@ -696,7 +730,9 @@ impl crate::BackUp {
         }
         let answers = faraday_plan::keep_words(self.shape(), self.answers(), i);
         self.copy_mut().drop_qr();
-        self.set_answers(answers, cx);
+        if !crate::brk("keep_the_words_only_drops_the_seedqr_check") {
+            self.set_answers(answers, cx);
+        }
         if let Some(n) = self.index_of(Item::Copy(i)) {
             self.set_open(Some(n));
         }
@@ -715,6 +751,11 @@ impl crate::BackUp {
         marks.which.retain(|&(s, _)| s != seed);
         marks.which.push((seed, p));
         self.copy_mut().answered();
+        let p = if crate::brk("a_match_with_two_copies_asks_which_copy_it_was") {
+            places[0]
+        } else {
+            p
+        };
         self.copy_mut().dated = Some((p, what));
     }
 
@@ -734,6 +775,7 @@ impl crate::BackUp {
         let Some(of) = self.open_copy() else {
             return;
         };
+        self.copy_mut().found = None;
         if let Some(grid) = self.copy_mut().check_mut(of).and_then(WordCheck::grid_mut) {
             let _ = faraday_word_grid::update(grid, msg, cx);
         }
