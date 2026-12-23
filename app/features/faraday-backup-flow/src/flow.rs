@@ -4,6 +4,7 @@
 //! `edit.rs`; what an edit leaves for the slots (a place's slot goes, its public files go to the
 //! first slot left, the vaults renumber) is done by the methods below, in the order `main` does it.
 
+use faraday_bip::keys::Fingerprint;
 use faraday_kernel::AtLock;
 use faraday_text::Text;
 
@@ -184,7 +185,18 @@ impl BackupFlow {
     /// known by `id` is the one shown, on its step (`main`'s `flow_resume_selected`). False, and
     /// nothing changes, where no flow here made it.
     pub(crate) fn resume(&mut self, kind: Kind, id: &[u8]) -> bool {
-        let is = |f: &BackupFlow| f.is_key(kind, id);
+        self.show_which(&|f| f.is_key(kind, id))
+    }
+
+    /// **Continue the backup of {key}** on Home and in the session pane: the wallet's flow that
+    /// keeps the key held until its last stick is written is the one shown, on its step (`main`'s
+    /// `backup_pending`). False, and nothing changes, where none does.
+    pub(crate) fn resume_held(&mut self, fingerprint: Fingerprint) -> bool {
+        self.show_which(&|f| f.holds_key(fingerprint))
+    }
+
+    /// The flow `is` picks becomes the one shown, where it is not yet.
+    fn show_which(&mut self, is: &dyn Fn(&BackupFlow) -> bool) -> bool {
         if !is(self) {
             let Some(at) = self.beside.iter().position(is) else {
                 return false;

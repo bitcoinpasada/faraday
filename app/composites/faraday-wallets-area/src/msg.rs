@@ -174,6 +174,10 @@ pub enum Msg {
     Checked(faraday_kernel::KeyId),
     /// **Back up this key** on a key's details: Back up opens on the wallet picked for the key.
     BackUpKey(faraday_kernel::KeyId),
+    /// **Continue the backup of {key}** on Home or in the session pane: the wallet's backup flow
+    /// that keeps the key held past its lock, else the backup of a wallet that keeps its seed, each
+    /// as it was left; Wallets where neither is here.
+    FinishKey(faraday_kernel::KeyId),
     /// The session released such a key.
     Released,
     /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match

@@ -322,6 +322,18 @@ impl Feature for Wallets {
                     None => Effects::none(),
                 }
             }
+            Msg::FinishKey(key) => {
+                let fp = cx.view.session.key(key).map(|k| k.fingerprint);
+                if let Some(fp) = fp.filter(|&f| state.backup_flow.inner().shows_held(f)) {
+                    Effects::none().then(Msg::BackupFlow(FlowMsg::Own(
+                        faraday_backup_flow::Own::ResumeHeld(fp),
+                    )))
+                } else if crate::flows::wallet_for_key(key, &cx.view).is_some() {
+                    Effects::none().then(Msg::BackUpKey(key))
+                } else {
+                    Effects::none().out(Out::Open(Page::WalletsStart))
+                }
+            }
             Msg::Released => Effects::none(),
             Msg::Press(press) => Self::update(state, Msg::from(press), cx),
             Msg::Key(page, key) => typed(state, page, key, cx),
@@ -609,6 +621,7 @@ impl Feature for Wallets {
             | Msg::SlotPart(..)
             | Msg::Checked(_)
             | Msg::BackUpKey(_)
+            | Msg::FinishKey(_)
             | Msg::Released
             | Msg::BackedUp
             | Msg::Press(_)
@@ -1311,6 +1324,8 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
         B::Code(of, text) => Route::Up(Out::Code(of, text)),
+        B::LockAsk => Route::Up(Out::LockAsk),
+        B::PowerOff => Route::Up(Out::PowerOff),
         // The checklist's Make it and Make them: Public files makes the item's files.
         B::MakeFiles {
             wallet,

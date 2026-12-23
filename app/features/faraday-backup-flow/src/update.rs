@@ -623,6 +623,12 @@ impl BackupFlow {
             }
             return fx.out(Out::Open);
         }
+        if let Own::ResumeHeld(fingerprint) = &m {
+            if self.live.writing.is_none() && !self.resume_held(*fingerprint) {
+                return fx;
+            }
+            return fx.out(Out::Open);
+        }
         if let Own::ShowLeft(wallet) = m {
             // A write under way stays on show.
             if self.live.writing.is_none() {
@@ -729,6 +735,7 @@ impl BackupFlow {
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
+            | Own::ResumeHeld(_)
             | Own::ShowLeft(_)
             | Own::Wallet(_)
             | Own::Plan { .. }
@@ -882,6 +889,7 @@ fn gated(m: &Own) -> Gated {
         | Own::UseAnother
         | Own::Begin(_)
         | Own::Resume(..)
+        | Own::ResumeHeld(_)
         | Own::ShowLeft(_)
         | Own::Restore(_)
         | Own::RestoreRead(..)
