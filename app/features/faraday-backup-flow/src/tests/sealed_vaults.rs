@@ -13,7 +13,9 @@ use faraday_text::Text;
 use crate::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::sticks::{Lack, Problem, Subject};
-use crate::tests::plan_after_lock::{SEEDS, answers, at_lock, past_the_lock, written};
+use crate::tests::plan_after_lock::{
+    Holds, SEEDS, answers, at_lock, change, past_the_lock, vault_holding, written,
+};
 
 /// The vault owner with `open` open, after a lock that sealed `sealed`.
 struct Owner {
@@ -304,4 +306,53 @@ fn a_rotated_string_in_a_file_is_named() {
     let named = Some((0, Some(Part::OldString(0, C))));
     assert_eq!(refused(&old(true)), named);
     assert_eq!(refused(&old(false)), None);
+}
+
+/// The file of Vault 1 a lock wrote with `keys`, the description and the plan `map`.
+fn file_of(map: &[Holds], keys: &[usize]) -> SealedCopy {
+    let same = "ab".repeat(16);
+    let plan = plan_digest(&answers(map.to_vec()).to_text(), &SEEDS.map(Text::of));
+    let public = [Name::wallet(&same), Name::plan(&same, &plan)];
+    let keys = keys.iter().map(|&n| Name::key(SEEDS[n], false));
+    copy([9; 32], Some(public.into_iter().chain(keys).collect()))
+}
+
+/// Invariant: A vault made as the changed plan has it by hand and locked with Faraday is known by what it was sealed with: the plan changed back sends it to be filled, locked and written again, whether the change took a seed out of it or put one in.
+/// Regression: The vault kept the marks of the plan before, so the change back read it as whole: the backup ended with a seed on no stick, or with a stick that held a seed the plan had taken out.
+/// Owner: app
+#[test]
+fn a_vault_filled_by_hand_is_filled_again_when_the_plan_changes_back() {
+    let one = at_lock();
+    let two = vault_holding(vec![What::Seed(0), What::Seed(1), What::Wallet]);
+    for (was, to, keys) in [(&two, &one, &[0][..]), (&one, &two, &[0, 1][..])] {
+        let had = if keys.len() == 1 {
+            &[0, 1][..]
+        } else {
+            &[0][..]
+        };
+        let f = past_the_lock(|h| h.answers = answers(was.clone()));
+        let mut f = written(after_a_lock_of(f, Some(file_of(was, had))));
+        assert!(change(&mut f, to.clone()).is_empty());
+        assert_eq!(f.step, Step::Vaults);
+        let mut f = written(after_a_lock_of(f, Some(file_of(to, keys))));
+        assert_eq!((f.step, f.adding), (Step::Write, false));
+        assert!(change(&mut f, was.clone()).is_empty());
+        assert_eq!((f.step, f.adding), (Step::Vaults, true));
+        assert!(f.slots[0].written.is_none());
+    }
+}
+
+/// Invariant: A vault locked with a seed the changed plan took out of it is no copy of the plan's vault, though the plan has the seed on paper alone: its stick is refused and names it.
+/// Regression: Only what another vault is to hold was looked for, so the vault locked by hand counted as filled and its stick was written with the seed.
+/// Owner: app
+#[test]
+fn a_vault_locked_with_what_the_plan_took_out_is_not_written() {
+    let one = at_lock();
+    let two = vault_holding(vec![What::Seed(0), What::Seed(1), What::Wallet]);
+    let f = past_the_lock(|h| h.answers = answers(two.clone()));
+    let mut f = written(after_a_lock_of(f, Some(file_of(&two, &[0, 1]))));
+    assert!(change(&mut f, one.clone()).is_empty());
+    let f = after_a_lock_of(f, Some(file_of(&one, &[0, 1])));
+    assert_eq!((f.step, f.adding), (Step::Vaults, true));
+    assert_eq!(refused(&f), Some((0, Some(Part::Seed(1)))));
 }

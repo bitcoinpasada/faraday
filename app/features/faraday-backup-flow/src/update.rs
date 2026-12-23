@@ -14,7 +14,7 @@ use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
 use crate::round_copy::FromCopy;
 use crate::sealings::SealedFile;
-use crate::{BackupFlow, Out, Own, Said, Step};
+use crate::{BackupFlow, Out, Own, Said, Stays, Step};
 
 /// What Cancel in a backup loses.
 const KEY_NOT_WRITTEN: Loss = Loss::new("backup.key", |s| s.flow_loss_backup_key);
@@ -566,7 +566,12 @@ impl BackupFlow {
             };
         }
         if matches!(m, Own::StringKept) {
-            return self.copy_on(cx);
+            // Kept for the copy of a wallet that stopped for it, and for no other flow's.
+            return if self.waits_for_string() {
+                self.copy_on(cx)
+            } else {
+                FlowFx::<BackupFlow>::none()
+            };
         }
         if let Own::Plan { checksum, to } = m {
             let was = self.step;
@@ -582,6 +587,8 @@ impl BackupFlow {
                     now.into_iter().fold(fx, |fx, out| fx.out(out))
                 }
                 Some(Err(why)) => fx.note(Said::Stays(why)),
+                // Back up left open while the backup it shows was finished.
+                None if self.finished(&checksum) => fx.note(Said::Stays(Stays::Done)),
                 None => fx,
             };
         }

@@ -285,9 +285,11 @@ impl BackupFlow {
 
     /// A backup of this wallet is past its lock and not done (`main`'s `backup_locked_flow`): every
     /// stick written included, until Done is pressed, and a change of its plan under way. One still
-    /// on Lock was never locked, or its lock was stopped, and takes a new Lock and write.
+    /// on Lock was never locked, or its lock was stopped, and takes a new Lock and write; but one
+    /// whose round filled a vault is on Lock past an earlier one.
     fn past_lock(&self) -> bool {
-        self.made && !matches!(self.step, Step::Lock | Step::Done)
+        let first = self.step == Step::Lock && self.live.unsealed.is_empty();
+        self.made && !first && self.step != Step::Done
     }
 
     /// What the person marked done on the checklist of the wallet with this checksum, or whose
@@ -308,6 +310,13 @@ impl BackupFlow {
         } else {
             Marked::default()
         })
+    }
+
+    /// A finished backup, this one or one beside it, is of the wallet of this checksum.
+    pub(crate) fn finished(&self, checksum: &str) -> bool {
+        let mut all = core::iter::once(self).chain(&self.beside);
+        let its = |f: &BackupFlow| f.wallet.as_ref().and_then(|w| w.checksum.clone());
+        all.any(|f| f.step == Step::Done && its(f).is_some_and(|c| *c == *checksum))
     }
 
     /// The backup past its lock, this one or one beside it, of the wallet whose description has this

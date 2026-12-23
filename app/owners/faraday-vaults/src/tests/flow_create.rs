@@ -1,4 +1,4 @@
-//! A backup flow's **Create {vault}** (`docs/BACKUP-FLOW.md` §15.8): Make a new vault opens for a
+//! A backup flow's **Make {vault}** (`docs/BACKUP-FLOW.md` §15.8): Make a new vault opens for a
 //! vault of the plan, and the flow is told once which vault was made, or that none was.
 
 use std::collections::VecDeque;

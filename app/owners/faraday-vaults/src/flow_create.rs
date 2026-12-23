@@ -1,4 +1,4 @@
-//! A backup flow's **Create {vault}** (`docs/BACKUP-FLOW.md` §4.3, §15.8): Make a new vault for a
+//! A backup flow's **Make {vault}** (`docs/BACKUP-FLOW.md` §4.3, §15.8): Make a new vault for a
 //! vault of the flow's plan, answered once, when the vault is made or its form is left. The page
 //! that asked is shown again when the vault is open, as after its Unlock.
 
@@ -17,11 +17,17 @@ pub(crate) fn asked(
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     let ended = left(state).unwrap_or_else(Effects::none);
+    let form = faraday_vault_list::Msg::CreateNamed(ask.name);
     if state.list.inner().busy() {
-        return ended.and(answer(id, None));
+        let why = faraday_vault_list::VaultList::refuses(&state.list, &form, &cx.view);
+        let fx = ended.and(answer(id, None));
+        return match why {
+            Some(why) => fx.note(why),
+            None => fx,
+        };
     }
     state.flow_create = Some(id);
-    let form = Msg::List(faraday_vault_list::Msg::CreateNamed(ask.name));
+    let form = Msg::List(form);
     ended
         .and(Vaults::update(state, form, cx))
         .out(Out::VaultsAndBack)

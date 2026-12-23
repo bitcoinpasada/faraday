@@ -715,7 +715,7 @@ pub struct FlowUnlock {
     pub passphrase: faraday_text::secret::SecretText,
 }
 
-/// A backup flow's **Create {vault}** (`docs/BACKUP-FLOW.md` §4.3, §15.8): Make a new vault's form
+/// A backup flow's **Make {vault}** (`docs/BACKUP-FLOW.md` §4.3, §15.8): Make a new vault's form
 /// opens under this name for a vault of the plan that is not made yet; the app shows its page.
 /// Answered once: with the vault, once it is made and waits locked in the Outbox, or `None` where
 /// the form was left with none made or another ask took its place.

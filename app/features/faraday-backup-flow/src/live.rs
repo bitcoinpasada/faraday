@@ -233,6 +233,9 @@ pub struct Live {
     /// The vault being made, while its form shows.
     #[lock(session)]
     pub(crate) creating: Option<usize>,
+    /// The vaults a wallet's **Copy the key** filled that no lock sealed since.
+    #[lock(session)]
+    pub(crate) unsealed: Vec<usize>,
     /// The GPG key's name, as typed on the Make card.
     #[lock(typed)]
     pub(crate) name: Entered,

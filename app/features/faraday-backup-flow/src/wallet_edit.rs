@@ -28,6 +28,8 @@ pub enum Stays {
     WasThere(usize),
     /// It takes out of this vault of the plan a key another wallet there uses.
     OtherWallet(usize),
+    /// The backup is finished: its plan is what was written.
+    Done,
 }
 
 /// Whether the plan `m` keeps any of the description, whole or a share, on paper or in a file.
@@ -168,7 +170,13 @@ impl BackupFlow {
             (self.plan, self.slots) = kept;
             return Err(why);
         }
+        // What stopped the last copy, and what a vault was last sealed without, are of the plan
+        // before.
+        self.live.make_why = None;
+        let same =
+            |v: usize| sealed_marks(&was, &shape, &from, v) == sealed_marks(&now, &shape, to, v);
         if let Some(w) = self.wallet.as_mut() {
+            w.lacks.retain(|(v, _)| same(*v));
             w.answers = to.to_text();
             // Split another way, each share is another text, which cannot be made here.
             if from.split != to.split || from.omit != to.omit {
@@ -329,6 +337,7 @@ impl BackupFlow {
             .collect();
         self.made_in.retain(|v| !stale.contains(v));
         self.sealing.retain(|s| !stale.contains(&s.vault));
+        self.live.unsealed.retain(|v| !stale.contains(v));
         if let Some(w) = self.wallet.as_mut() {
             w.lacks.retain(|(v, _)| !stale.contains(v));
         }

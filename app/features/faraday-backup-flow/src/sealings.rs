@@ -5,7 +5,8 @@
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::{
-    Barred, Bars, Need, Planned, SealedCopy, first_barred, vault_bars, vault_needs,
+    Barred, Bars, Known, KnownRecord, Name, Need, Part, Planned, SealedCopy, first_barred,
+    vault_bars, vault_needs,
 };
 use faraday_kernel::{Ctx, View};
 use faraday_keys::vault::VaultId;
@@ -13,6 +14,7 @@ use faraday_plan::Mapped;
 
 use crate::make::record_in;
 use crate::sticks::{Lack, Sealed};
+use crate::wallet::{Mark, sealed_marks};
 use crate::write::outbox_len;
 use crate::{BackupFlow, Step};
 
@@ -64,14 +66,15 @@ impl BackupFlow {
                 }
                 if let Err(lacks) = self.sealed_whole(v, copy, c) {
                     let lacked = |w: &crate::wallet::WalletPart| w.lacks.iter().any(|l| l.0 == v);
-                    if known || self.wallet.as_ref().is_some_and(lacked) {
+                    // One still to fill says nothing of what it lacks, but what it still holds is why
+                    // its person's lock did not fill it.
+                    let holds = matches!(lacks, Some(Lack::Holds(_)));
+                    if known || holds || self.wallet.as_ref().is_some_and(lacked) {
                         self.sealed_bare(v, lacks);
                     }
                     continue;
                 }
-                if !known {
-                    self.filled(v);
-                }
+                self.filled(v, c);
                 if let Some(w) = self.wallet.as_mut() {
                     w.lacks.retain(|(u, _)| *u != v);
                 }
@@ -109,6 +112,9 @@ impl BackupFlow {
                 Barred::Record(_) => None,
             });
         }
+        if let Some(part) = self.still_holds(v, &bars, holds, c) {
+            return Err(Some(Lack::Holds(part)));
+        }
         match needs.into_iter().find(|n| !n.is_there(holds)) {
             None => Ok(()),
             Some(need) if need.unknown(holds).is_some() => Err(Some(Lack::Unknown(Box::new(need)))),
@@ -135,17 +141,88 @@ impl BackupFlow {
         Some((vault_needs(&planned, v), vault_bars(&planned, v)))
     }
 
-    /// Vault `v` of the round holds everything the plan puts there.
-    fn filled(&mut self, v: usize) {
-        self.made_in.push(v);
-        self.made_in.sort_unstable();
-        if let Some(w) = self.wallet.as_mut()
-            && let Some((_, marks)) = w.takes.iter().find(|(u, _)| *u == v)
-        {
-            let marks = marks.clone();
+    /// Costs a map of the plan where it is a wallet's. Vault `v` was sealed with everything the plan
+    /// puts there: that is what it is told by from now, worked out from the plan as it is, so that a
+    /// change of the plan is held against what the file has.
+    fn filled(&mut self, v: usize, c: &Compute) {
+        self.live.unsealed.retain(|u| *u != v);
+        if !self.made_in.contains(&v) {
+            self.made_in.push(v);
+            self.made_in.sort_unstable();
+        }
+        let marks = self.marks_now(v, c);
+        if let Some((w, marks)) = self.wallet.as_mut().zip(marks) {
             w.sealed.retain(|(u, _)| *u != v);
             w.sealed.push((v, marks));
         }
+    }
+
+    /// Costs a map of the plan. What the wallet's plan, as it is now, puts in its vault `v`.
+    fn marks_now(&self, v: usize, c: &Compute) -> Option<Vec<usize>> {
+        let part = self.wallet.as_ref()?;
+        let (shape, answers) = (part.shape.shape(), part.answers()?);
+        let map = Mapped::of(c, &shape, &answers);
+        Some(sealed_marks(&map, &shape, &answers, v))
+    }
+
+    /// Costs a map of the plan. What a file of vault `v` that holds `holds` still has of what the
+    /// plan put there when the vault was last sealed and does not any more; never what the vault held
+    /// before the backup. A string the plan lists in no vault stays (`docs/CODEX32.md` §9.5).
+    fn still_holds(
+        &self,
+        v: usize,
+        bars: &Bars,
+        holds: &[KnownRecord],
+        c: &Compute,
+    ) -> Option<Part> {
+        let part = self.wallet.as_ref()?;
+        let salt = self.plan.vaults.get(v)?.salt?;
+        let before = part.before.iter().find(|(id, _)| *id == salt);
+        let before = before.map_or(&[][..], |(_, names)| names.as_slice());
+        let has = |n: &Name| {
+            let text = n.to_text();
+            let there = holds
+                .iter()
+                .any(|h| h.name == *n && h.known != Known::Another);
+            there && !before.iter().any(|b| b.eq_ignore_ascii_case(&text))
+        };
+        let of = |s: usize| {
+            let name = part.shape.seeds.get(s).map(|x| x.name.clone());
+            let base = part.base.get(s).cloned();
+            (
+                name.clone().unwrap_or_default(),
+                base.or(name).unwrap_or_default(),
+            )
+        };
+        let (_, had) = part.sealed.iter().find(|(u, _)| *u == v)?;
+        let now = self.marks_now(v, c)?;
+        let mut gone = had.iter().filter(|m| !now.contains(m));
+        gone.find_map(|&mark| match Mark::of(mark) {
+            Mark::Seed(s) => {
+                let (name, base) = of(s);
+                let names = [
+                    Name::key(&name, true),
+                    Name::key(&name, false),
+                    Name::key(&base, false),
+                ];
+                names.iter().any(has).then_some(Part::Seed(s))
+            }
+            Mark::Pass(s) => has(&Name::key(&of(s).0, true)).then_some(Part::Passphrase(s)),
+            Mark::PassAlone(s) => has(&Name::passphrase(&of(s).0)).then_some(Part::Passphrase(s)),
+            Mark::Wallet => has(&Name::wallet(&bars.same)).then_some(Part::Wallet),
+            Mark::Share(j) => {
+                let share = |h: &KnownRecord| match &h.name {
+                    Name::Share(same, n, _) => *same == bars.same && usize::from(*n) == j + 1,
+                    _ => false,
+                };
+                let mut its = holds.iter().filter(|h| share(h));
+                its.any(|h| has(&h.name)).then_some(Part::Share(j))
+            }
+            Mark::Other => {
+                let there = bars.strings.iter().find(|(_, n)| has(n));
+                there.map(|(part, _)| *part)
+            }
+        })
     }
 
     /// Vault `v` of the plan was sealed without what the plan puts there, or with what it keeps out

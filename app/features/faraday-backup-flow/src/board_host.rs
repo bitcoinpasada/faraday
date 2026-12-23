@@ -70,9 +70,9 @@ impl Host for PlanHost<'_> {
 }
 
 impl BackupFlow {
-    /// Paper and files stay as made.
+    /// Paper and files stay as made, and everything does once the backup is finished.
     fn board_locked(&self) -> bool {
-        self.made && self.step != Step::Done
+        self.made
     }
 
     /// The wallet's plan, read.
@@ -87,7 +87,13 @@ impl BackupFlow {
     /// own question of that change is answered.
     pub(crate) fn board_press(&mut self, press: BoardPress, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let none = FlowFx::<BackupFlow>::none();
-        if self.shown() != Step::Where || !self.plan_changes() {
+        if self.shown() != Step::Where {
+            return none;
+        }
+        if self.kind.is_wallet() && self.step == Step::Done {
+            return none.note(Said::Stays(Stays::Done));
+        }
+        if !self.plan_changes() {
             return none;
         }
         let Some((shape, answers)) = self.plan_read() else {
