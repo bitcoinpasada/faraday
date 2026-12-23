@@ -56,6 +56,13 @@ pub enum Msg {
         /// Done, or why not.
         done: Result<(), Unrenamed>,
     },
+    /// Files renamed a file For the stick: the write that takes it there says so.
+    OutRenamed {
+        /// Its name before.
+        from: Text,
+        /// Its name now.
+        to: Text,
+    },
     /// The disk process answered a naming of a stick.
     Named {
         /// The stick named.

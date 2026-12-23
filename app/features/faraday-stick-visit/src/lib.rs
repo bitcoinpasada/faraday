@@ -51,6 +51,7 @@ pub use state::{
     Taken, Then, Unprotected, Why,
 };
 pub use update::Refusal;
+pub use kept::{RECEIPT, RENAMED};
 pub use wait::{WRITE_WAITING, WriteWait};
 pub use words::in_the_way;
 
@@ -60,8 +61,9 @@ pub struct StickVisit;
 
 /// The kernel jobs this feature starts.
 pub const JOBS: &[JobKind] = &[];
-/// What a lock carries: a "Lock and write", by names and hashes.
-pub const CARRY: &[CarryName] = &[WRITE_WAITING, LOOKED];
+/// What a lock carries: a "Lock and write", by names and hashes; that the boot stick was looked at;
+/// the last write's receipt; and the names the person gave files For the stick.
+pub const CARRY: &[CarryName] = &[WRITE_WAITING, LOOKED, RECEIPT, RENAMED];
 /// Each page and sheet (06 §4.2).
 pub const ANCHORS: &[Anchor] = &[
     Anchor {

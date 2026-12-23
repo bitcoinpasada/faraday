@@ -117,7 +117,7 @@ pub(crate) fn changed_vault(
                     .find(|w| w.failed.is_none() && w.name.as_str() == f.name.as_str())?;
                 Some(Wrote {
                     label: &r.label,
-                    same: sha == Some(written.sha.0),
+                    same: sha.is_some() && sha == written.sha.map(|s| s.0),
                 })
             });
             let on_stick = vaults.file_on_stick(f.id);

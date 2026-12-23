@@ -277,7 +277,8 @@ fn as_written(state: &State, view: &View<'_>, id: FileId) -> Effects<Msg, Out> {
     let written = held(view, id)
         .filter(|(out, _)| *out)
         .and_then(|(_, f)| state.stick_visit.wrote_as(f.name.as_str()));
-    let Some((_, sha)) = written else {
+    // A secret's receipt keeps no hash to compare: it counts as changed.
+    let Some((_, Some(sha))) = written else {
         return Effects::none();
     };
     Effects::none().change(
@@ -392,7 +393,18 @@ impl Feature for Files {
                 }
             }
             Msg::Key(key) => typed(state, key, cx),
-            Msg::Renamed(ticket, answer) => renamed(state, ticket, answer),
+            Msg::Renamed {
+                ticket,
+                from,
+                to,
+                done,
+            } => {
+                let told = done.is_ok().then(|| {
+                    Msg::StickVisit(faraday_stick_visit::Msg::OutRenamed { from, to })
+                });
+                renamed(state, ticket, done);
+                told.map_or_else(Effects::none, |msg| Effects::none().then(msg))
+            }
             Msg::Read(ticket, id, answer) => read(state, ticket, id, answer, cx),
             Msg::AsWritten(id, held) => {
                 if held == session::HeldDigest::Whole && state.menus.is_for(id) {
@@ -767,7 +779,7 @@ impl Feature for Files {
             Msg::Zeroing(m) => Zeroing::refuses(&state.zeroing, m, view).map(Refusal::Zeroing),
             Msg::ZeroingDeleted { .. }
             | Msg::Key(_)
-            | Msg::Renamed(..)
+            | Msg::Renamed { .. }
             | Msg::Read(..)
             | Msg::AsWritten(..)
             | Msg::GpgRead(..)
@@ -948,22 +960,32 @@ fn rename_go(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     };
     let file = r.file;
-    let Ok(Some(to)) = rename::check(r, cx.view.session.outbox()) else {
+    let outbox = cx.view.session.outbox();
+    let (Ok(Some(to)), Some(from)) = (
+        rename::check(r, outbox),
+        outbox.iter().find(|f| f.id == file).map(|f| f.name.clone()),
+    ) else {
         return Effects::none();
     };
     let ticket = state.menus.waiting.begin();
-    Effects::none().change(RenameFile { file, name: to }, ticket, |ticket, done| {
-        Msg::Renamed(
+    let rename = RenameFile {
+        file,
+        name: to.clone(),
+    };
+    Effects::none().change(rename, (ticket, from, to), |(ticket, from, to), done| {
+        Msg::Renamed {
             ticket,
-            done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-        )
+            from,
+            to,
+            done: done.map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
+        }
     })
 }
 
 /// The session's answer to a rename: only the one the popup asked last is taken.
-fn renamed(state: &mut State, ticket: Ticket, answer: Result<(), Text>) -> Effects<Msg, Out> {
+fn renamed(state: &mut State, ticket: Ticket, answer: Result<(), Text>) {
     if !state.menus.waiting.take(ticket) {
-        return Effects::none();
+        return;
     }
     match answer {
         Ok(()) => state.menus.rename = None,
@@ -973,7 +995,6 @@ fn renamed(state: &mut State, ticket: Ticket, answer: Result<(), Text>) -> Effec
             }
         }
     }
-    Effects::none()
 }
 
 /// The session's answer to a read for Details: only the last one asked, for the file the sheet is

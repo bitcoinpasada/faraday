@@ -4,8 +4,8 @@ use faraday_port::storage::StickId;
 use faraday_text::Text;
 
 use crate::arrive::{self, Fx};
-use crate::kept::{LOOKED, Looked};
-use crate::state::{Origin, Reading, Sheet};
+use crate::kept::{LOOKED, Looked, RECEIPT, RENAMED, Renamed};
+use crate::state::{Origin, Reading, Receipt, Sheet};
 use crate::wait::{WRITE_WAITING, WriteWait};
 use crate::{
     Msg, Out, Press, State, StickVisit, copy, file_menu, pills, same_ask, stick_name, ticks, write,
@@ -39,6 +39,11 @@ impl Feature for StickVisit {
         let waiting = carried.take::<WriteWait>(WRITE_WAITING);
         let mut state = State::new(waiting);
         state.looked = carried.take::<Looked>(LOOKED).is_some();
+        state.receipt = carried.take::<Receipt>(RECEIPT);
+        state.renamed = carried
+            .take::<Renamed>(RENAMED)
+            .map(|r| r.0)
+            .unwrap_or_default();
         (state, Effects::none())
     }
 
@@ -48,6 +53,11 @@ impl Feature for StickVisit {
             Msg::Visit(origin) => {
                 state.for_key = origin == Origin::AddKey;
                 Effects::none().out(Out::Asked)
+            }
+            Msg::OutRenamed { from, to } => {
+                state.renamed.retain(|n| *n != from && *n != to);
+                state.renamed.push(to);
+                Effects::none()
             }
             Msg::ForKey => {
                 state.for_key = true;
@@ -158,8 +168,11 @@ impl Feature for StickVisit {
             // No secret is shown by this feature.
             Notice::Hide => Effects::none(),
             Notice::Shared(_) => {
-                // A file that went from the Outbox is no longer chosen.
+                // A file that went from the Outbox is no longer chosen, nor one renamed.
                 let outbox = cx.view.session.outbox();
+                state
+                    .renamed
+                    .retain(|n| outbox.iter().any(|f| f.name == *n));
                 state
                     .out
                     .retain(|n| outbox.iter().any(|f| faraday_fat::same_name(&f.name, n)));
@@ -210,6 +223,7 @@ impl Feature for StickVisit {
             | Msg::Hashed { .. }
             | Msg::Key(_)
             | Msg::Renamed { .. }
+            | Msg::OutRenamed { .. }
             | Msg::Named { .. }
             | Msg::Detailed { .. }
             | Msg::Took { .. }
@@ -238,6 +252,12 @@ impl Feature for StickVisit {
         }
         if state.looked {
             into.put(LOOKED, &Looked);
+        }
+        if let Some(receipt) = &state.receipt {
+            into.put(RECEIPT, receipt);
+        }
+        if !state.renamed.is_empty() {
+            into.put(RENAMED, &Renamed(state.renamed.clone()));
         }
     }
 }

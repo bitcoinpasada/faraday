@@ -86,6 +86,8 @@ pub const CARRY: &[CarryName] = &[
     faraday_boot_import::LOOKED,
     faraday_stick_visit::WRITE_WAITING,
     faraday_stick_visit::LOOKED,
+    faraday_stick_visit::RECEIPT,
+    faraday_stick_visit::RENAMED,
 ];
 /// The Files page, the sheet over it that holds a file's menu, its Rename popup or its Details,
 /// the wallet confirmation sheet of a wallet the Inbox's loader held back and the account sheet

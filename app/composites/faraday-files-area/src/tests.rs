@@ -213,6 +213,32 @@ fn a_late_answer_to_a_rename_is_dropped() {
     assert!(!rename_open(&state, &view));
 }
 
+/// Invariant: A rename the session took of a file For the stick reaches the stick visit, with the names before and after, though the popup was closed meanwhile; one it refused does not.
+/// Regression: Files told nobody of a rename, so a vault renamed For the stick went over its copy there under the old name.
+/// Owner: app
+#[test]
+fn a_rename_is_told_to_the_stick_visit() {
+    let view = TestView::device().with_outbox_named("a.txt");
+    let told = |answer: session::Done| {
+        let mut state = start(&view);
+        open_rename(&mut state, &view, outbox(&view)[0]);
+        type_in(&mut state, &view, "1");
+        let asked = send(&mut state, &view, Msg::Key(Key::Enter)).changes.remove(0);
+        let _ = send(&mut state, &view, Msg::Key(Key::Escape));
+        let after = send(&mut state, &view, done(asked, Done::Session(answer)));
+        after.thens.into_iter().find_map(|m| match m {
+            Msg::StickVisit(faraday_stick_visit::Msg::OutRenamed { from, to }) => {
+                Some((from.as_str().to_owned(), to.as_str().to_owned()))
+            }
+            _ => None,
+        })
+    };
+    let took = told(session::Done::RenameFile(Ok(())));
+    assert_eq!(took, Some(("a.txt".to_owned(), "a1.txt".to_owned())));
+    let refused = session::Done::RenameFile(<session::RenameFile as Change>::fault());
+    assert!(told(refused).is_none());
+}
+
 /// Invariant: When the session does not take a name the popup stays up with the session's words, and changing the name takes the words away.
 /// Regression: A rename the session refused closed the popup as if it had worked.
 /// Owner: app

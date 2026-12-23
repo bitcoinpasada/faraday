@@ -260,7 +260,7 @@ pub(crate) fn settings_written(
 ) -> Fx {
     match how {
         Wrote::As(wrote_as) => {
-            crate::receipt::add(state, ask, sha, (false, None), cx);
+            crate::receipt::add(state, ask, Some(*sha), (false, None), cx);
             state.settings = None;
             state.log.push(Logged::Wrote {
                 name: ask.name.clone(),
@@ -274,13 +274,13 @@ pub(crate) fn settings_written(
         }
         // The disk process writes the settings over the settings; a name taken is no write.
         Wrote::Taken { .. } => {
-            crate::receipt::add(state, ask, sha, (false, Some(Why::Other)), cx);
+            crate::receipt::add(state, ask, Some(*sha), (false, Some(Why::Other)), cx);
             state
                 .log
                 .push(Logged::NotWritten(ask.name.clone(), Why::Other));
         }
         Wrote::Failed(why) => {
-            crate::receipt::add(state, ask, sha, (false, Some(why)), cx);
+            crate::receipt::add(state, ask, Some(*sha), (false, Some(why)), cx);
             state.log.push(Logged::NotWritten(ask.name.clone(), why));
         }
     }
@@ -357,7 +357,7 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
 fn this_sessions(state: &State, cx: &Ctx<'_>, sha: &Sha256) -> bool {
     cx.view.vaults.made_or_unlocked(&sha.0)
         || state.receipt.as_ref().is_some_and(|r| {
-            !r.by_flow && r.files.iter().any(|f| f.sha == *sha && f.failed.is_none())
+            !r.by_flow && r.files.iter().any(|f| f.sha.as_ref() == Some(sha) && f.failed.is_none())
         })
 }
 
@@ -410,7 +410,7 @@ fn go(
             bytes,
             copies,
             replace,
-            renamed: false,
+            renamed: !send.inbox && state.renamed.contains(&ask.name),
             on_taken,
         },
         Sent {
@@ -442,7 +442,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
     let flight = state.sending.remove(at);
     match how {
         Wrote::As(wrote_as) => {
-            crate::receipt::add(state, ask, &flight.sha, (flight.by_flow, None), cx);
+            crate::receipt::add(state, ask, flight.kept_sha(), (flight.by_flow, None), cx);
             // A secret written is left on the stick, named by the name the stick keeps it under;
             // a file that is none, written over a secret's name, takes that secret's place.
             if flight.secret {
@@ -464,6 +464,10 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
                     .written(&ask.stick, &wrote_as, flight.size, flight.id);
             }
             state.wrote.push((ask.stick.clone(), wrote_as.clone()));
+            // One write carries a rename, to the stick written: another keeps its own name.
+            if !flight.inbox {
+                state.renamed.retain(|n| *n != ask.name);
+            }
             state.log.push(Logged::Wrote {
                 name: ask.name.clone(),
                 wrote_as,
@@ -516,7 +520,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             Effects::none()
         }
         Wrote::Failed(why) => {
-            crate::receipt::add(state, ask, &flight.sha, (flight.by_flow, Some(why)), cx);
+            crate::receipt::add(state, ask, flight.kept_sha(), (flight.by_flow, Some(why)), cx);
             state.log.push(Logged::NotWritten(ask.name.clone(), why));
             Effects::none()
         }

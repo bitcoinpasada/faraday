@@ -24,6 +24,8 @@ mod load_after_selftest;
 #[cfg(test)]
 mod names;
 #[cfg(test)]
+mod over_a_lock;
+#[cfg(test)]
 mod secret_notice;
 #[cfg(test)]
 mod settings_file;
@@ -1403,13 +1405,13 @@ fn inbox_vault_replaces(knows: bool, receipt: Option<crate::Receipt>) -> bool {
 
 fn receipt_of(by_flow: bool, failed: Option<crate::Why>) -> crate::Receipt {
     crate::Receipt {
-        ticket: 1,
+        ticket: Some(1),
         stick: id("s"),
         label: Text::of("a"),
         at: None,
         files: vec![crate::Receipted {
             name: Text::of("v.kdbx"),
-            sha: sha(&vault_bytes(1)),
+            sha: Some(sha(&vault_bytes(1))),
             failed,
         }],
         by_flow,

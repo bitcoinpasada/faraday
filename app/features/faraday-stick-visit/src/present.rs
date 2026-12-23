@@ -323,10 +323,12 @@ pub(crate) fn faraday(
 fn signed_end(state: &State) -> bool {
     state.signed_end
         && state.out.is_empty()
-        && state
-            .receipt
-            .as_ref()
-            .is_some_and(|r| !r.files.is_empty() && r.files.iter().all(|f| f.failed.is_none()))
+        && state.receipt.as_ref().is_some_and(|r| {
+            // This write's, not the one before the lock.
+            r.ticket == Some(state.write_ticket)
+                && !r.files.is_empty()
+                && r.files.iter().all(|f| f.failed.is_none())
+        })
 }
 
 /// The name of On the stick's tab on one column (DESIGN §5, Files): "On {stick}" with the

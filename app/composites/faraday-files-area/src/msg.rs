@@ -60,8 +60,18 @@ pub enum Msg {
     #[withheld]
     Key(Key),
     /// The session answered the rename the ticket asked: done, or why not in the words a screen
-    /// shows. An answer of another ticket, or for a sheet no longer open, is dropped.
-    Renamed(Ticket, Result<(), Text>),
+    /// shows. An answer of another ticket, or for a sheet no longer open, leaves the sheet; a file
+    /// renamed is told to the stick visit either way.
+    Renamed {
+        /// The popup's ask.
+        ticket: Ticket,
+        /// The file's name before.
+        from: Text,
+        /// The name asked.
+        to: Text,
+        /// Done, or why not.
+        done: Result<(), Text>,
+    },
     /// The session answered the read of a file the Details sheet asked for: its bytes, taken for
     /// their size and SHA-256 and dropped, or why not in the words a screen shows. Withheld: an Inbox file can be a seed.
     #[withheld]
