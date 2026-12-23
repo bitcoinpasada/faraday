@@ -2,14 +2,7 @@
 //! will have, a hex passphrase, what bytes a code opened to are, and the header a code shows
 //! (`main`'s `worker/kef_make.rs`, `seeds/kef.rs`).
 
-use faraday_codec::kef::{Padding, spec_of};
-use faraday_codec::qr::{Ecc, alphanumeric_capacity};
 use faraday_kernel::Public;
-use faraday_keys::kef::{
-    COUNT_MIN, COUNT_SETTING_MAX, DEFAULT_COUNT, DEFAULT_ID_LEN, DEFAULT_VERSION, ID_MAX,
-    LONG_ID_LEN, WRITTEN_VERSIONS,
-};
-use faraday_port::Text;
 use faraday_port::bytes::Bytes;
 
 /// The most Krux itself writes (`docs/KEF.md` §10): above it the read asks once more
@@ -19,188 +12,13 @@ pub const COUNT_ASKED: u32 = faraday_scan_part::KRUX_COUNT_ASKED;
 /// How deep codes inside codes are offered (`main`'s `DEPTH_MAX`, `seeds/kef.rs:29`).
 pub const DEPTH_MAX: u8 = 8;
 
-/// What the code's id is (`main`'s `IdChoice`).
-#[derive(Public, PartialEq, Eq)]
-pub enum IdChoice {
-    /// This many fresh random bytes: 8 by default, 16 one level down.
-    Random(usize),
-    /// A label typed by the person; public, printed on the code.
-    Label(Text),
-    /// The wallet's fingerprint, public, written as Krux writes it.
-    Fingerprint([u8; 4]),
-    /// The fingerprint of a seed's words alone, worked out when the code is made.
-    WordsFingerprint,
-}
-
-/// The options of one code, at the defaults of `docs/KEF.md` §10 (`main`'s `Options`).
-#[derive(Public, PartialEq, Eq)]
-pub struct Options {
-    /// The version of the code.
-    pub version: u8,
-    /// Low error correction, offered for version 5.
-    pub low: bool,
-    /// The count asked for; a public id adds Krux's random change.
-    pub count: u32,
-    /// How the id is chosen.
-    pub id: IdChoice,
-}
-
-impl Default for Options {
-    fn default() -> Self {
-        Options {
-            version: DEFAULT_VERSION,
-            low: false,
-            count: DEFAULT_COUNT,
-            id: IdChoice::Random(DEFAULT_ID_LEN),
-        }
-    }
-}
-
-/// What is wrong in the options (`main`'s `Options::problem`).
-#[derive(Public, Copy, PartialEq, Eq)]
-pub enum Problem {
-    /// The count is wrong.
-    Count,
-    /// The id is wrong.
-    Id,
-    /// The version is wrong.
-    Version,
-}
-
-/// Whether Make takes `count` rounds: the range Krux's own setting has (`docs/KEF.md` §10).
-pub fn count_taken(count: u32) -> bool {
-    (COUNT_MIN..=COUNT_SETTING_MAX).contains(&count)
-}
-
-impl Options {
-    /// What a count, id or version wrong in these options is, if any
-    /// (`worker/kef_make.rs:74-87`): the count first, then the id, then the version.
-    pub fn problem(&self) -> Option<Problem> {
-        if !count_taken(self.count) {
-            return Some(Problem::Count);
-        }
-        let bad_id = match &self.id {
-            IdChoice::Random(n) => *n != DEFAULT_ID_LEN && *n != LONG_ID_LEN,
-            IdChoice::Label(l) => l.is_empty() || l.len() > ID_MAX,
-            IdChoice::Fingerprint(_) | IdChoice::WordsFingerprint => false,
-        };
-        if bad_id {
-            return Some(Problem::Id);
-        }
-        if !WRITTEN_VERSIONS.contains(&self.version) {
-            return Some(Problem::Version);
-        }
-        None
-    }
-
-    /// Low error correction is for version 5 only (`worker/kef_make.rs:92`).
-    pub fn low_offered(&self) -> bool {
-        self.version == 5
-    }
-}
-
-/// The side, in modules, of the code `plaintext_len` bytes make with `options`
-/// (`worker/kef_make.rs:111-142`): the smallest version that holds the envelope as base43
-/// text. `None` for a version Faraday does not write and for contents too large for one code.
-pub fn side(options: &Options, plaintext_len: usize) -> Option<usize> {
-    if !WRITTEN_VERSIONS.contains(&options.version) {
-        return None;
-    }
-    let spec = spec_of(options.version)?;
-    let id_len = match &options.id {
-        IdChoice::Random(n) => *n,
-        IdChoice::Label(l) => l.len(),
-        IdChoice::Fingerprint(_) | IdChoice::WordsFingerprint => 8,
-    };
-    let hidden = usize::from(spec.auth.unsigned_abs()) * usize::from(spec.auth < 0);
-    let exposed = usize::from(spec.auth.max(0).unsigned_abs());
-    let body = plaintext_len + hidden;
-    let body = match spec.padding {
-        Padding::Nul => body.next_multiple_of(16),
-        Padding::Pkcs7 => (body / 16 + 1) * 16,
-        Padding::None => body,
-    };
-    let n = 5 + id_len + spec.iv_len() + body + exposed;
-    // The envelope's first byte is the id's length, so the number is below
-    // (id length + 1) * 256^(n - 1).
-    let bits = ((id_len + 1) as f64).log2() + (8 * (n - 1)) as f64;
-    let chars = (bits * std::f64::consts::LN_2 / 43f64.ln()).floor() as usize + 1;
-    let ecc = if options.low && options.low_offered() {
-        Ecc::Low
-    } else {
-        Ecc::Medium
-    };
-    (1..=25u8)
-        .find(|&v| alphanumeric_capacity(v, ecc) >= chars)
-        .map(|v| 17 + 4 * usize::from(v))
-}
+/// The options and the sizes they give, as both makers of a code have them.
+pub use faraday_present::kef_options::{
+    IdChoice, Options, Problem, clone_options, count_taken, side, sizes,
+};
 
 /// The sheet sides and the largest a code is copied by hand to, as both makers of a code read them.
 pub use faraday_present::kef_code::{BY_HAND_MAX_SIDE, SHEET_SIDES};
-
-/// For each sheet side the contents of `plaintext_len` bytes can take, the preferred options
-/// giving exactly that side (`worker/kef_make.rs:155-194`): `base` itself where it already
-/// gives the side, else the first candidate that does, version 20 first, then 5. A lookup
-/// through [`side`], no seal.
-pub fn sizes(base: &Options, plaintext_len: usize) -> Vec<(usize, Options)> {
-    let ids: Vec<IdChoice> = match &base.id {
-        IdChoice::Random(_) => vec![
-            IdChoice::Random(DEFAULT_ID_LEN),
-            IdChoice::Random(LONG_ID_LEN),
-        ],
-        IdChoice::Label(l) => vec![IdChoice::Label(l.clone())],
-        IdChoice::Fingerprint(f) => vec![IdChoice::Fingerprint(*f)],
-        IdChoice::WordsFingerprint => vec![IdChoice::WordsFingerprint],
-    };
-    let mut candidates = Vec::new();
-    for version in WRITTEN_VERSIONS {
-        for low in [false, true] {
-            if low && version != 5 {
-                continue;
-            }
-            for id in &ids {
-                candidates.push(Options {
-                    version,
-                    low,
-                    count: base.count,
-                    id: clone_id(id),
-                });
-            }
-        }
-    }
-    SHEET_SIDES
-        .iter()
-        .filter_map(|&want| {
-            let pick = if side(base, plaintext_len) == Some(want) {
-                Some(clone_options(base))
-            } else {
-                candidates
-                    .iter()
-                    .find(|o| side(o, plaintext_len) == Some(want))
-                    .map(clone_options)
-            };
-            pick.map(|o| (want, o))
-        })
-        .collect()
-}
-
-fn clone_id(id: &IdChoice) -> IdChoice {
-    match id {
-        IdChoice::Random(n) => IdChoice::Random(*n),
-        IdChoice::Label(l) => IdChoice::Label(l.clone()),
-        IdChoice::Fingerprint(f) => IdChoice::Fingerprint(*f),
-        IdChoice::WordsFingerprint => IdChoice::WordsFingerprint,
-    }
-}
-
-pub fn clone_options(o: &Options) -> Options {
-    Options {
-        version: o.version,
-        low: o.low,
-        count: o.count,
-        id: clone_id(&o.id),
-    }
-}
 
 /// Whole bytes from hex text, spaces left out; none for an odd count of digits, an empty text
 /// or anything that is not hex (`seeds/kef.rs:192-208`).

@@ -5,6 +5,7 @@ use faraday_plan::Item;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
+use faraday_present::kef_options::{OptionField, OptionPress};
 use faraday_text::secret::SecretText;
 
 use crate::board::BoardPress;
@@ -314,6 +315,12 @@ pub enum KefMsg {
     NotOnPaper,
     /// **Make another**.
     Another,
+    /// **Options**: their sheet opens (`true`) or closes.
+    Options(bool),
+    /// A press on the options.
+    Option(OptionPress),
+    /// A key typed in the Rounds or Label field.
+    OptionKey(OptionField, faraday_port::event::Typed),
     /// The draw for the IV and the count's change answered.
     Drawn {
         /// The ask's ticket.
@@ -546,6 +553,14 @@ pub enum Press {
     KefNotOnPaper,
     /// **Make another**.
     KefAnother,
+    /// **Options**, and their sheet's **Close**.
+    KefOptions(bool),
+    /// A press on the Krux code's options.
+    KefOption(OptionPress),
+    /// A key typed in the options' Rounds field.
+    KefRoundsKey(faraday_port::event::Typed),
+    /// A key typed in the options' Label field.
+    KefLabelKey(faraday_port::event::Typed),
     /// Show the seed (or the passphrase), and Hide.
     CopyShow,
     /// Show the SeedQR, and Hide.
@@ -629,6 +644,10 @@ impl core::convert::From<Press> for Own {
             Press::KefScan => Own::Kef(KefMsg::Scan),
             Press::KefNotOnPaper => Own::Kef(KefMsg::NotOnPaper),
             Press::KefAnother => Own::Kef(KefMsg::Another),
+            Press::KefOptions(on) => Own::Kef(KefMsg::Options(on)),
+            Press::KefOption(p) => Own::Kef(KefMsg::Option(p)),
+            Press::KefRoundsKey(t) => Own::Kef(KefMsg::OptionKey(OptionField::Rounds, t)),
+            Press::KefLabelKey(t) => Own::Kef(KefMsg::OptionKey(OptionField::Label, t)),
             Press::CopyShow => Own::CopyShow,
             Press::CopySeedQr => Own::CopySeedQr,
             // A typed key can be a secret: it becomes the withheld message.

@@ -111,6 +111,8 @@ pub enum Refusal {
     /// **Krux code** on the quick paper backup for a seed no Krux code is made of: 12 or 24
     /// words of the English list (`docs/KEF.md` §6).
     KefNotOffered,
+    /// A count, an id or a version in the Krux code's options no code is made with.
+    KefOptions(faraday_present::kef_options::Problem),
 }
 
 /// Where an item stands, as its row of Your choices shows it.
