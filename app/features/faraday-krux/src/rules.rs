@@ -18,7 +18,7 @@ pub use faraday_present::kef_options::{
 };
 
 /// The sheet sides and the largest a code is copied by hand to, as both makers of a code read them.
-pub use faraday_present::kef_code::{BY_HAND_MAX_SIDE, SHEET_SIDES};
+pub use faraday_present::kef_code::BY_HAND_MAX_SIDE;
 
 /// Whole bytes from hex text, spaces left out; none for an odd count of digits, an empty text
 /// or anything that is not hex (`seeds/kef.rs:192-208`).
