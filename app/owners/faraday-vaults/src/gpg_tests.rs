@@ -482,7 +482,7 @@ fn an_unlock_asked_for_a_key_ends_on_its_page() {
         0,
     );
     let send = |state: &mut State, msg| {
-        let _ = seen(Vaults::update(state, msg, &cx));
+        let _ = drive(state, msg, &cx);
     };
     let ask = || {
         let mark = KeyMark::Gpg(key.facts.fingerprint);
