@@ -1,6 +1,9 @@
 //! What a lock tells the person, run whole: the Lock sheet asks first for a vault's unsaved
 //! changes, the Locked sheet of the next process says what the lock lost, and the idle power-off
 //! waits while a step flow is on screen (05 §1.1, the idle power-off; §7.4, the Locked sheet's carry).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use std::path::Path;
 
@@ -79,7 +82,7 @@ pub(super) fn after_the_lock_at(
 }
 
 /// Lets `minutes` pass without input, a second first so the idle count has begun.
-fn idle_for(run: &mut Run, minutes: u64) {
+pub(super) fn idle_for(run: &mut Run, minutes: u64) {
     run.fixtures.advance(1_000);
     run.settle();
     run.fixtures.advance(minutes * MINUTE);

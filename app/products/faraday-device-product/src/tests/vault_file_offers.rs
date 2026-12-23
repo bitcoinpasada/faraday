@@ -1,5 +1,8 @@
 //! A vault file's lines in Files' menu, run whole by drawn presses: Unlock, View contents and
 //! Load wallet with keys each open the vault owner on that very file's vault.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 

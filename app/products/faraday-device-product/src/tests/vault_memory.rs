@@ -2,6 +2,9 @@
 //! this computer by what it has free, any other by half its memory; the weakest one's limit, each
 //! step that fits or is too large and for which machine, and the next seal's step against the
 //! limit. A vault's card on the list says what to do first where a stick is in the way.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 

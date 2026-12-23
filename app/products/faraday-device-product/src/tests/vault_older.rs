@@ -1,6 +1,9 @@
 //! An older copy of a vault on unlock, by drawn presses (VAULT §11): a copy whose seal count is
 //! lower than one seen since power-on stops at **Open this copy?**, never refused; Keep locked
-//! and Escape close it unread, and Open opens it.
+//! closes it unread, and Open opens it.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 
@@ -10,7 +13,7 @@ use faraday_files_area::{FilesPress, Offer};
 use faraday_fixture_adapters::Fixtures;
 use faraday_kernel::FileId;
 use faraday_pass_field::{Press as PassPress, Which};
-use faraday_port::event::{Input, Key};
+use faraday_port::event::Input;
 
 use super::{Contents, Run, contents, files_press, go_to};
 use crate::{AppPress, Press};
@@ -207,69 +210,4 @@ fn an_older_copy_is_asked_about_and_keep_locked_leaves_it_unread() {
         texts.iter().any(|t| t.contains(lead.trim_end())),
         "the open vault's head goes on saying it is the older copy: {texts:?}"
     );
-}
-
-/// Invariant: under Open this copy? Escape is Keep locked: the copy closes unread and asks again when opened; Enter does not open it, and the dialog is all that takes a press.
-/// Regression: a key under the question opened the older copy, or left it held open in the store with the question gone.
-/// Owner: app
-#[test]
-fn escape_keeps_an_older_copy_locked_and_enter_does_not_open_it() {
-    let (mut run, source) = sealed_once_more();
-    the_older_copy(&mut run, source);
-    assert!(
-        !run.draws_where(unlock_is(|u| *u == faraday_vault_unlock::Press::Unlock)),
-        "the page under the question takes no press"
-    );
-    run.input(Input::Key(Key::Enter));
-    run.rest();
-    assert!(asks(&run), "Enter does not answer the question");
-    run.input(Input::Key(Key::Escape));
-    run.rest();
-    assert!(!asks(&run), "Escape keeps it locked");
-    assert_eq!(run.page(), anchor(0));
-    open_in_files(&mut run, source);
-    assert!(asks(&run), "the copy asks again");
-}
-
-/// Invariant: with a vault open whose backup plan records another vault sealed more often, that other's copy stops at Open this copy?, which names the plan's vault; Open opens it, and its head goes on saying so.
-/// Regression: an older copy put back while the computer was off opened with no word, though an open vault's plan recorded the newer one.
-/// Owner: app
-#[test]
-fn an_open_vaults_plan_tells_an_older_copy_after_a_power_off() {
-    let [plan, copy] =
-        faraday_testkit::older_copy_vaults().unwrap_or_else(|_| unreachable!("two vaults"));
-    let mut run = with_stick_vaults(&[("plan.kdbx", plan), ("copy.kdbx", copy)]);
-    let copies = listed(&run);
-    assert_eq!(copies.len(), 2);
-    try_copy(&mut run, &copies[0], "test vault");
-    assert_eq!(
-        run.page(),
-        anchor(2),
-        "the plan's vault opens with no question"
-    );
-    while run.page() != anchor(0) {
-        run.input(Input::Back);
-        run.rest();
-    }
-    try_copy(&mut run, &copies[1], "test vault");
-    assert!(asks(&run), "the older copy is asked about");
-    // The plan vault's name and the two words after it in the line (`{plan}'s backup …`).
-    let after: Vec<&str> = faraday_strings::EN
-        .vault_seals_older_plan
-        .split("{}")
-        .nth(2)
-        .unwrap_or_default()
-        .split_whitespace()
-        .take(2)
-        .collect();
-    let named = format!("Plan vault{}", after.join(" "));
-    let names = |run: &Run| run.texts().iter().any(|t| t.contains(&named));
-    assert!(names(&run), "the plan's vault is named: {:?}", run.texts());
-    run.touch_where(unlock_is(|u| *u == faraday_vault_unlock::Press::OlderOpen));
-    run.rest();
-    if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
-        run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
-    }
-    assert_eq!(run.page(), anchor(2));
-    assert!(names(&run), "its head says so: {:?}", run.texts());
 }

@@ -1,5 +1,8 @@
 //! A vault page with a stick in, by presses alone: the frame asks for the stick out on a page that
 //! takes a secret, with nothing held too (`docs/KEYS.md`, "One stick gate, at the input route").
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use std::path::Path;
 
