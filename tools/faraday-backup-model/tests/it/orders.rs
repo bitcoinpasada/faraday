@@ -537,6 +537,122 @@ fn a_passphrase_on_paper_leaves_its_vault_past_the_lock() {
     assert_eq!(holds[0], (true, false));
 }
 
+/// The places the plan on the board keeps the first seed's passphrase on paper at, of how many.
+fn passphrase_papers(model: &mut Model) -> (Vec<usize>, usize) {
+    let answers = model.look().said.answers;
+    let map = answers.map.as_deref().unwrap_or_default();
+    let on = |s: &&faraday_plan::Spot| {
+        let mut holds = s.holds.iter();
+        holds.any(|(w, _)| *w == faraday_plan::What::Passphrase(0))
+    };
+    let place = |s: &faraday_plan::Spot| match s.at {
+        faraday_plan::At::Place(p) => Some(p),
+        _ => None,
+    };
+    let at = map.iter().filter(on).filter_map(place).collect();
+    (at, map.iter().filter_map(place).count())
+}
+
+/// What the plan does with the paper of a passphrase once its key was taken out of the session.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Paper {
+    /// Nothing: it stays the one typed back.
+    Stays,
+    /// It moves to another place.
+    Moves,
+    /// It is new: the passphrase was in the vault alone.
+    New,
+}
+
+/// A backup that puts the seed with its passphrase in one vault, and whose key is taken out of the
+/// session before Lock and write, `paper` with it. Past the lock the passphrase is taken off the
+/// vault, and the round goes on, its vault unlocked on the card or `in_files`, until it is filled,
+/// stopped or three steps on.
+fn passphrase_off_its_vault(paper: Paper, in_files: bool) -> Model {
+    let setup = Setup {
+        wallet: Wallet::Passphrase,
+        held: false,
+        had: [Vec::new(), Vec::new()],
+        come: [Come::Whole; 3],
+        lost: false,
+        past: Past {
+            sparing: !in_files,
+            ..Past::default()
+        },
+    };
+    let mut model = Model::start(&setup);
+    let pass = Thing::Pass(0);
+    let press = |m: &mut Model, all: &[BoardPress]| {
+        for &p in all {
+            m.step(Step::Press(p));
+        }
+    };
+    model.step(Step::Begin);
+    model.step(Step::Ready(0));
+    press(&mut model, &passphrase_in_the_first());
+    let (at, places) = passphrase_papers(&mut model);
+    let on = Zone::Paper(at[0]);
+    if paper == Paper::New {
+        press(&mut model, &[BoardPress::Off(on, pass)]);
+    }
+    until(&mut model, 8, |m| done(m, Item::Vault(0)) == Some(true));
+    let item = Item::Passphrase(0);
+    let listed = (paper != Paper::New).then_some(true);
+    assert_eq!(done(&mut model, item), listed);
+    model.step(Step::Remove(0));
+    assert!(model.look().keys.is_empty() && done(&mut model, item).is_none());
+    let moves = BoardPress::MenuVerb(faraday_backup::board::Verb::Move);
+    let to = BoardPress::MenuTo(Zone::Paper((at[0] + 1) % places));
+    let presses = match paper {
+        Paper::Stays => Vec::new(),
+        Paper::Moves => vec![BoardPress::Menu(Chip::Placed(on, pass)), moves, to],
+        Paper::New => vec![BoardPress::Menu(Chip::List(pass)), BoardPress::MenuTo(on)],
+    };
+    if !presses.is_empty() {
+        model.step(Step::Change);
+        let was = passphrase_papers(&mut model).0;
+        press(&mut model, &presses);
+        assert_ne!(passphrase_papers(&mut model).0, was);
+    }
+    until(&mut model, 24, |m| m.look().flow.is_some());
+    assert_eq!(words_and_passphrase(&model)[0], (true, true));
+    model.trace = Some(Vec::new());
+    model.step(Step::OffVault(1));
+    for _ in 0..3 {
+        let stopped = |m: &mut Model| m.look().flow.is_some_and(|f| f.stopped.is_some());
+        if !model.filled && !stopped(&mut model) {
+            model.step(NEXT);
+        }
+    }
+    model
+}
+
+/// Invariant: A passphrase typed back from its paper before the lock leaves its vault past it though its key was taken out of the session between: the paper is as it was.
+/// Regression: The rule that watches for a last copy read the papers off the checklist at the lock, which lists no item of a key that is not here.
+/// Owner: app
+#[test]
+fn a_checked_paper_counts_though_its_key_has_gone() {
+    let mut model = passphrase_off_its_vault(Paper::Stays, false);
+    assert_eq!(filled_without_a_key(&mut model)[0], (true, false));
+}
+
+/// Invariant: A passphrase whose paper the plan moved or added once its key had gone, so that nobody checked it there, stays in its vault past the lock, unlocked on the flow's card or in Files.
+/// Regression: The paper of a key that had gone still counted as typed back after the plan had moved it, and the passphrase left its last vault.
+/// Owner: app
+#[test]
+fn a_paper_not_checked_as_it_is_lets_no_passphrase_go() {
+    let mut went = Vec::new();
+    for paper in [Paper::Moves, Paper::New] {
+        for in_files in [false, true] {
+            let model = passphrase_off_its_vault(paper, in_files);
+            if model.filled || !words_and_passphrase(&model)[0].1 || !model.faults.is_empty() {
+                went.push((paper, in_files, faults(&model)));
+            }
+        }
+    }
+    assert_eq!(went, []);
+}
+
 /// Invariant: A seed taken off one vault past the lock while the other that has it is locked: the round asks for the other vault too, and the seed leaves the first.
 /// Regression: The round asked for the first vault alone, and its copy stopped at the seed, which only the person could take out.
 /// Owner: app

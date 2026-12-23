@@ -1031,14 +1031,43 @@ impl BackUp {
     pub(crate) fn set_answers(&mut self, answers: Answers, cx: &Ctx<'_>) {
         let seeds = self.shape.seeds.len();
         let before: Vec<bool> = (0..seeds).map(|i| self.kef_on_paper(i)).collect();
+        let papers = self.passphrase_papers();
         self.answers.set(answers);
         self.rebuild(cx);
+        self.papers_changed(&papers);
         let camera = !cx.view.facts.cameras.is_empty();
         let unscanned: Vec<usize> = (0..seeds)
             .filter(|&i| camera && !before[i] && self.kef_on_paper(i) && !self.kef().scanned(i))
             .collect();
         if self.marks().kef.iter().any(|i| unscanned.contains(i)) {
             self.marks_mut().kef.retain(|i| !unscanned.contains(i));
+            self.remark();
+        }
+    }
+
+    /// The places that keep each seed's passphrase on paper.
+    fn passphrase_papers(&self) -> Vec<Vec<usize>> {
+        let seeds = 0..self.shape.seeds.len();
+        seeds
+            .map(|i| self.copy_places(What::Passphrase(i)))
+            .collect()
+    }
+
+    /// The plan changed from one with the passphrases on paper at `was`. One whose key is not here is
+    /// not listed to be checked again, so a paper the change moved is no longer the one typed back.
+    fn papers_changed(&mut self, was: &[Vec<usize>]) {
+        if self.past_lock() {
+            return;
+        }
+        let now = self.passphrase_papers();
+        let changed = |i: usize| {
+            let here = self.shape.seeds.get(i).is_some_and(|s| s.here);
+            !here && was.get(i) != now.get(i)
+        };
+        let marked = self.marks().phrased.iter().copied();
+        let gone: Vec<usize> = marked.filter(|&i| changed(i)).collect();
+        if !gone.is_empty() {
+            self.marks_mut().phrased.retain(|i| !gone.contains(i));
             self.remark();
         }
     }

@@ -210,8 +210,11 @@ pub struct Model {
     /// The secrets the person took out of a vault by hand past the lock, as the changed plan has it:
     /// the stick with that vault's older file loses them when it is written again.
     by_hand: BTreeSet<Secret>,
-    /// The seeds whose words, and whose passphrase, were checked on paper at the last Lock and write.
-    checked: (BTreeSet<usize>, BTreeSet<usize>),
+    /// The seeds' words and passphrases whose checklist item was done when it was last listed, each
+    /// with its papers then. A key removed since takes the item off the list and nothing off the paper.
+    proved: BTreeMap<Secret, Vec<String>>,
+    /// Those at the last Lock and write.
+    checked: BTreeSet<Secret>,
     /// The vault files a seal wrote in this step, by the digest of their bytes, and the flow's plan
     /// each was sealed under.
     fresh: Vec<Id>,
@@ -295,7 +298,8 @@ impl Model {
             older_last: false,
             behind: false,
             by_hand: BTreeSet::new(),
-            checked: (BTreeSet::new(), BTreeSet::new()),
+            proved: BTreeMap::new(),
+            checked: BTreeSet::new(),
             fresh: Vec::new(),
             sealed_under: BTreeMap::new(),
             used: Vec::new(),
@@ -456,14 +460,7 @@ impl Model {
                 self.flow_order = self.order.clone();
                 self.flow_met = self.met.clone();
                 self.flow_bundle = self.bundle;
-                self.checked = Default::default();
-                for (item, done) in &before.said.rows {
-                    match *item {
-                        Item::Copy(i) if *done => self.checked.0.insert(self.order[i]),
-                        Item::Passphrase(i) if *done => self.checked.1.insert(self.order[i]),
-                        _ => continue,
-                    };
-                }
+                self.checked = self.proved.keys().cloned().collect();
             }
             self.new_process();
             after_lock = true;
@@ -631,12 +628,37 @@ impl Model {
     fn meet(&mut self, look: &Look) {
         if !look.said.begun {
             self.met.clear();
+            self.proved.clear();
             return;
         }
+        self.prove(look);
         for (i, seed) in self.truth.seeds.iter().enumerate() {
             let mut keys = look.keys.iter();
             if let Some(k) = keys.find(|k| k.placed && k.fp == seed.fp) {
                 *self.met.entry(i).or_default() |= k.pass && !seed.pass.is_empty();
+            }
+        }
+    }
+
+    /// Which papers count past the lock: those whose item is done where the checklist lists it, and
+    /// where it no longer does those the plan has left as they were.
+    fn prove(&mut self, look: &Look) {
+        if look.said.past_lock {
+            return;
+        }
+        let plan = self.plan(&look.said.answers);
+        for (n, &i) in self.order.iter().enumerate() {
+            let words = (Item::Copy(n), Secret::Words(i), &plan.words_on_paper);
+            let pass = (Item::Passphrase(n), Secret::Pass(i), &plan.on_paper);
+            for (item, secret, papers) in [words, pass] {
+                let on = papers.get(&i).cloned().unwrap_or_default();
+                let listed = look.said.rows.iter().find(|r| r.0 == item).map(|r| r.1);
+                let holds = listed.unwrap_or_else(|| self.proved.get(&secret) == Some(&on));
+                if holds && !on.is_empty() {
+                    self.proved.insert(secret, on);
+                } else {
+                    self.proved.remove(&secret);
+                }
             }
         }
     }
@@ -899,16 +921,15 @@ impl Model {
         );
         if !own && !locked {
             let now = self.places(after);
-            // Paper typed back from before the lock is a place; no paper is made after it, and one
-            // nobody checked is none.
+            // Paper proved before the lock is a place (`prove`); none is made after it.
             let plan = self.flow_plan(after);
             let (words, passes) = plan
                 .map(|p| (p.words_on_paper, p.on_paper))
                 .unwrap_or_default();
             let checked = self.checked.clone();
             let kept = |s: &Secret| match s {
-                Secret::Words(i) => words.contains(i) && checked.0.contains(i),
-                Secret::Pass(i) => passes.contains(i) && checked.1.contains(i),
+                Secret::Words(i) => words.contains_key(i) && checked.contains(s),
+                Secret::Pass(i) => passes.contains_key(i) && checked.contains(s),
                 Secret::String(..) => false,
             };
             let by_hand = self.by_hand.clone();
@@ -1177,6 +1198,7 @@ impl Model {
                 }
                 let keys = self.m.look().keys;
                 if let Some(k) = keys.iter().find(|k| k.fp == fp) {
+                    self.proved.clear();
                     self.m.area(AreaMsg::BackUpKey(k.id));
                     self.did.insert("begun from a key");
                 }
@@ -1326,6 +1348,7 @@ impl Model {
     fn begin(&mut self, look: &Look) {
         if let Some(w) = look.wallets.first() {
             self.met.clear();
+            self.proved.clear();
             self.readied = false;
             self.m.area(back(Own::Begin {
                 wallet: w.0,
