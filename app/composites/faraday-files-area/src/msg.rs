@@ -1,4 +1,4 @@
-use faraday_kernel::{FileId, Gate, KeyId, Message, Public, ScanFor, Ticket};
+use faraday_kernel::{FileId, KeyId, Message, Public, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -60,8 +60,18 @@ pub enum Msg {
     #[withheld]
     Key(Key),
     /// The session answered the rename the ticket asked: done, or why not in the words a screen
-    /// shows. An answer of another ticket, or for a sheet no longer open, is dropped.
-    Renamed(Ticket, Result<(), Text>),
+    /// shows. An answer of another ticket, or for a sheet no longer open, leaves the sheet; a file
+    /// renamed is told to the stick visit either way.
+    Renamed {
+        /// The popup's ask.
+        ticket: Ticket,
+        /// The file's name before.
+        from: Text,
+        /// The name asked.
+        to: Text,
+        /// Done, or why not.
+        done: Result<(), Text>,
+    },
     /// The session answered the read of a file the Details sheet asked for: its bytes, taken for
     /// their size and SHA-256 and dropped, or why not in the words a screen shows. Withheld: an Inbox file can be a seed.
     #[withheld]
@@ -72,10 +82,9 @@ pub enum Msg {
     /// The GPG file whose menu opened, read: its menu offers the restore of its key where Faraday
     /// restores it.
     GpgRead(FileId, Result<Bytes, ()>),
-    /// A file came in outside a stick visit (a scan, a file another feature made): the Inbox is
-    /// asked to hold it. Withheld: the file may be a seed.
-    #[withheld]
-    Arrive(Text, Bytes),
+    /// The open spend came, changed or went: another signer's copy of its transaction is offered
+    /// Add to signatures.
+    Spending(Option<faraday_kernel::session::SpendOpen>),
     /// Home's Scan, or an open of a Krux code, read a wallet description: it is loaded as a wallet
     /// (its confirmation sheet first where the session asks for one) and landed on.
     Described(Text, ReadBy),
@@ -115,10 +124,6 @@ pub enum Msg {
     TakePublicKey(Text, Bytes),
     /// The session answered that public key: the file, or why not in the words a screen shows.
     PublicKeyPut(Text, Result<faraday_kernel::shared::session::Arrived, Text>),
-    /// The session answered an arrival: the name it came with and the name it was kept under
-    /// when the Inbox had a different file under its own, nothing when it came as it was, or why
-    /// not, in words, when the session did not take it.
-    Arrived(Result<Option<(Text, Text)>, Text>),
     /// What the boot import brought: its files go into the Inbox and its wallets and keys load.
     #[withheld]
     Brought(faraday_boot_import::Brought),
@@ -127,9 +132,13 @@ pub enum Msg {
     /// asked (`Out::Unlock`).
     #[withheld]
     Unlock(faraday_boot_import::Unlock),
+    /// The import's Cancel while that unlock runs.
+    UnlockStop,
     /// The vault owner's answer to the unlock asked with this ticket (`Top::UnlockAnswered`): the
     /// import is told, by the name it read the file as. Dropped for any other ticket.
     UnlockAnswered(Ticket, faraday_kernel::feature::UnlockAnswer),
+    /// The import's last vault is open and what it holds was loaded or left.
+    ImportLanded,
     /// Keys may load: the seeds of these files, by the names Import read them as.
     AfterPull(Vec<Text>),
     /// The visit's last stick went, with the Inbox files its Import and load brought: they load,
@@ -238,20 +247,17 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
-    /// Asks for a scan for the given purpose.
-    Scan(ScanFor),
-    /// Asks for a reveal behind the given gate.
-    Reveal(Gate),
     /// A file's menu opens another feature's page for the file: the parent routes it to the
     /// feature that answers.
     Open(Offer),
     /// Restore a GPG key's Scan the public key was filed: the parent opens its restore, or the
     /// sheet again where Faraday does not restore it.
     PublicKeyFiled(FileId),
-    /// A wallet was made of a seed or an account key: the wallets page has it open when it is next
+    /// A wallet was made of a seed or an account key, or came with the boot import: the wallets page has it open when it is next
     /// shown.
     WalletMade(faraday_kernel::WalletId),
-    /// A file's Load loaded its key: the parent shows the wallets.
+    /// A file's Load loaded its key, or the boot import ended with wallets loaded: the parent shows
+    /// the wallets.
     KeyLoaded,
     /// A stick came in and the visit is what Files shows: the parent shows the Files page.
     Show,
@@ -299,6 +305,8 @@ pub enum Out {
     /// the vault owner with the ticket, and the answer comes back as `Msg::UnlockAnswered`.
     #[withheld]
     Unlock(Ticket, FileId, faraday_boot_import::Unlock),
+    /// That unlock is given up while it runs: the vault owner stops it.
+    UnlockStop(Ticket),
     /// The Lock card's or the Write out sheet's Lock, and a spend's Lock and write once its write
     /// is kept: the parent asks the lock.
     Lock,

@@ -716,8 +716,8 @@ the SIMPLIFY history on `main` §4.3) and the stick's label and FAT volume
 serial. The backup flow (`docs/BACKUP-FLOW.md`, F31) does not tell
 sticks apart by the serial, which sticks written from one image can
 share; it refuses a second copy on the stick holding the first, by the
-file's SHA-256. The receipt is kept across a lock under the key
-`receipt` and is gone at power-off. From it each vault file's currency
+file's SHA-256. The receipt is kept across a lock
+(`stick_visit.receipt`) and is gone at power-off. From it each vault file's currency
 is computed, never stored: **Never written** (sealed For the stick, on
 no receipt), **On {label} · current** (the receipt wrote the bytes it
 has now), **Changed since written** (open with unsaved changes, or
@@ -1415,8 +1415,20 @@ in a locked vault only when the seed's master id, the session key's or
 the one the backup's record kept, is the summary's for that key: the
 fingerprint finds the candidate, the id says it is that seed (refuse
 what cannot be verified rather than assume: F65's rule, which
-`CLAUDE.md` keeps since F72). The summaries are rebuilt on unlock, after
-every change made on a vault screen and as the session seals, and
+`CLAUDE.md` keeps since F72). What a summary says a vault holds is what
+its file holds: read on unlock and as the vault is sealed, so a change
+let go with the vault is not in it. It is kept with that file's SHA-256
+and said of that file alone: another copy of the vault, older or newer,
+may hold other things. A seed the plan seals in a vault that cannot be
+told (its key is not loaded and no record keeps its id, the vault's seeds
+are not worked out, its passphrase is kept elsewhere, or the vault is to
+hold a passphrase or a share alone) makes the vault's line not known, and
+so does a copy that is not the file read; the wallet's own record in the
+vault never stands for a seed. An open vault's line is of the file it was
+opened from, and with changes not sealed no copy of it reads as current.
+`main` let the wallet's record, and what a newer copy held, stand here:
+the difference is on purpose, since a seed said to be backed up when that
+is not known can lose money. The summaries are
 written into the kept state at lock under the key `vault-summaries`,
 which the next process reads back. They are gone at power-off, with the
 rest of `/run/faraday`.

@@ -64,6 +64,9 @@ pub(crate) struct Menus {
     /// The waits of that sheet while none is up, their counts carried from one to the next.
     #[lock(session)]
     pub(crate) waits: crate::potential::Waits,
+    /// The spend open on Spend's page, as the device last told it (`Msg::Spending`).
+    #[lock(public)]
+    pub(crate) spend: Option<faraday_kernel::session::SpendOpen>,
     /// The rename the session has been asked and not answered.
     #[lock(session)]
     pub(crate) waiting: Waiting,
@@ -85,6 +88,7 @@ impl Menus {
             adding: None,
             potential: None,
             waits: Default::default(),
+            spend: None,
             waiting: Waiting::default(),
             reading: Waiting::default(),
         }
@@ -132,6 +136,10 @@ pub struct State {
     pub(crate) menus: Menus,
     #[lock(session)]
     pub(crate) loader: crate::inbox_load::Loader,
+    /// The wallets the session held as the boot import's files came in, while its vaults wait: any
+    /// other at its end came with the import.
+    #[lock(public)]
+    pub(crate) wallets_before: Option<Vec<faraday_kernel::WalletId>>,
     /// What the Add a key a stick's visit began from was begun for, for the key file the pull
     /// loads.
     #[lock(public)]
@@ -159,6 +167,7 @@ impl State {
             zeroing: <faraday_zeroing::Zeroing as Feature>::start(carried, cx).0,
             menus: Menus::new(),
             loader: Default::default(),
+            wallets_before: None,
             together: Default::default(),
             key_for: crate::msg::KeyFor::default(),
             stick_tab: sticks_in(&cx.view) > 0,

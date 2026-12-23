@@ -142,11 +142,12 @@ pub fn on_list(state: &State) -> bool {
         && !state.contents.is_up()
 }
 
-/// Whether the sheet of seeds kept with no passphrase is up (`Top::VaultSeeds`): it is drawn over
-/// the page that asked for it, whosever it is, and takes its keys.
+/// Whether a sheet of the vaults is up over the page that asked for it, whosever it is, and takes
+/// its keys: the seeds kept with no passphrase (`Top::VaultSeeds`), a Load sheet asked for there,
+/// and **Open this copy?** of a vault the import unlocks.
 #[must_use]
 pub fn seeds_asked(state: &State) -> bool {
-    state.contents.seeds_asked()
+    state.contents.seeds_asked() || state.unlock.asks_over_a_page()
 }
 
 /// The way back of the vault page shown, for the top app bar (DESIGN §4.1), in the order

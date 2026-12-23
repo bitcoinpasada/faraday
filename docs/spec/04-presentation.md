@@ -335,6 +335,10 @@ where
     /// fill places it as the flow's dialog where Cancel's question does not stand.
     fn notice_line(&self, view: &View<'_>, show: &Show<'_>)
         -> Option<NoticeLine<<Self as ShowFlow>::Press>> { None }
+    /// A secret file the flow saves unencrypted once the person holds for it (F129). The fill places
+    /// Save without encryption? as the flow's dialog; the flow draws none of it.
+    fn plain_line(&self, view: &View<'_>, show: &Show<'_>)
+        -> Option<PlainLine<<Self as ShowFlow>::Press>> { None }
     /// The wallet the session held back for the wallet confirmation sheet (F254, F132), with
     /// the flow's presses for its hold and its Cancel. The sheet's rows are worked out once when
     /// the wallet is held (`confirm::WalletConfirm::of`); the fill places the sheet (the keys,
@@ -1564,7 +1568,7 @@ line is the product frame's, along the window's foot under any sheet (DESIGN §4
 gives `FrameModel::busy` the first running job of a kind no step flow starts (making a vault,
 loading the samples), so no line is drawn twice. A `quiet` job shows none, and so does a kind
 `help::busy` has no words for. Work that is not a job (a stick being wiped, which the disk
-process counts) is drawn by its page as `Block::Progress`, a line and the share done. While a job runs the gate refuses every press but Back,
+process counts) is drawn by its page as `Block::Progress`, a line and the share done, or where it has no count (a stick's files being written) as `Block::Working`, the line and the still indicator. While a job runs the gate refuses every press but Back,
 Cancel, Lock and what changes how the screen is drawn (03 A29), so the controls are dimmed by V11.
 
 - **Rule V27.** No feature draws a busy line or a progress bar of a job: no block of the content

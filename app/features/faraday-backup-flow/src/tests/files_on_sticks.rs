@@ -7,7 +7,8 @@ use faraday_kernel::session::{self, WaitingItem};
 use faraday_kernel::shared::{AnyChange, vaults};
 use faraday_kernel::{Carried, FileId, StepFlow as _};
 use faraday_keys::vault::{OpenVaults, VaultId};
-use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
+use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing, form};
+use faraday_present::wallet_files::{ReadBack, StickFile};
 use faraday_strings::EN;
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
@@ -28,7 +29,7 @@ const SHEET: &str = "savings-backup.pdf";
 /// Seed 2's words file.
 const SEED: &str = "savings-9a6a2580-words.txt";
 
-fn file(form: KeyForm, seed: usize, piece: Piece, writing: Writing) -> What {
+pub(super) fn file(form: KeyForm, seed: usize, piece: Piece, writing: Writing) -> What {
     What::Written(faraday_plan::Written {
         form,
         seed,
@@ -50,7 +51,7 @@ fn words() -> What {
 
 /// Seed 1 and the description in Vault 1, on a stick at Place 1 with `beside` on it; seed 2 on paper
 /// at Place 2, with a stick of `files` there where there are any.
-fn plan(beside: &[What], files: &[What]) -> Vec<Holds> {
+pub(super) fn plan(beside: &[What], files: &[What]) -> Vec<Holds> {
     let mut stick = vec![What::VaultStick(0)];
     stick.extend(beside);
     let mut map = vec![
@@ -121,7 +122,7 @@ fn a_stick_owed_a_file_is_never_written() {
 }
 
 /// Vault 1 as its lock sealed it.
-fn home() -> Sealed {
+pub(super) fn home() -> Sealed {
     Sealed {
         vault: 0,
         name: Text::of("home.kdbx"),
@@ -131,7 +132,7 @@ fn home() -> Sealed {
 }
 
 /// What a stick was written with.
-fn on_stick(files: &[&str]) -> Written {
+pub(super) fn on_stick(files: &[&str]) -> Written {
     Written {
         stick: Text::new(),
         label: Text::of("USB"),
@@ -142,7 +143,7 @@ fn on_stick(files: &[&str]) -> Written {
 }
 
 /// The flow after another lock.
-fn locked_again(mut f: BackupFlow) -> BackupFlow {
+pub(super) fn locked_again(mut f: BackupFlow) -> BackupFlow {
     let view = TestView::device();
     let mut carried = Carried::empty();
     f.carry(&mut carried);
@@ -620,4 +621,140 @@ fn another_file_under_the_name_is_not_written() {
         assert!(f.sends(k, &view.ctx().view).is_ok());
         f = locked_again(f);
     }
+}
+
+const TEXT: &str = "savings-descriptor.txt";
+pub(super) const PICTURE: &str = "savings-descriptor.png";
+/// What the picture's code holds.
+pub(super) const CODE: &[u8] = b"the savings' descriptor";
+
+/// The description as text beside Vault 1, and its picture on a stick of its own at Place 2, handed over
+/// as the `made` files; the stick of the vault is written.
+pub(super) fn description_on_sticks(made: &[(What, &str)]) -> (BackupFlow, usize, Fingerprint) {
+    let key = "b2e35a7d".parse().expect("a fingerprint");
+    let mut f = past_the_lock(|h| {
+        let on = [form::TEXT, form::QR].map(What::WalletFile);
+        h.answers = answers(plan(&on[..1], &on[1..]));
+        h.stick_files = made
+            .iter()
+            .map(|(what, name)| StickFile {
+                what: *what,
+                name: Text::of(name),
+                sha: Some(sha(name.as_bytes())),
+                reads: (*name == PICTURE).then(|| ReadBack::Codes(sha(CODE))),
+            })
+            .collect();
+        h.held = vec![key];
+    });
+    f.sealing.push(home());
+    f.slots[0].written = Some(on_stick(&["home.kdbx", TEXT]));
+    let k = f
+        .slots
+        .iter()
+        .position(|s| s.target == Target::PlaceFiles(1));
+    (f, k.expect("the place's stick of files"), key)
+}
+
+/// Invariant: Each file made for a stick at a place goes to the stick the plan keeps it on, beside its vault or alone, and to no other, over the next lock too; written there whole, every stick is written and the key goes; one that was not made is owed.
+/// Regression: Nothing handed the files over, so the stick at the place was put away empty and read written.
+/// Owner: app
+#[test]
+fn a_file_at_a_place_goes_to_its_own_stick() {
+    let made = [
+        (What::WalletFile(form::TEXT), TEXT),
+        (What::WalletFile(form::QR), PICTURE),
+    ];
+    let (f, k, key) = description_on_sticks(&made);
+    let mut f = locked_again(f);
+    let on: Vec<_> = f.slots.iter().map(|s| s.files.clone()).collect();
+    assert_eq!(on, [names(&[TEXT]), names(&[PICTURE])]);
+    let mut stick = Fixture::fat("s1", "USB", &[]);
+    stick.codes = vec![vec![CODE.to_vec()]];
+    let view = TestView::device()
+        .with_outbox_named(PICTURE)
+        .with_sticks(vec![stick.info()]);
+    let cx = view.ctx();
+    assert!(owed(&f, &view).is_empty() && !f.all_written() && f.keeps(key));
+    let mut d = Desk {
+        stick,
+        outbox: vec![(PICTURE, PICTURE.as_bytes().to_vec())],
+    };
+    d.notice(&mut f, &cx);
+    let fx = f.confirm_stick(&cx);
+    d.run(&mut f, fx, &cx);
+    assert_eq!(d.stick.file(PICTURE).as_deref(), Some(PICTURE.as_bytes()));
+    assert!(f.slots[k].written.is_some() && f.all_written() && !f.keeps(key));
+
+    let (f, k, key) = description_on_sticks(&made[..1]);
+    assert_eq!(owed(&f, &view), [k]);
+    assert!(!f.all_written() && f.keeps(key));
+}
+
+/// Invariant: A description kept beside a vault and with the public files too stays on both sticks, written, when the plan changes past the lock; given a stick of its own at its place, it goes to that one, both sticks of the place are to write again, and nothing is owed.
+/// Regression: A change of the plan took every public file's name off the sticks at places, so the place's stick was owed its file for good and the backup could never end.
+/// Owner: app
+#[test]
+fn a_file_at_a_place_follows_a_plan_changed_past_the_lock() {
+    let text = What::WalletFile(form::TEXT);
+    let mut map = plan(&[text], &[]);
+    map[2].1.push(What::Sheet);
+    let mut f = past_the_lock(|h| {
+        h.answers = answers(map.clone());
+        h.public = handed(&[SHEET, TEXT]);
+        h.stick_files = vec![StickFile {
+            what: text,
+            name: Text::of(TEXT),
+            sha: Some(sha(TEXT.as_bytes())),
+            reads: None,
+        }];
+    });
+    f.sealing.push(home());
+    let both = [
+        (Target::Place(0), vec![TEXT]),
+        (Target::Public, vec![SHEET, TEXT]),
+    ];
+    assert_eq!(carried(&f), both);
+    for s in &mut f.slots {
+        s.written = Some(on_stick(&["home.kdbx", SHEET, TEXT]));
+    }
+    let view = TestView::device();
+    map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+    map.push((At::Vault(1), vec![What::Seed(0)]));
+    assert!(change(&mut f, map.clone()).is_empty());
+    assert_eq!(carried(&f), both);
+    let written = |f: &BackupFlow, t| f.slots.iter().any(|s| s.target == t && s.written.is_some());
+    assert!(written(&f, Target::Place(0)) && written(&f, Target::Public));
+
+    let beside = map.iter_mut().find(|(at, _)| *at == At::Stick(0, 0));
+    beside.expect("the vault's stick").1.retain(|w| *w != text);
+    map.push((At::Stick(0, 1), vec![text]));
+    assert!(change(&mut f, map).is_empty());
+    let mut on = carried(&f);
+    on.sort_by_key(|(t, _)| *t == Target::Public);
+    let own = (Target::PlaceFiles(0), vec![TEXT]);
+    assert_eq!(on, [own, both[1].clone()]);
+    assert!(!written(&f, Target::Place(0)) && !written(&f, Target::PlaceFiles(0)));
+    assert!(written(&f, Target::Public) && owed(&f, &view).is_empty());
+}
+
+/// Invariant: Another file under the name of one made for a place's stick is not written, over a later lock too, until this wallet's own Public files makes the file again.
+/// Regression: The name alone was asked, so another wallet's description was written to the place's stick.
+/// Owner: app
+#[test]
+fn another_file_under_the_name_of_a_places_file_is_not_written() {
+    let made = [
+        (What::WalletFile(form::TEXT), TEXT),
+        (What::WalletFile(form::QR), PICTURE),
+    ];
+    let (mut f, k, key) = description_on_sticks(&made);
+    let view = TestView::device().with_outbox_named(PICTURE);
+    let now = sha(PICTURE.as_bytes());
+    assert!(f.sends(k, &view.ctx().view).is_ok());
+    f.public_made("qwer1234", &Text::of(PICTURE), [7; 32]);
+    let mut f = locked_again(f);
+    let sent = f.sends(k, &view.ctx().view);
+    assert!(matches!(sent, Err(Problem::Replaced(n)) if n.as_str() == PICTURE));
+    assert!(!f.all_written() && f.keeps(key));
+    f.public_made("qwer1234", &Text::of(PICTURE), now);
+    assert!(locked_again(f).sends(k, &view.ctx().view).is_ok());
 }

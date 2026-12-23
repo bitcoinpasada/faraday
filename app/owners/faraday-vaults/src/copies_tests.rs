@@ -216,6 +216,8 @@ fn a_backup_flows_unlock_of_an_older_copy_keeps_it_locked_and_answers() {
                 file: FileId::minted(1),
                 name: Text::of("a.kdbx"),
                 passphrase: SecretText::of("abc"),
+                known: None,
+                others: Vec::new(),
             })),
         ),
         &cx,
@@ -241,6 +243,108 @@ fn a_backup_flows_unlock_of_an_older_copy_keeps_it_locked_and_answers() {
     );
     assert!(later.open.held.is_none(), "no copy waits at the question");
     assert!(later.open.each().is_empty(), "the copy stays locked");
+}
+
+/// What a flow that asks for the vault known by `known` is told when `a.kdbx` opens beside another
+/// vault already open, and how many vaults are open then.
+fn flow_told(known: Option<[u8; 32]>) -> (bool, usize) {
+    use faraday_kernel::feature::UnlockAnswer;
+    use faraday_kernel::vaults::{self, Change, FlowUnlock};
+    use faraday_kernel::{AnyChange, ChangeId, Done};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let opened = |name, vault, file| Msg::Opened(Box::new(opened_of(name, vault, file)));
+    let _ = seen(Vaults::update(&mut state, opened("b.kdbx", 8, 2), &cx));
+    let ask = ChangeId {
+        generation: 0,
+        n: 1,
+    };
+    let unlock = FlowUnlock {
+        file: FileId::minted(1),
+        name: Text::of("a.kdbx"),
+        passphrase: SecretText::of("abc"),
+        known,
+        others: Vec::new(),
+    };
+    let given = Msg::Given(ask, AnyChange::Vaults(Change::FlowUnlock(unlock)));
+    let _ = seen(Vaults::update(&mut state, given, &cx));
+    let fx = seen(Vaults::update(&mut state, opened("a.kdbx", 7, 1), &cx));
+    let another = fx.dones.iter().any(|(_, done)| {
+        matches!(
+            done,
+            Done::Vaults(vaults::Done::FlowUnlock(Err(UnlockAnswer::Another)))
+        )
+    });
+    (another, state.open.each().len())
+}
+
+/// Invariant: a backup flow's unlock whose file opens as another vault than the one asked for closes that vault again and leaves the other open vault open; a file with no vault asked for stays open.
+/// Regression: the wrong vault stayed open, or closing it closed every vault, with what was changed in them.
+/// Owner: app
+#[test]
+fn a_backup_flows_unlock_of_another_vault_closes_it_alone() {
+    assert_eq!(flow_told(Some([9; 32])), (true, 1), "closed, it alone");
+    assert_eq!(flow_told(None), (false, 2), "taken");
+}
+
+/// Invariant: the import's unlock of an older copy is told that the person is asked, and is answered once they are: ended by Keep locked, opened by Open; a backup flow's ask of another file is answered by neither.
+/// Regression: the question of an import's vault told nobody, so the import waited with nothing on the screen; or its answer went to the backup flow.
+/// Owner: app
+#[test]
+fn an_imports_unlock_of_an_older_copy_waits_for_the_persons_answer() {
+    use faraday_kernel::Waiting;
+    use faraday_kernel::feature::{UnlockAnswer, UnlockText};
+    let view = TestView::device().with_selftest_passed().with_seeded();
+    let cx = view.ctx();
+    for open in [false, true] {
+        let mut later = after_a_seal(&view);
+        later.flow_unlock = Some(crate::flow_unlock::Asked::of_another(8));
+        let _ = later.flow_live.begin();
+        let ticket = Waiting::default().begin();
+        let _ = seen(Vaults::update(
+            &mut later,
+            Msg::UnlockAsked(
+                ticket,
+                FileId::minted(1),
+                Text::of("a.kdbx"),
+                UnlockText::of("abc"),
+            ),
+            &cx,
+        ));
+        let mut opened = opened_of("a.kdbx", 7, 1);
+        opened.sha = Some([3; 32]);
+        let told = |fx: faraday_app_test::Seen<Msg, crate::Out>| -> Vec<UnlockAnswer> {
+            assert!(fx.dones.is_empty(), "the backup flow is told nothing");
+            let outs = fx.outs.into_iter();
+            outs.filter_map(|o| match o {
+                faraday_kernel::Top::UnlockAnswered(t, a) if t == ticket => Some(a),
+                _ => None,
+            })
+            .collect()
+        };
+        let asks = told(seen(Vaults::update(
+            &mut later,
+            Msg::Opened(Box::new(opened)),
+            &cx,
+        )));
+        assert!(matches!(asks.as_slice(), [UnlockAnswer::Asks]));
+        assert!(crate::seeds_asked(&later), "drawn over the import's page");
+        let answer = told(seen(Vaults::update(
+            &mut later,
+            Msg::OlderAnswered(open),
+            &cx,
+        )));
+        match open {
+            true => assert!(matches!(answer.as_slice(), [UnlockAnswer::Opened])),
+            false => assert!(matches!(answer.as_slice(), [UnlockAnswer::Ended])),
+        }
+        assert_eq!(later.open.each().len(), usize::from(open));
+        assert!(
+            later.flow_unlock.is_some(),
+            "the flow's own ask is still out"
+        );
+    }
 }
 
 /// Invariant: two vaults of one file name, one from the Outbox and one from the Inbox, sealed in one lock each get the digest of their own seal: a write of one vault never names the other's file as a copy of it.
@@ -356,6 +460,8 @@ fn a_locked_vaults_file_is_found_by_its_bytes() {
             parents: Vec::new(),
             seen: None,
             wallets: Vec::new(),
+            contents: Default::default(),
+            contents_file: None,
         });
         let files: Vec<_> = cx.view.session.outbox().iter().map(|f| f.id).collect();
         for (n, bytes) in [(0, b"wrong".to_vec()), (1, renamed)] {

@@ -224,6 +224,19 @@ fn foot<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Section<'s, Press
     }
 }
 
+/// Whether a wallet is known: loaded, in an open vault or remembered of a locked one. Backups lists
+/// each (`main`'s `backup_counts`).
+fn wallet_known(view: &View<'_>) -> bool {
+    let vaults = view.vaults;
+    let mut open = vaults.open().ids().filter_map(|id| vaults.contents_of(id));
+    !view.session.wallets().is_empty()
+        || open.any(|held| !held.wallets.is_empty())
+        || vaults
+            .remembered()
+            .iter()
+            .any(|r| !r.contents.wallets.is_empty())
+}
+
 /// The places Home lists as tiles, each with what it holds (`docs/HOME.md` §6.2): the Pi's in the
 /// panel's order, Wallets, Check, Backups (while a wallet is known), Files, Vaults, Tools, Guide
 /// and Settings; the phone's with Check first and no Guide.
@@ -259,7 +272,7 @@ fn places<'s>(state: &State, view: &View<'s>, show: &Show<'s>, phone: bool) -> S
         .iter()
         .filter(|item| matches!(item, WaitingItem::Held(_)))
         .count();
-    let backups = (!session.wallets().is_empty()).then(|| {
+    let backups = wallet_known(view).then(|| {
         tile(
             Icon::Shield,
             s.compact_backups,

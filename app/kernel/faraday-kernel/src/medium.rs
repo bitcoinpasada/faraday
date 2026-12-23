@@ -5,6 +5,7 @@
 
 use faraday_port::values::Medium;
 use faraday_strings::Strings;
+use faraday_text::Text;
 
 /// What a medium is called, in each form.
 #[derive(Clone, Copy)]
@@ -51,6 +52,31 @@ impl<'a> Words<'a> {
         } else {
             self.s.medium_sticks_inline
         }
+    }
+
+    /// The name a device gives the stick of number `n` of a backup, on its pill and in every line that
+    /// names it: "Boot stick" or "Boot card" for 1, the one it started from, else "Stick 2".
+    #[must_use]
+    pub fn pill_name(self, n: usize) -> Text {
+        if n != 1 {
+            return self.pill_line(self.s.backup_flow_pill, n);
+        }
+        Text::of(if self.card {
+            self.s.backup_flow_pill_boot_card
+        } else {
+            self.s.stick_pill_boot
+        })
+    }
+
+    /// `line` with the pill's word and its number `n`: "This is Stick 2".
+    #[must_use]
+    pub fn pill_line(self, line: &str, n: usize) -> Text {
+        let word = if self.card {
+            self.s.backup_flow_pill_card_or_stick
+        } else {
+            self.s.backup_flow_pill_stick
+        };
+        Text::fill(line, &[word, &Text::num(n as u64)])
     }
 
     /// "Stick", "Card or stick": the start of a label.

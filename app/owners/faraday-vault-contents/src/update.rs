@@ -127,7 +127,7 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::Refresh => find(state, cx),
             // A sheet the copy put up is not covered by the Load sheet an unlock offers.
-            Msg::Offer(_) | Msg::OfferHere(_)
+            Msg::Offer(_) | Msg::OfferImported(_) | Msg::OfferHere(_)
                 if state.copy.sheet.is_some() || state.copy.hold.is_some() => {}
             Msg::Setup(code) => {
                 if let Some(form) = state.forms.form.as_mut().filter(|f| f.record.is_none()) {
@@ -143,6 +143,10 @@ fn updated(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::Offer(id) => {
                 state.hide_secrets();
                 return loading::offer(state, id, cx);
+            }
+            Msg::OfferImported(id) => {
+                state.hide_secrets();
+                return loading::offer_imported(state, id, cx);
             }
             Msg::OfferHere(id) => {
                 state.hide_secrets();

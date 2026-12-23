@@ -25,6 +25,7 @@ mod moved_first;
 mod names_written;
 mod plan_seals;
 mod put_every;
+mod remembered;
 mod save_panel;
 mod sealed_at_lock;
 mod setup_code;

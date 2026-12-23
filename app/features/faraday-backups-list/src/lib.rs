@@ -2,8 +2,8 @@
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 //!
 //! The list of every wallet's backups: each wallet's places, what each holds, what this device saw
-//! of it, and the records a lock keeps. The model and the rules are built; the screen's drawing and
-//! the composite's reads are not (the spec's Open line).
+//! of it, and the records a lock keeps. The composite reads the
+//! open vaults for it; a backup writes no record yet (the spec's Open line).
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -13,12 +13,14 @@ mod area;
 mod dated;
 mod entries;
 mod facts;
+mod gather;
 mod kept;
 mod lines;
 mod model;
 mod msg;
 mod page;
 mod present;
+mod reads;
 mod record;
 mod state;
 #[cfg(test)]
@@ -33,14 +35,16 @@ pub use area::{Area, Held, Marks, Synced};
 pub use dated::{Check, KeptPlan, copy_takes, fits, notes_after};
 pub use entries::{Entry, Known, counts, entries};
 pub use facts::{Age, Facts, OpenVault, Receipt, Summary, VaultFile, Vaults, Waiting, ages};
+pub use gather::Visit;
 pub use kept::{KEPT, Kept, decode, encode};
 pub use lines::{Line, Tone, backup_line_from, no_plan_kept_lines, record_lines};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
 pub use present::page;
+pub use reads::Read;
 pub use record::{CopyRead, Dated, KefMark, Record, Spot, place_line};
 pub use state::State;
-pub use vault_state::{summary_fits, summary_has_seed, vault_state};
+pub use vault_state::{has_seed, summary_fits, vault_state};
 
 /// Which of the ways in this page offers have their child built: a way in whose child is not
 /// built is drawn dimmed and takes no press (a page that is not built has nothing to show).

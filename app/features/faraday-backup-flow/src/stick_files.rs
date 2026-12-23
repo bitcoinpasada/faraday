@@ -4,13 +4,17 @@
 //! written, and no key is let go while one is.
 
 use faraday_crypto::work::Compute;
-use faraday_plan::{Answers, At, Mapped, Shape, public_stick_on};
+use faraday_plan::{
+    Answers, At, Mapped, Shape, What, holds_at, is_file, public_stick_on, what_code,
+};
+use faraday_present::wallet_files::StickFile;
 use faraday_text::Text;
 
 use crate::BackupFlow;
 use crate::kind::Step;
 use crate::plan::{PublicOn, Target, target_stick};
-use crate::wallet::Owed;
+use crate::sticks::Slot;
+use crate::wallet::{OnStick, Owed, WalletPart};
 
 impl BackupFlow {
     /// The stick the plan names for a wallet's public files, and no other in its place: a stick they
@@ -46,17 +50,45 @@ impl BackupFlow {
         self.public = public;
     }
 
+    /// The files made for the sticks at places go to them: each stick is given those of the things the
+    /// plan, mapped as `m`, keeps on it, beside its vault or alone.
+    pub(crate) fn assign_stick_files(&mut self, m: &Mapped, files: Vec<StickFile>) {
+        let part = self.wallet.get_or_insert_with(WalletPart::blank);
+        let reads = files
+            .iter()
+            .filter_map(|f| Some((f.name.clone(), f.reads.clone()?)));
+        part.readback = reads.collect();
+        let files = files.into_iter().map(|f| OnStick {
+            what: what_code(f.what),
+            name: f.name,
+            sha: f.sha,
+        });
+        part.stick = files.collect();
+        for s in &mut self.slots {
+            for name in kept_on(&part.stick, m, s.target) {
+                if !s.files.contains(&name) {
+                    s.files.push(name);
+                }
+            }
+        }
+    }
+
     /// The plan became `a`, mapped as `m`, past the lock: the public files go to the stick it names
-    /// for them now, and a stick given other files than it had is to write again.
+    /// for them now, each file made for a place to the stick that keeps it there now, and a stick
+    /// given other files than it had is to write again.
     pub(crate) fn files_moved(&mut self, a: &Answers, m: &Mapped) {
         let on = self
             .wallet_public_target()
             .filter(|_| public_stick_on(a, m));
+        let stick = self.wallet.as_ref().map_or(&[][..], |w| &w.stick);
         for s in &mut self.slots {
             let mut files = s.files.clone();
-            files.retain(|n| !self.public.contains(n));
-            if on == Some(s.target) {
-                files.extend(self.public.iter().cloned());
+            files.retain(|n| !self.public.contains(n) && !stick.iter().any(|f| f.name == *n));
+            let public = self.public.iter().filter(|_| on == Some(s.target)).cloned();
+            for name in public.chain(kept_on(stick, m, s.target)) {
+                if !files.contains(&name) {
+                    files.push(name);
+                }
             }
             let same = files.len() == s.files.len() && files.iter().all(|n| s.files.contains(n));
             if !same {
@@ -64,6 +96,55 @@ impl BackupFlow {
                 s.written = None;
             }
         }
+    }
+
+    /// The SHA-256 the wallet's public file `name` was handed over with, wherever the plan keeps it;
+    /// none for a name the plan has no public file of.
+    pub(crate) fn public_sha(&self, name: &Text) -> Option<[u8; 32]> {
+        let w = self.wallet.as_ref()?;
+        let public = w
+            .public
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, sha)| *sha);
+        public.or_else(|| w.stick.iter().find(|f| f.name == *name)?.sha)
+    }
+
+    /// Whether the stick of `slot`, which takes `files`, takes no secret with them: it is the one the
+    /// public files go on. A public file the plan keeps at a place may stand beside a secret there.
+    pub(crate) fn takes_no_secret(&self, slot: usize, files: &[Text]) -> bool {
+        let stick = self.wallet.as_ref().map_or(&[][..], |w| &w.stick);
+        let target = self.slots.get(slot).map(|s| s.target);
+        let on_it = self.wallet.is_some() && target == self.wallet_public_target();
+        let kept_there = |n: &Text| stick.iter().any(|f| f.name == *n);
+        let mut files = files.iter();
+        on_it || files.any(|n| self.public.contains(n) && !kept_there(n))
+    }
+
+    /// Whether the stick of `slot` is given a file of seed `s`, named `name` in lower case.
+    pub(crate) fn gives_seed(&self, slot: &Slot, s: usize, name: &str) -> bool {
+        let stick = self.wallet.as_ref().map_or(&[][..], |w| &w.stick);
+        slot.files.iter().any(|n| {
+            // A file made for a place's stick is known by the thing of the plan it is; a wallet may be
+            // named like its key.
+            let made = stick.iter().find(|f| f.name == *n);
+            match made.map(|f| faraday_plan::what_read(&f.what)) {
+                Some(what) => what.and_then(seed_of) == Some(s),
+                None => !self.public.contains(n) && n.contains(name),
+            }
+        })
+    }
+
+    /// Whether the stick at `at` is given every file `what` was made as, and there is one.
+    fn has_stick_files(&self, m: &Mapped, at: At, what: What) -> bool {
+        let mut names = self
+            .wallet
+            .iter()
+            .flat_map(|w| made_as(&w.stick, what))
+            .peekable();
+        let mut slots = self.slots.iter();
+        let slot = slots.find(|s| target_stick(&m.map, s.target) == Some(at));
+        names.peek().is_some() && slot.is_some_and(|s| names.all(|n| s.files.contains(n)))
     }
 
     /// Works out what the plan `a`, mapped as `m`, keeps on a stick that this flow has no file for.
@@ -74,12 +155,16 @@ impl BackupFlow {
                 _ => target_stick(&m.map, t) == Some(at),
             })
         };
-        let named = |at: At, what: faraday_plan::What| Owed {
+        let named = |at: At, what: What| Owed {
             on: on(at),
             file: Some(what.label(shape, "")),
         };
-        let mut owed: Vec<Owed> = m.files_not_made().map(|(at, w)| named(at, w)).collect();
-        for what in faraday_plan::holds_at(&m.map, At::Files) {
+        let mut owed: Vec<Owed> = m
+            .files_not_made()
+            .filter(|&(at, w)| !self.has_stick_files(m, at, w))
+            .map(|(at, w)| named(at, w))
+            .collect();
+        for what in holds_at(&m.map, At::Files) {
             let seed = what.words_file_seed().and_then(|i| shape.seeds.get(i));
             if seed.is_some_and(|s| !self.has_seed_file(&s.name)) {
                 owed.push(named(At::Files, what));
@@ -174,4 +259,30 @@ impl BackupFlow {
             }
         }
     }
+}
+
+/// The seed a file at a place is of.
+fn seed_of(what: What) -> Option<usize> {
+    let string = faraday_plan::codex32::string_of(what).map(|(i, _)| i);
+    what.seed_stick_file_seed().or(string)
+}
+
+/// The names of the files, of those made for `stick`s at places, that the plan mapped as `m` keeps on
+/// the stick `target`.
+fn kept_on(stick: &[OnStick], m: &Mapped, target: Target) -> Vec<Text> {
+    let at = target_stick(&m.map, target);
+    at.into_iter()
+        .flat_map(|at| holds_at(&m.map, at))
+        .filter(|what| is_file(*what))
+        .flat_map(|what| made_as(stick, what).cloned())
+        .collect()
+}
+
+/// The names of the files `what` was made as.
+fn made_as(stick: &[OnStick], what: What) -> impl Iterator<Item = &Text> {
+    let code = what_code(what);
+    stick
+        .iter()
+        .filter(move |f| f.what == code)
+        .map(|f| &f.name)
 }

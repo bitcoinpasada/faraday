@@ -181,7 +181,9 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   (`FlowPress::CancelNot`): the dialog goes and the step stays (04 §12.6.5, V29). The flow's
   dialog is otherwise the one the flow declares, placed by the fill where Cancel does not ask:
   the wallet confirmation sheet (`ShowFlow::confirm_line`, DESIGN §4, F254), whose Back and Escape are
-  its Cancel; else a question the flow itself waits on (`ShowFlow::question`: Child keys' "Record
+  its Cancel; else **Save without encryption?** for a secret file the flow is about to save plain
+  (`ShowFlow::plain_line`, DESIGN's Secret out row, F129), whose Escape is its Cancel; else a question
+  the flow itself waits on (`ShowFlow::question`: Child keys' "Record
   it as a child seed?", the backup flow's "Check {stick} later?", Make a new wallet's "Discard this
   key?" over another slot opened while the making holds rolls or words), a basic dialog over the step, its
   head filled with what it asks about where it names it and its lines one paragraph each, whose

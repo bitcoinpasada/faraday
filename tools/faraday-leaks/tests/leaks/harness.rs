@@ -338,6 +338,21 @@ pub fn add_key_with_passphrase(run: &mut Run, words: &str, passphrase: &str) {
 
 /// A key added from one line of the form `form` (an extended private key, a hex seed).
 pub fn add_line_key(run: &mut Run, form: faraday_forms::Form, line: &str) {
+    typed_in_the_form(run, form, line);
+    run.touch_where(|p| p.kind() == "faraday-add-key.Recover");
+    answer_published(run);
+}
+
+/// A key added from its codex32 `string`, which Add share takes and the strings of its set in the
+/// open vaults complete.
+pub fn add_codex32_key(run: &mut Run, string: &str) {
+    typed_in_the_form(run, faraday_forms::Form::Codex32, string);
+    run.touch_where(|p| p.kind() == "faraday-add-key.Part");
+    answer_published(run);
+}
+
+/// Add a key opened on the form `form`, with `line` typed in it.
+fn typed_in_the_form(run: &mut Run, form: faraday_forms::Form, line: &str) {
     open_tool(run, faraday_kernel::Tool::AddKey);
     let ways = |press| {
         device(faraday_device::Press::Keys(
@@ -351,8 +366,6 @@ pub fn add_line_key(run: &mut Run, form: faraday_forms::Form, line: &str) {
     }
     run.touch_where(form_press);
     run.typed(line);
-    run.touch_where(|p| p.kind() == "faraday-add-key.Recover");
-    answer_published(run);
 }
 
 fn answer_published(run: &mut Run) {

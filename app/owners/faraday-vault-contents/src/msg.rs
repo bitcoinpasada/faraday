@@ -66,6 +66,9 @@ pub enum Msg {
     /// A vault was kept: its Load sheet is offered when it holds something the session lacks.
     #[withheld]
     Offer(VaultId),
+    /// The import's vault was kept: `Offer`, over the page the import is on.
+    #[withheld]
+    OfferImported(VaultId),
     /// A page of another owner wants what this open vault holds: its Load sheet over that page.
     #[withheld]
     OfferHere(VaultId),

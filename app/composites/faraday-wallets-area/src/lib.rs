@@ -6,6 +6,7 @@
 )]
 
 mod asked;
+mod backups;
 mod flows;
 #[cfg(test)]
 mod held_tests;
@@ -23,6 +24,7 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use asked::{Ask, Asker};
+pub use faraday_backups_list::{Receipt as BackupsReceipt, Visit as BackupsVisit};
 pub use flows::InProgress;
 pub use model::{Body, Over};
 pub use msg::{Msg, Out, Press};

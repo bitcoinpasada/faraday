@@ -72,6 +72,17 @@ impl CarryField for faraday_port::storage::StickId {
     }
 }
 
+/// A SHA-256.
+impl CarryField for faraday_port::storage::Sha256 {
+    fn put(&self, out: &mut Vec<u8>) {
+        self.0.put(out);
+    }
+
+    fn take(bytes: &mut &[u8]) -> Option<Self> {
+        <[u8; 32]>::take(bytes).map(Self)
+    }
+}
+
 /// A key's fingerprint.
 impl CarryField for faraday_bip::keys::Fingerprint {
     fn put(&self, out: &mut Vec<u8>) {

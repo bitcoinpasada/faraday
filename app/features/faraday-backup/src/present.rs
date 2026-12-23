@@ -15,7 +15,7 @@ use crate::checklist::{Kind, Row, Title};
 use crate::codex32::C32Onward;
 use crate::kef::KefOnward;
 use crate::state::Stage;
-use crate::{Answer, BackUp, ItemState, KeepPress, Press, Refusal, Step};
+use crate::{Answer, BackUp, ItemState, KeepPress, PlainPress, Press, Refusal, Step};
 
 /// An item's title, in words.
 pub(crate) fn title_text(t: &Title) -> Text {
@@ -65,6 +65,13 @@ impl Worded for Refusal {
             Refusal::FileNotWritten(file) => {
                 Line::Filled(Text::fill(EN.backup_file_not_written, &[file.as_str()]))
             }
+            Refusal::FileNotMade(file) => {
+                Line::Filled(Text::fill(EN.backup_file_not_made, &[file.as_str()]))
+            }
+            Refusal::StringNotHere(share, set) => Line::Filled(Text::fill(
+                EN.c32_vault_missing,
+                &[share.as_str(), set.as_str()],
+            )),
             Refusal::FileNeedsKey(file) => {
                 Line::Filled(Text::fill(EN.backup_file_needs_key, &[file.as_str()]))
             }
@@ -297,6 +304,27 @@ impl ShowFlow for BackUp {
             tick: |i, n| Press::Keep(KeepPress::Tick(i, n)),
             save: Press::Keep(KeepPress::Save),
             cancel: Press::Keep(KeepPress::Cancel),
+        })
+    }
+
+    /// A seed's file for a stick at a place, before it is let out unencrypted.
+    fn plain_line(
+        &self,
+        view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::PlainLine<Press>> {
+        let ask = self.plain_asked()?;
+        let noun = faraday_kernel::medium::Words::of(&EN, view.facts.medium).noun();
+        let place = self.old_place_name(ask.place);
+        Some(faraday_present::PlainLine {
+            plain: faraday_kernel::Plain {
+                name: ask.name.clone(),
+                on: Text::fill(EN.plain_stick_at, &[noun, place.as_str()]),
+                keep: Text::of(noun),
+                then: faraday_kernel::Then::Plan,
+            },
+            hold: Press::Plain(PlainPress::Hold),
+            cancel: Press::Plain(PlainPress::Cancel),
         })
     }
 
