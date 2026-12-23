@@ -133,12 +133,29 @@ impl State {
         (state, starts)
     }
 
+    /// Back up's state and the backup flow's, for the backup model test.
+    #[cfg(feature = "test-support")]
+    #[must_use]
+    pub fn backups_for_tests(&self) -> (&faraday_backup::State, &faraday_backup_flow::State) {
+        (&self.backup, &self.backup_flow)
+    }
+
     /// Whether a GPG key's backup flow is in progress, which Tools' GPG key tile resumes.
     #[must_use]
     pub fn gpg_resumable(&self) -> bool {
         self.backup_flow
             .inner()
             .resumable(faraday_backup_flow::Kind::Gpg)
+    }
+
+    /// Whether `page`'s step has a press that draws the system's randomness.
+    #[must_use]
+    pub fn draws_at_press(&self, page: crate::Page) -> bool {
+        match page {
+            crate::Page::Backup => self.backup.inner().draws_at_press(),
+            crate::Page::BackupFlow => self.backup_flow.inner().draws_at_press(),
+            _ => false,
+        }
     }
 
     /// The guide's section of the step the page on show stands at: a flow's step, none where the
@@ -169,6 +186,19 @@ impl State {
             ),
             _ => false,
         }
+    }
+
+    /// Whether the Sweep sheet can open on the private key `code` holds and lose no other: costs
+    /// what reading a WIF costs.
+    ///
+    /// # Errors
+    /// Why it cannot.
+    pub fn takes_sweep(
+        &self,
+        code: &[u8],
+        cx: &faraday_kernel::Ctx<'_>,
+    ) -> Result<(), faraday_seeds::SweepProblem> {
+        faraday_seeds::takes_card(&self.seeds, code, cx)
     }
 
     /// Whether the Sweep sheet is up, over whatever page is shown.

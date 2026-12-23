@@ -9,6 +9,7 @@ use faraday_text::secret::SecretText;
 
 use crate::{CameraChild, Device, Msg, Out, State};
 
+mod card_ways;
 mod convert_scan;
 mod decode_scan;
 mod key_copy;
@@ -18,6 +19,14 @@ mod sweep_scan;
 mod vault_changed;
 mod vault_offers;
 mod word_list_keys;
+
+/// The camera's answer to the scan's `n`th ask: `stream` runs.
+fn camera_on(n: u32, stream: faraday_port::AskId) -> Msg {
+    Msg::Scan(faraday_scan::Msg::Answered(
+        faraday_app_test::nth_ticket(n),
+        Ok(stream),
+    ))
+}
 
 /// Runs a message and every message it queues, as the runtime does, and gives what went up.
 fn settle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Vec<Out> {
@@ -414,26 +423,29 @@ fn a_tool_another_area_holds_opens_its_page() {
 #[test]
 fn the_session_panes_add_a_key_and_backups_open_their_pages() {
     use faraday_present::SessionPress as S;
-    let view = TestView::device().with_selftest_passed();
+    let view = TestView::demo()
+        .with_selftest_passed()
+        .with_loaded_wallet(faraday_testkit::kits()[0].clone());
     let cx = view.ctx();
+    let add = || Msg::Session(S::AddKey(cx.view.session.wallets()[0].id));
     let mut state = State::start(&mut Carried::empty(), &cx).0;
     let opened = |outs: &[Out]| match outs {
         [Out::Open(page)] => Some(*page),
         _ => None,
     };
     assert!(matches!(
-        opened(&settle(&mut state, Msg::Session(S::AddKey), &cx)),
+        opened(&settle(&mut state, add(), &cx)),
         Some(crate::Page::Keys(faraday_keys_area::Page::Entry))
     ));
     assert!(matches!(
         opened(&settle(&mut state, Msg::Session(S::Backups), &cx)),
         Some(crate::Page::Wallets(faraday_wallets_area::Page::Backups))
     ));
-    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &cx.view).is_none());
+    assert!(Device::refuses(&state, &add(), &cx.view).is_none());
     let stuck = TestView::device()
         .with_selftest_passed()
         .with_stick_attached();
-    assert!(Device::refuses(&state, &Msg::Session(S::AddKey), &stuck.ctx().view).is_some());
+    assert!(Device::refuses(&state, &add(), &stuck.ctx().view).is_some());
     assert!(Device::refuses(&state, &Msg::Session(S::Backups), &stuck.ctx().view).is_none());
 }
 
@@ -1406,17 +1418,6 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         assert!(matches!(fx.outs.as_slice(), [Out::Open(p)] if *p == crate::Page::Wallets(page)));
         assert!(matches!(fx.thens.as_slice(), [Msg::Wallets(_)]));
     }
-    // The Found panel's Load of a seed several files make goes back to Files, on its own page.
-    let fx = seen(Device::update(
-        &mut state,
-        Msg::Offered(Offer::LoadTogether(id)),
-        &cx,
-    ));
-    assert!(fx.outs.is_empty());
-    assert!(matches!(
-        fx.thens.as_slice(),
-        [Msg::Files(faraday_files_area::Msg::LoadTogether(f))] if *f == id
-    ));
     // The area draws exactly the offers the device routes.
     for offer in [
         Offer::Sign(id),
@@ -1440,12 +1441,12 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
         Offer::AddToVault(id),
         Offer::ShowQr(id),
         Offer::BackUp(id),
-        Offer::MakeWallet(id),
+        Offer::MakeWallet(id, faraday_bip::keys::Fingerprint([1; 4])),
+        Offer::MakeWatchOnly(id),
         Offer::Unlock(id),
         Offer::ViewContents(id),
         Offer::LoadWithKeys(id, 2),
         Offer::Lock(id),
-        Offer::LoadTogether(id),
     ] {
         // A vault file's lines go up to the vault owner instead (`vault_ask`), never both ways.
         let up = crate::update::vault_ask(offer).is_some();
@@ -1454,7 +1455,7 @@ fn a_file_offer_reaches_the_feature_that_takes_the_file() {
     }
 }
 
-/// Invariant: With a stick in, a file's offer that takes its seed or key (Load, Restore, Check a backup, Open code, Spend from the words) waits under the Pull sheet and goes on once the stick is out; one that takes no secret goes on at once.
+/// Invariant: With a stick in, a file's offer that takes its seed or key (Load, Restore, Check a backup, Open code, Spend from the words, a seed made a wallet) waits under the Pull sheet and goes on once the stick is out; one that takes no secret goes on at once.
 /// Regression: The offer opened its page with the stick in and was refused there, so the press had to be made again.
 /// Owner: app
 #[test]
@@ -1479,6 +1480,7 @@ fn an_offer_that_takes_a_secret_waits_for_the_stick_to_be_pulled() {
         Offer::CheckBackup(id),
         Offer::OpenCode(id),
         Offer::SpendFromWords(id),
+        Offer::MakeWallet(id, faraday_bip::keys::Fingerprint([1; 4])),
     ] {
         let fx = seen(Device::update(&mut state, Msg::Offered(offer), &with.ctx()));
         assert!(fx.outs.is_empty(), "no page opens yet");
@@ -1812,11 +1814,7 @@ fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {
         generation: 1,
         n: 2,
     };
-    let _ = settle(
-        &mut state,
-        Msg::Scan(faraday_scan::Msg::Streaming(stream)),
-        &cx,
-    );
+    let _ = settle(&mut state, camera_on(1, stream), &cx);
     let code = |stream| {
         Msg::CameraFact(CameraFact::Code {
             stream,

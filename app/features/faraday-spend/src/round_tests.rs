@@ -303,3 +303,38 @@ fn a_partial_that_does_not_verify_is_offered_sign_again() {
         labels(&flow, &tv)
     );
 }
+
+/// Invariant: A spend that opens a MuSig2 round says its Nonces and Sign steps lead to a press that draws the system's randomness, and no earlier step does.
+/// Regression: The small panel's menu offered no Add randomness before a round's secret nonces were drawn.
+/// Owner: app
+#[test]
+fn a_rounds_nonce_and_sign_steps_draw_at_their_press() {
+    let unsigned = musig_unsigned().expect("a MuSig2 spend");
+    for (step, draws) in [
+        (Step::Transaction, false),
+        (Step::Nonces, true),
+        (Step::Sign, true),
+    ] {
+        let (_, flow) = at(unsigned.clone(), step);
+        assert_eq!(flow.inner().draws_at_press(), draws, "{:?}", step.index());
+    }
+}
+
+/// Invariant: A MuSig2 spend gets its aggregate signature, and is finished, only once every participant's partial signature is in: with one missing no input is signed, and with all of them it is.
+/// Regression: The aggregate is made from the partials that are there, so the input reads as signed by a signature no node accepts; or it is never made, and a spend everyone signed never finishes.
+/// Owner: app
+#[test]
+fn a_musig2_spend_is_finished_only_with_every_partial_in() {
+    // Seed 3's partial is in from its last pass.
+    let (bytes, mut rounds) = all_nonces();
+    let two = musig_pass(0, &bytes, &mut rounds[0], [0; 32]).expect("seed 1 signs");
+    let three = musig_pass(1, &two, &mut rounds[1], [0; 32]).expect("seed 2 signs");
+    // The last signer wrote the aggregate too: left out, as by one that writes its partial alone.
+    let three = crate::review_tests::tweaked(&three, |p| p.inputs[0].tap_key_sig = None);
+    for (bytes, all) in [(two, false), (three, true)] {
+        let (_, flow) = at(bytes, Step::Transaction);
+        let spend = &flow.inner().open().expect("opened").work.spend;
+        assert_eq!(spend.psbt.inner().inputs[0].tap_key_sig.is_some(), all);
+        assert_eq!(spend.finished.is_some(), all);
+    }
+}

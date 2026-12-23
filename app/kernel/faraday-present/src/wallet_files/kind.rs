@@ -76,12 +76,6 @@ const ROWS: [Row; 15] = [
 ];
 
 impl PublicFile {
-    /// The kind a wire value names; `None` for a value that names none.
-    #[must_use]
-    pub fn from_wire(n: u8) -> Option<Self> {
-        ROWS.iter().map(|r| r.kind).find(|k| *k as u8 == n)
-    }
-
     /// The wire value of the kind.
     #[must_use]
     pub fn wire(self) -> u8 {

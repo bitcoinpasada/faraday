@@ -30,7 +30,7 @@ use faraday_keys::operations::{
     WordsForm, codex32_random_len, codex32_seed, seed_xor_random_len, slip39_random_len,
     slip39_seed,
 };
-use faraday_keys::vault::{self, Names, OpenVaults, SEAL_RANDOM_LEN};
+use faraday_keys::vault::{self, OpenVaults, SEAL_RANDOM_LEN};
 use faraday_keys::{Keys, Reveal};
 use faraday_vault::records::{field, kind, words_payload};
 use faraday_vault::{Cost, Record};
@@ -471,27 +471,6 @@ proptest! {
     }
 }
 
-/// The names the app writes, as the strings hold them.
-fn names() -> Names {
-    let s = |t: &'static str| t;
-    Names {
-        group_keys: s("Seeds"),
-        group_wallets: s("Wallets"),
-        group_notes: s("Notes"),
-        group_sheets: s("Sheets"),
-        group_gpg: s("GPG keys"),
-        group_secure_boot: s("Secure Boot"),
-        group_wallet_shares: s("Wallet shares"),
-        group_passphrases: s("Passphrases"),
-        group_shares: s("Codex32 shares"),
-        title_key: s("Key {fingerprint}"),
-        title_note: s("Note"),
-        title_passphrase: s("Passphrase for {for}"),
-        title_share: s("Codex32 share for {for}"),
-        title_secure_boot: s("Secure Boot keys"),
-    }
-}
-
 /// The cheapest cost a vault is made at: 8 MiB, one pass, one lane.
 const COST: Cost = Cost {
     memory_kib: 8192,
@@ -530,7 +509,6 @@ proptest! {
         let file = vault::create(&c, salt, "Test", COST, &pass, &[7u8; SEAL_RANDOM_LEN], None)
             .expect("a vault");
         let mut store = OpenVaults::default();
-        store.set_names(names());
         let (id, _) = store.unlock(&c, file, &pass).expect("opens");
         store.insert(
             id,

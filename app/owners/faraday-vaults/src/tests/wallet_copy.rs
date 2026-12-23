@@ -5,7 +5,7 @@ use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::vaults::{
-    self, Change, CopyStop, CopyVault, PutRefusal, WalletCopied, WalletCopy,
+    self, Change, CopyStop, CopyVault, PutRefusal, WalletCopied, WalletCopy, wallet_same,
 };
 use faraday_kernel::{AnyChange, ChangeId, Ctx, Done, KeyId, route};
 use faraday_keys::fp_text;
@@ -153,6 +153,7 @@ impl Round {
         let ask = WalletCopy {
             checksum: Text::of(policy.checksum()),
             id: Some(policy.id()),
+            same: Some(wallet_same(&policy)),
             name: Text::of("Savings"),
             vaults,
             shape,
@@ -189,6 +190,7 @@ impl Round {
         let ask = WalletCopy {
             checksum: self.ask.checksum.clone(),
             id: self.ask.id,
+            same: self.ask.same.clone(),
             name: self.ask.name.clone(),
             vaults: self.ask.vaults.clone(),
             shape: self.ask.shape.clone(),
@@ -524,7 +526,7 @@ fn a_passphrase_goes_only_into_the_vault_the_plan_keeps_it_in() {
     assert_eq!(round.keys_with(1, [field::KEY_PASSPHRASE]), vec![[false]]);
 }
 
-/// Invariant: a key this flow put into an added vault, which the plan no longer puts there, is taken out of it.
+/// Invariant: a key this flow put into an added vault, which the plan no longer puts there, is taken out of it while another vault holds it too, and stays where nothing else does.
 /// Regression: what the flow said the vault held before it was not read, so its own record counted as the person's and the key stayed where the plan does not show it.
 /// Owner: app
 #[test]
@@ -534,7 +536,31 @@ fn a_key_the_flow_put_there_goes_when_the_plan_no_longer_does() {
     round.holds(0, key(2, None));
     round.held_nothing_before(0);
     assert!(round.copy(&view.ctx()).is_ok());
+    assert_eq!(round.keys_with(0, [field::KEY]).len(), 2);
+    let store = &mut round.state.open.store;
+    store.insert(round.holder, key(2, None)).expect("room");
+    assert!(round.copy(&view.ctx()).is_ok());
     assert_eq!(round.keys_with(0, [field::KEY]).len(), 1);
+}
+
+/// Invariant: of two added vaults that hold one key the plan no longer puts in either, one keeps it where nothing else holds it.
+/// Regression: each was the other's second copy as the vaults were read, so both went and the key was in no place.
+/// Owner: app
+#[test]
+fn the_last_copy_of_a_key_in_two_added_vaults_stays() {
+    let view = TestView::device().with_selftest_passed();
+    let mut round = Round::new(&view, &[0, 0], false);
+    for n in [0, 1] {
+        round.holds(n, key(2, None));
+        round.held_nothing_before(n);
+    }
+    assert!(round.copy(&view.ctx()).is_ok());
+    let left = |n| round.keys_with(n, [field::KEY]).len();
+    assert_eq!(
+        left(0) + left(1),
+        3,
+        "the plan's key in each, and one of the other"
+    );
 }
 
 /// Invariant: a key the plan no longer puts in an added vault stays while the vault keeps a record of another wallet.

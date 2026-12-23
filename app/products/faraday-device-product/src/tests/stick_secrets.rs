@@ -22,7 +22,7 @@ fn stick() -> faraday_port::storage::StickId {
 }
 
 /// The product with an empty stick at hand, not plugged in, on a display of `size`.
-fn with_a_stick_at_hand(kit: &Kit, size: (u16, u16, u16)) -> Run {
+pub(super) fn with_a_stick_at_hand(kit: &Kit, size: (u16, u16, u16)) -> Run {
     let mut run = Run::start_kit(&kit.0, size.0, size.1, size.2);
     plug(&mut run, false);
     run.watch_text();
@@ -30,7 +30,7 @@ fn with_a_stick_at_hand(kit: &Kit, size: (u16, u16, u16)) -> Run {
 }
 
 /// The stick put in, or pulled.
-fn plug(run: &mut Run, put_in: bool) {
+pub(super) fn plug(run: &mut Run, put_in: bool) {
     run.fixtures.input(&[Scripted::Stick(stick(), put_in)]);
     run.settle();
     run.rest();
@@ -482,6 +482,9 @@ fn add_a_keys_words_and_passphrase_take_no_typing_with_a_stick_in() {
             "{size:?}: the passphrase takes no key"
         );
         plug(&mut run, false);
+        // The words' grid again: the page stands at the passphrase, further down.
+        run.bring_where(add_key(|a| matches!(a, faraday_add_key::Press::Field)));
+        run.rest();
         let out = page_texts(&run);
         keyboard(&mut run, "g");
         assert_ne!(

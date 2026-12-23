@@ -10,7 +10,7 @@ use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    FileKind, FileView, Found, FoundSeed, FoundWallet, FoundXpub, WalletView,
+    FileKind, FileView, Found, FoundSeed, FoundWallet, FoundXpub, TimestampFile, WalletView,
 };
 use faraday_kernel::{FileId, WalletId};
 use faraday_keys::Keys;
@@ -30,6 +30,8 @@ pub(crate) struct Gives {
     xpub: Option<GivenXpub>,
     /// What a PSBT says: its signatures and what its first input spends.
     psbt: Option<PsbtSeen>,
+    /// What the file is to Check a timestamp (`crate::timestamp`).
+    pub(crate) timestamp: TimestampFile,
 }
 
 impl Gives {
@@ -273,11 +275,12 @@ pub(crate) fn assemble(
             continue;
         }
         match found.seeds.iter_mut().find(|s| s.fingerprint == seed) {
-            Some(s) => s.files.push(view.id),
+            Some(s) => s.sets.push(vec![view.id]),
             None => found.seeds.push(FoundSeed {
                 fingerprint: seed,
                 label: stem(view.name.as_str()),
-                files: vec![view.id],
+                sets: vec![vec![view.id]],
+                beside: Vec::new(),
                 loaded: false,
             }),
         }
@@ -289,16 +292,14 @@ pub(crate) fn assemble(
             .find(|s| s.fingerprint == t.fingerprint)
         {
             Some(s) => {
-                for f in &t.files {
-                    if !s.files.contains(f) {
-                        s.files.push(*f);
-                    }
-                }
+                s.sets.extend(t.sets.iter().cloned());
+                s.beside.extend(&t.beside);
             }
             None => found.seeds.push(FoundSeed {
                 fingerprint: t.fingerprint,
                 label: t.label.clone(),
-                files: t.files.clone(),
+                sets: t.sets.clone(),
+                beside: t.beside.clone(),
                 loaded: false,
             }),
         }
@@ -314,7 +315,8 @@ pub(crate) fn assemble(
             None => found.seeds.push(FoundSeed {
                 fingerprint: key.fingerprint,
                 label: key.label.clone(),
-                files: Vec::new(),
+                sets: Vec::new(),
+                beside: Vec::new(),
                 loaded: true,
             }),
         }

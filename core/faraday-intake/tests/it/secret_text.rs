@@ -113,3 +113,46 @@ fn a_secret_never_prints_what_it_holds() {
     let shown = format!("{t:?}");
     assert!(!shown.contains("abandon"), "{shown}");
 }
+
+/// Invariant: A line beside public keys that is a private key, or has one in it after a label, is a secret in every form a reader names, and a line of public things is none: an account key, a transaction id, a public Nostr key, a name.
+/// Regression: A Nostr private key under an account key was no secret to the classifier, so the file was held as a public key and a lock kept it.
+/// Owner: domain
+#[test]
+fn a_line_beside_a_public_key_is_known_for_a_secret() {
+    use faraday_intake::secret_piece;
+    let c = crate::common::compute();
+    let nsec = "nsec1vl029mgpspedva04g90vltkh6fvh240zqtv9k0t9af8935ke9laqsnlfe5";
+    let wif = "L1aW4aubDFB7yfras2S1mN3bqg9nwySY8nkoLmJebSLD5BWv3ENZ";
+    for secret in [
+        nsec,
+        &nsec.to_uppercase(),
+        wif,
+        &"0123".repeat(12),
+        "-----BEGIN PGP PRIVATE KEY BLOCK-----",
+        "ur:crypto-seed/oeadgdstaslplabghydrpfmkbggufgludprfgmaotpiecffltnlpqdenos",
+    ] {
+        assert!(secret_piece(&c, secret), "{secret}");
+        assert!(secret_piece(&c, &format!("key: {secret}")), "{secret}");
+    }
+    for public in [
+        "npub10elfcs4fr0l0r8af98jlmgdh9c8tcxjvz9qkw038js35mp4dma8qzvjptg",
+        "f4184fc596403b9d638783cf57adfe4c75c605f6356fbc91338530e9831e9e16",
+        "nsec1 is my other key",
+        "Savings",
+    ] {
+        assert!(!secret_piece(&c, public), "{public}");
+    }
+}
+
+/// Invariant: Twelve words in a row of one list are a seed's, over however many lines and whatever their checksum, and eleven are not.
+/// Regression: An Electrum seed, an aezeed or a seed with a word wrong beside an account key was read past, and the file held as public.
+/// Owner: domain
+#[test]
+fn twelve_words_of_a_list_in_a_row_are_a_seeds() {
+    use faraday_intake::seed_run;
+    let words =
+        "wild father tree among universe such mobile favorite target dynamic credit identify";
+    assert!(seed_run(core::iter::once(words)));
+    assert!(seed_run(words.split(' ')));
+    assert!(!seed_run(words.split(' ').skip(1)));
+}

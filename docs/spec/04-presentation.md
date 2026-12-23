@@ -764,7 +764,8 @@ pub enum Placement { Stacked, Beside, OneColumn }
   that differs (or is the first, or is of an anchor drawn again after a frame that did not draw
   it) is routed as its message before the next event, and the frame is drawn once more.
   Facts that change again in that second frame are sent only after the next event; in debug builds
-  that is an assertion ("layout settles in one frame"). Held by the runtime and a runtime test.
+  that is an assertion ("layout settles in one frame"). The frame a completed hold's press leads
+  to is a first frame (05 §2.5). Held by the runtime and a runtime test.
 - An `Anchor` is declared once and belongs to one crate: each feature, composite and product lists in
   its `ANCHORS` every anchor it draws (its pages, sheets, scrolls and holds); a number worked out (a
   scroll per round, a key per device) is declared by one entry of its scope; no anchor is listed twice
@@ -848,6 +849,7 @@ clock (`MotionStore::scroll_region`), and a hold held to its end sends its press
   state. Turned down: an offset in each feature's state, set by a message per pan event.
 - Built: a pan (a trackpad or a finger past the slop) follows the fingers and stretches like rubber past an end; a lift coasts on at the speed the last moves saw, or springs a stretch back, advanced from the frame clock (`MotionStore::{pan_region, release_region, advance}`); no key sets off a hold (V31): Tab passes over one, and Enter or Space on one sends nothing.
 - Built: a region whose content is wider than its view (`Extent::across`, the codex32 worksheet) also pans across: `Input::Scroll` and `Wheel` carry `dx` beside `dy` (a trackpad's sideways part, Shift with the wheel, a finger's drag, and Left and Right where no typed line takes them), the runtime moves the region's across entry at once and within its content (`MotionStore::pan_across`), and the region draws a bar along its foot, which fades as the vertical one does. A region that fits across ignores `dx`. A view that keeps one thing in sight brings it in only when it changes (`Ui::follow_across`), so a person can pan away from it.
+- Built: a region whose content becomes shorter than it is scrolled comes back to its end in the same frame, on a page and on a sheet (`Runtime::back_to_their_ends`).
 - Built: a wheel, a finger or a key goes to the region of the top layer under it that can still move that way, the innermost first (`MotionStore::can_move`, a glide under way counted): a region at its end passes the move to the region outside it, so a sheet with a scroll area of its own does not hold the page, and only where none can does the innermost with room keep it (it stretches under a finger).
 - Built: Reduce motion (`Settings::appearance.motion` Off) makes a sheet or menu fully in on its first frame, the overlay bar go without fading, and a pan stop at an end with no coast or stretch; a wheel notch and the arrow keys, Page Up/Down, Home and End glide a region to the offset a jump would reach (`MotionStore::glide_region`), or jump under Reduce motion.
 
@@ -1304,6 +1306,7 @@ pub struct More<'s, A> {
   rightmost of them), then the mode pill at the end of the first line. It is drawn where `first`
   or `last` has a row or a tool went in, and not otherwise. A tool goes in, in the order of
   `goes`, while the bar's tools would reach the way back's target, the mode pill keeping its room;
+  a tool marked `folds` is in the menu even where it fits;
   in the menu the tools that went in stand between `first` and `last`, in their order in `tools`.
   Its press and its rows are the model's; only which tools went in is the kit's. Held by the
   model's types and kit tests of the top app bar (a tool that does not fit is a row of the menu
@@ -1670,7 +1673,7 @@ on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like ever
 or a message), with no constructor and no default without it; the frame lists the secret ones
 drawn (`FrameOut::secret_typed`), and with a stick in the runtime gives them no key (06's gate
 row). It also
-names the field's `KeyKind` (text, words, hex, path, address, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
+names the field's `KeyKind` (text, words, hex, path, address, text whose keyboard waits for a press, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
 so Tab finishes a word on a Latin list alone). `KeyFn::root(typing)` declares
@@ -1727,10 +1730,13 @@ A key goes, in order:
 - **Rule V30.** No feature, composite or area routes keys by page or step: the root sends a key
   to the focused field, and the field's `keys` names the press, one press per field. Held by
   `lint-layers`' ratchet (`tools/lint-layers-v30.json`, counts only fall): each `KeyFn::root()`
-  in an app crate and each call of `pass_model(` (the passphrase wrapper that declares no route)
-  is a field off the route.
-  **Open:** the pages still on `KeyFn::root()` or `pass_model(` route by page through
-  `Root::input`.
+  in an app crate is a field off the route. A passphrase's model takes its route
+  (`pass_model_keyed`): there is none without.
+  What a page types with no field drawn (Add randomness's coins and cards, a key made on Make a wallet's card, the codex32 worksheet's
+  entry, the dice entry's number of rolls) still comes through `Root::input`, by page.
+  Scan's read card declares none (`KeyFn::root()`) and needs none: its masked field shows what was
+  read and takes no typing.
+  **Open:** the word list's search, whose sheet takes every key.
 - **Rule K20.** The on-screen keyboard is drawn by the screen template alone. On the one-column
   layouts it rises while the focus is on a field that takes typing, and on a press on a bar that
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,
@@ -1739,7 +1745,9 @@ A key goes, in order:
   while typing goes somewhere, a ⋮ row (Show keyboard, Hide keyboard) where the bar has no room:
   hidden there, it stays down until a field is pressed, Show keyboard is, or the page is left. A
   path's keyboard that is never asked for (`KeyKind::PathByHand`, Explore's path box) comes up by
-  the button alone. A letter typed with Shift on turns it off
+  the button alone, and that of a field on a page with more to press that it would cover
+  (`KeyKind::TextOnPress`: Set the time, Core wallet's passphrase, Add a key's passphrase, the codex32 identifier, rolls
+  beside the dice faces) by a press on the field or the button. A letter typed with Shift on turns it off
   (`Keys::press`): the keyboard sends its own press after the field's (`Ui::keyboard_follows`);
   the address keyboard's Shift, which is base58, stays on. Its keys are
   the `keys` of the field typing goes to (the ring's field before the one drawn focused), its
@@ -1751,16 +1759,16 @@ A key goes, in order:
   top and foot (`FocusAt::follow_by`); on the wide layout, where the keyboard stands over the
   page's foot, the view ends at the keyboard's top (`FrameOut::keyboard_top`) and a region
   whose view runs under it scrolls that much further; a scroll the person makes after is not
-  undone (DESIGN §4's keyboard). It is not drawn over a sheet with no field of
+  undone until a press puts the caret in the field again (DESIGN §4's keyboard). It is not drawn over a sheet with no field of
   its own; under a dialog with a field of its own (on the small panel too, where it takes the foot)
   the dialog stands in the room above it (`Ui::above_keyboard`), its actions within reach. No key of a field's keyboard shows or hides it; Shift, the symbol layer
-  and the small panel's Show and Hide are the product's. Built for the device product: the screen
+  and the small panel's Show and Hide are the product's, each product's app keeping them in the device composite's `Osk`. Built for the device product and Faraday Demo, in the Starter too: the screen
   template adds the bar's keyboard button to the tools while typing goes somewhere (on the small
   panel its press is Show or Hide, and its ⋮ row says which), and on the wide layout draws it again
   in the top row over a
   sheet with a field of its own, left of the window's close, where the scrim covers the bar (Change
-  passphrase's dialog); a lock puts the keyboard away too, and the field typing goes to is kept above it as on the small panel; not built: Faraday Demo's
-  keyboard. Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
+  passphrase's dialog); a lock puts the keyboard away too, and the field typing goes to is kept above it as on the small panel.
+  Held by `lint-layers` (the keyboard organism drawn outside the screen template) and product tests that
   type on the Pi's panel by drawn keys, after Tab as well, and see the field typed into above
   the keyboard.
 

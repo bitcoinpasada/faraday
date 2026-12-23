@@ -2,7 +2,7 @@ use faraday_kernel::session::AddRefusal;
 use faraday_kernel::{Ending, FileId, FlowMsg, Message, Ticket, WalletId};
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::Typed;
 use faraday_present::Pressed;
 
 use crate::Step;
@@ -16,10 +16,10 @@ pub type Msg = FlowMsg<Step, Own>;
 pub enum Own {
     /// A press of the flow's own.
     Press(Press),
-    /// A key of the computer's keyboard: the character is the passphrase's, so the variant is
+    /// A key typed: the character is the passphrase's, so the variant is
     /// withheld from the log.
     #[withheld]
-    Key(Key),
+    Key(Typed),
     /// The session's answer to the chosen file's bytes asked for, under the ticket of the ask:
     /// none where the file is gone.
     #[withheld]
@@ -93,6 +93,9 @@ pub enum Press {
     Stick,
     /// The passphrase field's box and eye.
     Pass(pass::Press),
+    /// A key typed in the passphrase field, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    PassKey(Typed),
     /// This active pair, by its place in the list, goes to Wallets.
     Take(usize),
     /// The sheet's hold: the wallet of several keys comes in.
@@ -107,6 +110,9 @@ pub enum Press {
 
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
-        Own::Press(press)
+        match press {
+            Press::PassKey(t) => Own::Key(t),
+            other => Own::Press(other),
+        }
     }
 }

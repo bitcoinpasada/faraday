@@ -171,7 +171,7 @@ impl BackupFlow {
                 });
             } else if let Some(w) = self.wallet.as_ref().filter(|_| self.kind.is_wallet()) {
                 let lacks = w.lacks.iter().find(|(u, _)| *u == v);
-                return Err(Problem::NotWhole(v, lacks.map(|(_, need)| need.clone())));
+                return Err(Problem::NotWhole(v, lacks.map(|(_, lack)| lack.clone())));
             } else {
                 return Err(Problem::NoVault(v));
             }
@@ -735,10 +735,21 @@ impl BackupFlow {
         };
         if let Some(at) = w.pending.iter().position(|(n, _)| *n == meant) {
             let (_, sha) = w.pending.remove(at);
-            w.done.push((name, sha));
+            w.done.push((name.clone(), sha));
         }
-        w.queue.remove(0);
+        let (slot, len) = (w.slot, w.queue.remove(0).len);
         w.vaults_open.retain(|n| *n != meant);
+        // The stick is known again with the file this flow put on it, whatever name the vault has
+        // when it is sealed once more.
+        let bound = self.slots.get_mut(slot).and_then(|s| s.bound.as_mut());
+        let read = self.live.reading.as_mut().filter(|r| r.id == stick);
+        for listing in [bound.map(|b| &mut b.listing), read.map(|r| &mut r.listing)]
+            .into_iter()
+            .flatten()
+        {
+            listing.retain(|(n, _)| *n != name);
+            listing.push((name.clone(), len));
+        }
         self.next_file(cx)
     }
 
@@ -776,6 +787,25 @@ impl BackupFlow {
         }
         self.live.problem = Some(p);
         FlowFx::<BackupFlow>::none()
+    }
+
+    /// A vault was locked by itself: a stick that stayed in is read again where its card asks for it,
+    /// refused before for what its vault was locked without, or written and to be written again.
+    pub(crate) fn stick_again(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let slot = self.write_slot();
+        let asked = |r: &Reading| {
+            matches!(r.problem, Some(Problem::NotWhole(..))) || r.bound && Some(r.slot) == slot
+        };
+        let again = self.live.writing.is_none() && self.live.reading.as_ref().is_some_and(asked);
+        let was = again.then(|| self.live.reading.take()).flatten();
+        let fx = self.sticks_at_write(cx);
+        // The computer lists a stick as it was put in: what this flow wrote to it since is known here.
+        if let (Some(was), Some(r)) = (was, self.live.reading.as_mut())
+            && was.id == r.id
+        {
+            r.listing = was.listing;
+        }
+        fx
     }
 
     /// Every file written and read back: the stick counts, with the time only a checked clock

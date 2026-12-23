@@ -43,7 +43,7 @@ pub(super) fn with_files(tag: &str, files: &[(&str, &[u8])]) -> (Run, Kit) {
     );
     run.rest();
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     run.fixtures.input(&[Scripted::Stick(

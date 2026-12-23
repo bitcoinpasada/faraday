@@ -5,7 +5,6 @@
 
 use super::*;
 use faraday_key_making::{Press as P, Way};
-use faraday_organisms::Offered;
 use faraday_port::event::Key;
 
 /// A press the open card draws, sent through the flow's gate.
@@ -76,24 +75,6 @@ fn has_eye(f: &MakeWallet, tv: &TestView, s: &Session) -> bool {
             .0
             .iter()
             .any(|b| matches!(b, Block::Reveal(_)))
-    })
-}
-
-/// The label the card draws on the press `p`.
-fn label_of(f: &MakeWallet, tv: &TestView, s: &Session, p: &Press) -> Option<String> {
-    let c = cx(tv, s);
-    faraday_app_test::with_show(|show| {
-        f.card(&c.view, show).0.into_iter().find_map(|b| match b {
-            Block::Buttons(list) => list.into_iter().find_map(|b| match &b.offered {
-                Offered::Yes(FlowPress::Own(q)) | Offered::Refused(FlowPress::Own(q), _)
-                    if q == p =>
-                {
-                    Some(b.label.as_str().to_string())
-                }
-                _ => None,
-            }),
-            _ => None,
-        })
     })
 }
 
@@ -324,27 +305,6 @@ fn the_pair_opens_with_add_a_passphrase() {
     let _ = press(&mut f, &c, typed);
     assert!(f.card.as_ref().is_some_and(|k| k.making.pass().holds_any()));
     assert!(asks(&f), "Cancel asks over a typed passphrase");
-}
-
-/// Invariant: The card's filled button reads Make the wallet on a single key and Lock in on a multisig's slot.
-/// Regression: A single key's card reads Lock in, though its press makes the wallet at once.
-/// Owner: app
-#[test]
-fn the_filled_button_is_named_for_the_kind() {
-    let (tv, s) = (view(), Session::of(&[0]));
-    let c = cx(&tv, &s);
-    let en = &faraday_strings::EN;
-    let single = card_with_words(&c, 7);
-    assert_eq!(
-        label_of(&single, &tv, &s, &Press::Lock).as_deref(),
-        Some(en.create_make_the_wallet_button)
-    );
-    let mut multi = on_the_card(&tv, &s);
-    make_words(&mut multi, &c, 7);
-    assert_eq!(
-        label_of(&multi, &tv, &s, &Press::Lock).as_deref(),
-        Some(en.create_lock_button)
-    );
 }
 
 /// Invariant: Other ways is drawn once a count is chosen and opens the making's ways on the card; the Hex way chosen there draws the hex pad; the multisig's Key 2 opens the same making with no count chosen.

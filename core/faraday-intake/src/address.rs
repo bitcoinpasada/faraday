@@ -42,11 +42,16 @@ pub fn read(text: &str, net: Network) -> Option<Result<Address, Refusal>> {
         Err(faraday_codec::bip21::Error::Malformed) => return Some(Err(Refusal::UriMalformed)),
     };
     let Ok(addr) = t.parse::<Address<NetworkUnchecked>>() else {
+        // A bech32 address may be written in capitals (BIP 173), as a QR code holds it; one in
+        // both cases is no address.
+        let capitals = !t.bytes().any(|b| b.is_ascii_lowercase());
         let whole = t.len() >= 26
             && t.bytes().all(|b| b.is_ascii_alphanumeric())
-            && Network::ALL
-                .iter()
-                .any(|&n| faraday_bip::address::is_address_prefix(t, n));
+            && Network::ALL.iter().any(|&n| {
+                faraday_bip::address::is_address_prefix(t, n)
+                    || capitals
+                        && faraday_bip::address::is_bech32_prefix(&t.to_ascii_lowercase(), n)
+            });
         if whole {
             return Some(Err(Refusal::ChecksumFails));
         }

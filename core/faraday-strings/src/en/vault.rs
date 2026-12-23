@@ -719,6 +719,15 @@ macro_rules! words_vault {
     vaults_entries_inline: "entries",
     /// Error in `vault_scanned_entry`.
     vaults_not_a_totp_setup: "Not a TOTP setup code",
+    /// Note under a read card's way into a vault: a passphrase is typed on another vault's Unlock,
+    /// or that vault is being unlocked.
+    vaults_unlock_in_use: "Finish or leave the Unlock under way in Vaults first",
+    /// The same: Make a new vault is begun.
+    vaults_create_in_use: "Finish or cancel Make a new vault first",
+    /// The same: a GPG key is being restored or made.
+    vaults_gpg_in_use: "Finish or cancel the GPG key under way in Vaults first",
+    /// The same: an entry or a note is being typed.
+    vaults_form_in_use: "Save or cancel what is typed in the vault first",
     /// Error in `vault_prompt_go`.
     vaults_a_passphrase: "A passphrase of 8 characters or more",
     /// Text in `vault_unlock_check`. `{}`: `self.medium.noun()`.
@@ -979,8 +988,14 @@ macro_rules! words_vault {
     vault_trimmed_child: "BIP-85 origin removed",
     /// Toast when Remove does nothing because the vault changed under the dialog.
     vault_trim_refused: "Nothing was removed. The vault changed.",
-    /// Toast when Save to a stick writes nothing because the vault changed under its popup.
+    /// Toast when Save to a stick writes nothing because the vault changed under its popup; and the
+    /// line under an entry's or a note's form when its Save writes nothing for that reason.
     vault_save_changed: "Nothing was saved. The vault changed.",
+    /// Toast when an entry, a note or a vault's name half typed goes because something else was
+    /// opened or its vault closed.
+    vault_typed_lost: "What was typed was not saved.",
+    /// Toast when a passphrase typed for a key loads nothing because the vault changed meanwhile.
+    vault_load_changed: "Nothing was loaded. The vault changed.",
     /// Toast after an entry is added.
     vault_entry_added: "Entry added",
     /// Toast after an entry is changed.

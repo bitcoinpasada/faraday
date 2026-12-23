@@ -637,11 +637,10 @@ fn ticks_waiting(state: &mut State, notice: &Notice<'_>) -> Effects<Msg, Out> {
 fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let msg = match page {
         Page::Wallets => Msg::Wallets(faraday_wallets::Msg::Key(key)),
-        Page::CoreWallet => Msg::CoreImport(FlowMsg::Own(faraday_core_import::Own::Key(key))),
         Page::CheckAddress => Msg::Check(FlowMsg::Own(faraday_addresses::CheckOwn::Field(
             faraday_text_field::Msg::Key(key),
         ))),
-        // The flow's own key route: the xpub field, the card's passphrase pair or its pad.
+        // The entry of a key made on the card, typed with no field: rolls, flips, Enter.
         Page::Create => Msg::Create(FlowMsg::Own(faraday_create::Own::Key(key))),
         Page::Explore => match state.addresses.explore_tab() {
             faraday_addresses::Tab::Path => Msg::Addresses(faraday_addresses::Msg::PathField(
@@ -652,9 +651,10 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             )),
             faraday_addresses::Tab::Addresses => return Effects::none(),
         },
-        // The DNS boxes, and the backup's codex32 fields, take their keys by their own route,
-        // not by page.
-        Page::WalletsStart
+        // The DNS boxes, the backup's codex32 fields and Core wallet's passphrase take their keys
+        // by their own route, not by page.
+        Page::CoreWallet
+        | Page::WalletsStart
         | Page::Backup
         | Page::Restore
         | Page::Silent
@@ -989,6 +989,16 @@ pub(crate) fn restore_out(out: faraday_restore::Out) -> Route<Msg, Out> {
         R::Lock => Route::Up(Out::LockAsk),
         // The descriptor row's code: the QR sheet opens over the flow.
         R::Code(of, text) => Route::Up(Out::Code(of, text)),
+        // The keys ticked on the confirmation sheet are the wallet's key checks.
+        R::Ticked {
+            wallet,
+            from,
+            ticks,
+        } => Route::To(Msg::Registered {
+            wallet,
+            from,
+            ticks,
+        }),
         // Done's ways on: Back up begins on the wallet, Make a new wallet from it, or its page.
         R::BackUp(wallet) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::Begin {
@@ -1292,9 +1302,6 @@ fn returned(m: faraday_backup_flow::Marked) -> faraday_backup::Returned {
         phrased: m.phrased,
         kef: m.kef,
         parts: m.parts,
-        strings: m.strings,
-        skipped: m.skipped,
-        vaults: m.vaults,
         files: m.files,
     }
 }
@@ -1306,6 +1313,7 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
         answers: h.answers,
         checksum: h.checksum,
         id: h.id,
+        same: h.same,
         name: h.name,
         held: h.held,
         base: h.base,
@@ -1330,9 +1338,6 @@ fn handed(h: faraday_backup::Handover) -> faraday_backup_flow::Handed {
             phrased: h.phrased,
             kef: h.kef,
             parts: h.parts,
-            strings: h.strings,
-            skipped: h.skipped,
-            vaults: h.vaults,
             files: h.files,
         },
     }

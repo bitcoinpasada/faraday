@@ -227,6 +227,9 @@ impl Leak {
     /// When the built value holds no copy of `form` before the drop.
     #[must_use]
     pub fn wiped<T>(form: &[u8], make: impl FnOnce() -> T) -> bool {
+        // The list's own copy of `form` is made disarmed, or an armed caller's scan counts it
+        // as the value's.
+        Leak::disarm();
         let before = Leak::watch_only(vec![form.to_vec()]);
         Leak::arm();
         let held = Box::new(make());

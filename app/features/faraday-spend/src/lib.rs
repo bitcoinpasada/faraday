@@ -38,9 +38,13 @@ mod words;
 mod work;
 
 #[cfg(test)]
+mod collect_tests;
+#[cfg(test)]
 mod finish_tests;
 #[cfg(test)]
 mod nonce_tests;
+#[cfg(test)]
+mod others_tests;
 #[cfg(test)]
 mod outbox_tests;
 #[cfg(test)]
@@ -58,11 +62,14 @@ mod rule_tests;
 #[cfg(test)]
 mod sign_tests;
 #[cfg(test)]
+mod source_tests;
+#[cfg(test)]
 mod tests;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
+pub use held::spends_from;
 pub use kind::{Kind, Step, needed, opens_round};
 pub use model::Model;
 pub use msg::{Msg, Out, Own, Press};

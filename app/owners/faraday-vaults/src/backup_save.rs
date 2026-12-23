@@ -5,16 +5,14 @@
 //! order refuses before anything is written; a refusal names the vault.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_bip::policy::WalletId;
 use faraday_kernel::vaults::{
-    BackupLock, BackupRefusal, BackupRefused, BackupSave, BackupSaved, LockRefused, Need,
-    PlanRefusal, PlanSave, PutRefusal, SaveFrom, ShareText, VaultRecord, first_missing, no_longer,
-    read_vault, vault_others, vault_token, vault_tokens,
+    BackupLock, BackupRefusal, BackupRefused, BackupSave, BackupSaved, Gap, Known, KnownRecord,
+    LockRefused, LockVault, Name, Need, Part, PlanRefusal, PlanSave, PutRefusal, SaveFrom,
+    ShareText, first_barred, first_missing, goes, read_vault, vault_holds, wallet_same,
 };
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys::vault::{Staged, VaultId};
 use faraday_keys::{Part as Kept, Reveal};
-use faraday_text::Text;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
@@ -53,7 +51,8 @@ pub(crate) fn save(
     } else {
         None
     };
-    let (_, held) = read(state, v, cx);
+    save.bars.same = save.wallet.clone();
+    let held = holds_now(state, v, cx);
     if let Some(why) = first {
         let saved = BackupSaved {
             holds: held,
@@ -75,23 +74,32 @@ pub(crate) fn save(
         }
         None => Ok(()),
     });
-    if result.is_ok() {
-        let needs: Vec<&Need> = save.parts.iter().map(|p| &p.0).collect();
-        let gone = no_longer(&needs, &save.wrote);
-        wrote |= take_out(state, v, save.wallet, &gone, cx);
-        // One of them another wallet's record needs stays, and is the vault's own from here on.
-        save.wrote.retain(|t| !gone.contains(t));
+    let mut holds = holds_now(state, v, cx);
+    let needs: Vec<Need> = save.parts.iter().map(|p| p.0.clone()).collect();
+    // Nothing goes out while anything the plan puts here is not in.
+    let whole = result.is_ok() && first_missing(&needs, &holds).is_none();
+    let out = |h: &KnownRecord| goes(&needs, &save.bars, &save.wrote, h);
+    if whole && take_out(state, v, cx, &out) {
+        wrote = true;
+        holds = holds_now(state, v, cx);
     }
-    let (_, holds) = read(state, v, cx);
+    let had = held.iter().filter(|h| h.known != Known::Another);
+    let had: Vec<&Name> = had.map(|h| &h.name).collect();
     let mut ours = save.wrote;
-    ours.extend(holds.iter().filter(|t| !held.contains(t)).cloned());
-    ours.retain(|t| holds.contains(t));
+    ours.extend(
+        holds
+            .iter()
+            // One put in the place of another secret of its name is new here.
+            .filter(|h| h.known != Known::Another && !had.contains(&&h.name))
+            .map(|h| h.name.clone()),
+    );
+    ours.retain(|n| names(&holds, n));
     ours.dedup();
-    let lacks = save.parts.iter().find(|p| !p.0.is_held(&holds));
-    let stopped = match (result, lacks) {
+    let stopped = match (result, first_missing(&needs, &holds)) {
         (Err(why), _) => refused(why),
-        (Ok(()), Some((need, _))) => refused(BackupRefusal::Lacks(need.part)),
-        (Ok(()), None) => None,
+        (Ok(()), Some(gap)) => refused(BackupRefusal::Lacks(gap)),
+        (Ok(()), None) => first_barred(&needs, &save.bars, &holds, &ours)
+            .and_then(|_| refused(BackupRefusal::Holds)),
     };
     let fx = if wrote {
         put_told(state, Some(v), cx)
@@ -106,29 +114,35 @@ pub(crate) fn save(
     (saved, fx)
 }
 
-/// Costs what `read_vault` costs. The records of open vault `v`, read, and what they are told by.
-fn read(state: &State, v: VaultId, cx: &Ctx<'_>) -> (Vec<VaultRecord>, Vec<Text>) {
-    let store = &state.open.store;
-    let network = cx.view.session.keys().network();
-    let read = read_vault(store, cx.compute, network, v, &|t| {
+/// Whether a record of `held` is called `name`.
+fn names(held: &[KnownRecord], name: &Name) -> bool {
+    held.iter().any(|h| h.name == *name)
+}
+
+/// Costs what `read_vault` costs. The records of open vault `v`, read.
+fn read(state: &State, v: VaultId, cx: &Ctx<'_>) -> Vec<faraday_kernel::vaults::VaultRecord> {
+    let keys = cx.view.session.keys();
+    read_vault(&state.open.store, cx.compute, keys, v, &|t| {
         faraday_intake::wallet::described(cx.compute, t)
-    });
-    let tokens = vault_tokens(store, v, &read);
-    (read, tokens)
+    })
+}
+
+/// Costs what `read_vault` costs. What open vault `v` holds of what a backup may write.
+fn holds_now(state: &State, v: VaultId, cx: &Ctx<'_>) -> Vec<KnownRecord> {
+    vault_holds(&read(state, v, cx))
 }
 
 /// Each part the vault, which holds `held`, lacks, put into it; the plan is saved after them.
 fn write(
     state: &mut State,
     save: &BackupSave,
-    held: &[Text],
+    held: &[KnownRecord],
     cx: &Ctx<'_>,
     wrote: &mut bool,
 ) -> Result<(), BackupRefusal> {
     let v = save.vault;
     for (need, from) in &save.parts {
-        if need.is_held(held) && !another_passphrase(state, v, from, cx) && !wants_less(save, need)
-        {
+        if need.is_held(held) && !wants_less(save, need) {
             continue;
         }
         let staged = match from {
@@ -146,10 +160,7 @@ fn write(
                     .map(Staged::Held)
             }
             SaveFrom::String(fp, index) => string(*fp, *index, cx).map(Staged::Held),
-            SaveFrom::Share(share) => {
-                *wrote |= drop_share(state, v, save.wallet, share.number, cx);
-                Some(Staged::Made(share_record(share)))
-            }
+            SaveFrom::Share(share) => Some(Staged::Made(share_record(share))),
             SaveFrom::Wallet(wallet) => match wallet_record(state, v, *wallet, cx) {
                 Ok(record) => record.map(Staged::Made),
                 Err(Unsaved::Put(why)) => return Err(BackupRefusal::Put(why)),
@@ -158,8 +169,19 @@ fn write(
                 }
             },
         };
-        if let Some(staged) = staged {
-            put(state, v, staged, cx, wrote)?;
+        let Some(staged) = staged else { continue };
+        put(state, v, staged, save.replace, cx, wrote)?;
+        // What the new one takes the place of goes once it is in.
+        match (from, &need.is) {
+            (SaveFrom::Share(share), _) => {
+                *wrote |= drop_shares(state, v, &save.wallet, share, cx);
+            }
+            (SaveFrom::String(..), Some(is)) => {
+                *wrote |= take_out(state, v, cx, &|h| {
+                    h.name == *is && h.known == Known::Another
+                });
+            }
+            _ => {}
         }
     }
     Ok(())
@@ -172,34 +194,53 @@ fn save_the_plan(
     ids: &[VaultId],
     cx: &Ctx<'_>,
 ) -> Result<(), BackupRefusal> {
+    let keepers = keepers(state, plan, ids, cx);
+    let saved = save_plan(state, plan, ids, &keepers, cx);
+    saved.map(|_| ()).map_err(BackupRefusal::Plan)
+}
+
+/// Costs a parse per plan record. Those of the open vaults `ids` that keep a plan of the wallet.
+fn keepers(state: &State, plan: &PlanSave, ids: &[VaultId], cx: &Ctx<'_>) -> Vec<VaultId> {
     let store = &state.open.store;
     let keeps = |o: &VaultId| {
         !faraday_vault_seal::plan::ours(store, cx.compute, *o, &plan.policy).is_empty()
     };
-    let keepers: Vec<VaultId> = ids.iter().copied().filter(keeps).collect();
-    save_plan(state, plan, ids, &keepers, cx).map_err(BackupRefusal::Plan)
+    ids.iter().copied().filter(keeps).collect()
 }
 
-/// Whether the vault keeps for the key a passphrase that is not the one it is loaded with.
-fn another_passphrase(state: &State, v: VaultId, from: &SaveFrom, cx: &Ctx<'_>) -> bool {
-    let SaveFrom::Passphrase(fp) = from else {
-        return false;
-    };
-    let keys = cx.view.session.keys();
-    let store = &state.open.store;
-    keys.position(*fp).is_some_and(|k| {
-        !store
-            .records(v)
-            .of(kind::PASSPHRASE)
-            .any(|(_, r)| store.passphrase_record_is(r, keys, k))
-    })
+/// The plan as it is at Lock and write, into each of its open vaults `found` that is to keep a copy
+/// of it and each open vault that kept one; those the answers leave out of keeping it lose theirs.
+/// One it could not be written into is found to lack it.
+fn lock_plan(
+    state: &mut State,
+    vaults: &[LockVault],
+    mut plan: PlanSave,
+    found: &[VaultId],
+    cx: &Ctx<'_>,
+) {
+    let mut ids = found.to_vec();
+    let keepers = keepers(
+        state,
+        &plan,
+        &state.open.store.ids().collect::<Vec<_>>(),
+        cx,
+    );
+    ids.extend(keepers.iter().filter(|v| !found.contains(v)));
+    for (vault, &v) in vaults.iter().zip(found) {
+        if vault.needs.iter().any(|n| n.part == Part::Plan) {
+            plan.flow.push(v);
+        } else {
+            plan.left_out.push(v);
+        }
+    }
+    let _ = save_plan(state, &plan, &ids, &keepers, cx);
 }
 
 /// Whether what the vault holds for `need` is more than the plan asks and this backup's own: the
 /// record asked for goes in, and that one is taken out after it.
 fn wants_less(save: &BackupSave, need: &Need) -> bool {
-    need.more.as_ref().is_some_and(|t| save.wrote.contains(t))
-        && need.is.as_ref().is_some_and(|t| !save.wrote.contains(t))
+    need.more.as_ref().is_some_and(|n| save.wrote.contains(n))
+        && need.is.as_ref().is_some_and(|n| !save.wrote.contains(n))
 }
 
 /// String `index` of key `fp`'s codex32 set, as its record.
@@ -223,36 +264,33 @@ fn share_record(s: &ShareText) -> Record {
         .with(field::SHARE_WALLET, s.wallet.as_bytes())
 }
 
-/// This wallet's share of number `n`, told by the wallet and never by its name, taken out: another
-/// text of it takes its place.
-fn drop_share(state: &mut State, v: VaultId, wallet: WalletId, n: u8, cx: &Ctx<'_>) -> bool {
+/// Every other text of this wallet's share `new`, told by the wallet and its number and never by its
+/// name, taken out: the new one takes its place.
+fn drop_shares(state: &mut State, v: VaultId, wallet: &str, new: &ShareText, cx: &Ctx<'_>) -> bool {
     let store = &mut state.open.store;
     store.remove_where(v, |r| {
         r.kind() == kind::WALLET_SHARE
-            && r.public(field::SHARE_NUMBER) == Some(&[n][..])
+            && r.public(field::SHARE_NUMBER) == Some(&[new.number][..])
+            && r.public_text(field::SHARE) != Some(&*new.text)
             && r.public_text(field::SHARE_WALLET)
                 .and_then(|t| faraday_intake::wallet::described(cx.compute, t))
-                .is_some_and(|p| p.id() == wallet)
+                .is_some_and(|p| *wallet_same(&p) == *wallet)
     }) > 0
 }
 
-/// Costs what `read_vault` costs. What this backup itself wrote into the vault and the plan no
-/// longer puts there, taken out: never a record the vault held before, never a key while the vault
-/// holds a record of another wallet, never the plan, which its own save sees to.
-fn take_out(state: &mut State, v: VaultId, wallet: WalletId, gone: &[Text], cx: &Ctx<'_>) -> bool {
-    if gone.is_empty() {
-        return false;
-    }
-    let (reads, _) = read(state, v, cx);
-    let shared = !vault_others(&reads, &|p| p.id() == wallet).is_empty();
-    let records = state.open.store.records(v);
+/// Costs what `read_vault` costs. The records of open vault `v` that `out` says, by what was read of
+/// each, taken out; never the plan's.
+fn take_out(
+    state: &mut State,
+    v: VaultId,
+    cx: &Ctx<'_>,
+    out: &dyn Fn(&KnownRecord) -> bool,
+) -> bool {
+    let reads = read(state, v, cx);
     let at: Vec<usize> = reads
         .iter()
-        .filter(|r| r.kind != kind::PLAN && !(r.kind == kind::KEY && shared))
-        .filter(|r| {
-            let token = records.get(r.at).and_then(|x| vault_token(x, r));
-            token.is_some_and(|t| gone.contains(&t))
-        })
+        .filter(|r| r.kind != kind::PLAN)
+        .filter(|r| r.held.as_ref().is_some_and(out))
         .map(|r| r.at)
         .collect();
     for &i in at.iter().rev() {
@@ -269,10 +307,11 @@ fn put(
     state: &mut State,
     v: VaultId,
     staged: Staged,
+    also: bool,
     cx: &Ctx<'_>,
     wrote: &mut bool,
 ) -> Result<(), BackupRefusal> {
-    match put_staged(state, Some(v), staged, false, cx) {
+    match put_staged(state, Some(v), staged, also, cx) {
         Ok(_) => {
             *wrote = true;
             Ok(())
@@ -282,17 +321,22 @@ fn put(
     }
 }
 
-/// Costs what `read_vault` costs per vault of the plan. Lock and write's question: every vault of
-/// the plan is open, can be sealed and holds what the plan puts in it. Each then counts as changed
+/// Costs what `read_vault` costs, twice per vault of the plan, and what a plan's save costs. Lock
+/// and write's question: every vault of the plan is open, can be sealed and holds what the plan
+/// puts in it; the plan itself is saved into them first (`main`'s `plan_save_with`), so that an
+/// older copy of a vault takes it as it is now. Each then counts as changed
 /// (`main`'s `bump`), so that the lock that follows writes its file whether or not it was changed
 /// since it was opened; a refusal marks none.
-pub(crate) fn lock(state: &mut State, ask: &BackupLock, cx: &Ctx<'_>) -> Result<(), LockRefused> {
+pub(crate) fn lock(state: &mut State, ask: BackupLock, cx: &Ctx<'_>) -> Result<(), LockRefused> {
+    let BackupLock { vaults, plan } = ask;
     let mut found = Vec::new();
-    for vault in &ask.vaults {
+    // A copy held at Open this copy? is not open: the lock closes it unread.
+    let held = state.open.held.as_ref().map(|h| h.vault.id);
+    for vault in &vaults {
         let store = &state.open.store;
         let open = store
             .ids()
-            .find(|&v| store.vault_id(v) == Some(vault.id))
+            .find(|&v| store.vault_id(v) == Some(vault.id) && held != Some(v))
             .ok_or(LockRefused::NotOpen(vault.number))?;
         let refused = |why| LockRefused::Vault(state.open.label_of(open).unwrap_or_default(), why);
         if state.seal.sealing() || store.read_only(open).is_some() {
@@ -305,11 +349,22 @@ pub(crate) fn lock(state: &mut State, ask: &BackupLock, cx: &Ctx<'_>) -> Result<
             }
             None => {}
         }
-        let (_, holds) = read(state, open, cx);
-        if let Some(part) = first_missing(&vault.needs, &holds) {
-            return Err(LockRefused::Lacks(vault.number, part));
+        let holds = holds_now(state, open, cx);
+        match first_missing(&vault.needs, &holds) {
+            None | Some(Gap::Missing(Part::Plan)) => {}
+            Some(gap) => return Err(LockRefused::Lacks(vault.number, gap)),
+        }
+        if first_barred(&vault.needs, &vault.bars, &holds, &vault.wrote).is_some() {
+            return Err(LockRefused::Holds(vault.number));
         }
         found.push(open);
+    }
+    lock_plan(state, &vaults, plan, &found, cx);
+    for (vault, &open) in vaults.iter().zip(&found) {
+        let holds = holds_now(state, open, cx);
+        if let Some(gap) = first_missing(&vault.needs, &holds) {
+            return Err(LockRefused::Lacks(vault.number, gap));
+        }
     }
     for v in found {
         state.open.edited(v);

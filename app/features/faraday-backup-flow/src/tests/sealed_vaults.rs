@@ -3,15 +3,17 @@
 
 use faraday_app_test::TestView;
 use faraday_kernel::shared::Changed;
-use faraday_kernel::vaults::{self, Part, SealedCopy, key_token, plan_token, wallet_token};
+use faraday_kernel::vaults::{self, Known, KnownRecord, Name, Part, SealedCopy, Unread};
 use faraday_kernel::{Carried, Notice, StepFlow};
 use faraday_keys::vault::OpenVaults;
+use faraday_plan::text::plan_digest;
+use faraday_plan::{At, What};
 use faraday_text::Text;
 
 use crate::BackupFlow;
 use crate::kind::{Kind, Step};
-use crate::sticks::{Problem, Subject};
-use crate::tests::plan_after_lock::{SEEDS, past_the_lock, written};
+use crate::sticks::{Lack, Problem, Subject};
+use crate::tests::plan_after_lock::{SEEDS, answers, at_lock, past_the_lock, written};
 
 /// The vault owner with `open` open, after a lock that sealed `sealed`.
 struct Owner {
@@ -57,7 +59,9 @@ fn after_a_lock(f: BackupFlow, salt: Option<[u8; 32]>) -> BackupFlow {
 }
 
 /// A file of vault `salt` a lock wrote, holding `holds`.
-fn copy(salt: [u8; 32], holds: Option<Vec<Text>>) -> SealedCopy {
+fn copy(salt: [u8; 32], holds: Option<Vec<Name>>) -> SealedCopy {
+    let plans = |n| KnownRecord::of(n, Known::Plans);
+    let holds = holds.map(|all| all.into_iter().map(plans).collect());
     SealedCopy {
         name: Text::of("a.kdbx"),
         sha: [3; 32],
@@ -110,7 +114,13 @@ fn a_vault_the_key_was_deleted_from_is_not_written() {
 fn refused(f: &BackupFlow) -> Option<(usize, Option<Part>)> {
     match f.sends(0, &TestView::device().ctx().view) {
         Ok(_) => None,
-        Err(Problem::NotWhole(v, need)) => Some((v, need.map(|n| n.part))),
+        Err(Problem::NotWhole(v, lack)) => Some((
+            v,
+            lack.map(|l| match l {
+                Lack::Need(n) | Lack::Unknown(n) => n.part,
+                Lack::Holds(part) => part,
+            }),
+        )),
         Err(other) => panic!("another refusal: {other:?}"),
     }
 }
@@ -120,11 +130,12 @@ fn refused(f: &BackupFlow) -> Option<(usize, Option<Part>)> {
 /// Owner: app
 #[test]
 fn a_wallets_vault_sealed_without_a_key_is_not_written() {
-    let id = "ab".repeat(32);
-    let public = || vec![wallet_token(&id), plan_token(&id)];
+    let same = "ab".repeat(16);
+    let plan = plan_digest(&answers(at_lock()).to_text(), &SEEDS.map(Text::of));
+    let public = || vec![Name::wallet(&same), Name::plan(&same, &plan)];
     let whole = || {
         let mut holds = public();
-        holds.push(key_token(SEEDS[0], false));
+        holds.push(Name::key(SEEDS[0], false));
         copy([9; 32], Some(holds))
     };
     let bare = copy([9; 32], Some(public()));
@@ -145,6 +156,31 @@ fn a_wallets_vault_sealed_without_a_key_is_not_written() {
     assert_eq!(refused(&f), None);
 }
 
+/// Invariant: A wallet's vault locked with a seed only another vault of the plan is to hold is written to no stick, and it can be written once a lock seals it without that seed.
+/// Regression: Only what the file lacked was asked, so a seed put into the vault after Lock and write went onto its stick beside the first, enough to spend with, and the backup read done.
+/// Owner: app
+#[test]
+fn a_wallets_vault_sealed_with_anothers_seed_is_not_written() {
+    let same = "ab".repeat(16);
+    let map = || {
+        let mut map = at_lock();
+        map.push((At::Vault(1), vec![What::Seed(1)]));
+        map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+        map
+    };
+    let plan = plan_digest(&answers(map()).to_text(), &SEEDS.map(Text::of));
+    let holds = |more: Option<Name>| {
+        let own = Name::key(SEEDS[0], false);
+        let all = [Name::wallet(&same), Name::plan(&same, &plan), own];
+        copy([9; 32], Some(all.into_iter().chain(more).collect()))
+    };
+    let begun = || past_the_lock(|h| h.answers = answers(map()));
+    let f = after_a_lock_of(begun(), Some(holds(Some(Name::key(SEEDS[1], false)))));
+    assert_eq!(refused(&f), Some((0, Some(Part::Seed(1)))));
+    let f = after_a_lock_of(f, Some(holds(None)));
+    assert_eq!(refused(&f), None);
+}
+
 /// Invariant: A file of a wallet's vault whose contents were not read is not written as the backup.
 /// Regression: A vault nobody looked into counted as holding everything the plan puts in it.
 /// Owner: app
@@ -152,4 +188,69 @@ fn a_wallets_vault_sealed_without_a_key_is_not_written() {
 fn a_wallets_vault_that_was_not_read_is_not_written() {
     let f = after_a_lock_of(past_the_lock(|_| {}), Some(copy([9; 32], None)));
     assert_eq!(refused(&f), Some((0, None)));
+}
+
+/// The plan of [`at_lock`] with the first seed's string C in its vault, a set of that seed rotated
+/// away, and what a file of that vault holds beside it.
+fn with_strings(string: Known, more: Vec<KnownRecord>) -> BackupFlow {
+    let same = "ab".repeat(16);
+    let mut map = at_lock();
+    map[3] = (At::Vault(0), vec![What::codex32_share(0, C), What::Wallet]);
+    let mut plan = answers(map);
+    plan.codex32 = vec![faraday_plan::codex32::C32 {
+        seed: 0,
+        k: 2,
+        length: 48,
+        indices: vec![C],
+        identifier: *b"cash",
+        unknown: 0,
+    }];
+    plan.rotated = vec![(0, 2, *b"past")];
+    let digest = plan_digest(&plan.to_text(), &SEEDS.map(Text::of));
+    let public = [Name::wallet(&same), Name::plan(&same, &digest)];
+    let mut holds: Vec<KnownRecord> = public
+        .into_iter()
+        .map(|n| KnownRecord::of(n, Known::Plans))
+        .collect();
+    let name = Name::string(SEEDS[0], 2, *b"cash", b'c');
+    holds.push(KnownRecord::of(name, string));
+    holds.extend(more);
+    let file = SealedCopy {
+        holds: Some(holds),
+        ..copy([9; 32], None)
+    };
+    after_a_lock_of(past_the_lock(|h| h.answers = plan), Some(file))
+}
+
+/// The number of string C.
+const C: usize = 24;
+
+/// Invariant: A vault file whose codex32 string was compared with nothing as it was locked is written to no stick, and one whose string was compared at Lock and write is, with no key loaded now.
+/// Regression: After the lock a string was told by its name alone, so an older copy of the vault, with the old set's string, went onto the stick.
+/// Owner: app
+#[test]
+fn a_string_not_known_as_it_was_locked_is_not_written() {
+    assert_eq!(refused(&with_strings(Known::Plans, Vec::new())), None);
+    let string = Some((0, Some(Part::String(0, C))));
+    let unread = Known::Unknown(Unread::NoKey);
+    assert_eq!(refused(&with_strings(unread, Vec::new())), string);
+    assert_eq!(refused(&with_strings(Known::Another, Vec::new())), string);
+}
+
+/// Invariant: A vault locked again after Lock and write with a string of a set rotated away, its key loaded now, is refused by that string's name; read with no key it is the plan's vault.
+/// Regression: The refusal named nothing and said to put back what the vault lacks, though it lacked nothing.
+/// Owner: app
+#[test]
+fn a_rotated_string_in_a_file_is_named() {
+    let old = |loaded| {
+        let name = Name::string(SEEDS[0], 2, *b"past", b'c');
+        let old = KnownRecord {
+            loaded,
+            ..KnownRecord::of(name, Known::Unknown(Unread::FewStrings))
+        };
+        with_strings(Known::Plans, vec![old])
+    };
+    let named = Some((0, Some(Part::OldString(0, C))));
+    assert_eq!(refused(&old(true)), named);
+    assert_eq!(refused(&old(false)), None);
 }

@@ -144,6 +144,8 @@ macro_rules! words_stick_files {
     vaults_unlock_a_vault: "Unlock a vault first",
     /// Text in `vault_add_file`. `{}`: `it.name`.
     vaults_is_in_the_vault_as_a_note: "{} is in the vault as a note",
+    /// Note of the same way, on a file of another kind. `{}`: `it.name`.
+    vaults_file_is_no_note: "{} is not text, so it is no note",
     /// Text in `vault_add_file`. `{}`: `it.name`.
     vaults_file_added_as_key: "{} is in the vault as a key",
     /// Text in `vault_add_file`. `{}`: `it.name`.

@@ -11,7 +11,7 @@ use faraday_kernel::{
 use faraday_pass_field as pass;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::Typed;
 use faraday_present::confirm::WalletConfirm;
 use faraday_text::secret::SecretText;
 
@@ -393,17 +393,20 @@ impl CoreImport {
             Press::Files => FlowFx::<CoreImport>::none().out(Out::Files),
             Press::Stick => FlowFx::<CoreImport>::none().out(Out::Stick),
             Press::File(id) => {
-                // A file chosen: what was read of another is dropped.
+                // A file chosen, on the card or in Files over a Result: what was read of another
+                // is dropped, and this one is read from the File card.
                 let Some(file) = cx.view.session.inbox().iter().find(|f| f.id == id) else {
                     return FlowFx::<CoreImport>::none();
                 };
                 self.name = file.name.clone();
+                self.at = Step::File;
                 *self.chosen = Some(id);
                 self.done = None;
                 self.gone = false;
                 self.confirm = None;
                 FlowFx::<CoreImport>::none()
             }
+            Press::PassKey(t) => self.key(t, cx),
             Press::Pass(p) => {
                 let _ = pass::update(&mut self.pass, pass::Msg::Press(p), cx);
                 FlowFx::<CoreImport>::none()
@@ -427,13 +430,13 @@ impl CoreImport {
         }
     }
 
-    /// One key of the computer's keyboard, for the passphrase field: Enter reads, a refused
+    /// One key typed, for the passphrase field: Enter reads, a refused
     /// character is said.
-    fn key(&mut self, key: Key, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
+    fn key(&mut self, Typed { key, by }: Typed, cx: &Ctx<'_>) -> FlowFx<CoreImport> {
         if self.at != Step::File || self.running() {
             return FlowFx::<CoreImport>::none();
         }
-        let _ = pass::update(&mut self.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+        let _ = pass::update(&mut self.pass, pass::Msg::Key(key, by.into()), cx);
         match self.pass.last() {
             pass::Last::Refused(why) => FlowFx::<CoreImport>::none().note(Toast::Pass(why)),
             pass::Last::Enter => match self.read(&cx.view) {
@@ -549,7 +552,7 @@ impl StepFlow for CoreImport {
                 }
                 self.press(p, cx)
             }
-            Own::Key(key) => self.key(key, cx),
+            Own::Key(t) => self.key(t, cx),
             Own::Taken { ticket, got } => self.taken(ticket, got, cx),
             Own::Read { ticket, done } => self.read_done(ticket, done),
             Own::Added { ticket, done } => self.added(ticket, done, cx),
@@ -581,6 +584,7 @@ impl StepFlow for CoreImport {
             Own::Press(Press::Pass(pass::Press::Eye)) => Allow::ALWAYS,
             Own::Press(
                 Press::Pass(_)
+                | Press::PassKey(_)
                 | Press::File(_)
                 | Press::Files
                 | Press::Stick
@@ -605,6 +609,7 @@ impl StepFlow for CoreImport {
         };
         match p {
             Press::Pass(_)
+            | Press::PassKey(_)
             | Press::Files
             | Press::Stick
             | Press::Another

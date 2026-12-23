@@ -221,19 +221,15 @@ fn an_account_key_a_code_held_is_not_taken_by_what_do_you_have() {
     );
 }
 
-/// Invariant: An LND aezeed a Krux code held stands as the read card, which names it and offers no way over the device does not take, and the sheet's line does not say it was not taken.
-/// Regression: The aezeed was only said not to be taken, or its card offered Use in Lightning, which leads nowhere (main's `kef_road_after_seed` showed it the read card).
+/// Invariant: An LND aezeed a Krux code held stands as the read card, which names it and offers Use in Lightning, and the sheet's line does not say it was not taken.
+/// Regression: The aezeed was only said not to be taken, or its card had no way over (main's `kef_road_after_seed` showed it the read card, with its way).
 /// Owner: app
 #[test]
 fn an_aezeed_a_code_held_stands_as_the_read_card() {
     let run = opened_on_the_form(PI, super::convert_sources::AEZEED.as_bytes());
     let texts = run.texts();
     assert!(texts.iter().any(|t| t == EN.read_aezeed), "{texts:?}");
-    assert!(
-        !texts.iter().any(|t| t == EN.read_go_lightning),
-        "{texts:?}"
-    );
-    assert!(!run.draws_where(scan_press(|p| matches!(p, faraday_scan::Press::Go(_)))));
+    assert!(texts.iter().any(|t| t == EN.read_go_lightning), "{texts:?}");
     assert!(!says_not_taken(&texts), "{texts:?}");
     assert!(
         !texts.iter().any(|t| t.contains("judge emerge")),

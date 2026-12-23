@@ -25,7 +25,7 @@ const STRINGS_SEED: &str = "d1808e096b35b209ca12132b264662a5";
 /// A codex32 string of another set: BIP 93's vector 1, a secret.
 const OTHER_SET: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
 /// SLIP-39's vector 4: two shares of three, and the secret they make with TREZOR.
-const SHARES: [&str; 2] = [
+pub(crate) const SHARES: [&str; 2] = [
     "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed",
     "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking",
 ];
@@ -58,14 +58,7 @@ fn words_fingerprint(words: &str) -> Fingerprint {
 
 fn begun(v: &TestView) -> State {
     let mut s = blank(v);
-    send(
-        &mut s,
-        Msg::Own(Own::Begin {
-            for_check: false,
-            on_keys: false,
-        }),
-        v,
-    );
+    send(&mut s, Msg::Own(Own::Begin { for_check: false }), v);
     s
 }
 
@@ -165,9 +158,10 @@ fn every_way_into_the_seed_card_drops_what_waits() {
     let ways = |p| Press::Ways(faraday_ways_in::Press::Form(p));
     for form in [Form::Xor, Form::Codex32, Form::Words] {
         let mut s = waiting();
+        assert!(AtLock::holds(&s).typed);
         press(&mut s, ways(form.code()), &v);
-        press(&mut s, ways(Form::Slip39.code()), &v);
-        assert_eq!(parts(&s), 0, "{}", form.name());
+        // Looked at before the shares' own form is picked again, which drops them too.
+        assert!(!AtLock::holds(&s).typed, "{}", form.name());
     }
     let mut s = waiting();
     press(&mut s, Press::Ways(faraday_ways_in::Press::Scan), &v);
@@ -245,21 +239,22 @@ fn a_loaded_key_is_the_seed_as_loaded() {
     assert!(!AtLock::holds(&s).any(), "the key stays the session's");
 }
 
-/// Invariant: Two Seed XOR parts typed on the Seed card go on as the words they make, to the Passphrase card.
-/// Regression: The parts were taken as words of their own, so the check read a part's key and not the seed's.
+/// Invariant: The parts of Coldcard's published Seed XOR example typed on the Seed card go on as the seed they make, to the Passphrase card.
+/// Regression: A part was taken as words of its own or left out, so the check read another key than the seed's.
 /// Owner: app
 #[test]
-fn seed_xor_parts_go_on_as_their_words() {
+fn seed_xor_parts_go_on_as_their_seed() {
     let v = view();
+    let vectors: serde_json::Value =
+        serde_json::from_str(include_str!("../../../../tools/vectors/xor/coldcard.json"))
+            .expect("the vectors");
+    let example = &vectors["examples"][0];
     let mut s = on_form(&v, Form::Xor);
-    let zero = format!("{}art", "abandon ".repeat(23));
-    let bacon = faraday_testkit::test_words("bacon");
-    line(&mut s, &bacon, &v);
-    line(&mut s, &zero, &v);
+    for part in example["parts"].as_array().expect("parts") {
+        line(&mut s, part.as_str().expect("words"), &v);
+    }
     send(&mut s, FlowMsg::Forward, &v);
-    // A part of nothing but zeros leaves the other as it is.
-    let words = s.flow().map(|f| f.words.as_str().to_owned());
-    assert_eq!(words.as_deref(), Some(bacon.as_str()));
+    assert_eq!(s.flow().map(|f| f.words.as_str()), example["seed"].as_str());
     assert_eq!((open(&s), parts(&s)), (step::PASSPHRASE, 0));
 }
 
@@ -328,4 +323,38 @@ fn a_stick_drops_the_shares_waiting_and_not_the_strings_typed() {
     // The stick out again, the string typed finishes the set.
     line(&mut s, STRINGS[1], &v);
     assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+}
+
+/// Invariant: A scan asked on the Seed card and answered once the parts typed there made its key, or wait for their passphrase, is dropped: the key read stays the one checked, and the card opened again takes no answer of that scan.
+/// Regression: The scan's answer was taken whatever card was open, so a code read late put its seed in place of the key a person was checking.
+/// Owner: app
+#[test]
+fn a_scan_answered_after_the_seed_card_is_left_is_dropped() {
+    let v = view();
+    let scan = Press::Ways(faraday_ways_in::Press::Scan);
+    let late = |s: &mut State| {
+        for text in [&faraday_testkit::test_words("bacon"), SHARES[0]] {
+            send(s, Msg::Own(Own::Scanned(SecretText::of(text))), &v);
+        }
+        let code = faraday_port::bytes::Bytes::new(vec![7; 16]);
+        send(s, Msg::Own(Own::ScannedCode(code)), &v);
+    };
+    let mut s = on_form(&v, Form::Codex32);
+    line(&mut s, STRINGS[0], &v);
+    press(&mut s, scan.clone(), &v);
+    line(&mut s, STRINGS[1], &v);
+    late(&mut s);
+    let key = Some(fingerprint(STRINGS_SEED));
+    assert_eq!((open(&s), read_key(&s)), (step::ACCOUNT, key));
+
+    let mut s = on_form(&v, Form::Slip39);
+    line(&mut s, SHARES[0], &v);
+    press(&mut s, scan, &v);
+    line(&mut s, SHARES[1], &v);
+    press(&mut s, Press::Parts, &v);
+    late(&mut s);
+    assert_eq!((open(&s), parts(&s)), (step::PASSPHRASE, 2));
+    send(&mut s, FlowMsg::Back, &v);
+    late(&mut s);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 2));
 }

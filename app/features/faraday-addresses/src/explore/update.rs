@@ -122,6 +122,11 @@ fn apply(state: &mut State, p: ExplorePress, cx: &Ctx<'_>) -> Fx {
     let keys = cx.view.session.keys();
     let c = coin(cx);
     let e = state.explore_mut();
+    // A refusal is said until the next press, and an eye's ask is of the page as it was pressed on.
+    e.set_make_error(None);
+    if !matches!(p, ExplorePress::Eye(_)) {
+        e.reveal_mut().forget();
+    }
     match p {
         ExplorePress::Key(i) => {
             if let Some(k) = keys.info(usize::from(i)) {
@@ -177,7 +182,6 @@ fn apply(state: &mut State, p: ExplorePress, cx: &Ctx<'_>) -> Fx {
         }
         ExplorePress::MadeDone => {
             e.set_made(None);
-            e.set_make_error(None);
         }
         ExplorePress::PathBox(p) => return path_field(state, FieldMsg::from(p), cx),
         ExplorePress::QueryBox(p) => return query_field(state, FieldMsg::from(p), cx),
@@ -246,7 +250,12 @@ pub(crate) fn path_field(state: &mut State, m: FieldMsg, cx: &Ctx<'_>) -> Fx {
         fill(e.path_field_mut(), &first, cx);
         e.set_edited();
     }
+    let keyed = matches!(m, FieldMsg::Key(_));
     let _ = faraday_text_field::update(e.path_field_mut(), m, cx);
+    if keyed && e.path_field().last() == Last::Typed {
+        e.set_make_error(None);
+        e.reveal_mut().forget();
+    }
     settle(state, cx)
 }
 
@@ -257,11 +266,16 @@ pub(crate) fn query_field(state: &mut State, m: FieldMsg, cx: &Ctx<'_>) -> Fx {
     {
         return Effects::none();
     }
+    // Only a key is typed, Enter or Escape: a press on the box leaves the field's last key as it was.
+    let keyed = matches!(m, FieldMsg::Key(_));
     let e = state.explore_mut();
     let _ = faraday_text_field::update(e.query_field_mut(), m, cx);
     match e.query_field().last() {
+        _ if !keyed => Effects::none(),
         Last::Typed => {
             e.set_note(None);
+            // The clipboard's late answer does not replace what was typed since.
+            e.paste_ask().forget();
             drop_search(state)
         }
         Last::Enter => search(state, cx),
@@ -291,6 +305,7 @@ fn drop_search(state: &mut State) -> Fx {
 fn search(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let n = net(cx);
     let e = state.explore_mut();
+    e.paste_ask().forget();
     if let Some(s) = e.search_mut()
         && s.running()
     {
@@ -481,13 +496,13 @@ fn open_eye(state: &mut State, cx: &Ctx<'_>, eye: Eye) {
 /// account, the session's answer awaited.
 fn make(state: &mut State, cx: &Ctx<'_>) -> Fx {
     let e = state.explore_mut();
-    e.set_make_error(None);
     let Some(of) = account_of(e, &cx.view).filter(|o| offered(&cx.view, o)) else {
         return Effects::none();
     };
     match prepare(cx, &of) {
         Ok(add) => {
             let ticket = e.make_ask().begin();
+            e.set_make_of(of);
             Effects::none().change(add, ticket, |ticket, done| {
                 Msg::Made(ticket, done.map_err(Box::new))
             })
@@ -499,13 +514,15 @@ fn make(state: &mut State, cx: &Ctx<'_>) -> Fx {
     }
 }
 
-/// The session answered the wallet added. An answer to another ask than the last is dropped.
+/// The session answered the wallet added. An answer to another ask than the last is dropped, and
+/// so is a refusal once the page is on another account.
 pub(crate) fn made(
     state: &mut State,
     cx: &Ctx<'_>,
     ticket: Ticket,
     done: Result<WalletId, Box<AddRefusal>>,
 ) -> Fx {
+    let now = account_of(state.explore(), &cx.view);
     let e = state.explore_mut();
     if !e.make_ask().take(ticket) {
         return Effects::none();
@@ -523,7 +540,8 @@ pub(crate) fn made(
             e.set_made(Some(Made { id, name }));
             e.set_make_error(None);
         }
-        Err(_) => e.set_make_error(Some(MakeWhy::Session)),
+        Err(_) if e.make_of() == now.as_ref() => e.set_make_error(Some(MakeWhy::Session)),
+        Err(_) => {}
     }
     Effects::none()
 }
@@ -549,6 +567,23 @@ pub(crate) fn settle(state: &mut State, cx: &Ctx<'_>) -> Fx {
     }
     refresh(state, cx, of);
     fx
+}
+
+/// Costs what [`settle`] costs where the page stands worked out with no key, and nothing where
+/// Explore was not opened or already reads a key. A key came into the session: it is explored.
+pub(crate) fn key_came(state: &mut State, cx: &Ctx<'_>) -> Fx {
+    let e = state.explore();
+    let bare = ReadOf {
+        key: None,
+        path: Text::of(&e.path_text(coin(cx))),
+        script: e.script(),
+        network: cx.view.session.keys().network(),
+        loaded: false,
+    };
+    if e.reading().get(&bare).is_none() {
+        return Effects::none();
+    }
+    settle(state, cx)
 }
 
 /// Costs a key derivation, and on the Addresses page an address for each of its rows. Worked out

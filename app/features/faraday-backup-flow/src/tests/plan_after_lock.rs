@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_bip::policy::WalletId;
-use faraday_kernel::vaults::{key_token, passphrase_token, share_token, wallet_token};
+use faraday_kernel::vaults::Name;
 use faraday_kernel::{Carried, Line, Show, StepFlow, Worded};
 use faraday_plan::{Answers, At, Seed, Shape, Spot, Tag, What};
 use faraday_text::Text;
@@ -18,7 +18,7 @@ type Holds = (At, Vec<What>);
 
 /// The plan at the lock: seed 1 and the description in Vault 1 on a stick at Place 1, seed 2 on
 /// paper at Place 2.
-fn at_lock() -> Vec<Holds> {
+pub(super) fn at_lock() -> Vec<Holds> {
     vec![
         (At::Place(0), Vec::new()),
         (At::Stick(0, 0), vec![What::VaultStick(0)]),
@@ -50,7 +50,7 @@ fn shape() -> Shape {
     }
 }
 
-fn answers(map: Vec<Holds>) -> Answers {
+pub(super) fn answers(map: Vec<Holds>) -> Answers {
     let spots = map.into_iter().map(|(at, holds)| Spot {
         at,
         holds: holds.into_iter().map(|w| (w, Tag::Sealed)).collect(),
@@ -68,6 +68,7 @@ pub(super) fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
         answers: answers(at_lock()),
         checksum: Text::of("qwer1234"),
         id: WalletId::from_hex(&"ab".repeat(32)).expect("hex"),
+        same: Text::of(&"ab".repeat(16)),
         name: Text::of("Savings"),
         held: Vec::new(),
         base: SEEDS.map(Text::of).into(),
@@ -210,12 +211,12 @@ fn a_key_held_before_the_backup_stays_in_its_vault() {
 /// Owner: app
 #[test]
 fn a_description_held_before_the_backup_stays_in_its_vault() {
-    let id = "ab".repeat(32);
-    let f = past_the_lock(|h| h.opens[0].before = vec![wallet_token(&id)]);
+    let same = "ab".repeat(16);
+    let f = past_the_lock(|h| h.opens[0].before = vec![Name::wallet(&same).to_text()]);
     stays(f, vault_holding(vec![What::Seed(0)]), Stays::WasThere(0));
     let f = past_the_lock(|h| {
         h.answers = answers(vault_holding(vec![What::Seed(0), What::Share(0)]));
-        h.opens[0].before = vec![share_token(&id, 1, "0011223344556677")];
+        h.opens[0].before = vec![Name::share(&same, 1, "0011223344556677").to_text()];
     });
     stays(f, vault_holding(vec![What::Seed(0)]), Stays::WasThere(0));
 }
@@ -247,13 +248,13 @@ fn with_a_passphrase(holds: Vec<What>, before: Vec<Text>) -> BackupFlow {
 fn a_passphrase_held_before_the_backup_stays_in_its_vault() {
     let f = with_a_passphrase(
         vec![What::SeedPassphrase(0), What::Wallet],
-        vec![key_token(SEEDS[0], true)],
+        vec![Name::key(SEEDS[0], true).to_text()],
     );
     let alone = vault_holding(vec![What::Seed(0), What::Wallet]);
     stays(f, alone, Stays::WasThere(0));
     let f = with_a_passphrase(
         vec![What::PassphraseSealed(0), What::Wallet],
-        vec![passphrase_token(SEEDS[0])],
+        vec![Name::passphrase(SEEDS[0]).to_text()],
     );
     stays(f, vault_holding(vec![What::Wallet]), Stays::WasThere(0));
 }

@@ -1,7 +1,6 @@
 //! A feature of the app: the seed checks.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 
-#![expect(dead_code, reason = "the fields are read once the bodies are written")]
 #![cfg_attr(
     not(test),
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
@@ -9,7 +8,6 @@
 
 mod account;
 mod compare;
-mod copy_check;
 mod flow;
 mod made;
 mod model;
@@ -24,10 +22,6 @@ use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
 pub use account::{ACCOUNTS, Account, coin};
-pub use copy_check::{
-    MISSES, Numbers, PIN_MAX, Typed, WordCheck, copy_indices, copy_key, electrum_extension_matches,
-    electrum_words_match, pin_on, seedqr_side,
-};
 pub use flow::{Answer, Flow, Step};
 pub use made::Made;
 pub use model::Model;
@@ -74,9 +68,6 @@ mod tests;
 
 #[cfg(test)]
 mod compare_tests;
-
-#[cfg(test)]
-mod copy_tests;
 
 #[cfg(test)]
 mod multisig_tests;

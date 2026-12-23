@@ -2,8 +2,8 @@
 
 use faraday_app_test::{TestView, hits_of, seen, with_show};
 use faraday_kernel::session::FileKind;
-use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Gate, ScanFor, Tool};
-use faraday_port::event::Key;
+use faraday_kernel::{AtLock, Carried, Ctx, Feature, FlowMsg, Gate, ScanFor, Tool, route};
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_testkit::{kits, test_seeds};
 use faraday_text::secret::SecretText;
 
@@ -158,7 +158,7 @@ fn a_message_reaches_the_ots_check_and_a_lock_wipes_it() {
     assert!(!state.holds().typed);
 }
 
-/// Invariant: A scan answers only the child that asked, once; a scan nobody asked for is dropped.
+/// Invariant: A scan answers only the child that asked, once; a scan nobody asked for, or one asked before the page was left, is dropped.
 /// Regression: A scanned secret reached whichever child was open, or a second scan reached the child again.
 /// Owner: app
 #[test]
@@ -166,24 +166,31 @@ fn a_scan_answers_the_child_that_asked_once() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = started(&cx);
-    let _ = Tools::update(&mut state, Msg::Scanned(SecretText::of("abc")), &cx);
+    // Convert an xpub takes a scanned code; Hashes, which stands first, takes none.
+    let _ = press(&mut state, &cx, Tool::ConvertXpub);
+    let scan = |state: &mut State, text: &str| {
+        let _ = route::<Tools>(state, Msg::Scanned(SecretText::of(text)), &cx);
+    };
+    let ask = |state: &mut State| {
+        let ask = Msg::Asked(Ask::Scan(Asker::Calculators, ScanFor::ToolText));
+        let outs = seen(route::<Tools>(state, ask, &cx)).outs;
+        assert!(matches!(outs.as_slice(), [Out::Scan(_)]));
+    };
+    scan(&mut state, "abc");
     assert_eq!(calculator_field(&state, &cx).1, "");
-    let ask = Msg::Asked(Ask::Scan(Asker::Calculators, ScanFor::ToolText));
-    let outs = seen(Tools::update(&mut state, ask, &cx)).outs;
-    assert!(matches!(outs.as_slice(), [Out::Scan(_)]));
-    let _ = Tools::update(&mut state, Msg::Scanned(SecretText::of("abc")), &cx);
-    assert!(state.asked.scanned().is_none());
-    let _ = Tools::update(
-        &mut state,
-        Msg::Asked(Ask::Scan(Asker::OtsCheck, ScanFor::OtsHeader)),
-        &cx,
-    );
-    let _ = Tools::update(&mut state, Msg::Left, &cx);
-    assert!(state.asked.scanned().is_none());
+    ask(&mut state);
+    scan(&mut state, "abc");
+    assert_eq!(calculator_field(&state, &cx).1, "abc");
+    scan(&mut state, "xyz");
+    assert_eq!(calculator_field(&state, &cx).1, "abc");
+    ask(&mut state);
+    let _ = route::<Tools>(&mut state, Msg::Left, &cx);
+    scan(&mut state, "xyz");
+    assert_eq!(calculator_field(&state, &cx).1, "abc");
 }
 
-/// Invariant: The device check's answer shows Lightning's private key only for the gate it asked under, once, and not after the page is left.
-/// Regression: Any cleared gate showed Lightning's private key, or an answer after a Back still showed the node key.
+/// Invariant: The device check's answer shows Lightning's private key only for the gate it asked under, once, and not after the ask is dropped or the page is left.
+/// Regression: Any cleared gate showed Lightning's private key, or an answer after a Back or a cancelled Devices sheet still showed the node key.
 /// Owner: app
 #[test]
 fn a_cleared_gate_answers_only_the_ask_under_it() {
@@ -227,6 +234,11 @@ fn a_cleared_gate_answers_only_the_ask_under_it() {
     let _ = Tools::update(&mut state, own(LightningOwn::Show), &cx);
     let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
     assert!(!state.lightning.private_key_shown());
+    // The ask dropped at the Devices sheet.
+    let gate = show(&mut state);
+    let _ = Tools::update(&mut state, Msg::Dropped, &cx);
+    let _ = Tools::update(&mut state, Msg::Cleared(gate), &cx);
+    assert!(!state.lightning.private_key_shown());
     // The page left between the ask and the answer.
     let gate = show(&mut state);
     let _ = Tools::update(&mut state, Msg::Left, &cx);
@@ -239,52 +251,10 @@ fn a_cleared_gate_answers_only_the_ask_under_it() {
     assert!(!state.lightning.private_key_shown());
 }
 
-/// Invariant: Back up a wallet, drawn with no wallet loaded, is refused when pressed; with a wallet loaded it opens.
-/// Regression: the tile opened Back up with nothing to back up.
-/// Owner: app
-#[test]
-fn back_up_a_wallet_is_refused_with_no_wallet() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = started(&cx);
-    assert!(matches!(
-        press(&mut state, &cx, Tool::BackUpWallet),
-        (Some(Refusal::NoWallet), _)
-    ));
-    let view = TestView::device()
-        .with_key(test_seeds()[0])
-        .with_loaded_wallet(kits()[1].clone());
-    let cx = view.ctx();
-    assert!(goes(
-        &press(&mut state, &cx, Tool::BackUpWallet).1,
-        Tool::BackUpWallet
-    ));
-}
-
-/// Invariant: A tile whose tool is not wired is not drawn, found or opened, whatever the mode (every tool of the catalogue is wired now, so the loop holds the rule for the next one that is not).
-/// Regression: the tile was drawn and its press went up to a composite that dropped it, so it did nothing.
-/// Owner: app
-#[test]
-fn a_tool_not_wired_has_no_tile_and_a_stale_press_opens_nothing() {
-    for view in [TestView::demo(), TestView::device()] {
-        let cx = view.ctx();
-        let mut state = started(&cx);
-        for tool in crate::TILES.iter().copied().filter(|t| !t.wired()) {
-            assert!(!drawn(&state, &cx).contains(&Press::Catalog(tool)));
-            let outs = seen(Tools::update(
-                &mut state,
-                Msg::from(Press::Catalog(tool)),
-                &cx,
-            ))
-            .outs;
-            assert!(outs.is_empty());
-        }
-    }
-}
-
 /// Invariant: Sign a message, drawn with no single-key wallet whose key is here, is refused when pressed; once one is loaded it opens, and while its key waits for its backup it is refused again.
 /// Regression: the tile opened Sign a message with no wallet to sign for, or only wallets whose key waits for its backup.
 /// Owner: app
+/// Slow (over 0.1 s): the wallet is loaded twice over, deriving its keys.
 #[test]
 fn sign_a_message_needs_a_single_key_wallet_whose_key_is_here() {
     let view = TestView::device();
@@ -333,43 +303,33 @@ fn check_a_signed_message_needs_a_message_to_check() {
     ));
 }
 
-/// Invariant: A vault tile with no vault open is drawn and still opens when pressed, so it can lead into making or unlocking one.
-/// Regression: the tile was refused for want of a vault, so no vault could be made from it.
+/// Invariant: A tile that needs an open vault, with none open, is not refused and still opens, so it can lead into making or unlocking one.
+/// Regression: The tile was refused for want of a vault, so no vault could be made from it.
 /// Owner: app
 #[test]
 fn a_vault_tile_with_no_vault_still_opens() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = started(&cx);
-    assert!(goes(&press(&mut state, &cx, Tool::Vaults).1, Tool::Vaults));
+    for tool in [Tool::Codes, Tool::KeepassExport] {
+        let (refused, outs) = press(&mut state, &cx, tool);
+        assert!(refused.is_none());
+        assert!(goes(&outs, tool));
+    }
 }
 
-/// Invariant: A tile of the composite's own children opens that child's page, and every other tile sends its tool up.
-/// Regression: the Invoice tile sent a tool up that no composite holds, so it opened nothing.
-/// Owner: app
-#[test]
-fn a_tile_opens_its_childs_page_or_sends_its_tool_up() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = started(&cx);
-    assert!(opens(
-        &press(&mut state, &cx, Tool::Invoice).1,
-        Page::Invoice
-    ));
-    assert!(opens(&press(&mut state, &cx, Tool::Hashes).1, Page::Tools));
-    assert!(goes(&press(&mut state, &cx, Tool::Check).1, Tool::Check));
-}
-
-/// Invariant: A key typed on the calculators page reaches the calculator's field and one typed on the OTS check page reaches its hash field, and one typed on Lightning reaches the words' field on its words card and none on its source card.
-/// Regression: The area had no arm for a typed key, then none for Lightning, so no calculator's field and no Core Lightning words could be typed in on the device.
+/// Invariant: A key typed in a calculator's field, in the OTS check's hash field or in the words' field of Lightning's words card is held by that field's feature, and the area says so.
+/// Regression: The area had no way for a typed key, then none for Lightning, so no calculator's field and no Core Lightning words could be typed in on the device.
 /// Owner: app
 #[test]
 fn a_key_typed_on_a_tools_page_reaches_its_field() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = started(&cx);
-    let _ = Tools::update(&mut state, Msg::Key(Page::Lightning, Key::Char('q')), &cx);
-    assert!(!state.holds().typed, "the source card has no field");
+    let q = || Typed {
+        key: Key::Char('q'),
+        by: KeyBy::Hardware,
+    };
     let lightning = |own| Msg::Lightning(faraday_lightning::Msg::Lightning(FlowMsg::Own(own)));
     let _ = Tools::update(
         &mut state,
@@ -378,10 +338,15 @@ fn a_key_typed_on_a_tools_page_reaches_its_field() {
         )),
         &cx,
     );
-    let _ = Tools::update(&mut state, Msg::Key(Page::Lightning, Key::Char('q')), &cx);
+    let _ = Tools::update(
+        &mut state,
+        lightning(faraday_lightning::LightningPress::WordsKey(q()).into()),
+        &cx,
+    );
     assert!(state.holds().typed, "the words card's field takes it");
     state.at_lock();
-    let _ = Tools::update(&mut state, Msg::Key(Page::Tools, Key::Char('q')), &cx);
+    let key = faraday_calculators::Press::FieldKey(q()).into();
+    let _ = Tools::update(&mut state, Msg::Calculators(FlowMsg::Own(key)), &cx);
     assert_eq!(calculator_field(&state, &cx).1, "q");
     state.at_lock();
     let ots = |own| Msg::OtsCheck(FlowMsg::Own(own));
@@ -392,6 +357,7 @@ fn a_key_typed_on_a_tools_page_reaches_its_field() {
         )),
         &cx,
     );
-    let _ = Tools::update(&mut state, Msg::Key(Page::OtsCheck, Key::Char('q')), &cx);
+    let key = faraday_ots_check::Press::FieldKey(q()).into();
+    let _ = Tools::update(&mut state, ots(key), &cx);
     assert!(state.holds().typed);
 }

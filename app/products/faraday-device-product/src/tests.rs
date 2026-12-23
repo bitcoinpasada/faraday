@@ -2,6 +2,7 @@
 //! person's touches and keys in, the page and the sheets the frame shows out.
 
 mod add_key_entry;
+mod add_randomness_menu;
 mod address_field;
 mod at_rest;
 mod backup_copy_gone;
@@ -17,6 +18,7 @@ mod bip85;
 mod boot_medium;
 mod camera_holder;
 mod canvas_kept;
+mod card_ways;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -100,6 +102,7 @@ mod domain_words;
 mod electrum_board;
 mod electrum_copy;
 mod electrum_offer;
+mod empty_slot;
 mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
@@ -116,6 +119,7 @@ mod files_check_setup;
 mod files_delete;
 mod files_foot;
 mod files_in_faraday_rows;
+mod files_make_wallet;
 mod files_menu_offers;
 mod files_pane;
 mod files_stick;
@@ -215,9 +219,12 @@ mod remove_keys;
 mod restore_account;
 mod restore_load_wallet;
 #[cfg(test)]
+mod restore_sheet;
+#[cfg(test)]
 mod restore_slot;
 #[cfg(test)]
 mod restore_vault_first;
+mod restore_vault_sheets;
 mod rotation_turns;
 mod rows_kept;
 mod scan_askers;
@@ -227,6 +234,7 @@ mod secret_text_forms;
 #[cfg(test)]
 mod secure_boot_keys;
 mod secure_boot_reminder;
+mod seed_by_touch;
 mod seed_compare;
 mod seed_forms;
 mod signer_check;
@@ -271,7 +279,9 @@ mod stick_visit_routes;
 mod stick_ways_in;
 mod sweep_left;
 mod take_away;
+mod timestamp_files;
 mod tool_tiles;
+mod typed_pages;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
@@ -2136,13 +2146,18 @@ fn a_digit_typed_on_child_keys_reaches_its_index() {
         matches!(k, KeysPress::Bip85(FlowPress::Forward(_)))
     }));
     run.rest();
-    run.paint();
-    let before = run.last().to_vec();
+    run.watch_text();
     run.rest();
-    assert_eq!(run.last(), before, "the page is still at rest");
-    run.input(Input::Key(faraday_port::event::Key::Char('7')));
+    assert!(!run.texts().iter().any(|t| t == "77"), "{:?}", run.texts());
+    // Twice, for a text no key of the on-screen keyboard draws.
+    run.input(Input::Key(Key::Char('7')));
+    run.input(Input::Key(Key::Char('7')));
     run.rest();
-    assert_ne!(run.last(), before);
+    assert!(
+        run.texts().iter().any(|t| t == "77"),
+        "the index is drawn: {:?}",
+        run.texts()
+    );
 }
 
 /// Invariant: A character typed on Vanity's Characters card reaches its field, and Tab there still moves the focus ring.
@@ -3057,7 +3072,7 @@ fn a_file_brought_in_from_the_stick_is_offered_to_decode() {
         run.texts()
     );
     run.touch_where(files_press_visit(|p| {
-        matches!(p, faraday_stick_visit::Press::Copy)
+        matches!(p, faraday_stick_visit::Press::Copy(_))
     }));
     run.rest();
     run.fixtures.input(&[Scripted::Stick(
@@ -4331,7 +4346,7 @@ fn add_a_key_types_its_words_on_the_drawn_keyboard() {
         })
     };
     assert!(
-        shows(&run, "12 words"),
+        shows(&run, "24 words"),
         "the grid's counts are drawn: {:?}",
         run.texts()
     );
@@ -6375,9 +6390,17 @@ fn the_frame_carries_the_line_of_a_vault_being_made() {
         let cx = view.ctx();
         let (app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
         view.showing(|v, show| {
-            crate::present::frame_model(&app, None, (None, None), false, (0, None, false), v, show)
-                .busy
-                .map(|b| b.line().as_str().to_string())
+            crate::present::frame_model(
+                &app,
+                None,
+                (None, None),
+                false,
+                (0, None, false, false),
+                v,
+                show,
+            )
+            .busy
+            .map(|b| b.line().as_str().to_string())
         })
     };
     let making = TestView::device().with_running(faraday_vault_list::MAKE);
@@ -6403,10 +6426,18 @@ fn a_tools_page_names_its_way_back_after_tools() {
     let (mut app, _) = <App as Feature>::start(&mut Carried::empty(), &cx);
     let words = |app: &crate::DeviceApp| {
         view.showing(|v, show| {
-            crate::present::frame_model(app, None, (None, None), false, (0, None, false), v, show)
-                .top
-                .back
-                .map(|b| b.phrase.as_str().to_string())
+            crate::present::frame_model(
+                app,
+                None,
+                (None, None),
+                false,
+                (0, None, false, false),
+                v,
+                show,
+            )
+            .top
+            .back
+            .map(|b| b.phrase.as_str().to_string())
         })
     };
     assert_eq!(words(&app), None, "Home has no way back");

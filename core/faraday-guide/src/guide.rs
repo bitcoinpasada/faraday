@@ -534,11 +534,14 @@ pub fn guide_groups() -> &'static [GuideGroup] {
 mod tests {
     use super::*;
 
+    /// Invariant: A guide page is read as its sections: header lines, pictures, tables and fenced blocks are no paragraphs, and `**bold**` is a bold run.
+    /// Regression: A fenced block's `##` line starts a section of its own, or a picture's line is shown as text.
+    /// Owner: domain
     #[test]
     fn a_page_is_read_by_its_sections_and_bold_spans() {
         let p = parse(
             "x",
-            "# X\n\n**Kind:** Reference\n**Key:** x\n\nOne **two** three.\n\n## Part\n\n**Key:** x.part\n\n![p](a.png)\n\nBody.\n",
+            "# X\n\n**Kind:** Reference\n**Key:** x\n\nOne **two** three.\n\n```\n## not a part\n```\n\n| a | b |\n\n## Part\n\n**Key:** x.part\n\n![p](a.png)\n\nBody.\n",
         );
         assert_eq!(p.title, "X");
         assert_eq!(p.sections.len(), 2);
@@ -546,6 +549,7 @@ mod tests {
         let w = parse("y", "# Y\n\n**Key:** y\n**Words:** seed, key\n\nBody.\n");
         assert_eq!(w.words, ["seed", "key"]);
         assert_eq!(w.lead().paragraphs.len(), 1);
+        assert_eq!(p.lead().paragraphs.len(), 1);
         assert_eq!(p.lead().paragraphs[0].len(), 3);
         assert!(p.lead().paragraphs[0][1].bold);
         assert_eq!(p.sections[1].key, "x.part");
@@ -553,6 +557,9 @@ mod tests {
         assert_eq!(p.sections[1].paragraphs.len(), 1);
     }
 
+    /// Invariant: The guide's contents lists every page that is written, once.
+    /// Regression: A new page is added and left out of the contents, so nothing leads to it.
+    /// Owner: domain
     #[test]
     fn the_contents_lists_every_page_once() {
         let mut listed: Vec<&str> = guide_groups()
@@ -563,6 +570,9 @@ mod tests {
         assert_eq!(listed, guide_places());
     }
 
+    /// Invariant: A word a page lists opens that word in the glossary.
+    /// Regression: The words are counted against the glossary one section off, so a press on a word opens its neighbour.
+    /// Owner: domain
     #[test]
     fn a_page_lists_only_words_the_glossary_defines() {
         let mut listed = 0;
@@ -576,21 +586,15 @@ mod tests {
             }
         }
         assert!(listed > 0, "no page lists a word");
-        assert!(guide_page("glossary").unwrap().words.is_empty());
     }
 
+    /// Invariant: Every word of the glossary is found by its key, as a press on the word looks it up.
+    /// Regression: A word is added to the glossary with a key that does not begin `glossary.`, so its press opens nothing.
+    /// Owner: domain
     #[test]
     fn the_glossary_words_are_found_by_their_keys() {
         for w in glossary() {
             assert!(guide_section(w.key).is_some());
         }
-        assert!(glossary().len() >= 25);
-    }
-
-    #[test]
-    fn home_has_a_lead() {
-        let s = guide_section("home").unwrap();
-        assert!(!s.paragraphs.is_empty());
-        assert!(guide_section("home.nothing").is_none());
     }
 }

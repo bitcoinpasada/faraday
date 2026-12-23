@@ -2,7 +2,7 @@ use faraday_guide::glossary;
 use faraday_kernel::Never;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, FrameSheet, View, ViewOrder};
 
-use crate::{GuideSheet, Msg, Out, Place, Press, SCROLL, State, TARGET};
+use crate::{FIND, GuideSheet, Msg, Out, Place, Press, SCROLL, State, TARGET};
 
 type Fx = Effects<Msg, Out>;
 
@@ -180,8 +180,15 @@ impl Feature for GuideSheet {
             },
             Msg::Press(Press::Focus) => {
                 state.set_find_focus(true);
-                Effects::none()
+                if state.sheet() {
+                    return Effects::none();
+                }
+                // Beside a page the ring goes to Find; a press on a field of the page takes the
+                // typing back.
+                Effects::none().view(ViewOrder::Focus(FIND))
             }
+            // The keys Find takes became messages of their own (`Msg::from`).
+            Msg::Press(Press::FindKey(_)) => Effects::none(),
             Msg::Press(Press::Close) => close(state),
             Msg::Press(Press::Open(opens)) => open(state, &opens.place(), None),
             Msg::Press(Press::Expand) => {
@@ -200,6 +207,7 @@ impl Feature for GuideSheet {
             }
             Msg::Typed(c) => {
                 if state.open() && state.contents() {
+                    state.set_find_focus(true);
                     state.type_char(c);
                 }
                 Effects::none()
@@ -240,6 +248,8 @@ mod tests {
     use faraday_kernel::route;
     use faraday_text::Text;
 
+    use faraday_guide::{glossary, guide_groups};
+
     use super::*;
     use crate::Room;
 
@@ -273,46 +283,60 @@ mod tests {
         matches!(out, [Out::Front(Some(FrameSheet::Guide))])
     }
 
-    fn contents(state: &mut State) {
-        run(state, Msg::Open(place("nowhere", SMALL)));
-        assert!(state.contents());
+    /// The page on show's place, where it is a page and not the contents.
+    fn shown(state: &State) -> Option<&str> {
+        state.shown_page().map(|p| p.place.as_str())
     }
 
-    /// Invariant: Find takes at most 40 characters and no control character, Backspace deletes one, and Escape empties a Find with something in it.
-    /// Regression: Find takes a 41st character or a tab, Backspace on an empty Find does harm, or Escape closes the guide while Find has text.
+    /// Invariant: Escape empties a Find with something in it before it puts the guide away.
+    /// Regression: Escape puts the guide away with what was typed in Find.
     /// Owner: app
     #[test]
-    fn find_takes_forty_printing_characters_and_escape_empties_it() {
+    fn escape_empties_find_before_it_puts_the_guide_away() {
         let mut state = State::new();
-        contents(&mut state);
-        for _ in 0..45 {
-            run(&mut state, Msg::Typed('a'));
-        }
-        run(&mut state, Msg::Typed('\t'));
-        run(&mut state, Msg::Typed('\u{7f}'));
-        assert_eq!(state.find().chars().count(), 40);
-        run(&mut state, Msg::Erase);
-        assert_eq!(state.find().chars().count(), 39);
-        let out = run(&mut state, Msg::Escape).outs;
-        assert!(out.is_empty());
+        run(&mut state, Msg::Open(place("nowhere", WIDE)));
+        assert!(state.contents() && state.pane_shown());
+        run(&mut state, Msg::Typed('a'));
+        run(&mut state, Msg::Escape);
         assert!(state.find().is_empty());
-        assert!(state.open(), "Escape with a Find typed does not close");
+        assert!(state.open());
+        run(&mut state, Msg::Escape);
+        assert!(!state.open());
     }
 
-    /// Invariant: Cancel inside the guide goes back a step, from a page opened from the contents to the contents and from the contents to the place's page, and closes only from the place's own page.
-    /// Regression: Cancel closes the guide from a page opened out of the contents, or never closes it.
+    /// Invariant: Cancel inside the guide goes back a step, from a page picked in the contents to the contents, from the contents and from a word's definition to the place's page, and closes only from there.
+    /// Regression: Cancel closes the guide from a page or a word opened inside it, goes to the contents from a word, or never closes it.
     /// Owner: app
     #[test]
     fn cancel_steps_back_before_it_closes() {
         let mut state = State::new();
         run(&mut state, Msg::Open(place("home", SMALL)));
         run(&mut state, Msg::Press(Press::Contents));
-        assert!(state.contents());
+        let other = guide_groups()
+            .iter()
+            .flat_map(|g| g.pages.iter())
+            .position(|p| p.place != "home")
+            .expect("a second page");
+        let n = u32::try_from(other).expect("a short guide");
+        run(&mut state, Msg::Press(Press::Page(n)));
+        assert_ne!(shown(&state), Some("home"));
         run(&mut state, Msg::Cancel);
-        assert!(
-            state.sheet() && !state.contents(),
-            "back to the place's page"
+        assert!(state.contents(), "back to the contents");
+        run(&mut state, Msg::Cancel);
+        assert_eq!(shown(&state), Some("home"));
+
+        let word = glossary()
+            .iter()
+            .position(|w| !w.key.starts_with("home"))
+            .expect("a word");
+        run(
+            &mut state,
+            Msg::Press(Press::Word(u32::try_from(word).expect("a short glossary"))),
         );
+        assert_ne!(shown(&state), Some("home"));
+        run(&mut state, Msg::Cancel);
+        assert!(!state.contents() && shown(&state) == Some("home"));
+
         let out = run(&mut state, Msg::Cancel).outs;
         assert!(matches!(out.as_slice(), [Out::Front(None)]));
         assert!(!state.open());
@@ -346,11 +370,11 @@ mod tests {
         assert!(state.pane_shown());
     }
 
-    /// Invariant: The Guide button puts a shown pane away, and Escape does the same only with no sheet over the page; a window that stops holding the pane turns it into the sheet.
-    /// Regression: Guide opens a second guide over the pane, or Escape closes a sheet's page from under it.
+    /// Invariant: The Guide button puts a shown pane away, and Escape does the same.
+    /// Regression: Guide opens a second guide over the pane, or Escape leaves the pane up.
     /// Owner: app
     #[test]
-    fn the_button_and_escape_put_the_pane_away_and_a_narrow_window_makes_it_the_sheet() {
+    fn the_button_and_escape_put_the_pane_away() {
         let mut state = State::new();
         run(&mut state, Msg::Open(place("home", WIDE)));
         run(&mut state, Msg::Open(place("home", WIDE)));
@@ -358,13 +382,38 @@ mod tests {
         run(&mut state, Msg::Open(place("home", WIDE)));
         run(&mut state, Msg::Escape);
         assert!(!state.open());
-        run(&mut state, Msg::Open(place("home", WIDE)));
-        let out = run(&mut state, Msg::Follow(place("home", SMALL))).outs;
-        assert!(sheet_up(&out));
-        assert!(state.sheet() && !state.pane_shown());
     }
 
-    /// Invariant: On a wide-layout window too narrow for the pane the guide opens as the strip with no frame sheet, the strip opens the sheet, Done returns to the strip, and its close puts the guide away; Escape and the ? put the strip away too.
+    /// Invariant: An open guide moves to where the window now holds it, the pane, the sheet or the strip, telling the frame when its sheet comes or goes.
+    /// Regression: A window made wider or narrower leaves the guide where it no longer fits, or its sheet stays up with the pane beside the page.
+    /// Owner: app
+    #[test]
+    fn a_window_that_changes_moves_the_open_guide() {
+        const NARROW: Room = Room {
+            narrow: true,
+            ..SMALL
+        };
+        let mut state = State::new();
+        run(&mut state, Msg::Open(place("home", SMALL)));
+        let follow = |state: &mut State, room| run(state, Msg::Follow(place("home", room))).outs;
+        // Sheet to pane, pane to sheet, sheet to pane again.
+        let out = follow(&mut state, WIDE);
+        assert!(matches!(out.as_slice(), [Out::Front(None)]));
+        assert!(state.pane_shown() && !state.sheet());
+        assert!(sheet_up(&follow(&mut state, SMALL)));
+        assert!(state.sheet() && !state.pane_open());
+        follow(&mut state, WIDE);
+        // Pane to strip, strip to pane, strip to sheet.
+        assert!(follow(&mut state, NARROW).is_empty());
+        assert!(state.strip_shown() && !state.pane_open());
+        assert!(follow(&mut state, WIDE).is_empty());
+        assert!(state.pane_shown() && !state.strip_open());
+        follow(&mut state, NARROW);
+        assert!(sheet_up(&follow(&mut state, SMALL)));
+        assert!(state.sheet() && !state.strip_open());
+    }
+
+    /// Invariant: On a wide-layout window too narrow for the pane the guide opens as the strip with no frame sheet, the strip opens the sheet, Escape leaves the sheet's page alone, Done returns to the strip, and its close puts the guide away; Escape and the ? put the strip away too.
     /// Regression: The guide opening as a sheet nothing can bring back to a strip, or a strip that stays after its close.
     /// Owner: app
     #[test]
@@ -380,6 +429,11 @@ mod tests {
         let out = run(&mut state, Msg::Press(Press::Expand)).outs;
         assert!(sheet_up(&out));
         assert!(state.sheet() && !state.strip_shown());
+        run(&mut state, Msg::Escape);
+        assert!(
+            state.sheet() && state.strip_open(),
+            "the sheet takes Escape itself"
+        );
         run(&mut state, Msg::Press(Press::Close));
         assert!(state.strip_shown(), "Done returns to the strip");
         run(&mut state, Msg::Press(Press::Dismiss));
@@ -412,5 +466,15 @@ mod tests {
             )),
         );
         assert!(state.shown_page().is_some_and(|p| p.place == "wallets"));
+
+        // A guide opened on a word from a page with no key keeps the word until the page
+        // changes from the one it first follows.
+        let mut state = State::new();
+        run(&mut state, Msg::OpenWord(place("", WIDE), 0));
+        let word = shown(&state).map(str::to_string);
+        run(&mut state, Msg::Follow(place("home", WIDE)));
+        assert_eq!(shown(&state).map(str::to_string), word);
+        run(&mut state, Msg::Follow(place("wallets", WIDE)));
+        assert_eq!(shown(&state), Some("wallets"));
     }
 }

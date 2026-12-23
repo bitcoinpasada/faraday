@@ -44,6 +44,8 @@ pub enum Problem {
     Signing(Text),
     /// The signatures do not go into the version 2 PSBT as it came.
     NotWritten,
+    /// Another key typed or read waits on the sheet, its sweep not signed.
+    UnderWay,
 }
 
 /// One output, as the review shows it.

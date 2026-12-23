@@ -45,6 +45,7 @@ faraday-add-key = { path = "../../features/faraday-add-key" }
 faraday-restore = { path = "../../features/faraday-restore" }
 faraday-calculators = { path = "../../features/faraday-calculators" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
+faraday-ots-check = { path = "../../features/faraday-ots-check" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-keys = { path = "../../../core/faraday-keys" }
@@ -76,6 +77,8 @@ faraday-text-field = { path = "../../parts/faraday-text-field" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
 faraday-codex-shares = { path = "../../features/faraday-codex-shares" }
+faraday-boot-import = { path = "../../features/faraday-boot-import" }
+faraday-core-import = { path = "../../features/faraday-core-import" }
 faraday-convert = { path = "../../features/faraday-convert" }
 faraday-totp = { path = "../../owners/faraday-totp" }
 faraday-vault-list = { path = "../../owners/faraday-vault-list" }

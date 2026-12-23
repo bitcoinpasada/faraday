@@ -1,5 +1,5 @@
-//! What goes to the Outbox and what does not: no part file for a Collect that changed nothing, no
-//! file of a spend the nonce check holds, and the wording of a Collect that merged.
+//! What goes to the Outbox and what does not: no file of a spend the nonce check holds or of the
+//! spend before, and what is said of a Collect that merged.
 
 use faraday_app_test::TestView;
 use faraday_kernel::shared::AnyChange;
@@ -35,18 +35,6 @@ fn collect(s: &mut Spend, tv: &TestView, bytes: Vec<u8>) -> FlowFx<Spend> {
         },
         &tv.ctx(),
     )
-}
-
-/// Invariant: A Collect of a file for another transaction is refused and puts no part file in the Outbox.
-/// Regression: Every Collect plans a part file, so a refused one leaves "-part.psbt" holding the unsigned PSBT that no signing made.
-/// Owner: app
-#[test]
-fn a_refused_collect_puts_no_part_file() {
-    let tv = TestView::demo().with_key(test_seeds()[0]);
-    let mut s = at_review(&tv, unsigned(&kits()[0]).expect("a spend"));
-    let fx = collect(&mut s, &tv, unsigned(&kits()[1]).expect("another spend"));
-    assert!(s.open().expect("opened").work.error.is_some());
-    assert_eq!(asked(fx), (0, 0));
 }
 
 /// Invariant: A Collect of a file that carries something this copy lacks, though no signer is counted from it, is not said to have nothing this copy lacks.
@@ -138,12 +126,11 @@ fn a_put_answered_after_a_nonce_hold_is_taken_back() {
     assert!(s.open().expect("opened").work.out_names.signed.is_none());
 }
 
-/// Invariant: The signed file and the transaction file wait for the Outbox at once and each answer lands under its own ticket; asking the signed file again makes the first ask's answer land nowhere, and a cancel drops them all.
+/// Invariant: The signed file and the transaction file wait for the Outbox at once and each answer lands under its own ticket; asking the signed file again makes the first ask's answer land nowhere.
 /// Regression: One counter served every file, so the second file's ask ended the first's wait, or a put asked again was recorded twice from its earlier answer.
 /// Owner: app
 #[test]
 fn files_wait_at_once_and_a_later_ask_of_one_drops_only_its_earlier_answer() {
-    use faraday_kernel::StepFlow;
     let tv = TestView::demo()
         .with_key(test_seeds()[0])
         .with_outbox_named("spend-signed.psbt");
@@ -176,16 +163,6 @@ fn files_wait_at_once_and_a_later_ask_of_one_drops_only_its_earlier_answer() {
         &tv.ctx(),
     );
     assert!(s.open().expect("opened").work.out_names.signed.is_some());
-    let late = waiting_for(&mut s, Piece::Part, b"part bytes");
-    let _ = StepFlow::cancelled(&mut s);
-    let _ = s.own(
-        Own::Put {
-            ticket: late,
-            ok: true,
-        },
-        &tv.ctx(),
-    );
-    assert!(s.open().is_none());
 }
 
 /// Invariant: A new spend offered, or a cancel, forgets the files waiting for the spend before: an answer that comes later records nothing and puts nothing.

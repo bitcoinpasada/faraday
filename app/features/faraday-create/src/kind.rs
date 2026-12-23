@@ -67,16 +67,6 @@ pub fn backup_form(code: u8) -> Option<Form> {
 /// Single key with a codex32 backup (F240).
 pub const OLD_SHARES_CODE: u8 = 10;
 
-/// The kind and the Backup card's answer a kept number names: a kind's own
-/// ([`NewKind::from_code`]), or [`OLD_SHARES_CODE`].
-#[must_use]
-pub fn from_kept_code(code: u8) -> Option<(NewKind, Option<Form>)> {
-    if code == OLD_SHARES_CODE {
-        return Some((NewKind::NativeSegwit, Some(Form::Codex32)));
-    }
-    NewKind::from_code(code).map(|k| (k, None))
-}
-
 impl NewKind {
     /// Every kind, by its place on the Kind card's rows: a new kind is added at the end.
     pub const ALL: [NewKind; 9] = [

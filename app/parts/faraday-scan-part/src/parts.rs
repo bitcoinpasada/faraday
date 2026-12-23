@@ -68,8 +68,11 @@ impl From<Transfer> for Which {
 
 /// What one UR part did to the decoder.
 pub(crate) enum UrFed {
-    /// The message is whole; the decoder is left empty.
-    Whole(ur::Message),
+    /// The message is whole; the decoder is left empty. `restarted` as for `More`.
+    Whole {
+        message: ur::Message,
+        restarted: bool,
+    },
     /// More parts are wanted. `restarted` when the part began another message, which replaced the
     /// one being read.
     More { restarted: bool },
@@ -95,7 +98,7 @@ pub(crate) fn ur_feed(decoder: &mut Decoder, text: &str) -> Result<UrFed, ()> {
     if decoder.is_complete() {
         return core::mem::take(decoder)
             .into_message()
-            .map(UrFed::Whole)
+            .map(|message| UrFed::Whole { message, restarted })
             .ok_or(());
     }
     Ok(UrFed::More { restarted })

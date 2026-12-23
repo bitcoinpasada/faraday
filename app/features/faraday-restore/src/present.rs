@@ -14,6 +14,7 @@ use faraday_ways_in::{Opening, SlotRefusal, Way};
 
 use crate::msg::{Count, Then};
 use crate::state::{Mark, Typing};
+use crate::vault_sheets::{FromVaults, Tie};
 use crate::{Answer, NotRead, Own, Press, Refusal, Restore, Step};
 
 /// What a refusal says.
@@ -45,6 +46,16 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
+
+impl Worded for crate::Added {
+    fn words(&self, show: &Show<'_>) -> Line {
+        Line::Filled(faraday_present::confirm::added_words(
+            show.strings(),
+            self.0.as_str(),
+            self.1,
+        ))
+    }
+}
 
 impl Worded for crate::NotAdded {
     fn words(&self, show: &Show<'_>) -> Line {
@@ -87,6 +98,36 @@ fn not_read_line(why: &NotRead, s: &'static Strings) -> Line {
 }
 
 /// What the slots said of the last key.
+/// Two wallets the sheets make, each by its name; where they have one name, by its keys too, and
+/// where those are the same by its checksum. With what ends it, where opening one vault does.
+fn two_wallets(tie: &Tie, s: &Strings) -> Text {
+    let name = |told: &crate::vault_sheets::Told| {
+        if told.name.is_empty() {
+            Text::of(s.wallet_default_name)
+        } else {
+            told.name.clone()
+        }
+    };
+    let (one, other) = (name(&tie.one), name(&tie.other));
+    let (one, other) = if one != other {
+        (one, other)
+    } else if tie.one.keys != tie.other.keys {
+        let with =
+            |keys: &Text| Text::formatted(format_args!("{} ({})", one.as_str(), keys.as_str()));
+        (with(&tie.one.keys), with(&tie.other.keys))
+    } else {
+        let with =
+            |sum: &Text| Text::formatted(format_args!("{} (#{})", one.as_str(), sum.as_str()));
+        (with(&tie.one.checksum), with(&tie.other.checksum))
+    };
+    let mut out = Text::fill(s.restore_two_wallets, &[&one, &other]);
+    if tie.one_vault_ends {
+        out.push(' ');
+        out.push_str(s.restore_two_wallets_vault);
+    }
+    out
+}
+
 fn slot_text(why: SlotRefusal, s: &Strings) -> &'static str {
     match why {
         SlotRefusal::NotAKey => s.app_not_wallet_key,
@@ -274,13 +315,13 @@ impl Restore {
         };
         let mut blocks = Vec::new();
         // Pieces of a description in hand that do not say all of it: how many keys, of how many.
-        let keys = self.pieces.keys();
+        // The keys an open vault's share sheets know of the same wallet count with them.
+        let keys: Vec<&str> = match &self.from_vaults {
+            FromVaults::Short(known) => known.iter().map(Text::as_str).collect(),
+            _ => self.pieces.keys().iter().map(|k| k.fingerprint()).collect(),
+        };
         if !keys.is_empty() {
-            let have = keys
-                .iter()
-                .map(|k| k.fingerprint())
-                .collect::<Vec<_>>()
-                .join(" ");
+            let have = keys.join(" ");
             let of = self.pieces.quorum().map_or(keys.len(), |(_, n)| n);
             blocks.push(Block::Heading(Shown::made(Text::fill(
                 s.restore_description_progress,
@@ -548,7 +589,7 @@ impl Restore {
         if let Some(w) = view.session.wallet(made.wallet) {
             blocks.push(Block::Fact {
                 label: Shown::plain(s.restore_sources_wallet),
-                value: Shown::made(Text::of(w.name.as_str())),
+                value: Shown::made(faraday_present::pick::wallet_name(w, s)),
                 mono: false,
             });
         }
@@ -680,8 +721,6 @@ impl ShowFlow for Restore {
     fn onward_label(&self, at: Step, _view: &View<'_>, show: &Show<'_>) -> &'static str {
         let s = show.strings();
         match at {
-            // With the wallet waiting for the person's confirmation, Continue confirms it.
-            Step::Seeds if self.confirm.is_some() => s.restore_continue,
             Step::Seeds => s.restore_seeds_make,
             Step::Check => s.restore_it_matches_record,
             Step::Vault | Step::Kind | Step::Quorum | Step::Description | Step::Done => {
@@ -757,6 +796,19 @@ impl ShowFlow for Restore {
         ]
     }
 
+    /// The wallet confirmation sheet over Keys while the session holds the wallet for it (F254):
+    /// the template places it; its hold adds the wallet and Cancel leaves it unadded.
+    fn confirm_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<faraday_present::ConfirmLine<'_, Press>> {
+        let standing = self.confirm.as_ref()?;
+        Some(standing.line(Press::Confirm, Press::Decline, |i| {
+            Press::Tick(u8::try_from(i).unwrap_or(u8::MAX))
+        }))
+    }
+
     /// The Coldcard export of two accounts Files' Load the wallet read: the template places the
     /// account sheet over the card; a choice loads that account, Cancel neither.
     fn account_line(
@@ -771,7 +823,7 @@ impl ShowFlow for Restore {
         })
     }
 
-    /// What the step could not do: a slot's refusal, a custom path that is not one (it says why in
+    /// What the step could not do: two wallets the sheets make, a slot's refusal, a custom path that is not one (it says why in
     /// place of Make the wallet) or the make's own refusal; the template stands it at the foot.
     fn failure(&self, _view: &View<'_>, show: &Show<'_>) -> Option<Line> {
         let s = show.strings();
@@ -791,7 +843,13 @@ impl ShowFlow for Restore {
                 .failed
                 .as_ref()
                 .map(|why| Line::Filled(refusal_text(why, s))),
-            Step::Vault | Step::Kind | Step::Quorum | Step::Description | Step::Done => None,
+            // What the open vaults' sheets came to, for as long as it holds.
+            Step::Description => match &self.from_vaults {
+                FromVaults::Two(tie) => Some(Line::Filled(two_wallets(tie, s))),
+                FromVaults::NotTaken(why) => Some(not_read_line(why, s)),
+                FromVaults::Nothing | FromVaults::Short(_) | FromVaults::Whole(_) => None,
+            },
+            Step::Vault | Step::Kind | Step::Quorum | Step::Done => None,
         }
     }
 

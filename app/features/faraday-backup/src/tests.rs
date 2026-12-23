@@ -21,6 +21,7 @@ mod back_up_key;
 mod codex32_set;
 // The Krux code on Paper presses the container's Continue, as the quick paper backup's tests do.
 mod handover;
+mod held_in_part;
 #[cfg(test)]
 mod kef_paper;
 mod lock_over_other_order;
@@ -64,6 +65,7 @@ mod quick_template;
 #[cfg(test)]
 mod quick_wrote_refused;
 mod release_on_paper;
+mod vault_bars;
 
 /// What the session holds: its keys and its wallets, which `TestView` leaves empty.
 pub(crate) struct Held {

@@ -61,6 +61,7 @@ impl Present for WordList {
                     typed: Shown::plain(state.find_text()),
                     hint: Shown::plain(list.hint(s)),
                     offered: gate(state, view, Press::Focus),
+                    route: None,
                 },
                 about: Shown::made(about),
                 heads: [

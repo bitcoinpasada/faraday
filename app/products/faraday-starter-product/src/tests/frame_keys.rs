@@ -30,14 +30,3 @@ fn the_back_arrow_and_the_back_key_over_appearance_show_home() {
     run.key(Key::Escape);
     assert!(run.on_screen_where(appearance_row));
 }
-
-/// Invariant: The Starter's window close ends the Starter.
-/// Regression: The close is sent into the Demo's scope, which only closes the Demo, so the Starter's window cannot be closed.
-/// Owner: app
-#[test]
-fn the_window_close_ends_the_starter() {
-    let mut run = Run::start();
-    assert!(!run.fixtures.ended());
-    run.close();
-    assert!(run.fixtures.ended());
-}

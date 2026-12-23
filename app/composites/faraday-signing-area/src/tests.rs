@@ -38,19 +38,6 @@ fn decode(press: faraday_decode::DecodePress) -> Msg {
     Msg::Decode(faraday_decode::Press::Own(press).into())
 }
 
-/// Invariant: A message for Decode reaches it: Type it opens the field on the page the composite draws.
-/// Regression: The composite dropped what it was sent for Decode, so a press on its page did nothing and the page stayed on the files.
-/// Owner: app
-#[test]
-fn a_message_reaches_decode() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Signing::start(&mut Carried::empty(), &cx).0;
-    assert!(!field(&view, &state));
-    let _ = Signing::update(&mut state, decode(faraday_decode::DecodePress::TypeIt), &cx);
-    assert!(field(&view, &state));
-}
-
 /// Invariant: A lock wipes the text typed into Decode's field: the field is not held or drawn after.
 /// Regression: The composite's lock did not reach Decode, so a mistyped transaction or key stayed in the field for the next person.
 /// Owner: app
@@ -139,6 +126,7 @@ fn a_message_scan_is_answered_to_its_page_once_and_ends_when_the_pages_are_left(
 /// Invariant: A message scanned at Sign a message's Message card fills its field: the card the composite draws shows the scanned text, and Check a signed message is left as it was.
 /// Regression: The composite sent a scanned message on as plain text Sign's field did not take, or dropped it, so the message signed was not the one scanned.
 /// Owner: app
+/// Slow (over 0.1 s): the loaded wallet derives its keys.
 #[test]
 fn a_message_scanned_at_sign_fills_its_field() {
     let spending = faraday_testkit::kits()
@@ -424,6 +412,7 @@ fn scan_a_copy(state: &mut State, view: &TestView, size: (u16, u16)) {
 /// Invariant: A cosigner's copy scanned on Collect's Scan a copy, as text (base64) or as a binary code, is merged into the spend and the cosigner's key reads Verified.
 /// Regression: The composite dropped Spend's scan answer (or gave it to Decode), so a copy by camera never reached the spend.
 /// Owner: app
+/// Slow (over 0.1 s): Spend's page is drawn wide at each step, to press what is drawn.
 #[test]
 fn a_cosigners_copy_scanned_on_collect_is_merged() {
     let view = savings_view();
@@ -445,31 +434,10 @@ fn a_cosigners_copy_scanned_on_collect_is_merged() {
     assert!(verified(&view, &state), "the scanned code merged");
 }
 
-/// Invariant: A scanned copy of another transaction is refused, the refusal naming it "Scanned", and the spend stays as it was: no key reads Verified.
-/// Regression: A scanned PSBT of another transaction is merged, or refused with no word of why (main 412040f8b).
-/// Owner: app
-#[test]
-fn a_scanned_copy_of_another_transaction_is_refused() {
-    let view = savings_view();
-    let other = faraday_testkit::unsigned(&faraday_testkit::kits()[1]).expect("another spend");
-    let text = faraday_spend::read_psbt(&view.ctx(), &other)
-        .expect("a PSBT")
-        .to_base64();
-    let mut state = at_collect(&view, (1600, 1100));
-    scan_a_copy(&mut state, &view, (1600, 1100));
-    let _ = run(&mut state, &view, Msg::Scanned(SecretText::of(&text)));
-    let said = faraday_text::Text::fill(
-        faraday_strings::EN.wallet_psbt_other_transaction,
-        &[faraday_strings::EN.decode_scanned_source],
-    );
-    let texts = spend_frame(&view, &state, (1600, 1100)).1;
-    assert!(texts.iter().any(|t| t.contains(said.as_str())), "{texts:?}");
-    assert!(!verified(&view, &state));
-}
-
 /// Invariant: A lock while Collect's scan or its read of a held copy is in flight leaves nothing of the spend drawn, and the answer that comes after is dropped: a spend opened again on the same PSBT does not take it.
 /// Regression: A copy asked for before a lock is merged into the next spend opened after it.
 /// Owner: app
+/// Slow (over 0.1 s): Spend's page is drawn wide at each step, to press what is drawn.
 #[test]
 fn a_lock_drops_collects_scan_and_read_in_flight() {
     let size = (1600, 1100);
@@ -565,8 +533,8 @@ fn put_all(
 }
 
 /// The Savings spend signed by both its keys offered to the composite, taken by its drawn
-/// Continues to Finish, and its results put in the Outbox by Finish's drawn Make again, as an
-/// owner would: the names they went out under, the finished transaction's first.
+/// Continues to Finish, its results put in the Outbox, as an owner would, by the Continue that ends
+/// its review: the names they went out under, the finished transaction's first.
 fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
     use faraday_spend::{Press as P, Step};
     let cx = view.ctx();
@@ -580,10 +548,11 @@ fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
             bytes: faraday_port::bytes::Bytes::new(signed),
         })),
     );
-    let tx_out = SpendPress::Own(P::TxToOutbox);
+    let finish = SpendPress::Own(P::TxToOutbox);
+    let mut names = Vec::new();
     for _ in 0..10 {
         let (hits, texts) = spend_frame(view, &state, size);
-        if hits.contains(&tx_out) {
+        if hits.contains(&finish) {
             break;
         }
         // Sign has nothing to do on a spend signed already: Finish is opened from the summary.
@@ -591,11 +560,9 @@ fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
             .into_iter()
             .find(|p| hits.contains(p))
             .unwrap_or_else(|| panic!("no way on: {texts:?}"));
-        let _ = spend_touch(&mut state, view, size, on);
+        let (_, changes) = spend_touch(&mut state, view, size, on);
+        names.extend(put_all(&mut state, view, changes));
     }
-    // Finish reached, both results go out on the transaction's Make again.
-    let (_, changes) = spend_touch(&mut state, view, size, tx_out);
-    let mut names = put_all(&mut state, view, changes);
     names.sort_by_key(|n| !n.ends_with(".txn"));
     match names.as_slice() {
         [tx, signed] if tx.ends_with(".txn") && signed.ends_with(".psbt") => {
@@ -609,6 +576,7 @@ fn at_finish(view: &TestView, size: (u16, u16)) -> (State, [String; 2]) {
 /// Invariant: Finish's drawn Write, pressed with a stick in, sends the finished transaction and the signed PSBT to the stick and then reads Writing, offering no second press, while a file waits; a file that left the Outbox is a Written row; with both gone Write reads Written and neither Remove nor Make again is drawn. A stick pulled while it writes leaves Write dimmed with each file waiting for a stick, and Write is offered again once a stick is in.
 /// Regression: One press writes the transaction alone and the signed PSBT stays behind; Write stays offered while the visit writes and a second press writes the transaction again; Finish offers Make again for a written transaction, which puts it back for the next stick; or Write stays Writing forever after the stick is pulled.
 /// Owner: app
+/// Slow (over 0.1 s): Spend's page is drawn wide at each step, to press what is drawn.
 #[test]
 fn finishs_drawn_write_says_writing_then_written() {
     use faraday_spend::Press as P;

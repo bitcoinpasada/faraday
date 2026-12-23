@@ -1,5 +1,4 @@
 use faraday_kernel::{Ending, FileId, FlowMsg, Message, ScanFor};
-use faraday_port::event::Key;
 use faraday_present::{PressOf, Pressed};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -29,14 +28,6 @@ impl Msg {
     #[must_use]
     pub fn file(id: FileId) -> Msg {
         Msg::Flow(FlowMsg::Own(DecodeOwn::File(id)))
-    }
-
-    /// A key typed on the page, for Type it's field.
-    #[must_use]
-    pub fn key(key: Key) -> Msg {
-        Msg::Flow(FlowMsg::Own(DecodeOwn::Field(
-            faraday_text_field::Msg::Key(key),
-        )))
     }
 
     /// A scan's answer, read as if typed and Next pressed.
@@ -165,6 +156,8 @@ pub enum DecodePress {
     Another,
     /// The field's box: typing goes to it.
     Field(faraday_text_field::Press),
+    /// A key typed in the field, from the route the runtime sends keys through (04 §12.6.7).
+    FieldKey(faraday_port::event::Typed),
     /// The field's Clear.
     Clear,
     /// The transaction's hex is shown or hidden.
@@ -189,6 +182,7 @@ impl From<DecodePress> for DecodeOwn {
             DecodePress::TypeIt => DecodeOwn::TypeIt,
             DecodePress::Another => DecodeOwn::Another,
             DecodePress::Field(p) => DecodeOwn::Field(faraday_text_field::Msg::Press(p)),
+            DecodePress::FieldKey(t) => DecodeOwn::Field(faraday_text_field::Msg::Key(t.key)),
             DecodePress::Clear => DecodeOwn::Clear,
             DecodePress::Hex => DecodeOwn::Hex,
             DecodePress::Code => DecodeOwn::Code,

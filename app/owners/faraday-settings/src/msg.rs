@@ -24,13 +24,13 @@ pub enum Msg {
     /// Run again ran the self-test, queued behind its `Out::SelfTest`: the snackbar says how it
     /// ended, so a press shows it did something even where the line above says what it said.
     SelfTested,
-    /// A key typed on Set the time (06 §4.3: the product maps the shell's keys).
+    /// A character typed in Set the time's fields (06 §4.3), as `Press::TimeKey` brings it.
     Typed(char),
-    /// Backspace on Set the time.
+    /// Backspace in Set the time's fields.
     Erase,
-    /// Tab on Set the time: the other field.
+    /// Tab in Set the time's fields: the other field.
     Tab,
-    /// Enter on Set the time: Set, when a real date and time are typed.
+    /// Enter in Set the time's fields: Set, when a real date and time are typed.
     Enter,
     /// Escape on Set the time: the list of zones closes, else Back.
     Escape,
@@ -47,7 +47,17 @@ pub enum Msg {
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        Msg::Press(press)
+        use faraday_port::event::Key;
+        match press {
+            Press::TimeKey(t) => match t.key {
+                Key::Char(c) => Msg::Typed(c),
+                Key::Backspace => Msg::Erase,
+                Key::Tab => Msg::Tab,
+                Key::Enter => Msg::Enter,
+                _ => Msg::Press(Press::TimeKey(t)),
+            },
+            press => Msg::Press(press),
+        }
     }
 }
 
@@ -86,6 +96,9 @@ pub enum Press {
     Keep,
     /// A field of Set the time takes the typing.
     Focus(Focus),
+    /// A key typed in Set the time's date or time, from the route the runtime sends keys through
+    /// (04 §12.6.7).
+    TimeKey(faraday_port::event::Typed),
     /// Show or hide the list of zones.
     ZoneList(bool),
     /// Move the zone by this many minutes (a quarter hour either way).

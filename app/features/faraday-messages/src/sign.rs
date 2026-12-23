@@ -117,11 +117,17 @@ pub enum SignRefusal {
     /// The signing refused, or its signature does not verify for the address and the message
     /// (`message_error_*`).
     Signing(Why),
+    /// A lock dropped the signing and then stopped (`sign_lock_stopped`).
+    LockStopped,
     /// The text file chosen in Files is no longer in the Inbox, or could not be read
     /// (`decode_file_gone`).
     FileGone,
     /// The text file chosen in Files is not text (`address_check_not_text`).
     NotText,
+    /// A message typed here is not signed yet, so no other takes its place.
+    Typed,
+    /// A message longer than the field takes.
+    TooLong,
 }
 
 /// The most bytes of a message the field takes (`main`'s field had no cap; a signature is made
@@ -292,6 +298,7 @@ fn refusal_of(r: MessageRefusal) -> SignRefusal {
         MessageRefusal::CannotDerive(fp) => SignRefusal::CannotDerive(fp.0),
         MessageRefusal::NotThisAddress(fp) => SignRefusal::NotThisAddress(fp.0),
         MessageRefusal::Format(e) => SignRefusal::Signing(why_of(e)),
+        MessageRefusal::Stopped => SignRefusal::LockStopped,
     }
 }
 
@@ -390,6 +397,10 @@ pub enum SignOwn {
     /// The session owner's answer to the signing, its refusal worded here.
     /// It carries the ticket of the ask it answers.
     Signed(u32, Result<Signature, SignRefusal>),
+    /// A read card's **Sign this message**: begins afresh with the text as the message. Withheld:
+    /// it is what a scan read.
+    #[withheld]
+    Text(SecretText),
     /// Files' **Sign this message** on a text file of the Inbox: begins afresh and reads the file,
     /// its words the message.
     File(FileId),
@@ -459,6 +470,12 @@ pub(crate) fn offered(view: &View<'_>) -> Vec<WalletId> {
         .filter(|w| w.policy.single_key() && key_loaded(view, w) && !waits(view, w))
         .map(|w| w.id)
         .collect()
+}
+
+/// Whether Sign a message has a wallet to offer. A lookup.
+#[must_use]
+pub fn offers(view: &View<'_>) -> bool {
+    !offered(view).is_empty()
 }
 
 /// Whether the wallet is listed when Sign a message is opened from a key's details: only the
@@ -610,6 +627,17 @@ impl SignFlow {
         }
         self.fit_format(&cx.view);
         self.show_address(cx);
+    }
+
+    /// Whether the flow can begin afresh with `text`: [`crate::State::takes_text`].
+    pub(crate) fn takes_text(&self, text: &SecretText) -> Result<(), SignRefusal> {
+        if !self.field.is_empty() && self.signed.is_none() {
+            return Err(SignRefusal::Typed);
+        }
+        if text.len() > MESSAGE_MOST {
+            return Err(SignRefusal::TooLong);
+        }
+        Ok(())
     }
 
     /// Files' **Sign this message**: begun afresh, the text file is read under a ticket of its
@@ -999,7 +1027,7 @@ impl StepFlow for SignFlow {
     fn begins(m: &SignOwn) -> bool {
         matches!(
             m,
-            SignOwn::Begin { .. } | SignOwn::At { .. } | SignOwn::File(_)
+            SignOwn::Begin { .. } | SignOwn::At { .. } | SignOwn::File(_) | SignOwn::Text(_)
         )
     }
 
@@ -1116,6 +1144,10 @@ impl StepFlow for SignFlow {
         match m {
             SignOwn::Begin { wallet, of_key } => self.begin(wallet, of_key, cx),
             SignOwn::File(id) => return self.ask_file(id, cx),
+            SignOwn::Text(text) => {
+                self.begin(None, None, cx);
+                self.fill(text, cx);
+            }
             SignOwn::Read(ticket, id, done) => self.read(ticket, id, done, cx),
             SignOwn::At(at) => self.begin_at(at, cx),
             // Choosing a wallet leaves an address a check found.
@@ -1246,6 +1278,7 @@ impl StepFlow for SignFlow {
             | SignOwn::Read(..)
             | SignOwn::Index(_)
             | SignOwn::Scanned(_)
+            | SignOwn::Text(_)
             | SignOwn::Field(_)
             | SignOwn::Signed(..)
             | SignOwn::Placed(..)

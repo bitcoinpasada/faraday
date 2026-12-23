@@ -208,17 +208,14 @@ just test-quick [-p crate …]   the tests run on every change: all but the slow
 just test-doc       the doc tests: the documentation's examples and its compile_fail blocks, which nextest does not run
 just test-i686      the parsers of untrusted input as 32-bit programs: faraday-sb, -fat, -files, -disk, -codec, -psbt, -bip and rqrr
 just test-hostile   every case of every parser's mutation sweep (in the run before a release)
-just test-wall-clock  the tests that assert a wall-clock limit, one at a time, outside the check
 ```
 
 What a test is for, when one stays and when it goes is
 `docs/spec/07-tests.md`. nextest's settings are `.config/nextest.toml`. No
 test is retried, and one that has not ended at ten minutes is stopped and
-fails. The tests that assert a wall-clock
-limit are not part of the check, since beside other tests on a loaded machine
-their time is not the code's and nothing is retried: `just test-wall-clock` runs
-them, one at a time, and each is rewritten or cut when its crate is judged. No
-new test asserts a time (07 §1.4). The dev profile (`Cargo.toml`) builds the
+fails. No test asserts a
+time: beside other tests on a loaded machine its time is not the code's (07
+§1.4). The dev profile (`Cargo.toml`) builds the
 crates the tests drive hardest at `opt-level = 2`, and turns off the debug
 assertions and overflow checks of `crypto-bigint`, `crypto-primes` and `rsa`,
 whose RSA key generation is otherwise about 35 s a test.
@@ -246,6 +243,20 @@ The Pi is 32-bit, so a `usize` that wraps there is a crash or a wrong bound
 that a 64-bit run does not show. `test-i686` needs the `i686-unknown-linux-gnu`
 target (`rust-toolchain.toml` installs it) and, on Debian or Ubuntu,
 `gcc-multilib`. Both run in `just` and on GitHub.
+
+**The backup model.** `tools/faraday-backup-model` drives Back up, its
+flow, the vault owner and the session together, with no screen, through
+orders of ordinary steps drawn from a seed (a key removed, a vault locked
+or opened as an older copy, the plan changed, a stick swapped), and holds
+what they say against what the vaults and the sticks hold, read by the
+test itself. The check runs a few fixed seeds; a change to any of those
+crates runs it longer by hand:
+
+```
+just backup-model               60 seconds, a thread per processor
+just backup-model 1800          half an hour, as before a release
+BACKUP_MODEL_TRACE=21 just backup-model      one seed, each step and what stood after it
+```
 
 ## The generators
 

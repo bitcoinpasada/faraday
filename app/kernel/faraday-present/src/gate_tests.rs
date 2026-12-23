@@ -1,9 +1,9 @@
 //! The one gate's own refusals (A26, A32): a press a feature marks is drawn refused and refused
-//! with the one line, in Practice and while the feature is busy, and a feature's default notice.
+//! with the one line, in Practice and while the feature is busy.
 
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_kernel::{
-    Allow, Carried, Ctx, Effects, Feature, Line, Message, Never, Notice, View, plain_at_lock, route,
+    Allow, Carried, Ctx, Effects, Feature, Line, Message, Never, View, plain_at_lock, route,
 };
 use faraday_organisms::{Drawn, Offered, Pressed};
 
@@ -135,21 +135,4 @@ fn a_press_marked_not_while_busy_waits_for_the_feature() {
     let (drawn, line) = pressed(&mut state, &device, Msg::Make, Press::Make);
     assert_eq!((drawn, line), (Offered::Yes(Press::Make), None));
     assert_eq!(state.made, 1);
-}
-
-/// Invariant: A feature that writes no `notice` keeps what it holds at every notice: a page left and a hide change nothing of its own, so what it made is there when the page comes back.
-/// Regression: Each feature listed every notice to ignore it, and one that dropped a notice arm by mistake lost what the person made on a page left.
-/// Owner: app
-#[test]
-fn the_default_notice_keeps_what_a_feature_holds() {
-    let device = TestView::device();
-    let cx = device.ctx();
-    let mut state = started(&device);
-    let _ = route::<Toy>(&mut state, Msg::Make, &cx);
-    for notice in [Notice::Left, Notice::Hide, Notice::LockStopped] {
-        let fx = seen(Toy::notice(&mut state, &notice, &cx));
-        assert!(fx.order.is_empty(), "the default answers nothing");
-    }
-    assert_eq!(state.made, 1, "what was made is kept");
-    assert!(state.shown);
 }

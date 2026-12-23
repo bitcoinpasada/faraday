@@ -1,6 +1,7 @@
 //! What a lock did with each open vault, kept for the next scope (05 §7.4, "vault summaries"):
 //! public facts only (a name, a count, a digest), never a record or a key.
 
+use faraday_kernel::vaults::KnownRecord;
 use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_keys::vault::VaultId;
 use faraday_port::bytes::Bytes;
@@ -67,9 +68,9 @@ pub struct Outcome {
 pub struct Kept {
     /// The vault it is a copy of: the root group's UUID in hex.
     pub vault: [u8; 32],
-    /// The tokens of what it holds (`faraday_kernel::vaults::vault_tokens`), which a backup asks
-    /// whether everything its plan puts in the vault is there.
-    pub holds: Vec<Text>,
+    /// What it holds (`faraday_kernel::vaults::vault_holds`), which a backup asks whether
+    /// everything its plan puts in the vault is there, with what was known of each secret then.
+    pub holds: Vec<KnownRecord>,
 }
 
 /// The outcomes of one lock, in the order the vaults were met.
@@ -87,7 +88,7 @@ impl CarryValue for Outcomes {
     /// Per outcome: the name (its length in four bytes, then its bytes), a tag, and the tag's
     /// fields. Sealed: the count in eight bytes and the digest. A reason: its tag, and for Full
     /// and Memory the figure in eight bytes. Last what the file holds: a 0, or a 1, the vault in 32
-    /// bytes, the number of tokens in four and each as the name is.
+    /// bytes, the number of records in four and each as the name is (`KnownRecord::to_text`).
     fn encode(&self) -> Bytes {
         let mut out = Vec::new();
         for o in &self.0 {
@@ -117,7 +118,8 @@ impl CarryValue for Outcomes {
                     out.push(1);
                     out.extend_from_slice(&kept.vault);
                     out.extend_from_slice(&(kept.holds.len() as u32).to_le_bytes());
-                    for t in &kept.holds {
+                    for h in &kept.holds {
+                        let t = &h.to_text();
                         put_text(&mut out, t);
                     }
                 }
@@ -196,8 +198,8 @@ fn take_kept(bytes: &[u8]) -> Option<(Option<Kept>, &[u8])> {
             let (n, mut rest) = rest.split_first_chunk::<4>()?;
             let mut holds = Vec::new();
             for _ in 0..u32::from_le_bytes(*n) {
-                let (token, after) = take_text(rest)?;
-                holds.push(token);
+                let (text, after) = take_text(rest)?;
+                holds.push(KnownRecord::read(&text)?);
                 rest = after;
             }
             let vault = *vault;

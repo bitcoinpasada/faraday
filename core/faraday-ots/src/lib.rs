@@ -56,6 +56,8 @@ const MAX_PAYLOAD_LEN: usize = 8192;
 const MAX_URI_LEN: usize = 1000;
 
 const MAGIC: [u8; 31] = *b"\x00OpenTimestamps\x00\x00Proof\x00\xbf\x89\xe2\xe8\x84\xe8\x92\x94";
+/// The first bytes a file is told by as a proof, whole or damaged.
+const PROOF_START: &[u8] = b"\x00OpenTimestamps\x00";
 const TAG_PENDING: [u8; 8] = [0x83, 0xdf, 0xe3, 0x0d, 0x2e, 0xf9, 0x0c, 0x8e];
 const TAG_BITCOIN: [u8; 8] = [0x05, 0x88, 0x96, 0x0d, 0x73, 0xd7, 0x19, 0x01];
 const TAG_LITECOIN: [u8; 8] = [0x06, 0x86, 0x9a, 0x0d, 0x73, 0xd7, 0x1b, 0x45];
@@ -688,6 +690,46 @@ impl Report {
             .iter()
             .any(|o| matches!(o, Outcome::BitcoinMatched { .. }))
     }
+}
+
+/// Whether a file starts as a proof does, whether or not the rest of it reads ([`Proof::parse`]).
+pub fn is_proof(bytes: &[u8]) -> bool {
+    bytes.starts_with(PROOF_START)
+}
+
+/// A header's 80 bytes in a file or a code: as they are when `raw_ok`, or their hex. Typed text
+/// is always hex: 80 typed characters are text. Whether they are a header is [`Header::parse`]'s.
+pub fn header_bytes(bytes: &[u8], raw_ok: bool) -> Option<Vec<u8>> {
+    if raw_ok && bytes.len() == 80 {
+        return Some(bytes.to_vec());
+    }
+    unhex(core::str::from_utf8(bytes).ok()?, 80)
+}
+
+/// The bytes `text` writes in hex when there are `len` of them: pairs of `0-9a-fA-F`, with
+/// spaces or line breaks only between pairs.
+pub fn unhex(text: &str, len: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(len);
+    let mut high: Option<u8> = None;
+    for b in text.bytes() {
+        if b.is_ascii_whitespace() {
+            if high.is_some() {
+                return None;
+            }
+            continue;
+        }
+        let d = (b as char).to_digit(16)? as u8;
+        match high.take() {
+            None => high = Some(d),
+            Some(h) => {
+                if out.len() == len {
+                    return None;
+                }
+                out.push(h << 4 | d);
+            }
+        }
+    }
+    (high.is_none() && out.len() == len).then_some(out)
 }
 
 /// An 80-byte Bitcoin block header whose hash meets its own target.

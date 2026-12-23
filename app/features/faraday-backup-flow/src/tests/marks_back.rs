@@ -7,7 +7,18 @@ use faraday_text::Text;
 
 use crate::kept_tests::wallet_made;
 use crate::kind::{Kind, Step};
+use crate::sticks::Sealed;
 use crate::{BackupFlow, Out, Own};
+
+/// Vault `vault` of the plan, sealed whole.
+fn sealed(vault: usize) -> Sealed {
+    Sealed {
+        vault,
+        name: Text::of("home.kdbx"),
+        len: 1,
+        sha: [1; 32],
+    }
+}
 
 fn begun(f: &mut BackupFlow, checksum: &str) -> Vec<Out> {
     let view = TestView::device();
@@ -27,6 +38,7 @@ fn begun(f: &mut BackupFlow, checksum: &str) -> Vec<Out> {
 #[test]
 fn the_flow_past_its_lock_gives_back_its_marks() {
     let mut f = wallet_made();
+    f.sealing = [0, 1].map(sealed).into();
     let marks = f.wallet.as_ref().map(|w| w.marks.clone());
     assert!(matches!(
         begun(&mut f, "qwer1234").as_slice(),

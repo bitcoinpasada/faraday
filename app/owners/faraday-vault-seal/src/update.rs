@@ -4,6 +4,7 @@ use faraday_kernel::session::Draw;
 use faraday_kernel::vaults::{self, Closed};
 use faraday_kernel::{Carried, ChangeId, Ctx, Done, Effects, Feature, Job, View};
 use faraday_keys::vault::{OpenVaults, VaultId};
+use faraday_port::ask::Memory;
 
 use crate::msg::Done as Sealed;
 use crate::outcome::{Outcomes, SEALED};
@@ -88,6 +89,7 @@ pub fn drive(
 ) -> Effects<Msg, Out> {
     effects(match msg {
         Msg::Press(press) => match press {},
+        Msg::Free(n, free) => run::free(state, store, n, free, cx),
         Msg::Drawn(answer) => run::drawn(state, store, answer, cx),
         Msg::Sealed(done) => run::sealed(state, store, *done, cx),
         Msg::Put(result) => {
@@ -108,7 +110,8 @@ pub fn drive(
 pub(crate) fn effects(next: Next) -> Effects<Msg, Out> {
     match next {
         Next::Nothing => Effects::none(),
-        Next::Draw(n) => Effects::none().change(
+        Next::Draw(n) => Effects::none().ask(Memory, n, Msg::Free),
+        Next::Take(n) => Effects::none().change(
             Draw {
                 what: "vault seal",
                 n,

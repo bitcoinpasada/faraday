@@ -112,8 +112,8 @@ impl State {
     }
 
     /// Whether Set the time takes a Tab: a field is focused and the zone list is not open. Where
-    /// it takes none, the root leaves Tab to the focus ring.
-    pub fn takes_tab(&self) -> bool {
+    /// it takes none, Tab is the focus ring's.
+    pub(crate) fn takes_tab(&self) -> bool {
         !self.form.zones() && self.form.focus().is_some()
     }
 

@@ -6,14 +6,14 @@
 use faraday_app_test::{TestView, seen};
 use faraday_bip::keys::Network;
 use faraday_kernel::{
-    AtLock, Carried, Ending, FactsChanged, Feature, FlowMsg, FlowRefusal, Notice,
+    AtLock, Carried, Ending, FactsChanged, Feature, FlowMsg, FlowRefusal, Notice, route,
 };
 use faraday_pass_field as pass;
 use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_text::secret::SecretText;
 
 use crate::account::Account;
-use crate::screen_tests::tap;
+use crate::screen_tests::{drawn, fact, tap};
 use faraday_strings::EN;
 
 type Done = Result<faraday_kernel::KeyId, faraday_kernel::session::NotKept>;
@@ -22,11 +22,6 @@ use crate::flow::{Problem, step};
 use crate::path::PathError;
 use crate::{Field, Msg, Out, Own, Press, Refusal, SeedChecks, State, Step};
 
-/// BIP-84's published account 0 of the test seed: its zpub and the first receive and change
-/// addresses (`tools/vectors/addresses`).
-const BIP84_ZPUB: &str = "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs";
-const BIP84_RECEIVE: &str = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu";
-const BIP84_CHANGE: &str = "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el";
 const ABOUT: &str =
     "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
 
@@ -54,6 +49,11 @@ pub(crate) fn press(state: &mut State, p: Press, v: &TestView) {
     send(state, Msg::Own(Own::Press(p)), v);
 }
 
+/// A key typed in the passphrase box the caret is in.
+fn pass_key(state: &mut State, key: Key, by: KeyBy, v: &TestView) {
+    send(state, Msg::Own(Own::Key(Field::Pass, Typed { key, by })), v);
+}
+
 fn type_in(state: &mut State, text: &str, v: &TestView) {
     for c in text.chars() {
         send(
@@ -77,7 +77,6 @@ pub(crate) fn opened(v: &TestView) -> State {
         &mut s,
         Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
-            on_keys: false,
         }),
         v,
     );
@@ -102,68 +101,83 @@ fn open(s: &State) -> u8 {
     s.flow().map(|f| f.open).unwrap_or(u8::MAX)
 }
 
-/// Invariant: The words of the published test seed, read at the BIP-84 account, give the xpub in its SLIP-132 spelling and the first receive and change addresses the published vector lists.
-/// Regression: The Result is worked out at the wrong path or script, so a person compares a wallet's account against a key that is not the wallet's.
+/// Invariant: Each account of the published test seed shows what is published for it: BIP-84's, BIP-86's and, on a test network, BIP-49's key and first addresses as their standards give them, BIP-44's and BIP-48's as Bitcoin Core derives them; a cosigner's key shows no address.
+/// Regression: An account is derived at the wrong purpose, coin type or script, or the change address is read from the receive chain, so the Result shows a key or an address that is not the wallet app's.
 /// Owner: app
 #[test]
-fn the_published_bip84_account_gives_its_xpub_and_addresses() {
-    let v = TestView::device().with_selftest_passed();
-    let s = resulted(&v, Account::NativeSegwit);
-    let made = s.flow().and_then(|f| f.made.as_ref()).unwrap();
-    let shown = made.spelled.as_ref().unwrap_or(&made.plain);
-    assert_eq!(shown.as_str(), BIP84_ZPUB);
-    assert_eq!(
-        made.receive.as_ref().map(|t| t.as_str()),
-        Some(BIP84_RECEIVE)
-    );
-    assert_eq!(made.change.as_ref().map(|t| t.as_str()), Some(BIP84_CHANGE));
-    assert_eq!(open(&s), step::RESULT);
-}
-
-/// Invariant: Each other account of the published test seed gives the xpub and first receive address its standard publishes: BIP-44's (what Bitcoin Core makes of the phrase), BIP-49's on a test network (its upub) and BIP-86's.
-/// Regression: An account is derived at the wrong purpose, coin type or script, so the Result shows a key that is not the wallet app's for that account.
-/// Owner: app
-#[test]
-fn each_published_account_gives_its_standard_xpub_and_first_receive_address() {
-    // BIP-44's row is what Bitcoin Core derives, read from its vector file.
-    let core: serde_json::Value = serde_json::from_str(include_str!(
+fn each_account_shows_its_published_key_and_addresses() {
+    let json = |t: &str| serde_json::from_str::<serde_json::Value>(t).expect("the vectors");
+    let core = json(include_str!(
         "../../../../tools/vectors/seed-check/vectors.json"
-    ))
-    .expect("json");
-    let bip44 = |k: &str| core["bip44"][k].as_str().expect(k).to_owned();
-    let (legacy_xpub, legacy_receive) = (bip44("xpub"), bip44("receive"));
-    let cases = [
-        (
-            Network::Mainnet,
-            Account::Legacy,
-            legacy_xpub.as_str(),
-            legacy_receive.as_str(),
-        ),
-        (
-            Network::Testnet,
-            Account::NestedSegwit,
-            "upub5EFU65HtV5TeiSHmZZm7FUffBGy8UKeqp7vw43jYbvZPpoVsgU93oac7Wk3u6moKegAEWtGNF8DehrnHtv21XXEMYRUocHqguyjknFHYfgY",
-            "2Mww8dCYPUpKHofjgcXcBCEGmniw9CoaiD2",
-        ),
-        (
-            Network::Mainnet,
-            Account::Taproot,
-            "xpub6BgBgsespWvERF3LHQu6CnqdvfEvtMcQjYrcRzx53QJjSxarj2afYWcLteoGVky7D3UKDP9QyrLprQ3VCECoY49yfdDEHGCtMMj92pReUsQ",
-            "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
-        ),
-    ];
-    for (network, account, xpub, receive) in cases {
+    ));
+    let bips = json(include_str!(
+        "../../../../tools/vectors/addresses/vectors.json"
+    ));
+    let text = |v: &serde_json::Value| v.as_str().map(str::to_owned);
+    // The key and the first receive and change addresses, each where it is published.
+    let published = |account: Account| match account {
+        Account::Legacy | Account::Multisig => {
+            assert_eq!(core["phrase"].as_str(), Some(ABOUT));
+            let row = &core[if account == Account::Legacy {
+                "bip44"
+            } else {
+                "bip48"
+            }];
+            [
+                text(&row["xpub"]),
+                text(&row["receive"]),
+                text(&row["change"]),
+            ]
+        }
+        Account::NativeSegwit | Account::Taproot | Account::NestedSegwit => {
+            let purpose = match account {
+                Account::NestedSegwit => 49,
+                Account::Taproot => 86,
+                _ => 84,
+            };
+            let rows = bips["accounts"].as_array().expect("accounts");
+            let row = rows
+                .iter()
+                .find(|r| r["purpose"] == purpose)
+                .expect("a row");
+            assert_eq!(row["mnemonic"].as_str(), Some(ABOUT));
+            let first = |chain: u32| {
+                let all = row["addresses"].as_array().expect("addresses");
+                let at = |a: &&serde_json::Value| a["change"] == chain && a["index"] == 0;
+                all.iter().find(at).and_then(|a| text(&a["address"]))
+            };
+            [text(&row["xpub"]), first(0), first(1)]
+        }
+    };
+    for account in crate::account::ACCOUNTS {
+        let network = match account {
+            Account::NestedSegwit => Network::Testnet,
+            _ => Network::Mainnet,
+        };
         let v = TestView::device_on(network).with_selftest_passed();
-        let s = resulted(&v, account);
-        let made = s.flow().and_then(|f| f.made.as_ref()).unwrap();
-        let shown = made.spelled.as_ref().unwrap_or(&made.plain);
-        assert_eq!(shown.as_str(), xpub, "{}", account.name());
+        let mut s = resulted(&v, account);
+        // Core writes a cosigner's key plain; the Result draws its SLIP-132 spelling first.
+        if account == Account::Multisig {
+            press(&mut s, Press::Spelling(true), &v);
+        }
+        let d = drawn(&s, &v);
+        let name = account.name();
+        let [xpub, receive, change] = published(account);
+        assert!(xpub.is_some(), "{name}");
+        assert_eq!(fact(&d, EN.seed_check_xpub), xpub.as_deref(), "{name}");
         assert_eq!(
-            made.receive.as_ref().map(|t| t.as_str()),
-            Some(receive),
-            "{}",
-            account.name()
+            fact(&d, EN.seed_check_receive),
+            receive.as_deref(),
+            "{name}"
         );
+        // BIP-49 publishes no change address.
+        if account != Account::NestedSegwit {
+            assert_eq!(
+                fact(&d, EN.seed_check_change_address),
+                change.as_deref(),
+                "{name}"
+            );
+        }
     }
 }
 
@@ -177,10 +191,7 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
         .with_selftest_passed()
         .with_stick_attached();
     let mut s = opened(&none);
-    let file = Msg::Own(Own::OpenFile {
-        words: None,
-        on_keys: false,
-    });
+    let file = Msg::Own(Own::OpenFile { words: None });
     assert!(<SeedChecks as Feature>::refuses(&s, &file, &none.ctx().view).is_none());
     assert!(matches!(
         <SeedChecks as Feature>::refuses(&s, &file, &stick.ctx().view),
@@ -203,27 +214,12 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
     let use_pass = Msg::Own(Own::Press(Press::UsePass));
     assert!(<SeedChecks as Feature>::refuses(&s, &use_pass, &stick.ctx().view).is_none());
     press(&mut s, Press::AddPass, &none);
-    send(
-        &mut s,
-        Msg::Own(Own::Key(
-            Field::Pass,
-            Typed {
-                key: Key::Char('x'),
-                by: KeyBy::Hardware,
-            },
-        )),
-        &none,
-    );
+    pass_key(&mut s, Key::Char('x'), KeyBy::Screen, &none);
+    assert!(<SeedChecks as Feature>::refuses(&s, &use_pass, &none.ctx().view).is_none());
     assert!(matches!(
         <SeedChecks as Feature>::refuses(&s, &use_pass, &stick.ctx().view),
         Some(FlowRefusal::Own(Refusal::Stick(_)))
     ));
-    assert!(
-        <SeedChecks as Feature>::refuses(&s, &use_pass, &none.ctx().view).is_some(),
-        "typed on a hardware keyboard, it is shown once first"
-    );
-    press(&mut s, Press::Pass(pass::Press::Eye), &none);
-    assert!(<SeedChecks as Feature>::refuses(&s, &use_pass, &none.ctx().view).is_none());
     assert!(
         <SeedChecks as Feature>::refuses(
             &s,
@@ -232,6 +228,28 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
         )
         .is_none()
     );
+}
+
+/// Invariant: A passphrase typed on a hardware keyboard, in both boxes, is used only once the person has looked at it: until the eye is opened neither Continue nor Enter reads a key.
+/// Regression: Enter went past the refusal the button has, so a passphrase mistyped the same way twice read another key than the wallet's.
+/// Owner: app
+#[test]
+fn a_passphrase_typed_on_a_hardware_keyboard_is_used_only_once_looked_at() {
+    let v = TestView::device().with_selftest_passed();
+    let mut s = opened(&v);
+    press(&mut s, Press::AddPass, &v);
+    for which in [pass::Which::First, pass::Which::Again] {
+        press(&mut s, Press::Pass(pass::Press::Box(which)), &v);
+        pass_key(&mut s, Key::Char('x'), KeyBy::Hardware, &v);
+    }
+    let reads = |s: &mut State| {
+        let _ = seen(route::<SeedChecks>(s, FlowMsg::Forward, &v.ctx()));
+        pass_key(s, Key::Enter, KeyBy::Hardware, &v);
+        s.flow().is_some_and(|f| f.facts.is_some())
+    };
+    assert!(!reads(&mut s));
+    press(&mut s, Press::Pass(pass::Press::Eye), &v);
+    assert!(reads(&mut s));
 }
 
 /// Invariant: Before the self-test has passed, the words read on No passphrase give no key: the check's store refuses them as a key load is refused, and the Account card does not open.
@@ -363,14 +381,7 @@ fn a_step_back_drops_the_later_cards_and_rereads_the_key() {
     assert!(s.flow().unwrap().facts.is_some());
 
     let mut fresh = blank(&v);
-    send(
-        &mut fresh,
-        Msg::Own(Own::Begin {
-            for_check: false,
-            on_keys: false,
-        }),
-        &v,
-    );
+    send(&mut fresh, Msg::Own(Own::Begin { for_check: false }), &v);
     send(&mut fresh, FlowMsg::Open(Step::Account), &v);
     assert_eq!(
         open(&fresh),
@@ -379,16 +390,15 @@ fn a_step_back_drops_the_later_cards_and_rereads_the_key() {
     );
 }
 
-/// Invariant: A path that does not read keeps the flow on the Account card with the line that says why, and the path field takes only digits, h, ', / and at most 60 characters.
-/// Regression: A mistyped path derives a key at a guessed path, or the field takes letters and the line under it is empty.
+/// Invariant: A path typed that does not read makes no Result and leaves the Account card open with the reason.
+/// Regression: A mistyped path derives a key at a guessed path, or starts the check again and drops the key read.
 /// Owner: app
 #[test]
-fn a_path_that_does_not_read_is_refused_with_its_line() {
+fn a_path_that_does_not_read_makes_no_result() {
     let v = TestView::device().with_selftest_passed();
     let mut s = read_plain(&v);
     press(&mut s, Press::Other, &v);
-    type_in(&mut s, "84h//0hz", &v);
-    assert_eq!(s.flow().unwrap().path.as_str(), "84h//0h");
+    type_in(&mut s, "84h//0h", &v);
     press(&mut s, Press::UsePath, &v);
     let f = s.flow().unwrap();
     assert!(matches!(
@@ -397,32 +407,39 @@ fn a_path_that_does_not_read_is_refused_with_its_line() {
     ));
     assert!(f.made.is_none());
     assert_eq!(open(&s), step::ACCOUNT);
-
-    let mut s = read_plain(&v);
-    press(&mut s, Press::Other, &v);
-    type_in(&mut s, &"1".repeat(80), &v);
-    assert_eq!(s.flow().unwrap().path.len(), 60);
+    assert!(s.holds().kept, "the key read stays");
 }
 
-/// Invariant: A path of eleven levels is refused as too deep with its line, and ten levels make a Result.
-/// Regression: A path deeper than the field allows is derived anyway, or one at the limit is refused.
+/// Invariant: A path reads as a wallet app writes it (m/ or not, h or ', the master alone), to ten levels and indexes below 2^31, and any other text is refused with its own reason.
+/// Regression: A hardened mark is dropped, so the path reads as another one, or an index past the last is taken as a hardened one's.
 /// Owner: app
 #[test]
-fn eleven_levels_are_too_deep_and_ten_are_not() {
-    let v = TestView::device().with_selftest_passed();
-    let mut s = read_plain(&v);
-    press(&mut s, Press::Other, &v);
-    type_in(&mut s, "1/2/3/4/5/6/7/8/9/10", &v);
-    press(&mut s, Press::UsePath, &v);
-    assert!(s.flow().unwrap().made.is_some());
-    let mut s = read_plain(&v);
-    press(&mut s, Press::Other, &v);
-    type_in(&mut s, "1/2/3/4/5/6/7/8/9/10/11", &v);
-    press(&mut s, Press::UsePath, &v);
-    assert!(matches!(
-        s.flow().unwrap().problem,
-        Some(Problem::Path(PathError::TooDeep))
-    ));
+fn a_typed_path_reads_in_each_form_and_refuses_what_is_no_path() {
+    let read = |t: &str| crate::path::read(t).map(|p| p.to_string());
+    let deep = |n: usize| vec!["1"; n].join("/");
+    for (typed, path) in [
+        ("m/84h/0'/3", "84'/0'/3"),
+        ("84h/0h", "84'/0'"),
+        ("m", ""),
+        ("", ""),
+        ("2147483647h/2147483647", "2147483647'/2147483647"),
+        (deep(10).as_str(), deep(10).as_str()),
+    ] {
+        assert_eq!(read(typed).as_deref(), Ok(path), "{typed}");
+    }
+    for (typed, why) in [
+        ("84h//0h", PathError::EmptyLevel),
+        ("/84h", PathError::EmptyLevel),
+        ("84h/", PathError::Unfinished),
+        ("h/0", PathError::NotANumber),
+        ("8x", PathError::NotANumber),
+        ("2147483648", PathError::IndexTooLarge),
+        ("2147483648h", PathError::IndexTooLarge),
+        ("99999999999", PathError::IndexTooLarge),
+        (deep(11).as_str(), PathError::TooDeep),
+    ] {
+        assert_eq!(read(typed), Err(why), "{typed}");
+    }
 }
 
 /// Invariant: Cancel ends the flow at once and leaves nothing: the words typed, the passphrase and the key the check holds are gone and the page is left as cancelled.
@@ -565,7 +582,6 @@ fn a_late_answer_to_keep_is_dropped() {
         &mut s,
         Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
-            on_keys: false,
         }),
         &v,
     );
@@ -585,6 +601,46 @@ fn a_late_answer_to_keep_is_dropped() {
     let msg = answered(fresh, Ok(faraday_kernel::KeyId::minted(1)));
     let fx = seen(<SeedChecks as Feature>::update(&mut s, msg, &v.ctx()));
     assert!(matches!(fx.outs.as_slice(), [Out::Leave(Ending::Finished)]));
+}
+
+/// Invariant: A file Files hands to the check opens it on what the file holds: a file with notes on its numbered words, on those words; a share's file, on its form with the share in; any other, on the Seed card with nothing taken.
+/// Regression: The file's text was read whole as words, so a backup file with a line of notes, or a share, was refused as no seed.
+/// Owner: app
+#[test]
+fn a_file_opens_the_check_on_what_it_holds() {
+    let v = TestView::device().with_selftest_passed();
+    let from = |text: &str| {
+        let mut s = blank(&v);
+        let mut fx = seen(<SeedChecks as Feature>::update(
+            &mut s,
+            Msg::Own(Own::File(faraday_kernel::FileId::minted(1))),
+            &v.ctx(),
+        ));
+        let (_, reply) = faraday_app_test::changed(fx.changes.remove(0));
+        let bytes = faraday_port::bytes::Bytes::new(text.as_bytes().to_vec());
+        let msg = reply(faraday_kernel::shared::Done::Session(
+            faraday_kernel::session::Done::ReadFile(Ok(bytes)),
+        ))
+        .0;
+        send(&mut s, msg, &v);
+        s
+    };
+    let numbered: String = ABOUT
+        .split(' ')
+        .enumerate()
+        .map(|(n, w)| format!("{}. {w}\n", n + 1))
+        .collect();
+    let s = from(&format!("# My wallet, written 2024\n{numbered}"));
+    assert_eq!(open(&s), step::PASSPHRASE);
+    assert_eq!(s.flow().map(|f| f.words.as_str()), Some(ABOUT));
+
+    let s = from(&format!("{}\n", crate::parts_tests::SHARES[0]));
+    assert_eq!(open(&s), step::SEED);
+    assert_eq!(s.flow().map(|f| f.parts.count(f.ways.form())), Some(1));
+
+    let s = from("a shopping list");
+    assert_eq!(open(&s), step::SEED);
+    assert!(!s.holds().any());
 }
 
 /// Invariant: Keep this key is refused before the self-test has passed and while a stick is in the way, and sends nothing.

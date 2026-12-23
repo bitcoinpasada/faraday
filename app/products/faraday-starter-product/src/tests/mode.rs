@@ -38,6 +38,5 @@ fn a_carried_signet_builds_the_starters_demo_on_signet() {
     let mode = root().mode(&mut carried, cx.view.facts);
     assert!(!mode.practice);
     assert!(mode.samples.is_none());
-    // Signet is mode 3 of `Mode::index`.
-    assert_eq!(mode.index(), 3);
+    assert!(mode.network == faraday_bip::keys::Network::Signet);
 }

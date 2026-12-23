@@ -120,6 +120,10 @@ pub enum KeyKind {
     /// A derivation path whose keyboard never rises by itself on the small panel: the bar's
     /// button brings it up.
     PathByHand,
+    /// Any printable text, on a page that has more to press than the field (a list to choose from,
+    /// dice faces): the small panel's keyboard would stand over that, so it comes up by a press on
+    /// the field, not by itself.
+    TextOnPress,
     /// A Bitcoin address: its keyboard's Shift is base58's other case, and stays on.
     Address,
 }
@@ -128,6 +132,12 @@ impl KeyKind {
     /// Whether the small panel's keyboard comes up as soon as a field of this kind takes typing.
     #[must_use]
     pub fn rises_by_itself(self) -> bool {
+        !matches!(self, KeyKind::PathByHand | KeyKind::TextOnPress)
+    }
+
+    /// Whether a press on a field of this kind brings the small panel's keyboard up.
+    #[must_use]
+    pub fn rises_on_a_press(self) -> bool {
         self != KeyKind::PathByHand
     }
 }
@@ -494,6 +504,9 @@ pub struct FieldAt<A> {
     pub band: Option<(i32, i32)>,
     /// How a key typed in it becomes a press; set by the field part that drew it.
     pub keys: KeyFn<A>,
+    /// The pixel columns of the box it stands in, left and right, for a grid of them: a press in
+    /// the box is the box's, whatever edge is nearer.
+    pub reach: Option<(i32, i32)>,
 }
 
 impl<A> FieldAt<A> {
@@ -654,6 +667,7 @@ impl<A: Pressed> Ui<'_, A> {
             edges,
             band: None,
             keys: KeyFn::root(crate::Typing::Private),
+            reach: None,
         });
         edge[to] - edge[from]
     }

@@ -7,6 +7,7 @@ use faraday_leak_scan::Leak;
 #[global_allocator]
 static LEAK: Leak = Leak::new();
 
+mod areas;
 mod flows;
 mod harness;
 mod reveals;

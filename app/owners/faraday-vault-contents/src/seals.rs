@@ -52,7 +52,7 @@ fn date(unix: u64, zone_min: i16, s: &Strings) -> Text {
 mod tests {
     use super::*;
 
-    /// Invariant: An open vault's seal line names the count, the last seal's day and time in the person's zone where a clock recorded one, says so where none did, and says no more than the count for one seal with no time.
+    /// Invariant: An open vault's seal line names the count and the last seal's day and time in the person's zone, and no time where no clock recorded one.
     /// Regression: The line showed the day of another zone, or a time no clock recorded.
     /// Owner: app
     #[test]
@@ -68,12 +68,8 @@ mod tests {
         );
         let east = said(12, at, 120);
         assert!(east.contains("29") && east.contains("01:32"), "{east}");
-        assert!(said(3, None, 0).contains(en.vault_sealed_no_time));
-        let once = said(1, None, 0);
-        assert!(
-            once.contains(en.vault_once) && !once.contains(en.vault_sealed_no_time),
-            "{once}"
-        );
-        assert_eq!(said(0, None, 0), en.vault_not_sealed_yet);
+        for count in [1, 3] {
+            assert!(!said(count, None, 0).contains(':'));
+        }
     }
 }

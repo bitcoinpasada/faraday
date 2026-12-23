@@ -33,7 +33,7 @@ pub use faraday_dice::{
 };
 pub use model::Model;
 pub use msg::{Msg, Out, Press};
-pub use screen::{Ask, blocks as dice_entry_blocks};
+pub use screen::{Ask, blocks as dice_entry_blocks, rolls_keys};
 pub use state::{Offers, State};
 pub use update::Refusal;
 

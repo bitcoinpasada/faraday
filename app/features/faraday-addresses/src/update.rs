@@ -1,4 +1,6 @@
 use faraday_kernel::Never;
+use faraday_kernel::session;
+use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, View};
 
 use crate::explore;
@@ -37,7 +39,7 @@ impl Feature for Addresses {
         }
     }
 
-    fn notice(state: &mut State, notice: &Notice<'_>, _cx: &Ctx<'_>) -> Fx {
+    fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Fx {
         match notice {
             // A page left drops Explore's asks and ends a search under way.
             Notice::Left => {
@@ -49,6 +51,16 @@ impl Feature for Addresses {
             Notice::Hide => {
                 state.explore_mut().shown_mut().clear();
                 Effects::none()
+            }
+            // The key explored left the session: Explore goes on with the first one loaded.
+            Notice::Shared(Changed::Session(session::Changed::KeyGone(_)))
+                if state.explore_mut().key_gone(cx.view.session.keys()) =>
+            {
+                explore::update::settle(state, cx)
+            }
+            // The first key came while Explore was held open with none.
+            Notice::Shared(Changed::Session(session::Changed::KeyCame(_))) => {
+                explore::update::key_came(state, cx)
             }
             Notice::Shared(_) | Notice::Facts(_) | Notice::LockStopped => Effects::none(),
         }

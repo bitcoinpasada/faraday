@@ -1,13 +1,5 @@
 # The copied tests (docs/spec/07-tests.md section 4.1): the Rust files of the copied crates that hold a
 # test and carry no header. A list that only falls: a file is never added after its crate is copied.
 
-adapters/faraday-scanner/src/scan.rs
-core/faraday-selftest/src/lib.rs
 tools/vectors/codex32-volvelle/volvelle/checksum_worksheet.rs
 tools/vectors/codex32-volvelle/volvelle/fe.rs
-core/faraday-guide/src/guide.rs
-core/faraday-guide/tests/constructions.rs
-core/faraday-strings/src/bip.rs
-core/faraday-strings/src/lib.rs
-core/faraday-core-wallet/src/normal.rs
-kit/faraday-tokens/src/theme.rs

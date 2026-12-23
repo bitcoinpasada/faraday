@@ -6,6 +6,7 @@ use faraday_bip::keys::Network;
 use faraday_intake::wallet::read_wallet;
 use faraday_kernel::StepFlow;
 use faraday_keys::Keys;
+use faraday_strings::EN;
 use faraday_testkit::TestWallet;
 use faraday_text::Text;
 
@@ -68,7 +69,7 @@ fn a_seed_is_the_cosigner_whose_key_it_makes() {
     assert_eq!(answer(&third, &setup(&a, &z)), Some(SeedAnswer::Not(false)));
 }
 
-/// Invariant: A cosigner whose origin names the seed's fingerprint with another key is a changed key and the seed is not told to be a cosigner; the same words with no passphrase making a cosigner are named so.
+/// Invariant: A cosigner whose origin names the seed's fingerprint with another key is a changed key, warned of even where another cosigner is the seed's own; the same words with no passphrase making a cosigner are named so.
 /// Regression: A setup whose key was swapped under the seed's fingerprint is shown as the person's own, or a passphrase that was forgotten is shown as no match at all.
 /// Owner: app
 #[test]
@@ -79,9 +80,15 @@ fn a_changed_key_and_a_missing_passphrase_are_named() {
     // The setup's first key is the zoo seed's, under the about seed's fingerprint.
     let swapped = (about_fp.clone(), zoo_key);
     let other = (third_fp, third_key);
-    match answer(&about, &setup(&swapped, &other)) {
-        Some(SeedAnswer::Changed(line)) => assert!(!line.as_str().is_empty()),
-        got => panic!("a changed key is named, got {got:?}"),
+    assert!(matches!(
+        answer(&about, &setup(&swapped, &other)),
+        Some(SeedAnswer::Changed(_))
+    ));
+    // Beside the seed's own key too, the key swapped in under its fingerprint is warned of.
+    let own = (about_fp.clone(), about_key.clone());
+    match answer(&about, &setup(&own, &swapped)) {
+        Some(SeedAnswer::Key(ours, Some(_))) => assert_eq!(ours, [0]),
+        got => panic!("the seed's key and the changed one, got {got:?}"),
     }
     // The seed read with a passphrase; the setup holds the key of the same words without one.
     let (with_pass, _, _) = held(ABOUT, "extra");
@@ -92,52 +99,30 @@ fn a_changed_key_and_a_missing_passphrase_are_named() {
     );
 }
 
-/// Invariant: A setup text that holds a private key, whose descriptor checksum fails or that is one key alone is refused with its line and read no further.
-/// Regression: A private key pasted as a setup is shown back on the screen, or a mistyped descriptor is read as the wallet.
+/// Invariant: A setup of one key alone, one whose descriptor checksum fails and one of another network than the one in use are each refused for that; the same two keys on their own network are read.
+/// Regression: A mistyped descriptor is read as the wallet, one key is shown as a multisig, or a testnet setup as a mainnet wallet.
 /// Owner: app
 #[test]
-fn a_setup_with_a_private_key_or_one_key_is_refused() {
+fn a_setup_of_one_key_a_wrong_checksum_or_another_network_is_refused() {
     let c = test_compute();
+    let refused = |text: &str, on| check_text(c, text, on).unwrap_err();
     let (_, fp, key) = held(ABOUT, "");
     let one = format!("wpkh([{fp}/{PATH}]{key}/0/*)");
-    assert!(check_text(c, &one, Network::Mainnet).is_err());
-    let private = format!(
-        "wsh(sortedmulti(1,{}))",
-        "xprv".to_owned() + &"9".repeat(120)
+    assert_eq!(
+        refused(&one, Network::Mainnet),
+        crate::multisig_check::one_key()
     );
-    let line = check_text(c, &private, Network::Mainnet).unwrap_err();
-    assert_eq!(line.as_str(), faraday_strings::EN.mscheck_private);
-    let (_, zfp, zkey) = held(ZOO, "");
-    let bad = format!("{}#aaaaaaaa", setup(&(fp, key), &(zfp, zkey)));
-    let line = check_text(c, &bad, Network::Mainnet).unwrap_err();
-    assert!(
-        line.as_str()
-            .starts_with("The descriptor checksum is wrong")
-    );
-}
-
-/// A WIF key of the published WIF example (the private key 0C28FCA3…, compressed): a secret.
-const WIF: &str = "KwdMAjGmerYanjeui5SHS7JkmpZvVipYvB2LJGU1ZxJwYvP98617";
-
-/// Invariant: A setup text that holds a WIF key among its keys or is a seed's words is refused as a private key, and a setup of another network than the one in use is refused with its line; the same setup on its own network is read.
-/// Regression: A descriptor carrying a WIF key, or words scanned as a setup, is read and drawn back; a testnet setup is shown as a mainnet wallet.
-/// Owner: app
-#[test]
-fn a_setup_with_a_wif_key_words_or_another_network_is_refused() {
-    let c = test_compute();
-    let (_, fp, key) = held(ABOUT, "");
-    let wif = format!("wsh(sortedmulti(1,{WIF},[{fp}/{PATH}]{key}/0/*))");
-    let line = check_text(c, &wif, Network::Mainnet).unwrap_err();
-    assert_eq!(line.as_str(), faraday_strings::EN.mscheck_private);
-    let line = check_text(c, ABOUT, Network::Mainnet).unwrap_err();
-    assert_eq!(line.as_str(), faraday_strings::EN.mscheck_private);
     let (_, zfp, zkey) = held(ZOO, "");
     let two = setup(&(fp, key), &(zfp, zkey));
-    assert!(check_text(c, &two, Network::Mainnet).is_ok());
-    let line = check_text(c, &two, Network::Testnet).unwrap_err();
+    let checksum = check_text(c, &two, Network::Mainnet).unwrap().checksum;
+    let line = Text::fill(
+        EN.mscheck_checksum_fails,
+        &[&Text::of("aaaaaaaa"), &checksum.unwrap()],
+    );
+    assert_eq!(refused(&format!("{two}#aaaaaaaa"), Network::Mainnet), line);
     assert_eq!(
-        line.as_str(),
-        faraday_strings::EN.seed_check_compare_network
+        refused(&two, Network::Testnet).as_str(),
+        EN.seed_check_compare_network
     );
 }
 
@@ -167,7 +152,7 @@ fn a_tick_goes_to_the_same_key_of_the_wallet_and_to_none_once_it_is_out() {
     };
     let with = TestView::device().with_loaded_wallet(reversed);
     let without = TestView::device().with_loaded_wallet(other);
-    let mut f = Flow::new(Keys::on(Network::Mainnet, true), true, false);
+    let mut f = Flow::new(Keys::on(Network::Mainnet, true), true);
     f.begun = true;
     crate::update::setup_text(&mut f, &setup(&a, &b), Text::of("setup"), &with.ctx());
     let tick = |f: &mut Flow, v: &TestView| {

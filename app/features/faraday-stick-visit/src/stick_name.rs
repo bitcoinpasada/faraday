@@ -6,7 +6,7 @@ use faraday_boot::layout::is_boot_label;
 use faraday_fat::{BadName, Error};
 use faraday_kernel::{Ctx, Effects, Underway};
 use faraday_port::event::Key;
-use faraday_port::storage::{Name, NameRefused};
+use faraday_port::storage::{Name, NameRefused, StickId};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -33,10 +33,9 @@ pub(crate) fn checked(s: &Strings, typed: &str) -> Label {
     }
 }
 
-/// The Rename stick button: the popup opens on the stick shown, holding its label.
-pub(crate) fn open(state: &mut State, cx: &Ctx<'_>) -> Fx {
-    let listed = &cx.view.facts.sticks.listed;
-    if let Some(stick) = listed.get(state.shown.min(listed.len().saturating_sub(1))) {
+/// The Rename stick button: the popup opens on the stick it was drawn for, holding its label.
+pub(crate) fn open(state: &mut State, on: &StickId, cx: &Ctx<'_>) -> Fx {
+    if let Some(stick) = cx.view.facts.sticks.listed.iter().find(|s| s.id == *on) {
         state.naming = Some(Naming {
             stick: stick.id.clone(),
             typed: stick.label.clone(),

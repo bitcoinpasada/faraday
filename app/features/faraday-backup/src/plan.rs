@@ -17,6 +17,9 @@ use faraday_vault::records::{field, kind};
 pub(crate) struct Kept {
     /// The last saved plan that reads for the wallet, in the wallet's seed numbers.
     pub answers: Option<Answers>,
+    /// Which seeds the first of them gives a passphrase's places, by the wallet's seed numbers: a
+    /// seed whose key is not loaded has one where the plan says so.
+    pub pass: Vec<bool>,
     /// A vault keeps a plan record of the wallet for the other key order that the wallet does
     /// not read: nothing is written over it, and a Make would be lost with the plan.
     pub other_order: bool,
@@ -63,11 +66,25 @@ pub(crate) fn kept(c: &Compute, view: &View<'_>, wallet: &WalletPolicy, shape: &
                     .public_all(field::PLAN_PLACE)
                     .map(|b| String::from_utf8_lossy(b).into_owned())
                     .collect();
-                out.answers = in_order.and_then(|t| Answers::from_text(shape, &t));
+                out.pass = in_order
+                    .as_deref()
+                    .map(Answers::pass_seeds)
+                    .unwrap_or_default();
+                let mut shape = shape.clone();
+                with_passphrases(&mut shape, &out.pass);
+                out.answers = in_order.and_then(|t| Answers::from_text(&shape, &t));
             }
         }
     }
     out
+}
+
+/// Each seed of `shape` whose key is not loaded has a passphrase where a stored plan says so
+/// (`pass`): the plan is read as it was stored, not by a key that is gone.
+pub(crate) fn with_passphrases(shape: &mut Shape, pass: &[bool]) {
+    for (seed, &has) in shape.seeds.iter_mut().zip(pass) {
+        seed.passphrase |= has && !seed.here;
+    }
 }
 
 /// The plan the chart shows for wallet `id` when no vault keeps one: the answers its Backups

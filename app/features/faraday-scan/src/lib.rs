@@ -6,6 +6,8 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+#[cfg(test)]
+mod hostile_tests;
 mod model;
 mod msg;
 mod page;
@@ -23,10 +25,11 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use faraday_scan_part::{
-    Gone, Kind, OpenedFile, Route, Way, on_chain, opened_file, opened_kind, said, unknown_kind,
+    Gone, Kind, OpenedFile, Route, Way, Whole, on_chain, opened_file, opened_kind, said,
+    unknown_kind,
 };
 pub use model::Model;
-pub use msg::{Msg, Out, Press};
+pub use msg::{Beside, Msg, Out, Press};
 pub use qr::{Enveloped, Fault, QrShow, QrView, Title};
 pub use state::State;
 pub use update::{Refusal, Said};

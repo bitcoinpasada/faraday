@@ -612,6 +612,31 @@ fn a_setup_code_scanned_from_the_codes_screen_fills_the_new_entrys_form() {
     );
 }
 
+/// Invariant: Several entries in one code read at the codes screen's Scan a setup code are all added to the vault last shown, and the codes screen stays.
+/// Regression: The scan took the code as one it was asked for, added nothing and said nothing (main's `vault_scanned_entry`).
+/// Owner: app
+#[test]
+fn entries_read_at_the_codes_screen_are_added() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = cx_at(&view);
+    let (mut state, id, _) = opened(&cx);
+    codes(&mut state, &cx);
+    let asks = camera_asks(&mut state, totp(faraday_totp::Press::Scan), &cx);
+    let two = "Title: Bank\nUsername: ann\n\nTitle: Shop\nUsername: ben\n";
+    drive(
+        &mut state,
+        Msg::Scanned(asks[0].0, SecretText::of(two)),
+        &cx,
+    );
+    let records = state.open.store.records(id);
+    let titles: Vec<_> = records
+        .of(kind::ENTRY)
+        .filter_map(|(_, r)| r.public_text(field::TITLE))
+        .collect();
+    assert_eq!(titles, ["Mail", "Bank", "Shop"]);
+    assert!(state.totp.is_up() && !state.contents.form_is_up());
+}
+
 /// Invariant: A setup code that answers an ask another Scan a setup code has since replaced opens nothing: the codes screen stays as it was and no form opens.
 /// Regression: A replaced ask's ticket still answered later, opening a filled form over a page that no longer waited for it.
 /// Owner: app

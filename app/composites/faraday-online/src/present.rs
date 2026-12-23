@@ -95,6 +95,20 @@ fn app_press(press: FramePress) -> Option<Press> {
     })
 }
 
+/// The press the on-screen keyboard sends through the app: Shift, the symbol layer, Show and Hide
+/// each their own, and for a letter that turns Shift off, after the field's own press, that.
+#[must_use]
+pub fn osk_press(press: faraday_organisms::keyboard::OskPress) -> Press {
+    use faraday_organisms::keyboard::OskPress;
+    match press {
+        OskPress::Symbols => Press::Symbols,
+        OskPress::Shift => Press::Shift,
+        OskPress::Show => Press::KeyboardShow,
+        OskPress::Hide => Press::KeyboardHide,
+        OskPress::Char(_) | OskPress::Back | OskPress::Done => Press::ShiftOff,
+    }
+}
+
 /// The guide key of a page: its lead section, or none where the page has no guide page (the
 /// contents open then). The Demo's own exhaustive match, over its own pages: the pages it shares
 /// with the device name their keys in `faraday_device::frame`, and the transfer is its own.
@@ -128,7 +142,8 @@ pub fn guide_spot(app: &OnlineApp, page: Page, view: &View<'_>) -> (&'static str
 /// the product's press for the online app's and `mode` its press that asks for a mode (the
 /// settings owner's); `owner` is the way back and the title the owner of the page shown gives,
 /// as the product has it. `sheet_up`: a sheet stands over the page. `vault_flows`,
-/// `owner_typing` and `owner_alone` are the vault owner's (`faraday_vaults::to_the_frame`).
+/// `owner_typing`, `owner_alone` and `owner_draws` are the vault owner's
+/// (`faraday_vaults::to_the_frame`).
 #[expect(
     clippy::too_many_arguments,
     reason = "the frame's parts are the product's declaration (04 §12.6)"
@@ -138,7 +153,12 @@ pub fn frame_model<'s, R: Pressed>(
     find: Option<&FindModel<'s, SearchPress>>,
     owner: (Option<BackLink<'s, R>>, Option<Shown<'s>>),
     sheet_up: bool,
-    (vault_flows, owner_typing, owner_alone): (usize, Option<faraday_organisms::Typing>, bool),
+    (vault_flows, owner_typing, owner_alone, owner_draws): (
+        usize,
+        Option<faraday_organisms::Typing>,
+        bool,
+        bool,
+    ),
     view: &View<'s>,
     show: &Show<'s>,
     lift: fn(Press) -> R,
@@ -175,6 +195,7 @@ pub fn frame_model<'s, R: Pressed>(
             vault_flows,
             owner_typing,
             owner_alone,
+            owner_draws,
         },
         view,
         show,

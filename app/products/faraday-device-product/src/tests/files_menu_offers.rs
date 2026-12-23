@@ -17,6 +17,8 @@ use super::{AppPress, ORDINARY, Press, Run, files_press, go_to, krux_sheet};
 
 /// The master key of BIP-32's test vector 1, as a file of one key line.
 const KEY_LINE: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+/// The master seed of that vector, as a file of one line of hex.
+const KEY_SEED: &str = "000102030405060708090a0b0c0d0e0f";
 /// The vector's key at m/0', as a wallet file that names that master key.
 const ITS_WALLET: &str = "wpkh([3442193e/0h]xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/<0;1>/*)";
 /// One codex32 string of a 2 of n seed (BIP 93's test vector 2).
@@ -26,7 +28,23 @@ type Held<'a> = (&'a str, &'a [u8]);
 
 /// The product with `public` in the Inbox and `outbox` in the Outbox, as a lock leaves them, and
 /// `secret` imported from the boot stick, which is out again; on Files.
-fn on_files(tag: &str, secret: &[Held<'_>], public: &[Held<'_>], outbox: &[Held<'_>]) -> Run {
+pub(super) fn on_files(
+    tag: &str,
+    secret: &[Held<'_>],
+    public: &[Held<'_>],
+    outbox: &[Held<'_>],
+) -> Run {
+    on_files_at((1280, 1600, 160), tag, secret, public, outbox)
+}
+
+/// [`on_files`] on a display of `size`.
+pub(super) fn on_files_at(
+    size: (u16, u16, u16),
+    tag: &str,
+    secret: &[Held<'_>],
+    public: &[Held<'_>],
+    outbox: &[Held<'_>],
+) -> Run {
     let held = |files: &[Held<'_>]| {
         files
             .iter()
@@ -38,13 +56,13 @@ fn on_files(tag: &str, secret: &[Held<'_>], public: &[Held<'_>], outbox: &[Held<
         [] => Fixtures::device(Path::new("")),
         _ => Fixtures::device(&stick.0),
     };
-    fixtures.display_of(1280, 1600, 160);
+    fixtures.display_of(size.0, size.1, size.2);
     fixtures.carrying(Carry {
         inbox: held(public),
         outbox: held(outbox),
         kept: Vec::new(),
     });
-    let mut run = Run::start_with(fixtures, 1280, 1600);
+    let mut run = Run::start_with(fixtures, size.0, size.1);
     run.watch_text();
     to_files(&mut run);
     if !secret.is_empty() {
@@ -55,13 +73,13 @@ fn on_files(tag: &str, secret: &[Held<'_>], public: &[Held<'_>], outbox: &[Held<
     run
 }
 
-fn to_files(run: &mut Run) {
+pub(super) fn to_files(run: &mut Run) {
     go_to(run, faraday_device::Page::FILES, faraday_home::Place::Files);
     run.rest();
 }
 
 /// The menu of the first file listed that offers what `is` says opened, and that line pressed.
-fn offer(run: &mut Run, is: impl Fn(&Offer) -> bool) {
+pub(super) fn offer(run: &mut Run, is: impl Fn(&Offer) -> bool) {
     let line = files_press(|f| matches!(f, FilesPress::Offer(o) if is(o)));
     let menu = files_press(|f| matches!(f, FilesPress::Menu(_)));
     let hits = run.runtime.hits();
@@ -84,6 +102,22 @@ fn offer(run: &mut Run, is: impl Fn(&Offer) -> bool) {
     panic!("no file offers it: {:?}", run.page_lines());
 }
 
+/// A share sheet of `DESCRIPTION`'s wallet with its keys at `which`.
+pub(super) fn share_sheet(which: &[usize]) -> String {
+    let keys: Vec<&str> = super::restore_load_wallet::DESCRIPTION
+        .split('[')
+        .skip(1)
+        .collect();
+    let mut s = "# Partial\nName: T\nPolicy: 2 of 3\nFormat: P2WSH\n".to_owned();
+    for k in which {
+        let (origin, key) = keys[*k].split_once(']').expect("an origin");
+        let (fp, path) = origin.split_once('/').expect("a path");
+        let xpub = key.split('/').next().expect("a key");
+        s.push_str(&format!("\nDerivation: m/{path}\n{fp}: {xpub}\n"));
+    }
+    s
+}
+
 fn page_of(page: faraday_device::Page) -> (&'static str, u32) {
     let a = faraday_device::anchor(page);
     (a.scope, a.n)
@@ -93,29 +127,31 @@ fn says(run: &mut Run, text: &str) -> bool {
     run.page_lines().iter().any(|l| l.contains(text))
 }
 
-/// Invariant: A key line's Load in its file's menu loads its key and shows Wallets, with the wallet of the Inbox that names the key loaded after it, whose own file's Back up then opens its backup; a seed words file's Restore stands on Restore with the seed taken for its slot, and its Check a backup opens My seed makes my wallet with the words in.
+/// Invariant: The Load of a key line, an xprv or a master seed in hex, in its file's menu loads its key and shows Wallets, with the wallet of the Inbox that names the key loaded after it, whose own file's Back up then opens its backup; a seed words file's Restore stands on Restore with the seed taken for its slot, and its Check a backup opens My seed makes my wallet with the words in.
 /// Regression: The menu made these offers and never drew them, so a seed or a wallet in Files could only be used by going round through another page.
 /// Owner: app
 #[test]
 fn a_seed_files_offers_open_the_pages_that_take_the_seed() {
     use faraday_wallets_area::Page as W;
-    let line: Held<'_> = ("line.txt", KEY_LINE.as_bytes());
     let wallet: Held<'_> = ("savings.txt", ITS_WALLET.as_bytes());
-    let mut run = on_files("line", &[line], &[wallet], &[]);
-    offer(&mut run, |o| matches!(o, Offer::LoadKey(_)));
-    assert_eq!(
-        run.page(),
-        page_of(faraday_device::Page::Wallets(W::Wallets))
-    );
-    // The vector's key is a published one: its caution is answered Keep.
-    run.touch_where(|p| p.kind() == "faraday-device.Keep");
-    run.rest();
-    to_files(&mut run);
-    offer(&mut run, |o| matches!(o, Offer::BackUp(_)));
-    assert_eq!(
-        run.page(),
-        page_of(faraday_device::Page::Wallets(W::Backup))
-    );
+    // The one master key, as its xprv and as its seed in hex (KEY-FORMS §6.3).
+    for (tag, line) in [("line", KEY_LINE), ("hex", KEY_SEED)] {
+        let mut run = on_files(tag, &[("line.txt", line.as_bytes())], &[wallet], &[]);
+        offer(&mut run, |o| matches!(o, Offer::LoadKey(_)));
+        assert_eq!(
+            run.page(),
+            page_of(faraday_device::Page::Wallets(W::Wallets))
+        );
+        // The vector's key is a published one: its caution is answered Keep.
+        run.touch_where(|p| p.kind() == "faraday-device.Keep");
+        run.rest();
+        to_files(&mut run);
+        offer(&mut run, |o| matches!(o, Offer::BackUp(_)));
+        assert_eq!(
+            run.page(),
+            page_of(faraday_device::Page::Wallets(W::Backup))
+        );
+    }
 
     let words: Held<'_> = ("seed.txt", ORDINARY.as_bytes());
     let mut run = on_files("restore", &[words], &[], &[]);
@@ -189,21 +225,7 @@ fn a_share_a_key_and_a_krux_code_open_the_page_that_takes_them() {
 /// Owner: app
 #[test]
 fn share_files_restore_together_and_an_outbox_file_is_shown_as_a_code() {
-    let keys: Vec<&str> = super::restore_load_wallet::DESCRIPTION
-        .split('[')
-        .skip(1)
-        .collect();
-    let sheet = |which: &[usize]| {
-        let mut s = "# Partial\nName: T\nPolicy: 2 of 3\nFormat: P2WSH\n".to_owned();
-        for k in which {
-            let (origin, key) = keys[*k].split_once(']').expect("an origin");
-            let (fp, path) = origin.split_once('/').expect("a path");
-            let xpub = key.split('/').next().expect("a key");
-            s.push_str(&format!("\nDerivation: m/{path}\n{fp}: {xpub}\n"));
-        }
-        s
-    };
-    let (one, two) = (sheet(&[0, 1]), sheet(&[1, 2]));
+    let (one, two) = (share_sheet(&[0, 1]), share_sheet(&[1, 2]));
     let mut run = on_files(
         "sheets",
         &[],

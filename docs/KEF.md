@@ -785,7 +785,8 @@ The list below is the Make card as `main` draws it, which stacks them. It reads,
   the roller; **Use these words** fills the field. In Practice the public passphrase stands in, as
   in Create a vault (`docs/DEMO.md` §5.2).
 - **Passphrase**, one masked field with its eye, under §9's rule, refused at the field. One field
-  only, since **Check my code** is the second typing.
+  only, since **Check my code** is the second typing. On `next` the
+  Krux codes tool asks it twice, and wipes both as the code is made: a second code asks again.
 - **Options**, a secondary button with the line "Version 20 · 100,000 rounds · random id · 33 × 33",
   opening a sheet: **Size**, first, a Material 3 list with one item for each sheet side of §15.5
   (25, 29, 33, 37) the contents can take and only those, its headline the size ("33 × 33") and its

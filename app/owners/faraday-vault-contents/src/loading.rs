@@ -151,7 +151,7 @@ pub(crate) fn pressed(state: &mut State, press: crate::Press, cx: &Ctx<'_>) -> E
                 state.loads.prompt = None;
             }
         }
-        P::SeedPick(k) => pick_seed(state, k),
+        P::SeedPick(k) => return seed_picked(state, k, cx),
         P::OpenKey | P::BackUp | P::Convert => return opens(state, press, cx),
         P::OpenWallet => return open_wallet(state, cx),
         _ => {}
@@ -214,6 +214,18 @@ fn start(state: &mut State, cx: &Ctx<'_>, set: &BTreeSet<usize>, how: Start) -> 
         return Effects::none();
     };
     let store = cx.view.vaults.open();
+    // What is ticked is places in the vault as the sheet was worked out: changed since, none is
+    // loaded, and the sheet goes.
+    if how.sheet
+        && state
+            .loads
+            .sheet
+            .as_ref()
+            .is_some_and(|l| l.version != store.version(id))
+    {
+        state.loads.sheet = None;
+        return Effects::none().note(Said::LoadChanged);
+    }
     let mut wallets = Vec::new();
     for (i, r) in store.records(id).of(kind::WALLET) {
         if !set.contains(&i) {
@@ -431,7 +443,11 @@ fn finish(state: &mut State, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if run.sheet && state.loads.sheet.as_ref().map(|l| l.vault) == Some(run.vault) {
         state.loads.sheet = None;
     }
-    state.loads.prompt = None;
+    // The passphrase asked on the page the load ends on goes; one typed on another key's page is
+    // kept (A13).
+    if state.prompt_shown() || state.loads.prompt.as_ref().is_some_and(|p| p.for_wallet) {
+        state.loads.prompt = None;
+    }
     if run.from_seeds {
         if run.keys_in > 0 {
             state.loads.pass_seeds = None;
@@ -545,11 +561,12 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
     let Some((vault, record, kind::KEY)) = selected(state, cx) else {
         return;
     };
-    let reads = state
+    let key = state
         .place
         .found
         .of(vault, cx.view.vaults.open().version(vault), record)
-        .is_some_and(|k| k.2.is_some());
+        .filter(|k| k.2.is_some())
+        .map(|k| k.3);
     let stored = cx
         .view
         .vaults
@@ -557,18 +574,22 @@ fn prompt_selected(state: &mut State, cx: &Ctx<'_>) {
         .records(vault)
         .get(record)
         .is_some_and(|r| r.has(field::KEY_PASSPHRASE));
-    if reads && !stored {
+    if key.is_some() && !stored {
         state.loads.prompt = Some(Prompt {
             pass: PassField::new(Kind::Bip39, faraday_pass_field::Where::VaultPrompt),
             vault,
             record,
+            version: cx.view.vaults.open().version(vault),
+            key,
             for_wallet: false,
         });
     }
 }
 
 /// Load with the passphrase typed: the key it gives loads only where the load allows it; the
-/// passphrase is taken at the press and never kept.
+/// passphrase is taken at the press and never kept. The key is named by its place, so where the
+/// vault changed since, nothing is loaded and that is said; the sheet of seeds, whose list is as
+/// old, closes with it.
 fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if !may_load(&cx.view) || state.loads.run.is_some() {
         return Effects::none();
@@ -579,6 +600,12 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if prompt.pass.is_empty() {
         state.loads.prompt = Some(prompt);
         return Effects::none();
+    }
+    if cx.view.vaults.open().version(prompt.vault) != prompt.version {
+        if prompt.for_wallet {
+            state.loads.pass_seeds = None;
+        }
+        return Effects::none().note(Said::LoadChanged);
     }
     let (wanted, policy, wallet_name, from_seeds) = match state.loads.pass_seeds.as_ref() {
         Some(p) => (
@@ -620,6 +647,22 @@ fn load_with_passphrase(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     )
 }
 
+/// A press on a seed of the sheet of seeds. The sheet lists places in the vaults as it was opened:
+/// where the seed's vault changed since, no passphrase is asked for, and the sheet goes.
+fn seed_picked(state: &mut State, k: usize, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let seeds = state.loads.pass_seeds.as_ref();
+    if seeds
+        .and_then(|p| p.seeds.get(k))
+        .is_some_and(|s| cx.view.vaults.open().version(s.vault) != s.version)
+    {
+        state.loads.pass_seeds = None;
+        state.loads.prompt = None;
+        return Effects::none().note(Said::LoadChanged);
+    }
+    pick_seed(state, k);
+    Effects::none()
+}
+
 /// A seed of the sheet of seeds with no passphrase is picked: its field comes up.
 fn pick_seed(state: &mut State, k: usize) {
     let Some(p) = state.loads.pass_seeds.as_mut() else {
@@ -633,6 +676,8 @@ fn pick_seed(state: &mut State, k: usize) {
         pass: PassField::new(Kind::Bip39, faraday_pass_field::Where::VaultPrompt),
         vault: seed.vault,
         record: seed.record,
+        version: seed.version,
+        key: None,
         for_wallet: true,
     });
 }
@@ -661,6 +706,7 @@ pub(crate) fn offer_seeds(state: &mut State, wallet: WalletId, cx: &Ctx<'_>) -> 
             line: faraday_keys::key_line(row.fingerprint, row.label.as_str()),
             vault: row.vault,
             record: row.record,
+            version: cx.view.vaults.open().version(row.vault),
             vault_name: row.vault_name,
         })
         .collect();
@@ -723,20 +769,4 @@ fn opens(state: &State, press: crate::Press, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             .map_or_else(Effects::none, |w| Effects::none().out(Out::BackUp(w.id))),
         _ => Effects::none(),
     }
-}
-
-/// For a test: the seeds sheet put up for a seed of vault `id`.
-#[cfg(test)]
-pub(crate) fn put_seeds_for_test(state: &mut State, id: VaultId) {
-    put_seeds(
-        state,
-        (Text::of("w"), crate::tests::savings_policy()),
-        Vec::new(),
-        vec![PassSeed {
-            vault: id,
-            record: 0,
-            vault_name: Text::of("v"),
-            line: Text::of("l"),
-        }],
-    );
 }

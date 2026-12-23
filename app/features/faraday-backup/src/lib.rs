@@ -30,6 +30,8 @@ mod seed_files;
 mod shape;
 mod state;
 mod sticks_item;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

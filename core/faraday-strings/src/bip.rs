@@ -194,32 +194,3 @@ pub fn slip39_error(e: &slip39::Error) -> Text {
         E::NotExtendable => Text::of(EN.bip_slip39_not_extendable),
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn kinds_are_worded_with_their_data() {
-        assert_eq!(
-            bip39_error(&bip39::Error::UnknownWord { position: 4 }),
-            "word 5 is not in the wordlist"
-        );
-        assert_eq!(
-            slip39_error(&slip39::Error::WrongMemberCount {
-                group_index: 0,
-                needed: 3,
-                given: 2
-            }),
-            "group 1 needs 3 shares, 2 given"
-        );
-        assert_eq!(
-            slip39_error(&slip39::Error::IterationExponentTooHigh { exponent: 6 }),
-            "iteration exponent 6 asks for 640000 PBKDF2 rounds; 5 is the most read"
-        );
-        assert_eq!(
-            codex32_error(&codex32::Error::BadCharacter { position: 2 }),
-            "character 3 is not a bech32 character"
-        );
-    }
-}

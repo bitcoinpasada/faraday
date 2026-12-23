@@ -16,9 +16,6 @@ pub enum Msg {
     OtsCheck(faraday_ots_check::Msg),
     /// A press on a drawn hit.
     Press(Press),
-    /// A key typed on a page of the area: the page's feature takes it for its field.
-    #[withheld]
-    Key(Page, faraday_port::event::Key),
     /// A child's reveal or scan on its way up: the composite records the child, then asks.
     Asked(Ask),
     /// The device check cleared a gate: Lightning is told if it asked under it.
@@ -98,6 +95,32 @@ impl Msg {
         Msg::Lightning(faraday_lightning::Msg::Lightning(
             faraday_kernel::FlowMsg::Own(faraday_lightning::LightningOwn::Pick(
                 faraday_lightning::NodeSource::Key(fp),
+            )),
+        ))
+    }
+
+    /// The Lightning node key page takes LND's aezeed a scan read, by these messages in turn: the
+    /// source picked, then the words put in as typed; the passphrase is still to type.
+    #[must_use]
+    pub fn lightning_aezeed(words: SecretText) -> [Msg; 2] {
+        use faraday_lightning::{LightningOwn, NodeSource};
+        [
+            LightningOwn::Pick(NodeSource::Aezeed),
+            LightningOwn::Words(faraday_text_field::Msg::Fill(words)),
+        ]
+        .map(|own| {
+            Msg::Lightning(faraday_lightning::Msg::Lightning(
+                faraday_kernel::FlowMsg::Own(own),
+            ))
+        })
+    }
+
+    /// Decode a Lightning invoice takes the invoice or offer a scan read, and decodes it.
+    #[must_use]
+    pub fn invoice_text(text: &str) -> Msg {
+        Msg::Lightning(faraday_lightning::Msg::Invoice(
+            faraday_kernel::FlowMsg::Own(faraday_lightning::InvoiceOwn::Brought(
+                faraday_text::Text::of(text),
             )),
         ))
     }

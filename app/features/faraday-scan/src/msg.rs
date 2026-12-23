@@ -1,4 +1,4 @@
-use faraday_kernel::{FileId, Message, ScanFor, Ticket};
+use faraday_kernel::{FileId, Message, Public, ScanFor, Ticket};
 use faraday_port::AskId;
 use faraday_port::bytes::Bytes;
 use faraday_port::camera;
@@ -35,11 +35,21 @@ pub enum Msg {
     /// A parent asks for a scan of this kind: the scan asks the camera to come on.
     Ask(ScanFor),
     /// A parent shows what a code held, read as this kind, as the read card with the camera never
-    /// asked (the contents of a Krux code opened elsewhere that have no place there): only the
-    /// ways over listed, those the parent routes, are offered. Scan again goes on as this ask.
-    /// Withheld: it may be a secret.
+    /// asked (the contents of a Krux code opened elsewhere that have no place there), with what
+    /// the parent knows around it. Scan again goes on as this ask. Withheld: it may be a secret.
     #[withheld]
-    Held(ScanFor, Kind, Bytes, Vec<faraday_scan_part::Way>),
+    Held(ScanFor, Kind, Bytes, Beside),
+    /// The parent's answer to `Out::Card`, with its ticket: the code comes back with what the
+    /// parent knows around it, and stands on the read card. One of a scan that ended since is
+    /// dropped, and wiped. Withheld: it may be a secret.
+    #[withheld]
+    Card(Ticket, faraday_scan_part::Whole, Beside),
+    /// The answer to `Out::Way` with this ticket: the flow the way leads to took the code, and the
+    /// scan ends. Nothing else ends it by a way over. One of a scan that ended since is dropped.
+    WayTaken(Ticket),
+    /// The other answer: the flow did not take the code, and whoever refused it has said why. The
+    /// card stays, with the code.
+    WayRefused(Ticket),
     /// The wallet description Home's Scan read was not loaded, and why, in words: the scan opens
     /// again for this ask, with the line saying so and the camera on for the next code (F356 point
     /// 9).
@@ -53,12 +63,13 @@ pub enum Msg {
     /// goes off.
     #[withheld]
     Read(Kind, SecretText),
-    /// The camera answered the scan's `camera::On`: the stream the scan reads from here on. One
-    /// that answers after the scan ended is turned off.
+    /// The camera's answer to the ask of this ticket: the stream the scan reads from here on, or
+    /// why it gives none. One to an ask the scan has made again since is dropped; a stream that
+    /// comes with no ask waiting goes up as `Out::Late`.
     #[withheld]
-    Streaming(AskId),
-    /// The camera answered the scan's `camera::On` with why it gives no frames, or another holder
-    /// took it: the scan's camera is off and the sheet stays with Paste and Cancel.
+    Answered(Ticket, Result<AskId, camera::Failure>),
+    /// The camera gives the scan no frames, or another holder took it: the scan's camera is off
+    /// and the sheet stays with Paste and Cancel.
     Unstarted(camera::Failure),
     /// The scan's stream ended without being asked to (`CameraFact::Ended`): its camera is off as
     /// it is when it does not start. Another stream's end is dropped.
@@ -134,11 +145,31 @@ impl From<Press> for Msg {
     }
 }
 
+/// What the parent knows around a code read, which no `View` tells the scan: the read card's ways
+/// over depend on it (`docs/SCANNING.md` §5.3).
+#[derive(Public, PartialEq, Eq, Default)]
+pub struct Beside {
+    /// The loaded wallet the PSBT spends from, by its name.
+    pub spends_from: Option<Text>,
+    /// The code is a PSBT of the spend under way.
+    pub same_spend: bool,
+    /// Sign a message has a wallet to offer.
+    pub signs_messages: bool,
+}
+
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
     /// The camera on or off.
     Camera(bool),
+    /// The camera came on for an ask the scan has ended since: the parent, who knows whether
+    /// another child holds the camera now, turns it off where none does.
+    Late,
+    /// A code this scan does not take is to stand on the read card: the parent answers with what
+    /// it knows around it (`Msg::Card`), by this ticket. The code goes with the ask and comes back
+    /// with the answer. Withheld: it may be a secret.
+    #[withheld]
+    Card(Ticket, faraday_scan_part::Whole),
     /// The text a scan read, and what the one classifier read it as (`docs/SCANNING.md` §4.6),
     /// so the parent routes Home's Scan by it without reading the code again.
     #[withheld]
@@ -150,9 +181,11 @@ pub enum Out {
     /// A whole file Transfer's Receive read, its parts together: the scan stays open for the next.
     #[withheld]
     Received(faraday_scan_part::Whole),
-    /// A way over taken from the read card, with the code it carries.
+    /// A way over pressed on the read card, with a copy of the code. The parent answers with this
+    /// ticket (`Msg::WayTaken`, `Msg::WayRefused`); until it does, and where it refuses, the card
+    /// stands.
     #[withheld]
-    Way(Gone),
+    Way(Ticket, Gone),
     /// Type the words instead, from a scan of a seed: the scan has ended as Cancel ends it and
     /// the area that asked chooses its way of typing the words.
     TypeWords,

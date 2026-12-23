@@ -331,13 +331,21 @@ fn identifier<'s>(
     taken: Option<Shown<'s>>,
 ) {
     out.push(Block::Field(FieldModel {
-        keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+        keys: faraday_organisms::KeyFn::new(
+            faraday_organisms::Typing::Private,
+            Press::IdentifierKey,
+        )
+        .of(faraday_organisms::KeyKind::TextOnPress),
         edit: None,
         label: Some(Shown::plain(EN.codex32_identifier)),
         text: Shown::made(m.identifier()),
         focused: m.work().is_none(),
         error: taken,
-        offered: Offered::No,
+        offered: if m.work().is_none() {
+            Offered::Yes(Press::Identifier)
+        } else {
+            Offered::No
+        },
     }));
     if m.work().is_none() && m.suggest_draws() {
         out.push(Block::Buttons(vec![button(
@@ -390,6 +398,7 @@ pub(crate) fn tools(m: &Make) -> Vec<BarTool<'static, Press>> {
         press: Press::Eye,
         lit: !masked,
         goes: 0,
+        folds: false,
     }]
 }
 

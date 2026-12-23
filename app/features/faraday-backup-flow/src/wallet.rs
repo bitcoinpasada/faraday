@@ -8,7 +8,6 @@
 
 use faraday_bip::policy::WalletId;
 use faraday_kernel::Public;
-use faraday_kernel::vaults::Need;
 use faraday_plan::{Answers, Mapped, Seed, Shape};
 use faraday_text::{Text, text};
 
@@ -113,6 +112,8 @@ pub struct WalletPart {
     pub(crate) checksum: Option<Text>,
     /// The wallet's id (its whole descriptor), as hex.
     pub(crate) id: Option<Text>,
+    /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+    pub(crate) same: Option<Text>,
     /// The wallet's name.
     pub(crate) name: Text,
     /// The fingerprints, as text, of the keys that spend nothing until the last stick is written.
@@ -132,7 +133,7 @@ pub struct WalletPart {
     pub(crate) shares: Vec<Option<Text>>,
     /// What each vault was last sealed without, by the plan's number, as this start saw it: for the
     /// Write card's words alone, so not kept over the next lock.
-    pub(crate) lacks: Vec<(usize, Need)>,
+    pub(crate) lacks: Vec<(usize, crate::sticks::Lack)>,
     /// What the plan as it is now puts in each vault the round fills, as [`sealed_marks`] tells it:
     /// worked out at each change and each start (`BackupFlow::round_takes`), so not kept.
     pub(crate) takes: Vec<(usize, Vec<usize>)>,
@@ -256,6 +257,7 @@ impl WalletPart {
             answers: Answers::default().to_text(),
             checksum: None,
             id: None,
+            same: None,
             name: Text::new(),
             held: Vec::new(),
             sealed: Vec::new(),
@@ -303,6 +305,9 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
     ));
     if let Some(id) = &w.id {
         out.push_str(&text!("wid\t{}\n", &**id));
+    }
+    if let Some(same) = &w.same {
+        out.push_str(&text!("wsame\t{}\n", &*clean(same)));
     }
     if !w.base.is_empty() {
         out.push_str(&text!(
@@ -419,6 +424,13 @@ pub(crate) fn read_line(
         ["wid", id] => match WalletId::from_hex(id) {
             Some(id) => {
                 part(wallet).id = Some(id.to_hex());
+                true
+            }
+            None => false,
+        },
+        ["wsame", same] => match faraday_crypto::hex::decode_exact::<16>(same) {
+            Some(_) => {
+                part(wallet).same = Some(Text::of(same));
                 true
             }
             None => false,

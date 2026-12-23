@@ -20,31 +20,57 @@ mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 pub use held::{
-    VaultRecord, key_token, passphrase_token, plan_token, read_vault, share_digest, share_token,
-    vault_others, vault_token, vault_tokens, wallet_token,
+    Known, KnownRecord, Name, SetName, Unread, VaultRecord, read_vault, share_digest, vault_holds,
+    vault_others, wallet_same,
 };
-pub use needs::{Need, Part, Planned, first_missing, no_longer, vault_needs};
+pub use needs::{
+    Barred, Bars, Gap, Need, Part, Planned, Stays, first_barred, first_missing, goes,
+    is_as_planned, stays, vault_bars, vault_needs,
+};
 pub use wallet_copy::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
 
-/// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
-/// needs more, MiB (`main`'s `short_text`, `need_mib`: the seal's Argon2id is freed before it
-/// builds, so a seal needs the larger of the two).
-pub fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
-    const MIB: u64 = 1024 * 1024;
-    const TIMES: u64 = 16;
+/// How many times a document's length an open or a copy of it takes (`docs/VAULT.md` §2).
+const DOCUMENT_TIMES: u64 = 16;
+
+/// `bytes` in MiB, rounded up.
+fn mib(bytes: u64) -> u32 {
+    u32::try_from(bytes.div_ceil(1024 * 1024)).unwrap_or(u32::MAX)
+}
+
+/// The longest document a copy may be made of, in bytes, where `free` MiB is free (`main`'s
+/// `copy_room_of`): what the store is told ([`OpenVaults::set_copy_room`]).
+pub fn copy_room_of(free: u32) -> usize {
+    usize::try_from(u64::from(free) * 1024 * 1024 / DOCUMENT_TIMES).unwrap_or(usize::MAX)
+}
+
+/// The memory a copy of a document of `document` bytes takes, MiB (`main`'s `copy_need_mib`).
+pub fn copy_need_mib(document: usize) -> u32 {
+    mib(DOCUMENT_TIMES.saturating_mul(document as u64))
+}
+
+/// The memory a seal takes, MiB, with Argon2id's `memory_kib`, a document of `document` bytes and
+/// `attachments` bytes beside it (`main`'s `need_mib` of a seal): Argon2id's is freed before the
+/// seal builds, so it is the larger of the two, and the app's own.
+pub fn seal_need_mib(memory_kib: u32, (document, attachments): (usize, usize)) -> u32 {
     const ATTACHMENT_TIMES: u64 = 3;
     const APP_MIB: u32 = 100;
-    let mib = |bytes: u64| u32::try_from(bytes.div_ceil(MIB)).unwrap_or(u32::MAX);
-    let copy = mib(TIMES.saturating_mul(len as u64));
-    let seal = match (store.next_cost(id), store.held(id)) {
-        (Some(cost), Some((document, attachments))) => (cost.memory_kib / 1024)
-            .max(mib(TIMES.saturating_mul(document as u64).saturating_add(
+    (memory_kib / 1024)
+        .max(mib(DOCUMENT_TIMES
+            .saturating_mul(document as u64)
+            .saturating_add(
                 ATTACHMENT_TIMES.saturating_mul(attachments as u64),
             )))
-            .saturating_add(APP_MIB),
+        .saturating_add(APP_MIB)
+}
+
+/// What memory is short for: a copy of a document of `len` bytes, or the whole seal where that
+/// needs more, MiB (`main`'s `short_text`).
+pub fn short_need_mib(store: &OpenVaults, id: VaultId, len: usize) -> u32 {
+    let seal = match (store.next_cost(id), store.held(id)) {
+        (Some(cost), Some(held)) => seal_need_mib(cost.memory_kib, held),
         _ => 0,
     };
-    seal.max(copy)
+    seal.max(copy_need_mib(len))
 }
 
 /// The vault area's pages, the vault composite's and its children's (06 §4.2). The kernel's, so
@@ -523,19 +549,25 @@ pub struct PlanSave {
 
 /// Back up's **Save into {vault}** (`docs/BACKUP-FLOW.md` §10.2): what the plan puts in one of
 /// its vaults, saved into the open vault given in one press. Each thing the vault does not hold
-/// yet, told by its [`Need`], is written in the order given, the plan last; then what this backup
-/// itself wrote there and the plan no longer puts there is taken out; then the vault is read back.
+/// yet, told by its [`Need`], is written in the order given, the plan last; then the vault is read
+/// back, and where it lacks nothing, what this backup itself wrote there and the plan no longer
+/// puts there is taken out, and each codex32 string the plan keeps in another vault or has rotated
+/// away, each only while its secret is held elsewhere too.
 /// A plan kept for the other key order refuses before anything is written; a put refused stops the
 /// save there.
 pub struct BackupSave {
     /// The open vault saved into.
     pub vault: VaultId,
-    /// The wallet, by its policy's id.
-    pub wallet: faraday_bip::policy::WalletId,
+    /// The wallet ([`wallet_same`]).
+    pub wallet: Text,
     /// Everything the plan puts in the vault, each with where it is written from.
     pub parts: Vec<(Need, SaveFrom)>,
+    /// What the plan keeps out of the vault.
+    pub bars: Bars,
+    /// The person said yes to replacing the strings the vault holds under the names of the plan's.
+    pub replace: bool,
     /// What this backup wrote into the vault before, as the last answer said it.
-    pub wrote: Vec<Text>,
+    pub wrote: Vec<Name>,
     /// What the person left out of a seed's record (`KEY_CODEX32`, `KEY_CHILD`), by the key's
     /// fingerprint.
     pub without: Vec<(faraday_bip::keys::Fingerprint, u8)>,
@@ -580,20 +612,23 @@ pub struct ShareText {
 /// What a [`BackupSave`] left: read back from the vault, whether or not it was taken whole.
 #[derive(Public, PartialEq, Eq)]
 pub struct BackupSaved {
-    /// Everything the vault holds now ([`vault_tokens`]).
-    pub holds: Vec<Text>,
+    /// Everything the vault holds now ([`vault_holds`]).
+    pub holds: Vec<KnownRecord>,
     /// What this backup has written into it so far, of what it holds.
-    pub wrote: Vec<Text>,
+    pub wrote: Vec<Name>,
     /// Why the vault does not hold all the plan puts in it; `None` where it does.
     pub stopped: Option<BackupRefused>,
 }
 
 /// Back up's **Lock and write** (`docs/BACKUP-FLOW.md` §10.2), asked of the vaults before the
 /// backup is handed over: every vault of the plan is open, can be sealed and holds what the plan
-/// puts in it, and each is then sealed by the lock whether or not it changed since it was opened.
+/// puts in it, the plan as it is now with it, and each is then sealed by the lock whether or not it changed since it was opened.
 pub struct BackupLock {
     /// Each vault of the plan.
     pub vaults: Vec<LockVault>,
+    /// The plan, saved first into each of them that keeps a copy of it, and taken out of each the
+    /// answers leave out of keeping one.
+    pub plan: PlanSave,
 }
 
 /// One vault of a [`BackupLock`].
@@ -604,6 +639,10 @@ pub struct LockVault {
     pub id: [u8; 32],
     /// What the plan puts in it.
     pub needs: Vec<Need>,
+    /// What the plan keeps out of it.
+    pub bars: Bars,
+    /// What this backup wrote into it.
+    pub wrote: Vec<Name>,
 }
 
 /// Why a [`BackupLock`] was refused: nothing was marked.
@@ -611,8 +650,10 @@ pub struct LockVault {
 pub enum LockRefused {
     /// The plan's vault of this number is not open.
     NotOpen(usize),
-    /// The plan's vault of this number lacks this.
-    Lacks(usize, Part),
+    /// The plan's vault of this number does not hold this, or it is not known whether it does.
+    Lacks(usize, Gap),
+    /// The plan's vault of this number holds what the plan keeps out of it.
+    Holds(usize),
     /// The vault of this name cannot be sealed.
     Vault(Text, PutRefusal),
 }
@@ -724,9 +765,9 @@ pub struct SealedCopy {
     pub sha: [u8; 32],
     /// The vault it is a copy of (its root group's UUID in hex); `None` where that is not known.
     pub vault: Option<[u8; 32]>,
-    /// The tokens of what it holds ([`vault_tokens`]), as it was sealed; `None` where that was not
-    /// read.
-    pub holds: Option<Vec<Text>>,
+    /// What it holds ([`vault_holds`]), with what was known of each secret as it was sealed: a
+    /// string compared at Lock and write stays known after it. `None` where that was not read.
+    pub holds: Option<Vec<KnownRecord>>,
 }
 
 /// Why a [`BackupSave`] stopped, with the name the vault shows: the toast names it.
@@ -747,7 +788,9 @@ pub enum BackupRefusal {
     /// The plan was refused.
     Plan(PlanRefusal),
     /// The vault still lacks this.
-    Lacks(Part),
+    Lacks(Gap),
+    /// The vault still holds what only another vault of the plan is to hold, and nothing else has.
+    Holds,
 }
 
 /// A change of the chart to a wallet's notes.
@@ -851,6 +894,9 @@ pub struct GpgEdit {
     pub vault: VaultId,
     /// The record's place in the vault.
     pub record: usize,
+    /// The fingerprint of the key the person was shown: another key in that place, where the
+    /// records moved since, is refused ([`GpgRefusal::NoRecord`]) and nothing is written.
+    pub fingerprint: [u8; 20],
     /// What is changed in the record.
     pub edit: GpgChange,
 }
@@ -935,6 +981,15 @@ pub enum PutRefusal {
     Short(u32),
 }
 
+impl PutRefusal {
+    /// Whether the person is asked before the put goes on: the vault holds another secret under its
+    /// name.
+    #[must_use]
+    pub fn asks(self) -> bool {
+        matches!(self, Self::AsksFirst)
+    }
+}
+
 /// How a `Close` ended.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Closed {
@@ -956,6 +1011,14 @@ pub enum PlanRefusal {
     OtherOrder,
     /// The record does not fit: the one kept stays.
     NoRoom,
+    /// Memory is short for the count that says whether it fits, or for the seal where that needs
+    /// more. The one kept stays.
+    Short {
+        /// The MiB needed ([`short_need_mib`]).
+        need: u32,
+        /// The MiB free that the count went by.
+        free: Option<u32>,
+    },
 }
 
 /// Why a [`RaiseLabels`] did not raise every record it found.

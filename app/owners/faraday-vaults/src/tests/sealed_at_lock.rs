@@ -2,7 +2,7 @@
 //! (`Read::sealed_at_lock`): what a later stick write checks a file against.
 
 use faraday_app_test::TestView;
-use faraday_kernel::vaults::{Read, SealedCopy};
+use faraday_kernel::vaults::{Known, KnownRecord, Name, Read, SealedCopy};
 use faraday_kernel::{Carried, Feature};
 use faraday_text::Text;
 use faraday_vault_seal::{How, Kept, Outcome, Outcomes, SEALED, Why};
@@ -25,7 +25,7 @@ fn each_vault_sealed_at_the_lock_is_read_back_with_its_hash() {
         },
         kept: (digest == 1).then(|| Kept {
             vault: [b'a'; 32],
-            holds: vec![Text::of("k73c5da0a")],
+            holds: vec![KnownRecord::of(Name::key("73c5da0a", false), Known::Plans)],
         }),
     };
     let mut carried = Carried::empty();
@@ -56,7 +56,10 @@ fn each_vault_sealed_at_the_lock_is_read_back_with_its_hash() {
                 name: Text::of("a.kdbx"),
                 sha: [1; 32],
                 vault: Some([b'a'; 32]),
-                holds: Some(vec![Text::of("k73c5da0a")]),
+                holds: Some(vec![KnownRecord::of(
+                    Name::key("73c5da0a", false),
+                    Known::Plans
+                )]),
             },
             SealedCopy {
                 name: Text::of("c.kdbx"),

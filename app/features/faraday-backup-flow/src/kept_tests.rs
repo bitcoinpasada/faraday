@@ -331,6 +331,7 @@ pub(crate) fn wallet_made() -> BackupFlow {
     let mut w = WalletPart::blank();
     w.checksum = Some(t("qwer1234"));
     w.id = Some(WalletId::from_hex(&"ab".repeat(32)).expect("hex").to_hex());
+    w.same = Some(t(&"cd".repeat(16)));
     w.name = t("Savings");
     w.held = vec![t("0a1b2c3d"), t("4e5f6a7b")];
     w.base = vec![t("0a1b2c3d")];
@@ -386,9 +387,6 @@ pub(crate) fn wallet_made() -> BackupFlow {
         phrased: vec![1],
         kef: vec![0],
         parts: vec![(0, 1), (0, 2)],
-        strings: vec![(1, 0)],
-        skipped: vec![(1, 0)],
-        vaults: vec![0, 1],
         files: vec![
             faraday_plan::Item::PublicFiles,
             faraday_plan::Item::SeedFiles,
@@ -478,6 +476,7 @@ fn an_electrum_seeds_plan_is_its_own_words_after_the_lock() {
             answers,
             checksum: t("qwer1234"),
             id: WalletId::from_hex(&"ab".repeat(32)).expect("hex"),
+            same: t(&"ab".repeat(16)),
             name: t("Electrum"),
             held: Vec::new(),
             base: Vec::new(),
@@ -623,6 +622,7 @@ fn a_wallet_flow_is_read_only_with_a_wallet_part_that_reads() {
         ("wagain\t1\t9", "wagain\t1\t8"),
         ("wagain\t1\t9\t2\t3\t2", "wagain\t1\t9\t2\t3\t3"),
         ("wid\t", "wid\tzz"),
+        ("wsame\t", "wsame\tzz"),
         ("wans\t", "wans\tnot an answer\t"),
     ] {
         assert!(good.contains(from), "{from}");

@@ -4,17 +4,17 @@
 use faraday_app_test::{TestView, test_compute};
 use faraday_bip::keys::Network;
 use faraday_bip::silent_wallet::SilentWallet;
-use faraday_kernel::WalletId;
 use faraday_kernel::session::{Change, Done, KefId, SealFrom};
+use faraday_kernel::{FlowMsg, WalletId};
 use faraday_keys::Keys;
 use faraday_port::bytes::Bytes;
 
 use super::{
-    CODE_20, Drawn, asked, button_press, drawn, fill, forward, give, on_make, opened, picked,
-    press, unhex,
+    CODE_20, Drawn, State, asked, at, button_press, drawn, fill, forward, give, on_make, opened,
+    picked, press, send, unhex,
 };
 use crate::state::{Check, Said};
-use crate::{Krux, Press, Slot, Source, Step};
+use crate::{Press, Slot, Source, Step};
 
 /// The first wallet the view holds.
 fn first() -> Source {
@@ -22,9 +22,10 @@ fn first() -> Source {
 }
 
 /// The Contents step with the wallet's row pressed, as the pick draws it.
-fn picked_wallet(v: &TestView) -> Krux {
+fn picked_wallet(v: &TestView) -> State {
     let mut k = on_make(v);
-    k.at = Step::Contents;
+    let _ = send(&mut k, v, FlowMsg::Back);
+    assert_eq!(at(&k), Step::Contents);
     let row = picked(&k, v)
         .into_iter()
         .find_map(|(_, _, p)| p.filter(|p| *p == Press::Source(first())))
@@ -34,7 +35,7 @@ fn picked_wallet(v: &TestView) -> Krux {
 }
 
 /// The seal Make asks for, once the draw is answered.
-fn seal_of(k: &mut Krux, v: &TestView) -> (KefId, Vec<u8>) {
+fn seal_of(k: &mut State, v: &TestView) -> (KefId, Vec<u8>) {
     let (_, answer) = asked(forward(k, v));
     let fx = give(k, v, answer(Done::Draw(Ok(Bytes::new((1..=24).collect())))));
     let (change, sealed) = asked(fx);
@@ -72,13 +73,13 @@ fn a_wallets_code_holds_its_checksummed_descriptor() {
     let (_, plain) = seal_of(&mut k, &v);
     assert_eq!(plain, want.as_bytes());
     for (holds, says) in [("a text", Check::Other), (want.as_str(), Check::Checked)] {
-        k.check = Check::Idle;
+        let _ = press(&mut k, &v, Press::CheckSkip);
         let check = button_press(&k, &v, faraday_strings::EN.kef_check_my_code);
         let _ = press(&mut k, &v, check);
         fill(&mut k, &v, Slot::Check, "one");
         let (_, answer) = asked(forward(&mut k, &v));
         let _ = give(&mut k, &v, answer(opened(holds.as_bytes())));
-        assert!(k.check == says, "{holds}");
+        assert!(k.inner().check == says, "{holds}");
     }
 }
 
@@ -101,7 +102,8 @@ fn a_wallets_fingerprint_is_no_id_of_a_typed_text() {
     let _ = forward(&mut k, &v);
     let by_fingerprint = button_press(&k, &v, faraday_strings::EN.kef_opt_id_fingerprint);
     let _ = press(&mut k, &v, by_fingerprint);
-    k.at = Step::Contents;
+    let _ = send(&mut k, &v, FlowMsg::Back);
+    assert_eq!(at(&k), Step::Contents);
     let typed = button_press(&k, &v, faraday_strings::EN.kef_tool_type);
     let _ = press(&mut k, &v, typed);
     let _ = forward(&mut k, &v);
@@ -145,7 +147,8 @@ fn a_silent_wallet_that_shows_no_address_makes_no_code() {
     };
     let pressed = |v: &TestView| {
         let mut k = on_make(v);
-        k.at = Step::Contents;
+        let _ = send(&mut k, v, FlowMsg::Back);
+        assert_eq!(at(&k), Step::Contents);
         let row = picked(&k, v)
             .into_iter()
             .find_map(|(_, _, p)| p.filter(|p| *p == Press::Source(first())));
@@ -153,7 +156,7 @@ fn a_silent_wallet_that_shows_no_address_makes_no_code() {
         if let Some(row) = row {
             let _ = press(&mut k, v, row);
         }
-        (offered, k.source == first())
+        (offered, k.inner().source == first())
     };
     assert_eq!(pressed(&with(0)), (true, true));
     assert_eq!(pressed(&with(0).with_held_key()), (false, false), "waits");
@@ -178,7 +181,7 @@ fn a_silent_wallet_held_since_the_pick_is_refused_by_its_reason() {
         answer(Done::Draw(Ok(Bytes::new((1..=24).collect())))),
     );
     assert!(fx.changes.is_empty());
-    assert!(k.said == Some(Said::NoAddress));
+    assert!(k.inner().said == Some(Said::NoAddress));
 }
 
 /// Invariant: A wallet removed after it was picked makes no code: Make seals nothing and the card says why, and Contents, with nothing else held, offers to type the text instead.
@@ -200,9 +203,10 @@ fn a_wallet_gone_since_the_pick_is_not_sealed() {
         answer(Done::Draw(Ok(Bytes::new((1..=24).collect())))),
     );
     assert!(fx.changes.is_empty());
-    assert!(k.said == Some(Said::NoWallet));
+    assert!(k.inner().said == Some(Said::NoWallet));
     assert!(drawn(&k, &gone).iter().any(|d| matches!(d, Drawn::Lost(_))));
-    k.at = Step::Contents;
+    let _ = send(&mut k, &gone, FlowMsg::Back);
+    assert_eq!(at(&k), Step::Contents);
     let typed = button_press(&k, &gone, faraday_strings::EN.kef_tool_type);
     let _ = press(&mut k, &gone, typed);
     assert!(drawn(&k, &gone).contains(&Drawn::Pass), "the text's field");

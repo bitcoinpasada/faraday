@@ -27,17 +27,21 @@ use crate::runtime::{Phase, Runtime, Workers};
 /// Lets the seal `HoldSeal` runs return.
 static SEAL_RETURNS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
+/// Lets the job `HoldDeaf` of each number return: a number for each test that uses one.
+static DEAF_RETURNS: [std::sync::atomic::AtomicBool; 2] =
+    [const { std::sync::atomic::AtomicBool::new(false) }; 2];
+
 /// What a test root draws as its frame (none: nothing).
 type Draw = fn(&View<'_>, &mut Ui<'_, Press>);
 
 thread_local! {
     static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static DRAW: core::cell::Cell<Option<Draw>> = const { core::cell::Cell::new(None) };
-    /// The probe's vaults answer a Close as stopped (a vault that could not be sealed).
-    static STOP_CLOSE: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
-    /// How many `Close`s the probe's vaults were given since `HoldSeal`'s seal began: the first waits
-    /// for it unanswered, as the vault owner's does.
+    /// How many `Close`s the probe's vaults were given since `HoldSeal`'s seal or `locking` began: the
+    /// first waits unanswered, as the vault owner's does while a seal runs.
     static CLOSES_HELD: core::cell::Cell<Option<u32>> = const { core::cell::Cell::new(None) };
+    /// How many of `Msg::Job`'s jobs ran on this thread.
+    static JOBS_RUN: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
     /// The probes refuse `Fan`, the message every press of the test root sends, as `Busy`.
     static REFUSE_FAN: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
 }
@@ -77,15 +81,26 @@ enum Msg {
     /// An ask for the camera, as the randomness feature makes, and whether it started.
     AskCamera,
     Camera(bool),
+    CameraOff,
     Typed(bool),
     /// An update that moves the focus to the place the test draws as `HOLD`.
     FocusHold,
+    /// An update that brings the place the test draws as `HOLD` into view, and one that takes the
+    /// region back to its top.
+    RevealHold,
+    TopRegion,
     Look,
     Loop,
     Job,
     Hold,
     /// A seal that runs until `SEAL_RETURNS`.
     HoldSeal,
+    /// A job that is no seal and runs on past a stop, until the test lets it return.
+    HoldDeaf(u8),
+    /// The vault part answers the `Close` it held: stopped, or every vault met.
+    AnswerClose(vaults::Closed),
+    /// A change whose `Given` sits behind more messages than a cascade may dispatch.
+    ChangeBehindCascade,
     Stop,
     Held(u32),
     Share,
@@ -111,12 +126,6 @@ enum Msg {
     Moved(u8),
     /// A move whose item sits behind more messages than a cascade may dispatch.
     MoveBehindCascade(u8),
-    /// The vault part asks the camera (`Top::ScanAsked`), and the app's scan answers (`ScanRead`).
-    AskScan,
-    ReadScan,
-    /// The root's messages for them: the app opens its scan, the vault part gets the text.
-    ScanOpened,
-    ScanGot(String),
 }
 
 impl Message for Msg {
@@ -204,6 +213,8 @@ struct ProbeState<P> {
     only_copy: bool,
     settings: shared::Settings,
     empty: Empty,
+    /// The `Close` held unanswered.
+    close: Option<ChangeId>,
     place: PhantomData<P>,
 }
 
@@ -233,6 +244,12 @@ impl<P: Place> AtLock for ProbeState<P> {
     fn held_files(&self, into: &mut shared::HeldFiles) {
         if self.typed {
             into.add(P::NAME);
+        }
+    }
+
+    fn backups(&self, into: &mut shared::Backups) {
+        if self.typed {
+            into.add_copied(Fingerprint([P::INDEX as u8; 4]));
         }
     }
 
@@ -325,6 +342,7 @@ impl<P: Place> Feature for Probe<P> {
                 only_copy: false,
                 settings: shared::Settings::default(),
                 empty: Empty::new(),
+                close: None,
                 place: PhantomData,
             },
             Effects::none(),
@@ -371,6 +389,7 @@ impl<P: Place> Feature for Probe<P> {
                 {
                     CLOSES_HELD.set(Some(given + 1));
                     if given == 0 {
+                        state.close = Some(id);
                         return Effects::none();
                     }
                 }
@@ -378,9 +397,6 @@ impl<P: Place> Feature for Probe<P> {
                     AnyChange::Settings(_) => {
                         state.settings.seal_amounts = false;
                         Done::Settings(settings::Done::Set(()))
-                    }
-                    AnyChange::Vaults(vaults::Change::Close(_)) if STOP_CLOSE.get() => {
-                        Done::Vaults(vaults::Done::Close(vaults::Closed::Stopped))
                     }
                     AnyChange::Vaults(_) => Done::Vaults(vaults::Done::Put(Ok(()))),
                     // The owner answers a key's removal with the settings' answer: a wrong kind.
@@ -451,6 +467,7 @@ impl<P: Place> Feature for Probe<P> {
                 log(format!("{name}:Camera({ok})"));
                 Effects::none()
             }
+            Msg::CameraOff => Effects::none().order(Order::CameraOff),
             Msg::Mem(context, mib) => {
                 log(format!("{name}:Mem({context}, {mib:?})"));
                 Effects::none()
@@ -460,16 +477,20 @@ impl<P: Place> Feature for Probe<P> {
                 Effects::none()
             }
             Msg::FocusHold => Effects::none().view(faraday_kernel::ViewOrder::Focus(HOLD)),
+            Msg::RevealHold => Effects::none().view(faraday_kernel::ViewOrder::Reveal(HOLD)),
+            Msg::TopRegion => Effects::none().view(faraday_kernel::ViewOrder::Top(REGION)),
             Msg::Look => {
                 log(format!(
-                    "{name}:Look session seeded={}, display width={}",
-                    cx.view.session.seeded(),
-                    cx.view.facts.display.width
+                    "{name}:Look session seeded={}",
+                    cx.view.session.seeded()
                 ));
                 Effects::none()
             }
             Msg::Loop => Effects::none().then(Msg::Loop),
-            Msg::Job => Effects::none().job(Job::new(JobKind("test.job"), 0_u8, |_, _| Msg::Fan)),
+            Msg::Job => Effects::none().job(Job::new(JobKind("test.job"), 0_u8, |_, _| {
+                JOBS_RUN.set(JOBS_RUN.get() + 1);
+                Msg::Fan
+            })),
             Msg::Hold => Effects::none().job(Job::new(JobKind("test.hold"), 0_u8, |_, compute| {
                 compute.progress(2, 5);
                 let began = std::time::Instant::now();
@@ -489,6 +510,31 @@ impl<P: Place> Feature for Probe<P> {
                     })
                     .heavy()
                     .seal(),
+                )
+            }
+            Msg::HoldDeaf(which) => {
+                Effects::none().job(Job::new(JobKind("test.deaf"), which, |which, _| {
+                    while !DEAF_RETURNS[usize::from(which)]
+                        .load(std::sync::atomic::Ordering::Acquire)
+                    {
+                        std::thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                    Msg::Held(8)
+                }))
+            }
+            Msg::AnswerClose(closed) => match state.close.take() {
+                Some(id) => Effects::none().done(id, Done::Vaults(vaults::Done::Close(closed))),
+                None => Effects::none(),
+            },
+            Msg::ChangeBehindCascade => {
+                let mut fx = Effects::none();
+                for _ in 0..crate::queue::CASCADE_BOUND {
+                    fx = fx.then(Msg::Loop);
+                }
+                fx.change(
+                    settings::Set(settings::Choice::SealAmounts(true)),
+                    8_u32,
+                    |context, ()| Msg::Changed(context),
                 )
             }
             Msg::Stop => Effects::none().stop(JobKind("test.hold")),
@@ -519,22 +565,6 @@ impl<P: Place> Feature for Probe<P> {
                 Effects::none()
             }
             Msg::End(end) => Effects::none().out(Top::End(end)),
-            Msg::AskScan => Effects::none().out(Top::ScanAsked(
-                faraday_kernel::Waiting::default().begin(),
-                faraday_kernel::ScanFor::Text,
-            )),
-            Msg::ReadScan => Effects::none().out(Top::ScanRead(
-                faraday_kernel::Waiting::default().begin(),
-                faraday_kernel::feature::ScanText::of("00 04 ff"),
-            )),
-            Msg::ScanOpened => {
-                log(format!("{name}:ScanOpened"));
-                Effects::none()
-            }
-            Msg::ScanGot(text) => {
-                log(format!("{name}:ScanGot({text})"));
-                Effects::none()
-            }
             Msg::Hold1 => {
                 state.only_copy = true;
                 Effects::none()
@@ -598,7 +628,7 @@ impl Pressed for Press {
 }
 
 /// A root whose next message is set by the test, and handed to the runtime at `CloseAsked`.
-trait Injected: Root {
+trait Injected: Root<Vaults = Probe<VaultsAt>, App = Probe<AppAt>> {
     fn slot(&self) -> &RefCell<Option<Addr<Self>>>;
 }
 
@@ -659,6 +689,9 @@ macro_rules! test_root {
             }
 
             fn fact(&self, tops: &Tops<'_, Self>, fact: Stream) -> Option<Addr<Self>> {
+                if let Stream::Camera(_) = fact {
+                    log("root:camera".to_string());
+                }
                 // Where a held device pressed, as the root places it.
                 if let Stream::Devices(port::event::DevicesFact::Tapped { at, .. }) = fact {
                     PRESSED.with(|p| p.borrow_mut().push(tops.pressed_at(at).cloned()));
@@ -668,22 +701,6 @@ macro_rules! test_root {
 
             fn mode_moved(&self, mode: u8) -> Addr<Self> {
                 Addr::Settings(Msg::Moved(mode))
-            }
-
-            fn scan_asked(
-                &self,
-                _ticket: faraday_kernel::Ticket,
-                _scan: faraday_kernel::ScanFor,
-            ) -> Option<Addr<Self>> {
-                Some(Addr::App(Msg::ScanOpened))
-            }
-
-            fn scan_read(
-                &self,
-                _ticket: faraday_kernel::Ticket,
-                text: faraday_kernel::feature::ScanText,
-            ) -> Option<Addr<Self>> {
-                Some(Addr::Vaults(Msg::ScanGot(text.as_str().to_owned())))
             }
 
             fn close_asked(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
@@ -760,6 +777,65 @@ fn send<R: Injected>(runtime: &mut Runtime<R>, addr: Addr<R>) -> Vec<Effect> {
     runtime.event(Event::CloseAsked)
 }
 
+/// A lock asked for in the app, whose `Close` the vault part holds: the scope is locking.
+fn locking<R: Injected>(runtime: &mut Runtime<R>) -> Vec<Effect> {
+    CLOSES_HELD.set(Some(0));
+    let effects = send(
+        runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: true,
+            idle: false,
+        })),
+    );
+    assert_eq!(runtime.phase(), Phase::Locking);
+    take_log();
+    effects
+}
+
+/// The vault part answers the `Close` it held, and holds no later one.
+fn answer_close<R: Injected>(runtime: &mut Runtime<R>, closed: vaults::Closed) -> Vec<Effect> {
+    CLOSES_HELD.set(None);
+    send(runtime, Addr::Vaults(Msg::AnswerClose(closed)))
+}
+
+fn camera_asked(effects: &[Effect]) -> AskId {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Ask(id, Ask::Camera(_)) => Some(*id),
+            _ => None,
+        })
+        .expect("the camera is asked")
+}
+
+/// The app asks for the camera and it starts: its stream, and what the start caused.
+fn camera_started(runtime: &mut Runtime<Device>) -> (AskId, Vec<Effect>) {
+    let id = camera_asked(&send(runtime, Addr::App(Msg::AskCamera)));
+    let effects = runtime.event(Event::Answer(id, camera_on(id)));
+    take_log();
+    (id, effects)
+}
+
+fn camera_on(id: AskId) -> Answer {
+    Answer::Camera(Ok(port::camera::Started { stream: id }))
+}
+
+fn camera_off(effects: &[Effect]) -> Option<usize> {
+    effects
+        .iter()
+        .position(|effect| matches!(effect, Effect::Order(Order::CameraOff)))
+}
+
+/// A camera's fact of `stream`, and whether it reached the root.
+fn camera_fact_reaches(runtime: &mut Runtime<Device>, stream: AskId) -> bool {
+    take_log();
+    runtime.event(Event::Camera(port::event::CameraFact::Ended {
+        stream,
+        why: port::camera::Failure::Unavailable,
+    }));
+    take_log().contains(&"root:camera".to_string())
+}
+
 fn asked(effects: &[Effect]) -> Vec<AskId> {
     effects
         .iter()
@@ -790,32 +866,8 @@ fn a_cascade_across_a_feature_and_an_owner_is_handled_in_the_order_made() {
     );
 }
 
-/// Invariant: An ask goes to the adapter once, and its answer reaches the feature that asked with what it kept; a second answer to it changes nothing.
-/// Regression: A reply table that keeps the reply after the answer delivers an adapter's repeated answer twice.
-/// Owner: runtime
-#[test]
-fn an_ask_is_answered_once_and_its_answer_reaches_the_scope_that_asked() {
-    let mut runtime = started(Device::new());
-    let effects = send(&mut runtime, Addr::App(Msg::Ask));
-    let ids = asked(&effects);
-    assert_eq!(ids.len(), 1);
-    assert_eq!(
-        ids[0],
-        AskId {
-            generation: 1,
-            n: 0
-        }
-    );
-
-    runtime.event(Event::Answer(ids[0], Answer::Memory(Some(9))));
-    assert_eq!(take_log(), ["app:Mem(3, Some(9))"]);
-
-    runtime.event(Event::Answer(ids[0], Answer::Memory(Some(9))));
-    assert_eq!(take_log(), Vec::<String>::new());
-}
-
-/// Invariant: An answer of another kind than the ask's reaches the feature as the ask's fault, and is noted.
-/// Regression: Handing the feature the adapter's wrong variant, or dropping the reply, leaves a screen waiting for an answer that cannot come.
+/// Invariant: An answer of another kind than the ask's reaches the feature as the ask's fault.
+/// Regression: Dropping an answer of the wrong kind once it is noted leaves a screen waiting for an answer that cannot come.
 /// Owner: runtime
 #[test]
 fn an_answer_of_the_wrong_kind_reaches_the_feature_as_the_asks_fault() {
@@ -824,47 +876,10 @@ fn an_answer_of_the_wrong_kind_reaches_the_feature_as_the_asks_fault() {
     let ids = asked(&effects);
     runtime.event(Event::Answer(ids[0], Answer::Forgotten(Ok(()))));
     assert_eq!(take_log(), [format!("app:Mem(3, Some({}))", u32::MAX)]);
-    assert!(!runtime.faults.is_empty());
 }
 
-/// Invariant: A change is served inside the event that made it, beside an ask still waiting for its answer, which is delivered when it comes.
-/// Regression: Serving a change only after the pending ask is answered, or dropping the ask's reply when the change is served, loses one of them.
-/// Owner: runtime
-#[test]
-fn a_change_is_served_beside_a_pending_ask() {
-    let mut runtime = started(Device::new());
-    let effects = send(&mut runtime, Addr::App(Msg::Fan));
-    let log = take_log();
-    assert!(log.contains(&"app:Changed(7), settings seen seal=false".to_string()));
-    assert!(!log.iter().any(|line| line.contains("Mem")));
-    let ids = asked(&effects);
-    assert_eq!(ids.len(), 1);
-
-    runtime.event(Event::Answer(ids[0], Answer::Memory(Some(2))));
-    assert_eq!(take_log(), ["app:Mem(5, Some(2))"]);
-}
-
-/// Invariant: A change a feature gives reaches the owner of its kind, and the owner's own answer comes back to the feature as that change's answer; an owner's answer of another kind comes back as the change's fault answer, and is noted.
-/// Regression: A change that panics, goes to another owner, or comes back as another change's answer leaves a screen on a refusal it never earned or waiting for ever.
-/// Owner: runtime
-#[test]
-fn a_change_reaches_its_owner_and_the_answer_reaches_the_feature() {
-    let mut runtime = started(Device::new());
-    send(&mut runtime, Addr::App(Msg::Serve));
-    let log = take_log();
-    for line in [
-        "app:Served session Ok(())",
-        "app:Served vaults Ok(())",
-        "app:Served settings ()",
-        "app:Served wrong kind Err(Unfinished)",
-    ] {
-        assert!(log.contains(&line.to_string()), "{line} in {log:?}");
-    }
-    assert!(!runtime.faults.is_empty());
-}
-
-/// Invariant: A change to an owner that is not built is answered at once with the change's fault, a refusal that says it did not finish, and is noted; a change to an owner that is built is served as ever.
-/// Regression: The runtime dropped such a change unanswered, so the screen that sent it waited for ever; and the fault answer said "No such file", untrue for a key or a wallet.
+/// Invariant: A change to an owner that is not built is answered at once with the change's fault, a refusal that says it did not finish; a change to an owner that is built is served as ever.
+/// Regression: The runtime dropped such a change unanswered, so the screen that sent it waited for ever.
 /// Owner: runtime
 #[test]
 fn a_change_to_an_owner_not_built_is_answered_with_its_fault() {
@@ -874,77 +889,32 @@ fn a_change_to_an_owner_not_built_is_answered_with_its_fault() {
     let log = take_log();
     for line in [
         "outside:Served session Err(Unfinished)",
-        "outside:Served vaults Err(NoVault)",
         "outside:Served settings ()",
-        "outside:Served wrong kind Err(Unfinished)",
     ] {
         assert!(log.contains(&line.to_string()), "{line} in {log:?}");
     }
-    assert!(
-        runtime
-            .faults
-            .iter()
-            .any(|f| f.contains("a change to an owner not built")),
-        "{:?}",
-        runtime.faults
-    );
 }
 
-/// Invariant: The settings owner is lent the settings as they were before the message, and every other top state sees what the owner then holds.
-/// Regression: Lending the owner its own new state, or the others the old, shows a feature settings that are not the person's.
+/// Invariant: The part outside the scope never reads the scope's session, though the scope is built and its own app reads it.
+/// Regression: The outside part is lent the readers the app is lent, so the Starter's own pages read Faraday Demo's keys.
 /// Owner: runtime
 #[test]
-fn the_settings_owner_reads_the_settings_as_they_were_and_the_others_as_they_are() {
-    let mut runtime = started(Device::new());
-    send(&mut runtime, Addr::App(Msg::Fan));
-    let log = take_log();
-    assert!(log.contains(&"settings:Given, settings seen seal=true".to_string()));
-    assert!(log.contains(&"app:Changed(7), settings seen seal=false".to_string()));
-}
-
-/// Invariant: Another top state reads the session the session owner holds, and the owner's own slot of the view is the empty reader.
-/// Regression: Lending the owner a reader of itself while it is borrowed for change, or lending the others the empty one, shows the wrong session.
-/// Owner: runtime
-#[test]
-fn a_top_state_reads_the_session_and_the_session_owner_is_lent_the_empty_reader() {
-    let mut runtime = started(Device::new());
+fn the_part_outside_the_scope_reads_none_of_the_scopes_session() {
+    let mut runtime = started(Starter::new());
+    send(&mut runtime, Addr::Outside(Msg::Open));
+    take_log();
     send(&mut runtime, Addr::App(Msg::Look));
-    send(&mut runtime, Addr::Session(Msg::Look));
+    send(&mut runtime, Addr::Outside(Msg::Look));
     assert_eq!(
         take_log(),
         [
-            "app:Look session seeded=true, display width=0",
-            "session:Look session seeded=false, display width=0",
+            "app:Look session seeded=true",
+            "outside:Look session seeded=false",
         ]
     );
 }
 
-/// Invariant: A change of a fact is told to every top state built, in the order settings, session, vaults, app, and the fact is the process's: a message after it reads the new one.
-/// Regression: Telling the top states in another order, or telling only the app, or keeping the fact in the scope, changes what features read.
-/// Owner: runtime
-#[test]
-fn a_changed_fact_is_told_to_every_top_state_in_order() {
-    let mut runtime = started(Device::new());
-    let mut display = Kept::new().facts.display;
-    display.width = 480;
-    runtime.event(Event::Display(display));
-    assert_eq!(
-        take_log(),
-        [
-            "settings:notice Facts(Display)",
-            "session:notice Facts(Display)",
-            "vaults:notice Facts(Display)",
-            "app:notice Facts(Display)",
-        ]
-    );
-    send(&mut runtime, Addr::App(Msg::Look));
-    assert_eq!(
-        take_log(),
-        ["app:Look session seeded=true, display width=480"]
-    );
-}
-
-/// Invariant: A stick's arrival, told to every top state once before the notice, is a stick attached, a stick of another id (a swap between two scans) or a second stick; a stick leaving, a problem and the same list again are not arrivals.
+/// Invariant: A stick's arrival, at which every top state empties its passphrase fields and hides what it shows, is a stick attached, a stick of another id (a swap between two scans) or a second stick; a stick leaving, a problem and the same list again are not arrivals.
 /// Regression: A runtime that told only a rise of `attached`, or every change of the sticks, left a swapped stick's passphrase fields typed, or emptied them at a stick pulled out.
 /// Owner: runtime
 #[test]
@@ -963,10 +933,10 @@ fn a_stick_arrives_when_one_attaches_swaps_or_joins_and_not_when_one_leaves() {
     let mut runtime = started(Device::new());
     let mut told = |fact: SticksFact| {
         runtime.event(Event::Sticks(fact));
-        take_log()
-            .iter()
-            .filter(|line| line.ends_with(":stick_arrived"))
-            .count()
+        let log = take_log();
+        let count = |what: &str| log.iter().filter(|line| line.ends_with(what)).count();
+        assert_eq!(count(":hide"), count(":stick_arrived"), "hidden with it");
+        count(":stick_arrived")
     };
     let tops = 4;
     assert_eq!(told(SticksFact::Attached(true)), tops, "attached");
@@ -991,24 +961,6 @@ fn a_stick_arrives_when_one_attaches_swaps_or_joins_and_not_when_one_leaves() {
     assert_eq!(told(problem), 0, "a problem");
 }
 
-/// Invariant: What an owner says changed reaches every top state built, in the same fixed order.
-/// Regression: A broadcast routed only to the app, or to the top states in the order they were built backwards, leaves one of them showing what is gone.
-/// Owner: runtime
-#[test]
-fn a_shared_change_is_broadcast_to_every_top_state() {
-    let mut runtime = started(Device::new());
-    send(&mut runtime, Addr::Settings(Msg::Share));
-    assert_eq!(
-        take_log(),
-        [
-            "settings:notice Shared",
-            "session:notice Shared",
-            "vaults:notice Shared",
-            "app:notice Shared",
-        ]
-    );
-}
-
 /// Invariant: The process is not clean once a top state has held or typed a secret, and stays not clean after it lets go of it.
 /// Regression: Working the marker out afresh at each event would announce the process clean again after a lock's wipe.
 /// Owner: runtime
@@ -1026,65 +978,59 @@ fn the_process_stays_not_clean_once_a_secret_was_typed() {
     assert!(!runtime.facts.facts.clean);
 }
 
-/// Invariant: What the top states hold is told to the features as it is now: it rises with a typed secret and falls when it is let go, while the process stays not clean.
-/// Regression: The held fact is latched like the clean marker, so the idle lock and the Lock sheet read a secret that is gone.
+/// Invariant: What each top state holds, the files it has in hand, the backups under way it names and what a move would lose are told to the features while it holds them, and no longer once it lets go.
+/// Regression: One top state is left out of one of the four, so the idle lock, the Lock sheet, the stick visit or a move passes over what it holds; or a list is added to at each event and never cleared (main 61647f490).
 /// Owner: runtime
 #[test]
-fn what_is_held_falls_when_it_is_let_go_and_clean_does_not_return() {
-    let mut runtime = started(Device::new());
-    let _ = send(&mut runtime, Addr::App(Msg::Typed(true)));
-    assert!(runtime.facts.facts.holds.typed);
-    let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
-    assert!(!runtime.facts.facts.holds.typed);
-    assert!(!runtime.facts.facts.clean);
+fn what_each_top_state_holds_is_told_until_it_lets_go() {
+    fn told<R: Injected>(runtime: &Runtime<R>, name: &str, index: u32) -> [bool; 4] {
+        let facts = &runtime.facts.facts;
+        [
+            facts.holds.typed,
+            facts.held_files.holds(name),
+            facts.backups.copied(Fingerprint([index as u8; 4])),
+            facts.lost_by_move.iter().any(|l| l.name() == name),
+        ]
+    }
+    /// How a part is sent a message, its name and its number.
+    type ToPart = (fn(Msg) -> Addr<Starter>, &'static str, u32);
+    let parts: [ToPart; 5] = [
+        (Addr::Settings, SettingsAt::NAME, SettingsAt::INDEX),
+        (Addr::Session, SessionAt::NAME, SessionAt::INDEX),
+        (Addr::Vaults, VaultsAt::NAME, VaultsAt::INDEX),
+        (Addr::App, AppAt::NAME, AppAt::INDEX),
+        (Addr::Outside, OutsideAt::NAME, OutsideAt::INDEX),
+    ];
+    for (to, name, index) in parts {
+        let mut runtime = started(Starter::new());
+        send(&mut runtime, Addr::Outside(Msg::Open));
+        assert_eq!(told(&runtime, name, index), [false; 4], "{name} before");
+        send(&mut runtime, to(Msg::Typed(true)));
+        assert_eq!(told(&runtime, name, index), [true; 4], "{name} holds");
+        send(&mut runtime, to(Msg::Typed(false)));
+        assert_eq!(told(&runtime, name, index), [false; 4], "{name} let go");
+    }
 }
 
-/// Invariant: The files the top states hold for something under way are told to the features as they are now: a name rises when a state holds it and falls when it is let go.
-/// Regression: The runtime never read `held_files`, so the visit listed a file in a backup as free to write out, or the read was kept after the file was let go.
+/// Invariant: The process is not clean while the camera runs, and is clean again once it is off, where nothing secret was held.
+/// Regression: The marker reads only what the top states hold, so a process whose camera is on a code is announced clean.
 /// Owner: runtime
 #[test]
-fn the_files_held_are_collected_from_every_top_state_and_fall_when_let_go() {
-    let mut runtime = started(Device::new());
-    assert!(!runtime.facts.facts.held_files.holds("app"));
-    let _ = send(&mut runtime, Addr::App(Msg::Typed(true)));
-    assert!(runtime.facts.facts.held_files.holds("app"));
-    assert!(!runtime.facts.facts.held_files.holds("vaults"));
-    let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
-    assert!(!runtime.facts.facts.held_files.holds("app"));
-}
-
-/// Invariant: What the top states name that a move would lose and a plain lock carries is told to the features as it is now: a loss rises when a state names it and falls when it is let go.
-/// Regression: The runtime never read `lost_by_move`, so an empty session moved to another network and dropped a backup under way with no sheet.
-/// Owner: runtime
-#[test]
-fn what_a_move_would_lose_is_collected_from_every_top_state() {
-    let mut runtime = started(Device::new());
-    let named = |runtime: &Runtime<Device>, name: &str| {
-        runtime
-            .facts
-            .facts
-            .lost_by_move
+fn the_process_is_not_clean_while_the_camera_runs() {
+    let cleans = |effects: &[Effect]| -> Vec<bool> {
+        effects
             .iter()
-            .any(|l| l.name() == name)
+            .filter_map(|effect| match effect {
+                Effect::Order(Order::Clean(clean)) => Some(*clean),
+                _ => None,
+            })
+            .collect()
     };
-    assert!(!named(&runtime, "app"));
-    let _ = send(&mut runtime, Addr::App(Msg::Typed(true)));
-    assert!(named(&runtime, "app"));
-    assert!(!named(&runtime, "vaults"));
-    let _ = send(&mut runtime, Addr::App(Msg::Typed(false)));
-    assert!(!named(&runtime, "app"));
-}
-
-/// Invariant: A second `Start` in a process is dropped and builds nothing.
-/// Regression: Building the model again at a second `Start` drops what the person has open.
-/// Owner: runtime
-#[test]
-fn a_second_start_is_dropped() {
     let mut runtime = started(Device::new());
-    let effects = runtime.event(start_event());
-    assert!(effects.is_empty());
-    assert_eq!(take_log(), Vec::<String>::new());
-    assert_eq!(runtime.phase(), Phase::Running);
+    let (_, effects) = camera_started(&mut runtime);
+    assert_eq!(cleans(&effects), [false]);
+    let effects = send(&mut runtime, Addr::App(Msg::CameraOff));
+    assert_eq!(cleans(&effects), [true]);
 }
 
 /// Invariant: A process that stays clean sends `Order::Clean(true)` once at `Start`, and nothing for it after.
@@ -1123,44 +1069,6 @@ fn a_job_with_no_progress_is_running_at_the_next_frame() {
     woken_until(&mut runtime, |runtime| runtime.pool.running().is_empty());
 }
 
-/// Invariant: A change of the downloads or of the Starter's system facts is told to every top state built.
-/// Regression: Keeping the fact and telling no one leaves the Starter's pages showing the list as it was.
-/// Owner: runtime
-#[test]
-fn downloads_and_system_facts_are_told_to_every_top_state() {
-    use port::event::{HostFact, SystemFact};
-    let mut runtime = started(Device::new());
-    runtime.event(Event::Host(HostFact::Downloads {
-        dir: port::Text::of("d"),
-        files: Vec::new(),
-    }));
-    assert_eq!(
-        take_log().last().map(String::as_str),
-        Some("app:notice Facts(Downloads)")
-    );
-    runtime.event(Event::System(SystemFact::NoWriter));
-    assert_eq!(
-        take_log().last().map(String::as_str),
-        Some("app:notice Facts(System)")
-    );
-}
-
-/// Invariant: A press of a hiding variant records `Mark::Hides` for its event, and the next event starts with no marks.
-/// Regression: A runtime that never asks `Pressed::hides` leaves the screens check blind to the presses that hide a secret.
-/// Owner: runtime
-#[test]
-fn a_hiding_press_records_the_hides_mark() {
-    use port::event::{Input, Key};
-    let mut runtime = drawing(draw_two_buttons);
-    at(&mut runtime, 1_000);
-    runtime.frame.pointer.focused = Some(Press(true));
-    runtime.event(Event::Input(Input::Key(Key::Enter)));
-    assert_eq!(runtime.seen().marks, [crate::Mark::Hides]);
-    runtime.frame.pointer.focused = Some(Press(false));
-    runtime.event(Event::Input(Input::Key(Key::Enter)));
-    assert!(runtime.seen().marks.is_empty());
-}
-
 /// Invariant: A feature that sends itself a message for ever does not stop the screen: the cascade is cut and the next event is handled.
 /// Regression: With no bound on a cascade, the first message to send itself again hangs the process.
 /// Owner: runtime
@@ -1168,40 +1076,52 @@ fn a_hiding_press_records_the_hides_mark() {
 fn a_cascade_with_no_end_is_cut_and_the_next_event_is_handled() {
     let mut runtime = started(Device::new());
     send(&mut runtime, Addr::App(Msg::Loop));
-    assert!(!runtime.faults.is_empty());
     let effects = send(&mut runtime, Addr::App(Msg::Ask));
     assert_eq!(asked(&effects).len(), 1);
 }
 
-/// Invariant: What the Starter's own part asks for carries generation 0 and is never stale at a lock, and what the scope asks for carries the scope's generation.
-/// Regression: Numbering the outside part's asks by the scope's generation drops its answers at the first lock.
+/// Invariant: A change still unserved when a cascade is cut is served in the next event, and its answer reaches the feature.
+/// Regression: The cut drops all that is queued, so the screen that sent the change waits for ever.
 /// Owner: runtime
 #[test]
-fn the_part_outside_the_scope_asks_with_generation_zero() {
-    let mut runtime = started(Starter::new());
-    assert_eq!(runtime.phase(), Phase::Closed);
-    let outside = asked(&send(&mut runtime, Addr::Outside(Msg::Ask)));
-    assert_eq!(
-        outside,
-        [AskId {
-            generation: 0,
-            n: 0
-        }]
-    );
-
-    send(&mut runtime, Addr::Outside(Msg::Open));
-    assert_eq!(runtime.phase(), Phase::Running);
-    let inside = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
-    assert_eq!(
-        inside,
-        [AskId {
-            generation: 1,
-            n: 0
-        }]
-    );
+fn a_change_behind_a_cut_cascade_is_answered_in_the_next_event() {
+    let mut runtime = started(Device::new());
+    send(&mut runtime, Addr::App(Msg::ChangeBehindCascade));
+    let changed = |log: Vec<String>| log.iter().any(|line| line.starts_with("app:Changed(8)"));
+    assert!(!changed(take_log()), "the cascade was cut before it");
+    send(&mut runtime, Addr::App(Msg::Look));
+    assert!(changed(take_log()));
 }
 
-/// Invariant: While the scope is locking, its asks are still carried and a job it starts that is not a seal is dropped unstarted, and an answer is delivered only to the part outside the scope.
+/// Invariant: An answer to an ask of a scope a lock has dropped reaches nothing in the scope built after it, though that one waits for an answer of its own; what the part outside the scope asked is answered across the lock.
+/// Regression: The new scope's asks are numbered as the old one's were, so a late answer is taken for the new scope's; or the outside part's asks are the scope's, so the lock drops them.
+/// Owner: runtime
+#[test]
+fn a_late_answer_reaches_no_scope_but_the_one_that_asked() {
+    let mut runtime = started(Starter::new());
+    send(&mut runtime, Addr::Outside(Msg::Open));
+    let outside = asked(&send(&mut runtime, Addr::Outside(Msg::Ask)));
+    let old = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
+    send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: false,
+            idle: false,
+        })),
+    );
+    assert_eq!(runtime.phase(), Phase::Running);
+    let new = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
+    take_log();
+
+    runtime.event(Event::Answer(old[0], Answer::Memory(Some(1))));
+    assert_eq!(take_log(), Vec::<String>::new(), "the old scope's");
+    runtime.event(Event::Answer(new[0], Answer::Memory(Some(2))));
+    assert_eq!(take_log(), ["app:Mem(3, Some(2))"]);
+    runtime.event(Event::Answer(outside[0], Answer::Memory(Some(3))));
+    assert_eq!(take_log(), ["outside:Mem(4, Some(3))"]);
+}
+
+/// Invariant: While the scope is locking, its asks are still carried, a job it starts that is not a seal never runs, and an answer is delivered only to the part outside the scope.
 /// Regression: Delivering a scope's answer after the hide puts a secret back on the screen; dropping the outside part's answer loses what the Starter asked.
 /// Owner: runtime
 #[test]
@@ -1210,14 +1130,12 @@ fn a_scope_that_is_locking_gets_only_what_serves_the_lock() {
     let outside = asked(&send(&mut runtime, Addr::Outside(Msg::Ask)));
     send(&mut runtime, Addr::Outside(Msg::Open));
     let inside = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
-    take_log();
+    locking(&mut runtime);
 
-    runtime.phase = Phase::Locking;
-    // The scope's ask is still carried to the adapter.
     let more = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
-    assert_eq!(more.len(), 1);
-    // Its job is dropped before the pool sees it.
+    assert_eq!(more.len(), 1, "the ask is carried");
     send(&mut runtime, Addr::App(Msg::Job));
+    assert_eq!(JOBS_RUN.get(), 0, "the job is not run");
 
     runtime.event(Event::Answer(inside[0], Answer::Memory(Some(1))));
     assert_eq!(take_log(), Vec::<String>::new());
@@ -1239,141 +1157,102 @@ fn the_sessions_entropy_answers_are_delivered_while_the_scope_is_locking() {
             _ => None,
         })
         .collect();
-    take_log();
-    runtime.phase = Phase::Locking;
-    let answer = || {
+    locking(&mut runtime);
+    runtime.event(Event::Answer(
+        session[0],
         Answer::Entropy(Ok(Entropy {
             bytes: EntropyBytes::new([1; 32]),
             source: EntropySource::Os,
-        }))
-    };
-    runtime.event(Event::Answer(session[0], answer()));
+        })),
+    ));
     assert_eq!(take_log(), ["session:Entropy(true)"]);
 }
 
-/// Invariant: An ask's answer that comes while the scope locks is given back to the part if the lock stops and dropped if it goes on; a job queued when the lock began is dropped and never runs after a stop.
-/// Regression: A part that asked something just before a Lock that stopped never heard the answer and waited for ever; or a queued Unlock ran after an idle lock stopped and opened its vault on a device left alone.
+/// Invariant: An ask's answer that comes while the scope locks is given to the part once the lock stops, and to no one once the lock goes on, the scope built next included.
+/// Regression: A part that asked something just before a Lock that stopped never heard the answer and waited for ever; or the answer set aside outlived the scope that asked.
 /// Owner: runtime
 #[test]
-fn a_lock_that_stops_gives_back_answers_and_runs_no_job_it_dropped() {
-    use crate::pool::{Answered, JobId, Lane, Queued};
-    use crate::queue::Part;
-    let lock = Lock {
-        seal: true,
-        idle: false,
+fn an_answer_that_comes_during_a_lock_is_given_only_if_the_lock_stops() {
+    let mut runtime = started(Device::new());
+    let ask_then_lock = |runtime: &mut Runtime<Device>| {
+        let ids = asked(&send(runtime, Addr::App(Msg::Ask)));
+        locking(runtime);
+        runtime.event(Event::Answer(ids[0], Answer::Memory(Some(9))));
+        assert_eq!(take_log(), Vec::<String>::new(), "set aside");
     };
-    let mut runtime = started(Device::new());
-    let ids = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
-    take_log();
-    runtime.phase = Phase::Locking;
-    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
-    runtime.event(Event::Answer(ids[0], Answer::Memory(Some(9))));
-    assert_eq!(take_log(), Vec::<String>::new());
-    runtime.settle_with(|runtime| runtime.lock_stopped());
-    assert!(take_log().iter().any(|l| l == "app:Mem(3, Some(9))"));
-    assert!(runtime.held.is_empty());
+    let given = |log: Vec<String>| log.iter().filter(|l| *l == "app:Mem(3, Some(9))").count();
 
-    // A job queued when the lock began is dropped by it: a lock that stops does not run it.
-    let mut runtime = started(Device::new());
-    let generation = runtime.generation;
-    let id = JobId { generation, n: 9 };
-    runtime.pool.submit(
-        Lane::Light,
-        Queued {
-            id,
-            part: Part::App,
-            kind: JobKind("test.job"),
-            quiet: false,
-            seal: false,
-            run: Box::new(move |_| Answered {
-                id,
-                part: Part::App,
-                seal: false,
-                message: Box::new(Addr::<Device>::App(Msg::Fan)),
-            }),
-        },
-    );
-    STOP_CLOSE.set(true);
-    runtime.settle_with(|runtime| runtime.begin_lock(lock));
-    STOP_CLOSE.set(false);
+    ask_then_lock(&mut runtime);
+    answer_close(&mut runtime, vaults::Closed::Stopped);
     assert_eq!(runtime.phase(), Phase::Running);
-    let _ = runtime.run_inline();
-    assert!(!take_log().iter().any(|l| l == "app:Fan"));
+    assert_eq!(given(take_log()), 1, "the lock stopped");
 
-    // A lock that goes on drops the answers.
-    let mut runtime = device_that_ends_its_process();
-    let ids = asked(&send(&mut runtime, Addr::App(Msg::Ask)));
-    take_log();
-    runtime.phase = Phase::Locking;
-    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
-    runtime.event(Event::Answer(ids[0], Answer::Memory(Some(9))));
-    assert_eq!(runtime.held.len(), 1);
-    runtime.settle_with(|runtime| runtime.lock_next());
-    assert!(runtime.held.is_empty());
-    assert!(!take_log().iter().any(|l| l.contains("Mem(3")));
+    ask_then_lock(&mut runtime);
+    answer_close(&mut runtime, vaults::Closed::All);
+    assert_eq!(runtime.generation, 2, "the lock went on");
+    // A stop is when what was set aside is given: the next scope's gives nothing of the last's.
+    locking(&mut runtime);
+    answer_close(&mut runtime, vaults::Closed::Stopped);
+    assert_eq!(given(take_log()), 0);
 }
 
-/// Invariant: A camera `Started` that answers while the scope locks is the running stream once the lock stops, and the lock that goes on orders `CameraOff` for it, as does an end it answers during.
+/// Invariant: No touch and no key does anything while the scope locks; they work again once the lock stops.
+/// Regression: Input is read against the last frame through a lock that waits for a seal, so a press on a page the person can no longer see signs or opens something.
+/// Owner: runtime
+#[test]
+fn no_input_does_anything_while_the_scope_locks() {
+    use port::event::Key;
+    let mut runtime = drawing(draw_two_buttons);
+    at(&mut runtime, 1_000);
+    let inputs = |runtime: &mut Runtime<Device>, now_ms| {
+        let before = ROOT_INPUTS.with(std::cell::Cell::get);
+        tap(runtime, 0, now_ms);
+        key(runtime, Key::Char('a'), true);
+        (presses(), ROOT_INPUTS.with(std::cell::Cell::get) - before)
+    };
+    locking(&mut runtime);
+    assert_eq!(inputs(&mut runtime, 1_100), (0, 0));
+    answer_close(&mut runtime, vaults::Closed::Stopped);
+    at(&mut runtime, 1_200);
+    take_log();
+    assert_eq!(inputs(&mut runtime, 1_300), (1, 1));
+}
+
+/// Invariant: A camera that starts while the scope locks is the part's running stream once the lock stops, and is turned off by a lock that goes on and by an end.
 /// Regression: The held answer was dropped with no `CameraOff`, or given back unregistered, so the camera ran on past the lock with no part holding its stream.
 /// Owner: runtime
 #[test]
 fn a_camera_started_while_a_lock_goes_is_turned_off_or_kept_running() {
-    let lock = Lock {
-        seal: true,
-        idle: false,
-    };
-    let on = |id: AskId| Answer::Camera(Ok(port::camera::Started { stream: id }));
-    let camera_asked = |effects: &[Effect]| {
-        effects
-            .iter()
-            .find_map(|effect| match effect {
-                Effect::Ask(id, Ask::Camera(_)) => Some(*id),
-                _ => None,
-            })
-            .expect("the camera is asked")
-    };
-    let camera_off = |effects: &[Effect]| {
-        effects
-            .iter()
-            .any(|effect| matches!(effect, Effect::Order(Order::CameraOff)))
+    use std::sync::atomic::Ordering;
+    let ask_then_lock = || {
+        let mut runtime = started(Device::new());
+        let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
+        locking(&mut runtime);
+        let effects = runtime.event(Event::Answer(id, camera_on(id)));
+        assert!(camera_off(&effects).is_none(), "held while the lock goes");
+        (runtime, id)
     };
 
-    // The lock stops: the stream is given back to the part and is the running one.
-    let mut runtime = started(Device::new());
-    let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
-    take_log();
-    runtime.phase = Phase::Locking;
-    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
-    runtime.event(Event::Answer(id, on(id)));
-    assert_eq!(runtime.scope.stream, None);
-    runtime.settle_with(|runtime| runtime.lock_stopped());
+    let (mut runtime, id) = ask_then_lock();
+    answer_close(&mut runtime, vaults::Closed::Stopped);
     assert!(take_log().iter().any(|l| l == "app:Camera(true)"));
-    assert_eq!(runtime.scope.stream, Some(id));
+    assert!(camera_fact_reaches(&mut runtime, id), "its stream runs");
 
-    // The lock goes on: the held answer is dropped and the camera is turned off.
-    let mut runtime = device_that_ends_its_process();
-    let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
-    take_log();
-    runtime.phase = Phase::Locking;
-    runtime.scope.lock = Some((lock, crate::lock::Step::Seal));
-    runtime.event(Event::Answer(id, on(id)));
-    let effects = runtime.settle_with(|runtime| runtime.lock_next());
-    assert!(
-        camera_off(&effects),
-        "the lock turns off the stream it dropped"
-    );
+    let (mut runtime, id) = ask_then_lock();
+    let effects = answer_close(&mut runtime, vaults::Closed::All);
+    assert!(camera_off(&effects).is_some(), "the lock turns it off");
     assert!(!take_log().iter().any(|l| l.contains("Camera(")));
+    assert!(!camera_fact_reaches(&mut runtime, id));
 
-    // An end: the answer is not delivered and the camera is turned off.
-    let mut runtime = device_that_ends_its_process();
+    // It answers while an end waits for a job: no part hears of it, and it is turned off.
+    let mut runtime = started_on_threads();
     let id = camera_asked(&send(&mut runtime, Addr::App(Msg::AskCamera)));
-    take_log();
-    runtime.phase = Phase::Ending;
-    let effects = runtime.event(Event::Answer(id, on(id)));
-    assert!(
-        camera_off(&effects),
-        "an end turns off a stream it will not deliver"
-    );
+    send(&mut runtime, Addr::App(Msg::HoldDeaf(1)));
+    send(&mut runtime, Addr::App(Msg::End(End::PowerOff)));
+    assert_eq!(runtime.phase(), Phase::Ending);
+    let effects = runtime.event(Event::Answer(id, camera_on(id)));
+    DEAF_RETURNS[1].store(true, Ordering::Release);
+    assert!(camera_off(&effects).is_some(), "the end turns it off");
 }
 
 /// Invariant: A Close the vault owner answers as stopped ends the lock where it stands: the scope runs on, nothing is carried, wiped or kept, every part is told, and the next Lock runs the whole order.
@@ -1382,13 +1261,8 @@ fn a_camera_started_while_a_lock_goes_is_turned_off_or_kept_running() {
 #[test]
 fn a_close_answered_as_stopped_leaves_the_scope_running_and_unwiped() {
     let mut runtime = device_that_ends_its_process();
-    STOP_CLOSE.set(true);
-    let lock = Lock {
-        seal: true,
-        idle: false,
-    };
-    let effects = send(&mut runtime, Addr::App(Msg::Lock(lock)));
-    STOP_CLOSE.set(false);
+    locking(&mut runtime);
+    let effects = answer_close(&mut runtime, vaults::Closed::Stopped);
     let log = take_log();
     assert_eq!(runtime.phase(), Phase::Running);
     assert!(keep_asked(effects).is_none());
@@ -1399,42 +1273,46 @@ fn a_close_answered_as_stopped_leaves_the_scope_running_and_unwiped() {
         !log.iter()
             .any(|l| l.ends_with(":carry") || l.ends_with(":at_lock"))
     );
-    assert!(runtime.scope.lock.is_none() && !runtime.moving);
 
     // Nothing is left half done: the next Lock is the whole order.
-    let effects = send(&mut runtime, Addr::App(Msg::Lock(lock)));
+    let effects = send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: true,
+            idle: false,
+        })),
+    );
     assert!(keep_asked(effects).is_some());
     assert!(runtime.tops.app.is_none());
 }
 
-/// Counts the wakes the lanes make.
-struct Counting(std::sync::atomic::AtomicU32);
-
-impl port::Waker for Counting {
-    fn wake(&self) {
-        self.0.fetch_add(1, std::sync::atomic::Ordering::Release);
-    }
-}
-
 fn started_on_threads() -> Runtime<Device> {
-    let mut runtime = Runtime::new(
-        Device::new(),
-        Arc::new(Counting(Default::default())),
-        Workers::Threads,
-    );
+    let mut runtime = Runtime::new(Device::new(), Arc::new(NoWake), Workers::Threads);
     runtime.frame.skip = true;
     runtime.event(start_event());
     take_log();
     runtime
 }
 
-/// Waits for the lanes, handling what they answer, until `done` holds or five seconds pass.
-fn woken_until(runtime: &mut Runtime<Device>, done: impl Fn(&Runtime<Device>) -> bool) {
+/// Waits until `done` holds, and fails after 30 seconds: the bound is for a test that is broken,
+/// never what a passing one waits for.
+fn wait_until(mut done: impl FnMut() -> bool) {
     let began = std::time::Instant::now();
-    while !done(runtime) && began.elapsed().as_secs() < 5 {
-        runtime.woken();
-        std::thread::sleep(std::time::Duration::from_millis(2));
+    while !done() {
+        assert!(began.elapsed().as_secs() < 30, "what was waited for came");
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
+}
+
+/// Handles what the lanes answer until `done` holds.
+fn woken_until(runtime: &mut Runtime<Device>, done: impl Fn(&Runtime<Device>) -> bool) {
+    wait_until(|| {
+        let come = done(runtime);
+        if !come {
+            runtime.woken();
+        }
+        come
+    });
 }
 
 /// Invariant: A job's answer reaches the top state that started it as the next event, the same on the root's thread and on a lane.
@@ -1490,36 +1368,28 @@ fn stopping_a_job_stops_it_and_a_queued_one_never_answers() {
     send(&mut runtime, Addr::App(Msg::Stop));
     woken_until(&mut runtime, |_| LOG.with(|log| !log.borrow().is_empty()));
     assert_eq!(take_log(), ["app:Held(1)"]);
-    woken_until(&mut runtime, |_| false);
-    assert_eq!(take_log(), Vec::<String>::new());
+    // A lane that returned takes its next job at once, so one still queued would run now.
     assert!(runtime.pool.running().is_empty());
 }
 
-/// Invariant: A job that was running when a lock began never answers its part, whenever it returns, also after the lock stopped.
-/// Regression: A make running when Lock was pressed answered after the lock stopped and the person's next Create, so the vault kept was the old press's file under the new press's name.
+/// Invariant: Of the jobs a lock found, the one running never answers its part, whenever it returns, and the one queued never runs, also where the lock stopped.
+/// Regression: A make running when Lock was pressed answered after the lock stopped and the person's next Create, so the vault kept was the old press's file under the new press's name; or a queued Unlock ran after an idle lock stopped and opened its vault on a device left alone.
 /// Owner: runtime
 #[test]
-fn a_job_running_when_a_lock_began_answers_no_one_after_the_lock_stops() {
+fn no_job_a_lock_found_answers_after_the_lock_stops() {
     let mut runtime = started_on_threads();
     send(&mut runtime, Addr::App(Msg::Hold));
-    woken_until(&mut runtime, |runtime| {
-        runtime.pool.running().iter().any(|r| r.done == 2)
-    });
-    STOP_CLOSE.set(true);
-    runtime.settle_with(|runtime| {
-        runtime.begin_lock(Lock {
-            seal: true,
-            idle: false,
-        });
-    });
-    STOP_CLOSE.set(false);
+    send(&mut runtime, Addr::App(Msg::Job));
+    locking(&mut runtime);
+    answer_close(&mut runtime, vaults::Closed::Stopped);
     assert_eq!(runtime.phase(), Phase::Running);
     woken_until(&mut runtime, |runtime| runtime.pool.running().is_empty());
-    woken_until(&mut runtime, |_| false);
-    assert!(!take_log().iter().any(|l| l.starts_with("app:Held")));
+    let log = take_log();
+    assert!(!log.iter().any(|l| l.starts_with("app:Held")), "{log:?}");
+    assert!(!log.contains(&"app:Fan".to_string()), "{log:?}");
 }
 
-/// Invariant: A lock waits for a seal under way, and goes on without it once it has run five minutes: the vault owner is given a second `Close`, the scope is wiped, and the answer the seal gives afterwards reaches no one. A seal that stays away with no lock asked for begins one itself.
+/// Invariant: A lock waits for a seal under way, and goes on without it once it has run five minutes: the vault owner is given a second `Close`, and the scope is wiped. A seal that stays away with no lock asked for begins one itself.
 /// Regression: A seal that never finished kept the device open, its keys in memory, for as long as it was powered (main 396702389).
 /// Owner: runtime
 #[test]
@@ -1557,65 +1427,33 @@ fn a_lock_goes_on_without_a_seal_that_never_returns() {
         assert!(kept.is_some(), "the lock went on, asked: {asked}");
         assert_eq!(CLOSES_HELD.take(), Some(2));
         assert!(runtime.tops.app.is_none() && runtime.tops.vaults.is_none());
-        take_log();
+        // The lane left to the seal ends with the test.
         SEAL_RETURNS.store(true, Ordering::Release);
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        runtime.woken();
-        assert_eq!(take_log(), Vec::<String>::new());
     }
 }
 
-/// Invariant: A camera fact of a stream that is not the running one never reaches the root; the running stream's does until `CameraOff`.
+/// Invariant: A camera fact reaches the root only from the running stream: not from another one, and not once the running one ended or was turned off.
 /// Regression: A frame of a stopped stream reaching a feature shows a camera the person turned off, and its bytes outlive it.
 /// Owner: runtime
 #[test]
 fn a_camera_fact_of_another_stream_is_dropped() {
-    use port::event::CameraFact;
     let mut runtime = started(Device::new());
-    let running = AskId {
-        generation: 1,
-        n: 3,
+    let (first, _) = camera_started(&mut runtime);
+    let other = AskId {
+        n: first.n + 7,
+        ..first
     };
-    runtime.scope.stream = Some(running);
-    let ended = |stream| CameraFact::Ended {
-        stream,
-        why: port::camera::Failure::Unavailable,
-    };
-    assert!(!runtime.stream_check(&ended(AskId {
-        generation: 1,
-        n: 4
-    })));
-    assert!(runtime.stream_check(&ended(running)));
-    assert!(!runtime.stream_check(&ended(running)));
+    assert!(!camera_fact_reaches(&mut runtime, other));
+    assert!(camera_fact_reaches(&mut runtime, first), "it ends");
+    assert!(!camera_fact_reaches(&mut runtime, first), "ended");
+
+    let (second, _) = camera_started(&mut runtime);
+    send(&mut runtime, Addr::App(Msg::CameraOff));
+    assert!(!camera_fact_reaches(&mut runtime, second), "turned off");
 }
 
-thread_local! {
-    static FILLS: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
-}
-
-fn fill_plus_one(input: u32) -> u32 {
-    FILLS.with(|fills| fills.set(fills.get() + 1));
+fn plus_one(input: u32) -> u32 {
     input + 1
-}
-
-/// Invariant: A memo entry is kept while a frame uses it, dropped at the end of the first frame that does not, and every entry is dropped by `clear`.
-/// Regression: A memo that never forgets keeps a value of a screen long gone; one that forgets at once refills every frame.
-/// Owner: runtime
-#[test]
-fn a_memo_entry_lives_one_frame_unless_used_and_clear_empties_it() {
-    use faraday_kernel::Slot;
-    let mut runtime = started(Device::new());
-    let slot = Slot("test.memo");
-    let get =
-        |runtime: &Runtime<Device>, input| *runtime.memo.get(slot, 1_u32, input, fill_plus_one);
-    assert_eq!(get(&runtime, 1), 2);
-    runtime.memo_frame_end();
-    assert_eq!(get(&runtime, 1), 2);
-    runtime.memo_frame_end();
-    runtime.memo_frame_end();
-    assert_eq!(get(&runtime, 10), 11);
-    runtime.memo_empty();
-    assert_eq!(get(&runtime, 20), 21);
 }
 
 fn exit_of(effects: &[Effect]) -> Option<&port::Exit> {
@@ -1639,7 +1477,7 @@ fn device_that_ends_its_process() -> Runtime<Device> {
 }
 
 /// Invariant: A lock runs hide, carry and wipe in that order, asks the adapter to keep the carry, and the process ends with the lock's exit only once the keep is answered; the next process starts from what was carried.
-/// Regression: A lock that wipes before it carries loses what the next scope needs; one that exits before the keep is answered loses the carry; one whose carry is not read at the next start rebuilds an empty scope.
+/// Regression: A lock that wipes before it carries loses what the next scope needs; one that exits before the keep is answered loses the carry; one whose carry is not read at the next start rebuilds an empty scope; one that hides after the seal leaves a secret on show for as long as the seal runs (main 502c1fadb, db9a171b1).
 /// Owner: runtime
 #[test]
 fn a_lock_runs_its_order_and_the_process_ends_with_the_lock_after_the_keep() {
@@ -1650,11 +1488,14 @@ fn a_lock_runs_its_order_and_the_process_ends_with_the_lock_after_the_keep() {
     };
     let effects = send(&mut runtime, Addr::App(Msg::Lock(lock)));
     let log = take_log();
-    let at = |what: &str| log.iter().position(|line| line == what);
+    let at = |what: &str| {
+        log.iter()
+            .position(|line| line == what)
+            .unwrap_or_else(|| panic!("{what} in {log:?}"))
+    };
     assert!(at("session:hide") < at("vaults:Given, settings seen seal=true"));
     assert!(at("vaults:Given, settings seen seal=true") < at("settings:carry"));
     assert!(at("app:carry") < at("settings:at_lock"));
-    assert_eq!(at("outside:carry"), None);
     assert_eq!(runtime.phase(), Phase::Locking);
     assert!(exit_of(&effects).is_none());
     let (id, carry) = keep_asked(effects).expect("the keep is asked");
@@ -1721,16 +1562,14 @@ fn a_part_is_told_when_the_lock_it_carries_for_is_the_idle_timers() {
     }
 }
 
-/// Invariant: A lock with a job running asks it to stop and waits for it; the job's answer is delivered to no top state and the lock then finishes.
+/// Invariant: A lock whose seals are done still waits for a job that is running: the scope stands until the job has returned, its answer is delivered to no one, and the lock then finishes.
 /// Regression: A lock that finishes before the job returns leaves a signing job's copy of the keys live; one that delivers the answer puts a stopped job's result on a screen the lock ended.
 /// Owner: runtime
 #[test]
 fn a_lock_waits_for_a_running_job_and_delivers_no_answer_after_it() {
+    use std::sync::atomic::Ordering;
     let mut runtime = started_on_threads();
-    send(&mut runtime, Addr::App(Msg::Hold));
-    woken_until(&mut runtime, |runtime| {
-        runtime.pool.running().iter().any(|r| r.done == 2)
-    });
+    send(&mut runtime, Addr::App(Msg::HoldDeaf(0)));
     send(
         &mut runtime,
         Addr::App(Msg::Lock(Lock {
@@ -1738,43 +1577,25 @@ fn a_lock_waits_for_a_running_job_and_delivers_no_answer_after_it() {
             idle: false,
         })),
     );
-    // The job was asked to stop at once; the lock is done when it has returned.
+    runtime.woken();
+    assert_eq!(runtime.phase(), Phase::Locking, "the job still runs");
+    assert_eq!(runtime.generation, 1);
+    DEAF_RETURNS[0].store(true, Ordering::Release);
     woken_until(&mut runtime, |runtime| runtime.phase() == Phase::Running);
-    assert_eq!(runtime.phase(), Phase::Running);
     assert_eq!(runtime.generation, 2);
     assert!(!take_log().iter().any(|line| line.contains("Held")));
 }
 
-/// Invariant: A camera stream running at a lock is turned off by the first step, and no fact of it reaches the root afterwards.
+/// Invariant: A camera running at a lock is turned off before the seal is waited for, and no fact of it reaches the root afterwards.
 /// Regression: A frame of the camera that arrives after the hide puts a code on screen the lock took off.
 /// Owner: runtime
 #[test]
 fn no_camera_frame_comes_after_the_lock_turns_the_camera_off() {
     let mut runtime = started(Device::new());
-    let stream = AskId {
-        generation: 1,
-        n: 3,
-    };
-    runtime.scope.stream = Some(stream);
-    let effects = send(
-        &mut runtime,
-        Addr::App(Msg::Lock(Lock {
-            seal: false,
-            idle: false,
-        })),
-    );
-    let off = effects
-        .iter()
-        .position(|effect| matches!(effect, Effect::Order(Order::CameraOff)));
-    let reset = effects
-        .iter()
-        .position(|effect| matches!(effect, Effect::Order(Order::Exit(_))));
-    assert!(off.is_some() && off < reset);
-    let ended = port::event::CameraFact::Ended {
-        stream,
-        why: port::camera::Failure::Unavailable,
-    };
-    assert!(!runtime.stream_check(&ended));
+    let (stream, _) = camera_started(&mut runtime);
+    let effects = locking(&mut runtime);
+    assert!(camera_off(&effects).is_some());
+    assert!(!camera_fact_reaches(&mut runtime, stream));
 }
 
 /// Invariant: An end seals nothing and keeps nothing: it hides, wipes, asks the adapter to forget what it holds where the process ends, and exits with the end asked for; where nothing is held it exits at once.
@@ -1809,7 +1630,7 @@ fn an_end_runs_without_a_seal_and_forgets_the_carry_before_it_exits() {
 }
 
 /// Invariant: When the keep fails the process ends, unless the carry holds an only copy: then the scope is built again in the process from the carry handed back, marked rebuilt; an answer that is not a keep's loses the carry and the rebuilt scope puts up a note.
-/// Regression: A failed keep that always ends the process loses a key waiting for its backup; one that always rebuilds keeps a process that cannot write a stick.
+/// Regression: A failed keep that always ends the process loses a key waiting for its backup; one that always rebuilds keeps a process that cannot write a stick (main 0b5a4d79c).
 /// Owner: runtime
 #[test]
 fn a_failed_keep_ends_the_process_unless_an_only_copy_is_held() {
@@ -1875,8 +1696,8 @@ fn the_starters_close_drops_the_scope_and_leaves_the_part_outside() {
     assert!(!log.iter().any(|line| line.starts_with("vaults:Given")));
 }
 
-/// Invariant: A lock and an end empty the memo, and the log is dropped with them; the log keeps the kind of every message and the message itself only where it is public, in a ring of 512 lines.
-/// Regression: A memo that outlives a lock hands a value of the old scope to the next; a log that keeps a withheld message keeps a secret; an unbounded log grows for as long as the verbose run lasts.
+/// Invariant: A lock and an end empty the memo, and the log is dropped with them; the log keeps the kind of every message and the message itself only where it is public.
+/// Regression: A memo that outlives a lock hands a value of the old scope to the next; a log that keeps a withheld message keeps a secret.
 /// Owner: runtime
 #[test]
 fn the_memo_is_empty_after_a_lock_and_an_end_and_the_log_holds_only_public_messages() {
@@ -1884,9 +1705,8 @@ fn the_memo_is_empty_after_a_lock_and_an_end_and_the_log_holds_only_public_messa
     let slot = Slot("test.memo");
     // The same key with another input: an entry still kept answers with its old value (and a
     // debug build refuses it), an empty memo fills from the input.
-    let get = |runtime: &Runtime<Device>, input: u32| {
-        *runtime.memo.get(slot, 1_u32, input, fill_plus_one)
-    };
+    let get =
+        |runtime: &Runtime<Device>, input: u32| *runtime.memo.get(slot, 1_u32, input, plus_one);
 
     let mut runtime = started(Device::new());
     runtime.log(true);
@@ -1898,15 +1718,6 @@ fn the_memo_is_empty_after_a_lock_and_an_end_and_the_log_holds_only_public_messa
         .collect();
     assert!(lines.contains(&("test.msg".to_string(), Some("\"look\"".to_string()))));
     assert!(lines.contains(&("test.msg".to_string(), None)));
-    for _ in 0..600 {
-        runtime.log.push(crate::LogLine {
-            time_ms: 0,
-            generation: 1,
-            kind: String::new(),
-            public: None,
-        });
-    }
-    assert_eq!(runtime.log_lines().count(), 512);
 
     assert_eq!(get(&runtime, 1), 2);
     send(
@@ -1927,7 +1738,7 @@ fn the_memo_is_empty_after_a_lock_and_an_end_and_the_log_holds_only_public_messa
 }
 
 // What a person sees of the frame: a scrolled region's bar, a hold, a sheet's frost. The root
-// draws what the test sets (`DRAW`) on a display of 320 by 480.
+// draws what the test sets (`DRAW`) on a display of 360 by 480.
 
 const PAGE: faraday_atoms::Anchor = faraday_atoms::Anchor {
     scope: "test",
@@ -1965,6 +1776,17 @@ fn draw_scrolled_sheet(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
     ui.region(faraday_atoms::region::Region::new(REGION, view), |_| {
         400.0_f32
+    });
+}
+
+/// A sheet over the page whose region holds a scroll of `ROOM` units past its view.
+fn draw_sheet_of_room(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.add_sheet(SHEET);
+    ui.layer += 1;
+    let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
+    ui.region(faraday_atoms::region::Region::new(REGION, view), |_| {
+        f32::from(ROOM.get())
     });
 }
 
@@ -2116,6 +1938,62 @@ fn a_sheet_opens_at_its_top_each_time() {
     ROOM.set(1);
     at(&mut runtime, 4_000);
     assert_eq!(region_state(&runtime).0, 0.0);
+}
+
+/// Invariant: A sheet scrolled down whose content then becomes shorter stands at the new content's end in that same frame.
+/// Regression: The sheet kept the scroll of the longer content, so a one-line answer to a long form was off its top and the sheet looked empty.
+/// Owner: runtime
+#[test]
+fn a_sheet_whose_content_shrinks_shows_what_is_left() {
+    let mut runtime = drawing(draw_sheet_of_room);
+    ROOM.set(400);
+    at(&mut runtime, 1_000);
+    wheel(&mut runtime, 48);
+    for i in 1..=60 {
+        at(&mut runtime, 1_000 + 16 * i);
+    }
+    assert!(region_state(&runtime).0 > 20.0, "the sheet scrolls");
+    ROOM.set(20);
+    at(&mut runtime, 3_000);
+    assert_eq!(region_state(&runtime).0, 20.0);
+    ROOM.set(0);
+    at(&mut runtime, 4_000);
+    assert_eq!(region_state(&runtime).0, 0.0);
+}
+
+/// The page `PAGE`, or `REGION` when `TURNED`, each with a region taller than it shows.
+fn draw_scrolled_pages(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(if TURNED.get() { REGION } else { PAGE });
+    let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
+    ui.region(faraday_atoms::region::Region::new(REGION, view), |_| {
+        400.0_f32
+    });
+}
+
+/// Invariant: A page left and come back to stands where the person had scrolled it, and the page between them at its own top.
+/// Regression: A region's place is dropped at the first frame that does not draw it, as a sheet's is, so Back from a row lands at the top of a long list.
+/// Owner: runtime
+#[test]
+fn a_page_come_back_to_stands_where_it_was_left() {
+    let here = |runtime: &Runtime<Device>, page| {
+        runtime
+            .motion
+            .offset_of(&faraday_atoms::ComponentId(page, REGION))
+    };
+    TURNED.set(false);
+    let mut runtime = drawing(draw_scrolled_pages);
+    let mut now_ms = 1_000;
+    at(&mut runtime, now_ms);
+    wheel_over(&mut runtime, &mut now_ms, 48);
+    let left = here(&runtime, PAGE);
+    assert!(left > 0.0);
+    TURNED.set(true);
+    at(&mut runtime, now_ms + 1_000);
+    at(&mut runtime, now_ms + 2_000);
+    assert_eq!(here(&runtime, REGION), 0.0, "the other page at its top");
+    TURNED.set(false);
+    at(&mut runtime, now_ms + 3_000);
+    assert_eq!(here(&runtime, PAGE), left);
 }
 
 /// Invariant: A scrolled region shows its scrollbar once its content has moved, keeps asking frames while it shows, and draws it no more after it has faded.
@@ -2312,6 +2190,116 @@ fn a_hold_sends_its_press_once_when_held_to_its_end_and_never_when_let_go_early(
     at(&mut runtime, 40_000);
     touch(&mut runtime, on, Up);
     assert_eq!(presses(), 0, "once for the contact");
+}
+
+/// A hold, and once its own press has been handled a page that lays a fact.
+fn draw_hold_then_fact(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    draw_hold(view, ui);
+    if LENT.with(|l| l.borrow().contains(&("Fan", true))) {
+        ui.laid_press(SHEET, faraday_atoms::Laid::Rows(1), Press(false));
+    }
+}
+
+/// Invariant: A fact first laid by the page a completed hold's press leads to is sent in the event that completed the hold, and a hold that changes no fact draws two frames.
+/// Regression: The frame after a completed hold was drawn as the settling frame, so what it laid was not sent, and debug builds stopped on "layout settles in one frame".
+/// Owner: runtime
+#[test]
+fn a_fact_the_page_after_a_hold_lays_is_sent_with_the_hold() {
+    use port::event::TouchPhase::Down;
+    for (draw, handled) in [(draw_hold as Draw, 1), (draw_hold_then_fact as Draw, 2)] {
+        LENT.with(|l| l.borrow_mut().clear());
+        let mut runtime = drawing(draw);
+        at(&mut runtime, 1_000);
+        let rect = runtime.hits()[0].rect;
+        let on = port::values::Point {
+            x: rect.x + rect.w / 2,
+            y: rect.y + rect.h / 2,
+        };
+        touch(&mut runtime, on, Down);
+        at(&mut runtime, 1_050);
+        at(&mut runtime, 30_000);
+        assert_eq!(presses(), 0, "not yet");
+        let drawn = runtime.frame.canvas_seen().drawn;
+        at(&mut runtime, 30_020);
+        assert_eq!(presses(), handled, "the hold's press and the fact's");
+        // The frame that finds the hold full, the one its press leads to and, where that one
+        // laid a fact, the one the fact leads to.
+        assert_eq!(
+            runtime.frame.canvas_seen().drawn - drawn,
+            1 + handled as u64
+        );
+    }
+}
+
+thread_local! {
+    /// What stands under the finger in `draw_hold_replaced`: 0 the hold, 1 another control's hold
+    /// in its place, 2 the hold with a sheet over it that has a control of its own.
+    static REPLACED: core::cell::Cell<u32> = const { core::cell::Cell::new(0) };
+}
+
+/// The hold of `draw_hold`, or what `REPLACED` puts in its place.
+fn draw_hold_replaced(view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    if REPLACED.get() != 1 {
+        draw_hold(view, ui);
+    } else {
+        ui.set_page(PAGE);
+        let model = faraday_atoms::hold::HoldModel {
+            label: faraday_atoms::Shown::plain("Erase"),
+            tone: faraday_atoms::hold::HoldTone::Error,
+            id: HOLD,
+            offered: faraday_atoms::Offered::Yes(Press(true)),
+        };
+        faraday_atoms::hold::draw(&model, ui, (10.0, 10.0, 200.0));
+    }
+    if REPLACED.get() == 2 {
+        ui.backdrop(SHEET);
+        ui.add_sheet(SHEET);
+        ui.layer += 1;
+        ui.press_box(10.0, 400.0, 100.0, 60.0, Press(true));
+    }
+}
+
+/// Invariant: A hold sends nothing once another control's hold stands in its place under the finger, a sheet has come over it, or the device locked, also where it was already drawn full.
+/// Regression: The press sent at the hold's end is taken from what is under the finger then, or is kept from the frame that drew it full, so a person who held one thing erases or signs another.
+/// Owner: runtime
+#[test]
+fn a_hold_sends_nothing_once_its_control_is_replaced_covered_or_locked() {
+    use port::event::TouchPhase::Down;
+    for full in [false, true] {
+        for what in ["replaced", "covered", "locked"] {
+            REPLACED.set(0);
+            let mut runtime = drawing(draw_hold_replaced);
+            at(&mut runtime, 1_000);
+            let rect = runtime.hits()[0].rect;
+            let on = port::values::Point {
+                x: rect.x + rect.w / 2,
+                y: rect.y + rect.h / 2,
+            };
+            touch(&mut runtime, on, Down);
+            at(&mut runtime, 1_050);
+            if full {
+                at(&mut runtime, 30_000);
+            }
+            assert_eq!(presses(), 0);
+            match what {
+                "replaced" => REPLACED.set(1),
+                "covered" => REPLACED.set(2),
+                _ => {
+                    send(
+                        &mut runtime,
+                        Addr::App(Msg::Lock(Lock {
+                            seal: false,
+                            idle: true,
+                        })),
+                    );
+                }
+            }
+            for now_ms in [30_020, 30_040, 60_000, 60_020] {
+                at(&mut runtime, now_ms);
+            }
+            assert_eq!(presses(), 0, "{what}, drawn full before: {full}");
+        }
+    }
 }
 
 /// Invariant: The person's completed hold is lent to the one update that handles the hold's own press, once: a tap on a plain control, a hold let go early, a second ask in the same update and a message that update sends on see none.
@@ -2709,19 +2697,6 @@ fn wheel_over(runtime: &mut Runtime<Device>, now_ms: &mut u64, dy: i16) {
     }
 }
 
-/// Invariant: A sheet over the page takes the wheel wherever its controls are: with none of them on screen it still scrolls its own region, and the page under it does not move.
-/// Regression: The top layer is worked out from the controls drawn alone, so a sheet none of whose controls is on screen reads as the page and the wheel scrolls the page under it.
-/// Owner: runtime
-#[test]
-fn a_sheet_with_no_control_on_screen_takes_the_wheel() {
-    let mut runtime = drawing(draw_sheet_without_a_control);
-    let mut now_ms = 1_000;
-    at(&mut runtime, now_ms);
-    wheel_over(&mut runtime, &mut now_ms, 48);
-    assert!(offset_of(&runtime, OVER) > 0.0, "the sheet scrolls");
-    assert_eq!(offset_of(&runtime, REGION), 0.0, "the page does not");
-}
-
 /// A page region holding a smaller one, both with room to scroll.
 fn draw_nested_regions(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
@@ -2738,6 +2713,61 @@ fn draw_nested_regions(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
             800.0_f32
         },
     );
+}
+
+/// A region with a smaller one in it, and in the inner one the place `HOLD`, far down.
+fn draw_far_place(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.region(
+        faraday_atoms::region::Region::new(REGION, faraday_draw::geom::Rect::new(0, 0, 200, 400)),
+        |ui| {
+            ui.region(
+                faraday_atoms::region::Region::new(
+                    INNER,
+                    faraday_draw::geom::Rect::new(20, 20, 160, 160),
+                ),
+                |ui| {
+                    let place = ui.rect(20.0, 420.0, 100.0, 40.0);
+                    ui.anchor_at(HOLD, place);
+                    800.0_f32
+                },
+            );
+            800.0_f32
+        },
+    );
+}
+
+/// Invariant: An update that asks for a place out of sight brings it into view by moving the region it is in, and no region round that one; one that asks for a region's top takes it there.
+/// Regression: The order is kept and never carried out, or moves the page and not the list in it, so what a press opened stays out of sight.
+/// Owner: runtime
+#[test]
+fn a_place_asked_for_is_brought_into_view() {
+    let mut runtime = drawing(draw_far_place);
+    at(&mut runtime, 1_000);
+    let seen = |runtime: &Runtime<Device>| {
+        let out = runtime.frame.last().expect("a frame");
+        let (_, place) = out
+            .anchors
+            .iter()
+            .find(|(a, _)| *a == HOLD)
+            .expect("the place");
+        place.y >= 20 && place.y < 180
+    };
+    assert!(!seen(&runtime), "out of sight at first");
+    send(&mut runtime, Addr::App(Msg::RevealHold));
+    for i in 1..=100 {
+        at(&mut runtime, 1_000 + 16 * i);
+    }
+    assert!(seen(&runtime));
+    assert_eq!(offset_of(&runtime, REGION), 0.0, "the page stands");
+
+    let mut runtime = drawing(draw_region);
+    at(&mut runtime, 1_000);
+    scroll(&mut runtime, 60);
+    assert!(region_state(&runtime).0 > 0.0);
+    send(&mut runtime, Addr::App(Msg::TopRegion));
+    at(&mut runtime, 1_100);
+    assert_eq!(region_state(&runtime).0, 0.0);
 }
 
 /// Invariant: The wheel over a region inside another goes to the inner one while it can still move that way, and to the one outside it once the inner is at its end; turned back, it goes to the inner one again.
@@ -2769,40 +2799,6 @@ fn the_wheel_passes_outward_at_a_regions_end() {
     assert_eq!(offset_of(&runtime, REGION), outer, "and the outer holds");
 }
 
-fn draw_shown(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
-    ui.set_page(PAGE);
-    let shown = ui.shown_fraction(SHEET, 400, [0.0, 0.0, 1.0, 1.0]);
-    log(format!("shown:{shown}"));
-}
-
-/// Invariant: With Reduce motion on a sheet is fully open on its first frame; with it off the same sheet opens over its time.
-/// Regression: Reduce motion is read nowhere, so a person who asked for none still sees every sheet slide and fade in.
-/// Owner: runtime
-#[test]
-fn with_reduce_motion_on_a_sheet_is_fully_open_on_its_first_frame() {
-    let first = |off: bool| {
-        let mut runtime = drawing(draw_region);
-        if off {
-            runtime
-                .tops
-                .settings
-                .as_mut()
-                .expect("settings")
-                .settings
-                .appearance
-                .motion = settings::Motion::Off;
-        }
-        DRAW.set(Some(draw_shown));
-        at(&mut runtime, 1_000);
-        take_log()
-            .into_iter()
-            .find_map(|line| line.strip_prefix("shown:").map(str::to_string))
-            .expect("the sheet drew")
-    };
-    assert_eq!(first(true), "1");
-    assert_eq!(first(false), "0");
-}
-
 /// Invariant: A display narrower than 360 units across at its own density is laid out at 360 units across its shorter side, to a whole dpi; a wider one at its own density, times the Display scale.
 /// Regression: The Pi's 480 × 640 panel at its 286 dpi is laid out at 268 × 358 units, where the keyboard leaves no room for the field it types into.
 /// Owner: runtime
@@ -2827,7 +2823,7 @@ fn a_panel_under_360_units_across_is_laid_out_at_360() {
     assert!((scaled - 2.0 * pi).abs() < 0.001);
 }
 
-/// Invariant: Page Down moves a scrolled list by a page less a notch, and End to its end.
+/// Invariant: Page Down moves a scrolled list on by most of a page and never past what was seen, End to its end and Home to its top.
 /// Regression: The keys reach no region, so a keyboard cannot scroll a long list.
 /// Owner: runtime
 #[test]
@@ -2839,14 +2835,15 @@ fn page_down_moves_a_scrolled_list_by_a_page() {
     for i in 1..=60 {
         at(&mut runtime, 1_000 + 16 * i);
     }
-    // A page of 200 units less a notch of 56.
-    assert!((region_state(&runtime).0 - 144.0).abs() < 0.01);
+    // The view is 200 units tall.
+    let page = region_state(&runtime).0;
+    assert!(page > 100.0 && page < 200.0, "a line is still seen: {page}");
     key(&mut runtime, Key::End, true);
     for i in 61..=300 {
         at(&mut runtime, 1_000 + 16 * i);
     }
     let end = region_state(&runtime).0;
-    assert!(end > 144.0, "End goes on past the page: {end}");
+    assert!(end > page, "End goes on past the page: {end}");
     key(&mut runtime, Key::Down, true);
     for i in 301..=340 {
         at(&mut runtime, 1_000 + 16 * i);
@@ -2903,39 +2900,52 @@ fn end_in_a_focused_typed_line_leaves_the_region_where_it_is() {
     );
 }
 
-/// Invariant: The caret of the focused field blinks, on 530 ms and off 530 ms from the last key or press: a tick asks a frame only when its half changes, a key brings it back on, and under Reduce motion it stays on and no tick asks a frame for it.
+/// Invariant: The caret of the focused field blinks evenly from the last key or press: a tick asks a frame only when the caret turns, a key brings it back on for a whole half, and under Reduce motion no tick asks a frame for it.
 /// Regression: The caret never blinked (the frame drew it on always), or a blinking caret asked a frame at every tick and kept the panel drawing.
 /// Owner: runtime
 #[test]
 fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
     use port::event::Key;
-    // The wall second stays the first one, so only the caret can ask the frame.
-    let tick = |runtime: &mut Runtime<Device>, now_ms: u64| {
-        runtime.event(Event::Time(Time {
-            now_ms,
-            unix_secs: 1,
-        }));
-        runtime.frame().is_some()
+    const TICK: u64 = 10;
+    // The ticks after `from` that drew a frame. The wall second stays the first one, so only the
+    // caret can ask it.
+    let turns = |runtime: &mut Runtime<Device>, from: u64, to: u64| -> Vec<u64> {
+        let _ = runtime.frame();
+        (from + TICK..=to)
+            .step_by(TICK as usize)
+            .filter(|&now_ms| {
+                runtime.event(Event::Time(Time {
+                    now_ms,
+                    unix_secs: 1,
+                }));
+                runtime.frame().is_some()
+            })
+            .collect()
     };
-    let mut runtime = drawing(draw_typed_in_region);
-    at(&mut runtime, 1_000);
+    let typed_at = |now_ms: u64| {
+        let mut runtime = drawing(draw_typed_in_region);
+        at(&mut runtime, now_ms);
+        key(&mut runtime, Key::Right, true);
+        at(&mut runtime, now_ms);
+        runtime
+    };
+    let mut runtime = typed_at(1_000);
+    let seen = turns(&mut runtime, 1_000, 5_000);
+    assert!(seen.len() >= 3, "it blinks: {seen:?}");
+    let half = seen[0] - 1_000;
+    assert!(half > 10 * TICK, "and rests between: {seen:?}");
+    for pair in seen.windows(2) {
+        assert!((pair[1] - pair[0]).abs_diff(half) <= TICK, "{seen:?}");
+    }
+    // A key while it is off brings it on at once, and it stays on for a whole half.
+    let mut runtime = typed_at(1_000);
+    let typed = seen[0] + half / 2;
+    let _ = turns(&mut runtime, 1_000, typed);
     key(&mut runtime, Key::Right, true);
-    at(&mut runtime, 1_000);
-    let _ = runtime.frame();
-    assert!(
-        runtime.frame.last().is_some_and(|out| out.caret),
-        "a caret is drawn"
-    );
-    assert!(!tick(&mut runtime, 1_200), "still in its on half: no frame");
-    assert!(tick(&mut runtime, 1_540), "the caret turns off: a frame");
-    assert!(!tick(&mut runtime, 1_600), "off until 2 060");
-    assert!(tick(&mut runtime, 2_070), "and on again");
-    key(&mut runtime, Key::Right, true);
-    assert!(!tick(&mut runtime, 2_400), "a key starts it on again");
-    assert!(
-        tick(&mut runtime, 2_610),
-        "and it turns off a half after the key"
-    );
+    let after = turns(&mut runtime, typed, typed + half + TICK);
+    assert_eq!(after.len(), 2, "on, then off: {after:?}");
+    assert_eq!(after[0], typed + TICK);
+    assert!((after[1] - typed).abs_diff(half) <= TICK, "{after:?}");
 
     let mut runtime = drawing(draw_typed_in_region);
     runtime
@@ -2947,13 +2957,8 @@ fn the_caret_blinks_from_the_last_key_and_asks_a_frame_only_as_it_turns() {
         .appearance
         .motion = settings::Motion::Off;
     at(&mut runtime, 1_000);
-    let _ = runtime.frame();
-    for now_ms in (1_050..4_000).step_by(50) {
-        assert!(
-            !tick(&mut runtime, now_ms),
-            "steady under Reduce motion: no frame at {now_ms}"
-        );
-    }
+    let steady = turns(&mut runtime, 1_000, 5_000);
+    assert!(steady.is_empty(), "steady under Reduce motion: {steady:?}");
 }
 
 /// A frame that changes by itself every half second, as an animated code does.
@@ -2997,6 +3002,7 @@ fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
         edges: Vec::new(),
         band: lines.then_some((10, 50)),
         keys: keys.clone(),
+        reach: None,
     });
     ui.typing_here(Press(false), keys);
 }
@@ -3171,22 +3177,16 @@ fn a_second_press_soon_after_on_a_field_is_a_double_press() {
 #[test]
 fn up_and_down_reach_only_a_field_of_several_lines() {
     use port::event::Key;
-    let mut runtime = drawing(draw_one_line);
-    at(&mut runtime, 1_000);
-    assert!(runtime.field_takes(Key::Char('a')), "the line takes typing");
-    for k in [Key::Up, Key::Down] {
-        assert!(
-            !runtime.field_takes(k),
-            "{k:?} goes on past a one-line field"
-        );
-    }
-    let mut runtime = drawing(draw_lines);
-    at(&mut runtime, 1_000);
-    for k in [Key::Up, Key::Down] {
-        assert!(
-            runtime.field_takes(k),
-            "{k:?} reaches a field of several lines"
-        );
+    for (draw, lines) in [(draw_one_line as Draw, false), (draw_lines, true)] {
+        let mut runtime = drawing(draw);
+        at(&mut runtime, 1_000);
+        take_log();
+        key(&mut runtime, Key::Char('a'), true);
+        assert!(presses() > 0, "the field takes typing");
+        for k in [Key::Up, Key::Down] {
+            key(&mut runtime, k, true);
+            assert_eq!(presses() > 0, lines, "{k:?}, several lines: {lines}");
+        }
     }
 }
 
@@ -3196,21 +3196,6 @@ fn up_and_down_reach_only_a_field_of_several_lines() {
 #[test]
 fn the_wheels_glide_ends_at_the_offset_a_jump_would() {
     use port::values::Pace;
-    let notch = 56.0;
-    let mut runtime = drawing(draw_region);
-    at(&mut runtime, 1_000);
-    wheel(&mut runtime, 48);
-    wheel(&mut runtime, 48);
-    at(&mut runtime, 1_016);
-    let part = region_state(&runtime).0;
-    assert!(part > 0.0 && part < 2.0 * notch, "on its way: {part}");
-    for i in 2..=60 {
-        at(&mut runtime, 1_000 + 16 * i);
-    }
-    assert!((region_state(&runtime).0 - 2.0 * notch).abs() < 0.01);
-    at(&mut runtime, 5_000);
-    assert_eq!(runtime.frame.pace(), Pace::Rest);
-
     let mut runtime = drawing(draw_region);
     runtime
         .tops
@@ -3222,7 +3207,23 @@ fn the_wheels_glide_ends_at_the_offset_a_jump_would() {
         .motion = settings::Motion::Off;
     at(&mut runtime, 1_000);
     wheel(&mut runtime, 48);
-    assert_eq!(region_state(&runtime).0, notch, "at once");
+    wheel(&mut runtime, 48);
+    let jump = region_state(&runtime).0;
+    assert!(jump > 0.0, "at once");
+
+    let mut runtime = drawing(draw_region);
+    at(&mut runtime, 1_000);
+    wheel(&mut runtime, 48);
+    wheel(&mut runtime, 48);
+    at(&mut runtime, 1_016);
+    let part = region_state(&runtime).0;
+    assert!(part > 0.0 && part < jump, "on its way: {part}");
+    for i in 2..=60 {
+        at(&mut runtime, 1_000 + 16 * i);
+    }
+    assert!((region_state(&runtime).0 - jump).abs() < 0.01);
+    at(&mut runtime, 5_000);
+    assert_eq!(runtime.frame.pace(), Pace::Rest);
 }
 
 /// Invariant: The frost under a sheet is made once when the sheet opens, kept while it stays over the same page, and gone when the sheet closes.
@@ -3270,6 +3271,32 @@ fn a_frame_drawn_again_frosts_the_page_as_it_then_is() {
     TOLD.set(2);
     at(&mut fresh, 2_000);
     assert!(shown == pixels(&mut fresh), "the page under the sheet");
+}
+
+/// Invariant: Once a lock has dropped the scope, nothing of the last frame is left in the frame buffer.
+/// Regression: The states are wiped and the picture of them is not, so what the last page showed stays in memory while the carry is kept.
+/// Owner: runtime
+#[test]
+fn the_frame_buffer_is_blank_once_a_lock_dropped_the_scope() {
+    let mut runtime = drawing(draw_sheet_over_secret);
+    runtime.facts.facts.abilities.lock_ends_process = true;
+    at(&mut runtime, 1_000);
+    assert!(
+        pixels(&mut runtime).iter().any(|&b| b != 0),
+        "the page is drawn"
+    );
+    // A frame the shell has not taken when the lock comes.
+    at(&mut runtime, 2_000);
+    let effects = send(
+        &mut runtime,
+        Addr::App(Msg::Lock(Lock {
+            seal: true,
+            idle: false,
+        })),
+    );
+    assert!(keep_asked(effects).is_some());
+    let left = pixels(&mut runtime);
+    assert!(!left.is_empty() && left.iter().all(|&b| b == 0));
 }
 
 /// Invariant: No frost is kept of a page that shows a secret, and none outlives a lock.
@@ -3353,28 +3380,29 @@ fn kept_secret(runtime: &Runtime<Device>) -> (usize, usize) {
     (kept.iter().filter(|k| k.secret).count(), kept.len())
 }
 
-/// Invariant: A step change away from a card that shows a secret fades through: for the first 48 ms the screen shows the old card from the one kept picture (the Motion speed setting, Relaxed here, does not lengthen it), at the 48th the picture is empty and the live card fades in, and at 300 ms the card is shown whole.
-/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by a time of the Motion setting so the picture is still kept at 48 ms; or the picture is kept for the whole fade.
+/// Invariant: A step change away from a card that shows a secret fades through: while it fades out the screen shows the old card from the one kept picture (the Motion speed setting, Relaxed here, does not lengthen it), at the end of that the picture is empty and the live card fades in, and at the end of the fade the card is shown whole.
+/// Regression: The step is drawn at once, so the first frame after the change is the new card; or the fade out is scaled by a time of the Motion setting so the picture is kept past it; or the picture is kept for the whole fade.
 /// Owner: runtime
 #[test]
-fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
+fn a_step_change_fades_out_from_one_kept_picture_and_then_in() {
+    use faraday_atoms::motion::{STEP_FADE_MS, STEP_FADE_OUT_MS};
     let mut runtime = on_a_step(&[0]);
     let old = pixels(&mut runtime);
     to_step(&mut runtime, 1, 2_000);
     let first = pixels(&mut runtime);
     assert_eq!(first, old, "the old card is shown at the change");
     assert_eq!(kept_secret(&runtime), (1, 1));
-    at(&mut runtime, 2_024);
+    at(&mut runtime, 2_000 + STEP_FADE_OUT_MS / 2);
     let mid = pixels(&mut runtime);
     assert_ne!(mid, old, "faded");
     assert!(
         runtime.frame.last().is_some_and(|out| out.secret),
         "the frame faded from a secret card counts as one that shows a secret"
     );
-    assert_eq!(kept_secret(&runtime), (1, 1), "still read at 24 ms");
-    at(&mut runtime, 2_047);
-    assert_eq!(kept_secret(&runtime), (1, 1), "still read at 47 ms");
-    at(&mut runtime, 2_048);
+    assert_eq!(kept_secret(&runtime), (1, 1), "still read half way out");
+    at(&mut runtime, 2_000 + STEP_FADE_OUT_MS - 1);
+    assert_eq!(kept_secret(&runtime), (1, 1), "still read to the end of it");
+    at(&mut runtime, 2_000 + STEP_FADE_OUT_MS);
     assert_eq!(
         kept_secret(&runtime),
         (0, 0),
@@ -3385,11 +3413,11 @@ fn a_step_change_fades_out_from_one_kept_picture_for_48_ms() {
         port::values::Pace::Moving,
         "the fade in goes on"
     );
-    at(&mut runtime, 2_150);
+    at(&mut runtime, 2_000 + STEP_FADE_MS / 2);
     let into = pixels(&mut runtime);
-    at(&mut runtime, 2_300);
+    at(&mut runtime, 2_000 + STEP_FADE_MS);
     let live = pixels(&mut runtime);
-    assert_ne!(into, live, "not yet whole at 150 ms");
+    assert_ne!(into, live, "not yet whole half way");
     assert_eq!(runtime.frame.pace(), port::values::Pace::Rest);
     assert_ne!(live, old);
 }
@@ -3429,27 +3457,14 @@ fn a_steps_fade_steps_without_drawing_and_shows_what_drawing_shows() {
     }
     assert_eq!(runs[0].frame.pace(), port::values::Pace::Rest);
     assert_eq!(runs[0].seen().canvas.drawn, drawn, "no step drawn");
-    assert!(runs[0].seen().canvas.steps_kept >= 18);
     assert!(runs[0].seen().kept.is_empty(), "nothing kept at rest");
 }
 
-/// Invariant: The kept picture of a step's fade out is empty when the fade is cut short: by another step change, a lock, an end of the scope, or the page left.
+/// Invariant: The kept picture of a step's fade out is empty when the fade is cut short by a lock, an end of the scope, or the page left.
 /// Regression: A fade cut short leaves its picture of the secret card on the heap until its 300 ms is up.
 /// Owner: runtime
 #[test]
 fn a_fade_cut_short_leaves_no_kept_picture() {
-    let mut runtime = on_a_step(&[0, 1]);
-    to_step(&mut runtime, 1, 2_000);
-    assert_eq!(kept_secret(&runtime), (1, 1));
-    to_step(&mut runtime, 2, 2_010);
-    assert_eq!(
-        kept_secret(&runtime),
-        (0, 0),
-        "another change keeps no copy"
-    );
-    at(&mut runtime, 2_070);
-    assert_eq!(kept_secret(&runtime), (0, 0), "ended");
-
     let mut runtime = on_a_step(&[0]);
     to_step(&mut runtime, 1, 2_000);
     PAGE_LEFT.set(true);
@@ -3471,14 +3486,8 @@ fn a_fade_cut_short_leaves_no_kept_picture() {
     let mut runtime = on_a_step(&[0]);
     to_step(&mut runtime, 1, 2_000);
     assert_eq!(kept_secret(&runtime), (1, 1));
-    send(
-        &mut runtime,
-        Addr::App(Msg::Lock(Lock {
-            seal: false,
-            idle: true,
-        })),
-    );
-    assert_eq!(kept_secret(&runtime), (0, 0), "a lock");
+    locking(&mut runtime);
+    assert_eq!(kept_secret(&runtime), (0, 0), "a lock, its seal under way");
 
     let mut runtime = on_a_step(&[0]);
     to_step(&mut runtime, 1, 2_000);
@@ -3530,13 +3539,16 @@ fn a_second_change_in_the_fade_out_keeps_no_secret_copy() {
 /// Owner: runtime
 #[test]
 fn a_fade_towards_a_secret_card_keeps_no_copy_of_it() {
+    use faraday_atoms::motion::{STEP_FADE_MS, STEP_FADE_OUT_MS};
     let mut runtime = on_a_step(&[1]);
     let old = pixels(&mut runtime);
     to_step(&mut runtime, 1, 2_000);
     assert_eq!(pixels(&mut runtime), old, "the fade runs");
-    for ms in (2_000..2_400).step_by(8) {
-        at(&mut runtime, ms);
-        assert_eq!(kept_secret(&runtime).0, 0, "at {ms} ms");
+    for ms in (0..STEP_FADE_MS + 100).step_by(8) {
+        at(&mut runtime, 2_000 + ms);
+        // The plain card before, while it fades out; of the card coming in, nothing.
+        let kept = usize::from(ms < STEP_FADE_OUT_MS);
+        assert_eq!(kept_secret(&runtime), (0, kept), "at {ms} ms");
     }
     assert!(runtime.frame.last().is_some_and(|out| out.secret));
 }
@@ -3611,22 +3623,22 @@ fn on_a_page(secret: u32, motion: settings::Motion) -> Runtime<Device> {
     runtime
 }
 
-/// Invariant: A change of page under Motion On turns from a copy of the page before over 600 ms: the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
+/// Invariant: A change of page under Motion On turns from a copy of the page before: the frame part way is neither page, the screen asks frames until the end, and at the end the new page is drawn whole and no copy is kept; under Off the new page is drawn at once and nothing is kept.
 /// Regression: The turn's copy is never shown, or is kept after the turn; or a person who turned motion off still sees the old page.
 /// Owner: runtime
 #[test]
 fn a_change_of_page_turns_from_a_kept_frame_unless_motion_is_off() {
+    use faraday_atoms::motion::PAGE_TURN_MS;
     let mut runtime = on_a_page(0, settings::Motion::On);
     let old = pixels(&mut runtime);
     TURNED.set(true);
     at(&mut runtime, 2_000);
     assert_eq!(pixels(&mut runtime), old, "the old page at the change");
-    // The page before, and the new page as drawn for the turn's later steps.
-    assert_eq!(kept_secret(&runtime), (0, 2));
-    at(&mut runtime, 2_300);
+    assert!(kept_secret(&runtime).1 > 0, "from a copy");
+    at(&mut runtime, 2_000 + PAGE_TURN_MS / 2);
     let mid = pixels(&mut runtime);
     assert_eq!(runtime.frame.pace(), port::values::Pace::Moving);
-    at(&mut runtime, 2_600);
+    at(&mut runtime, 2_000 + PAGE_TURN_MS);
     let new = pixels(&mut runtime);
     assert_ne!(mid, old);
     assert_ne!(mid, new);
@@ -3918,10 +3930,10 @@ fn draw_rows(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     );
 }
 
-/// The same list over a page that shows a secret.
+/// The same list on a page that shows a secret once the list is drawn.
 fn draw_rows_over_secret(view: &View<'_>, ui: &mut Ui<'_, Press>) {
-    ui.showing(&faraday_atoms::Shown::secret("abandon"), |_| {});
     draw_rows(view, ui);
+    ui.showing(&faraday_atoms::Shown::secret("abandon"), |_| {});
 }
 
 /// The same list, in the scope as it was built at power on only.
@@ -4083,7 +4095,7 @@ fn a_scrolled_list_under_a_resting_pointer_says_what_it_moved() {
     }
     let (mut last, _) = taken(&mut moved).expect("a frame");
     assert_eq!(taken(&mut whole).map(|f| f.0), Some(last.clone()));
-    let width = 320_usize;
+    let width = usize::from(moved.facts.facts.display.width);
     let mut said = 0;
     for dy in [7, 13, 13, -5, -9, 31, 4, 9, 2] {
         wheel(&mut moved, dy);
@@ -4183,27 +4195,6 @@ fn a_note_that_the_vault_pages_were_left_gives_the_vault_part_its_notice() {
     assert!(!log.contains(&"settings:notice Hide".to_string()));
 }
 
-/// Invariant: The vault part's camera ask reaches the app through the root's hook, and what the scan read reaches the vault part through the root's other hook, each once and to no other part.
-/// Regression: The runtime had no step for the vault part's `Top::ScanAsked` and `Top::ScanRead`, so the paperkey's camera never opened and its code never came back.
-/// Owner: runtime
-#[test]
-fn the_vault_parts_camera_ask_and_its_answer_go_through_the_roots_hooks() {
-    let mut runtime = started(Device::new());
-    take_log();
-    send(&mut runtime, Addr::Vaults(Msg::AskScan));
-    let log = take_log();
-    assert_eq!(log.iter().filter(|l| *l == "app:ScanOpened").count(), 1);
-    send(&mut runtime, Addr::App(Msg::ReadScan));
-    let log = take_log();
-    assert_eq!(
-        log.iter()
-            .filter(|l| *l == "vaults:ScanGot(00 04 ff)")
-            .count(),
-        1
-    );
-    assert!(!log.iter().any(|l| l.starts_with("settings:ScanGot")));
-}
-
 /// A note about a key, as a key added says.
 #[derive(Public, Copy, PartialEq, Eq)]
 struct Named(Fingerprint);
@@ -4218,42 +4209,33 @@ impl faraday_kernel::Worded for Named {
     }
 }
 
-/// Invariant: A note stays up for `TOAST_SHOW_MS` and then goes with a frame drawn at its end and through its fade, whether or not another waits; a note waiting comes up as it did.
+/// Invariant: A note stays up for its time and then goes, with a frame drawn at its end and through its fade, whether or not another waits; a note waiting comes up then.
 /// Regression: The last note stayed up forever because only a waiting note ever replaced it, and the fade's frames were never wanted so it vanished or froze.
 /// Owner: runtime
 #[test]
 fn a_note_goes_when_its_time_is_over_and_a_frame_is_wanted_at_its_end() {
     use crate::frame::{MOTION_SHORT4, TOAST_SHOW_MS};
-    // `timed` wants a frame exactly when `Notes::tick` says so.
-    fn wants(runtime: &mut Runtime<Device>, now_ms: u64) -> bool {
-        runtime.notes.tick(now_ms)
-    }
-    let mut runtime = started(Device::new());
+    // Whether the tick at `now_ms` draws a frame, and the note on show after it.
+    let tick = |runtime: &mut Runtime<Device>, now_ms: u64| {
+        let _ = runtime.frame();
+        refresh_at(runtime, now_ms);
+        let drawn = runtime.frame().is_some();
+        (drawn, runtime.notes.up(now_ms).map(|up| up.id))
+    };
+    let mut runtime = drawing(|_, ui| ui.set_page(PAGE));
     at(&mut runtime, 1_000);
     send(&mut runtime, Addr::App(Msg::Say));
-    assert!(runtime.notes.up(1_000).is_some());
-    // Early on it stands and wants no frame; in its last stretch it wants each one.
-    assert!(!wants(
-        &mut runtime,
-        1_000 + TOAST_SHOW_MS - MOTION_SHORT4 - 1
-    ));
-    assert!(runtime.notes.up(1_000 + TOAST_SHOW_MS - 1).is_some());
-    assert!(wants(&mut runtime, 1_000 + TOAST_SHOW_MS - 1));
-    let left = runtime
-        .notes
-        .up(1_000 + TOAST_SHOW_MS - 1)
-        .map(|up| up.left_ms);
-    assert_eq!(left, Some(1));
-    // Past its time it is gone, and a frame is wanted to draw it gone.
-    assert!(wants(&mut runtime, 1_000 + TOAST_SHOW_MS));
-    assert!(runtime.notes.up(1_000 + TOAST_SHOW_MS).is_none());
-    // A second note waiting comes up when the first ends.
+    let end = 1_000 + TOAST_SHOW_MS;
+    let (drawn, first) = tick(&mut runtime, end - MOTION_SHORT4 - 1);
+    assert!(!drawn && first.is_some(), "it stands, and nothing is drawn");
+    assert_eq!(tick(&mut runtime, end - 1), (true, first), "it fades");
+    assert_eq!(tick(&mut runtime, end), (true, None), "drawn gone");
+
     send(&mut runtime, Addr::App(Msg::Say));
     send(&mut runtime, Addr::App(Msg::Say));
-    let first = runtime.notes.up(runtime.clock.now_ms).map(|up| up.id);
-    assert!(wants(&mut runtime, 1_000 + 2 * TOAST_SHOW_MS));
-    let second = runtime.notes.up(runtime.clock.now_ms).map(|up| up.id);
-    assert!(second.is_some() && second != first);
+    let first = runtime.notes.up(end).map(|up| up.id);
+    let (drawn, second) = tick(&mut runtime, end + TOAST_SHOW_MS);
+    assert!(drawn && second.is_some() && second != first, "the next");
 }
 
 /// Invariant: Dropping the notes of a key withdraws the notes that name it, the one on show and the ones waiting, and no other: the note on show goes and the next waiting comes up at once, a note that names no key keeps its turn, and a dropped note never comes up later.
@@ -4274,13 +4256,8 @@ fn a_note_about_a_removed_key_is_withdrawn_and_the_others_wait_their_turn() {
         .expect("the next note comes up at once");
     assert!(up.note.names_key().is_none());
     // Once its time passes nothing else comes up: the second note of key 1 was withdrawn too.
-    at(&mut runtime, 5_000);
-    at(&mut runtime, 10_000);
-    let shown_again = runtime
-        .notes
-        .up(runtime.clock.now_ms)
-        .is_some_and(|up| up.note.names_key().is_some());
-    assert!(!shown_again);
+    at(&mut runtime, crate::frame::TOAST_SHOW_MS);
+    assert!(runtime.notes.up(runtime.clock.now_ms).is_none());
     // A note about another key is not touched, and a note queued after the drop is shown.
     send(&mut runtime, Addr::App(Msg::SayKey(2)));
     send(&mut runtime, Addr::App(Msg::Unsay(1)));

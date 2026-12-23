@@ -145,6 +145,8 @@ pub struct BarTool<'s, A> {
     pub lit: bool,
     /// The order it goes into the menu, first 0.
     pub goes: u8,
+    /// It is in the menu even where the bar has room for it.
+    pub folds: bool,
 }
 
 /// The ⋮ at the bar's end and the menu it opens.
@@ -184,11 +186,11 @@ pub const BAR_TOOLS: Anchor = Anchor {
     n: 1,
 };
 
-/// The indexes into `tools` of the tools in the menu: the first `count` by `goes`, in `tools`
-/// order.
+/// The indexes into `tools` of the tools in the menu: the first `count`, those that fold first
+/// and then by `goes`, in `tools` order.
 fn chosen(tools: &[BarTool<'_, impl Clone>], count: usize) -> Vec<usize> {
     let mut by: Vec<usize> = (0..tools.len()).collect();
-    by.sort_by_key(|i| tools[*i].goes);
+    by.sort_by_key(|i| (!tools[*i].folds, tools[*i].goes));
     by.truncate(count);
     by.sort_unstable();
     by
@@ -587,6 +589,7 @@ pub fn draw_actions<A: Pressed>(
             < choices_w;
     let power_w = if folded { power_w } else { power_w + choices_w };
     let n = m.tools.len();
+    let folds = m.tools.iter().filter(|t| t.folds).count();
     let fits = |edge: f32| ((edge - start - pill_room(m, ui)) / TOUCH).floor().max(0.0) as usize;
     let edge_with = (end - GAP_SMALL - TOUCH - power_w).min(stop);
     let edge_without = (end - GAP_SMALL - power_w).min(stop);
@@ -597,9 +600,9 @@ pub fn draw_actions<A: Pressed>(
         || folded;
     let (more_shown, went) = match &m.more {
         None => (false, 0),
-        Some(_) if rows => (true, n.saturating_sub(fits(edge_with))),
-        Some(_) if n <= fits(edge_without) => (false, 0),
-        Some(_) => (true, n.saturating_sub(fits(edge_with))),
+        Some(_) if rows => (true, n.saturating_sub(fits(edge_with)).max(folds)),
+        Some(_) if folds == 0 && n <= fits(edge_without) => (false, 0),
+        Some(_) => (true, n.saturating_sub(fits(edge_with)).max(folds)),
     };
     ui.keep_heights(
         BAR_TOOLS,
@@ -974,6 +977,7 @@ pub fn draw_search<A: Pressed>(
                 edges: Vec::new(),
                 band: None,
                 keys: m.keys.clone(),
+                reach: None,
             });
         }
         if focused {

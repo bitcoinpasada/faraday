@@ -219,7 +219,7 @@ impl StepFlow for Flow {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<Flow> {
         match m {
-            Own::Begin { for_check, on_keys } => begin(self, for_check, on_keys, cx),
+            Own::Begin { for_check } => begin(self, for_check, cx),
             Own::File(id) => {
                 let ticket = self.filing.begin();
                 FlowFx::<Flow>::none().change(ReadFile(id), ticket, |ticket, done| {
@@ -238,11 +238,11 @@ impl StepFlow for Flow {
                     None => FlowFx::<Flow>::none(),
                 }
             }
-            Own::OpenFile { words, on_keys } => open_file(self, words, on_keys, cx),
+            Own::OpenFile { words } => open_file(self, words, cx),
             Own::Scanned(text) => scanned(self, &text, cx),
             Own::ScannedCode(code) => {
                 // Only a seed is read from bytes; the setup's and the compare's scans take text.
-                if self.begun && core::mem::take(&mut self.scanning) {
+                if takes_seed_scan(self) {
                     return seed_read(self, code.expose(), cx);
                 }
                 FlowFx::<Flow>::none()
@@ -425,33 +425,36 @@ fn network(view: &View<'_>) -> Network {
     view.mode.network
 }
 
-/// The flow starts again, nothing held. Its tickets go on counting, so that the answer to a Keep
-/// or a Compare of the flow before is not the answer to one of this flow.
-fn renew(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) {
+/// The flow starts again, nothing held. Its tickets go on counting, so that an answer the flow
+/// before asked for is never taken as the answer to an ask of this one.
+fn renew(f: &mut Flow, for_check: bool, cx: &Ctx<'_>) {
     f.end();
-    let keeping = core::mem::take(&mut f.keeping);
-    let comparing = core::mem::take(&mut f.comparing);
-    let filing = core::mem::take(&mut f.filing);
-    let taking = core::mem::take(&mut f.taking);
-    *f = Flow::new(fresh_keys(&cx.view), for_check, on_keys);
+    let keeping = f.keeping.carry();
+    let comparing = f.comparing.carry();
+    let filing = f.filing.carry();
+    let taking = f.taking.carry();
+    let setup_taking = f.setup_taking.carry();
+    let adding_wallet = f.adding_wallet.carry();
+    *f = Flow::new(fresh_keys(&cx.view), for_check);
     f.keeping = keeping;
     f.comparing = comparing;
     f.filing = filing;
     f.taking = taking;
+    f.setup_taking = setup_taking;
+    f.adding_wallet = adding_wallet;
 }
 
 /// The key is gone: the same flow starts again on its first card, as a Result whose key is gone
 /// does.
 pub(crate) fn restart_flow(f: &mut Flow, cx: &Ctx<'_>) {
     let for_check = f.for_check;
-    let on_keys = f.ways.grid().on_keys();
-    renew(f, for_check, on_keys, cx);
+    renew(f, for_check, cx);
 }
 
 /// The flow opens on its first card (Check a multisig setup's Setup card, else the Seed card),
 /// nothing held.
-fn begin(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) -> FlowFx<Flow> {
-    renew(f, for_check, on_keys, cx);
+fn begin(f: &mut Flow, for_check: bool, cx: &Ctx<'_>) -> FlowFx<Flow> {
+    renew(f, for_check, cx);
     let page = if for_check {
         Page::MultisigCheck
     } else {
@@ -462,8 +465,8 @@ fn begin(f: &mut Flow, for_check: bool, on_keys: bool, cx: &Ctx<'_>) -> FlowFx<F
 
 /// The flow opens on the words of a Files file: a file that is not a BIP-39 seed opens it with
 /// the card's line.
-fn open_file(f: &mut Flow, words: Option<SecretText>, on_keys: bool, cx: &Ctx<'_>) -> FlowFx<Flow> {
-    let fx = begin(f, false, on_keys, cx);
+fn open_file(f: &mut Flow, words: Option<SecretText>, cx: &Ctx<'_>) -> FlowFx<Flow> {
+    let fx = begin(f, false, cx);
     match words {
         Some(w) => take_words(f, w.as_str()),
         None => f.problem = Some(Problem::NotSeed),
@@ -475,8 +478,7 @@ fn open_file(f: &mut Flow, words: Option<SecretText>, on_keys: bool, cx: &Ctx<'_
 /// card's scanner takes them (`main`'s `open_on_file`): a share on its form, seed words without
 /// their notes and places, and a file that is neither with the card's line.
 fn file_read(f: &mut Flow, bytes: &[u8], cx: &Ctx<'_>) -> FlowFx<Flow> {
-    let on_keys = f.ways.grid().on_keys();
-    let fx = begin(f, false, on_keys, cx);
+    let fx = begin(f, false, cx);
     let text = core::str::from_utf8(bytes).unwrap_or_default();
     if faraday_intake::part_of(text).is_some() {
         return fx.and(seed_read(f, text.trim().as_bytes(), cx));
@@ -501,10 +503,11 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
         f.setup_taking.forget();
         f.setup_name = None;
     }
+    // A scan asked on the Seed card ends with any card dropped, so its late answer is not taken
+    // when the card opens again.
+    f.scanning = false;
     if from <= step::SEED {
-        f.scanning = false;
-        let on_keys = f.ways.grid().on_keys();
-        *f.ways.grid_mut() = grid::State::new(on_keys);
+        *f.ways.grid_mut() = grid::State::new();
         f.words.clear();
         f.typed = false;
         f.typing = false;
@@ -530,8 +533,7 @@ fn reset_cards(f: &mut Flow, from: u8, forget: bool) {
 
 /// The words are taken: the Passphrase card opens.
 fn take_words(f: &mut Flow, text: &str) {
-    let on_keys = f.ways.grid().on_keys();
-    *f.ways.grid_mut() = grid::State::new(on_keys);
+    *f.ways.grid_mut() = grid::State::new();
     f.drop_waiting();
     reset_cards(f, step::PASSPHRASE, true);
     f.words = SecretText::of(text);
@@ -558,8 +560,8 @@ fn words(f: &mut Flow) {
     let lang = f.language();
     let idx = match f.ways.grid_mut().take_indices() {
         Ok(idx) => idx,
-        Err(grid::Fault::NotInList { at, language }) => {
-            f.problem = Some(Problem::NotInList { at, language });
+        Err(fault) => {
+            f.problem = Some(Problem::from(fault));
             return;
         }
     };
@@ -746,6 +748,13 @@ fn answer_seed(f: &mut Flow, cx: &Ctx<'_>) {
     f.open = step::RESULT;
 }
 
+/// Whether the Seed card waits for the scan just answered, which it takes once. A scan asked there
+/// and answered after the card was left, by the words or the parts typed since, is dropped: it
+/// would put its seed in place of the one the later cards read.
+fn takes_seed_scan(f: &mut Flow) -> bool {
+    f.begun && f.open == step::SEED && core::mem::take(&mut f.scanning)
+}
+
 /// What a scanner read, for the one that asked: the compare, the Setup card or the Seed card. An
 /// answer nothing waits for (after a Back, a stop or a lock) is dropped.
 fn scanned(f: &mut Flow, text: &SecretText, cx: &Ctx<'_>) -> FlowFx<Flow> {
@@ -756,7 +765,7 @@ fn scanned(f: &mut Flow, text: &SecretText, cx: &Ctx<'_>) -> FlowFx<Flow> {
     // The Setup card's scan: the text read is the setup.
     if f.begun && f.open == step::SETUP && core::mem::take(&mut f.setup_scan) {
         setup_text(f, text.as_str(), multisig_check::scanned(), cx);
-    } else if f.begun && core::mem::take(&mut f.scanning) {
+    } else if takes_seed_scan(f) {
         return seed_read(f, text.as_str().as_bytes(), cx);
     }
     FlowFx::<Flow>::none()
@@ -1123,6 +1132,8 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         }
         Press::Candidate(n) => {
             if f.types_words() && f.open == step::SEED {
+                // What was refused is not said of the words as they are now.
+                f.problem = None;
                 let _ = grid::update(f.ways.grid_mut(), grid::Msg::Pick(n), cx);
             }
         }
@@ -1411,6 +1422,7 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
     }
     match field {
         Field::Words if f.open == step::SEED && f.types_words() => {
+            f.problem = None;
             let _ = grid::update(f.ways.grid_mut(), grid::Msg::Key(key, false), cx);
         }
         Field::Line if f.open == step::SEED && f.takes_parts() => {

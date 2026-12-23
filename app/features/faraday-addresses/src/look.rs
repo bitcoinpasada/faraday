@@ -9,9 +9,10 @@ use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::WalletView;
 use faraday_kernel::{FlowMsg, Job, JobKind, Public, Ticket, WalletId};
+use faraday_keys::Keys;
 use faraday_text::Text;
 
-use crate::accounts::Account;
+use crate::accounts::Places;
 use crate::check::{CheckMsg, CheckOwn};
 use crate::path::DEPTHS;
 
@@ -31,16 +32,18 @@ pub struct Look {
     pub(crate) address: Text,
     /// The wallets looked in, by place, as they were when the look began.
     policies: Vec<WalletPolicy>,
-    /// The ids of those wallets: what tells that the loaded wallets are still the ones looked in.
+    /// The ids of those wallets.
     loaded: Vec<WalletId>,
+    /// The keys loaded when the look began.
+    keys: Vec<Fingerprint>,
     /// The wallets' names, by place; past the wallets, the names of the keys whose standard
     /// accounts are looked in.
     names: Vec<Text>,
     /// How many of the places are loaded wallets: the rest are key accounts.
     wallets: usize,
-    /// Whether the loaded wallets changed since the look began: it looks no further, since a place
-    /// may hold another wallet.
-    ended: bool,
+    /// Whether the answer no longer stands beside the keys and wallets loaded (`check_stands`): it
+    /// is shown no more, and looks no further.
+    stale: bool,
     /// Indices of each chain every wallet is known not to hold it in.
     looked: u32,
     /// The look under way.
@@ -131,13 +134,13 @@ struct Chunk {
 }
 
 impl Look {
-    /// A miss at the first depth in `wallets`.
-    pub(crate) fn new(
-        address: Text,
-        target: Vec<u8>,
-        wallets: &[WalletView],
-        accounts: &[Account],
-    ) -> Look {
+    /// A miss at the first depth in `places`.
+    pub(crate) fn new(address: Text, target: Vec<u8>, places: &Places<'_>) -> Look {
+        let Places {
+            wallets,
+            keys,
+            accounts,
+        } = places;
         Look {
             target,
             address,
@@ -147,13 +150,14 @@ impl Look {
                 .chain(accounts.iter().map(|a| a.policy.clone()))
                 .collect(),
             loaded: wallets.iter().map(|w| w.id).collect(),
+            keys: keys.all().map(|k| k.fingerprint).collect(),
             names: wallets
                 .iter()
                 .map(|w| w.name.clone())
                 .chain(accounts.iter().map(|a| a.label.clone()))
                 .collect(),
             wallets: wallets.len(),
-            ended: false,
+            stale: false,
             looked: DEPTHS[0],
             under_way: None,
             found: None,
@@ -224,14 +228,14 @@ impl Look {
         self.under_way.is_some()
     }
 
-    /// Whether the loaded wallets changed since the look began, and it ended without a find.
-    pub(crate) fn ended(&self) -> bool {
-        self.ended && self.found.is_none()
+    /// Whether a key or a wallet that came or went took the answer's ground away.
+    pub(crate) fn stale(&self) -> bool {
+        self.stale
     }
 
-    /// The depths still offered: those past what was looked at, while the look can go on.
+    /// The depths still offered: those past what was looked at, with nothing found.
     pub(crate) fn offered(&self) -> impl Iterator<Item = (u8, u32)> + '_ {
-        let open = self.found.is_none() && !self.ended;
+        let open = self.found.is_none();
         DEPTHS
             .iter()
             .enumerate()
@@ -239,24 +243,32 @@ impl Look {
             .map(|(i, &d)| (i as u8, d))
     }
 
-    /// The loaded wallets, as the session lists them now: when they are not the ones the look began
-    /// in it ends, the indices it did look at kept as looked. Whether it ended just now.
-    pub(crate) fn sync(&mut self, wallets: &[WalletView]) -> bool {
-        let same = wallets.len() == self.loaded.len()
-            && wallets.iter().zip(&self.loaded).all(|(w, id)| w.id == *id);
-        if self.ended || same {
-            return false;
-        }
-        self.ended = true;
-        self.stop();
-        true
+    /// A key or a wallet came or went: whether the answer still stands beside the ones loaded now.
+    /// A find stands while the wallet, or the key of the account, it was found in is loaded; a miss
+    /// only while every wallet and key is one it was looked for in. An answer that fell once does
+    /// not stand again: the address is looked for anew.
+    pub(crate) fn check_stands(&mut self, wallets: &[WalletView], keys: &Keys) {
+        let stands = match &self.found {
+            Some(f) if f.account => f.keys.iter().all(|(fp, _)| keys.position(*fp).is_some()),
+            Some(f) => self
+                .wallet_at(f.place)
+                .is_some_and(|id| wallets.iter().any(|w| w.id == id)),
+            None => {
+                wallets.iter().map(|w| w.id).eq(self.loaded.iter().copied())
+                    && keys
+                        .all()
+                        .map(|k| k.fingerprint)
+                        .eq(self.keys.iter().copied())
+            }
+        };
+        self.stale |= !stands;
     }
 
     /// A look to the depth at `i` starts where the last one ended, when nothing is under way, the
-    /// depth is past what was looked at, nothing is found and the wallets are the same.
+    /// depth is past what was looked at, nothing is found and the answer stands.
     pub(crate) fn begin(&mut self, i: u8, ticket: Ticket) -> Option<Job<CheckMsg>> {
         let depth = *DEPTHS.get(usize::from(i))?;
-        if self.under_way.is_some() || depth <= self.looked || self.found.is_some() || self.ended {
+        if self.under_way.is_some() || depth <= self.looked || self.found.is_some() || self.stale {
             return None;
         }
         self.under_way = Some(UnderWay {

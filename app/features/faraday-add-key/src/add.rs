@@ -98,8 +98,18 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             state.on_passphrase = false;
             key_in(state, typed.key, cx)
         }
+        Press::PassKey(typed) => {
+            state.on_passphrase = true;
+            state.grid_pressed = false;
+            key_by(state, typed.key, typed.by.into(), cx)
+        }
         Press::Candidate(n) => {
             if matches!(state.form(), Form::Words | Form::Electrum) {
+                // As a key typed there: the grid has the keys, and what was refused before is not
+                // said of the words as they are now.
+                state.clear_problem();
+                state.on_passphrase = false;
+                state.sample.typed = true;
                 let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Pick(n)), cx);
             }
             Effects::none()
@@ -268,7 +278,11 @@ pub(crate) fn entered(
         && let Some(problem) = crate::check::words(state, cx, &m)
     {
         state.choose_form(Form::Words);
-        let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Fill(words)), cx);
+        // In the list they are of, whichever stood.
+        let list = grid::LANGUAGES.iter().position(|l| *l == m.language());
+        let at = list.and_then(|at| u8::try_from(at).ok()).unwrap_or(0);
+        let put = grid::Msg::Put(at, m.indices().to_vec());
+        let _ = ways::update(&mut state.ways, ways::Msg::Grid(put), cx);
         state.problem = Some(problem);
         return Effects::none();
     }
@@ -327,6 +341,11 @@ pub(crate) fn read_xprv(state: &mut State, cx: &Ctx<'_>) {
 
 /// One key of the computer's keyboard.
 pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    key_by(state, key, pass::By::Hardware, cx)
+}
+
+/// One key, of the computer's keyboard or of the one drawn: the passphrase keeps which.
+fn key_by(state: &mut State, key: Key, by: pass::By, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     state.clear_problem();
     // A codex32 string at an index already in waits on its answer, which Keep, Replace and Clear
     // give; Escape keeps the one held.
@@ -337,7 +356,7 @@ pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
         return Effects::none();
     }
     if state.on_passphrase {
-        return pass_key(state, key, cx);
+        return pass_key(state, key, by, cx);
     }
     if key == Key::Paste {
         return crate::sample::paste(state, cx);
@@ -358,8 +377,8 @@ pub(crate) fn key_in(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
 /// A key while the passphrase field has the keyboard. Enter says what to do with the words or
 /// parts typed. A character and Backspace are the field's, with the stick rule; where one is
 /// refused the field says why.
-fn pass_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let _ = pass::update(&mut state.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+fn pass_key(state: &mut State, key: Key, by: pass::By, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let _ = pass::update(&mut state.pass, pass::Msg::Key(key, by), cx);
     match state.pass.last() {
         pass::Last::Refused(why) => {
             state.problem = Some(Problem::Pass(why));
@@ -497,8 +516,8 @@ fn add_words(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let lang = state.ways.grid().language();
     let idx = match state.ways.grid_mut().take_indices() {
         Ok(idx) => idx,
-        Err(grid::Fault::NotInList { at, language }) => {
-            state.problem = Some(Problem::NotInList { at, language });
+        Err(fault) => {
+            state.problem = Some(Problem::from(fault));
             return Effects::none();
         }
     };
@@ -670,6 +689,7 @@ pub(crate) fn added(
                         | Back::SignerCheck
                         | Back::Create
                         | Back::Spend
+                        | Back::EmptySlot
                         | Back::ChildSeeds
                         | Back::CreateSlot(_)
                 ) =>

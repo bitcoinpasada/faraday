@@ -26,7 +26,6 @@ pub mod step {
     pub const PASSPHRASE: u8 = 2;
     pub const ACCOUNT: u8 = 3;
     pub const RESULT: u8 = 4;
-    pub const COUNT: usize = 5;
 }
 
 /// The cards of the flow as the runner names them (03 §9): `step::` holds the same cards as
@@ -99,6 +98,8 @@ pub enum Problem {
     NotSeed,
     /// A word is on no list: its place and the list it was looked up in.
     NotInList { at: u16, language: u8 },
+    /// A box of the words is empty, with a word after it: its place.
+    EmptyBox(u16),
     /// The words do not make a mnemonic.
     Mnemonic(faraday_bip::bip39::Error),
     /// What was typed is no part of a key.
@@ -113,6 +114,17 @@ pub enum Problem {
     Path(PathError),
     /// The setup is refused: the line why, which names nothing of it.
     Setup(Text),
+}
+
+impl From<faraday_word_grid::Fault> for Problem {
+    fn from(fault: faraday_word_grid::Fault) -> Problem {
+        match fault {
+            faraday_word_grid::Fault::NotInList { at, language } => {
+                Problem::NotInList { at, language }
+            }
+            faraday_word_grid::Fault::Empty { at } => Problem::EmptyBox(at),
+        }
+    }
 }
 
 /// The setup Check a multisig setup's Setup card read from a code: public, the wallet it reads
@@ -220,14 +232,14 @@ impl Flow {
         text.parts.first().copied()
     }
 
-    pub(crate) fn new(keys: Keys, for_check: bool, on_keys: bool) -> Flow {
+    pub(crate) fn new(keys: Keys, for_check: bool) -> Flow {
         Flow {
             begun: true,
             open: if for_check { step::SETUP } else { step::SEED },
             for_check,
             setup: None,
             setup_scan: false,
-            ways: ways::State::new(on_keys),
+            ways: ways::State::new(),
             typing: false,
             parts: Parts::held(),
             clash: None,
@@ -267,7 +279,7 @@ impl Flow {
     pub(crate) fn idle(keys: Keys) -> Flow {
         Flow {
             begun: false,
-            ..Flow::new(keys, false, false)
+            ..Flow::new(keys, false)
         }
     }
 
@@ -351,11 +363,6 @@ impl Flow {
         }
     }
 
-    /// The flow's last card: the Result.
-    pub(crate) fn last(&self) -> u8 {
-        step::RESULT
-    }
-
     /// Whether card `k` has its answer.
     pub(crate) fn answered(&self, k: u8) -> bool {
         match k {
@@ -427,14 +434,6 @@ impl Flow {
     pub(crate) fn language(&self) -> Language {
         self.ways.grid().language()
     }
-
-    /// Whether the flow holds a secret: words, a passphrase or a word typed, or the key.
-    pub(crate) fn holds_secret(&self) -> bool {
-        !self.words.is_empty()
-            || self.pass.holds_any()
-            || self.ways.grid().holds_any()
-            || self.keys.check_facts().is_some()
-    }
 }
 
 /// Words typed into the Seed card, the passphrase pair and the key the check holds.
@@ -472,6 +471,8 @@ impl AtLock for Flow {
         self.comparing.forget();
         self.taking.forget();
         self.filing.forget();
+        self.setup_taking.forget();
+        self.setup_name = None;
         self.compare = None;
         self.words.clear();
         AtLock::at_lock(&mut self.pass);

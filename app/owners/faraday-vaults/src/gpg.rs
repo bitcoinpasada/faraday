@@ -3,12 +3,12 @@
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::{GpgChange, GpgEdit, GpgRefusal};
-use faraday_keys::vault::{NotSet, gpg_field};
+use faraday_keys::vault::{NotSet, gpg_facts, gpg_field};
 use faraday_vault::records::kind;
 
 use crate::State;
 
-/// Costs Ed25519 signatures (a renewal's certificate, a revocation) and what a write costs.
+/// Costs two Ed25519 public keys (the key's fingerprint), Ed25519 signatures (a renewal's certificate, a revocation) and what a write costs.
 /// The edit made, and whether the vault's record changed: a key already marked revoked, or one
 /// that keeps its revocation, is answered `Ok` and written no more.
 pub(crate) fn edit(
@@ -30,7 +30,9 @@ pub(crate) fn edit(
     let Some(view) = store.records(id).get(change.record) else {
         return (Err(GpgRefusal::NoRecord), false);
     };
-    if view.kind() != kind::GPG {
+    // The key the person was shown, or nothing: the records may have moved since.
+    let is_shown = gpg_facts(view).is_some_and(|f| f.fingerprint == change.fingerprint);
+    if view.kind() != kind::GPG || !is_shown {
         return (Err(GpgRefusal::NoRecord), false);
     }
     let marked = view.has(gpg_field::REVOKED);

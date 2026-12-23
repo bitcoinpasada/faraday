@@ -542,6 +542,38 @@ impl Root for Starter {
         Some(Addr::Vaults(faraday_vaults::Msg::seeds(wallet)))
     }
 
+    /// A setup code scanned on another page goes to the vault owner, for the vault named.
+    fn setup_code(
+        &self,
+        ticket: Ticket,
+        text: ScanText,
+        into: faraday_kernel::feature::SetupInto,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::SetupCode(
+            ticket, text, into,
+        )))
+    }
+
+    /// Its answer: the scan is told, and the frame shows Vaults only where the code was taken.
+    fn setup_answered(
+        &self,
+        ticket: Ticket,
+        answer: faraday_kernel::feature::SetupAnswer,
+    ) -> Vec<Addr<Self>> {
+        let told = Addr::App(faraday_online::Msg::Device(
+            faraday_device::Msg::SetupAnswered(ticket, answer),
+        ));
+        match answer {
+            faraday_kernel::feature::SetupAnswer::Taken => vec![
+                told,
+                Addr::App(faraday_online::Msg::Open(faraday_online::Page::Vaults(
+                    faraday_vaults::Page::Vaults,
+                ))),
+            ],
+            faraday_kernel::feature::SetupAnswer::Refused => vec![told],
+        }
+    }
+
     /// A vault file's line in Files: the online app shows Vaults, whose owner then opens the
     /// vault on that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(
@@ -689,18 +721,6 @@ fn demo_keys(tops: &Tops<'_, Starter>, app: &OnlineApp, input: &Input) -> Option
     match input {
         // The window gained or lost the keyboard: the focus border follows.
         Input::Focus(on) => Some(Addr::App(faraday_online::Msg::window_focus(*on))),
-        Input::Key(Key::Char(c)) if set_time => {
-            Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
-        }
-        Input::Key(Key::Backspace) if set_time => {
-            Some(Addr::Settings(faraday_settings::Msg::Erase))
-        }
-        // Only where Set the time takes it: with the zone list open or no field focused the focus
-        // ring moves instead.
-        Input::Key(Key::Tab) if set_time && tops.settings().takes_tab() => {
-            Some(Addr::Settings(faraday_settings::Msg::Tab))
-        }
-        Input::Key(Key::Enter) if set_time => Some(Addr::Settings(faraday_settings::Msg::Enter)),
         Input::Key(Key::Escape) if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
         Input::Back if set_time => Some(Addr::Settings(faraday_settings::Msg::Escape)),
         Input::Back | Input::Key(Key::Escape) => {
@@ -744,64 +764,5 @@ fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
                 | faraday_device::Page::Files(_)
         ),
         _ => false,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Invariant: The Starter asks the Lock sheet for a mode change and gives the pick up when that sheet closes without locking, as the device does.
-    /// Regression: The hooks stay at their default, so a mode pick arms the settings owner with no sheet shown and the next plain lock changes the mode.
-    /// Owner: app
-    #[test]
-    fn a_mode_change_asks_the_lock_sheet_and_a_closed_sheet_cancels_it() {
-        let root = Starter {
-            options: StarterOptions::plain(),
-        };
-        assert!(matches!(
-            root.mode_lock_asked(3),
-            Some(Addr::App(faraday_online::Msg::Device(
-                faraday_device::Msg::Power(faraday_power::Msg::ModeLock(3))
-            )))
-        ));
-        assert!(matches!(
-            root.mode_cancel_asked(),
-            Some(Addr::Settings(faraday_settings::Msg::Press(
-                faraday_settings::Press::ModeCancel
-            )))
-        ));
-    }
-
-    /// Invariant: The Starter's import unlock ask goes to the vault owner with its ticket, file, name and passphrase, and the owner's answer goes to the device composite's Files area inside the online app with the ticket.
-    /// Regression: The hooks stay at their default, so the import's passphrase is dropped and the import waits on "Unlocking" for ever.
-    /// Owner: app
-    #[test]
-    fn the_import_unlock_ask_and_its_answer_keep_their_ticket() {
-        let root = Starter {
-            options: StarterOptions::plain(),
-        };
-        let ticket = faraday_kernel::Waiting::default().begin();
-        let file = faraday_kernel::FileId::minted(3);
-        let Some(Addr::Vaults(faraday_vaults::Msg::UnlockAsked(t, f, name, pass))) = root
-            .unlock_asked(
-                ticket,
-                file,
-                UnlockName::of("a.kdbx"),
-                UnlockText::of("abc"),
-            )
-        else {
-            panic!("the ask goes to the vault owner")
-        };
-        assert_eq!((t, f), (ticket, file));
-        assert_eq!((name.as_str(), pass.as_str()), ("a.kdbx", "abc"));
-        let Some(Addr::App(faraday_online::Msg::Device(faraday_device::Msg::UnlockAnswered(
-            t,
-            UnlockAnswer::Wrong,
-        )))) = root.unlock_answered(ticket, UnlockAnswer::Wrong)
-        else {
-            panic!("the answer goes to the device composite's Files area")
-        };
-        assert_eq!(t, ticket);
     }
 }

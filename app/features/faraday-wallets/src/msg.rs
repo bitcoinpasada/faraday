@@ -1,5 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
+use faraday_kernel::session::PassCheck;
 use faraday_kernel::{Gate, Message, Public, ScanFor, WalletId};
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -18,14 +19,13 @@ pub enum Msg {
     Key(Key),
     /// The session answered the rename: a refusal where it no longer holds the wallet.
     Renamed(Result<(), faraday_keys::Refusal>),
-    /// The job that checks the chart's passphrase ended: its ticket and whether the passphrase
-    /// makes the key's fingerprint. An answer of another ticket, or for a chart no longer open,
+    /// The session answered the check of the chart's passphrase: its ticket and what it found. An answer of another ticket, or for a chart no longer open,
     /// is dropped.
     PassChecked {
         /// The ticket of the check this answers.
         ticket: u32,
-        /// Whether the passphrase makes the key's fingerprint.
-        matched: bool,
+        /// Whether the passphrase makes the key's fingerprint, or a lock stopped the check.
+        found: PassCheck,
     },
     /// The keys the person ticked on the register sheet of a wallet just registered: `from` is the
     /// policy the sheet asked about and `ticks` one flag per key of it. Each ticked key marks the
@@ -139,6 +139,8 @@ pub enum Press {
     Open(WalletId),
     /// Open a silent payments wallet's page: its address, labels, scan key and `sp()` descriptor.
     Silent(WalletId),
+    /// Show the code of a wallet's first receive address, from its card.
+    Receive(WalletId),
     /// Scan a key for the wallet shown.
     ScanKey,
     /// Restore an existing wallet.

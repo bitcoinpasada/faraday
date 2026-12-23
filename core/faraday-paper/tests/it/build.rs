@@ -39,6 +39,22 @@ fn only_a_line_of_our_own_name_and_a_build_is_a_version_output() {
     }
 }
 
+/// Invariant: No damaged copy of a `--version` output makes its reader panic or hang, and what it takes is never an empty build.
+/// Regression: A line cut inside a character, or a name with nothing after it, was sliced past its end.
+/// Owner: domain
+#[test]
+fn hostile_core_text_version_output() {
+    let now = version_line(Program::DesktopApp, "1.2.3+abc.test");
+    let old = format!("{} 0.9", EN.name_faraday_starter_app_old);
+    faraday_test_support::sweep("core_text", &[now.as_bytes(), old.as_bytes()], |bytes| {
+        if let Ok(text) = std::str::from_utf8(bytes)
+            && let Some((_, build)) = parse_version_output(text)
+        {
+            assert!(!build.is_empty());
+        }
+    });
+}
+
 /// Invariant: A build written over a stick is told as the same, as older than what the stick holds, by the version's numbers, or as a dev build over a stick that holds none.
 /// Regression: Versions are compared as text, so 0.10.0 reads as older than 0.9.0 and a stick is taken back without the warning.
 /// Owner: domain

@@ -361,9 +361,12 @@ stick of public files:
 
 - **Insert** "Insert the stick for Vault 1 (Place 1)", with a row per
   file it will hold: "{vault file} · {size}", the public files.
-- **Checks** on arrival:
+- **Checks** on arrival, and again of a stick that stays in when a vault
+  is locked by itself and its card asks for that stick (the vault was put
+  right, or its new file is to go there):
   - a stick bound at step 2 must read as it did then (label, serial,
-    listing, the vault files' SHA-256): else "Not the stick read for
+    listing, the vault files' SHA-256, with what this flow wrote to it
+    since): else "Not the stick read for
     Vault 2 (Place 2)", and **Use another stick**, which checks a new
     stick as step 2 does and writes the vault beside what it holds (a file
     under its name is the question, F203);
@@ -663,6 +666,47 @@ and matched. A write made on the stick visit page does not count
   since it was opened or not; and of each file a lock writes (§15.8). An
   open vault that already is one vault of the plan is refused for
   another ("The open vault is Vault 1 of the plan: open or make another").
+  A wallet is the same one whatever order the keys of a `sortedmulti` or
+  a `sortedmulti_a` are written in, and the plan is held only where the record says the plan as
+  it is now (`plan_digest`: every answer, not the `seals` and `held`
+  lines, nor a row with nothing ticked): **Lock and write** saves
+  it first into each vault that keeps one. A save of the plan that
+  changed a vault is told as an edit of it, and Back up reads the copies
+  again. A record is told by its name (`Name`) and by what is known of its
+  secret (`Known`): that it is the plan's, another, or not known. A
+  codex32 string and a passphrase kept alone are compared with the
+  session's own, or a string proved with the others its key holds
+  (`docs/CODEX32.md` §9.5): another one under the same name is not the
+  plan's, and Save into asks before it replaces a string; one not known is
+  not held, and the refusal says why and what to do.
+- **The plan is asked whether it keeps every secret** (`kept_nowhere`) of
+  each key that was here in this backup, loaded now or not: at Make the
+  checklist, at Lock and write and before a checklist ends, with the same
+  words, as a key may come or go in between.
+- **What a vault may not hold** (`vault_bars`). Save into is refused, and
+  the item and Lock and write with it, for an open vault that holds a seed
+  or a passphrase only another vault of the plan is to hold ("Home holds
+  another vault's seed"), but for one this backup itself put there. Once
+  a save lacks nothing, it takes out what this backup put there and the
+  plan no longer does, and the codex32 strings another vault is to hold
+  (`docs/CODEX32.md` §9.5), each only while the session or another open
+  vault holds the same secret; a key stays while the vault keeps another
+  wallet's record, and a string while another wallet's plan there keeps
+  it. A string of a set rotated away goes once its key is loaded, whatever
+  holds it, and stays, named, while it is not (F361). What stays is
+  named on the item ("Also in this vault, not in the plan for it"), as is
+  a passphrase stored with words the plan wants alone (an Electrum seed's
+  extension too, whether or not the key here was loaded with it), and a string that
+  has the name of one another vault is to hold while its key is not
+  loaded, so that nothing says whether it is that one.
+- **A seed whose key was removed** keeps, in Back up, the passphrase and
+  the kind it had, or those the stored plan gives it: the plan does not
+  change because a key is gone. Nor because one came: a row the stored
+  plan has not, of a vault or of a passphrase, has nothing ticked.
+- **A key made here is held** until the last stick while the plan keeps
+  any piece of it in a vault or on a stick, a passphrase kept alone and a
+  codex32 string too (`seed_on_stick`); one kept only on paper is let go
+  with the last item before the sticks.
   The vault saved into is the current open vault: no plan vault is set
   up outside a wallet's flow, so none is chosen per item. A seed to be saved that has a codex32 set or a BIP-85
   origin first opens the Keep sheet (`docs/VAULT.md` §7), no step of its
@@ -1225,7 +1269,16 @@ filled, sealed and written (§10.2), in a round of the flow
   again. A lock during the round resumes on its Vaults card (§9).
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
-  person's marks: Back up opened again after the lock reads them done.
+  person's marks: Back up opened again after the lock reads them done. Not
+  what was checked or skipped of a seed's codex32 strings, which stands
+  for the strings of the key it was typed beside and goes with it
+  (`docs/CODEX32.md` §9.4): they are typed again, as on `main`. Nor is
+  any vault, as on `main` (`backup_vault_fits`): its item is done by what
+  it holds and never by a mark, so after a lock each is to be unlocked
+  and saved into again, which writes nothing where it lacks nothing. One
+  locked by itself before the lock counts by what it was last seen to
+  hold, but where the plan puts a string, a share or a passphrase alone
+  there it is done only while it is open.
 - The plan such a change is read against is the one the flow keeps
   across the lock: the shape Lock and write handed over (each seed with
   whether it is here, has a passphrase, is kept as shares, and is
@@ -3241,7 +3294,10 @@ cards (wide) or pages (small) are the checklist's, as today.
    the plan**, Lock and Power off. One row is added on the short path:
    the wallet's first receive address ("First receive address · 0/0",
    pressable for its code, as on the wallet card): the key is released
-   at step 2, so this is the first screen that may show it. Today's end
+   at step 2, so this is the first screen that may show it. Where a key
+   of the wallet is still held for its backup (no copy of its passphrase
+   in the plan, another backup not yet written), the row is not drawn and
+   no code of the address opens (F31). Today's end
    card draws no address; this row is an addition. The one copy is read
    from the checks strip as it is today (§19.4).
 

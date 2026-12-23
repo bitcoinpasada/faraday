@@ -9,6 +9,8 @@ use faraday_vault::Record;
 use crate::{Msg, State, Vaults};
 
 mod add_file;
+mod backup_keeps;
+mod backup_plan;
 mod copy_every;
 mod dice_entry;
 mod file_asked;
@@ -16,12 +18,16 @@ mod flow_create;
 mod flow_unlock;
 mod hand_tick;
 mod let_go;
+mod memory_free;
 mod moved_first;
+mod names_written;
 mod plan_seals;
 mod put_every;
 mod save_panel;
 mod sealed_at_lock;
+mod setup_code;
 mod stick_gate;
+mod stopped_lock;
 mod unlock_waits;
 mod wallet_copy;
 
@@ -1285,7 +1291,15 @@ fn a_lock_without_saving_still_seals_the_vaults_the_sheet_named() {
     ));
     assert!(state.open.store.vault_id(a).is_some());
     assert!(state.open.store.vault_id(b).is_some());
-    assert!(fx.dones.is_empty() && fx.changes.len() == 1);
+    assert!(fx.dones.is_empty() && fx.changes.is_empty());
+    // What is free is read first, and holds the seal: the first is drawn for.
+    let draws = fx.asks.into_iter().map(|ask| {
+        let told = faraday_app_test::answer(ask, faraday_port::Answer::Memory(Some(4000)));
+        let fx = seen(Vaults::update(&mut state, told, &cx));
+        assert!(fx.dones.is_empty());
+        fx.changes.len()
+    });
+    assert_eq!(draws.sum::<usize>(), 1);
 }
 
 /// Runs `msg` and every message it sends the composite, as the runtime does.
@@ -1758,7 +1772,7 @@ fn the_seals_outcome_is_matched_to_the_vault_under_the_name_it_wrote() {
 }
 
 /// The testkit's 2 of 3 wallet and a plan shape over its keys.
-fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
+pub(crate) fn plan_wallet() -> (faraday_bip::policy::WalletPolicy, faraday_plan::Shape) {
     use faraday_plan::{Seed, Shape};
     let text = faraday_testkit::savings();
     let bare = text.split('#').next().unwrap_or_default().to_string();
@@ -1915,7 +1929,7 @@ fn a_plan_kept_in_no_vault_deletes_only_the_flows_left_out_vaults() {
 }
 
 /// A plan save of `policy` with every field empty or default, for the tests that save one.
-fn plan_save(
+pub(crate) fn plan_save(
     policy: &faraday_bip::policy::WalletPolicy,
     shape: &faraday_plan::Shape,
     flow: Vec<faraday_keys::vault::VaultId>,
@@ -2576,4 +2590,53 @@ fn a_share_sent_again_after_a_yes_is_written_once() {
         Some(vaults::Done::Put(Ok(())))
     ));
     assert_eq!(state.open.store.records(id).len(), held + 1);
+}
+
+/// Invariant: An open vault's contents say their press draws the system's randomness while the vault holds changes not yet sealed, and not while a form stands over the entry.
+/// Regression: The small panel's menu offered no Add randomness before the seal of a changed vault drew its nonce.
+/// Owner: app
+#[test]
+fn a_changed_vaults_contents_draw_at_their_press() {
+    use faraday_vault::records::{field, kind};
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    drive(
+        &mut state,
+        Msg::Opened(Box::new(opened_of("a.kdbx", 7, 1))),
+        &cx,
+    );
+    let id = state.open.each()[0].id;
+    let entry = state
+        .open
+        .store
+        .insert(id, Record::new(kind::ENTRY).with(field::TITLE, b"Bank"))
+        .expect("inserted");
+    drive(
+        &mut state,
+        Msg::Contents(faraday_vault_contents::Msg::Refresh),
+        &cx,
+    );
+    let draws = |state: &State| crate::to_the_frame(Some(state), true).3;
+    assert!(!draws(&state), "nothing to seal");
+    for press in [
+        faraday_vault_contents::Press::Kind(2),
+        faraday_vault_contents::Press::Item(entry),
+        faraday_vault_contents::Press::Edit,
+    ] {
+        drive(&mut state, contents(press), &cx);
+    }
+    typed(&mut state, "2", &cx);
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::FormSave),
+        &cx,
+    );
+    assert!(draws(&state), "a change waits for its seal");
+    drive(
+        &mut state,
+        contents(faraday_vault_contents::Press::Edit),
+        &cx,
+    );
+    assert!(!draws(&state), "a form is up");
 }

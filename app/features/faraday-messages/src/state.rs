@@ -1,5 +1,7 @@
 use faraday_kernel::{AtLock, Flow};
 
+use faraday_text::secret::SecretText;
+
 use crate::{CheckFlow, Page, SignFlow};
 
 impl State {
@@ -19,6 +21,15 @@ impl State {
     #[must_use]
     pub fn sign_begun(&self) -> bool {
         self.sign.begun()
+    }
+
+    /// Whether Sign a message can begin afresh with `text` and lose nothing: no message typed
+    /// waits for its signature, and the field holds this one whole.
+    ///
+    /// # Errors
+    /// Why it cannot.
+    pub fn takes_text(&self, text: &SecretText) -> Result<(), crate::SignRefusal> {
+        self.sign.inner().takes_text(text)
     }
 }
 

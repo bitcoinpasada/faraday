@@ -318,6 +318,16 @@ macro_rules! words_scan {
     scan_title_totp: "Scan a setup code",
     /// The line under a way over that loads a key, dimmed while a stick is in.
     read_need_no_stick: "Remove the stick first",
+    /// Note under a read card's way over: Add a key is adding a key.
+    read_key_adding: "A key is being added",
+    /// The same: Add a key holds something typed.
+    read_key_typed: "Clear what is typed in Add a key first",
+    /// The same: Lightning node key holds words or a passphrase typed.
+    read_words_typed: "Clear what is typed in Lightning node key first",
+    /// The same: Decode a Lightning invoice holds one typed.
+    read_invoice_typed: "Clear the invoice typed in Decode a Lightning invoice first",
+    /// The same: the flow does not read the code.
+    read_not_taken: "This code is not taken there",
     // ----- paste (faraday-core/src/scan_key.rs) -----
     /// Note in `pasted`: the clipboard held a seed's words.
     pasted_words: "Those are a seed's words. No seed is taken here",

@@ -27,6 +27,8 @@ pub struct Handed {
     pub checksum: Text,
     /// The wallet's id.
     pub id: WalletId,
+    /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+    pub same: Text,
     /// The wallet's name.
     pub name: Text,
     /// The keys the session holds for their backup, of this wallet's seeds kept on a stick.
@@ -86,12 +88,6 @@ pub struct Marked {
     pub kef: Vec<usize>,
     /// Each Seed XOR part typed back: the seed and the part.
     pub parts: Vec<(usize, usize)>,
-    /// Each codex32 string checked or skipped past: the seed and the string.
-    pub strings: Vec<(usize, usize)>,
-    /// Those of them skipped past.
-    pub skipped: Vec<(usize, usize)>,
-    /// The plan vaults Save into wrote.
-    pub vaults: Vec<usize>,
     /// The items whose files were in the Outbox at the lock, kept for the sticks: the wallet's
     /// sheets, the public files, the seeds' files.
     pub files: Vec<Item>,
@@ -131,7 +127,7 @@ impl Marked {
     /// The kept line's fields, after its `wmarks` tag.
     pub(crate) fn encode(&self) -> Text {
         text!(
-            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "{}{}{}\t{}\t{}\t{}\t{}\t{}\t{}",
             u8::from(self.printed),
             u8::from(self.shown),
             u8::from(self.envelopes),
@@ -140,9 +136,6 @@ impl Marked {
             &*nums(&self.phrased),
             &*nums(&self.kef),
             &*pairs(&self.parts),
-            &*pairs(&self.strings),
-            &*pairs(&self.skipped),
-            &*nums(&self.vaults),
             &*FILE_ITEMS
                 .iter()
                 .map(|i| if self.files.contains(i) { '1' } else { '0' })
@@ -152,19 +145,7 @@ impl Marked {
 
     /// The marks a kept line's fields hold; `None` for fields that do not read.
     pub(crate) fn read(f: &[&str]) -> Option<Marked> {
-        let [
-            presses,
-            typed,
-            scanned,
-            phrased,
-            kef,
-            parts,
-            strings,
-            skipped,
-            vaults,
-            files,
-        ] = *f
-        else {
+        let [presses, typed, scanned, phrased, kef, parts, files] = *f else {
             return None;
         };
         let files = files.as_bytes();
@@ -184,9 +165,6 @@ impl Marked {
             phrased: read_nums(phrased)?,
             kef: read_nums(kef)?,
             parts: read_pairs(parts)?,
-            strings: read_pairs(strings)?,
-            skipped: read_pairs(skipped)?,
-            vaults: read_nums(vaults)?,
             files: FILE_ITEMS
                 .iter()
                 .zip(files)
@@ -305,13 +283,13 @@ impl BackupFlow {
 
     /// What the person marked done on the checklist of the wallet with this checksum, where its
     /// flow (this one or one beside it) is past its lock: Back up begun on the wallet again leaves
-    /// those items done (§10.2).
+    /// those items done (§10.2). No vault is among them: its item is done by what the vault holds, once
+    /// it is unlocked.
     pub(crate) fn carried_marks(&self, checksum: &str) -> Option<Marked> {
         core::iter::once(self)
             .chain(self.beside.iter())
             .find(|f| f.of_wallet(checksum) && f.past_lock())
-            .and_then(|f| f.wallet.as_ref())
-            .map(|w| w.marks.clone())
+            .and_then(|f| Some(f.wallet.as_ref()?.marks.clone()))
     }
 
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in
@@ -396,6 +374,7 @@ impl BackupFlow {
         part.answers = h.answers.to_text();
         part.checksum = Some(checksum.clone());
         part.id = Some(h.id.to_hex());
+        part.same = Some(h.same);
         part.name = h.name.clone();
         for fp in &h.held {
             let t = Text::of(&fp.to_string());

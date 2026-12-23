@@ -1,7 +1,7 @@
 # Scanning: what each scanner takes, and the way over
 
 **Kind:** Spec
-**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy), the two asked wider than this document gives them (What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT, a GPG public key, filed as `{name}-{fp8}.asc`; an account key while a slot of a wallet being made waits for one) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), and the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** §1's table is next's own, and its last paragraphs name the scanners no feature asks yet (Files' and Tools' Scan a QR code, Restore's seeds card, Add a key's form scans, At a glance's Scan my copy), the two asked wider than this document gives them (What do you have?, the codex32 copy check), and Home's Scan, which takes on next only the kinds `Home`'s row lists (a seed, a wallet description, a PSBT, a GPG public key, filed as `{name}-{fp8}.asc`; an account key while a slot of a wallet being made waits for one) and names every other on its line with the camera on, where §4.2 and §5.4 give each a destination: a master xprv, a Krux code, a share and the kinds that are files, answers or steps do not yet end on Home (F356, §5.4), the seed sheet's It is a Seed XOR part closes the sheet and opens nothing (§6); a seed read at Restore's Scan the description or a key slot's Scan its xpub is carded, and its Add this key loads it at Add a key for the session, where §4.3 and §4.5 put it into the open slot; a read card's Add this key with a stick in is dimmed rather than opening the Pull sheet (F357, §5.2). The rest, the ways over (§5.3) and §6 aside (checked against next), is main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Every scanner in Faraday reads every kind of code, and each scanner
 takes only some kinds itself. This document says what each scanner
@@ -31,7 +31,7 @@ binding list: every `ScanFor` and the feature that asks it.
 | `Any` | the Spend tab's **Scan it** and What do you have?'s **Scan the QR codes you have** (`faraday-spend-backup`) | every kind, to §4.2's destination | "Scan a QR code" | Paste (desktop only), Cancel |
 | `Description` | What do you have?'s **Scan the descriptor**, where it asks for the wallet's description (`faraday-spend-backup`) | as `Any` | "Scan the descriptor" | Paste (desktop only), Cancel |
 | `Home` | Home's **Scan**, the sidebar's and the rail's (`faraday-device`) | a seed's words, a SeedQR and a CompactSeedQR (its bytes kept as read, as at every scan that loads a seed: `Key`, `AddKey`, `Any`, `Home`), to the seed sheet (§6), whose choice the sheet adds itself behind Add a key's gates (the self-test passed, no stick in), and Home with the key's row marked; a wallet description, loaded as a wallet (its confirmation sheet first where the wallet has several keys; a wallet held already is not loaded twice), and Home with its row marked; a PSBT, filed, or added to the signatures where it is another device's copy of the spend under way, and Home with its Waiting row or the spend's wallet row marked (F356, §5.4); every other kind named on the line, "{kind} · not used here", the camera staying on | "Scan a QR code" | Paste (desktop), Cancel |
-| `HomeForSlot` | Home's **Scan** while a slot of the wallet being made waits for a cosigner's key (`faraday-device`) | as `Home`, and an account key: it is filed and fills the slot left for later, else the first empty one, never one an open vault's key is loading for, and Make a new wallet opens with a toast naming the file and the key's number; one the slot cannot take stays in Files and the toast says why. A wallet description that holds the one key the slot can take goes there too; any other is loaded as a wallet, as `Home` | "Scan a QR code" | Paste (desktop), Cancel |
+| `HomeForSlot` | Home's **Scan** while a slot of the wallet being made waits for a cosigner's key (`faraday-device`) | as `Home`, and an account key: it is filed and fills the slot left for later, else the first empty one, never one an open vault's key is loading for or a key is being made for (where no other waits the key stays in Files and the toast says so), and Make a new wallet opens with a toast naming the file and the key's number; one the slot cannot take stays in Files and the toast says why. A wallet description that holds the one key the slot can take goes there too; any other is loaded as a wallet, as `Home` | "Scan a QR code" | Paste (desktop), Cancel |
 | `File` | nothing asks it | every kind that is no secret | "Scan what you have" | Paste (desktop), Cancel |
 | `Psbt` | Decode a transaction's **Scan** (`faraday-decode`); Spend's **Scan a copy** (`faraday-spend`); the Spend tab's **Scan the PSBT** (`faraday-spend-backup`) | a PSBT | "Scan the PSBT" | Paste (desktop), Cancel |
 | `CheckSent`, `CheckReturned` | Check a signer's **Scan** on the Sent and the Returned card (`faraday-decode`) | a PSBT or a finished transaction | "Scan the PSBT sent", "Scan the PSBT returned" | Paste (desktop), Cancel |
@@ -251,7 +251,7 @@ Scan a cosigner's key goes to that slot. A public kind with a secret beside it (
 seed's words or an `nsec1` key, a link over an armoured private key) goes nowhere and is named as not
 taken; a file sent in Faraday's envelope is filed as it was sent. An aezeed, and a code still sealed (past the
 depth, or after **Not encrypted**, read as an unknown code), stand as the read card in the
-sheet's place, offering only the ways over the device takes; any other kind with no place there
+sheet's place, with the ways over any scanner's card has; any other kind with no place there
 is named as not taken, on the sheet ("A private key is not taken here.", `docs/KEF.md` §6), as is
 an account key opened from What do you have?.
 
@@ -389,6 +389,20 @@ wipes what it takes. **Scan again**, **Cancel**, a press beside
 the sheet, the Back key, a lock and the idle lock wipe it. Nothing on
 the card is filed until the way over is pressed; **Keep in Files**
 files a public kind.
+
+What the ways depend on is asked as the card is made: the vault open and the first vault file held
+are the session's to say, and whether a PSBT is of the spend under way, the wallet it spends from and whether Sign a
+message has a wallet to offer come from the device (`faraday_scan::Beside`). Each
+way names the very vault or file it is for, and each has its route in the device
+(`app/composites/faraday-device/src/ways.rs`), which the compiler holds complete. A public kind's
+way files the code, then opens the flow on that file as Files' own offer does. **Sign this message**
+signs the code's own bytes, white space at its ends kept; a code whose bytes are no text has no such
+way.
+
+The card goes only once what it holds was taken. The flow a way leads to is asked first: where it
+cannot take the code as it stands (something is typed there, a key is being added, the vault is
+open to read only or has no room for every entry, another vault's Unlock is in use), it says why,
+nothing it holds changes, and the card stays up with the code for another try.
 
 A way over from inside a flow leaves the flow in progress (F41): its
 lead tile and Flows in progress carry it back.

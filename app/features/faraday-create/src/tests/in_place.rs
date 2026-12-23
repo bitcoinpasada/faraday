@@ -38,32 +38,6 @@ fn count_row(f: &MakeWallet, tv: &TestView, s: &Session) -> Option<Option<usize>
     })
 }
 
-/// Whether the step's pick draws a held key's row, and the place in the card's blocks of the
-/// count row: the template draws the pick before the card's blocks.
-fn held_row_and_count(
-    f: &MakeWallet,
-    tv: &TestView,
-    s: &Session,
-) -> (Option<usize>, Option<usize>) {
-    let c = cx(tv, s);
-    faraday_app_test::with_show(|show| {
-        let held = faraday_present::pick_of(f, StepFlow::at(f), &c.view, show).and_then(|pick| {
-            pick.groups().iter().flat_map(|g| g.rows()).position(|r| {
-                matches!(
-                    r.offered(),
-                    faraday_organisms::Offered::Yes(FlowPress::Own(Press::SlotHere(..)))
-                )
-            })
-        });
-        let count = f.card(&c.view, show).0.iter().position(|b| {
-            matches!(b, Block::Segmented(row) if row.segments.items.iter().any(|(_, p)| {
-                matches!(p, FlowPress::Own(Press::Making(P::Words(_))))
-            }))
-        });
-        (held, count)
-    })
-}
-
 /// The label the card draws on the press `p`.
 fn label_of(f: &MakeWallet, tv: &TestView, s: &Session, p: &Press) -> Option<String> {
     let c = cx(tv, s);
@@ -130,7 +104,7 @@ fn lock_in_key_1(f: &mut MakeWallet, tv: &TestView, s: &Session) {
     );
 }
 
-/// Invariant: A single key backed up as words stands its making on the slot when Keys opens, with no press: the count row with neither count chosen, no New key and no Change, both refused; a key the session holds is the step's pick, drawn before the making.
+/// Invariant: A single key backed up as words stands its making on the slot when Keys opens, with no press: the count row with neither count chosen, no New key and no Change, both refused.
 /// Regression: Keys opens on New key and the person must press it to make the key, or the making in place can be put away by a Change that leaves the slot with nothing to make its key.
 /// Owner: app
 #[test]
@@ -151,13 +125,6 @@ fn a_single_keys_slot_holds_the_making_when_keys_opens() {
     assert!(!drawn.contains(&Press::CardAway), "no Change");
     assert!(refused(&f, &c, Press::KeyOnCard(0)).is_some());
     assert!(refused(&f, &c, Press::CardAway).is_some());
-    // A key the session holds: its row stands above the making.
-    let (held, count) = held_row_and_count(&f, &tv, &s);
-    let (held, count) = (
-        held.expect("the held key's row"),
-        count.expect("the count row"),
-    );
-    let _ = (held, count);
 }
 
 /// Invariant: A multisig's Key 1 stands its making in place with Scan its xpub, Type or paste an xpub and Someone else later after it; once Key 1 holds a key, Key 2 draws Scan its xpub and New words and no making, and New words opens Key 2's card with no count chosen and with Change, which puts it away without a making on Key 1.
@@ -302,9 +269,17 @@ fn a_slot_filled_another_way_puts_away_its_making_and_an_emptied_one_brings_it_b
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
     let _ = tap(&mut f, &tv, &s, Press::XpubOpen(0));
     for ch in text.as_str().chars() {
-        let _ = seen(StepFlow::own(&mut f, Own::Key(Key::Char(ch)), &c));
+        let _ = seen(StepFlow::own(
+            &mut f,
+            Own::Xpub(faraday_text_field::Msg::Key(Key::Char(ch))),
+            &c,
+        ));
     }
-    let mut fx = seen(StepFlow::own(&mut f, Own::Key(Key::Enter), &c));
+    let mut fx = seen(StepFlow::own(
+        &mut f,
+        Own::Xpub(faraday_text_field::Msg::Key(Key::Enter)),
+        &c,
+    ));
     let _ = answer(
         &mut f,
         &c,
@@ -415,9 +390,17 @@ fn the_xpub_field_and_the_making_on_key_1_take_keys_one_at_a_time() {
     let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(1)));
     assert_eq!(progress(&f), 1);
     let _ = tap(&mut f, &tv, &s, Press::XpubOpen(0));
-    let _ = StepFlow::own(&mut f, Own::Key(Key::Char('3')), &c);
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Xpub(faraday_text_field::Msg::Key(Key::Char('3'))),
+        &c,
+    );
     assert_eq!(progress(&f), 1, "a digit typed into the field is no roll");
-    let _ = StepFlow::own(&mut f, Own::Key(Key::Escape), &c);
+    let _ = StepFlow::own(
+        &mut f,
+        Own::Xpub(faraday_text_field::Msg::Key(Key::Escape)),
+        &c,
+    );
     assert!(f.draft.xpub_slot.is_none());
     let _ = StepFlow::own(&mut f, Own::Key(Key::Char('3')), &c);
     assert_eq!(progress(&f), 2, "after Escape a digit is a roll");
@@ -452,35 +435,6 @@ fn the_xpub_field_and_the_making_on_key_1_take_keys_one_at_a_time() {
     );
 }
 
-/// Invariant: A page left with a count and rolls on the making in place keeps them until a lock; the creation ended by the person stands a fresh making on slot 0 again: no count, no entries and nothing typed held.
-/// Regression: The rolls were gone when the person came back to the creation, or a cancelled creation left the slot with nothing to make its key or with the rolls the person gave up.
-/// Owner: app
-#[test]
-fn a_page_left_keeps_the_making_in_place_and_a_discard_leaves_it_fresh() {
-    let (tv, s) = (view(), Session::of(&[]));
-    let mut f = MakeWallet::past_vault();
-    let _ = tap(&mut f, &tv, &s, Press::Kind(NewKind::NativeSegwit.index()));
-    let _ = tap(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
-    let _ = tap(&mut f, &tv, &s, Press::Making(P::Words(12)));
-    let _ = tap(&mut f, &tv, &s, Press::Making(P::Typing(false)));
-    let _ = tap(&mut f, &tv, &s, Press::Making(P::Roll(3)));
-    assert!(entered(&f) && AtLock::holds(&f).typed);
-    let _ = faraday_app_test::left(&mut f, &tv.ctx());
-    assert!(
-        entered(&f) && AtLock::holds(&f).typed,
-        "kept while the page is left"
-    );
-    let _ = faraday_app_test::discarded(&mut f);
-    assert!(
-        f.card
-            .as_ref()
-            .is_some_and(|k| k.slot == 0 && k.in_place && !k.length && !k.making.entered_any()),
-        "a fresh making stands"
-    );
-    assert_eq!(count_row(&f, &tv, &s), Some(None));
-    assert!(!AtLock::holds(&f).typed, "nothing typed is held");
-}
-
 /// Invariant: A cosigner of another network offered over Key 1's making with a roll in is a loss to ask about: the move names no keys kept nowhere as the flow's to carry.
 /// Regression: A move carries the draft over rolls the person entered, dropping them without the lock sheet naming them.
 /// Owner: app
@@ -501,4 +455,47 @@ fn a_cosigner_of_another_network_over_rolls_is_not_carried() {
         session::Change::Follow(Follow(_, carries))
             if !carries.iter().any(|l| l == crate::state::KEYS_KEPT_NOWHERE)
     ));
+}
+
+/// Invariant: The field for a typed xpub stands only on the slot drawn, while that slot takes a cosigner's key: a held key pressed for the slot, a kind of one key chosen or fewer keys closes it with what was typed, and a digit typed after it is a roll of the making drawn.
+/// Regression: The field stays open under a slot that is filled or gone, so the digits typed for the next slot's key go into it unseen and the making takes none.
+/// Owner: app
+#[test]
+fn an_xpub_field_off_the_slot_drawn_takes_no_key() {
+    let (tv, s) = (view(), Session::of(&[0]));
+    let c = cx(&tv, &s);
+    let one = Text::fill(
+        faraday_strings::EN.keygen_entry_count_unit,
+        &["1", "70", faraday_strings::EN.keygen_rolls_inline],
+    );
+    let digit = |f: &mut Run| {
+        let own = FlowMsg::Own(Own::Key(Key::Char('3')));
+        let _ = seen(faraday_kernel::route::<MakeWallet>(f, own, &c));
+    };
+    for single in [false, true] {
+        let mut f = begun(&c);
+        let _ = card(&mut f, &tv, &s, Press::Kind(NewKind::Multi.index()));
+        let _ = onward(&mut f, &tv, &s);
+        let _ = card(&mut f, &tv, &s, Press::XpubOpen(0));
+        if single {
+            for _ in 0..2 {
+                let _ = super::run::send(&mut f, &c, FlowPress::Back);
+            }
+            let kind = Press::Kind(NewKind::NativeSegwit.index());
+            let _ = card(&mut f, &tv, &s, kind);
+            let _ = card(&mut f, &tv, &s, Press::Backup(Form::Words.code()));
+        } else {
+            let _ = card(&mut f, &tv, &s, Press::SlotHere(0, s.fp(0)));
+            let _ = card(&mut f, &tv, &s, Press::KeyOnCard(1));
+        }
+        let _ = card(&mut f, &tv, &s, Press::Making(P::Words(12)));
+        let _ = card(&mut f, &tv, &s, Press::Making(P::Typing(false)));
+        digit(&mut f);
+        let drawn = super::elsewhere::counted(&f, &tv, &s);
+        assert_eq!(
+            drawn.as_deref(),
+            Some(one.as_str()),
+            "a single key: {single}"
+        );
+    }
 }

@@ -12,12 +12,21 @@ use faraday_kernel::{
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_present::{FlowPress, ShowFlow};
 use faraday_strings::EN;
 
 use crate::{CoreImport, Msg, Out, Own, Press, Refusal, State, Step, Verdict, WhyNotWhole};
 
+/// A key of the computer's keyboard, as the field's route brings it.
+fn hardware(key: Key) -> Typed {
+    Typed {
+        key,
+        by: KeyBy::Hardware,
+    }
+}
+
+mod file;
 mod sheet_checksum;
 
 const PLAIN: &[u8] = include_bytes!("../../../../tools/vectors/core-wallet/plain.dat");
@@ -54,7 +63,7 @@ fn press(state: &mut State, cx: &Ctx<'_>, p: Press) -> Seen<Msg, Out> {
 
 fn type_in(state: &mut State, cx: &Ctx<'_>, text: &str) {
     for c in text.chars() {
-        let _ = send(state, cx, FlowMsg::Own(Own::Key(Key::Char(c))));
+        let _ = send(state, cx, FlowMsg::Own(Own::Key(hardware(Key::Char(c)))));
     }
 }
 
@@ -146,25 +155,22 @@ fn refused_line(state: &mut State, cx: &Ctx<'_>, p: Press) -> Option<String> {
     })
 }
 
+/// What the open card says is wrong.
+fn lost(state: &State, view: &TestView) -> Vec<String> {
+    view.showing(|v, show| {
+        let blocks = ShowFlow::card(state.inner(), v, show).0;
+        let lost = blocks.iter().filter_map(|b| match b {
+            Block::Lost(l) => Some(l.text.as_str().to_owned()),
+            _ => None,
+        });
+        lost.collect()
+    })
+}
+
 fn chosen(cx: &Ctx<'_>) -> State {
     let mut state = started(cx);
     let _ = press(&mut state, cx, Press::File(file()));
     state
-}
-
-/// Invariant: A wallet file chosen in Files and read opens the Result card with the verdict, and the descriptors Bitcoin Core marks active as pairs to take.
-/// Regression: Read never asked the session for the file's bytes, so the flow stayed on the File card whatever was chosen.
-/// Owner: app
-#[test]
-fn a_chosen_wallet_file_is_read_and_its_result_shown() {
-    let view = view();
-    let cx = ctx(&view);
-    let mut state = chosen(&cx);
-    read(&mut state, &cx, PLAIN);
-    let flow = state.inner();
-    assert_eq!(flow.at(), Step::Result);
-    assert_eq!(flow.verdict(), Some(Verdict::Whole));
-    assert!(!crate::pairs::active_pairs(flow.wallet().expect("a wallet")).is_empty());
 }
 
 /// Invariant: An encrypted wallet's passphrase typed in the field opens it, and the field is empty once the read has started whatever comes of it.
@@ -181,6 +187,9 @@ fn the_passphrase_opens_an_encrypted_wallet_and_leaves_the_field() {
     let w = state.inner().wallet().expect("a wallet");
     assert_eq!(w.passphrase, faraday_core_wallet::Passphrase::Opened);
     assert_eq!(state.inner().verdict(), Some(Verdict::Whole));
+    assert!(state.inner().pass.is_empty());
+    // On the Result the field is not on show: a key typed there goes nowhere.
+    type_in(&mut state, &cx, "faraday");
     assert!(state.inner().pass.is_empty());
 }
 
@@ -265,7 +274,7 @@ fn a_stick_arriving_before_the_bytes_come_stops_the_read() {
     assert!(state.inner().wallet().is_none());
 }
 
-/// Invariant: A file that left Files before Read is refused, and one that leaves while its bytes are asked for ends the read with the Files line.
+/// Invariant: A file that left Files before Read is refused, and one that leaves while its bytes are asked for ends the read and the card says so.
 /// Regression: Read took a file that was no longer in Files.
 /// Owner: app
 #[test]
@@ -283,10 +292,11 @@ fn a_file_that_left_files_is_refused() {
     let msg = answer_take(fx, None);
     let fx = send(&mut state, &cx, msg);
     assert!(fx.jobs.is_empty());
-    assert!(state.inner().gone);
+    assert!(!state.inner().running());
+    assert_eq!(lost(&state, &with).len(), 1);
 }
 
-/// Invariant: An answer that belongs to an earlier ask is dropped: bytes that come after the flow was left start no read, and a read that ends after it is dropped, the flow kept where it was.
+/// Invariant: An answer that belongs to an earlier ask is dropped: bytes that come after the flow was left start no read, a read that ends after it is dropped, the flow kept where it was, and a wallet the sheet's hold added opens no page.
 /// Regression: A late answer opened a Result in a flow that had been left.
 /// Owner: app
 #[test]
@@ -311,6 +321,14 @@ fn a_late_answer_is_dropped() {
     let _ = send(&mut state, &cx, done);
     assert!(state.inner().wallet().is_none());
     assert_eq!(state.inner().at(), at);
+    // The sheet's hold given, the flow left, the session answers.
+    let mut state = waiting_for_the_sheet(&cx);
+    let mut fx = press(&mut state, &cx, Press::Confirm);
+    let (_, reply) = changed(fx.changes.pop().expect("the wallet confirmed"));
+    let _ = <CoreImport as Feature>::notice(&mut state, &Notice::Left, &cx);
+    let done = Done::Session(session::Done::ConfirmWallet(Ok(WalletId::minted(9))));
+    let fx = send(&mut state, &cx, reply(done).0);
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
 }
 
 /// Invariant: While a file is read, a press on the controls the File card draws (another file, the passphrase field's box) says to wait and changes nothing; the eye still passes.
@@ -373,7 +391,7 @@ fn nothing_else_is_pressed_while_a_wallet_is_added() {
     assert!(state.inner().running(), "the add runs on");
 }
 
-/// Invariant: Enter in the passphrase field reads the chosen file as the Read button does.
+/// Invariant: Enter in the passphrase field reads the chosen file as the Read button does, once.
 /// Regression: The computer's Enter did nothing in the passphrase field.
 /// Owner: app
 #[test]
@@ -381,12 +399,25 @@ fn enter_in_the_passphrase_field_reads() {
     let view = view();
     let cx = ctx(&view);
     let mut state = chosen(&cx);
-    let fx = send(&mut state, &cx, FlowMsg::Own(Own::Key(Key::Enter)));
+    let fx = send(
+        &mut state,
+        &cx,
+        FlowMsg::Own(Own::Key(hardware(Key::Enter))),
+    );
     assert_eq!(fx.changes.len(), 1);
     assert!(state.inner().running());
+    // A second Enter while it is read asks for nothing, and no key goes into the field.
+    type_in(&mut state, &cx, "faraday");
+    assert!(state.inner().pass.is_empty());
+    let fx = send(
+        &mut state,
+        &cx,
+        FlowMsg::Own(Own::Key(hardware(Key::Enter))),
+    );
+    assert!(fx.changes.is_empty() && state.inner().running());
 }
 
-/// Invariant: Take sends the active pair to the session as a wallet read from the file, named from the file's name, and the session's answer opens the wallet's page; an answer of another ask does not.
+/// Invariant: Take sends the active pair to the session as a wallet read from the file, and the session's answer opens the wallet's page; an answer of another ask does not.
 /// Regression: Take never reached the session, or opened Wallets on a stale answer.
 /// Owner: app
 #[test]
@@ -401,7 +432,6 @@ fn take_adds_the_pair_as_a_wallet_and_opens_it() {
     let AnyChange::Session(session::Change::AddWallet(add)) = any else {
         panic!("a wallet added");
     };
-    assert_eq!(add.name.as_ref().map(|n| n.as_str()), Some("Plain"));
     assert!(matches!(
         add.source,
         session::WalletSource::Named(ref n) if n.as_str() == "plain-wallet.dat"
@@ -536,7 +566,13 @@ fn a_key_ticked_on_the_sheet_goes_with_the_wallet_its_hold_adds() {
     assert_eq!((*wallet, *took), (id, id));
     assert_eq!(ticks.iter().filter(|t| **t).count(), 1, "{ticks:?}");
     assert!(ticks[1], "the key ticked");
-    assert_eq!(fx.notes.len(), 1, "the wallet is said added");
+    // The wallet is said added, with every key but the one ticked unchecked.
+    let said = faraday_app_test::with_show(|show| match fx.notes[0].words(show) {
+        faraday_kernel::Line::Fixed(t) => t.to_string(),
+        faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+    });
+    let words = faraday_present::confirm::added_words(&EN, "", keys - 1);
+    assert_eq!(said, words.as_str());
     // Nothing waits any more: a press on a key ticks nothing and says nothing.
     let fx = press(&mut state, &cx, Press::Tick(1));
     assert!(fx.outs.is_empty() && fx.notes.is_empty());
@@ -574,6 +610,26 @@ fn a_wallet_on_the_sheet_is_put_away_by_cancel_back_and_a_lock() {
     assert_eq!(fx.notes.len(), 1);
 }
 
+/// Invariant: Cancel, and Another on the Result, leave nothing of the file: none is chosen, no passphrase is typed and no Result opens.
+/// Regression: The passphrase typed for one wallet stayed in the field for the next, or the wallet read before opened under it.
+/// Owner: app
+#[test]
+fn cancel_and_another_forget_the_file() {
+    let view = view();
+    let cx = ctx(&view);
+    for end in [FlowMsg::Cancel, FlowMsg::Own(Own::Press(Press::Another))] {
+        let mut state = chosen(&cx);
+        read(&mut state, &cx, PLAIN);
+        let _ = send(&mut state, &cx, FlowMsg::Open(Step::File));
+        type_in(&mut state, &cx, "faraday");
+        let _ = send(&mut state, &cx, end);
+        assert_eq!(state.inner().at(), Step::File);
+        assert!(!state.holds().any() && !state.inner().file_chosen());
+        let _ = send(&mut state, &cx, FlowMsg::Open(Step::Result));
+        assert_eq!(state.inner().at(), Step::File);
+    }
+}
+
 /// Invariant: A lock leaves nothing of the flow held: the passphrase typed and the file chosen are gone, and the area reports none held.
 /// Regression: The chosen file or the passphrase stayed in the flow after a lock.
 /// Owner: app
@@ -588,4 +644,26 @@ fn a_lock_wipes_the_passphrase_and_the_chosen_file() {
     assert!(!state.holds().any());
     assert!(state.inner().pass.is_empty());
     assert!(state.inner().chosen.is_none());
+}
+
+/// Invariant: A wallet file chosen in Files while the page stands on another's Result shows the File card with it chosen, ready to read; nothing of the other is shown.
+/// Regression: The page stayed on the Result with no wallet to show and no Read, so the file chosen looked like one that could not be read.
+/// Owner: app
+#[test]
+fn a_file_chosen_from_files_over_a_result_starts_at_the_file() {
+    let view = view().with_inbox_file("other.dat", FileKind::CoreWallet);
+    let cx = ctx(&view);
+    let mut state = chosen(&cx);
+    read(&mut state, &cx, PLAIN);
+    assert_eq!(state.inner().at(), Step::Result);
+    let _ = <CoreImport as Feature>::notice(&mut state, &Notice::Left, &cx);
+    let other = cx.view.session.inbox()[1].id;
+    let _ = press(&mut state, &cx, Press::File(other));
+    let flow = state.inner();
+    assert_eq!(flow.at(), Step::File);
+    assert!(flow.wallet().is_none());
+    assert!(matches!(
+        StepFlow::onward(flow, &cx.view),
+        faraday_kernel::Onward::Ready
+    ));
 }

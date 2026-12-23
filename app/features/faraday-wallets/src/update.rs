@@ -2,7 +2,7 @@ use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::shared::session::WalletSource;
-use faraday_kernel::shared::session::{CheckPassphrase, RemoveWallet, RenameWallet};
+use faraday_kernel::shared::session::{CheckPassphrase, PassCheck, RemoveWallet, RenameWallet};
 use faraday_kernel::shared::{Changed, session};
 use faraday_kernel::vaults::{KeepTicks, SetTick};
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Public, ScanFor, View, WalletId};
@@ -12,6 +12,7 @@ use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 
 use crate::chart::{self, Field, NoteChange};
+use crate::vault_keys::Said;
 use crate::{Act, Msg, Out, Page, Press, State, Wallets};
 
 /// Why a message is refused before `update` sees it.
@@ -21,6 +22,9 @@ pub enum Refusal {
     Gone,
     /// A press while the chart's passphrase is checked: only Escape is taken.
     Checking,
+    /// The first receive address's code, asked while a key of the wallet waits for its backup
+    /// (F31).
+    BackUpFirst,
     /// A register sheet's ticks name a key the wallet does not have, or are not one per key of
     /// the policy the sheet asked about: nothing is merged.
     NotInWallet,
@@ -165,7 +169,7 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                             passphrase: typed,
                         },
                         ticket,
-                        |ticket, matched| Msg::PassChecked { ticket, matched },
+                        |ticket, found| Msg::PassChecked { ticket, found },
                     )
                 }
                 pass::Last::Escape => {
@@ -183,13 +187,16 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// The check's answer: a match marks the passphrase's line of the chart checked, if the chart is
-/// still open on that check.
-fn checked(state: &mut State, ticket: u32, matched: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// still open on that check. A check a lock stopped is said: the field it empties reads otherwise
+/// as a passphrase that is wrong.
+fn checked(state: &mut State, ticket: u32, found: PassCheck, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some((wallet, _, things)) = state.chart_check_end(ticket) else {
         return Effects::none();
     };
-    if !matched {
-        return Effects::none();
+    match found {
+        PassCheck::Matches => {}
+        PassCheck::Differs => return Effects::none(),
+        PassCheck::Stopped => return Effects::none().note(Said::CheckStopped),
     }
     let date = chart::today(&cx.view.clock);
     let things = chart::checkable(&things);
@@ -337,6 +344,13 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             return Effects::none().out(Out::Open(Page::Wallets));
         }
         Msg::Press(Press::Silent(wallet)) => return Effects::none().out(Out::Silent(wallet)),
+        // Refused before it reaches here while a key of the wallet waits for its backup.
+        Msg::Press(Press::Receive(wallet)) => {
+            if let Some(address) = state.receive(wallet) {
+                let address = address.clone();
+                return Effects::none().out(Out::Code(faraday_kernel::CodeOf::Address, address));
+            }
+        }
         Msg::Press(Press::Act { wallet, act }) => return acted(wallet, act, cx),
         // Refused before it reaches here with no vault open, the clock not checked, or no
         // relative wait: the date kept is a checked one.
@@ -418,7 +432,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         }
         Msg::TicksKept(_) | Msg::TicksSet => {}
-        Msg::PassChecked { ticket, matched } => return checked(state, ticket, matched, cx),
+        Msg::PassChecked { ticket, found } => return checked(state, ticket, found, cx),
     }
     Effects::none()
 }
@@ -456,7 +470,12 @@ impl Feature for Wallets {
             Notice::Shared(Changed::Session(changed)) => match changed {
                 session::Changed::WalletCame(id) => {
                     if let Some(w) = cx.view.session.wallet(*id)
-                        && state.came(*id, &w.policy, cx.view.session.keys(), cx.compute)
+                        && state.came(
+                            *id,
+                            (&w.policy, w.network),
+                            cx.view.session.keys(),
+                            cx.compute,
+                        )
                     {
                         if matches!(w.source, WalletSource::Vault(_)) {
                             read_back(state, *id, &w.policy, &cx.view, cx.compute);
@@ -568,6 +587,10 @@ impl Feature for Wallets {
                 .wallet(*wallet)
                 .is_none()
                 .then_some(Refusal::Gone),
+            Msg::Press(Press::Receive(wallet)) => match view.session.wallet(*wallet) {
+                Some(w) => crate::card::waits_for_backup(view, w).then_some(Refusal::BackUpFirst),
+                None => Some(Refusal::Gone),
+            },
             Msg::Press(Press::Silent(wallet)) => view
                 .session
                 .wallet(*wallet)

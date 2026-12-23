@@ -190,9 +190,15 @@ impl State {
             .is_some_and(|again| !again.is_empty() && self.differ())
     }
 
-    /// Moves the passphrase out and leaves the field empty: where the screen ends with the
-    /// hand-off.
+    /// Moves the passphrase out and leaves the field empty, its repeat with it, typing on the first
+    /// and nothing known of how the next one is typed: where the screen ends with the hand-off, or
+    /// keeps the field for another try. The eye stays as the person left it.
     pub fn take(&mut self) -> SecretText {
+        if let Some(again) = self.again.as_mut() {
+            again.clear();
+        }
+        self.on_again = false;
+        self.eye.reset();
         self.edit = Edit::default();
         self.sampled = false;
         core::mem::take(&mut self.text)

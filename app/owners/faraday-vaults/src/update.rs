@@ -103,12 +103,17 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     } else {
         Effects::none()
     };
-    fx.and(covered(state, cx)).and(unlock_left(state))
+    fx.and(covered(state, cx))
+        .and(unlock_left(state))
+        .and(crate::room::ask(state))
 }
 
 /// Unlock, asked for by a page that waits for the vault (`unlock_back`), ended with the vault
 /// locked, by Back, Escape or Keep locked: that page is shown again.
 fn unlock_left(state: &mut State) -> Effects<Msg, Out> {
+    if state.unlock.picked().is_none() {
+        state.setup.drop_code();
+    }
     if state.unlock_back && state.unlock.picked().is_none() {
         state.unlock_back = false;
         return Effects::none().out(Out::UnlockLeft);
@@ -216,6 +221,10 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 None => Effects::none(),
             },
             Msg::Pressed => pressed(state, cx),
+            Msg::Free(free) => {
+                crate::room::told(state, free);
+                Effects::none()
+            }
             Msg::CreateLeft => {
                 let alone = core::mem::take(&mut state.alone);
                 if let Some(told) = crate::flow_create::left(state) {
@@ -291,6 +300,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 }
             }
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
+            Msg::SetupCode(ticket, text, into) => {
+                crate::setup::asked(state, ticket, text, into, cx)
+            }
             Msg::FileAsked(file, name, ask) => file_asked(state, file, name, ask, cx),
             Msg::FileRead(file, name, done) => crate::add_file::read(state, file, name, done, cx),
             Msg::FileHashed(file, done) => {
@@ -378,6 +390,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             // The seal works on the store, which only this composite holds `&mut`.
             Msg::Seal(m) => {
+                if let faraday_vault_seal::Msg::Free(_, free) = &m {
+                    crate::room::told(state, *free);
+                }
                 let fx = faraday_vault_seal::drive(&mut state.seal, &mut state.open.store, m, cx);
                 record_seals(state);
                 let gone = state.open.sync();
@@ -414,6 +429,7 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         // The pages are left: the camera ask of the GPG page ends, and its late answer is dropped.
         if matches!(notice, Notice::Left) {
             state.unlock_back = false;
+            state.setup.drop_code();
             state.scan.forget();
             // A tile waiting for a vault to open is not wanted once the pages are left.
             state.tile = None;
@@ -894,7 +910,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         // Back up's Lock and write: whether every vault of the plan holds what the plan puts in it.
         AnyChange::Vaults(Change::BackupLock(ask)) => {
-            let answer = crate::backup_save::lock(state, &ask, cx);
+            let answer = crate::backup_save::lock(state, *ask, cx);
             Effects::none().done(id, Done::Vaults(vaults::Done::BackupLock(answer)))
         }
         // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.
@@ -924,13 +940,14 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         // A plan saved, forgotten or noted, written by the seal's own functions on the store.
         AnyChange::Vaults(Change::Plan(plan)) => {
             let result = plan_change(state, *plan.0, cx);
-            // What the plans note (a wallet's coins last moved) is read again at once, not at
-            // the next wall second.
-            if !state.seal.sealing() {
-                state.open.warm(cx.compute);
-                state.open.warm_kept(cx.compute, cx.view.session);
-            }
-            Effects::none().done(id, Done::Vaults(vaults::Done::Plan(result)))
+            let told = match result {
+                Ok(first) => put_told(state, first, cx),
+                Err(_) => Effects::none(),
+            };
+            let result = result.map(|_| ());
+            Effects::none()
+                .done(id, Done::Vaults(vaults::Done::Plan(result)))
+                .and(told)
         }
         // The nonce check's signatures noted (03 §7.5), answered `()` in every case.
         AnyChange::Vaults(Change::NoteNonces(note)) => {
@@ -1173,30 +1190,45 @@ pub(crate) fn put_refusal(
         | EditRefused::NoteEmpty
         | EditRefused::EntryNeedsTitle
         | EditRefused::NotATotpKey
+        | EditRefused::Changed
         | EditRefused::LoadsWithWallet
         | EditRefused::NotLoadable
         | EditRefused::TrimRefused => PutRefusal::Unwritable,
     }
 }
 
+/// Why open vault `v` does not take a plan, as the asker is told.
+fn plan_refusal(
+    state: &State,
+    v: VaultId,
+    e: faraday_vault_seal::plan::NotSaved,
+) -> vaults::PlanRefusal {
+    use faraday_vault_seal::plan::NotSaved;
+    use vaults::PlanRefusal;
+    match e {
+        NotSaved::OtherOrder => PlanRefusal::OtherOrder,
+        NotSaved::NoRoom => PlanRefusal::NoRoom,
+        NotSaved::Short(len) => PlanRefusal::Short {
+            need: vaults::short_need_mib(&state.open.store, v, len),
+            free: state.told.free(),
+        },
+        NotSaved::Locked => PlanRefusal::Unwritable,
+        NotSaved::NoPlan => PlanRefusal::NoVault,
+    }
+}
+
 /// A plan change made on the store. Every vault it would write is checked first (open, writable,
 /// not keeping the plan for the other key order, room for the record): one refusal writes
-/// nothing anywhere (`main`'s `plan_save_with`).
+/// nothing anywhere (`main`'s `plan_save_with`). The first vault it changed, if any.
 fn plan_change(
     state: &mut State,
     change: vaults::PlanChange,
     cx: &Ctx<'_>,
-) -> Result<(), vaults::PlanRefusal> {
-    use faraday_vault_seal::plan::{self, NotSaved};
+) -> Result<Option<VaultId>, vaults::PlanRefusal> {
+    use faraday_vault_seal::plan;
     use vaults::{PlanChange, PlanRefusal};
     let c = cx.compute;
     let ids: Vec<_> = state.open.store.ids().collect();
-    let why = |e: NotSaved| match e {
-        NotSaved::OtherOrder => PlanRefusal::OtherOrder,
-        NotSaved::NoRoom => PlanRefusal::NoRoom,
-        NotSaved::Locked => PlanRefusal::Unwritable,
-        NotSaved::NoPlan => PlanRefusal::NoVault,
-    };
     let keeps = |state: &State, w: &faraday_bip::policy::WalletPolicy| -> Vec<_> {
         ids.iter()
             .copied()
@@ -1220,29 +1252,33 @@ fn plan_change(
                 match plan::prepare_notes(&state.open.store, c, v, &n.policy, &n.edit) {
                     Ok(Some(p)) => made.push((v, p)),
                     Ok(None) => {}
-                    Err(e) => return Err(why(e)),
+                    Err(e) => return Err(plan_refusal(state, v, e)),
                 }
             }
+            let mut first = None;
             for (v, p) in made {
                 if plan::write(&mut state.open.store, v, p).is_ok() {
                     state.open.edited(v);
+                    first = first.or(Some(v));
                 }
             }
-            Ok(())
+            Ok(first)
         }
     }
 }
 
 /// The plan saved into the vault that keeps it (`keepers`), else the current one, and into the
 /// flow's other vaults; the vaults the answers leave out lose theirs. `main`'s `plan_save_vaults`
-/// and `plan_left_out`: outside a flow nothing is left out, so nothing is deleted.
+/// and `plan_left_out`: outside a flow nothing is left out, so nothing is deleted. The first vault
+/// it changed, none where each kept that plan already: who reads the vaults' plans is told of that
+/// one and reads them all.
 pub(crate) fn save_plan(
     state: &mut State,
     save: &vaults::PlanSave,
     ids: &[faraday_keys::vault::VaultId],
     keepers: &[faraday_keys::vault::VaultId],
     cx: &Ctx<'_>,
-) -> Result<(), vaults::PlanRefusal> {
+) -> Result<Option<VaultId>, vaults::PlanRefusal> {
     use faraday_vault_seal::plan::{self, NotSaved, PlanSource};
     use vaults::PlanRefusal;
     let c = cx.compute;
@@ -1275,7 +1311,7 @@ pub(crate) fn save_plan(
             .iter()
             .any(|&v| save.answers.keeps_plan(v));
         if any {
-            return Ok(());
+            return Ok(None);
         }
     }
     let mut made = Vec::new();
@@ -1312,22 +1348,23 @@ pub(crate) fn save_plan(
             Ok(Some(p)) => made.push((v, p)),
             Ok(None) => {}
             Err(NotSaved::NoPlan) => {}
-            Err(NotSaved::OtherOrder) => return Err(PlanRefusal::OtherOrder),
-            Err(NotSaved::NoRoom) => return Err(PlanRefusal::NoRoom),
-            Err(NotSaved::Locked) => return Err(PlanRefusal::Unwritable),
+            Err(e) => return Err(plan_refusal(state, v, e)),
         }
     }
+    let mut first = None;
     for &v in &save.left_out {
         if ids.contains(&v) && plan::forget(&mut state.open.store, c, v, &save.policy) {
             state.open.edited(v);
+            first = first.or(Some(v));
         }
     }
     for (v, p) in made {
         if plan::write(&mut state.open.store, v, p).is_ok() {
             state.open.edited(v);
+            first = first.or(Some(v));
         }
     }
-    Ok(())
+    Ok(first)
 }
 
 impl Owner for Vaults {
@@ -1400,9 +1437,10 @@ pub(crate) fn dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     }
 }
 
-/// Whether the keys go to the dice entry on Make a new vault's card.
+/// Whether the page's keys go to the dice entry on Make a new vault's card: to its number of
+/// rolls. The rolls' own box takes its keys by its own route.
 pub fn dice_typed(state: &State) -> bool {
-    state.list.inner().rolling().is_some_and(|r| r.focused)
+    state.list.inner().rolling().is_some_and(|r| r.focused) && state.dice.count_typed()
 }
 
 /// What Unlock tells its parent: a vault opened is kept; Unlock left ends an item's wait.
@@ -1624,6 +1662,7 @@ fn opened_vault(
     }
     // The vault is open: Unlock ends here, and is not left.
     let back = core::mem::take(&mut state.unlock_back);
+    let setup = state.setup.take_for(from);
     // Nothing of the passphrase or the key file is remembered, and the key file's copy
     // in Files is gone.
     let fx = fx.and(Vaults::update(
@@ -1638,6 +1677,16 @@ fn opened_vault(
         fx.and(keep_tab(state, cx))
     } else {
         fx.and(show_contents(state, cx))
+    };
+    // A setup code carried through this vault's unlock goes in now.
+    let fx = match (setup, state.contents.current()) {
+        (Some(text), Some(id)) => match crate::setup::into(state, id, text, cx) {
+            Ok(put) => fx.and(put),
+            // Read-only or full, which only the open vault could say: the card is gone by now, so
+            // the code is dropped, and the note says why.
+            Err(why) => fx.note(why),
+        },
+        _ => fx,
     };
     // A Tools tile pressed with no vault open opens now.
     let fx = match state.tile.take() {
@@ -1768,7 +1817,7 @@ fn show_contents(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// A vault file of the list is opened: the contents of the open vault it is a copy of, else
 /// Unlock.
-fn open_file(
+pub(crate) fn open_file(
     state: &mut State,
     file: faraday_kernel::FileId,
     name: faraday_text::Text,
@@ -2040,7 +2089,7 @@ fn open_entry(
 
 /// Whether the entry form of the vault last shown is refused: a read-only vault, or a stick in
 /// the way (Inside a vault's form).
-fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
+pub(crate) fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
     use faraday_vault_contents::{Msg as C, Press as P};
     let Some(id) = state.contents.current() else {
         return true;
@@ -2063,15 +2112,20 @@ fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
 
 /// What the camera read for the codes screen's Scan a setup code: one `otpauth://` URI opens the
 /// new entry's form, filled, and the screen is the codes screen again once it is saved or
-/// cancelled. Anything else (several entries, no URI) opens nothing and is wiped.
+/// cancelled. Several entries are added at once; text with none says so and is wiped.
 fn scanned_setup(
     state: &mut State,
     text: faraday_text::secret::SecretText,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     use faraday_vault_contents::Msg as C;
+    // Several entries go into the vault last shown at once, the codes screen staying (`main`'s
+    // `vault_scanned_entry`).
     if faraday_vault::entries::otpauth_names(text.as_str()).is_none() {
-        return Effects::none();
+        return match state.contents.current() {
+            Some(id) => crate::setup::add_entries(state, id, &text, cx),
+            None => Effects::none(),
+        };
     }
     let fx = add_entry(state, cx);
     if !state.contents.form_is_up() {
@@ -2105,6 +2159,6 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// The contents page's kind of entries.
-const ENTRIES: usize = 2;
+pub(crate) const ENTRIES: usize = 2;
 /// The contents' GPG keys kind.
 const GPG_KEYS: usize = 4;

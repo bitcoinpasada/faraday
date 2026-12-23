@@ -206,21 +206,6 @@ impl Root for Device {
             return Some(Addr::App(Msg::Device(msg)));
         }
         match input {
-            Input::Key(Key::Char(c)) if set_time => {
-                Some(Addr::Settings(faraday_settings::Msg::Typed(*c)))
-            }
-            Input::Key(Key::Backspace) if set_time => {
-                Some(Addr::Settings(faraday_settings::Msg::Erase))
-            }
-            // Only where Set the time takes it: with the zone list open or no field focused the
-            // focus ring moves instead. Shift-Tab stays on the ring: `main`'s Set the time had
-            // no Shift-Tab.
-            Input::Key(Key::Tab) if set_time && tops.settings().takes_tab() => {
-                Some(Addr::Settings(faraday_settings::Msg::Tab))
-            }
-            Input::Key(Key::Enter) if set_time => {
-                Some(Addr::Settings(faraday_settings::Msg::Enter))
-            }
             Input::Key(Key::Escape) if set_time => {
                 Some(Addr::Settings(faraday_settings::Msg::Escape))
             }
@@ -242,7 +227,7 @@ impl Root for Device {
             Input::Key(Key::Backspace) if search_shown => Some(search(Key::Backspace)),
             // Typing on a page of the device app goes to the feature whose field it holds.
             // Tab and Shift-Tab stay with the focus ring; Enter goes only where the feature
-            // uses it (Vanity's Start, Child keys' and New key's Next, Add a key's Add, Files' Rename popups).
+            // uses it (New key's Next, Add a key's Add, Files' Rename popups).
             // The Krux tool's dice entry has Enter too, as Use; elsewhere on its page Enter is the
             // focus ring's.
             Input::Key(k)
@@ -490,6 +475,36 @@ impl Root for Device {
         )))
     }
 
+    /// A setup code scanned on another page goes to the vault owner, for the vault named.
+    fn setup_code(
+        &self,
+        ticket: Ticket,
+        text: ScanText,
+        into: faraday_kernel::feature::SetupInto,
+    ) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::SetupCode(
+            ticket, text, into,
+        )))
+    }
+
+    /// Its answer: the scan is told, and the frame shows Vaults only where the code was taken.
+    fn setup_answered(
+        &self,
+        ticket: Ticket,
+        answer: faraday_kernel::feature::SetupAnswer,
+    ) -> Vec<Addr<Self>> {
+        let told = Addr::App(Msg::Device(faraday_device::Msg::SetupAnswered(
+            ticket, answer,
+        )));
+        match answer {
+            faraday_kernel::feature::SetupAnswer::Taken => vec![
+                told,
+                Addr::App(Msg::Open(Page::Vaults(faraday_vaults::Page::Vaults))),
+            ],
+            faraday_kernel::feature::SetupAnswer::Refused => vec![told],
+        }
+    }
+
     /// A vault file's line in Files: the frame shows Vaults, whose owner then opens the vault on
     /// that file as asked; Add to vault is answered on Files, which stays shown.
     fn vault_file(
@@ -672,8 +687,7 @@ fn device_takes(page: faraday_device::Page, key: &Key) -> bool {
         Key::Char(_) | Key::Backspace | Key::Delete | Key::SelectAll => true,
         Key::Enter => matches!(
             page,
-            faraday_device::Page::Keys(K::Vanity | K::Bip85 | K::KeyGen | K::Entry)
-                | faraday_device::Page::Files(_)
+            faraday_device::Page::Keys(K::KeyGen | K::Entry) | faraday_device::Page::Files(_)
         ),
         _ => false,
     }

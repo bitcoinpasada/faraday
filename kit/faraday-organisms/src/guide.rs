@@ -46,6 +46,18 @@ pub struct Find<'s, A> {
     pub hint: Shown<'s>,
     /// The press that places the caret.
     pub offered: Offered<A>,
+    /// The route its keys take, where typing in it goes by one (04 §12.6.7).
+    pub route: Option<FindRoute<A>>,
+}
+
+/// How a Find field takes its keys.
+pub struct FindRoute<A> {
+    /// The press a key typed in it makes.
+    pub keys: faraday_atoms::KeyFn<A>,
+    /// Typing goes to it, so the on-screen keyboard stands up for it.
+    pub focused: bool,
+    /// Where it is drawn, for the focus ring to be put on it.
+    pub anchor: Anchor,
 }
 
 /// What the sheet's text region holds.
@@ -152,11 +164,35 @@ pub(crate) fn find_field<A: Pressed>(
                 return;
             };
             ui.press_box(fx, fy, fw, TEXT_FIELD, here.clone());
+            if let Some(route) = &f.route {
+                let at = ui.rect(fx, fy, fw, TEXT_FIELD);
+                ui.anchor_at(route.anchor, at);
+                // An empty field draws no words to note its edges by.
+                if f.typed.as_str().is_empty() {
+                    ui.fields.push(faraday_atoms::field::FieldAt {
+                        action: here.clone(),
+                        first: 0,
+                        edges: Vec::new(),
+                        band: None,
+                        keys: route.keys.clone(),
+                        reach: None,
+                    });
+                }
+                if route.focused {
+                    ui.typing_here(here.clone(), route.keys.clone());
+                }
+            }
             if f.typed.as_str().is_empty() {
                 let shown = ui.fit_as(BODY_M, f.hint.as_str(), room);
                 ui.text_mid_as((tx, fy, TEXT_FIELD), BODY_M, Role::OnSurfaceVariant, &shown);
                 ui.caret(tx, fy + (TEXT_FIELD - CARET_MIN) / 2.0, CARET_MIN);
             } else {
+                // One with a route is the field typing goes to only while it is focused.
+                let focused = f
+                    .route
+                    .as_ref()
+                    .is_none_or(|r| r.focused || ui.is_focused(&here));
+                let before = ui.fields.len();
                 ui.typed(
                     tx,
                     fy,
@@ -166,9 +202,17 @@ pub(crate) fn find_field<A: Pressed>(
                     Role::OnSurface,
                     f.typed.as_str(),
                     room,
-                    true,
+                    focused,
                     here,
                 );
+                if let Some(route) = &f.route {
+                    for field in &mut ui.fields[before..] {
+                        field.keys = route.keys.clone();
+                    }
+                    if focused {
+                        ui.focus_keys = Some(route.keys.clone());
+                    }
+                }
             }
         });
     });

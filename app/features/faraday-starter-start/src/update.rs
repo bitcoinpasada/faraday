@@ -382,3 +382,133 @@ fn is_vm(id: &Text, view: &View<'_>) -> bool {
         .iter()
         .any(|c| &c.id == id && c.kind == ConcernKind::VirtualMachine)
 }
+
+#[cfg(test)]
+mod tests {
+    use faraday_app_test::{TestView, seen};
+    use faraday_kernel::route;
+    use faraday_organisms::content::Block;
+    use faraday_port::Failure;
+    use faraday_port::system::{Camera, Computer, Os, Protection};
+    use faraday_text::secret::SecretText;
+
+    use super::*;
+
+    /// Invariant: Continue anyway lets through what is shared when it is pressed, not a share that begins afterwards, and checking the computer again takes it back.
+    /// Regression: Continue anyway stands for the rest of the run, so a screen shared later, or checked again, no longer holds the restart.
+    /// Owner: app
+    #[test]
+    fn a_share_that_begins_after_continue_anyway_holds_the_restart_again() {
+        let view = TestView::demo();
+        let cx = view.ctx();
+        let mut state = StarterStart::start(&mut Carried::empty(), &cx).0;
+        let mut send = |msg| {
+            let _ = route::<StarterStart>(&mut state, msg, &cx);
+            let restart = Msg::Press(Press::RestartFirmware);
+            matches!(
+                StarterStart::refuses(&state, &restart, &cx.view),
+                Some(Refusal::Held)
+            )
+        };
+        let shared = |wireless_display, remote_session| Msg::Shared {
+            wireless_display,
+            remote_session,
+        };
+        assert!(send(shared(true, false)));
+        assert!(!send(Msg::Press(Press::ContinueAnyway)));
+        assert!(send(shared(true, true)), "a remote session began");
+        assert!(!send(Msg::Press(Press::ContinueAnyway)));
+        assert!(send(Msg::Press(Press::CheckAgain)));
+    }
+
+    /// A test view of a Windows computer.
+    fn windows() -> TestView {
+        TestView::demo().with_computer(Computer {
+            os: Os::Windows,
+            maker: Text::new(),
+            model: Text::new(),
+            family: Text::new(),
+            uefi: true,
+            arm: false,
+            secure_boot: Some(true),
+            tpm_unlock: false,
+            camera: Camera::Unknown,
+        })
+    }
+
+    /// BitLocker's read of the system drive.
+    fn drive(protection: Protection) -> Option<BitLocker> {
+        Some(BitLocker {
+            drive: Text::of("C:"),
+            protection,
+            starts_left: None,
+        })
+    }
+
+    /// Whether the Restart sheet, asked for the stick, restarts by a hold.
+    fn held_back(state: &State, view: &View<'_>) -> bool {
+        let Some(model) = crate::sheet(state, view) else {
+            panic!("no Restart sheet");
+        };
+        let body = &model.dialog.sheet.body.0;
+        body.iter().any(|b| matches!(b, Block::Hold(_)))
+    }
+
+    /// Invariant: With BitLocker on, the Restart sheet keeps its hold until a sheet that carries the recovery key has been opened to print.
+    /// Regression: A print that failed, or a sheet without the key, lifts the hold on the restart, and Windows then asks for a key the person does not have.
+    /// Owner: app
+    #[test]
+    fn only_an_opened_sheet_with_the_key_counts_as_the_key_printed() {
+        let view = windows();
+        let cx = view.ctx();
+        let mut state = StarterStart::start(&mut Carried::empty(), &cx).0;
+        let _ = route::<StarterStart>(&mut state, Msg::BitLocker(drive(Protection::On)), &cx);
+        let mut after = |msg| {
+            let _ = route::<StarterStart>(&mut state, msg, &cx);
+            held_back(&state, &cx.view)
+        };
+        assert!(after(Msg::Ask(RestartTo::Stick)));
+        assert!(after(Msg::Printed(true, Err(Failure::Gone))));
+        assert!(after(Msg::Printed(false, Ok(Text::of("sheet.pdf")))));
+        assert!(!after(Msg::Printed(true, Ok(Text::of("sheet.pdf")))));
+    }
+
+    /// Invariant: A recovery key that arrives after "include the key" was turned off is dropped: nothing is printed.
+    /// Regression: The key asked for is printed although the person has since turned it off.
+    /// Owner: app
+    #[test]
+    fn a_key_read_after_it_was_turned_off_is_not_printed() {
+        let view = windows();
+        let cx = view.ctx();
+        let mut state = StarterStart::start(&mut Carried::empty(), &cx).0;
+        let mut asked = |msg| seen(route::<StarterStart>(&mut state, msg, &cx)).asks.len();
+        asked(Msg::BitLocker(drive(Protection::On)));
+        asked(Msg::Press(Press::IncludeKey));
+        assert_eq!(asked(Msg::Press(Press::Print)), 1, "the key is read");
+        asked(Msg::Press(Press::IncludeKey));
+        let key = RecoveryKey {
+            drive: Text::of("C:"),
+            id: Text::of("ID"),
+            key: SecretText::of("111111-222222-333333-444444-555555-666666-777777-888888"),
+        };
+        assert_eq!(asked(Msg::RecoveryKey(Ok(vec![key]))), 0);
+    }
+
+    /// Invariant: A read of BitLocker that ends while a step is under way is not taken: the step's own answer says how the drive is.
+    /// Regression: A read made before the step overwrites what is known with how the drive was, and the restart's hold follows it.
+    /// Owner: app
+    #[test]
+    fn a_bitlocker_read_is_not_taken_while_a_step_runs() {
+        let view = windows();
+        let cx = view.ctx();
+        let mut state = StarterStart::start(&mut Carried::empty(), &cx).0;
+        let mut send = |msg| seen(route::<StarterStart>(&mut state, msg, &cx));
+        send(Msg::BitLocker(drive(Protection::On)));
+        assert_eq!(send(Msg::Press(Press::Suspend)).asks.len(), 1);
+        assert!(
+            send(Msg::BitLocker(drive(Protection::None)))
+                .outs
+                .is_empty()
+        );
+    }
+}

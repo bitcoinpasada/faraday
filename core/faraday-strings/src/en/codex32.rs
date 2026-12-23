@@ -669,6 +669,10 @@ macro_rules! words_codex32 {
     c32_vault_other_seed: "the open vaults' strings of this set are of another seed",
     /// A vault's share record, its row. `{}`: the index, the key's fingerprint.
     c32_vault_row: "Share {} of {}",
+    /// A codex32 string typed back differs from the one of its place that the loaded key has.
+    c32_not_the_keys: "A string typed here is not the one this key has: it may be an older set's",
+    /// The same of a set rotated away, on a vault item that names what stays there.
+    c32_vault_old_row: "Share {} of {}, of a set rotated away",
     /// The share record's line. `{}`: the identifier, the threshold.
     c32_vault_row_line: "codex32 {} · threshold {}",
     /// Keys loaded at unlock from strings gathered across open vaults. `{}`: the fingerprints.

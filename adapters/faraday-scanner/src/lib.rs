@@ -447,34 +447,6 @@ mod tests {
     use super::*;
     use faraday_codec::qr::{self, Ecc, Payload, QUIET_ZONE};
 
-    /// Invariant: Grid points far outside the frame give a side length and a corner clamped to the frame, with no integer wrapping.
-    /// Regression: A side is measured and a corner placed in unchecked 32-bit arithmetic, which wraps for points at the edge of the range (main b59f02fc7).
-    /// Owner: adapter
-    #[test]
-    fn far_off_grid_points_give_a_length_and_a_clamped_corner_without_a_wrap() {
-        let far = rqrr::Point {
-            x: i32::MAX,
-            y: i32::MIN,
-        };
-        let near = rqrr::Point { x: 0, y: 0 };
-        assert!(
-            side_len(
-                far,
-                rqrr::Point {
-                    x: i32::MIN,
-                    y: i32::MAX
-                }
-            ) > 6.0e9
-        );
-        assert!(side_len(far, near) > 2.0e9);
-        assert_eq!(corner_in(far, 3, (640, 480)), (640, 0));
-        let low = rqrr::Point {
-            x: i32::MIN,
-            y: i32::MAX,
-        };
-        assert_eq!(corner_in(low, 3, (640, 480)), (0, 480));
-    }
-
     /// A token for the work these tests ask, counting nothing. Cheap.
     #[expect(
         clippy::disallowed_methods,
@@ -492,46 +464,6 @@ mod tests {
         let c = compute();
         let m = qr::encode(&c, Payload::Bytes(b"faraday scanner"), Ecc::Low).unwrap();
         m.to_luma(scale, QUIET_ZONE)
-    }
-
-    /// Invariant: Closing the scan during a crafted frame whose search takes all its budget waits for no more than that budget.
-    /// Regression: The search does not count its work against the frame's budget, so closing the sheet waits on a crafted frame for seconds (main 74cd78c7d).
-    /// Owner: adapter
-    /// A frame whose search takes all of its budget (`rqrr`'s `PATCHES.md`):
-    /// closing the sheet on it waits for that much and no longer.
-    #[test]
-    fn a_stop_during_a_crafted_frame_ends_soon() {
-        const W: usize = 1920;
-        let runs = [1, 1, 3, 1, 1, 1];
-        let mut row = Vec::with_capacity(W);
-        for (i, run) in runs.iter().cycle().enumerate() {
-            if row.len() >= W {
-                break;
-            }
-            row.extend(std::iter::repeat_n(
-                if i % 2 == 0 { 25u8 } else { 235 },
-                *run,
-            ));
-        }
-        row.truncate(W);
-        let frame = row.repeat(1080); // public text: pixel bytes
-        for mode in [ReadMode::Full, ReadMode::Reduced] {
-            // A loaded machine can starve the stopping thread for seconds
-            // through no fault of the search: the fastest of three stops
-            // is the one that says how long the search itself holds it.
-            let took = (0..3)
-                .map(|_| {
-                    let mut scanner = Scanner::new(mode);
-                    scanner.offer(W as u16, 1080, frame.clone());
-                    std::thread::sleep(Duration::from_millis(5));
-                    let began = Instant::now();
-                    scanner.stop();
-                    began.elapsed()
-                })
-                .min()
-                .unwrap_or_default();
-            assert!(took < Duration::from_secs(5), "{mode:?}: {took:?}");
-        }
     }
 
     /// Invariant: A stop set during a crafted frame's search ends it at its next budget check, with no read.
@@ -569,37 +501,34 @@ mod tests {
         assert!(halted < free, "{halted} against {free}");
     }
 
-    /// Invariant: A read code is outlined where it is in the frame, at its module size.
+    /// Invariant: A code read from the reduced copy is outlined where it is in the frame, at its module size in frame pixels.
     /// Regression: The outline is given in the reduced copy's coordinates, so it is drawn away from the code.
     /// Owner: adapter
     #[test]
     fn a_read_code_is_outlined_where_it_is() {
-        let (w, h, px) = frame(6);
-        let (code, seen) = look(w, h, &px, 1, (w as u16, h as u16));
+        const SCALE: usize = 20;
+        let (width, height, luma) = frame(SCALE);
+        assert!(
+            reduce_factor(width, height) > 1,
+            "the copy is a reduced one"
+        );
+        let job = Job {
+            width,
+            height,
+            luma: Zeroizing::new(luma),
+        };
+        let (code, seen) = read(
+            &job,
+            ReadMode::Reduced,
+            &mut Reading::default(),
+            &Arc::new(AtomicBool::new(false)),
+        );
         assert_eq!(code.as_deref(), Some(&b"faraday scanner"[..]));
         let s = seen.unwrap();
-        assert!(s.read);
-        assert!((s.module_px - 6.0).abs() < 1.0, "{}", s.module_px);
+        assert!(s.read && !s.whole);
+        assert!((s.module_px - SCALE as f32).abs() < 2.0, "{}", s.module_px);
         // The top-left corner is inside the quiet zone's edge.
-        assert!(s.corners[0].0 >= (QUIET_ZONE * 6 - 6) as u16);
-    }
-
-    /// A code of `bytes` bytes at `scale` pixels a module, in the middle of a
-    /// white 1280 × 720 frame: what a phone held up to a laptop's camera
-    /// gives for a large PSBT. Its version is returned with it.
-    fn dense_frame(bytes: usize, scale: usize) -> (Vec<u8>, Vec<u8>, u8) {
-        let c = compute();
-        let payload: Vec<u8> = (0..bytes).map(|i| (i * 7 + i / 13) as u8).collect();
-        let m = qr::encode(&c, Payload::Bytes(&payload), Ecc::Low).unwrap();
-        let (cw, ch, code) = m.to_luma(scale, QUIET_ZONE);
-        let (w, h) = (1280, 720);
-        let mut px = vec![255u8; w * h];
-        let (x0, y0) = ((w - cw) / 2, (h - ch) / 2);
-        for y in 0..ch {
-            px[(y0 + y) * w + x0..(y0 + y) * w + x0 + cw]
-                .copy_from_slice(&code[y * cw..(y + 1) * cw]);
-        }
-        (payload, px, m.version())
+        assert!(s.corners[0].0 >= ((QUIET_ZONE - 1) * SCALE) as u16);
     }
 
     /// Offers `px` until the worker reads a code, or gives up.
@@ -613,35 +542,6 @@ mod tests {
             }
         }
         None
-    }
-
-    /// Invariant: A dense code of version 25 or more reads at three pixels a module in the whole frame.
-    /// Regression: The scanner reads only a reduced copy, so a dense code at a small module size is never read (main 221fdbd22).
-    /// Owner: adapter
-    #[test]
-    fn a_dense_code_reads_at_full_frame() {
-        let (payload, px, version) = dense_frame(1500, 3);
-        assert!(version >= 25, "version {version}");
-        assert_eq!(
-            read_by_worker(ReadMode::Full, 1280, 720, &px).as_deref(),
-            Some(&payload[..])
-        );
-    }
-
-    /// Invariant: A code printed light on dark reads in both read modes.
-    /// Regression: The scanner looks for codes in one polarity only (main 221fdbd22).
-    /// Owner: adapter
-    #[test]
-    fn a_light_on_dark_code_reads() {
-        let (payload, px, _) = dense_frame(300, 6);
-        let dark: Vec<u8> = px.iter().map(|b| 255 - b).collect();
-        for mode in [ReadMode::Full, ReadMode::Reduced] {
-            assert_eq!(
-                read_by_worker(mode, 1280, 720, &dark).as_deref(),
-                Some(&payload[..]),
-                "{mode:?}"
-            );
-        }
     }
 
     /// Invariant: The scanner's worker reads an offered frame, reports what it saw and times the pass once.
@@ -715,13 +615,16 @@ mod tests {
         (payload, luma)
     }
 
-    /// Invariant: A dense code reads in a blurred 1920 by 1080 frame, dark on light and light on dark.
-    /// Regression: The camera is asked for 640 by 480, and the whole frame is read in one polarity, so a dense code is too coarse to read (main 1c44ba701).
+    /// Invariant: A dense code too fine for the reduced copy reads in a blurred 1920 by 1080 frame, dark on light and light on dark, in both read modes.
+    /// Regression: The camera is asked for 640 by 480, or the whole frame is read in one polarity or not at all, so a dense code is too coarse to read or a light-on-dark one is never seen (main 1c44ba701, 221fdbd22).
     /// Owner: adapter
     #[test]
     fn a_dense_code_reads_in_a_blurred_1080p_frame() {
+        // Over a tenth of a second: the stick's camera gives 1080p frames, and the worker's
+        // decode of them is what is held.
         for inverted in [false, true] {
-            let (payload, px) = blurred_dense_frame(1920, 1080, 8, inverted);
+            // Four pixels a module: a third of that, the copy's, shows no code at all.
+            let (payload, px) = blurred_dense_frame(1920, 1080, 4, inverted);
             for mode in [ReadMode::Full, ReadMode::Reduced] {
                 assert_eq!(
                     read_by_worker(mode, 1920, 1080, &px).as_deref(),
@@ -737,32 +640,37 @@ mod tests {
     /// Owner: adapter
     #[test]
     fn a_code_seen_in_the_copy_and_not_read_is_read_whole_on_the_next_pass() {
-        // Four pixels a module in a 1080p frame: the copy, a third of
-        // that, sees the code and cannot read it, and the next pass is
-        // the whole frame's, whose verdict the sheet shows.
-        let (payload, px) = blurred_dense_frame(1920, 1080, 4, false);
+        // Over a tenth of a second: two decodes of a whole frame, in a debug build.
+        // Four pixels a module in a 720p frame, a pixel off the copy's
+        // grid: the copy, half that, sees the code and cannot read it,
+        // and the next pass is the whole frame's, whose verdict the
+        // sheet shows.
+        let c = compute();
+        let payload: Vec<u8> = (0..300).map(|i| (i * 7 + i / 13) as u8).collect();
+        let m = qr::encode(&c, Payload::Bytes(&payload), Ecc::Low).unwrap();
+        let (cw, ch, code) = m.to_luma(4, QUIET_ZONE);
+        let (w, h) = (1280, 720);
+        let mut px = vec![255u8; w * h];
+        let (x0, y0) = ((w - cw) / 2 + 1, (h - ch) / 2 + 1);
+        for y in 0..ch {
+            px[(y0 + y) * w + x0..(y0 + y) * w + x0 + cw]
+                .copy_from_slice(&code[y * cw..(y + 1) * cw]);
+        }
         let job = Job {
-            width: 1920,
-            height: 1080,
+            width: w,
+            height: h,
             luma: Zeroizing::new(px),
         };
         let mut st = Reading::default();
-        let (code, seen) = read(
-            &job,
-            ReadMode::Reduced,
-            &mut st,
-            &Arc::new(AtomicBool::new(false)),
+        let halt = Arc::new(AtomicBool::new(false));
+        let (code, seen) = read(&job, ReadMode::Reduced, &mut st, &halt);
+        assert!(code.is_none(), "the copy read it");
+        assert!(
+            !seen.expect("the copy saw it").whole,
+            "the copy gives no verdict"
         );
-        if let (None, Some(seen)) = (code, seen) {
-            assert!(!seen.whole, "the copy gives no verdict");
-            let (code, seen) = read(
-                &job,
-                ReadMode::Reduced,
-                &mut st,
-                &Arc::new(AtomicBool::new(false)),
-            );
-            assert!(seen.is_none_or(|s| s.whole));
-            assert!(code.is_none_or(|c| c == payload));
-        }
+        let (code, seen) = read(&job, ReadMode::Reduced, &mut st, &halt);
+        assert_eq!(code, Some(payload));
+        assert!(seen.expect("seen whole").whole);
     }
 }

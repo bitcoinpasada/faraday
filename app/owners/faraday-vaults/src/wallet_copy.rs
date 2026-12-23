@@ -10,7 +10,7 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
     self, CopyAsk, CopyStop, PutRefusal, VaultRecord, WalletCopied, WalletCopy, read_vault,
-    vault_others, vault_token, vault_tokens,
+    vault_holds, vault_others, wallet_same,
 };
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys::fp_text;
@@ -63,8 +63,18 @@ struct Copy<'a> {
 }
 
 impl Copy<'_> {
-    /// Whether `p` is the wallet's own policy, by its id (its checksum for a flow that kept none).
+    /// Whether `p` is the wallet's own policy, in any order of its keys (by its checksum for a flow
+    /// that kept no other name of it).
     fn ours(&self, p: &WalletPolicy) -> bool {
+        match &self.ask.same {
+            Some(same) => *same == wallet_same(p),
+            None => *self.ask.checksum == *p.checksum(),
+        }
+    }
+
+    /// Whether `p` is the wallet's policy with its keys in the order the answers number its seeds in:
+    /// a plan kept for another order is not written over as if it were in this one.
+    fn in_order(&self, p: &WalletPolicy) -> bool {
         match self.ask.id {
             Some(id) => id == p.id(),
             None => *self.ask.checksum == *p.checksum(),
@@ -176,7 +186,7 @@ fn gather(
     let plan = copy
         .holders
         .iter()
-        .find_map(|&h| held_plan(&state.open.store, c, h, &|p| copy.ours(p)));
+        .find_map(|&h| held_plan(&state.open.store, c, h, &|p| copy.in_order(p)));
     // Every added vault is open, and none keeps shares the copy would drop, before any is asked
     // about or read for what it lacks.
     let mut added = Vec::new();
@@ -196,10 +206,10 @@ fn gather(
         }
         added.push((v, id));
     }
-    let network = cx.view.session.keys().network();
+    let keys = cx.view.session.keys();
     for v in &ask.vaults {
         if let Some(id) = open_as(state, &v.id) {
-            let read = read_vault(&state.open.store, c, network, id, &|t| {
+            let read = read_vault(&state.open.store, c, keys, id, &|t| {
                 faraday_intake::wallet::described(c, t)
             });
             copy.reads.push((id, read));
@@ -225,18 +235,21 @@ fn gather(
         let kept = ask.before.iter().find(|(salt, _)| *salt == v.id);
         let before = match kept {
             Some((_, tokens)) => tokens.clone(),
-            None => vault_tokens(&state.open.store, id, copy.reads(id)),
+            None => {
+                let all = vault_holds(copy.reads(id));
+                all.iter().map(|h| h.name.to_text()).collect()
+            }
         };
         let others = vault_others(copy.reads(id), &|p| copy.ours(p));
         seeds(state, &copy, v.number, &mut w, cx)?;
         description(state, &copy, v.number, &mut w)?;
-        // Only what this flow put into the vault is taken out: never what it held before, never a
-        // key while it holds a record of another wallet.
-        let records = state.open.store.records(id);
+        // Only what this flow put into the vault is taken out, and only while its secret is held
+        // elsewhere too: never what it held before, never a key while it holds a record of another
+        // wallet.
         w.out.retain(|&at| {
             copy.reads(id).iter().find(|r| r.at == at).is_some_and(|r| {
-                let token = records.get(at).and_then(|x| vault_token(x, r));
-                !token.is_some_and(|t| before.contains(&t))
+                let held = r.held.as_ref();
+                held.is_some_and(|h| h.beside && !before.contains(&h.name.to_text()))
                     && !(r.kind == kind::KEY && !others.is_empty())
             })
         });
@@ -445,7 +458,7 @@ fn plan_record(
     (record, policy): (&Record, &WalletPolicy),
     w: &mut Work,
 ) {
-    let ours = |p: &WalletPolicy| copy.ours(p);
+    let ours = |p: &WalletPolicy| copy.in_order(p);
     let there = places(&state.open.store, copy.c, w.vault, policy, &ours);
     let keeps = copy.ask.answers.keeps_plan(n);
     let stale = !keeps || there.iter().any(|(_, other)| *other);
@@ -504,7 +517,7 @@ fn asks(copy: &Copy<'_>, work: &[Work]) -> Vec<CopyAsk> {
 fn rewritten(state: &State, copy: &Copy<'_>, v: VaultId, at: usize, text: &str) -> Option<Text> {
     let r = state.open.store.records(v).get(at)?;
     let d = WalletPolicy::parse_any(copy.c, r.public_text(field::PLAN_WALLET)?).ok()?;
-    if r.kind() != kind::PLAN || !copy.ours(&d) {
+    if r.kind() != kind::PLAN || !copy.in_order(&d) {
         return None;
     }
     let old = r.public_text(field::PLAN_ANSWERS);
@@ -566,7 +579,7 @@ fn fits(state: &mut State, copy: &Copy<'_>, work: &[Work]) -> Result<(), CopySto
         };
         let mut made: Vec<Staged> = Vec::new();
         for r in reads.iter().filter(|r| r.kind == kind::PLAN) {
-            let ours = r.policy.as_ref().is_some_and(|p| copy.ours(p));
+            let ours = r.policy.as_ref().is_some_and(|p| copy.in_order(p));
             if !ours || out.contains(&r.at) {
                 continue;
             }
@@ -625,7 +638,16 @@ fn write(
             changed.push(w.vault);
         }
         for at in w.out.into_iter().rev() {
-            state.open.store.remove(w.vault, at);
+            // Asked again as each goes: of two added vaults that hold one key, each was the other's
+            // second copy, and the last one stays.
+            let store = &mut state.open.store;
+            let key = store
+                .records(w.vault)
+                .get(at)
+                .is_some_and(|r| r.kind() == kind::KEY);
+            if !key || store.held_beside(c, cx.view.session.keys(), w.vault, at) {
+                store.remove(w.vault, at);
+            }
         }
         for add in w.add {
             // Every vault was checked to take its records: none is refused here.

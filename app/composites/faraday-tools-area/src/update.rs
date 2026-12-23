@@ -5,7 +5,6 @@ use faraday_kernel::{
 };
 use faraday_lightning::Lightning;
 use faraday_ots_check::OtsCheck;
-use faraday_port::event::Key;
 
 use crate::needs::{Need, need};
 use faraday_text::Text;
@@ -110,39 +109,6 @@ fn ots_check_out(out: faraday_ots_check::Out) -> Route<Msg, Out> {
             Route::To(Msg::Asked(Ask::Scan(Asker::OtsCheck, scan)))
         }
     }
-}
-
-/// A key typed on a page goes to the feature whose field that page holds. Lightning's field is the words' on its words card, as `main` routed it; its other
-/// cards have none, and the passphrase has no key route here.
-fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    field_key(state, page, key, cx)
-}
-
-/// A key for the field of a feature's page.
-fn field_key(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let msg = match page {
-        Page::Tools => Msg::Calculators(FlowMsg::Own(faraday_calculators::Own::Field(
-            faraday_text_field::Msg::Key(key),
-        ))),
-        Page::OtsCheck => Msg::OtsCheck(FlowMsg::Own(faraday_ots_check::Own::Field(
-            faraday_text_field::Msg::Key(key),
-        ))),
-        Page::Invoice => Msg::Lightning(faraday_lightning::Msg::Invoice(FlowMsg::Own(
-            faraday_lightning::InvoiceOwn::Field(faraday_text_field::Msg::Key(key)),
-        ))),
-        Page::Lightning => match state.lightning.lightning_step() {
-            faraday_lightning::LightningStep::Words => {
-                Msg::Lightning(faraday_lightning::Msg::Lightning(FlowMsg::Own(
-                    faraday_lightning::LightningOwn::Words(faraday_text_field::Msg::Key(key)),
-                )))
-            }
-            faraday_lightning::LightningStep::Source | faraday_lightning::LightningStep::Node => {
-                return Effects::none();
-            }
-        },
-        Page::Catalog => return Effects::none(),
-    };
-    Tools::update(state, msg, cx)
 }
 
 /// A tile of a child opens that child on its tool or page.
@@ -267,7 +233,6 @@ impl Feature for Tools {
             Msg::Press(
                 press @ (Press::Calculators(_) | Press::Lightning(_) | Press::OtsCheck(_)),
             ) => Self::update(state, Msg::from(press), cx),
-            Msg::Key(page, key) => typed(state, page, key, cx),
             Msg::Asked(Ask::Reveal(gate)) => {
                 state.asked.ask_reveal(gate);
                 Effects::none().out(Out::Reveal(gate))
@@ -370,7 +335,6 @@ impl Feature for Tools {
             | Msg::Lightning(_)
             | Msg::OtsCheck(_)
             | Msg::Press(_)
-            | Msg::Key(..)
             | Msg::Asked(_)
             | Msg::Cleared(_)
             | Msg::Scanned(_)

@@ -2,7 +2,7 @@
 //! copy item. The camera is not routed on the device yet (`Device::fact` drops its stream and the
 //! product drops `Out::Camera`), so the runtime cannot read a code: as in `sweep_left`, the app is
 //! driven as the runtime drives it, by its messages, the camera's read sent as the scan feature's
-//! `Msg::Streaming` and `Msg::Code`. Every press is one the product's screen draws.
+//! `Msg::Answered` and `Msg::Code`. Every press is one the product's screen draws.
 
 use faraday_app_test::{TestView, hits_of, seen, texts_of};
 use faraday_backup::board::{BoardPress, Thing, Zone};
@@ -187,6 +187,13 @@ pub(super) fn at_the_copy_with(cx: &Ctx<'_>, plan: &[BoardPress]) -> DeviceApp {
     state
 }
 
+/// The camera's answer to the ask the scan waits on: `stream` runs. A test that scans more than
+/// once does not know which ask that is, so each is answered; one no longer waited on is late, and
+/// changes nothing while the scan's own stream runs.
+pub(super) fn camera_starts(stream: AskId) -> impl Iterator<Item = faraday_scan::Msg> {
+    (1..=4).map(move |n| faraday_scan::Msg::Answered(faraday_app_test::nth_ticket(n), Ok(stream)))
+}
+
 /// Presses Scan my copy, and the camera reads `code` in the stream it named.
 pub(super) fn scan_reads(state: &mut DeviceApp, cx: &Ctx<'_>, code: Vec<u8>) {
     press(state, cx, own(faraday_backup::Press::CopyScan));
@@ -195,7 +202,9 @@ pub(super) fn scan_reads(state: &mut DeviceApp, cx: &Ctx<'_>, code: Vec<u8>) {
         generation: 1,
         n: 1,
     };
-    send(state, scan(faraday_scan::Msg::Streaming(stream)), cx);
+    for answer in camera_starts(stream) {
+        send(state, scan(answer), cx);
+    }
     let code = Bytes::new(code);
     send(state, scan(faraday_scan::Msg::Code { stream, code }), cx);
 }

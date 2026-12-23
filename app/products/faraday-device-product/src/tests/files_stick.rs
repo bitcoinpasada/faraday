@@ -84,7 +84,7 @@ fn with_the_stick_in_a_files_menu_reaches_decode() {
     let psbt = faraday_testkit::unsigned(&testkit).expect("the unsigned spend");
     let kit = kit("decode", &[("spend.psbt", psbt)]);
     let mut run = on_files(&kit);
-    run.touch_where(visit(|p| matches!(p, Visit::Copy)));
+    run.touch_where(visit(|p| matches!(p, Visit::Copy(_))));
     run.rest();
     tab(&mut run, false);
     run.touch_where(visit(|p| matches!(p, Visit::FileMenu(_))));
@@ -140,7 +140,7 @@ fn delete_from_the_stick_deletes_that_file_alone() {
     let drawn = |run: &Run, name: &str| run.texts().iter().any(|t| t == name);
     assert!(drawn(&run, "first.txt") && drawn(&run, "second.txt"));
     run.touch_where(visit(
-        |p| matches!(p, Visit::Menu(_, n) if n.as_str() == "first.txt"),
+        |p| matches!(p, Visit::Menu(_, _, n) if n.as_str() == "first.txt"),
     ));
     assert_eq!(run.sheets(), 1, "the file's menu is a sheet over Files");
     run.touch_where(visit(|p| matches!(p, Visit::DeleteOne)));
@@ -195,7 +195,7 @@ fn the_small_panel_shows_one_card_under_its_tabs() {
     let mut run = on_files(&kit);
     let on_stick = visit(|p| matches!(p, Visit::Menu(..)));
     let in_faraday = visit(|p| matches!(p, Visit::FileMenu(_)));
-    run.touch_where(visit(|p| matches!(p, Visit::Copy)));
+    run.touch_where(visit(|p| matches!(p, Visit::Copy(_))));
     run.rest();
     assert!(drawn_where(&run, &on_stick) && !drawn_where(&run, &in_faraday));
     tab(&mut run, false);
@@ -234,7 +234,7 @@ fn the_small_panel_shows_one_card_under_its_tabs() {
 fn the_stick_tab_chosen_with_no_stick_in_stays_as_the_clock_runs() {
     let kit = kit("tick", &[("note.txt", b"note".to_vec())]);
     let mut run = on_files(&kit);
-    run.touch_where(visit(|p| matches!(p, Visit::Copy)));
+    run.touch_where(visit(|p| matches!(p, Visit::Copy(_))));
     run.rest();
     run.fixtures
         .input(&[Scripted::Stick(StickId(Text::of("stick")), false)]);
@@ -269,7 +269,7 @@ fn a_wide_window_holds_in_faraday_left_of_the_stick() {
     let mut run = Run::start_kit(&kit.0, 1400, 900, 96);
     run.watch_text();
     open_files(&mut run);
-    run.touch_where(visit(|p| matches!(p, Visit::Copy)));
+    run.touch_where(visit(|p| matches!(p, Visit::Copy(_))));
     run.rest();
     let in_faraday = visit(|p| matches!(p, Visit::FileMenu(_)));
     let on_stick = visit(|p| matches!(p, Visit::Menu(..)));

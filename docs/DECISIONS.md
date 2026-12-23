@@ -78,7 +78,7 @@ Read this table, then only the decision you need.
 | [F59](history/decisions/F59.md) | APK signing is switched off in the app; its code stays | 2026-10-20 | Replaced by F99 | signing |
 | [F60](decisions/F60.md) | The boot sheet is a picker; a file row offers a vault only while one is open | 2026-10-20 | Amended by F62, F130 | stick |
 | [F61](history/decisions/F61.md) | Faraday Desktop is published again, testnet only for real seeds | 2026-10-20 | Superseded by F81 and F126 | release |
-| [F62](decisions/F62.md) | Unlocking a vault asks what to load | 2026-10-20 | Amended by F280 | vault |
+| [F62](decisions/F62.md) | Unlocking a vault asks what to load | 2026-10-20 | Amended by F280, F362 | vault |
 | [F63](decisions/F63.md) | Sign a file signs from a sheet that shows the time | 2026-10-20 | Active | signing |
 | [F64](decisions/F64.md) | Other wallets' formats, the less common under More options | 2026-10-20 | Active | wallets |
 | [F65](history/decisions/F65.md) | Upstream's code taken in house: a soft fork | 2026-10-20 | Replaced by F72 | repository |
@@ -368,3 +368,5 @@ Read this table, then only the decision you need.
 | [F358](decisions/F358.md) | Finishing a flow lands on Home with what it made marked, backing out returns where it began, and a thing's options are Tools filtered to it | 2026-12-10 | Active | design |
 | [F359](decisions/F359.md) | A flow on the step-flow runner resumes at its first step not done, with everything it was given kept | 2026-12-10 | Active | design |
 | [F360](decisions/F360.md) | One testing standard: a test stays only if it can say what it guards, what would break it and that no other test would, and lints hold the form of the suite | 2026-12-17 | Active | repository |
+| [F361](decisions/F361.md) | A string of a rotated codex32 set stays in a vault, named, while its key is not loaded, and goes once it is | 2026-12-22 | Active | backup |
+| [F362](decisions/F362.md) | A wallet's chart offers Load with a passphrase for every key not here, short of keys or not | 2026-12-22 | Active | vault |

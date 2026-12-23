@@ -88,39 +88,37 @@ mod tests {
         }
     }
 
-    /// Invariant: A planted secret's words still drawn at the frame after a page is left fail the run.
-    /// Regression: The check reads no frame, or the frame before the event, so a page that keeps a secret on leaving passes.
+    /// Invariant: A planted secret, its whole phrase or one of its words alone, still drawn at the frame after a page left, a sheet closed, a lock or a hide fails the run; with no such event it does not.
+    /// Regression: One of the events is not read, or a word in a word-list cell is not looked for, so a screen that keeps a secret passes; or a seed on show fails the tour that shows it.
     /// Owner: root
     #[test]
-    fn a_secret_still_drawn_after_a_page_is_left_fails() {
+    fn a_secret_still_drawn_after_an_event_fails() {
         let words = test_seeds()[0].words;
+        let word = words.split_whitespace().next().unwrap_or_default();
+        for text in [words, word] {
+            let before = showing(text, 1);
+            assert!(check(Some(&before), &showing(text, 1), "shown").is_ok());
+
+            let left = showing(text, 2);
+            assert!(check(Some(&before), &left, "left").is_err(), "{text}");
+            let mut under = showing(text, 1);
+            under.sheets = vec![(String::from("seed.Sheet"), 0)];
+            assert!(check(Some(&under), &before, "closed").is_err(), "{text}");
+            for mark in [Mark::LockBegun, Mark::Hides] {
+                let mut marked = showing(text, 1);
+                marked.marks = vec![mark];
+                assert!(check(Some(&before), &marked, "marked").is_err(), "{text}");
+            }
+        }
         let before = showing(words, 1);
-        let after = showing(words, 2);
-        assert!(check(Some(&before), &after, "left").is_err());
-        let clean = showing("Home", 2);
-        assert!(check(Some(&before), &clean, "left").is_ok());
+        assert!(check(Some(&before), &showing("Home", 2), "left").is_ok());
     }
 
-    /// Invariant: The check reads a frame only after an event it knows: the same secret on a frame with no lock, hide or change of page is not a hit.
-    /// Regression: The check fails every frame that shows a secret, so a seed on show fails the tour that shows it.
+    /// Invariant: A kept image of a frame that showed a secret, still kept after an event, fails the run.
+    /// Regression: Only the drawn text is read, so an eye that closes over a frosted or faded copy passes.
     /// Owner: root
     #[test]
-    fn a_secret_on_show_with_no_event_is_not_a_hit() {
-        let words = test_seeds()[0].words;
-        let a = showing(words, 1);
-        let b = showing(words, 1);
-        assert!(check(Some(&a), &b, "shown").is_ok());
-    }
-
-    /// Invariant: A hiding press's frame is read: a secret still drawn after it, or a kept image that held one, fails.
-    /// Regression: The hide mark is ignored, so an eye that closes but leaves the words or a frosted copy passes.
-    /// Owner: root
-    #[test]
-    fn a_hide_that_leaves_a_secret_or_a_kept_image_fails() {
-        let words = test_seeds()[1].words;
-        let mut still = showing(words, 1);
-        still.marks = vec![Mark::Hides];
-        assert!(check(None, &still, "hide").is_err());
+    fn a_kept_image_of_a_secret_after_a_hide_fails() {
         let mut kept = showing("Home", 1);
         kept.marks = vec![Mark::Hides];
         kept.kept = vec![KeptLook { secret: true }];

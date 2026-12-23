@@ -16,6 +16,7 @@ impl Worded for Refusal {
     fn words(&self, _show: &Show<'_>) -> Line {
         match self {
             Refusal::StickIn => Line::Fixed(EN.read_need_no_stick),
+            Refusal::ReadOnly => Line::Fixed(EN.vault_error_read_only),
         }
     }
 }

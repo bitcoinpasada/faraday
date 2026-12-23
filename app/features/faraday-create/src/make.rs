@@ -8,7 +8,7 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, View, WalletId};
 use faraday_keys::Spec;
-use faraday_present::confirm::WalletConfirm;
+use faraday_present::confirm;
 use faraday_text::Text;
 
 use crate::draft::{Made, Paths, Source};
@@ -74,9 +74,10 @@ impl MakeWallet {
 
     /// Every check of the make that costs nothing, in one place: Keys' Continue is drawn from it
     /// and `make` runs it first. The Vault question unanswered (its vault closed), the backup
-    /// form, a slot left empty or for later, a chosen key no longer in the session, and the same
-    /// key twice where the slots show it without a derivation (one key chosen twice, one cosigner
-    /// key pasted twice).
+    /// form, a slot left empty or for later, a chosen key no longer in the session, what the person
+    /// has begun for a slot and not finished (a passphrase typed, a key being made, a vault's key
+    /// loading), which the make would drop, and the same key twice where the slots show it without
+    /// a derivation (one key chosen twice, one cosigner key pasted twice).
     pub(crate) fn cheap_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         let d = &self.draft;
         if d.vault.answer().is_none() {
@@ -99,8 +100,8 @@ impl MakeWallet {
                 Source::Cosigner(_) => None,
             }
         });
-        if refused.is_some() {
-            return refused;
+        if let Some(why) = refused.or_else(|| self.unfinished()) {
+            return Some(why);
         }
         let here: Vec<Fingerprint> = d
             .slots
@@ -129,6 +130,19 @@ impl MakeWallet {
             .then_some(Refusal::Cosigner(CosignerRefusal::SameKeyTwice))
     }
 
+    /// What the person has begun for a slot that holds a key and not finished: the wallet waits for
+    /// it, as it would be made of the key the slot holds and drop what is begun.
+    fn unfinished(&self) -> Option<Refusal> {
+        if self.pass_typed() {
+            return Some(Refusal::PassphraseTyped);
+        }
+        let making = self.card.as_ref().map(|c| c.slot);
+        if let Some(slot) = making.filter(|k| self.being_made(*k)) {
+            return Some(Refusal::BeingMade(slot));
+        }
+        self.flight.load.as_ref().map(|l| Refusal::Loading(l.slot))
+    }
+
     /// Keys' Continue: the wallet the slots make, added to the session. The step runs until the
     /// session answers.
     pub(crate) fn make(&mut self, cx: &Ctx<'_>) -> Result<FlowFx<MakeWallet>, Refusal> {
@@ -139,8 +153,6 @@ impl MakeWallet {
         self.flight.addresses = first_addresses(cx, &policy);
         self.flight.known = cx.view.session.wallets().iter().map(|w| w.id).collect();
         self.flight.child = self.child_key(cx);
-        // A vault key's load still out fills nothing once the wallet is being made.
-        self.void_load();
         self.flight.adding = true;
         self.failed = None;
         // The session checks the wallet against its keys and network.
@@ -178,16 +190,14 @@ impl MakeWallet {
             // Held for its sheet: the hold there runs the make again. Its rows are worked out
             // once, here; the sheet stands only while the slots hold what it lists. No reason is
             // shown beside the sheet while the wallet waits for the hold.
-            Err(AddRefusal::Unconfirmed(confirm)) => {
+            Err(AddRefusal::Unconfirmed(held)) => {
                 self.failed = None;
-                let sheet = WalletConfirm::of(cx, confirm);
                 self.confirm = Some(Standing {
-                    ticks: vec![false; sheet.keys().len()],
-                    sheet,
+                    sheet: confirm::Standing::of(confirm::WalletConfirm::of(cx, held)),
                     slots: self.draft.slots.clone(),
                 });
             }
-            Err(other) => self.failed = Some(Refusal::Session(Box::new(other))),
+            Err(other) => self.refuse(Refusal::Session(Box::new(other))),
         }
         FlowFx::<MakeWallet>::none()
     }
@@ -198,12 +208,8 @@ impl MakeWallet {
             return FlowFx::<MakeWallet>::none();
         };
         self.flight.adding = true;
-        self.flight.unchecked = standing.sheet.unchecked(&standing.ticks);
-        let confirm = standing.sheet.into_confirm();
-        self.flight.ticked = standing
-            .ticks
-            .contains(&true)
-            .then(|| (Box::new(confirm.policy.clone()), standing.ticks));
+        let (confirm, vouched) = standing.sheet.held();
+        self.flight.vouched = vouched;
         FlowFx::<MakeWallet>::none().change(ConfirmWallet(confirm), false, |_, done| {
             FlowMsg::Own(Own::Confirmed(done))
         })
@@ -215,8 +221,7 @@ impl MakeWallet {
         cx: &Ctx<'_>,
     ) -> FlowFx<MakeWallet> {
         self.flight.adding = false;
-        let ticked = self.flight.ticked.take();
-        let unchecked = core::mem::take(&mut self.flight.unchecked);
+        let confirm::Vouched { unchecked, ticked } = core::mem::take(&mut self.flight.vouched);
         match done {
             Ok(id) => {
                 let name = cx
@@ -235,7 +240,7 @@ impl MakeWallet {
                     None => fx,
                 };
             }
-            Err(why) => self.failed = Some(Refusal::Keys(why)),
+            Err(why) => self.refuse(Refusal::Keys(why)),
         }
         FlowFx::<MakeWallet>::none()
     }
@@ -303,8 +308,11 @@ impl MakeWallet {
         self.flight.marking = false;
         // Check stays open, its foot now Back up now (WALLETS, Make a new wallet).
         match (done, self.draft.made.as_mut()) {
-            (Ok(()), Some(made)) => made.checked = true,
-            (Err(why), _) => self.failed = Some(Refusal::Keys(why)),
+            (Ok(()), Some(made)) => {
+                made.checked = true;
+                self.failed = None;
+            }
+            (Err(why), _) => self.refuse(Refusal::Keys(why)),
             (Ok(()), None) => {}
         }
         FlowFx::<MakeWallet>::none()
@@ -371,7 +379,7 @@ impl MakeWallet {
         self.flight.removing = false;
         match done {
             Ok(()) => self.taken_back(),
-            Err(why) => self.failed = Some(Refusal::Keys(why)),
+            Err(why) => self.refuse(Refusal::Keys(why)),
         }
         FlowFx::<MakeWallet>::none()
     }

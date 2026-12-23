@@ -10,8 +10,12 @@ use faraday_bip::keys::Network;
 use faraday_kernel::session::{Follow, Followed, ReadFile};
 use faraday_kernel::{CarryName, CarryValue, Ctx, FileId, FlowFx, FlowMsg, Losses, Public, Ticket};
 use faraday_port::bytes::Bytes;
+use faraday_present::confirm::given_checksum;
 use faraday_text::{Text, text};
 
+use crate::config::Unread;
+use crate::state::Described;
+use crate::vault_sheets::FromVaults;
 use crate::{NotRead, Out, Own, Restore, Step};
 
 /// What a move carries of Restore: put only in the build that answered `Moves`.
@@ -22,11 +26,13 @@ const VERSION: &str = "wallet\t1";
 
 /// A whole description of another network, as a move carries it: public values only.
 #[derive(Public, PartialEq, Eq)]
-pub(crate) struct Kept {
+pub struct Kept {
     /// The wallet's descriptor with its checksum: public keys and their origins.
     pub(crate) descriptor: Text,
     /// The name the description carried.
     pub(crate) name: Option<Text>,
+    /// The checksum the description gave, which its confirmation sheet shows as given.
+    pub(crate) given: Option<Text>,
 }
 
 /// A field the entry can hold: no tab and no line break.
@@ -46,6 +52,9 @@ impl CarryValue for Kept {
         if let Some(name) = self.name.as_deref().and_then(field) {
             out.push_str(&text!("\nname\t{name}"));
         }
+        if let Some(given) = self.given.as_deref().and_then(field) {
+            out.push_str(&text!("\ngiven\t{given}"));
+        }
         out.push_str("\n");
         Bytes::new(out.as_bytes().to_vec())
     }
@@ -56,17 +65,19 @@ impl CarryValue for Kept {
         if lines.next()? != VERSION {
             return None;
         }
-        let (mut descriptor, mut name) = (None, None);
+        let (mut descriptor, mut name, mut given) = (None, None, None);
         for line in lines {
             match line.split_once('\t')? {
                 ("descriptor", d) if descriptor.is_none() => descriptor = Some(Text::of(field(d)?)),
                 ("name", n) if name.is_none() => name = Some(Text::of(field(n)?)),
+                ("given", g) if given.is_none() => given = Some(Text::of(field(g)?)),
                 _ => return None,
             }
         }
         Some(Kept {
             descriptor: descriptor?,
             name,
+            given,
         })
     }
 }
@@ -132,6 +143,7 @@ impl Restore {
             self.begin_again();
         }
         self.account_ask = None;
+        self.confirm = None;
         self.close_field();
         self.problem = None;
         self.at = Step::Seeds;
@@ -141,25 +153,36 @@ impl Restore {
     /// Files' Restore from the share files (`main`'s `restore_open_on_shares`): a restore still
     /// without its description keeps the pieces it has, any other begins again; Description opens
     /// and each file is read in turn.
-    pub(crate) fn sheets(&mut self, ids: Vec<FileId>) -> FlowFx<Restore> {
-        if self.made.is_some() || self.described.is_some() || self.done[Step::Seeds.index()] {
+    pub(crate) fn sheets(&mut self, ids: Vec<FileId>, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        // A wallet the vaults made whole is no answer of the person's: their pieces stay.
+        if self.made.is_some()
+            || !self.on_the_vaults() && (self.described.is_some() || self.done[Step::Seeds.index()])
+        {
             self.begin_again();
         }
         self.account_ask = None;
         self.close_field();
-        if self.vault.answer().is_some() {
+        self.wallet_changed();
+        if self.vault.answer().is_some() && !self.on_the_vaults() {
             self.at = Step::Description;
         }
         self.sheets = ids;
-        self.next_sheet()
+        self.sheet_unread = None;
+        self.next_sheet(cx)
     }
 
     /// The next share file's bytes asked for; none once every one was read, or the pieces say the
-    /// whole wallet.
-    fn next_sheet(&mut self) -> FlowFx<Restore> {
-        if self.sheets.is_empty() || self.described.is_some() {
+    /// whole wallet. Where they do not, the open vaults are asked (`ask_vaults`), and, where that
+    /// leaves it short still, why the first file that gave nothing did not is said too.
+    fn next_sheet(&mut self, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        if self.sheets.is_empty() || (self.described.is_some() && !self.on_the_vaults()) {
             self.sheets.clear();
-            return FlowFx::<Restore>::none();
+            self.ask_vaults(cx);
+            let fx = FlowFx::<Restore>::none();
+            return match self.sheet_unread.take() {
+                Some(why) if self.described.is_none() => fx.note(why),
+                _ => fx,
+            };
         }
         let id = self.sheets.remove(0);
         let ticket = self.reading.begin();
@@ -171,9 +194,46 @@ impl Restore {
         })
     }
 
+    /// Costs what `vault_sheets::of_vaults` costs, and a parse of the wallet it makes whole. What the
+    /// open vaults' share sheets say beside the pieces, worked out again. A wallet they make whole
+    /// is what the page stands on, the pieces staying what the person gave; the same one as before
+    /// the person's last sheet stands as it did, its slots with it. Anything else is shown on
+    /// Description while it holds. A wallet the page stands on already, whoever gave it, is not
+    /// asked about: a change of the vaults alone takes none away.
+    pub(crate) fn ask_vaults(&mut self, cx: &Ctx<'_>) {
+        let stood = self.stood.take();
+        self.from_vaults = FromVaults::Nothing;
+        if self.described.is_some() || self.made.is_some() {
+            return;
+        }
+        let open = cx.view.vaults.open();
+        let say = crate::vault_sheets::of_vaults(cx.compute, open, &self.pieces);
+        let FromVaults::Whole(policy) = say else {
+            self.from_vaults = say;
+            return;
+        };
+        if let Some((described, taken)) = stood
+            && described.policy.same_text() == policy.same_text()
+        {
+            self.described = Some(described);
+            self.taken = taken;
+            self.go_to_seeds();
+            return;
+        }
+        let network = cx.view.session.keys().network();
+        let made = Described::of(*policy, self.pieces.name(), network);
+        let taken = made.and_then(|mut described| {
+            described.from_vaults = true;
+            self.stand_on(described)
+        });
+        if let Err(why) = taken {
+            self.from_vaults = FromVaults::NotTaken(Box::new(NotRead::from(why)));
+        }
+    }
+
     /// Costs a read of the text as a piece, and a parse of the wallet once the pieces say all of
     /// it. A share file's bytes: a sheet that agrees with those read before it is kept, one of
-    /// another wallet is passed over, said only where no sheet is in hand.
+    /// another wallet, gone or no text is passed over, and said once all were read.
     pub(crate) fn sheet_read(
         &mut self,
         ticket: Ticket,
@@ -186,31 +246,42 @@ impl Restore {
         let text = got
             .as_ref()
             .and_then(|b| core::str::from_utf8(b.expose()).ok());
-        let fx = match text.map(|t| self.read_description(t, cx)) {
-            Some(Err(why)) if self.sheets.is_empty() && self.pieces.keys().is_empty() => {
-                FlowFx::<Restore>::none().note(NotRead::from(why))
-            }
-            Some(Ok(Read::Elsewhere(net, kept))) => return self.follow(net, kept),
-            Some(Ok(Read::Taken) | Err(_)) | None => FlowFx::<Restore>::none(),
+        // A file gone, or bytes that are no text, are no sheet.
+        let read = match text {
+            Some(text) => self.read_description(text, given_checksum(text), cx),
+            None => Err(Unread::Piece(faraday_codec::pieces::Refusal::NotAPiece)),
         };
-        fx.and(self.next_sheet())
+        match read {
+            Err(why) => {
+                self.sheet_unread.get_or_insert(NotRead::from(why));
+            }
+            Ok(Read::Elsewhere(net, kept)) => return self.follow(net, kept),
+            Ok(Read::Taken) => {}
+        }
+        self.next_sheet(cx)
     }
 
     /// Everything in hand goes: the flow stands on Kind as new, past the Vault question if it was
     /// answered (the answer kept), else on the question, which comes first as in every way in. What a move
-    /// would carry stays, and so do the file's tickets, so an earlier ask's answer is still
-    /// known as late.
+    /// would carry stays. No file read asked before is awaited any more, and its answer is known as
+    /// late.
     fn begin_again(&mut self) {
         let moved = self.moved.take();
-        let reading = core::mem::take(&mut self.reading);
         let vault = core::mem::take(&mut self.vault);
-        self.close_field();
-        *self = Restore::new();
+        self.end();
         self.moved = moved;
-        self.reading = reading;
         self.vault = vault;
         // An answer already given is not asked again; none is asked first, the description kept.
         self.past_vault();
+    }
+
+    /// The restore is over: Keys' field is wiped and everything in hand goes, the Vault question's
+    /// answer too. No file read asked before is awaited any more, and its answer is known as late.
+    pub(crate) fn end(&mut self) {
+        let reading = self.reading.carry();
+        self.close_field();
+        *self = Restore::new();
+        self.reading = reading;
     }
 
     /// A whole description of another network: the session follows its network first. Restore
@@ -218,11 +289,9 @@ impl Restore {
     /// when it holds none).
     pub(crate) fn follow(&mut self, net: Network, kept: Kept) -> FlowFx<Restore> {
         self.following = true;
-        FlowFx::<Restore>::none().change(
-            Follow(net, Losses::NONE),
-            (kept.descriptor, kept.name),
-            |(descriptor, name), done| FlowMsg::Own(Own::Followed(descriptor, name, done)),
-        )
+        FlowFx::<Restore>::none().change(Follow(net, Losses::NONE), kept, |kept, done| {
+            FlowMsg::Own(Own::Followed(kept, done))
+        })
     }
 
     /// The session answered `Follow`: on `Same` the description is read; on `Moves` it is kept
@@ -230,16 +299,15 @@ impl Restore {
     /// wallet is of another network.
     pub(crate) fn followed(
         &mut self,
-        descriptor: Text,
-        name: Option<Text>,
+        kept: Kept,
         answer: Result<Followed, faraday_keys::Refusal>,
         cx: &Ctx<'_>,
     ) -> FlowFx<Restore> {
         self.following = false;
         match answer {
-            Ok(Followed::Same) => self.read_followed(&descriptor, name, cx),
+            Ok(Followed::Same) => self.read_followed(kept, cx),
             Ok(Followed::Moves(_)) => {
-                self.moved = Some(Kept { descriptor, name });
+                self.moved = Some(kept);
                 FlowFx::<Restore>::none()
             }
             Err(_) => FlowFx::<Restore>::none().note(NotRead::Network),
@@ -248,18 +316,13 @@ impl Restore {
 
     /// A description the session follows now: read, and never followed again, so a session that
     /// answers `Same` and still differs refuses it.
-    fn read_followed(
-        &mut self,
-        descriptor: &str,
-        name: Option<Text>,
-        cx: &Ctx<'_>,
-    ) -> FlowFx<Restore> {
-        match self.read_description(descriptor, cx) {
+    fn read_followed(&mut self, kept: Kept, cx: &Ctx<'_>) -> FlowFx<Restore> {
+        match self.read_description(&kept.descriptor, kept.given, cx) {
             Ok(Read::Taken) => {
                 if let Some(d) = self.described.as_mut()
                     && d.name.is_none()
                 {
-                    d.name = name;
+                    d.name = kept.name;
                 }
                 FlowFx::<Restore>::none()
             }
@@ -289,7 +352,7 @@ impl Restore {
         // A flow carried across a move asks the Vault question first, as every way in does; the
         // description it carries is read and kept for the answer.
         let fx = FlowFx::<Restore>::none().out(Out::Open);
-        let again = match flow.read_description(&kept.descriptor, cx) {
+        let again = match flow.read_description(&kept.descriptor, kept.given, cx) {
             Ok(Read::Taken) => {
                 if let Some(d) = flow.described.as_mut()
                     && d.name.is_none()

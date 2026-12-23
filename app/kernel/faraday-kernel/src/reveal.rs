@@ -210,8 +210,8 @@ mod tests {
         assert!(!a.is_open(()));
     }
 
-    /// Invariant: A hide between the ask and the answer closes what is on show but keeps the ask, so the answer after it opens the key; a lock or a forget drops the ask, so the answer after it opens nothing.
-    /// Regression: The Devices sheet the ask brought up hid the page and dropped the ask, so I understand opened nothing and Show had to be pressed twice; or an answer after a lock or Left put the secret on screen.
+    /// Invariant: A hide between the ask and the answer closes what is on show but keeps the ask, so the answer after it opens the key; a lock, a stick put in or a forget drops the ask, so the answer after it opens nothing.
+    /// Regression: The Devices sheet the ask brought up hid the page and dropped the ask, so I understand opened nothing and Show had to be pressed twice; or an answer after a lock, a stick put in or Left put the secret on screen.
     /// Owner: app
     #[test]
     fn a_hide_keeps_the_ask_and_a_lock_drops_it() {
@@ -226,6 +226,9 @@ mod tests {
         let g = r.press(()).unwrap_or_else(|| panic!("asks"));
         AtLock::at_lock(&mut r);
         assert_eq!(r.answer(Answer::cleared(g)), None);
+        let g = r.press(()).unwrap_or_else(|| panic!("asks"));
+        AtLock::stick_arrived(&mut r);
+        assert_eq!(r.answer(Answer::cleared(g)), None, "a stick came in");
         let g = r.press(()).unwrap_or_else(|| panic!("asks"));
         r.forget();
         assert_eq!(r.answer(Answer::cleared(g)), None);

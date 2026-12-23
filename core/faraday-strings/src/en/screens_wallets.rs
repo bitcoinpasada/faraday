@@ -54,6 +54,8 @@ macro_rules! words_screens_wallets {
     wallets_none_loaded: "No wallet is loaded",
     /// Line in `wallets`.
     wallets_checking_passphrase: "Checking the passphrase",
+    /// Note of a chart's passphrase check that a lock dropped, the lock then not going on.
+    wallets_check_lock_stopped: "The lock stopped the check: the passphrase was not checked",
     /// Line in `wallets`.
     wallets_tick_not_in_wallet: "A ticked key is not in this wallet",
     /// Line in `wallets`.

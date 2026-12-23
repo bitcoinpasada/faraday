@@ -1215,6 +1215,7 @@ screens = [
   "faraday-seeds",
   "faraday-session",
   "faraday-spend-backup",
+  "faraday-scan",
 ]
 functions = [
   "core/faraday-bip/src/keys.rs::MasterKey::from_seed",
@@ -1372,7 +1373,7 @@ functions = [
   "app/features/faraday-restore/src/state.rs::Custom::account",
   "app/features/faraday-restore/src/typed.rs::Restore::derivation",
   "app/features/faraday-restore/src/update.rs::Restore::in_hand",
-  "app/features/faraday-restore/src/update.rs::Restore::loaded",
+  "app/features/faraday-restore/src/update.rs::Restore::took",
   "app/features/faraday-create/src/kind.rs::bip87_key",
   "app/features/faraday-create/src/kind.rs::bip87_of",
   "core/faraday-keys/src/seed_check.rs::Keys::check_xpub_at",
@@ -7365,6 +7366,7 @@ functions = [
   "core/faraday-keys/src/session.rs::Keys::codex32_of_seed",
   "core/faraday-keys/src/codex32.rs::Keys::add_codex32",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_of_seed",
+  "core/faraday-keys/src/vault/reveals.rs::OpenVaults::secret_is",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_count",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_with_typed",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::codex32_with_typed_as",
@@ -7439,6 +7441,7 @@ screens = [
   "faraday-keygen",
   "faraday-backup",
   "faraday-codex-shares",
+  "faraday-session",
 ]
 functions = [
   "core/faraday-bip/src/codex32/worksheet.rs::ChecksumWorksheet::of",
@@ -7465,6 +7468,7 @@ functions = [
   "core/faraday-keys/src/codex32.rs::Keys::codex32_derive",
   "core/faraday-keys/src/codex32.rs::Keys::codex32_new_set",
   "core/faraday-keys/src/codex32.rs::Keys::codex32_rebuilds",
+  "core/faraday-keys/src/session.rs::Keys::codex32_rebuilds_with_own",
   "core/faraday-keys/src/operations.rs::Keys::codex32_shares",
 ]
 code = [
@@ -7627,6 +7631,7 @@ screens = [
   "faraday-backup",
   "faraday-convert",
   "faraday-add-key",
+  "faraday-files-area",
   "faraday-seed-checks",
   "faraday-keygen",
   "faraday-spend-backup",
@@ -8811,6 +8816,8 @@ functions = [
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::stage_passphrase",
   "core/faraday-keys/src/session.rs::Keys::passphrase_record",
   "app/kernel/faraday-kernel/src/shared/vaults/held.rs::share_digest",
+  "app/kernel/faraday-kernel/src/shared/vaults/held.rs::wallet_same",
+  "core/faraday-plan/src/text.rs::plan_digest",
 ]
 code = ["core/faraday-keys/src/vault/edits.rs::OpenVaults::insert"]
 novel_rank = 2
@@ -8892,6 +8899,7 @@ functions = [
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::holds_session_words",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::record_id",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::key_record_holds",
+  "core/faraday-keys/src/vault/reveals.rs::OpenVaults::held_beside",
   "core/faraday-keys/src/vault/reveals.rs::OpenVaults::key_record_is",
   "core/faraday-keys/src/vault/mod.rs::key_identity",
   "core/faraday-keys/src/vault/mod.rs::share_record_id",
@@ -9450,6 +9458,7 @@ screens = [
   "faraday-backup-flow",
   "faraday-files-area",
   "faraday-gpg",
+  "faraday-scan",
 ]
 functions = [
   "core/faraday-pgp/src/certificate.rs::restore",

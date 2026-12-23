@@ -7,12 +7,11 @@ use faraday_organisms::{
     Offered, OptionRow, ProgressLineModel, Role, RowModel, Shown, Style,
 };
 use faraday_port::storage::StickInfo;
-use faraday_port::values::Medium;
 use faraday_present::{Present, offer};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
-use crate::msg::{Said, What, Why};
+use crate::msg::What;
 use crate::rules::{holds, key_file_only};
 use crate::state::{Delete, Zero};
 use crate::{HOLD, Model, Msg, Press, Refusal, State, Zeroing, scroll};
@@ -32,51 +31,6 @@ impl Worded for Refusal {
 }
 
 impl Refused for Refusal {}
-
-fn text_of(line: &Line) -> Text {
-    match line {
-        Line::Fixed(t) => Text::of(t),
-        Line::Filled(t) => t.clone(),
-    }
-}
-
-impl Worded for Said {
-    fn words(&self, show: &Show<'_>) -> Line {
-        let s = show.strings();
-        let one = |template: &str, a: &Text| Line::Filled(Text::fill(template, &[a.as_str()]));
-        match self {
-            Said::Deleted(n) => one(s.stick_wipe_deleted, n),
-            Said::NameOnly(n) => one(s.stick_wipe_name_only, n),
-            Said::NotDeleted(n, why) => Line::Filled(Text::fill(
-                s.stick_wipe_not_deleted,
-                &[n.as_str(), text_of(&why.failure().words(show)).as_str()],
-            )),
-            Said::FreeZeroed(label) => one(s.stick_wipe_free_space, label),
-            Said::PartitionZeroed(label) => one(s.stick_wipe_s_partition_zeroed, label),
-            Said::PartitionPasses(label, n) => Line::Filled(Text::fill(
-                s.stick_wipe_s_partition,
-                &[label.as_str(), Text::num(u64::from(*n)).as_str()],
-            )),
-            Said::Stopped(percent) => Line::Filled(Text::fill(
-                s.stick_wipe_stopped_percent,
-                &[Text::num(u64::from(*percent)).as_str()],
-            )),
-            Said::StoppedBy(percent, why) => {
-                let why = match why {
-                    Why::Pulled(pulled) => Text::fill(
-                        s.stick_wipe_the_was,
-                        &[Words::of(s, Medium::from(*pulled)).noun()],
-                    ),
-                    Why::Failed(kind) => text_of(&kind.failure().words(show)),
-                };
-                Line::Filled(Text::fill(
-                    s.stick_wipe_stopped,
-                    &[Text::num(u64::from(*percent)).as_str(), why.as_str()],
-                ))
-            }
-        }
-    }
-}
 
 /// Minutes, at least one, as words.
 fn minutes_text(s: &Strings, ms: u64) -> Text {

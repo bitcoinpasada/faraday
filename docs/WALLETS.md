@@ -1,7 +1,7 @@
 # The Wallets tab
 
 **Kind:** Spec
-**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one") is built in the sheet every flow and Files place (`faraday-present`'s `confirm`: `given_checksum`, `WalletConfirm::with_given`), and Make a new wallet's and Read a Bitcoin Core wallet's sheets, which are given no checksum, follow it, and the Inbox's loader and Add this wallet on Check a multisig setup's Result pass the checksum of the text they read; Restore draws no sheet (a wallet it holds back is confirmed by its Continue, its keys not shown); Sign a transaction's register sheet is drawn by the sheet's own maker (`confirm::register_dialog`), its keys the key block's with their ticks, its checksum worked out as the rule has it for a transaction; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back, and the receive address a held key's wallet shows in Create's and Restore's Check, is checked, and so is §14 (keys from a vault, a wallet from another and the path on Check), and §3.4's key path line and a repeated key's line on the sheet and on Check a multisig setup's Result): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the checksum row's rule (§3.5, "The checksum row is the setup's own checksum where it gave one") is built in the sheet every flow and Files place (`faraday-present`'s `confirm`: `given_checksum`, `WalletConfirm::with_given`), and Make a new wallet's and Read a Bitcoin Core wallet's sheets, which are given no checksum, follow it, and Restore, the Inbox's loader and Add this wallet on Check a multisig setup's Result pass the checksum of the text they read; Sign a transaction's register sheet is drawn by the sheet's own maker (`confirm::register_dialog`), its keys the key block's with their ticks, its checksum worked out as the rule has it for a transaction; the questions of Make a new wallet one a step and the Account a row of Your choices (F351, `docs/FLOW-CONTAINER.md` §8.1); the Spend paths page on a small panel and on the chart's wallet sheet (`docs/BACKUP-FLOW.md` §18.4), the vault question asked first but its stick and its lock not built; main's text, not yet checked against next's features (the Make a new wallet part on one question a step, Your choices and Back, and the receive address a held key's wallet shows in Create's and Restore's Check, is checked, and so is §14 (keys from a vault, a wallet from another and the path on Check), and §3.4's key path line and a repeated key's line on the sheet and on Check a multisig setup's Result): the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 The Wallets tab does every piece of cryptography and
 every format with `core/`'s library crates (`faraday-psbt`, `faraday-bip`), and
@@ -471,20 +471,27 @@ the vaults give none. Where it finds two, the copy puts in and takes out
 no share record and says to load only this wallet; where it finds none
 and a share is to be put in, it says no copy of the descriptor is here to put in. With no id found, a
 share the vault held before the flow is told by its number among the
-tokens that carry an id or its own checksum, and is never taken out. Restore returns the shares ticked in Files as they are where they merge whole
-on their own: a vault's contents never refuse them. Otherwise it tries each
-wallet the open vaults' share records name, whose description reads and has
-sheets (one wallet in another key order is one), on its own with the ticked
-shares: a text is a share of a wallet where its quorum, Format and each key's
-fingerprint, derivation and xpub are the wallet's, whatever wallet its record
-names (the records that name the wallet come first); a record whose wallet
-does not read counts for none. A wallet is complete where what the texts merge
-to reads as it. The first complete one by record order is rebuilt; where none
-completes the screen shows the count of the one holding most keys; where two
-complete and share a checksum it names both and rebuilds neither, and says what
-from this screen ends it: ticking a share file only one of them holds, or
-opening only the vault of one; where no such step exists it says only that
-neither is rebuilt. Everything before the
+tokens that carry an id or its own checksum, and is never taken out. Restore keeps the sheets the person gives, share files from Files and
+sheets scanned, by themselves; where they make the wallet whole a vault's
+contents never refuse them. Where they do not, and a sheet states the quorum
+and the Format, the open vaults are asked, again after each sheet and each
+change of the vaults open: each wallet their share records name, whose
+description reads (one wallet in another key order is one), is tried by
+itself with the person's sheets. A text is a share of a wallet where its
+quorum, Format and each key's fingerprint, derivation and xpub are the
+wallet's, whatever wallet its record names (the records that name the wallet
+come first); a record whose wallet does not read counts for none. A wallet
+is whole where what the texts merge to reads as it, and where one is, Seeds
+opens on it. The person's sheets stay as they gave them: another sheet or
+description they give takes a wallet the vaults made whole down, with the
+seeds in its slots, which stay keys of the session, and is read with their
+other sheets, or by itself where it is of another wallet than those; a change
+of the open vaults alone takes no wallet away. What a vault's sheet says is never kept among the person's:
+where no wallet is whole, the screen counts the keys known of the one with
+most, and nothing else rests on them. Where two are whole it names both, by
+their keys' fingerprints too where they have one name (by their checksums
+where those are the same), for as long as that holds, takes neither, and says
+to open only the vault of one where that ends it. Everything before the
 signers is watch-only, so any reason to stop is found before a key is
 used. In Faraday the keys are usually already loaded from a vault, so
 the signers step shows them rather than asking for them, and asks only
@@ -586,7 +593,7 @@ at the lowest account no loaded wallet of the same keys and kind uses,
 every key here (or loaded from an open vault) at that account
 (`NewKind::path_with`), a cosigner's xpub kept only at the wallet's own
 account and script type and otherwise "Needs Key n's xpub at account
-n", the name proposed "{wallet} · account n".
+n" ("at BIP-87, account n" for keys at BIP-87's path), the name proposed "{wallet} · account n".
 
 **Backup** is a plan, then a checklist of only what the plan needs
 (2026-10-09, the owner's proposal A; it replaced five fixed cards that
@@ -1091,7 +1098,7 @@ rule of its flow.
   fills one slot, or a cosigner's file whose key fills one slot, is not
   offered for any other slot; clearing the slot offers it again. A code
   scanned while a multisig's slot waits for a cosigner (one marked for
-  later, else the first empty) fills it with an account key (an xpub
+  later, else the first empty, and never one a key is being made for) fills it with an account key (an xpub
   file, a BIP 129 key record, a SLIP-132 key, a single-key JSON) or a
   descriptor that names one key, with its fingerprint and path, at the
   kind's derivation (any account) and, for a descriptor, under its
@@ -1107,7 +1114,9 @@ rule of its flow.
   most wallets export). While a
   slot is empty there is no button at the foot: the first empty slot's
   own button leads (**Make the words**, **Make the wallet**, **Lock in** or **New key**); once no slot is empty the foot reads **Make the
-  wallet**. A slot
+  wallet**, refused with its reason while something begun for a slot that holds a key is not
+  finished: a passphrase typed and not added, a key being made on the card, an open vault's key
+  loading. A slot
   filled by a key loaded here from BIP-39 words with no passphrase has
   **Add a passphrase** (beside Show xpub QR on a multisig, on the slot's
   own row on a single key): **Passphrase**, **Passphrase again** and
@@ -1224,7 +1233,7 @@ rule of its flow.
   slot its key, loaded from an open vault where it is kept there; a
   cosigner's key held only as an xpub stays at the wallet's own account
   and script type, and otherwise its slot is Someone else reading
-  "Needs Key n's xpub at account n". Vaults are asked nothing about, as
+  "Needs Key n's xpub at account n" ("at BIP-87, account n" at BIP-87's path). Vaults are asked nothing about, as
   for any new wallet (`docs/BACKUP-FLOW.md` §10.2); the name proposed is "{wallet} · account n" ("{kind} · account
   n" once the kind changed). The wallet it came from is not changed.
 - **The backup starts with a plan, then a checklist of only what it
@@ -1734,7 +1743,8 @@ with its backup finished.
   gives its account key at the chosen account (`NewKind::path_with`); a
   cosigner's key held only as an xpub cannot, so at the wallet's own account
   and script type it stays and otherwise its slot is Someone else, reading
-  "Needs Key n's xpub at account n". The name proposed is "{wallet} ·
+  "Needs Key n's xpub at account n", or "at BIP-87, account n" where the keys are at BIP-87's
+  path; at a path with no account (m/45') the cosigner's key stays. The name proposed is "{wallet} ·
   account n". The wallet it came from is not changed; there is no Backup
   card for a wallet made from another.
 - **The account on any new wallet.** Every kind whose path has an account

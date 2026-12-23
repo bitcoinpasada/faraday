@@ -125,6 +125,9 @@ pub enum Msg {
     /// which child holds it (06 §6.2), the stick visit holds a stick back while any does, and a
     /// change goes up.
     Camera(crate::CameraChild, bool),
+    /// A camera came on for a child's ask that ended before it answered: it is turned off, unless
+    /// a child holds the camera now, whose it is.
+    CameraLate,
     /// A camera fact of the running stream, from the root: it goes to the child that holds the
     /// camera, and is dropped where none does. Withheld: a frame.
     #[withheld]
@@ -134,6 +137,9 @@ pub enum Msg {
     Key(Page, faraday_port::event::Key),
     /// An area's reveal or scan on its way up: the composite records the area, then asks.
     AreaAsked(Area, Ask),
+    /// Add randomness, asked from the small panel's ⋮: the keys area's page opens over the step
+    /// left, which Back returns to.
+    AddRandomness,
     /// The device check cleared a gate: the area that asked under it is told; any other gate
     /// goes up to the root.
     Cleared(faraday_kernel::Gate),
@@ -183,10 +189,18 @@ pub enum Msg {
     ScanRefused(faraday_files_area::ReadBy, faraday_text::Text),
     /// Spend from a backup started over, or ended with this ending: the open spend goes with it.
     SpendGone(Option<faraday_kernel::Ending>),
-    /// A way over taken from the scan's read card, with its code: the scan has ended, the area
-    /// that asked is told so, and the way goes to the area that takes it.
+    /// A way over pressed on the scan's read card, by the scan's ticket, with a copy of its code:
+    /// the flow it leads to is asked whether it takes the code, and only its yes ends the scan.
     #[withheld]
-    ScanWay(faraday_scan::Gone),
+    ScanWay(faraday_kernel::Ticket, faraday_scan::Gone),
+    /// The vault owner's answer to a setup code (`Top::SetupAnswered`), by the ticket the scan
+    /// asked with.
+    SetupAnswered(faraday_kernel::Ticket, faraday_kernel::feature::SetupAnswer),
+    /// The scan is to show a code on the read card and asks, by this ticket, what the device knows
+    /// around it (the spend under way, the wallets a message is signed by, who asked). Withheld:
+    /// it may be a secret.
+    #[withheld]
+    CardFor(faraday_kernel::Ticket, faraday_scan::Whole),
 }
 
 impl Press {
@@ -428,6 +442,7 @@ impl From<Press> for Msg {
             // Home's Scan asks as an area does, so its read comes back to Home's routing and a
             // flow's ask before it is forgotten.
             Press::OpenScan => Msg::AreaAsked(Area::Home, Ask::Scan(faraday_kernel::ScanFor::Home)),
+            Press::AddRandomness => Msg::AddRandomness,
             Press::Guide(p) => Msg::Guide(p.into()),
             Press::WordList(p) => Msg::WordList(p.into()),
             Press::GpgAsk(p) => Msg::GpgAsk(p),
@@ -500,6 +515,8 @@ pub enum Press {
     /// The sidebar's and the rail's Scan: the scan sheet opens on anything the camera reads,
     /// whatever page stands.
     OpenScan,
+    /// The small panel's ⋮ row Add randomness: the page opens over the step that draws.
+    AddRandomness,
     /// A press on the guide sheet.
     Guide(faraday_guide_sheet::Press),
     /// A press on the word-list sheet.

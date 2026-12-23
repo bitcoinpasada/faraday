@@ -1,4 +1,3 @@
-use faraday_kernel::session::FileKind;
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
@@ -131,21 +130,14 @@ impl OtsCheck {
             Which::File => self
                 .file
                 .as_ref()
-                .and_then(|g| g.keyline.or(if g.digest_only { None } else { g.id })),
+                .and_then(|g| g.compared.or(if g.digest_only { None } else { g.id })),
             Which::Header => self.header.as_ref().and_then(|g| g.id),
-        };
-        let fits = |k: FileKind| match which {
-            Which::Proof => k == FileKind::Other,
-            Which::File => true,
-            Which::Header => matches!(k, FileKind::Other | FileKind::Text),
         };
         let rows: Vec<RowModel<'s, Of>> = view
             .session
             .inbox()
             .iter()
-            .filter(|f| {
-                (!f.secret || (which == Which::File && self.stands_for_digest(f))) && fits(f.kind)
-            })
+            .filter(|f| self.offers(which, f, view))
             .map(|f| RowModel {
                 headline: Shown::made(f.name.duplicate()),
                 supporting: Shown::plain(""),
@@ -194,9 +186,11 @@ impl OtsCheck {
         let focused = self.typing == Some(f);
         vec![
             Block::Field(FieldModel {
-                keys: faraday_organisms::KeyFn::root(faraday_organisms::Typing::Public(
-                    faraday_organisms::PublicField::Message,
-                ))
+                keys: faraday_organisms::KeyFn::new(
+                    faraday_organisms::Typing::Public(faraday_organisms::PublicField::Message),
+                    |t| FlowPress::Own(Press::FieldKey(t)),
+                )
+                .of(faraday_organisms::KeyKind::Text)
                 .placed(|p| {
                     FlowPress::Own(Press::Field(faraday_text_field::Press::placed(
                         p.to, p.double, p.drag,

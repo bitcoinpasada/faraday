@@ -4,7 +4,7 @@
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::Public;
-use faraday_kernel::vaults::{key_token, passphrase_token, share_token, wallet_token};
+use faraday_kernel::vaults::Name;
 use faraday_plan::text::{at_code, what_code};
 use faraday_plan::{Answers, At, Mapped, Shape, What};
 use faraday_text::{Text, text};
@@ -99,22 +99,28 @@ fn noted<'a>(list: &'a [([u8; 32], Vec<Text>)], id: &[u8; 32]) -> &'a [Text] {
 /// `others` takes what the backup did not put there: a key or its passphrase never leaves a vault
 /// that keeps any record of another wallet, whose keys may come from it unseen.
 fn foreign(part: &WalletPart, mark: Mark, before: &[Text], others: &[Text]) -> Option<Foreign> {
-    let held = |token: Text| before.iter().any(|t| t.eq_ignore_ascii_case(&token));
-    let id = part.id.as_ref();
+    let held = |name: Name| {
+        let name = name.to_text();
+        before.iter().any(|t| t.eq_ignore_ascii_case(&name))
+    };
+    let same = part.same.as_ref();
     let of = |s: usize| {
         let name = part.shape.seeds.get(s).map(|x| &x.name);
         name.into_iter().chain(part.base.get(s))
     };
     let was_there = match mark {
         Mark::Seed(_) | Mark::Pass(_) if !others.is_empty() => return Some(Foreign::Other),
-        Mark::Seed(s) => of(s).any(|fp| held(key_token(fp, false)) || held(key_token(fp, true))),
-        Mark::Pass(s) => of(s).any(|fp| held(key_token(fp, true))),
-        Mark::PassAlone(s) => of(s).any(|fp| held(passphrase_token(fp))),
-        Mark::Wallet => id.is_some_and(|id| held(wallet_token(id))),
+        Mark::Seed(s) => of(s).any(|fp| held(Name::key(fp, false)) || held(Name::key(fp, true))),
+        Mark::Pass(s) => of(s).any(|fp| held(Name::key(fp, true))),
+        Mark::PassAlone(s) => of(s).any(|fp| held(Name::passphrase(fp))),
+        Mark::Wallet => same.is_some_and(|w| held(Name::wallet(w))),
         // Whatever its text: another split of the description is another text of the share.
-        Mark::Share(j) => id.is_some_and(|id| {
-            let any = u8::try_from(j + 1).map(|n| share_token(id, n, ""));
-            any.is_ok_and(|any| before.iter().any(|t| t.starts_with(&*any)))
+        Mark::Share(j) => same.is_some_and(|w| {
+            let share = |t: &Text| match Name::read(t) {
+                Some(Name::Share(of, n, _)) => *of == **w && usize::from(n) == j + 1,
+                _ => false,
+            };
+            before.iter().any(share)
         }),
         Mark::Other => false,
     };
@@ -262,7 +268,7 @@ impl BackupFlow {
             })
             .collect();
         if a.stickless(shape).is_some()
-            || waiting.iter().any(|&s| !self.on_a_stick(s, shape, a))
+            || waiting.iter().any(|&s| !self.on_a_stick(s, shape, m))
             || faraday_plan::kept_nowhere_on(shape, m, &waiting).is_some()
         {
             return Err(Stays::KeyWaits);
@@ -287,15 +293,15 @@ impl BackupFlow {
         Ok(())
     }
 
-    /// Whether a stick of the plan keeps seed `s`: that of a vault that holds it, or one that
+    /// Whether a stick of the plan keeps seed `s`: that of a vault that holds any of it, or one that
     /// carries a file of its own.
-    fn on_a_stick(&self, s: usize, shape: &Shape, a: &Answers) -> bool {
+    fn on_a_stick(&self, s: usize, shape: &Shape, m: &Mapped) -> bool {
         let Some(name) = shape.seeds.get(s).map(|x| x.name.to_lowercase()) else {
             return false;
         };
         self.slots.iter().enumerate().any(|(k, slot)| {
             let mut vaults = self.vaults_of(k).into_iter();
-            vaults.any(|v| a.vault_seeds(shape, v).contains(&s))
+            vaults.any(|v| m.seed_in_vault(v, s))
                 || slot
                     .files
                     .iter()

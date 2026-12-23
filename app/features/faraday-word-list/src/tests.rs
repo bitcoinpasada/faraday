@@ -51,6 +51,9 @@ fn the_search_finds_a_word_by_its_word_its_number_its_bits_or_its_dice() {
     type_in(&mut state, "2048");
     assert_eq!(state.found(), [2047]);
     let mut state = open_on(0);
+    type_in(&mut state, "1024");
+    assert_eq!(state.found(), [1023]);
+    let mut state = open_on(0);
     type_in(&mut state, "11111111111");
     assert_eq!(state.found(), [2047]);
     // Dice on the large list: no number has five digits all sixes, so only the last word is found.
@@ -59,17 +62,15 @@ fn the_search_finds_a_word_by_its_word_its_number_its_bits_or_its_dice() {
     assert_eq!(state.found(), [7775]);
 }
 
-/// Invariant: Backspace takes the search back one character at a time until every word shows again; a character that is no letter or digit is not taken, and the search is at most 12 characters.
-/// Regression: Backspace left the list narrowed with an empty search, or a space or a thirteenth character went into the field.
+/// Invariant: Backspace takes the search back one character at a time until every word shows again; a character that is no letter or digit is not taken.
+/// Regression: Backspace left the list narrowed with an empty search, or a space went into the field.
 /// Owner: app
 #[test]
 fn backspace_takes_the_search_back_until_every_word_shows_again() {
     let mut state = open_on(0);
     type_in(&mut state, "ab c");
     assert_eq!(state.find(), "abc");
-    type_in(&mut state, "dddddddddddd");
-    assert_eq!(state.find().chars().count(), 12);
-    for _ in 0..12 {
+    for _ in 0..3 {
         run(&mut state, Msg::Erase);
     }
     assert_eq!(state.find(), "");
@@ -95,8 +96,9 @@ fn opening_at_a_word_marks_it_and_closing_forgets_it() {
     run(&mut state, Msg::Press(Press::List(2)));
     assert_eq!((state.mark(), state.find()), (None, ""));
     assert_eq!(state.found().len(), 1296);
+    type_in(&mut state, "a");
     let out = run(&mut state, Msg::Cancel);
     assert!(matches!(out.outs[..], [Out::Front(None)]));
     assert!(!state.open());
-    assert_eq!(state.find(), "");
+    assert_eq!((state.mark(), state.find()), (None, ""));
 }

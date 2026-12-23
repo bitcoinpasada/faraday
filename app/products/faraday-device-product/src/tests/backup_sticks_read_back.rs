@@ -321,8 +321,17 @@ fn a_share_of_the_description_is_on_the_stick() {
     forward(&mut run);
     super::backup_other_order::templates_and_copy(&mut run);
     let stick = saved_and_written(&mut run);
-    let shares = stick.iter().filter(|l| l.starts_with("share ")).count();
-    assert_eq!(shares, 1, "{stick:?}");
+    let shares: Vec<_> = stick.iter().filter(|l| l.starts_with("share ")).collect();
+    // The second of three shares, each short of one key, holds the wallet's second and third.
+    let keys = ["CF2E083D: ", "5D388376: ", "9A6A2580: "];
+    let held: Vec<_> = shares.iter().map(|s| keys.map(|k| s.contains(k))).collect();
+    assert_eq!(held, [[false, true, true]], "{stick:?}");
+    // The plan beside it is the one the board shows: that share in the vault, whose one stick is
+    // at the first place.
+    let plan = stick.iter().find(|l| l.starts_with("plan "));
+    let says = |t: &str| plan.is_some_and(|p| p.split("; ").any(|l| l == t));
+    assert!(says("spot vault0 seed2 wallet share1"), "{stick:?}");
+    assert!(says("spot stick0.0 stick0"), "{stick:?}");
 }
 
 /// Invariant: With a codex32 string in a vault, the vault file on the stick holds that string.
@@ -331,11 +340,17 @@ fn a_share_of_the_description_is_on_the_stick() {
 #[test]
 fn a_codex32_string_is_on_the_stick() {
     let vault = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
-    let run = super::backup_vault_save::vault_unlocked(super::with_a_vault_given(
-        vault,
-        WIDE,
-        Some([7; 32]),
-    ));
+    let given = super::with_a_vault_given(vault, WIDE, Some([7; 32]));
+    let mut run = string_a_for_the_vault(given);
+    let stick = saved_and_written(&mut run);
+    let string = format!("string {}", HAND_MADE[0]);
+    assert!(stick.contains(&string), "{stick:?}");
+}
+
+/// The single key of [`HAND_MADE`] at its checklist, the vault of `given` open, string A for the
+/// plan's vault and everything before its item done.
+fn string_a_for_the_vault(given: Run) -> Run {
+    let run = super::backup_vault_save::vault_unlocked(given);
     let run = super::create_codex32::on_keys_from(at_home(run));
     let mut run = super::create_codex32::on_the_way_from(run, "hand", 2);
     let part = Press::App(crate::AppPress::Device(faraday_device::Press::Keys(
@@ -377,9 +392,7 @@ fn a_codex32_string_is_on_the_stick() {
         }
     }
     forward(&mut run);
-    let stick = saved_and_written(&mut run);
-    let string = format!("string {}", HAND_MADE[0]);
-    assert!(stick.contains(&string), "{stick:?}");
+    run
 }
 
 /// `run` on Home.
@@ -458,4 +471,59 @@ fn electrum_words_checked(run: &mut Run) {
     run.input(Input::Key(Key::Enter));
     run.rest();
     forward(run);
+}
+
+/// Invariant: With another string A of a set of the same name in the vault, Save into asks before it is replaced: Keep leaves the item to do, Replace puts the plan's string there, and the stick holds it and not the old one.
+/// Regression: The old string passed for the new one by its name, so the stick held a string that does not go together with the ones on paper.
+/// Owner: app
+#[test]
+fn an_old_string_is_replaced_at_the_question() {
+    let old = another_a();
+    let fp = {
+        let view = faraday_app_test::TestView::device().with_codex32_key(&HAND_MADE);
+        let cx = view.ctx();
+        let key = cx.view.session.keys().info(0);
+        key.expect("the key").fingerprint
+    };
+    // The vault with the old string is unlocked once the key is made and planned.
+    let home = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
+    let second = faraday_testkit::string_vault("Second", 0x42, &old, fp.0).unwrap_or_default();
+    let vaults = vec![("home.kdbx", home), ("second.kdbx", second)];
+    let given = super::with_vaults_given(vaults, WIDE, Some([7; 32]));
+    let mut run = string_a_for_the_vault(given);
+    super::backup_vault_lacks::second_unlocked(&mut run);
+    super::backup_vault_lacks::back_at_back_up(&mut run);
+    let yes = own(BackUp::Replace(true));
+    for answer in [false, true] {
+        open(&mut run, Item::Vault(0));
+        forward(&mut run);
+        assert!(has(&run, &yes), "the question is drawn: {:?}", run.texts());
+        run.touch(&own(BackUp::Replace(answer)));
+        run.rest();
+        assert!(!has(&run, &yes));
+    }
+    forward(&mut run);
+    forward(&mut run);
+    let stick = sticks_after(&mut run, &["stick"]).remove(0);
+    let holds = |s: &str| stick.contains(&format!("string {s}"));
+    assert_eq!(
+        (holds(HAND_MADE[0]), holds(&old)),
+        (true, false),
+        "{stick:?}"
+    );
+}
+
+/// String A of another set of [`HAND_MADE`]'s threshold and name.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a mint: another set under the name of the test's"
+)]
+fn another_a() -> String {
+    use faraday_bip::codex32::{Codex32, symbols_for};
+    let secret = Codex32::from_seed(2, *b"hand", &[0x5a; 16]).expect("a secret");
+    let made = secret.split(2, 3, &vec![9; symbols_for(16)]);
+    let made = made.expect("a split");
+    let mut strings = made.iter().map(|s| s.encode().as_str().to_lowercase());
+    let named = |s: &String| s.starts_with("ms12handa");
+    strings.find(named).expect("string A")
 }

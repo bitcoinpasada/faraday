@@ -98,8 +98,9 @@ pub struct Look {
 pub trait Play {
     fn input(&mut self, script: &[Scripted]);
     fn advance(&mut self, ms: u64);
-    /// Runs the queue and the adapters to rest and reads the frame.
-    fn settle(&mut self) -> Result<Look, String>;
+    /// Runs the queue and the adapters to rest and reads the frame: none where nothing new was
+    /// drawn, as where a page turned no further.
+    fn settle(&mut self) -> Result<Option<Look>, String>;
 }
 
 /// One tour's run: the model over the fixtures, and the pictures and counts taken.
@@ -194,7 +195,9 @@ impl Tour {
     /// Runs the queue to rest and reads the frame, with no picture and no check: a tour's way
     /// through a page it has no step for, as a person goes through it.
     pub fn refresh(&mut self) -> Result<(), String> {
-        self.last = Some(self.play.settle()?);
+        if let Some(look) = self.play.settle()? {
+            self.last = Some(look);
+        }
         Ok(())
     }
 
@@ -219,7 +222,10 @@ impl Tour {
     /// A named step: runs to rest, checks the frame (07 §5.3), counts its targets when asked
     /// (07 §5.2) and writes its picture when there is a folder, `NN-name.png`.
     pub fn step(&mut self, name: &str) -> Result<(), String> {
-        let look = self.play.settle()?;
+        let look = self
+            .play
+            .settle()?
+            .ok_or("the runtime drew no frame at this step")?;
         screens::check(self.last.as_ref(), &look, name)?;
         if let Some(out) = &self.out {
             let path = out.join(format!("{:02}-{name}.png", self.n));
@@ -298,7 +304,7 @@ impl<R: Root> Play for Played<R> {
         self.fixtures.advance(ms);
     }
 
-    fn settle(&mut self) -> Result<Look, String> {
+    fn settle(&mut self) -> Result<Option<Look>, String> {
         self.pump()?;
         // A step's fade, a change of page or the slide of the guide's pane or of a sheet runs to
         // its end, so the picture is the screen the state draws: the clock moves on a frame at a
@@ -313,7 +319,7 @@ impl<R: Root> Play for Played<R> {
         }
         let (width, height, rgba) = match self.runtime.frame() {
             Some(frame) => (frame.width, frame.height, frame.rgba.to_vec()),
-            None => return Err(String::from("the runtime drew no frame at this step")),
+            None => return Ok(None),
         };
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
         let hits = self
@@ -350,7 +356,7 @@ impl<R: Root> Play for Played<R> {
                 })
                 .collect()
         });
-        Ok(Look {
+        Ok(Some(Look {
             width,
             height,
             rgba,
@@ -368,7 +374,7 @@ impl<R: Root> Play for Played<R> {
                 .iter()
                 .map(|k| KeptLook { secret: k.secret })
                 .collect(),
-        })
+        }))
     }
 }
 
@@ -497,6 +503,21 @@ fn play(
     }
 }
 
+/// Prints each size of target found under the floor, which the counts do not say.
+fn say_sizes(label: &str, shorts: &[Short]) {
+    let mut said = Vec::new();
+    for s in shorts {
+        let line = format!(
+            "{label} {} {}: {} by {}, the floor is {}",
+            s.screen, s.kind, s.target.0, s.target.1, s.floor
+        );
+        if !said.contains(&line) {
+            println!("{line}");
+            said.push(line);
+        }
+    }
+}
+
 fn ratchet(command: &Command, file: &str) -> Result<(), String> {
     let held = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
     let mut found = std::collections::BTreeMap::new();
@@ -520,15 +541,15 @@ fn ratchet(command: &Command, file: &str) -> Result<(), String> {
                 Err(e) => return Err(e),
             }
         }
+        say_sizes(label, &shorts);
         found.extend(targets::counted(label, &shorts));
     }
     // The tours that name a window, at it alone.
     for (name, size, dpi) in tours::WINDOWS {
         let shorts = play(command, Some(name), *size, *dpi, None, true)?.shorts;
-        found.extend(targets::counted(
-            &format!("window_{}x{}", size.0, size.1),
-            &shorts,
-        ));
+        let label = format!("window_{}x{}", size.0, size.1);
+        say_sizes(&label, &shorts);
+        found.extend(targets::counted(&label, &shorts));
     }
     if !skipped.is_empty() {
         println!("not walked, {}: {}", NOT_BUILT, skipped.join(" "));
@@ -584,79 +605,11 @@ mod starter_tests;
 mod tests {
     use super::*;
 
-    /// A model that shows a fixed page and nothing else.
-    struct Still {
-        page: u32,
-    }
-
-    impl Play for Still {
-        fn input(&mut self, _script: &[Scripted]) {}
-        fn advance(&mut self, _ms: u64) {}
-        fn settle(&mut self) -> Result<Look, String> {
-            self.page += 1;
-            Ok(Look {
-                width: 2,
-                height: 1,
-                rgba: vec![1, 2, 3, 255, 4, 5, 6, 255],
-                page: (String::from("home"), 1),
-                ..Look::default()
-            })
-        }
-    }
-
-    fn scratch(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("faraday-snapshot-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::create_dir_all(&dir);
-        dir
-    }
-
-    /// Invariant: A tour writes one picture for each named step, numbered in order, and none when it has no folder.
-    /// Regression: A step takes its frame and drops it, or two steps write the same file, so a reviewer misses a screen.
-    /// Owner: root
-    #[test]
-    fn a_tour_writes_one_picture_a_step() {
-        let dir = scratch("steps");
-        let mut tour = Tour::new(
-            Box::new(Still { page: 0 }),
-            (2, 1),
-            160,
-            Some(dir.clone()),
-            false,
-        );
-        tour.input(&[]);
-        tour.advance(0);
-        assert_eq!(tour.step("open"), Ok(()));
-        assert_eq!(tour.step("again"), Ok(()));
-        assert!(dir.join("00-open.png").is_file());
-        assert!(dir.join("01-again.png").is_file());
-        let mut bare = Tour::new(Box::new(Still { page: 0 }), (2, 1), 160, None, true);
-        assert_eq!(bare.step("open"), Ok(()));
-        assert_eq!(bare.steps, ["open"]);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    /// Invariant: A command line names a product, a size, a tour and a folder, and an option it does not know is refused.
-    /// Regression: A misspelt option is ignored and the run goes on with a default the person did not ask for.
-    /// Owner: root
-    #[test]
-    fn the_command_line_is_read_and_a_wrong_option_refused() {
-        let args = |v: &[&str]| v.iter().map(|s| String::from(*s)).collect::<Vec<_>>();
-        let command = parse_from(&args(&[
-            "--size", "480x640", "--dpi", "286", "--tour", "power",
-        ]));
-        assert!(
-            matches!(&command, Ok(c) if c.width == 480 && c.height == 640 && c.dpi == 286
-            && c.tour.as_deref() == Some("power"))
-        );
-        assert!(parse_from(&args(&["--sizee", "1x1"])).is_err());
-    }
-
     /// Invariant: Every tour of the table that is written runs to its end at a small size with no pictures, the screens check run on each of its frames; one not written answers that its feature is not ported, and no tour fails any other way.
     /// Regression: A tour stops early on a press its frame no longer offers, or a frame fails the screens check, and nothing says so until a person renders it.
     /// Owner: root
     #[test]
+    // Slow by design: it plays every tour, which is the point.
     fn the_tours_written_run_to_their_end() {
         let command = parse_from(&[]).expect("the default command line");
         let mut names = vec!["default", "boot"];

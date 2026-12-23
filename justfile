@@ -37,11 +37,6 @@ test partition="":
 test-quick *crates="--workspace":
     python3 -I -B tools/skips.py cargo nextest run --profile quick --locked --no-fail-fast {{crates}}
 
-# The tests that assert a wall-clock limit, alone and one at a time: outside the check, since on a loaded machine they fail with
-# no regression (07 §1.4, rewrite category W2). Each moves into its crate's judgement.
-test-wall-clock:
-    python3 -I -B tools/skips.py cargo nextest run --profile wall-clock --workspace --locked --no-fail-fast
-
 # The hostile-input sweeps alone, every case of each (07 §7.4): the run before a release, beside the fuzz run.
 # Every push runs a fraction of them among the tests.
 test-hostile:
@@ -69,6 +64,12 @@ vet:
     # The two fuzz crates are workspaces of their own, vetted against the same store (docs/deps/libfuzzer-sys.md).
     cargo vet --locked --manifest-path fuzz/Cargo.toml --store-path supply-chain
     cargo vet --locked --manifest-path fuzz/faraday/Cargo.toml --store-path supply-chain
+
+# The backup model for `seconds`: Back up, its flow, the vaults and the session driven through
+# drawn orders of steps, each rule broken printed with its seed. BACKUP_MODEL_TRACE=<seed> prints
+# one run, BACKUP_MODEL_FEWEST=1 the fewest steps that break each rule.
+backup-model seconds="60" threads=num_cpus():
+    BACKUP_MODEL_SECS={{seconds}} BACKUP_MODEL_THREADS={{threads}} cargo nextest run --locked -p faraday-backup-model --run-ignored only --no-capture -E 'test(=long)'
 
 # The test kit's sticks (10 §6) under `out`, one folder each (`out/test/` is the test stick), on testnet unless
 # `network` names another; an unknown name is refused.

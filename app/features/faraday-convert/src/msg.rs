@@ -140,6 +140,10 @@ pub enum Press {
     Show,
     /// Open or close Check my copy.
     Check,
+    /// Check my copy's box: typing goes to it.
+    Copy,
+    /// A key typed in Check my copy, from the route the runtime sends keys through (04 §12.6.7).
+    CopyKey(faraday_port::event::Typed),
     /// Compare the typed copy with the result.
     Compare,
     /// Clear the typed copy.
@@ -192,6 +196,7 @@ impl core::convert::From<Press> for Own {
             }
             Press::Pass(p) => Own::Pass(faraday_pass_field::Msg::Press(p)),
             // A typed key can be a secret: it becomes the part's withheld message.
+            Press::CopyKey(t) => Own::Typed(t.key),
             Press::FieldKey(t) => Own::Field(faraday_text_field::Msg::Key(t.key)),
             Press::PassKey(t) => Own::Pass(faraday_pass_field::Msg::Key(t.key, t.by.into())),
             press => Own::Press(press),

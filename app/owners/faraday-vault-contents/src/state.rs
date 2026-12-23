@@ -314,6 +314,10 @@ pub(crate) struct Prompt {
     pub(crate) pass: PassField,
     pub(crate) vault: VaultId,
     pub(crate) record: usize,
+    /// The vault's version `record` is a place in: at another, nothing is loaded with it.
+    pub(crate) version: u64,
+    /// The key's master id, on its own page: it finds the key again where the records moved.
+    pub(crate) key: Option<[u8; 32]>,
     /// Asked by the sheet of seeds for a wallet, not by a key's page: the page's changes do not
     /// drop it.
     pub(crate) for_wallet: bool,
@@ -343,8 +347,10 @@ impl Loads {
         }
     }
 
-    /// The records of vault `id` moved (a Delete, a Rename): what names one of its records by
-    /// place is dropped, and a load of another vault goes on.
+    /// The records of vault `id` moved (a Delete, a Rename), or it closed: what names one of its
+    /// records by place is dropped, and a load of another vault goes on. The sheet of seeds goes
+    /// whole, with the passphrase typed on it, whichever vault's seed that is for: nothing typed
+    /// is held where no page shows it (`main`'s `pass_seeds_close`).
     pub(crate) fn drop_vault(&mut self, id: VaultId) {
         if self.sheet.as_ref().is_some_and(|l| l.vault == id) {
             self.sheet = None;
@@ -355,6 +361,7 @@ impl Loads {
             .is_some_and(|p| p.seeds.iter().any(|s| s.vault == id))
         {
             self.pass_seeds = None;
+            self.prompt = self.prompt.take().filter(|p| !p.for_wallet);
         }
         if self.prompt.as_ref().is_some_and(|p| p.vault == id) {
             self.prompt = None;
@@ -505,6 +512,12 @@ impl State {
         self.place.up && !self.place.each.is_empty()
     }
 
+    /// A form, a saving panel or signing stands over the item.
+    #[must_use]
+    pub fn aside(&self) -> bool {
+        self.place.aside
+    }
+
     /// The vault the next record goes to: the one shown.
     pub fn current(&self) -> Option<VaultId> {
         self.place.each.get(self.place.at).map(|e| e.0)
@@ -546,6 +559,16 @@ impl State {
         self.forms.form.is_some()
     }
 
+    /// Whether a form is up that a person gave something: a record being edited, or a new one with
+    /// a field typed in.
+    #[must_use]
+    pub fn form_in_use(&self) -> bool {
+        self.forms
+            .form
+            .as_ref()
+            .is_some_and(crate::form::Form::in_use)
+    }
+
     /// Whether a sheet a page of any owner asked for is up, drawn over that page and taking its
     /// keys: the sheet of seeds kept with no passphrase, for a wallet short of a key, or the Load
     /// sheet, for a page that wants what an open vault holds.
@@ -579,9 +602,16 @@ impl State {
         }
     }
 
-    /// The form, or Add's panel, is given up: what was typed in the form is wiped, and nothing is
-    /// put over the item.
+    /// The form, or Add's panel, goes for something else than its own Save or Cancel: as
+    /// [`State::end_form`], and where something was typed in it that is said (`say_lost`).
     pub(crate) fn drop_form(&mut self, cx: Option<&faraday_kernel::Ctx<'_>>) {
+        self.forms.lost |= self.forms.form.as_ref().is_some_and(|f| f.typed);
+        self.end_form(cx);
+    }
+
+    /// The form, or Add's panel, is done with: what was typed in the form is wiped, and nothing is
+    /// put over the item.
+    pub(crate) fn end_form(&mut self, cx: Option<&faraday_kernel::Ctx<'_>>) {
         self.forms.close_form(cx);
         self.place.saving = false;
         self.place.aside = false;

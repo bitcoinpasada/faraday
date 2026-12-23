@@ -452,7 +452,7 @@ held = "compiler: the key-file key is faraday_keys::UnlockParts, opaque outside 
 # Inbox Load loaded wallets the person had unticked; a passphrase whose key was already loaded made the wrong potential wallet.
 [[fix]]
 commit = "c01bac0e2"
-held = "gone: neither shape exists on next: the Inbox has no Load over a set of ticked wallets (the Found panel's row loads its own file, and Import and load loads only the Inbox files the visit brought from the files the person ticked on the stick, `faraday-files-area`'s `inbox_load.rs` planning from those ids alone, so no skip set is read), and a seed row's Make a wallet is not routed (`Offer::routed`), so no potential-wallet sheet takes a passphrase to pause on"
+held = "gone: neither shape exists on next: the Inbox has no Load over a set of ticked wallets (the Found panel's row loads its own file, and Import and load loads only the Inbox files the visit brought from the files the person ticked on the stick, `faraday-files-area`'s `inbox_load.rs` planning from those ids alone, so no skip set is read); the wallet made of a seed's row is of the key the passphrase made, held by the test `a_key_a_wallet_here_names_loads_that_wallet`"
 
 # rqrr's `hypot` linked libm, about 51,600 extra instructions per start.
 [[fix]]
@@ -1120,7 +1120,7 @@ held = "gone: the runtime keeps the field typed in above the keyboard for every 
 # On a one-column layout a press on the guide contents' Find did not focus it or bring the keyboard up.
 [[fix]]
 commit = "bd3def143"
-held = "gone: the guide's Find is a field of the guide sheet whose press the runtime treats as any field's press, focus and keyboard rising together (faraday-runtime frame.rs `osk_follow`; device-product test field_keyboard.rs `a_press_on_a_field_brings_the_keyboard_up_on_the_pi`)"
+held = "gone: the guide's Find is a field of the guide sheet on the key route, so a press on it brings the keyboard up as any field's does (device-product test typed_pages.rs `the_frames_own_fields_raise_the_keyboard_and_take_its_keys`)"
 
 # At 1280 x 800 a GPG key's page drew Backup over its Renew row's second line, and Files' line ran past the For the stick column.
 [[fix]]
@@ -1386,3 +1386,28 @@ held = "device: a Pi on the 2.8-inch panel and on HDMI shows red as red and blue
 [[fix]]
 commit = "a263c8523"
 held = "compiler: a file read reaches the app only as faraday_port's `Bytes`, a `Secret<Vec<u8>>` that wipes when it is dropped (adapters/faraday-storage/src/disk.rs, `DiskSticks::read`, whose `accept_part` reserves the whole size at the first piece)"
+
+# A loaded key's passphrase sheet was titled as if a SeedQR had been read.
+[[fix]]
+commit = "9e43e0584"
+held = "read: app/features/faraday-seeds/src/present.rs, `read`: a sheet whose source is `Source::Loaded` takes the passphrase's own title, and a source read takes how it was read (`read_as`: a SeedQR, a CompactSeedQR or words)"
+
+# A step of Make a new vault left from the Your choices sheet did not hide a shown passphrase.
+[[fix]]
+commit = "502fd1bee"
+held = "read: app/kernel/faraday-kernel/src/flow.rs, the runner's update: once a message is handled, `state.inner.at() != before` hides the flow, whichever press moved the step (a row of Your choices, Back, Continue or the flow's own); Make a new vault's hide shuts every passphrase's eye (app/owners/faraday-vault-list/src/form.rs, `Create::hide`)"
+
+# The Wallets list pane headed its wallets "Wallets" under the top app bar that names the page.
+[[fix]]
+commit = "ffdcf6e1c"
+held = "read: app/features/faraday-wallets/src/present.rs, `page`: the pair's tile lists the wallets in one `Section` whose `label` is `None`, with the keys in no wallet not in it"
+
+# Argon2's free memory did not respect the control group's limit.
+[[fix]]
+commit = "07451e073"
+held = "read: adapters/faraday-storage/src/memory.rs, `cgroup_free_mib` and `available_mib`: the group's use is taken from its limit (`max.saturating_sub(used)`), and the smaller of that and MemAvailable is what is free"
+
+# Closing the scan sheet did not stop a crafted frame's search.
+[[fix]]
+commit = "74cd78c7d"
+held = "read: adapters/faraday-scanner/src/lib.rs, `Scanner::stop` and `look_until`: `halt.store` before the thread is joined, and `image.set_stop` handing the reader that flag"

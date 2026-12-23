@@ -549,6 +549,9 @@ pub(crate) struct Painted<R: Root> {
     /// The field the on-screen keyboard last brought into view: its press, and its top and
     /// height in its page's content, pixels (`Runtime::osk_follow`).
     followed: Option<(R::Press, i32, i32)>,
+    /// A press just put the caret in a field: it is followed again, where the page was scrolled
+    /// away from what it types into.
+    follow_again: bool,
     /// The ask a template made to bring a part into view and focus it (`FrameOut::bring`) that
     /// was last taken, with the page it was drawn on: its serial, and whether it is done (its
     /// first press has the focus, or a scroll of the person's ended it). Kept across frames that
@@ -659,6 +662,7 @@ impl<R: Root> Painted<R> {
             tips: faraday_atoms::tips::Tips::default(),
             typed_in: None,
             followed: None,
+            follow_again: false,
             brought: None,
             place: None,
             pan: None,
@@ -1620,7 +1624,9 @@ impl Notes {
 
 impl<R: Root> Runtime<R> {
     /// After an event: a frame when anything was dispatched or one is wanted (§2.5), and the
-    /// laid facts it made handled as one event after, with at most one more frame.
+    /// laid facts it made handled as one event after, with at most one more frame. A hold found
+    /// held to its end has its press handled here too, and the frame that press leads to is a
+    /// frame of its own, its facts sent and settled the same way.
     pub(crate) fn draw_after(&mut self) {
         if self.mode.is_none() {
             return;
@@ -1638,34 +1644,46 @@ impl<R: Root> Runtime<R> {
         {
             return;
         }
-        let mut laid = self.draw(true);
+        let mut laid = self.draw_and_follow(true);
+        // A hold held to its end sends its press as any press is sent (V24's mark included),
+        // behind what its frame laid.
+        if let Some(press) = self.frame.hold_ready.take() {
+            let before = self.queue.dispatched;
+            self.push_laid(laid);
+            self.pressed_held(press);
+            self.drain();
+            if self.queue.dispatched == before {
+                return;
+            }
+            laid = self.draw_and_follow(true);
+        }
+        if laid.is_empty() {
+            return;
+        }
+        let before = self.queue.dispatched;
+        self.push_laid(laid);
+        self.drain();
+        if self.queue.dispatched > before {
+            self.draw_and_follow(false);
+        }
+    }
+
+    /// A frame, drawn again where its region keeps its place, and what follows a frame.
+    fn draw_and_follow(&mut self, send: bool) -> Vec<R::Press> {
+        let mut laid = self.draw(send);
         if self.keep_place() {
-            laid.extend(self.draw(true));
+            laid.extend(self.draw(send));
         }
         self.osk_follow();
         self.bring_follow();
         self.carry_views();
-        // A hold held to its end sends its press as any press is sent (V24's mark included).
-        let held = self.frame.hold_ready.take();
-        if laid.is_empty() && held.is_none() {
-            return;
-        }
+        laid
+    }
+
+    /// The laid facts of a frame, each as its message.
+    fn push_laid(&mut self, laid: Vec<R::Press>) {
         for press in laid {
             self.queue.push(Item::Msg(R::press(press)));
-        }
-        if let Some(press) = held {
-            self.pressed_held(press);
-        }
-        let before = self.queue.dispatched;
-        self.drain();
-        if self.queue.dispatched > before {
-            self.draw(false);
-            if self.keep_place() {
-                self.draw(false);
-            }
-            self.osk_follow();
-            self.bring_follow();
-            self.carry_views();
         }
     }
 
@@ -1860,14 +1878,21 @@ impl<R: Root> Runtime<R> {
         });
         let Some((key, id, rect, view, room)) = found else {
             self.frame.followed = None;
+            self.frame.follow_again = false;
             return;
         };
         // Where the field stands in its page, not on the screen: a scroll does not move it.
-        if self.frame.followed.as_ref() == Some(&key) {
+        // A field taller than its view is never whole in it: a press inside one moves nothing.
+        let again = core::mem::take(&mut self.frame.follow_again) && rect.h <= view.h;
+        if self.frame.followed.as_ref() == Some(&key) && !again {
             return;
         }
         self.frame.followed = Some(key);
         let f = self.scale().max(0.1);
+        // Where the glide the page is on will leave the field: a field that changes on the way (a
+        // word typed fast, its candidates one row fewer) is followed from there, not twice.
+        let mut rect = rect;
+        rect.y -= (self.motion.glide_left(&id) * f).round() as i32;
         let by = faraday_atoms::FocusAt::<R::Press>::follow_by(rect, view, f);
         if by != 0 {
             self.glide(id, by as f32 / f, room as f32 / f);
@@ -2428,6 +2453,7 @@ impl<R: Root> Runtime<R> {
                     self.mark_place(&up);
                     self.pressed_control(up);
                     if let Some(place) = place {
+                        self.frame.follow_again = true;
                         self.pressed(place);
                     }
                 }

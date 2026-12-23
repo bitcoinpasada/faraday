@@ -114,6 +114,13 @@ pub trait Root: Sized + 'static {
     /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
     /// the Files area by the ticket. Default `None`: the answer is dropped.
     fn unlock_answered(&self, ticket: Ticket, answer: feature::UnlockAnswer) -> Option<Addr<Self>> { None }
+    /// A setup code a scan read elsewhere goes into a vault (`Top::SetupCode`): the message that
+    /// gives the owner the code. Default `None`: the code is wiped.
+    fn setup_code(&self, ticket: Ticket, text: feature::ScanText, into: feature::SetupInto)
+        -> Option<Addr<Self>> { None }
+    /// The owner's answer (`Top::SetupAnswered`): the messages given in turn, the scan's by the
+    /// ticket and, where the code was taken, the app's Vaults page. Default empty.
+    fn setup_answered(&self, ticket: Ticket, answer: feature::SetupAnswer) -> Vec<Addr<Self>> { Vec::new() }
     /// A vault file's line in Files asks the vault owner for the vault on that file
     /// (`Top::VaultFile`): the messages given in turn, the app's Vaults page and the owner's ask.
     /// Default empty: the ask is dropped.
@@ -306,6 +313,13 @@ pub enum Top {
     /// open the Vaults page and give the owner the ask on that file. A spend short of a key asks with
     /// `VaultAsk::UnlockAndBack`: the app keeps the page shown, to show it again.
     VaultFile(FileId, UnlockName, VaultAsk),
+    /// A TOTP setup code or vault entries a scan read on another page (the read card's **Add to
+    /// {vault}** and **Unlock {vault}**): the open vault, or the vault file unlocked first, that the
+    /// button named. The owner carries the code through that Unlock alone, and answers by the
+    /// ticket: the read card stands until it says it took the code. Withheld: a secret.
+    SetupCode(Ticket, ScanText, SetupInto),
+    /// That answer: all of it taken, or none of it, the owner's note saying why.
+    SetupAnswered(Ticket, SetupAnswer),
     /// The Unlock asked for with `VaultAsk::UnlockAndBack` was left with the vault locked (Back,
     /// Escape, Keep locked): `Root::unlock_left`'s message to the app shows again the page that
     /// asked.
@@ -548,9 +562,11 @@ whole frame at rest, forever (main's rule: 120 ticks at rest ask for no frame).
    that differs, or is the first, becomes `Root::press(press)` and is handled as one event after the frame; a
    frame is drawn again if that dispatched anything, at most once more. Facts that change again in
    that second frame are sent only after the next event; in debug builds that is an assertion
-   ("layout settles in one frame"). Reason: a fact sent every frame would make every frame
-   dispatch and draw again (01 V2). A laid fact is an answer of the layout and is never refused
-   (03 §2.2).
+   ("layout settles in one frame"). A frame that finds a hold held to its end has the hold's press
+   handled after it, with the frame's own facts; the frame that press leads to is a first frame,
+   not the second: its facts are sent and settled the same way. Reason: a fact sent every frame
+   would make every frame dispatch and draw again (01 V2). A laid fact is an answer of the layout
+   and is never refused (03 §2.2).
 7. The frame is kept for a sheet's frost only when its `secret` flag is clear, but as
    a fade's source (a step's or a page's), emptied when that fade ends or is cut short (04 V19, F350 point 13).
    Built: `Painted::fade` (`StepFade`) holds that one picture in a wiping buffer, shown in
@@ -1062,7 +1078,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | Spend from a backup, `spend_backup.kept`, not `any_mode` (as on `main`) | Spend from a backup | once something came in, or with the tab on screen: whether it was on screen, the way in, the page open and the pages closed, the chosen wallet's id (the hash of its policy), whether it was entered from a wallet's card, and the names of the files that came in; no seed and no fingerprint | Spend from a backup, which shows its page where the lock found it on screen |
 | the cosigner offered, `create.cosigner`, `any_mode` | Make a new wallet | after `Followed::Moves` only: the draft's kind, quorum, account and path, its slots (none, later or a cosigner's account key, public), the slot that asked with the key it was offered, and its step; an entry that does not read whole is none | Make a new wallet, which opens at that step and offers the key again |
 | the vault waited for, `create.vault_wait`, not `any_mode` | Make a new wallet and Restore | only from "Lock and start again" at their Vault question (F351): which of the two flows asked, and nothing else (no key, no draft, no answer; the entry is `Public`, R21); a plain lock, a move or an entry that does not read carries none | Make a new wallet or Restore, which opens at Kind with "Vault: <name>" once Files has the stick's vault unlocked, and never before; until then Files shows "Waiting for {stick}" (`docs/FLOWS.md`, the stick in Files). It is a flow that resumes by itself after a lock, and why: a stick's vault opens only with nothing loaded, so the lock is the only way to the question the flow asked |
-| the PSBT offered, `spend.psbt`, `any_mode` | Spend | after `Followed::Moves` only: the PSBT's bytes as Spend took them in, and the name of the file or scan it came from; an entry whose PSBT does not read opens nothing | Spend, which shows its page (the signing area's `Out::Open`) and opens the PSBT again |
+| the PSBT offered, `spend.psbt`, `any_mode` | Spend | after `Followed::Moves` only: the PSBT's bytes as Spend took them in, the name of the file or scan it came from, and the identity of the stick Import and sign brought it in from (none otherwise, and none for one that holds a control character), so Finish's Lock and write still names that stick; an entry whose PSBT does not read opens nothing | Spend, which shows its page (the signing area's `Out::Open`) and opens the PSBT again |
 | the signed amounts, `any_mode` | the vault owner (`faraday-vaults`, 03 §7.7) | every transaction noted this power-on, written into a vault or not: each one's hash (32 bytes) and the amount each input stated, oldest first, at most 1,000; none of what was read from a vault; no entry when none was noted | the vault owner, taking them in at `start` |
 | moved, `any_mode` | the runtime | that this lock was a move (`Top::ModeMove`); nothing else | the runtime, which sets `View::started` to `Moved` (§7.5) |
 

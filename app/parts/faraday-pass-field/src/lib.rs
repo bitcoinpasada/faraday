@@ -27,7 +27,6 @@ mod update;
 pub const SAMPLE: &str = "faraday";
 
 pub use kind::{Kind, Refused};
-pub use pair::{differ, ready};
 pub use place::Where;
 pub use read::Read;
 pub use state::{Last, State, Which};

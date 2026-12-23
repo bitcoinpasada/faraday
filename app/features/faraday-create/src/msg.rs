@@ -1,6 +1,6 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
-use faraday_kernel::session::{AddRefusal, Followed, VaultKeyRefusal};
+use faraday_kernel::session::{AddRefusal, Followed, PassphrasedKey, VaultKeyRefusal};
 use faraday_kernel::{Ending, FileId, FlowMsg, Gate, KeyId, Message, ScanFor, WalletId};
 use faraday_port::bytes::Bytes;
 use faraday_present::Pressed;
@@ -83,7 +83,10 @@ pub enum Own {
     #[withheld]
     SlotPass(faraday_pass_field::Msg),
     /// The session's answer to the slot's key with the passphrase: the key it made, or why not.
-    SlotPassed(Result<Fingerprint, faraday_keys::Refusal>),
+    SlotPassed(
+        faraday_kernel::Ticket,
+        Result<PassphrasedKey, faraday_keys::Refusal>,
+    ),
     /// Make codex32 shares' Lock in for a single key's slot: the key loaded and its set's plain
     /// facts.
     Codex32Made(SharesMade),
@@ -272,6 +275,10 @@ pub enum Press {
     /// A key typed into the rolls' or flips' box of the key made on the card, from the same
     /// route: taken as a key typed on the page.
     EntryKey(faraday_port::event::Typed),
+    /// The typed xpub's box: typing goes to it, the caret where the press landed.
+    XpubField(faraday_text_field::Press),
+    /// A key typed in the xpub's box, from the same route.
+    XpubKey(faraday_port::event::Typed),
     /// A press on the Vault question, asked first (F351 point 10): the shared part's own.
     Vault(faraday_present::vault_first::VaultPress),
     /// Check's Path Change: the made wallet taken back.
@@ -303,6 +310,8 @@ impl core::convert::From<Press> for Own {
                 faraday_pass_field::Msg::Key(t.key, t.by.into()),
             )),
             Press::EntryKey(t) => Own::Key(t.key),
+            Press::XpubField(p) => Own::Xpub(faraday_text_field::Msg::Press(p)),
+            Press::XpubKey(t) => Own::Xpub(faraday_text_field::Msg::Key(t.key)),
             Press::SlotPass(p) => Own::SlotPass(faraday_pass_field::Msg::Press(p)),
             Press::SlotPassKey(t) => {
                 Own::SlotPass(faraday_pass_field::Msg::Key(t.key, t.by.into()))

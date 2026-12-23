@@ -42,8 +42,12 @@ pub(crate) struct Run {
     pub(crate) seal: bool,
     /// The lock is the idle timer's: no one is there to ask, so what cannot be sealed is let go.
     pub(crate) idle: bool,
-    /// The vaults an idle lock sealed again without their new memory step.
-    pub(crate) step_dropped: Vec<VaultId>,
+    /// The vaults whose new memory step an idle lock's seal could not allocate, whatever was read
+    /// as free: the next reading is for the file's own step.
+    pub(crate) step_failed: Vec<VaultId>,
+    /// The vaults an idle lock seals without their new memory step, with that step in KiB: it is
+    /// put back where the vault is not sealed after all.
+    pub(crate) step_dropped: Vec<(VaultId, u32)>,
     /// The vaults this run let go unsealed: an original waiting for one is let go with it.
     pub(crate) lost: Vec<VaultId>,
     /// What the vault being sealed holds, read as its job was made.

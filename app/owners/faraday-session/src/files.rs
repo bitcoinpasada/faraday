@@ -2,11 +2,12 @@
 //! `inbox.rs`). A file's bytes are in a wiping buffer, never copied by mistake and never shown;
 //! `FileView` is its name, its kind and whether it holds a secret.
 
+use faraday_bip::keys::Network;
 use faraday_crypto::sha256;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    Admit, Arrival, Arrived, FileKind, FileView, Found, HeldDigest, HeldHash, PublicFile,
-    VaultFiles, WalletView,
+    Admit, Arrival, Arrived, FileKind, FileView, Found, HeldDigest, HeldHash, ProofFile,
+    PublicFile, TimestampFile, VaultFiles, WalletView,
 };
 use faraday_kernel::{
     AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, FileId, Holds, Public, WalletId,
@@ -21,6 +22,7 @@ use faraday_secrets::{
 use faraday_text::Text;
 
 use crate::found::{self, Gives};
+use crate::timestamp;
 use crate::together::{self, Together};
 
 /// One list of files: the views and, at the same places, the bytes.
@@ -93,12 +95,26 @@ pub(crate) struct Placed {
 /// whose every code is a public one. What a picture's file holds beside its drawing is read too
 /// ([`picture_tells_secret`]), whoever vouches for its codes.
 fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind, vouched: bool) -> bool {
+    let text = || faraday_codec::readings::reads_as_text(bytes);
+    reads_as_secret_with(c, name, bytes, kind, vouched, text)
+}
+
+/// [`reads_as_secret`], where `text` says whether the bytes read as text: asked only of a file of
+/// no kind that nothing vouches for, so that a caller who needs the answer too works it out once.
+fn reads_as_secret_with(
+    c: &Compute,
+    name: &str,
+    bytes: &[u8],
+    kind: FileKind,
+    vouched: bool,
+    text: impl FnOnce() -> bool,
+) -> bool {
     if exposure(kind) == Exposure::Secret {
         return true;
     }
     if kind == FileKind::Other
         && !vouched
-        && !faraday_codec::readings::reads_as_text(bytes)
+        && !text()
         && ![
             PublicFile::Enrolment,
             PublicFile::EfiImage,
@@ -115,6 +131,11 @@ fn reads_as_secret(c: &Compute, name: &str, bytes: &[u8], kind: FileKind, vouche
     faraday_codec::readings::readings(bytes)
         .iter()
         .any(|t| exposure(classify(c, name, t.as_bytes())) == Exposure::Secret)
+}
+
+/// Whether `bytes` are hex digits alone, white space at the ends aside.
+fn only_hex(bytes: &[u8]) -> bool {
+    bytes.trim_ascii().iter().all(u8::is_ascii_hexdigit)
 }
 
 /// Costs a `text_holds_secret` of each reading of what a PNG file holds beside its drawing, whole
@@ -195,6 +216,8 @@ struct Pictured {
     /// A lock keeps it: its codes are files of kinds that cannot hold a secret
     /// ([`picture_files`], [`may_be_secret`]), and no code may be in it that was not read.
     kept: bool,
+    /// No code was read in it.
+    bare: bool,
 }
 
 /// Costs a PNG decode, two searches of the picture, a `public_code` of each code, `picture_files`
@@ -215,7 +238,11 @@ fn pictured(c: &Compute, bytes: &[u8]) -> Option<Pictured> {
     };
     let kept = read.whole
         && picture_files(c, &read.codes).is_some_and(|f| !f.is_empty() && f.iter().all(clean));
-    Some(Pictured { public, kept })
+    Some(Pictured {
+        public,
+        kept,
+        bare: read.codes.is_empty(),
+    })
 }
 
 /// Costs a PNG decoded and searched for codes of each picture, and a `public_code` of the text.
@@ -381,6 +408,25 @@ impl Files {
         list.gives[at].wallet_keys()
     }
 
+    /// What the file `id` is to Check a timestamp, as told when it came in.
+    pub(crate) fn timestamp_file(&self, id: FileId) -> TimestampFile {
+        lists(self, id)
+            .map(|(list, at)| list.gives[at].timestamp)
+            .unwrap_or_default()
+    }
+
+    /// The bytes of the file `id` where it is a whole proof or a block header, in a wiping buffer
+    /// of their own; no byte of any other file (`session::ReadTimestamp`).
+    pub(crate) fn timestamp_bytes(&self, id: FileId) -> Result<Bytes, Refusal> {
+        let told = self.timestamp_file(id);
+        let bytes = self.take(id).ok_or(Refusal::NoSuchFile)?;
+        if told.header || told.proof == Some(ProofFile::Whole) {
+            Ok(bytes)
+        } else {
+            Err(Refusal::SecretNotHeld)
+        }
+    }
+
     /// What the Inbox's files give together, as of the last `refresh`.
     pub(crate) fn found(&self) -> &Found {
         &self.found
@@ -434,7 +480,12 @@ impl Files {
     /// that cannot hold a secret and the pictures whose mark says the last build kept them; of the
     /// Outbox, every one that was held or does not read as a secret. Both lists of marks are
     /// entries of `from`.
-    pub(crate) fn carried(c: &Compute, from: &mut Carried, files_in: &mut CarriedFiles) -> Files {
+    pub(crate) fn carried(
+        c: &Compute,
+        network: Network,
+        from: &mut Carried,
+        files_in: &mut CarriedFiles,
+    ) -> Files {
         let mut files = Files::default();
         let pictures: Marks = from.take(PUBLIC_PICTURES).unwrap_or_default();
         for (name, bytes) in files_in.take_files(FileBox::Inbox) {
@@ -445,7 +496,8 @@ impl Files {
                 && !pictures.0.is_empty()
                 && pictures.0.contains(&sha256(bytes.expose()));
             if picture || !may_be_secret(kind) {
-                let gave = found::read(c, name.as_str(), bytes.expose(), kind);
+                let mut gave = found::read(c, name.as_str(), bytes.expose(), kind);
+                gave.timestamp = timestamp::read(c, network, bytes.expose(), false);
                 let id = files.add(FileBox::Inbox, name, bytes, kind);
                 if picture {
                     files.public_pictures.push(id);
@@ -507,14 +559,27 @@ impl Files {
         id
     }
 
-    /// Costs a classification, and for a vault a read of its header. A file that came from a stick
-    /// or a scan (`main`'s `put_item` into the Inbox). A file of a name the Inbox has, in letters
+    /// Costs a classification, for a vault a read of its header, for a file that starts as a proof
+    /// a `Proof::parse` ([`timestamp::read`]). By the clock, in a release build on the build
+    /// machine: 0.2 to 0.5 s for a binary file of 18 MiB, 0.14 s for a picture of 4 MB, and 17 ms
+    /// for each KiB a picture of public codes holds beside its drawing ([`picture_tells_secret`]).
+    /// A file that came from a stick or a scan (`main`'s `put_item` into the Inbox). A file of a
+    /// name the Inbox has, in letters
     /// of either case, with the same bytes, is that file read again: nothing changes. With other
     /// bytes it is kept under the first free `stem-2.ext` and the answer says so. A file `main`
     /// takes for a vault by its length and tag (`is_vault_file`) whose own header does not read
     /// is an ordinary file: it is not offered as a vault. A file that reads as a secret is held
-    /// as one, so that a lock drops it.
-    pub(crate) fn put_inbox(&mut self, c: &Compute, name: &Text, bytes: Bytes) -> Arrived {
+    /// as one, so that a lock drops it. What the file is to Check a timestamp is told here once
+    /// ([`timestamp::read`]); a binary file held as a secret may be compared unless a code was
+    /// read in it.
+    pub(crate) fn put_inbox(
+        &mut self,
+        c: &Compute,
+        network: Network,
+        name: &Text,
+        bytes: Bytes,
+        scanned: bool,
+    ) -> Arrived {
         if let Some(at) = self.inbox.named(name.as_str())
             && self.inbox.bytes[at].expose() == bytes.expose()
         {
@@ -528,14 +593,36 @@ impl Files {
         if kind == FileKind::Vault && faraday_vault::file::inspect(bytes.expose()).is_err() {
             kind = FileKind::Other;
         }
+        // `main`'s `hex_code_is_text`: a scanned code of hex digits is no key to load, and a lock
+        // drops it as it does any text.
+        if scanned && kind == FileKind::KeyLine && only_hex(bytes.expose()) {
+            kind = FileKind::Text;
+        }
         // A picture is what its codes hold: one whose every code is public is vouched for by that
         // read, one a lock keeps is too, and any other is held as a secret.
         let picture = (kind == FileKind::Other)
             .then(|| pictured(c, bytes.expose()))
             .flatten();
+        let read = core::cell::OnceCell::new();
+        let text = || *read.get_or_init(|| faraday_codec::readings::reads_as_text(bytes.expose()));
         let secret = match &picture {
             Some(p) if !p.public && !p.kept => true,
-            vouch => reads_as_secret(c, name.as_str(), bytes.expose(), kind, vouch.is_some()),
+            vouch => {
+                let vouched = vouch.is_some();
+                reads_as_secret_with(c, name.as_str(), bytes.expose(), kind, vouched, text)
+            }
+        };
+        // A file held as a secret is anything to Check a timestamp only where it is of no kind and
+        // reads as no text: a words file can pass for a header on Regtest. A picture that was
+        // decoded is none.
+        let told = !secret || kind == FileKind::Other && (picture.is_some() || !text());
+        let timestamp = if !told {
+            TimestampFile::default()
+        } else {
+            TimestampFile {
+                compared: secret && picture.as_ref().is_none_or(|p| p.bare),
+                ..timestamp::read(c, network, bytes.expose(), secret)
+            }
         };
         let taken = self.inbox.named(name.as_str()).is_some();
         let file = self.add(FileBox::Inbox, name.clone(), bytes, kind);
@@ -551,6 +638,7 @@ impl Files {
             self.public_pictures.push(file);
         }
         self.inbox.gives[at] = found::read(c, name.as_str(), self.inbox.bytes[at].expose(), kind);
+        self.inbox.gives[at].timestamp = timestamp;
         self.read_together(c);
         Arrived {
             file,

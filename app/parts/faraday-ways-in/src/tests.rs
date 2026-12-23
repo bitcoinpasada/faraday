@@ -1,13 +1,15 @@
 //! The ways in's rules: which ways each opener shows first and which are under Other forms, the
-//! form pick, and what a lock leaves of what was typed.
+//! form pick, the line and a paste into it, the parts of a key put together, and what a lock leaves
+//! of what was typed.
 
 use faraday_app_test::{TestView, seen};
 use faraday_forms::Form;
 use faraday_kernel::AtLock;
 use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
 use faraday_word_grid as grid;
 
-use crate::{Msg, Opening, Press, State, Way, update};
+use crate::{LineKey, Msg, Opening, Press, State, Way, line_key, paste, tab_ready, update};
 
 fn forms(ways: &[Way]) -> Vec<Form> {
     ways.iter()
@@ -18,24 +20,32 @@ fn forms(ways: &[Way]) -> Vec<Form> {
         .collect()
 }
 
-/// Invariant: Add a key puts every form it takes that is not up front under Other forms, and no word count: the lengths are the word grid's.
-/// Regression: A form an opener takes is listed by neither the first ways nor Other forms, so no press reaches it.
+const OPENINGS: [Opening; 10] = [
+    Opening::AddAKey,
+    Opening::SeedMakesWallet,
+    Opening::SeedAgainst,
+    Opening::MultisigSetup,
+    Opening::CheckSigner,
+    Opening::SpendSign,
+    Opening::SpendSigners,
+    Opening::RestoreSlot,
+    Opening::CheckBackup,
+    Opening::ConvertFrom,
+];
+
+/// Invariant: Every form an opener takes has one way in, shown first or under Other forms, and no way leads to a form it does not take.
+/// Regression: A form is listed by neither the first ways nor Other forms, so no press reaches it, or a form is shown first that its screen refuses.
 /// Owner: app
 #[test]
-fn add_a_key_lists_every_form_once() {
-    let others = Opening::AddAKey.others(0);
-    assert_eq!(
-        forms(&others),
-        vec![
-            Form::Slip39,
-            Form::Xor,
-            Form::Krux,
-            Form::Xprv,
-            Form::HexSeed,
-            Form::Electrum
-        ]
-    );
-    assert_eq!(others.len(), 6);
+fn every_form_an_opener_takes_has_one_way_in() {
+    for opening in OPENINGS {
+        let mut ways = forms(opening.up_front());
+        ways.extend(forms(&opening.others(0)));
+        let mut takes = opening.opener().forms.to_vec();
+        ways.sort_by_key(|f| f.code());
+        takes.sort_by_key(|f| f.code());
+        assert_eq!(ways, takes, "{opening:?}");
+    }
 }
 
 /// Invariant: Check's backup menu puts only the share and Krux forms under Other forms.
@@ -56,12 +66,10 @@ fn the_backup_check_takes_no_word_form() {
 fn loaded_keys_are_ways_only_for_the_seed_that_makes_a_wallet() {
     let with = Opening::SeedMakesWallet.others(2);
     assert_eq!(&with[with.len() - 2..], &[Way::Holder(0), Way::Holder(1)]);
-    assert!(
-        Opening::SpendSign
-            .others(2)
-            .iter()
-            .all(|w| !matches!(w, Way::Holder(_)))
-    );
+    for opening in OPENINGS {
+        let offered = opening.others(2).contains(&Way::Holder(0));
+        assert_eq!(offered, opening == Opening::SeedMakesWallet, "{opening:?}");
+    }
 }
 
 /// Invariant: Convert's From shows Add a key first and, under Other forms, only what it takes beyond a loaded key: a SLIP-39 set and an aezeed; no other form is a way of its own, nor is a loaded key.
@@ -82,7 +90,7 @@ fn convert_takes_its_forms_through_add_a_key() {
 #[test]
 fn choosing_a_form_forgets_the_words() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     for c in "abandon ".chars() {
         let _ = seen(update(
             &mut s,
@@ -107,7 +115,7 @@ fn choosing_a_form_forgets_the_words() {
 #[test]
 fn a_lock_leaves_no_word() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     let _ = seen(update(
         &mut s,
         Msg::Press(Press::Form(Form::Slip39.code())),
@@ -141,7 +149,7 @@ fn typed(s: &mut State, text: &str) {
 #[test]
 fn a_form_typed_as_text_types_in_the_field_by_its_rules() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     let choose = |s: &mut State, f: Form| {
         let _ = seen(update(s, Msg::Press(Press::Form(f.code())), &view.ctx()));
     };
@@ -166,7 +174,7 @@ fn a_form_typed_as_text_types_in_the_field_by_its_rules() {
 #[test]
 fn a_key_longer_than_the_line_takes_is_not_typed() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     let _ = seen(update(
         &mut s,
         Msg::Press(Press::Form(Form::Xprv.code())),
@@ -178,7 +186,7 @@ fn a_key_longer_than_the_line_takes_is_not_typed() {
         s.field().last(),
         faraday_text_field::Last::Refused(faraday_text_field::Refused::TooLong)
     );
-    let long = faraday_text::secret::SecretText::of(&"y".repeat(300));
+    let long = SecretText::of(&"y".repeat(300));
     let _ = seen(update(
         &mut s,
         Msg::Field(faraday_text_field::Msg::Fill(long)),
@@ -196,7 +204,7 @@ fn a_key_longer_than_the_line_takes_is_not_typed() {
 /// Owner: app
 #[test]
 fn the_words_form_takes_no_key_in_the_field() {
-    let mut s = State::new(false);
+    let mut s = State::new();
     typed(&mut s, "abandon");
     assert!(s.field().is_empty());
     assert!(!s.holds().typed);
@@ -208,7 +216,7 @@ fn the_words_form_takes_no_key_in_the_field() {
 #[test]
 fn a_lock_wipes_the_text_field() {
     let view = TestView::device();
-    let mut s = State::new(false);
+    let mut s = State::new();
     let _ = seen(update(
         &mut s,
         Msg::Press(Press::Form(Form::Xprv.code())),
@@ -220,6 +228,242 @@ fn a_lock_wipes_the_text_field() {
     assert!(s.field().is_empty());
     assert!(!s.holds().any());
     assert_eq!(s.form(), Form::Words);
+}
+
+/// A State with `form` chosen.
+fn on(form: Form) -> State {
+    let mut s = State::new();
+    let press = Msg::Press(Press::Form(form.code()));
+    let _ = seen(update(&mut s, press, &TestView::device().ctx()));
+    s
+}
+
+/// Invariant: On a line of words a word is finished as its letters allow: a whole word takes its space, Tab completes the one word its letters can become, a second space is no key, and nothing is completed while the caret is inside the line; Enter gives a part to put in, or makes the key where the line is the key or is empty.
+/// Regression: Tab or a whole word takes another word than its letters name, a letter put in mid-line completes the word at the end, or Enter over a share makes the key without it.
+/// Owner: app
+#[test]
+fn a_line_of_words_completes_only_the_word_being_typed() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let line = |s: &mut State, text: &str| {
+        for c in text.chars() {
+            let _ = line_key(s, Key::Char(c), &cx);
+        }
+    };
+    let mut s = on(Form::Xor);
+    assert_eq!(line_key(&mut s, Key::Enter, &cx), LineKey::Make);
+    line(&mut s, "zoo");
+    assert_eq!(s.field().secret().as_str(), "zoo ");
+    assert_eq!(line_key(&mut s, Key::Char(' '), &cx), LineKey::Nothing);
+    line(&mut s, "zo");
+    assert!(!tab_ready(&s), "zone and zoo");
+    let _ = line_key(&mut s, Key::Tab, &cx);
+    assert_eq!(s.field().secret().as_str(), "zoo zo");
+    line(&mut s, "n");
+    assert!(tab_ready(&s));
+    let _ = line_key(&mut s, Key::Tab, &cx);
+    assert_eq!(s.field().secret().as_str(), "zoo zone ");
+    line(&mut s, "abando");
+    let _ = line_key(&mut s, Key::Home, &cx);
+    assert!(!tab_ready(&s));
+    assert_eq!(line_key(&mut s, Key::Char('a'), &cx), LineKey::Typed);
+    assert_eq!(s.field().secret().as_str(), "azoo zone abando");
+    let _ = line_key(&mut s, Key::Tab, &cx);
+    assert_eq!(s.field().secret().as_str(), "azoo zone abando");
+    assert_eq!(line_key(&mut s, Key::Enter, &cx), LineKey::Part);
+    // A share's words are of SLIP-39's own list.
+    let mut s = on(Form::Slip39);
+    line(&mut s, "academi");
+    let _ = line_key(&mut s, Key::Tab, &cx);
+    assert_eq!(s.field().secret().as_str(), "academic ");
+    let mut s = on(Form::Xprv);
+    line(&mut s, "xprv9");
+    assert_eq!(line_key(&mut s, Key::Enter, &cx), LineKey::Make);
+}
+
+/// Invariant: A paste gives the line what its keys would: words in small letters with single spaces, a codex32 string without its spaces, a key joined over its line breaks; a text with a character the form does not take, an empty one, one too long, one for a form not typed as text or one pasted with a stick in is refused whole, and the line stays as it was.
+/// Regression: A paste leaves out the character it cannot take or the end of a text too long, so the key is read from other text than was copied.
+/// Owner: app
+#[test]
+fn a_paste_is_what_its_keys_would_type_or_nothing() {
+    let view = TestView::device();
+    let put = |form: Form, text: &str, view: &TestView| {
+        let mut s = on(form);
+        typed(&mut s, "ab");
+        let took = paste(&mut s, &SecretText::of(text), &view.ctx());
+        (took, s.field().secret().as_str().to_owned())
+    };
+    for (form, text, line) in [
+        (
+            Form::Slip39,
+            " Shadow\n\tPISTOL  academic ",
+            "shadow pistol academic",
+        ),
+        (Form::Codex32, "MS12 NAME\r\nA320", "MS12NAMEA320"),
+        (Form::Xprv, "xprv9s21\nZrQH143K", "xprv9s21ZrQH143K"),
+    ] {
+        assert_eq!(put(form, text, &view), (true, line.to_owned()));
+    }
+    let long = "x".repeat(257);
+    for (form, text) in [
+        (Form::Slip39, "shadow 7 pistol"),
+        (Form::Codex32, "ms12-name"),
+        (Form::Xprv, "xprv\u{7}9"),
+        (Form::Xprv, " \n "),
+        (Form::Xprv, &long),
+    ] {
+        assert_eq!(put(form, text, &view), (false, "ab".to_owned()), "{text:?}");
+    }
+    assert!(!put(Form::Words, "abandon", &view).0);
+    let stick = TestView::device().with_stick_attached();
+    assert_eq!(put(Form::Xprv, "xprv9", &stick), (false, "ab".to_owned()));
+}
+
+mod parts {
+    use faraday_app_test::TestView;
+    use faraday_bip::bip39::Language;
+    use faraday_bip::codex32::Codex32;
+    use faraday_forms::Form;
+
+    use crate::{PartProblem, Parts, Took};
+
+    /// BIP 93's 2-of-n vector, shares A and C.
+    const SHARE_A: &str = "ms12namea320zyxwvutsrqpnmlkjhgfedcaxrpp870hkkqrm";
+    const SHARE_C: &str = "ms12namecacdefghjklmnpqrstuvwxyz023ftr2gdzmpy6pn";
+    /// BIP 93's unshared secret, of another identifier.
+    const SECRET: &str = "ms10testsxxxxxxxxxxxxxxxxxxxxxxxxxx4nzvca9cmczlw";
+    /// SLIP-39's 2-of-3 vector, two shares, and a share of another set.
+    const SLIP_A: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed";
+    const SLIP_B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking";
+    const SLIP_OTHER: &str = "humidity disease academic always aluminum jewelry energy woman receiver strategy amuse duckling lying evidence network walnut tactics forget hairy rebound impulse brother survive clothes stadium mailman rival ocean reward venture always armed unwrap";
+    const ZEROS: &str = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    const LEGAL: &str =
+        "legal winner thank year wave sausage worth useful legal winner thank yellow";
+
+    /// Invariant: SLIP-39 shares are ready at their threshold and not before, and a share in already, one of another set or a line that is no share is refused by its own reason and counts for nothing.
+    /// Regression: The same share twice, or shares of two sets, count towards the threshold, so a key is offered that the shares do not make.
+    /// Owner: app
+    #[test]
+    fn shares_of_one_set_count_once_each() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut p = Parts::default();
+        let mut take = |line: &str| {
+            let took = p.take(Form::Slip39, line, &cx);
+            (took.err(), p.count(Form::Slip39), p.ready(Form::Slip39))
+        };
+        assert!(matches!(take(SLIP_A), (None, 1, false)));
+        assert!(matches!(
+            take(SLIP_A),
+            (Some(PartProblem::ShareDuplicate), 1, false)
+        ));
+        assert!(matches!(
+            take(SLIP_OTHER),
+            (Some(PartProblem::OtherSeedString), 1, false)
+        ));
+        let typo = SLIP_B.replace("smoking", "academic");
+        assert!(matches!(
+            take(&typo),
+            (Some(PartProblem::NotSlip39(_)), 1, false)
+        ));
+        assert!(matches!(take(SLIP_B), (None, 2, true)));
+    }
+
+    /// Invariant: codex32 strings of one seed make the key at their threshold, the unshared secret at once; the same string again adds nothing, one of another seed is refused, and one that fails its checksum is refused by its index.
+    /// Regression: A string typed twice counts as two, or a string of another seed is taken beside the first.
+    /// Owner: app
+    #[test]
+    fn strings_of_one_seed_count_once_each() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut p = Parts::default();
+        let mut take = |line: &str| {
+            let took = p.take(Form::Codex32, line, &cx);
+            (took, p.count(Form::Codex32), p.ready(Form::Codex32))
+        };
+        assert!(matches!(take(SHARE_A), (Ok(Took::In), 1, false)));
+        assert!(matches!(take(SHARE_A), (Ok(Took::Already), 1, false)));
+        assert!(matches!(
+            take(SECRET),
+            (Err(PartProblem::OtherSeedString), 1, false)
+        ));
+        let typo = SHARE_C.replace("6pn", "6pp");
+        assert!(matches!(
+            take(&typo),
+            (
+                Err(PartProblem::NotCodex32 {
+                    index: Some(b'c'),
+                    ..
+                }),
+                1,
+                false
+            )
+        ));
+        assert!(matches!(take(SHARE_C), (Ok(Took::Whole), 2, true)));
+        let mut p = Parts::default();
+        assert!(matches!(
+            p.take(Form::Codex32, SECRET, &cx),
+            Ok(Took::Whole)
+        ));
+    }
+
+    /// Invariant: Another string at an index already in changes nothing until the person answers: the one held stays, and Replace puts the other in its place, never beside it.
+    /// Regression: The string typed last takes the place of the one held unasked, or both stay and count as two.
+    /// Owner: app
+    #[test]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "two made-up secrets of one identifier, for two strings at one index"
+    )]
+    fn a_string_that_clashes_waits_for_the_answer() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let made = |seed: [u8; 16]| Codex32::from_seed(2, *b"name", &seed).expect("a secret");
+        let (one, two) = (made([1; 16]), made([2; 16]));
+        let (one, two) = (one.encode(), two.encode());
+        let mut p = Parts::default();
+        assert!(p.take(Form::Codex32, one.as_str(), &cx).is_ok());
+        let Ok(Took::Clash(clash)) = p.take(Form::Codex32, two.as_str(), &cx) else {
+            panic!("another string at S");
+        };
+        assert_eq!(clash.letter(), 'S');
+        assert_eq!(p.codex32()[0].encode().as_str(), one.as_str());
+        assert!(p.put_in_place(clash, &cx));
+        assert_eq!(p.count(Form::Codex32), 1);
+        assert_eq!(p.codex32()[0].encode().as_str(), two.as_str());
+    }
+
+    /// Invariant: Seed XOR parts are whole BIP-39 words of one length, in either case, and two or more make the words of their bits combined; a part that fails its checksum or has another length is refused and not counted.
+    /// Regression: A part with a typo or of another length is combined in, so the words made are of a key the person never had.
+    /// Owner: app
+    #[test]
+    fn seed_xor_parts_are_checked_before_they_combine() {
+        let view = TestView::device();
+        let cx = view.ctx();
+        let mut p = Parts::default();
+        assert!(p.take(Form::Xor, &ZEROS.to_uppercase(), &cx).is_ok());
+        assert!(!p.ready(Form::Xor));
+        assert!(matches!(p.xor_words(), Err(PartProblem::XorNeeds)));
+        assert!(matches!(
+            p.take(Form::Xor, &LEGAL.replace("yellow", "year"), &cx),
+            Err(PartProblem::NotWords(_))
+        ));
+        let long = format!("{}art", "abandon ".repeat(23));
+        assert!(matches!(
+            p.take(Form::Xor, &long, &cx),
+            Err(PartProblem::EveryPartHas)
+        ));
+        assert_eq!(p.count(Form::Xor), 1);
+        assert!(p.take(Form::Xor, LEGAL, &cx).is_ok());
+        assert!(p.ready(Form::Xor));
+        let words = p.xor_words().map_err(|_| ()).expect("two parts");
+        let words: Vec<&str> = words
+            .indices()
+            .iter()
+            .map(|&i| Language::English.word(i))
+            .collect();
+        assert_eq!(words.join(" "), LEGAL, "a part of zeros changes nothing");
+    }
 }
 
 mod slot {

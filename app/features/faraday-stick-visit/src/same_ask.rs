@@ -20,7 +20,7 @@ fn held<'a>(cx: &'a Ctx<'_>) -> impl Iterator<Item = (&'a FileView, bool)> {
 }
 
 /// Asks the disk process to hash each file of the stick shown that Faraday holds a file of the
-/// same name for, once. Nothing is asked while a secret is held, or before the boot stick's first
+/// same name for and does not know the same, once. Nothing is asked while a secret is held, or before the boot stick's first
 /// look has settled.
 pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>) -> Fx {
     // Files the import has not listed yet are not read (F130).
@@ -40,12 +40,10 @@ pub(crate) fn ask(state: &mut State, cx: &Ctx<'_>) -> Fx {
     };
     let mut fx = Effects::none();
     for (name, size) in &stick.files {
-        let known = state
-            .same
-            .find(&stick.id, name)
-            .is_some_and(|m| m.size == *size);
-        let has = held(cx).any(|(f, _)| f.name.eq_ignore_ascii_case(name));
-        if is_settings(name) || known || !has || !state.same.ask(&stick.id, name, *size) {
+        let new = held(cx)
+            .filter(|(f, _)| f.name.eq_ignore_ascii_case(name))
+            .any(|(f, _)| !state.same.on(stick, name, f.id));
+        if is_settings(name) || !new || !state.same.ask(&stick.id, name, *size) {
             continue;
         }
         fx = fx.ask(

@@ -785,6 +785,7 @@ dependencies = [
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
  "faraday-text-field",
@@ -889,6 +890,34 @@ dependencies = [
  "faraday-text",
  "faraday-text-field",
  "faraday-vault",
+]
+
+[[package]]
+name = "faraday-backup-model"
+version = "0.0.0"
+dependencies = [
+ "faraday-app-test",
+ "faraday-atoms",
+ "faraday-backup",
+ "faraday-backup-flow",
+ "faraday-bip",
+ "faraday-crypto",
+ "faraday-fixture-adapters",
+ "faraday-kernel",
+ "faraday-keys",
+ "faraday-organisms",
+ "faraday-plan",
+ "faraday-port",
+ "faraday-runtime",
+ "faraday-session",
+ "faraday-settings",
+ "faraday-testkit",
+ "faraday-text",
+ "faraday-vault",
+ "faraday-vault-contents",
+ "faraday-vault-unlock",
+ "faraday-vaults",
+ "faraday-wallets-area",
 ]
 
 [[package]]
@@ -1151,7 +1180,9 @@ dependencies = [
  "faraday-leak-scan",
  "faraday-sqlite",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-text",
+ "serde_json",
  "zeroize",
 ]
 
@@ -1371,6 +1402,7 @@ dependencies = [
  "faraday-keys",
  "faraday-keys-area",
  "faraday-krux",
+ "faraday-lightning",
  "faraday-organisms",
  "faraday-port",
  "faraday-power",
@@ -1408,11 +1440,13 @@ dependencies = [
  "faraday-backups-list",
  "faraday-bip",
  "faraday-bip85",
+ "faraday-boot-import",
  "faraday-calculators",
  "faraday-checks-area",
  "faraday-codec",
  "faraday-codex-shares",
  "faraday-convert",
+ "faraday-core-import",
  "faraday-create",
  "faraday-crypto",
  "faraday-decode",
@@ -1435,6 +1469,7 @@ dependencies = [
  "faraday-lightning",
  "faraday-messages",
  "faraday-organisms",
+ "faraday-ots-check",
  "faraday-pass-field",
  "faraday-pgp",
  "faraday-plan",
@@ -1498,6 +1533,7 @@ name = "faraday-dice"
 version = "0.0.0"
 dependencies = [
  "faraday-entropy",
+ "faraday-port",
  "serde_json",
  "zeroize",
 ]
@@ -1582,6 +1618,7 @@ dependencies = [
  "faraday-keys",
  "faraday-organisms",
  "faraday-paperkey",
+ "faraday-pass-field",
  "faraday-port",
  "faraday-present",
  "faraday-public-files",
@@ -1792,7 +1829,6 @@ dependencies = [
  "faraday-pass-field",
  "faraday-port",
  "faraday-text",
- "faraday-word-grid",
 ]
 
 [[package]]
@@ -1813,6 +1849,7 @@ dependencies = [
  "faraday-present",
  "faraday-strings",
  "faraday-templates",
+ "faraday-testkit",
  "faraday-text",
 ]
 
@@ -1923,6 +1960,7 @@ dependencies = [
  "faraday-device",
  "faraday-device-product",
  "faraday-devices",
+ "faraday-files-area",
  "faraday-fixture-adapters",
  "faraday-forms",
  "faraday-gpg",
@@ -1942,6 +1980,7 @@ dependencies = [
  "faraday-session",
  "faraday-settings",
  "faraday-starter-product",
+ "faraday-stick-visit",
  "faraday-strings",
  "faraday-testkit",
  "faraday-text",
@@ -2071,7 +2110,6 @@ dependencies = [
  "faraday-strings",
  "faraday-strip",
  "faraday-templates",
- "faraday-testkit",
  "faraday-text",
  "faraday-transfer",
  "faraday-wallets",
@@ -2474,13 +2512,17 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
+ "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-organisms",
+ "faraday-paperkey",
  "faraday-port",
  "faraday-present",
  "faraday-qr",
  "faraday-scan-part",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
 ]
@@ -2502,8 +2544,10 @@ dependencies = [
  "faraday-psbt",
  "faraday-qr",
  "faraday-strings",
+ "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
+ "faraday-vault",
 ]
 
 [[package]]
@@ -2565,7 +2609,6 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-codec",
- "faraday-copy-check",
  "faraday-crypto",
  "faraday-forms",
  "faraday-intake",
@@ -2643,6 +2686,7 @@ dependencies = [
  "faraday-secrets",
  "faraday-strings",
  "faraday-templates",
+ "faraday-test-support",
  "faraday-testkit",
  "faraday-text",
  "faraday-vault",
@@ -3047,7 +3091,6 @@ dependencies = [
  "faraday-psbt",
  "faraday-qr",
  "faraday-sb",
- "faraday-strings",
  "faraday-text",
  "faraday-vault",
  "zeroize",
@@ -3076,7 +3119,6 @@ name = "faraday-text-field"
 version = "0.0.0"
 dependencies = [
  "faraday-app-test",
- "faraday-forms",
  "faraday-kernel",
  "faraday-port",
  "faraday-text",
@@ -3415,9 +3457,12 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-intake",
  "faraday-kernel",
+ "faraday-keys",
  "faraday-leak-scan",
  "faraday-port",
+ "faraday-test-support",
  "faraday-text",
  "zeroize",
 ]

@@ -122,7 +122,7 @@ fn a_virtual_machine_is_never_let_through_and_a_pulled_tv_takes_its_sheet_away()
     assert!(!run.on_screen_where(start(faraday_starter_start::Press::LetThrough)));
 }
 
-/// Invariant: On Windows with BitLocker not read or on, the Restart sheet has no Restart button but a hold: a tap leaves the sheet up, the hold restarts; on Linux the Restart button restarts at once; and a TV attached while the sheet is up takes the sheet away.
+/// Invariant: On Windows with BitLocker not read, the Restart sheet has no Restart button but a hold: a tap restarts nothing and leaves the sheet up, the hold restarts from the stick.
 /// Regression: The restart on a BitLocker computer was one tap, so Windows could ask for the recovery key at the next start with the person unwarned (main 343a31117)
 /// Owner: app
 #[test]
@@ -134,7 +134,9 @@ fn the_restart_on_a_bitlocker_computer_takes_a_hold() {
     assert!(run.on_screen_where(&now));
     run.touch_where(&now);
     assert!(run.on_screen_where(&now));
+    assert!(run.restarts.is_empty());
     run.hold_where(&now);
+    assert_eq!(run.restarts, ["stick"]);
     assert!(!run.on_screen_where(&now));
 }
 
@@ -157,27 +159,6 @@ pub(super) fn open_start(run: &mut Run) {
     )));
 }
 
-/// Invariant: The Start page prints the sheet to take to the computer, and the page's first step opens the Restart sheet, whose Cancel leaves the page as it was.
-/// Regression: The Start page had one Restart button and nothing to write down or print.
-/// Owner: app
-#[test]
-fn the_start_page_prints_its_notes_and_its_first_step_asks_on_the_sheet() {
-    let mut run = Run::start();
-    ready_to_restart(&mut run, Os::Linux);
-    open_start(&mut run);
-    assert!(run.on_screen_where(start(faraday_starter_start::Press::Print)));
-    assert!(run.fixtures.printed().is_empty());
-    run.touch_where(start(faraday_starter_start::Press::Print));
-    let printed = run.fixtures.printed();
-    assert_eq!(printed.len(), 1);
-    assert!(!printed[0].1, "the notes hold no secret");
-    run.touch_where(start(faraday_starter_start::Press::RestartFirmware));
-    assert!(run.on_screen_where(start(faraday_starter_start::Press::RestartNow)));
-    run.touch_where(start(faraday_starter_start::Press::CancelRestart));
-    assert!(!run.on_screen_where(start(faraday_starter_start::Press::RestartNow)));
-    assert!(run.on_screen_where(start(faraday_starter_start::Press::Print)));
-}
-
 /// Invariant: The Start page's step to choose a device asks on the Restart sheet, and a TV attached holds the page's restarts and offers its Continue anyway there too.
 /// Regression: A TV attached held the page's Restart with no way to let it through from the page.
 /// Owner: app
@@ -193,6 +174,7 @@ fn the_start_page_lets_a_tv_through_on_its_own_sheet() {
     assert!(run.on_screen_where(&ask));
     run.touch_where(start(faraday_starter_start::Press::RestartFirmware));
     assert!(!run.on_screen_where(start(faraday_starter_start::Press::RestartNow)));
+    assert!(run.restarts.is_empty(), "restarted past the TV");
     run.touch_where(&ask);
     run.hold_where(start(faraday_starter_start::Press::LetThrough));
     assert!(!run.on_screen_where(&ask));

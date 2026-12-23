@@ -14,7 +14,7 @@ use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::keys::Network;
 use faraday_crypto::work::Compute;
 use faraday_keys::Keys;
-use faraday_keys::vault::{self, Names, OpenVaults, SEAL_RANDOM_LEN, gpg_field};
+use faraday_keys::vault::{self, OpenVaults, SEAL_RANDOM_LEN, gpg_field};
 use faraday_keys::{Part, Reveal};
 use faraday_text::secret::SecretText;
 use faraday_vault::file::STEPS_KIB;
@@ -42,34 +42,6 @@ fn compute() -> Compute {
         stop: || false,
         progress: |_, _| {},
     })
-}
-
-/// The names the app writes, as the strings hold them.
-fn names() -> Names {
-    let s = |t: &'static str| t;
-    Names {
-        group_keys: s("Seeds"),
-        group_wallets: s("Wallets"),
-        group_notes: s("Notes"),
-        group_sheets: s("Sheets"),
-        group_gpg: s("GPG keys"),
-        group_secure_boot: s("Secure Boot"),
-        group_wallet_shares: s("Wallet shares"),
-        group_passphrases: s("Passphrases"),
-        group_shares: s("Codex32 shares"),
-        title_key: s("Key {fingerprint}"),
-        title_note: s("Note"),
-        title_passphrase: s("Passphrase for {for}"),
-        title_share: s("Codex32 share for {for}"),
-        title_secure_boot: s("Secure Boot keys"),
-    }
-}
-
-/// A store that writes `names()`.
-fn store() -> OpenVaults {
-    let mut s = OpenVaults::default();
-    s.set_names(names());
-    s
 }
 
 /// The cheapest cost the tests create a vault at: 8 MiB, one pass, one
@@ -119,7 +91,7 @@ fn a_key_record_identical_to_one_held_is_not_added_again() {
             .with(field::KEY_LABEL, b"Main")
             .with(field::KEY_FLAGS, &[1])
     };
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let before = store.records(id).len();
     store.insert(id, key()).expect("kept");
@@ -142,7 +114,7 @@ fn a_key_record_identical_to_one_held_is_not_added_again() {
 fn a_seal_that_fails_leaves_the_vault_open_with_its_changes() {
     let c = compute();
     let note = |n: u8| Record::new(kind::NOTE).with(field::NOTE, &[n]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     store.insert(id, note(1)).expect("kept");
     let len = store.records(id).len();
@@ -184,7 +156,7 @@ fn made_with(c: &Compute, passphrase: &str, records: Vec<Record>) -> Vec<u8> {
     if records.is_empty() {
         return file;
     }
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(c, file, passphrase).expect("opens");
     for r in records {
         store.insert(id, r).expect("kept");
@@ -231,7 +203,7 @@ fn entry() -> Record {
 fn a_record_shows_its_public_fields_and_only_the_length_of_a_secret_one() {
     let c = compute();
     let file = made_with(&c, "pass", vec![entry()]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let r = store.records(id).get(AT).expect("the entry");
     assert_eq!(r.public_text(field::TITLE), Some("Mail"));
@@ -251,7 +223,7 @@ fn a_secret_leaves_a_record_only_through_a_reveal_that_names_it() {
     let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("the words");
     let key = Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m));
     let file = made_with(&c, "pass", vec![entry(), key]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let key = first(&store, id, kind::KEY);
     let words = |part| {
@@ -307,7 +279,7 @@ fn a_lent_reveal_gives_a_secret_field_only_for_its_own_part() {
         gpg_key(),
     ];
     let file = made_with(&c, "pass", records);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let key = first(&store, id, kind::KEY);
     let gpg = first(&store, id, kind::GPG);
@@ -414,7 +386,7 @@ fn gpg_key() -> Record {
 fn a_kept_revocation_leaves_only_as_a_rev_file_asked_for_by_name() {
     let c = compute();
     let file = made_with(&c, "pass", vec![gpg_key()]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let rev = Reveal::OutboxFile(Part::Revocation);
     assert!(
@@ -469,7 +441,7 @@ fn a_kept_revocation_leaves_only_as_a_rev_file_asked_for_by_name() {
 fn a_secret_field_is_written_as_secret_and_a_public_one_as_public() {
     let c = compute();
     let file = made_with(&c, "pass", vec![entry()]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     assert!(!store.set_public(id, AT, field::PASSWORD, b"x"));
     assert!(!store.set_secret(
@@ -525,7 +497,7 @@ fn every_edit_moves_the_version() {
     let m = Mnemonic::parse(&c, Language::English, ABANDON).expect("the words");
     let key = Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m));
     let file = made_with(&c, "pass", vec![entry(), key, ticked_wallet(b"")]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let at = |k| first(&store, id, k);
     let (mail, key, wallet) = (at(kind::ENTRY), at(kind::KEY), at(kind::WALLET));
@@ -580,7 +552,7 @@ fn the_words_the_totp_code_and_the_paperkey_come_only_for_their_own_reason() {
         "pass",
         vec![Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m))],
     );
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let key = store.records(id).get(AT).unwrap();
     assert!(store.words_of(&c, key, Reveal::Words).is_some());
@@ -635,7 +607,7 @@ fn the_words_of_an_edited_key_are_judged_by_the_new_value_and_a_shifted_place_ke
         )
     };
     let file = made_with(&c, "pass", vec![key(ABANDON), key(&zoo24), key(legal)]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let (a, b, k) = (AT, AT + 1, AT + 2);
     store.warm(&c, id);
@@ -696,7 +668,7 @@ fn a_key_record_copied_between_vaults_is_the_same_key_there() {
     let c = compute();
     let from = made(&c, "first");
     let to = made_with(&c, "second", Vec::new());
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (a, _) = store.unlock(&c, from, "first").expect("opens");
     let (b, _) = store.unlock(&c, to, "second").expect("opens");
     assert_eq!(store.records(b).len(), AT, "only the label");
@@ -749,7 +721,7 @@ fn read_cert(packets: &[u8]) -> faraday_pgp::Certificate {
 /// store, their ids, and the key's paperkey as its page shows it.
 fn with_made(c: &Compute, made: &faraday_keys::gpg::Made) -> (OpenVaults, [vault::VaultId; 2]) {
     let file = made_with(c, "pass", Vec::new());
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (a, _) = store.unlock(c, file.clone(), "pass").expect("opens");
     let (b, _) = store.unlock(c, file, "pass").expect("opens");
     store.insert(a, &made.key).expect("kept");
@@ -1170,7 +1142,7 @@ fn a_change_by_place_is_a_change_of_that_entry_alone() {
     let mut doc = fresh_doc();
     put(&c, &mut doc, 1, "", &titled("Mail"));
     put(&c, &mut doc, 2, "", &titled("Bank"));
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     let bank = store
         .records(id)
@@ -1204,7 +1176,7 @@ fn a_change_by_place_is_a_change_of_that_entry_alone() {
 #[test]
 fn a_vault_past_its_ceiling_is_counted_once() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     store.lower_limit(0);
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let none: [&Record; 0] = [];
@@ -1227,7 +1199,7 @@ fn a_vault_past_its_ceiling_is_counted_once() {
 #[test]
 fn an_edit_under_the_ceiling_writes_no_document() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let before = faraday_vault::kdbx::xml::writes();
     let first = store
@@ -1257,7 +1229,7 @@ fn fits_says_what_the_vault_takes_once_the_records_are_in() {
     let note = |n: usize| Record::new(kind::NOTE).with(field::NOTE, &vec![b'x'; n]);
     let file = empty(&c, "pass");
     let limit = {
-        let mut store = store();
+        let mut store = OpenVaults::default();
         let (id, _) = store.unlock(&c, file.clone(), "pass").expect("opens");
         store.insert(id, key.duplicate()).expect("kept");
         store.insert(id, note(N)).expect("kept");
@@ -1265,7 +1237,7 @@ fn fits_says_what_the_vault_takes_once_the_records_are_in() {
         store.lower_limit(0);
         store.records(id).used(&c)
     };
-    let mut store = store();
+    let mut store = OpenVaults::default();
     store.lower_limit(limit);
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     assert!(store.fits(&c, id, &[], &[&key, &note(N)]));
@@ -1274,13 +1246,13 @@ fn fits_says_what_the_vault_takes_once_the_records_are_in() {
     assert!(!store.fits(&c, id, &[], &[&key, &note(N + 3)]));
 }
 
-/// Invariant: Where the count of a vault takes a copy that free memory does not hold, the answer is that memory is short, with no size given; the free memory is read again for the next count.
-/// Regression: A count that could not be made is taken as one that fits or as a full vault, or an old reading of the memory is used.
+/// Invariant: Where the count of a vault takes a copy that free memory does not hold, the answer is that memory is short, with no size given, and the store says once that a count was not made; told of more room, the next count is made.
+/// Regression: A count that could not be made is taken as one that fits or as a full vault, or the store never says that the memory is worth reading again.
 /// Owner: domain
 #[test]
 fn a_vault_too_large_to_count_in_free_memory_is_short_and_neither_full_nor_fits() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     store.lower_limit(0);
     let none: [&Record; 0] = [];
@@ -1291,8 +1263,10 @@ fn a_vault_too_large_to_count_in_free_memory_is_short_and_neither_full_nor_fits(
     ));
     assert_eq!(store.records(id).counted(&c), None);
     assert_eq!(store.held_exact(&c, id), None);
-    store.set_copy_reader(|| Some(usize::MAX - 1));
+    assert!(store.take_copy_short() && !store.take_copy_short());
+    store.set_copy_room(Some(usize::MAX - 1));
     assert_eq!(store.fit(&c, id, &[], &none), vault::Room::Full);
+    assert!(!store.take_copy_short());
 }
 
 /// Invariant: A vault that is read-only takes no edit by any call, has no room and is not sealed.
@@ -1304,7 +1278,7 @@ fn every_edit_is_refused_on_a_read_only_vault() {
     let mut newer = fresh_doc();
     put(&c, &mut newer, 1, "", &titled("Mail"));
     newer.custom_mut().set("faraday.format", "2").expect("set");
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (w, _) = store.unlock(&c, made(&c, "pass"), "pass").expect("opens");
     let (id, _) = store
         .unlock(&c, file_of(&c, &newer), "pass")
@@ -1392,7 +1366,7 @@ fn a_persons_entry_that_was_not_changed_keeps_the_fields_its_app_wrote() {
             ("TimeOtp-Secret-Base32", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
         ],
     ));
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     store.insert(
         id,
@@ -1441,7 +1415,7 @@ fn a_gpg_key_that_is_not_faradays_own_is_unreadable_and_written_back_as_read() {
     };
     let mut doc = fresh_doc();
     put(&c, &mut doc, 4, "GPG keys", &Body::Gpg(foreign));
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     assert_eq!(
         store.records(id).of(kind::GPG).count(),
@@ -1486,7 +1460,7 @@ fn an_edited_transactions_amounts_leave_no_trace_of_the_old_transaction() {
     };
     let mut doc = fresh_doc();
     items::put_signed(&mut doc, &amounts(1)).expect("put");
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     let at = first(&store, id, kind::AMOUNTS);
     assert!(store.replace(id, at, amounts(2)));
@@ -1524,7 +1498,7 @@ fn amounts_removed_and_added_again_are_still_there_after_a_seal() {
     let c = compute();
     let mut doc = fresh_doc();
     items::put_signed(&mut doc, &amounts_of(1)).expect("put");
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     let at = first(&store, id, kind::AMOUNTS);
     assert!(store.remove(id, at));
@@ -1550,7 +1524,7 @@ fn a_nonce_record_inserted_is_written_and_one_replaced_leaves_no_old_key() {
                 &[[1u8; 32], [2u8; 32], [msg; 32]].concat(),
             )
     };
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store
         .unlock(&c, file_of(&c, &fresh_doc()), "pass")
         .expect("opens");
@@ -1590,7 +1564,7 @@ fn refused(store: &mut OpenVaults, c: &Compute, id: vault::VaultId) -> faraday_v
 #[test]
 fn a_change_the_seal_cannot_write_refuses_the_seal_and_keeps_the_vault_open() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let before = store.records(id).len();
     let round = Record::new(kind::ROUND);
@@ -1614,7 +1588,7 @@ fn a_new_plan_with_no_number_left_refuses_the_seal_but_other_changes_seal() {
         .with(field::PLAN_PLACE, b"Home");
     let mut doc = fresh_doc();
     items::put_plan(&mut doc, u32::MAX, &plan).expect("put");
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     let note = Record::new(kind::NOTE).with(field::NOTE, b"n");
     assert!(store.fits(&c, id, &[], &[&note]), "no new plan, no number");
@@ -1642,7 +1616,7 @@ fn a_second_new_plan_with_one_number_left_is_refused_where_the_first_fits() {
         .with(field::PLAN_PLACE, b"Home");
     let mut doc = fresh_doc();
     items::put_plan(&mut doc, u32::MAX - 1, &plan).expect("put");
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     assert!(store.fits(&c, id, &[], &[&plan]), "the last number");
     store.insert(id, plan.duplicate()).expect("kept");
@@ -1655,7 +1629,7 @@ fn a_second_new_plan_with_one_number_left_is_refused_where_the_first_fits() {
 #[test]
 fn a_record_put_unchecked_that_the_seal_refuses_makes_the_next_edit_refused() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let note = Record::new(kind::NOTE).with(field::NOTE, b"n");
     assert!(store.fits(&c, id, &[], &[&note]));
@@ -1676,7 +1650,7 @@ fn a_record_put_unchecked_that_the_seal_refuses_makes_the_next_edit_refused() {
 #[test]
 fn asking_to_fit_without_a_record_does_not_clear_it_of_the_seals_refusal() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let note = Record::new(kind::NOTE).with(field::NOTE, b"n");
     let junk = Record::new(kind::SHEET).with(field::SHEET, b"junk");
@@ -1695,7 +1669,7 @@ fn an_entry_with_a_counting_uuid_does_not_make_every_new_record_refused() {
         <String><Key>Title</Key><Value>a</Value></String>\
         <String><Key>Title</Key><Value>b</Value></String></Entry>";
     let doc = with_entries(entry);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     let note = Record::new(kind::NOTE).with(field::NOTE, b"n");
     assert!(store.fits(&c, id, &[], &[&note]));
@@ -1707,7 +1681,7 @@ fn an_entry_with_a_counting_uuid_does_not_make_every_new_record_refused() {
 #[test]
 fn a_note_and_an_entry_with_nothing_typed_stay_editable_and_seal() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let n = store
         .set_fields(&c, id, None, kind::NOTE, &[(field::NOTE, b"text")])
@@ -1740,7 +1714,7 @@ fn an_edit_of_an_entry_keeps_its_totp_code() {
             ("TimeOtp-Secret-Base32", "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"),
         ],
     ));
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     let at = first(&store, id, kind::ENTRY);
     assert!(store.set_public(id, at, 2, b"you"));
@@ -1774,7 +1748,7 @@ fn an_otp_field_cleared_shows_no_code() {
             ),
         ],
     ));
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file_of(&c, &doc), "pass").expect("opens");
     let at = first(&store, id, kind::ENTRY);
     let reason = Reveal::VaultEntry(Part::Totp);
@@ -1792,7 +1766,7 @@ fn an_otp_field_cleared_shows_no_code() {
 #[test]
 fn a_vault_name_taken_out_is_gone_after_a_seal() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let at = first(&store, id, kind::SLOT_LABEL);
     assert!(store.remove(id, at));
@@ -1831,7 +1805,7 @@ fn two_strings_of_one_index_do_not_stop_the_key_loading() {
     };
     assert_eq!(ident(&right[0]), ident(&other[0]), "one set header");
     assert_ne!(right[0], other[0]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     // The wrong string of an index comes first.
     for s in [&other[0], &right[0], &right[1]] {
@@ -1886,7 +1860,7 @@ fn a_typed_share_finds_its_seed_where_the_vault_holds_two_strings_of_an_index() 
             .collect()
     };
     let (right, other) = (split(1), split(2));
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     // The wrong string of index 0 comes first.
     for s in [&other[0], &right[0]] {
@@ -1915,7 +1889,7 @@ fn a_typed_share_finds_its_seed_where_the_vault_holds_two_strings_of_an_index() 
 #[test]
 fn a_new_passphrase_and_step_are_sealed_and_a_failed_seal_keeps_them() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "old"), "old").expect("opens");
     let v0 = store.version(id);
     assert!(!store.rekeyed(id));
@@ -1954,7 +1928,7 @@ fn a_new_passphrase_and_step_are_sealed_and_a_failed_seal_keeps_them() {
 #[test]
 fn a_vault_being_sealed_refuses_a_new_passphrase_and_step() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "old"), "old").expect("opens");
     let uuids = uuids_of(&store, id, 1);
     let _job = store
@@ -1971,7 +1945,7 @@ fn a_vault_being_sealed_refuses_a_new_passphrase_and_step() {
 #[test]
 fn a_key_record_gets_no_keepass_export() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, made(&c, "first"), "first").expect("opens");
     let at = first(&store, id, kind::KEY);
     let job = store.kdbx_job(
@@ -1999,7 +1973,7 @@ fn a_note_past_what_a_seal_may_take_is_refused_and_the_vault_keeps_its_notes() {
     let file = empty(&c, "pass");
     let filler = vec![b'x'; 30_000];
     let used = {
-        let mut store = store();
+        let mut store = OpenVaults::default();
         let (id, _) = store.unlock(&c, file.clone(), "pass").expect("opens");
         store
             .set_fields(&c, id, None, kind::NOTE, &note_of(&filler))
@@ -2008,7 +1982,7 @@ fn a_note_past_what_a_seal_may_take_is_refused_and_the_vault_keeps_its_notes() {
         store.lower_limit(0);
         store.records(id).used(&c)
     };
-    let mut store = store();
+    let mut store = OpenVaults::default();
     store.lower_limit(used);
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let first = store
@@ -2036,7 +2010,7 @@ fn a_note_past_what_a_seal_may_take_is_refused_and_the_vault_keeps_its_notes() {
 #[test]
 fn an_edit_is_checked_as_one_change_however_many_came_before() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let mut last = 0;
     for n in 0..3u32 {
@@ -2058,7 +2032,7 @@ fn an_edit_is_checked_as_one_change_however_many_came_before() {
 #[test]
 fn an_entry_edited_after_adds_moves_and_deletes_is_the_one_chosen() {
     let c = compute();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let note = |t: &str| Record::new(kind::NOTE).with(field::NOTE, t.as_bytes());
     let places: Vec<usize> = ["a", "b", "c", "d"]
@@ -2137,7 +2111,7 @@ fn an_open_asked_for_identities_gives_each_keys_fingerprint_and_master_id_once()
         .with_identities(network)
         .run(&c);
     let found = stretched.identities().to_vec();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.adopt(stretched).expect("opens");
     let mut want: Vec<faraday_keys::job::KeyIdentity> = Vec::new();
     for (_, r) in store.records(id).of(kind::KEY) {
@@ -2200,7 +2174,7 @@ fn keys_loaded_through_the_job_give_the_session_the_same_keys_as_adding_them() {
             passphrase(second_fp, b"second"),
         ],
     );
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let places: Vec<usize> = store.records(id).of(kind::KEY).map(|(i, _)| i).collect();
     let all: std::collections::BTreeSet<usize> = places.iter().copied().collect();
@@ -2249,7 +2223,7 @@ fn keys_loaded_through_the_job_give_the_session_the_same_keys_as_adding_them() {
 fn a_load_with_a_stick_attached_adds_no_key() {
     let c = compute();
     let file = made(&c, "first passphrase");
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "first passphrase").expect("opens");
     let all = store.records(id).of(kind::KEY).map(|(i, _)| i).collect();
     let mut keys = Keys::on(Network::Mainnet, true);
@@ -2267,7 +2241,7 @@ fn a_load_with_a_stick_attached_adds_no_key() {
 fn a_load_worked_out_on_another_network_adds_no_key() {
     let c = compute();
     let file = made(&c, "first passphrase");
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "first passphrase").expect("opens");
     let all = store.records(id).of(kind::KEY).map(|(i, _)| i).collect();
     let mut keys = Keys::on(Network::Testnet, true);
@@ -2287,7 +2261,7 @@ fn every_loader_notes_a_key_a_vault_says_was_written_online() {
         Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m));
     faraday_vault::records::mark_made_online(&mut flagged);
     let plain = Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m));
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let marked = store.insert(id, flagged).expect("kept");
     let unmarked = store.insert(id, plain).expect("kept");
@@ -2339,7 +2313,7 @@ fn a_set_of_shares_written_online_loads_its_key_marked() {
         .codex32_shares(0, 2, 3, &bytes, Reveal::PaperForm)
         .expect("shares");
     for online in [true, false] {
-        let mut store = store();
+        let mut store = OpenVaults::default();
         let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
         for s in &shares[..2] {
             let mut r = Record::new(kind::CODEX32_SHARE)
@@ -2366,7 +2340,7 @@ fn a_key_held_already_takes_the_mark_of_a_share_record_without_any_share_gathere
     let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(&c, &seed, "").expect("a key");
     for online in [false, true] {
-        let mut store = store();
+        let mut store = OpenVaults::default();
         let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
         // A threshold-0 share is the secret itself: no other share is needed,
         // and the pass here gathers nothing.
@@ -2407,7 +2381,7 @@ fn marked_abandon_store(c: &Compute) -> OpenVaults {
     let m = Mnemonic::parse(c, Language::English, ABANDON).expect("words");
     let mut r = Record::new(kind::KEY).with(field::KEY, &faraday_vault::records::words_payload(&m));
     faraday_vault::records::mark_made_online(&mut r);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(c, empty(c, "pass"), "pass").expect("opens");
     store.insert(id, r).expect("kept");
     store
@@ -2455,7 +2429,7 @@ fn the_same_words_held_under_another_passphrase_take_a_mark() {
 fn a_seed_a_vault_marked_and_no_key_held_is_marked_when_added_later() {
     let c = compute();
     let seed: Vec<u8> = (1..=16).collect();
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, empty(&c, "pass"), "pass").expect("opens");
     let mut r = Record::new(kind::KEY).with(
         field::KEY,
@@ -2553,7 +2527,7 @@ fn ticked_wallet(ticks: &[u8]) -> Record {
 fn a_wallets_ticked_keys_are_set_and_sealed() {
     let c = compute();
     let file = made_with(&c, "pass", vec![ticked_wallet(b"2,3")]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let ticks = |s: &OpenVaults, id| s.records(id).get(AT).expect("the wallet").keys_checked();
     assert_eq!(ticks(&store, id), [1, 2]);
@@ -2679,7 +2653,7 @@ fn a_keys_child_origin_is_taken_off_alone_and_only_for_the_vault_as_it_was_asked
             &faraday_vault::child::payload(&of).expect("a child"),
         );
     let file = made_with(&c, "pass", vec![key]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(&c, file, "pass").expect("opens");
     let asked = store.version(id);
     assert!(
@@ -2729,7 +2703,7 @@ fn electrum_saved(
         .expect("a record")
         .release();
     let file = made_with(c, "vault passphrase", vec![record]);
-    let mut store = store();
+    let mut store = OpenVaults::default();
     let (id, _) = store.unlock(c, file, "vault passphrase").expect("opens");
     (fp, store, id)
 }

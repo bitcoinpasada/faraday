@@ -56,18 +56,6 @@ impl Account {
         }
     }
 
-    /// The standard the account is from.
-    #[must_use]
-    pub fn bip(self) -> &'static str {
-        match self {
-            Account::NativeSegwit => "BIP-84",
-            Account::Taproot => "BIP-86",
-            Account::NestedSegwit => "BIP-49",
-            Account::Legacy => "BIP-44",
-            Account::Multisig => "BIP-48",
-        }
-    }
-
     /// How the addresses of the account start on `network`.
     #[must_use]
     pub fn starts(self, network: Network) -> Text {

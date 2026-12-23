@@ -38,7 +38,10 @@ impl Feature for Transfer {
             // The keyboard's paste is the Paste button's.
             Msg::Typed(typed) if typed.key == Key::Paste => paste(state, cx),
             Msg::Typed(typed) => field(state, faraday_text_field::Msg::Key(typed.key), cx),
-            Msg::Press(Press::Clear) => field(state, faraday_text_field::Msg::Clear, cx),
+            Msg::Press(Press::Clear) => {
+                state.paste_ends();
+                field(state, faraday_text_field::Msg::Clear, cx)
+            }
             Msg::Press(Press::Show) => Effects::none().out(Out::ShowText(Text::of(
                 state.text().secret().as_str().trim(),
             ))),
@@ -64,7 +67,7 @@ impl Feature for Transfer {
             Msg::Dropped(path, size) => begin(state, path, size),
             Msg::Read(path, answer) => read(state, path, answer, cx),
             Msg::Received(whole) => received(state, whole, cx),
-            Msg::Saved(result) => saved(state, result),
+            Msg::Saved(of, result) => Effects::none().out(Out::Said(state.saved_as(of, result))),
             Msg::Held => match state.take_held() {
                 Some(held) => {
                     let (name, data) = held.into_file();
@@ -248,18 +251,11 @@ fn received(state: &mut State, whole: Whole, cx: &Ctx<'_>) -> Effects<Msg, Out> 
 
 /// File `name` to the computer, to save in Downloads; `secret` when it holds one.
 fn save(state: &mut State, name: Text, data: Bytes, secret: bool) -> Effects<Msg, Out> {
-    state.saving(secret);
+    let of = state.taken(secret);
     let line = state.says(Receive::Saving(name.clone()));
     Effects::none()
         .out(Out::Said(line))
-        .ask(Save { name, bytes: data }, (), |(), r| Msg::Saved(r))
-}
-
-/// The computer saved a received file, or could not.
-fn saved(state: &mut State, result: Result<Text, faraday_port::Failure>) -> Effects<Msg, Out> {
-    let line = state.saved_as(result).said();
-    let line = state.says(line);
-    Effects::none().out(Out::Said(line))
+        .ask(Save { name, bytes: data }, of, Msg::Saved)
 }
 
 /// Costs the text check. A message for the field: the part takes it; where it can change the

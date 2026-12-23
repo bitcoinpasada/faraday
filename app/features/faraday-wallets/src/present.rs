@@ -29,6 +29,7 @@ impl Worded for Refusal {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
             Refusal::Gone => Line::Fixed(show.strings().wallets_no_wallet_loaded),
+            Refusal::BackUpFirst => Line::Fixed(show.strings().glance_back_up_before),
             Refusal::Checking => Line::Fixed(show.strings().wallets_checking_passphrase),
             Refusal::NotInWallet => Line::Fixed(show.strings().wallets_tick_not_in_wallet),
             Refusal::KeyGone => Line::Fixed(show.strings().wallet_key_that_key),
@@ -53,6 +54,7 @@ impl Worded for Said {
             )),
             Said::SelfTest => Line::Fixed(s.vault_load_after_selftest),
             Said::Gone => Line::Fixed(s.convert_vault_key_gone),
+            Said::CheckStopped => Line::Fixed(s.wallets_check_lock_stopped),
             Said::Keys(why) => Line::Filled(faraday_present::refused::refusal_words(s, why)),
         }
     }

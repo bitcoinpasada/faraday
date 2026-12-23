@@ -18,10 +18,13 @@ use faraday_vault::records::{field, kind};
 /// the bytes wipe when it drops.
 pub enum Edit {
     /// A form saved: record `at` (or, with `None`, a new record of type `kind`) takes each field
-    /// as it was typed; a field left empty is taken out.
+    /// as it was typed; a field left empty is taken out. An existing record only while the vault is
+    /// still at `version`: `at` is a place, good in that version alone.
     Form {
         /// The record being edited, or none for a new one.
         at: Option<usize>,
+        /// The version the vault must still be at where a record is edited.
+        version: u64,
         /// The record's type.
         kind: u8,
         /// Each field's number and the bytes typed.
@@ -122,6 +125,8 @@ pub enum Refused {
     LoadsWithWallet,
     /// Only a key or a wallet loads.
     NotLoadable,
+    /// The vault changed since the form was opened over a record: its place may be another's.
+    Changed,
     /// The vault changed since the person was asked, or the record lacks the field.
     TrimRefused,
     /// The vault already holds this key.
@@ -202,7 +207,18 @@ pub fn apply(
         return Err(Refused::Locked);
     }
     match edit {
-        Edit::Form { at, kind, fields } => form(store, c, id, at, kind, fields),
+        Edit::Form {
+            at,
+            version,
+            kind,
+            fields,
+        } => {
+            // A form over a record is never written over the one now in its place, nor as a new one.
+            if at.is_some_and(|i| store.version(id) != version || i >= store.records(id).len()) {
+                return Err(Refused::Changed);
+            }
+            form(store, c, id, at, kind, fields)
+        }
         Edit::Rename(name) => {
             let name = name.trim();
             let mut cut = String::new(); // public text: the cut piece of a rename's label
@@ -335,7 +351,6 @@ fn form(
             Refused::EntryNeedsTitle
         });
     }
-    let was = at.filter(|&i| i < store.records(id).len());
     // A TOTP field is stored as `normalise` reads it with the form's title and username, except
     // that one left as it was stays as it was, even one that does not read here.
     let totp = fields.iter().find(|f| f.0 == field::TOTP);
@@ -345,8 +360,8 @@ fn form(
             if typed.trim().is_empty() {
                 None
             } else {
-                let stored = was
-                    .map(|i| store.reveal(c, id, i, field::TOTP, Reveal::VaultEntry(Part::Totp)));
+                let stored =
+                    at.map(|i| store.reveal(c, id, i, field::TOTP, Reveal::VaultEntry(Part::Totp)));
                 if stored.as_deref().is_some_and(|s| *s == *typed) {
                     Some(Zeroizing::new(typed.as_bytes().to_vec()))
                 } else {
@@ -378,7 +393,7 @@ fn form(
     let place = store.set_fields(c, id, at, k, &typed)?;
     Ok(Done::Saved {
         at: place,
-        was: was.is_some(),
+        was: at.is_some(),
         note: k == kind::NOTE,
     })
 }

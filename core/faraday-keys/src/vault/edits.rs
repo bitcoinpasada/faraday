@@ -73,16 +73,18 @@ impl OpenVaults {
         self.copy_room.set(bytes);
     }
 
-    /// Tells the store how to read the room a copy may be made of now, so
-    /// that a count that copies a document reads it first, never takes it
-    /// from an earlier reading.
-    pub fn set_copy_reader(&self, read: impl Fn() -> Option<usize> + Send + Sync + 'static) {
-        if let Ok(mut r) = self.copy_room.reader.lock() {
-            *r = Some(Box::new(read));
-        }
+    /// A lookup. What [`OpenVaults::take_copy_short`] would answer, left as it is.
+    pub fn copy_was_short(&self) -> bool {
+        self.copy_room.short.load(Ordering::Relaxed)
     }
 
-    /// Costs what [`Slot::used_with`] costs: a read of the free memory, a
+    /// Whether a count was not made for want of room since this was last asked: what is free is
+    /// then worth reading again. The answer is given once.
+    pub fn take_copy_short(&self) -> bool {
+        self.copy_room.short.swap(false, Ordering::Relaxed)
+    }
+
+    /// Costs what [`Slot::used_with`] costs: a
     /// copy of the document, a count of it and a read of each item put.
     /// [`OpenVaults::held`] with the document counted exactly rather than
     /// bounded, for the seal's last word when the bound's figure is more
@@ -137,7 +139,7 @@ impl OpenVaults {
     }
 
     /// Costs what [`Slot::room`] costs: a check of each record put, and
-    /// a read of the free memory and a count of the document only where the
+    /// a count of the document only where the
     /// vault may be near its ceiling. Whether open vault `id` still has room after records
     /// `remove` (by place) are taken out and the records `add` are put
     /// in: the plaintext the seal would take, against the ceiling. False
@@ -245,6 +247,7 @@ impl OpenVaults {
         s.origin.push(Origin::New);
         s.dirty.push(true);
         s.facts.push(OnceCell::new());
+        s.compared.push(Cell::new(None));
         s.unchecked.push(Cell::new(true));
         s.changed();
         let at = s.records.len() - 1;
@@ -265,6 +268,7 @@ impl OpenVaults {
         s.origin.insert(at, Origin::New);
         s.dirty.insert(at, true);
         s.facts.insert(at, OnceCell::new());
+        s.compared.insert(at, Cell::new(None));
         s.unchecked.insert(at, Cell::new(true));
         s.changed();
         self.marks_changed(marked);
@@ -332,6 +336,7 @@ impl OpenVaults {
         s.records.remove(i);
         s.dirty.remove(i);
         s.facts.remove(i);
+        s.compared.remove(i);
         s.unchecked.remove(i);
         s.removed.push(s.origin.remove(i));
         s.changed();
@@ -362,6 +367,7 @@ impl OpenVaults {
                 s.records.remove(at);
                 s.dirty.remove(at);
                 s.facts.remove(at);
+                s.compared.remove(at);
                 s.unchecked.remove(at);
                 s.removed.push(s.origin.remove(at));
                 n += 1;
@@ -644,6 +650,7 @@ impl OpenVaults {
                 s.origin.push(Origin::New);
                 s.dirty.push(true);
                 s.facts.push(OnceCell::new());
+                s.compared.push(Cell::new(None));
                 s.unchecked.push(Cell::new(false));
                 s.changed();
                 s.records.len() - 1
@@ -745,6 +752,7 @@ impl OpenVaults {
         s.changed();
         s.dirty.iter_mut().for_each(|d| *d = true);
         s.facts.iter_mut().for_each(|f| *f = OnceCell::new());
+        s.compared.iter().for_each(|k| k.set(None));
         s.unchecked.iter().for_each(|u| u.set(true));
         &mut s.records
     }

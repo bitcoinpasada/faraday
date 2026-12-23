@@ -67,6 +67,12 @@ impl Waiting {
         }
     }
 
+    /// Whether this ticket is the live one; it stays so.
+    #[must_use]
+    pub fn awaits(&self, t: Ticket) -> bool {
+        self.live == Some(t)
+    }
+
     /// Back, Cancel, a stick that moves the screen.
     pub fn forget(&mut self) {
         self.live = None;
@@ -542,8 +548,8 @@ mod tests {
     use super::{Gate, Waiting, WaitingSet};
     use crate::lock::AtLock;
 
-    /// Invariant: An answer is taken once and only under the ticket of the latest ask; an earlier ticket, a forgotten one and a second take of the same answer change nothing.
-    /// Regression: `take` accepted any ticket, or a ticket twice, so an answer of a cancelled or repeated ask was acted on.
+    /// Invariant: An answer is taken once and only under the ticket of the latest ask; an earlier ticket, a forgotten one, one of before a lock and a second take of the same answer change nothing.
+    /// Regression: `take` accepted any ticket, or a ticket twice, so an answer of a cancelled or repeated ask was acted on; or a lock began the count again, so a late answer took the next ask's ticket.
     /// Owner: app
     #[test]
     fn a_ticket_is_taken_once_and_only_while_it_is_the_latest() {
@@ -561,9 +567,14 @@ mod tests {
         w.forget();
         assert!(!w.live());
         assert!(!w.take(third));
-        let fourth = w.begin();
+        // The first ask of a wait, so that a count begun again at the lock would give its number.
+        let mut w = Waiting::default();
+        let before = w.begin();
         w.at_lock();
-        assert!(!w.take(fourth));
+        assert!(!w.take(before));
+        let after = w.begin();
+        assert!(!w.take(before), "a ticket of before the lock");
+        assert!(w.take(after));
     }
 
     /// Invariant: A rebuilt state keeps refusing the answer asked before the rebuild and accepts the one asked after it: the carried wait goes on counting, so the new ask never has the old ask's number.
@@ -628,8 +639,8 @@ mod tests {
         assert_eq!(rebuilt.take(fresh), Some(1));
     }
 
-    /// Invariant: A gate made for a feature inside the app is never a vault owner's gate, whatever number it is given.
-    /// Regression: `Gate` had a public field, so any crate could mint a gate in the vault owner's space and be answered as it.
+    /// Invariant: A gate made for a feature inside the app is never a vault owner's gate nor a code's, whatever number it is given, and a vault owner's is never a code's.
+    /// Regression: `Gate` had a public field, so any crate could mint a gate in the vault owner's space and be answered as it; or a vault's number ran into the bit that marks a code.
     /// Owner: app
     #[expect(
         clippy::disallowed_methods,
@@ -637,14 +648,17 @@ mod tests {
     )]
     #[test]
     fn an_in_app_gate_never_equals_a_vault_gate() {
-        for n in [0, 1, 4, 1 << 30, (1 << 31) - 1, 1 << 31, u32::MAX] {
+        for n in [1, 1 << 30, 1 << 31, u32::MAX] {
             let app = Gate::app(n);
-            assert!(!app.is_vaults());
-            if let Some(v) = Gate::of_vaults(n) {
-                assert!(v.is_vaults());
-                assert_ne!(app, v);
-            }
+            assert!(!app.is_vaults() && !app.is_code());
         }
-        assert!(Gate::of_vaults(1 << 31).is_none());
+        let last = (1 << 30) - 1;
+        let vault = Gate::of_vaults(last).expect("the last number a vault's gate has");
+        assert!(vault.is_vaults() && !vault.is_code());
+        assert_ne!(vault, Gate::app(last));
+        assert!(
+            Gate::of_vaults(1 << 30).is_none(),
+            "it would read as a code's"
+        );
     }
 }

@@ -3,16 +3,15 @@
 use faraday_app_test::{TestView, seen, with_show};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::{
-    BackupLock, BackupRefusal, BackupSave, Change, Close, LockRefused, LockVault, Need, Part,
-    SaveFrom,
+    BackupLock, BackupRefusal, BackupSave, Bars, Change, Close, Gap, LockRefused, LockVault, Name,
+    Need, Part, SaveFrom, wallet_same,
 };
 use faraday_kernel::{AnyChange, ChangeId, Ctx, Feature, Line};
 use faraday_keys::vault::VaultId;
 use faraday_strings::EN;
-use faraday_text::Text;
 use faraday_vault::records::kind;
 
-use crate::tests::{kept_open_for_tests, start};
+use crate::tests::{kept_open_for_tests, plan_save, plan_wallet, start};
 use crate::{Msg, State, Vaults};
 
 /// The words of each note `fx` gave.
@@ -328,19 +327,17 @@ fn key_save(id: VaultId, fp: Fingerprint, with: bool) -> BackupSave {
     let name = faraday_keys::fp_text(fp);
     BackupSave {
         vault: id,
-        wallet: faraday_testkit::musig_policy().expect("a wallet").id(),
+        wallet: wallet_same(&faraday_testkit::musig_policy().expect("a wallet")),
         parts: vec![(
             Need {
                 part: Part::Seed(0),
-                is: Some(Text::of(&format!(
-                    "{}{}",
-                    if with { 'p' } else { 'k' },
-                    &*name
-                ))),
+                is: Some(Name::key(&name, with)),
                 more: None,
             },
             SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, with),
         )],
+        bars: Bars::default(),
+        replace: false,
         wrote: Vec::new(),
         without: Vec::new(),
         plan: None,
@@ -348,7 +345,11 @@ fn key_save(id: VaultId, fp: Fingerprint, with: bool) -> BackupSave {
 }
 
 /// `change` sent to the owner and its answer.
-fn asked<C: faraday_kernel::shared::Change>(state: &mut State, change: C, cx: &Ctx<'_>) -> C::Done {
+pub(crate) fn asked<C: faraday_kernel::shared::Change>(
+    state: &mut State,
+    change: C,
+    cx: &Ctx<'_>,
+) -> C::Done {
     let id = ChangeId {
         generation: 0,
         n: 1,
@@ -365,7 +366,13 @@ fn lock_of(state: &State, save: &BackupSave) -> BackupLock {
             number: 0,
             id: state.open.store.vault_id(save.vault).expect("open"),
             needs: save.parts.iter().map(|p| p.0.clone()).collect(),
+            bars: Bars::default(),
+            wrote: Vec::new(),
         }],
+        plan: {
+            let (policy, shape) = plan_wallet();
+            plan_save(&policy, &shape, Vec::new())
+        },
     }
 }
 
@@ -381,7 +388,7 @@ fn a_backups_lock_asks_what_the_vault_holds_now() {
     let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
     let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
     let ask = lock_of(&state, &key_save(id, fp, false));
-    let lacks = Err(LockRefused::Lacks(0, Part::Seed(0)));
+    let lacks = Err(LockRefused::Lacks(0, Gap::Missing(Part::Seed(0))));
     assert_eq!(asked(&mut state, ask, &cx), lacks);
     assert!(!state.open.changed(id), "a refusal marks nothing");
     let saved = asked(&mut state, key_save(id, fp, false), &cx);
@@ -415,7 +422,7 @@ fn a_backup_save_says_what_it_could_not_write() {
     let mut save = key_save(id, Fingerprint([1, 2, 3, 4]), false);
     save.parts[0].1 = SaveFrom::Nowhere;
     let why = asked(&mut state, save, &cx).stopped.map(|r| r.why);
-    assert_eq!(why, Some(BackupRefusal::Lacks(Part::Seed(0))));
+    assert_eq!(why, Some(BackupRefusal::Lacks(Gap::Missing(Part::Seed(0)))));
 }
 
 /// Invariant: A backup's Save into writes a seed's record without what the person left out of it, and whole where nothing was left out.

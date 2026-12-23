@@ -1,8 +1,8 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_codec::pieces::Pieces;
-use faraday_kernel::session::Confirm;
 use faraday_kernel::{AtLock, Flow, Holds, WalletId};
+use faraday_present::confirm::{Standing, Vouched};
 use faraday_present::vault_first::VaultFirst;
 use faraday_text::Text;
 use faraday_ways_in::{SlotKey, SlotRefusal, Wants};
@@ -60,8 +60,11 @@ pub struct Restore {
     pub(crate) account_open: bool,
     /// The wallet made from the seeds, once the session holds it.
     pub(crate) made: Option<Made>,
-    /// The wallet waits for the person's confirmation (F254): Make the wallet confirms it.
-    pub(crate) confirm: Option<Confirm>,
+    /// The wallet confirmation sheet standing over Keys (F254): the wallet held back, with the
+    /// keys the person ticked. Its hold alone adds the wallet.
+    pub(crate) confirm: Option<Standing>,
+    /// What vouches for the keys of the wallet the sheet's hold is adding.
+    pub(crate) vouched: Vouched,
     /// Why the last make or mark was refused.
     pub(crate) failed: Option<crate::Refusal>,
     /// A change asked of the session and not yet answered.
@@ -87,6 +90,14 @@ pub struct Restore {
     pub(crate) file_name: Option<Text>,
     /// The share files of Files still to read, after the one being read.
     pub(crate) sheets: Vec<faraday_kernel::FileId>,
+    /// Why the first of the share files read gave nothing, said once all were read.
+    pub(crate) sheet_unread: Option<crate::NotRead>,
+    /// What the open vaults' share sheets say beside the pieces, worked out from them
+    /// (`ask_vaults`) and never put among them.
+    pub(crate) from_vaults: crate::vault_sheets::FromVaults,
+    /// The wallet the vaults made whole that the person's last sheet took down, with the seeds in
+    /// its slots, until the vaults are asked again.
+    pub(crate) stood: Option<(Described, Vec<Fingerprint>)>,
     /// A Coldcard export of a single-sig and a silent payments account waits for the account
     /// sheet: which loads. Public: the scan key sees payments and spends none.
     pub(crate) account_ask: Option<faraday_present::account::AccountAsk>,
@@ -195,6 +206,11 @@ pub(crate) struct Described {
     pub(crate) policy: WalletPolicy,
     /// The name it carries.
     pub(crate) name: Option<Text>,
+    /// The checksum the description gave with its descriptor, as given: the confirmation sheet
+    /// shows it with "holds". None for one read from anything else, or from text Faraday wrote.
+    pub(crate) given: Option<Text>,
+    /// The open vaults' share sheets made it whole with the pieces; else the person gave it.
+    pub(crate) from_vaults: bool,
     /// Each key's slot, in the description's order: the whole key Add a key checks a seed
     /// against.
     pub(crate) slots: Vec<SlotKey>,
@@ -233,6 +249,8 @@ impl Described {
         Ok(Described {
             policy,
             name: name.map(Text::of),
+            given: None,
+            from_vaults: false,
             slots,
             marks,
         })
@@ -284,6 +302,7 @@ impl Restore {
             account_open: false,
             made: None,
             confirm: None,
+            vouched: Vouched::default(),
             failed: None,
             asking: false,
             described: None,
@@ -298,6 +317,9 @@ impl Restore {
             reading: faraday_kernel::Waiting::default(),
             file_name: None,
             sheets: Vec::new(),
+            sheet_unread: None,
+            from_vaults: Default::default(),
+            stood: None,
             account_ask: None,
             following: false,
             moved: None,

@@ -58,7 +58,8 @@ impl Worded for Told {
             )),
             Told::Made(vault) => Line::Filled(Text::fill(s.gpg_made_kept, &[vault])),
             Told::Refused(why) => match why {
-                GpgRefusal::NoVault | GpgRefusal::NoRecord => Line::Fixed(s.gpg_no_key_selected),
+                GpgRefusal::NoVault => Line::Fixed(s.gpg_no_key_selected),
+                GpgRefusal::NoRecord => Line::Fixed(s.gpg_vault_changed),
                 GpgRefusal::ReadOnly | GpgRefusal::Sealing | GpgRefusal::Unwritable => {
                     Line::Fixed(s.vaults_cannot_write)
                 }

@@ -16,8 +16,9 @@ use faraday_app_test::{TestView, answer, seen};
 use faraday_bip::keys::Network;
 use faraday_kernel::{Carried, Ctx, Feature, ScanFor, route};
 use faraday_port::bytes::Bytes;
+use faraday_port::camera::Started;
 use faraday_port::{Answer, AskId};
-use faraday_scan::{Msg, Out, Press, Scan, State};
+use faraday_scan::{Beside, Msg, Out, Press, Scan, State};
 use faraday_text::secret::SecretText;
 use libfuzzer_sys::fuzz_target;
 
@@ -54,8 +55,10 @@ fn asked(n: u8) -> ScanFor {
 
 /// The scan asked for, and the stream it reads named, as the camera names it.
 fn open(state: &mut State, cx: &Ctx<'_>, ask: ScanFor, stream: AskId) {
-    let _ = route::<Scan>(state, Msg::Ask(ask), cx);
-    let _ = route::<Scan>(state, Msg::Streaming(stream), cx);
+    for request in seen(route::<Scan>(state, Msg::Ask(ask), cx)).asks {
+        let started = answer(request, Answer::Camera(Ok(Started { stream })));
+        let _ = route::<Scan>(state, started, cx);
+    }
 }
 
 fuzz_target!(|data: &[u8]| {
@@ -77,7 +80,15 @@ fuzz_target!(|data: &[u8]| {
             code: Bytes::new(line.to_vec()),
         };
         let outs = seen(route::<Scan>(&mut state, code, &cx)).outs;
-        if outs.iter().any(|o| matches!(o, Out::Camera(false))) {
+        let off = outs.iter().any(|o| matches!(o, Out::Camera(false)));
+        // The parent's answer puts the code on the read card, which reads what it is.
+        for out in outs {
+            if let Out::Card(ticket, whole) = out {
+                let card = Msg::Card(ticket, whole, Beside::default());
+                let _ = route::<Scan>(&mut state, card, &cx);
+            }
+        }
+        if off {
             stream.n += 1;
             open(&mut state, &cx, ask, stream);
         }

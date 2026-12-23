@@ -4,7 +4,8 @@ use faraday_kernel::session::{
 };
 use faraday_kernel::shared::silent::{RecordCheck, record_check};
 use faraday_kernel::{
-    Carried, CodeOf, Ctx, Effects, Feature, Job, JobKind, Notice, PublicCode, View, WalletId,
+    Carried, CodeOf, Ctx, Effects, Feature, Job, JobKind, Notice, PublicCode, Ticket, View,
+    WalletId,
 };
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -15,16 +16,16 @@ use crate::code::{file_code, picture, silent_code};
 use crate::msg::Coded;
 use crate::{
     Built, CodeRow, Inputs, KeyOut, Made, Msg, Order, Out, Part, Press, PublicFile, PublicFiles,
-    Ready, Refusal, State, Then, Toast, account_key_files, address_waits, answer_kept, inputs_of,
-    key_code, key_rows, made, offers, one_key_file, parts, parts_made, pngs,
+    Ready, Refusal, State, Toast, account_key_files, address_waits, inputs_of, key_code, key_rows,
+    made, offers, one_key_file, parts, parts_made, pngs,
 };
 
 /// The job that makes a wallet's files of one kind.
 pub(crate) const MAKE: JobKind = JobKind("public_files.make");
 
-/// What the worker is handed: the wallet, the kind and the owned public inputs.
+/// What the worker is handed: the press's ticket, the kind and the owned public inputs.
 struct Work {
-    id: WalletId,
+    ticket: Ticket,
     what: PublicFile,
     inputs: Inputs,
 }
@@ -32,7 +33,7 @@ struct Work {
 fn run(work: Work, c: &Compute) -> Msg {
     let m = made(c, &work.inputs, &Built::of(&work.inputs), work.what);
     let (ready, toast) = ready(c, m);
-    Msg::Made(work.id, work.what, ready, toast)
+    Msg::Made(work.ticket, ready, toast)
 }
 
 /// What the worker makes a code of: the wallet's file, from its owned public inputs, or a key's,
@@ -42,11 +43,11 @@ enum CodeFrom {
     Key(PublicCode),
 }
 
-/// What the worker is handed for a row's code: the wallet, the row, what the code is of, and
-/// whether it is kept as a picture.
+/// What the worker is handed for a row's code: the press's ticket, the wallet, what the code is
+/// of, and whether it is kept as a picture.
 struct Coding {
+    ticket: Ticket,
     id: WalletId,
-    row: CodeRow,
     from: CodeFrom,
     png: bool,
 }
@@ -64,7 +65,7 @@ fn run_code(work: Coding, c: &Compute) -> Msg {
         },
         Some(code) => Coded::Show(Box::new(code)),
     };
-    Msg::Coded(work.id, work.row, coded)
+    Msg::Coded(work.ticket, coded)
 }
 
 /// What the worker is handed for the checklist: the wallet, its item, what it makes
@@ -127,12 +128,10 @@ impl Feature for PublicFiles {
             Msg::Press(Press::Key(row)) => key_file(state, row, cx),
             Msg::Press(Press::Show(row)) => show(state, row, cx),
             Msg::Press(Press::Png(row)) => png(state, row, cx),
-            Msg::Coded(id, row, coded) => {
-                let here = state.open() == Some(id) && state.coding() == Some(row);
-                if !here || cx.view.session.wallet(id).is_none() {
+            Msg::Coded(ticket, coded) => {
+                if !state.take(ticket) || opened(state, &cx.view).is_none() {
                     return Effects::none();
                 }
-                state.set_coding(None);
                 if state.quiet() {
                     state.set_open(None, Vec::new());
                 }
@@ -145,17 +144,10 @@ impl Feature for PublicFiles {
                     Coded::Nothing => Effects::none().note(Toast::NoneMade),
                 }
             }
-            Msg::Made(id, what, files, toast) => {
-                let kept = answer_kept(
-                    state.open() == Some(id) && state.making() == Some(what),
-                    cx.view.session.wallet(id).is_some(),
-                    false,
-                    Then::Out,
-                );
-                if !kept {
+            Msg::Made(ticket, files, toast) => {
+                if !state.take(ticket) || opened(state, &cx.view).is_none() {
                     return Effects::none();
                 }
-                state.set_making(None);
                 if let Some(said) = toast {
                     return Effects::none().note(Toast::Said(said));
                 }
@@ -264,7 +256,7 @@ fn of_key_code(state: &mut State, id: WalletId, fp: [u8; 4], cx: &Ctx<'_>) -> Ef
     state.set_quiet();
     let fx = coded(state, CodeRow::Key(fp), false, cx);
     // No code to make: the wallet is not left standing.
-    if state.coding().is_none() {
+    if !state.busy() {
         state.set_open(None, Vec::new());
     }
     fx
@@ -315,9 +307,13 @@ fn coded(state: &mut State, row: CodeRow, png: bool, cx: &Ctx<'_>) -> Effects<Ms
     let Some(from) = code_from(w, row, cx) else {
         return Effects::none();
     };
-    let id = w.id;
-    state.set_coding(Some(row));
-    Effects::none().job(Job::new(MAKE, Coding { id, row, from, png }, run_code))
+    let work = Coding {
+        ticket: state.begin(),
+        id: w.id,
+        from,
+        png,
+    };
+    Effects::none().job(Job::new(MAKE, work, run_code))
 }
 
 /// Costs `record_check`'s derivations for a silent payments wallet. Show as QR: the descriptor
@@ -436,10 +432,9 @@ fn make(state: &mut State, what: PublicFile, cx: &Ctx<'_>) -> Effects<Msg, Out> 
         return Effects::none();
     }
     let work = Work {
-        id: w.id,
+        ticket: state.begin(),
         what,
         inputs: inputs_of(w, None, cx),
     };
-    state.set_making(Some(what));
     Effects::none().job(Job::new(MAKE, work, run))
 }

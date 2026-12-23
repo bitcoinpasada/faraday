@@ -5,7 +5,7 @@
 //! Every wallet is named by its `WalletId`, never by its place in a list, so a press made on a
 //! wallet that left since it was drawn finds nothing (`main`'s fixes 68a0eff42 and c239c5105).
 
-use faraday_bip::keys::Fingerprint;
+use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
 use faraday_kernel::{AtLock, Holds, Underway, WalletId};
@@ -27,6 +27,9 @@ struct Held {
     checks: KeyChecks,
     /// Its spend paths and their waits, read once as it came (`docs/BACKUP-FLOW.md` §18.4).
     waits: Waits,
+    /// Its first receive address (0/0), worked out once as it came; none for a silent payments
+    /// wallet, whose page shows its one address. Public text.
+    receive: Option<Text>,
     /// Its backup as an open vault's plan keeps it, read as the vaults or the keys changed: the
     /// chart's backup row (`docs/BACKUP-FLOW.md` §18.3). No secret.
     backup: Option<Backup>,
@@ -101,15 +104,16 @@ impl State {
         }
     }
 
-    /// Costs a key derivation per key of `policy` under a loaded fingerprint, and what
-    /// `Waits::of` costs. A wallet came: its key states and its spend paths are worked out once,
+    /// Costs a key derivation per key of `policy` under a loaded fingerprint, what
+    /// `Waits::of` costs and one address derivation. A wallet came: its key states, its spend
+    /// paths and its first receive address on `network` are worked out once,
     /// here, and drawing only reads them. A wallet held already
     /// keeps its ticks.
     /// Whether the wallet is new here.
     pub(crate) fn came(
         &mut self,
         id: WalletId,
-        policy: &WalletPolicy,
+        (policy, network): (&WalletPolicy, Network),
         keys: &Keys,
         c: &Compute,
     ) -> bool {
@@ -121,6 +125,13 @@ impl State {
             policy: policy.clone(),
             checks: KeyChecks::of(keys, c, policy),
             waits: Waits::of(policy),
+            receive: match policy.silent() {
+                Some(_) => None,
+                None => policy
+                    .address_at(c, network, false, 0)
+                    .ok()
+                    .map(|a| Text::of(&a.to_string())), // public text: a receive address
+            },
             backup: None,
         });
         true
@@ -233,6 +244,16 @@ impl State {
             .iter()
             .find(|h| h.id == id)
             .map(|h| &h.waits)
+    }
+
+    /// The first receive address of wallet `id`, as worked out when it came. It says nothing
+    /// about whether it may be shown: the card and the press ask that.
+    pub(crate) fn receive(&self, id: WalletId) -> Option<&Text> {
+        self.cards
+            .held
+            .iter()
+            .find(|h| h.id == id)
+            .and_then(|h| h.receive.as_ref())
     }
 
     /// The wallet `id` as this feature holds it; `None` for a wallet not held.

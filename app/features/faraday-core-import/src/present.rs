@@ -7,7 +7,7 @@ use faraday_organisms::{
 };
 use faraday_pass_field::Which;
 use faraday_port::Text;
-use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model};
+use faraday_present::{ChoiceLine, FlowPress, ShowFlow, pass_model_keyed};
 use faraday_strings::Strings;
 
 use crate::pairs::{Kind, active_pairs};
@@ -114,9 +114,13 @@ impl CoreImport {
             }));
         }
         blocks.push(Block::Heading(Said::plain(s.core_wallet_passphrase)));
-        blocks.push(Block::Pass(pass_model(
+        blocks.push(Block::Pass(pass_model_keyed(
             self.pass.read(Which::First, true, view),
             |p| FlowPress::Own(Press::Pass(p)),
+            faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, |t| {
+                FlowPress::Own(Press::PassKey(t))
+            })
+            .of(faraday_organisms::KeyKind::TextOnPress),
         )));
         if self.gone {
             blocks.push(Block::Lost(CautionModel {

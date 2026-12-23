@@ -21,6 +21,7 @@ mod tests_follow;
 mod tests_path;
 mod typed;
 mod update;
+mod vault_sheets;
 
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
@@ -29,7 +30,7 @@ use faraday_port::values::Anchor;
 pub use faraday_bip::keys::Fingerprint;
 pub use kind::Kind;
 pub use model::Model;
-pub use msg::{Count, Msg, NotAdded, NotRead, Out, Own, Press, Slot, Then};
+pub use msg::{Added, Count, Msg, NotAdded, NotRead, Out, Own, Press, Slot, Then};
 pub use state::{Restore, State};
 pub use update::{Answer, Refusal, Step};
 

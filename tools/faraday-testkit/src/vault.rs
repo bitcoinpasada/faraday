@@ -7,8 +7,7 @@
 )]
 
 use faraday_bip::bip39::{Language, Mnemonic};
-use faraday_keys::vault::{IntoRecord, Names, OpenVaults, VaultId, gpg_field};
-use faraday_strings::EN;
+use faraday_keys::vault::{IntoRecord, OpenVaults, VaultId, gpg_field};
 use faraday_text::{Text, text};
 use faraday_vault::Record;
 use faraday_vault::kdbx;
@@ -17,26 +16,6 @@ use faraday_vault::records::{self, field, kind};
 use crate::psbts::musig_policy;
 use crate::{VAULT_PASSPHRASE, compute, kits, test_seeds};
 
-/// The names Faraday writes into a vault, in English.
-fn names() -> Names {
-    Names {
-        group_keys: EN.vault_group_keys,
-        group_wallets: EN.vault_group_wallets,
-        group_notes: EN.vault_group_notes,
-        group_sheets: EN.vault_group_sheets,
-        group_gpg: EN.vault_group_gpg,
-        group_secure_boot: EN.vault_group_secure_boot,
-        group_wallet_shares: EN.vault_group_wallet_shares,
-        group_passphrases: EN.vault_group_passphrases,
-        group_shares: EN.vault_group_shares,
-        title_key: EN.vault_title_key,
-        title_note: EN.vault_title_note,
-        title_passphrase: EN.vault_title_passphrase,
-        title_share: EN.vault_title_share,
-        title_secure_boot: EN.vault_title_secure_boot,
-    }
-}
-
 /// A vault file labelled `label` under `passphrase` holding `records`, at the test cost (8 MiB,
 /// one pass, one lane). `id` makes its identifier and the randomness of its seals.
 fn kdbx_vault(
@@ -44,6 +23,21 @@ fn kdbx_vault(
     passphrase: &str,
     id: u8,
     records: Vec<impl IntoRecord>,
+) -> Result<Vec<u8>, Text> {
+    let some = !records.is_empty();
+    let fill = |store: &mut OpenVaults, vid: VaultId| {
+        records.into_iter().all(|r| store.insert(vid, r).is_some())
+    };
+    filled_vault(label, passphrase, id, some.then_some(fill))
+}
+
+/// [`kdbx_vault`] with whatever `fill` puts in the open vault, which answers whether all of it went
+/// in; empty for `None`.
+pub(crate) fn filled_vault(
+    label: &str,
+    passphrase: &str,
+    id: u8,
+    fill: Option<impl FnOnce(&mut OpenVaults, VaultId) -> bool>,
 ) -> Result<Vec<u8>, Text> {
     let c = compute();
     let cost = faraday_vault::Cost {
@@ -61,16 +55,15 @@ fn kdbx_vault(
         None,
     )
     .map_err(|e| text!("{e:?}"))?;
-    if records.is_empty() {
+    let Some(fill) = fill else {
         return Ok(file);
-    }
+    };
     let mut store = OpenVaults::default();
-    store.set_names(names());
     let (vid, _) = store
         .unlock(&c, file, passphrase)
         .map_err(|e| text!("{e:?}"))?;
-    for r in records {
-        store.insert(vid, r).ok_or_else(|| Text::of("not kept"))?;
+    if !fill(&mut store, vid) {
+        return Err(Text::of("not kept"));
     }
     let n = store.uuid_bytes(vid).ok_or_else(|| Text::of("not held"))?;
     let uuids: Vec<u8> = (0..n).map(|i| id.wrapping_add((i / 16) as u8)).collect();
@@ -120,6 +113,14 @@ pub(crate) fn wallet_text_vault(
     sealed_document(&doc, passphrase)
 }
 
+/// The vault in `file`, sealed by Faraday's own seal at its own cost, written again at the test cost,
+/// for tests that unlock many.
+pub(crate) fn at_test_cost(file: &[u8]) -> Result<Vec<u8>, Text> {
+    let opened = faraday_vault::file::open(&compute(), file, VAULT_PASSPHRASE)
+        .map_err(|e| text!("{e:?}"))?;
+    sealed_document(opened.document(), VAULT_PASSPHRASE)
+}
+
 /// `doc` sealed under `passphrase` as a vault file, at the test cost.
 fn sealed_document(doc: &kdbx::xml::Document, passphrase: &str) -> Result<Vec<u8>, Text> {
     let random = [9u8; kdbx::RANDOM_LEN];
@@ -164,7 +165,6 @@ pub fn open_vault_of(records: Vec<Record>) -> Result<(OpenVaults, VaultId), Text
     )
     .map_err(|e| text!("{e:?}"))?;
     let mut store = OpenVaults::default();
-    store.set_names(names());
     let (id, _) = store
         .unlock(&c, file, VAULT_PASSPHRASE)
         .map_err(|e| text!("{e:?}"))?;
@@ -403,6 +403,19 @@ pub(crate) fn wallet_vault(words: &str, descriptor: &str) -> Result<Vec<u8>, Tex
     kdbx_vault("Wallet vault", VAULT_PASSPHRASE, 0x6c, records)
 }
 
+/// A vault under the test passphrase holding the key of `words` and a share record for each of
+/// `shares`: the wallet's name, the sheet and the wallet's description.
+pub(crate) fn share_vault(words: &str, shares: &[(&str, &str, &str)]) -> Result<Vec<u8>, Text> {
+    let mut records = vec![key_record(words)?];
+    records.extend(shares.iter().map(|(name, sheet, descriptor)| {
+        Record::new(kind::WALLET_SHARE)
+            .with(field::SHARE, sheet.as_bytes())
+            .with(field::SHARE_WALLET_NAME, name.as_bytes())
+            .with(field::SHARE_WALLET, descriptor.as_bytes())
+    }));
+    kdbx_vault("Share vault", VAULT_PASSPHRASE, 0x6f, records)
+}
+
 /// A vault under the test passphrase, empty, that Faraday opens read-only: its format is newer
 /// than the one this build writes (`docs/VAULT.md` §7), so no record is put in it and a lock
 /// closes it as it is.
@@ -573,7 +586,7 @@ fn backup_line(r: &Record) -> Option<String> {
         kind::CODEX32_SHARE => format!("string {}", of(field::CODEX32_STRING)),
         kind::WALLET => format!("wallet {}", of(field::WALLET)),
         kind::WALLET_SHARE => format!("share {}", of(field::SHARE)),
-        kind::PLAN => String::from("plan"),
+        kind::PLAN => format!("plan {}", of(field::PLAN_ANSWERS).replace('\n', "; ")),
         _ => return None,
     })
 }

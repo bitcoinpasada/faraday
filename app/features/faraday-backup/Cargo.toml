@@ -29,6 +29,11 @@ faraday-copy-check = { path = "../../parts/faraday-copy-check" }
 faraday-word-grid = { path = "../../parts/faraday-word-grid" }
 faraday-vault = { path = "../../../core/faraday-vault" }
 
+[features]
+# What the backup model test reads of the state (`tools/faraday-backup-model`); a dev-dependency turns
+# it on, never a normal one.
+test-support = []
+
 [dev-dependencies]
 faraday-present = { path = "../../kernel/faraday-present", features = ["test-support"] }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }

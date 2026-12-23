@@ -301,6 +301,11 @@ impl Strings {
         self.block = 0;
     }
 
+    /// The string open was typed whole and is not the one the key here has in its place.
+    pub(crate) fn not_the_keys(&mut self) {
+        self.found = Some(Found::Differs(Differs::NotTheKeys));
+    }
+
     /// Keeps a string typed back that held, once.
     pub(crate) fn hold(&mut self, whole: SecretText) {
         if !self.held.iter().any(|h| h.as_str() == whole.as_str()) {
@@ -320,6 +325,20 @@ impl Strings {
         self.held
             .iter()
             .filter_map(|h| Some((index_of_string(h.as_str())?, h.as_str())))
+    }
+
+    /// The strings of the set that hold, one of each: those made here, those typed back and proved,
+    /// then those that wait for others to prove them.
+    pub(crate) fn strings_here(&self) -> Vec<SecretText> {
+        let made = self.made.iter().map(|(j, s)| (*j, s.as_str()));
+        let proved = self.held().filter(|(j, _)| self.proven.contains(j));
+        let mut out: Vec<(usize, SecretText)> = Vec::with_capacity(32);
+        for (j, s) in made.chain(proved).chain(self.held()) {
+            if !out.iter().any(|(x, _)| *x == j) {
+                out.push((j, SecretText::of(s)));
+            }
+        }
+        out.into_iter().map(|x| x.1).collect()
     }
 
     /// The strings that did not prove are typed again.

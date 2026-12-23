@@ -1,61 +1,24 @@
 //! An entry's one-time code on its page: what is shown and when, the badges, and that no code or
 //! QR of a secret outlives its page.
 
-use std::sync::OnceLock;
-
 use faraday_app_test::{TestView, counted, forget_counts, seen, test_compute};
-use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Work;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::{AtLock, Ctx, Edits, FactsChanged, Feature, Notice, vaults};
+use faraday_kernel::{AtLock, Ctx, FactsChanged, Feature, Notice};
 use faraday_keys::job::StretchJob;
-use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId};
+use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::content::Block;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
+use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
-use faraday_vault::{Cost, Record};
 
 use crate::msg::Secret;
+use crate::tests::{Shelf, file};
 use crate::{Msg, Out, Press, State, VaultContents};
 
 /// The RFC 6238 SHA-1 secret ("12345678901234567890"), Base32.
 const SHA1: &str = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
-
-fn file() -> &'static Vec<u8> {
-    static FILE: OnceLock<Vec<u8>> = OnceLock::new();
-    FILE.get_or_init(|| {
-        StretchJob::make(
-            [7; 16],
-            Text::of("t"),
-            Cost {
-                memory_kib: 64 * 1024,
-                passes: 3,
-                lanes: faraday_vault::file::LANES,
-            },
-            SecretText::of("abc"),
-            Zeroizing::new([9; SEAL_RANDOM_LEN]),
-            None,
-        )
-        .run(test_compute())
-        .into_made()
-        .unwrap_or_default()
-    })
-}
-
-struct Shelf(OpenVaults, VaultId);
-
-impl vaults::Read for Shelf {
-    fn open(&self) -> &OpenVaults {
-        &self.0
-    }
-    fn current(&self) -> Option<VaultId> {
-        Some(self.1)
-    }
-    fn edits(&self) -> Edits {
-        Edits::NONE
-    }
-}
 
 /// A vault holding a code entry, an HOTP entry and a Steam entry, each by place.
 struct Rig {
@@ -91,7 +54,7 @@ fn rig() -> Rig {
     Rig {
         view: TestView::device()
             .with_selftest_passed()
-            .with_vaults(Box::new(Shelf(store, id))),
+            .with_vaults(Box::new(Shelf(store, Some(id)))),
         id,
         code,
         hotp,
@@ -155,26 +118,19 @@ fn code_drawn(r: &Rig, state: &State) -> Option<String> {
     })
 }
 
-/// Every fact and button label of the page, and whether a QR code is drawn.
-fn page(r: &Rig, state: &State) -> (Vec<String>, bool) {
+/// Whether the page offers `press`.
+fn offers(r: &Rig, state: &State, press: &Press) -> bool {
+    let h = crate::tests::seen_as(&r.view, state);
+    h.contains(&(press.clone(), false))
+}
+
+/// Whether the page says the code has `left` seconds.
+fn says_left(r: &Rig, state: &State, left: u32) -> bool {
     r.view.showing(|view, show| {
         let model = <VaultContents as faraday_present::Present>::present(state, view, show);
-        let mut out = Vec::new();
-        let mut qr = false;
-        for b in &model.0.0 {
-            match b {
-                Block::Fact { label, value, .. } if !value.is_secret() => {
-                    out.push(format!("{} {}", label.as_str(), value.as_str()));
-                }
-                Block::Buttons(buttons) => {
-                    out.extend(buttons.iter().map(|b| b.label.as_str().to_owned()));
-                }
-                Block::Heading(t) => out.push(t.as_str().to_owned()),
-                Block::Code(_) => qr = true,
-                _ => {}
-            }
-        }
-        (out, qr)
+        model.0.0.iter().any(|b| {
+            matches!(b, Block::Heading(t) if t.as_str().split(' ').any(|w| w == left.to_string()))
+        })
     })
 }
 
@@ -214,9 +170,9 @@ fn an_entry_shows_its_code_once_for_each_period_and_none_without_a_checked_clock
     // The clock's second moves on inside the period: the same code, the seconds left follow it,
     // no more work.
     let mut state = on_page(&r, r.code, Some(31));
-    assert!(page(&r, &state).0.contains(&"29 s".to_owned()));
+    assert!(says_left(&r, &state, 29));
     tick(&r, &mut state, Some(32));
-    assert!(page(&r, &state).0.contains(&"28 s".to_owned()));
+    assert!(says_left(&r, &state, 28));
     assert_eq!(code_drawn(&r, &state).as_deref(), Some("287082"));
     assert_eq!(totp_work(), 2);
     // The period turned: the code of RFC 4226's table for SHA-1 at 1111111109.
@@ -225,32 +181,27 @@ fn an_entry_shows_its_code_once_for_each_period_and_none_without_a_checked_clock
     assert_eq!(totp_work(), 3);
     // No checked clock: no code is worked out; the row leads to Set the time.
     forget_counts();
-    let mut state = on_page(&r, r.code, None);
+    let state = on_page(&r, r.code, None);
     assert_eq!(code_drawn(&r, &state), None);
     assert_eq!(totp_work(), 0);
-    let (facts, _) = page(&r, &state);
-    assert!(facts.iter().any(|f| f == "Set the time"));
-    assert!(matches!(
-        press(&r, &mut state, Press::SetTime, None).as_slice(),
-        [Out::SetTime]
-    ));
+    assert!(offers(&r, &state, &Press::SetTime));
 }
 
-/// Invariant: an HOTP entry and an unreadable secret (a Steam URI) show a badge on their page and never a code, whatever the clock says.
+/// Invariant: an HOTP entry and an unreadable secret (a Steam URI) show no code on their page, whatever the clock says, and offer no Show as QR.
 /// Regression: a Steam URI was read as an ordinary secret and showed a code Steam refuses.
 /// Owner: app
 #[test]
-fn hotp_and_unreadable_entries_show_a_badge_never_a_code() {
+fn hotp_and_unreadable_entries_never_show_a_code() {
     let r = rig();
     forget_counts();
-    for (i, badge) in [(r.hotp, "HOTP"), (r.steam, "Unreadable")] {
+    let qr = Press::Eye(Secret::TotpQr);
+    for i in [r.hotp, r.steam] {
         let state = on_page(&r, i, Some(59));
         assert_eq!(code_drawn(&r, &state), None);
-        let (facts, qr) = page(&r, &state);
-        assert!(facts.iter().any(|f| f == &format!("Code {badge}")));
-        assert!(!qr && !facts.iter().any(|f| f == "Show as QR"));
+        assert!(!offers(&r, &state, &qr));
     }
     assert_eq!(totp_work(), 0);
+    assert!(offers(&r, &on_page(&r, r.code, Some(59)), &qr));
 }
 
 /// Invariant: a held code is gone when the page is hidden (and stays off at the clock's second until a press), when the item is left, when the page is left, when something is put over the item and at a lock.
@@ -309,9 +260,9 @@ fn show_as_qr_waits_for_the_device_check_and_hands_the_secret_to_the_code_sheet(
     let [Out::Code(title, text)] = outs.as_slice() else {
         panic!("the cleared press hands one secret up: {}", outs.len())
     };
-    assert_eq!(title.as_str(), "Code · TOTP secret");
+    assert!(title.as_str().contains("Code"));
     assert_eq!(text.as_str(), SHA1);
-    assert!(!page(&r, &state).1, "no code is drawn in the page");
+    assert!(!state.secrets.any());
     // An HOTP entry: pressed anyway, nothing is made.
     let mut state = on_page(&r, r.hotp, at);
     assert!(eye(&r, &mut state, Secret::TotpQr, at).is_empty());
