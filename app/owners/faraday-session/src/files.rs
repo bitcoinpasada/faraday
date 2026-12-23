@@ -983,6 +983,36 @@ impl Files {
         Ok(())
     }
 
+    /// Outbox file `id` goes to the Inbox as it is, under its own id and with its secret mark, in the
+    /// place of a file of its name there, which goes, wiped (`main`'s `flow_finish`). Which file went.
+    /// A picture of the Outbox that is no secret was put there as public, so a lock keeps it.
+    pub(crate) fn move_to_files(
+        &mut self,
+        c: &Compute,
+        id: FileId,
+    ) -> Result<Option<FileId>, Refusal> {
+        let at = self.outbox.place(id).ok_or(Refusal::NoSuchFile)?;
+        let (view, bytes, gives) = (
+            self.outbox.views.remove(at),
+            self.outbox.bytes.remove(at),
+            self.outbox.gives.remove(at),
+        );
+        let over = self.inbox.named(view.name.as_str()).map(|old| {
+            let gone = self.inbox.views[old].id;
+            self.inbox.remove(old);
+            gone
+        });
+        if view.kind == FileKind::Other && !view.secret {
+            self.public_pictures.push(id);
+        }
+        self.inbox.push(view, bytes);
+        if let Some(last) = self.inbox.gives.last_mut() {
+            *last = gives;
+        }
+        self.read_together(c);
+        Ok(over)
+    }
+
     /// Whether the Outbox holds a sealed vault: the only copy of what the vault holds.
     pub(crate) fn holds_sealed_vault(&self) -> bool {
         self.outbox.views.iter().any(|v| v.kind == FileKind::Vault)
