@@ -15,7 +15,7 @@ use crate::{AppPress, Press};
 pub(super) const LAST: &str = "silver";
 
 /// An extension of the person's own, typed on Add a key's Electrum form.
-const EXTENSION: &str = "Électrum pass";
+pub(super) const EXTENSION: &str = "Électrum pass";
 
 pub(super) fn is(want: fn(&SessionPress) -> bool) -> impl Fn(&Press) -> bool {
     move |p| session_press(p).is_some_and(want)
@@ -54,7 +54,7 @@ pub(super) fn seek(run: &mut Run, is: &dyn Fn(&Press) -> bool) -> bool {
 /// Electrum's segwit words loaded with `extension` on the wide window, their wallet loaded from
 /// the key's details, and its Back up begun from the wallet's card on its page: the checklist
 /// made and walked to the copy item.
-fn at_the_copy(extension: &str) -> Run {
+pub(super) fn at_the_copy(extension: &str) -> Run {
     let mut run = on_the_electrum_form(Run::start_at(1280, 800, 96));
     add(&mut run, SEGWIT, extension);
     run.touch_where(is(|s| matches!(s, SessionPress::Key(_))));

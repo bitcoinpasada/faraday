@@ -69,6 +69,8 @@ pub enum Refusal {
     /// is kept in each vault that keeps it, and no stick is written from one copy while another
     /// says otherwise.
     PlansDiffer,
+    /// A string typed back differs from the one of its place the key here has.
+    StringDiffers,
     /// Lock and write while a vault of the plan is not open, or is the open vault another of the
     /// plan's is: each is sealed by the lock, as a vault of its own.
     UnlockFirst,
@@ -431,6 +433,7 @@ impl StepFlow for BackUp {
                     }
                     if !matches!(changed, session::Changed::KeyCame(_)) {
                         self.set_open(None);
+                        self.c32_gone(&cx.view);
                     }
                     if !self.keys_changed(cx) {
                         self.end();
@@ -536,7 +539,7 @@ impl StepFlow for BackUp {
             | Own::LockAnswered(_)
             | Own::AddPassphrase
             | Own::Dated(_)
-            | Own::StringsKept
+            | Own::StringsKept(_)
             | Own::PartChecked { .. }
             | Own::Kef(_)
             | Own::CopyShow
@@ -894,7 +897,7 @@ impl BackUp {
             Own::Dated(Ok(()) | Err(faraday_kernel::vaults::PlanRefusal::NoVault)) => {
                 FlowFx::<BackUp>::none()
             }
-            Own::StringsKept => FlowFx::<BackUp>::none(),
+            Own::StringsKept(kept) => self.strings_answered(kept, cx),
             Own::Dated(Err(why)) => FlowFx::<BackUp>::none().note(Refusal::PlanNotSaved(why)),
             Own::SetK(d) => self.set_action(SetAction::K(d), cx),
             Own::SetN(d) => self.set_action(SetAction::N(d), cx),

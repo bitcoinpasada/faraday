@@ -166,22 +166,220 @@ fn a_key_that_goes_and_comes_back_is_asked_of_the_plan() {
     assert_eq!(faults(&model), []);
 }
 
-/// Invariant: Typing the one string a vault waits for is enough where the key was loaded with the others: the next save takes it.
-/// Regression: The string was proved only with others typed in the same item, so typed alone it reached nothing and the save asked for it again.
+/// Invariant: Typing the one string a vault waits for is enough where the key was loaded with the others: it is kept, its item is done and the next save takes it.
+/// Regression: The string was proved only with others typed in the same item, so typed alone it reached nothing; then it was kept and its item stood undone before the vault's.
 /// Owner: app
 #[test]
 fn the_one_string_asked_for_is_enough() {
     let come = [Come::Without(1), Come::Whole, Come::Whole];
-    let plan = vec![Had::Plan(Stored::StringC)];
-    let mut model = begun(Wallet::Codex32, Vec::new(), plan, come);
-    model.sparing = true;
-    // The strings on paper are skipped in their item.
-    let skip = Step::Next(33);
-    model.step(skip);
-    model.step(skip);
+    let mut model = asked_for_c(Vec::new(), come);
+    model.step(Step::Next(33));
     assert_eq!(done(&mut model, Item::Codex32(0)), Some(true));
-    model.step(skip);
-    assert!(model.look().said.to_type.is_empty(), "it is typed and kept");
-    until(&mut model, 2, |m| done(m, Item::Vault(0)) == Some(true));
+    model.step(NEXT);
+    assert_eq!(done(&mut model, Item::Vault(0)), Some(true));
+    assert_eq!(faults(&model), []);
+}
+
+/// The plan with string C in a vault, the strings on paper skipped in their item; the next step is
+/// the save of that vault. The person types no more than is asked.
+fn asked_for_c(home: Vec<Had>, come: [Come; 3]) -> Model {
+    let plan = vec![Had::Plan(Stored::StringC)];
+    let mut model = begun(Wallet::Codex32, home, plan, come);
+    model.sparing = true;
+    for _ in 0..3 {
+        if done(&mut model, Item::Codex32(0)) != Some(true) {
+            model.step(Step::Next(33));
+        }
+    }
+    assert_eq!(done(&mut model, Item::Codex32(0)), Some(true));
+    model
+}
+
+/// The place of string C.
+const C: usize = 24;
+
+/// Invariant: Strings typed from an older bundle of the same name are not the plan's while the key's own are here: none reads checked, none takes the place of one the session holds, and none goes into a vault.
+/// Regression: Typed strings proved each other, so the old ones read checked, replaced the key's and went into the vault as the plan's.
+/// Owner: app
+#[test]
+fn strings_of_an_older_bundle_prove_nothing_beside_the_keys_own() {
+    let come = [Come::Without(1), Come::Whole, Come::Whole];
+    let mut model = asked_for_c(vec![Had::Old(1)], come);
+    // C alone, then the whole bundle.
+    model.type_old(Some(C));
+    model.type_old(None);
+    model.step(Step::Current(0));
+    assert_eq!(faults(&model), []);
+    assert_ne!(done(&mut model, Item::Vault(0)), Some(true));
+    model.sparing = false;
+    model.finish();
+    assert!(
+        model.finished && model.faults.is_empty(),
+        "{:?}",
+        faults(&model)
+    );
+}
+
+/// Invariant: A paper of an older bundle does not read checked where the session holds that string of the set as it is now.
+/// Regression: Two old papers rebuilt the key between them and read checked, though the vault's third string goes with neither.
+/// Owner: app
+#[test]
+fn an_older_paper_differs_from_the_keys_own_string() {
+    let plan = vec![Had::Plan(Stored::StringC)];
+    let mut model = begun(Wallet::Codex32, Vec::new(), plan, [Come::Whole; 3]);
+    model.step(NEXT);
+    model.type_old(None);
+    model.step(Step::Current(0));
+    assert_eq!(faults(&model), []);
+}
+
+/// Invariant: A stick that stays in while its vault is locked again without what the plan puts there, and then put right, is written again without being pulled.
+/// Regression: Only a stick put in or pulled was read, so the card asked for the stick that was in and nothing went on.
+/// Owner: app
+#[test]
+fn a_stick_left_in_is_read_again() {
+    let setup = Setup {
+        wallet: Wallet::Words,
+        held: false,
+        had: [Vec::new(), Vec::new()],
+        come: [Come::Whole; 3],
+        lost: false,
+    };
+    let mut model = Model::start(&setup);
+    model.step(Step::Begin);
+    model.step(Step::Ready(0));
+    let written = |m: &mut Model| {
+        let flow = m.look().flow;
+        flow.is_some_and(|f| f.sticks.iter().any(Option::is_some))
+    };
+    until(&mut model, 14, written);
+    model.behind = true;
+    model.step(Step::Behind(0));
+    assert!(
+        !written(&mut model),
+        "the older copy takes its stick's mark"
+    );
+    // The good copy is locked again, then the stick that is in takes its Continue.
+    model.step(NEXT);
+    model.step(NEXT);
+    assert!(written(&mut model), "the stick is in");
+    assert_eq!(faults(&model), []);
+}
+
+/// Invariant: A record of an Electrum seed with its extension is named on the item of the vault whose plan wants the seed alone, though the key here was loaded without the extension.
+/// Regression: What the session did not know of the key was not looked for in the vault, so the item read done over the seed and its extension together and said nothing.
+/// Owner: app
+#[test]
+fn an_extension_beside_its_seed_is_named() {
+    let setup = Setup {
+        wallet: Wallet::Electrum,
+        held: false,
+        had: [
+            vec![Had::Bare(0), Had::Seed(0)],
+            vec![Had::Bare(0), Had::Wallet],
+        ],
+        come: [Come::Absent; 3],
+        lost: false,
+    };
+    let mut model = Model::start(&setup);
+    model.step(Step::Begin);
+    model.step(Step::Ready(0));
+    until(&mut model, 6, |m| done(m, Item::Vault(0)) == Some(true));
+    assert_eq!(faults(&model), []);
+    assert_eq!(model.named(0), ["passphrase 0 beside its words"]);
+}
+
+/// Back up with the key loaded from one bundle, papers A and D typed back from it and checked, then
+/// the key removed and loaded from the other bundle as `come` says (`Model`'s numbers).
+fn loaded_from_the_other(come: u32) -> Model {
+    let plan = vec![Had::Plan(Stored::StringC)];
+    let from = [Come::Without(1), Come::Whole, Come::Whole];
+    let mut model = begun(Wallet::Codex32, Vec::new(), plan, from);
+    until(&mut model, 3, |m| done(m, Item::Codex32(0)) == Some(true));
+    assert_eq!(model.look().said.checked.len(), 2);
+    model.sparing = true;
+    model.step(Step::Other(come << 8));
+    model
+}
+
+/// Invariant: Papers that read checked beside one key no longer do once that key is removed and loaded from another set of its name: they are to type again.
+/// Regression: What was checked of a seed's strings outlived its key, so old papers went on reading checked and the backup ended on two that go with neither the key nor the vault's string.
+/// Owner: app
+#[test]
+fn what_was_checked_goes_with_the_key() {
+    let mut model = loaded_from_the_other(5);
+    assert_eq!(model.look().said.checked, []);
+    assert_eq!(done(&mut model, Item::Codex32(0)), Some(false));
+    assert_eq!(faults(&model), []);
+}
+
+/// Invariant: Strings typed back beside one key are not given to the next: the one string its vault waits for is typed, kept and saved.
+/// Regression: The strings typed before the key was removed went along with the right one, one of them differed from the new key's, and none was kept, however often it was typed.
+/// Owner: app
+#[test]
+fn what_was_typed_goes_with_the_key() {
+    let mut model = loaded_from_the_other(4);
+    for _ in 0..4 {
+        if done(&mut model, Item::Codex32(0)) != Some(true) {
+            model.step(Step::Next(33));
+        }
+    }
+    until(&mut model, 3, |m| done(m, Item::Vault(0)) == Some(true));
+    assert_eq!(faults(&model), []);
+}
+
+/// Invariant: A vault the plan puts a string in is done only while it is open; and once the key is loaded from another set of the same name past the lock it is not, locked or open, until the string of that set is in it.
+/// Regression: Done was carried over the lock as a mark, so a vault nobody had opened read done beside papers typed back from the other set, which do not go with its string.
+/// Owner: app
+#[test]
+fn a_vault_with_a_string_is_done_only_while_it_is_open() {
+    let vault = Item::Vault(0);
+    let plan = vec![Had::Plan(Stored::StringC)];
+    let mut model = begun(Wallet::Codex32, Vec::new(), plan, [Come::Whole; 3]);
+    until(&mut model, 6, |m| done(m, vault) == Some(true));
+    let home = |m: &mut Model| m.look().open.iter().position(|o| o.id[31] == 0x31);
+    let at = home(&mut model).expect("Home is open");
+    model.step(Step::LockOne(at as u32));
+    assert_eq!(done(&mut model, vault), Some(false));
+    until(&mut model, 12, |m| m.look().flow.is_some());
+    model.items = true;
+    model.step(Step::Other(768));
+    assert!(home(&mut model).is_none());
+    assert_eq!(done(&mut model, vault), Some(false), "locked");
+    for n in 0..4 {
+        if home(&mut model).is_none() {
+            model.step(Step::Unlock(n));
+        }
+    }
+    assert_eq!(done(&mut model, vault), Some(false), "open");
+    until(&mut model, 8, |m| done(m, vault) == Some(true));
+    assert_eq!(faults(&model), []);
+}
+
+/// Invariant: A key without words that the plan puts in a vault is still to be put there once it is removed: the vault's item is not done without it.
+/// Regression: Such a key counted for the plan only while it was loaded, so the vault's item read done over a vault without the seed.
+/// Owner: app
+#[test]
+fn a_wordless_key_removed_is_still_the_vaults() {
+    let setup = Setup {
+        wallet: Wallet::Electrum,
+        held: false,
+        had: [vec![Had::Bare(0), Had::Wallet], Vec::new()],
+        come: [Come::Absent; 3],
+        lost: false,
+    };
+    let mut model = Model::start(&setup);
+    for step in [
+        Step::Begin,
+        Step::Ready(0),
+        NEXT,
+        Step::LockOne(0),
+        Step::RemoveAll,
+        NEXT,
+        NEXT,
+    ] {
+        model.step(step);
+    }
+    assert_eq!(done(&mut model, Item::Vault(0)), Some(false));
     assert_eq!(faults(&model), []);
 }

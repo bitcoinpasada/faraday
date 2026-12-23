@@ -1631,6 +1631,11 @@ with its backup finished.
 - **A copy checked.** A key whose copy by hand has matched in every form the
   plan copies it in, in the backup under way, is kept somewhere: the Lock
   and Power sheets say so, and Remove every key does not ask first for it.
+  A key with a passphrase, or an Electrum seed with an extension, counts
+  only once that passphrase has been checked on its own line too, since its
+  words alone open another, empty wallet; where the plan has no line to
+  check it on (it is kept in a vault or a file and not on paper), the key
+  does not count. (`main` went by the words alone.)
 - **While the hold stands**, the plan of a silent payments wallet reads its
   description as the text file only, wherever the answers keep a QR
   picture: the checklist, Write to sticks, the public slot, the names, the

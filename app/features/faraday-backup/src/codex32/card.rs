@@ -49,6 +49,7 @@ pub(crate) fn found_text(found: Found, id: &Text) -> Text {
             EN.c32_not_of_set,
             &[Text::num(b as u64).as_str(), id.as_str()],
         ),
+        Found::Differs(Differs::NotTheKeys) => Text::of(EN.c32_not_the_keys),
         Found::Differs(Differs::NotAString) => Text::of(EN.c32_scanned_not_string),
         Found::Differs(Differs::Destroyed(j)) => Text::fill(
             EN.c32_string_destroyed,
