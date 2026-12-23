@@ -492,9 +492,8 @@ impl OptionsForm {
         let o = &self.options();
         let press = wires.press;
         let now = side(o, plain);
-        let choice = |label: &'static str, p: OptionPress, on: bool| ButtonModel {
-            chosen: on,
-            ..ButtonModel::new(Shown::plain(label), Style::Tonal, Offered::Yes(press(p)))
+        let choice = |label: &'static str, p: OptionPress, on: bool| {
+            ButtonModel::new(Shown::plain(label), Style::Tonal, Offered::Yes(press(p))).chosen(on)
         };
         let sides = |n: usize| {
             let n = Text::num(n as u64);
@@ -502,15 +501,15 @@ impl OptionsForm {
         };
         let rows = sizes(o, plain).into_iter().filter_map(|(n, _)| {
             let t = Text::num(n as u64);
-            Some(RowModel {
-                headline: Shown::made(sides(n)),
-                supporting: Shown::made(Text::fill(s.kef_by_hand_sheet, &[&t, &t])),
-                trailing: None,
-                offered: Offered::Yes(press(OptionPress::Size(u8::try_from(n).ok()?))),
-                chosen: now == Some(n),
-                whole: false,
-                chevron: false,
-            })
+            let pressed = press(OptionPress::Size(u8::try_from(n).ok()?));
+            Some(
+                RowModel::pick(
+                    Shown::made(sides(n)),
+                    Shown::made(Text::fill(s.kef_by_hand_sheet, &[&t, &t])),
+                    Offered::Yes(pressed),
+                )
+                .chosen(now == Some(n)),
+            )
         });
         let mut blocks = vec![
             Block::Heading(Shown::plain(s.kef_opt_size)),

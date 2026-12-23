@@ -45,7 +45,7 @@ fn ready_to_make(cx: &Ctx<'_>) -> Run {
 #[test]
 fn the_code_is_sealed_with_the_options_chosen() {
     let view = TestView::device();
-    let held = held("Spending", true, 0);
+    let held = held("Spending", true, 0).with_first_key();
     let cx = on(&view, &held);
     let mut state = ready_to_make(&cx);
     let _ = press_drawn(
@@ -97,7 +97,7 @@ fn the_code_is_sealed_with_the_options_chosen() {
 #[test]
 fn rounds_krux_does_not_take_refuse_make() {
     let view = TestView::device();
-    let held = held("Spending", true, 0);
+    let held = held("Spending", true, 0).with_first_key();
     let cx = on(&view, &held);
     let mut state = ready_to_make(&cx);
     let _ = press_drawn(
