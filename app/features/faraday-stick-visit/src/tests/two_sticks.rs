@@ -309,7 +309,7 @@ impl Did {
                 StorageAnswer::Written(Ok(match on_taken {
                     OnTaken::Ask => Written::NameTaken {
                         on_stick: name,
-                        sha: sha(b"theirs"),
+                        sha: Some(sha(b"theirs")),
                     },
                     OnTaken::Beside => Written::Wrote { wrote_as: beside },
                     OnTaken::Over(_) => Written::Wrote { wrote_as: name },

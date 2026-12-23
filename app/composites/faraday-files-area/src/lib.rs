@@ -40,20 +40,27 @@ pub use present::{anchor, body, over};
 /// kind with one obvious next step (`main`'s `Offer::button`); `None` for any other file.
 #[must_use]
 pub fn row_button(
+    state: &State,
     view: &faraday_kernel::View<'_>,
     file: &faraday_kernel::session::FileView,
 ) -> Option<(Offer, faraday_text::Text)> {
-    let offer = offers::button(view, file)?;
+    let offer = offers::button(view, file, state.menus.spend.as_ref())?;
     Some((offer, offers::label(offer, 1)))
 }
 /// The offers of a held file's menu in Files that are built, likeliest first, each with its
 /// words (what a held file's details in the session pane offer).
 #[must_use]
 pub fn menu(
+    state: &State,
     view: &faraday_kernel::View<'_>,
     file: &faraday_kernel::session::FileView,
 ) -> Vec<(Offer, faraday_text::Text)> {
-    let all = offers::inbox(view, file);
+    let all = offers::beside_spend(
+        offers::inbox(view, file),
+        state.menus.spend.as_ref(),
+        file,
+        view.session.found(),
+    );
     let n = all.len();
     all.into_iter()
         .filter(|o| o.routed())

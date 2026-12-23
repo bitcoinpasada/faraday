@@ -51,7 +51,9 @@ impl State {
             .inbox()
             .iter()
             .filter(|f| !matches!(f.kind, FileKind::Psbt | FileKind::Vault))
-            .filter_map(|f| faraday_files_area::row_button(view, f).map(|(_, words)| (f.id, words)))
+            .filter_map(|f| {
+                faraday_files_area::row_button(&self.files, view, f).map(|(_, words)| (f.id, words))
+            })
             .collect();
         let menus = session
             .inbox()
@@ -66,7 +68,7 @@ impl State {
                         faraday_files_area::kind_words(f.kind)
                     },
                 ),
-                offers: faraday_files_area::menu(view, f)
+                offers: faraday_files_area::menu(&self.files, view, f)
                     .into_iter()
                     .map(|(_, words)| words)
                     .collect(),

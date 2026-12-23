@@ -241,7 +241,10 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 return Effects::none().out(Out::Open(state.resume_page(going)));
             }
             if let faraday_present::SessionPress::FileDo(id) = press {
-                return file_do(id, &cx.view);
+                return file_do(&state.files, id, &cx.view);
+            }
+            if let faraday_present::SessionPress::FileOffer(id, n) = press {
+                return file_offer(&state.files, id, n, &cx.view);
             }
             // A copy's scan, with a stick in, waits under the Pull sheet like every camera scan.
             if crate::after_pull::waits(state, &Msg::Session(press.clone()), cx) {
@@ -1330,12 +1333,32 @@ fn stick_waits(state: &State, cx: &Ctx<'_>) -> faraday_power::Which {
     }
 }
 
-/// A held file's row button: the first offer of its menu, as Files' menu does it.
-fn file_do(id: faraday_kernel::FileId, view: &faraday_kernel::View<'_>) -> Effects<Msg, Out> {
+/// A held file's details offer its menu in Files: the press names the offer by its place.
+fn file_offer(
+    files: &faraday_files_area::State,
+    id: faraday_kernel::FileId,
+    n: u8,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
     let Some(file) = view.session.inbox().iter().find(|f| f.id == id) else {
         return Effects::none();
     };
-    match faraday_files_area::row_button(view, file) {
+    match faraday_files_area::menu(files, view, file).get(usize::from(n)) {
+        Some((offer, _)) => Effects::none().then(Msg::Offered(*offer)),
+        None => Effects::none(),
+    }
+}
+
+/// A held file's row button: the first offer of its menu, as Files' menu does it.
+fn file_do(
+    files: &faraday_files_area::State,
+    id: faraday_kernel::FileId,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
+    let Some(file) = view.session.inbox().iter().find(|f| f.id == id) else {
+        return Effects::none();
+    };
+    match faraday_files_area::row_button(files, view, file) {
         Some((offer, _)) => Effects::none().then(Msg::Offered(offer)),
         None => Effects::none(),
     }
@@ -1444,16 +1467,8 @@ fn session_pressed(
             faraday_wallets_area::Page::Backups,
         ))),
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
-        // Resume is answered where the state is (`Msg::Session`).
-        S::Resume(_) | S::FileDo(_) => Effects::none(),
-        // A held file's details offer its menu in Files: the press names the offer by its place.
-        S::FileOffer(id, n) => match view.session.inbox().iter().find(|f| f.id == id) {
-            Some(file) => match faraday_files_area::menu(view, file).get(usize::from(n)) {
-                Some((offer, _)) => Effects::none().then(Msg::Offered(*offer)),
-                None => Effects::none(),
-            },
-            None => Effects::none(),
-        },
+        // These are answered where the state is (`Msg::Session`).
+        S::Resume(_) | S::FileDo(_) | S::FileOffer(..) => Effects::none(),
         // A held file's row opens its details, which the frame keeps like a key's.
         S::File(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::File(id))),
         // A spend under way is carried on where it was left.

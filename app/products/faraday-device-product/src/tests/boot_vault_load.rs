@@ -31,8 +31,10 @@ fn unlock(run: &mut Run) {
 /// Owner: app
 #[test]
 fn each_imported_vault_offers_its_load_before_the_next_is_asked_for() {
-    let vault = faraday_testkit::savings_vault().expect("a vault");
-    let other = faraday_testkit::key_vault(super::ORDINARY).expect("a vault");
+    let vault = faraday_testkit::key_vault(super::ORDINARY).expect("a vault");
+    let other =
+        faraday_testkit::wallet_vault(super::ORDINARY, super::restore_load_wallet::DESCRIPTION)
+            .expect("a vault");
     let kit = kit(
         "vault-load",
         &[("a.kdbx", vault.as_slice()), ("b.kdbx", other.as_slice())],

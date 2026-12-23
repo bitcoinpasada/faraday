@@ -1241,7 +1241,7 @@ fn a_files_row_has_a_button_only_for_its_one_obvious_step() {
         .session
         .inbox()
         .iter()
-        .map(|f| crate::offers::button(&cx.view, f))
+        .map(|f| crate::offers::button(&cx.view, f, None))
         .collect();
     assert_eq!(
         buttons,
@@ -1283,7 +1283,7 @@ fn a_shares_row_has_restore_once_the_shares_make_the_seed() {
         let mut cx = view.ctx();
         cx.view.session = &giving;
         let file = &cx.view.session.inbox()[0];
-        assert_eq!(crate::offers::button(&cx.view, file), button);
+        assert_eq!(crate::offers::button(&cx.view, file, None), button);
         assert_eq!(
             crate::update::offered(&cx.view, id),
             [

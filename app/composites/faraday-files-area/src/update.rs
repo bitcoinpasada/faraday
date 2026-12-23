@@ -446,7 +446,9 @@ impl Feature for Files {
             Msg::First(id) => {
                 let files = cx.view.session.inbox();
                 let first = files.iter().find(|f| f.id == id);
-                match first.and_then(|f| crate::offers::button(&cx.view, f)) {
+                match first
+                    .and_then(|f| crate::offers::button(&cx.view, f, state.menus.spend.as_ref()))
+                {
                     Some(offer) => {
                         let press = Press::Files(FilesPress::Offer(offer));
                         Self::update(state, Msg::Press(press), cx)

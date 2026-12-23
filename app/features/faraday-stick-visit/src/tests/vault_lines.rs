@@ -161,7 +161,9 @@ fn a_vault_written_or_read_is_told_to_the_vault_owner() {
 fn a_taken_name_whose_file_cannot_be_read_is_asked_and_never_overwritten() {
     let s = &faraday_strings::EN;
     let says = name_taken_says(Knows::of(&[vault_bytes(1)]), None);
-    let has = |text: &str| says.iter().any(|t| t.contains(text));
+    // A sentence is drawn over as many lines as it needs.
+    let says = says.join(" ");
+    let has = |text: &str| says.contains(text);
     assert!(has(s.vault_taken_unreadable) && !has(s.vault_taken_unknown));
     assert!(has(&s.vault_taken_beside.replace("{}", "v-2.kdbx")));
     assert!(!has(&s.vault_taken_overwrite.replace("{}", "v.kdbx")));
