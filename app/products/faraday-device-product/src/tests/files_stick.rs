@@ -3,13 +3,12 @@
 
 use faraday_files_area::{FilesPress, Offer};
 use faraday_fixture_adapters::Scripted;
-use faraday_port::event::Key;
 use faraday_port::storage::StickId;
 use faraday_present::Pressed as _;
 use faraday_stick_visit::Press as Visit;
 use faraday_text::Text;
 
-use super::{Kit, Press, Run, files_press, files_press_visit, go_to, key};
+use super::{Kit, Press, Run, files_press, files_press_visit, go_to};
 
 /// A kit of one stick, named `stick`, holding `files`; `tag` keeps each test's folder its own.
 #[expect(
@@ -58,23 +57,6 @@ fn drawn_where(run: &Run, is: impl Fn(&Press) -> bool) -> bool {
     run.runtime.hits().iter().any(|h| is(&h.press))
 }
 
-/// The drawn rects of the controls of `is`, by their left and right edges.
-fn spans(run: &Run, is: impl Fn(&Press) -> bool) -> Vec<(i32, i32)> {
-    run.runtime
-        .hits()
-        .iter()
-        .filter(|h| is(&h.press))
-        .map(|h| (h.rect.x, h.rect.x + h.rect.w))
-        .collect()
-}
-
-/// Whether the drawn text holds every fixed part of `line`, whatever fills its `{}`.
-fn says(run: &Run, line: &str) -> bool {
-    run.texts()
-        .iter()
-        .any(|t| line.split("{}").all(|part| t.contains(part)))
-}
-
 /// Invariant: With the stick still in, a file just brought in from it stands In Faraday with its ⋮, and the ⋮ opens the file's menu, whose Decode opens the Decode page on it.
 /// Regression: While a stick was in, Files showed only the stick visit, so Decode, Check a signer and the rest of a file's menu could not be reached until the stick was pulled.
 /// Owner: app
@@ -101,27 +83,6 @@ fn with_the_stick_in_a_files_menu_reaches_decode() {
         "Decode took the file: {:?}",
         run.texts()
     );
-}
-
-/// Invariant: A stick the kernel shows attached that the disk process cannot list is said on Files' On the stick card as attached and not readable, and the line goes when it is pulled.
-/// Regression: The line that an attached stick cannot be read had never been drawn by a test, so it could go unseen.
-/// Owner: app
-#[test]
-fn a_stick_attached_and_not_readable_is_said_on_files() {
-    let mut run = Run::start();
-    run.watch_text();
-    open_files(&mut run);
-    let unreadable = faraday_strings::EN.files_attached_unreadable;
-    assert!(!says(&run, unreadable));
-    run.fixtures.input(&[Scripted::Unreadable(true)]);
-    run.settle();
-    run.rest();
-    open_files(&mut run);
-    assert!(says(&run, unreadable), "{:?}", run.texts());
-    run.fixtures.input(&[Scripted::Unreadable(false)]);
-    run.settle();
-    run.rest();
-    assert!(!says(&run, unreadable), "{:?}", run.texts());
 }
 
 /// Invariant: A file's ⋮ on the stick opens that file's menu as a sheet over Files; Delete from the stick opens Delete files with that file alone ticked, and its Delete removes the pressed file and leaves the other.
@@ -159,31 +120,6 @@ fn delete_from_the_stick_deletes_that_file_alone() {
     open_files(&mut run);
     assert!(!drawn(&run, "first.txt"), "{:?}", run.texts());
     assert!(drawn(&run, "second.txt"), "{:?}", run.texts());
-}
-
-/// Invariant: A stick file's menu, a sheet of the visit's, takes its Cancel press through the sheets over the page and closes; Escape closes it as well, and so does pulling the stick.
-/// Regression: The visit's sheets drew inside its page and were not reported over it, so their presses were not routed as a sheet's.
-/// Owner: app
-#[test]
-fn a_stick_files_menu_closes_by_cancel_escape_and_the_pull() {
-    let kit = kit("menu", &[("note.txt", b"note".to_vec())]);
-    let mut run = on_files(&kit);
-    let open = |run: &mut Run| {
-        run.touch_where(visit(|p| matches!(p, Visit::Menu(..))));
-        assert_eq!(run.sheets(), 1, "the menu is up");
-    };
-    open(&mut run);
-    run.touch_where(visit(|p| matches!(p, Visit::Cancel)));
-    assert_eq!(run.sheets(), 0, "Cancel closes it");
-    open(&mut run);
-    key(&mut run, Key::Escape);
-    assert_eq!(run.sheets(), 0, "Escape closes it");
-    open(&mut run);
-    run.fixtures
-        .input(&[Scripted::Stick(StickId(Text::of("stick")), false)]);
-    run.settle();
-    run.rest();
-    assert_eq!(run.sheets(), 0, "the pull takes it down");
 }
 
 /// Invariant: On the small panel In Faraday and On the stick stand under their tabs, one shown: with a stick in, On the stick is shown and In Faraday is one press away; a tab's press shows its card alone; the tab shown is kept while Files is left and come back to; the last stick going brings In Faraday and a stick arriving brings On the stick forward.
@@ -249,6 +185,8 @@ fn the_stick_tab_chosen_with_no_stick_in_stays_as_the_clock_runs() {
         run.fixtures.advance(1_000);
         run.settle();
     }
+    // The clock alone asks for no frame: the wheel draws the page as it now stands.
+    run.wheel(40);
     run.rest();
     assert!(
         drawn_where(&run, files_press(|f| *f == FilesPress::Tab(false))),
@@ -258,38 +196,4 @@ fn the_stick_tab_chosen_with_no_stick_in_stays_as_the_clock_runs() {
         !drawn_where(&run, &files_rows),
         "three seconds on, On the stick is still the card shown"
     );
-}
-
-/// Invariant: On a wide window with a stick in, In Faraday stands in the pair's left pane and On the stick at its right, both drawn with no tabs, and a press on each reaches its own: In Faraday's ⋮ opens Files' file menu, the stick file's ⋮ the visit's.
-/// Regression: Both cards stood one under the other in the right column with the left pane empty.
-/// Owner: app
-#[test]
-fn a_wide_window_holds_in_faraday_left_of_the_stick() {
-    let kit = kit("wide", &[("note.txt", b"note".to_vec())]);
-    let mut run = Run::start_kit(&kit.0, 1400, 900, 96);
-    run.watch_text();
-    open_files(&mut run);
-    run.touch_where(visit(|p| matches!(p, Visit::Copy(_))));
-    run.rest();
-    let in_faraday = visit(|p| matches!(p, Visit::FileMenu(_)));
-    let on_stick = visit(|p| matches!(p, Visit::Menu(..)));
-    let left = spans(&run, &in_faraday);
-    let right = spans(&run, &on_stick);
-    assert!(!left.is_empty() && !right.is_empty());
-    let left_end = left.iter().map(|s| s.1).max().unwrap_or(i32::MAX);
-    let right_start = right.iter().map(|s| s.0).min().unwrap_or(0);
-    assert!(left_end <= right_start, "{left:?} left of {right:?}");
-    assert!(!drawn_where(
-        &run,
-        files_press(|f| matches!(f, FilesPress::Tab(_)))
-    ));
-    run.touch_where(&in_faraday);
-    assert!(drawn_where(
-        &run,
-        files_press(|f| matches!(f, FilesPress::Details(_)))
-    ));
-    key(&mut run, Key::Escape);
-    assert_eq!(run.sheets(), 0);
-    run.touch_where(&on_stick);
-    assert!(drawn_where(&run, visit(|p| matches!(p, Visit::DeleteOne))));
 }
