@@ -20,9 +20,11 @@ fn load(run: &Run) -> bool {
     run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow)))
 }
 
-/// The wallets page is the one shown.
+/// The page of the wallet the vault kept is the one shown.
 fn on_wallets(run: &Run) -> bool {
-    let there = faraday_device::anchor(faraday_device::Page::WALLETS);
+    let there = faraday_device::anchor(faraday_device::Page::Wallets(
+        faraday_wallets_area::Page::Wallets,
+    ));
     run.page() == (there.scope, there.n)
 }
 
@@ -51,7 +53,9 @@ fn asked(tag: &str, files: &[(&str, &[u8])]) -> Run {
 fn each_imported_vault_offers_its_load_before_the_next_is_asked_for() {
     let vault = faraday_testkit::key_vault(super::ORDINARY).expect("a vault");
     for loads in [false, true] {
-        let other = faraday_testkit::key_vault(OTHER).expect("a vault");
+        // Its key is none of the wallet's, so there is more than one thing to ask of.
+        let other = faraday_testkit::wallet_vault(OTHER, super::restore_load_wallet::DESCRIPTION)
+            .expect("a vault");
         let mut run = asked(
             if loads { "vault-load" } else { "vault-not-now" },
             &[("a.kdbx", vault.as_slice()), ("b.kdbx", other.as_slice())],
