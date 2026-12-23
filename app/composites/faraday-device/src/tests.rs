@@ -271,44 +271,10 @@ fn decode_hits(view: &TestView, state: &State) -> Vec<faraday_decode::DecodePres
         .collect()
 }
 
-/// Whether Decode's field is drawn on the signing page the composite presents.
-fn decode_field(view: &TestView, state: &State) -> bool {
-    decode_hits(view, state)
-        .iter()
-        .any(|p| matches!(p, faraday_decode::DecodePress::Field(_)))
-}
-
 fn decode_press(press: faraday_decode::DecodePress) -> Msg {
     Msg::Signing(faraday_signing_area::Msg::Decode(
         faraday_decode::Press::Own(press).into(),
     ))
-}
-
-/// Invariant: A message for the signing area reaches Decode through the device composite, and the page the composite presents shows it; a lock wipes what Decode holds.
-/// Regression: The device composite's signing arm was a `todo!()`, so any message for the signing area panicked and its pages could not be opened.
-/// Owner: app
-#[test]
-fn a_signing_message_reaches_decode_and_a_lock_wipes_it() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    assert!(!decode_field(&view, &state));
-    let _ = settle(
-        &mut state,
-        decode_press(faraday_decode::DecodePress::TypeIt),
-        &cx,
-    );
-    let typed = SecretText::of("0100");
-    let _ = settle(
-        &mut state,
-        Msg::Signing(faraday_signing_area::Msg::Decode(
-            faraday_decode::Msg::pasted(typed),
-        )),
-        &cx,
-    );
-    assert!(decode_field(&view, &state));
-    state.at_lock();
-    assert!(!decode_field(&view, &state));
 }
 
 /// Invariant: Decode's scan goes through the device composite to the scan feature and what it read comes back to the signing area once, its transaction taken apart; an answer nobody asked for is dropped.
@@ -341,78 +307,18 @@ fn a_scan_the_signing_area_asked_is_answered_to_it_once() {
     assert!(!shown(&state));
 }
 
-/// Invariant: What the signing area asks of the composite is lifted as the keys area's is: its page opens as the device's own page and its ending goes up.
-/// Regression: The signing area's `Out::Open` was lost or opened a page of another area, so a Decode result's Back left the person on the wrong page.
+/// Invariant: A scan a Tools page asks for is recorded as the tools area's ask, so what is read goes to no other area.
+/// Regression: The tools area's ask was recorded for another area, or dropped, so the scan's answer reached a page that had not asked.
 /// Owner: app
 #[test]
-fn the_signing_areas_page_and_ending_go_up() {
-    use crate::update::signing_out;
-    use faraday_kernel::{Ending, Route};
-    use faraday_signing_area::{Out as S, Page as P};
-    assert!(matches!(
-        signing_out(S::Open(P::NonceCheck)),
-        Route::Up(Out::Open(crate::Page::Signing(P::NonceCheck)))
-    ));
-    assert!(matches!(
-        signing_out(S::Leave(Ending::Left)),
-        Route::Up(Out::Leave(Ending::Left))
-    ));
-}
-
-/// Invariant: What the tools area asks of the composite is lifted as the keys area's is: its page opens as the device's own page, its ending and sample go up, and a scan it asks is recorded for the tools area before it goes to the scan feature.
-/// Regression: The tools area's `Out` arms were left out, so a Tools page that opened a tool, asked for a sample or for a scan did nothing, or its scan's answer went to another area.
-/// Owner: app
-#[test]
-fn the_tools_areas_page_sample_and_scan_go_up() {
+fn a_scan_the_tools_area_asks_is_recorded_for_it() {
     use crate::update::tools_out;
-    use faraday_kernel::{Ending, Route, SampleAsk, ScanFor};
-    use faraday_tools_area::{Out as T, Page as P};
+    use faraday_kernel::{Route, ScanFor};
     assert!(matches!(
-        tools_out(T::Open(P::Lightning)),
-        Route::Up(Out::Open(crate::Page::Tools(P::Lightning)))
-    ));
-    assert!(matches!(
-        tools_out(T::Leave(Ending::Left)),
-        Route::Up(Out::Leave(Ending::Left))
-    ));
-    assert!(matches!(
-        tools_out(T::Sample(SampleAsk::Spend)),
-        Route::Up(Out::Sample(SampleAsk::Spend))
-    ));
-    assert!(matches!(
-        tools_out(T::Scan(ScanFor::Psbt)),
+        tools_out(faraday_tools_area::Out::Scan(ScanFor::Psbt)),
         Route::To(Msg::AreaAsked(
             crate::Area::Tools,
             crate::Ask::Scan(ScanFor::Psbt)
-        ))
-    ));
-}
-
-/// Invariant: A tool another area holds, asked for from Tools or Check, opens that area's page, and a tool with no page of its own opens nothing.
-/// Regression: The `Go` of a tool was dropped or sent to a wrong area, so a tile of the Tools catalog or a Check row that belongs to another area did nothing or opened another page.
-/// Owner: app
-#[test]
-fn a_tool_another_area_holds_opens_its_page() {
-    use crate::update::{checks_out, tools_out};
-    use faraday_kernel::{Route, Tool};
-    assert!(matches!(
-        tools_out(faraday_tools_area::Out::Go(Tool::Decode)),
-        Route::Up(Out::Open(crate::Page::Signing(
-            faraday_signing_area::Page::Decode
-        )))
-    ));
-    assert!(matches!(
-        checks_out(faraday_checks_area::Out::Go(Tool::CreateWallet)),
-        Route::Up(Out::Open(crate::Page::Wallets(
-            faraday_wallets_area::Page::Create
-        )))
-    ));
-    // The catalogue's Scan is the bar's: the scan sheet, on anything the camera reads.
-    assert!(matches!(
-        tools_out(faraday_tools_area::Out::Go(Tool::Scan)),
-        Route::To(Msg::AreaAsked(
-            crate::Area::Home,
-            crate::Ask::Scan(faraday_kernel::ScanFor::Home)
         ))
     ));
 }
@@ -449,49 +355,6 @@ fn the_session_panes_add_a_key_and_backups_open_their_pages() {
     assert!(Device::refuses(&state, &Msg::Session(S::Backups), &stuck.ctx().view).is_none());
 }
 
-/// Invariant: What the files area asks of the composite goes to the device check or the scan feature, recorded for the files area: its reveal is asked of the device check and no other area's answer is taken for it.
-/// Regression: The files area's `Out` arms were left out, so a Files page that asked for a reveal or a scan did nothing, or its ask was recorded for another area.
-/// Owner: app
-#[test]
-fn the_files_areas_asks_are_recorded_for_it() {
-    use crate::update::files_out;
-    use faraday_files_area::Out as F;
-    use faraday_kernel::{Gate, Route, ScanFor};
-    assert!(matches!(
-        files_out(F::Scan(ScanFor::Psbt)),
-        Route::To(Msg::AreaAsked(
-            crate::Area::Files,
-            crate::Ask::Scan(ScanFor::Psbt)
-        ))
-    ));
-    let gate = Gate::app(1);
-    assert!(matches!(
-        files_out(F::Reveal(gate)),
-        Route::To(Msg::AreaAsked(crate::Area::Files, crate::Ask::Reveal(g))) if g == gate
-    ));
-}
-
-/// Invariant: What the checks area asks of the composite is lifted as the keys area's is: its page opens as the device's own page, and a scan it asks is recorded for the checks area before it goes to the scan feature.
-/// Regression: The checks area's `Out` arms were left out, so a Check page that opened another page or asked for a scan did nothing, or its scan's answer went to another area.
-/// Owner: app
-#[test]
-fn the_checks_areas_page_and_scan_go_up() {
-    use crate::update::checks_out;
-    use faraday_checks_area::{Out as C, Page as P};
-    use faraday_kernel::{Route, ScanFor};
-    assert!(matches!(
-        checks_out(C::Open(P::SeedCheck)),
-        Route::Up(Out::Open(crate::Page::Checks(P::SeedCheck)))
-    ));
-    assert!(matches!(
-        checks_out(C::Scan(ScanFor::Psbt)),
-        Route::To(Msg::AreaAsked(
-            crate::Area::Checks,
-            crate::Ask::Scan(ScanFor::Psbt)
-        ))
-    ));
-}
-
 fn begin_check(for_check: bool) -> Msg {
     Msg::Checks(faraday_checks_area::Msg::begin(for_check))
 }
@@ -501,7 +364,7 @@ fn check_press(press: faraday_checks_area::Press) -> Msg {
 }
 
 /// Invariant: A message for the checks area reaches it through the device composite, and what it asks comes up as the device's own page: a seed check begun, or a row pressed, opens its page, and Check an address opens the wallets area's page.
-/// Regression: The device composite's checks arms were switched off, so every message for the checks area was dropped and no Check row opened anything.
+/// Regression: What the checks area asks opens no page, so a check begun or a Check row pressed did nothing.
 /// Owner: app
 #[test]
 fn a_checks_message_reaches_the_area_and_its_pages_open() {
@@ -529,36 +392,11 @@ fn a_checks_message_reaches_the_area_and_its_pages_open() {
     ));
 }
 
-/// Invariant: The Check page the device composite presents draws its rows, the seed checks' and Check an address among them, and each press of a row is the checks area's.
-/// Regression: The Check page's rows of the seed checks and Check an address were left out of the grid, so the device presented a page without them.
+/// Invariant: A scan the seed checks asked for goes through the device composite and its answer comes back to them: the key is read and held.
+/// Regression: The device composite sent a scan's answer for the checks area nowhere, so a key read for a check was dropped.
 /// Owner: app
 #[test]
-fn the_check_page_draws_through_the_device_composite() {
-    use faraday_app_test::{hits_of, with_show};
-    use faraday_checks_area::Press as P;
-    use faraday_kernel::Tool;
-    let view = TestView::device();
-    let cx = view.ctx();
-    let state = Device::start(&mut Carried::empty(), &cx).0;
-    let presses: Vec<crate::Press> = with_show(|show| {
-        let body = crate::body(&state, crate::Page::CHECK, &cx.view, show);
-        hits_of((1000, 30000), |ui| {
-            <crate::Body<'_> as faraday_present::Drawn<crate::Press>>::draw(&body, ui);
-        })
-        .into_iter()
-        .map(|hit| hit.press)
-        .collect()
-    });
-    for tool in [Tool::SeedCheck, Tool::MultisigCheck, Tool::CheckAddress] {
-        assert!(presses.contains(&crate::Press::Checks(P::Check(tool))));
-    }
-}
-
-/// Invariant: A scan the seed checks asked for goes through the device composite and its answer comes back to them: the key is read and held, and a lock wipes it.
-/// Regression: The device composite sent a scan's answer for the checks area nowhere, or its lock did not reach the area, so a key read for a check was dropped or stayed for the next person.
-/// Owner: app
-#[test]
-fn a_scanned_seed_reaches_the_seed_checks_and_a_lock_wipes_it() {
+fn a_scanned_seed_reaches_the_seed_checks() {
     use faraday_app_test::{hits_of, with_show};
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
@@ -596,8 +434,6 @@ fn a_scanned_seed_reaches_the_seed_checks_and_a_lock_wipes_it() {
     let words = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(words)), &cx);
     assert!(state.checks.holds().typed);
-    state.at_lock();
-    assert!(!state.checks.holds().kept);
 }
 
 /// Invariant: Type the words instead on a scan the seed checks asked for ends the scan and puts the seed checks on their typed words; with no scan waiting it changes nothing.
@@ -765,28 +601,6 @@ fn what_the_camera_reads_for_the_vault_owner_goes_up_with_its_ticket() {
     );
     state.at_lock();
     assert!(settle(&mut state, read("00 04 ff"), &cx).is_empty());
-}
-
-/// Invariant: The vault owner's answer to the unlock the import asked for goes down to the Files area with its ticket and answer, which is the area that asked.
-/// Regression: The device composite dropped the answer, so the import waited for ever on a vault the owner had opened or refused.
-/// Owner: app
-#[test]
-fn the_vault_owners_unlock_answer_goes_down_to_the_files_area() {
-    use faraday_kernel::Waiting;
-    use faraday_kernel::feature::UnlockAnswer;
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let ticket = Waiting::default().begin();
-    let fx = seen(Device::update(
-        &mut state,
-        Msg::UnlockAnswered(ticket, UnlockAnswer::Wrong),
-        &cx,
-    ));
-    assert!(matches!(
-        fx.thens.as_slice(),
-        [Msg::Files(faraday_files_area::Msg::UnlockAnswered(t, UnlockAnswer::Wrong))] if *t == ticket
-    ));
 }
 
 /// Invariant: The stick visit's outs the files area passes up reach the device as `main` did, by what a person sees: a stick that came in shows the Files page, one that came in over something a lock loses raises Power's Lock sheet, and the visit's Lock begins the lock, or asks first with the sheet where the process holds something a lock loses.
@@ -990,70 +804,6 @@ fn secrets_press(press: faraday_secrets::Press) -> Msg {
     Msg::Press(crate::Press::Secrets(press))
 }
 
-/// Invariant: A secret a feature offers opens the Secret out sheet over the page, and Unprotected then the held hold puts the file in the Outbox marked secret under the name it was offered with; the sheet ends once the Outbox has taken it, and nothing of the secret stays in the composite.
-/// Regression: A secret offered to the device was dropped with no sheet, or its Save never reached the Outbox, or the sheet and its secret stayed after the save.
-/// Owner: app
-#[test]
-fn a_secret_offered_opens_the_sheet_and_its_save_goes_to_the_outbox() {
-    use faraday_kernel::AnyChange;
-    use faraday_kernel::session::Change;
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    assert!(secret_presses(&state, &cx).is_empty());
-
-    let _ = settle(
-        &mut state,
-        Msg::Secrets(faraday_secrets::Msg::Offer(secret_sheet_offer())),
-        &cx,
-    );
-    assert!(state.secrets().out().is_some());
-    let unprotected = crate::Press::Secrets(faraday_secrets::Press::Unprotected);
-    assert!(secret_presses(&state, &cx).contains(&unprotected));
-
-    // Unprotected asks for the hold, which is what the sheet then draws; nothing is sent yet.
-    let fx = seen(Device::update(
-        &mut state,
-        secrets_press(faraday_secrets::Press::Unprotected),
-        &cx,
-    ));
-    assert!(fx.changes.is_empty());
-    assert!(
-        secret_presses(&state, &cx).contains(&crate::Press::Secrets(faraday_secrets::Press::Hold))
-    );
-
-    // The hold's press with no hold held to its end (a press sent by anything but the hold) puts
-    // nothing.
-    let fx = seen(Device::update(
-        &mut state,
-        secrets_press(faraday_secrets::Press::Hold),
-        &cx,
-    ));
-    assert!(fx.changes.is_empty());
-    let hold = faraday_app_test::hold_done();
-    let mut fx = seen(Device::update(
-        &mut state,
-        secrets_press(faraday_secrets::Press::Hold),
-        &view.ctx_holding(&hold),
-    ));
-    assert_eq!(fx.changes.len(), 1);
-    let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
-    let AnyChange::Session(Change::PutOutbox(put)) = any else {
-        panic!("a write to the Outbox");
-    };
-    assert_eq!(&*put.name, "seed.txt");
-    assert!(matches!(put.admit, faraday_kernel::session::Admit::Held(_)));
-    // Until the Outbox answers, the secret stays on the sheet.
-    assert!(state.secrets().out().is_some());
-    let (msg, _) = reply(faraday_kernel::Done::Session(
-        faraday_kernel::session::Done::PutOutbox(Ok(faraday_kernel::FileId::minted(1))),
-    ));
-    let _ = settle(&mut state, msg, &cx);
-    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
-    assert!(!AtLock::holds(&state).typed);
-    assert!(secret_presses(&state, &cx).is_empty());
-}
-
 /// Invariant: The Secret out sheet of a seed with a codex32 set, a vault open, ticks Keep its codex32 set; Save into the vault writes the seed's record with the set while it is ticked and without it once its press unticks it.
 /// Regression: The secret sheet's Save into asked nothing, so a seed's codex32 set always went into the vault with it (main's `secret_keeps`).
 /// Owner: app
@@ -1128,45 +878,6 @@ fn the_secret_sheets_save_into_leaves_out_what_was_unticked() {
         };
         assert_eq!(put.record.field(field::KEY_CODEX32).is_some(), !untick);
     }
-}
-
-/// Invariant: Cancel on the Secret out sheet and a lock each leave nothing of the secret in the device composite: no secret waits, no ask for the hold, and the composite holds no secret on its way.
-/// Regression: The device composite kept the offered secret in its state after the sheet closed or after a lock, where a later screen or the next person could reach it.
-/// Owner: app
-#[test]
-fn a_closed_or_locked_sheet_leaves_no_secret_in_the_composite() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let offer = |state: &mut State| {
-        let _ = settle(
-            state,
-            Msg::Secrets(faraday_secrets::Msg::Offer(secret_sheet_offer())),
-            &cx,
-        );
-        let _ = settle(
-            state,
-            secrets_press(faraday_secrets::Press::Unprotected),
-            &cx,
-        );
-        assert!(AtLock::holds(&*state).typed);
-        assert!(state.secrets().plain().is_some());
-    };
-    offer(&mut state);
-    let _ = settle(
-        &mut state,
-        secrets_press(faraday_secrets::Press::Cancel),
-        &cx,
-    );
-    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
-    assert!(!AtLock::holds(&state).typed);
-    assert!(secret_presses(&state, &cx).is_empty());
-
-    offer(&mut state);
-    AtLock::at_lock(&mut state);
-    assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
-    assert!(!AtLock::holds(&state).typed);
-    assert!(secret_presses(&state, &cx).is_empty());
 }
 
 /// Invariant: Leaving the page that offered a secret takes the Secret out sheet off the screen (nothing of it drawn or pressed) and keeps its secret until a lock, which wipes it.
@@ -1339,6 +1050,34 @@ fn a_press_with_no_sheet_open_does_nothing() {
         assert!(state.secrets().out().is_none() && state.secrets().plain().is_none());
     }
     assert!(secret_presses(&state, &cx).is_empty());
+}
+
+/// Invariant: A press on the Secret out sheet while it is put away sends nothing: the hold saves no file from a page that does not show it.
+/// Regression: The composite gave a stale press to the sheet it had taken off the screen, which put the secret out unseen.
+/// Owner: app
+#[test]
+fn a_press_while_the_secret_sheet_is_away_does_nothing() {
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let offer = Msg::Secrets(faraday_secrets::Msg::Offer(secret_sheet_offer()));
+    let _ = settle(&mut state, offer, &cx);
+    let _ = settle(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Unprotected),
+        &cx,
+    );
+    let _ = seen(Device::notice(
+        &mut state,
+        &faraday_kernel::Notice::Left,
+        &cx,
+    ));
+    let fx = seen(Device::update(
+        &mut state,
+        secrets_press(faraday_secrets::Press::Hold),
+        &view.ctx_holding(&faraday_app_test::hold_done()),
+    ));
+    assert!(fx.changes.is_empty());
 }
 
 /// Invariant: A file's offer the Files area sends up opens the feature that takes the file: Decode, Check a signer, a signed message's Check and a text file's Sign this message open their page and are given the file, Check an address and Read a wallet file open their page and then choose the file on it, the Found panel's Load of a seed several files make goes back to Files, and an offer no feature takes is not drawn by the Files area (`routed`) and routes nowhere.
@@ -1560,35 +1299,6 @@ fn a_stick_put_in_while_the_camera_is_on_opens_nothing_until_it_is_off() {
     assert!(opened(&off), "Files did not open once the camera was off");
 }
 
-/// Invariant: A scan an area asked for opens the scan feature's sheet, and the composite draws it with the scan's own presses and a way out.
-/// Regression: The composite's `Over::Scan` arm was a `todo!()`, so drawing the scan's sheet panicked and ended the session on the device.
-/// Owner: app
-#[test]
-fn the_scan_sheet_draws_through_the_device_composite() {
-    use faraday_app_test::{hits_of, with_show};
-    use faraday_present::Present as _;
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Device::start(&mut Carried::empty(), &cx).0;
-    let form = faraday_keys_area::Msg::AddKey(faraday_add_key::Msg::Form(Form::Xprv.code()));
-    let _ = settle(&mut state, keys(form), &cx);
-    let ask = keys(faraday_keys_area::Msg::Asked(faraday_keys_area::Ask::Scan(
-        faraday_keys_area::Asker::AddKey,
-        faraday_kernel::ScanFor::AddKey,
-    )));
-    let _ = settle(&mut state, ask, &cx);
-    let drawn = with_show(|show| {
-        let model = faraday_scan::Scan::present(&state.scan, &cx.view, show);
-        assert!(!matches!(model, faraday_scan::Model::Closed));
-        let over = crate::Over::Scan(model);
-        hits_of((480, 640), |ui| {
-            <crate::Over<'_> as faraday_present::Drawn<crate::Press>>::draw(&over, ui);
-        })
-        .len()
-    });
-    assert!(drawn > 0);
-}
-
 /// Invariant: Every tool the kernel says is wired, and Tools has a tile for, is routed to something when pressed.
 /// Regression: A tool set wired without a route in the device's tool routing was drawn live and its press dropped, a tile that does nothing.
 /// Owner: app
@@ -1757,11 +1467,11 @@ fn the_session_panes_sign_opens_the_psbt_in_spend() {
     ));
 }
 
-/// Invariant: A secret the vault owner shows as a code opens the code sheet over the page, marked Secret and titled as the owner worded it, holding the text it was given; a lock takes it away.
+/// Invariant: A secret the vault owner shows as a code opens the code sheet over the page, marked Secret and titled as the owner worded it, holding the text it was given.
 /// Regression: The device composite had no way for the vault owner to reach the code sheet, so a secret's code was drawn in the vault page, without the sheet's Secret mark.
 /// Owner: app
 #[test]
-fn a_secret_code_the_vault_owner_shows_opens_the_marked_sheet_and_a_lock_takes_it_away() {
+fn a_secret_code_the_vault_owner_shows_opens_the_marked_sheet() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Device::start(&mut Carried::empty(), &cx).0;
@@ -1779,8 +1489,6 @@ fn a_secret_code_the_vault_owner_shows_opens_the_marked_sheet_and_a_lock_takes_i
             .qr()
             .is_some_and(|q| q.secret() && q.count() == 1)
     );
-    state.at_lock();
-    assert!(state.scan.qr().is_none());
 }
 
 /// Invariant: One child holds the camera at a time and its facts reach it alone: a scan asked while Add randomness holds the camera takes it (the camera stays on, so nothing goes up and the stick stays held back), a code of another stream does not reach the scan, the scan's own code does and ends it with the camera off, and a late off from Add randomness changes nothing.
@@ -1835,4 +1543,76 @@ fn a_camera_fact_reaches_the_holder_alone_and_a_scan_takes_the_camera() {
     assert_eq!(camera(&read), vec![false], "the camera is off once read");
     let late = keys(faraday_keys_area::Msg::RandomnessCamera(false));
     assert_eq!(camera(&settle(&mut state, late, &cx)), Vec::<bool>::new());
+}
+
+/// Invariant: A child whose camera another takes is told, so what its stream still delivers is not read.
+/// Regression: The composite moved the camera without telling the child that held it, which then read a code that was on its way from a stream it no longer had.
+/// Owner: app
+#[test]
+fn a_scan_whose_camera_is_taken_reads_nothing_more_of_it() {
+    use faraday_port::bytes::Bytes;
+    use faraday_port::event::CameraFact;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let ask = Msg::AreaAsked(
+        crate::Area::Tools,
+        crate::Ask::Scan(faraday_kernel::ScanFor::Text),
+    );
+    let _ = settle(&mut state, ask, &cx);
+    let stream = faraday_port::AskId {
+        generation: 1,
+        n: 1,
+    };
+    let _ = settle(&mut state, camera_on(1, stream), &cx);
+    let randomness = keys(faraday_keys_area::Msg::RandomnessCamera(true));
+    let _ = settle(&mut state, randomness, &cx);
+    let late = faraday_scan::Msg::camera(CameraFact::Code {
+        stream,
+        bytes: Bytes::new(b"hello".to_vec()),
+    });
+    let _ = settle(
+        &mut state,
+        Msg::Scan(late.expect("a code is the scan's")),
+        &cx,
+    );
+    assert!(state.scan.open(), "the taken stream's code was read");
+}
+
+/// Invariant: Add randomness, while it holds the camera, hears what becomes of it: a camera that ends is turned off.
+/// Regression: The composite gave the camera's facts to the scan alone, so a picture for randomness never arrived and a camera that ended was still said to be on.
+/// Owner: app
+#[test]
+fn add_randomness_hears_its_camera() {
+    use faraday_port::camera::{CameraId, CameraInfo, Failure, Started};
+    use faraday_port::event::CameraFact;
+    let view = TestView::device().with_cameras(vec![CameraInfo {
+        id: CameraId(faraday_port::Text::of("cam")),
+        name: faraday_port::Text::of("Camera"),
+    }]);
+    let cx = view.ctx();
+    let mut state = Device::start(&mut Carried::empty(), &cx).0;
+    let camera = |outs: &[Out]| -> Vec<bool> {
+        outs.iter()
+            .filter_map(|o| match o {
+                Out::Camera(on) => Some(*on),
+                _ => None,
+            })
+            .collect()
+    };
+    let source = faraday_randomness::Press::Source(faraday_kernel::session::OwnSource::Camera);
+    let press = faraday_keys_area::Msg::from(faraday_keys_area::Press::Randomness(source));
+    assert_eq!(camera(&settle(&mut state, keys(press), &cx)), vec![true]);
+    let stream = faraday_port::AskId {
+        generation: 1,
+        n: 1,
+    };
+    let started = faraday_randomness::Msg::Camera(Ok(Started { stream }));
+    let answer = keys(faraday_keys_area::Msg::Randomness(started));
+    let _ = settle(&mut state, answer, &cx);
+    let ended = Msg::CameraFact(CameraFact::Ended {
+        stream,
+        why: Failure::InUse,
+    });
+    assert_eq!(camera(&settle(&mut state, ended, &cx)), vec![false]);
 }

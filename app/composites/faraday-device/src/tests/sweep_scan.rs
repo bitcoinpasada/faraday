@@ -90,7 +90,7 @@ fn sweep_waits_for_its_psbt(state: &mut State, cx: &Ctx<'_>) {
 }
 
 /// Invariant: A PSBT read as a binary code on the Sweep sheet's scan reaches the sheet and opens its review; after Cancel on that scan, a code that comes late does not.
-/// Regression: The device dropped every binary code, so a PSBT a wallet shows as one was never reviewed; and no one told the sheet its scan was cancelled, so it kept waiting and a stray code opened a review nobody scanned.
+/// Regression: The device dropped every binary code, so a PSBT a wallet shows as one was never reviewed; or the device kept a cancelled scan's ask, so a stray code opened a review nobody scanned.
 /// Owner: app
 #[test]
 fn a_binary_psbt_on_the_sweeps_scan_opens_its_review_and_cancel_ends_the_wait() {
