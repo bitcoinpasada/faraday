@@ -21,7 +21,7 @@ fn id() -> WalletId {
 
 /// The savings wallet of the test kit, its first seed loaded here; with `wallet`, the session
 /// holds the wallet.
-fn savings(wallet: bool) -> Held {
+pub(super) fn savings(wallet: bool) -> Held {
     let c = test_compute();
     let mut keys = Keys::on(Network::Testnet, true);
     let seed = faraday_testkit::test_seeds()[0];
