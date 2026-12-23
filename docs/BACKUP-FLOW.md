@@ -704,7 +704,9 @@ and matched. A write made on the stick visit page does not count
   every file written moves from the Outbox to Files, the vaults with them,
   each in place of older copies of the same vault there:
   the next lock drops a seed's file there, and a copy deleted off its stick
-  is written again from there.
+  is written again from there. A seed's file is taken from Files only where
+  the backup itself moved it there: another of its name, come in from a
+  stick, is not it.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and
   the item and Lock and write with it, for an open vault that holds a seed
   or a passphrase only another vault of the plan is to hold ("Home holds

@@ -395,6 +395,7 @@ fn seeds_stick_left() -> (BackupFlow, usize) {
         map.push((At::Files, vec![words()]));
         h.answers = answers(map);
         h.seed_files = names(&[SEED]);
+        h.held = vec!["9a6a2580".parse().expect("a fingerprint")];
     });
     f.sealing.push(home());
     f.slots[0].written = Some(on_stick(&["home.kdbx"]));
@@ -448,6 +449,24 @@ fn a_seeds_file_leaves_nothing_behind() {
         .collect();
     let want = ["home.kdbx", SEED].map(|n| Some(n.to_owned()));
     assert_eq!(moved, want);
+}
+
+/// Invariant: A seed's words file gone from the Outbox before the backup is done is not written from a secret file of its name in Files: the stick is refused with the name and the key stays held; moved to Files by the backup itself at Done, it is written again from there.
+/// Regression: Any secret file of the name in Files, an old copy that came in from a stick say, was written as the seed's, counted, and the key let go.
+/// Owner: app
+#[test]
+fn a_seeds_file_is_taken_from_files_only_where_the_backup_moved_it() {
+    let (mut f, k) = seeds_stick_left();
+    let key = "9a6a2580".parse().expect("a fingerprint");
+    let files = TestView::device()
+        .with_inbox_file(SEED, session::FileKind::Words)
+        .with_secret_file(SEED);
+    let sent = f.sends(k, &files.ctx().view);
+    assert!(matches!(sent, Err(Problem::FileGone(n)) if n.as_str() == SEED));
+    assert!(!f.all_written() && f.keeps(key));
+    // The one there now is the one the backup moved.
+    f.live.moved.push(files.ctx().view.session.inbox()[0].id);
+    assert!(f.sends(k, &files.ctx().view).is_ok());
 }
 
 /// The vault owner, who knows the Inbox's first vault for an older copy of the Outbox's.
