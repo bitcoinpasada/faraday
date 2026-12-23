@@ -209,7 +209,7 @@ pub enum Wrote {
         /// The name of the file on the stick.
         on_stick: Text,
         /// That file's SHA-256, when it could be read.
-        sha: Sha256,
+        sha: Option<Sha256>,
     },
     /// The write failed for this reason.
     Failed(crate::state::Why),

@@ -649,15 +649,12 @@ impl Sticks for FolderSticks {
             on_taken,
         ) {
             Ok(wrote_as) => Ok(Written::Wrote { wrote_as }),
-            Err(faraday_files::WriteRefused::NameTaken {
-                on_stick,
-                sha: Some(sha),
-            }) => Ok(Written::NameTaken {
-                on_stick,
-                sha: Sha256(sha),
-            }),
-            // The file in the way is over the read limit or cannot be read: no hash to name.
-            Err(faraday_files::WriteRefused::NameTaken { sha: None, .. }) => Err(Failure::TooLarge),
+            Err(faraday_files::WriteRefused::NameTaken { on_stick, sha }) => {
+                Ok(Written::NameTaken {
+                    on_stick,
+                    sha: sha.map(Sha256),
+                })
+            }
             Err(faraday_files::WriteRefused::Failed(why)) => Err(failure(&why)),
         }
     }

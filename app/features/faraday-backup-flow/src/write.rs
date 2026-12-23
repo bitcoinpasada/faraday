@@ -62,8 +62,8 @@ pub struct Taken {
     pub name: Text,
     /// The file on the stick under that name.
     pub on_stick: Text,
-    /// That file's SHA-256.
-    pub sha: [u8; 32],
+    /// That file's SHA-256; none where it could not be read, and then it is never overwritten.
+    pub sha: Option<[u8; 32]>,
     /// The name **Save beside** writes under.
     pub beside: Text,
 }
@@ -604,7 +604,7 @@ impl BackupFlow {
                         Ok(Answered::Wrote { wrote_as }) => Wrote::As(wrote_as),
                         Ok(Answered::NameTaken { on_stick, sha }) => Wrote::Taken {
                             on_stick,
-                            sha: sha.0,
+                            sha: sha.map(|s| s.0),
                         },
                         Err(Failure::ReadOnly) => Wrote::ReadOnly,
                         Err(_) => Wrote::Failed,
@@ -902,10 +902,16 @@ impl BackupFlow {
         fx
     }
 
+    /// The name taken whose file **Overwrite** may replace: one the stick could read.
+    pub(crate) fn overwritable(&self) -> Option<&Taken> {
+        let taken = self.live.writing.as_ref()?.taken.as_ref();
+        taken.filter(|t| t.sha.is_some())
+    }
+
     /// **Overwrite**, held, on a vault's name taken: the vault goes over the file the stick
     /// showed, and nothing else (F203).
     pub(crate) fn overwrite(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
-        self.answer_taken(|t| Taking::Over(t.sha), cx)
+        self.answer_taken(|t| t.sha.map_or(Taking::Beside, Taking::Over), cx)
     }
 
     /// **Save beside** on a vault's name taken: the vault goes under a free name.

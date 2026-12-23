@@ -61,8 +61,8 @@ fn a_stick_files_rename_sends_the_copies_of_the_vaults_seen() {
 }
 
 /// Writes the Inbox vault `v.kdbx` over a stick holding a file of that name, whose bytes hash as
-/// `on_stick`, and the text the name-taken sheet then says.
-fn name_taken_says(vaults: Knows, on_stick: Sha256) -> Vec<String> {
+/// `on_stick` (none: it could not be read), and the text the name-taken sheet then says.
+fn name_taken_says(vaults: Knows, on_stick: Option<Sha256>) -> Vec<String> {
     let view = TestView::device()
         .with_sticks(vec![stick("a", false, &[("v.kdbx", 9)])])
         .with_inbox_file("v.kdbx", FileKind::Vault)
@@ -102,12 +102,12 @@ fn the_name_taken_sheet_names_another_vault_the_session_knows() {
         said.iter()
             .any(|t| t.contains("Other") || t.contains("Mine"))
     };
-    assert!(named(name_taken_says(knows, other)));
+    assert!(named(name_taken_says(knows, Some(other))));
     // A file never seen, then another copy of the very vault written.
     for on_stick in [Sha256([8; 32]), sha(&vault_bytes(1))] {
         let mut knows = Knows::of(&[vault_bytes(1)]);
         knows.elsewhere.push(other.0);
-        assert!(!named(name_taken_says(knows, on_stick)));
+        assert!(!named(name_taken_says(knows, Some(on_stick))));
     }
 }
 
@@ -152,4 +152,17 @@ fn a_vault_written_or_read_is_told_to_the_vault_owner() {
         assert_eq!(read, Vec::from_iter(want.clone()));
         assert_eq!(written, Vec::from_iter(want));
     }
+}
+
+/// Invariant: A vault's write refused for a file the stick could not read asks under its name all the same: the sheet says the file could not be read and stays as it is, and offers a free name and no overwrite.
+/// Regression: The write came back as a file too large for the stick, so nothing said that another file had the name, and nothing offered to write beside it.
+/// Owner: app
+#[test]
+fn a_taken_name_whose_file_cannot_be_read_is_asked_and_never_overwritten() {
+    let s = &faraday_strings::EN;
+    let says = name_taken_says(Knows::of(&[vault_bytes(1)]), None);
+    let has = |text: &str| says.iter().any(|t| t.contains(text));
+    assert!(has(s.vault_taken_unreadable) && !has(s.vault_taken_unknown));
+    assert!(has(&s.vault_taken_beside.replace("{}", "v-2.kdbx")));
+    assert!(!has(&s.vault_taken_overwrite.replace("{}", "v.kdbx")));
 }

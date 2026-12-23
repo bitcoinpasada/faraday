@@ -499,7 +499,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             let vaults = &cx.view.vaults;
             let other = match (
                 vaults.vault_of_copy(&flight.sha.0),
-                vaults.vault_of_copy(&sha.0),
+                sha.as_ref().and_then(|s| vaults.vault_of_copy(&s.0)),
             ) {
                 (Some((ours, _)), Some((theirs, name))) if ours != theirs => Some(name),
                 _ => None,
@@ -508,7 +508,7 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
                 stick: ask.stick.clone(),
                 name: ask.name.clone(),
                 on_stick,
-                sha: Some(sha),
+                sha,
                 sent: Some(flight.sha),
                 id: flight.id,
                 inbox: flight.inbox,

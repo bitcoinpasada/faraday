@@ -1468,7 +1468,7 @@ fn the_name_taken_resend_is_the_file_that_was_sent() {
             },
             how: Wrote::Taken {
                 on_stick: Text::of("v.kdbx"),
-                sha: sha(b"on stick"),
+                sha: Some(sha(b"on stick")),
             },
         };
         let _ = run(&mut state, &view, taken);
@@ -1599,7 +1599,7 @@ fn a_name_taken_on_a_pulled_stick_asks_nothing() {
         },
         how: Wrote::Taken {
             on_stick: Text::of("v.kdbx"),
-            sha: sha(b"on stick"),
+            sha: Some(sha(b"on stick")),
         },
     };
     let _ = run(&mut state, &view, taken);
@@ -1866,7 +1866,7 @@ fn an_outbox_and_an_inbox_file_of_one_name_are_both_answered() {
             },
             how: Wrote::Taken {
                 on_stick: Text::of("v.kdbx"),
-                sha: sha(b"on stick"),
+                sha: Some(sha(b"on stick")),
             },
         };
         let _ = run(&mut state, &view, taken);

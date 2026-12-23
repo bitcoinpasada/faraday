@@ -264,12 +264,7 @@ impl StepFlow for BackupFlow {
             Step::Write if self.step == Step::Write && self.all_written() => Onward::Ready,
             Step::Write if self.step != Step::Write => Onward::Hidden,
             Step::Write
-                if self
-                    .live
-                    .writing
-                    .as_ref()
-                    .is_some_and(|w| w.taken.is_some())
-                    || self.awaiting().is_some() =>
+                if self.overwritable().is_some() || self.awaiting().is_some() =>
             {
                 Onward::Ready
             }
@@ -337,15 +332,7 @@ impl StepFlow for BackupFlow {
                 self.open_card(Step::Done);
                 Ok(fx)
             }
-            Step::Write
-                if self
-                    .live
-                    .writing
-                    .as_ref()
-                    .is_some_and(|w| w.taken.is_some()) =>
-            {
-                Ok(self.overwrite(cx))
-            }
+            Step::Write if self.overwritable().is_some() => Ok(self.overwrite(cx)),
             Step::Write if self.awaiting().is_some() => Ok(self.confirm_stick(cx)),
             // Every vault the plan uses is open: the key is made next.
             Step::Vaults => {
