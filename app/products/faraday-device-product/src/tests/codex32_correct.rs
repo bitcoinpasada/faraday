@@ -199,7 +199,7 @@ fn unreadable_and_damaged_strings_are_repaired_by_touch_on_the_panel() {
 }
 
 /// Invariant: With a proposal up, Back closes the sheet a Krux code read there opened and the proposal stays; Back again gives the string back as typed.
-/// Regression: Back dropped the proposal nobody could see and left the sheet up over the page.
+/// Regression: Back over the sheet closed the proposal under it, or Back over the proposal left the page.
 /// Owner: app
 #[test]
 fn back_closes_a_sheet_over_a_proposal_before_the_proposal() {

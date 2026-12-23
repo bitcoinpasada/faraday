@@ -370,8 +370,9 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   re-entry the first Escape leaves the field and the second is **Check
   the boxes**. The keyboard on screen is the codex32 one, with `?` while
   the tick is on and without it in the re-entry; it has the `1` of `ms1`,
-  which `main`'s lacked, so no whole string could be typed there. The Seed card
-  loads no key, so it notes no mark. Tested in
+  which `main`'s lacked. The difference is on purpose: without it no whole
+  string could be typed there. The Seed card loads no key, so it notes no
+  mark. Tested in
   `app/features/faraday-add-key/src/correct_tests.rs`,
   `app/features/faraday-seed-checks/src/parts_tests.rs`, the wallet's chart
   in `app/features/faraday-wallets/src/tests.rs` and, by presses, in the
