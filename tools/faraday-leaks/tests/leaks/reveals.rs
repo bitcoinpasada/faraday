@@ -58,18 +58,18 @@ fn vault_entry(part: Part) -> &'static [&'static str] {
 )]
 fn outbox_file(part: Part) -> &'static [&'static str] {
     match part {
-        Part::Words => &[],
+        Part::Words => &["a_vault_keys_words_let_out_to_a_file"],
         Part::Passphrase => &[],
         Part::SeedQr => &["backup_seedqr_picture_let_out"],
         Part::Password => &[],
         Part::Totp => &[],
         Part::Note => &[],
         Part::EntryNotes => &[],
-        Part::Revocation => &[],
+        Part::Revocation => &["a_kept_revocation_let_out_to_a_file"],
         Part::ScanKey => &["silent_scan_key_out"],
-        Part::NodeKey => &[],
+        Part::NodeKey => &["a_node_key_let_out_to_a_file"],
         Part::Codex32 => &[],
-        Part::KeyFile => &[],
+        Part::KeyFile => &["a_new_vaults_key_file_let_out"],
     }
 }
 
@@ -80,7 +80,7 @@ fn outbox_file(part: Part) -> &'static [&'static str] {
 )]
 fn backup_stick(part: Part) -> &'static [&'static str] {
     match part {
-        Part::Words => &[],
+        Part::Words => &["a_vault_keys_words_let_out_to_a_file"],
         Part::Passphrase => &[],
         Part::SeedQr => &[],
         Part::Password => &[],

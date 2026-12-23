@@ -1,27 +1,25 @@
 //! Every feature the device composite holds and the flows that show it leaves no secret behind (07
-//! TS18): a feature added there does not compile here until it has a flow, a line saying it holds no
-//! secret, or a line saying which one it holds that no flow walks yet.
+//! TS18): a feature added there does not compile here until it has a flow or a line saying it holds
+//! no secret.
 
 use faraday_device::frame::Child;
 
 /// What is said of one feature.
 #[expect(dead_code, reason = "the lines are for a reader")]
 enum Holds {
-    /// It holds a secret, and these tests of `flows.rs` and `made.rs` walk it.
+    /// It holds a secret, and these tests of this crate walk it.
     Walked(&'static [&'static str]),
-    /// It holds a secret no flow walks yet: what it holds.
-    NotWalked(&'static str),
     /// It holds no secret: what it holds instead.
     Nothing(&'static str),
 }
 
 #[expect(dead_code, reason = "the compiler holds that no feature is missing")]
 fn holds(child: Child) -> Holds {
-    use Holds::{NotWalked, Nothing, Walked};
+    use Holds::{Nothing, Walked};
     match child {
         Child::Home => Nothing("the places to go and what waits"),
         Child::Power => Nothing("the choices of the sheet"),
-        Child::Devices => NotWalked("what an unknown keyboard typed, and the code it must type"),
+        Child::Devices => Walked(&["an_unknown_keyboards_code_and_letters"]),
         Child::Scan => Walked(&["scanned_secret_on_its_card"]),
         Child::GuideSheet => Nothing("the guide's place"),
         Child::KeyGen => Walked(&["new_key_words_and_entries"]),
@@ -39,12 +37,14 @@ fn holds(child: Child) -> Holds {
             "secure_boot_keys_made_here",
             "secure_boot_record_and_own_rolls",
         ]),
-        Child::Wallets => NotWalked("the passphrase typed to check a chart"),
+        // Its chart can check a passphrase, but no control on `next` opens that field.
+        Child::Wallets => Nothing("the names typed on its chart"),
         Child::Create => Walked(&["create_key_on_its_card"]),
-        Child::Restore => NotWalked("the words and the passphrases typed"),
+        // It holds no secret of its own: a seed for its slot is typed on Add a key.
+        Child::Restore => Walked(&["a_seed_typed_for_restores_slot"]),
         Child::Seeds => Walked(&["krux_opened_seed_and_note"]),
         Child::PublicFiles => Nothing("a wallet's public files"),
-        Child::CoreImport => NotWalked("the passphrase of a Core wallet"),
+        Child::CoreImport => Walked(&["a_calculators_text_and_a_core_wallets_passphrase"]),
         Child::Addresses => Walked(&[
             "explore_words_eye",
             "explore_passphrase_eye",
@@ -64,12 +64,13 @@ fn holds(child: Child) -> Holds {
             "gpg_restore_code_after_a_lock",
         ]),
         Child::BackupsList => Nothing("the names of the files and what each holds"),
-        Child::SpendBackup => NotWalked("the passphrase typed to check a spend from the backup"),
-        Child::Spend => NotWalked("a MuSig2 round's secret nonces"),
+        // It holds no secret of its own: the seeds' sheet over it takes them.
+        Child::SpendBackup => Walked(&["a_passphrase_typed_to_check_a_spend_from_a_backup"]),
+        Child::Spend => Walked(&["a_musig2_rounds_secret_nonces"]),
         Child::Decode => Nothing("a transaction, read as text"),
         Child::Messages => Nothing("the message to sign or check"),
-        Child::SeedChecks => NotWalked("the words, shares and passphrases typed to be compared"),
-        Child::Calculators => NotWalked("the text typed to be hashed or converted"),
+        Child::SeedChecks => Walked(&["a_seed_checks_words_and_passphrase"]),
+        Child::Calculators => Walked(&["a_calculators_text_and_a_core_wallets_passphrase"]),
         Child::Lightning => Walked(&["lightning_node_key", "lightning_node_key_saved"]),
         Child::OtsCheck => Nothing("a timestamp and the file it is of"),
         Child::BootImport => Nothing("the names of the files a stick brought"),

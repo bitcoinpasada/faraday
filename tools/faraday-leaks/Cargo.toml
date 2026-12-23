@@ -66,6 +66,15 @@ faraday-secure-boot = { path = "../../app/features/faraday-secure-boot" }
 faraday-backup = { path = "../../app/features/faraday-backup" }
 faraday-plan = { path = "../../core/faraday-plan" }
 faraday-wallets = { path = "../../app/features/faraday-wallets" }
+faraday-crypto = { path = "../../core/faraday-crypto" }
+faraday-seed-checks = { path = "../../app/features/faraday-seed-checks" }
+faraday-core-import = { path = "../../app/features/faraday-core-import" }
+faraday-calculators = { path = "../../app/features/faraday-calculators" }
+faraday-starter = { path = "../../app/composites/faraday-starter" }
+faraday-transfer = { path = "../../app/features/faraday-transfer" }
+faraday-restore = { path = "../../app/features/faraday-restore" }
+faraday-spend = { path = "../../app/features/faraday-spend" }
+faraday-spend-backup = { path = "../../app/features/faraday-spend-backup" }
 
 [lints]
 workspace = true

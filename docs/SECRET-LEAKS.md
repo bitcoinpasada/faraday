@@ -1,7 +1,7 @@
 # Secret leaks: tests that fail on a secret left in live memory or on screen
 
 **Kind:** Spec
-**Open:** no domain crate has its `tests/leak.rs` yet, so no secret type is tested to wipe on drop (§1 point 3); nor has the stick adapter, for its frame copies at exit; the leak crate's match over the device composite's features (§4) still names some that hold a secret no flow walks; some reveals have no flow yet and are named in `lint-leak-reveals`' list of gaps; the screens check runs only over the tours written, and only the settings tour is; `lint-secrets` and `costs-lint` (§6) run in `lint-carried` and do not pass on next yet.
+**Open:** no domain crate has its `tests/leak.rs` yet, so no secret type is tested to wipe on drop (§1 point 3); nor has the stick adapter, for its frame copies at exit; the screens check runs only over the tours written, and only the settings tour is; `lint-secrets` and `costs-lint` (§6) run in `lint-carried` and do not pass on next yet.
 
 Faraday keeps its secrets in types that wipe on drop (`Secret`, `SecretText`, `Zeroizing`,
 `faraday-keys`' holders, `docs/KEYS.md`), and the lints keep heap text out of the files that hold
@@ -47,6 +47,8 @@ goes to the system allocator, and the extra work is done on the calling thread:
 - **Live blocks** of the armed threads are listed by address and size only, never a copy of their
   contents, in a table fixed in the binary that allocates nothing. `Leak::live` searches them for
   each form while the other armed threads are idle or ended.
+- **A listed block starts as zeros**, so what an earlier block left in the same place is not taken
+  for something the app holds, in the part of the new block nothing was written to.
 - **One drop.** `Leak::drop_checked(value)` drops the one value it is given and reports a form in a
   block that drop freed. It is the only place a freed block is read.
 - **A scan is a byte search**, not a parse: each form is looked for at every offset.
@@ -80,7 +82,7 @@ are long and unusual, so no form matches by chance; a PIN is looked for only in 
 
 | What | Where |
 |---|---|
-| A flow's secret is not live after a lock, nor drawn after its screen is left | the leak crate, `tools/faraday-leaks/tests/leaks/` (`flows.rs`; `made.rs`, what is made) |
+| A flow's secret is not live after a lock, nor drawn after its screen is left | the leak crate, `tools/faraday-leaks/tests/leaks/` (`flows.rs`; `made.rs`, what is made; `typed.rs`, what is typed) |
 | Every reveal has a flow that ends clean | the leak crate's `tests/leaks/reveals.rs` |
 | A Faraday secret type wipes on drop | the type's domain crate: `tests/leak.rs`, the allocator as a dev-dependency |
 | The stick adapter's frame copies wipe at exit (rule P13) | the stick adapter's `tests/leak.rs` |

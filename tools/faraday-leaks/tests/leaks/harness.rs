@@ -279,6 +279,7 @@ pub fn keys(is: impl Fn(&faraday_keys_area::Press) -> bool) -> impl Fn(&Press) -
 }
 
 /// The Tools tile of `tool`, wheeled into view and touched.
+#[track_caller]
 pub fn open_tool(run: &mut Run, tool: faraday_kernel::Tool) {
     let rail = |p: &Press| matches!(p, Press::App(AppPress::Open(Page::Device(d))) if *d == faraday_device::Page::TOOLS);
     if run.draws_where(rail) {
@@ -424,6 +425,7 @@ pub fn watch(forms: &[&[u8]]) {
 /// The scan's answer: no live block of the flow's thread holds a watched form. After a Lock the
 /// run stays alive (its phase is ended and the runtime has dropped the model): dropping it would
 /// free every block and prove nothing.
+#[track_caller]
 pub fn nothing_live(what: &str) {
     assert!(!Leak::live(), "{what}: a copy of the secret is live");
 }
@@ -448,6 +450,7 @@ pub fn held_now(what: &str, more_than: usize) {
 
 /// The scan's answer after a reveal closed: no more live copies than `before` the reveal. The
 /// store keeps its own copy of a key's words, so a reveal's check is that it left none beyond it.
+#[track_caller]
 pub fn no_more_than(what: &str, before: usize) {
     let now = Leak::copies();
     assert!(
@@ -458,6 +461,7 @@ pub fn no_more_than(what: &str, before: usize) {
 
 /// Leaves the page for Home, through the drawn Home entry of the rail or of the bar at the foot,
 /// whose place the on-screen keyboard takes while it is up: it is hidden first.
+#[track_caller]
 pub fn home(run: &mut Run) {
     use faraday_device_product::{AppPress, Page};
     let hide = |p: &Press| *p == Press::App(AppPress::KeyboardHide);
@@ -508,6 +512,7 @@ pub fn hold_where(run: &mut Run, is: impl Fn(&Press) -> bool) {
 /// with one of `files` hold `form`, and each of those does. Then the fixtures go, with every block
 /// of theirs (what was kept, a stick's copy), and what is left is the app's: no watched form is in
 /// it.
+#[track_caller]
 pub fn only_in_the_outbox(run: &mut Run, what: &str, files: &[&str], form: Vec<u8>) {
     let holds = |bytes: &[u8]| bytes.windows(form.len()).any(|at| at == form.as_slice());
     let carry = run.fixtures.kept().expect("the lock kept nothing");

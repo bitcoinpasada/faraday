@@ -526,6 +526,11 @@ pub fn gpg_held_to_restore() -> Result<(Vec<u8>, String), KitError> {
     Ok(vault::gpg_held_to_restore()?)
 }
 
+/// The revocation certificate kept with the GPG key [`gpg_vault`] holds, as the text of its file.
+pub fn gpg_held_revocation() -> Result<String, KitError> {
+    Ok(vault::gpg_held_revocation()?)
+}
+
 /// A vault under the test vault's passphrase holding one GPG key.
 pub fn vault_of_gpg() -> Result<Vec<u8>, KitError> {
     Ok(vault::vault_of_gpg()?)

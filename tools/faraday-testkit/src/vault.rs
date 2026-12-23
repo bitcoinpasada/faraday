@@ -499,6 +499,29 @@ pub(crate) fn gpg_held_to_restore() -> Result<(Vec<u8>, String), Text> {
     public_and_paperkey([0x31; 32], [0x42; 32], "Test <test@example.org>")
 }
 
+/// The text of the file of the revocation certificate kept with the key [`gpg_vault`] holds.
+pub(crate) fn gpg_held_revocation() -> Result<String, Text> {
+    use faraday_keys::vault::IntoRecord;
+    use faraday_keys::{Part, Reveal};
+    let made = faraday_keys::gpg::create(
+        &faraday_crypto::Zeroizing::new([0x31; 32]),
+        &faraday_crypto::Zeroizing::new([0x42; 32]),
+        1_700_000_000,
+        Text::of("Test <test@example.org>"),
+        0,
+    );
+    let (store, id) = open_vault_of(vec![(&made.key).into_record()])?;
+    let (record, _) = store
+        .records(id)
+        .of(faraday_vault::records::kind::GPG)
+        .next()
+        .ok_or_else(|| Text::of("no record"))?;
+    let file = store
+        .gpg_revocation_file(id, record, Reveal::OutboxFile(Part::Revocation))
+        .ok_or_else(|| Text::of("no revocation kept"))?;
+    Ok(file.as_str().to_owned())
+}
+
 /// The armoured certificate and the paperkey of the key made at 1,700,000,000 of these seeds.
 fn public_and_paperkey(
     primary: [u8; 32],
