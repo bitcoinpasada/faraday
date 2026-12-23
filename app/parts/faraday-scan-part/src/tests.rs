@@ -870,7 +870,7 @@ fn a_pgp_public_key_and_a_signature_are_public_codes() {
     assert!(public(own.as_bytes()));
     let private = own.replace("PUBLIC KEY", "PRIVATE KEY");
     assert!(!public(private.as_bytes()), "a private key block");
-    let more = format!("{own}\nA line after the block.\n");
+    let more = format!("{}\nA line after the block.\n", own.as_str());
     assert!(!public(more.as_bytes()), "text after the block");
     assert!(!public(named(WORDS).as_bytes()), "a seed as the user ID");
 }
