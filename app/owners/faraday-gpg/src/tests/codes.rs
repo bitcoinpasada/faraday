@@ -36,10 +36,9 @@ fn a_signature_written_goes_to_the_code_sheet_as_its_armoured_text() {
     .0;
     drop(seen(route::<Gpg>(&mut state, msg, &cx)));
     let shown = |state: &mut crate::State, k: u32| {
-        let mut fx = route::<Gpg>(state, Press::SignatureCode(k).into(), &cx);
-        let out = fx.outs.pop();
-        drop(seen(fx));
-        out
+        seen(route::<Gpg>(state, Press::SignatureCode(k).into(), &cx))
+            .outs
+            .pop()
     };
     let Some(Out::PublicCode(code)) = shown(&mut state, 0) else {
         panic!("the app's code sheet is asked")

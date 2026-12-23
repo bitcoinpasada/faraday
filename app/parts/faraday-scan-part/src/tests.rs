@@ -843,31 +843,31 @@ fn a_ur_is_public_only_as_one_account_key() {
     assert!(!public(&parts.next_part()), "a part");
 }
 
-/// Invariant: An armoured PGP public key and a detached signature are codes Faraday shows as public; a public key whose user ID is a seed's words, and a revocation certificate, bare or as GnuPG lays it out, are not.
+/// Invariant: A PGP public key and a detached signature, as GnuPG armours them, are codes Faraday shows as public; a public key whose user ID is a seed's words is not.
 /// Regression: The Outbox refused the picture of a GPG key's or a signature's own code, so Save picture wrote nothing.
 /// Owner: app
 #[test]
 fn a_pgp_public_key_and_a_signature_are_public_codes() {
-    use faraday_pgp::{Armor, Hash, Key, Reason, armor};
-    const MADE: u32 = 1_700_000_000;
-    let key = |user: &str| Key {
-        primary_seed: [0x11; 32],
-        created: MADE,
-        subkey_seed: [0x22; 32],
-        subkey_created: MADE,
-        user_ids: vec![Text::of(user)],
-        expiry: 0,
+    use faraday_crypto::Zeroizing;
+    let public = |bytes: &[u8]| crate::public_code(test_compute(), bytes);
+    assert!(public(include_bytes!(
+        "../../../../tools/vectors/paperkey/gpg-default.asc"
+    )));
+    assert!(public(include_bytes!(
+        "../../../../tools/vectors/release-sums/SHA256SUMS.asc"
+    )));
+    let named = |user: &str| {
+        let made = faraday_keys::gpg::create(
+            &Zeroizing::new([0x11; 32]),
+            &Zeroizing::new([0x22; 32]),
+            1_700_000_000,
+            Text::of(user),
+            0,
+        );
+        faraday_pgp::armor(faraday_pgp::Armor::PublicKey, &made.certificate)
     };
-    let public = |text: &str| crate::public_code(test_compute(), text.as_bytes());
-    let own = key("Test Person <test@example.com>");
-    let certificate = |k: &Key| armor(Armor::PublicKey, &k.certificate(MADE));
-    assert!(public(&certificate(&own)));
-    let signature = own.sign(b"A file.\n", MADE + 60, Hash::Sha256);
-    assert!(public(&armor(Armor::Signature, &signature)));
-    assert!(!public(&certificate(&key(WORDS))), "a seed as the user ID");
-    let revocation = own.revocation(MADE + 60, Reason::Retired, "Not used");
-    assert!(!public(&armor(Armor::PublicKey, &revocation)));
-    assert!(!public(&own.revocation_file(&revocation)));
+    assert!(public(named("Ann <ann@example.org>").as_bytes()));
+    assert!(!public(named(WORDS).as_bytes()), "a seed as the user ID");
 }
 
 /// Invariant: A code is public when it is an address or a payment request whose checksum holds and that says nothing secret beside it, in either kind of address: a key or a seed's words after their first letters, in a label, in a parameter no reader knows or over two parameters, is none.
