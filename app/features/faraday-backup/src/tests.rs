@@ -1,4 +1,9 @@
 //! Back up's checklist, by what a person doing a wallet's backup would notice.
+//!
+//! Time (`docs/spec/07-tests.md` §1.4, W5), for every test of this crate: one over 0.1 s in the
+//! debug build pays for the seeds loaded (their key stretching), the test kit's wallets derived, an
+//! old set or a Krux code really sealed, or a page really drawn. A step that is not about the
+//! drawing reads the page's model.
 
 use faraday_app_test::{TestView, seen, test_compute, with_show};
 use faraday_bip::keys::Network;
@@ -214,33 +219,6 @@ fn mainnet_spending(path: &str) -> Held {
         keys,
         vec![wallet_of("Spending", &descriptor, Network::Mainnet)],
     )
-}
-
-pub(crate) fn begun(cx: &Ctx<'_>) -> BackUp {
-    begun_from(cx, From::Wallet)
-}
-
-fn begun_from(cx: &Ctx<'_>, from: From) -> BackUp {
-    let (mut flow, _) = <BackUp as StepFlow>::start(&mut Carried::empty(), cx);
-    let own = Own::Begin {
-        wallet: WalletId::minted(0),
-        from,
-    };
-    assert!(flow.refuses(&own, &cx.view).is_none());
-    let out = seen(flow.own(own, cx)).outs;
-    assert!(matches!(
-        out.as_slice(),
-        [Out::Open(crate::Page::Backup), Out::Begun { .. }]
-    ));
-    flow
-}
-
-/// The checklist stage of a begun backup.
-pub(crate) fn checklist(cx: &Ctx<'_>) -> BackUp {
-    let mut flow = begun(cx);
-    assert!(flow.forward(cx).is_ok());
-    assert_eq!(flow.at(), Step::Checklist);
-    flow
 }
 
 /// A message routed to the backup as the runner routes it, a refused one not reaching it.
