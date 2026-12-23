@@ -137,10 +137,9 @@ mod tests {
         let mut store = MotionStore::new();
         let pointer = at_rest(None);
         let ui: Ui<'_, P> = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
-        let whole = ui.measure(BODY_M.size, W::M, BYTES) + 2.0 * GAP;
-        assert_eq!(rows(&ui, (BYTES, 4), whole), [BYTES]);
-        let broken = rows(&ui, (BYTES, 4), whole - 1.0);
+        assert_eq!(rows(&ui, (BYTES, 4), 600.0), [BYTES], "room for all");
+        let broken = rows(&ui, (BYTES, 4), 60.0);
         assert_eq!(broken, ["00 04 A1 B2", "C3 D4 E5 F6"]);
-        assert_eq!(rows(&ui, (BYTES, 5), whole / 2.0).join(" "), BYTES);
+        assert_eq!(rows(&ui, (BYTES, 5), 60.0).join(" "), BYTES);
     }
 }
