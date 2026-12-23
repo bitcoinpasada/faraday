@@ -33,6 +33,9 @@ pub enum Msg {
     Codes(Reading, Result<Codes, Failure>),
     /// The vault the import offered was unlocked: the next is offered.
     Unlocked(Text),
+    /// The vault owner asks something of that vault over the import's page (**Open this copy?**, or
+    /// what it holds to load): nothing of the import is shown until `Unlocked` or `NotUnlocked`.
+    Asks(Text),
     /// The vault owner left the vault of this name locked: the page says why under its field, and
     /// the vault is offered again.
     NotUnlocked(Text, Declined),
@@ -152,12 +155,16 @@ pub enum Out {
     /// Unlock the vault the sheet offers.
     #[withheld]
     Unlock(Unlock),
+    /// Cancel while the vault's unlock runs: it is stopped, and opens nothing.
+    Stop,
     /// Keys may load now (the self-test passed, no stick in): the seeds of these files, brought in
     /// before, load. A file of one xprv or one hex line is none of them: it is left to be opened,
     /// as `main` did (KEY-FORMS §6.3: a hex file may be a hash).
     LoadAfterPull(Vec<Text>),
     /// The import is over: nothing waits.
     Ended,
+    /// The import ended with its last vault open: the wallets it loaded are gone to.
+    Landed,
 }
 
 /// What a press on this feature's page sends.

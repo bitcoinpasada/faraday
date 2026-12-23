@@ -57,6 +57,14 @@ pub(crate) fn offer(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg
     Effects::none()
 }
 
+/// Costs what [`offer`] costs. The Load sheet of a vault the import just unlocked, over the page
+/// the import is on: the vault's own page is not the one shown.
+pub(crate) fn offer_imported(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let fx = offer(state, id, cx);
+    state.loads.here = state.load_sheet_of(id);
+    fx
+}
+
 /// Costs what [`Load::open`] costs. The Load sheet of vault `id` over the page that asked for it
 /// (`main`'s vault panel on Spend from a backup), everything in it ticked, since a spend needs the
 /// wallet and its seeds both; it always asks, for a vault of one wallet too. Where the vault holds

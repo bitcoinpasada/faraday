@@ -111,6 +111,9 @@ pub trait Root: Sized + 'static {
     /// message that gives it the ask. Default `None`: the passphrase is dropped, and wiped.
     fn unlock_asked(&self, ticket: Ticket, file: FileId, name: feature::UnlockName,
                     passphrase: feature::UnlockText) -> Option<Addr<Self>> { None }
+    /// The import's Cancel of that unlock (`Top::UnlockStopped`): the message that stops it.
+    /// Default `None`: nothing is stopped.
+    fn unlock_stopped(&self, ticket: Ticket) -> Option<Addr<Self>> { None }
     /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
     /// the Files area by the ticket. Default `None`: the answer is dropped.
     fn unlock_answered(&self, ticket: Ticket, answer: feature::UnlockAnswer) -> Option<Addr<Self>> { None }
@@ -306,8 +309,13 @@ pub enum Top {
     /// passphrase is a secret.
     #[withheld]
     UnlockAsked(Ticket, FileId, UnlockName, UnlockText),
+    /// The import's Cancel while that unlock runs: `Root::unlock_stopped`'s message to the vault
+    /// owner, which opens nothing of it.
+    UnlockStopped(Ticket),
     /// How that unlock ended (opened, wrong passphrase, or another refusal in words): the Files
     /// area takes it through `Root::unlock_answered`'s message, only for the ticket it has out.
+    /// `Asks` comes first, with the same ticket, where the vault owner asks the person something
+    /// over that page (**Open this copy?**, the Load sheet).
     UnlockAnswered(Ticket, UnlockAnswer),
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys): the file, its
     /// name and the ask, a small enum the vault owner matches once. `Root::vault_file`'s messages
@@ -1081,6 +1089,8 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | input counts, `any_mode` | the devices feature | kept out, beside presses, wrong letters (`features/devices-inputs.md`) | the devices feature |
 | sticks visited, `device.sticks-seen`, `any_mode` | the device composite | the id of each stick listed that Files was shown for (one id to a line, at most 64), so a stick still in after a lock does not wear the Files badge's dot again; one pulled is forgotten at the next look (a process's first listing of sticks is that look; before it the carried ids stand) | the device composite |
 | the boot stick looked at, `boot_import.looked`, not `any_mode` (`main` kept nothing at a mode change) | the boot import | that a clean process looked at the boot stick, so its files are not listed again by the process after a lock (F328 point 6); a stick that came in while the process was not clean was not looked at, and the next process lists it | the boot import |
+| the last write's receipt, `stick_visit.receipt`, not `any_mode` | the stick visit | the stick's id and label, the time when known, whether a take-away's write made it, and each file's name, whether it was written and the SHA-256 of its bytes, none for a secret; until the next write replaces it (`main`'s `receipt`) | the stick visit: Files and Home say what was written, and a vault it wrote is unlocked at the pull |
+| the names given files For the stick, `stick_visit.renamed`, not `any_mode` | the stick visit | the new name of each Outbox file the person renamed that no write has put on a stick (`main`'s `renamed`) | the stick visit: the write that takes the file says it was renamed |
 | the boot stick looked at, `stick_visit.looked`, not `any_mode` | the stick visit | that a clean process took the boot stick, so with the stick still in after a lock Files opens on it (`main`); at a first look the page stays as it is | the stick visit |
 | what was locked, `power.locked` | the lock feature | whether the idle timer locked and the milliseconds without input it came after (asked: none); the Locked sheet and the idle power-off count on from it until input. The idle warning and the idle lock count from this build's own start, so what it comes to hold with no one there (a stick's files listed) does not lock it again at once. The Locked sheet's other lines are read from the Outbox, which the session carries. Only an idle lock writes the entry for the next build to open on the Locked sheet; a lock the person asked for, a mode change's lock and an entry that cannot be read start on no sheet (`main`: `idle_kept`, `idle_locked`) | the lock feature |
 | the wallet offered, `restore.wallet`, `any_mode` | Restore, for a whole description of another network, scanned or from Files' Load the wallet (03 §7.4, A36); the other features that take in a wallet send no `Follow` (03 §7.4's Open line) | after `Followed::Moves` only: the wallet's descriptor with its checksum (public keys and their origins) and the name it carried, as lines of tab-separated fields; an entry that does not read whole is none. The step is not kept: a whole description always opens Seeds | Restore, which shows its page and reads the description again on Seeds |

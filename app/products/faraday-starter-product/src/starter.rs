@@ -476,6 +476,11 @@ impl Root for Starter {
         )))
     }
 
+    /// The import's Cancel of an unlock that runs: the vault owner stops it.
+    fn unlock_stopped(&self, ticket: Ticket) -> Option<Addr<Self>> {
+        Some(Addr::Vaults(faraday_vaults::Msg::UnlockStopped(ticket)))
+    }
+
     /// How the vault owner's unlock ended: the Files area, inside the online app's device
     /// composite, takes it with the ticket.
     fn unlock_answered(&self, ticket: Ticket, answer: UnlockAnswer) -> Option<Addr<Self>> {

@@ -979,6 +979,10 @@ pub struct State {
     /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
     #[lock(session)]
     pub(crate) import_live: faraday_kernel::Waiting,
+    /// The vault that ask opened, while its Load sheet is up: the import is told `Opened` once the
+    /// sheet is gone (`main`'s `load_sheet_close`).
+    #[lock(public)]
+    pub(crate) import_offers: Option<VaultId>,
     /// The unlock a backup flow's Vaults card has out (`vaults::FlowUnlock`): the change to
     /// answer and the file asked for, until it is answered, replaced by a second ask or a lock.
     #[lock(public)]
@@ -1056,6 +1060,7 @@ impl State {
             unlock_back: false,
             setup: crate::setup::Carried::default(),
             import_ask: None,
+            import_offers: None,
             import_live: faraday_kernel::Waiting::default(),
             flow_unlock: None,
             flow_create: None,
