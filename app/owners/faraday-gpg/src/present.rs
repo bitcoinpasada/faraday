@@ -353,14 +353,12 @@ pub fn sheet<'s>(
     let s = show.strings();
     let mut body = Vec::new();
     let none = sheet.rows.iter().all(|r| r.refused.is_some());
-    if none {
-        if sheet.pending.is_empty() {
-            // Scan the public key, at the foot, is the way on.
-            body.push(Block::Empty(EmptyModel {
-                line: Shown::plain(s.gpg_restore_none),
-                ways: Vec::new(),
-            }));
-        }
+    if none && sheet.pending.is_empty() {
+        // Scan the public key, at the foot, is the way on.
+        body.push(Block::Empty(EmptyModel {
+            line: Shown::plain(s.gpg_restore_none),
+            ways: Vec::new(),
+        }));
     }
     if !sheet.rows.is_empty() {
         let rows = sheet
