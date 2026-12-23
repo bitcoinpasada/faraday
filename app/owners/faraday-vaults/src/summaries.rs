@@ -35,6 +35,8 @@ pub struct Summary {
     pub wallets: Vec<Text>,
     /// What its file holds, as read when it was opened or sealed: a change let go is not in it.
     pub contents: VaultHolds,
+    /// The SHA-256 of that file: another copy of the vault, newer or older, may hold other things.
+    pub contents_file: Option<[u8; 32]>,
 }
 
 impl Summary {
@@ -111,10 +113,17 @@ impl Summaries {
         }
     }
 
-    /// The file of vault `id` holds `contents`; a vault with no summary kept keeps nothing.
-    pub(crate) fn contents_are(&mut self, id: &[u8; 32], contents: VaultHolds) {
+    /// The file of vault `id` whose SHA-256 is `file` holds `contents`; a vault with no summary
+    /// kept keeps nothing.
+    pub(crate) fn contents_are(
+        &mut self,
+        id: &[u8; 32],
+        file: Option<[u8; 32]>,
+        contents: VaultHolds,
+    ) {
         if let Some(s) = self.0.iter_mut().find(|s| &s.id == id) {
             s.contents = contents;
+            s.contents_file = file;
         }
     }
 

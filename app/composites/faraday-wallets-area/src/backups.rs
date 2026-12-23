@@ -123,6 +123,7 @@ fn record(cx: &Ctx<'_>, (id, sum, name): (&Text, &Text, &Text), spots: Vec<KeptS
                 holds: s.holds,
                 tag: s.tag,
                 copies: s.copies,
+                untold: s.untold,
                 files: s.files,
                 secret: s.secret,
             })

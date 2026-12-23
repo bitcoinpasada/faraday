@@ -1,18 +1,20 @@
 //! Which vault keeps a record's seeds, and where its file stands (`main`'s `vault_state`,
-//! `summary_fits` and `summary_has_seed`, `backups/mod.rs:334-374`, `2276-2394`). A seed counts
+//! `summary_fits` and `summary_has_seed`, here [`has_seed`], `backups/mod.rs:334-374`, `2276-2394`). A seed counts
 //! as in a vault only if its 32-byte master id matches; a fingerprint finds a candidate only.
+//! Where `main` lets the vault's wallet, or what a newer copy held, stand for a seed that cannot be
+//! told, the line here is not known: a seed said to be kept when it is not can lose money.
 
 use faraday_kernel::medium::Words;
 use faraday_strings::EN;
 use faraday_text::{Text, text};
 
-use crate::facts::{Facts, Summary};
+use crate::facts::{Facts, Summary, VaultFile};
 use crate::lines::{Tone, lower_first, on_stick};
-use crate::record::Record;
-use faraday_kernel::vaults::Currency;
+use crate::record::{Record, Spot};
+use faraday_kernel::vaults::{Currency, KnownKey};
 
 /// Whether locked vault summary `s` is the vault that does a plan's vault: each of `own` (told
-/// by [`summary_has_seed`]) is held, each of `others` (seeds only another vault is to hold) is
+/// by [`has_seed`]) is held, each of `others` (seeds only another vault is to hold) is
 /// not, and the wallet's id `id` (hex) is listed when `wallet_too`. A seed that cannot be told is
 /// not done.
 pub fn summary_fits(
@@ -27,17 +29,14 @@ pub fn summary_fits(
         && (!wallet_too || s.holds_wallet_id(id))
 }
 
-/// Whether locked vault summary `s` holds seed `fp` whose master id is `id`: `Some(true)` when
-/// an entry of that fingerprint has that id, `Some(false)` when no entry has the fingerprint or
-/// every one has another id, `None` when its seeds were not worked out, an entry of the fingerprint has no id or `id` is not
-/// known, so nothing is verified.
-pub fn summary_has_seed(s: &Summary, fp: [u8; 4], id: Option<[u8; 32]>) -> Option<bool> {
-    let mut unknown = s.keys_unread;
-    for (i, k) in s.keys.iter().enumerate() {
-        if *k != fp {
-            continue;
-        }
-        match (s.ids.get(i).copied().flatten(), id) {
+/// Whether a vault holding the seeds `seeds`, open or locked, holds seed `fp` whose master id is
+/// `id`: `Some(true)` when an entry of that fingerprint has that id, `Some(false)` when no entry has
+/// the fingerprint or every one has another id, `None` when the vault's seeds were not worked out, an
+/// entry of the fingerprint has no id or `id` is not known, so nothing is verified.
+pub fn has_seed(seeds: Option<&[KnownKey]>, fp: [u8; 4], id: Option<[u8; 32]>) -> Option<bool> {
+    let mut unknown = false;
+    for k in seeds?.iter().filter(|k| k.fingerprint == fp) {
+        match (k.id, id) {
             (Some(a), Some(b)) if a == b => return Some(true),
             (Some(_), Some(_)) => {}
             _ => unknown = true,
@@ -46,76 +45,10 @@ pub fn summary_has_seed(s: &Summary, fp: [u8; 4], id: Option<[u8; 32]>) -> Optio
     if unknown { None } else { Some(false) }
 }
 
-/// The vault that holds the seeds `seeds` of record `r`, or with none, its wallet, and where its
-/// file stands: an open vault holding them, else a locked one remembered to.
-pub fn vault_state(f: &Facts<'_>, r: &Record, seeds: &[[u8; 4]]) -> (Text, Tone) {
-    let sum = r.sum.as_str();
-    let id = r.id.as_str();
-    let v = f.vaults;
-    let holds = |o: &crate::facts::OpenVault| {
-        if !seeds.is_empty() {
-            // Each seed as the session holds it, and a record of that very key.
-            return seeds
-                .iter()
-                .all(|fp| f.keys.iter().any(|(k, _)| k == fp) && o.keys.contains(fp));
-        }
-        o.wallets
-            .iter()
-            .any(|(s, w)| if id.is_empty() { s == sum } else { w == id })
-    };
-    // Whether locked vault summary `s` holds every seed: `Some(true)` told by the ids,
-    // `Some(false)` not, `None` when a seed's fingerprint is there and its id cannot be compared.
-    let summary_holds = |s: &Summary| -> Option<bool> {
-        if seeds.is_empty() {
-            return Some(s.holds_wallet_id(id));
-        }
-        let mut told = true;
-        for fp in seeds {
-            match summary_has_seed(s, *fp, f.seed_id(Some(r), *fp)) {
-                Some(true) => {}
-                Some(false) => return Some(false),
-                None => told = false,
-            }
-        }
-        if told { Some(true) } else { None }
-    };
-    // The locked vault file summary `s` is of.
-    let locked = |s: &Summary| {
-        v.files
-            .iter()
-            .find(|x| x.open.is_none() && x.sha.is_some_and(|d| s.copies.contains(&d)))
-    };
-    let open_file = v
-        .open
-        .iter()
-        .position(holds)
-        .and_then(|o| v.files.iter().find(|x| x.open == Some(o)));
-    let file = open_file.or_else(|| {
-        v.summaries
-            .iter()
-            .filter(|s| summary_holds(s) == Some(true))
-            .find_map(&locked)
-    });
-    // A locked vault whose summary names the seed by fingerprint alone, or a seed no id is kept
-    // for: nothing is verified.
-    if file.is_none()
-        && v.summaries
-            .iter()
-            .any(|s| summary_holds(s).is_none() && locked(s).is_some())
-    {
-        return (Text::of(EN.backups_vault_locked), Tone::Dim);
-    }
-    let Some(file) = file else {
-        // A locked vault seen nowhere this power-on may hold it.
-        let unknown = v.files.iter().any(|x| x.open.is_none() && !x.summarised);
-        return if unknown {
-            (Text::of(EN.backups_vault_locked), Tone::Dim)
-        } else {
-            (Text::of(EN.backups_not_saved_yet), Tone::Warn)
-        };
-    };
-    let (state, tone) = match &file.currency {
-        Some(Currency::Current(label)) => {
+/// Where vault file `file` stands, by its name; `None` where that is not known.
+fn file_state(f: &Facts<'_>, file: &VaultFile) -> Option<(Text, Tone)> {
+    let (state, tone) = match file.currency.as_ref()? {
+        Currency::Current(label) => {
             let time = f
                 .receipt
                 .filter(|r| {
@@ -124,12 +57,86 @@ pub fn vault_state(f: &Facts<'_>, r: &Record, seeds: &[[u8; 4]]) -> (Text, Tone)
                 .and_then(|r| r.time);
             (lower_first(&on_stick(label, time, f.tz_min)), Tone::Ok)
         }
-        Some(Currency::NeverWritten) => (
-            Text::of(Words::of(&faraday_strings::EN, f.medium).for_the()),
-            Tone::Warn,
-        ),
-        Some(Currency::Changed) => (Text::of(EN.backups_changed_since), Tone::Warn),
-        Some(Currency::Unchanged) | None => (Text::of(EN.backups_unchanged), Tone::Ok),
+        Currency::NeverWritten => (Text::of(Words::of(&EN, f.medium).for_the()), Tone::Warn),
+        Currency::Changed => (Text::of(EN.backups_changed_since), Tone::Warn),
+        Currency::Unchanged => (Text::of(EN.backups_unchanged), Tone::Ok),
     };
-    (text!("{} · {}", file.name.as_str(), &*state), tone)
+    Some((text!("{} · {}", file.name.as_str(), &*state), tone))
+}
+
+/// The vault that holds the seeds place `spot` of record `r` seals, or with none planned there, the
+/// wallet, and where its file stands: an open vault told to hold them all, by the file it was opened
+/// from, else a locked one, by the very file that was read to hold them. Not known where a seed or a
+/// vault cannot be told; "Not saved yet" only where every vault known says it does not.
+pub fn vault_state(f: &Facts<'_>, r: &Record, spot: &Spot) -> (Text, Tone) {
+    let not_seen = (Text::of(EN.backups_not_seen), Tone::Dim);
+    let ids: Option<Vec<([u8; 4], [u8; 32])>> = spot
+        .copies
+        .iter()
+        .map(|fp| Some((*fp, f.seed_id(Some(r), *fp)?)))
+        .collect();
+    let Some(ids) = ids.filter(|_| !spot.untold) else {
+        return not_seen;
+    };
+    // Whether a vault holds what is sealed there: the seeds, each told by its id; with none
+    // planned, the wallet, `wallet` telling whether the vault has it.
+    let holds = |seeds: Option<&[KnownKey]>, wallet: Option<bool>| -> Option<bool> {
+        if ids.is_empty() {
+            return wallet;
+        }
+        let each: Vec<Option<bool>> = ids
+            .iter()
+            .map(|(fp, id)| has_seed(seeds, *fp, Some(*id)))
+            .collect();
+        if each.contains(&Some(false)) {
+            Some(false)
+        } else if each.contains(&None) {
+            None
+        } else {
+            Some(true)
+        }
+    };
+    let v = f.vaults;
+    let (mut unsure, mut locked) = (false, false);
+    for o in &v.open {
+        let mut wallets = o.wallets.iter();
+        let wallet = wallets.any(|(sum, w)| {
+            if r.id.is_empty() {
+                *sum == r.sum
+            } else {
+                *w == r.id
+            }
+        });
+        let held = holds(o.seeds.as_deref(), (o.read || wallet).then_some(wallet));
+        if held == Some(true)
+            && let Some(at) = o.source.and_then(|i| v.files.get(i))
+            && let Some(state) = file_state(f, at)
+        {
+            return state;
+        }
+        unsure |= held != Some(false);
+    }
+    for s in &v.summaries {
+        let wallet = s.holds_wallet_id(&r.id);
+        let read = s.contents_file.is_some();
+        let held = holds(s.seeds.as_deref(), (read || wallet).then_some(wallet));
+        let mut files = v.files.iter();
+        if held == Some(true)
+            && let Some(at) = files.find(|x| x.open.is_none() && read && x.sha == s.contents_file)
+            && let Some(state) = file_state(f, at)
+        {
+            return state;
+        }
+        unsure |= held != Some(false);
+        locked |= held != Some(false) && s.file.is_some();
+    }
+    // A locked file nothing is remembered of, or an older or newer copy than the one that was read.
+    locked |= v.files.iter().any(|x| x.open.is_none() && !x.summarised);
+    if locked {
+        (Text::of(EN.backups_vault_locked), Tone::Dim)
+    } else if unsure {
+        not_seen
+    } else {
+        (Text::of(EN.backups_not_saved_yet), Tone::Warn)
+    }
 }

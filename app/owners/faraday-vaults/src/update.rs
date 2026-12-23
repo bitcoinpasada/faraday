@@ -1469,6 +1469,7 @@ fn made_vault(
         seen: None,
         wallets: Vec::new(),
         contents: Default::default(),
+        contents_file: None,
     });
     let open = faraday_vault_unlock::Open {
         file: made.file,
@@ -1761,6 +1762,7 @@ pub(crate) fn keep(
         seen: sha.map(|d| (count, d)),
         wallets: Vec::new(),
         contents: Default::default(),
+        contents_file: None,
     });
     // The plans of the vaults open, and its own, may record a copy sealed more often.
     if crate::seals::unlocked(state, &vault, count, asks) {

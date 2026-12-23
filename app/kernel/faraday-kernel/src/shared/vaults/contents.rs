@@ -51,4 +51,7 @@ pub struct Remembered<'a> {
     /// What its file held when it was last read or sealed. A change let go with the vault is not
     /// in it.
     pub contents: &'a VaultHolds,
+    /// The SHA-256 of the one file `contents` was read of or sealed into: another copy of the
+    /// vault may hold other things. `None` where it is not known.
+    pub contents_file: Option<[u8; 32]>,
 }

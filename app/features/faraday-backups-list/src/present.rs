@@ -81,7 +81,7 @@ pub fn page<'s>(
         })
         .collect();
     let keys = crate::gather::session_keys(view);
-    let vaults = crate::gather::vaults(view, visit, &keys);
+    let vaults = crate::gather::vaults(view, visit);
     let (today, tz_min) = when(&view.clock, view.settings.zone_min);
     let area = state.area();
     // A wallet's map, its places' dates read against its own interval.

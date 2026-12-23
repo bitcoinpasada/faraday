@@ -44,7 +44,7 @@ pub use present::page;
 pub use reads::Read;
 pub use record::{CopyRead, Dated, KefMark, Record, Spot, place_line};
 pub use state::State;
-pub use vault_state::{summary_fits, summary_has_seed, vault_state};
+pub use vault_state::{has_seed, summary_fits, vault_state};
 
 /// Which of the ways in this page offers have their child built: a way in whose child is not
 /// built is drawn dimmed and takes no press (a page that is not built has nothing to show).

@@ -61,6 +61,42 @@ fn a_kept_plan_gives_each_place_its_seeds_and_files() {
     );
 }
 
+/// A plan over three vaults and two places: the second seed's words on paper beside a share's file;
+/// the first seed in the first vault, the second, whose passphrase is on paper at the other place,
+/// in the second, and that passphrase alone in the third.
+const SEALED: &str = "seeds 1010\nplaces 2\nsplit 1\nwallet 0100\nsoftware 00000\nform 01\nomit 1\npass 1 010\nvault 0 100\nvault 1 010\nvault 2 000\nsticks 0 10\nsticks 1 10\nsticks 2 10\nspot place0 w1 share0 stick0 stick1 stick2\nspot place1 p1 share1 share2\nspot vault0 seed0 wallet\nspot vault1 seed1 wallet\nspot vault2 vpass1 wallet\n";
+
+/// Invariant: Read for a wallet whose keys are not loaded, a kept plan still gives each place the seeds whose copies it keeps and each vault the seeds sealed in it; a vault that is to hold a passphrase alone, or a seed whose passphrase is kept elsewhere, is said to hold what no seed's id tells.
+/// Regression: A seed not loaded was left out of its place, so a share's file there, or a vault that held the wallet and not the seed, stood for the seed's copy.
+/// Owner: app
+#[test]
+fn a_kept_plan_names_the_seeds_that_are_not_loaded() {
+    let held = held("Savings", false, 0);
+    let policy = &held.wallets_ref()[0].policy;
+    let shelf = shelf_with(vec![
+        Record::new(kind::PLAN)
+            .with(
+                field::PLAN_WALLET,
+                policy.to_descriptor_checksummed().as_bytes(),
+            )
+            .with(field::PLAN_ANSWERS, SEALED.as_bytes()),
+    ]);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(shelf));
+    let cx = on(&view, &held);
+    let kept = kept_backup(&cx, policy, "Savings", None).expect("the vault keeps its plan");
+    let seed = |i: usize| policy.keys()[i].fingerprint().expect("its key's").0;
+    let at = |at: At| {
+        let spot = kept.spots.iter().find(|s| s.at == at).expect("the place");
+        (spot.copies.clone(), spot.untold)
+    };
+    assert_eq!(at(At::Place(0)), (vec![seed(1)], false));
+    assert_eq!(at(At::Vault(0)), (vec![seed(0)], false));
+    assert_eq!(at(At::Vault(1)), (vec![seed(1)], true));
+    assert_eq!(at(At::Vault(2)), (Vec::new(), true));
+}
+
 /// Invariant: A place named in a backup under way is called that for its wallet before the vault keeps the name, the other places as the vault names them; no other wallet is given those names.
 /// Regression: Backups called a place by the vault's older name, or by its number, while its backup under way showed the name just typed.
 /// Owner: app

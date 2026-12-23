@@ -1269,6 +1269,7 @@ impl vaults::Read for State {
             name: &s.name,
             copies: &s.copies,
             contents: &s.contents,
+            contents_file: s.contents_file,
         })
         .collect()
     }

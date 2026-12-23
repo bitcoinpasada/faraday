@@ -102,8 +102,10 @@ pub(crate) fn vault_files(
         .chain(session.outbox().iter().map(|f| (f, true)))
         .filter(|(f, _)| f.kind == FileKind::Vault)
         .map(|(f, outbox)| {
-            let open = vaults.open_sources().iter().position(|id| *id == f.id);
-            let changed = open
+            // Every copy of an open vault with changes is behind it, not only the file it was
+            // opened from.
+            let changed = vaults
+                .open_at(f.id)
                 .and_then(|i| standings.get(i))
                 .is_some_and(|s| s.changed);
             let sha = vaults.file_sha(f.id);
@@ -134,7 +136,7 @@ pub(crate) fn changed_vault(
     let (id, _) = vault_files(view, receipt)
         .into_iter()
         .find(|(_, stands)| *stands == Currency::Changed)?;
-    let open = vaults.open_sources().iter().position(|f| *f == id);
+    let open = vaults.open_at(id);
     let remembered = vaults.files_kept().iter().find(|k| k.file == id);
     let file = || {
         let mut all = session.inbox().iter().chain(session.outbox());
@@ -147,22 +149,29 @@ pub(crate) fn changed_vault(
 }
 
 impl State {
-    /// What the last stick visit left, for the Backups page: the files it wrote, those that
-    /// failed left out, and where each vault file stands.
+    /// What the last stick visit left, for the Backups page ([`visit_of`]).
     pub(crate) fn visit(&self, view: &View<'_>) -> BackupsVisit {
-        let receipt = self.files.last_write();
-        BackupsVisit {
-            receipt: receipt.map(|r| BackupsReceipt {
-                label: r.label.clone(),
-                time: r.at,
-                files: r
-                    .files
-                    .iter()
-                    .filter(|f| f.failed.is_none())
-                    .map(|f| (f.name.clone(), true))
-                    .collect(),
-            }),
-            files: vault_files(view, receipt),
-        }
+        visit_of(view, self.files.last_write())
+    }
+}
+
+/// What a stick visit whose write left `receipt` tells the Backups page: the files it wrote, those
+/// that failed left out, and where each vault file stands.
+pub(crate) fn visit_of(
+    view: &View<'_>,
+    receipt: Option<&faraday_stick_visit::Receipt>,
+) -> BackupsVisit {
+    BackupsVisit {
+        receipt: receipt.map(|r| BackupsReceipt {
+            label: r.label.clone(),
+            time: r.at,
+            files: r
+                .files
+                .iter()
+                .filter(|f| f.failed.is_none())
+                .map(|f| (f.name.clone(), true))
+                .collect(),
+        }),
+        files: vault_files(view, receipt),
     }
 }

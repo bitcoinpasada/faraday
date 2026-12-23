@@ -84,11 +84,14 @@ impl Open {
 }
 
 /// What open vault `id` holds is what its file holds: it was opened from it, or sealed into it.
+/// The file is the one of the vault's digest, which a seal replaces before it calls this.
 pub(crate) fn remember(state: &mut State, id: VaultId) {
     let vault = state.open.each().iter().find(|o| o.id == id);
     let mut read = state.open.contents.iter();
     if let (Some(o), Some((_, version, held))) = (vault, read.find(|(v, _, _)| *v == id)) {
-        state.summaries.contents_are(&o.vault_id, held.clone());
+        state
+            .summaries
+            .contents_are(&o.vault_id, o.digest, held.clone());
         let at = (id, *version);
         state.open.filed.retain(|(v, _)| *v != id);
         state.open.filed.push(at);

@@ -17,7 +17,7 @@ use faraday_text::{Text, text};
 use faraday_vault::records::{field, kind};
 
 use crate::plan::{kept, medium_cap, with_passphrases};
-use crate::shape::{kept_key, seed_fingerprints, shape_of_policy};
+use crate::shape::{seed_fingerprints, shape_of_policy};
 
 /// One place of a kept plan's map.
 pub struct KeptSpot {
@@ -28,7 +28,12 @@ pub struct KeptSpot {
     /// The most exposed of its things.
     pub tag: Tag,
     /// The seeds whose copy by hand it keeps, by fingerprint; for a vault, the seeds sealed in it.
+    /// Each is here whether the session holds it or not.
     pub copies: Vec<[u8; 4]>,
+    /// The plan seals something in this vault that no seed's id tells: a passphrase alone, a
+    /// share, a codex32 string, or a seed whose passphrase is kept elsewhere, which the vault's
+    /// record makes another key of.
+    pub untold: bool,
     /// The public files it holds, by name.
     pub files: Vec<Text>,
     /// The start of the names of the seed files it holds.
@@ -125,17 +130,11 @@ fn spot_of(
     public: &[Text],
     spot: &faraday_plan::Spot,
 ) -> KeptSpot {
-    // A seed the session holds, as a copy by hand is made of it. A vault saves a key kept as
-    // shares too, which has no words.
-    let placed = |i: usize| {
-        fps.get(i)
-            .copied()
-            .filter(|fp| kept_key(view, *fp).is_some())
-    };
-    let sealed = |i: usize| {
-        let held = |fp: &Fingerprint| view.session.keys().find(*fp).is_some();
-        fps.get(i).copied().filter(held)
-    };
+    // A seed is named whether the session holds it or not: one left out would let the rest of its
+    // place, or a vault that holds the wallet alone, stand for it.
+    let seed = |i: usize| fps.get(i).copied();
+    let vault = matches!(spot.at, At::Vault(_));
+    let bare = |i: usize| shape.seeds.get(i).is_none_or(|s| s.passphrase);
     let mut out = KeptSpot {
         at: spot.at,
         holds: spot
@@ -145,16 +144,18 @@ fn spot_of(
             .collect(),
         tag: spot.holds.iter().map(|(_, t)| *t).fold(Tag::Public, worse),
         copies: Vec::new(),
+        untold: spot.holds.iter().any(|(what, _)| match *what {
+            What::Seed(i) => vault && bare(i),
+            What::SeedPassphrase(_) | What::Wallet => false,
+            _ => vault,
+        }),
         files: Vec::new(),
         secret: Vec::new(),
     };
     for (what, _) in &spot.holds {
         let copy = match *what {
-            What::Written(c) if c.form == Form::Words && c.on_paper() => Some(placed(c.seed)),
-            What::Seed(i) | What::SeedPassphrase(i) if matches!(spot.at, At::Vault(_)) => {
-                Some(sealed(i))
-            }
-            What::Seed(i) | What::SeedPassphrase(i) => Some(placed(i)),
+            What::Written(c) if c.form == Form::Words && c.on_paper() => Some(seed(c.seed)),
+            What::Seed(i) | What::SeedPassphrase(i) => Some(seed(i)),
             _ => None,
         };
         if let Some(fp) = copy.filter(|_| !matches!(spot.at, At::Away)) {
@@ -174,12 +175,12 @@ fn spot_of(
                 if c.is(Form::Words, Writing::Words, Medium::File) && spot.at == At::Files =>
             {
                 out.secret.extend(
-                    placed(c.seed).map(|fp| text!("{stem}-{}-", &*Text::lowercase(&fp_text(fp)))),
+                    seed(c.seed).map(|fp| text!("{stem}-{}-", &*Text::lowercase(&fp_text(fp)))),
                 );
             }
             w if w.seed_stick_file_seed().is_some() => out.secret.extend(
                 w.seed_stick_file_seed()
-                    .and_then(placed)
+                    .and_then(seed)
                     .and_then(|fp| seed_stick_name(w, &fp_text(fp))),
             ),
             // A codex32 string's file is a share of a seed: a secret, as a seed's words are.

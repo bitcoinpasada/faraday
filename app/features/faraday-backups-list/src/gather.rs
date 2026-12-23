@@ -25,19 +25,20 @@ pub(crate) fn session_keys(view: &View<'_>) -> Vec<([u8; 4], [u8; 32])> {
     keys.map(|k| (k.fingerprint.0, k.id.0)).collect()
 }
 
-/// The vaults, open and locked, `keys` the session's seeds.
-pub(crate) fn vaults(view: &View<'_>, visit: &Visit, keys: &[([u8; 4], [u8; 32])]) -> Vaults {
+/// The vaults, open and locked.
+pub(crate) fn vaults(view: &View<'_>, visit: &Visit) -> Vaults {
     let owner = view.vaults;
     let remembered = owner.remembered();
     let session = view.session;
-    let files: Vec<VaultFile> = session
-        .outbox()
-        .iter()
-        .chain(session.inbox())
-        .filter(|f| f.kind == FileKind::Vault)
+    let of_vaults = || {
+        let all = session.outbox().iter().chain(session.inbox());
+        all.filter(|f| f.kind == FileKind::Vault)
+    };
+    let ids: Vec<FileId> = of_vaults().map(|f| f.id).collect();
+    let files: Vec<VaultFile> = of_vaults()
         .map(|f| {
             let sha = owner.file_sha(f.id);
-            let known = |r: &Remembered<'_>| sha.is_some_and(|d| r.copies.contains(&d));
+            let known = |r: &Remembered<'_>| sha.is_some() && r.contents_file == sha;
             let mut stands = visit.files.iter();
             VaultFile {
                 name: f.name.clone(),
@@ -58,34 +59,25 @@ pub(crate) fn vaults(view: &View<'_>, visit: &Visit, keys: &[([u8; 4], [u8; 32])
             let Some(held) = held else {
                 return OpenVault::default();
             };
-            // A seed of the vault is the session's own only by all 32 bytes of its id.
-            let same = |fp: &[u8; 4], id: &Option<[u8; 32]>| {
-                id.is_some_and(|id| keys.contains(&(*fp, id)))
-            };
             OpenVault {
-                keys: held
-                    .keys
-                    .iter()
-                    .flatten()
-                    .filter(|k| same(&k.fingerprint, &k.id))
-                    .map(|k| k.fingerprint)
-                    .collect(),
+                read: true,
+                seeds: held.keys.clone(),
                 wallets: held
                     .wallets
                     .iter()
                     .map(|w| (w.sum.clone(), w.id.clone()))
                     .collect(),
+                source: ids.iter().position(|id| id == source),
             }
         })
         .collect();
     let file_of = |r: &Remembered<'_>| {
-        let mut all = session.outbox().iter().chain(session.inbox());
-        all.find(|f| {
-            f.kind == FileKind::Vault
-                && owner.open_at(f.id).is_none()
-                && owner.file_sha(f.id).is_some_and(|d| r.copies.contains(&d))
-        })
-        .map(|f| f.id)
+        let of = |is: &dyn Fn(&[u8; 32]) -> bool| {
+            let mut all = files.iter().zip(&ids);
+            all.find(|(f, _)| f.open.is_none() && f.sha.as_ref().is_some_and(is))
+                .map(|(_, id)| *id)
+        };
+        of(&|d| r.contents_file == Some(*d)).or_else(|| of(&|d| r.copies.contains(d)))
     };
     let summaries = remembered.iter().map(|r| summary(r, file_of(r))).collect();
     Vaults {
@@ -100,11 +92,9 @@ fn summary(r: &Remembered<'_>, file: Option<FileId>) -> Summary {
     let of = |f: fn(&faraday_kernel::vaults::KnownWallet) -> &Text| {
         r.contents.wallets.iter().map(|w| f(w).clone()).collect()
     };
-    let keys = r.contents.keys.as_deref().unwrap_or_default();
     Summary {
         name: r.name.clone(),
-        keys: keys.iter().map(|k| k.fingerprint).collect(),
-        ids: keys.iter().map(|k| k.id).collect(),
+        seeds: r.contents.keys.clone(),
         wallets: r
             .contents
             .wallets
@@ -113,9 +103,8 @@ fn summary(r: &Remembered<'_>, file: Option<FileId>) -> Summary {
             .collect(),
         sums: of(|w| &w.sum),
         wallet_ids: of(|w| &w.id),
-        copies: r.copies.to_vec(),
+        contents_file: r.contents_file,
         plan_ids: r.contents.plans.clone(),
-        keys_unread: r.contents.keys.is_none(),
         file,
     }
 }

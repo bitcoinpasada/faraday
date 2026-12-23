@@ -1,8 +1,9 @@
 //! The Backups list, by what a person checking that every wallet is backed up would notice, and
 //! by what a lock keeps of it.
 
-use faraday_kernel::vaults::Currency;
-use faraday_kernel::{Carried, Feature};
+use faraday_kernel::session::FileKind;
+use faraday_kernel::vaults::{self, Currency, KnownKey, KnownWallet, Remembered, VaultHolds};
+use faraday_kernel::{Carried, Feature, FileId};
 use faraday_plan::{At, Note, Tag, What};
 use faraday_port::values::Medium;
 use faraday_strings::EN;
@@ -20,6 +21,7 @@ fn spot(at: At, copies: &[[u8; 4]]) -> Spot {
         holds: vec![t("Seed 1")],
         tag: Tag::Secret,
         copies: copies.to_vec(),
+        untold: false,
         files: Vec::new(),
         secret: Vec::new(),
     }
@@ -96,6 +98,7 @@ fn a_lock_keeps_the_records_and_not_what_was_held_in_memory() {
     }
     r.spots[0].holds = vec![t("Seed 1"), t("Descriptor")];
     r.spots[1].tag = Tag::Sealed;
+    r.spots[1].untold = true;
     r.spots[3].tag = Tag::Public;
     r.spots[3].files = vec![t("w.txt"), t("w.png")];
     r.spots[3].secret = vec![t("spending-9a6a2580-")];
@@ -187,6 +190,7 @@ fn kept_lines_that_do_not_read_are_skipped_and_the_rest_stays() {
     assert_eq!(r.id, "id");
     assert_eq!(r.spots.len(), 1);
     assert_eq!(r.spots[0].tag, Tag::Secret);
+    assert!(r.spots[0].untold, "a line that does not say");
     assert_eq!(r.checks, vec![([1, 2, 3, 4], 3)]);
     assert_eq!(r.kefs.len(), 2);
     let (seven, nine) = (&r.kefs[0].1, &r.kefs[1].1);
@@ -459,35 +463,62 @@ fn public_files_read_on_the_stick_only_when_all_were_written() {
     assert!(state(&world) == (on, Tone::Ok));
 }
 
-fn summary(name: &str, keys: &[([u8; 4], Option<[u8; 32]>)], copy: u8) -> Summary {
+fn seeds(of: &[([u8; 4], Option<[u8; 32]>)]) -> Option<Vec<KnownKey>> {
+    let seed = |(fingerprint, id): &([u8; 4], Option<[u8; 32]>)| KnownKey {
+        fingerprint: *fingerprint,
+        id: *id,
+    };
+    Some(of.iter().map(seed).collect())
+}
+
+/// A vault remembered, by what its file of hash `file` holds.
+fn summary(name: &str, keys: &[([u8; 4], Option<[u8; 32]>)], file: u8) -> Summary {
     Summary {
         name: t(name),
-        keys: keys.iter().map(|k| k.0).collect(),
-        ids: keys.iter().map(|k| k.1).collect(),
-        copies: vec![[copy; 32]],
+        seeds: seeds(keys),
+        contents_file: Some([file; 32]),
+        file: Some(FileId::minted(1)),
         ..Summary::default()
     }
 }
 
-/// Invariant: A seed counts as in a vault only when its 32-byte master id matches: a summary with another id says not, one with none or a seed with none is not verified, and neither is ever read as saved.
+/// An open vault read to hold `keys`, opened from the vault file `source`.
+fn open_vault(keys: &[([u8; 4], Option<[u8; 32]>)], source: usize) -> OpenVault {
+    OpenVault {
+        read: true,
+        seeds: seeds(keys),
+        wallets: Vec::new(),
+        source: Some(source),
+    }
+}
+
+/// The vault file `name` of hash `sha`, not open.
+fn vault_file(name: &str, sha: u8, currency: Currency) -> VaultFile {
+    VaultFile {
+        name: t(name),
+        open: None,
+        sha: Some([sha; 32]),
+        summarised: true,
+        currency: Some(currency),
+    }
+}
+
+/// Invariant: A seed counts as in a vault only when its 32-byte master id matches: a vault with another id says not, one with none or a seed with none is not verified, and neither is ever read as saved.
 /// Regression: A vault was said to hold a seed by its 4-byte fingerprint alone, so a different key with the same fingerprint read as backed up (main 2ba176adc).
 /// Owner: app
 #[test]
 fn a_seed_is_in_a_vault_only_when_all_32_bytes_of_its_id_match() {
     let fp = [1, 2, 3, 4];
     let s = summary("v", &[(fp, Some([5; 32]))], 1);
-    assert_eq!(summary_has_seed(&s, fp, Some([5; 32])), Some(true));
-    assert_eq!(summary_has_seed(&s, fp, Some([6; 32])), Some(false));
-    assert_eq!(summary_has_seed(&s, [9; 4], Some([5; 32])), Some(false));
-    assert_eq!(summary_has_seed(&s, fp, None), None);
+    let held = s.seeds.as_deref();
+    assert_eq!(has_seed(held, fp, Some([5; 32])), Some(true));
+    assert_eq!(has_seed(held, fp, Some([6; 32])), Some(false));
+    assert_eq!(has_seed(held, [9; 4], Some([5; 32])), Some(false));
+    assert_eq!(has_seed(held, fp, None), None);
     // A vault whose seeds were not worked out says nothing of any.
-    let unread = Summary {
-        keys_unread: true,
-        ..Summary::default()
-    };
-    assert_eq!(summary_has_seed(&unread, fp, Some([5; 32])), None);
-    let old = summary("v", &[(fp, None)], 1);
-    assert_eq!(summary_has_seed(&old, fp, Some([5; 32])), None);
+    assert_eq!(has_seed(None, fp, Some([5; 32])), None);
+    let old = seeds(&[(fp, None)]);
+    assert_eq!(has_seed(old.as_deref(), fp, Some([5; 32])), None);
     assert!(summary_fits(&s, "w", false, &[Some(true)], &[Some(false)]));
     assert!(!summary_fits(&s, "w", false, &[None], &[]));
     assert!(!summary_fits(&s, "w", false, &[Some(true)], &[None]));
@@ -497,88 +528,153 @@ fn a_seed_is_in_a_vault_only_when_all_32_bytes_of_its_id_match() {
     );
 }
 
-/// Invariant: The vault line says where the seed is kept: an open vault holding it and where its file stands, a locked vault by its summary, "not verified" as locked, "not saved yet" when none, and a locked vault seen nowhere may hold it.
+/// The line of a vault whose plan seals the seeds `copies` there, as `w` stands.
+fn vault_line(w: &World, copies: &[[u8; 4]], untold: bool) -> (String, Tone) {
+    let mut r = record("aa");
+    r.spots = vec![Spot {
+        untold,
+        ..spot(At::Vault(0), copies)
+    }];
+    let l = w.lines(&Area::default(), &r, &[], None);
+    (l[0].state.to_string(), l[0].tone)
+}
+
+/// Invariant: The vault line says where the seed is kept: an open vault holding it and where the file it was opened from stands, a locked vault by its summary, "not verified" as locked, "not saved yet" when none, and a locked vault seen nowhere may hold it.
 /// Regression: A locked vault's summary matched by fingerprint named the vault although its id was not the seed's.
 /// Owner: app
 #[test]
 fn the_vault_line_names_the_vault_that_holds_the_seed() {
     let fp = [1, 2, 3, 4];
-    let mut r = record("aa");
-    r.spots = vec![spot(At::Vault(0), &[fp])];
-    let area = Area::default();
     let mut world = World::new();
     world.keys = vec![(fp, [5; 32])];
-    let line = |w: &World| {
-        let l = w.lines(&area, &r, &[], None);
-        (l[0].state.to_string(), l[0].tone)
-    };
-    assert_eq!(
-        line(&world),
-        (EN.backups_not_saved_yet.to_string(), Tone::Warn)
-    );
+    let line = |w: &World| vault_line(w, &[fp], false);
+    let not_saved = (EN.backups_not_saved_yet.to_string(), Tone::Warn);
+    let a_locked_one = (EN.backups_vault_locked.to_string(), Tone::Dim);
+    let not_known = (EN.backups_not_seen.to_string(), Tone::Dim);
+    assert_eq!(line(&world), not_saved);
 
     // A locked vault file nothing is remembered of may hold it.
-    world.vaults.files = vec![VaultFile {
-        name: t("a.kdbx"),
-        open: None,
-        sha: Some([1; 32]),
-        summarised: false,
-        currency: None,
-    }];
-    assert_eq!(
-        line(&world),
-        (EN.backups_vault_locked.to_string(), Tone::Dim)
-    );
+    world.vaults.files = vec![vault_file("a.kdbx", 1, Currency::Unchanged)];
+    world.vaults.files[0].summarised = false;
+    assert_eq!(line(&world), a_locked_one);
 
     // Remembered, with another id: not this seed's.
     world.vaults.files[0].summarised = true;
     world.vaults.summaries = vec![summary("a", &[(fp, Some([6; 32]))], 1)];
-    assert_eq!(
-        line(&world),
-        (EN.backups_not_saved_yet.to_string(), Tone::Warn)
-    );
+    assert_eq!(line(&world), not_saved);
     // Remembered with the id: the vault, its file's state.
     world.vaults.summaries = vec![summary("a", &[(fp, Some([5; 32]))], 1)];
     assert_eq!(
         line(&world),
         (format!("a.kdbx · {}", EN.backups_unchanged), Tone::Ok)
     );
-    // By fingerprint alone: not verified.
+    // Where its file stands is not known: nor is the line.
+    world.vaults.files[0].currency = None;
+    assert_eq!(line(&world).1, Tone::Dim);
+    // By fingerprint alone, or its seeds not worked out: not verified.
     world.vaults.summaries = vec![summary("a", &[(fp, None)], 1)];
-    assert_eq!(
-        line(&world),
-        (EN.backups_vault_locked.to_string(), Tone::Dim)
-    );
+    assert_eq!(line(&world), a_locked_one);
+    world.vaults.summaries[0].seeds = None;
+    assert_eq!(line(&world), a_locked_one);
 
     // Open and holding it.
     world.vaults.summaries = Vec::new();
-    world.vaults.open = vec![OpenVault {
-        keys: vec![fp],
-        wallets: Vec::new(),
-    }];
-    world.vaults.files = vec![VaultFile {
-        name: t("a.kdbx"),
-        open: Some(0),
-        sha: None,
-        summarised: true,
-        currency: Some(Currency::Changed),
-    }];
+    world.vaults.open = vec![open_vault(&[(fp, Some([5; 32]))], 0)];
+    world.vaults.files = vec![vault_file("a.kdbx", 1, Currency::Changed)];
+    world.vaults.files[0].open = Some(0);
     assert_eq!(
         line(&world),
         (format!("a.kdbx · {}", EN.backups_changed_since), Tone::Warn)
     );
     world.vaults.files[0].currency = Some(Currency::NeverWritten);
     assert_eq!(line(&world).1, Tone::Warn);
-    // Its key gone from the session: the open vault's record cannot be told from another key's.
-    let keys = std::mem::take(&mut world.keys);
-    assert_eq!(line(&world).0, EN.backups_not_saved_yet);
-    world.keys = keys;
-    // An open vault that holds another seed does not.
+    // Open and its seeds not worked out yet: neither there nor missing.
+    world.vaults.open[0].seeds = None;
+    assert_eq!(line(&world), not_known);
+    // An open vault that holds another seed, or another key of that fingerprint, does not.
+    world.vaults.open = vec![open_vault(&[([9; 4], Some([5; 32]))], 0)];
+    assert_eq!(line(&world), not_saved);
+    world.vaults.open = vec![open_vault(&[(fp, Some([6; 32]))], 0)];
+    assert_eq!(line(&world), not_saved);
+}
+
+/// Invariant: A seed that cannot be told (its key not loaded, two loaded keys of its fingerprint, a thing in the vault no id tells) makes the vault's line not known, whatever vault holds the wallet; the wallet's own record answers only where the plan seals no seed there.
+/// Regression: A seed not loaded was left out of the line, so a vault that held the wallet and not the seed read as its backup, unchanged and fine.
+/// Owner: app
+#[test]
+fn a_seed_that_cannot_be_told_is_never_said_to_be_kept() {
+    let (fp, other) = ([1, 2, 3, 4], [9; 4]);
+    let mut world = World::new();
+    // The vault holds the wallet and the first seed; the plan seals the other one elsewhere.
     world.vaults.open = vec![OpenVault {
-        keys: vec![[9; 4]],
-        wallets: Vec::new(),
+        wallets: vec![(t("abcd1234"), t("aa"))],
+        ..open_vault(&[(fp, Some([5; 32]))], 0)
     }];
-    assert_eq!(line(&world).0, EN.backups_not_saved_yet);
+    world.vaults.files = vec![vault_file("a.kdbx", 1, Currency::Unchanged)];
+    world.vaults.files[0].open = Some(0);
+    let fine = (format!("a.kdbx · {}", EN.backups_unchanged), Tone::Ok);
+    let not_known = (EN.backups_not_seen.to_string(), Tone::Dim);
+    assert_eq!(vault_line(&world, &[], false), fine, "the wallet alone");
+    assert_eq!(vault_line(&world, &[other], false), not_known);
+    assert_eq!(vault_line(&world, &[fp], false), not_known);
+    assert_eq!(vault_line(&world, &[], true), not_known);
+    world.keys = vec![(fp, [5; 32])];
+    assert_eq!(vault_line(&world, &[fp], false), fine);
+    assert_eq!(vault_line(&world, &[fp, other], false), not_known);
+    assert_eq!(vault_line(&world, &[fp], true), not_known);
+    world.keys.push((fp, [6; 32]));
+    assert_eq!(vault_line(&world, &[fp], false), not_known);
+}
+
+/// Invariant: What a vault holds is said of the one file that was read to hold it: an open vault's line is of the file it was opened from, not of another copy, and with only another copy in Files, or none, the line is not known.
+/// Regression: The first copy found stood for the vault, so a seed only a newer file held, or held in no file at all, read as kept in an older one.
+/// Owner: app
+#[test]
+fn what_a_vault_holds_is_said_of_its_own_file_only() {
+    let fp = [1, 2, 3, 4];
+    let held = [(fp, Some([5; 32]))];
+    let mut world = World::new();
+    world.keys = vec![(fp, [5; 32])];
+    let line = |w: &World| vault_line(w, &[fp], false);
+    // Open, from the second of two copies, with changes.
+    world.vaults.open = vec![open_vault(&held, 1)];
+    world.vaults.files = vec![
+        vault_file("a.kdbx", 1, Currency::Current(t("STICK"))),
+        vault_file("a-2.kdbx", 2, Currency::Changed),
+    ];
+    for f in &mut world.vaults.files {
+        f.open = Some(0);
+    }
+    assert_eq!(
+        line(&world),
+        (
+            format!("a-2.kdbx · {}", EN.backups_changed_since),
+            Tone::Warn
+        )
+    );
+    // The file it was opened from gone from Files: the older copy does not stand for it.
+    let newer = world.vaults.files.pop();
+    world.vaults.open[0].source = None;
+    assert_eq!(line(&world).1, Tone::Dim);
+
+    // Locked: the file read to hold the seed, and never the older copy.
+    world.vaults.open = Vec::new();
+    world.vaults.summaries = vec![summary("a", &held, 2)];
+    world.vaults.files[0].open = None;
+    world.vaults.files[0].summarised = false;
+    assert_eq!(
+        line(&world),
+        (EN.backups_vault_locked.to_string(), Tone::Dim)
+    );
+    world.vaults.files.extend(newer.map(|f| VaultFile {
+        open: None,
+        currency: Some(Currency::NeverWritten),
+        ..f
+    }));
+    assert!(line(&world).0.starts_with("a-2.kdbx"));
+    world.vaults.files.clear();
+    world.vaults.summaries[0].file = None;
+    assert_eq!(line(&world), (EN.backups_not_seen.to_string(), Tone::Dim));
 }
 
 fn known(id: &str, lines: Option<Vec<Line>>) -> Known {
@@ -652,6 +748,22 @@ fn every_wallet_is_listed_once_by_id() {
         Some(EN.backups_plan_not_kept)
     );
     assert!(a.unlock.is_none());
+    // Loaded, its plan in the locked vault: the vault is named.
+    let age = |_: &[Option<Text>]| None;
+    let facts = Facts {
+        medium: Medium::Stick,
+        tz_min: 0,
+        outbox: &[],
+        receipt: None,
+        age: &age,
+        vaults: &world.vaults,
+        keys: &[],
+    };
+    let loaded = entries(&facts, &area, vec![known("b", None)], Vec::new());
+    assert_eq!(
+        loaded[0].lines.as_ref().map(|l| l[0].state.as_str()),
+        Some(Text::fill(EN.backups_in_locked, &["v"]).as_str())
+    );
     // x is in no vault: no map.
     assert!(all[1].lines.is_none());
     // b is listed from the locked vault, which keeps its plan: In v, locked.
@@ -1068,10 +1180,7 @@ fn a_vault_file_takes_the_time_of_the_visit_that_wrote_it() {
     r.spots = vec![spot(At::Vault(0), &[fp])];
     let mut world = World::new();
     world.keys = vec![(fp, [5; 32])];
-    world.vaults.open = vec![OpenVault {
-        keys: vec![fp],
-        wallets: Vec::new(),
-    }];
+    world.vaults.open = vec![open_vault(&[(fp, Some([5; 32]))], 0)];
     world.vaults.files = vec![VaultFile {
         name: t("a.kdbx"),
         open: Some(0),
@@ -1126,4 +1235,161 @@ fn a_dated_copy_is_due_by_its_own_wallets_interval() {
     };
     assert_eq!(tone(Some(30)), Tone::Warn);
     assert_eq!(tone(None), Tone::Ok);
+}
+
+/// One vault as its owner tells it, read by the page as the product reads it: open from the first
+/// file of the Inbox and holding `holds`, or remembered to have held it in the file `file`.
+struct OneVault {
+    store: (
+        faraday_keys::vault::OpenVaults,
+        faraday_keys::vault::VaultId,
+    ),
+    open: bool,
+    sources: Vec<FileId>,
+    name: Text,
+    holds: VaultHolds,
+    file: [u8; 32],
+    copies: Vec<[u8; 32]>,
+}
+
+impl vaults::Read for OneVault {
+    fn open(&self) -> &faraday_keys::vault::OpenVaults {
+        &self.store.0
+    }
+    fn current(&self) -> Option<faraday_keys::vault::VaultId> {
+        None
+    }
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+    fn open_sources(&self) -> &[FileId] {
+        &self.sources
+    }
+    /// Both files are copies of the one vault.
+    fn open_at(&self, _file: FileId) -> Option<usize> {
+        self.open.then_some(0)
+    }
+    fn opened_from(&self, file: FileId) -> Option<faraday_keys::vault::VaultId> {
+        (self.open && file == FileId::minted(100)).then_some(self.store.1)
+    }
+    fn contents_of(&self, _vault: faraday_keys::vault::VaultId) -> Option<&VaultHolds> {
+        Some(&self.holds)
+    }
+    fn file_sha(&self, file: FileId) -> Option<[u8; 32]> {
+        Some(if file == FileId::minted(100) {
+            [1; 32]
+        } else {
+            [2; 32]
+        })
+    }
+    fn remembered(&self) -> Vec<Remembered<'_>> {
+        let all = (!self.open).then_some(Remembered {
+            name: &self.name,
+            copies: &self.copies,
+            contents: &self.holds,
+            contents_file: Some(self.file),
+        });
+        all.into_iter().collect()
+    }
+}
+
+/// Invariant: Read from the vault owner, a loaded seed is in an open vault only by all 32 bytes of its id, is not known while the vault's seeds are not worked out, and its line is of the file the vault was opened from; of a locked vault, only the file that was read to hold the seed is credited with it, and Unlock opens that one.
+/// Regression: The page compared what it gathered by a rule no test ran over it, so another key of the same fingerprint, or another copy of the vault, could read as the seed's backup.
+/// Owner: app
+/// Slow (over 0.1 s): it loads the test wallet and opens a vault each time.
+#[test]
+fn a_loaded_seed_is_told_from_what_the_vault_owner_read() {
+    let of = |id_differs: bool, worked_out: bool, open: bool, file: u8| {
+        let view = with_spending()
+            .with_key(faraday_app_test::test_seeds()[0])
+            .with_inbox_file("a.kdbx", FileKind::Vault)
+            .with_inbox_file("a-2.kdbx", FileKind::Vault);
+        let (fingerprint, id, wallet) = {
+            let cx = view.ctx();
+            let policy = &cx.view.session.wallets()[0].policy;
+            let fp = policy.keys()[0].fingerprint().expect("its key's");
+            let mut keys = cx.view.session.keys().all();
+            let key = keys
+                .find(|k| k.fingerprint == fp)
+                .expect("its key is loaded");
+            let wallet = KnownWallet {
+                id: policy.id().to_hex(),
+                name: t("Spending"),
+                shape: Text::default(),
+                sum: t(policy.checksum()),
+            };
+            (fp.0, key.id.0, wallet)
+        };
+        let mut held = id;
+        held[31] ^= u8::from(id_differs);
+        let key = KnownKey {
+            fingerprint,
+            id: Some(held),
+        };
+        let view = view.with_vaults(Box::new(OneVault {
+            store: faraday_testkit::open_vault_of(Vec::new()).expect("a vault"),
+            open,
+            sources: open.then(|| FileId::minted(100)).into_iter().collect(),
+            name: t("Home"),
+            holds: VaultHolds {
+                wallets: vec![wallet],
+                plans: Vec::new(),
+                keys: worked_out.then(|| vec![key]),
+            },
+            file: [file; 32],
+            copies: vec![[1; 32], [2; 32]],
+        }));
+        let cx = view.ctx();
+        let mut plan = of_spending(&cx.view, |id, sum| (id, sum));
+        plan.spots = vec![spot(At::Vault(0), &[fingerprint])];
+        let mut state = State::new();
+        state.set_reads(vec![Read {
+            id: plan.id.clone(),
+            sum: plan.sum.clone(),
+            name: t("Spending"),
+            shape: Text::default(),
+            interval: faraday_plan::age::Interval::default(),
+            plan: Some(plan),
+            names: Vec::new(),
+            notes: Vec::new(),
+        }]);
+        let visit = Visit {
+            receipt: None,
+            files: vec![
+                (FileId::minted(100), Currency::Unchanged),
+                (FileId::minted(101), Currency::Unchanged),
+            ],
+        };
+        let unlock = crate::gather::vaults(&cx.view, &visit)
+            .summaries
+            .first()
+            .and_then(|s| s.file);
+        let line = faraday_app_test::with_show(|show| {
+            let model = page(&state, Ways::default(), &visit, &cx.view, show);
+            let lines = model.entries[0].lines.as_ref().expect("its plan's places");
+            (lines[0].state.to_string(), lines[0].tone)
+        });
+        (line, unlock)
+    };
+    let fine = |file: &str| (format!("{file} · {}", EN.backups_unchanged), Tone::Ok);
+    let not_saved = (EN.backups_not_saved_yet.to_string(), Tone::Warn);
+    assert_eq!(of(false, true, true, 1).0, fine("a.kdbx"));
+    assert_eq!(of(true, true, true, 1).0, not_saved, "another key's");
+    assert_eq!(
+        of(false, false, true, 1).0,
+        (EN.backups_not_seen.to_string(), Tone::Dim)
+    );
+    // Locked, the second copy the one that was read.
+    assert_eq!(
+        of(false, true, false, 2),
+        (fine("a-2.kdbx"), Some(FileId::minted(101)))
+    );
+    // Neither file is the one that was read: it is not known, and Unlock opens a copy.
+    assert_eq!(
+        of(false, true, false, 3),
+        (
+            (EN.backups_vault_locked.to_string(), Tone::Dim),
+            Some(FileId::minted(100))
+        )
+    );
 }

@@ -68,7 +68,7 @@ fn after_the_lock(mut state: State, cx: &Ctx<'_>) -> State {
     Vaults::start(&mut carried, cx).0
 }
 
-/// Invariant: A vault locked is remembered by what its file holds: its wallets, their plans and its seeds by all 32 bytes of their ids; a wallet added is among them only once the vault was sealed with it.
+/// Invariant: A vault locked is remembered by what its file holds: its wallets, their plans and its seeds by all 32 bytes of their ids; a wallet added is among them only once the vault was sealed with it; and it is said of that one file by its SHA-256, not of another copy seen.
 /// Regression: What an open vault held was remembered as its file's, so a wallet lost with a vault let go unsealed was listed as kept in it.
 /// Owner: app
 /// Slow (over 0.1 s): it opens a vault and seals it.
@@ -100,13 +100,27 @@ fn a_locked_vault_is_remembered_by_what_its_file_holds() {
     let next = after_the_lock(state, &cx);
     assert_eq!(remembered(&next), [1], "let go: the file has the one");
     assert!(next.remembered()[0].contents.keys.is_some());
+    let opened_file = faraday_testkit::files_plan_vault().expect("the testkit's vault");
+    assert_eq!(
+        next.remembered()[0].contents_file,
+        Some(faraday_crypto::sha256(&opened_file)),
+        "said of the file it was opened from"
+    );
 
     // The same vault, with the randomness a seal needs.
     let view = TestView::device().with_selftest_passed().with_seeded();
     let cx = view.ctx();
     let (mut state, id) = opened(&cx, &view);
     savings_added(&mut state, id, &cx);
-    assert_eq!(lock(&mut state, &cx).len(), 1, "sealed");
+    let sealed = lock(&mut state, &cx);
+    assert_eq!(sealed.len(), 1, "sealed");
     let next = after_the_lock(state, &cx);
     assert_eq!(remembered(&next), [2], "sealed: the file has both");
+    let seen = next.remembered();
+    assert_eq!(seen[0].contents_file, Some(sealed[0].1), "the new file");
+    assert_eq!(
+        seen[0].copies.len(),
+        2,
+        "the file it was opened from is a copy"
+    );
 }
