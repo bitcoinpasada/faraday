@@ -187,6 +187,9 @@ pub enum Problem {
     Owes(Option<Text>),
     /// This file, which the stick is to carry, is no longer in the Outbox.
     FileGone(Text),
+    /// The file of this name is not the one this backup was handed: a public file of other bytes, or a
+    /// seed's file that holds no secret.
+    Replaced(Text),
     /// The flow has nothing to write to the stick.
     Nothing,
     /// This file, written again once, still did not read back as it was meant.

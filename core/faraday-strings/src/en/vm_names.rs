@@ -70,6 +70,11 @@ macro_rules! words_vm_names {
     /// An edit after the lock refused: the vault held this before the
     /// flow. The vault.
     backup_flow_held_before: "Vault {} held this before; take it out from the vault's contents",
+    /// An edit after the lock refused: nothing else in the plan keeps the seed or the passphrase it
+    /// takes away.
+    backup_flow_nowhere_stays: "This is the last place that keeps this seed or passphrase; move it to another vault instead",
+    /// An edit of the plan refused: every stick of the backup is written.
+    backup_flow_done_stays: "This backup is finished; Back up again to change its plan",
     /// An edit after the lock refused: another wallet in the vault uses
     /// this key. The vault.
     backup_flow_other_wallet_key: "Another wallet in Vault {} uses this key; take it out from the vault's contents",
@@ -215,6 +220,9 @@ macro_rules! words_vm_names {
     backup_flow_owes_public: "This plan keeps the public files on {}, and they were not made. Nothing was written",
     /// Problem in the backup flow: a file the stick is to carry left Files. `{}`: its name.
     backup_flow_file_gone: "{} is no longer in Files. Nothing was written",
+    /// Problem in the backup flow: the file of this name in Files is not the one the backup was
+    /// handed at Lock and write. `{}`: its name.
+    backup_flow_replaced: "{} in Files is not the file this backup made. Nothing was written",
     /// Problem in the backup flow: there is no file to write to the stick. `{}`: the stick.
     backup_flow_nothing: "There is nothing to write to {}. Nothing was counted",
     /// Problem in the backup flow: the name-taken sheet was answered with
@@ -449,6 +457,15 @@ macro_rules! words_vm_names {
     backup_flow_make_the_keys: "Make the keys",
     /// Make card of a round for an added vault: the seeds kept only on paper.
     backup_flow_on_paper_only: "{} is kept only on paper",
+    /// Copy the key stopped: a vault is to keep the plan, which is in no open vault and cannot be
+    /// written without the wallet. The vault.
+    backup_flow_no_plan: "{} keeps the plan, and no open vault has it. Unlock one that does, load the wallet, or take the plan off that vault",
+    /// Copy the key stopped: what the plan took out of a vault is held nowhere else that is open or
+    /// loaded. What it is, the vault.
+    backup_flow_stays: "{} stays in {}: nothing else here holds it. Unlock another vault that does, or add the key from its copy",
+    /// Copy the key stopped: a vault holds another codex32 string under the name of the plan's. The
+    /// vault, the index, the identifier.
+    backup_flow_another_string: "{} holds another share {} of {} than the key loaded. Remove the key and add it from the plan's shares, or take that share out from the vault's contents",
     /// Button: type the seed back from its copy.
     backup_flow_add_from_copy: "Add the key from its copy",
     /// Toast: a change would take a written stick off the plan.

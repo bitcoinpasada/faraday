@@ -293,6 +293,7 @@ pub fn guide_place(
     faraday_guide_sheet::Place {
         key: faraday_text::Text::of(key),
         how_screen: None,
+        how_step: None,
         release: faraday_text::Text::default(),
         room: faraday_guide_sheet::Room {
             extra_large: fit == GuideFit::Pane,
@@ -304,9 +305,51 @@ pub fn guide_place(
     }
 }
 
+/// The screen whose How blocks the page at the guide's `key` offers, by the name the blocks list it
+/// under: its feature's crate (`docs/CRYPTO-LEARN.md` section 9.2). None where the page works no
+/// cryptography of its own.
+#[must_use]
+pub fn how_screen(key: &str) -> Option<&'static str> {
+    Some(match key.split('.').next().unwrap_or(key) {
+        "keygen" => "faraday-keygen",
+        "randomness" => "faraday-randomness",
+        "entry" => "faraday-add-key",
+        "kef-tool" => "faraday-krux",
+        "bip85" => "faraday-bip85",
+        "convert" => "faraday-convert",
+        "vanity" => "faraday-vanity",
+        "wallets-start" | "wallets" => "faraday-wallets",
+        "create" => "faraday-create",
+        "restore" => "faraday-restore",
+        "core-wallet" => "faraday-core-import",
+        "explore" | "check-address" => "faraday-addresses",
+        "silent" => "faraday-silent",
+        "backup" => "faraday-backup",
+        "backup-flow" => "faraday-backup-flow",
+        "backups" => "faraday-backups-list",
+        "spend-from-backup" => "faraday-spend-backup",
+        "spend" => "faraday-spend",
+        "decode" | "nonce-check" | "signer-check" => "faraday-decode",
+        "message" | "check-message" => "faraday-messages",
+        "seed-check" | "multisig-check" => "faraday-seed-checks",
+        "tools" => "faraday-calculators",
+        "lightning" | "invoice" => "faraday-lightning",
+        "ots-check" => "faraday-ots-check",
+        "files" => "faraday-files-area",
+        "transfer" => "faraday-transfer",
+        "vaults" | "create-vault" => "faraday-vault-list",
+        "unlock" => "faraday-vault-unlock",
+        "vault-contents" => "faraday-vault-contents",
+        "codes" => "faraday-totp",
+        "settings" => "faraday-settings",
+        _ => return None,
+    })
+}
+
 /// The message that moves an open guide to the page and window as they are now, or none while
 /// it holds that place already, is closed or another sheet than its own is over the page. The
-/// root sends it after a change of page, of a flow's step or of the window.
+/// root sends it after a change of page, of a flow's step or of the window. `release` is the
+/// running build as Settings names it, which a How block puts before the code it names.
 #[must_use]
 pub fn guide_follow(
     state: &State,
@@ -314,15 +357,25 @@ pub fn guide_follow(
     view: &View<'_>,
     key: &'static str,
     place_free: bool,
+    release: fn() -> String,
 ) -> Option<crate::Msg> {
     if sheets.iter().any(|sheet| *sheet != FrameSheet::Guide) {
         return None;
     }
-    let place = guide_place(view, key, place_free);
-    state
-        .guide
-        .follows(&place)
-        .then(|| crate::Msg::Guide(faraday_guide_sheet::Msg::Follow(place)))
+    if !state.guide.open() {
+        return None;
+    }
+    let screen = how_screen(key);
+    let mut place = guide_place(view, key, place_free);
+    place.how_screen = screen.map(faraday_text::Text::of);
+    // Only Spend's blocks are offered from a step on.
+    place.how_step = (screen == Some("faraday-spend"))
+        .then(|| state.signing.spend_step())
+        .flatten();
+    state.guide.follows(&place).then(|| {
+        place.release = faraday_text::Text::of(&release());
+        crate::Msg::Guide(faraday_guide_sheet::Msg::Follow(place))
+    })
 }
 
 /// What the guide does with a key or the back button where it holds them (06 section 4.4): the
@@ -536,4 +589,29 @@ pub enum Child {
     StickVisit,
     /// The zeroing feature.
     Zeroing,
+}
+
+#[cfg(test)]
+mod how_tests {
+    /// Invariant: Every page the guide has a section for and that names a screen names one the How blocks list, so its Cryptography tab has blocks.
+    /// Regression: A feature's crate was renamed, or a page named a screen no block lists, and the tab went from that page with nothing said.
+    /// Owner: app
+    #[test]
+    fn every_screen_a_page_names_has_blocks() {
+        let mut named = 0;
+        for page in faraday_guide::guide_groups()
+            .iter()
+            .flat_map(|g| g.pages.iter())
+        {
+            if let Some(screen) = super::how_screen(page.place.as_str()) {
+                named += 1;
+                assert!(
+                    faraday_guide::how::offered(screen),
+                    "{}: {screen}",
+                    page.place.as_str()
+                );
+            }
+        }
+        assert!(named > 25, "{named}");
+    }
 }

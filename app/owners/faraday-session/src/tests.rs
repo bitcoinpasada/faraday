@@ -31,6 +31,12 @@ fn entropy(byte: u8) -> Entropy {
     }
 }
 
+/// Whether `fx` tells that a file or a wallet has another name.
+fn tells_renamed(fx: &seen_type::Seen) -> bool {
+    let renamed = |o: &_| matches!(o, Top::Shared(Changed::Session(session::Changed::Renamed)));
+    fx.outs.iter().any(renamed)
+}
+
 fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::Seen {
     seen(route::<Session>(
         state,
@@ -2023,6 +2029,11 @@ fn the_outbox_keeps_one_file_to_a_name_and_marks_only_what_was_written() {
             Done::Session(session::Done::RenameFile(Err(Refusal::NameTaken(_))))
         ))
     ));
+    let free = Change::RenameFile(session::RenameFile {
+        file: b,
+        name: Text::of("c.txt"),
+    });
+    assert!(tells_renamed(&give(&mut state, &cx, 40, free)));
 
     let sha =
         |text: &str| faraday_port::storage::Sha256(faraday_crypto::sha256(picture(text).expose()));
@@ -2698,7 +2709,7 @@ fn name_kept(name: &str, rename: bool) -> String {
         panic!("the wallet was refused");
     };
     if rename {
-        let _ = give(
+        let fx = give(
             &mut state,
             &cx,
             3,
@@ -2707,6 +2718,7 @@ fn name_kept(name: &str, rename: bool) -> String {
                 name: Text::of(name),
             }),
         );
+        assert!(tells_renamed(&fx));
     }
     match state.wallet(id) {
         Some(w) => w.name.as_str().to_owned(),
@@ -2926,6 +2938,17 @@ fn a_held_secret_crosses_every_lock_until_it_is_written() {
         assert_eq!(listed(&state), vec![("seed.txt".to_owned(), true)]);
     }
     let id = state.outbox()[0].id;
+    // Moved to Files, it keeps its mark there, and the lock drops it.
+    let mut moved = Lockbox::empty();
+    carry(&mut state, &mut moved);
+    let mut done = start(&mut moved, &view.ctx()).0;
+    let file = done.outbox()[0].id;
+    let _ = give(&mut done, &cx, 3, Change::ToFiles(session::ToFiles(file)));
+    assert!(done.outbox().is_empty() && done.inbox()[0].secret && done.inbox()[0].id == file);
+    let mut left = Lockbox::empty();
+    carry(&mut done, &mut left);
+    let done = start(&mut left, &view.ctx()).0;
+    assert!(done.outbox().is_empty() && done.inbox().is_empty());
     let sha = faraday_port::storage::Sha256(faraday_crypto::sha256(PHRASE.as_bytes()));
     let _ = give(
         &mut state,
@@ -5397,12 +5420,17 @@ fn no_passphrase_key_and_no_kept_check_joins_after_the_self_test_fails() {
 
 /// A codex32 set of `seed`, split 2 of 3: its strings.
 fn codex_set(seed: &[u8], random: u8) -> Vec<String> {
+    named_set(seed, random, 7)
+}
+
+/// [`codex_set`], its identifier made of the byte `name`.
+fn named_set(seed: &[u8], random: u8, name: u8) -> Vec<String> {
     let c = faraday_app_test::test_compute();
     let mut owner = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     owner.add_seed(c, seed, "").expect("a key");
     let need = faraday_bip::codex32::symbols_for(seed.len());
     let mut bytes = vec![random; need + 4];
-    bytes[need..].fill(7);
+    bytes[need..].fill(name);
     owner
         .codex32_shares(0, 2, 3, &bytes, faraday_keys::Reveal::PaperForm)
         .expect("shares")

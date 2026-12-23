@@ -282,14 +282,20 @@ impl Root for Starter {
             return Vec::new();
         };
         let (key, free) = faraday_online::guide_spot(app, faraday_online::shown(app, view), view);
-        faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
-            .map(|m| Addr::App(faraday_online::Msg::Device(m)))
-            .into_iter()
-            .chain(tops.vaults().and_then(|vaults| {
-                faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups())
-                    .map(Addr::Vaults)
-            }))
-            .collect()
+        faraday_device::frame::guide_follow(
+            app.device(),
+            app.frame().sheets(),
+            view,
+            key,
+            free,
+            faraday_settings::version_label,
+        )
+        .map(|m| Addr::App(faraday_online::Msg::Device(m)))
+        .into_iter()
+        .chain(tops.vaults().and_then(|vaults| {
+            faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups()).map(Addr::Vaults)
+        }))
+        .collect()
     }
 
     /// A mode change shows the Lock sheet, which asks first (the device composite's, inside the
@@ -528,6 +534,12 @@ impl Root for Starter {
     /// A vault's Unlock left with the vault locked: the page that asked for it is shown again.
     fn unlock_left(&self) -> Option<Addr<Self>> {
         Some(Addr::App(faraday_online::Msg::UnlockDone))
+    }
+
+    /// Make a new vault for a backup's plan: the page that asked is kept, to be shown again when
+    /// the vault is open.
+    fn vaults_and_back(&self) -> Option<Addr<Self>> {
+        Some(Addr::App(faraday_online::Msg::UnlockAndBack))
     }
 
     /// Load with a passphrase from a page short of a key: the vault owner's sheet of the seeds

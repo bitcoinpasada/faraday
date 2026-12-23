@@ -65,6 +65,10 @@ impl Worded for Refusal {
             Refusal::FileNotWritten(file) => {
                 Line::Filled(Text::fill(EN.backup_file_not_written, &[file.as_str()]))
             }
+            Refusal::FileNeedsKey(file) => {
+                Line::Filled(Text::fill(EN.backup_file_needs_key, &[file.as_str()]))
+            }
+            Refusal::EmptyStick => Line::Fixed(EN.backup_stick_holds_nothing),
             Refusal::EmptyVault => Line::Fixed(EN.backup_vault_holds_nothing),
             Refusal::NoMoreOldParts => Line::Fixed(EN.paper_old_too_many),
             Refusal::FilesAfterLock => Line::Fixed(EN.backup_flow_files_after_lock),

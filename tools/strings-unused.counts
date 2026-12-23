@@ -3,10 +3,10 @@
 # A count only falls; a raise is a commit that says why.
 address_check 1
 backups 2
-bip85 15
+bip85 14
 boot_import 1
-codex32 74
-common 174
+codex32 66
+common 173
 compact 63
 compare 0
 create 0
@@ -36,9 +36,9 @@ screens_settings 6
 screens_sheets 14
 screens_sidebar 15
 screens_spend 17
-screens_visit 21
+screens_visit 20
 screens_wallets 34
-seeds 4
+seeds 3
 silent 14
 sources 11
 spend_backup 91
@@ -50,5 +50,5 @@ tools 3
 transfer 2
 vanity 3
 vault 88
-vm_names 45
+vm_names 41
 wallet 10

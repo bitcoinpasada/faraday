@@ -1,5 +1,5 @@
 """Tests of the sweep rule of `tools/lint-fuzz-parsers.py`: every fuzz target's parser has a mutation
-sweep or is on the list that only falls, on fixture trees.
+sweep, on fixture trees.
 
     python3 -I -B -m unittest discover -s tools/tests -p test_lint_fuzz_sweeps.py
 
@@ -24,11 +24,10 @@ def test_file(name="hostile_decode", target="decode"):
 
 
 class Sweeps(unittest.TestCase):
-    def fails(self, sweep=None, listed=()):
+    def fails(self, sweep=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for rel, text in (("fuzz/Cargo.toml", CRATE), ("fuzz/faraday/Cargo.toml", NONE),
-                              ("tools/fuzz-sweeps.missing", "".join(f"{n}\n" for n in listed)),
                               ("core/a/tests/it/main.rs", sweep or "")):
                 (root / rel).parent.mkdir(parents=True, exist_ok=True)
                 (root / rel).write_text(text)
@@ -38,21 +37,18 @@ class Sweeps(unittest.TestCase):
             finally:
                 lint.ROOT = saved
 
-    def test_a_target_has_its_sweep_or_is_listed(self):
-        """Invariant: A fuzz target whose parser has no sweep fails unless it is listed, and a listed target that has one fails.
-        Regression: A parser is added with its fuzz target and no sweep, or the list keeps a name after its sweep is written.
+    def test_a_target_has_its_sweep(self):
+        """Invariant: A fuzz target whose parser has no sweep fails, and one whose parser has a sweep passes.
+        Regression: A parser is added with its fuzz target and no sweep.
         Owner: tool"""
         self.assertIn("has no sweep", "".join(self.fails()))
-        self.assertEqual(self.fails(listed=["decode"]), [])
         self.assertEqual(self.fails(sweep=test_file()), [])
-        self.assertIn("taken off the list", "".join(self.fails(sweep=test_file(), listed=["decode"])))
 
     def test_a_name_that_is_no_target_fails(self):
-        """Invariant: A sweep and a listed line each name a fuzz target.
-        Regression: A sweep's name is mistyped, so it holds no parser and the list still excuses the real one.
+        """Invariant: A sweep names a fuzz target.
+        Regression: A target is renamed or removed and its sweep keeps the old name.
         Owner: tool"""
-        self.assertIn("names no fuzz target", "".join(self.fails(sweep=test_file(target="decod"), listed=["decode"])))
-        self.assertIn("is no fuzz target", "".join(self.fails(sweep=test_file(), listed=["gone"])))
+        self.assertIn("names no fuzz target", "".join(self.fails(sweep=test_file(target="decod"))))
 
     def test_a_sweep_is_in_a_test_named_hostile(self):
         """Invariant: A test that sweeps a parser has a name that starts `hostile_`.

@@ -266,14 +266,20 @@ impl Root for Demo {
             return Vec::new();
         };
         let (key, free) = faraday_online::guide_spot(app, faraday_online::shown(app, view), view);
-        faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
-            .map(|m| Addr::App(Msg::Device(m)))
-            .into_iter()
-            .chain(tops.vaults().and_then(|vaults| {
-                faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups())
-                    .map(Addr::Vaults)
-            }))
-            .collect()
+        faraday_device::frame::guide_follow(
+            app.device(),
+            app.frame().sheets(),
+            view,
+            key,
+            free,
+            faraday_settings::version_label,
+        )
+        .map(|m| Addr::App(Msg::Device(m)))
+        .into_iter()
+        .chain(tops.vaults().and_then(|vaults| {
+            faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups()).map(Addr::Vaults)
+        }))
+        .collect()
     }
 
     /// A camera fact goes down the holder's path the frame records (06 §6.2), to the device
@@ -480,6 +486,12 @@ impl Root for Demo {
         Some(Addr::App(Msg::UnlockDone))
     }
 
+    /// Make a new vault for a backup's plan: the page that asked is kept, to be shown again when
+    /// the vault is open.
+    fn vaults_and_back(&self) -> Option<Addr<Self>> {
+        Some(Addr::App(Msg::UnlockAndBack))
+    }
+
     /// Load with a passphrase from a page short of a key: the vault owner's sheet of the seeds
     /// kept with no passphrase opens over that page.
     fn vault_seeds(&self, wallet: faraday_kernel::WalletId) -> Option<Addr<Self>> {
@@ -576,6 +588,16 @@ impl Root for Demo {
             Addr::App(Msg::SetTimeDone),
             Addr::Vaults(faraday_vaults::Msg::set_time_done()),
         ]
+    }
+
+    /// Any press puts the menu of the bar it was made in away first (06 S17). The app's own presses
+    /// do it themselves; an owner's (a vault page's Cancel, a row of the ⋮) go past the app.
+    fn before_press(&self, tops: &Tops<'_, Self>, to: &Addr<Self>) -> Option<Addr<Self>> {
+        if matches!(to, Addr::App(faraday_online::Msg::Press(_))) {
+            return None;
+        }
+        let menu = tops.app()?.frame().menu()?;
+        Some(Addr::App(faraday_online::Msg::Away(menu)))
     }
 
     /// The window's close asks the Power sheet, which ends with Quit in an online mode.

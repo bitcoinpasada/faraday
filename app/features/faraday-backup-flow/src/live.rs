@@ -6,7 +6,7 @@
 //! a print would show them.
 
 use faraday_kernel::feature::UnlockAnswer;
-use faraday_kernel::{AtLock, Underway, Waiting, plain_at_lock};
+use faraday_kernel::{AtLock, FileId, Underway, Waiting, plain_at_lock};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
@@ -198,6 +198,9 @@ pub struct Live {
     /// Sticks (by id) left alone until they are pulled.
     #[lock(session)]
     pub(crate) ignored: Vec<Text>,
+    /// The files this flow moved from the Outbox to Files at Done.
+    #[lock(public)]
+    pub(crate) moved: Vec<FileId>,
     /// A write under way.
     #[lock(session)]
     pub(crate) writing: Option<Writing>,
@@ -233,6 +236,9 @@ pub struct Live {
     /// The vault being made, while its form shows.
     #[lock(session)]
     pub(crate) creating: Option<usize>,
+    /// The vaults a wallet's **Copy the key** filled that no lock sealed since.
+    #[lock(session)]
+    pub(crate) unsealed: Vec<usize>,
     /// The GPG key's name, as typed on the Make card.
     #[lock(typed)]
     pub(crate) name: Entered,
@@ -262,6 +268,15 @@ pub struct Live {
     /// Why the last make or copy wrote nothing.
     #[lock(public)]
     pub(crate) make_why: Option<MakeWhy>,
+    /// The wallet files read for the copy of a wallet no vault holds the description of.
+    #[lock(public)]
+    pub(crate) described: Option<crate::round_copy::Described>,
+    /// The seeds the copy of a wallet waits on: what each one's record keeps is asked.
+    #[lock(public)]
+    pub(crate) keeping: Vec<faraday_present::keep::KeepAsk>,
+    /// What was answered of the seeds asked about.
+    #[lock(public)]
+    pub(crate) keeps: faraday_present::keep::KeepLeft,
     /// The public files made with Secure Boot keys, while the vaults are asked to take the keys:
     /// put in the Outbox once every vault holds them, dropped if one refused.
     #[lock(public)]
@@ -288,6 +303,9 @@ pub struct Live {
     /// it was chosen on (none: the list of vaults on no stick).
     #[lock(session)]
     pub(crate) chip: Option<(usize, Option<usize>)>,
+    /// The board of a wallet's plan card.
+    #[lock(session)]
+    pub(crate) board: crate::board_host::PlanBoard,
     /// The codex32 string the round's last **Copy the key** stopped on, offered to be typed in
     /// place. A secret.
     #[lock(typed)]

@@ -3,17 +3,21 @@
 //! asks for them at that moment.
 
 use faraday_app_test::{TestView, test_compute};
-use faraday_kernel::WalletId;
+use faraday_bip::keys::Network;
 use faraday_kernel::session::Changed;
-use faraday_plan::{Answers, At, Item, KeyForm, Medium, Piece, Spot, Tag, What, Writing};
+use faraday_kernel::{KeyId, StepFlow as _, WalletId};
+use faraday_keys::Keys;
+use faraday_plan::{Answers, At, Item, KeyForm, Medium, Piece, Spot, Tag, What, Writing, seeds};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
 use super::handover::{lock_and_write, save_into, sealed_description, with, with_a_passphrase};
-use super::{Held, Run, begun_run, checklist_run, is_done, notice, on, refused, stopped, tell};
+use super::{
+    Held, Run, begun_run, checklist_run, is_done, notice, on, refused, stopped, tell, wallet_of,
+};
 use crate::files::FilesFor;
 use crate::tests_plan::{held_of, shelf, wallets};
-use crate::{Own, Refusal};
+use crate::{BackUp, From, Own, Refusal};
 
 /// The plan with the key and its wallet in a vault, whose stick keeps `beside` too, and a stick of
 /// `alone` at another place.
@@ -154,7 +158,12 @@ fn the_public_files_are_handed_over_by_name() {
     let (mut held, view) = savings();
     let mut state = files_listed(&mut held, &view);
     let handed = lock_and_write(&mut state, Ok(()), &on(&view, &held)).expect("handed over");
-    assert!(handed.public == MADE.map(Text::of) && handed.seed_files.is_empty());
+    let public: Vec<_> = MADE
+        .iter()
+        .zip(1..)
+        .map(|(n, k)| (Text::of(n), [k; 32]))
+        .collect();
+    assert!(handed.public == public && handed.seed_files.is_empty());
     held.put_out(&[(1, MADE[0])]);
     let cx = on(&view, &held);
     let late = tell(&mut state, &cx, Own::LockAnswered(Ok(())));
@@ -192,4 +201,109 @@ fn files_that_are_not_the_plans_any_more_are_to_make_again() {
         let _ = notice(&mut state, &on(&view, &held), Changed::Renamed);
         assert_eq!(is_done(&state, Item::PublicFiles), done);
     }
+}
+
+/// Invariant: A plan of an older backup that keeps the seeds' words as files asks for a key removed since the backup was begun, by the file's name, at Make the checklist and at Lock and write; loaded again, it is not asked for.
+/// Regression: The refusal looked at the keys loaded now and the handover at every key that was here, so the plan was locked and its stick of files could never be written.
+/// Owner: app
+#[test]
+fn a_seeds_file_whose_key_was_removed_stops_the_plan() {
+    let (policy, _) = wallets();
+    let mut held = held_of(&policy);
+    let add = |held: &mut Held, n: usize| {
+        let words = test_seeds()[n].words;
+        assert!(
+            held.keys_mut()
+                .add_words(test_compute(), words, "Key", None)
+                .is_ok()
+        );
+    };
+    add(&mut held, 0);
+    add(&mut held, 1);
+    let bare = TestView::device();
+    let mut answers = begun_run(&on(&bare, &held)).inner().answers().clone();
+    answers.seeds[seeds::FILE] = true;
+    answers.map = None;
+    let view = with(shelf(&policy, &answers));
+    let mut state = begun_run(&on(&view, &held));
+    let needs = |state: &Run, held: &Held| {
+        let cx = on(&view, held);
+        let why = [
+            state.inner().checklist_refusal(),
+            state.inner().lock_refusal(&cx.view),
+        ];
+        why.map(|w| matches!(w, Some(Refusal::FileNeedsKey(_))))
+    };
+    assert_eq!(needs(&state, &held), [false; 2]);
+    held.keys_mut().remove(1);
+    let gone = Changed::KeyGone(KeyId::minted(1));
+    let _ = notice(&mut state, &on(&view, &held), gone);
+    assert_eq!(needs(&state, &held), [true; 2]);
+    add(&mut held, 1);
+    let came = Changed::KeyCame(KeyId::minted(2));
+    let _ = notice(&mut state, &on(&view, &held), came);
+    assert_eq!(needs(&state, &held), [false; 2]);
+}
+
+/// Invariant: A plan with a stick that carries nothing makes no checklist and no Lock and write.
+/// Regression: The plan was locked, and past the lock its stick had nothing to write and could not be written.
+/// Owner: app
+#[test]
+fn a_stick_that_carries_nothing_stops_the_plan() {
+    let held = with_a_passphrase();
+    let mut answers = plan(&[], &[]);
+    let view = with(shelf(&held.wallets_ref()[0].policy, &answers));
+    let cx = on(&view, &held);
+    let mut state = BackUp::new();
+    let begin = Own::Begin {
+        wallet: WalletId::minted(0),
+        from: From::Wallet,
+    };
+    let _ = state.own(begin, &cx);
+    assert!(state.checklist_refusal().is_none());
+    if let Some(map) = answers.map.as_mut() {
+        map.push(Spot {
+            at: At::Stick(1, 0),
+            holds: Vec::new(),
+        });
+    }
+    state.set_answers(answers, &cx);
+    for why in [state.checklist_refusal(), state.lock_refusal(&cx.view)] {
+        assert!(matches!(why, Some(Refusal::EmptyStick)));
+    }
+}
+
+/// Invariant: A kept plan's Krux code on a stick of its own, of a key that can have none, goes from the plan and its stick with it; the place's next stick, which keeps the vault, takes the first one's number, as after any edit.
+/// Regression: The stick stayed on the plan with nothing on it, and past the lock it could never be written.
+/// Owner: app
+#[test]
+fn a_stick_left_with_nothing_leaves_the_plan() {
+    let c = test_compute();
+    let mut keys = Keys::on(Network::Testnet, true);
+    // Eighteen words: a Krux code is of 12 or 24.
+    let words = format!("{}agent", "abandon ".repeat(17));
+    let fp = keys.add_words(c, &words, "Key", None).expect("the key");
+    let path = "m/84'/1'/0'".parse().expect("a path");
+    let xpub = keys.xpub_at(c, 0, &path).expect("its xpub");
+    let descriptor = format!("wpkh([{fp}/84h/1h/0h]{xpub}/<0;1>/*)");
+    let wallet = wallet_of("Savings", &descriptor, Network::Testnet);
+    let held = Held::of(keys, vec![wallet]).with_first_key();
+    let mut answers = plan(&[], &[What::kef_code(0)]);
+    let vault = (What::VaultStick(0), Tag::Secret);
+    if let Some(map) = answers.map.as_mut() {
+        map.push(Spot {
+            at: At::Stick(1, 1),
+            holds: vec![vault],
+        });
+    }
+    let view = with(shelf(&held.wallets_ref()[0].policy, &answers));
+    let state = begun_run(&on(&view, &held));
+    let map = state.inner().answers().map.clone().unwrap_or_default();
+    let sticks: Vec<_> = map
+        .iter()
+        .filter(|s| matches!(s.at, At::Stick(..)))
+        .map(|s| (s.at, s.holds.iter().map(|(w, _)| *w).collect::<Vec<_>>()))
+        .collect();
+    let on = |p| (At::Stick(p, 0), vec![What::VaultStick(0)]);
+    assert_eq!(sticks, [on(0), on(1)]);
 }

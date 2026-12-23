@@ -1441,3 +1441,38 @@ held = "gone: a key, a wallet and a file are named by a handle that a removal ne
 [[fix]]
 commit = "f537c3ffa"
 held = "gone: the Lock sheet's way out is Cancel alone (faraday-power's `present`), which puts the sheet away and wipes nothing"
+
+# The backup board's item chips were one row too short, so their dots and x were hard to press.
+[[fix]]
+commit = "8ec2a9ff1"
+held = "read: kit/faraday-organisms/src/board.rs, `chip_size` and `marks`: a chip's row is `TOUCH.max(..)` tall whatever it holds, and its dots and its x each take a press the whole of that row's height"
+
+# The board's chips set Whole, a vault and the software in the body type, unlike Material's chips and the fingerprints beside them.
+[[fix]]
+commit = "95a1e38cd"
+held = "read: kit/faraday-organisms/src/board.rs, `chip` and `vault_box`: every chip's name is drawn by the one `text_fit_as` in LABEL_L, whatever the thing is, and a vault's head in LABEL_L too"
+
+# On windows wider than 1600 dp, opening the board's card made Back up and a wallet's backup flow jump.
+[[fix]]
+commit = "0b669e128"
+held = "gone: a flow on next draws one step at a time, so no card stands beside the board to be moved by it, and a flow with one wide step stands every step's card at the same left edge (kit/faraday-templates/src/flow.rs `wide`: `MARGIN_WIDE`, and panes.rs `at_edge`). The wallet's backup flow holds no board and stands in the reading column on every step"
+
+# Three places decided what to show by reading displayed English text: the backup chart's spot colour, the wallet card's source tag, and Family's route.
+[[fix]]
+commit = "523ad2e6e"
+held = "compiler: what a place gives alone carries its `AloneKind` beside its line (faraday-plan's `Alone`), which the board's tone is matched from, and a wallet carries a `WalletSource` (faraday-kernel), which Spend from a backup's route is matched from; the kit's models take words already made and give none back"
+
+# A place card on the backup board, and a wallet-card chart spot, said "Nothing" where the finder can neither see the balance nor spend.
+[[fix]]
+commit = "6bc0f5bcf"
+held = "read: core/faraday-plan/src/lib.rs, `Alone::parts` and `Alone::balance_tag`: the state that gives neither reads `plan_nothing`, whose words are Cannot see balance; a place's tags on the board are made from it alone (faraday-board's `facts`)"
+
+# On the wide layout a stepper's long label ("How many strings of ... are there?") ran under the - and + buttons, so part of it could not be read or pressed.
+[[fix]]
+commit = "7f4a3fa23"
+held = "read: kit/faraday-atoms/src/stepper.rs, `Ui::stepper`, which draws every stepper: on the wide layout the buttons start at the larger of the usual column and the label's own width and a gap, and on a small panel the label is fitted to the room before them"
+
+# Writing a stick showed in the link colour, as if it were a tappable link.
+[[fix]]
+commit = "e00205b22"
+held = "gone: the line is the kit's `Block::Heading` (faraday-backup-flow present.rs), which takes words and no colour; the kit inks it as text (faraday-organisms content.rs, OnSurfaceVariant), and a link is a block of its own"

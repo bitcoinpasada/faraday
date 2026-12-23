@@ -22,7 +22,7 @@ use faraday_port::values::{Pace, Point};
 
 use crate::facts::{Lent, build_view, frame_view, show_of};
 use crate::queue::Item;
-use crate::root::{Root, Tops};
+use crate::root::{Addr, Root, Tops};
 use crate::runtime::{Phase, Runtime};
 use crate::seen::Mark;
 
@@ -570,6 +570,8 @@ pub(crate) struct Painted<R: Root> {
     /// The field a drag went down on, while the drag selects its characters (TEXT-CURSOR); a drag
     /// elsewhere pans.
     drag_field: Option<R::Press>,
+    /// The pointer was last over the area that takes its moves (Pointer and keys').
+    moving_over: bool,
     /// The field press that last placed a caret and the frame clock then, while a second press
     /// on it would be a double press (TEXT-CURSOR).
     placed_last: Option<(R::Press, u64)>,
@@ -672,6 +674,7 @@ impl<R: Root> Painted<R> {
             bar: None,
             drag_last: None,
             drag_field: None,
+            moving_over: false,
             placed_last: None,
             touch_from: None,
             motion_ms: None,
@@ -2243,7 +2246,17 @@ impl<R: Root> Runtime<R> {
     /// before goes (04 §12.6.2).
     fn pressed(&mut self, press: R::Press) {
         self.note_press(&press);
-        self.queue.push(Item::Msg(R::press(press)));
+        let to = R::press(press);
+        self.before_press(&to);
+        self.queue.push(Item::Msg(to));
+    }
+
+    /// What the root sends before a press's own message.
+    fn before_press(&mut self, to: &Addr<R>) {
+        let first = Tops::lend(&self.tops).and_then(|tops| self.root.before_press(&tops, to));
+        if let Some(first) = first {
+            self.queue.push(Item::Msg(first));
+        }
     }
 
     /// A control of the last frame pressed: its press, and after it the one the on-screen
@@ -2263,7 +2276,9 @@ impl<R: Root> Runtime<R> {
     /// completed hold lent (`Ctx::hold`, 05 R21a).
     fn pressed_held(&mut self, press: R::Press) {
         self.note_press(&press);
-        self.queue.push(Item::Held(R::press(press)));
+        let to = R::press(press);
+        self.before_press(&to);
+        self.queue.push(Item::Held(to));
     }
 
     fn note_press(&mut self, press: &R::Press) {
@@ -2277,6 +2292,24 @@ impl<R: Root> Runtime<R> {
         }
         if self.notes.clear_refused() {
             self.frame.want();
+        }
+    }
+
+    /// The pointer moved with no button down: the area that takes its moves is told where, and once
+    /// that it left. No note is cleared, as a move presses nothing.
+    fn moved(&mut self, at: Option<Point>) {
+        let Some(out) = self.frame.out.as_ref().filter(|_| !self.frame.pointer.down) else {
+            return;
+        };
+        let over = at.and_then(|p| out.move_over((p.x, p.y)));
+        let was = std::mem::replace(&mut self.frame.moving_over, over.is_some());
+        let sent = match over {
+            Some(press) => Some(press),
+            None if was => out.move_off(),
+            None => None,
+        };
+        if let Some(press) = sent {
+            self.queue.push(Item::Msg(R::press(press)));
         }
     }
 
@@ -2870,6 +2903,7 @@ impl<R: Root> Runtime<R> {
                     .at
                     .is_some_and(|p| self.bar_strip_at(p).is_some());
                 self.frame.pointer.at = at;
+                self.moved(at);
                 if before != at.is_some_and(|p| self.bar_strip_at(p).is_some()) {
                     self.frame.want();
                 }

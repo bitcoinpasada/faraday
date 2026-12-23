@@ -136,7 +136,7 @@ fn covered(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let stick = crate::stick::is_in(&cx.view);
-    if stick && crate::stick::waits(state, &msg, &cx.view) {
+    if stick && crate::stick::waits(state, &msg) {
         return crate::stick::hold(state, msg);
     }
     {
@@ -159,7 +159,6 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                         Msg::Dice(faraday_randomness::Msg::Key(key))
                     }
                     Up::NewVault | Up::List => Msg::List(faraday_vault_list::Msg::Key(key)),
-                    Up::GpgRestore => Msg::Gpg(faraday_gpg::Msg::Key(key)),
                     Up::Codes => Msg::Totp(faraday_totp::Msg::Key(key)),
                     Up::Contents => Msg::Contents(faraday_vault_contents::Msg::Key(key)),
                 };
@@ -190,10 +189,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     // A stick came while the camera read: the code goes into no form.
                     Some(Asker::Totp) if stick => Effects::none(),
                     Some(Asker::Totp) => scanned_setup(state, text, cx),
-                    Some(Asker::Gpg) => {
-                        Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Code(text)), cx)
+                    Some(Asker::Gpg | Asker::Contents | Asker::ContentsPart) | None => {
+                        Effects::none()
                     }
-                    Some(Asker::Contents | Asker::ContentsPart) | None => Effects::none(),
                 }
             }
             Msg::Cleared(gate) => match state.gates.answer(gate) {
@@ -227,6 +225,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::CreateLeft => {
                 let alone = core::mem::take(&mut state.alone);
+                if let Some(told) = crate::flow_create::left(state) {
+                    return told.then(ended()).out(Out::UnlockLeft);
+                }
                 Effects::none().then(ended()).out(Out::VaultsBack(alone))
             }
             Msg::List(m) => {
@@ -234,6 +235,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 if matches!(
                     m,
                     faraday_vault_list::Msg::CreateThen(_)
+                        | faraday_vault_list::Msg::CreateNamed(_)
                         | faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create)
                 ) {
                     state.alone = false;
@@ -285,7 +287,15 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::Made(made) => {
                 state.alone = false;
-                made_vault(state, *made, cx)
+                match crate::flow_create::made(state, &made) {
+                    Some(told) => {
+                        let fx = made_vault(state, *made, cx);
+                        // Its one unlock goes back to the flow's page, opened or left.
+                        state.unlock_back = true;
+                        told.and(fx)
+                    }
+                    None => made_vault(state, *made, cx),
+                }
             }
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::SetupCode(ticket, text, into) => {
@@ -341,15 +351,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let cx = reading(cx, &reader);
                 route::<Totp>(&mut state.totp, m, &cx).lift(Msg::Totp, totp_out)
             }
-            Msg::RestoreGpg => {
-                let names = state
-                    .open
-                    .each()
-                    .iter()
-                    .map(|o| (o.id, o.file.clone()))
-                    .collect();
-                Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Sheet(names)), cx)
-            }
+            Msg::RestoreGpg => Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Sheet), cx),
             Msg::OpenGpg(id, record) => open_gpg(state, id, record, cx),
             Msg::Tool(tool) => open_tool(state, tool, cx),
             Msg::Codes => {
@@ -422,6 +424,10 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             // A tile waiting for a vault to open is not wanted once the pages are left.
             state.tile = None;
         }
+        let create = matches!(notice, Notice::Left)
+            .then(|| crate::flow_create::left(state))
+            .flatten()
+            .unwrap_or_else(Effects::none);
         // The nonce history follows the setting as it is read at each change of the choices.
         let before = state.nonces.generation();
         if matches!(
@@ -505,7 +511,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         };
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
-        setting
+        create
+            .and(setting)
             .and(read)
             .and(closed)
             .and(list)
@@ -898,6 +905,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.
         AnyChange::Vaults(Change::FlowUnlock(ask)) => crate::flow_unlock::asked(state, id, ask, cx),
+        AnyChange::Vaults(Change::FlowCreate(ask)) => crate::flow_create::asked(state, id, ask, cx),
         // A backup flow's Make: the key made, into every vault given or into none.
         AnyChange::Vaults(Change::PutEvery(every)) => {
             let (answer, told) = crate::put_every::put_every(state, every, cx);

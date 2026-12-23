@@ -2,18 +2,40 @@
 //! where a secret goes, and the hold that sends one out as a plain file. The part keeps the
 //! state; this reads it and offers its presses.
 
-use faraday_kernel::View;
 use faraday_kernel::medium::Words;
+use faraday_kernel::{Public, View};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, SheetModel};
 use faraday_organisms::{ButtonModel, ButtonsModel, Offered, Shown, Style};
-use faraday_port::values::Anchor;
+use faraday_port::values::{Anchor, Medium};
 use faraday_present::plain_sheet::{PlainPresses, plain_sheet};
-use faraday_secrets::{Ack, Answer, InVault, Keep, SecretOut, Then};
+use faraday_secrets::{Ack, Answer, Finished, InVault, Keep, SecretOut, Then};
 use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::Press;
+
+/// Where a secret went, told once the sheet has saved it (`main`'s toasts of `secret_to_vault` and
+/// `secret_unprotected_now`).
+#[derive(Public, PartialEq, Eq)]
+pub enum Saved {
+    /// The open vault keeps it.
+    InVault {
+        /// The file's name or the key's label.
+        what: Text,
+        /// The vault's name.
+        vault: Text,
+    },
+    /// It waits in the Outbox, unprotected.
+    Waits {
+        /// The names of the files: one, or the shares of a set.
+        names: Vec<Text>,
+        /// An earlier file of one of those names could not be removed.
+        old_stays: bool,
+        /// Where the Outbox's files go.
+        medium: Medium,
+    },
+}
 
 pub(crate) const SCROLL: Anchor = Anchor {
     scope: "device.Secrets.Scroll",
@@ -39,13 +61,12 @@ fn button<'s>(label: Shown<'s>, style: Style, p: faraday_secrets::Press) -> Butt
     }
 }
 
-/// Why the last press changed nothing, in words. An Outbox write the session refused has no
-/// words yet.
-fn answer<'s>(answer: Option<Answer>) -> Option<Block<'s, Press>> {
+/// Why the last press changed nothing, in words.
+fn answer<'s>(answer: Option<&Answer>) -> Option<Block<'s, Press>> {
     let line = match answer? {
         Answer::NoVaultOpen => Text::of(EN.bip85_no_vault_is_open),
-        Answer::VaultRefused(why) => faraday_present::vault_put::put_words(&EN, why, None),
-        Answer::OutboxRefused => return None,
+        Answer::VaultRefused(why) => faraday_present::vault_put::put_words(&EN, *why, None),
+        Answer::OutboxRefused(why) => faraday_present::refused::refusal_words(&EN, why),
     };
     Some(Block::Heading(Shown::made(line)))
 }
@@ -129,7 +150,7 @@ fn keeps<'s>(keep: &Keep, view: &View<'_>) -> Option<Block<'s, Press>> {
 fn out_sheet<'s>(
     out: &'s SecretOut,
     held: InVault,
-    said: Option<Answer>,
+    said: Option<&Answer>,
     view: &View<'s>,
 ) -> DialogModel<'s, Press> {
     let head = if out.ack == Ack::Unknown {
@@ -229,6 +250,27 @@ fn out_sheet<'s>(
         faraday_secrets::Press::Cancel,
     ));
     dialog(blocks, foot)
+}
+
+/// What a finished save says: the secret is in the open vault, or waits for the medium
+/// unprotected. None for an end that saved nothing.
+pub(crate) fn saved(done: &Finished, view: &View<'_>) -> Option<Saved> {
+    match done {
+        Finished::SavedToVault { what } => Some(Saved::InVault {
+            what: what.clone(),
+            vault: faraday_present::vault_put::vault_label(view)
+                .unwrap_or_else(|| Text::of(EN.vaults_vault)),
+        }),
+        Finished::Unprotected { names, old_stays } => Some(Saved::Waits {
+            names: names.clone(),
+            old_stays: *old_stays,
+            medium: view.facts.medium,
+        }),
+        Finished::ToVisit { .. }
+        | Finished::Held(_)
+        | Finished::Cancelled(_)
+        | Finished::Closed => None,
+    }
 }
 
 /// The medium's noun, mid-sentence, for the hold's ask the update hands on.

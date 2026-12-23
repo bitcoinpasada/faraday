@@ -550,6 +550,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::RecordSet(_) if state.moving() => crate::records::moving(id),
         Change::RecordSet(record) => crate::records::record(state, id, record),
         Change::KeepStrings(keep) => crate::records::keep_strings(state, id, keep, cx.compute),
+        Change::TakeString(take) => {
+            crate::records::take_string(state, id, &take, cx.view.vaults.open(), cx.compute)
+        }
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {
@@ -767,6 +770,23 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             if went {
                 state.changed();
                 return fx.out(said(session::Changed::Renamed));
+            }
+            fx
+        }
+        Change::ToFiles(written) => {
+            let moved = state.files.move_to_files(cx.compute, written.0);
+            let went = moved.is_ok();
+            let (over, moved) = match moved {
+                Ok(over) => (over, Ok(())),
+                Err(why) => (None, Err(why)),
+            };
+            let mut fx = answer(id, session::Done::ToFiles(moved));
+            if went {
+                state.changed();
+                fx = fx.out(said(session::Changed::FileCame(written.0)));
+            }
+            if let Some(over) = over {
+                fx = fx.out(said(session::Changed::FileGone(over)));
             }
             fx
         }

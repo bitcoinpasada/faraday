@@ -319,7 +319,8 @@ report "faraday-core reached past its work counts in a dev report's writer (rule
 # repository (except target/ and out/) names faraday-leak-scan outside a
 # dev-dependencies table, `[target.'...'.dev-dependencies]` and
 # `[dev-dependencies.faraday-leak-scan]` included. The crate's own [package]
-# and the workspace's [workspace] members list are not a dependency.
+# and the workspace's [workspace] members list are not a dependency, nor is
+# `[profile.dev.package.faraday-leak-scan]`, how the dev builds compile it.
 leak_scan_outside_dev() {
     awk '
         /^[[:space:]]*\[/ {
@@ -339,6 +340,7 @@ leak_scan_outside_dev() {
 leak_scan_headers() {
     grep -nE '^[[:space:]]*\[.*faraday-leak-scan' "$@" \
         | grep -vE 'dev-dependencies\.faraday-leak-scan\]' \
+        | grep -vE ':\[profile\.dev\.package\.faraday-leak-scan\]$' \
         | sed -E 's/^([^:]*):[0-9]+:[[:space:]]*(.*)$/\1: faraday-leak-scan in \2/'
 }
 # shellcheck disable=SC2046 # the manifest list is split on purpose

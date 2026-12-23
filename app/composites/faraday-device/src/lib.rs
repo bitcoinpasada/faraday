@@ -53,6 +53,7 @@ pub use msg::{Msg, Out, Press};
 pub use osk::{Osk, OskAct};
 pub use present::{Stays, anchor, body, notices, over};
 pub use published::PublishedPress;
+pub use sheet::Saved;
 pub use state::State;
 pub use update::Refusal;
 

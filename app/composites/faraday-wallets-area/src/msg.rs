@@ -90,6 +90,8 @@ pub enum Msg {
     SpendCode(bool, faraday_port::bytes::Bytes),
     /// Add a key, opened for Spend from a backup, has its seed: its page opens again.
     SpendCame(faraday_restore::Fingerprint),
+    /// The codex32 string a backup's round asked for is kept with its key: the round goes on.
+    StringKept,
     /// Spend from a backup asks Add a key or the seeds sheet for a seed or its passphrase.
     SpendAsks(faraday_spend_backup::Ask),
     /// The scan sheet's Type the words: the child that asked for the scan goes on to it.
@@ -140,6 +142,16 @@ pub enum Msg {
     /// code: Add a key's form opens with it in, for the slot (`Out::SlotPart`).
     #[withheld]
     SlotPart(u8, SecretText),
+    /// Public files put a file made for this wallet in the Outbox: the wallet's backup flow, past its
+    /// lock, takes it for the plan's file of the name (`docs/BACKUP-FLOW.md` §10.2).
+    PublicWent {
+        /// The wallet.
+        wallet: faraday_kernel::WalletId,
+        /// The file's name.
+        name: faraday_text::Text,
+        /// Which file of the Outbox it is.
+        file: faraday_kernel::FileId,
+    },
     /// Back up was begun on a wallet, wherever it was begun: Make a new wallet no longer takes the
     /// wallet back, and the wallet's backup flow answers with the marks it carried across its lock
     /// (`docs/BACKUP-FLOW.md` §10.2).
@@ -148,6 +160,8 @@ pub enum Msg {
         wallet: faraday_kernel::WalletId,
         /// The wallet's descriptor checksum, which the flow knows the wallet by.
         checksum: faraday_text::Text,
+        /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+        same: faraday_text::Text,
     },
     /// The key a seed or a share read on the Scan of this key slot (from 0) of Make a new wallet
     /// loaded: it fills the slot.
@@ -627,6 +641,11 @@ pub enum Out {
     /// Set the time, the page shown kept to come back to: the wallet card's, in I moved every
     /// coin's place while the clock is not checked (`docs/BACKUP-FLOW.md` §18.4).
     SetTime,
+    /// Add a key opens, on this key form's code where one is told: a backup's round types back what
+    /// its copy lacks.
+    AddKey(Option<u8>),
+    /// Add a key opens for the one codex32 string a backup's round lacks, its key loaded.
+    TypeString(faraday_kernel::session::WantedString),
     /// The vaults' sheet of the seeds they keep with no passphrase, over the page shown, for this
     /// wallet: the chart's Load with a passphrase (F62).
     VaultSeeds(faraday_kernel::WalletId),

@@ -1163,14 +1163,15 @@ macro_rules! words_common {
     secrets_keys: "keys",
     /// Text in `offer_seed`.
     secrets_a_wallet_s: "A wallet's seed",
-    /// Toast in `secret_to_vault`.
-    secrets_no_vault_open: "No vault is open",
     /// Toast in `secret_to_vault`. `{}`: `out.name`, `vault`.
     secrets_saved_to_vault: "{} is in {}",
     /// Text in `secret_unprotected`. `{}`: `name`, `self.medium.for_the()`.
     secrets_waits_unprotected: "{} waits {}, unprotected",
     /// Text in `vault_stick_save_write`: more than one file, one of them a seed. `{}`: how many, `self.medium.for_the()`.
     secrets_wait_unprotected: "{} files wait {}, unprotected",
+    /// After `secrets_waits_unprotected` or `convert_shares_wait`: an earlier file of the same name
+    /// could not be removed.
+    secrets_old_stays: "An earlier file of the same name could not be removed",
     // ----- secureboot (faraday-core/src/secure_boot/mod.rs) -----
     /// Toast in `sb_enrol`.
     secureboot_this_computer: "This computer's clock is not known",

@@ -1,7 +1,7 @@
 # The backup flow
 
 **Kind:** Spec
-**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); main's text, not yet checked against next's features except §10.2 (the plan, the checklist, the sticks and the public files), §15.8, §18.4, §18.5, §4.4 and §8 for Secure Boot keys, and §9's rows 4 and 5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** Make a new wallet and Restore ask the vault question first, always, with the warning (Restore also when begun from a description), but Lock and start again and the resume after a lock are not built (§10.2, §11, F351); the backup flow's cards each ask one thing already; the loaded wallets and sticks a card lists stand inside Your choices under the choices made once F351 is built (`docs/FLOW-CONTAINER.md` §8.1); §18.4's sheets and small-panel page (its Open line); §15.8's key loaded out of the very vault the copy takes it from still counts as held; main's text, not yet checked against next's features except §10.2 (the plan, the checklist, the sticks and the public files), §15.8, §18.4, §18.5, §4.4 and §8 for Secure Boot keys, and §9's rows 4 and 5: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Decided by the owner (`docs/DECISIONS.md` F31; the plan by place F35,
 the backup board F37).
@@ -308,7 +308,7 @@ own row, in the order the person chooses, and unlocks nothing by itself
   does the other rows' presses are dimmed; a file found to be an older
   copy stays locked, as **Keep locked** leaves it, until the flow asks
   **Open this copy?** itself (§4.2);
-- each new vault: **Create {vault}**, Make a new vault (decision 21's
+- each new vault: **Make {vault}**, Make a new vault (decision 21's
   Size, Name and passphrase), its own passphrase, once per vault of the
   plan. Where only Create applies (no vault found on the sticks, none
   open in memory), Make a new vault opens for the first new vault by
@@ -327,7 +327,10 @@ own row, in the order the person chooses, and unlocks nothing by itself
   proved, and the stick the file was pressed from goes back to a new vault
   beside its files) and offers **A new vault beside it** (the plan's vault becomes new, written beside that
   file at step 6) or **Use another stick** (back to step 2 for that
-  place, which locks first when a vault is already open).
+  place, which locks first when a vault is already open);
+  in the round after the lock (§15.8) it offers neither, since the plan would
+  forget a vault that is sealed and on its sticks: a vault the round adds comes
+  off the plan again on the board.
 
 ### 4.4 Make the key
 
@@ -693,10 +696,20 @@ and matched. A write made on the stick visit page does not count
   codex32 string, a Krux code, the description, a share, the software's
   own file) is not made on next yet (§17.12 item 6): Make the checklist and
   **Lock and write** refuse it, naming the file. Past the lock the flow
-  asks again: a stick owed a file, one whose file has left the Outbox and
-  one with nothing to write are refused with the reason and never read
-  written, in a line kept over a lock either, and no key is let go while
-  the plan is owed a file.
+  asks again: a stick owed a file, one whose file is gone, one whose seed's
+  file is no longer marked a secret and one with nothing to write are
+  refused with the reason and never read written, in a line kept over a
+  lock either, and no key is let go while the plan is owed a file. A public
+  file or sheet goes over with its SHA-256, kept over a lock, and other
+  bytes under its name are refused too; made again on the wallet's own
+  Public files, which past the lock makes with the plan's answers (as many
+  keys left off each split sheet), it is the plan's from then on. At Done
+  every file written moves from the Outbox to Files, the vaults with them,
+  each in place of older copies of the same vault there:
+  the next lock drops a seed's file there, and a copy deleted off its stick
+  is written again from there. A seed's file is taken from Files only where
+  the backup itself moved it there: another of its name, come in from a
+  stick, is not it.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and
   the item and Lock and write with it, for an open vault that holds a seed
   or a passphrase only another vault of the plan is to hold ("Home holds
@@ -1276,23 +1289,25 @@ filled, sealed and written (§10.2), in a round of the flow
   were sealed (`vaults::SealedCopy`, the flow's `sealings.rs`). One
   sealed without something, a key deleted from the vault after Lock and
   write, is written to no stick, its sticks count as not written, so no
-  held key is released, and the stick put in says "Vault 1 was locked
-  without this: Seed b2e35a7d. Unlock it, put that back in and lock it
-  again", which is the way on.
+  held key is released, and the flow goes back to its Vaults card, which
+  says "Vault 1 was locked without this: Seed b2e35a7d. Unlock it, put
+  that back in and lock it again": the round's **Copy the key** puts it
+  back, and a vault filled by hand and locked again counts the same.
 - Then the flow goes on to its lock and writes those vaults' sticks
   again. A lock during the round resumes on its Vaults card (§9).
+- The public files go to the stick the changed plan names for them, and
+  what each stick is owed is worked out of that plan again: a stick given
+  other files than it had is written again.
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
-  person's marks: Back up opened again after the lock reads them done. Not
-  what was checked or skipped of a seed's codex32 strings, which stands
+  person's marks. Not what was checked or skipped of a seed's codex32 strings, which stands
   for the strings of the key it was typed beside and goes with it
   (`docs/CODEX32.md` §9.4): they are typed again, as on `main`. Nor is
   any vault, as on `main` (`backup_vault_fits`): its item is done by what
-  it holds and never by a mark, so after a lock each is to be unlocked
-  and saved into again, which writes nothing where it lacks nothing. One
-  locked by itself before the lock counts by what it was last seen to
-  hold, but where the plan puts a string, a share or a passphrase alone
-  there it is done only while it is open.
+  it holds and never by a mark. One locked by itself before the lock
+  counts by what it was last seen to hold, but where the plan puts a
+  string, a share or a passphrase alone there it is done only while it
+  is open.
 - The plan such a change is read against is the one the flow keeps
   across the lock: the shape Lock and write handed over (each seed with
   whether it is here, has a passphrase, is kept as shares, and is
@@ -1307,18 +1322,57 @@ filled, sealed and written (§10.2), in a round of the flow
   a digest of each share of the description a vault keeps, and nothing
   of its text: a plan that splits it another way after the lock drops
   them, and a vault that takes such a share is not sealed for the backup
-  until the copy tells them again. **Open:** on
-  next the flow takes such a change (`faraday-backup-flow`'s
-  `wallet_edit.rs`: `Own::Plan`, with the refusals below), and no board
-  sends one yet. **Copy the key** is built for a
-  GPG key's and Secure Boot keys' round: their record is copied from an
+  until the copy tells them again. The change is made on the flow's plan
+  card, or on Back up's board where the wallet is loaded again
+  (`faraday-backup-flow`'s `wallet_edit.rs`, with the refusals below).
+  Back up shows the plan the flow keeps and no other: it is told it when
+  begun on the wallet and at each change (`Out::PlanNow`), sends its own
+  changes there (`Own::Plan`), and shows one once the flow has taken it.
+  With the wallet's keys in another order the plan's seeds are numbered
+  otherwise, and Back up's board refuses every change. **Copy the key** is built for a
+  GPG key's and Secure Boot keys' round (their record is copied from an
   open vault the key was made in into the round's vaults, every one or
-  none (`vaults::PutEvery` with `EveryKey::From`). For a wallet's round
-  the vault owner's half is built (`vaults::WalletCopy`: each seed, the
-  description and the plan, into every added vault or none), and no card
-  gives it yet; its shares, passphrases kept alone and codex32 strings,
-  "{seed} is kept only on paper", **Add the key from its copy** and
-  **Type share D** are not built.
+  none: `vaults::PutEvery` with `EveryKey::From`) and for a wallet's
+  (`vaults::WalletCopy`: seeds, the description and the plan, shares,
+  passphrases kept alone and codex32 strings, `round_copy.rs`). Where it
+  stops for what no open vault holds, the card names it with **Add the
+  key from its copy** or **Type share D from its copy**, each of which
+  opens Add a key; the string is taken alone where its key is loaded
+  (`docs/CODEX32.md` §9.5), and otherwise comes with the key its set
+  makes. The description comes from an open vault, a wallet file in Files
+  or the wallet loaded, and the plan from an open vault or, where none has
+  it any more, from what the flow keeps.
+- What the plan took out of a vault goes from it only where the copy
+  sees it held elsewhere: in another open vault, with a key loaded, in
+  what the copy puts into another vault, or, for a passphrase, on the
+  paper it was typed back from before the lock: that paper's item was done
+  when the checklist last listed it, and nothing but the removal of its
+  key happened since (one the plan moves while its key is here stays
+  done). One not done, never listed, or moved by the plan
+  once its key was gone is no place. A key loaded out of that same vault,
+  as an unlock from Files loads it, still counts as held (**open**: it is
+  no place that lasts). `main` asks none of this and takes the thing out:
+  the difference is on purpose. A seed's words and its
+  passphrase may be held in two places. So a passphrase moved to another
+  vault, or taken off a vault while it is on paper too, leaves its seed's
+  vault with the words alone. What nothing else is seen to hold stops the
+  copy, which names it and the vault and changes nothing: "Passphrase of
+  b2e35a7d stays in Home: nothing else here holds it"; the vault that has
+  it is unlocked, or the key added from its copy. The Vaults card asks for
+  that vault where the plan has one. What the vault held before the backup
+  is never taken out. A codex32 string is never replaced: a vault that
+  holds another under the name of the plan's stops the copy, which names
+  both the string and the vault (`docs/CODEX32.md` §9.5). All of this is
+  looked for before anything is asked to be typed.
+- A vault that is to keep the plan while no open vault has it, and no
+  description is here to write it from, stops the copy with that: the
+  vault that has the plan is unlocked, the wallet loaded, or the plan
+  taken off that vault.
+- A vault locked with something the plan took out of it since is no copy
+  of the plan's vault, whoever locked it: the card says what it was locked
+  with, and it is filled again. What a vault was sealed with is worked out
+  from the plan at each seal, so a change back is a change too; and one
+  that **Copy the key** filled counts as sealed only once a lock sealed it.
 - What the copy of a wallet does (`faraday-vaults` `wallet_copy.rs`): a
   passphrase seed kept apart, loaded here with its passphrase and held by
   no vault, has its words alone saved to the vault added. A vault that
@@ -1349,7 +1403,9 @@ not. To change them the person finishes this backup's writes and runs
 **Back up** again on the wallet, a backup of its own (owner,
 2026-10-15). While a backup of the wallet is past its lock and not done,
 Back up's checklist and its Lock and write never replace that backup's
-plan. Back up begun on the wallet then is told so by the wallet's flow,
+plan: **Make the checklist** and **Lock and write** are refused with "This
+backup is past its lock; finish the writes, then Back up again", and
+nothing is saved into an open vault. Back up begun on the wallet then is told so by the wallet's flow,
 with what its checklist had marked done at Lock and write, which stays
 done (built: Back up's `Out::Begun`, the flow's `Out::MarksKept`, Back
 up's `Own::MarksKept`).
@@ -1363,6 +1419,10 @@ itself put into that vault. Refused, with the plan left as it was:
   of another wallet ("Another wallet in Vault {n} uses this key; take it
   out from the vault's contents"): a hidden wallet on the same words with
   a passphrase kept apart cannot be told from the records;
+- taking a seed, or its passphrase, off the last place of the plan that
+  keeps it, whether or not its key is still held ("This is the last place
+  that keeps this seed or passphrase; move it to another vault instead"),
+  as Make the checklist refuses such a plan before the lock;
 - any change while a stick is being written.
 
 A key made here is released only when the sticks actually written hold
@@ -1557,9 +1617,9 @@ of the zone's row below. While the board takes changes (Customize
 backup, §17.6) a placed chip shows its forms as small toggles on the
 chip itself ("◉ 9a6a2580 [✓ Words] [✓ SeedQR] ×"; the description's
 Text, QR or File, whichever its zone allows): one tap turns a form on or
-off, and the last form on stays on. Where the toggles do not fit beside
-the name they wrap to a line under it. There is no forms popup (owner,
-2026-10-19). On the read-only board the chip reads its forms as text
+off, and the last form on stays on. The toggles stand under the name and
+wrap at the chip's width, never past its box, each row a press target
+tall. There is no forms popup (owner, 2026-10-19). On the read-only board the chip reads its forms as text
 ("9a6a2580 · Words · SeedQR"), with no toggles. Where a lock wrote the
 description's text file in the picture's place (the key waited for its
 backup), the board that takes changes says so on each of the
@@ -2257,7 +2317,8 @@ the visible way to place, move, copy and take off without dragging.
    own press target; the rest of the chip drags or selects as today.
    A chip is a row as tall as the touch-target floor (48 dp; 44 dp on
    the 2.8-inch's compact and short layout, F188), so its ⋮ and × take a
-   full press with the chips stacked.
+   full press with the chips stacked. A vault's ⋮ and × are as wide as
+   they are tall.
    Not shown on the read-only board (before Customize backup).
 2. **A list chip's ⋮: Add to…**, one menu listing every box that can
    take the item, grouped under each place's name (as the place is

@@ -226,6 +226,11 @@ pub trait Root: Sized + 'static {
     fn unlock_left(&self) -> Option<Addr<Self>> {
         None
     }
+    /// The vault owner opened Make a new vault for the page shown (`Top::VaultsAndBack`): the
+    /// message that keeps the page and shows Vaults. Default `None`: the page stays.
+    fn vaults_and_back(&self) -> Option<Addr<Self>> {
+        None
+    }
     /// A page short of a key of this wallet asks for the seeds the open vaults keep with no
     /// passphrase (`Top::VaultSeeds`): the message that opens the vault owner's sheet of them over
     /// the page. Default `None`: no sheet opens.
@@ -273,6 +278,11 @@ pub trait Root: Sized + 'static {
     /// where it was on screen (`docs/STARTER.md` §3.1d).
     fn keeps_pressed(&self, _tops: &Tops<'_, Self>) -> bool {
         false
+    }
+    /// A control of the last frame was pressed, and its message `to` is about to be sent: a message
+    /// that goes before it (the bar's menu put away, 06 S17). Default `None`.
+    fn before_press(&self, _tops: &Tops<'_, Self>, _to: &Addr<Self>) -> Option<Addr<Self>> {
+        None
     }
     /// The window's close button, as a message (desktop roots), told the top states as the keys are.
     fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>>;

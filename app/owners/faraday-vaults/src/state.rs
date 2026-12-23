@@ -992,6 +992,10 @@ pub struct State {
     /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
     #[lock(session)]
     pub(crate) flow_live: faraday_kernel::Waiting,
+    /// The **Make {vault}** a backup flow has out (`vaults::FlowCreate`), until the vault is made,
+    /// its form or the vault pages are left, or a second ask takes its place.
+    #[lock(public)]
+    pub(crate) flow_create: Option<faraday_kernel::ChangeId>,
     /// Unlock was asked by a page that is shown again once the vault is open
     /// (`VaultAsk::UnlockAndBack`), until that or until the vault pages are left.
     #[lock(public)]
@@ -1060,6 +1064,7 @@ impl State {
             import_ask: None,
             import_live: faraday_kernel::Waiting::default(),
             flow_unlock: None,
+            flow_create: None,
             flow_live: faraday_kernel::Waiting::default(),
             scan: faraday_kernel::Waiting::default(),
             scan_by: None,

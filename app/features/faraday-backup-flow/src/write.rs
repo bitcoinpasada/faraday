@@ -5,7 +5,9 @@
 //! that stick's files (F203).
 
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{Release, TakeFile, WaitingItem};
+use faraday_kernel::session::{
+    FileKind, FileView, Release, RemoveFile, TakeFile, ToFiles, WaitingItem,
+};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, Public, Underway, View};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
@@ -49,6 +51,10 @@ pub struct Sending {
     pub name: Text,
     /// A vault's SHA-256 as sealed: the bytes taken must have it. `None` for a plain file.
     pub sealed: Option<[u8; 32]>,
+    /// A wallet's public file's SHA-256 as it was handed over: the bytes taken must have it.
+    pub is: Option<[u8; 32]>,
+    /// The file holds a secret: no hash of it is kept.
+    pub secret: bool,
     /// Its length, where known.
     pub len: u64,
     /// What its write does where its name is taken.
@@ -109,10 +115,8 @@ pub(crate) fn beside_name(name: &str, listing: &[(Text, u64)]) -> Text {
 
 /// The length of the Outbox file `name`, where the session holds it.
 pub(crate) fn outbox_len(name: &str, view: &View<'_>) -> u64 {
-    view.session
-        .outbox()
-        .iter()
-        .find(|f| f.name.as_str() == name)
+    let mut out = view.session.outbox().iter();
+    out.find(|f| f.name.as_str() == name)
         .and_then(|f| view.session.file_len(f.id))
         .map_or(0, |n| n as u64)
 }
@@ -157,8 +161,8 @@ impl BackupFlow {
     /// The files the stick of `slot` takes, the vaults first: each vault as sealed, then its
     /// own files and the files its write carries last. A public file never goes with a secret
     /// one: that is refused with the secret file's name. A stick for which the plan keeps a file the
-    /// flow does not have, one whose file has left the Outbox and one with nothing to take are refused
-    /// too: none of them is ever written.
+    /// flow does not have, one whose file is gone or whose seed's file is marked no secret, and one
+    /// with nothing to take are refused too: none of them is ever written.
     pub(crate) fn sends(&self, slot: usize, view: &View<'_>) -> Result<Vec<Sending>, Problem> {
         let mut out = Vec::new();
         for v in self.vaults_of(slot) {
@@ -168,6 +172,8 @@ impl BackupFlow {
                 out.push(Sending {
                     name: s.name.clone(),
                     sealed: Some(s.sha),
+                    is: None,
+                    secret: false,
                     len: s.len as u64,
                     taking,
                 });
@@ -193,17 +199,34 @@ impl BackupFlow {
         }
         let public = plain.iter().any(|n| self.public.contains(n));
         for n in plain {
-            let outbox = view.session.outbox();
-            let Some(file) = outbox.iter().find(|f| f.name == n) else {
+            let Some(file) = self.file_out(&n, view) else {
                 return Err(Problem::FileGone(n));
             };
             if public && file.secret {
                 return Err(Problem::PublicSecret(n));
             }
+            let secret = file.secret;
+            let is = match &self.wallet {
+                Some(w) if self.public.contains(&n) => {
+                    let handed = w.public.iter().find(|(name, _)| *name == n);
+                    let handed = handed.map(|(_, sha)| *sha);
+                    // One of Files has no hash here: its bytes are asked as they are taken.
+                    let other = |now: [u8; 32]| Some(now) != handed;
+                    if handed.is_none() || view.session.file_sha(file.id).is_some_and(other) {
+                        return Err(Problem::Replaced(n));
+                    }
+                    handed
+                }
+                // A seed's file: its name says which seed, and its mark that the person let it out.
+                Some(_) if !secret => return Err(Problem::Replaced(n)),
+                _ => None,
+            };
             out.push(Sending {
-                len: outbox_len(&n, view),
+                len: view.session.file_len(file.id).map_or(0, |n| n as u64),
                 name: n,
                 sealed: None,
+                is,
+                secret,
                 taking: Taking::Beside,
             });
         }
@@ -501,13 +524,7 @@ impl BackupFlow {
         let Some(next) = w.queue.first() else {
             return self.settle_written(cx);
         };
-        let Some(file) = cx
-            .view
-            .session
-            .outbox()
-            .iter()
-            .find(|f| f.name == next.name)
-        else {
+        let Some(file) = self.file_out(&next.name, &cx.view) else {
             return self.stop(Problem::NotChecked);
         };
         let at = At {
@@ -567,6 +584,9 @@ impl BackupFlow {
         };
         if next.sealed.is_some_and(|s| s != sha) {
             return self.stop(Problem::NotChecked);
+        }
+        if next.is.is_some_and(|s| s != sha) {
+            return self.stop(Problem::Replaced(name));
         }
         let mut copies = Vec::new();
         if next.sealed.is_some() {
@@ -743,7 +763,10 @@ impl BackupFlow {
         };
         if let Some(at) = w.pending.iter().position(|(n, _)| *n == meant) {
             let (_, sha) = w.pending.remove(at);
-            w.done.push((name.clone(), sha));
+            // What is kept of the write says nothing of a secret (BACKUP-FLOW §17.13).
+            let secret = w.queue.first().is_some_and(|s| s.secret);
+            w.done
+                .push((name.clone(), if secret { [0; 32] } else { sha }));
         }
         let (slot, len) = (w.slot, w.queue.remove(0).len);
         w.vaults_open.retain(|n| *n != meant);
@@ -804,7 +827,9 @@ impl BackupFlow {
         let asked = |r: &Reading| {
             matches!(r.problem, Some(Problem::NotWhole(..))) || r.bound && Some(r.slot) == slot
         };
-        let again = self.live.writing.is_none() && self.live.reading.as_ref().is_some_and(asked);
+        // While the round fills a vault the stick waits, with what this flow wrote to it.
+        let at_write = self.step == Step::Write && self.live.writing.is_none();
+        let again = at_write && self.live.reading.as_ref().is_some_and(asked);
         let was = again.then(|| self.live.reading.take()).flatten();
         let fx = self.sticks_at_write(cx);
         // The computer lists a stick as it was put in: what this flow wrote to it since is known here.
@@ -898,6 +923,45 @@ impl BackupFlow {
             if ours {
                 fx = fx.change(Release(*id), (), |(), ()| FlowMsg::Own(Own::Released));
             }
+        }
+        fx
+    }
+
+    /// The file `name` a stick is written from: in the Outbox, or in Files, where a backup that is done
+    /// has moved it (`written_to_files`). A secret one of Files is taken only where this flow moved it
+    /// there: nothing else tells a seed's file from another of its name, an old or damaged copy that
+    /// came in from a stick, say.
+    fn file_out<'v>(&self, name: &str, view: &'v View<'_>) -> Option<&'v FileView> {
+        let mut out = view.session.outbox().iter();
+        out.find(|f| f.name.as_str() == name).or_else(|| {
+            let mut files = view.session.inbox().iter();
+            files
+                .find(|f| f.name.as_str() == name && (!f.secret || self.live.moved.contains(&f.id)))
+        })
+    }
+
+    /// The backup is done: every file it wrote moves from the Outbox to Files (`main`'s
+    /// `flow_finish`), where the next lock drops a secret and a copy deleted off its stick is
+    /// written again from.
+    pub(crate) fn written_to_files(&mut self, view: &View<'_>) -> FlowFx<BackupFlow> {
+        let wrote = |n: &Text| {
+            self.sealing.iter().any(|s| s.name == *n)
+                || self.public.contains(n)
+                || self.slots.iter().any(|s| s.files.contains(n))
+        };
+        let mut fx = FlowFx::<BackupFlow>::none();
+        let outbox = view.session.outbox().iter();
+        let written: Vec<_> = outbox.filter(|f| wrote(&f.name)).collect();
+        for f in written {
+            // An older copy of the vault, under any name, would be there to unlock by mistake.
+            let inbox = view.session.inbox().iter();
+            for old in
+                inbox.filter(|o| o.kind == FileKind::Vault && view.vaults.same_vault(o.id, f.id))
+            {
+                fx = fx.change(RemoveFile(old.id), (), |(), _| FlowMsg::Own(Own::Released));
+            }
+            self.live.moved.push(f.id);
+            fx = fx.change(ToFiles(f.id), (), |(), _| FlowMsg::Own(Own::Released));
         }
         fx
     }

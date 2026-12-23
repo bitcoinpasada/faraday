@@ -40,6 +40,8 @@ pub(crate) struct Fixture {
     pub(crate) read_only: bool,
     /// A file read back has its first byte changed.
     pub(crate) flips: bool,
+    /// How many writes it has room for.
+    takes: usize,
     /// The names it was asked to write, in order.
     pub(crate) writes: Vec<(String, OnTaken)>,
 }
@@ -65,6 +67,7 @@ impl Fixture {
             volume: Some(volume),
             read_only: false,
             flips: false,
+            takes: usize::MAX,
             writes: Vec::new(),
         }
     }
@@ -78,6 +81,7 @@ impl Fixture {
             volume: None,
             read_only: false,
             flips: false,
+            takes: usize::MAX,
             writes: Vec::new(),
         }
     }
@@ -91,6 +95,13 @@ impl Fixture {
                 .unwrap();
             v.flush().unwrap();
         }
+        f
+    }
+
+    /// A FAT32 stick that runs full after its first write.
+    pub(crate) fn one_file_left(id: &'static str, label: &'static str) -> Fixture {
+        let mut f = Fixture::fat(id, label, &[]);
+        f.takes = 1;
         f
     }
 
@@ -177,6 +188,9 @@ impl Fixture {
         if self.read_only {
             return Err(Failure::ReadOnly);
         }
+        if self.writes.len() > self.takes {
+            return Err(Failure::NoRoom);
+        }
         let there = self.file(name);
         let v = self.volume.as_mut().ok_or(Failure::NotFat)?;
         let put = |v: &mut Volume<Vec<u8>>, n: &str| -> Result<Written, Failure> {
@@ -229,8 +243,21 @@ impl Desk {
     /// Runs `fx` and everything it leads to: asks to the stick, takes from the Outbox, jobs
     /// inline, until the flow asks nothing more.
     pub(crate) fn run(&mut self, f: &mut BackupFlow, fx: FlowFx<BackupFlow>, cx: &Ctx<'_>) {
+        self.run_to_write(f, fx, cx, usize::MAX);
+    }
+
+    /// As [`Desk::run`], stopped once the stick has taken `writes` writes, the last not read back.
+    pub(crate) fn run_to_write(
+        &mut self,
+        f: &mut BackupFlow,
+        fx: FlowFx<BackupFlow>,
+        cx: &Ctx<'_>,
+        writes: usize,
+    ) {
         let mut todo = vec![fx];
-        while let Some(fx) = todo.pop() {
+        while self.stick.writes.len() < writes
+            && let Some(fx) = todo.pop()
+        {
             let s = seen(fx);
             let mut msgs = Vec::new();
             for a in s.asks {
@@ -239,8 +266,13 @@ impl Desk {
             }
             for c in s.changes {
                 let (what, reply) = changed(c);
+                // At Done the files written move to Files.
+                if let AnyChange::Session(session::Change::ToFiles(_)) = what {
+                    msgs.push(reply(Done::Session(session::Done::ToFiles(Ok(())))).0);
+                    continue;
+                }
                 let AnyChange::Session(session::Change::TakeFile(take)) = what else {
-                    panic!("the flow changed something other than a take");
+                    panic!("the flow changed something other than a take or a move to Files");
                 };
                 let name = outbox_name(cx, take.0);
                 let bytes = self

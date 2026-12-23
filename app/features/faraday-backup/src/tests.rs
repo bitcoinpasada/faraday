@@ -42,6 +42,7 @@ mod old_share_destroyed;
 #[cfg(test)]
 mod old_support;
 mod paper_only_words_alone;
+mod plan_of_the_flow;
 mod plans_differ;
 // The quick paper backup's tests press the container's Continue: each file is a test file of its
 // own to the layer lints, as the crate's `#[cfg(test)]` modules are.
@@ -161,6 +162,11 @@ impl session::Read for Held {
     }
     fn outbox(&self) -> &[session::FileView] {
         &self.outbox
+    }
+    /// A file's hash says which file it is.
+    fn file_sha(&self, id: faraday_kernel::FileId) -> Option<[u8; 32]> {
+        let at = self.outbox.iter().position(|f| f.id == id)?;
+        Some([at as u8 + 1; 32])
     }
     fn seeded(&self) -> bool {
         false

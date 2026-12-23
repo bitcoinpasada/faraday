@@ -1,7 +1,7 @@
 # Secret leaks: tests that fail on a secret left in live memory or on screen
 
 **Kind:** Spec
-**Open:** no domain crate has its `tests/leak.rs` yet, so no secret type is tested to wipe on drop (§1 point 3); nor has the stick adapter, for its frame copies at exit; the leak crate's match over the device composite's features (§4) is not written, so a feature can hold a secret with no flow; ten reveals have no flow yet and are named in `lint-leak-reveals`' list of gaps; the screens check runs only over the tours written, and only the settings tour is; `lint-secrets` and `costs-lint` (§6) run in `lint-carried` and do not pass on next yet.
+**Open:** no domain crate has its `tests/leak.rs` yet, so no secret type is tested to wipe on drop (§1 point 3); nor has the stick adapter, for its frame copies at exit; the screens check runs only over the tours written, and only the settings tour is; `lint-secrets` and `costs-lint` (§6) run in `lint-carried` and do not pass on next yet.
 
 Faraday keeps its secrets in types that wipe on drop (`Secret`, `SecretText`, `Zeroizing`,
 `faraday-keys`' holders, `docs/KEYS.md`), and the lints keep heap text out of the files that hold
@@ -47,6 +47,8 @@ goes to the system allocator, and the extra work is done on the calling thread:
 - **Live blocks** of the armed threads are listed by address and size only, never a copy of their
   contents, in a table fixed in the binary that allocates nothing. `Leak::live` searches them for
   each form while the other armed threads are idle or ended.
+- **A listed block starts as zeros**, so what an earlier block left in the same place is not taken
+  for something the app holds, in the part of the new block nothing was written to.
 - **One drop.** `Leak::drop_checked(value)` drops the one value it is given and reports a form in a
   block that drop freed. It is the only place a freed block is read.
 - **A scan is a byte search**, not a parse: each form is looked for at every offset.
@@ -80,7 +82,7 @@ are long and unusual, so no form matches by chance; a PIN is looked for only in 
 
 | What | Where |
 |---|---|
-| A flow's secret is not live after a lock, nor drawn after its screen is left | the leak crate, `tools/faraday-leaks/tests/leaks/flows.rs` |
+| A flow's secret is not live after a lock, nor drawn after its screen is left | the leak crate, `tools/faraday-leaks/tests/leaks/` (`flows.rs`; `made.rs`, what is made; `typed.rs`, what is typed) |
 | Every reveal has a flow that ends clean | the leak crate's `tests/leaks/reveals.rs` |
 | A Faraday secret type wipes on drop | the type's domain crate: `tests/leak.rs`, the allocator as a dev-dependency |
 | The stick adapter's frame copies wipe at exit (rule P13) | the stick adapter's `tests/leak.rs` |
@@ -92,11 +94,14 @@ flow presses drawn controls as a person would, plants its secret, and ends by le
 closing an eye or locking; a lock is the runtime's own (hide, `at_lock`, the model dropped,
 `docs/AT-LOCK.md` §5), and the scan then runs over the thread's live blocks. A flow of a Faraday Demo
 or Starter lock, which rebuilds the model in process, scans after the rebuild as well. A flow's
-header Invariant names the flow ("A seed typed in Add a key is not live after a lock").
+header Invariant names the flow ("A seed typed in Add a key is not live after a lock"). A secret let
+out to a file is in the Outbox a lock keeps, by design: there the flow finds it in that file and in
+nothing else the lock kept, lets the fixtures go with what they were handed, and scans what is left
+(`only_in_the_outbox`).
 
 **Every reveal.** Each reason a secret leaves the store (`faraday_keys::Reveal`, and the `Part` of
 the three that carry one) has an arm in `tests/leaks/reveals.rs`, which matches with no wildcard
-and names the flows of `flows.rs` that reach it (rule TS19). `tools/lint-leak-reveals.py` fails on a
+and names the flows that reach it (rule TS19). `tools/lint-leak-reveals.py` fails on a
 variant with no arm, an arm with no flow, and a flow name that is no running test; a reveal the app
 asks that has no flow yet is named in its `GAPS` with why, and the lint fails once it gets one, so
 the entry is removed. The lint holds the names, not the reach: a flow renamed fails it, a flow that
@@ -115,8 +120,8 @@ value whose call was mapped or counted on the way, so a flow of this file's list
 it does not. `--self-test` plants each case in a tree of its own and fails when a plant is let
 through or the clean copy is refused.
 
-**Every feature that holds a secret** has a flow: the leak crate's `flows` match over the device
-composite's features has no wildcard arm, so a new feature does not compile there until it has a
+**Every feature that holds a secret** has a flow: the leak crate's match over the device
+composite's features (`tests/leaks/areas.rs`) has no wildcard arm, so a new feature does not compile there until it has a
 flow or a line saying it holds no secret (rule TS18). This carries `main`'s match over its areas.
 
 The update tests of A12 (nothing held after `at_lock`) stay beside the flows: they hold the state's
@@ -223,7 +228,7 @@ Held by `just` and the tests:
   (`tools/lint-leak-reveals.py`, with its `--self-test`);
 - a secret type follows §6, through the compiler, clippy, `costs-lint` and `lint-secrets`;
 - a manifest never lists `faraday-leak-scan` outside a `dev-dependencies` table (`lint-secrets`,
-  rule 6);
+  rule 6; how the dev builds compile it, in the root manifest's dev profile, is no dependency);
 - the screens check runs over every tour (rule TS16).
 
 Read by whoever changes or reviews the area, from the checklist in `docs/KEYS.md`:

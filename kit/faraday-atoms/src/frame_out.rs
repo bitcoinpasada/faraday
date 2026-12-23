@@ -53,6 +53,8 @@ pub struct FrameOut<R: Pressed> {
     /// The lines of the fields whose owner keeps the caret, each with the edges it drew its
     /// characters at: what a press on one turns into a place for the caret (`place_at`).
     pub placing: Vec<crate::field::FieldAt<R>>,
+    /// The area that takes the pointer's moves (`move_over`), where the frame drew one.
+    pub moves: Option<crate::moves::Moves<R>>,
     /// The press of the routed field of the top layer drawn focused, which typing goes to while
     /// the focus ring is on no field.
     pub drawn_focus: Option<R>,

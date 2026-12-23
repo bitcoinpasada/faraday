@@ -130,6 +130,9 @@ pub trait Root: Sized + 'static {
     /// (`Top::UnlockLeft`): the message that shows that page again. Default `None`: the person
     /// stays on the vaults.
     fn unlock_left(&self) -> Option<Addr<Self>> { None }
+    /// The vault owner opened Make a new vault for the page shown (`Top::VaultsAndBack`): the
+    /// message that keeps the page and shows Vaults. Default `None`: the page stays.
+    fn vaults_and_back(&self) -> Option<Addr<Self>> { None }
     /// A page short of a key of this wallet asks for the seeds the open vaults keep with no
     /// passphrase (`Top::VaultSeeds`): the message that opens the vault owner's sheet of them over
     /// the page. Default `None`: no sheet opens.
@@ -322,6 +325,10 @@ pub enum Top {
     /// Escape, Keep locked): `Root::unlock_left`'s message to the app shows again the page that
     /// asked.
     UnlockLeft,
+    /// The vault owner opened Make a new vault for the page shown (`vaults::FlowCreate`):
+    /// `Root::vaults_and_back`'s message to the app keeps that page and shows Vaults; it is shown
+    /// again when the vault is open or `UnlockLeft` is told.
+    VaultsAndBack,
     /// Load with a passphrase, from a page short of a key of this wallet: `Root::vault_seeds`'s
     /// message opens the vault owner's sheet of the seeds kept with no passphrase over that page.
     VaultSeeds(WalletId),
@@ -1000,8 +1007,8 @@ pub trait FilesOwner: Feature {
   a certificate, signature lists of certificates or a signed update of them
   (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
   (`public_code`: a wallet, a split sheet of one, an account key, an address whose checksum holds, a payment
-  request to one whose label, message and other parameters hold no secret, a node id, a Krux
-  code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
+  request to one whose label, message and other parameters hold no secret, a node id, an
+  armoured PGP public key or signature, a Krux code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
   to is a public code's, no picture's own file reads as a secret, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
   a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
   text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format

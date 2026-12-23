@@ -45,20 +45,12 @@ macro_rules! words_seeds {
     seeds_type_a_derivation: "Type a derivation path, like m/48'/0'/0'/2'",
     /// Error in `seeds_descriptor`.
     seeds_seed_unloaded: "A seed is no longer loaded",
-    /// Error in `seeds_descriptor`.
-    seeds_no_seed_yet: "No seed yet",
-    /// Text in `seeds_descriptor`. `{}`: `at`, `crate::wallet::network_name(kn)`, `crate::wallet::network_name(net)`.
-    seeds_key_is_a_key: "Key {} is a {} key; this session is on {}",
     /// Error in `seeds_descriptor`. `{}`: `at`.
     seeds_key_has_no_account: "Key {} has no account key yet",
-    /// Error in `seeds_descriptor`. `{}`: `at`.
-    seeds_not_account_key: "Key {} is not an account key",
     /// Error in `seeds_descriptor`. `{}`: `keys.len()`, `s.n`.
     seeds_of_keys_in_hand: "{} of {} keys in hand",
     /// Toast in `seeds_from_vault`. `{}`: `want`, `self.vaults.open[v].name`.
     seeds_loaded_from_vault: "{} loaded from {}",
-    /// Text in `seeds_make`.
-    seeds_typed_seed: "Typed seed",
     /// Text in `seeds_make`.
     seeds_typed_seeds: "Typed seeds",
     // ----- seeds (faraday-core/src/seeds/screen.rs) -----
@@ -88,11 +80,6 @@ macro_rules! words_seeds {
     seeds_use: "Use {}",
     /// Dimmed reason on a loaded key already in the set.
     seeds_in_set: "Already in this set",
-    /// Dimmed reason on an unticked loaded key once the ticks fill the free
-    /// slots.
-    seeds_no_free_slot: "No free slot to tick",
-    /// Button under the loaded keys.
-    seeds_use_ticked: "Use the ticked keys",
     /// Text in `cosigner`.
     seeds_scan: "Scan",
     /// Line in `shape`.
