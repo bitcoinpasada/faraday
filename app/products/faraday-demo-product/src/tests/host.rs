@@ -86,40 +86,55 @@ fn a_tall_menu_scrolls_under_a_finger_and_the_drag_presses_nothing() {
     let mut run = start_sized(1024, 420);
     run.touch(&menu(faraday_strip::Menu::Size));
     wait(&mut run, 300);
-    let row = |run: &Run| {
-        run.runtime
-            .hits()
-            .iter()
-            .find(|h| h.press == size(None) && h.layer > 0)
-            .map(|h| h.rect)
-    };
+    // The lowest of the menu's rows drawn whole.
+    let (press, before) = run
+        .runtime
+        .hits()
+        .iter()
+        .filter(|h| {
+            h.layer > 0
+                && h.rect.h >= 40
+                && matches!(
+                    h.press,
+                    Press::App(faraday_online::Press::Strip(faraday_strip::Press::Size(_)))
+                )
+        })
+        .max_by_key(|h| h.rect.y)
+        .map(|h| (h.press.clone(), h.rect))
+        .expect("the menu has rows");
     let home = run.page();
-    let before = row(&run).expect("the window's own size is the first row");
     let at = Point {
         x: before.x + before.w / 2,
         y: before.y + before.h / 2,
     };
     touch_at(&mut run, at, TouchPhase::Down);
-    for step in 1..=10 {
+    for step in 1..=4 {
         let to = Point {
             x: at.x,
-            y: at.y - 12 * step,
+            y: at.y - 10 * step,
         };
         touch_at(&mut run, to, TouchPhase::Move);
     }
-    touch_at(
-        &mut run,
-        Point {
-            x: at.x,
-            y: at.y - 120,
-        },
-        TouchPhase::Up,
-    );
-    // The first row has gone up out of the view; no row was chosen, so the menu is still open.
+    let lift = Point {
+        x: at.x,
+        y: at.y - 40,
+    };
+    // The next tick draws the rows where the finger dragged them, as a person sees them.
+    wait(&mut run, 100);
+    let under = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| h.press == press && h.layer > 0)
+        .map(|h| h.rect)
+        .expect("the row is still drawn");
+    assert!(under.y < before.y, "the rows moved up under the finger");
+    // The finger lifts on the row it went down on, so a drag taken as a press would choose it.
     assert!(
-        row(&run).is_none_or(|after| after.y < before.y),
-        "the rows moved up under the finger"
+        lift.y >= under.y && lift.y < under.y + under.h,
+        "the row followed the finger: {under:?}, lifted at {lift:?}"
     );
+    touch_at(&mut run, lift, TouchPhase::Up);
     assert!(
         run.runtime
             .hits()
