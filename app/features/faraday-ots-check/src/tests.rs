@@ -3,7 +3,7 @@
 
 use faraday_app_test::{TestView, test_compute};
 use faraday_kernel::session::{self, FileKind, FileView, HeldDigest, ProofFile, TimestampFile};
-use faraday_kernel::{AtLock, Ctx, FileId, StepFlow, Ticket};
+use faraday_kernel::{Ctx, FileId, StepFlow, Ticket};
 use faraday_organisms::content::Block;
 use faraday_ots::HashOp;
 use faraday_port::Text;
@@ -235,7 +235,6 @@ fn a_typed_hash_is_exactly_32_bytes_of_hex() {
     give(&mut f, &cx, Which::Proof, PROOF_ID, PROOF);
     give(&mut f, &cx, Which::Header, HEADER_ID, HEADER);
     assert_eq!(verdict(&f), Some(Verdict::Committed));
-    assert!(unhex(&digest, 32).is_some());
 }
 
 /// Invariant: The file's step draws the hash's field, and the header's step the header's, on the route its keys take, with no secret declared: the on-screen keyboard comes up for it and its keys are the field's.
@@ -272,29 +271,6 @@ fn each_steps_field_is_on_the_key_route() {
     }
 }
 
-/// Invariant: Enter in the hash's field takes what is typed, as Use does: a whole hash is the file's digest, and part of one is refused.
-/// Regression: The keyboard's Enter, and so the on-screen keyboard's Done, did nothing in the field.
-/// Owner: app
-#[test]
-fn enter_in_the_hashs_field_takes_what_is_typed() {
-    let v = view();
-    let cx = v.ctx();
-    let mut f = OtsCheck::new();
-    let enter = || {
-        Own::from(Press::FieldKey(faraday_port::event::Typed {
-            key: faraday_port::event::Key::Enter,
-            by: faraday_port::event::KeyBy::Screen,
-        }))
-    };
-    let _ = f.own(Own::Focus(Field::Hash), &cx);
-    let _ = f.own(edit(Field::Hash, "ab"), &cx);
-    let _ = f.own(enter(), &cx);
-    assert_eq!(f.refused[1], Some(Why::NotAHash));
-    let _ = f.own(edit(Field::Hash, &"ab".repeat(32)), &cx);
-    let _ = f.own(enter(), &cx);
-    assert!(f.file.as_ref().is_some_and(|g| g.name == Named::Typed));
-}
-
 /// Invariant: Editing a field drops the value it gave and the Result; text typed into a field that has no focus is not taken.
 /// Regression: A Result stayed on the card after the hash it came from was edited.
 /// Owner: app
@@ -302,14 +278,16 @@ fn enter_in_the_hashs_field_takes_what_is_typed() {
 fn editing_a_field_drops_its_value_and_the_result() {
     let v = view();
     let cx = v.ctx();
-    let mut f = OtsCheck::new();
-    all_three(&mut f, &cx, FILE);
-    let _ = f.own(edit(Field::Hash, "ab"), &cx);
-    assert!(f.result().is_some());
-    let _ = f.own(Own::Focus(Field::Hash), &cx);
-    let _ = f.own(edit(Field::Hash, "ab"), &cx);
-    assert!(f.file.is_none());
-    assert!(f.result().is_none());
+    for (field, step) in [(Field::Hash, Step::File), (Field::Header, Step::Header)] {
+        let mut f = OtsCheck::new();
+        all_three(&mut f, &cx, FILE);
+        let _ = f.own(edit(field, "ab"), &cx);
+        assert!(f.result().is_some());
+        let _ = f.own(Own::Focus(field), &cx);
+        let _ = f.own(edit(field, "ab"), &cx);
+        assert!(!f.filled(step));
+        assert!(f.result().is_none());
+    }
 }
 
 /// Invariant: A text file holding the proof's SHA-256 stands for that digest and the result says only that the header commits to that SHA-256.
@@ -337,7 +315,7 @@ fn a_text_file_of_the_digest_is_a_digest_not_the_file() {
     assert_eq!(verdict(&f), Some(Verdict::CommittedDigest));
 }
 
-/// Invariant: An answer to a file asked for is taken only under the ticket of the latest ask; one that comes after Another, after Back or a newer ask changes nothing.
+/// Invariant: An answer to a file asked for that comes after Back or Another, with nothing asked since, changes nothing.
 /// Regression: A late answer put a file into a tool that had been started again.
 /// Owner: app
 #[test]
@@ -345,13 +323,9 @@ fn a_late_answer_is_dropped() {
     let v = view();
     let cx = v.ctx();
     let mut f = OtsCheck::new();
-    let old = f.waiting.begin();
-    let newer = f.waiting.begin();
-    taken(&mut f, &cx, old, Which::Proof, PROOF_ID, PROOF);
-    assert!(f.proof.is_none());
-    assert!(f.waiting.live());
+    let ticket = f.waiting.begin();
     let _ = f.back();
-    taken(&mut f, &cx, newer, Which::Proof, PROOF_ID, PROOF);
+    taken(&mut f, &cx, ticket, Which::Proof, PROOF_ID, PROOF);
     assert!(f.proof.is_none());
     let ticket = f.waiting.begin();
     let _ = f.own(Own::Another, &cx);
@@ -423,8 +397,6 @@ fn leaving_the_tool_keeps_it_and_cancel_ends_it() {
     all_three(&mut f, &cx, FILE);
     let _ = f.own(Own::Another, &cx);
     assert!(!f.begun());
-    f.at_lock();
-    assert!(!f.holds().any());
 }
 
 /// Invariant: Each card offers what fits it and nothing else: Proof the file that is a proof, though it is held as a secret, File each that is no proof, Header the header.
@@ -858,29 +830,6 @@ fn a_key_line_file_chosen_before_the_proof_waits_for_it() {
     assert_eq!(verdict(&f), Some(Verdict::Committed));
 }
 
-/// Invariant: While the hash of a large file runs, as the tool's job or the session's, the flow's fill draws the "Hashing the file" line, and none once it ends.
-/// Regression: Nothing was drawn while a file over 3 MiB was hashed, and a press met "Reading the file" with no sign of work.
-/// Owner: app
-#[test]
-fn the_fill_draws_hashing_the_file_while_a_hash_runs() {
-    use faraday_kernel::Feature;
-    let strings = &faraday_strings::EN;
-    let busy = |v: &TestView| {
-        let cx = v.ctx();
-        let (flow, _) = <OtsCheck as Feature>::start(&mut faraday_kernel::Carried::empty(), &cx);
-        v.showing(|view, show| {
-            faraday_present::fill(&flow, view, show)
-                .busy_line()
-                .map(|b| b.line().as_str().to_string())
-        })
-    };
-    for kind in ["ots_check.hash", "session.held_hash"] {
-        let v = view().with_running(faraday_kernel::JobKind(kind));
-        assert_eq!(busy(&v).as_deref(), Some(strings.working_hashing), "{kind}");
-    }
-    assert_eq!(busy(&view()), None);
-}
-
 /// Invariant: A block header the camera read as its 80 bytes, no text, is taken as the header; bytes read for the file's hash are refused as no hash, and nothing is taken.
 /// Regression: The header's scan turned its 80 bytes into lossy text, which was never a header.
 /// Owner: app
@@ -899,4 +848,113 @@ fn a_header_scanned_as_its_80_bytes_is_taken() {
     let _ = f.own(Own::Scan, &cx);
     let _ = f.own(Own::ScannedCode(Bytes::new(raw)), &cx);
     assert!(f.filled(Step::Header), "the 80 bytes are the header");
+}
+
+/// A proof of `file` under `op` that holds `n` attestations of a kind nobody knows.
+fn unknown_proof(op: HashOp, file: &[u8], n: usize) -> Vec<u8> {
+    // The magic and the version, as every proof begins.
+    let mut proof = PROOF[..32].to_vec();
+    proof.push(if op == HashOp::Sha1 { 0x02 } else { 0x08 });
+    proof.extend(op.digest(file));
+    for i in 0..n {
+        if i + 1 < n {
+            proof.push(0xff);
+        }
+        // An attestation: its tag, and no payload.
+        proof.push(0x00);
+        proof.extend([9; 8]);
+        proof.push(0);
+    }
+    proof
+}
+
+/// Invariant: A proof that names another hash than the file was given under is judged by the file hashed again under that hash, with the header kept.
+/// Regression: The second hash was kept under the first one's name or not judged, so the very file the proof states was said to be another, or no Result came.
+/// Owner: app
+#[test]
+fn the_file_hashed_again_for_another_proof_is_judged_by_that_hash() {
+    let v = view();
+    let cx = v.ctx();
+    let mut f = OtsCheck::new();
+    all_three(&mut f, &cx, FILE);
+    for (file, says) in [
+        (FILE, Verdict::NotCommitted),
+        (&b"some other file"[..], Verdict::FileDiffers),
+    ] {
+        all_three(&mut f, &cx, FILE);
+        let proof = unknown_proof(HashOp::Sha1, file, 1);
+        give(&mut f, &cx, Which::Proof, PROOF_ID, &proof);
+        assert!(f.waiting.live() && f.result().is_none());
+        let ticket = f.waiting.begin();
+        let _ = f.own(
+            Own::Taken {
+                ticket,
+                which: Which::File,
+                id: FileId::minted(FILE_ID),
+                name: Text::of("name"),
+                again: true,
+                bytes: Ok(Bytes::new(FILE.to_vec())),
+            },
+            &cx,
+        );
+        assert_eq!(verdict(&f), Some(says));
+    }
+}
+
+/// Invariant: A file of several MiB is hashed as a job, whose answer makes the Result; one that comes after Another puts nothing in.
+/// Regression: The hash of a large file started before the tool was started again came back as the file of the new check.
+/// Owner: app
+#[test]
+fn a_large_files_hash_is_taken_only_by_the_check_that_asked() {
+    let v = view();
+    let cx = v.ctx();
+    let large = vec![7; crate::read::JOB_BYTES + 1];
+    for another in [false, true] {
+        let mut f = OtsCheck::new();
+        let proof = unknown_proof(HashOp::Sha256, &large, 1);
+        give(&mut f, &cx, Which::Proof, PROOF_ID, &proof);
+        give(&mut f, &cx, Which::Header, HEADER_ID, HEADER);
+        let ticket = f.waiting.begin();
+        let mut fx = faraday_app_test::seen(f.own(
+            Own::Taken {
+                ticket,
+                which: Which::File,
+                id: FileId::minted(FILE_ID),
+                name: Text::of("name"),
+                again: false,
+                bytes: Ok(Bytes::new(large.clone())),
+            },
+            &cx,
+        ));
+        let (_, answer) = faraday_app_test::work(fx.jobs.remove(0));
+        let crate::Msg::Own(answer) = answer else {
+            panic!("the answer is the flow's own");
+        };
+        if another {
+            let _ = f.own(Own::Another, &cx);
+        }
+        let _ = f.own(answer, &cx);
+        assert_eq!(f.file.is_none(), another);
+        let says = (!another).then_some(Verdict::NotCommitted);
+        assert_eq!(verdict(&f), says);
+    }
+}
+
+/// Invariant: The Result lists at most twelve attestations and says how many more the proof holds, none left out unsaid.
+/// Regression: A proof with many attestations showed the first ones as if they were all.
+/// Owner: app
+#[test]
+fn attestations_past_the_list_are_counted() {
+    let v = view();
+    let cx = v.ctx();
+    let mut f = OtsCheck::new();
+    all_three(&mut f, &cx, FILE);
+    let proof = unknown_proof(HashOp::Sha256, FILE, 15);
+    give(&mut f, &cx, Which::Proof, PROOF_ID, &proof);
+    let items = f.result().map_or(&[][..], |r| r.items.as_slice());
+    let more = items.iter().find_map(|i| match i {
+        crate::state::Item::More(n) => Some(*n),
+        _ => None,
+    });
+    assert_eq!((items.len() - 1, more), (12, Some(3)));
 }

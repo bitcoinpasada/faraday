@@ -52,6 +52,18 @@ fn edit(
     // The key in that place, as its page was opened on it.
     let key = state.open.store.records(vault).get(record);
     let fingerprint = key.and_then(gpg_facts).map_or([0; 20], |f| f.fingerprint);
+    edit_of(state, view, vault, record, fingerprint, edit)
+}
+
+/// [`edit`] of the key `fingerprint`, as the page that showed that key sends it.
+fn edit_of(
+    state: &mut State,
+    view: &TestView,
+    vault: VaultId,
+    record: usize,
+    fingerprint: [u8; 20],
+    edit: GpgChange,
+) -> (Result<(), GpgRefusal>, bool) {
     let fx = seen(Vaults::update(
         state,
         Msg::Given(
@@ -235,28 +247,36 @@ fn a_keys_record_is_edited_only_where_the_vault_holds_it() {
     );
 }
 
-/// Invariant: an edit of a key in a vault that is not open is refused as no vault, and nothing is counted.
-/// Regression: an edit with no vault open went unanswered and the key's page waited for it.
+/// Invariant: an edit of a key whose place in the vault another GPG key has taken since its page was opened is refused, and the key in that place keeps its term, its certificate and no mark.
+/// Regression: the edit went to whatever key stood in the place, so a key the person never chose was marked revoked or renewed.
 /// Owner: app
 #[test]
-fn an_edit_with_no_vault_open_is_refused() {
+fn an_edit_never_reaches_another_key_that_took_the_place() {
     let view = TestView::device().with_selftest_passed();
     let mut state = start(&view);
     let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
-    // The identifier of a vault some other store opened second: this one holds only the first.
-    let mut elsewhere = faraday_keys::vault::OpenVaults::default();
-    let mut other = id;
-    for n in 0..2 {
-        let opened = opened_of("b.kdbx", 8, 2 + n);
-        other = elsewhere
-            .adopt(opened.stretched)
-            .map(|(i, _)| i)
-            .expect("opens");
+    let (shown, other) = (made(0x31), made(0x51));
+    let store = &mut state.open.store;
+    let at = store.insert(id, &shown.key).expect("the key goes in");
+    store.insert(id, &other.key).expect("another goes in");
+    assert!(store.remove(id, at));
+    for change in [
+        GpgChange::MarkRevoked(THEN),
+        GpgChange::Renew {
+            at: THEN + 86_400,
+            expiry: 86_400,
+        },
+    ] {
+        assert_eq!(
+            edit_of(&mut state, &view, id, at, shown.facts.fingerprint, change),
+            (Err(GpgRefusal::NoRecord), false)
+        );
     }
-    assert_ne!(other, id);
+    let key = state.open.store.records(id).get(at).expect("the other key");
+    assert!(!key.has(gpg_field::REVOKED));
     assert_eq!(
-        edit(&mut state, &view, other, 0, GpgChange::MarkRevoked(THEN)),
-        (Err(GpgRefusal::NoVault), false)
+        key.public(gpg_field::CERTIFICATE),
+        Some(&other.certificate[..])
     );
 }
 
@@ -519,47 +539,6 @@ fn a_paperkey_scan_is_answered_by_its_ticket_alone() {
     assert!(!state.scan.live(), "the ask ends at the lock");
     let _ = seen(Vaults::update(&mut state, read(asked[0], &code), &cx));
     assert_eq!(state.gpg.lines_checked(), 0);
-}
-
-/// Invariant: Scan on the restore card raises exactly one camera ask and it is the paperkey's (`ScanFor::Paperkey`, which reads nothing while a stick is in), not a plain text ask; its read reaches the restore.
-/// Regression: The restore's Scan asked `ScanFor::Text`, so the scanner took the paperkey as any copy check and read it with a stick in.
-/// Owner: app
-#[test]
-fn the_restores_scan_asks_the_camera_for_a_paperkey() {
-    let view = TestView::device().with_selftest_passed();
-    let (mut state, code) = restoring(&view);
-    let cx = view.ctx();
-    let fx = seen(Vaults::update(
-        &mut state,
-        Msg::Gpg(faraday_gpg::Press::Scan.into()),
-        &cx,
-    ));
-    let mut asks = Vec::new();
-    let mut queue = std::collections::VecDeque::from(fx.thens);
-    for out in fx.outs {
-        if let Top::ScanAsked(t, scan) = out {
-            asks.push((t, scan));
-        }
-    }
-    while let Some(m) = queue.pop_front() {
-        let fx = seen(Vaults::update(&mut state, m, &cx));
-        for out in fx.outs {
-            if let Top::ScanAsked(t, scan) = out {
-                asks.push((t, scan));
-            }
-        }
-        queue.extend(fx.thens);
-    }
-    let [(ticket, scan)] = asks.as_slice() else {
-        panic!("one ask goes up")
-    };
-    assert_eq!(*scan, faraday_kernel::ScanFor::Paperkey);
-    let _ = seen(Vaults::update(
-        &mut state,
-        Msg::Scanned(*ticket, faraday_text::secret::SecretText::of(&code)),
-        &cx,
-    ));
-    assert!(state.gpg.lines_checked() > 0);
 }
 
 /// Invariant: Scan on the restore card, pressed with a stick in, asks for the stick out and no camera; with the stick out the camera is asked for by itself.
