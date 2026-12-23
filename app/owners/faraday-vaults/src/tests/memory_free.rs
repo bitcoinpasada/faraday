@@ -16,8 +16,18 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 use faraday_vault_seal::Msg as SealMsg;
 
-use super::{opened_of, plan_save, plan_wallet, start};
+use super::{opened_at, plan_save, plan_wallet, start};
 use crate::{Msg, Out, State, Vaults};
+
+/// A vault sealed at 64 MiB, whose need the figures below are, in one pass.
+fn opened_of(name: &str, vault: u8, file: u32) -> faraday_vault_unlock::Opened {
+    let cost = faraday_vault::Cost {
+        memory_kib: 64 * 1024,
+        passes: 1,
+        lanes: 1,
+    };
+    opened_at(name, vault, file, cost)
+}
 
 /// Sends `msg` and all it leads to, each reading of what is free answered with what `by` says of
 /// the state then; what every update gave, that of `msg` first.

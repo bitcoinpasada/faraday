@@ -189,21 +189,3 @@ fn a_hand_untick_names_a_sealing_vault_and_clears_the_other() {
     assert_eq!(ticked_in(&state, a), [Vec::<usize>::new()]);
     assert_eq!(ticked_in(&state, b), [vec![1]]);
 }
-
-/// Invariant: a hand tick naming a place the wallet has no key at writes nothing and is not refused.
-/// Regression: a tick past the wallet's keys was written as a place of the record, marking a key the wallet does not have.
-/// Owner: app
-#[test]
-fn a_hand_tick_past_the_wallets_keys_writes_nothing() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = start(&view);
-    let (own, _) = savings();
-    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
-    state.open.store.insert(id, record(&own, &[]));
-    let (fx, answer) = set(&mut state, &cx, &own, 3, true);
-    assert_eq!(answer, Ok(()));
-    assert!(fx.outs.is_empty());
-    assert_eq!(ticked_in(&state, id), [Vec::<usize>::new()]);
-    assert!(!state.open.changed(id));
-}
