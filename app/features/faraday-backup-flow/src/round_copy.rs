@@ -1,0 +1,232 @@
+//! The round's **Copy the key** for a wallet (`docs/BACKUP-FLOW.md` §15.8): each vault the round
+//! fills takes what the plan now puts in it, in one change the vault owner makes whole or not at
+//! all (`vaults::WalletCopy`). No wallet is loaded after the lock, so what no vault holds of its
+//! description is read from the wallet files Files keeps, and the copy is asked again with them.
+
+use faraday_bip::policy::WalletId;
+use faraday_kernel::session::{FileKind, ReadFile};
+use faraday_kernel::vaults::{CopyAsk, CopyStop, CopyVault, WalletCopied, WalletCopy};
+use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Public, Ticket, View, plain_at_lock};
+use faraday_port::bytes::Bytes;
+use faraday_present::keep::KeepAsk;
+use faraday_text::Text;
+
+use crate::make::{Asked, MakeWhy};
+use crate::{BackupFlow, KeepPress, Own, Step};
+
+/// The wallet files of Files read for a copy that found no description in a vault.
+#[derive(Public)]
+pub struct Described {
+    /// Those read so far, as text.
+    texts: Vec<Text>,
+    /// Those still to read.
+    left: Vec<FileId>,
+}
+
+plain_at_lock!(Described);
+
+/// The public wallet files of the inbox and the outbox.
+fn wallet_files(view: &View<'_>) -> Vec<FileId> {
+    let files = view.session.inbox().iter().chain(view.session.outbox());
+    files
+        .filter(|f| f.kind == FileKind::Wallet && !f.secret)
+        .map(|f| f.id)
+        .collect()
+}
+
+/// A seed the copy asks about, each field of its record kept until it is unticked.
+fn kept_until_unticked(ask: CopyAsk) -> KeepAsk {
+    KeepAsk {
+        fp: ask.fingerprint,
+        label: ask.label,
+        keeps: ask.fields.into_iter().map(|n| (n, true)).collect(),
+    }
+}
+
+impl BackupFlow {
+    /// **Copy the key** on a wallet's round.
+    pub(crate) fn copy_wallet(&mut self) -> FlowFx<BackupFlow> {
+        self.live.described = None;
+        self.live.make_why = None;
+        self.live.asked = Some(Asked {
+            now: 0,
+            user_id: Text::new(),
+            expiry: 0,
+            into: self.round_vaults(),
+            subject: None,
+        });
+        self.send_copy()
+    }
+
+    /// What the vault owner is asked: the plan as it is now, each vault of it by its identifier,
+    /// and what the flow kept of the wallet and of its vaults over the lock.
+    fn wallet_copy(&self) -> Option<WalletCopy> {
+        let part = self.wallet.as_ref()?;
+        let vaults = self.plan.used_vaults().into_iter().map(|number| {
+            Some(CopyVault {
+                number,
+                id: self.plan.vaults.get(number)?.salt?,
+                added: !self.made_in.contains(&number),
+            })
+        });
+        Some(WalletCopy {
+            checksum: part.checksum.clone()?,
+            id: part.id.as_ref().and_then(|id| WalletId::from_hex(id)),
+            same: part.same.clone(),
+            name: part.name.clone(),
+            vaults: vaults.collect::<Option<_>>()?,
+            shape: part.shape.shape(),
+            answers: part.answers()?,
+            base: part.base.clone(),
+            before: part.before.clone(),
+            asked: self.live.keeps.answers(),
+            descriptions: self
+                .live
+                .described
+                .as_ref()
+                .map_or_else(Vec::new, |d| d.texts.clone()),
+        })
+    }
+
+    fn send_copy(&mut self) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        let Some(ask) = self.wallet_copy() else {
+            self.live.asked = None;
+            self.live.make_why = Some(MakeWhy::NoCopy);
+            return none;
+        };
+        let ticket = self.live.wait.begin();
+        none.change(ask, ticket, |t, done| {
+            FlowMsg::Own(Own::Copied(t, Box::new(done)))
+        })
+    }
+
+    /// The vault owner's answer: the vaults of the round hold what the plan puts in them, and the
+    /// flow goes on to the lock; or none was changed and the Make card says why.
+    pub(crate) fn copied(
+        &mut self,
+        ticket: Ticket,
+        done: Result<WalletCopied, CopyStop>,
+        cx: &Ctx<'_>,
+    ) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        if !self.live.wait.take(ticket) {
+            return none;
+        }
+        let Some(asked) = self.live.asked.take() else {
+            return none;
+        };
+        match done {
+            Ok(copied) => {
+                self.keep_copied(copied, &asked.into);
+                self.live.described = None;
+                self.key_is_in(asked);
+                none
+            }
+            Err(CopyStop::NoDescription) if self.live.described.is_none() => {
+                self.live.asked = Some(asked);
+                self.live.described = Some(Described {
+                    texts: Vec::new(),
+                    left: wallet_files(&cx.view),
+                });
+                self.read_next()
+            }
+            Err(CopyStop::Asks(asks)) => {
+                self.live.keeping = asks.into_iter().map(kept_until_unticked).collect();
+                none
+            }
+            Err(why) => {
+                self.live.described = None;
+                self.live.make_why = Some(MakeWhy::Copy(Box::new(why)));
+                none
+            }
+        }
+    }
+
+    /// A press on the sheet that asks what the seeds' records keep. Save asks the copy again with
+    /// the answers; Cancel copies nothing.
+    pub(crate) fn keep_press(&mut self, press: KeepPress) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        if self.live.keeping.is_empty() {
+            return none;
+        }
+        match press {
+            KeepPress::Tick(i, n) => {
+                let ask = self.live.keeping.get_mut(i);
+                if let Some(field) = ask.and_then(|a| a.keeps.get_mut(n)) {
+                    field.1 = !field.1;
+                }
+                none
+            }
+            KeepPress::Cancel => {
+                self.live.keeping.clear();
+                none
+            }
+            KeepPress::Save => {
+                let asks = core::mem::take(&mut self.live.keeping);
+                self.live.keeps.answered(&asks);
+                if self.step == Step::Make && self.adding && !self.live.wait.live() {
+                    self.copy_wallet()
+                } else {
+                    none
+                }
+            }
+        }
+    }
+
+    /// The next wallet file read; the copy asked again once each is.
+    fn read_next(&mut self) -> FlowFx<BackupFlow> {
+        let next = self.live.described.as_mut().and_then(|d| d.left.pop());
+        let Some(file) = next else {
+            return self.send_copy();
+        };
+        let ticket = self.live.wait.begin();
+        FlowFx::<BackupFlow>::none().change(ReadFile(file), ticket, |t, read| {
+            FlowMsg::Own(Own::DescriptionRead(t, read))
+        })
+    }
+
+    /// A wallet file's bytes for the copy; one that is gone or is no text is passed over.
+    pub(crate) fn description_read(
+        &mut self,
+        ticket: Ticket,
+        read: Result<Bytes, faraday_keys::Refusal>,
+    ) -> FlowFx<BackupFlow> {
+        if !self.live.wait.take(ticket) {
+            return FlowFx::<BackupFlow>::none();
+        }
+        if let (Ok(bytes), Some(d)) = (read, self.live.described.as_mut())
+            && let Ok(text) = core::str::from_utf8(bytes.expose())
+        {
+            d.texts.push(Text::of(text));
+        }
+        self.read_next()
+    }
+
+    /// What the copy wrote into the vaults `into`, for the rounds after it: what each holds of the
+    /// plan, what it held before the backup first put anything in it, kept from the first copy, and
+    /// the keys another wallet there names, as they are now.
+    fn keep_copied(&mut self, copied: WalletCopied, into: &[usize]) {
+        let Some(part) = self.wallet.as_mut() else {
+            return;
+        };
+        for (id, held) in copied.before {
+            if !part.before.iter().any(|(b, _)| *b == id) {
+                part.before.push((id, held));
+            }
+        }
+        for (id, fps) in copied.others {
+            part.others.retain(|(o, _)| *o != id);
+            part.others.push((id, fps));
+        }
+        if !copied.shares.is_empty() {
+            part.shares = copied.shares;
+        }
+        for &v in into {
+            let takes = part.takes.iter().find(|(u, _)| *u == v);
+            let marks = takes.map_or_else(Vec::new, |(_, marks)| marks.clone());
+            part.sealed.retain(|(u, _)| *u != v);
+            part.sealed.push((v, marks));
+        }
+    }
+}

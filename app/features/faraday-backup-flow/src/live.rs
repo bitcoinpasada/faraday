@@ -262,6 +262,15 @@ pub struct Live {
     /// Why the last make or copy wrote nothing.
     #[lock(public)]
     pub(crate) make_why: Option<MakeWhy>,
+    /// The wallet files read for the copy of a wallet no vault holds the description of.
+    #[lock(public)]
+    pub(crate) described: Option<crate::round_copy::Described>,
+    /// The seeds the copy of a wallet waits on: what each one's record keeps is asked.
+    #[lock(public)]
+    pub(crate) keeping: Vec<faraday_present::keep::KeepAsk>,
+    /// What was answered of the seeds asked about.
+    #[lock(public)]
+    pub(crate) keeps: faraday_present::keep::KeepLeft,
     /// The public files made with Secure Boot keys, while the vaults are asked to take the keys:
     /// put in the Outbox once every vault holds them, dropped if one refused.
     #[lock(public)]

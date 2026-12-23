@@ -244,7 +244,11 @@ fn wants_less(save: &BackupSave, need: &Need) -> bool {
 }
 
 /// String `index` of key `fp`'s codex32 set, as its record.
-fn string(fp: Fingerprint, index: u8, cx: &Ctx<'_>) -> Option<faraday_keys::Held<Record>> {
+pub(crate) fn string(
+    fp: Fingerprint,
+    index: u8,
+    cx: &Ctx<'_>,
+) -> Option<faraday_keys::Held<Record>> {
     let keys = cx.view.session.keys();
     keys.codex32_share_record(
         keys.position(fp)?,
@@ -255,7 +259,7 @@ fn string(fp: Fingerprint, index: u8, cx: &Ctx<'_>) -> Option<faraday_keys::Held
 }
 
 /// A share of the wallet's description as its record (`main`'s fields).
-fn share_record(s: &ShareText) -> Record {
+pub(crate) fn share_record(s: &ShareText) -> Record {
     Record::new(kind::WALLET_SHARE)
         .with(field::SHARE, s.text.as_bytes())
         .with(field::SHARE_WALLET_NAME, s.name.as_bytes())

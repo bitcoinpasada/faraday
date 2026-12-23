@@ -133,7 +133,7 @@ fn stays(mut f: BackupFlow, map: Vec<Holds>, why: Stays) {
 }
 
 /// The plan at the lock with Vault 1 holding `holds`.
-fn vault_holding(holds: Vec<What>) -> Vec<Holds> {
+pub(super) fn vault_holding(holds: Vec<What>) -> Vec<Holds> {
     let mut map = at_lock();
     map[3].1 = holds;
     map

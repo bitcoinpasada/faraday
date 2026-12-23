@@ -1,7 +1,7 @@
 use faraday_board::BoardPress;
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::session::NoRandomness;
-use faraday_kernel::vaults::{FlowCreated, PutEveryRefused};
+use faraday_kernel::vaults::{CopyStop, FlowCreated, PutEveryRefused, WalletCopied};
 use faraday_kernel::{Ending, FileId, FlowMsg, Gate, Message, ScanFor, Ticket, WalletId};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
@@ -115,6 +115,12 @@ pub enum Own {
     /// The vault owner's answer to the key's write into the plan's vaults, all or none (its
     /// ticket): written into every one, or the vault that refused and why.
     Put(Ticket, Result<(), PutEveryRefused>),
+    /// The vault owner's answer to a wallet's **Copy the key** (its ticket): what the flow keeps of
+    /// the vaults filled, or why none was changed.
+    Copied(Ticket, Box<Result<WalletCopied, CopyStop>>),
+    /// A wallet file of Files read for that copy (its ticket). Withheld: a file's bytes.
+    #[withheld]
+    DescriptionRead(Ticket, Result<Bytes, faraday_keys::Refusal>),
     /// The Secure Boot feature's keys for the Make card's ask (its ticket), or why none were
     /// made. Withheld and boxed: the record holds the private keys.
     #[withheld]
@@ -222,6 +228,8 @@ pub enum Own {
     },
     /// **Save as {name}** on a vault's name taken by a file nothing proves (F203).
     SaveBeside,
+    /// A press on the sheet that asks what the seeds' records keep, before a wallet's copy.
+    Keep(KeepPress),
     /// The Sticks and vaults card's Vaults stepper: one more vault, or one fewer.
     Vaults(bool),
     /// The Sticks and vaults card's Sticks stepper: one more stick, or one fewer.
@@ -240,6 +248,18 @@ pub enum Own {
     Released,
     /// The vault owner saw to the vaults taken out of the plan after the key was made.
     LetGo,
+}
+
+/// A press on the sheet that asks, before a wallet's **Copy the key**, what the record of a seed
+/// with a codex32 set or a BIP-85 origin keeps.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum KeepPress {
+    /// Seed `.0` of the sheet's field `.1` kept or left out.
+    Tick(usize, usize),
+    /// **Save**: the copy goes on, the choices standing for the rest of this backup's start.
+    Save,
+    /// **Cancel**, or the sheet closed: nothing is copied.
+    Cancel,
 }
 
 /// What a stick did with a file's write.
@@ -358,6 +378,8 @@ pub enum Press {
     PutOff,
     /// **Cancel** in Check it later's dialog, or the dialog closed.
     LaterCancel,
+    /// A press on the sheet that asks what the seeds' records keep.
+    Keep(KeepPress),
     /// **Close** on a checked stick's sheet, or the sheet closed.
     SheetClose,
     /// A press on the board of a wallet's plan card.
@@ -433,6 +455,7 @@ impl core::convert::From<Press> for Own {
             Press::AskLater(s) => Own::AskLater(s),
             Press::PutOff => Own::PutOff,
             Press::LaterCancel => Own::LaterCancel,
+            Press::Keep(p) => Own::Keep(p),
             Press::SheetClose => Own::SheetClose,
             Press::Board(p) => Own::Board(p),
             Press::ChangePlan => Own::ChangePlan,

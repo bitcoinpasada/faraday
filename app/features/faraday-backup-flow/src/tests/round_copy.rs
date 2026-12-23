@@ -1,0 +1,154 @@
+//! A wallet's **Copy the key** on the round after its lock (`docs/BACKUP-FLOW.md` §15.8): what the
+//! vault owner is asked, and what the flow keeps of its answer.
+
+use faraday_app_test::{TestView, changed, seen};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::{self, Done as SessionDone, FileKind};
+use faraday_kernel::shared::{AnyChange, Done};
+use faraday_kernel::vaults::{self, CopyAsk, CopyStop, Name, WalletCopied, WalletCopy};
+use faraday_kernel::{ChangeReply, FlowMsg, StepFlow};
+use faraday_plan::What;
+use faraday_port::bytes::Bytes;
+use faraday_text::Text;
+
+use crate::kind::Step;
+use crate::make::MakeWhy;
+use crate::tests::plan_after_lock::{answers, past_the_lock, vault_holding};
+use crate::{BackupFlow, KeepPress, Own};
+
+type Reply = ChangeReply<FlowMsg<Step, Own>>;
+
+/// The round past the lock whose Vault 1 is to take seed 2 as well, open and at the Make card.
+fn at_the_copy() -> (BackupFlow, TestView) {
+    let mut f = past_the_lock(|_| ());
+    let (_, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_inbox_file("wallet.txt", FileKind::Wallet);
+    let holds = vec![What::Seed(0), What::Seed(1), What::Wallet];
+    let to = answers(vault_holding(holds));
+    let _ = f.own(Own::Plan(Box::new(to)), &view.ctx());
+    f.live.opened.push(([9; 32], id));
+    assert_eq!(f.step, Step::Vaults);
+    assert!(f.forward(&view.ctx()).is_ok(), "every vault is open");
+    assert_eq!(f.step, Step::Make);
+    (f, view)
+}
+
+/// The one change `fx` asks for.
+fn asked(fx: faraday_kernel::FlowFx<BackupFlow>) -> (AnyChange, Reply) {
+    changed(seen(fx).changes.remove(0))
+}
+
+fn copy_of(change: AnyChange) -> Box<WalletCopy> {
+    match change {
+        AnyChange::Vaults(vaults::Change::WalletCopy(ask)) => ask,
+        _ => panic!("a wallet's copy is asked"),
+    }
+}
+
+fn answer(
+    f: &mut BackupFlow,
+    view: &TestView,
+    reply: Reply,
+    done: Result<WalletCopied, CopyStop>,
+) -> faraday_kernel::FlowFx<BackupFlow> {
+    let done = Done::Vaults(vaults::Done::WalletCopy(done));
+    let FlowMsg::Own(m) = reply(done).0 else {
+        panic!("the flow's own answer")
+    };
+    f.own(m, &view.ctx())
+}
+
+/// Invariant: Copy the key asks for every vault the round fills, and once they are filled the flow goes on to its lock with what each held before the backup first wrote there.
+/// Regression: The Make card of a wallet's round only waited, so a vault added after the lock could never be filled.
+/// Owner: app
+#[test]
+fn a_wallets_copy_fills_the_round_and_goes_on_to_the_lock() {
+    let (mut f, view) = at_the_copy();
+    let (change, reply) = asked(f.forward(&view.ctx()).ok().expect("Copy the key goes"));
+    let ask = copy_of(change);
+    assert_eq!(ask.vaults.len(), 1);
+    assert!(ask.vaults[0].added && ask.vaults[0].id == [9; 32]);
+    let first = Name::key("9a6a2580", false).to_text();
+    let copied = WalletCopied {
+        before: vec![([9; 32], vec![first])],
+        others: vec![([9; 32], vec![Text::of("*")])],
+        shares: Vec::new(),
+    };
+    let _ = answer(&mut f, &view, reply, Ok(copied));
+    assert_eq!((f.step, f.adding), (Step::Lock, false));
+    assert_eq!(f.made_in, vec![0]);
+    let part = f.wallet.as_ref().expect("a wallet's flow");
+    // The handover said it held nothing: what the backup put there since is not the person's.
+    assert_eq!(part.before, vec![([9; 32], Vec::new())]);
+    assert_eq!(part.others, vec![([9; 32], vec![Text::of("*")])]);
+    let marks = part.sealed.iter().find(|(v, _)| *v == 0);
+    assert!(marks.is_some_and(|(_, m)| m.contains(&0) && m.contains(&1)));
+}
+
+/// Invariant: A copy that stops changes nothing of the backup: the flow stays at Copy the key, says why, and the press may be made again.
+/// Regression: The vault read as filled though nothing was written in it, or the press stayed refused as under way.
+/// Owner: app
+#[test]
+fn a_copy_that_stops_may_be_pressed_again() {
+    let (mut f, view) = at_the_copy();
+    let (_, reply) = asked(f.forward(&view.ctx()).ok().expect("Copy the key goes"));
+    let _ = answer(&mut f, &view, reply, Err(CopyStop::OnPaper(1)));
+    assert_eq!((f.step, f.adding), (Step::Make, true));
+    assert!(f.made_in.is_empty());
+    let why = f.live.make_why.as_ref();
+    assert!(matches!(why, Some(MakeWhy::Copy(s)) if **s == CopyStop::OnPaper(1)));
+    assert!(f.forward(&view.ctx()).is_ok());
+}
+
+/// Invariant: A description no vault holds is looked for in the wallet files of Files, and the copy is asked again with them; one that is there neither stops it, once.
+/// Regression: A description the backup kept as a file alone could not be put into a vault after the lock, or the copy asked for it without end.
+/// Owner: app
+#[test]
+fn a_description_kept_in_files_alone_goes_with_the_copy() {
+    let (mut f, view) = at_the_copy();
+    let (_, reply) = asked(f.forward(&view.ctx()).ok().expect("Copy the key goes"));
+    let fx = answer(&mut f, &view, reply, Err(CopyStop::NoDescription));
+    let (change, reply) = asked(fx);
+    let read = matches!(change, AnyChange::Session(session::Change::ReadFile(_)));
+    assert!(read, "the wallet file is read");
+    let bytes = Bytes::new(b"wsh(...)".to_vec());
+    let done = Done::Session(SessionDone::ReadFile(Ok(bytes)));
+    let FlowMsg::Own(m) = reply(done).0 else {
+        panic!("the flow's own answer")
+    };
+    let (change, reply) = asked(f.own(m, &view.ctx()));
+    assert_eq!(copy_of(change).descriptions, vec![Text::of("wsh(...)")]);
+    let fx = answer(&mut f, &view, reply, Err(CopyStop::NoDescription));
+    assert!(seen(fx).changes.is_empty());
+    assert!(f.live.make_why.is_some() && f.live.asked.is_none());
+}
+
+/// Invariant: A seed with a codex32 set is asked about before the copy writes it, and the copy is sent again with what the person left out; Cancel copies nothing.
+/// Regression: The copy stopped at the question with no way to answer it, or wrote the set into the vault unasked.
+/// Owner: app
+#[test]
+fn a_seeds_set_is_asked_about_and_the_answer_goes_with_the_copy() {
+    let fp = Fingerprint([0xb2, 0xe3, 0x5a, 0x7d]);
+    let field = faraday_vault::records::field::KEY_CODEX32;
+    let asks = || {
+        Err(CopyStop::Asks(vec![CopyAsk {
+            fingerprint: fp,
+            label: Text::of("Savings"),
+            fields: vec![field],
+        }]))
+    };
+    let (mut f, view) = at_the_copy();
+    let (_, reply) = asked(f.forward(&view.ctx()).ok().expect("Copy the key goes"));
+    let fx = answer(&mut f, &view, reply, asks());
+    assert!(seen(fx).changes.is_empty() && f.live.keeping.len() == 1);
+    let fx = f.own(Own::Keep(KeepPress::Cancel), &view.ctx());
+    assert!(seen(fx).changes.is_empty() && f.live.keeping.is_empty());
+    let (change, reply) = asked(f.forward(&view.ctx()).ok().expect("it goes again"));
+    assert!(copy_of(change).asked.is_empty());
+    let _ = answer(&mut f, &view, reply, asks());
+    let _ = f.own(Own::Keep(KeepPress::Tick(0, 0)), &view.ctx());
+    let (change, _) = asked(f.own(Own::Keep(KeepPress::Save), &view.ctx()));
+    assert_eq!(copy_of(change).asked, vec![(fp, vec![field])]);
+}

@@ -103,6 +103,7 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 Press::AskLater(_)
                 | Press::PutOff
                 | Press::LaterCancel
+                | Press::Keep(_)
                 | Press::SheetClose
                 | Press::ChangePlan
                 | Press::UseAnother

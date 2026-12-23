@@ -5,7 +5,8 @@ use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::vaults::{
-    self, Change, CopyStop, CopyVault, PutRefusal, WalletCopied, WalletCopy, wallet_same,
+    self, Change, CopyStop, CopyVault, Part, PutRefusal, Unread, WalletCopied, WalletCopy,
+    wallet_same,
 };
 use faraday_kernel::{AnyChange, ChangeId, Ctx, Done, KeyId, route};
 use faraday_keys::fp_text;
@@ -161,7 +162,7 @@ impl Round {
             base,
             before: Vec::new(),
             asked: Vec::new(),
-            description: None,
+            descriptions: Vec::new(),
         };
         Round {
             state,
@@ -198,7 +199,7 @@ impl Round {
             base: self.ask.base.clone(),
             before: self.ask.before.clone(),
             asked: self.ask.asked.clone(),
-            description: self.ask.description.clone(),
+            descriptions: self.ask.descriptions.clone(),
         };
         let id = ChangeId {
             generation: 0,
@@ -697,4 +698,166 @@ fn a_vault_left_out_of_keeping_the_plan_is_left_with_none() {
         let records = round.state.open.store.records(round.added[0]);
         assert_eq!(records.of(kind::PLAN).count(), 0);
     }
+}
+
+/// Invariant: a seed the plan moved from one vault to another after the lock is copied from the vault that still holds it, and leaves that one once the other has it.
+/// Regression: only vaults whose contents had not changed were read, so the copy said the seed was kept only on paper while an open vault held it; or it stayed in both, and the first was never sealed for the backup.
+/// Owner: app
+#[test]
+fn a_seed_moved_between_vaults_is_taken_from_the_one_that_holds_it() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut round = Round::new(&view, &[0], false);
+    // Vault 1 gives its seed up: it is one of the round's too, all it holds put there by the backup.
+    round.ask.vaults[0].added = true;
+    round.ask.answers.vaults[0] = vec![false; 3];
+    round.ask.before.push((round.ask.vaults[0].id, Vec::new()));
+    assert!(round.copy(&cx).is_ok());
+    let keys = |v| round.state.open.store.records(v).of(kind::KEY).count();
+    assert_eq!((keys(round.holder), keys(round.added[0])), (0, 1));
+}
+
+/// Invariant: a vault of the round counts as changed though it already held everything the plan puts in it, so the lock writes its file.
+/// Regression: a seed taken off a vault and put back before the copy left nothing to write: the lock sealed no file, and the flow came back to the same round without end.
+/// Owner: app
+#[test]
+fn a_vault_that_lacked_nothing_is_still_sealed_again() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut round = Round::new(&view, &[0], false);
+    assert!(round.copy(&cx).is_ok());
+    let added = round.added[0];
+    let changes = |round: &Round| {
+        let each = round.state.open.each().iter();
+        each.filter(|o| o.id == added).map(|o| o.changes).sum()
+    };
+    let before: usize = changes(&round);
+    let records = round.state.open.store.records(added).len();
+    assert!(round.copy(&cx).is_ok());
+    assert_eq!(round.state.open.store.records(added).len(), records);
+    assert!(changes(&round) > before);
+}
+
+impl Round {
+    /// The added vault takes `holds` alone.
+    fn takes(&mut self, holds: &[What]) {
+        let at = |v, holds: &[What]| Spot {
+            at: At::Vault(v),
+            holds: holds.iter().map(|w| (*w, Tag::Sealed)).collect(),
+        };
+        let first = [What::Seed(0), What::Wallet];
+        self.ask.answers.map = Some(vec![at(0, &first), at(1, holds)]);
+    }
+
+    fn count(&self, v: VaultId, kind: u8) -> usize {
+        self.state.open.store.records(v).of(kind).count()
+    }
+}
+
+/// Invariant: a passphrase the plan keeps alone in an added vault is taken from the vault whose key record stores it, with no key loaded.
+/// Regression: the copy stopped at any passphrase kept alone, so a vault added for one could never be filled.
+/// Owner: app
+#[test]
+fn a_passphrase_kept_alone_is_taken_from_the_record_that_stores_it() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut round = Round::new(&view, &[0], true);
+    round.takes(&[What::PassphraseSealed(1)]);
+    round.stops(&cx, &CopyStop::NotHere(Part::Passphrase(1)));
+    let (holder, added) = (round.holder, round.added[0]);
+    let stored = key(1, Some(PASSPHRASE));
+    round.state.open.store.insert(holder, stored).expect("room");
+    assert!(round.copy(&cx).is_ok());
+    assert_eq!(round.count(added, kind::PASSPHRASE), 1);
+    assert_eq!(round.count(added, kind::KEY), 0);
+    // Pressed again, it is there.
+    assert!(round.copy(&cx).is_ok());
+    assert_eq!(round.count(added, kind::PASSPHRASE), 1);
+}
+
+/// Invariant: a share of the description goes into an added vault as the plan splits it now, and the flow is told its digest; the share of an older split goes once the new one is there.
+/// Regression: the digests were those of the plan at the lock, so a vault that took the new share was never counted as sealed.
+/// Owner: app
+#[test]
+fn a_share_goes_in_as_the_plan_splits_it_now() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut round = Round::new(&view, &[0], false);
+    round.takes(&[What::Share(1)]);
+    round.held_nothing_before(0);
+    let added = round.added[0];
+    let texts = |round: &Round| -> Vec<Text> {
+        let records = round.state.open.store.records(added);
+        let shares = records.of(kind::WALLET_SHARE);
+        shares
+            .filter_map(|(_, r)| r.public_text(field::SHARE).map(Text::of))
+            .collect()
+    };
+    let mut seen = Vec::new();
+    for omit in [0, 1] {
+        round.ask.answers.omit = omit;
+        let copied = round.copy(&cx).expect("a copy");
+        let now = texts(&round);
+        assert_eq!(now.len(), 1);
+        let digest = faraday_kernel::vaults::share_digest(&now[0]);
+        assert_eq!(copied.shares.get(1), Some(&Some(digest)));
+        seen.push(now);
+    }
+    assert!(seen[0] != seen[1], "another split is another text");
+}
+
+/// Strings A and C of a set of threshold 2, named `name`.
+const SET: [&str; 2] = [
+    "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM",
+    "MS12NAMECACDEFGHJKLMNPQRSTUVWXYZ023FTR2GDZMPY6PN",
+];
+
+/// Invariant: a codex32 string moved to an added vault goes in only while its key is loaded, which tells it is the plan's; until then nothing is changed and the copy says the key is wanted.
+/// Regression: the string was copied by its name, and the lock after it refused the vault as holding a string that may be an older set's, without end.
+/// Owner: app
+#[test]
+fn a_codex32_string_is_copied_only_where_it_is_known_to_be_the_plans() {
+    let loaded = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&SET);
+    let fp = loaded.ctx().view.session.keys().info(0).expect("a key");
+    let fp = fp.fingerprint;
+    let locked = TestView::device().with_selftest_passed();
+    let j = |c| faraday_plan::codex32::index_of(c).expect("an index");
+    let (a, c) = (j(b'a'), j(b'c'));
+    let mut round = Round::new(&locked, &[0], false);
+    round.ask.shape.seeds[0].name = fp_text(fp);
+    round.ask.base[0] = fp_text(fp);
+    round.ask.answers.codex32 = vec![faraday_plan::codex32::C32 {
+        seed: 0,
+        k: 2,
+        length: 48,
+        indices: vec![a, c],
+        identifier: *b"name",
+        unknown: 0,
+    }];
+    round.takes(&[What::codex32_share(0, c)]);
+    let string = Record::new(kind::CODEX32_SHARE)
+        .with(field::CODEX32_STRING, SET[1].to_lowercase().as_bytes())
+        .with(field::CODEX32_KEY, &fp.0);
+    let (holder, added) = (round.holder, round.added[0]);
+    round.state.open.store.insert(holder, string).expect("room");
+    let part = Part::String(0, c);
+    round.stops(&locked.ctx(), &CopyStop::Unread(part, Unread::NoKey));
+    assert!(round.copy(&loaded.ctx()).is_ok());
+    assert_eq!(round.count(added, kind::CODEX32_SHARE), 1);
+}
+
+/// Invariant: an added vault that keeps a key only another vault of the plan is to hold stops the copy, and nothing is written.
+/// Regression: the copy went through and the lock then refused the vault as the plan's, so the round came back without end.
+/// Owner: app
+#[test]
+fn an_added_vault_that_holds_another_vaults_key_stops_the_copy() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut round = Round::new(&view, &[1], false);
+    round.holds(0, key(0, None));
+    round.holds(0, key(1, None));
+    let name = round.state.open.label_of(round.added[0]).expect("open");
+    round.stops(&cx, &CopyStop::Taken(name, Part::Seed(0)));
 }

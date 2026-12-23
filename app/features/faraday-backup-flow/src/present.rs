@@ -1,6 +1,6 @@
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::medium::Words;
-use faraday_kernel::vaults::Need;
+use faraday_kernel::vaults::{CopyStop, Need, Part, Unread};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
@@ -23,8 +23,9 @@ use crate::live::Purpose;
 use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
 use crate::sticks::{Lack, Problem};
-use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
+use crate::{Answer, BackupFlow, KeepPress, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
+use faraday_present::vault_put::string_letter;
 
 type P = FlowPress<Step, Press>;
 
@@ -160,7 +161,7 @@ impl BackupFlow {
     }
 
     /// The Where card: a key's is the Sticks and vaults card; a wallet's is the backup board over
-    /// the plan the flow keeps (§15.8).
+    /// the plan the flow keeps (`docs/BACKUP-FLOW.md` §15.8).
     fn where_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         if !self.kind.is_wallet() {
             return self.layout_card(view, s);
@@ -810,8 +811,49 @@ impl BackupFlow {
                 r.why,
                 Some(&r.vault).filter(|n| !n.is_empty()),
             ),
+            MakeWhy::Copy(stop) => self.copy_stop_words(s, stop),
         });
         why.map(lost)
+    }
+
+    /// Why a wallet's **Copy the key** changed no vault.
+    fn copy_stop_words(&self, s: &Strings, stop: &CopyStop) -> Text {
+        let seed = |i: usize| {
+            let part = self.wallet.as_ref();
+            let seed = part.and_then(|w| w.shape.seeds.get(i));
+            seed.map(|x| x.name.clone()).unwrap_or_default()
+        };
+        match stop {
+            // Seeds to ask about open the sheet that asks (`keep_line`).
+            CopyStop::Locked(_) | CopyStop::Asks(_) => Text::of(s.backup_flow_unlock_first),
+            CopyStop::NotHere(Part::String(i, j)) => {
+                Text::fill(s.c32_round_not_here, &[&string_letter(*j), &seed(*i)])
+            }
+            CopyStop::NotHere(part) => {
+                Text::fill(s.backup_flow_on_paper_only, &[&self.named_part(s, *part)])
+            }
+            CopyStop::Unread(Part::String(i, j), Unread::FewStrings) => {
+                Text::fill(s.c32_round_unproved, &[&string_letter(*j), &seed(*i)])
+            }
+            CopyStop::Unread(Part::String(i, _), Unread::NoKey) => {
+                Text::fill(s.c32_round_no_key, &[&seed(*i)])
+            }
+            CopyStop::Unread(part, _) => {
+                Text::fill(s.backup_flow_on_paper_only, &[&self.named_part(s, *part)])
+            }
+            CopyStop::Taken(vault, _) => Text::fill(s.backup_flow_set_up_holds_other, &[vault]),
+            CopyStop::OtherOrder(vault) => Text::fill(
+                s.vault_fault_wallet_why,
+                &[vault, s.backup_flow_copy_plan_kept],
+            ),
+            CopyStop::OnPaper(i) => Text::fill(s.backup_flow_on_paper_only, &[&seed(*i)]),
+            CopyStop::NoDescription => Text::of(s.backup_flow_no_description),
+            CopyStop::Vault(vault, why) => faraday_present::vault_put::put_words(
+                s,
+                *why,
+                Some(vault).filter(|n| !n.is_empty()),
+            ),
+        }
     }
 
     /// A restore's Make card (`docs/GPG-PAPERKEY.md` §4.2): the paperkey's lines checked and the
@@ -936,6 +978,16 @@ impl BackupFlow {
         faraday_present::vault_put::part_words(s, need, &|i| seed(i).unwrap_or_default(), keys)
     }
 
+    /// The same for a thing told by its number alone.
+    fn named_part(&self, s: &Strings, part: Part) -> Text {
+        let need = Need {
+            part,
+            is: None,
+            more: None,
+        };
+        self.part_name(s, &need)
+    }
+
     /// What a stick refused, or a write stopped, says: `label` is the stick's.
     fn problem_line(&self, s: &Strings, medium: Medium, p: &Problem, label: &str) -> Text {
         let m = Words::of(s, medium).noun();
@@ -949,15 +1001,8 @@ impl BackupFlow {
             ),
             Problem::NoVault(v) => Text::fill(s.backup_flow_no_vault, &[&vault_name(s, *v)]),
             Problem::NotWhole(v, Some(Lack::Holds(part))) => {
-                let held = Need {
-                    part: *part,
-                    is: None,
-                    more: None,
-                };
-                Text::fill(
-                    s.backup_flow_sealed_with,
-                    &[&vault_name(s, *v), &self.part_name(s, &held)],
-                )
+                let held = self.named_part(s, *part);
+                Text::fill(s.backup_flow_sealed_with, &[&vault_name(s, *v), &held])
             }
             Problem::NotWhole(v, Some(Lack::Need(need))) => Text::fill(
                 s.backup_flow_sealed_without,
@@ -1135,8 +1180,8 @@ impl ShowFlow for BackupFlow {
             Step::Where | Step::Vaults | Step::Write => s.backup_flow_continue_make,
             Step::Sticks if !view.facts.clean => s.backup_flow_lock_then_sticks,
             Step::Sticks => s.backup_flow_continue_make,
-            Step::Make if self.kind.is_wallet() => s.backup_flow_make_the_keys,
             Step::Make if self.adding => s.backup_flow_copy_key,
+            Step::Make if self.kind.is_wallet() => s.backup_flow_make_the_keys,
             Step::Make if self.restore.is_some() => s.gpg_restore_button,
             Step::Make => s.backup_flow_make_the_key,
             Step::Lock => s.backup_flow_lock_and_write,
@@ -1265,6 +1310,22 @@ impl ShowFlow for BackupFlow {
             body: Content(stick_sheet(b, s)),
             close: Press::SheetClose,
             opening: u32::try_from(k).unwrap_or(u32::MAX),
+        })
+    }
+
+    /// What the records of the seeds a wallet's copy writes keep, asked before it writes any.
+    fn keep_line(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::KeepLine<'_, Press>> {
+        let asks = &self.live.keeping;
+        (!asks.is_empty()).then(|| faraday_present::KeepLine {
+            asks,
+            into: vault_names(show.strings(), &self.round_vaults()),
+            tick: |i, n| Press::Keep(KeepPress::Tick(i, n)),
+            save: Press::Keep(KeepPress::Save),
+            cancel: Press::Keep(KeepPress::Cancel),
         })
     }
 

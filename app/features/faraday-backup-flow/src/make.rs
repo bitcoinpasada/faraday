@@ -13,7 +13,7 @@ use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_kernel::medium::stick_in_the_way;
 use faraday_kernel::session::{Admit, Draw, FileKind, NoRandomness, PublicFile, PutOutbox};
-use faraday_kernel::vaults::{EveryKey, PutEvery, PutEveryRefused};
+use faraday_kernel::vaults::{CopyStop, EveryKey, PutEvery, PutEveryRefused};
 use faraday_kernel::{
     AtLock, Ctx, FlowFx, FlowMsg, JobKind, Public, SelfTest, Ticket, View, plain_at_lock,
 };
@@ -70,6 +70,8 @@ pub enum MakeWhy {
     Clock,
     /// The Secure Boot keys could not be made (`secureboot_error_key`).
     KeyFailed,
+    /// The copy of a wallet into the round's vaults stopped: no vault was changed.
+    Copy(Box<CopyStop>),
 }
 
 /// Secure Boot keys made by the Secure Boot feature for the Make card: the record every vault of
@@ -274,7 +276,7 @@ impl BackupFlow {
     /// Why the plan's vaults take no key now.
     fn plan_refusal(&self, view: &View<'_>) -> Option<Refusal> {
         // Practice makes no key of this kind a person could take away (A32, DEMO §4). A wallet's
-        // keys are Make a new wallet's.
+        // keys are Make a new wallet's, and a public seed goes into a vault there (DEMO §5).
         if view.mode.practice && !self.kind.is_wallet() {
             return Some(Refusal::Practice);
         }
@@ -588,6 +590,9 @@ impl BackupFlow {
     /// The round's **Copy the key**: the record of the key an open vault holds is copied into the
     /// round's vaults, all or none.
     fn copy_key(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        if self.kind.is_wallet() {
+            return self.copy_wallet();
+        }
         let none = FlowFx::<BackupFlow>::none();
         let into = self.round_vaults();
         let source = self.subject.as_ref().and_then(|sub| {
@@ -633,6 +638,11 @@ impl BackupFlow {
             self.live.make_why = Some(MakeWhy::Refused(refused));
             return;
         }
+        self.key_is_in(asked);
+    }
+
+    /// The key is in every vault it was `asked` into: the flow goes on to the lock.
+    pub(crate) fn key_is_in(&mut self, asked: Asked) {
         if self.adding {
             self.made_in.extend(asked.into);
             self.made_in.sort_unstable();

@@ -5,7 +5,7 @@
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::{
-    Barred, Bars, Need, Part, Planned, SealedCopy, Unread, first_barred, vault_bars, vault_needs,
+    Barred, Bars, Need, Planned, SealedCopy, first_barred, vault_bars, vault_needs,
 };
 use faraday_kernel::{Ctx, View};
 use faraday_keys::vault::VaultId;
@@ -99,12 +99,7 @@ impl BackupFlow {
                 Barred::Record(_) => None,
             });
         }
-        // A lone passphrase is told by its key's fingerprint, which is of that passphrase: read with
-        // no key loaded it is the plan's. A string of its name may be an older set's, and is not.
-        let told = |n: &Need| {
-            matches!(n.part, Part::Passphrase(_)) && n.unknown(holds) == Some(Unread::NoKey)
-        };
-        match needs.into_iter().find(|n| !n.is_held(holds) && !told(n)) {
+        match needs.into_iter().find(|n| !n.is_there(holds)) {
             None => Ok(()),
             Some(need) if need.unknown(holds).is_some() => Err(Some(Lack::Unknown(Box::new(need)))),
             Some(need) => Err(Some(Lack::Need(Box::new(need)))),

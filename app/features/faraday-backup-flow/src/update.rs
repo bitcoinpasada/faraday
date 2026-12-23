@@ -296,8 +296,11 @@ impl StepFlow for BackupFlow {
             // one looked at again has none.
             Step::Vaults if self.step != Step::Vaults => Onward::Hidden,
             Step::Vaults => Onward::of((!self.vaults_open()).then_some(Refusal::UnlockFirst)),
-            // A wallet's keys are made by Make a new wallet: its Make card waits.
-            Step::Make if self.kind.is_wallet() => Onward::Refused(Refusal::Waiting),
+            // A wallet's keys are made by Make a new wallet: its Make card waits, but in the round,
+            // which copies them.
+            Step::Make if self.kind.is_wallet() && !self.adding => {
+                Onward::Refused(Refusal::Waiting)
+            }
             // The Make card of the step makes the key, or copies it in the round; one looked at
             // again has none.
             Step::Make if self.step != Step::Make => Onward::Hidden,
@@ -380,7 +383,7 @@ impl StepFlow for BackupFlow {
             }
             // **Make the key**, or the round's **Copy the key**: the key goes into every vault of
             // the plan, all or none, and the flow goes on to the lock once it is in.
-            Step::Make if !self.kind.is_wallet() => self.make(cx),
+            Step::Make if !self.kind.is_wallet() || self.adding => self.make(cx),
             // A wallet's keys are made by Make a new wallet: until they move the flow on, Continue
             // waits; Write waits for a stick.
             Step::Make | Step::Write => Err(Refusal::Waiting),
@@ -758,6 +761,9 @@ impl BackupFlow {
             Own::Drew(ticket, drew) => return self.drew(ticket, drew),
             Own::Made(ticket, made) => return self.made_key(ticket, *made),
             Own::Put(ticket, put) => return self.put_answered(ticket, put, &cx.view),
+            Own::Keep(press) => return self.keep_press(press),
+            Own::Copied(ticket, done) => return self.copied(ticket, *done, cx),
+            Own::DescriptionRead(ticket, read) => return self.description_read(ticket, read),
             Own::KeysMade(ticket, made) => return self.keys_made(ticket, *made),
         };
         match dropped {
@@ -796,6 +802,7 @@ fn gated(m: &Own) -> Gated {
         | Own::AskLater(_)
         | Own::PutOff
         | Own::LaterCancel
+        | Own::Keep(_)
         | Own::SheetClose
         | Own::UseAnother
         | Own::Begin(_)
@@ -831,6 +838,8 @@ fn gated(m: &Own) -> Gated {
         | Own::Drew(..)
         | Own::Made(..)
         | Own::Put(..)
+        | Own::Copied(..)
+        | Own::DescriptionRead(..)
         | Own::KeysMade(..)
         | Own::PublicPut(..) => Gated::Other,
         Own::Vaults(_)
