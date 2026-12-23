@@ -330,6 +330,9 @@ pub enum Out {
     Scan(ScanFor),
     /// Turns the camera on or off.
     Camera(bool),
+    /// A camera came on for an ask Add randomness has ended since: the parent turns it off where
+    /// no child holds the camera.
+    CameraLate,
     /// Asks for a reveal behind the given gate.
     Reveal(Gate),
     /// Asks for a sample of the given kind.

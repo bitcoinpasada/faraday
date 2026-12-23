@@ -1408,6 +1408,7 @@ dependencies = [
  "faraday-present",
  "faraday-public-files",
  "faraday-qr",
+ "faraday-randomness",
  "faraday-scan",
  "faraday-secrets",
  "faraday-secure-boot",
