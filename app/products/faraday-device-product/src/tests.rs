@@ -81,15 +81,12 @@ mod codex32_sheets;
 mod codex32_slot_held;
 #[cfg(test)]
 mod convert_seedqr;
-mod core_wallet;
-mod create_back_up_elsewhere;
 mod create_card;
 mod create_choices;
 mod create_codex32;
 mod create_key_elsewhere;
 mod create_slot_ask;
 mod create_slot_scan;
-mod create_vault_first;
 mod create_vault_stick;
 // Marked again so the layer lint reads it as test-only: it presses the dice strip's info button.
 #[cfg(test)]
@@ -103,7 +100,6 @@ mod dice_start;
 mod domain_words;
 mod electrum_board;
 mod electrum_copy;
-mod electrum_offer;
 mod empty_slot;
 mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
@@ -114,16 +110,13 @@ mod electrum_words;
 mod escape_in_field;
 mod explore_back;
 mod explore_keys;
-mod explore_wheel;
 mod fade_steps;
 mod field_keyboard;
 mod files_check_setup;
 mod files_delete;
-mod files_foot;
 mod files_in_faraday_rows;
 mod files_make_wallet;
 mod files_menu_offers;
-mod files_pane;
 mod files_stick;
 mod frame_rows;
 mod gpg_make;
@@ -146,7 +139,6 @@ mod home_sign_lead;
 mod idle_locked;
 mod idle_warning;
 mod inbox_loader;
-mod invoice_no_paste;
 // Marked again so the layer lint reads them as test-only: they find the container's Continue.
 #[cfg(test)]
 mod dice_working;
@@ -177,7 +169,6 @@ mod krux_reads;
 mod krux_sheet;
 mod krux_sheet_ends;
 mod lightning_out;
-mod lightning_pick;
 mod lock_truth;
 // Marked again so the layer lint reads it as test-only: it presses the Devices sheet.
 #[cfg(test)]
@@ -189,7 +180,6 @@ mod motion_setting;
 mod multisig_pick;
 #[cfg(test)]
 mod multisig_result;
-mod multisig_setup;
 #[cfg(test)]
 mod multisig_ticks;
 mod nav_badges;
@@ -212,7 +202,6 @@ mod outbox_crossing;
 mod pane_presses;
 mod pane_shape;
 mod plain_fields;
-mod public_codes;
 mod public_files;
 mod public_pictures;
 mod pull_unlock;
@@ -224,8 +213,6 @@ mod restore_load_wallet;
 mod restore_sheet;
 #[cfg(test)]
 mod restore_slot;
-#[cfg(test)]
-mod restore_vault_first;
 mod restore_vault_sheets;
 mod rotation_turns;
 mod rows_kept;

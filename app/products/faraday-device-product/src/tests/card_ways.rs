@@ -1,14 +1,15 @@
 //! The read card's ways over, run whole by drawn presses and the fixture's camera: a code read by
 //! a scanner opened for another kind lands where the card's button says (`docs/SCANNING.md` §5.3).
 
+use faraday_strings::EN;
 use faraday_vault_contents::Press as Contents;
 
 use super::camera_holder::{decode_scanning, scan};
 use super::decode_ways::{TALL, with_inbox};
 use super::home_scan::seed_sheet;
 use super::vault_file_offers::{home, offer, the_files_menu, with_the_vault_in};
-use super::{Run, contents};
-use crate::Press;
+use super::{KeysPress, Run, contents};
+use crate::{AppPress, Page, Press};
 
 /// Invariant: A setup code read by Decode's Scan with a vault in Files offers Unlock on that vault, and once its passphrase opens it a new entry's form stands there with the code's names in it; nothing is scanned twice.
 /// Regression: The card offered to make a vault to a person who has one, and its press closed the sheet and lost the code.
@@ -164,4 +165,114 @@ fn a_transaction_id_read_goes_into_the_vault_as_a_note() {
     run.watch_text();
     let said = run.texts().join(" ");
     assert!(said.contains("in the vault as a note"), "{said}");
+}
+
+/// Invariant: A PSBT of the spend under way, read by Add a key's Scan, is offered to that spend and shown there, and one read with no spend under way is one to sign.
+/// Regression: The card offered Sign for a cosigner's copy, which began the spend again without the signatures held.
+/// Owner: app
+#[test]
+fn a_copy_of_the_spend_under_way_goes_to_its_signatures() {
+    let psbt = faraday_testkit::registrable_with(super::ORDINARY).expect("a PSBT");
+    let mut run = super::spend_codes::opened(TALL, "shared-unsigned.psbt", psbt.clone());
+    let spend = run.page();
+    run.fixtures.camera(&["Camera"]);
+    super::open_keys_page(&mut run, faraday_kernel::Tool::AddKey);
+    run.rest();
+    let press = Press::App(AppPress::Device(faraday_device::Press::Keys(
+        KeysPress::AddKey(faraday_add_key::Press::Ways(faraday_ways_in::Press::Scan)),
+    )));
+    run.scroll_to(&press);
+    run.touch(&press);
+    run.rest();
+    run.fixtures.camera_code(&psbt);
+    run.settle();
+    run.rest();
+    run.watch_text();
+    assert!(
+        run.texts().iter().any(|t| t == EN.read_go_collect),
+        "{:?}",
+        run.texts()
+    );
+    way_pressed(&mut run);
+    assert_eq!(run.page(), spend, "the same spend is shown");
+}
+
+/// Invariant: A GPG public key read by Decode's Scan opens Restore a GPG key from it.
+/// Regression: The certificate was kept in Files at most, and the restore had to be found and begun by hand.
+/// Owner: app
+#[test]
+fn a_gpg_public_key_read_opens_its_restore() {
+    let cert = include_bytes!("../../../../../tools/vectors/paperkey/gpg-unprotected.asc");
+    let mut run = with_inbox(TALL, &[]);
+    carded_at_decode(&mut run, cert);
+    run.watch_text();
+    assert!(
+        run.texts().iter().any(|t| t == EN.gpg_restore_files_action),
+        "{:?}",
+        run.texts()
+    );
+    way_pressed(&mut run);
+    run.watch_text();
+    let page = run.page();
+    let decode = faraday_device::anchor(faraday_device::Page::Signing(
+        faraday_signing_area::Page::Decode,
+    ));
+    assert_ne!(page, (decode.scope, decode.n));
+    let texts = run.texts();
+    // Its first card, on the very key the code held.
+    for shown in [EN.gpg_restore_title, "unprotected@example.com"] {
+        assert!(
+            texts.iter().any(|t| t.contains(shown)),
+            "{shown}: {texts:?}"
+        );
+    }
+}
+
+/// Invariant: What a person typed on a page outlives a card's way over to it: with words typed in Add a key, or an invoice typed and not decoded, the way says why it is not taken, and the card and the page it was read from stand.
+/// Regression: The way opened the page with the code in place of what had been typed there, or with neither.
+/// Owner: app
+#[test]
+fn a_way_to_a_page_typed_in_leaves_the_card() {
+    use faraday_kernel::Tool;
+    let rows = [
+        (
+            Tool::AddKey,
+            "aband",
+            faraday_app_test::test_seeds()[0].words,
+            EN.read_key_typed,
+        ),
+        (Tool::Invoice, "lnbc1", INVOICE, EN.read_invoice_typed),
+    ];
+    for (tool, typed, code, why) in rows {
+        let mut run = with_inbox(TALL, &[]);
+        super::open_keys_page(&mut run, tool);
+        run.rest();
+        run.typed(typed);
+        run.rest();
+        run.watch_text();
+        assert!(
+            run.texts().iter().any(|t| t.contains(typed)),
+            "{typed} is typed: {:?}",
+            run.texts()
+        );
+        // The keyboard put away, and by the navigation: Back would be the person's own end of the
+        // page's flow (A13).
+        run.touch(&Press::App(AppPress::KeyboardHide));
+        run.rest();
+        run.touch(&Press::App(AppPress::Open(Page::Device(
+            faraday_device::Page::Home,
+        ))));
+        run.rest();
+        carded_at_decode(&mut run, code.as_bytes());
+        let page = run.page();
+        way_pressed(&mut run);
+        run.watch_text();
+        assert!(
+            run.texts().join(" ").contains(why),
+            "{why}: {:?}",
+            run.texts()
+        );
+        assert_eq!(run.page(), page);
+        assert!(run.draws_where(|p| *p == scan(faraday_scan::Press::Cancel)));
+    }
 }

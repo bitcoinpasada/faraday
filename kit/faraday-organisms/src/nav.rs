@@ -978,6 +978,7 @@ pub fn draw_search<A: Pressed>(
                 band: None,
                 keys: m.keys.clone(),
                 reach: None,
+                caret: None,
             });
         }
         if focused {

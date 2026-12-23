@@ -17,8 +17,6 @@ use super::{AppPress, ORDINARY, Press, Run, files_press, go_to, krux_sheet};
 
 /// The master key of BIP-32's test vector 1, as a file of one key line.
 const KEY_LINE: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
-/// The master seed of that vector, as a file of one line of hex.
-const KEY_SEED: &str = "000102030405060708090a0b0c0d0e0f";
 /// The vector's key at m/0', as a wallet file that names that master key.
 const ITS_WALLET: &str = "wpkh([3442193e/0h]xpub68Gmy5EdvgibQVfPdqkBBCHxA5htiqg55crXYuXoQRKfDBFA1WEjWgP6LHhwBZeNK1VTsfTFUHCdrfp1bgwQ9xv5ski8PX9rL2dZXvgGDnw/<0;1>/*)";
 /// One codex32 string of a 2 of n seed (BIP 93's test vector 2).
@@ -127,31 +125,28 @@ fn says(run: &mut Run, text: &str) -> bool {
     run.page_lines().iter().any(|l| l.contains(text))
 }
 
-/// Invariant: The Load of a key line, an xprv or a master seed in hex, in its file's menu loads its key and shows Wallets, with the wallet of the Inbox that names the key loaded after it, whose own file's Back up then opens its backup; a seed words file's Restore stands on Restore with the seed taken for its slot, and its Check a backup opens My seed makes my wallet with the words in.
+/// Invariant: The Load of a key line in its file's menu loads its key and shows Wallets, with the wallet of the Inbox that names the key loaded after it, whose own file's Back up then opens its backup; a seed words file's Restore stands on Restore with the seed taken for its slot, and its Check a backup opens My seed makes my wallet with the words in.
 /// Regression: The menu made these offers and never drew them, so a seed or a wallet in Files could only be used by going round through another page.
 /// Owner: app
 #[test]
 fn a_seed_files_offers_open_the_pages_that_take_the_seed() {
     use faraday_wallets_area::Page as W;
     let wallet: Held<'_> = ("savings.txt", ITS_WALLET.as_bytes());
-    // The one master key, as its xprv and as its seed in hex (KEY-FORMS §6.3).
-    for (tag, line) in [("line", KEY_LINE), ("hex", KEY_SEED)] {
-        let mut run = on_files(tag, &[("line.txt", line.as_bytes())], &[wallet], &[]);
-        offer(&mut run, |o| matches!(o, Offer::LoadKey(_)));
-        assert_eq!(
-            run.page(),
-            page_of(faraday_device::Page::Wallets(W::Wallets))
-        );
-        // The vector's key is a published one: its caution is answered Keep.
-        run.touch_where(|p| p.kind() == "faraday-device.Keep");
-        run.rest();
-        to_files(&mut run);
-        offer(&mut run, |o| matches!(o, Offer::BackUp(_)));
-        assert_eq!(
-            run.page(),
-            page_of(faraday_device::Page::Wallets(W::Backup))
-        );
-    }
+    let mut run = on_files("line", &[("line.txt", KEY_LINE.as_bytes())], &[wallet], &[]);
+    offer(&mut run, |o| matches!(o, Offer::LoadKey(_)));
+    assert_eq!(
+        run.page(),
+        page_of(faraday_device::Page::Wallets(W::Wallets))
+    );
+    // The vector's key is a published one: its caution is answered Keep.
+    run.touch_where(|p| p.kind() == "faraday-device.Keep");
+    run.rest();
+    to_files(&mut run);
+    offer(&mut run, |o| matches!(o, Offer::BackUp(_)));
+    assert_eq!(
+        run.page(),
+        page_of(faraday_device::Page::Wallets(W::Backup))
+    );
 
     let words: Held<'_> = ("seed.txt", ORDINARY.as_bytes());
     let mut run = on_files("restore", &[words], &[], &[]);

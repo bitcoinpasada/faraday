@@ -627,6 +627,18 @@ impl BackUp {
             .is_some_and(|k| k.kef_offered())
     }
 
+    /// The identifiers the codex32 forms of the plan in hand carry, lower case, for a set made
+    /// elsewhere to take none of (`docs/CODEX32.md` §6.4.5). A lookup.
+    #[must_use]
+    pub fn codex32_identifiers(&self) -> Vec<[u8; 4]> {
+        let lower = |id: [u8; 4]| id.map(|b| b.to_ascii_lowercase());
+        self.answers
+            .codex32
+            .iter()
+            .map(|form| lower(form.identifier))
+            .collect()
+    }
+
     pub(crate) fn answers(&self) -> &Answers {
         &self.answers
     }

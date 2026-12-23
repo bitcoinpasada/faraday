@@ -545,7 +545,7 @@ fn a_code_is_too_fine_after_three_whole_passes_in_a_row() {
 }
 
 /// Invariant: A public key with a secret beside it, in any form Faraday names (a private key copied in groups of four, a Nostr key, a WIF, an aezeed, an Electrum seed a word a line), is the secret whole: a scan names it as holding one and holds nothing of it after, and a file of it is one with a secret.
-/// Regression: A key file holding a private key is carded as an ordinary account key (main 7b969df98, efdfc236a), or one with a Nostr key beside it is filed as public and kept over a lock.
+/// Regression: A key file holding a private key is carded as an ordinary account key, or one with a Nostr key beside it is filed as public and kept over a lock (main 7b969df98, efdfc236a).
 /// Owner: app
 #[test]
 fn a_file_with_secret_text_beside_it_is_named_not_carded() {

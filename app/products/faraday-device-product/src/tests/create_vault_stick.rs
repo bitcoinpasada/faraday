@@ -1,5 +1,8 @@
 //! Make a new wallet's Vault question with nothing loaded: Open a vault on a stick, driven by
 //! drawn presses through the vault owner's pages and back.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_create::{NewKind, Press as C};
 use faraday_port::event::Input;

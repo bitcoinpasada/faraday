@@ -1,6 +1,6 @@
 use faraday_add_key::AddKey;
 use faraday_bip85::Bip85;
-use faraday_codex_shares::CodexShares;
+use faraday_codex_shares::{CodexShares, Msg as Sheet, Press as SheetPress};
 use faraday_convert::Convert;
 use faraday_kernel::{
     Carried, Ctx, Effects, Feature, FlowMsg, Gate, Message, Notice, Public, Route, Tool, View,
@@ -79,7 +79,7 @@ impl Feature for Keys {
             Msg::KeyGen(FlowMsg::CancelSure) if built::KEYGEN && state.reopens.is_some() => {
                 let out = match state.reopens.take() {
                     Some(Reopens::Shares) => keygen_shares_out,
-                    Some(Reopens::Codex32Slot) | None => keygen_reopen_out,
+                    Some(Reopens::Codex32Slot | Reopens::Codex32) | None => keygen_reopen_out,
                 };
                 route::<KeyGen>(&mut state.keygen, FlowMsg::CancelSure, cx).lift(Msg::KeyGen, out)
             }
@@ -103,6 +103,29 @@ impl Feature for Keys {
                 route::<Randomness>(&mut state.randomness, m, cx)
                     .lift(Msg::Randomness, randomness_out)
             }),
+            // The worksheet asked first, for New key asked for another way: Discard drops its
+            // entries and opens New key as it was asked for; Keep going, or Back, leaves it.
+            Msg::CodexShares(m @ Sheet::Press(SheetPress::Discard))
+                if built::CODEX_SHARES
+                    && state.codex_shares.asking()
+                    && state.reopens.is_some() =>
+            {
+                let again = match state.reopens.take() {
+                    Some(Reopens::Shares) => Msg::NewShares,
+                    Some(Reopens::Codex32) => Msg::NewCodex32,
+                    Some(Reopens::Codex32Slot) | None => Msg::Codex32ForWallet,
+                };
+                route::<CodexShares>(&mut state.codex_shares, m, cx)
+                    .lift(Msg::CodexShares, codex_shares_out)
+                    .then(again)
+            }
+            Msg::CodexShares(m @ (Sheet::Press(SheetPress::Keep) | Sheet::Back | Sheet::Leave))
+                if built::CODEX_SHARES && state.codex_shares.asking() =>
+            {
+                state.reopens = None;
+                route::<CodexShares>(&mut state.codex_shares, m, cx)
+                    .lift(Msg::CodexShares, codex_shares_out)
+            }
             Msg::CodexShares(m) => when(built::CODEX_SHARES, || {
                 // Begun for a wallet, what the worksheet ends with goes back to the wallet.
                 let out = codex_outs(state);
@@ -190,6 +213,19 @@ impl Feature for Keys {
                 route::<Bip85>(&mut state.bip85, m, cx).lift(Msg::Bip85, bip85_out)
             }),
             Msg::Convert(m) => when(built::CONVERT, || {
+                // The identifiers only this composite knows of, for the set a draw makes: ahead of
+                // the messages that can make one, and of no other, as a flow's own message ends
+                // the way forward again (03 §9), which these two end themselves.
+                if matches!(m, FlowMsg::Own(_) | FlowMsg::Forward) {
+                    let others = FlowMsg::Own(faraday_convert::Own::Others(
+                        form_identifier(state)
+                            .into_iter()
+                            .chain(state.planned.iter().copied())
+                            .collect(),
+                    ));
+                    // quiet: what is lent asks nothing.
+                    let _ = route::<Convert>(&mut state.convert, others, cx);
+                }
                 route::<Convert>(&mut state.convert, m, cx).lift(Msg::Convert, convert_out)
             }),
             Msg::Vanity(m) => when(built::VANITY, || {
@@ -197,6 +233,21 @@ impl Feature for Keys {
             }),
             Msg::SecureBoot(m) => route::<SecureBoot>(&mut state.secure_boot, m, cx)
                 .lift(Msg::SecureBoot, secure_boot_out),
+            // The worksheet holds entries: it asks before they go, over New key's page, and its
+            // Discard opens New key as asked for here (`main`'s `keygen_reopen_asks`).
+            Msg::Codex32ForWallet | Msg::NewCodex32 | Msg::NewShares
+                if built::CODEX_SHARES && state.codex_shares.holds_entries() =>
+            {
+                state.reopens = Some(match msg {
+                    Msg::NewShares => Reopens::Shares,
+                    Msg::NewCodex32 => Reopens::Codex32,
+                    _ => Reopens::Codex32Slot,
+                });
+                state.codex_shares.keep();
+                route::<CodexShares>(&mut state.codex_shares, Sheet::Leave, cx)
+                    .lift(Msg::CodexShares, codex_shares_out)
+                    .out(Out::Open(Page::KeyGen))
+            }
             Msg::OpenCodex32 => when(built::CODEX_SHARES, || {
                 let begin = codex_begin(state, cx);
                 route::<CodexShares>(
@@ -357,16 +408,17 @@ impl Feature for Keys {
             Msg::Left | Msg::PageLeft(Page::Entry) => {
                 Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
             }
-            Msg::PageLeft(_) => {
+            Msg::PageLeft(page) => {
+                // The worksheet's ask goes with its page, and what it was asked for with it.
+                if page == Page::KeyGen && state.codex_shares.asking() {
+                    state.codex_shares.keep();
+                    state.reopens = None;
+                }
                 left_but_entry(state, cx).and(Self::notice(state, &Notice::Hide, cx))
             }
-            // Back from the worksheet's first card: the person's discard (A13).
-            Msg::SheetDiscard => {
-                if built::CODEX_SHARES {
-                    state.codex_shares.discard();
-                }
-                Effects::none()
-            }
+            // Back from the worksheet's first card: the person's discard (A13), asked about
+            // where it holds entries.
+            Msg::SheetDiscard => Self::update(state, Msg::CodexShares(Sheet::Leave), cx),
             Msg::OpenMakeXor => when(built::CONVERT, || {
                 // What an earlier visit shows is hidden, then Seed XOR is chosen as a press on
                 // its row would choose it.
@@ -581,7 +633,14 @@ impl Feature for Keys {
                     None => fx,
                 }
             }),
-            Msg::OpenAddKey(code) => when(built::ADD_KEY, || open_form(state, code, cx)),
+            // The worksheet that handed its flow over to the codex32 form is closed, and what it
+            // held dropped; the form's own tile leaves a worksheet on New key's page as it is.
+            Msg::OpenAddKey(code) => when(built::ADD_KEY, || {
+                if built::CODEX_SHARES && code == faraday_forms::Form::Codex32.code() {
+                    state.codex_shares.discard();
+                }
+                open_form(state, code, cx)
+            }),
             // A Tools tile of a form: the key is for the session, as the SeedQR tile's is.
             Msg::OpenForm(code) => when(built::ADD_KEY, || {
                 begin_for_itself(state, cx);
@@ -654,6 +713,7 @@ impl Feature for Keys {
         if matches!(notice, Notice::Left) {
             state.asked.left();
             state.reopens = None;
+            state.codex_shares.keep();
         }
         tell(state, notice, cx, true)
     }
@@ -807,7 +867,8 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             Msg::KeyGen(FlowMsg::Own(faraday_keygen::Own::Key(key))),
             cx,
         ),
-        // The dice entry's number of rolls has no route of its own; Escape is not its key.
+        // The dice entry's number of rolls takes its keys by its own route while it is drawn; the
+        // rest come here. Escape is not its key.
         Page::KefTool if state.krux_rolling() && key != Key::Escape => {
             Keys::update(state, Msg::KruxDice(faraday_randomness::Msg::Key(key)), cx)
         }
@@ -942,12 +1003,8 @@ fn begin_for_itself(state: &mut State, cx: &Ctx<'_>) {
     }
 }
 
-/// Add a key's page opens on the form of this code (a worksheet that handed its flow over is
-/// closed and what it held is dropped).
+/// Add a key's page opens on the form of this code.
 fn open_form(state: &mut State, code: u8, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    if built::CODEX_SHARES && code == faraday_forms::Form::Codex32.code() {
-        state.codex_shares.discard();
-    }
     // Add a key's own answer carries nothing to route: the form is chosen, and the page opens.
     // quiet: the form chosen asks nothing of the composite.
     let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Form(code), cx);
@@ -1008,28 +1065,43 @@ fn randomness_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
     use faraday_randomness::Out as R;
     match out {
         R::Camera(on) => Route::To(Msg::RandomnessCamera(on)),
+        R::Late => Route::Up(Out::CameraLate),
         R::Left => Route::Up(Out::Leave(faraday_kernel::Ending::Left)),
         // quiet: no press: the randomness feature's report of what it used.
         R::Used { .. } => Route::Drop,
     }
 }
 
+/// The identifier of the codex32 strings typed into Add a key's form.
+fn form_identifier(state: &State) -> Option<[u8; 4]> {
+    if !built::ADD_KEY {
+        return None;
+    }
+    state.add_key.parts().codex32_identifier()
+}
+
 /// What the worksheet is told as it begins: the identifiers other sets on this device carry,
 /// each with where (`docs/CODEX32.md` §6.4.5, `main`'s `codex32::taken`): the strings typed into
 /// Add a key's form, the set of each key held, and the codex32 share records and the sets of the
-/// key records of every open vault. The plan in hand is not read here (the backup flow is the
-/// wallets area's, which lends the keys area nothing).
+/// key records of every open vault. The plan in hand is the wallets area's, whose identifiers the
+/// parent lends (`State::plan_carries`).
 fn codex_begin(state: &State, cx: &Ctx<'_>) -> faraday_codex_shares::Begin {
-    let mut taken = Vec::new();
-    if built::ADD_KEY
-        && let Some(id) = state.add_key.parts().codex32_identifier()
-    {
-        taken.push(faraday_codex_shares::Taken {
-            id,
-            place: faraday_codex_shares::Place::AddAKey,
-        });
-    }
-    taken.extend(faraday_codex_shares::taken::on_device(&cx.view));
+    let at = |place: fn() -> faraday_codex_shares::Place| {
+        move |id| faraday_codex_shares::Taken { id, place: place() }
+    };
+    let mut taken: Vec<_> = form_identifier(state)
+        .into_iter()
+        .map(at(|| faraday_codex_shares::Place::AddAKey))
+        .collect();
+    // The first place that carries an identifier is the one named: a key's set, then the plan's,
+    // then a vault's record, as `main` lists them.
+    let (vaults, keys): (Vec<_>, Vec<_>) = faraday_codex_shares::taken::on_device(&cx.view)
+        .into_iter()
+        .partition(|t| matches!(t.place, faraday_codex_shares::Place::Vault(_)));
+    let plan = state.planned.iter().copied();
+    taken.extend(keys);
+    taken.extend(plan.map(at(|| faraday_codex_shares::Place::Plan)));
+    taken.extend(vaults);
     faraday_codex_shares::Begin {
         taken,
         practice: cx.view.mode.practice,
@@ -1263,6 +1335,7 @@ fn krux_dice_out(out: faraday_randomness::Out) -> Route<Msg, Out> {
         faraday_randomness::Out::Camera(_) => {
             Route::To(Msg::KruxDice(faraday_randomness::Msg::Taken))
         }
+        faraday_randomness::Out::Late => Route::Up(Out::CameraLate),
         // quiet: Back of Add randomness's own page, which the tool does not draw.
         faraday_randomness::Out::Left => Route::Drop,
     }

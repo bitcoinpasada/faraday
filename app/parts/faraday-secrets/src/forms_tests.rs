@@ -528,3 +528,71 @@ fn a_whole_code_between_a_secrets_parts_does_not_hide_them() {
         .collect();
     assert!(refused(&text));
 }
+
+/// Invariant: A link behind a sign of more than one byte is looked into as one behind an ASCII quote is: a TOTP setup in curly quotes, or after a dash, is refused.
+/// Regression: The link was cut out one byte past the sign, inside the curly quote, and Send text went down as it was typed.
+/// Owner: app
+#[test]
+fn a_link_behind_a_curly_quote_is_looked_into() {
+    for before in ["\u{201c}", "\u{ab}", "\u{2014}", "é", "\"", ""] {
+        assert!(
+            refused(&format!("Mail {before}{OTPAUTH}\u{201d}")),
+            "{before}"
+        );
+    }
+}
+
+/// Invariant: No text makes the classifier of files or the check of a text to send panic: pieces of secrets cut anywhere, signs of every length and links, in any order, alone and beside a key or in a wallet's comment.
+/// Regression: A cut one byte past a sign fell inside a character of more bytes.
+/// Owner: app
+#[test]
+fn any_text_is_read_without_a_panic() {
+    const SIGNS: [&str; 28] = [
+        "\u{201c}", "\u{201d}", "\u{300}", "\u{3000}", "\u{202e}", "\u{200b}", "é", "あ", "😀",
+        "\0", "://", ":", "/", "=", "%", "%2", "%C3", "ur:", "\"", "'", "#", "[", "]", "{", ",",
+        "\n", " ", "1:",
+    ];
+    const SECRETS: [&str; 10] = [
+        SEED,
+        SEEDQR,
+        XPRV,
+        WIF,
+        NSEC,
+        CODEX32_SECRET,
+        SLIP39,
+        OTPAUTH,
+        MIGRATION,
+        SEED_JAPANESE,
+    ];
+    let c = test_compute();
+    let key = "[3442193e/84h/0h/0h]xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8";
+    // The same numbers at each run (xorshift).
+    let mut seed = 0x5eed_0000_0000_0002_u64;
+    let mut roll = |sides: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        usize::try_from(seed % sides as u64).unwrap_or(0)
+    };
+    for _ in 0..400 {
+        let mut text = String::new();
+        for _ in 0..=roll(12) {
+            if roll(4) == 0 {
+                let secret = SECRETS[roll(SECRETS.len())];
+                let (from, most) = (roll(secret.chars().count()), roll(60));
+                text.extend(secret.chars().skip(from).take(most));
+            } else {
+                text.push_str(SIGNS[roll(SIGNS.len())]);
+            }
+        }
+        for beside in [
+            String::new(),
+            format!("{key}\n"),
+            format!("wpkh({key}/<0;1>/*)\n# "),
+        ] {
+            let text = format!("{beside}{text}");
+            let _ = classify(c, "f.txt", text.as_bytes());
+            let _ = check(c, &text);
+        }
+    }
+}

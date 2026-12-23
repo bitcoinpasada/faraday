@@ -23,7 +23,7 @@ fn own(p: S) -> impl Fn(&Press) -> bool {
 
 /// The product on `size` with `name` in the Inbox and the key of `ORDINARY` typed in, Home's
 /// Sign touched: Spend open on it.
-fn opened(size: (u16, u16, u16), name: &str, psbt: Vec<u8>) -> Run {
+pub(super) fn opened(size: (u16, u16, u16), name: &str, psbt: Vec<u8>) -> Run {
     let run = with_inbox_bytes(size, &[(name, psbt)]);
     let mut run = key_typed_on(run, ORDINARY);
     run.watch_text();

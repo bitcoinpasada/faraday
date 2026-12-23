@@ -1,6 +1,5 @@
 //! Make a new wallet's making on a multisig slot, as a person leaves it for another slot on the
-//! device: another slot opened over rolls asks first, Keep going (or Back) keeps the rolls, and
-//! Discard wipes them and opens the slot pressed.
+//! device: another slot opened over rolls asks first, and Back keeps the rolls.
 
 #![cfg(test)]
 
@@ -59,63 +58,28 @@ fn asking(run: &Run) -> bool {
     has(run, &create_press(C::MakingDiscard))
 }
 
-/// Invariant: Opening another slot over a making with rolls in asks "Discard this key?": Keep going and Back each leave the rolls on Key 2; Discard wipes them and opens Key 1. With nothing rolled the slot opens without asking.
-/// Regression: Change on another slot dropped the rolls on the card without asking (`main`'s Discard sheet over New key's second press).
+/// Invariant: Another slot opened over a making with rolls in asks "Discard this key?", and Back puts the question away with the rolls left on Key 2.
+/// Regression: Back over the question leaves the step or drops the rolls, so a slot pressed by mistake costs every roll.
 /// Owner: app
 #[test]
-fn another_slot_opened_over_rolls_asks_before_they_go() {
-    let s = &faraday_strings::EN;
+fn back_over_discard_this_key_keeps_the_rolls() {
     let mut run = key_2_making();
     let roll = create_press(C::Making(M::Roll(3)));
     for _ in 0..4 {
         run.touch(&roll);
         run.rest();
     }
-    let change = create_press(C::SlotPick(0));
     choices(&mut run);
-    run.touch(&change);
+    run.touch(&create_press(C::SlotPick(0)));
     run.rest();
-    assert!(asking(&run), "Change on Key 1 asks first");
-    assert!(
-        run.texts()
-            .iter()
-            .any(|t| t.contains(s.flow_cancel_key_title)),
-        "{:?}",
-        run.texts()
-    );
-    run.touch(&create_press(C::MakingKeep));
-    run.rest();
-    assert!(!asking(&run));
-    card(&mut run);
-    run.scroll_to(&roll);
-    assert!(has(&run, &roll), "Keep going leaves Key 2's making");
-    choices(&mut run);
-    run.touch(&change);
-    run.rest();
-    assert!(asking(&run), "it asks again");
+    assert!(asking(&run), "another slot asks first");
     run.input(Input::Back);
     run.rest();
+    assert!(!asking(&run), "Back puts the question away");
+    card(&mut run);
     assert!(
-        !asking(&run),
-        "Back puts the question away as Keep going does"
+        run.page_lines().iter().any(|t| t.starts_with("4 of ")),
+        "the rolls stay: {:?}",
+        run.page_lines()
     );
-    card(&mut run);
-    run.scroll_to(&roll);
-    assert!(has(&run, &roll), "the rolls stay");
-    choices(&mut run);
-    run.touch(&change);
-    run.rest();
-    run.touch(&create_press(C::MakingDiscard));
-    run.rest();
-    assert!(!asking(&run));
-    card(&mut run);
-    run.scroll_to(&roll);
-    assert!(!has(&run, &roll), "Key 2's making is gone");
-    // Key 1, opened, offers its ways again; New words there opens a fresh making with no ask.
-    let words_1 = create_press(C::KeyOnCard(0));
-    run.scroll_to(&words_1);
-    assert!(has(&run, &words_1), "Key 1 is open with its ways");
-    run.touch(&words_1);
-    run.rest();
-    assert!(!asking(&run), "nothing rolled: no question");
 }

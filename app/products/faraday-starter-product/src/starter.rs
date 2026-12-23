@@ -727,8 +727,8 @@ fn demo_keys(tops: &Tops<'_, Starter>, app: &OnlineApp, input: &Input) -> Option
             Some(Addr::App(faraday_online::Press::Back.into()))
         }
         Input::Forward => Some(Addr::App(faraday_online::Press::Forward.into())),
-        // A vault page's fields take their keys by their own route; only Make a new vault's dice
-        // entry, which declares none, has them from here. Escape stays Back.
+        // A vault page's fields take their keys by their own route; Make a new vault's dice entry
+        // has from here the ones no box of it took. Escape stays Back.
         Input::Key(Key::Char(c)) if vaults_shown && dice_typed => {
             Some(Addr::Vaults(faraday_vaults::Msg::Key(Key::Char(*c))))
         }

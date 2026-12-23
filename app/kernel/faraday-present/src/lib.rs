@@ -103,9 +103,9 @@ where
     flow::pick_of(inner, at, view, show)
 }
 pub use help::{
-    Ways, busy, button, compact_window, foot, line, memory_short, mib, never_real_seed, offer,
-    own_offer, pass_field_model, pass_model_keyed, plain_hold, refused, small_panel,
-    text_field_model, text_size, wallet_key_added, ways_model, window_by,
+    Ways, busy, button, compact_window, foot, line, memory_short, mib, never_real_seed,
+    number_field_model, offer, own_offer, pass_field_model, pass_model_keyed, plain_hold, refused,
+    small_panel, text_field_model, text_size, wallet_key_added, ways_model, window_by,
 };
 pub use ots_words::ots_error_words;
 pub use parts::{part_clash, part_problem, parts_in, string_is};

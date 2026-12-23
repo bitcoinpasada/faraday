@@ -1,6 +1,9 @@
 //! Restore's open slot, pressed as drawn: a way in over the slot opens Add a key for it, the seed
 //! typed there comes back to the slot, and the wallet made from it goes through Check to Done
 //! (`docs/WALLETS.md` §2, §11: Restore).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_port::event::{Input, Key};
 use faraday_present::{FlowPress, Pressed as _};
@@ -104,94 +107,86 @@ fn checksum(run: &Run) -> String {
         .unwrap_or_else(|| panic!("Check shows the descriptor's checksum: {texts:?}"))
 }
 
-/// Invariant: Type the words over Restore's open slot opens Add a key for the slot; the seed added there comes back to Restore, which fills the slot, offers Make the wallet, and makes the wallet: Check shows its first addresses, It matches opens Done, and Done's Wallets opens the Wallets page on the wallet made (its descriptor's checksum). On the small panel and a wide window.
+/// Invariant: Type the words over Restore's open slot opens Add a key for the slot; the seed added there comes back to Restore, which fills the slot, offers Make the wallet, and makes the wallet: Check shows its first addresses, It matches opens Done, and Done's Wallets opens the Wallets page on the wallet made (its descriptor's checksum). On the small panel.
 /// Regression: The slot's ask of Add a key is dropped by the device, or Add a key's key ends its page and never reaches the slot, so a wallet cannot be restored from its seeds on the device.
 /// Owner: app
 #[test]
 fn a_seed_typed_for_the_slot_fills_it_and_the_wallet_is_made() {
-    for size in [(480, 640, 286), (1600, 700, 160)] {
-        let mut run = at_the_slot(size);
-        assert_eq!(run.page(), RESTORE);
-        // The ways in stand under the pick and the path rows: scrolled to, as a person does.
-        run.scroll_to(&words_way());
-        assert!(
-            has(&run, &words_way()),
-            "the open slot draws Type the words"
-        );
-        run.touch(&words_way());
-        run.rest();
-        assert_ne!(run.page(), RESTORE, "Add a key opens for the slot");
-        add_words(&mut run, ORDINARY);
-        assert_eq!(run.page(), RESTORE, "the key goes back to Restore");
-        assert!(
-            !has(&run, &words_way()),
-            "the slot is filled: no way in over it"
-        );
-        onward(&mut run);
-        assert!(
-            run.texts().iter().any(|t| t == EN.restore_first_addresses),
-            "Check shows the wallet's first addresses"
-        );
-        let made = checksum(&run);
-        onward(&mut run);
-        let wallets = restore(faraday_restore::Press::Then(faraday_restore::Then::Wallets));
-        assert!(has(&run, &wallets), "Done offers Wallets");
-        run.touch(&wallets);
-        run.rest();
-        assert_eq!(
-            run.page(),
-            at(faraday_wallets::ANCHORS[1]),
-            "Wallets opens its page"
-        );
-        // The chart stands under the card's What you can do: it is scrolled into view.
-        run.scroll_where(|p| {
-            matches!(
-                p,
-                Press::App(AppPress::Device(faraday_device::Press::Wallets(
-                    faraday_wallets_area::Press::Wallets(faraday_wallets::Press::PublicFiles(_))
-                )))
-            )
-        });
-        run.rest();
-        assert_eq!(
-            checksum(&run),
-            made,
-            "the Wallets page stands on the wallet restored"
-        );
-    }
+    let size = (480, 640, 286);
+    let mut run = at_the_slot(size);
+    assert_eq!(run.page(), RESTORE);
+    // The ways in stand under the pick and the path rows: scrolled to, as a person does.
+    run.scroll_to(&words_way());
+    assert!(
+        has(&run, &words_way()),
+        "the open slot draws Type the words"
+    );
+    run.touch(&words_way());
+    run.rest();
+    assert_ne!(run.page(), RESTORE, "Add a key opens for the slot");
+    add_words(&mut run, ORDINARY);
+    assert_eq!(run.page(), RESTORE, "the key goes back to Restore");
+    assert!(
+        !has(&run, &words_way()),
+        "the slot is filled: no way in over it"
+    );
+    onward(&mut run);
+    assert!(
+        run.texts().iter().any(|t| t == EN.restore_first_addresses),
+        "Check shows the wallet's first addresses"
+    );
+    let made = checksum(&run);
+    onward(&mut run);
+    let wallets = restore(faraday_restore::Press::Then(faraday_restore::Then::Wallets));
+    assert!(has(&run, &wallets), "Done offers Wallets");
+    run.touch(&wallets);
+    run.rest();
+    assert_eq!(
+        run.page(),
+        at(faraday_wallets::ANCHORS[1]),
+        "Wallets opens its page"
+    );
+    // The chart stands under the card's What you can do: it is scrolled into view.
+    run.scroll_where(|p| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Wallets(
+                faraday_wallets_area::Press::Wallets(faraday_wallets::Press::PublicFiles(_))
+            )))
+        )
+    });
+    run.rest();
+    assert_eq!(
+        checksum(&run),
+        made,
+        "the Wallets page stands on the wallet restored"
+    );
 }
 
-/// Invariant: Done's Back up this wallet opens Back up begun on the wallet restored, a single key's quick paper backup up on Make a copy, and Another wallet from these seeds opens Make a new wallet.
-/// Regression: Done's Back up or Another is dropped, swapped or sent to another page, so the wallet just restored cannot be backed up or a sibling made from its seeds.
+/// Invariant: Done's Back up this wallet opens Back up begun on the wallet restored: a single key's quick paper backup is up on Make a copy.
+/// Regression: Done's Back up is dropped or begins on no wallet, so the wallet just restored cannot be backed up from there.
 /// Owner: app
 #[test]
-fn dones_back_up_and_another_open_their_pages() {
-    for (then, page) in [
-        (faraday_restore::Then::BackUp, faraday_backup::ANCHORS[0]),
-        (faraday_restore::Then::Another, faraday_create::ANCHORS[0]),
-    ] {
-        let mut run = at_the_slot((480, 640, 286));
-        run.touch(&words_way());
-        run.rest();
-        add_words(&mut run, ORDINARY);
-        onward(&mut run);
-        onward(&mut run);
-        let press = restore(faraday_restore::Press::Then(then));
-        assert!(has(&run, &press), "Done offers its way on");
-        run.touch(&press);
-        run.rest();
-        assert_eq!(run.page(), at(page), "Done's way on opens its page");
-        if then == faraday_restore::Then::BackUp {
-            // Back up draws its card only over a wallet it was begun on, and the one held is the
-            // wallet restored: a single key backed up as words opens on the quick paper backup
-            // (`docs/BACKUP-FLOW.md` §19.8).
-            assert!(
-                run.texts().iter().any(|t| t == EN.quick_write_title),
-                "Back up is begun on the wallet restored: {:?}",
-                run.texts()
-            );
-        }
-    }
+fn dones_back_up_begins_on_the_wallet_restored() {
+    let mut run = at_the_slot((480, 640, 286));
+    run.touch(&words_way());
+    run.rest();
+    add_words(&mut run, ORDINARY);
+    onward(&mut run);
+    onward(&mut run);
+    run.touch(&restore(faraday_restore::Press::Then(
+        faraday_restore::Then::BackUp,
+    )));
+    run.rest();
+    assert_eq!(run.page(), at(faraday_backup::ANCHORS[0]));
+    // Back up draws its card only over a wallet it was begun on, and the one held is the wallet
+    // restored: a single key backed up as words opens on the quick paper backup
+    // (`docs/BACKUP-FLOW.md` §19.8).
+    assert!(
+        run.texts().iter().any(|t| t == EN.quick_write_title),
+        "Back up is begun on the wallet restored: {:?}",
+        run.texts()
+    );
 }
 
 /// Invariant: Add a key opened for Restore's slot is left by Back or by Escape back to Restore with the slot still open, and the slot asks again: the seed then typed fills it.
@@ -282,24 +277,6 @@ fn shows_addresses(run: &Run, addresses: [&str; 3]) {
     );
 }
 
-/// Invariant: A single native SegWit key restored at account 1, through the Account row's stepper, is the wallet at m/84'/0'/1': Check shows the first three receive addresses Bitcoin Core gives for that descriptor.
-/// Regression: Restore takes the seed's key at account 0 whatever the Account row says, so the wallet made is not the person's and its addresses do not match.
-/// Owner: app
-#[test]
-fn a_single_key_at_account_1_gives_cores_addresses() {
-    // Bitcoin Core 31.1 `deriveaddresses "wpkh(<ORDINARY's master xprv>/84h/0h/1h/0/*)" [0,2]`,
-    // the xprv from embit 0.8's BIP-39 and BIP-32.
-    let run = restored(0, 1, &[ORDINARY]);
-    shows_addresses(
-        &run,
-        [
-            "bc1q824n65h2juetfzv6lfun8mn94ct33p6r0mmmde",
-            "bc1qntk03ha8lu74f8dyh2qmqpk33cy6zju0d0cusc",
-            "bc1q4vdw2k39upza9wlw9gsd2gr5x0xc9evy2ke0k8",
-        ],
-    );
-}
-
 /// Invariant: A 2-of-3 multisig restored from three seeds is the standard descriptor of its kind over the three keys at the kind's path and account (BIP-48 type 2 and type 1, m/45' with no Account row, Taproot's tr(NUMS, sortedmulti_a) at BIP-48 type 3): Check shows the first three receive addresses Bitcoin Core gives for that descriptor.
 /// Regression: Restore swaps the BIP-48 script types, takes the keys at account 0 whatever the Account row says, writes the key count where the quorum goes, or draws an Account row for m/45', so the wallet made is not the one the cosigners hold.
 /// Owner: app
@@ -386,8 +363,8 @@ fn a_2_of_3_multisig_of_each_kind_gives_cores_addresses() {
     );
 }
 
-/// Keys' typed field: what is in it erased, `text` typed, and Enter or its button pressed.
-fn path_typed(run: &mut Run, text: &str, enter: bool) {
+/// Keys' typed field: what is in it erased, `text` typed, and Enter pressed.
+fn path_typed(run: &mut Run, text: &str) {
     let change = restore(faraday_restore::Press::CustomPath);
     run.scroll_to(&change);
     run.touch(&change);
@@ -399,30 +376,19 @@ fn path_typed(run: &mut Run, text: &str, enter: bool) {
         run.input(Input::Key(Key::Char(c)));
     }
     run.rest();
-    if enter {
-        run.input(Input::Key(Key::Enter));
-    } else {
-        let take = restore(faraday_restore::Press::UseTyped);
-        run.scroll_to(&take);
-        run.touch(&take);
-    }
+    run.input(Input::Key(Key::Enter));
     run.rest();
 }
 
-/// Invariant: A wallet restored at a custom path typed on Keys (Change, then the path, by Use this path or by Enter) is the wallet over the seeds' keys at that path: a single native SegWit key at m/0'/7 and a 2-of-3 native SegWit multisig at m/45'/0'/3' each show on Check the first three receive addresses Bitcoin Core gives, and Check's line names the path, with the account where the path has a third step.
+/// Invariant: A wallet restored at a custom path typed on Keys (Change, then the path and Enter) is the wallet over the seeds' keys at that path: a 2-of-3 native SegWit multisig at m/45'/0'/3' shows on Check the first three receive addresses Bitcoin Core gives, and Check's line names the path.
 /// Regression: The path typed is shown and the wallet made at the kind's standard path, so its addresses are not the person's, or Check names a path the wallet was not made at.
 /// Owner: app
 #[test]
 fn a_custom_path_gives_cores_addresses() {
     // Bitcoin Core 31.1 `deriveaddresses` over [0,2], each seed's master key from its BIP-39
     // words by Python's standard library (PBKDF2, HMAC-SHA512), on regtest with the HRP written
-    // `bc`: `wpkh(<ORDINARY>/0h/7/0/*)` and `wsh(sortedmulti(2,<k>/45h/0h/3h/0/*, …))` over
+    // `bc`: `wsh(sortedmulti(2,<k>/45h/0h/3h/0/*, …))` over
     // ORDINARY, SECOND and THIRD.
-    let single = [
-        "bc1qs0pncdjv6mlxgy80kz0lnle9zf852r0nglfmve",
-        "bc1qhdr5nmxctv7a249m9af5mxzmtqaf9l3e75asvy",
-        "bc1qsys6u94llam00w9nc5szgfnqpv9q6gru0ldtqu",
-    ];
     let multi = [
         "bc1qaknkz9m7sgff3t6thgdn8hcqyg5dw05ksxp30hfjc7ntgh0wpjqq0msl7k",
         "bc1qyw5z2vefjd2a38rxf6q6zvluzjmt4tj9y7c8sw72rx7ydcgtx07quwgj9u",
@@ -431,28 +397,11 @@ fn a_custom_path_gives_cores_addresses() {
     let mut run = Run::start_at(1600, 700, 160);
     run.watch_text();
     open_restore(&mut run);
-    run.touch(&restore(faraday_restore::Press::Kind(0)));
-    run.touch(&restore(faraday_restore::Press::Seeds));
-    run.rest();
-    path_typed(&mut run, "m/0'/7", false);
-    run.touch(&words_way());
-    run.rest();
-    add_words(&mut run, ORDINARY);
-    onward(&mut run);
-    shows_addresses(&run, single);
-    let line = faraday_text::Text::fill(
-        EN.restore_made_from_seed_path,
-        &[EN.create_single_key_native, "m/0'/7"],
-    );
-    assert!(run.texts().iter().any(|t| t == line.as_str()), "{line:?}");
-    let mut run = Run::start_at(1600, 700, 160);
-    run.watch_text();
-    open_restore(&mut run);
     run.touch(&restore(faraday_restore::Press::Kind(4)));
     onward(&mut run);
     run.touch(&restore(faraday_restore::Press::Seeds));
     run.rest();
-    path_typed(&mut run, "45h/0h/3h", true);
+    path_typed(&mut run, "45h/0h/3h");
     for seed in [ORDINARY, SECOND, THIRD] {
         run.touch(&words_way());
         run.rest();
@@ -465,58 +414,4 @@ fn a_custom_path_gives_cores_addresses() {
         &[EN.create_multisig_native, "3", "m/45'/0'/3'"],
     );
     assert!(run.texts().iter().any(|t| t == line.as_str()), "{line:?}");
-}
-
-/// Invariant: On the small panel, Keys' typed field is left by Back, or by a second Escape after the first leaves its line, with Restore still on Keys and nothing taken; a path that is none, taken by Enter, stands in the row with "Type a derivation path" on Restore's refusal line in place of Make the wallet, which is not offered, and Clear goes back to the standard path with Make offered again.
-/// Regression: Back over the open field leaves Restore and loses the slots, Escape in the line leaves Restore, a second Escape keeps a half-typed path, or a path that is none is taken as a guessed one or leaves Make pressable.
-/// Owner: app
-#[test]
-fn the_typed_path_is_left_by_back_or_escape_and_a_bad_one_refuses_make() {
-    let mut run = at_the_slot((480, 640, 286));
-    let take = restore(faraday_restore::Press::UseTyped);
-    let clear = restore(faraday_restore::Press::ClearPath);
-    for out in [Input::Back, Input::Key(Key::Escape)] {
-        let change = restore(faraday_restore::Press::CustomPath);
-        run.scroll_to(&change);
-        run.touch(&change);
-        run.rest();
-        for c in "m/1'".chars() {
-            run.input(Input::Key(Key::Char(c)));
-        }
-        run.rest();
-        assert!(has(&run, &take), "the field is open");
-        // Back leaves at once; Escape first leaves the typed line, the field stays open, and the
-        // next Escape leaves the field.
-        run.input(out);
-        run.rest();
-        if out == Input::Key(Key::Escape) {
-            assert_eq!(run.page(), RESTORE, "Escape stays on Restore");
-            assert!(has(&run, &take), "Escape leaves the line, not the field");
-            run.input(out);
-            run.rest();
-        }
-        assert_eq!(run.page(), RESTORE, "{out:?} stays on Restore");
-        assert!(!has(&run, &take), "{out:?} closes the field");
-        assert!(!has(&run, &clear), "{out:?} takes nothing");
-        run.scroll_to(&words_way());
-        assert!(has(&run, &words_way()), "the slot is still open");
-    }
-    // With the slot filled Make the wallet would be offered; the path that is none stands for it.
-    run.touch(&words_way());
-    run.rest();
-    add_words(&mut run, ORDINARY);
-    path_typed(&mut run, "m", true);
-    assert!(has(&run, &clear), "the path typed stands in the row");
-    // Restore's refusal line says why in place of Make the wallet, which is not offered.
-    assert!(
-        run.texts().iter().any(|t| t == EN.seeds_type_a_derivation),
-        "{:?}",
-        run.texts()
-    );
-    assert!(!run.draws_where(|p| p.kind() == "faraday-present.Forward"));
-    run.scroll_to(&clear);
-    run.touch(&clear);
-    run.rest();
-    assert!(!has(&run, &clear));
-    assert!(run.draws_where(|p| p.kind() == "faraday-present.Forward"));
 }

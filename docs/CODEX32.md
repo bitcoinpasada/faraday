@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main`. Codex32 in Faraday: the worksheets, symbols and fresh sets in `faraday-bip`, the error-correction decoder, the dice method, the work set, Make codex32 shares and a single key's Backup card, dice of up to twenty faces in colours the person picks with the booklet's dice sheet drawn as the booklet draws it, hand-made shares, Add a share, Check a string, scanning and the correction in the form, backups, the Starter's templates, the one-die roller on Faraday Demo and Practice's sample; decisions F93 to F96, F240 and F260. Strings of 74 and 127 characters have no Codex32QR picture, as the profile does not define one (§10.4)
-**Open:** Make codex32 shares' Scheme card asks Length and Split on one card, and its flow's questions are not yet one a step with a row each (F351, `docs/FLOW-CONTAINER.md` §8.1); on `next`, `faraday-codex-shares` is ported without the cards as the flow container's stack; Make a new wallet's Back up is not handed the set made (it does not open on the standard way of §9.5); the worksheet is not told the identifiers of the plan in hand (§6.4.5); a worksheet opened from Tools holding characters is replaced without asking when Make a new wallet's slot asks for New key; the Starter's templates and Faraday Demo's one die (§5.6) are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
+**Open:** Make codex32 shares' Scheme card asks Length and Split on one card, and its flow's questions are not yet one a step with a row each (F351, `docs/FLOW-CONTAINER.md` §8.1); on `next`, `faraday-codex-shares` is ported without the cards as the flow container's stack; Make a new wallet's Back up is not handed the set made (it does not open on the standard way of §9.5); the Starter's templates and Faraday Demo's one die (§5.6) are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 The owner's ask: full codex32 support for making shares, as the codex32
 booklet does it, with every step shown so that a person can follow it
@@ -276,17 +276,10 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
 
 ## 2. What is built today
 
-- **The five-dice roller** (C11), `app/parts/faraday-dice`
-  and `five_screen.rs`: `FiveRoller` rolls the booklet's dice sheet for a
-  click, five dice and four reaches (One pass, One character, One share,
-  To the end), as faces 1 to N of the dice chosen (six unless told, up to
-  twenty, each face equally likely, §5.6's "The values") in the pad's
-  order, an equal pair's die rolled again. The codex32 entry no longer
-  offers it (F260); its tour is `dice5`, tested in `five_tests.rs`, and
-  `five_screen.rs` still draws the pairs the dice sheet (§6.4.2) shows.
-  The one die (C12) stands beside New key's dice pad, its rolls marked,
-  and the Enter card's summary reads "Entropy · simulated dice" where it
-  made them.
+- **The one-die roller** (C12), `app/parts/faraday-dice`, stands beside
+  New key's dice pad, its rolls marked, and the Enter card's summary
+  reads "Entropy · simulated dice" where it made them. The computer's
+  five-dice roller (C11) went (F260).
 - **The codec**, `core/faraday-bip/src/codex32/mod.rs`: `Codex32::parse`
   (every rule of BIP 93; one case, mixed case refused), `from_seed`,
   `split(threshold, shares, fresh)` (an existing secret and k − 1
@@ -813,8 +806,7 @@ last to its first: a byte below 252 gives the face `byte mod 6 + 1`,
 and a byte of 252 or more is skipped, so that each face has 42 of the
 252 bytes kept. A new answer is asked for when the bytes of the last
 one are used up; the bytes left of an answer are dropped when the
-entries start over. The frozen vectors in `tools/vectors/roller/`
-hold the five dice to this paragraph.
+entries start over.
 
 ### 5.7 The Working area: the person's own entry, a step at a time
 
@@ -2133,8 +2125,7 @@ person chose is kept for the process; the sample's own scheme (2 of 3,
 - `faraday-core`: a new area folder, faraday/faraday-core/src/codex32/
   (new), mod.rs (the flow's state, §6 and §8), screen.rs (its cards)
   and dice_screen.rs (the dice chooser, the pad of N faces, the
-  booklet's dice sheet; each die's two rolls are in
-  `fresh/roller/five_screen.rs`, which the roller draws too),
+  booklet's dice sheet),
   named in `lib.rs`'s code map (F74). Add a key's form keeps its place in
   `forms.rs`; the tick and `?` are there.
 - `faraday-starter`: `template.rs` gains the Form row and the codex32
@@ -2184,8 +2175,7 @@ for a string's boxes and the translation worksheet; `codex32_cell`,
 the checksum worksheet; `CODEX32_STRING_NUMBER` for the numbers over a
 string's boxes; and the dice sheet's: `CODEX32_TRACK_*`, `CODEX32_FREE_*`,
 `CODEX32_HEX_*`, the booklet's track geometry in units of its diamond's
-half-diagonal; `CODEX32_TREE_LEVEL`, its level over its leaf pitch;
-`ROLLER_PAIR_*`, each die's two rolls);
+half-diagonal; `CODEX32_TREE_LEVEL`, its level over its leaf pitch);
 the PDF's in `pdf.rs`'s own constants as the SeedQR grid's are.
 
 ### 13.5 Tests of the cryptography

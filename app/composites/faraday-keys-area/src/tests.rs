@@ -128,6 +128,67 @@ fn type_shares_by_hand_opens_add_a_key_and_closes_the_worksheet() {
     assert!(!state.codex_shares.open());
 }
 
+/// Invariant: Make codex32 shares and Make SLIP-39 shares pressed in Tools, and New key for a wallet's codex32 slot, while the worksheet holds a typed character open New key's page with the ask up and the character in; Keep going leaves it in, and Discard drops it and opens what was pressed, the slot's worksheet for the slot.
+/// Regression: The tile began a fresh worksheet over the one half filled, or opened New key's page and not the shares pressed (`main`'s `keygen_open_on`, `keygen_holds_entries`).
+/// Owner: app
+#[test]
+fn new_key_asked_for_again_asks_before_the_worksheet_loses_its_characters() {
+    use faraday_codex_shares::Press as Sheet;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let send = |state: &mut crate::State, msg: Msg| {
+        let mut opened = false;
+        let mut waiting = vec![msg];
+        while let Some(msg) = waiting.pop() {
+            let fx = seen(Keys::update(state, msg, &cx));
+            opened |= fx.outs.iter().any(|o| matches!(o, Out::Open(Page::KeyGen)));
+            waiting.extend(fx.thens);
+        }
+        opened
+    };
+    let press = |p: Sheet| Msg::CodexShares(p.into());
+    let tiles: [fn() -> Msg; 3] = [
+        || Msg::NewCodex32,
+        || Msg::NewShares,
+        || Msg::Codex32ForWallet,
+    ];
+    for tile in tiles {
+        let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+        send(&mut state, Msg::NewCodex32);
+        send(&mut state, press(Sheet::Next));
+        for c in "cash".chars() {
+            send(
+                &mut state,
+                Msg::CodexShares(faraday_codex_shares::Msg::Key(Key::Char(c))),
+            );
+        }
+        for p in [Sheet::Next, Sheet::Way(1), Sheet::Next] {
+            send(&mut state, press(p));
+        }
+        send(
+            &mut state,
+            Msg::CodexShares(faraday_codex_shares::Msg::Key(Key::Char('q'))),
+        );
+        assert!(send(&mut state, tile()), "New key's page opens");
+        assert!(state.codex_shares.asking() && state.codex_shares.make().entered_any());
+        send(&mut state, press(Sheet::Keep));
+        assert!(!state.codex_shares.asking() && state.codex_shares.make().entered_any());
+        send(&mut state, tile());
+        assert!(
+            send(&mut state, press(Sheet::Discard)),
+            "what was pressed opens"
+        );
+        assert!(
+            !state.codex_shares.make().entered_any(),
+            "the character is gone"
+        );
+        let codex32 = !matches!(tile(), Msg::NewShares);
+        assert_eq!(state.codex_shares.open(), codex32);
+        let slot = matches!(tile(), Msg::Codex32ForWallet);
+        assert_eq!(state.codex_shares.make().for_wallet(), slot);
+    }
+}
+
 /// The labels of the sources the Add randomness page draws as chosen, and whether it draws Add.
 fn randomness_drawn(state: &crate::State, view: &TestView) -> (Vec<String>, bool) {
     view.showing(|view, show| {
@@ -591,6 +652,84 @@ fn a_message_reaches_convert_and_a_lock_wipes_it() {
     AtLock::at_lock(&mut state);
     assert!(!state.convert.inner().holds_value());
     assert!(state.convert.inner().shown().is_none());
+}
+
+/// Invariant: On Convert a seed, Back from To and then the mouse's forward button is on To again.
+/// Regression: The keys area sent Convert the identifiers other sets carry ahead of every message, and the flow forgot the step Back had left, so the forward button did nothing (the commit that fixed it).
+/// Owner: app
+#[test]
+fn forward_again_after_back_reopens_converts_step() {
+    use faraday_convert::Step as At;
+    use faraday_kernel::StepFlow as _;
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Test key",
+        words: CONVERT_WORDS,
+    });
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let key = cx.view.session.keys().all().next().expect("a key");
+    let press = faraday_convert::Press::Key(key.fingerprint);
+    let own = Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(press)));
+    let _ = settle(&mut state, own, &cx);
+    if state.convert.inner().at() == At::From {
+        let _ = settle(&mut state, Msg::Convert(FlowMsg::Forward), &cx);
+    }
+    assert_eq!(state.convert.inner().at(), At::To);
+    let _ = settle(&mut state, Msg::Convert(FlowMsg::Back), &cx);
+    assert_eq!(state.convert.inner().at(), At::From);
+    let _ = settle(&mut state, Msg::Convert(FlowMsg::ForwardAgain), &cx);
+    assert_eq!(state.convert.inner().at(), At::To);
+}
+
+/// Invariant: A codex32 set Convert a seed makes through the keys area whose draw lands on an identifier the backup in progress places takes another.
+/// Regression: Nothing gave Convert the plan's identifiers, so the shares of the two sets carried one name and could be mixed (main d3498f6d9)
+/// Owner: app
+#[test]
+fn a_set_convert_makes_takes_no_identifier_of_the_plan() {
+    use faraday_convert::{Own as Made, Press as To, Target};
+    let view = TestView::device()
+        .with_selftest_passed()
+        // BIP 93's third vector's three shares: a codex32 set is made of a codex32 key.
+        .with_codex32_key(&[
+            "ms13casha320zyxwvutsrqpnmlkjhgfedca2a8d0zehn8a0t",
+            "ms13cashcacdefghjklmnpqrstuvwxyz023949xq35my48dr",
+            "ms13cashd0wsedstcdcts64cd7wvy4m90lm28w4ffupqs7rm",
+        ]);
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    state.plan_carries(vec![*b"name"]);
+    let key = cx.view.session.keys().all().next().expect("a key");
+    let own = |own| Msg::Convert(FlowMsg::Own(own));
+    let codex32 = To::To(Target::Codex32.place());
+    for press in [To::Key(key.fingerprint), codex32, To::K(1), To::N(1)] {
+        let _ = settle(&mut state, own(Made::Press(press)), &cx);
+    }
+    // The draw: a 16-byte share's symbols, then five bits each that spell `name`.
+    let mut asked = seen(Keys::update(
+        &mut state,
+        Msg::Convert(FlowMsg::Forward),
+        &cx,
+    ));
+    let need = faraday_bip::codex32::symbols_for(16);
+    let mut bytes = vec![7u8; faraday_keys::codex32_random_len(2)];
+    bytes[need..need + 4].copy_from_slice(&[19, 29, 27, 25]);
+    let drawn = faraday_kernel::session::Done::Draw(Ok(faraday_port::bytes::Bytes::new(bytes)));
+    assert_eq!(asked.changes.len(), 1, "one draw");
+    let answer = faraday_app_test::done(
+        asked.changes.remove(0),
+        faraday_kernel::Done::Session(drawn),
+    );
+    let _ = settle(&mut state, answer, &cx);
+    let outs = settle(&mut state, own(Made::Press(To::Show)), &cx);
+    let [Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("one reveal asked");
+    };
+    let _ = settle(&mut state, Msg::Cleared(*gate), &cx);
+    let shown = state.convert.inner().shown().expect("a share is shown");
+    let share = &shown[shown.find("ms1").expect("a codex32 string")..];
+    let share = faraday_bip::codex32::Codex32::parse(share).expect("a share");
+    assert_eq!(share.threshold(), 2);
+    assert_ne!(share.identifier(), *b"name");
 }
 
 /// Invariant: Convert's Save reaches the device composite as the keys area's own Secret out, carrying the secret under Convert's file name, and the value stays in Convert.

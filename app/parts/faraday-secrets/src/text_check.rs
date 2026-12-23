@@ -292,9 +292,10 @@ fn token(c: &Compute, ur: &mut faraday_codec::ur::Decoder, tok: &str) -> Option<
         for piece in tok.split(|ch: char| JOINS.contains(ch)) {
             add_labelled(&mut parts, piece);
             if let Some(i) = piece.find("://") {
+                // Past the sign before the scheme, whatever its length: a curly quote is three bytes.
                 let start = piece[..i]
-                    .rfind(|ch: char| !(ch.is_ascii_alphanumeric() || "+-.".contains(ch)))
-                    .map_or(0, |j| j + 1);
+                    .trim_end_matches(|ch: char| ch.is_ascii_alphanumeric() || "+-.".contains(ch))
+                    .len();
                 parts.push(&piece[start..]);
             }
         }
