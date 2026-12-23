@@ -1667,11 +1667,7 @@ fn all_loaded(mut run: Run) -> Run {
             ))
         )
     });
-    for n in 0..64 {
-        if run.draws_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n))) {
-            run.touch_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n)));
-        }
-    }
+    // Every record of the vaults given here loads at unlock, so the sheet opens with all of it ticked.
     run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
     run.after_the_slide();
     run
