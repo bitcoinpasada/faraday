@@ -34,6 +34,8 @@ pub struct OpenVault {
     pub id: [u8; 32],
     /// What a backup may have written in it, or the person had there.
     pub holds: Vec<Kept>,
+    /// The place among its records of each of those.
+    pub places: Vec<usize>,
     /// The file it was opened from, or was last sealed to.
     pub file: Option<FileId>,
     /// How many records it has.
@@ -100,6 +102,9 @@ pub fn look(area: &AreaState, view: &View<'_>) -> Look {
                     at,
                     id: store.vault_id(at)?,
                     holds: read::kept(records.iter()),
+                    places: (0..records.len())
+                        .filter(|&n| !read::kept(records[n..=n].iter()).is_empty())
+                        .collect(),
                     file: view.vaults.source_of(at),
                     records: records.len(),
                 })

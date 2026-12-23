@@ -173,6 +173,8 @@ pub struct Model {
     tried: Vec<(usize, Id)>,
     /// The paper of the last string is lost.
     lost: bool,
+    /// The open vault whose page was opened last.
+    shown: Option<Id>,
     /// Which bundle of the first seed's papers each string that last held was typed from, by its
     /// place, and which one the person means now.
     typed: BTreeMap<usize, bool>,
@@ -250,6 +252,7 @@ impl Model {
             told: Vec::new(),
             tried: Vec::new(),
             lost: setup.lost,
+            shown: None,
             sparing: false,
             typed: BTreeMap::new(),
             bundle: false,
@@ -898,6 +901,7 @@ impl Model {
         let Some(file) = look.open.get(n).and_then(|o| o.file) else {
             return;
         };
+        self.shown = look.open.get(n).map(|o| o.id);
         let name = look.files.iter().find(|f| f.0 == file).map(|f| f.1.clone());
         self.m.send(Addr::Vaults(faraday_vaults::Msg::FileAsked(
             file,
@@ -1035,11 +1039,43 @@ impl Model {
         let Some(r) = (look.open[v].records > 0).then(|| r as usize % look.open[v].records) else {
             return;
         };
-        root::want_staged(look.open[v].at, look.open[to].at, r);
+        root::want_staged(look.open[v].at, look.open[to].at, r, true);
         self.m.look();
         if let Some(edit) = root::take_staged() {
             self.contents(look.open[v].at, edit);
         }
+    }
+
+    /// Save into the vault on show asked for the string whose paper is lost, and another open vault
+    /// holds it: on that vault's page the person presses **Move to**, or **Copy to** where the plan
+    /// puts the string in more vaults than one. False where there is no such string to be had.
+    fn lost_string_brought(&mut self, i: usize, j: usize) -> bool {
+        let index = faraday_plan::codex32::index_char(j);
+        let lost = self.truth.seeds[0].strings.get(2);
+        let asked = self.truth.string(0, index).map(str::to_string);
+        if !self.lost || self.order.get(i) != Some(&0) || lost != asked.as_ref() {
+            return false;
+        }
+        let Some(lost) = asked else { return false };
+        let look = self.m.look();
+        let Some(to) = look.open.iter().find(|o| Some(o.id) == self.shown) else {
+            return false;
+        };
+        let string = Kept::String(lost);
+        let has = |o: &crate::look::OpenVault| o.holds.iter().position(|k| *k == string);
+        let others = look.open.iter().filter(|o| o.id != to.id);
+        let Some((from, n)) = others.into_iter().find_map(|o| Some((o, has(o)?))) else {
+            return false;
+        };
+        let plan = self.plan(&look.said.answers);
+        let wants = |w: &&Vec<Want>| w.contains(&Want::String(0, index));
+        let mv = plan.vaults.values().filter(wants).count() < 2;
+        root::want_staged(from.at, to.at, from.places[n], mv);
+        self.m.look();
+        if let Some(edit) = root::take_staged() {
+            self.contents(if mv { from.at } else { to.at }, edit);
+        }
+        true
     }
 
     fn put_stick(&mut self, n: usize) {
@@ -1481,11 +1517,15 @@ impl Model {
         }
     }
 
-    /// Save into said a string is to be typed in its item first: the person does. Read off what Back
-    /// up lists, as its line waits behind others on a clock that stands still.
+    /// Save into said a string is to be typed in its item first: the person does, or brings it from
+    /// the other vault that holds it where its paper is lost. Read off what Back up lists, as its
+    /// line waits behind others on a clock that stands still.
     fn asked_to_type(&mut self) {
         let first = self.m.look().said.to_type.first().copied();
         if let Some((i, j)) = first {
+            if self.lost_string_brought(i, j) {
+                return;
+            }
             // That one alone, and where it is still asked for every string of the set.
             self.type_of(i, Some(j), false);
             if self.m.look().said.to_type.contains(&(i, j)) && self.steps % 2 == 1 && !self.sparing
