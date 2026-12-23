@@ -15,13 +15,17 @@
 //!    every key that was here since that backup was begun: the words or enough strings, and the
 //!    passphrase. Of a key that never came nothing says that it has a passphrase.
 //! 7. A vault a Lock and write sealed says of no key of the wallet that its backup is pending, and
-//!    one any other lock sealed says it of every key held for a backup no flow has taken.
+//!    one any other lock sealed says it of every key held for a backup no flow has taken. The first
+//!    not while a key of the same words with another passphrase is here that was held as a vault was
+//!    locked: it waits by itself from then on, and the record holds it too (`main`'s `held_sweep`
+//!    and `other_passphrase_made_here`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use faraday_backup::board::{BoardPress, BoardView, Chip, Ready, Thing, Verb, Zone};
 use faraday_backup::{KeepPress, Own};
 use faraday_backup_flow::{Problem, Step as FlowStep};
+use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::FlowMsg;
 use faraday_kernel::feature::VaultAsk;
@@ -33,7 +37,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_wallets_area::{Msg as AreaMsg, Page};
 
-use crate::look::Look;
+use crate::look::{self, Look};
 use crate::machine::Machine;
 use crate::plan::{Plan, Want};
 use crate::read::{self, Kept};
@@ -149,6 +153,10 @@ pub struct Model {
     /// The words of each key in the vault files the last lock wrote, and whether the file says its
     /// backup is pending.
     marks: Vec<(String, bool)>,
+    /// The keys loaded with another passphrase of a seed's words, and which seed's.
+    others: Vec<(Fingerprint, usize)>,
+    /// Those of them held as a vault was locked: each waits by itself from then on.
+    waits: Vec<Fingerprint>,
     /// The newest file of each vault, by name.
     newest: BTreeMap<Id, String>,
     /// Every file a vault was sealed to before its newest.
@@ -242,6 +250,8 @@ impl Model {
             m,
             closed: BTreeMap::new(),
             marks: Vec::new(),
+            others: Vec::new(),
+            waits: Vec::new(),
             newest: BTreeMap::new(),
             older: Vec::new(),
             numbers: BTreeMap::new(),
@@ -431,6 +441,7 @@ impl Model {
             }
         }
         let after = self.m.look();
+        self.other_waits(step, &before, &after, after_lock && accepted);
         self.order_of(&after);
         self.meet(&after);
         self.told.extend(root::take_told());
@@ -555,6 +566,24 @@ impl Model {
         }
     }
 
+    /// Which keys with another passphrase came with `step`, and which of them wait by themselves: held
+    /// as a vault was locked, by itself or with all of them, but for a Lock and write (`taken`).
+    fn other_waits(&mut self, step: Step, before: &Look, after: &Look, taken: bool) {
+        if let Step::LoadOther(n) = step {
+            let seed = n as usize % self.truth.seeds.len();
+            let new = |k: &&look::Key| !before.keys.iter().any(|b| b.fp == k.fp);
+            self.others
+                .extend(after.keys.iter().filter(new).map(|k| (k.fp, seed)));
+        }
+        let stays = |id: Id| after.open.iter().any(|o| o.id == id);
+        let locked = matches!(step, Step::Behind(_)) || before.open.iter().any(|o| !stays(o.id));
+        if locked && !taken {
+            let held = before.keys.iter().filter(|k| k.held).map(|k| k.fp);
+            let others = held.filter(|fp| self.others.iter().any(|(o, _)| o == fp));
+            self.waits.extend(others);
+        }
+    }
+
     /// Rule 7 of the files the lock wrote: `taken`, it was a Lock and write.
     fn marked(&mut self, before: &Look, taken: bool) {
         for i in 0..self.truth.seeds.len() {
@@ -571,7 +600,11 @@ impl Model {
                 .filter(|(w, _)| *w == words)
                 .map(|(_, pending)| *pending)
                 .collect();
-            if taken && says.contains(&true) {
+            let other_waits = before
+                .keys
+                .iter()
+                .any(|k| k.held && self.waits.contains(&k.fp) && self.others.contains(&(k.fp, i)));
+            if taken && says.contains(&true) && !other_waits {
                 self.fault(
                     7,
                     "Lock and write sealed a key as waiting for its backup".into(),
