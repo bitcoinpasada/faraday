@@ -347,6 +347,7 @@ fn whose(press: &Press, sheets: &StickId) -> Option<StickId> {
         | Press::Stick(stick)
         | Press::InAll(stick)
         | Press::DeleteFiles(stick)
+        | Press::DeleteUnprotected(stick)
         | Press::Menu(stick, ..)
         | Press::StickName(stick) => Some(stick.clone()),
         Press::DeleteOne

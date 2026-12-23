@@ -935,6 +935,7 @@ pub(crate) fn home_place(view: &faraday_kernel::View<'_>) -> faraday_guide_sheet
     faraday_guide_sheet::Place {
         key: faraday_text::Text::of(crate::frame::home_key(view)),
         how_screen: None,
+        how_step: None,
         release: faraday_text::Text::default(),
         room: faraday_guide_sheet::Room {
             extra_large: false,

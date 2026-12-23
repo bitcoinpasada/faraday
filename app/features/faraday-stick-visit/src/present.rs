@@ -386,6 +386,17 @@ fn stick_column(
     };
     if let Some(u) = state.unprotected.iter().find(|u| u.stick == st.id) {
         blocks.push(Block::Lost(caution(notice_line(s, u))));
+        // Its button, while the stick can be written to (`main` drew the notice only then).
+        if usable {
+            blocks.push(Block::Buttons(vec![control(
+                state,
+                view,
+                Shown::plain(s.unprotected_delete),
+                Style::Outlined,
+                Press::DeleteUnprotected(st.id.clone()),
+                true,
+            )]));
+        }
     }
     if !usable {
         // A stick in while something is held: Lock first.

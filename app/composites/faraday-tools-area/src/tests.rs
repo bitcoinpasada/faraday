@@ -16,7 +16,13 @@ fn started(cx: &Ctx<'_>) -> State {
 /// Every press the Tools page draws.
 fn drawn(state: &State, cx: &Ctx<'_>) -> Vec<Press> {
     with_show(|show| {
-        let model = body(state, Page::Catalog, &cx.view, show);
+        let model = body(
+            state,
+            Page::Catalog,
+            &cx.view,
+            show,
+            crate::Waits::default(),
+        );
         let Body::Catalog(_) = &model else {
             unreachable!("the catalog page is the catalog's body")
         };
@@ -27,6 +33,38 @@ fn drawn(state: &State, cx: &Ctx<'_>) -> Vec<Press> {
         .map(|hit| hit.press)
         .collect()
     })
+}
+
+/// Invariant: Only the tile of the key whose backup flow waits says Continue: the GPG key's, Secure Boot's, both or neither.
+/// Regression: The line stood on the other key's tile too, or on neither, so a person began again beside a flow half done.
+/// Owner: app
+#[test]
+fn a_waiting_flows_own_tile_alone_says_continue() {
+    let tv = TestView::device();
+    let cx = tv.ctx();
+    let state = started(&cx);
+    let own = |tool| crate::tile(&faraday_strings::EN, tool).line;
+    for (gpg, secure_boot) in [(false, false), (true, false), (false, true), (true, true)] {
+        let waits = crate::Waits { gpg, secure_boot };
+        let lines = with_show(|show| {
+            let model = body(&state, Page::Catalog, &cx.view, show, waits);
+            faraday_app_test::texts_of((2000, 30000), |ui| {
+                <Body<'_> as faraday_present::Drawn<Press>>::draw(&model, ui);
+            })
+        });
+        let count = |t: &str| lines.iter().filter(|l| *l == t).count();
+        let waiting = usize::from(gpg) + usize::from(secure_boot);
+        assert_eq!(
+            count(faraday_strings::EN.backup_flow_continue_make),
+            waiting
+        );
+        assert_eq!(count(own(Tool::GpgKey)), usize::from(!gpg), "{lines:?}");
+        assert_eq!(
+            count(own(Tool::SecureBoot)),
+            usize::from(!secure_boot),
+            "{lines:?}"
+        );
+    }
 }
 
 fn goes(outs: &[Out], tool: Tool) -> bool {

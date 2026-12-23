@@ -41,7 +41,7 @@ fn forward(run: &mut Run) {
 
 /// The Secure Boot keys flow kept at its Vaults card, the test vault in the outbox: the next
 /// process opens on the card.
-fn at_the_vaults_card() -> Run {
+pub(super) fn at_the_vaults_card() -> Run {
     let run = started_given(
         Carry {
             inbox: Vec::new(),

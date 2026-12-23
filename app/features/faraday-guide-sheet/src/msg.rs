@@ -50,6 +50,9 @@ pub struct Place {
     pub key: Text,
     /// The page's name in the How blocks' screens (`faraday_guide::how`), where it has any.
     pub how_screen: Option<Text>,
+    /// The step the page's flow stands at and the flow's steps in order, by number, where the
+    /// page's blocks are offered from a step on.
+    pub how_step: Option<(u8, Vec<u8>)>,
     /// The build's release, put before each Code entry of a How block.
     pub release: Text,
     /// The room the sheet has.
@@ -152,6 +155,7 @@ impl Opens {
         Place {
             key: Text::of(self.key),
             how_screen: None,
+            how_step: None,
             release: Text::default(),
             room: self.room,
         }

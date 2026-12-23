@@ -2426,7 +2426,6 @@ functions = [
   "core/faraday-bip/src/core_import.rs::import_descriptors",
   "core/faraday-bip/src/core_import.rs::pair_descriptors",
   "core/faraday-bip/src/core_import.rs::import_descriptors_pair",
-  "app/features/faraday-seeds/src/update.rs::descriptor",
   "core/faraday-bip/src/policy.rs::WalletPolicy::same_text",
   "app/features/faraday-spend-backup/src/several.rs::read_path",
 ]

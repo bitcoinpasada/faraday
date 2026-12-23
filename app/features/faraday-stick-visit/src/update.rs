@@ -214,7 +214,7 @@ impl Feature for StickVisit {
             }
             // Delete files is offered on a usable stick only: no key or secret held, nothing
             // typed, a clean process (the visit's own `usable`).
-            Msg::Press(Press::DeleteFiles(stick)) => {
+            Msg::Press(Press::DeleteFiles(stick) | Press::DeleteUnprotected(stick)) => {
                 let is_in = view.facts.sticks.listed.iter().any(|s| s.id == *stick);
                 unusable(is_in, view)
             }
@@ -369,6 +369,13 @@ fn press_of(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::PowerOff => Effects::none().out(Out::PowerOff),
         // Refused where the stick is not in.
         Press::DeleteFiles(stick) => Effects::none().out(Out::DeleteFiles(stick, Vec::new())),
+        // The names the notice gives now; a notice gone since the press opens nothing.
+        Press::DeleteUnprotected(stick) => {
+            match state.unprotected.iter().find(|u| u.stick == stick) {
+                Some(u) => Effects::none().out(Out::DeleteFiles(stick, u.names.clone())),
+                None => Effects::none(),
+            }
+        }
         Press::FileMenu(id) => Effects::none().out(Out::FileMenu(id)),
         Press::FileFirst(id) => Effects::none().out(Out::FileFirst(id)),
         Press::Menu(on, i, pressed) => {

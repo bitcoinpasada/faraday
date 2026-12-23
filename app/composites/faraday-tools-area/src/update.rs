@@ -6,7 +6,7 @@ use faraday_kernel::{
 use faraday_lightning::Lightning;
 use faraday_ots_check::OtsCheck;
 
-use crate::needs::{Need, need};
+use crate::needs::{Need, Waits, need};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
@@ -322,14 +322,14 @@ impl Feature for Tools {
             Msg::OtsCheck(m) if built::OTS_CHECK => {
                 OtsCheck::refuses(&state.ots_check, m, view).map(Refusal::OtsCheck)
             }
-            Msg::Press(Press::Catalog(tool)) => match need(*tool, view)? {
+            Msg::Press(Press::Catalog(tool)) => match need(*tool, Waits::default(), view)? {
                 Need::NoWallet => Some(Refusal::NoWallet),
                 Need::Practice => Some(Refusal::Practice),
                 Need::NoSingleKey => Some(Refusal::NoSingleKey),
                 Need::WaitsBackup => Some(Refusal::WaitsBackup),
                 Need::CopySigned => Some(Refusal::CopySigned),
                 // A vault tile that needs a vault still opens: it leads into making or unlocking.
-                Need::MakeVault | Need::UnlockVault => None,
+                Need::MakeVault | Need::UnlockVault | Need::Continue => None,
             },
             Msg::Calculators(_)
             | Msg::Lightning(_)
