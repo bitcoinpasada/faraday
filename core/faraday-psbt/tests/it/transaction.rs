@@ -3,7 +3,7 @@
 
 use faraday_crypto::work::Compute;
 use faraday_psbt::Psbt;
-use faraday_psbt::transaction::wrap_raw;
+use faraday_psbt::transaction::{read_raw, wrap_raw};
 
 /// The genesis coinbase transaction, which every implementation agrees
 /// on.
@@ -77,6 +77,27 @@ const NO_INPUTS_FLAGGED: &str = "bb8f21310001000101b4043e00276b9646fac6f65ead1e9
 /// witness and no outputs: txid fd7b18…, hash 7d5db7…, weight 242.
 const FLAG_TAKEN_OUT: &str = "bb8f2131000101b4043e00276b9646fac6f65ead1e9684d1734ec6a7fe146d9fa543c59e76ecadbaa4916d005d40f4250002212cbc15484cbea4da2f6fdc00744d42f96a43f4ce52d2e16421dcdb15d9ffa18f980033797ee2";
 
+/// A transaction of one input and one output whose lock time is 0x20000000 (5 January 1987), so that
+/// its last byte is the one a space is in text.
+const ENDS_IN_A_SPACE: &str = "010000000111111111111111111111111111111111111111111111111111111111111111110100000000ffffffff0100e1f505000000001976a914222222222222222222222222222222222222222288ac00000020";
+
+/// Invariant: A raw transaction in bytes is read whole when its last byte is one that is white space in text, and any other still reads with a line end after it.
+/// Regression: The bytes are trimmed as text before they are read, so a transaction whose lock time ends in 0x20 is refused.
+/// Owner: domain
+#[test]
+fn a_transaction_that_ends_in_a_white_space_byte_is_read() {
+    let raw = crate::common::unhex(ENDS_IN_A_SPACE);
+    let read = read_raw(&raw).expect("the bytes read");
+    assert_eq!(read.lock_time.to_consensus_u32(), 0x2000_0000);
+    assert_eq!(bitcoin::consensus::serialize(&read), raw);
+    assert_eq!(read_raw(ENDS_IN_A_SPACE.as_bytes()).as_ref(), Some(&read));
+
+    let genesis = crate::common::unhex(GENESIS);
+    let with_a_line_end = [&genesis[..], b"\n"].concat();
+    assert!(read_raw(&genesis).is_some());
+    assert_eq!(read_raw(&with_a_line_end), read_raw(&genesis));
+}
+
 /// Invariant: A raw transaction with no inputs written with the segwit flag is refused however it arrives, as Bitcoin Core refuses it, and bytes Core reads read to what Core reads.
 /// Regression: The transaction reader falls back to reading flagged bytes without the witness, so a transaction Core refuses is taken as another one (main 4def5599c)
 /// Owner: domain
@@ -87,7 +108,7 @@ const FLAG_TAKEN_OUT: &str = "bb8f2131000101b4043e00276b9646fac6f65ead1e9684d173
 #[test]
 fn a_transaction_core_refuses_for_a_superfluous_witness_flag_is_refused() {
     use bitcoin::hex::FromHex;
-    use faraday_psbt::transaction::{Spending, decode, read_raw};
+    use faraday_psbt::transaction::{Spending, decode};
 
     let raw = Vec::<u8>::from_hex(NO_INPUTS_FLAGGED).unwrap();
     assert_eq!(decode(&raw), None);

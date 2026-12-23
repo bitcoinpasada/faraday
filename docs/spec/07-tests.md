@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the tests written before the testing standard (F360) are not yet judged by it (§1.5); most parsers have no hostile-input sweep (`tools/fuzz-sweeps.missing`); many crates' tests are not yet one binary (`tools/test-binaries.unmoved`), and three files still skip by hand (`tools/test-skips.unmoved`); §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19), and those of the features that hold a secret and have none (§6.2, TS18). The test support, the kinds, the lints, and the sweep and skip helpers are built.
+**Open:** the tests written before the testing standard (F360) are not yet judged by it (§1.5); many crates' tests are not yet one binary (`tools/test-binaries.unmoved`), and three files still skip by hand (`tools/test-skips.unmoved`); §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19), and those of the features that hold a secret and have none (§6.2, TS18). The test support, the kinds, the lints, and the sweep and skip helpers are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -797,8 +797,7 @@ shown secret is worked out once per press (`docs/SPEED.md` §7, the budget tests
   names itself. A push runs one case in 16; `FARADAY_HOSTILE_DIVISOR` sets another fraction, and
   `1` runs every case, as `just test-hostile` does in the run before a release, beside the fuzz run:
   `just fuzz-release` runs it first, and the GitHub workflow of F210, started by hand, runs it as
-  a job. A new parser comes with its sweep. Held by `lint-fuzz-parsers` with
-  `tools/fuzz-sweeps.missing`, the targets that have none yet, which only falls.
+  a job. A new parser comes with its sweep. Held by `lint-fuzz-parsers`.
 
 `faraday-test-support` is a tool crate of its own that depends on nothing: a domain crate takes it
 as a dev-dependency for its own parser, so a dependency on a domain crate would make a cycle, and

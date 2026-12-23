@@ -3639,7 +3639,9 @@ fn walk_menu_page_part(
             run.touch(inside);
             run.rest();
             assert!(
-                open != seen_of(&run) || rests_on_word_list_open(press.clone(), inside),
+                open != seen_of(&run)
+                    || rests_on_word_list_open(press.clone(), inside)
+                    || is_guide_tab(inside),
                 "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
                 inside.kind(),
                 press.kind()
@@ -3789,6 +3791,12 @@ fn rests_on_word_list_open(tile: Press, inside: &Press) -> bool {
         }
         _ => false,
     }
+}
+
+/// The Guide tab in the guide a page's ? opens: the guide opens on it, so it is the tab already
+/// chosen. Its other tab, How, is not exempt.
+fn is_guide_tab(press: &Press) -> bool {
+    press.kind() == "faraday-guide-sheet.TabGuide"
 }
 
 /// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row

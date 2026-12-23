@@ -32,6 +32,8 @@ struct List {
     bytes: Vec<Bytes>,
     /// What each file gave when it came in, at the same places: public facts only.
     gives: Vec<Gives>,
+    /// The SHA-256 of each public file of the Outbox but a vault, at the same places.
+    shas: Vec<Option<[u8; 32]>>,
 }
 
 impl List {
@@ -50,12 +52,20 @@ impl List {
         self.views.push(view);
         self.bytes.push(bytes);
         self.gives.push(Gives::default());
+        self.shas.push(None);
     }
 
     fn remove(&mut self, at: usize) {
         self.views.remove(at);
         self.bytes.remove(at);
         self.gives.remove(at);
+        self.shas.remove(at);
+    }
+
+    /// The file at `at` holds a secret: it is marked, and nothing of its bytes is kept beside them.
+    fn hold_secret(&mut self, at: usize) {
+        self.views[at].secret = true;
+        self.shas[at] = None;
     }
 }
 
@@ -388,6 +398,13 @@ impl Files {
         Some(list.bytes[at].expose().len())
     }
 
+    /// The SHA-256 of a file put in the Outbox, moved to the Inbox since or not; `None` for a vault, for
+    /// a file that holds a secret and for one that came into the Inbox.
+    pub(crate) fn file_sha(&self, id: FileId) -> Option<[u8; 32]> {
+        let (list, at) = lists(self, id)?;
+        list.shas[at]
+    }
+
     /// What the PSBT `id` said when it came in; `None` for any other file.
     pub(crate) fn psbt_seen(&self, id: FileId) -> Option<&faraday_psbt::verify::PsbtSeen> {
         let (list, at) = lists(self, id)?;
@@ -520,7 +537,7 @@ impl Files {
             }
             let id = files.add_outbox(c, name, bytes, kind);
             if secret && let Some(at) = files.outbox.place(id) {
-                files.outbox.views[at].secret = true;
+                files.outbox.hold_secret(at);
             }
         }
         files
@@ -534,9 +551,11 @@ impl Files {
         } else {
             Gives::default()
         };
+        let sha = (kind != FileKind::Vault).then(|| sha256(bytes.expose()));
         let id = self.add(FileBox::Outbox, name, bytes, kind);
         if let Some(at) = self.outbox.place(id) {
             self.outbox.gives[at] = gives;
+            self.outbox.shas[at] = sha;
         }
         id
     }
@@ -698,7 +717,7 @@ impl Files {
         }
         let file = self.add_outbox(c, name, bytes, kind);
         if secret && let Some(at) = self.outbox.place(file) {
-            self.outbox.views[at].secret = true;
+            self.outbox.hold_secret(at);
         }
         Put {
             file,
@@ -768,7 +787,7 @@ impl Files {
         let file = self.add_outbox(c, name.clone(), bytes, kind);
         let at = self.outbox.place(file);
         if secret && let Some(at) = at {
-            self.outbox.views[at].secret = true;
+            self.outbox.hold_secret(at);
         }
         let name = at.map_or_else(|| name.clone(), |at| self.outbox.views[at].name.clone());
         Ok(Placed {
@@ -816,7 +835,7 @@ impl Files {
         });
         let file = self.add_outbox(c, taken, bytes, kind);
         if secret && let Some(at) = self.outbox.place(file) {
-            self.outbox.views[at].secret = true;
+            self.outbox.hold_secret(at);
         }
         Ok(Put {
             file,
@@ -894,7 +913,7 @@ impl Files {
             let file = self.add_outbox(c, name.clone(), bytes, kind);
             let at = self.outbox.place(file);
             if secret && let Some(at) = at {
-                self.outbox.views[at].secret = true;
+                self.outbox.hold_secret(at);
             }
             placed.push(Placed {
                 file,
@@ -996,10 +1015,11 @@ impl Files {
         id: FileId,
     ) -> Result<Option<FileId>, Refusal> {
         let at = self.outbox.place(id).ok_or(Refusal::NoSuchFile)?;
-        let (view, bytes, gives) = (
+        let (view, bytes, gives, sha) = (
             self.outbox.views.remove(at),
             self.outbox.bytes.remove(at),
             self.outbox.gives.remove(at),
+            self.outbox.shas.remove(at),
         );
         let over = self.inbox.named(view.name.as_str()).map(|old| {
             let gone = self.inbox.views[old].id;
@@ -1010,8 +1030,8 @@ impl Files {
             self.public_pictures.push(id);
         }
         self.inbox.push(view, bytes);
-        if let Some(last) = self.inbox.gives.last_mut() {
-            *last = gives;
+        if let (Some(last), Some(of)) = (self.inbox.gives.last_mut(), self.inbox.shas.last_mut()) {
+            (*last, *of) = (gives, sha);
         }
         self.read_together(c);
         Ok(over)

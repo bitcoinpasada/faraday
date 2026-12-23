@@ -13,8 +13,8 @@ use faraday_text::Text;
 /// temp file come back different from what was written, as a failing
 /// stick would.
 #[derive(Default)]
-struct Memory {
-    files: BTreeMap<String, Vec<u8>>,
+pub(crate) struct Memory {
+    pub(crate) files: BTreeMap<String, Vec<u8>>,
     garble: bool,
 }
 

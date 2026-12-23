@@ -2,7 +2,8 @@
 //!
 //! Each test makes a wallet by its presses, so each takes over a second.
 
-use faraday_backup::board::{BoardPress, Ready};
+use faraday_backup::board::{BoardPress, Ready, Thing, Zone};
+use faraday_fixture_adapters::Scripted;
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
 
@@ -122,4 +123,38 @@ fn make_a_backup_plan_opens_the_board_at_its_top() {
         has(&run, &board(BoardPress::Plan(Ready::PaperOnly))),
         "Paper only is drawn without scrolling"
     );
+}
+
+/// Invariant: On the smallest panel, a press at the side of a vault's × on the backup board takes that vault off its stick.
+/// Regression: The × was as narrow as its mark, so a press beside the mark took the vault instead (main 438acd7fb).
+/// Owner: app
+#[test]
+fn a_press_at_the_side_of_a_vaults_x_takes_it_off_its_stick() {
+    let mut run = back_ups_plan_at((240, 320, 143));
+    for p in [
+        BoardPress::Plan(Ready::PaperAndVault),
+        BoardPress::Customize,
+    ] {
+        run.touch(&board(p));
+        run.rest();
+    }
+    let off = board(BoardPress::Off(Zone::Files(0, 0), Thing::Vault(0)));
+    run.scroll_to(&off);
+    let at = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| h.press == off)
+        .expect("the vault's × is drawn")
+        .rect;
+    // 13 pixels are 20 dp at this panel's scale: past the mark, within a full press.
+    let beside = faraday_port::values::Point {
+        x: at.x + at.w / 2 - 13,
+        y: at.y + at.h / 2,
+    };
+    run.fixtures.input(&[Scripted::Touch(beside)]);
+    run.settle();
+    run.rest();
+    run.scroll_to(&off);
+    assert!(!has(&run, &off), "the vault is off its stick");
 }

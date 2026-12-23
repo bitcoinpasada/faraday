@@ -89,8 +89,7 @@ lint:
     # tools/costs-lint.json); no secret type derives Clone, PartialEq or Debug (docs/COMPUTE.md §8).
     cargo run -q --locked -p costs-lint
     python3 -I -B tools/lint-test-headers.py
-    # Each fuzz crate's README table lists exactly its targets, and each target's parser has a mutation sweep or is on
-    # tools/fuzz-sweeps.missing, which only falls.
+    # Each fuzz crate's README table lists exactly its targets, and each target's parser has a mutation sweep.
     python3 -I -B tools/lint-fuzz-parsers.py
     just lint-touch-targets
     # Every reveal of a secret has a leak flow or a named gap (docs/SECRET-LEAKS.md §4, on `main`).
