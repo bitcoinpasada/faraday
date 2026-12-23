@@ -125,16 +125,6 @@ impl NewKind {
         }
     }
 
-    /// The kind a kept number names ([`NewKind::code`]).
-    #[must_use]
-    pub fn from_code(code: u8) -> Option<NewKind> {
-        match code {
-            0..=7 => NewKind::at(code),
-            9 => Some(NewKind::MuSig),
-            _ => None,
-        }
-    }
-
     /// The kind a wallet of this policy is, when it is one Create makes.
     #[must_use]
     pub fn of(policy: &WalletPolicy) -> Option<NewKind> {

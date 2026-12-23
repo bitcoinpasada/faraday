@@ -28,6 +28,7 @@ use faraday_kernel::reveal::{Answer, Reveal};
 use faraday_kernel::{AtLock, Gate, Holds, Ticket, Waiting};
 use faraday_plan::codex32::{C32, CHARSET};
 use faraday_port::event::Key;
+use faraday_present::reveal::{dots, or_masked};
 use faraday_text::secret::SecretText;
 
 pub(crate) use glue::{C32Onward, SetAction};
@@ -43,6 +44,8 @@ pub(crate) struct Strings {
     at: Option<usize>,
     /// Typed back, after `ms1`.
     typed: SecretText,
+    /// What is typed is masked, at a lock or the idle warning, until the next key.
+    shut: bool,
     /// What the string typed back was found to be.
     found: Option<Found>,
     /// Skip pressed once: the caution is shown.
@@ -80,6 +83,7 @@ impl Strings {
             made: Vec::new(),
             at: None,
             typed: SecretText::new(),
+            shut: false,
             found: None,
             skip_ask: false,
             held: Vec::new(),
@@ -102,6 +106,12 @@ impl Strings {
 
     pub(crate) fn typed(&self) -> &str {
         self.typed.as_str()
+    }
+
+    /// What is typed as it is drawn: a bullet for each character while it is masked.
+    pub(crate) fn typed_drawn(&self) -> faraday_organisms::Shown<'_> {
+        let masked = self.shut.then(|| dots(self.typed.as_str().chars().count()));
+        or_masked(masked, self.typed.as_str())
     }
 
     pub(crate) fn found(&self) -> Option<Found> {
@@ -144,6 +154,7 @@ impl Strings {
         self.at = Some(j);
         self.qr = None;
         self.typed.clear();
+        self.shut = false;
         self.found = None;
         self.skip_ask = false;
     }
@@ -153,6 +164,7 @@ impl Strings {
         self.at = None;
         self.qr = None;
         self.typed.clear();
+        self.shut = false;
         self.found = None;
         self.skip_ask = false;
     }
@@ -171,6 +183,8 @@ impl Strings {
     /// the set's facts mark `destroyed` is not taken.
     pub(crate) fn key(&mut self, form: &C32, destroyed: &[usize], key: Key) -> Option<SecretText> {
         let room = usize::from(form.length).saturating_sub(3);
+        // Any key shows what is typed again, so a string is never typed blind.
+        self.shut = false;
         match key {
             Key::Char(ch) => {
                 let ch = ch.to_ascii_lowercase();
@@ -223,6 +237,7 @@ impl Strings {
             return None;
         }
         self.typed.set(whole.get(3..).unwrap_or(""));
+        self.shut = false;
         self.skip_ask = false;
         let found = rules::not_destroyed(
             rules::check(form, j, whole.as_str(), self.made(j)),
@@ -375,11 +390,14 @@ impl AtLock for Strings {
         }
     }
 
-    /// What is shown goes; what was typed stays.
+    /// What is shown goes; what was typed stays, masked where it is of a string (a new set's
+    /// identifier is no secret).
     fn hide(&mut self) {
         self.qr = None;
         if self.typed.is_empty() {
             self.list();
+        } else {
+            self.shut = self.at.is_some() || matches!(self.set, set::SetStep::Typing(_));
         }
     }
 

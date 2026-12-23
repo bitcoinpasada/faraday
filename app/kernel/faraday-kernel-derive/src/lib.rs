@@ -37,6 +37,8 @@ enum Shape {
 struct Variant {
     name: String,
     withheld: bool,
+    /// A `carry` mark on the variant itself, which says nothing the derive knows.
+    carry: Option<String>,
     shape: Shape,
 }
 
@@ -181,6 +183,24 @@ fn mark(attrs: &[String], name: &str) -> Option<String> {
     })
 }
 
+/// What the `carry` attribute among `attrs` says inside its brackets. One in another form (a bare
+/// `carry`, `carry = ".."`) or a second one is given back as it is written, which no reader of the
+/// mark knows, so the derive refuses it.
+fn carry_mark(attrs: &[String]) -> Option<String> {
+    let mut all = attrs.iter().filter(|a| {
+        a.strip_prefix("carry")
+            .is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':'))
+    });
+    let first = all.next()?;
+    if let Some(second) = all.next() {
+        return Some(format!("{first} {second}"));
+    }
+    let inside = first
+        .strip_prefix("carry(")
+        .and_then(|r| r.strip_suffix(')'));
+    Some(inside.unwrap_or(first).to_string())
+}
+
 /// The type of a field from the tokens after its attributes: past the name and its `:` in a
 /// named field, past `pub` and its `(..)` in a tuple field.
 fn field_type(toks: &[TokenTree], named: bool) -> String {
@@ -218,7 +238,7 @@ fn fields(body: TokenStream, named: bool) -> Vec<Field> {
         out.push(Field {
             name,
             lock: mark(&piece.attrs, "lock("),
-            carry: mark(&piece.attrs, "carry("),
+            carry: carry_mark(&piece.attrs),
             ty: field_type(&piece.toks, named),
         });
     }
@@ -239,6 +259,7 @@ fn variants(body: TokenStream) -> Vec<Variant> {
         .filter_map(|p| {
             Some(Variant {
                 withheld: p.attrs.iter().any(|a| a == "withheld"),
+                carry: carry_mark(&p.attrs),
                 name: p.name?,
                 shape: shape_of(p.group),
             })
@@ -466,7 +487,7 @@ fn parse(input: TokenStream) -> Item {
         args: args.join(", "),
         wher: wher.trim().trim_end_matches(',').to_string(),
         body,
-        carry: mark(&outer, "carry("),
+        carry: carry_mark(&outer),
     }
 }
 
@@ -779,6 +800,11 @@ pub fn carry_value(input: TokenStream) -> TokenStream {
             refuse("a field's mark is `carry(skip)`");
         }
     }
+    if let Body::Enum(vs) = &item.body
+        && vs.iter().any(|v| v.carry.is_some())
+    {
+        refuse("a variant takes no `carry` mark");
+    }
     let (put, take) = match &item.body {
         Body::Struct(Shape::Unit) => (
             String::from("out.push(1);"),
@@ -846,4 +872,38 @@ pub fn carry_value(input: TokenStream) -> TokenStream {
         }}"
     );
     written("CarryValue", &item, &code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::carry_mark;
+
+    fn read(attrs: &[&str]) -> Option<String> {
+        carry_mark(&attrs.iter().map(|a| (*a).to_string()).collect::<Vec<_>>())
+    }
+
+    /// Invariant: A `carry` mark is read in its own form alone; in any other, or given twice, it is none the derive knows, never no mark at all.
+    /// Regression: `#[carry]` or `#[carry = "skip"]` was passed over in silence and the field it stands on was written across the lock.
+    /// Owner: app
+    #[test]
+    fn a_carry_mark_in_another_form_is_not_passed_over() {
+        assert_eq!(read(&["carry(skip)"]).as_deref(), Some("skip"));
+        assert_eq!(
+            read(&["carry(check=sound)"]).as_deref(),
+            Some("check=sound")
+        );
+        assert_eq!(read(&["lock(public)", "carrying"]), None);
+        for wrong in [
+            &["carry"][..],
+            &["carry=\"skip\""],
+            &["carry[skip]"],
+            &["carry(skip)", "carry(skip)"],
+        ] {
+            let said = read(wrong);
+            assert!(
+                said.is_some_and(|s| s != "skip" && !s.starts_with("check=")),
+                "{wrong:?}"
+            );
+        }
+    }
 }

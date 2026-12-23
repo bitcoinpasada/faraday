@@ -1254,6 +1254,7 @@ impl StepFlow for Convert {
                 | session::Changed::FileCame(_)
                 | session::Changed::FileGone(_)
                 | session::Changed::Held(_)
+                | session::Changed::Renamed
                 | session::Changed::HeldReleased(_)
                 | session::Changed::Network(_),
             )) => {

@@ -123,3 +123,20 @@ fn the_demos_carded_sweep_sheet_ends_with_back_and_is_kept_with_its_page() {
     faraday_kernel::AtLock::at_lock(&mut state);
     assert!(sweep_gone(&state));
 }
+
+/// Invariant: A press chosen from the strip's More, which lists the aids of the page on show, closes More after it; a press of the strip's own leaves the menu to the strip.
+/// Regression: More stayed open over the page once an aid was chosen, so what the aid did stood under the list.
+/// Owner: app
+#[test]
+fn a_press_chosen_from_the_strips_more_closes_it() {
+    let view = TestView::demo().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let more = faraday_strip::Menu::More;
+    let open: Msg = Press::Strip(faraday_strip::Press::Menu(more)).into();
+    send_at(&mut state, open, &cx);
+    assert!(state.strip().menu() == Some(more), "the strip's own press");
+    let aid = faraday_device::Press::Home(faraday_home::Press::Tips);
+    send_at(&mut state, Press::Device(aid).into(), &cx);
+    assert!(state.strip().menu().is_none(), "More closed after the aid");
+}

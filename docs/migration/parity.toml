@@ -1420,7 +1420,7 @@ held = "compiler: `AtLock::hide` has no default and the AtLock derive forwards i
 # The idle warning did not keep a checklist's Seed XOR parts hidden; a codex32 string stayed open under what was typed back.
 [[fix]]
 commit = "b0d3dd319"
-held = "compiler: a Seed XOR part and a codex32 string are lent to the drawing only while their `Reveal` is open (faraday-convert's `held`, faraday-backup's `Codex::shown`), which `AtLock::hide` shuts whatever is typed; the parts stay held, so a press shows the same set again"
+held = "compiler: a Seed XOR part and a codex32 string made here are lent to the drawing only while their `Reveal` is open (faraday-convert's `held`, faraday-backup's `Codex::shown`), which `AtLock::hide` shuts whatever is typed; the parts stay held, so a press shows the same set again. What is typed back of a string is masked by the hide too: the tests of device-product's typed_back_hide.rs"
 
 # Only scripted presses ran the clean-up after a press; after a tap, a key or the mouse's buttons a left screen kept what it held.
 [[fix]]
