@@ -143,3 +143,38 @@ fn a_hold_a_flow_keeps_is_not_one_a_copy_says() {
     let id = next.keys().all().next().map(|k| k.id).expect("the key");
     assert!(next.hold_of(id).copied);
 }
+
+/// Invariant: A backup whose every stick is written ends the hold it kept of a key that is not here: the key typed in after, a lock later too, is not held, nor by a vault's old mark; a hold no backup keeps, and one of another key, stay.
+/// Regression: Only a key in the session was released, so one typed back after the last stick was written signed nothing until power-off.
+/// Owner: app
+#[test]
+fn a_written_backup_releases_a_key_that_is_not_here() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    for by_flow in [true, false] {
+        let mut state = started(&view);
+        let key = add_words(&mut state, &cx, 1);
+        let other = add_seed(&mut state, &cx, 2, 7);
+        for held in [key, other] {
+            let _ = give(&mut state, &cx, 3, Change::Hold(session::Hold(held)));
+        }
+        let to = if by_flow {
+            vec![key, other]
+        } else {
+            vec![other]
+        };
+        let to_flow = Change::HoldToFlow(session::HoldToFlow(to));
+        let _ = give(&mut state, &cx, 4, to_flow);
+        let fp = state.key(key).expect("the key").fingerprint;
+
+        let mut away = after_a_lock(&mut state, &view);
+        let release = Change::ReleaseAway(session::ReleaseAway(vec![fp]));
+        let _ = give(&mut away, &cx, 5, release);
+        let marked = view_with(pending(None));
+        let mut next = after_a_lock(&mut away, &marked);
+        let key = add_words(&mut next, &marked.ctx(), 6);
+        let other = add_seed(&mut next, &marked.ctx(), 7, 7);
+        assert_eq!(is_held(&next, key), !by_flow);
+        assert!(is_held(&next, other));
+    }
+}

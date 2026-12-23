@@ -787,7 +787,7 @@ and matched. A write made on the stick visit page does not count
 - **F6's hold at the lock**: every other item is done when **Lock and
   write** is offered; the lock clears the held flag (VAULT §7, type 2
   bit 1) in the vaults it seals, so the copies on the sticks say the
-  backup is done, and the hold moves to the flow's state. A held key is released when every stick of the plan is written and each of the seed's own planned sticks is among them, non-empty; a key the plan keeps only on paper is released when the other items are done.
+  backup is done, and the hold moves to the flow's state. A held key is released when every stick of the plan is written and each of the seed's own planned sticks is among them, non-empty, whether it is in the session then or typed in later; a key the plan keeps only on paper is released when the other items are done.
 - **The done card** loses **Write to {a stick}**: nothing the plan made
   is left For the stick. A written file has left For the stick, so the
   Outbox never holds it twice; one taken by two sticks leaves once both

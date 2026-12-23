@@ -3,6 +3,7 @@
 //! and which keys have a copy written since the app started. Told apart by a key's identity, all
 //! 32 bytes, never by a secret.
 
+use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
 use faraday_kernel::{Carried, CarryName, CarryValue, Public};
 use faraday_keys::vault::OpenVaults;
@@ -16,14 +17,15 @@ use faraday_vault::records::{self, field, kind};
 pub(crate) struct HeldKey {
     /// The key's identity: a hash of public values, never a secret.
     pub(crate) id: [u8; 32],
-    /// Whether a wallet's backup flow keeps the hold until its last stick is written: a vault's
-    /// copy of the key does not say so.
-    pub(crate) by_flow: bool,
+    /// The key's fingerprint where a wallet's backup flow keeps the hold until its last stick is
+    /// written, as the flow knows its keys by it and the key may not be here then: a vault's copy
+    /// of the key does not say that it is held.
+    pub(crate) by_flow: Option<Fingerprint>,
 }
 
 /// The keys held for their backup, as one lock leaves them to the next scope: each key's
-/// identity, one line of hex apiece after a version line, with `flow` after it where a backup
-/// flow keeps the hold. The backup flows' own subjects (a GPG fingerprint, a Secure Boot owner
+/// identity, one line of hex apiece after a version line, with `flow` and the key's fingerprint
+/// after it where a backup flow keeps the hold. The backup flows' own subjects (a GPG fingerprint, a Secure Boot owner
 /// field, a wallet checksum) are not session keys and stay in `backup_flow.kept`. A mode change
 /// keeps nothing, as on `main`.
 #[derive(Public, Default)]
@@ -45,9 +47,8 @@ impl CarryValue for HeldKeys {
         out.push('\n');
         for held in self.0.iter().take(MAX_HELD) {
             out.push_str(faraday_crypto::hex::encode_string(&held.id).as_str());
-            if held.by_flow {
-                out.push(' ');
-                out.push_str(BY_FLOW);
+            if let Some(fingerprint) = held.by_flow {
+                out.push_str(&text!(" {} {}", BY_FLOW, fingerprint));
             }
             out.push('\n');
         }
@@ -79,12 +80,19 @@ impl CarryValue for HeldKeys {
             if seen.insert(id) {
                 held.push(HeldKey {
                     id,
-                    by_flow: rest == BY_FLOW.as_bytes(),
+                    by_flow: flow_of(rest),
                 });
             }
         }
         Some(HeldKeys(held))
     }
+}
+
+/// The fingerprint of a hold's line that says a flow keeps it.
+fn flow_of(rest: &[u8]) -> Option<Fingerprint> {
+    let rest = core::str::from_utf8(rest).ok()?;
+    let fingerprint = rest.strip_prefix(BY_FLOW)?.strip_prefix(' ')?;
+    faraday_crypto::hex::decode_exact::<4>(fingerprint).map(Fingerprint)
 }
 
 /// The keys whose copy was written since the app started, by identity: a vault's record that says
@@ -121,13 +129,13 @@ impl Holds {
     /// Whether key `key` is held and a copy of it should say so: the hold a flow keeps is in its
     /// own state, not in the copies on the sticks (`main`'s `key_held_stored`).
     pub(crate) fn is_stored(&self, key: KeyId) -> bool {
-        self.is_held(key) && !self.own(key).is_some_and(|h| h.by_flow)
+        self.is_held(key) && !self.own(key).is_some_and(|h| h.by_flow.is_some())
     }
 
     /// Whether key `key` waits for its backup and no flow keeps the hold, the marks of the vaults
     /// open now left out.
     pub(crate) fn is_made_here(&self, key: KeyId) -> bool {
-        self.own(key).is_some_and(|h| !h.by_flow)
+        self.own(key).is_some_and(|h| h.by_flow.is_none())
     }
 
     /// Whether a copy of key `key` was written since the app started, and nothing holds it.
@@ -146,22 +154,22 @@ impl Holds {
         if self.own(key).is_none() {
             self.own.push(HeldKey {
                 id: key.0,
-                by_flow: false,
+                by_flow: None,
             });
         }
     }
 
-    /// The hold of key `key` moves to a backup flow, which keeps it until its last stick is
-    /// written; nothing where the key is not held.
-    pub(crate) fn keep_by_flow(&mut self, key: KeyId) {
+    /// The hold of key `key`, of this fingerprint, moves to a backup flow, which keeps it until its
+    /// last stick is written; nothing where the key is not held.
+    pub(crate) fn keep_by_flow(&mut self, key: KeyId, fingerprint: Fingerprint) {
         if !self.is_held(key) {
             return;
         }
         match self.own.iter_mut().find(|h| h.id == key.0) {
-            Some(held) => held.by_flow = true,
+            Some(held) => held.by_flow = Some(fingerprint),
             None => self.own.push(HeldKey {
                 id: key.0,
-                by_flow: true,
+                by_flow: Some(fingerprint),
             }),
         }
     }
@@ -169,11 +177,24 @@ impl Holds {
     /// A copy of key `key` is written, and with it one of `bare`, the keys of its words that have
     /// no passphrase: neither is held any more, but one of `bare` a flow keeps waits for that flow.
     pub(crate) fn release(&mut self, key: KeyId, bare: &[KeyId]) {
-        self.own
-            .retain(|h| h.id != key.0 && (h.by_flow || !bare.iter().any(|b| b.0 == h.id)));
+        self.own.retain(|h| {
+            h.id != key.0 && (h.by_flow.is_some() || !bare.iter().any(|b| b.0 == h.id))
+        });
         for k in core::iter::once(&key).chain(bare) {
             if !self.copied.contains(k) {
                 self.copied.push(*k);
+            }
+        }
+    }
+
+    /// The flow that kept the holds of the keys with these fingerprints has written every stick:
+    /// each has its copy, its key here or not. A hold no flow keeps stays.
+    pub(crate) fn release_flow(&mut self, fingerprints: &[Fingerprint]) {
+        let ended = |h: &HeldKey| h.by_flow.is_some_and(|fp| fingerprints.contains(&fp));
+        for held in self.own.extract_if(.., |h| ended(h)) {
+            let key = KeyId(held.id);
+            if !self.copied.contains(&key) {
+                self.copied.push(key);
             }
         }
     }
@@ -185,7 +206,7 @@ impl Holds {
             if !self.copied.contains(&k) && self.own(k).is_none() {
                 self.own.push(HeldKey {
                     id: k.0,
-                    by_flow: false,
+                    by_flow: None,
                 });
             }
         }

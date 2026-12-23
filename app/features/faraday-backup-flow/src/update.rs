@@ -431,9 +431,10 @@ impl StepFlow for BackupFlow {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let done = self.all_done();
         let fx = self.take(m, cx);
         self.board_follow(cx);
-        fx
+        fx.and(self.release_done(&done, cx))
     }
 
     /// A page left keeps the flow and what was typed until a lock (A13); a lock no longer opens

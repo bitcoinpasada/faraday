@@ -433,6 +433,11 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             state.changed();
             fx.and(answer(id, session::Done::HoldToFlow(())))
         }
+        Change::ReleaseAway(release) => {
+            state.store.release_away(&release.0);
+            state.changed();
+            answer(id, session::Done::ReleaseAway(()))
+        }
         Change::AddWallet(add) => {
             let added = state.wallets.add(
                 cx.compute,

@@ -116,7 +116,7 @@ fn a_stick_owed_a_file_is_never_written() {
             s.written = Some(on_stick(&["home.kdbx"]));
         }
         assert!(!f.all_written() && f.waiting() && f.keeps(key));
-        assert!(seen(f.release_written(&cx)).changes.is_empty());
+        assert!(seen(f.release_written(&f, &cx)).changes.is_empty());
     }
 }
 

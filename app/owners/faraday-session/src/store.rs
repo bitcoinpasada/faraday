@@ -1,7 +1,7 @@
 //! The key store, the handles over it and the keys held for their backup.
 
 use faraday_bip::codex32::Codex32;
-use faraday_bip::keys::Network;
+use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::slip39::Share;
 use faraday_crypto::work::Compute;
 use faraday_kernel::PracticeSamples;
@@ -512,12 +512,22 @@ impl Store {
     /// The hold of key `id` is a backup flow's from here, until it releases it. Whether the key
     /// was held.
     pub(crate) fn hold_to_flow(&mut self, id: KeyId) -> bool {
-        let Some(record) = self.record_of(id) else {
+        let Some((record, fingerprint)) = self
+            .record_of(id)
+            .and_then(|r| Some((r, self.keys.all().find(|k| k.id == r)?.fingerprint)))
+        else {
             return false;
         };
-        self.holds.keep_by_flow(record);
+        self.holds.keep_by_flow(record, fingerprint);
         self.sync();
         self.is_held(id)
+    }
+
+    /// The backup that kept the keys of `fingerprints` is written: those holds end, the keys not
+    /// here among them.
+    pub(crate) fn release_away(&mut self, fingerprints: &[Fingerprint]) {
+        self.holds.release_flow(fingerprints);
+        self.sync();
     }
 
     /// Costs what `Keys::with_same_words` costs. Key `id`'s backup is done: it is not held any

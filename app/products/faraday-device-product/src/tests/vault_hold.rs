@@ -11,18 +11,20 @@ use std::path::Path;
 use faraday_backup::board::Ready;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Carry;
+use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_vault_contents::Press as Contents;
 
-use super::backup_flow_way_in::{kept_by, lock_now};
+use super::backup_flow_made::cancel_offered;
+use super::backup_flow_way_in::{backup_flow_page, drawn, kept_by, lock_now};
 use super::backup_lock_write::{forward, save_into_from, write_to_sticks_from};
-use super::backup_release::{backed_up_on_paper, key_back_at, locked_with};
+use super::backup_release::{backed_up_on_paper, key_back_at, locked_with, started_over, stick};
 use super::backup_vault_save::{planned, vault_unlocked};
 use super::new_key_shares::not_backed_up;
 use super::vaults_marks::to_vaults;
 use super::{
-    PublishedPress, Run, all_loaded, caution_up, contents, making_a_wallet_on, published,
-    with_vaults_given,
+    PublishedPress, Run, all_loaded, caution_up, contents, key_typed_on, making_a_wallet_on,
+    published, with_vaults_given,
 };
 
 const SIZE: (u16, u16, u16) = (1366, 768, 96);
@@ -106,6 +108,32 @@ fn a_vault_locked_while_its_key_was_backed_up_gives_back_a_key_that_signs() {
     let mut run = vault_unlocked(run);
     lock_now(&mut run);
     assert!(!waits_after_a_fresh_start(vault_of(&kept_by(&run))));
+}
+
+/// Invariant: A key typed back once every stick of its backup is written, with none of its keys here, waits for nothing; until then the backup offers no Cancel.
+/// Regression: The last stick released only a key in the session then, so the key signed nothing though its backup was finished; or Cancel took away the backup that was to release it.
+/// Owner: app
+#[test]
+fn a_key_typed_back_after_the_last_stick_waits_for_nothing() {
+    let (run, words) = held_beside_a_vault();
+    let run = planned(making_a_wallet_on(run));
+    let mut run = write_to_sticks_from(save_into_from(run, &words, Ready::PaperAndVault));
+    forward(&mut run);
+    let kit = super::Kit::with_an_empty_stick();
+    let mut run = started_over((480, 640, 286), &kit.0, kept_by(&run));
+    assert_eq!(run.page(), backup_flow_page(), "{:?}", run.texts());
+    assert!(!cancel_offered(&mut run), "{:?}", run.texts());
+    stick(&mut run, true);
+    super::backup_flow_make::forward(&mut run);
+    for _ in 0..20 {
+        run.settle();
+        run.rest();
+    }
+    stick(&mut run, false);
+    super::backup_flow_make::forward(&mut run);
+    assert!(drawn(&run, EN.backup_flow_done_button), "{:?}", run.texts());
+    let mut run = key_typed_on(run, &words);
+    assert!(!not_backed_up(&mut run), "{:?}", run.texts());
 }
 
 /// Invariant: The vault that Back up's Lock and write sealed says the backup is done: unlocked after a restart that kept nothing, its key waits for nothing.

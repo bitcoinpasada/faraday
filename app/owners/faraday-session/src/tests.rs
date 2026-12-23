@@ -1929,12 +1929,14 @@ fn the_carried_holds_cost_only_their_bad_lines() {
         format!("held-keys 1\n{a}\n{b}\n").as_bytes()
     );
 
-    // A hold a backup flow keeps says so; what is not known after the digits leaves the hold.
-    let bytes = format!("held-keys 1\n{a} flow\n{b} other\n");
+    // A hold a backup flow keeps says so, with the key's fingerprint; what is not known after the
+    // digits, a word or a fingerprint that is none, leaves the hold.
+    let c = "ef".repeat(32);
+    let bytes = format!("held-keys 1\n{a} flow 0a0b0c0d\n{b} other\n{c} flow 0a0b\n");
     let held = crate::holds::HeldKeys::decode(bytes.as_bytes()).expect("read");
     assert_eq!(
-        held.0.iter().map(|h| h.by_flow).collect::<Vec<_>>(),
-        [true, false]
+        held.encode().expose(),
+        format!("held-keys 1\n{a} flow 0a0b0c0d\n{b}\n{c}\n").as_bytes()
     );
 
     let many: String = (0..5000u32).map(|n| format!("{n:064x}\n")).collect();

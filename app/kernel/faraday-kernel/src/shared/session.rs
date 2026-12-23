@@ -2023,6 +2023,11 @@ pub struct Release(pub KeyId);
 /// written.
 pub struct HoldToFlow(pub Vec<KeyId>);
 
+/// Every stick of a wallet's backup is written: the holds a backup flow keeps ([`HoldToFlow`]) of
+/// the keys with these fingerprints end though the keys are not in the session, so that each signs
+/// when it is typed in again. A key's own hold, one no flow keeps, stays.
+pub struct ReleaseAway(pub Vec<Fingerprint>);
+
 /// Read an LND aezeed as Convert's source: the 24 words as typed (separated by spaces) and the
 /// aezeed's passphrase, both moved in and wiped as the job ends. The owner reads the words, runs
 /// the stretch as a job and holds the result as the source, never as a key
@@ -2350,6 +2355,8 @@ pub enum Change {
     Release(Release),
     /// Moves the holds of keys to a backup flow.
     HoldToFlow(HoldToFlow),
+    /// Releases keys a backup flow kept that are not here.
+    ReleaseAway(ReleaseAway),
     /// Decrypts an aezeed from its words and passphrase.
     ReadAezeed(ReadAezeed),
     /// Stops reading the aezeed.
@@ -2474,6 +2481,8 @@ pub enum Done {
     Release(()),
     /// The holds are the flow's.
     HoldToFlow(()),
+    /// The holds the flow kept are ended.
+    ReleaseAway(()),
     /// The fingerprint of the aezeed's key, or why not.
     ReadAezeed(Result<Fingerprint, AezeedRefusal>),
     /// The aezeed read stopped.
@@ -2549,6 +2558,7 @@ change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, Hold => (), ());
 change!(Session, Release => (), ());
 change!(Session, HoldToFlow => (), ());
+change!(Session, ReleaseAway => (), ());
 change!(Session, ReadAezeed => Result<Fingerprint, AezeedRefusal>, Err(AezeedRefusal::Stopped));
 change!(Session, StopAezeed => (), ());
 change!(Session, ForgetAezeed => (), ());
