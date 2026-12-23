@@ -207,6 +207,9 @@ pub struct Model {
     older_last: bool,
     /// The good one is then gone back to by hand, not by the round.
     pub behind: bool,
+    /// The secrets the person took out of a vault by hand past the lock, as the changed plan has it:
+    /// the stick with that vault's older file loses them when it is written again.
+    by_hand: BTreeSet<Secret>,
     /// The seeds whose words, and whose passphrase, were checked on paper at the last Lock and write.
     checked: (BTreeSet<usize>, BTreeSet<usize>),
     /// The vault files a seal wrote in this step, by the digest of their bytes, and the flow's plan
@@ -291,6 +294,7 @@ impl Model {
             readied: false,
             older_last: false,
             behind: false,
+            by_hand: BTreeSet::new(),
             checked: (BTreeSet::new(), BTreeSet::new()),
             fresh: Vec::new(),
             sealed_under: BTreeMap::new(),
@@ -438,6 +442,7 @@ impl Model {
         self.meet(&before);
         let had = self.places(&before);
         let heard = self.told.len();
+        let bundle = self.bundle;
         let accepted = self.apply(step, &before);
         // A stick that is in may be written by what the step did: a vault locked again.
         if self.stick.is_some() && !self.m.ended() {
@@ -537,6 +542,17 @@ impl Model {
                 t.push(format!("      closed {:02x} {}", id[31], kinds(holds)));
             }
         }
+        if step == Step::ByHand {
+            let now = self.places(&after);
+            let fewer = had.iter().filter(|(s, n)| now.get(s).unwrap_or(&0) < n);
+            self.by_hand.extend(fewer.map(|(s, _)| s.clone()));
+        }
+        // Counted by the strings of one bundle, and those of another after it, nothing is told.
+        let had = if self.bundle == bundle {
+            had
+        } else {
+            BTreeMap::new()
+        };
         self.rules(step, &before, &after, &had, after_lock);
         // Said here: the way on past the lock would put it right.
         if after_lock && accepted {
@@ -895,6 +911,8 @@ impl Model {
                 Secret::Pass(i) => passes.contains(i) && checked.1.contains(i),
                 Secret::String(..) => false,
             };
+            let by_hand = self.by_hand.clone();
+            let kept = |s: &Secret| kept(s) || by_hand.contains(s);
             let gone = had.keys().filter(|s| !now.contains_key(s) && !kept(s));
             for secret in gone {
                 let kind = match secret {
