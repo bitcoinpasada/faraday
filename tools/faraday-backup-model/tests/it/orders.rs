@@ -1003,3 +1003,47 @@ fn a_string_goes_from_the_vault_that_keeps_its_seed_whole() {
     let left = model.left.last().expect("no last copy of a string went");
     assert!(left.whole.1 && left.in_vaults.len() < 2, "{left:?}");
 }
+
+/// Invariant: What a backup locked before its end put in a vault was there before the next one is begun: the next one's plan, a passphrase moved to another vault and back, leaves it there, and the stick is written.
+/// Regression: The model took what the first backup had saved for the second's own, and called the stick's seed one its plan took out.
+/// Owner: app
+#[test]
+fn what_an_unfinished_backup_left_was_there_before_the_next() {
+    let setup = Setup {
+        wallet: Wallet::Multisig,
+        held: false,
+        had: [vec![Had::Wallet], Vec::new()],
+        come: [Come::Without(0), Come::Seed, Come::Seed],
+        lost: false,
+        past: Past {
+            after: 1,
+            steps: vec![
+                Step::MoveVault(11_657_642, 2_611_515),
+                Step::ByHand,
+                Step::Next(1),
+                Step::MoveBack,
+            ],
+            bare: true,
+            sparing: true,
+        },
+    };
+    let steps = [
+        Step::Begin,
+        Step::Ready(1),
+        Step::Place(14_300_413, 13_869_528),
+        Step::Next(1),
+        Step::Next(2_853_710),
+        Step::Next(12_381_813),
+        Step::Next(8_534_993),
+        Step::Next(13_510_487),
+        Step::Next(3_474_413),
+        Step::Next(14_912_523),
+        Step::Lock,
+    ];
+    let model = Model::run(&setup, &steps, false);
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
+}
