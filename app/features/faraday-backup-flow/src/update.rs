@@ -873,6 +873,7 @@ fn gated(m: &Own) -> Gated {
         | Own::UseAnother
         | Own::Begin(_)
         | Own::Resume(..)
+        | Own::ResumeHeld(_)
         | Own::Restore(_)
         | Own::RestoreRead(..)
         | Own::Line(_)
