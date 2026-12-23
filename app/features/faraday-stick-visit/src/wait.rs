@@ -29,7 +29,7 @@ pub struct WriteWait {
 
 impl WriteWait {
     /// The wait, to be kept: none when the counts differ, when a file has no name, or when the stick's identity or a name
-    /// holds a control character, which could make a line of its own in the encoding.
+    /// holds a control character, as `main` kept none: a file with one in its name stays in the Outbox.
     #[must_use]
     pub fn sound(self) -> Option<WriteWait> {
         let control = |t: &Text| t.chars().any(char::is_control);

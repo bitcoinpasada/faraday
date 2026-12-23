@@ -297,6 +297,10 @@ pub struct SignFlow {
     /// The live ticket: taken anew at every edit and every ask; only its answer is taken.
     #[lock(public)]
     ticket: u32,
+    /// The fingerprint of the key the signing was asked of: its wallet may have left the session
+    /// when the signature comes.
+    #[lock(public)]
+    signer: [u8; 4],
     /// The message made visible (hidden and direction characters marked) for the Signature
     /// card, worked out when the signature is taken; it is the message, so a lock empties it.
     #[lock(typed)]
@@ -516,6 +520,7 @@ impl SignFlow {
             signed: None,
             signing: false,
             ticket: 0,
+            signer: [0; 4],
             shown: SecretText::new(),
             format: Format::Bip322,
             problem: None,
@@ -727,7 +732,7 @@ impl SignFlow {
     /// Asks the session owner to sign at the address chosen (a receive address by the wallet, an
     /// address a check found at the key's full path), and answers with the signature or the
     /// refusal in `SignOwn::Signed`.
-    fn ask(&mut self) -> FlowFx<SignFlow> {
+    fn ask(&mut self, view: &View<'_>) -> FlowFx<SignFlow> {
         if self.signing {
             return FlowFx::<SignFlow>::none();
         }
@@ -739,6 +744,7 @@ impl SignFlow {
             },
             (None, None) => return FlowFx::<SignFlow>::none(),
         };
+        self.signer = self.signer(view).unwrap_or_default();
         self.signing = true;
         self.problem = None;
         self.signed = None;
@@ -821,7 +827,7 @@ impl SignFlow {
             Ok(made) => match self.verified(&made, cx) {
                 Ok(()) => {
                     self.problem = None;
-                    let put = self.put_file(&made, &cx.view);
+                    let put = self.put_file(&made);
                     self.signed = Some(made);
                     return put;
                 }
@@ -833,7 +839,7 @@ impl SignFlow {
 
     /// The signed message as a file in the Outbox, put beside any file of its name: the file the
     /// take-away holds. The session refuses it where the message reads as a secret.
-    fn put_file(&self, made: &Signature, view: &View<'_>) -> FlowFx<SignFlow> {
+    fn put_file(&self, made: &Signature) -> FlowFx<SignFlow> {
         let tail = made.address.len().saturating_sub(6);
         let text = signed_text(
             made.address.as_str(),
@@ -846,7 +852,7 @@ impl SignFlow {
                 bytes: Bytes::new(text.as_str().as_bytes().to_vec()),
                 admit: Admit::Public(PublicFile::SignedMessage),
             },
-            (self.ticket, self.signer(view).unwrap_or_default()),
+            (self.ticket, self.signer),
             |(ticket, key), done: Result<Placed, faraday_keys::Refusal>| {
                 FlowMsg::Own(SignOwn::Placed(ticket, key, done.ok().map(|p| p.name)))
             },
@@ -865,7 +871,7 @@ impl SignFlow {
 
     /// Whether `made` is for the receive address asked for and verifies for the message.
     fn verified(&self, made: &Signature, cx: &Ctx<'_>) -> Result<(), SignRefusal> {
-        let fingerprint = self.signer(&cx.view).unwrap_or_default();
+        let fingerprint = self.signer;
         if made.address != self.address {
             return Err(SignRefusal::NotYourKey(fingerprint));
         }
@@ -1166,7 +1172,7 @@ impl StepFlow for SignFlow {
                 self.next(SignStep::Format);
             }
             // Every rule before the key held (`refuses`): the session owner signs.
-            SignOwn::Sign => return self.ask(),
+            SignOwn::Sign => return self.ask(&cx.view),
             SignOwn::Another => {
                 let of_key = self.of_key;
                 self.renew();

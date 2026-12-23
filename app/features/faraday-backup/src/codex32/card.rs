@@ -178,7 +178,7 @@ impl BackUp {
                     keys: string_keys(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_type_from_paper)),
-                    text: Shown::secret(st.typed()),
+                    text: st.typed_drawn(),
                     focused: true,
                     error: None,
                     offered: Offered::Yes(FlowPress::Own(Press::StringField)),
@@ -300,7 +300,7 @@ impl BackUp {
                     keys: string_keys(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_new_identifier)),
-                    text: Shown::secret(st.typed()),
+                    text: st.typed_drawn(),
                     focused: true,
                     error: None,
                     offered: Offered::Yes(FlowPress::Own(Press::StringField)),
@@ -410,13 +410,12 @@ impl BackUp {
                 let _ = item;
             }
             Some(j) => {
-                let typed = st.map_or("", |s| s.typed());
                 blocks.push(Block::Heading(Shown::made(name(j))));
                 blocks.push(Block::Field(FieldModel {
                     keys: string_keys(),
                     edit: None,
                     label: Some(Shown::plain(EN.c32_type_from_paper)),
-                    text: Shown::secret(typed),
+                    text: st.map_or_else(|| Shown::plain(""), |s| s.typed_drawn()),
                     focused: true,
                     error: None,
                     offered: Offered::Yes(FlowPress::Own(Press::StringField)),

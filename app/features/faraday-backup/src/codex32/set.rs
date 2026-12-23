@@ -196,6 +196,7 @@ impl Strings {
             SetStep::Scheme(..) => 4,
             _ => return None,
         };
+        self.shut = false;
         match key {
             Key::Char(ch) => {
                 let ch = ch.to_ascii_lowercase();
