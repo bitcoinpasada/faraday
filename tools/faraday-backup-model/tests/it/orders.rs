@@ -601,18 +601,27 @@ fn passphrase_off_its_vault(paper: Paper, in_files: bool) -> Model {
     assert_eq!(done(&mut model, item), listed);
     model.step(Step::Remove(0));
     assert!(model.look().keys.is_empty() && done(&mut model, item).is_none());
-    let moves = BoardPress::MenuVerb(faraday_backup::board::Verb::Move);
-    let to = BoardPress::MenuTo(Zone::Paper((at[0] + 1) % places));
-    let presses = match paper {
-        Paper::Stays => Vec::new(),
-        Paper::Moves => vec![BoardPress::Menu(Chip::Placed(on, pass)), moves, to],
-        Paper::New => vec![BoardPress::Menu(Chip::List(pass)), BoardPress::MenuTo(on)],
-    };
-    if !presses.is_empty() {
+    if paper != Paper::Stays {
         model.step(Step::Change);
         let was = passphrase_papers(&mut model).0;
-        press(&mut model, &presses);
-        assert_ne!(passphrase_papers(&mut model).0, was);
+        // The first place whose paper takes it, or a new one after the last.
+        for p in 0..=places {
+            if passphrase_papers(&mut model).0 != was {
+                break;
+            }
+            if paper == Paper::Moves {
+                let verb = BoardPress::MenuVerb(faraday_backup::board::Verb::Move);
+                press(
+                    &mut model,
+                    &[BoardPress::Menu(Chip::Placed(on, pass)), verb],
+                );
+            } else {
+                press(&mut model, &[BoardPress::Menu(Chip::List(pass))]);
+            }
+            press(&mut model, &[BoardPress::MenuTo(Zone::Paper(p))]);
+        }
+        let now = passphrase_papers(&mut model).0;
+        assert!(now.len() == 1 && now != was, "{paper:?}: {was:?} {now:?}");
     }
     until(&mut model, 24, |m| m.look().flow.is_some());
     assert_eq!(words_and_passphrase(&model)[0], (true, true));
