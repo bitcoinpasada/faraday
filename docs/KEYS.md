@@ -77,7 +77,9 @@ boundary is.
   secrets, makes a vault or a key, or scans a paperkey or a setup code waits under the Pull sheet
   and goes on once the stick is out: the vault area's one gate (`faraday-vaults`' `stick`), which
   asks each vault owner which presses those are (`waits_for_the_stick`); what a press is refused
-  for besides the stick it says first. **Open:** features other than the vault pages still
+  for besides the stick it says first. The backup flow's **Make {vault}**, pressed or sent by the
+  flow itself once the last stick is bound, waits the same way
+  (`faraday_backup_flow::waits_for_the_stick`). **Open:** features other than the vault pages still
   ask for themselves where a press that would load a key is refused before its work; a job's
   answer is dropped, or what was typed is let go at a stick's arrival, by each owner for itself,
   the vault owners included (`lint-layers`' GATE counts every `app/` crate's own `stick_in()`,

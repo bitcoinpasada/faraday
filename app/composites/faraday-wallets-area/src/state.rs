@@ -189,8 +189,9 @@ impl State {
         }
     }
 
-    /// Whether `msg`, pressed with a stick in, is one of Back up's that waits under the Pull sheet
-    /// (`faraday_backup::waits_for_the_stick`).
+    /// Whether `msg`, pressed with a stick in, is one of Back up's or of the backup flow's that
+    /// waits under the Pull sheet (`faraday_backup::waits_for_the_stick`,
+    /// `faraday_backup_flow::waits_for_the_stick`).
     #[must_use]
     pub fn waits_for_the_stick(&self, msg: &crate::Msg) -> bool {
         match msg {
@@ -199,6 +200,10 @@ impl State {
                 &self.backup,
                 &faraday_backup::Msg::from(p.clone()),
             ),
+            crate::Msg::BackupFlow(m) => faraday_backup_flow::waits_for_the_stick(m),
+            crate::Msg::Press(crate::Press::BackupFlow(p)) => {
+                faraday_backup_flow::waits_for_the_stick(&faraday_backup_flow::Msg::from(p.clone()))
+            }
             _ => false,
         }
     }

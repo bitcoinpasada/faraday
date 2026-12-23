@@ -3,8 +3,9 @@
 //! Pull sheet, not a toast"; Make a new wallet's "Where it opens"; BIP-85's Load as a key; Back
 //! up's copy scans and its Krux code's Make and Check, and a key's details' Scan my copy). Every such press passes through here: New key from any page
 //! (`update::go`), a making on Make a new wallet's Keys card (`faraday_create::begins_a_making`),
-//! BIP-85's Load (`faraday_keys_area::Msg::waits_for_the_stick`) and Back up's presses
-//! (`faraday_backup::waits_for_the_stick`), so no feature keeps a gate of its own. A vault page's
+//! BIP-85's Load (`faraday_keys_area::Msg::waits_for_the_stick`), Back up's presses
+//! (`faraday_backup::waits_for_the_stick`) and the backup flow's **Make {vault}**
+//! (`faraday_backup_flow::waits_for_the_stick`), so no feature keeps a gate of its own. A vault page's
 //! press is held by the vault owner, which asks for the same sheet (`Top::PullAsked`).
 
 use faraday_kernel::{Ctx, Effects};
@@ -18,7 +19,8 @@ pub(crate) enum AfterPull {
     NewKey,
     /// New key on Make SLIP-39 shares, from its own tile.
     NewShares,
-    /// A making begun on Make a new wallet's Keys card, or one of Back up's presses.
+    /// A making begun on Make a new wallet's Keys card, one of Back up's presses, or the
+    /// backup flow's Make a new vault.
     Wallets(faraday_wallets_area::Msg),
     /// A key loaded from a keys page: BIP-85's Load as a key.
     Keys(faraday_keys_area::Msg),
@@ -70,7 +72,8 @@ fn opens(
 }
 
 /// Whether `msg`, pressed with a stick in, waits under the Pull sheet: a making begun on Make a
-/// new wallet's Keys card, Back up's copy scans and its Krux code's Make and Check, BIP-85's Load as a key, a seed taken
+/// new wallet's Keys card, Back up's copy scans and its Krux code's Make and Check, the backup flow's
+/// **Make {vault}**, BIP-85's Load as a key, a seed taken
 /// on the Check page, or a file's offer in Files that takes its seed. The one
 /// place a press asks for the stick to be pulled besides New key.
 pub(crate) fn waits(state: &crate::State, msg: &Msg, cx: &Ctx<'_>) -> bool {

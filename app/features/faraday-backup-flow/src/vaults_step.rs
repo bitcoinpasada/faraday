@@ -119,6 +119,20 @@ impl BackupFlow {
         })
     }
 
+    /// The vault **Make {vault}** is pressed for by itself once the last stick is bound (`main`'s
+    /// `flow_create_first`): the first new one, where making is all there is to do, with no vault
+    /// open and none of those still needed there to be opened. Main also leaves a set-up that only
+    /// brings in existing vaults alone: here such a plan's vaults are existing ones.
+    pub(crate) fn first_to_make(&self, view: &View<'_>) -> Option<usize> {
+        if !view.vaults.open_names().is_empty() || self.live.creating.is_some() {
+            return None;
+        }
+        let mut left = self.needed_vaults();
+        left.retain(|&v| !self.vault_open(v));
+        let all_new = left.iter().all(|&v| self.can_create(v));
+        left.into_iter().min().filter(|_| all_new)
+    }
+
     /// Whether vault `v` is one of the plan's to make now.
     pub(crate) fn can_create(&self, v: usize) -> bool {
         self.step == Step::Vaults
