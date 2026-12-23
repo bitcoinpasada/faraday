@@ -8,7 +8,7 @@ use faraday_text::Text;
 
 use crate::board::BoardPress;
 use crate::tests::{Run, begun_run, held, on, tell};
-use crate::{Out, Own, PlanNow, Returned};
+use crate::{From, Out, Own, PlanNow, Returned};
 
 fn checksum(cx: &Ctx<'_>) -> Text {
     let wallet = cx.view.session.wallet(WalletId::minted(0));
@@ -106,4 +106,28 @@ fn a_plan_in_another_order_of_the_keys_is_not_changed_here() {
     let (sent, said) = press(&mut flow, BoardPress::Customize, &cx);
     assert!(sent.is_none() && *flow.inner().answers() == kept);
     assert_eq!(said, [EN.plan_store_other_key_order]);
+}
+
+/// Invariant: Back up this key, on a wallet whose backup is past its lock, shows the board of the plan its flow keeps: no checklist is made, and nothing says the backup is done.
+/// Regression: The quick paper backup had made its own checklist before the flow answered, and with the words typed back before the lock it ended on "Backup done" while the vault's stick was still to write.
+/// Owner: app
+#[test]
+fn a_keys_backup_past_its_lock_shows_the_board() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let key = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let (mut state, _) = super::quick_support::begun_quick(&cx, From::Key(key));
+    assert!(state.inner().quick().is_some());
+    let wallet = WalletId::minted(0);
+    let marks = Box::new(Returned {
+        typed: vec![0],
+        ..Returned::default()
+    });
+    let _ = tell(&mut state, &cx, Own::MarksKept { wallet, marks });
+    let its = its_plan(&state, checksum(&cx));
+    let _ = tell(&mut state, &cx, Own::PlanNow(Box::new(its)));
+    let flow = state.inner();
+    assert!(flow.quick().is_none() && flow.past_lock());
+    assert!(flow.stage() == crate::state::Stage::Plan && flow.view().is_some());
 }

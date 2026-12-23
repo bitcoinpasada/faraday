@@ -14,6 +14,7 @@ use faraday_kernel::{Ctx, FlowFx, Public, View};
 use faraday_plan::{Answers, Item, Shape};
 use faraday_text::Text;
 
+use crate::state::Stage;
 use crate::{BackUp, Out, Own, Page, Refusal};
 
 /// The wallet's checklist as Lock and write hands it to the backup flow: public values only.
@@ -181,6 +182,12 @@ impl BackUp {
         }
         self.keep_marks(marks);
         self.set_past_lock(true);
+        // The quick paper backup makes its checklist before the flow has answered: there is none past
+        // the lock, and what is left to do is the flow's.
+        if self.quick().is_some() {
+            self.set_quick(None);
+            self.set_stage(Stage::Plan);
+        }
         self.board_refresh(cx);
         if let Some(crate::From::Key(fp)) = self.begun_from() {
             self.open_seed(fp);

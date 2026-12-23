@@ -109,7 +109,7 @@ impl BackUp {
     /// passphrase too. The words alone open another, empty wallet, so a passphrase the plan has no
     /// line to check on leaves the key not checked. (`main`'s `seed_copy_checked` went by the
     /// words alone.)
-    fn copy_checked(&self, i: usize) -> bool {
+    pub(crate) fn copy_checked(&self, i: usize) -> bool {
         let done = |item: Item| self.rows().iter().any(|r| r.item == item && r.done);
         let passphrase = self.shape().seeds.get(i).is_some_and(|s| s.passphrase);
         done(Item::Copy(i)) && (!passphrase || done(Item::Passphrase(i)))

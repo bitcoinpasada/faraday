@@ -730,6 +730,7 @@ impl BackUp {
     /// False where the wallet is not loaded.
     pub(crate) fn begin(&mut self, id: WalletId, from: From, cx: &Ctx<'_>) -> bool {
         let boarded = *self.wallet == Some(id) && *self.boarded;
+        let checked = *self.wallet == Some(id) && self.copy_checked(0);
         *self = BackUp::new();
         if boarded {
             self.boarded.set(true);
@@ -793,7 +794,8 @@ impl BackUp {
         self.rebuild(cx);
         // Make a new wallet's and Restore's single key backed up as words opens on the quick
         // paper backup (`docs/BACKUP-FLOW.md` §19.1), unless it was made the board's.
-        if !boarded && self.quick_takes(had_plan, &cx.view) {
+        // Nor where its words were checked already.
+        if !boarded && !checked && self.quick_takes(had_plan, &cx.view) {
             let name = (*self.wallet)
                 .and_then(|id| cx.view.session.wallet(id))
                 .map(|w| w.name.clone())
