@@ -1,11 +1,12 @@
 //! Orders of steps that reviews found: each by presses, held against the six rules and what the
 //! person would see. The drawn runs reach them too, but seldom.
 
+use faraday_backup::board::{BoardPress, Chip, Thing, Zone};
 use faraday_plan::Item;
 
 use crate::model::{Model, Setup};
 use crate::read::Kept;
-use crate::steps::Step;
+use crate::steps::{Past, Step};
 use crate::truth::{Come, Had, Stored, Wallet};
 
 /// The next thing the backup asks for, done as a careful person does it: strings typed from their
@@ -20,6 +21,7 @@ fn begun(wallet: Wallet, home: Vec<Had>, office: Vec<Had>, come: [Come; 3]) -> M
         had: [home, office],
         come,
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -149,6 +151,7 @@ fn a_key_that_goes_and_comes_back_is_asked_of_the_plan() {
         had: [Vec::new(), Vec::new()],
         come: [Come::Whole; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     for step in [
@@ -244,6 +247,7 @@ fn a_stick_left_in_is_read_again() {
         had: [Vec::new(), Vec::new()],
         come: [Come::Whole; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -280,6 +284,7 @@ fn an_extension_beside_its_seed_is_named() {
         ],
         come: [Come::Absent; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -358,6 +363,7 @@ fn a_wordless_key_removed_is_still_the_vaults() {
         had: [vec![Had::Bare(0), Had::Wallet], Vec::new()],
         come: [Come::Absent; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     for step in [
@@ -386,6 +392,7 @@ fn a_string_whose_paper_is_lost_is_moved_from_the_other_vault() {
         had: [Vec::new(), vec![Had::Plan(Stored::StringD), Had::String(2)]],
         come: [Come::Without(2), Come::Whole, Come::Whole],
         lost: true,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -415,6 +422,7 @@ fn a_vault_that_lost_its_seed_past_the_lock_is_filled_by_the_round() {
         had: [Vec::new(), Vec::new()],
         come: [Come::Whole; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -443,4 +451,99 @@ fn a_vault_that_lost_its_seed_past_the_lock_is_filled_by_the_round() {
         "{:?}",
         faults(&model)
     );
+}
+
+/// Back up of `wallet` by the ready plan `ready` (0 one vault, 1 two), with `more` pressed on the
+/// board, taken to its flow past the lock, where the person has no key loaded and unlocks the vaults
+/// asked for alone.
+fn past_the_lock(wallet: Wallet, ready: u32, more: &[BoardPress]) -> Model {
+    let setup = Setup {
+        wallet,
+        held: false,
+        had: [Vec::new(), Vec::new()],
+        come: [Come::Whole; 3],
+        lost: false,
+        past: Past {
+            sparing: true,
+            ..Past::default()
+        },
+    };
+    let mut model = Model::start(&setup);
+    model.step(Step::Begin);
+    model.step(Step::Ready(ready));
+    for &p in more {
+        model.step(Step::Press(p));
+    }
+    until(&mut model, 24, |m| m.look().flow.is_some());
+    model.step(Step::RemoveAll);
+    model.trace = Some(Vec::new());
+    model
+}
+
+/// Vault `v` of a ready plan, on the one stick of its place.
+fn vault(v: usize) -> Zone {
+    Zone::Vault(v, 0, v)
+}
+
+/// The passphrase put with the seed in the first vault.
+fn passphrase_in_the_first() -> [BoardPress; 2] {
+    let chip = Chip::List(Thing::Pass(0));
+    [BoardPress::Menu(chip), BoardPress::MenuTo(vault(0))]
+}
+
+/// Whether each of the two vaults holds the seed's words, and the passphrase in any record.
+fn words_and_passphrase(model: &Model) -> [(bool, bool); 2] {
+    ["home.kdbx", "office.kdbx"].map(|name| {
+        let holds = model.holds(name);
+        let words = holds.iter().any(|k| matches!(k, Kept::Key { .. }));
+        let with = |k: &Kept| matches!(k, Kept::Key { pass: Some(_), .. } | Kept::Pass(_));
+        (words, holds.iter().any(with))
+    })
+}
+
+/// The round goes on with no key loaded until its vaults are filled, and the backup to its end.
+fn filled_without_a_key(model: &mut Model) -> [(bool, bool); 2] {
+    until(model, 6, |m| m.filled);
+    let asked = !model.look().keys.is_empty();
+    assert!(!asked, "a key was asked for: {:?}", model.trace);
+    let holds = words_and_passphrase(model);
+    model.finish();
+    let clean = model.finished && model.faults.is_empty();
+    assert!(clean, "{:?}", faults(model));
+    holds
+}
+
+/// Invariant: A passphrase moved past the lock from the vault of its seed to the other leaves the first with the words alone, with no key loaded, and the backup reaches its end.
+/// Regression: The passphrase stayed beside its words, nothing said so, and the vault was sealed and written with both.
+/// Owner: app
+#[test]
+fn a_passphrase_moved_past_the_lock_leaves_its_seeds_vault() {
+    let mut more = passphrase_in_the_first().to_vec();
+    more.push(BoardPress::Off(vault(1), Thing::Seed(0)));
+    let mut model = past_the_lock(Wallet::Passphrase, 1, &more);
+    model.step(Step::MoveVault(1, 0));
+    let holds = filled_without_a_key(&mut model);
+    assert_eq!(holds, [(true, false), (false, true)]);
+}
+
+/// Invariant: A passphrase taken off the one vault past the lock, its paper checked before it, leaves the words alone there.
+/// Regression: The passphrase stayed in the vault, unnamed, though the plan drew it on paper alone.
+/// Owner: app
+#[test]
+fn a_passphrase_on_paper_leaves_its_vault_past_the_lock() {
+    let mut model = past_the_lock(Wallet::Passphrase, 0, &passphrase_in_the_first());
+    model.step(Step::OffVault(1));
+    let holds = filled_without_a_key(&mut model);
+    assert_eq!(holds[0], (true, false));
+}
+
+/// Invariant: A seed taken off one vault past the lock while the other that has it is locked is not left there unsaid: the round asks for the other vault too, and the seed leaves the first.
+/// Regression: The round asked for the first vault alone, the seed stayed as nothing open showed it held elsewhere, and the vault was written with it.
+/// Owner: app
+#[test]
+fn a_seed_taken_off_a_vault_waits_for_the_other_that_has_it() {
+    let mut model = past_the_lock(Wallet::Words, 1, &[]);
+    model.step(Step::Press(BoardPress::Off(vault(0), Thing::Seed(0))));
+    let holds = filled_without_a_key(&mut model);
+    assert_eq!(holds.map(|h| h.0), [false, true]);
 }

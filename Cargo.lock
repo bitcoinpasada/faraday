@@ -915,6 +915,7 @@ dependencies = [
  "faraday-text",
  "faraday-vault",
  "faraday-vault-contents",
+ "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
  "faraday-wallets-area",

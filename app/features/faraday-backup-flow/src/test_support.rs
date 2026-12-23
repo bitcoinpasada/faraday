@@ -153,6 +153,12 @@ pub struct WalletSaid {
     pub step: Step,
     /// The plan's answers, as text.
     pub answers: Text,
+    /// Each vault of the plan that is made or known, by its number, with its identifier.
+    pub vaults: Vec<(usize, [u8; 32])>,
+    /// The vaults the next step needs open.
+    pub needed: Vec<usize>,
+    /// The vaults of the plan to be made now, each by its **Make {vault}**.
+    pub to_make: Vec<usize>,
     /// The files each stick said to be written holds, by name and SHA-256; `None` for a stick
     /// still to write.
     pub sticks: Vec<Option<WroteFiles>>,
@@ -183,6 +189,16 @@ pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> 
     Some(WalletSaid {
         step: f.step,
         answers: w.answers.clone(),
+        vaults: {
+            let used = f.plan.used_vaults().into_iter();
+            used.filter_map(|v| Some((v, f.plan.vaults.get(v)?.salt?)))
+                .collect()
+        },
+        needed: f.needed_vaults(),
+        to_make: {
+            let used = f.plan.used_vaults().into_iter();
+            used.filter(|&v| f.can_create(v)).collect()
+        },
         sticks: f
             .slots
             .iter()

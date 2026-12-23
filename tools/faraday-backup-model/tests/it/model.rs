@@ -6,7 +6,8 @@
 //!    was taken leaves no stick refused for what its vault was sealed without.
 //! 2. A held key is let go only when every piece of it the plan keeps in a vault or on a stick is on
 //!    a written stick.
-//! 3. No step but the person's own delete leaves a secret in no place.
+//! 3. No step but the person's own delete leaves a secret in no place: the session, a vault, a stick
+//!    or, past the lock, the paper of the plan that a passphrase was typed back from.
 //! 4. No vault or stick that is said to be done holds what the plan keeps in another vault, unless
 //!    the app names it there.
 //! 5. From any state, with every key loaded and every vault unlocked, pressing what is offered
@@ -26,7 +27,7 @@ use faraday_kernel::feature::VaultAsk;
 use faraday_kernel::session;
 use faraday_kernel::vaults::{CopyStop, Part};
 use faraday_plan::{Answers, Item};
-use faraday_port::event::Key;
+use faraday_port::event::{Key, KeyBy, Typed};
 use faraday_runtime::Addr;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -37,7 +38,7 @@ use crate::machine::Machine;
 use crate::plan::{Plan, Want};
 use crate::read::{self, Kept};
 use crate::root::{self, Do};
-use crate::steps::{Draw, Step};
+use crate::steps::{Draw, Past, Step};
 use crate::truth::{self, Come, Had, Stored, Truth, WALLETS};
 
 type Id = [u8; 32];
@@ -62,6 +63,8 @@ pub struct Setup {
     pub come: [Come; 3],
     /// The paper of the last string is lost: the one copy is in a vault the person has.
     pub lost: bool,
+    /// What the person does once past the lock.
+    pub past: Past,
 }
 
 /// How a key comes, by a number drawn.
@@ -127,6 +130,7 @@ impl Setup {
             had,
             come,
             lost: kept && d.below(2) == 0,
+            past: Past::default(),
         }
     }
 }
@@ -203,6 +207,16 @@ pub struct Model {
     older_last: bool,
     /// The good one is then gone back to by hand, not by the round.
     pub behind: bool,
+    /// What the person still does past the lock.
+    past: Past,
+    /// What was done past the lock, for the count of a number of runs.
+    pub did: BTreeSet<&'static str>,
+    /// The thing last moved past the lock, the vault it was in and the one it went to, if any.
+    moved: Option<(Thing, Zone, Option<Zone>)>,
+    /// What each vault held before the backup.
+    first: BTreeMap<Id, Vec<Kept>>,
+    /// What the flow's plans put in each vault, now or earlier.
+    put: BTreeMap<Id, BTreeSet<Want>>,
 }
 
 const VAULTS: [&str; 4] = ["home.kdbx", "office.kdbx", "third.kdbx", "fourth.kdbx"];
@@ -269,10 +283,16 @@ impl Model {
             readied: false,
             older_last: false,
             behind: false,
+            past: setup.past.clone(),
+            did: BTreeSet::new(),
+            moved: None,
+            first: BTreeMap::new(),
+            put: BTreeMap::new(),
         };
         for (name, bytes) in files {
             model.sealed(name, &bytes);
         }
+        model.first = model.closed.clone();
         for i in 0..model.truth.seeds.len() {
             if setup.come[i] != Come::Absent {
                 model.load(i, setup.come[i]);
@@ -428,6 +448,7 @@ impl Model {
         let after = self.m.look();
         self.order_of(&after);
         self.meet(&after);
+        self.vaults_of(&after);
         self.told.extend(root::take_told());
         let told = self.told[heard..].to_vec();
         let plan = after
@@ -445,10 +466,12 @@ impl Model {
                 let done = f.sticks.iter().filter(|s| s.is_some()).count();
                 let next = (f.next, &f.amiss);
                 format!(
-                    "{:?} {done}/{} {:?} next {next:?}",
+                    "{:?} {done}/{} {:?} next {next:?} stopped {:?} asks {}",
                     f.step,
                     f.sticks.len(),
-                    f.why
+                    f.why,
+                    f.stopped,
+                    f.asks
                 )
             });
             t.push(format!(
@@ -500,6 +523,20 @@ impl Model {
             if why.clone().any(|p| matches!(p, Problem::NotWhole(..))) {
                 self.fault(1, "Lock and write was taken, and a stick is refused".into());
             }
+        }
+    }
+
+    /// The vaults the flow knows by number, one made past the lock among them, and what its plan puts
+    /// in each.
+    fn vaults_of(&mut self, look: &Look) {
+        let Some(flow) = &look.flow else { return };
+        self.numbers.extend(flow.vaults.iter().copied());
+        let Some(plan) = self.flow_plan(look) else {
+            return;
+        };
+        for (v, id) in &flow.vaults {
+            let wants = plan.vaults.get(v).into_iter().flatten().cloned();
+            self.put.entry(*id).or_default().extend(wants);
         }
     }
 
@@ -619,6 +656,26 @@ impl Model {
         }
     }
 
+    /// Rule 4 of what this backup itself put in vault `v` and its plan no longer does: it is taken
+    /// out, or named. A string the plan lists nowhere stays (`docs/CODEX32.md` §9.5).
+    fn taken_off(&mut self, says: &str, plan: &Plan, (v, id): (usize, Id), holds: &[Kept]) {
+        let put = self.put.get(&id).cloned().unwrap_or_default();
+        let first = self.first.get(&id).cloned().unwrap_or_default();
+        let here = plan.vaults.get(&v).cloned().unwrap_or_default();
+        for k in holds.iter().filter(|k| !first.contains(k)) {
+            let is = |w: &Want| plan.has(&self.truth, core::slice::from_ref(k), w);
+            let kind = match put.iter().find(|w| is(w)) {
+                Some(Want::Seed(..)) => "a seed",
+                Some(Want::Pass(_)) => "a passphrase",
+                Some(Want::Wallet) => "the description",
+                _ => continue,
+            };
+            if !here.iter().any(is) {
+                self.fault(4, format!("{says}, with {kind} its plan took out"));
+            }
+        }
+    }
+
     /// Where each secret is held now: the session, a vault open or closed, a stick.
     fn places(&mut self, look: &Look) -> BTreeMap<Secret, usize> {
         let mut out: BTreeMap<Secret, usize> = BTreeMap::new();
@@ -713,6 +770,9 @@ impl Model {
                 self.fault(1, what.into());
             }
         }
+        if said.begun && !said.planning && said.past_lock {
+            self.fault(1, "A checklist stands past the lock".into());
+        }
         if said.begun && !said.planning && !said.past_lock {
             let plan = self.plan(&said.answers);
             let mut ids: Vec<Id> = Vec::new();
@@ -759,6 +819,7 @@ impl Model {
         let own = matches!(
             step,
             Step::Delete(..)
+                | Step::ByHand
                 | Step::Remove(_)
                 | Step::Again(_)
                 | Step::Other(_)
@@ -769,7 +830,13 @@ impl Model {
         );
         if !own && !locked {
             let now = self.places(after);
-            for secret in had.keys().filter(|s| !now.contains_key(s)) {
+            // A passphrase on the plan's paper past the lock was typed back from it before: no paper
+            // is made after.
+            let paper = self.flow_plan(after).map(|p| p.on_paper);
+            let paper = paper.unwrap_or_default();
+            let kept = |s: &Secret| matches!(s, Secret::Pass(i) if paper.contains(i));
+            let gone = had.keys().filter(|s| !now.contains_key(s) && !kept(s));
+            for secret in gone {
                 let kind = match secret {
                     Secret::Words(_) => "a seed",
                     Secret::Pass(_) => "a passphrase",
@@ -878,6 +945,7 @@ impl Model {
             if let Some(v) = v {
                 on.insert(v);
                 self.claim("A stick is written", &plan, v, &holds);
+                self.taken_off("A stick is written", &plan, (v, id), &holds);
             }
         }
         if flow.step == FlowStep::Done {
@@ -1020,9 +1088,97 @@ impl Model {
             Step::Change => self.m.area(back(Own::ChangePlan)),
             Step::StickIn(n) => self.put_stick(n as usize % STICKS.len()),
             Step::StickOut => self.pull_stick(),
+            Step::ByHand => self.by_hand(),
+            Step::FromKey(n) => {
+                let fp = self.truth.seeds[n as usize % seeds].fp;
+                if !look.keys.iter().any(|k| k.fp == fp) {
+                    self.load(n as usize % seeds, Come::Whole);
+                }
+                if look.wallets.is_empty() {
+                    self.load_wallet();
+                }
+                let keys = self.m.look().keys;
+                if let Some(k) = keys.iter().find(|k| k.fp == fp) {
+                    self.m.area(AreaMsg::BackUpKey(k.id));
+                    self.did.insert("begun from a key");
+                }
+            }
+            Step::MoveVault(..) | Step::OffVault(_) | Step::MoveBack | Step::Press(_)
+                if look.flow.is_some() =>
+            {
+                if going(look) {
+                    self.past_board();
+                    let look = self.m.look();
+                    self.on_the_board(step, &look);
+                }
+            }
             _ => self.on_the_board(step, look),
         }
         false
+    }
+
+    /// The board of a backup past its lock, from the wallet's Back up.
+    fn past_board(&mut self) {
+        self.pull_stick();
+        if self.m.look().wallets.is_empty() {
+            self.load_wallet();
+        }
+        let look = self.m.look();
+        if !look.said.begun {
+            self.begin(&look);
+        }
+    }
+
+    /// Each vault of the plan is unlocked, what the plan does not put there deleted, what it lacks
+    /// copied from another open vault, and Faraday locked.
+    fn by_hand(&mut self) {
+        self.pull_stick();
+        for id in self.numbers.values().copied().collect::<Vec<Id>>() {
+            if !self.m.look().open.iter().any(|o| o.id == id)
+                && let Some(name) = self.newest.get(&id).cloned()
+            {
+                self.unlock(&name);
+            }
+        }
+        for _ in 0..12 {
+            let look = self.m.look();
+            let Some(plan) = self.flow_plan(&look) else {
+                return;
+            };
+            let vaults = look.flow.iter().flat_map(|f| f.vaults.iter());
+            let mut open =
+                vaults.filter_map(|(v, id)| Some((*v, look.open.iter().find(|o| o.id == *id)?)));
+            // What comes first, so that nothing is deleted before its copy is made.
+            let comes = open.clone().find_map(|(v, to)| {
+                let lacks = plan.lacks(&self.truth, v, &to.holds);
+                look.open.iter().filter(|o| o.id != to.id).find_map(|from| {
+                    let one = |k: &Kept| {
+                        let k = core::slice::from_ref(k);
+                        lacks.iter().any(|w| plan.has(&self.truth, k, w))
+                    };
+                    let n = from.holds.iter().position(one)?;
+                    Some((from.at, to.at, from.places[n]))
+                })
+            });
+            if let Some((from, to, at)) = comes {
+                root::want_staged(from, to, at, false);
+                self.m.look();
+                if let Some(edit) = root::take_staged() {
+                    self.contents(to, edit);
+                }
+                continue;
+            }
+            let goes = open.find_map(|(v, o)| {
+                let first = self.first.get(&o.id).cloned().unwrap_or_default();
+                let all = plan.beyond(&self.truth, v, &o.holds);
+                let n = all.into_iter().find(|&n| !first.contains(&o.holds[n]))?;
+                Some((o.at, o.places[n]))
+            });
+            let Some((at, n)) = goes else { break };
+            self.contents(at, faraday_vault_contents::Edit::Delete(n));
+        }
+        self.did.insert("filled by hand");
+        self.m.send(Addr::App(root::Msg::Lock));
     }
 
     fn move_record(&mut self, look: &Look, v: u32, r: u32) {
@@ -1220,11 +1376,44 @@ impl Model {
                     presses.push(BoardPress::RemoveVaultSure(v));
                 }
             }
+            Step::Press(p) => presses.push(p),
+            Step::NoPlan => {
+                let kept = numbers.iter().filter(|&&v| look.said.answers.keeps_plan(v));
+                presses.extend(kept.copied().map(BoardPress::VaultKeeps));
+            }
+            Step::MoveVault(a, z) => {
+                let (a, to) = moved_chip(&placed, &zones, (a, z), true);
+                if let Some((thing, from)) = a {
+                    self.moved = Some((thing, from, to));
+                    presses.extend(moves(thing, Some(from), to));
+                }
+            }
+            Step::OffVault(a) => {
+                if let (Some((thing, from)), _) = moved_chip(&placed, &zones, (a, 0), false) {
+                    self.moved = Some((thing, from, None));
+                    presses.extend(moves(thing, Some(from), None));
+                }
+            }
+            Step::MoveBack => {
+                if let Some((thing, from, to)) = self.moved.take() {
+                    presses.extend(moves(thing, to, Some(from)));
+                }
+            }
             Step::Keeps(n) => presses.extend(numbered(n).map(BoardPress::VaultKeeps)),
             _ => {}
         }
+        let was = look.said.answers.to_text();
         for p in presses {
             self.m.area(board(p));
+        }
+        let done = match step {
+            Step::MoveVault(..) => "moved between vaults",
+            Step::OffVault(_) => "taken off a vault",
+            Step::MoveBack => "moved back",
+            _ => return,
+        };
+        if self.m.look().said.answers.to_text() != was {
+            self.did.insert(done);
         }
     }
 
@@ -1464,10 +1653,11 @@ impl Model {
                 let Some((_, holds)) = self.file(&bytes) else {
                     continue;
                 };
-                // A passphrase beside its words is named and stays: such a copy is good.
+                // What its item named before the lock stays: such a copy is good.
                 let strays = plan.strays(&self.truth, v, &holds);
+                let named = self.named.get(&v).cloned().unwrap_or_default();
                 if !plan.lacks(&self.truth, v, &holds).is_empty()
-                    || strays.iter().any(|s| !s.contains("beside"))
+                    || strays.iter().any(|s| !named.contains(s))
                 {
                     continue;
                 }
@@ -1492,8 +1682,19 @@ impl Model {
     fn round(&mut self, look: &Look) {
         let Some(flow) = &look.flow else { return };
         self.pull_stick();
-        for id in self.numbers.values().copied().collect::<Vec<Id>>() {
-            if !look.open.iter().any(|o| o.id == id)
+        for &v in &flow.to_make {
+            self.make_vault(v);
+        }
+        for (v, id) in self.numbers.clone() {
+            let shut = !look.open.iter().any(|o| o.id == id);
+            if shut
+                && self.past.sparing
+                && flow.step == FlowStep::Vaults
+                && flow.needed.contains(&v)
+            {
+                self.unlock_on_the_card(v);
+            } else if shut
+                && !self.past.sparing
                 && let Some(name) = self.newest.get(&id).cloned()
             {
                 self.unlock(&name);
@@ -1532,9 +1733,75 @@ impl Model {
                 self.load(n, Come::Whole);
             }
             CopyStop::Taken(..) => self.strays_deleted(),
-            CopyStop::NoDescription => self.load_wallet(),
+            CopyStop::NoDescription | CopyStop::NoPlan(_) => self.load_wallet(),
+            // Nothing else here holds it: every key from its papers.
+            CopyStop::Stays(..) => {
+                for n in 0..self.truth.seeds.len() {
+                    let fp = self.truth.seeds[n].fp;
+                    let whole = |k: &crate::look::Key| k.fp == fp && k.pass;
+                    let bare = self.truth.seeds[n].pass.is_empty();
+                    let keys = self.m.look().keys;
+                    if keys.iter().any(|k| whole(k) || bare && k.fp == fp) {
+                        continue;
+                    }
+                    if let Some(k) = keys.iter().find(|k| k.fp == fp) {
+                        self.m.act(Do::RemoveKey(k.id));
+                    }
+                    self.load(n, Come::Whole);
+                }
+            }
+            CopyStop::Another(..) => self.right_string(),
             _ => {}
         }
+    }
+
+    /// **Open {file}** on vault `v`'s row of the Vaults card, its passphrase and **Unlock {file}**: an
+    /// unlock there loads none of the vault's keys, where one from Files does.
+    fn unlock_on_the_card(&mut self, v: usize) {
+        let own = |m| AreaMsg::BackupFlow(FlowMsg::Own(m));
+        self.m.area(AreaMsg::Show(Page::BackupFlow));
+        self.m.area(own(faraday_backup_flow::Own::Open(v)));
+        for ch in read::PASS.chars() {
+            let typed = Typed {
+                key: Key::Char(ch),
+                by: KeyBy::Hardware,
+            };
+            self.m.area(own(faraday_backup_flow::Own::Key(typed)));
+        }
+        self.m.area(own(faraday_backup_flow::Own::Unlock(v)));
+        self.did.insert("unlocked on the card");
+    }
+
+    /// **Make {vault}** on vault `v`'s row: Make a new vault makes it, and it is unlocked once.
+    fn make_vault(&mut self, v: usize) {
+        self.m.area(AreaMsg::Show(Page::BackupFlow));
+        let make = faraday_backup_flow::Own::Create(v);
+        self.m.area(AreaMsg::BackupFlow(FlowMsg::Own(make)));
+        let id = 0x80 | (self.steps % 0x7f) as u8;
+        let name = format!("made{}.kdbx", self.steps);
+        let bytes = truth::vault(&self.truth, &format!("New {id}"), id, &[]);
+        self.sealed(&name, &bytes);
+        self.m.act(Do::Bring(Text::of(&name), bytes.clone()));
+        let files = self.m.look().files;
+        let Some(file) = files.iter().find(|f| f.1 == name) else {
+            return;
+        };
+        let made = faraday_vault_list::Made {
+            name: Text::of(&name),
+            file: file.0,
+            id: [id; 16],
+            sha: faraday_crypto::sha256(&bytes),
+            parts: None,
+        };
+        self.m
+            .send(Addr::Vaults(faraday_vaults::Msg::Made(Box::new(made))));
+        self.unlock(&name);
+        let look = self.m.look();
+        if look.flow.is_some_and(|f| f.vaults.iter().any(|x| x.0 == v)) {
+            self.did.insert("made a vault");
+        }
+        let look = self.m.look();
+        self.vaults_of(&look);
     }
 
     /// The card's way back for the string it lacks: where Add a key is asked for that string alone,
@@ -1561,6 +1828,26 @@ impl Model {
             strings: papers.iter().map(|s| SecretText::of(s)).collect(),
         }));
         true
+    }
+
+    /// The vault holds another string than the key's: the person has the plan's papers, by which the
+    /// one that is not theirs is taken out of the vault, or the key comes from them again.
+    fn right_string(&mut self) {
+        let look = self.m.look();
+        let seed = &self.truth.seeds[0];
+        let fp = seed.fp;
+        let wrong = |k: &Kept| matches!(k, Kept::String(s) if seed.old.contains(s));
+        let of = |o: &crate::look::OpenVault| self.numbers.values().any(|id| *id == o.id);
+        let found = look.open.iter().filter(|o| of(o)).find_map(|o| {
+            let n = o.holds.iter().position(wrong)?;
+            Some((o.at, o.places[n]))
+        });
+        if let Some((at, n)) = found {
+            self.contents(at, faraday_vault_contents::Edit::Delete(n));
+        } else if let Some(k) = look.keys.iter().find(|k| k.fp == fp) {
+            self.m.act(Do::RemoveKey(k.id));
+            self.load(0, Come::Whole);
+        }
     }
 
     /// What another vault of the plan is to hold is deleted from each open vault of it.
@@ -1654,6 +1941,15 @@ impl Model {
                 // A plan with no stick to write ends on its checklist.
                 self.finished = true;
                 return;
+            }
+            if going(&look) && !self.past.steps.is_empty() {
+                if self.past.after == 0 {
+                    for step in core::mem::take(&mut self.past.steps) {
+                        self.step(step);
+                    }
+                    continue;
+                }
+                self.past.after -= 1;
             }
             let now = format!(
                 "{:?} {:?} {:?}",
@@ -1832,4 +2128,59 @@ fn kinds(holds: &[Kept]) -> String {
 fn going(look: &Look) -> bool {
     let flow = look.flow.as_ref();
     flow.is_some_and(|f| f.step != FlowStep::Done)
+}
+
+/// The chip in a vault that the numbers `(a, z)` pick, and with `to` the vault it goes to, where the
+/// plan has another: a passphrase, a string or a share before a seed, three times in four.
+fn moved_chip(
+    placed: &[Chip],
+    zones: &[Zone],
+    (a, z): (u32, u32),
+    to: bool,
+) -> (Option<(Thing, Zone)>, Option<Zone>) {
+    let vault = |z: &Zone| match z {
+        Zone::Vault(_, _, v) => Some(*v),
+        _ => None,
+    };
+    let of = |parts: bool| {
+        let all = placed.iter().filter_map(move |c| match *c {
+            Chip::Placed(zone @ Zone::Vault(..), thing) => Some((thing, zone)),
+            _ => None,
+        });
+        all.filter(move |(t, _)| match t {
+            Thing::Pass(_) | Thing::String(..) | Thing::Share(_) => parts,
+            Thing::Seed(_) => !parts,
+            _ => false,
+        })
+        .collect::<Vec<_>>()
+    };
+    let (parts, seeds) = (of(true), of(false));
+    let first = if parts.is_empty() || a.is_multiple_of(4) && !seeds.is_empty() {
+        seeds
+    } else {
+        parts
+    };
+    let one = (!first.is_empty()).then(|| first[(a as usize >> 2) % first.len()]);
+    let others: Vec<Zone> = zones
+        .iter()
+        .copied()
+        .filter(|z| to && one.is_some_and(|(_, from)| vault(z) != vault(&from)))
+        .collect();
+    let other = (!others.is_empty()).then(|| others[z as usize % others.len()]);
+    (one, other)
+}
+
+/// The presses that move `thing` from one zone to another: from the list with no `from`, and off with
+/// no `to`.
+fn moves(thing: Thing, from: Option<Zone>, to: Option<Zone>) -> Vec<BoardPress> {
+    match (from, to) {
+        (Some(from), Some(to)) => vec![
+            BoardPress::Menu(Chip::Placed(from, thing)),
+            BoardPress::MenuVerb(Verb::Move),
+            BoardPress::MenuTo(to),
+        ],
+        (Some(from), None) => vec![BoardPress::Off(from, thing)],
+        (None, Some(to)) => vec![BoardPress::Menu(Chip::List(thing)), BoardPress::MenuTo(to)],
+        (None, None) => Vec::new(),
+    }
 }

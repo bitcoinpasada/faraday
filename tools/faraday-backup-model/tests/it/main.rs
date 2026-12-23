@@ -30,12 +30,13 @@ use faraday_wallets_area::Msg as AreaMsg;
 use machine::Machine;
 use model::{Model, Setup};
 use root::Do;
-use steps::{Draw, Step};
+use steps::{Draw, Past, Step};
 
 /// The run of `seed`: how it begins and its steps.
 fn drawn(seed: u64) -> (Setup, Vec<Step>) {
     let mut d = Draw(seed);
-    let setup = Setup::drawn(&mut d);
+    let mut setup = Setup::drawn(&mut d);
+    setup.past = Past::drawn(seed);
     // A plan is made first, most often moved about by hand; then anything.
     let mut steps = vec![Step::Begin];
     if setup.wallet.has_strings() && d.below(4) > 0 {
@@ -46,6 +47,9 @@ fn drawn(seed: u64) -> (Setup, Vec<Step>) {
         steps.push(Step::Ready(d.below(2)));
     }
     steps.extend((0..d.below(7)).map(|_| d.on_the_board()));
+    if setup.past.bare {
+        steps.push(Step::NoPlan);
+    }
     steps.push(Step::Next(1));
     let n = 4 + d.below(26);
     steps.extend((0..n).map(|_| d.step()));
@@ -106,6 +110,8 @@ struct Sum {
     other_past: u64,
     /// How many filled a vault by the round's Copy the key.
     filled: u64,
+    /// How many did each thing past the lock (`Model::did`).
+    did: BTreeMap<&'static str, u64>,
     /// The items the model has no presses for, and how many runs met each.
     beyond: BTreeMap<String, u64>,
     /// Each rule broken, how, the first seed that did and how many did.
@@ -132,6 +138,9 @@ fn runs(next: &AtomicU64, last: u64, until: Instant, sum: &Mutex<Sum>) {
                 sum.finished += u64::from(model.finished);
                 sum.other_past += u64::from(model.other_past);
                 sum.filled += u64::from(model.filled);
+                for what in model.did {
+                    *sum.did.entry(what).or_default() += 1;
+                }
                 for b in model.beyond {
                     *sum.beyond.entry(b).or_default() += 1;
                 }
@@ -209,12 +218,13 @@ fn long() {
         .into_inner()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     println!(
-        "{} runs, {} steps, {} to their end, {} with the other bundle past the lock, {} filled by the round, beyond {:?}, {:?}",
+        "{} runs, {} steps, {} to their end, {} with the other bundle past the lock, {} filled by the round, past the lock {:?}, beyond {:?}, {:?}",
         sum.runs,
         sum.steps,
         sum.finished,
         sum.other_past,
         sum.filled,
+        sum.did,
         sum.beyond,
         begun.elapsed()
     );
