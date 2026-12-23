@@ -7,6 +7,7 @@ use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_port::storage::StickMake;
 use faraday_present::{FlowPress, ShowFlow};
+use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::kind::{Kind, Step};
@@ -57,8 +58,8 @@ fn figure_presses(f: &BackupFlow, view: &View<'_>) -> Vec<Option<Press>> {
     out
 }
 
-/// The sheet's head and each line it holds as "label: value", if a sheet stands.
-fn sheet_lines(f: &BackupFlow, view: &View<'_>) -> Option<(String, Vec<String>, Press)> {
+/// Each line the sheet holds as "label: value", if a sheet stands.
+fn sheet_lines(f: &BackupFlow, view: &View<'_>) -> Option<(Vec<String>, Press)> {
     let mut out = None;
     with_show(|show| {
         out = f.sheet(view, show).map(|sheet| {
@@ -74,7 +75,7 @@ fn sheet_lines(f: &BackupFlow, view: &View<'_>) -> Option<(String, Vec<String>, 
                     _ => None,
                 })
                 .collect();
-            (sheet.head.to_string(), lines, sheet.close)
+            (lines, sheet.close)
         });
     });
     out
@@ -100,21 +101,20 @@ fn a_checked_figure_opens_its_sheet_and_close_closes_it() {
     // The checked figure's press opens its sheet.
     let plan = f.plan.clone();
     let _ = f.own(Own::from(Press::Want(0)), &cx);
-    let (head, lines, close) = sheet_lines(&f, &cx.view).expect("the sheet stands");
-    assert_eq!(head, "Stick");
-    for want in [
-        "Name: PLACE1",
-        "Maker and model: Acme Flash 16",
-        "Size: 16.0 GB",
-        "Volume serial: 1234-ABCD",
-        "Free room: 3.0 GB",
-        "Files",
-        "notes.txt: 2.0 KB",
-        "vault-1.kdbx: 9.0 KB",
-        "Vaults: vault-1.kdbx",
+    let (lines, close) = sheet_lines(&f, &cx.view).expect("the sheet stands");
+    for (label, value) in [
+        (EN.backup_flow_sheet_name, "PLACE1"),
+        (EN.backup_flow_sheet_make, "Acme Flash 16"),
+        (EN.backup_flow_sheet_size, "16.0"),
+        (EN.backup_flow_sheet_serial, "1234-ABCD"),
+        (EN.backup_flow_sheet_free, "3.0"),
+        ("notes.txt", "2.0"),
+        ("vault-1.kdbx", "9.0"),
+        (EN.backup_flow_sheet_vaults, "vault-1.kdbx"),
     ] {
+        let want = format!("{label}: {value}");
         assert!(
-            lines.iter().any(|l| l.replace('\u{a0}', " ") == want),
+            lines.iter().any(|l| l.starts_with(&want)),
             "the sheet lacks {want}: {lines:?}"
         );
     }

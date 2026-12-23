@@ -1,4 +1,5 @@
 use faraday_crypto::Zeroizing;
+use faraday_kernel::session::FileKind;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, Notice, Plain, Public, Then, View};
 use faraday_port::ask::Clipboard;
 use faraday_port::bytes::Bytes;
@@ -180,7 +181,7 @@ fn read(
         return Effects::none();
     }
     let kind = faraday_scan_part::classify(cx.compute, name.as_str(), bytes.expose());
-    let secret = faraday_secrets::exposure(kind) == Exposure::Secret;
+    let secret = holds_secret(cx, name.as_str(), bytes.expose(), kind);
     let source = crate::send::source(&name, bytes.expose(), kind);
     Effects::none().out(Out::Show {
         name,
@@ -189,7 +190,16 @@ fn read(
     })
 }
 
-/// Costs a SHA-256 of the file and a classification. One whole file Receive's scan read: one the
+/// Costs a classification of each other reading of the bytes and, for bytes of no kind a reader
+/// names, a search of the plain text among them. Whether a file of `kind` holds a secret, in any
+/// text form (`docs/SECURITY-MODEL.md`, "What counts as secret text").
+fn holds_secret(cx: &Ctx<'_>, name: &str, bytes: &[u8], kind: FileKind) -> bool {
+    faraday_secrets::exposure(kind) == Exposure::Secret
+        || faraday_secrets::reads_otherwise_as_secret(cx.compute, name, bytes)
+        || kind == FileKind::Other && faraday_secrets::plain_among_holds_secret(cx.compute, bytes)
+}
+
+/// Costs a SHA-256 of the file, a classification and what [`holds_secret`] costs. One whole file Receive's scan read: one the
 /// camera read again is said again and not saved twice; a secret waits for its hold (F129);
 /// any other goes to the computer to save in Downloads.
 fn received(state: &mut State, whole: Whole, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -224,12 +234,8 @@ fn received(state: &mut State, whole: Whole, cx: &Ctx<'_>) -> Effects<Msg, Out> 
             faraday_text::text!("received-{n}.{ext}")
         }
     };
-    let secret = flagged
-        || faraday_secrets::exposure(faraday_scan_part::classify(
-            cx.compute,
-            name.as_str(),
-            &data,
-        )) == Exposure::Secret;
+    let kind = faraday_scan_part::classify(cx.compute, name.as_str(), &data);
+    let secret = flagged || holds_secret(cx, name.as_str(), &data, kind);
     let data = Bytes::new(data.to_vec());
     if secret {
         let on = cx

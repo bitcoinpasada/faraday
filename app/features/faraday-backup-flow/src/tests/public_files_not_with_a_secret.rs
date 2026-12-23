@@ -23,6 +23,8 @@ fn public_files_never_share_a_stick_with_a_secret() {
     f.public = vec![Text::of("key.asc")];
     f.slots[0].files = vec![Text::of("key.asc"), Text::of("seed.txt")];
     let mut d = desk(stick);
+    d.outbox.push(("key.asc", b"a public key".to_vec()));
+    d.outbox.push(("seed.txt", b"a seed".to_vec()));
     d.notice(&mut f, &cx);
     let r = f.live.reading.as_ref().expect("the stick is read");
     assert_eq!(r.problem, Some(Problem::PublicSecret(Text::of("seed.txt"))));

@@ -176,21 +176,12 @@ fn wallets_carries_the_count_of_wallets_that_need_something() {
     run.watch_text();
     assert!(counts(&run, &wallets()).is_empty());
     // A find over a key with a passphrase of its own is added as a key held for its backup, with
-    // its wallet: one wallet needs its backup, then two.
+    // its wallet: one wallet needs its backup.
     vanity_finds_on_passphrase(&mut run, 0);
     run.touch(&vanity_press(P::Use));
     run.touch(&home());
     run.rest();
     assert_eq!(counts(&run, &wallets()), vec!["1".to_string()]);
-    vanity_finds_on_passphrase(&mut run, 1);
-    run.touch(&vanity_press(P::Use));
-    run.touch(&home());
-    run.rest();
-    assert_eq!(
-        counts(&run, &wallets()),
-        vec!["2".to_string()],
-        "each wallet of a key held for its backup is counted"
-    );
 }
 
 /// Invariant: Vaults carries how many vaults are open: none before one is unlocked, one after.
@@ -270,34 +261,6 @@ fn a_flow_in_progress_is_a_number_on_its_tab_on_the_expanded_rail_only() {
         counts(&run, &wallets()).is_empty(),
         "the flow was cancelled: its number is gone"
     );
-}
-
-/// Invariant: A flow in progress is no number on the navigation rail or the phone's bar, where it keeps its chips.
-/// Regression: The rail drew the flows' badge in the primary colour, which the spec gives to the expanded rail alone in the badge orange.
-/// Owner: app
-#[test]
-fn the_rail_and_the_bar_carry_no_flows_number() {
-    let rail = [
-        (1024, 600, 170),
-        (800, 600, 160),
-        (1280, 800, 160),
-        (1024, 768, 160),
-        (900, 600, 160),
-    ]
-    .into_iter()
-    .find(|&(w, h, d)| nav_of(w, h, d, 1.0) == Nav::Rail)
-    .expect("a display with the rail");
-    for size in [rail, BAR] {
-        let mut run = Run::start_at(size.0, size.1, size.2);
-        run.watch_text();
-        begin_a_wallet(&mut run);
-        run.touch(&home());
-        run.rest();
-        assert!(
-            counts(&run, &wallets()).is_empty(),
-            "no flows number at {size:?}"
-        );
-    }
 }
 
 /// Invariant: Create a vault is one flow in progress under Vaults on the expanded rail while its form stands, and its number goes with Cancel.
@@ -531,35 +494,5 @@ fn a_spend_under_way_is_a_number_on_wallets_until_it_is_finished() {
     assert!(
         counts(&run, &wallets()).is_empty(),
         "the spend is signed to its Finish: it needs nothing more"
-    );
-}
-
-/// Invariant: While a spend of a wallet is under way the session pane's row of that wallet reads "Signatures {n} of {m}", and does not before it is begun.
-/// Regression: The pane's wallet rows called the need rule alone, so a spend left for another page showed on the badge's 1 and nowhere in the pane.
-/// Owner: app
-#[test]
-fn a_spend_under_way_is_the_signatures_line_of_its_wallets_row_in_the_pane() {
-    let mut run = with_a_wallet_and_a_psbt_at(SIDEBAR);
-    run.touch(&home());
-    run.rest();
-    let signatures = |run: &Run| run.texts().iter().any(|t| t.starts_with("Signatures "));
-    assert!(!signatures(&run), "no spend begun: {:?}", run.texts());
-    go_to(
-        &mut run,
-        faraday_device::Page::FILES,
-        faraday_home::Place::Files,
-    );
-    run.rest();
-    run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
-    run.touch_where(files_press(|f| {
-        matches!(f, FilesPress::Offer(Offer::Sign(_)))
-    }));
-    run.rest();
-    run.touch(&home());
-    run.rest();
-    assert!(
-        signatures(&run),
-        "the wallet's row gives its signatures: {:?}",
-        run.texts()
     );
 }

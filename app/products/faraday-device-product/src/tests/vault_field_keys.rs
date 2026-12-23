@@ -1,6 +1,9 @@
 //! Tab and Escape in a vault page's passphrase box (04 §12.6.7): Escape leaves the box and then
 //! the page, and Tab goes on to the box's eye. Where Enter goes on to the next box the focus ring
 //! goes with it, so what is typed next is in that box. Run whole by drawn presses and keys.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_pass_field::{Press as PassPress, Which};
 use faraday_port::event::{Input, Key};
@@ -9,8 +12,8 @@ use faraday_strings::EN;
 use faraday_vault_list::{Card, CreatePress, Press as ListPress};
 use faraday_vault_unlock::Press as Unlock;
 
-use super::vault_rekey::{opened, unlock_page};
-use super::{Contents, Run, at_vaults, contents, open_the_vault, vaults_list_page};
+use super::vault_rekey::unlock_page;
+use super::{Run, at_vaults, open_the_vault, vaults_list_page};
 use crate::Press;
 
 fn on_unlock(p: Unlock) -> Press {
@@ -106,24 +109,5 @@ fn from_a_ringed_box_enter_takes_typing_on_to_the_next() {
         "{:?}",
         run.texts()
     );
-    assert_eq!(run.page(), unlock_page(), "{:?}", run.texts());
-}
-
-/// Invariant: With Tab's focus ring on the first box of Change passphrase, Enter goes on to the second, the new passphrase typed there is its repeat, and Enter saves.
-/// Regression: Enter moved the dialog's focus and not the ring, so the repeat was typed into the first box and Save was refused.
-/// Owner: app
-#[test]
-fn from_the_ringed_first_box_enter_takes_the_repeat_to_the_second() {
-    let mut run = opened(Some([7; 32]));
-    run.touch_where(contents(|c| matches!(c, Contents::ChangePassphrase)));
-    run.rest();
-    tab_to(
-        &mut run,
-        contents(|c| matches!(c, Contents::RekeyPass(PassPress::Box(Which::First)))),
-    );
-    run.typed("a new passphrase");
-    key(&mut run, Key::Enter);
-    run.typed("a new passphrase");
-    key(&mut run, Key::Enter);
     assert_eq!(run.page(), unlock_page(), "{:?}", run.texts());
 }

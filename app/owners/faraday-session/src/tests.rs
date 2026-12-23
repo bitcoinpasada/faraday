@@ -7097,6 +7097,77 @@ fn only_a_single_key_account_file_is_found_as_a_potential_wallet() {
     assert_eq!(xpubs[0].path.as_str(), "m/84h/0h/0h");
 }
 
+/// Invariant: A seed's words as plain text behind a few odd bytes, or behind a UTF-16 mark they do not follow, are marked secret in the Inbox and do not cross a lock; a wallet's descriptor and a note that are UTF-16 are not marked, with a rule or a row of kana in it as long as a seed's words, and neither is a plain note behind a mark.
+/// Regression: One zero byte made the file UTF-16 text and nothing else, so its seed was read as other characters and the file stood in the Inbox as a public one.
+/// Owner: app
+#[test]
+fn a_plain_seed_behind_odd_bytes_is_marked_and_a_real_utf16_file_is_not() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let phrase = PHRASE.as_bytes();
+    let descriptor = &faraday_testkit::kits()[0].descriptor;
+    let utf16 = |text: &str| -> Vec<u8> {
+        let units = text.encode_utf16().flat_map(u16::to_le_bytes);
+        [0xFF, 0xFE].into_iter().chain(units).collect()
+    };
+    let utf16_be = |text: &str| -> Vec<u8> {
+        let units = text.encode_utf16().flat_map(u16::to_be_bytes);
+        [0xFE, 0xFF].into_iter().chain(units).collect()
+    };
+    // Two printable ASCII bytes to a character: `═` is 50 25, and あ to ほ 30 and a letter.
+    let rule = "Watch only.\r\n════════════════════════════════════════\r\nBought in 2024.\r\n";
+    let kana = "あのときはたしかにここにおいたはずなのですがどこにもない。";
+    let files: [(&str, Vec<u8>, bool); 12] = [
+        (
+            "odd.txt",
+            [&[0x00, 0xFF, 0x01, 0x20], phrase].concat(),
+            true,
+        ),
+        ("mark-le.txt", [&[0xFF, 0xFE], phrase].concat(), true),
+        ("mark-be.txt", [&[0xFE, 0xFF], phrase].concat(), true),
+        (
+            "among.txt",
+            [&[0x00, 0xFF, 0x01, 0x20][..], b"my old seed: ", phrase].concat(),
+            true,
+        ),
+        ("seed-16.txt", utf16(PHRASE), true),
+        ("wallet-16.txt", utf16(descriptor), false),
+        (
+            "note-16.txt",
+            utf16("Watch only, the key is in the safe.\r\n"),
+            false,
+        ),
+        ("rule-le.txt", utf16(rule), false),
+        ("rule-be.txt", utf16_be(rule), false),
+        ("kana-le.txt", utf16(kana), false),
+        ("kana-be.txt", utf16_be(kana), false),
+        (
+            "plain-note.txt",
+            [&[0xFF, 0xFE][..], b"Watch only, the key is in the safe."].concat(),
+            false,
+        ),
+    ];
+    let mut put = Vec::new();
+    for (ticket, (name, body, secret)) in (1..).zip(&files) {
+        put.push((
+            arrive(&mut state, &cx, ticket, name, body).file,
+            name,
+            *secret,
+        ));
+    }
+    for (file, name, secret) in put {
+        let row = state.inbox().iter().find(|f| f.id == file);
+        assert_eq!(row.map(|f| f.secret), Some(secret), "{name}");
+    }
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    for (name, _) in carried.take_files(FileBox::Inbox) {
+        let secret = files.iter().any(|f| f.0 == name.as_str() && f.2);
+        assert!(!secret, "{} crossed the lock", name.as_str());
+    }
+}
+
 /// Invariant: An arrival that reads as a secret by more than its kind (seed words with one stray non-UTF-8 byte, or bytes that are no text and of no kind known) is marked secret in the Inbox and does not cross a lock, while a public file beside it does.
 /// Regression: The arrival's secret mark was dropped, so the Inbox row lost its Secret tag for text only the second read recognises, and a lock carried it.
 /// Owner: app

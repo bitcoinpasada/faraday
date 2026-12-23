@@ -9,7 +9,7 @@ use faraday_present::{FlowPress, ShowFlow};
 use crate::kind::{Kind, Step};
 use crate::{BackupFlow, Own, Press};
 
-/// Invariant: Taking the made key's only vault off its only stick is drawn refused and changes nothing; moving it to another stick is taken.
+/// Invariant: Taking the made key's only vault off its only stick is drawn refused and changes nothing; moving it to another stick is taken where two sticks still hold a vault.
 /// Regression: Take off left the made key in no vault, so the lock would wipe its only copy.
 /// Owner: app
 #[test]
@@ -38,8 +38,13 @@ fn take_off_is_refused_where_it_would_lose_the_made_key() {
     let before = f.plan.clone();
     let _ = f.own(Own::TakeOff(0, 0), &cx);
     assert!(f.plan == before, "the made key keeps its vault");
-    // The chip is still chosen: moving the vault to Stick 3 keeps the key in it.
+    // Moved to Stick 3, the key stays in its vault but one stick would hold everything: with
+    // two sticks the move is not taken, with a third it is.
     let _ = f.own(Own::PutOn(1, false), &cx);
-    assert_eq!(f.plan.places, vec![vec![], vec![1, 0]]);
+    assert!(f.plan == before, "a made key keeps two sticks");
+    let _ = f.own(Own::Sticks(true), &cx);
+    let _ = f.own(Own::Chip(0, Some(0)), &cx);
+    let _ = f.own(Own::PutOn(1, false), &cx);
+    assert_eq!(f.plan.places, vec![vec![], vec![1, 0], vec![1]]);
     assert_eq!(f.step, Step::Where);
 }

@@ -355,49 +355,6 @@ impl Plan {
         k.map_or_else(|| vec![v], |(k, _)| self.stick_vaults(p, k))
     }
 
-    /// Place `p` drops the sticks whose first vault is `v`, or keeps one more; false where it
-    /// would keep none, and for a place the plan does not have. The vaults joined to a stick that
-    /// stays go with it.
-    pub(crate) fn toggle_place_vault(&mut self, p: usize, v: usize) -> bool {
-        let Some(old) = self.places.get(p) else {
-            return false;
-        };
-        let mut now = old.clone();
-        if now.contains(&v) {
-            if now.len() < 2 {
-                return false;
-            }
-            now.retain(|&x| x != v);
-        } else {
-            now.push(v);
-        }
-        let old = old.clone();
-        let mut used = vec![false; now.len()];
-        // Each old stick is matched to the first unmatched new stick with its first vault; the
-        // ones left over are gone.
-        let moved: Vec<Option<usize>> = old
-            .iter()
-            .map(|&v| {
-                let k = (0..now.len()).find(|&k| !used[k] && now[k] == v)?;
-                used[k] = true;
-                Some(k)
-            })
-            .collect();
-        self.joined = std::mem::take(&mut self.joined)
-            .into_iter()
-            .filter_map(|(q, s, v)| {
-                if q != p {
-                    return Some((q, s, v));
-                }
-                moved.get(s).copied().flatten().map(|k| (q, k, v))
-            })
-            .collect();
-        if let Some(slot) = self.places.get_mut(p) {
-            *slot = now;
-        }
-        true
-    }
-
     /// The plan with place `p` taken out: the places after it move up. False, and nothing
     /// changed, for a place the plan does not have.
     pub(crate) fn remove_place(&mut self, p: usize) -> bool {

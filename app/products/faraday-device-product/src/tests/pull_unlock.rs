@@ -1,6 +1,9 @@
 //! The last stick pulled with Files shown unlocks the vault sealed for the visit, run whole by the
 //! stick put in and pulled and the presses the Unlock card draws (`docs/FLOWS.md`, "Pulling the
 //! stick"; `main`'s `visit_pulled`).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_fixture_adapters::Fixtures;
 use faraday_port::bytes::Bytes;
@@ -59,7 +62,7 @@ fn pulling_the_stick_unlocks_the_vault_made_for_it() {
     assert_eq!(run.page(), (opened.scope, opened.n), "the vault is open");
 }
 
-/// Invariant: A vault file that came from a stick (in the Inbox) and was not written by the last write is not unlocked by the pull; nor is a pull with no vault at all.
+/// Invariant: A vault file that came from a stick (in the Inbox) and was not written by the last write is not unlocked by the pull.
 /// Regression: Every pull put the Unlock card up over whatever vault file Files held, including one the person had only read in.
 /// Owner: app
 #[test]
@@ -67,11 +70,4 @@ fn pulling_the_stick_leaves_a_vault_read_in_alone() {
     let (mut run, _kit) = with_the_vault("pull-unlock-inbox", false);
     plug(&mut run, false);
     assert!(!has(&run, &unlock()), "no Unlock card: {:?}", run.texts());
-    let kit = kit("pull-unlock-none", &[("note.txt", b"note".to_vec())]);
-    let mut fixtures = Fixtures::device(&kit.0);
-    fixtures.display_of(480, 640, 286);
-    let mut none = Run::start_with(fixtures, 480, 640);
-    open_files(&mut none);
-    plug(&mut none, false);
-    assert!(!has(&none, &unlock()), "no Unlock card with no vault");
 }

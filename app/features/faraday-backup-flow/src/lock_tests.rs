@@ -4,6 +4,7 @@ use faraday_app_test::TestView;
 use faraday_kernel::vaults::LockBlock;
 use faraday_organisms::content::Block;
 use faraday_present::ShowFlow;
+use faraday_strings::EN;
 use faraday_testkit::{kits, test_seeds};
 use faraday_text::Text;
 
@@ -54,6 +55,16 @@ fn lines(f: &BackupFlow, tv: &TestView) -> Vec<String> {
     })
 }
 
+/// The line of `name` with where it is, or what is amiss with it.
+fn of(name: &str, state: &str) -> String {
+    format!("{name} \u{b7} {state}")
+}
+
+/// `name`, kept in the open vault `vault`.
+fn in_vault(name: &str, vault: &str) -> String {
+    of(name, Text::fill(EN.vaults_kept_in_vault, &[vault]).as_str())
+}
+
 fn list_of(f: &BackupFlow, tv: &TestView) -> crate::lock_list::LockList {
     tv.showing(|view, show| f.lock_list(view, show.strings()))
 }
@@ -75,8 +86,8 @@ fn a_backup_waiting_to_be_written_is_listed_as_kept_and_a_finished_one_is_not() 
             .map(|t| t.as_str().to_owned())
             .collect::<Vec<_>>(),
         vec![
-            "Backup of Work key: written to 1 of 2 places",
-            "Backup of Boot key: written to 0 of 3 places"
+            Text::fill(EN.backup_flow_power, &["Work key", "1", "2"]).as_str(),
+            Text::fill(EN.backup_flow_power, &["Boot key", "0", "3"]).as_str(),
         ]
     );
     assert!(list.wiped.is_empty());
@@ -91,18 +102,16 @@ fn a_key_with_no_other_copy_is_listed_in_the_error_colour_and_an_empty_session_l
     let v = TestView::device().with_key(seed);
     let f = made("Work key", 2, 0);
     let got = lines(&f, &v);
-    let at = got
-        .iter()
-        .position(|l| l == "Wiped from memory")
-        .expect("the wiped heading");
-    assert_eq!(
-        got[at + 1],
-        format!("lost:{} \u{b7} nowhere else", seed.name)
-    );
+    let lost = format!("lost:{}", of(seed.name, EN.vaults_nowhere_else));
+    let at = got.iter().position(|l| l == EN.backup_flow_wiped);
+    assert_eq!(got.get(at.expect("the heading") + 1), Some(&lost));
     let g = made("Done key", 2, 2);
     let empty = TestView::device();
     let got = lines(&g, &empty);
-    assert!(got.iter().all(|l| l != "Kept" && l != "Wiped from memory"));
+    assert!(
+        got.iter()
+            .all(|l| l != EN.backup_flow_kept && l != EN.backup_flow_wiped)
+    );
 }
 
 /// Invariant: A file waiting for the stick is listed as kept with its count, and a vault whose changes the lock would lose is listed as wiped in the error colour, with the wait for randomness the seals share; a vault only short of memory, which the lock tries again, is not.
@@ -128,7 +137,11 @@ fn files_and_vaults_that_would_be_lost_are_listed_as_they_are_so() {
         );
     let f = made("Work key", 1, 0);
     let list = list_of(&f, &v);
-    assert!(list.kept.iter().any(|t| t.as_str().starts_with("2 files ")));
+    assert!(
+        list.kept
+            .iter()
+            .any(|t| t.as_str().starts_with(&format!("2 {} ", EN.vaults_files)))
+    );
     assert!(list.wiped.iter().all(|w| w.nowhere));
     assert!(
         list.wiped
@@ -166,14 +179,11 @@ fn a_wallet_whose_vault_record_is_gone_is_listed_as_kept_nowhere_else() {
     let held = TestView::device()
         .with_loaded_wallet_from_vault(kit.clone(), "Home")
         .with_vault_holding("Home", &[0], &[]);
-    assert_eq!(
-        wiped_of(&f, &held),
-        vec![(format!("{name} \u{b7} in Home"), false)]
-    );
+    assert_eq!(wiped_of(&f, &held), vec![(in_vault(name, "Home"), false)]);
     let deleted = TestView::device().with_loaded_wallet_from_vault(kit, "Home");
     assert_eq!(
         wiped_of(&f, &deleted),
-        vec![(format!("{name} \u{b7} nowhere else"), true)]
+        vec![(of(name, EN.vaults_nowhere_else), true)]
     );
 }
 
@@ -191,45 +201,13 @@ fn a_key_an_open_vault_holds_is_listed_in_that_vault_and_only_one_in_none_is_red
     assert_eq!(
         wiped_of(&f, &v),
         vec![
-            (format!("{} \u{b7} nowhere else", seeds[1].name), true),
-            (format!("{} \u{b7} in Home", seeds[0].name), false),
+            (of(seeds[1].name, EN.vaults_nowhere_else), true),
+            (in_vault(seeds[0].name, "Home"), false),
         ]
     );
 }
 
-/// Invariant: A key held for its backup, whichever feature made it, is listed under what is wiped by its own line only; the card never says Make a new wallet ends, which nothing the session holds can tell is under way.
-/// Regression: A key made in New key listed "Make a new wallet · ends" beside its own line with no Make a new wallet started.
-/// Owner: app
-#[test]
-fn a_held_key_is_not_said_to_end_a_make_a_new_wallet_that_is_not_under_way() {
-    let seed = test_seeds()[0];
-    let v = TestView::device().with_key(seed).with_held_key();
-    let f = made("Work key", 2, 0);
-    assert_eq!(
-        wiped_of(&f, &v),
-        vec![(format!("{} \u{b7} nowhere else", seed.name), true)]
-    );
-}
-
-/// Invariant: While the seals wait for the session's randomness, the card lists the wait as lost in the error colour, and it goes once the answers they take have arrived.
-/// Regression: A lock of a vault with changes waited for randomness and the card said nothing, as the Power sheet does.
-/// Owner: app
-#[test]
-fn the_card_lists_the_seals_waiting_for_randomness_until_it_arrives() {
-    let f = made("Work key", 2, 0);
-    let waiting = TestView::device().with_vault_seal(Vec::new(), 3);
-    assert_eq!(
-        wiped_of(&f, &waiting),
-        vec![("Waiting for randomness".to_owned(), true)]
-    );
-    let ready = TestView::device()
-        .with_vault_seal(Vec::new(), 3)
-        .with_seeded()
-        .with_answers(3);
-    assert!(wiped_of(&f, &ready).is_empty());
-}
-
-/// Invariant: While the seals wait for randomness, the card names each open vault whose changes wait, and names none once the answers have arrived.
+/// Invariant: While the seals wait for randomness, the card lists the wait and names each open vault whose changes wait, and names none once the answers have arrived.
 /// Regression: The card said only that the seals wait, and the vault whose changes a lock would lose was named nowhere.
 /// Owner: app
 #[test]
@@ -241,8 +219,8 @@ fn the_card_names_each_vault_whose_changes_wait_for_randomness() {
     assert_eq!(
         wiped_of(&f, &waiting),
         vec![
-            ("Waiting for randomness".to_owned(), true),
-            ("Home \u{b7} Changes not sealed".to_owned(), true),
+            (EN.waiting_for_randomness.to_owned(), true),
+            (of("Home", EN.vaults_changes_not_sealed), true),
         ]
     );
     let ready = TestView::device()

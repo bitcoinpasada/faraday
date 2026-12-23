@@ -197,7 +197,7 @@ impl BackupFlow {
                     Style::Tonal,
                     edit_offer(
                         Press::Destroyed(p),
-                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
+                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p)),
                     ),
                     false,
                 ));
@@ -270,6 +270,11 @@ impl BackupFlow {
             Ok(()) => self.plan_press(press),
             Err(edit::Declined::KeyLost) => {
                 Offered::Refused(own(press), refused(&Refusal::KeyLost))
+            }
+            // Once the key is made; before, a count at one stick is at its end.
+            Err(edit::Declined::AtMinimum) if self.made => {
+                let fewest = Refusal::AtLeast(self.kind.min_places());
+                Offered::Refused(own(press), refused(&fewest))
             }
             Err(_) => Offered::No,
         };
@@ -409,7 +414,7 @@ impl BackupFlow {
                     Style::Tonal,
                     edit_offer(
                         Press::Destroyed(p),
-                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
+                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p)),
                     ),
                     false,
                 ));

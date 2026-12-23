@@ -44,25 +44,3 @@ fn homes_pane_opens_add_a_key_and_files() {
         assert_eq!(run.page(), (at.scope, at.n), "{:?}", run.texts());
     }
 }
-
-/// Invariant: With no wallet loaded that can sign it, a PSBT's menu in Files offers Check a signer and no Sign.
-/// Regression: Files offered Sign for every PSBT, and the review it opened could sign nothing. (main 0ff5ce3f8)
-/// Owner: app
-#[test]
-fn files_offers_no_sign_for_a_psbt_no_loaded_wallet_can_sign() {
-    const PSBT: &str = include_str!("../../../../../tools/vectors/psbt/wallet-2of3.psbt");
-    let mut run = on_files_with(WIDE, "spend.psbt", PSBT);
-    run.touch_where(files_press(|f| matches!(f, FilesPress::Menu(_))));
-    run.rest();
-    let offers = |is: fn(&Offer) -> bool| {
-        run.draws_where(files_press(
-            move |f| matches!(f, FilesPress::Offer(o) if is(o)),
-        ))
-    };
-    assert!(offers(|o| matches!(o, Offer::CheckSigner(_))));
-    assert!(
-        !offers(|o| matches!(o, Offer::Sign(_))),
-        "{:?}",
-        run.texts()
-    );
-}

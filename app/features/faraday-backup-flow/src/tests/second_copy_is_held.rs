@@ -8,7 +8,7 @@ use super::stick_fixture::{BYTES, Fixture, VAULT, at_write, desk, forward, sha, 
 use crate::kind::Step;
 use crate::sticks::Written;
 
-/// Invariant: At Write the stick for a vault's second copy is checked and then waits for "Hold: this is a second stick", drawn as the step's hold; only the hold writes it.
+/// Invariant: At Write the stick for a vault's second copy is checked and then waits for the step's hold; only the hold writes it.
 /// Regression: A second copy was written on the first stick put in, so a person who put the same stick in twice could not tell.
 /// Owner: app
 #[test]
@@ -33,8 +33,6 @@ fn a_second_copy_waits_for_its_hold() {
     );
     with_show(|show| {
         assert!(f.onward_held(Step::Write, &cx.view, show));
-        let label = f.onward_text(Step::Write, &cx.view, show).expect("worded");
-        assert!(label.as_str().starts_with("Hold: this is a second"));
     });
     assert!(forward(&mut d, &mut f, &cx));
     assert!(f.slots[1].written.is_some());

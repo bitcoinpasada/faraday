@@ -41,6 +41,7 @@ mod repeated_keys;
 mod silent;
 mod slip132;
 mod slip39;
+mod text_search;
 mod vanity;
 mod vectors;
 mod wallet_id;

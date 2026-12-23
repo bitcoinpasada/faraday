@@ -5,7 +5,7 @@
 //! for, in their number before [`settle`] renumbers them.
 
 use crate::kind::Kind;
-use crate::plan::{Plan, Tidied, VaultPlan};
+use crate::plan::{Plan, Tidied};
 
 /// Why an edit of the plan is not done. `main` ignores each of these without a word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,8 +14,7 @@ pub(crate) enum Declined {
     Wallet,
     /// The plan has no such place or vault.
     NoSuch,
-    /// A written place is only taken out as destroyed, and an unwritten one only before its
-    /// write.
+    /// Only a written place is taken out as destroyed.
     WrongState,
     /// A place with a written stick keeps its vaults.
     Written,
@@ -25,8 +24,6 @@ pub(crate) enum Declined {
     KeyLost,
     /// A place keeps at least one vault's stick.
     LastVault,
-    /// One stick for both needs a place with two vaults.
-    NeedsTwo,
 }
 
 /// What the flow knows of one place's slots.
@@ -80,33 +77,11 @@ fn dropped_since(plan: &Plan, used_before: &[usize]) -> Edit {
     }
 }
 
-/// A place is added, keeping the first vault in use (a wallet's places are its map's).
-pub(crate) fn add_place(plan: &mut Plan, kind: Kind) -> Result<(), Declined> {
-    if kind.is_wallet() {
-        return Err(Declined::Wallet);
-    }
-    let v = plan.used_vaults().first().copied().unwrap_or(0);
-    if plan.vaults.is_empty() {
-        plan.vaults.push(VaultPlan::default());
-    }
-    plan.places.push(vec![v]);
-    Ok(())
-}
-
-/// Takes place `p` out of the plan: before its write at once, after it only as "I destroyed this
-/// copy". The key is never taken out of the last vault that holds it. What the flow does to its
-/// slots is the flow's: a slot of the place goes ([`crate::plan::Target::after_removing`]) and its
-/// public files go to the first slot left.
-pub(crate) fn remove_place(
-    plan: &mut Plan,
-    rules: &Rules<'_>,
-    p: usize,
-    destroyed: bool,
-) -> Result<Edit, Declined> {
-    // A wallet's places are its plan's: Back up's questions take them out.
-    if rules.kind.is_wallet() && !destroyed {
-        return Err(Declined::Wallet);
-    }
+/// **I destroyed this copy**: takes place `p`, whose stick was written, out of the plan. The key is
+/// never taken out of the last vault that holds it. What the flow does to its slots is the flow's:
+/// a slot of the place goes ([`crate::plan::Target::after_removing`]) and its public files go to the
+/// first slot left.
+pub(crate) fn remove_place(plan: &mut Plan, rules: &Rules<'_>, p: usize) -> Result<Edit, Declined> {
     if p >= plan.places.len() {
         return Err(Declined::NoSuch);
     }
@@ -114,7 +89,7 @@ pub(crate) fn remove_place(
     if !at.has_slots {
         return Err(Declined::NoSuch);
     }
-    if at.written != destroyed {
+    if !at.written {
         return Err(Declined::WrongState);
     }
     if plan.stick_places().len() <= rules.kind.min_places() {
@@ -143,94 +118,6 @@ pub(crate) fn remove_place(
     Ok(dropped_since(plan, &used_before))
 }
 
-/// Place `p` keeps vault `v`'s stick alone; a vault number past the last names a new vault.
-pub(crate) fn place_vault(
-    plan: &mut Plan,
-    rules: &Rules<'_>,
-    p: usize,
-    v: usize,
-) -> Result<Edit, Declined> {
-    if rules.kind.is_wallet() {
-        return Err(Declined::Wallet);
-    }
-    if p >= plan.places.len() {
-        return Err(Declined::NoSuch);
-    }
-    if rules.at(p).written {
-        return Err(Declined::Written);
-    }
-    let v = v.min(plan.vaults.len());
-    let used_before = plan.used_vaults();
-    let mut after = plan.clone();
-    if let Some(place) = after.places.get_mut(p) {
-        *place = vec![v];
-    }
-    if !rules.keeps_key(&after) {
-        return Err(Declined::KeyLost);
-    }
-    if v >= plan.vaults.len() {
-        plan.vaults.push(VaultPlan::default());
-    }
-    if let Some(place) = plan.places.get_mut(p) {
-        *place = vec![v];
-    }
-    plan.together.retain(|&q| q != p);
-    plan.joined.retain(|j| j.0 != p);
-    Ok(dropped_since(plan, &used_before))
-}
-
-/// Place `p` also keeps the stick of vault `v`, or stops.
-pub(crate) fn also_vault(
-    plan: &mut Plan,
-    rules: &Rules<'_>,
-    p: usize,
-    v: usize,
-) -> Result<Edit, Declined> {
-    if rules.kind.is_wallet() {
-        return Err(Declined::Wallet);
-    }
-    if p >= plan.places.len() || v >= plan.vaults.len() {
-        return Err(Declined::NoSuch);
-    }
-    if rules.at(p).written {
-        return Err(Declined::Written);
-    }
-    let used_before = plan.used_vaults();
-    let mut after = plan.clone();
-    if !after.toggle_place_vault(p, v) {
-        return Err(Declined::LastVault);
-    }
-    if !rules.keeps_key(&after) {
-        return Err(Declined::KeyLost);
-    }
-    if let (Some(place), Some(new)) = (plan.places.get_mut(p), after.places.get(p)) {
-        place.clone_from(new);
-    }
-    plan.joined = after.joined;
-    Ok(dropped_since(plan, &used_before))
-}
-
-/// **One stick for both**: a place that keeps several vaults keeps them on one stick, or on one
-/// each.
-pub(crate) fn together(plan: &mut Plan, rules: &Rules<'_>, p: usize) -> Result<(), Declined> {
-    // A wallet's sticks are its map's, a vault on each.
-    if rules.kind.is_wallet() {
-        return Err(Declined::Wallet);
-    }
-    if plan.places.get(p).is_none_or(|vs| vs.len() < 2) {
-        return Err(Declined::NeedsTwo);
-    }
-    if rules.at(p).written {
-        return Err(Declined::Written);
-    }
-    if plan.together.contains(&p) {
-        plan.together.retain(|&q| q != p);
-    } else {
-        plan.together.push(p);
-    }
-    Ok(())
-}
-
 /// Drops the vaults no place keeps and renumbers the rest, once the flow has done what it does for
 /// the vaults an edit dropped. A wallet's vaults are its map's and are not tidied.
 pub(crate) fn settle(plan: &mut Plan, kind: Kind) -> Option<Tidied> {
@@ -248,8 +135,6 @@ pub(crate) fn can_continue(plan: &Plan, kind: Kind) -> bool {
 pub(crate) enum Gated {
     /// Any press that changes the plan or goes on from its card.
     PlanPress,
-    /// Back or Leave.
-    Out,
     /// Anything else.
     Other,
 }

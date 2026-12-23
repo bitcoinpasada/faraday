@@ -255,6 +255,23 @@ pub fn index_of(w: &str) -> Option<u16> {
     bool::from(ok).then_some(found)
 }
 
+/// What [`index_of`] answers for `w`, the same for every word: the list is sorted and no two words
+/// share their first four letters, so the first entry not below `w` is the one `w` can begin.
+///
+/// Costs a binary search: its time follows the word. It is for looking through a text for a
+/// share, where every word of a long file is asked, and for reading the share such a file is; a
+/// share typed or scanned in is looked up in constant time ([`index_of`]).
+pub fn index_in_text(w: &str) -> Option<u16> {
+    if !(4..=8).contains(&w.len()) {
+        return None;
+    }
+    let at = wordlist::WORDS.partition_point(|entry| *entry < w);
+    wordlist::WORDS
+        .get(at)?
+        .starts_with(w)
+        .then(|| u16::try_from(at).ok())?
+}
+
 /// Every word that begins with `prefix`, in list order.
 pub fn candidates<'a>(prefix: &'a str) -> impl Iterator<Item = u16> + 'a {
     wordlist::WORDS
@@ -555,6 +572,23 @@ impl Share {
             n += 1;
         }
         Share::from_indices(&indices[..n])
+    }
+
+    /// What [`parse`](Self::parse) reads `text` as, for looking through a text for a share.
+    ///
+    /// Costs a count of the words, and for as many as a share has an [`index_in_text`] of each and
+    /// a checksum.
+    pub fn in_text(text: &str) -> Option<Self> {
+        let words = || text.split_ascii_whitespace();
+        let count = words().take(MAX_WORDS + 1).count();
+        if !(MIN_WORDS..=MAX_WORDS).contains(&count) {
+            return None;
+        }
+        let mut indices = Zeroizing::new([0u16; MAX_WORDS]);
+        for (slot, w) in indices.iter_mut().zip(words()) {
+            *slot = index_in_text(w)?;
+        }
+        Share::from_indices(&indices[..count]).ok()
     }
 
     /// Reads a share from its word indices.

@@ -181,7 +181,6 @@ mod multisig_result;
 #[cfg(test)]
 mod multisig_ticks;
 mod nav_badges;
-mod nav_flat;
 mod nav_flows;
 mod nested_scroll;
 mod slides;
@@ -232,7 +231,6 @@ mod silent;
 mod stick_secrets;
 mod viewfinder;
 mod viewfinder_aim;
-mod viewfinder_size;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_codes;
@@ -267,13 +265,11 @@ mod stick_ways_in;
 mod sweep_left;
 mod take_away;
 mod timestamp_files;
-mod tool_tiles;
 mod typed_back_hide;
 mod typed_pages;
 mod vault_add_answer;
 #[cfg(test)]
 mod vault_alone;
-mod vault_copy_open;
 mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
