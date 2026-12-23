@@ -328,7 +328,7 @@ impl StepFlow for BackupFlow {
                 self.live.enter();
                 self.live.ignored.clear();
                 self.open_card(Step::Done);
-                Ok(fx)
+                Ok(fx.and(self.written_to_files(&cx.view)))
             }
             Step::Write if self.overwritable().is_some() => Ok(self.overwrite(cx)),
             Step::Write if self.awaiting().is_some() => Ok(self.confirm_stick(cx)),
