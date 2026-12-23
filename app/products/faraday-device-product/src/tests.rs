@@ -125,6 +125,7 @@ mod gpg_restore;
 mod gpg_scan;
 mod gpg_sign_time;
 mod guide_beside;
+mod guide_how;
 mod guide_key;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
