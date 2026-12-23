@@ -2071,15 +2071,7 @@ fn a_read_only_vault_offers_no_add() {
 /// Owner: app
 #[test]
 fn a_vault_with_records_offers_every_kind_to_add() {
-    let (mut store, id) = held_store();
-    let _ = store.remove_where(id, |r| r.kind() == kind::GPG);
-    let h = Held {
-        view: TestView::device()
-            .with_selftest_passed()
-            .with_vaults(Box::new(Shelf(store, Some(id)))),
-        id,
-        second: id,
-    };
+    let h = held();
     let mut state = open(&h);
     for shown in 0..crate::kinds::KINDS.len() {
         press(&h, &mut state, Press::Kind(shown));

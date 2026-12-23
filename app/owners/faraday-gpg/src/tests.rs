@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::{Ctx, Edits, Feature, Notice, route, vaults};
+use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, route, vaults};
 use faraday_keys::gpg::{Made, create};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId, gpg_field};
@@ -362,17 +362,6 @@ fn the_paperkey_shows_only_after_its_own_gate_and_goes_at_every_exit() {
         &cx,
     ));
     assert!(!state.shows_paperkey());
-}
-
-/// The paperkey's lines typed back as a person types them.
-fn type_lines(state: &mut State, h: &Held, text: &str) {
-    let cx = cx_at(h, Some(THEN + DAY));
-    for line in text.lines() {
-        for c in line.chars() {
-            drop(route::<Gpg>(state, Msg::Key(Key::Char(c)), &cx));
-        }
-        drop(route::<Gpg>(state, Msg::Key(Key::Enter), &cx));
-    }
 }
 
 fn certificate_of(key: &Made) -> Vec<u8> {

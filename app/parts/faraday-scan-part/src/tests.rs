@@ -843,6 +843,33 @@ fn a_ur_is_public_only_as_one_account_key() {
     assert!(!public(&parts.next_part()), "a part");
 }
 
+/// Invariant: An armoured PGP public key and a detached signature are codes Faraday shows as public; a public key whose user ID is a seed's words, and a revocation certificate, bare or as GnuPG lays it out, are not.
+/// Regression: The Outbox refused the picture of a GPG key's or a signature's own code, so Save picture wrote nothing.
+/// Owner: app
+#[test]
+fn a_pgp_public_key_and_a_signature_are_public_codes() {
+    use faraday_pgp::{Armor, Hash, Key, Reason, armor};
+    const MADE: u32 = 1_700_000_000;
+    let key = |user: &str| Key {
+        primary_seed: [0x11; 32],
+        created: MADE,
+        subkey_seed: [0x22; 32],
+        subkey_created: MADE,
+        user_ids: vec![Text::of(user)],
+        expiry: 0,
+    };
+    let public = |text: &str| crate::public_code(test_compute(), text.as_bytes());
+    let own = key("Test Person <test@example.com>");
+    let certificate = |k: &Key| armor(Armor::PublicKey, &k.certificate(MADE));
+    assert!(public(&certificate(&own)));
+    let signature = own.sign(b"A file.\n", MADE + 60, Hash::Sha256);
+    assert!(public(&armor(Armor::Signature, &signature)));
+    assert!(!public(&certificate(&key(WORDS))), "a seed as the user ID");
+    let revocation = own.revocation(MADE + 60, Reason::Retired, "Not used");
+    assert!(!public(&armor(Armor::PublicKey, &revocation)));
+    assert!(!public(&own.revocation_file(&revocation)));
+}
+
 /// Invariant: A code is public when it is an address or a payment request whose checksum holds and that says nothing secret beside it, in either kind of address: a key or a seed's words after their first letters, in a label, in a parameter no reader knows or over two parameters, is none.
 /// Regression: `bitcoin:` or `sp1` before a key made the code public, so its picture went to the Outbox with no hold.
 /// Owner: app
