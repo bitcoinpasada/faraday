@@ -925,7 +925,7 @@ composite is the one place the hand-over is written, and its test is one routing
   passphrase and the Seed XOR parts, the scan, the vault, seed files, sheets, public
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
   is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);
-  the quick paper backup; the wallet done card; saving the plan into the open vaults and the
+  the wallet's chart on the quick paper backup's end card; saving the plan into the open vaults and the
   Backups record; a Taproot multisig's split and the flow-kept
   shape of a backup past its lock.
 

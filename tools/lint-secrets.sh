@@ -142,7 +142,7 @@ report "output/logging macro in core source (rule 1)" \
 #   faraday-text lib          declares and documents the wiping text type of text.rs
 #   faraday-bip json.rs       reads any JSON file, an Electrum wallet with a seed or an xprv among them,
 #                             into wiping Text
-#   codex-shares correct_screen.rs, screen.rs
+#   codex-shares screen.rs
 #                             the codex32 secret and shares as the person types and checks them
 #   kit organisms dice_sheet.rs
 #                             the die bits and the share character they pick
@@ -153,7 +153,7 @@ report "output/logging macro in core source (rule 1)" \
 #   faraday-session together.rs  the seeds and codex32 sets found together
 #   faraday-convert set.rs    the SLIP-39 shares typed to be converted
 NAMELESS="core/faraday-bip/src/codex32/fresh.rs core/faraday-text/src/lib.rs core/faraday-bip/src/json.rs
-    app/features/faraday-codex-shares/src/correct_screen.rs app/features/faraday-codex-shares/src/screen.rs
+    app/features/faraday-codex-shares/src/screen.rs
     kit/faraday-organisms/src/dice_sheet.rs
     app/parts/faraday-board/src/codex32.rs app/kernel/faraday-present/src/words.rs
     app/kernel/faraday-present/src/kef_code.rs app/features/faraday-randomness/src/own.rs

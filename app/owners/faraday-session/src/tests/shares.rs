@@ -275,3 +275,34 @@ fn the_search_for_shares_that_agree_is_bounded() {
     assert_eq!((asked, tries), (1000, 0));
     assert!(steps.get() < 1_000_000, "{} steps", steps.get());
 }
+
+/// Invariant: A key taken in with what a corrected codex32 string leaves it carries that for the session, never weakened by a later load, and none does after a lock; a key refused leaves nothing.
+/// Regression: A key loaded from a corrected string reads as one typed right, or the caution goes when the key is loaded again.
+/// Owner: app
+#[test]
+fn a_corrected_strings_key_carries_its_mark_for_the_session() {
+    use faraday_kernel::AtLock;
+    use faraday_kernel::session::{AddKey, Change, KeyInput, Mark};
+    use faraday_text::secret::SecretText;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let string = secret(*b"name", 9);
+    let add = |state: &mut State, n: u32, mark| {
+        let key = KeyInput::Shares(vec![SecretText::of(&string)]).marked(mark);
+        let passphrase = None;
+        let _ = super::give(state, &cx, n, Change::AddKey(AddKey { key, passphrase }));
+        state.keys().first().map(|k| k.fingerprint)
+    };
+    let fp = add(&mut state, 1, Some(Mark::Repaired)).expect("the key is in");
+    assert_eq!(state.key_mark(fp), Some(Mark::Repaired));
+    // Loaded again, typed again from the paper: the stronger caution stays.
+    let id = state.key_ids()[0];
+    let gone = Change::RemoveKey(session::RemoveKey(id));
+    let _ = super::give(&mut state, &cx, 2, gone);
+    assert_eq!(state.keys().len(), 0);
+    assert_eq!(add(&mut state, 3, Some(Mark::Corrected)), Some(fp));
+    assert_eq!(state.key_mark(fp), Some(Mark::Repaired));
+    state.at_lock();
+    assert_eq!(state.key_mark(fp), None);
+}

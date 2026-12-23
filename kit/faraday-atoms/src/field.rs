@@ -129,6 +129,10 @@ pub enum KeyKind {
     TextOnPress,
     /// A Bitcoin address: its keyboard's Shift is base58's other case, and stays on.
     Address,
+    /// A codex32 string, or characters of one.
+    Codex32,
+    /// A codex32 string whose boxes that cannot be read are typed as `?` (`docs/CODEX32.md` §8.4).
+    Codex32Unreadable,
 }
 
 impl KeyKind {

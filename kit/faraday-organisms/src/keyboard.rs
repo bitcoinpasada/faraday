@@ -76,9 +76,10 @@ pub enum KeyboardKind {
     Address,
     /// The codex32 keyboard (`docs/DESIGN.md` §4.3): the same bech32
     /// alphabet on the same QWERTY positions as [`KeyboardKind::Address`],
-    /// without the `1` and `b` an address needs for its human-readable
-    /// part and without the shift that reaches base58, because a codex32
-    /// string is bech32 characters and nothing else. Keys that cannot
+    /// with the `1` of the `ms1` every string begins with, without the `b`
+    /// an address needs for its human-readable part and without the shift
+    /// that reaches base58, because the rest of a codex32 string is bech32
+    /// characters and nothing else. Keys that cannot
     /// continue a string are disabled; the enabled set comes from the
     /// application.
     Codex32,
@@ -155,9 +156,9 @@ const PATH_ROWS: [&str; 3] = ["12345", "67890", "/h"];
 const ADDRESS_ROWS: [&str; 4] = ["0123456789", "qwertyup", "asdfghjkl", "zxcvbnm"];
 
 /// The codex32 keyboard's rows: the bech32 alphabet on the same
-/// positions the address keyboard puts it, less `1` and `b`, which are
-/// an address's human-readable part and no part of the alphabet.
-const CODEX32_ROWS: [&str; 4] = ["023456789", "qwertyup", "asdfghjkl", "zxcvnm"];
+/// positions the address keyboard puts it, less `b`, which is no part of
+/// it. Nor is `1`, but every string begins with `ms1`, so it has its key.
+const CODEX32_ROWS: [&str; 4] = ["0123456789", "qwertyup", "asdfghjkl", "zxcvnm"];
 
 /// The key [`KeyboardKind::Codex32Unreadable`] adds: a box that cannot
 /// be read.
@@ -1014,6 +1015,8 @@ pub fn kind_for(own: KeyboardKind, typing: Option<faraday_atoms::KeyKind>) -> Ke
         Some(KeyKind::Hex | KeyKind::HexOnPress) => KeyboardKind::Hex,
         Some(KeyKind::Path | KeyKind::PathByHand) => KeyboardKind::Path,
         Some(KeyKind::Address) => KeyboardKind::Address,
+        Some(KeyKind::Codex32) => KeyboardKind::Codex32,
+        Some(KeyKind::Codex32Unreadable) => KeyboardKind::Codex32Unreadable,
     }
 }
 

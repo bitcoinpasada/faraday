@@ -14,6 +14,8 @@ pub enum Chars {
     /// A string of the codex32 alphabet's kind: ASCII letters, which go in as lower case, and the
     /// digits 0 to 9, no space.
     Alnum,
+    /// As `Alnum`, and this character too.
+    AlnumAnd(char),
 }
 
 /// Why a key was refused.
@@ -98,6 +100,16 @@ impl Rules {
         }
     }
 
+    /// ASCII letters, the digits 0 to 9 and `mark`, no space (a codex32 string's `?`, for a
+    /// character that cannot be read).
+    #[must_use]
+    pub const fn alnum_and(self, mark: char) -> Rules {
+        Rules {
+            chars: Chars::AlnumAnd(mark),
+            ..self
+        }
+    }
+
     /// With a cap of `most` bytes.
     #[must_use]
     pub const fn capped(self, most: usize) -> Rules {
@@ -129,9 +141,12 @@ impl Rules {
             Chars::Latin => Err(Refused::Letters),
             Chars::Digits if c.is_ascii_digit() => Ok(Some(c)),
             Chars::Digits => Err(Refused::Digits),
-            Chars::Alnum if c.is_ascii_alphabetic() => Ok(Some(c.to_ascii_lowercase())),
-            Chars::Alnum if c.is_ascii_digit() => Ok(Some(c)),
-            Chars::Alnum => Err(Refused::Letters),
+            Chars::AlnumAnd(mark) if c == mark => Ok(Some(c)),
+            Chars::Alnum | Chars::AlnumAnd(_) if c.is_ascii_alphabetic() => {
+                Ok(Some(c.to_ascii_lowercase()))
+            }
+            Chars::Alnum | Chars::AlnumAnd(_) if c.is_ascii_digit() => Ok(Some(c)),
+            Chars::Alnum | Chars::AlnumAnd(_) => Err(Refused::Letters),
         }
     }
 }

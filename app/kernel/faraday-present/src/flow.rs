@@ -68,6 +68,12 @@ where
         None
     }
 
+    /// What Back does where it stays on the open step, in place of the step before's name: none
+    /// where it goes back.
+    fn back_says(&self) -> Option<&'static str> {
+        None
+    }
+
     /// One line of Your choices: never a secret (`Answer: Public`).
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
 
@@ -956,7 +962,9 @@ where
     );
     // The bar's way back is named after the step before (FLOW-CONTAINER §2); the first step's
     // leaves the flow, named as the page's own.
-    if let Some(before) = inner.before(at, &steps.list) {
+    if let Some(words) = inner.back_says() {
+        model = model.with_before(Shown::plain(words), Shown::plain(words));
+    } else if let Some(before) = inner.before(at, &steps.list) {
         let link = crate::way_back(shown(inner.title(before, show)), (), show);
         model = model.with_before(link.name, link.phrase);
     }

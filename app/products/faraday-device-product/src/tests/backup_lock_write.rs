@@ -180,3 +180,41 @@ fn after_the_lock_homes_row_says_whose_backup_is_left() {
     next.rest();
     assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
 }
+
+/// Invariant: With a wallet's backup and Secure Boot keys' backup both left part way, each row on Home opens its own backup, whichever was open last.
+/// Regression: Both rows opened the backup shown last, so the wallet's row opened the Secure Boot keys' and the other way round.
+/// Owner: app
+#[test]
+fn each_backup_left_is_opened_by_its_own_row() {
+    use faraday_kernel::session::Going;
+    let mut run = at_write_to_sticks();
+    forward(&mut run);
+    let mut next = after_the_lock(&run);
+    // Secure Boot keys' backup begun beside it: its first card done.
+    super::backup_flow_way_in::press_the_tile(&mut next);
+    super::backup_flow_make::forward(&mut next);
+    let wallets = EN.sidebar_flow_backup_wallet.replace("{}", "");
+    let keys = EN.backup_flow_kind_sb;
+    for (going, its) in [
+        (Going::Create, wallets.as_str()),
+        (Going::Keys, keys),
+        (Going::Create, wallets.as_str()),
+    ] {
+        let home = faraday_device::Page::Home;
+        next.touch(&Press::App(AppPress::Open(Page::Device(home))));
+        next.rest();
+        let resume = |p: &Press| {
+            super::session_press(p) == Some(&faraday_present::SessionPress::Resume(going))
+        };
+        next.scroll_where(resume);
+        next.touch_where(resume);
+        next.rest();
+        assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
+        let headed = |t: &String| t.starts_with(its) && t.contains("Step");
+        assert!(
+            next.texts().iter().any(headed),
+            "{going:?}: {:?}",
+            next.texts()
+        );
+    }
+}

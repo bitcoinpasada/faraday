@@ -346,6 +346,12 @@ impl Msg {
         Msg::Keys(faraday_keys_area::Msg::sheet_back())
     }
 
+    /// Back over the correction of a codex32 string on Add a key: the string back as typed.
+    #[must_use]
+    pub fn correction_back() -> Msg {
+        Msg::Keys(faraday_keys_area::Msg::correction_back())
+    }
+
     /// Back from New key's worksheet on its first card: the worksheet is discarded (A13).
     #[must_use]
     pub fn sheet_discard() -> Msg {

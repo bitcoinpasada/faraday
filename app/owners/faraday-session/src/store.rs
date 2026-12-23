@@ -5,7 +5,7 @@ use faraday_bip::keys::Network;
 use faraday_bip::slip39::Share;
 use faraday_crypto::work::Compute;
 use faraday_kernel::PracticeSamples;
-use faraday_kernel::session::{KeyInput, KeyView, WaitingItem};
+use faraday_kernel::session::{KeyInput, KeyView, Mark, WaitingItem};
 use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, Holds, KeyId, Public};
 use faraday_keys::{Keys, Refusal, codex32_seed, slip39_seed};
 use faraday_port::bytes::Bytes;
@@ -89,6 +89,10 @@ pub(crate) struct Store {
     held: Vec<faraday_keys::KeyId>,
     /// What waits in the session: the held keys that are here, in the order they were added.
     waiting: Vec<WaitingItem>,
+    /// What each key loaded from a corrected codex32 string carries, by fingerprint
+    /// (`docs/CODEX32.md` §8.4). Never taken away while the session lasts, a key removed and
+    /// loaded again included.
+    marks: Vec<(faraday_bip::keys::Fingerprint, Mark)>,
 }
 
 impl Store {
@@ -101,6 +105,7 @@ impl Store {
             next: 0,
             held: Vec::new(),
             waiting: Vec::new(),
+            marks: Vec::new(),
         }
     }
 
@@ -303,8 +308,30 @@ impl Store {
                 only_with_words(passphrase.as_ref())?;
                 self.keys.add_codex32_key(c, key, "")?
             }
+            KeyInput::Corrected(key, mark) => {
+                let id = self.add(c, *key, passphrase, vaults)?;
+                self.note_mark(id, mark);
+                return Ok(id);
+            }
         };
         self.enroll(fp)
+    }
+
+    /// The key of `id` carries `mark` from now on: never taken away, and a stronger one replaces a
+    /// weaker.
+    fn note_mark(&mut self, id: KeyId, mark: Mark) {
+        let Some(fp) = self.view(id).map(|k| k.fingerprint) else {
+            return;
+        };
+        match self.marks.iter_mut().find(|(f, _)| *f == fp) {
+            Some((_, m)) => *m = (*m).max(mark),
+            None => self.marks.push((fp, mark)),
+        }
+    }
+
+    /// What the key of `fp` carries, if a string of it was corrected. A lookup.
+    pub(crate) fn mark_of(&self, fp: faraday_bip::keys::Fingerprint) -> Option<Mark> {
+        self.marks.iter().find(|(f, _)| *f == fp).map(|&(_, m)| m)
     }
 
     /// Costs what `Keys::add_with_suffix` costs. The held key `key`'s words again under its own
@@ -361,13 +388,13 @@ impl Store {
     pub(crate) fn keep_check(
         &mut self,
         c: &Compute,
-        taken: faraday_keys::TakenCheck,
+        keep: faraday_kernel::session::KeepCheck,
         vaults: &faraday_keys::vault::OpenVaults,
     ) -> Result<KeyId, faraday_kernel::session::NotKept> {
         use faraday_kernel::session::NotKept;
         let fp = self
             .keys
-            .keep_taken(c, taken, "", vaults)
+            .keep_taken(c, keep.taken, "", vaults)
             .map_err(|(why, check)| NotKept { why, check })?;
         let Some(record) = self.keys.find(fp).map(|info| info.id) else {
             return Err(NotKept {
@@ -379,6 +406,9 @@ impl Store {
         self.next = self.next.saturating_add(1);
         self.slots.push(Slot { id, record });
         self.sync();
+        if let Some(mark) = keep.mark {
+            self.note_mark(id, mark);
+        }
         Ok(id)
     }
 
@@ -606,5 +636,6 @@ impl AtLock for Store {
         self.slots.clear();
         self.held.clear();
         self.waiting.clear();
+        self.marks.clear();
     }
 }

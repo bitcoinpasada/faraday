@@ -7,6 +7,8 @@ use faraday_kernel::session::{self, Admit, Changed};
 use faraday_kernel::vaults::{Change, LockRefused};
 use faraday_kernel::{AnyChange, AtLock, FileId, KeyId, WalletId};
 use faraday_plan::{Answers, At, Item, KeyForm, Medium, Piece, What, Writing};
+use faraday_port::bytes::Bytes;
+use faraday_strings::{EN, fill};
 
 use super::files_on_sticks::plan;
 use super::handover::{save_into, with, with_a_passphrase};
@@ -44,6 +46,18 @@ fn names(held: &Held) -> [String; 3] {
         format!("seed-{fp}.txt"),
         format!("passphrase-{fp}.txt"),
     ]
+}
+
+/// The SeedQR of `seed`'s words as a picture titled with its fingerprint `fp`, and saying of how many
+/// words it is and that they are secret (`main`'s `seedqr_picture`).
+fn titled_seedqr(seed: &str, fp: &str) -> Bytes {
+    let c = test_compute();
+    let words = faraday_keys::words::parse(c, faraday_bip::bip39::Language::English, seed);
+    let words = words.expect("the seed's words");
+    let code = faraday_codec::seedqr::encode_seedqr(c, &words).expect("a SeedQR");
+    let title = fill(EN.secrets_seed, &[fp]);
+    let line = fill(EN.secrets_words_secret, &[&words.word_count().to_string()]);
+    faraday_organisms::labelled_png(c, &code, &title, &[&line])
 }
 
 /// The file the sheet asks for, while it does.
@@ -124,7 +138,7 @@ fn lock_and_write_asks_for_each_seeds_file() {
     });
     let puts: Vec<_> = puts.collect();
     let made: Vec<_> = puts.iter().map(|p| p.name.as_str().to_owned()).collect();
-    assert_eq!(made, [qr, words, passphrase]);
+    assert_eq!(made, [qr.clone(), words, passphrase]);
     for (i, put) in puts.iter().enumerate() {
         let covers = |bytes: &[u8]| match &put.admit {
             Admit::Held(held) => held.covers(&faraday_crypto::sha256_whole(test_compute(), bytes)),
@@ -138,6 +152,9 @@ fn lock_and_write_asks_for_each_seeds_file() {
     }
     let seed = faraday_testkit::test_seeds()[0].words;
     let line = |text: &str| format!("{text}\n").into_bytes();
+    let fp = qr.trim_start_matches("seedqr-").trim_end_matches(".png");
+    let titled = titled_seedqr(seed, fp);
+    assert!(puts[0].bytes.expose()[..] == titled.expose()[..], "titled");
     assert!(puts[1].bytes.expose()[..] == line(seed)[..]);
     assert!(puts[2].bytes.expose()[..] == line("a passphrase")[..]);
 

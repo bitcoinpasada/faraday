@@ -154,6 +154,8 @@ pub struct Left {
     pub in_vaults: BTreeSet<char>,
     /// On the plan's papers, typed back before the lock.
     pub papers: BTreeSet<char>,
+    /// The seed whole in a vault the plan puts it in: in the vault, and in its file on a stick.
+    pub whole: (bool, bool),
 }
 
 /// A run.
@@ -249,7 +251,7 @@ pub struct Model {
     pub did: BTreeSet<&'static str>,
     /// The thing last moved past the lock, the vault it was in and the one it went to, if any.
     moved: Option<(Thing, Zone, Option<Zone>)>,
-    /// What each vault held before the backup.
+    /// What each vault held before the backup under way was begun.
     first: BTreeMap<Id, Vec<Kept>>,
     /// What the flow's plans put in each vault, now or earlier.
     put: BTreeMap<Id, BTreeSet<Want>>,
@@ -996,8 +998,9 @@ impl Model {
         }
     }
 
-    /// Whether seed `i`, in strings, comes back from its set once a copy of it or of a string is
-    /// nowhere: two of the strings the backup is of in a vault, on a stick or on the plan's papers,
+    /// Whether seed `i`, in strings, comes back once a copy of it or of a string is nowhere: from the
+    /// seed whole in a vault the plan still puts it in, or in that vault's file on a stick; or from
+    /// its set, two of the strings the backup is of in a vault, on a stick or on the plan's papers,
     /// where those were typed back before the lock.
     fn comes_back(&mut self, look: &Look, i: usize) -> bool {
         let now = self.vaults_now(look);
@@ -1005,6 +1008,18 @@ impl Model {
             let is = |k: &Kept| matches!(k, Kept::String(t) if t == *s);
             now.iter().flatten().any(is)
         };
+        // Never by the key loaded, nor by a vault the plan keeps the seed out of.
+        let puts = |w: &Want| matches!(w, Want::Seed(s, _) if *s == i);
+        let plan = self.flow_plan(look);
+        let kept_in: BTreeSet<Id> = plan
+            .iter()
+            .flat_map(|p| p.vaults.iter())
+            .filter(|(_, wants)| wants.iter().any(puts))
+            .filter_map(|(v, _)| self.numbers.get(v).copied())
+            .collect();
+        let whole = |holds: &Vec<Kept>| holds.iter().any(|k| self.truth.is_seed(i, k));
+        let in_vault = kept_in.iter().filter_map(|id| self.closed.get(id));
+        let mut seed_whole = (in_vault.into_iter().any(whole), false);
         let seed = &self.truth.seeds[i];
         let its = if self.bundle == self.flow_bundle {
             seed.strings.clone()
@@ -1021,7 +1036,8 @@ impl Model {
             .collect();
         let mut on_sticks = BTreeSet::new();
         for bytes in files {
-            let holds = self.file(&bytes).map(|f| f.1).unwrap_or_default();
+            let (id, holds) = self.file(&bytes).unwrap_or_default();
+            seed_whole.1 |= kept_in.contains(&id) && holds.iter().any(|k| self.truth.is_seed(i, k));
             let of = |c: &char| {
                 let is = |s: &&String| s.chars().nth(8) == Some(*c);
                 its.iter()
@@ -1034,6 +1050,7 @@ impl Model {
             on_sticks,
             in_vaults: left.clone(),
             papers: BTreeSet::new(),
+            whole: seed_whole,
         };
         if self.papers_count
             && self.checked.contains(&Secret::Papers(i))
@@ -1044,7 +1061,7 @@ impl Model {
             left.extend(said.papers.iter().copied());
         }
         self.left.push(said);
-        left.len() >= 2
+        seed_whole.0 || seed_whole.1 || left.len() >= 2
     }
 
     /// Faults 1 of a stick whose file of a vault holds what the vault holds now, its copy of the plan
@@ -1467,6 +1484,13 @@ impl Model {
             self.met.clear();
             self.proved.clear();
             self.readied = false;
+            // What a backup left unfinished put in a vault was there before this one.
+            if !look.said.begun && look.flow.is_none() {
+                self.first = self.closed.clone();
+                let open = look.open.iter().map(|o| (o.id, o.holds.clone()));
+                self.first.extend(open);
+                self.put.clear();
+            }
             self.m.area(back(Own::Begin {
                 wallet: w.0,
                 from: faraday_backup::From::Wallet,

@@ -174,6 +174,10 @@ pub enum Msg {
     Checked(faraday_kernel::KeyId),
     /// **Back up this key** on a key's details: Back up opens on the wallet picked for the key.
     BackUpKey(faraday_kernel::KeyId),
+    /// **Continue the backup of {key}** on Home or in the session pane: the wallet's backup flow
+    /// that keeps the key held past its lock, else the backup of a wallet that keeps its seed, each
+    /// as it was left; Wallets where neither is here.
+    FinishKey(faraday_kernel::KeyId),
     /// The session released such a key.
     Released,
     /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match
@@ -511,6 +515,15 @@ impl Msg {
     pub fn resume_backup(kind: faraday_backup_flow::Kind, id: &[u8]) -> Msg {
         Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
             faraday_backup_flow::Own::Resume(kind, id.to_vec()),
+        ))
+    }
+
+    /// Resume on the row of a backup left on its own: the wallet's, or with `wallet` false the
+    /// key's from Tools, is shown on its step, and its page opens.
+    #[must_use]
+    pub fn resume_left(wallet: bool) -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::ShowLeft(wallet),
         ))
     }
 

@@ -209,6 +209,12 @@ pub enum Press {
     KeepString,
     /// The codex32 string typed takes the place of the one held.
     ReplaceString,
+    /// The correction of a codex32 string whose checksum fails (`docs/CODEX32.md` §8.4).
+    Correct(faraday_ways_in::correct::Press),
+    /// **Check a string** on the codex32 form, and its worksheet (`docs/CODEX32.md` §8.3).
+    Check(faraday_ways_in::check::Press),
+    /// The correction's re-entry pressed: its boxes have the keys.
+    Retype,
     /// Passphrase card: no passphrase.
     NoPass,
     /// Passphrase card: add one.

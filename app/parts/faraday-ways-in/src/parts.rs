@@ -10,6 +10,7 @@ use faraday_bip::codex32::{self, Codex32};
 use faraday_bip::slip39;
 use faraday_entropy::SeedXor;
 use faraday_forms::Form;
+use faraday_kernel::session::Mark;
 use faraday_kernel::{AtLock, Ctx, Holds, Wiped};
 
 /// Room for every codex32 string a set can have, made at the start: one per character of the
@@ -77,6 +78,9 @@ pub enum PartProblem {
 pub struct Clash {
     #[lock(typed)]
     string: Wiped<Codex32>,
+    /// What it carries where it went in by a correction (`docs/CODEX32.md` §8.4).
+    #[lock(public)]
+    mark: Option<Mark>,
 }
 
 impl Clash {
@@ -85,7 +89,26 @@ impl Clash {
     pub fn new(string: Codex32) -> Clash {
         Clash {
             string: Wiped::dropped(string),
+            mark: None,
         }
+    }
+
+    /// The string came by a correction: it carries `mark` where it takes the other's place.
+    #[must_use]
+    pub fn marked(self, mark: Option<Mark>) -> Clash {
+        Clash { mark, ..self }
+    }
+
+    /// What the string carries where it came by a correction.
+    #[must_use]
+    pub fn mark(&self) -> Option<Mark> {
+        self.mark
+    }
+
+    /// The string that came second.
+    #[must_use]
+    pub fn string(&self) -> &Codex32 {
+        &self.string
     }
 
     /// The share index both strings are at.
@@ -181,6 +204,24 @@ impl Parts {
             Form::Xor => self.xor.parts() >= faraday_entropy::MIN_XOR_PARTS,
             Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => false,
         }
+    }
+
+    /// Whether the codex32 strings in are of a split set, which **Make the rest** and **Add a
+    /// share** make more strings of (`docs/CODEX32.md` §8.1, §8.2).
+    #[must_use]
+    pub fn offers_more(&self) -> bool {
+        self.codex32.first().is_some_and(|c| c.threshold() >= 2)
+    }
+
+    /// Whether enough of a split set is typed to make more of it: `k` strings, the secret counting
+    /// as one and those the open vaults keep not at all.
+    #[must_use]
+    pub fn makes_more(&self) -> bool {
+        self.offers_more()
+            && self
+                .codex32
+                .first()
+                .is_some_and(|c| self.codex32.len() >= usize::from(c.threshold()))
     }
 
     /// The threshold the strings in call for: the first string's `k`.

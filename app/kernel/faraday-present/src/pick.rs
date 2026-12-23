@@ -4,7 +4,7 @@
 //! head and line the pane's, its radio, checkbox or chevron, and its `Offered` from the flow's
 //! gate. The flow is handed one item at a time and never the list.
 
-use faraday_kernel::session::{FileView, KeyView, WalletView};
+use faraday_kernel::session::{FileView, KeyView, Mark, WalletView};
 use faraday_kernel::{KeyId, Line, Show, View};
 use faraday_organisms::session_pane::{PickGroup, PickKind, PickRow};
 use faraday_organisms::{Icon, Offered, Pressed, Shown};
@@ -239,9 +239,15 @@ pub(crate) fn name_or_default<'a>(name: &'a str, s: &Strings) -> &'a str {
 }
 
 /// A key's line as the pane shows it: its name where it differs from its fingerprint, a
-/// passphrase mark and the wallet that uses it ("No wallet uses it" otherwise).
+/// passphrase mark, what it carries where a codex32 string of it was corrected
+/// (`docs/CODEX32.md` §8.4) and the wallet that uses it ("No wallet uses it" otherwise).
 #[must_use]
-pub fn key_line(k: &faraday_keys::KeyInfo, wallets: &[WalletView], s: &Strings) -> Text {
+pub fn key_line(
+    k: &faraday_keys::KeyInfo,
+    mark: Option<Mark>,
+    wallets: &[WalletView],
+    s: &Strings,
+) -> Text {
     let mut line = Text::new();
     if let Some(name) = k.own_name() {
         line.push_str(name);
@@ -249,6 +255,10 @@ pub fn key_line(k: &faraday_keys::KeyInfo, wallets: &[WalletView], s: &Strings) 
     }
     if k.has_passphrase {
         line.push_str(s.home_key_passphrase);
+        line.push_str(" \u{b7} ");
+    }
+    if let Some(mark) = mark {
+        line.push_str(crate::correction::mark_words(mark));
         line.push_str(" \u{b7} ");
     }
     let user = wallets.iter().find(|w| {
@@ -340,7 +350,9 @@ pub(crate) fn build<'s, P: Pressed, A: Pressed>(
             let line = keys
                 .position_of(k.fingerprint.0)
                 .and_then(|i| keys.info(i))
-                .map_or_else(Text::new, |info| key_line(info, session.wallets(), s));
+                .map_or_else(Text::new, |info| {
+                    key_line(info, session.key_mark(k.fingerprint), session.wallets(), s)
+                });
             found.extend(rows(take(id, &k), (Icon::Keys, &head, &line), own));
         }
         for a in decl.apart {

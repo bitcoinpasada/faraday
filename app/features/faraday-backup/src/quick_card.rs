@@ -2,11 +2,12 @@
 //! **Make a copy** (the seed behind Show the seed, with Show the SeedQR, Krux code and Blank
 //! template beside it), **Check my copy** (the typed check, with Show the seed and Blank
 //! template), each with the **Make a backup plan** row; the Krux code's card; and the end card,
-//! **Backup done · {wallet}**, with the wallet's first receive address, Show wallet QR and Change
-//! the plan. Draws only through the content's headings, rows and buttons and the parts the
+//! **Backup done · {wallet}**, with the plan's three checks, the wallet's first receive address,
+//! Show wallet QR, Lock, Power off and Change the plan. Draws only through the content's headings, rows and buttons and the parts the
 //! checklist's cards draw with.
 
 use faraday_kernel::{Line, Show, View};
+use faraday_organisms::board::Fact;
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{ButtonModel, Offered, RowModel, Shown, Style};
 use faraday_present::{FlowPress, FlowSheet};
@@ -133,6 +134,30 @@ impl BackUp {
             }
             QuickAt::Kef => blocks.extend(self.kef_blocks(0, view, show.strings())),
             QuickAt::End => {
+                let check = self.quick().and_then(|q| q.check.as_ref());
+                if let Some(check) = check {
+                    blocks.extend(faraday_present::board::check_lines(check).map(
+                        |(label, value, tone)| {
+                            let (label, value) = (Shown::plain(label), Shown::plain(value));
+                            match tone {
+                                Fact::Warns => Block::Warned { label, value },
+                                Fact::Good | Fact::Neutral => Block::Fact {
+                                    label,
+                                    value,
+                                    mono: false,
+                                },
+                            }
+                        },
+                    ));
+                }
+                // The recommendation under the checks and its action, as the board has them.
+                if check.is_some_and(|c| c.passphrase_apart) {
+                    blocks.push(Block::Rows(vec![RowModel::opens(
+                        Shown::plain(EN.plan_add_passphrase),
+                        Shown::plain(EN.plan_passphrase_apart),
+                        Offered::Yes(FlowPress::Own(Press::AddPassphrase)),
+                    )]));
+                }
                 if !self.quick_receive_held(view) {
                     let address = self.quick().and_then(|q| q.receive.as_ref());
                     blocks.push(Block::Rows(vec![row(
@@ -141,8 +166,15 @@ impl BackUp {
                         QuickPress::Receive,
                     )]));
                 }
+                let leave = if view.mode.online {
+                    EN.settings_quit
+                } else {
+                    EN.nav_power_off
+                };
                 blocks.push(Block::Buttons(vec![
                     button(EN.compact_show_wallet, Style::Filled, QuickPress::WalletQr),
+                    button(EN.tip_lock, Style::Text, QuickPress::Lock),
+                    button(leave, Style::Text, QuickPress::PowerOff),
                     button(EN.backup_done_change, Style::Outlined, QuickPress::Plan),
                 ]));
             }

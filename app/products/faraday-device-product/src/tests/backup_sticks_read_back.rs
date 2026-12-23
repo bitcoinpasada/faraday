@@ -486,6 +486,12 @@ fn string_a_kept(given: Run, on_a_stick: bool) -> Run {
     super::create_codex32::typing(&mut run, HAND_MADE[1]);
     run.input(Input::Key(Key::Enter));
     run.rest();
+    // The codex32 cards make the rest of the set, and what they lock in fills the slot.
+    super::create_codex32::rest_made(&mut run);
+    press(
+        &mut run,
+        &super::create_codex32::sheet(faraday_codex_shares::Press::Next),
+    );
     let plan = own(BackUp::Board(Box::new(BoardPress::Plan(
         Ready::PaperAndVault,
     ))));
@@ -512,16 +518,16 @@ fn string_a_kept(given: Run, on_a_stick: bool) -> Run {
         run.rest();
     }
     move_into_the_vault(&mut run, 0, string);
-    for place in 0..2 {
+    for place in 0..3 {
         board(&mut run, BoardPress::Off(Zone::Paper(place), Thing::Whole));
     }
     forward(&mut run);
     open(&mut run, Item::Templates);
     forward(&mut run);
     open(&mut run, Item::Codex32(0));
-    // Share C alone on paper proves nothing by itself: its check is skipped.
+    // Shares C and D are on paper: their checks are skipped, D's page following C's.
     press(&mut run, &own(BackUp::OpenString(24)));
-    for _ in 0..2 {
+    for _ in 0..4 {
         let skip = own(BackUp::StringSkip);
         if has(&run, &skip) {
             press(&mut run, &skip);

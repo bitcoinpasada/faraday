@@ -309,7 +309,8 @@ impl MakeWallet {
 
     /// Make codex32 shares loaded the key of the set made for the single key's slot: the slot
     /// holds it, the set is kept for Check and Back up, and the wallet is made at once, as a key
-    /// made on the card is. The worksheet holds the key until its backup is done.
+    /// made on the card is. The worksheet holds the key of a set made there until its backup is
+    /// done, and not that of a set typed in.
     pub(crate) fn codex32_made(
         &mut self,
         made: crate::draft::SharesMade,

@@ -43,6 +43,7 @@ mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;
 mod backup_files_make;
+mod backup_first_vault;
 mod backup_item_bodies;
 mod backup_kef_paper;
 mod backup_key_sticks;
@@ -85,6 +86,7 @@ mod convert_set;
 #[cfg(test)]
 mod convert_sources;
 // Marked again so the layer lint reads it as test-only: it presses Convert's Save and Check my copy.
+mod codex32_correct;
 mod codex32_sheets;
 mod codex32_slot_held;
 #[cfg(test)]
@@ -258,6 +260,8 @@ mod spend_keys;
 #[cfg(test)]
 mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
+#[cfg(test)]
+mod quick_backup_left;
 #[cfg(test)]
 mod spend_finish;
 mod spend_finish_backup;
@@ -2017,8 +2021,12 @@ fn making_a_wallet_on(mut run: Run) -> Run {
     if has(&run, &make) {
         run.touch(&make);
     } else {
-        // Home leads with the backup to finish, which opens Wallets: its own button.
-        run.touch_where(|p| p.kind() == "faraday-home.FinishBackup");
+        // Home leads with the backup to finish: Wallets has the button too.
+        go_to(
+            &mut run,
+            faraday_device::Page::WALLETS,
+            faraday_home::Place::Wallets,
+        );
         run.rest();
         run.touch_where(|p| p.kind() == "faraday-wallets.Make");
     }

@@ -35,6 +35,27 @@ fn enter(run: &mut Run) {
     run.rest();
 }
 
+/// The open item's Continue from the keyboard: Tab to it, then Enter.
+fn forward_by_keys(run: &mut Run) {
+    let forward = back_up_continue();
+    let mut tabs = 0;
+    while run.runtime.focused() != Some(&forward) {
+        assert!(tabs < 80, "Tab never reaches Continue: {:?}", run.texts());
+        run.input(Input::Key(Key::Tab));
+        run.rest();
+        tabs += 1;
+    }
+    enter(run);
+}
+
+/// What the row of the item titled `title` says of it in Your choices: "To do" or "Done".
+fn state_of(run: &Run, title: &str) -> Option<String> {
+    let texts: Vec<String> = run.texts().iter().map(|t| t.to_string()).collect();
+    let mut rows = texts.windows(2).filter(|w| w[0] == title);
+    rows.find(|w| w[1] == EN.backup_to_do || w[1] == EN.backup_done)
+        .map(|w| w[1].clone())
+}
+
 /// Back up's checklist for a key kept on paper and in a vault on a stick, the wallet sheet on the
 /// paper as the plan has it: the templates printed, the words typed back, Save into the open vault
 /// and on to the next item.
@@ -67,8 +88,8 @@ fn past_the_vault() -> Run {
         run.rest();
     }
     // Save into; on to the item after it.
-    forward(&mut run);
-    forward(&mut run);
+    forward_by_keys(&mut run);
+    forward_by_keys(&mut run);
     run
 }
 
@@ -85,7 +106,7 @@ pub(super) fn kept_names(run: &Run) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Invariant: The wallet sheet's item offers Make it; its press (Enter) puts the wallet's sheet in the Outbox and the item is done, so the plan goes on to Write to sticks, whose Lock and write locks and opens the wallet's backup flow with the sheet kept for the stick, and one of the sticks written holds it, whole.
+/// Invariant: The wallet sheet's item offers Make it; its press puts the wallet's sheet in the Outbox and its row then says Done; Save into, Make it, the envelopes and Lock and write are each pressed by Tab to the button and Enter, and the sheet is written to a stick.
 /// Regression: The wallet sheet had no Make, so a plan that held it never reached Lock and write (the backup's text was not built); then the sheet was kept for a stick that was never given it.
 /// Owner: app
 #[test]
@@ -101,11 +122,14 @@ fn make_it_puts_the_wallet_sheet_out_and_the_plan_reaches_lock_and_write() {
         "its Make it: {:?}",
         run.texts()
     );
-    // Make it, by Enter: the sheet goes out, and the item is done.
-    enter(&mut run);
-    assert!(
-        drawn(&run, EN.item_action_continue) || drawn(&run, EN.item_action_done),
-        "the item is done: {:?}",
+    let sheet = |run: &Run| state_of(run, EN.item_title_the_wallet);
+    assert_eq!(sheet(&run).as_deref(), Some(EN.backup_to_do));
+    // Make it, from the keyboard: the sheet goes out, and the item is done.
+    forward_by_keys(&mut run);
+    assert_eq!(
+        sheet(&run).as_deref(),
+        Some(EN.backup_done),
+        "{:?}",
         run.texts()
     );
     // On through the items left (the envelopes), each settled.
@@ -113,14 +137,14 @@ fn make_it_puts_the_wallet_sheet_out_and_the_plan_reaches_lock_and_write() {
         if drawn(&run, EN.backup_flow_lock_and_write) {
             break;
         }
-        forward(&mut run);
+        forward_by_keys(&mut run);
     }
     assert!(
         drawn(&run, EN.backup_flow_lock_and_write),
         "Write to sticks: {:?}",
         run.texts()
     );
-    forward(&mut run);
+    forward_by_keys(&mut run);
     assert!(run.fixtures.kept().is_some(), "the lock kept the carry");
     let names = kept_names(&run);
     assert!(
