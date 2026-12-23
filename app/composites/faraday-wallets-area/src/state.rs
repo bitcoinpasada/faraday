@@ -155,6 +155,14 @@ impl State {
             .resumable(faraday_backup_flow::Kind::Gpg)
     }
 
+    /// Whether Secure Boot keys' backup flow is in progress, which Tools' Secure Boot tile resumes.
+    #[must_use]
+    pub fn secure_boot_resumable(&self) -> bool {
+        self.backup_flow
+            .inner()
+            .resumable(faraday_backup_flow::Kind::SecureBoot)
+    }
+
     /// Whether `page`'s step has a press that draws the system's randomness.
     #[must_use]
     pub fn draws_at_press(&self, page: crate::Page) -> bool {

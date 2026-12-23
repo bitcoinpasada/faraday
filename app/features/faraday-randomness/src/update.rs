@@ -31,8 +31,14 @@ impl Feature for Randomness {
     type Out = Out;
     type Refusal = Refusal;
 
-    fn start(_carried: &mut Carried, _cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
-        (State::new(Offers::default()), Effects::none())
+    fn start(_carried: &mut Carried, cx: &Ctx<'_>) -> (State, Effects<Msg, Out>) {
+        // Pointer and keys is the desktop app's, Faraday Demo's (`main`'s
+        // `set_pointer_keys_offered`). The page draws no die of its own.
+        let offers = Offers {
+            pointer_keys: cx.view.mode.online,
+            roller: false,
+        };
+        (State::new(offers), Effects::none())
     }
 
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
@@ -151,6 +157,13 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Press::Typing(t) => Act::Typing(t),
         // It became a key (`Msg::from`).
         Press::RollKey(_) => return Effects::none(),
+        // Pressing the area is nothing: moving over it is what counts.
+        Press::Area => return Effects::none(),
+        Press::Moved(Some(at)) => {
+            return add(state.page.pointer_moved(at, cx.view.clock.now_ms));
+        }
+        // The pointer left the area: what was taken is added, however little.
+        Press::Moved(None) => return add(state.page.flush()),
         Press::Undo => Act::Undo,
         Press::Clear => Act::Clear,
         Press::Add => Act::Add,

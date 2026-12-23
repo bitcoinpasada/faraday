@@ -6,7 +6,7 @@ use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::read::Problem as ReadProblem;
-use crate::state::{Lacks, Taken};
+use crate::state::Taken;
 use crate::sweep::Problem as SweepProblem;
 use crate::update::Refusal;
 
@@ -87,31 +87,6 @@ impl Worded for SweepProblem {
     }
 }
 
-impl Worded for Lacks {
-    fn words(&self, show: &Show<'_>) -> Line {
-        let s = show.strings();
-        match self {
-            Lacks::Derivation => Line::Fixed(s.seeds_type_a_derivation),
-            Lacks::SeedUnloaded => Line::Fixed(s.seeds_seed_unloaded),
-            Lacks::NoSeedYet => Line::Fixed(s.seeds_no_seed_yet),
-            Lacks::NoAccount(at) => {
-                Line::Filled(Text::fill(s.seeds_key_has_no_account, &[&n(*at)]))
-            }
-            Lacks::NotAccount(at) => Line::Filled(Text::fill(s.seeds_not_account_key, &[&n(*at)])),
-            Lacks::OtherNetwork(at, key, session) => Line::Filled(Text::fill(
-                s.seeds_key_is_a_key,
-                &[&n(*at), key.name(), session.name()],
-            )),
-            Lacks::KeysInHand(have, wanted) => Line::Filled(Text::fill(
-                s.seeds_of_keys_in_hand,
-                &[&n(*have), &n(*wanted)],
-            )),
-            Lacks::Keys(t) => Line::Filled(t.clone()),
-            Lacks::Taken(t) => taken(t, show),
-        }
-    }
-}
-
 /// What the key store refused, in words.
 pub(crate) fn taken(t: &Taken, show: &Show<'_>) -> Line {
     let s = show.strings();
@@ -164,31 +139,11 @@ impl Worded for Refusal {
         match self {
             Refusal::Practice => Line::Fixed(s.practice_refused),
             Refusal::Stick(medium) => stick(*medium, show),
-            Refusal::NoFreeSlot => Line::Fixed(s.seeds_no_free_slot),
         }
     }
 }
 
 impl Refused for Refusal {}
-
-/// The name the wallet is made under: "Typed seed" or "Typed seeds", then a number until it is
-/// not taken.
-pub(crate) fn wallet_name(n: usize, taken: impl Fn(&str) -> bool) -> Text {
-    let base = if n == 1 {
-        EN.seeds_typed_seed
-    } else {
-        EN.seeds_typed_seeds
-    };
-    std::iter::once(Text::of(base))
-        .chain((2..).map(|k| Text::of(&format!("{base} {k}"))))
-        .find(|x| !taken(x))
-        .unwrap_or_else(|| Text::of(base))
-}
-
-/// A wallet policy refusal in words, from the strings.
-pub(crate) fn policy_text(e: &faraday_bip::policy::Error) -> Text {
-    faraday_strings::bip::policy_error(e)
-}
 
 /// Why the signing refused, in the one wording of a PSBT's refusal.
 pub(crate) fn sign_error_text(e: &faraday_psbt::Error) -> Text {

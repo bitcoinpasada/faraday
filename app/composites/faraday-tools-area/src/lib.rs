@@ -24,6 +24,7 @@ pub use asked::{Ask, Asker};
 pub use catalog::{Def, TILES, found, groups, matches, tile};
 pub use model::{Body, Model, Over};
 pub use msg::{Msg, Out, Press};
+pub use needs::Waits;
 pub use present::{body, over};
 pub use state::State;
 pub use update::Refusal;

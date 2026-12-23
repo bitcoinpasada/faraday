@@ -22,6 +22,7 @@ spec.loader.exec_module(lint)
 
 CRATE = '[package]\nname = "f"\n\n[[bin]]\nname = "decode"\npath = "fuzz_targets/decode.rs"\n'
 README = "# Fuzz\n\n## The targets\n\n| Target | Feeds |\n|---|---|\n| `decode` | the decoder |\n"
+SWEEP = '#[test]\nfn hostile_decode() {\n    sweep("decode", &[b"x"], |b| drop(b.len()));\n}\n'
 
 
 class NoCrateTests(unittest.TestCase):
@@ -59,7 +60,7 @@ class NoCrateTests(unittest.TestCase):
         for d in ("fuzz", "fuzz/faraday"):
             self.put(f"{d}/Cargo.toml", CRATE)
             self.put(f"{d}/README.md", README)
-        self.put("tools/fuzz-sweeps.missing", "decode\n")
+        self.put("core/a/tests/it/main.rs", SWEEP)
         self.assertEqual(self.run_main()[0], 0)
 
     def test_a_crate_whose_table_lacks_a_target_still_fails(self):

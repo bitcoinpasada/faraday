@@ -1083,14 +1083,7 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
                 why,
             })
         }
-        S::Closed
-        | S::Xor(_)
-        | S::Kef(_)
-        | S::Chosen(_)
-        | S::Took(_)
-        | S::Made(_)
-        | S::Unconfirmed(_)
-        | S::Swept => Route::Drop,
+        S::Closed | S::Xor(_) | S::Kef(_) | S::Chosen(_) | S::Swept => Route::Drop,
     }
 }
 

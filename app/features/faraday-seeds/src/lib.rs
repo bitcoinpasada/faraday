@@ -1,9 +1,7 @@
-//! A feature of the app: seeds to a wallet and Sweep.
+//! A feature of the app: a seed read, and Sweep.
 //! Section 09 §4.4 and §4.6, §4.7: the feature's shape.
 //!
-//! The seeds piece (`shape`, `kind`) holds the wallet's shape and its slots for the screens that
-//! draw it (Restore, Spend from a backup, Make a new wallet, child seeds); the seed passphrase
-//! sheet (`read`) asks how a seed read loads; the Sweep sheet (`sweep`) sweeps the coins of one
+//! The seed passphrase sheet (`read`) asks how a seed read loads; the Sweep sheet (`sweep`) sweeps the coins of one
 //! private key. A typed passphrase is held and filtered only by `faraday-pass-field`.
 
 #![cfg_attr(
@@ -11,13 +9,11 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-mod kind;
 mod model;
 mod msg;
 mod page;
 mod present;
 mod read;
-mod shape;
 mod state;
 mod sweep;
 mod update;
@@ -29,14 +25,12 @@ mod tests;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use kind::{MULTI, NewKind, SINGLE, normal_path};
 pub use model::Model;
-pub use msg::{Added, Chosen, Made, Msg, Out, Passphrased, Piece, Press, Scanned, Step};
+pub use msg::{Added, Chosen, Msg, Out, Passphrased, Press, Scanned, Step};
 pub use read::{
     ForSpendBackup, Opening, Problem as ReadProblem, Read, ReadAs, Sheet as ReadSheet, Source,
 };
-pub use shape::{BOX_MAX, Focus, MAX_KEYS, Shape, cosigner_key, default_m};
-pub use state::{Lacks, State, Taken, Timing};
+pub use state::{State, Taken, Timing};
 pub use sweep::{
     OutputLine, Problem as SweepProblem, Review, Sheet as SweepSheet, Signed, Stop, Sweep, Warn,
 };
