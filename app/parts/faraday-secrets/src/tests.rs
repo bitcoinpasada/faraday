@@ -256,7 +256,7 @@ fn a_visit_file_is_ticked_and_no_vault_leaves_the_secret_waiting() {
     let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
     let fx = seen(update(&mut state, Msg::Press(Press::Vault), &cx));
     assert!(fx.changes.is_empty() && state.out().is_some());
-    assert_eq!(state.answer(), Some(Answer::NoVaultOpen));
+    assert_eq!(state.answer(), Some(&Answer::NoVaultOpen));
 }
 
 /// Invariant: A message that carries a secret is withheld from the log, and the sheet's state never prints the secret.
@@ -293,6 +293,11 @@ fn held_save(state: &mut State, view: &TestView, names: &[&str]) -> Vec<ChangeFo
 
 /// Answers one write with the file it made, or a refusal: the files asked to be removed now, each
 /// with its reply.
+/// The answer a write refused by [`answered`] leaves, with the session's own reason.
+fn no_room() -> Answer {
+    Answer::OutboxRefused(Box::new(faraday_keys::Refusal::Words(Text::of("no room"))))
+}
+
 fn answered(
     state: &mut State,
     view: &TestView,
@@ -338,7 +343,7 @@ fn a_refused_outbox_write_keeps_the_secret_and_removes_what_was_written() {
     let removed = answered(&mut state, &view, next(), None);
     assert_eq!(ids(&removed), [first]);
     assert!(state.out().is_some());
-    assert_eq!(state.answer(), Some(Answer::OutboxRefused));
+    assert_eq!(state.answer(), Some(&no_room()));
     assert!(state.take_finished().is_none());
 }
 
@@ -365,7 +370,7 @@ fn a_refused_save_keeps_the_file_an_earlier_save_made() {
     let removed = answered(&mut state, &view, next(), None);
     assert_eq!(ids(&removed), [fresh]);
     assert!(state.out().is_some());
-    assert_eq!(state.answer(), Some(Answer::OutboxRefused));
+    assert_eq!(state.answer(), Some(&no_room()));
     assert!(state.take_finished().is_none());
 }
 
@@ -550,7 +555,7 @@ fn a_vault_refusal_of_the_secret_is_kept_with_its_reason() {
         let mut state = State::new();
         let _ = seen(update(&mut state, Msg::Offer(secret()), &cx));
         let _ = seen(update(&mut state, Msg::Put(Err(why)), &cx));
-        assert_eq!(state.answer(), Some(answer));
+        assert_eq!(state.answer(), Some(&answer));
         assert!(state.out().is_some(), "the secret stays on the sheet");
     }
 }

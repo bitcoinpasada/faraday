@@ -15,6 +15,7 @@ mod decode_scan;
 mod key_copy;
 mod krux_contents;
 mod lock_write;
+mod secret_saved;
 mod sweep_scan;
 mod vault_changed;
 mod vault_offers;
@@ -804,8 +805,8 @@ fn secrets_press(press: faraday_secrets::Press) -> Msg {
     Msg::Press(crate::Press::Secrets(press))
 }
 
-/// Invariant: The Secret out sheet of a seed with a codex32 set, a vault open, ticks Keep its codex32 set; Save into the vault writes the seed's record with the set while it is ticked and without it once its press unticks it.
-/// Regression: The secret sheet's Save into asked nothing, so a seed's codex32 set always went into the vault with it (main's `secret_keeps`).
+/// Invariant: The Secret out sheet of a seed with a codex32 set, a vault open, ticks Keep its codex32 set; Save into the vault writes the seed's record with the set while it is ticked and without it once its press unticks it, and once written the key is told to be in the vault, by both names.
+/// Regression: The secret sheet's Save into asked nothing, so a seed's codex32 set always went into the vault with it (main's `secret_keeps`), or the sheet closed with nothing said of where the seed went.
 /// Owner: app
 #[test]
 fn the_secret_sheets_save_into_leaves_out_what_was_unticked() {
@@ -872,11 +873,30 @@ fn the_secret_sheets_save_into_leaves_out_what_was_unticked() {
             &cx,
         ));
         assert_eq!(fx.changes.len(), 1, "untick {untick}");
-        let (any, _) = faraday_app_test::changed(fx.changes.remove(0));
+        let (any, reply) = faraday_app_test::changed(fx.changes.remove(0));
         let AnyChange::Vaults(Change::Put(put)) = any else {
             panic!("a save into the vault");
         };
         assert_eq!(put.record.field(field::KEY_CODEX32).is_some(), !untick);
+        // Once the vault has it, the key and the vault are told by name.
+        let put = faraday_kernel::vaults::Done::Put(Ok(()));
+        let (msg, _) = reply(faraday_kernel::Done::Vaults(put));
+        let fx = seen(Device::update(&mut state, msg, &cx));
+        let said: Vec<String> = fx
+            .notes
+            .iter()
+            .map(|note| {
+                view.showing(|_, show| match note.words(show) {
+                    faraday_kernel::Line::Fixed(s) => s.to_string(),
+                    faraday_kernel::Line::Filled(t) => t.as_str().to_string(),
+                })
+            })
+            .collect();
+        let name = cx.view.session.key(key).expect("the key").name.clone();
+        let vault = faraday_present::vault_put::vault_label(&cx.view)
+            .unwrap_or_else(|| faraday_text::Text::of(faraday_strings::EN.vaults_vault));
+        let told = format!("{} is in {}", name.as_str(), vault.as_str());
+        assert_eq!(said, [told]);
     }
 }
 

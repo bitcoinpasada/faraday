@@ -1,7 +1,9 @@
+use faraday_kernel::medium::Words;
 use faraday_kernel::{Line, Refused, Show, View, Worded};
 use faraday_port::values::Anchor;
 use faraday_present::Present;
 use faraday_present::aids::{Aids, Hands};
+use faraday_text::Text;
 
 use faraday_devices::Devices;
 
@@ -38,6 +40,36 @@ impl Worded for crate::Told {
             crate::Told::AnotherSeed => Line::Fixed(s.read_another_seed),
             crate::Told::NotSeedQr => Line::Fixed(s.copy_scanned_not_seedqr),
         }
+    }
+}
+
+impl Worded for crate::Saved {
+    fn words(&self, show: &Show<'_>) -> Line {
+        let s = show.strings();
+        Line::Filled(match self {
+            crate::Saved::InVault { what, vault } => {
+                Text::fill(s.secrets_saved_to_vault, &[what, vault])
+            }
+            crate::Saved::Waits {
+                names,
+                old_stays,
+                medium,
+            } => {
+                let on = Words::of(s, *medium).for_the();
+                let waits = match names.as_slice() {
+                    [name] => Text::fill(s.secrets_waits_unprotected, &[name.as_str(), on]),
+                    shares => {
+                        let n = Text::num(shares.len() as u64);
+                        Text::fill(s.convert_shares_wait, &[n.as_str(), on])
+                    }
+                };
+                if *old_stays {
+                    Text::joined(&[waits.as_str(), s.secrets_old_stays], ". ")
+                } else {
+                    waits
+                }
+            }
+        })
     }
 }
 
