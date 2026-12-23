@@ -9207,6 +9207,7 @@ fn a_flow_a_job_stands_for_is_not_listed_again() {
             .map(|going| Resuming {
                 going: *going,
                 tab: Tab::Wallets,
+                name: None,
             })
             .collect(),
         ..Jobs::default()

@@ -1564,7 +1564,7 @@ line is the product frame's, along the window's foot under any sheet (DESIGN §4
 gives `FrameModel::busy` the first running job of a kind no step flow starts (making a vault,
 loading the samples), so no line is drawn twice. A `quiet` job shows none, and so does a kind
 `help::busy` has no words for. Work that is not a job (a stick being wiped, which the disk
-process counts) is drawn by its page as `Block::Progress`, a line and the share done. While a job runs the gate refuses every press but Back,
+process counts) is drawn by its page as `Block::Progress`, a line and the share done, or where it has no count (a stick's files being written) as `Block::Working`, the line and the still indicator. While a job runs the gate refuses every press but Back,
 Cancel, Lock and what changes how the screen is drawn (03 A29), so the controls are dimmed by V11.
 
 - **Rule V27.** No feature draws a busy line or a progress bar of a job: no block of the content

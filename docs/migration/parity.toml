@@ -684,11 +684,6 @@ held = "read: core/faraday-plan/src/lib.rs, `Alone::parts` and `Alone::balance_t
 commit = "7f4a3fa23"
 held = "read: kit/faraday-atoms/src/stepper.rs, `Ui::stepper`, which draws every stepper: on the wide layout the buttons start at the larger of the usual column and the label's own width and a gap, and on a small panel the label is fitted to the room before them"
 
-# Writing a stick showed in the link colour, as if it were a tappable link.
-[[fix]]
-commit = "e00205b22"
-held = "gone: the line is the kit's `Block::Heading` (faraday-backup-flow present.rs), which takes words and no colour; the kit inks it as text (faraday-organisms content.rs, OnSurfaceVariant), and a link is a block of its own"
-
 # A word grid showed a caret in every empty cell after the one being typed into.
 [[fix]]
 commit = "1761268bd"

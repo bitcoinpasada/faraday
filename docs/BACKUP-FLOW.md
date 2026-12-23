@@ -382,8 +382,8 @@ stick of public files:
     the tap **This is {stick}**; a put-off stick that holds vaults gets
     the vault beside them, with no question, the vault being made;
   - two sticks in: "One stick at a time".
-- **Writing**: "Writing {file}", DESIGN §4.14's Progress where the write
-  goes in parts.
+- **Writing**: "Writing {file}", with DESIGN §4.14's Progress, still,
+  under it: the write has no count.
 - **Written**: "Written and checked on {label}" in `OK`, the files and
   the stick's row ticked, and each checklist item whose file it was
   ticked "Written to {stick}"; **Pull the stick**.

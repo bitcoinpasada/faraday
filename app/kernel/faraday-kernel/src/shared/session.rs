@@ -379,6 +379,9 @@ pub struct Resuming {
     pub going: Going,
     /// The destination it stands under.
     pub tab: Tab,
+    /// Its row's own name, where it is a backup left on its own: whose it is ("Backup of Savings",
+    /// "GPG key"). None for a flow its kind names.
+    pub name: Option<Text>,
 }
 
 /// The destination a flow in progress stands under.
