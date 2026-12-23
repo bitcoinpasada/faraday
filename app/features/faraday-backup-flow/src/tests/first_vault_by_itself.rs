@@ -5,6 +5,7 @@ use faraday_app_test::{TestView, seen};
 use faraday_kernel::{FlowMsg, StepFlow};
 use faraday_text::Text;
 
+use super::another_vault::bound;
 use crate::kind::{Kind, Step};
 use crate::{BackupFlow, Own};
 
@@ -43,6 +44,10 @@ fn the_first_new_vault_is_made_only_where_making_is_all_there_is() {
         let last = f.plan.vaults.last_mut().expect("a vault");
         last.existing = true;
         last.file = Some(Text::of("mine.kdbx"));
+        // Its stick was read: one that holds a vault cannot be put off.
+        for slot in &mut f.slots {
+            slot.bound = Some(bound("MINE"));
+        }
     };
     assert_eq!(made_first(&view, found), None);
     let open = TestView::device().with_open_vaults(&["Other"]);

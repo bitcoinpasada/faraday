@@ -2,13 +2,12 @@
 //! the plan is new (`docs/BACKUP-FLOW.md` §4.3), by the presses a person makes: the Pull sheet first
 //! while a stick is in.
 
-use faraday_port::event::Input;
 use faraday_present::FlowPress;
 use faraday_strings::{EN, fill};
 use faraday_vault_list::{Card, CreatePress, Press as ListPress};
 
 use super::backup_flow_make::{forward, is_own};
-use super::backup_flow_way_in::{backup_flow_page, drawn, press_the_tile, put_one_off};
+use super::backup_flow_way_in::{back_to_the_flow, drawn, press_the_tile, put_one_off};
 use super::backup_kef_paper::{plug, pull_sheet};
 use super::{Kit, Run};
 use crate::Press;
@@ -55,13 +54,7 @@ fn make_a_new_vault_opens_by_itself_once_the_stick_is_out() {
     let name = fill(EN.backup_flow_vault_n, &["1"]);
     assert!(drawn(&run, &name), "its name: {:?}", run.texts());
 
-    for _ in 0..4 {
-        if run.page() != backup_flow_page() {
-            run.input(Input::Back);
-            run.rest();
-        }
-    }
-    assert_eq!(run.page(), backup_flow_page(), "Back from the form");
+    back_to_the_flow(&mut run);
     assert!(drawn(&run, EN.backup_flow_card_vaults) && !form_up(&run));
     plug(&mut run, true);
     let make = is_own(|b| matches!(b, faraday_backup_flow::Press::Create(0)));

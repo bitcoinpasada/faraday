@@ -114,6 +114,18 @@ pub(super) fn put_one_off(run: &mut Run) {
     run.rest();
 }
 
+/// Back from Make a new vault, which opened by itself, to the flow: past the form's name card, which
+/// comes before the passphrase it opens on.
+pub(super) fn back_to_the_flow(run: &mut Run) {
+    for _ in 0..2 {
+        if run.page() != backup_flow_page() {
+            run.input(Input::Back);
+            run.rest();
+        }
+    }
+    assert_eq!(run.page(), backup_flow_page(), "Back from the form");
+}
+
 /// The Lock of the ⋮ menu, or of the power button's on a wide window; the Lock sheet's Lock where
 /// it asks first.
 pub(super) fn lock_now(run: &mut Run) {
@@ -207,9 +219,7 @@ fn every_stick_put_off_reaches_the_vaults_card() {
     );
     forward(&mut run);
     assert_ne!(run.page(), backup_flow_page(), "Make a new vault");
-    run.input(Input::Back);
-    run.rest();
-    assert_eq!(run.page(), backup_flow_page(), "Back from it");
+    back_to_the_flow(&mut run);
     assert!(drawn(&run, EN.backup_flow_card_vaults));
     forward(&mut run);
     assert!(drawn(&run, EN.backup_flow_card_vaults), "refused there");
@@ -268,9 +278,7 @@ fn change_the_plan_opens_where_and_keeps_the_sticks() {
     assert_eq!(count(&run, EN.backup_flow_figure_later), 1, "still put off");
     put_one_off(&mut run);
     forward(&mut run);
-    // Back from Make a new vault, opened by itself.
-    run.input(Input::Back);
-    run.rest();
+    back_to_the_flow(&mut run);
     run.touch(&own(B::ChangePlan));
     run.rest();
     assert!(
