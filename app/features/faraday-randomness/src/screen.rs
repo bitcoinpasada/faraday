@@ -129,7 +129,8 @@ pub fn blocks<'s, A: Pressed>(
             .iter()
             .zip(dice_word_indices(rolls, list))
             .map(|(w, i)| Pill {
-                word: Shown::plain(*w),
+                // A passphrase's word: as secret as the rolls that spell it.
+                word: faraday_present::reveal::or_masked(None, w),
                 press: (ask.wrap)(Pad::Word(place, i)),
             })
             .collect(),

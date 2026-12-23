@@ -140,9 +140,6 @@ fn named(row: &str, b: usize, v: Option<u8>) -> Text {
     )
 }
 
-/// The working of `cell` as lines: its inputs, each naming its own
-/// cell, and the rule (§7.4). Read from the kept worksheet: opening it
-/// computes nothing.
 /// The lines of the working open, held by the flow as long as the cell is.
 pub(crate) fn lines(m: &Make) -> Vec<SecretText> {
     let (Some(cell), Some(work)) = (m.cell(), m.work()) else {
@@ -154,6 +151,9 @@ pub(crate) fn lines(m: &Make) -> Vec<SecretText> {
         .collect()
 }
 
+/// The working of `cell` as lines: its inputs, each naming its own
+/// cell, and the rule (§7.4). Read from the kept worksheet: opening it
+/// computes nothing.
 fn working(m: &Make, work: &WorkSet, cell: Cell) -> Vec<Text> {
     match cell {
         Cell::Given { sheet, b } => given_working(m, work, usize::from(sheet), usize::from(b)),

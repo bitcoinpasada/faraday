@@ -66,8 +66,8 @@ impl State {
         }
     }
 
-    /// Whether typing goes to the roller's number of rolls: the one part of the entry whose keys
-    /// come by the page, the rolls' box having its own route.
+    /// Whether typing goes to the roller's number of rolls, for the page's keys that no box of the
+    /// entry took by its own route.
     #[must_use]
     pub fn count_typed(&self) -> bool {
         self.focus == Some(Part::Rolls)

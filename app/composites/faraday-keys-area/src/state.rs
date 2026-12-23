@@ -128,7 +128,7 @@ impl State {
     }
 
     /// Whether the page's keys go to the dice entry on the Krux tool's card: to its number of
-    /// rolls. The rolls' own box takes its keys by its own route.
+    /// rolls. Its boxes take their keys by their own route; these are the ones no box took.
     #[must_use]
     pub fn krux_rolling(&self) -> bool {
         self.krux.inner().rolling() && self.krux_dice.count_typed()

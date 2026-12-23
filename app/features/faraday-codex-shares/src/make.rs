@@ -508,6 +508,12 @@ impl Make {
         &self.lines
     }
 
+    /// The open cell's working is closed, and its words wiped with it.
+    fn close_cell(&mut self) {
+        self.cell = None;
+        self.cell_lines.clear();
+    }
+
     /// The working of the open cell, in words.
     pub(crate) fn cell_lines(&self) -> &[SecretText] {
         &self.cell_lines
@@ -864,7 +870,7 @@ impl Make {
                     self.cell = Some(*cell);
                 }
             }
-            Press::CellClose => self.cell = None,
+            Press::CellClose => self.close_cell(),
             Press::CellStep(d) => {
                 if let Some(n) = self.cell.and_then(|c| self.neighbour(c, *d)) {
                     self.cell = Some(n);
@@ -925,7 +931,7 @@ impl Make {
                 self.mask();
             }
             self.open = Some(card);
-            self.cell = None;
+            self.close_cell();
         }
     }
 
@@ -937,14 +943,14 @@ impl Make {
         }
         self.open = Some(card);
         self.note = None;
-        self.cell = None;
+        self.close_cell();
     }
 
     /// The values masked by the Eye: a working shows values, so it closes too.
     pub(crate) fn mask_values(&mut self) {
         if self.eye_offered() {
             self.hidden = true;
-            self.cell = None;
+            self.close_cell();
         }
     }
 
@@ -956,7 +962,7 @@ impl Make {
     /// The flow is left or put aside: the sheets are masked (§6.4.6).
     pub fn mask(&mut self) {
         self.hidden = true;
-        self.cell = None;
+        self.close_cell();
     }
 
     /// The cell `d` places along the row of `cell`, if there is one.
@@ -1007,7 +1013,7 @@ impl Make {
         self.done[usize::from(card.index())] = true;
         self.open = Some(next);
         self.note = None;
-        self.cell = None;
+        self.close_cell();
     }
 
     /// Whether the open card's Continue would do anything now: the Identifier card's needs a

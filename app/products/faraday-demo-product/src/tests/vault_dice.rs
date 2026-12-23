@@ -156,6 +156,9 @@ fn the_number_of_rolls_typed_is_shown_and_rolled() {
     for size in [(1024, 600, 170), (480, 640, 286)] {
         let mut run = at_the_dice(size);
         press(&mut run, create(CreatePress::Pad(Pad::Roller(Act::Count))));
+        // The keyboard on screen draws a 7 of its own: one more is the field's.
+        let sevens = |run: &mut Run| run.texts_now().iter().filter(|t| *t == "7").count();
+        let before;
         if size.0 == 480 {
             let seven = |p: &Press| {
                 matches!(p, Press::Vaults(faraday_vaults::Press::List(List::Flow(
@@ -166,13 +169,16 @@ fn the_number_of_rolls_typed_is_shown_and_rolled() {
                 run.touch(&Press::App(faraday_online::Press::Keyboard));
                 run.rest();
             }
+            before = sevens(&mut run);
             run.touch_where(&seven);
         } else {
+            before = sevens(&mut run);
             run.input(Input::Key(Key::Char('7')));
         }
         run.rest();
-        assert!(
-            run.texts_now().iter().any(|t| t == "7"),
+        assert_eq!(
+            sevens(&mut run),
+            before + 1,
             "the number at {size:?}: {:?}",
             run.texts_now()
         );

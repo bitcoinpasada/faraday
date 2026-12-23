@@ -2120,8 +2120,7 @@ person chose is kept for the process; the sample's own scheme (2 of 3,
 - `faraday-core`: a new area folder, faraday/faraday-core/src/codex32/
   (new), mod.rs (the flow's state, §6 and §8), screen.rs (its cards)
   and dice_screen.rs (the dice chooser, the pad of N faces, the
-  booklet's dice sheet; each die's two rolls are in
-  `fresh/roller/five_screen.rs`, which the roller draws too),
+  booklet's dice sheet),
   named in `lib.rs`'s code map (F74). Add a key's form keeps its place in
   `forms.rs`; the tick and `?` are there.
 - `faraday-starter`: `template.rs` gains the Form row and the codex32
@@ -2171,8 +2170,7 @@ for a string's boxes and the translation worksheet; `codex32_cell`,
 the checksum worksheet; `CODEX32_STRING_NUMBER` for the numbers over a
 string's boxes; and the dice sheet's: `CODEX32_TRACK_*`, `CODEX32_FREE_*`,
 `CODEX32_HEX_*`, the booklet's track geometry in units of its diamond's
-half-diagonal; `CODEX32_TREE_LEVEL`, its level over its leaf pitch;
-`ROLLER_PAIR_*`, each die's two rolls);
+half-diagonal; `CODEX32_TREE_LEVEL`, its level over its leaf pitch);
 the PDF's in `pdf.rs`'s own constants as the SeedQR grid's are.
 
 ### 13.5 Tests of the cryptography

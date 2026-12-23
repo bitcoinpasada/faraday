@@ -1075,7 +1075,7 @@ pub static BLOCKS: &[Block] = &[
         standards: &[p("Booklet dice de-biasing, codex32 booklet SSS32.ps of 2023-03-07, Dice De-biasing Worksheet, Convention")],
         implementation: &[p("Faraday's code: core/faraday-entropy: Each die gives one bit by comparing its second value with its first, a die with equal values is rolled twice again, and the five bits walk the booklet's tree to a character; dice of 2 to 20 faces are read by the same comparison.")],
         checked: &[w("not checked against vectors"), m("core/faraday-entropy/src/booklet.rs::a_character_made_in_the_booklets_order"), m("core/faraday-entropy/src/booklet.rs::all_32_paths_reach_the_booklets_leaf"), m("core/faraday-entropy/src/booklet.rs::a_twenty_faced_die_reads_by_the_same_comparison"), w("no fuzz target: Takes single die faces from a pad")],
-        cross_check: CrossCheck::Not("not cross-checked: Faraday's own reading of the booklet's dice worksheet; no other implementation exists to check against. It is held by the frozen vectors and the Rust tests that read them"),
+        cross_check: CrossCheck::Not("not cross-checked: Faraday's own reading of the booklet's dice worksheet; no other implementation exists to check against. It is held by its Rust tests"),
         independence: &[],
         code: &[c("core/faraday-entropy/src/booklet.rs", "BookletChar::push")],
         secret: &[p("none: no secret leaves faraday-keys"), w("not stated by the library."), p("Rolls are secret while a character is made; the character's buffer is erased when dropped.")],

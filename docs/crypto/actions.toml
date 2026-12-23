@@ -3993,7 +3993,7 @@ tests = [
   "core/faraday-entropy/src/booklet.rs::all_32_paths_reach_the_booklets_leaf",
   "core/faraday-entropy/src/booklet.rs::a_twenty_faced_die_reads_by_the_same_comparison",
 ]
-not_crosschecked = "Faraday's own reading of the booklet's dice worksheet; no other implementation exists to check against. It is held by the frozen vectors and the Rust tests that read them."
+not_crosschecked = "Faraday's own reading of the booklet's dice worksheet; no other implementation exists to check against. It is held by its Rust tests."
 fuzz_none = "Takes single die faces from a pad."
 
 [action.secrets]

@@ -213,15 +213,19 @@ impl Feature for Keys {
                 route::<Bip85>(&mut state.bip85, m, cx).lift(Msg::Bip85, bip85_out)
             }),
             Msg::Convert(m) => when(built::CONVERT, || {
-                // The identifiers only this composite knows of, for the set a draw makes.
-                let others = FlowMsg::Own(faraday_convert::Own::Others(
-                    form_identifier(state)
-                        .into_iter()
-                        .chain(state.planned.iter().copied())
-                        .collect(),
-                ));
-                // quiet: what is lent asks nothing.
-                let _ = route::<Convert>(&mut state.convert, others, cx);
+                // The identifiers only this composite knows of, for the set a draw makes: ahead of
+                // the messages that can make one, and of no other, as a flow's own message ends
+                // the way forward again (03 §9), which these two end themselves.
+                if matches!(m, FlowMsg::Own(_) | FlowMsg::Forward) {
+                    let others = FlowMsg::Own(faraday_convert::Own::Others(
+                        form_identifier(state)
+                            .into_iter()
+                            .chain(state.planned.iter().copied())
+                            .collect(),
+                    ));
+                    // quiet: what is lent asks nothing.
+                    let _ = route::<Convert>(&mut state.convert, others, cx);
+                }
                 route::<Convert>(&mut state.convert, m, cx).lift(Msg::Convert, convert_out)
             }),
             Msg::Vanity(m) => when(built::VANITY, || {
@@ -854,7 +858,8 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             Msg::KeyGen(FlowMsg::Own(faraday_keygen::Own::Key(key))),
             cx,
         ),
-        // The dice entry's number of rolls has no route of its own; Escape is not its key.
+        // The dice entry's number of rolls takes its keys by its own route while it is drawn; the
+        // rest come here. Escape is not its key.
         Page::KefTool if state.krux_rolling() && key != Key::Escape => {
             Keys::update(state, Msg::KruxDice(faraday_randomness::Msg::Key(key)), cx)
         }

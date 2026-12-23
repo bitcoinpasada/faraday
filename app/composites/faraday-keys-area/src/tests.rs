@@ -654,6 +654,82 @@ fn a_message_reaches_convert_and_a_lock_wipes_it() {
     assert!(state.convert.inner().shown().is_none());
 }
 
+/// Invariant: On Convert a seed, Back from To and then the mouse's forward button is on To again.
+/// Regression: The keys area sent Convert the identifiers other sets carry ahead of every message, and the flow forgot the step Back had left, so the forward button did nothing (the commit that fixed it).
+/// Owner: app
+#[test]
+fn forward_again_after_back_reopens_converts_step() {
+    use faraday_convert::Step as At;
+    use faraday_kernel::StepFlow as _;
+    let view = TestView::device().with_key(faraday_testkit::TestSeed {
+        name: "Test key",
+        words: CONVERT_WORDS,
+    });
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    let key = cx.view.session.keys().all().next().expect("a key");
+    let press = faraday_convert::Press::Key(key.fingerprint);
+    let own = Msg::Convert(FlowMsg::Own(faraday_convert::Own::Press(press)));
+    let _ = settle(&mut state, own, &cx);
+    if state.convert.inner().at() == At::From {
+        let _ = settle(&mut state, Msg::Convert(FlowMsg::Forward), &cx);
+    }
+    assert_eq!(state.convert.inner().at(), At::To);
+    let _ = settle(&mut state, Msg::Convert(FlowMsg::Back), &cx);
+    assert_eq!(state.convert.inner().at(), At::From);
+    let _ = settle(&mut state, Msg::Convert(FlowMsg::ForwardAgain), &cx);
+    assert_eq!(state.convert.inner().at(), At::To);
+}
+
+/// Invariant: A codex32 set Convert a seed makes through the keys area whose draw lands on an identifier the backup in progress places takes another.
+/// Regression: Nothing gave Convert the plan's identifiers, so the shares of the two sets carried one name and could be mixed (main d3498f6d9)
+/// Owner: app
+#[test]
+fn a_set_convert_makes_takes_no_identifier_of_the_plan() {
+    use faraday_convert::{Own as Made, Press as To, Target};
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_testkit::TestSeed {
+            name: "Test key",
+            words: CONVERT_WORDS,
+        });
+    let cx = view.ctx();
+    let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+    state.plan_carries(vec![*b"name"]);
+    let key = cx.view.session.keys().all().next().expect("a key");
+    let own = |own| Msg::Convert(FlowMsg::Own(own));
+    let codex32 = To::To(Target::Codex32.place());
+    for press in [To::Key(key.fingerprint), codex32, To::K(1), To::N(1)] {
+        let _ = settle(&mut state, own(Made::Press(press)), &cx);
+    }
+    // The draw: a 16-byte share's symbols, then five bits each that spell `name`.
+    let mut asked = seen(Keys::update(
+        &mut state,
+        Msg::Convert(FlowMsg::Forward),
+        &cx,
+    ));
+    let need = faraday_bip::codex32::symbols_for(16);
+    let mut bytes = vec![7u8; faraday_keys::codex32_random_len(2)];
+    bytes[need..need + 4].copy_from_slice(&[19, 29, 27, 25]);
+    let drawn = faraday_kernel::session::Done::Draw(Ok(faraday_port::bytes::Bytes::new(bytes)));
+    assert_eq!(asked.changes.len(), 1, "one draw");
+    let answer = faraday_app_test::done(
+        asked.changes.remove(0),
+        faraday_kernel::Done::Session(drawn),
+    );
+    let _ = settle(&mut state, answer, &cx);
+    let outs = settle(&mut state, own(Made::Press(To::Show)), &cx);
+    let [Out::Reveal(gate)] = outs.as_slice() else {
+        panic!("one reveal asked");
+    };
+    let _ = settle(&mut state, Msg::Cleared(*gate), &cx);
+    let shown = state.convert.inner().shown().expect("a share is shown");
+    let share = &shown[shown.find("ms1").expect("a codex32 string")..];
+    let share = faraday_bip::codex32::Codex32::parse(share).expect("a share");
+    assert_eq!(share.threshold(), 2);
+    assert_ne!(share.identifier(), *b"name");
+}
+
 /// Invariant: Convert's Save reaches the device composite as the keys area's own Secret out, carrying the secret under Convert's file name, and the value stays in Convert.
 /// Regression: The keys area dropped Convert's offer (a missing arm), so Save did nothing on the device.
 /// Owner: app
