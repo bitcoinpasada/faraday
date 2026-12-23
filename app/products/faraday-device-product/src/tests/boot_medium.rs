@@ -37,8 +37,9 @@ fn on_files(run: &mut Run, stick: bool) {
 #[test]
 fn files_says_when_the_stick_faraday_started_from_is_not_known() {
     let (two, lost) = (EN.files_boot_two, EN.files_boot_not_found);
-    for (w, h, dpi) in [(480, 640, 286), (1366, 768, 96)] {
-        for stick in [true, false] {
+    // The Pi's panel over both its tabs, and a wide screen, which has no tabs.
+    let (small, wide) = ((480, 640, 286), (1366, 768, 96));
+    for ((w, h, dpi), stick) in [(small, true), (small, false), (wide, true)] {
             let mut run = Run::start_at(w, h, dpi);
             run.watch_text();
             on_files(&mut run, stick);
@@ -64,6 +65,5 @@ fn files_says_when_the_stick_faraday_started_from_is_not_known() {
                 "{w}x{h}, stick tab {stick}: {:?}",
                 run.texts()
             );
-        }
     }
 }

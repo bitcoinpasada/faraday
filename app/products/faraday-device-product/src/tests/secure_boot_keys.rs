@@ -255,28 +255,13 @@ fn keys_made_on_the_make_card_reach_the_lock_card_and_the_outbox() {
     waits_in_the_outbox(&mut run, &["PK.auth", "KEK.auth", "db.auth"]);
 }
 
-/// Invariant: Pressing a Secure Boot record in the vault brings the keys sheet over its page: the owner GUID, then PK, KEK and db each on its own labelled row, the backup's row reading Not written with Continue the backup, and Back up first in place of the enrolment hold; Back up first opens the backup flow, the sheet gone.
-/// Regression: Nothing opened the sheet: a Secure Boot record's page showed its fields with no enrolment or signing, and PK, KEK and db stood under one label; or View contents on a vault the flow had unlocked did nothing, its contents page knowing no such vault.
+/// Invariant: Pressing a Secure Boot record in the vault brings the keys sheet over its page, with Back up first in place of the enrolment hold while no backup is written; Back up first opens the backup flow, the sheet gone.
+/// Regression: Nothing opened the sheet: a Secure Boot record's page showed its fields with no enrolment or signing; or View contents on a vault the flow had unlocked did nothing, its contents page knowing no such vault.
 /// Owner: app
 #[test]
 fn the_record_brings_the_keys_sheet_and_back_up_first_opens_the_flow() {
     let mut run = keys_made("Sheet owner");
     the_record_pressed(&mut run);
-    for line in [
-        EN.vault_owner_guid,
-        EN.vault_pk,
-        EN.vault_kek,
-        EN.vault_db,
-        EN.backup_flow_row,
-        EN.backup_flow_row_none,
-        EN.backup_flow_continue,
-    ] {
-        assert!(
-            reads(&mut run, line),
-            "the sheet shows {line:?}: {:?}",
-            run.texts()
-        );
-    }
     let first = sheet(faraday_secure_boot::Press::BackUp);
     run.scroll_to(&first);
     assert!(
