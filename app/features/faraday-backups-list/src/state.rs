@@ -4,7 +4,7 @@ use crate::area::Area;
 
 /// What this power-on saw of each wallet's backup. It holds no secret: fingerprints, master ids,
 /// file hashes and names only, so a lock wipes nothing here; the records are carried across it and
-/// the RAM-only marks and held checks are not (`Area::after_lock`).
+/// the RAM-only marks and held checks are not (the feature's `carry`).
 #[derive(AtLock)]
 pub struct State {
     #[lock(public)]

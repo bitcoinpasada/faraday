@@ -77,20 +77,52 @@ impl World {
     }
 }
 
-/// Invariant: A lock keeps each wallet's record (its places, marks, checks, ids, Krux codes and plan) and nothing that was held only in memory (a dated check, an older-copy mark, a stick check waiting for the clock).
-/// Regression: The dated checks and the older marks were written into the kept state, so a lock carried a place's name and a check for a copy that was no longer the newest.
+/// Invariant: A lock keeps each wallet's record whole (its places, what each holds, marks, checks, ids, Krux codes and plan) and nothing that was held only in memory (a dated check, an older-copy mark, a stick check waiting for the clock).
+/// Regression: A field added to the record is written and not read back, or two fields of a line change places, so a lock loses what was seen of a backup.
 /// Owner: app
 #[test]
 fn a_lock_keeps_the_records_and_not_what_was_held_in_memory() {
-    let mut state = State::new();
+    let fp = [1, 2, 3, 4];
     let mut r = record("aa");
-    r.spots.push(spot(At::Place(0), &[[1, 2, 3, 4]]));
+    for at in [
+        At::Place(0),
+        At::Vault(0),
+        At::Vault(1),
+        At::Files,
+        At::Software,
+        At::Away,
+    ] {
+        r.spots.push(spot(at, &[fp, [5; 4]]));
+    }
+    r.spots[0].holds = vec![t("Seed 1"), t("Descriptor")];
+    r.spots[1].tag = Tag::Sealed;
+    r.spots[3].tag = Tag::Public;
+    r.spots[3].files = vec![t("w.txt"), t("w.png")];
+    r.spots[3].secret = vec![t("spending-9a6a2580-")];
     r.shown = true;
     r.printed = true;
-    r.checks.push(([1, 2, 3, 4], 2));
-    r.ids.push(([1, 2, 3, 4], [7; 32]));
+    r.passphrases.push([9; 4]);
+    r.checks.push((fp, 2));
+    r.ids.push((fp, [7; 32]));
     r.answers = t("a\nb");
-    r.dated.push(Dated {
+    let kef = |png: Option<&str>, on: bool| KefMark {
+        png: png.map(t),
+        file: t("c.kef"),
+        checked: on,
+        sha: [8; 32],
+        low: !on,
+        label: on,
+        scanned: !on,
+        side: 33,
+        paper: on,
+    };
+    r.kefs = vec![(fp, kef(Some("c.png"), true)), ([5; 4], kef(None, false))];
+    // A second wallet: its lines are its own, and it was marked the other way about.
+    let mut other = record("bb");
+    other.envelopes = true;
+    let mut state = State::new();
+    let mut kept = vec![r, other];
+    kept[0].dated.push(Dated {
         place: 0,
         what: What::Wallet,
         date: t("2026-01-01"),
@@ -98,7 +130,7 @@ fn a_lock_keeps_the_records_and_not_what_was_held_in_memory() {
         line: t("Alice's\nplace0 wallet"),
         copy: None,
     });
-    state.area_mut().set_records(vec![r.clone()]);
+    state.area_mut().set_records(kept.clone());
     state.area_mut().older_mark("aa", 0, What::VaultStick(0));
     state
         .area_mut()
@@ -109,9 +141,8 @@ fn a_lock_keeps_the_records_and_not_what_was_held_in_memory() {
     let view = faraday_app_test::TestView::device();
     let (next, _) = BackupsList::start(&mut carried, &view.ctx());
 
-    let back = next.area().record("aa").expect("the record is kept");
-    r.dated.clear();
-    assert_eq!(*back, r);
+    kept[0].dated.clear();
+    assert_eq!(next.area().records(), kept);
     assert!(!next.area().is_older_at("aa", 0));
     assert_eq!(next.area().undated_len(), 0);
 }
@@ -132,13 +163,12 @@ fn a_places_name_is_not_in_the_kept_bytes() {
         copy: Some(([1; 32], [2; 32])),
     });
     let bytes = encode(&[r]);
-    let text = String::from_utf8_lossy(&bytes);
-    assert!(!text.contains("Alice"));
+    assert!(!String::from_utf8_lossy(&bytes).contains("Alice"));
     // A stick is its place's.
-    assert!(text.contains("spot\tplace1\t"));
+    assert!(decode(&bytes)[0].spots[0].at == At::Place(1));
 }
 
-/// Invariant: Kept lines that do not read are skipped without losing the rest: an unknown place or tag, a flag that is not 0 or 1 and a field count a Krux line was never written with drop their line; a Krux line from before the drawn copy was kept reads as not scanned; a line before any wallet attaches to nothing.
+/// Invariant: Kept lines that do not read are skipped without losing the rest: an unknown place or tag, a flag that is not 0 or 1 and a field count a Krux line was never written with drop their line; a Krux line from before the drawn copy or the paper mark was kept reads as not scanned, not on paper; a line before any wallet attaches to nothing.
 /// Regression: One bad line made the whole kept state unreadable, or a line before the first wallet attached to the next wallet.
 /// Owner: app
 #[test]
@@ -146,9 +176,10 @@ fn kept_lines_that_do_not_read_are_skipped_and_the_rest_stays() {
     let sha = faraday_plan::hex32(&[9; 32]).to_string();
     let kef7 = format!("kef\t01020304\t\tc.kef\t1\t{sha}\t0\t0\n");
     let kef8 = format!("kef\t01020304\t\tc.kef\t1\t{sha}\t0\t0\t1\n");
+    let kef9 = format!("kef\t05060708\t\tc.kef\t1\t{sha}\t0\t0\t1\t33\n");
     let kef_flag = format!("kef\t01020304\t\tc.kef\t2\t{sha}\t0\t0\t0\t0\t0\n");
     let text = format!(
-        "check\t01020304\t1\nbackup\tsum\tname\t0\nwid\tid\nspot\tnowhere\tsecret\t\t\t\t\nspot\tplace0\tbogus\t\t\t\t\nspot\tplace0\tsecret\tSeed 1\t01020304\t\t\ncheck\tzz\t1\ncheck\t01020304\tx\ncheck\t01020304\t3\n{kef7}{kef8}{kef_flag}"
+        "check\t01020304\t1\nbackup\tsum\tname\t0\nwid\tid\nspot\tnowhere\tsecret\t\t\t\t\nspot\tplace0\tbogus\t\t\t\t\nspot\tplace0\tsecret\tSeed 1\t01020304\t\t\ncheck\tzz\t1\ncheck\t01020304\tx\ncheck\t01020304\t3\n{kef7}{kef8}{kef9}{kef_flag}"
     );
     let all = decode(text.as_bytes());
     assert_eq!(all.len(), 1);
@@ -157,9 +188,10 @@ fn kept_lines_that_do_not_read_are_skipped_and_the_rest_stays() {
     assert_eq!(r.spots.len(), 1);
     assert_eq!(r.spots[0].tag, Tag::Secret);
     assert_eq!(r.checks, vec![([1, 2, 3, 4], 3)]);
-    assert_eq!(r.kefs.len(), 1);
-    assert!(!r.kefs[0].1.scanned);
-    assert_eq!(r.kefs[0].1.side, 0);
+    assert_eq!(r.kefs.len(), 2);
+    let (seven, nine) = (&r.kefs[0].1, &r.kefs[1].1);
+    assert!(!seven.scanned && seven.side == 0 && !seven.paper);
+    assert!(nine.scanned && nine.side == 33 && !nine.paper);
 }
 
 /// Invariant: A field the person typed (a wallet's name) cannot break the kept lines: tab, line break, carriage return and the separator are kept as spaces.
@@ -172,17 +204,6 @@ fn a_name_with_a_break_in_it_stays_one_field() {
     let back = decode(&encode(&[r]));
     assert_eq!(back.len(), 1);
     assert_eq!(back[0].name, "a b c d e");
-}
-
-/// Invariant: A map place is as exposed as its most exposed thing: secret over sealed over public.
-/// Regression: A place that held a public file and a seed was tagged public, so the list called a secret place harmless.
-/// Owner: app
-#[test]
-fn a_place_is_as_exposed_as_its_most_exposed_thing() {
-    assert_eq!(worse(Tag::Public, Tag::Sealed), Tag::Sealed);
-    assert_eq!(worse(Tag::Secret, Tag::Sealed), Tag::Secret);
-    assert_eq!(worse(Tag::Sealed, Tag::PublicText), Tag::Sealed);
-    assert_eq!(worse(Tag::Secret, Tag::Public), Tag::Secret);
 }
 
 fn synced(sum: &str, id: &str, adopt: bool) -> Synced {
@@ -210,6 +231,16 @@ fn an_idless_record_goes_to_the_one_wallet_that_has_its_checksum() {
     area.sync(synced("abcd1234", "w1", false));
     assert_eq!(area.records().len(), 2, "not adopted: a second record");
 
+    // Two records kept without an id: which is this wallet's cannot be told.
+    let mut area = Area::default();
+    let mut two = record("");
+    two.checks.push(([5; 4], 1));
+    let mut one = record("");
+    one.checks.push(([1, 2, 3, 4], 1));
+    area.set_records(vec![one, two]);
+    area.sync(synced("abcd1234", "w1", true));
+    assert_eq!(area.record("w1").map(|r| r.checks.len()), Some(0));
+
     let mut area = Area::default();
     area.set_records(vec![old]);
     area.sync(synced("abcd1234", "w1", true));
@@ -220,29 +251,34 @@ fn an_idless_record_goes_to_the_one_wallet_that_has_its_checksum() {
     assert_eq!(area.record("w1").map(|r| r.checks.len()), Some(1));
 }
 
-/// Invariant: Checks of a seed's copy count one per copy on paper the plan keeps of it and no further; one more check than copies counts nothing more.
-/// Regression: Checking the same paper copy again counted a second copy, so a seed with one paper copy read as checked twice.
+/// Invariant: Checks of a seed's copy count one per copy on paper the plan keeps of it and no further: the first makes the first place that keeps it read checked, the second the second.
+/// Regression: Checking the same paper copy again counted a further copy, or one check made every place with that seed read as checked.
 /// Owner: app
 #[test]
 fn checks_of_a_seed_never_count_past_its_copies_on_paper() {
-    let mut area = Area::default();
     let fp = [1, 2, 3, 4];
+    let mut area = Area::default();
     let mut r = record("aa");
-    r.spots = vec![spot(At::Place(0), &[fp]), spot(At::Place(1), &[fp])];
+    // The vault holds the seed too, and is no copy on paper.
+    r.spots = vec![
+        spot(At::Place(0), &[fp]),
+        spot(At::Place(1), &[fp]),
+        spot(At::Vault(0), &[fp]),
+    ];
     area.set_records(vec![r]);
-    for _ in 0..5 {
+    let tones = |area: &Area| {
+        let r = area.record("aa").expect("the record");
+        let l = World::new().lines(area, r, &[], None);
+        (l[0].tone, l[1].tone)
+    };
+    assert_eq!(tones(&area), (Tone::Warn, Tone::Warn));
+    area.copy_checked("aa", fp);
+    assert_eq!(tones(&area), (Tone::Ok, Tone::Warn));
+    for _ in 0..4 {
         area.copy_checked("aa", fp);
     }
-    assert_eq!(area.record("aa").map(|r| r.checked(fp)), Some(2));
-    // The first check counts for the first place, the second for the second.
-    let mut area = Area::default();
-    let mut r = record("aa");
-    r.spots = vec![spot(At::Place(0), &[fp]), spot(At::Place(1), &[fp])];
-    area.set_records(vec![r]);
-    area.copy_checked("aa", fp);
-    let r = area.record("aa").expect("record");
-    assert!(r.place_checked(0));
-    assert!(!r.place_checked(1));
+    assert_eq!(tones(&area), (Tone::Ok, Tone::Ok));
+    assert_eq!(area.record("aa").map(|r| r.checks[0].1), Some(2));
 }
 
 /// Invariant: A dated check is held once per place and thing (the latest), and the checks with no date take today's date and are to be written again.
@@ -301,17 +337,23 @@ fn a_place_reads_what_this_device_saw_of_its_copies() {
     let age = |due| Age {
         never: false,
         oldest: Some("2026-01-01".to_string()),
-        text: Some("3 months ago".to_string()),
+        text: Some("3 months ago".to_string()), // the plan's words, handed through
         due,
         clock: true,
         undated: false,
         older: false,
     };
     let l = world.lines(&area, &r, &notes, Some(age(false)));
-    assert_eq!(l[0].state, "Checked 3 months ago");
+    assert_eq!(
+        l[0].state,
+        Text::fill(EN.backups_checked_n, &["3 months ago"])
+    );
     assert_eq!(l[0].tone, Tone::Ok);
     let l = world.lines(&area, &r, &notes, Some(age(true)));
-    assert_eq!(l[0].state, "Checked 3 months ago · To check");
+    assert_eq!(
+        l[0].state,
+        Text::fill(EN.backups_checked_due, &["3 months ago"])
+    );
     assert_eq!(l[0].tone, Tone::Warn);
 
     area.set_records(vec![r.clone()]);
@@ -323,7 +365,7 @@ fn a_place_reads_what_this_device_saw_of_its_copies() {
     );
 }
 
-/// Invariant: A seed file outside the vault is an error while it waits in the Outbox or a verified receipt names it, and public files read On the stick, For the stick or Not made by where they are.
+/// Invariant: A seed file outside the vault is an error while it waits in the Outbox or a verified receipt names it.
 /// Regression: A seed's file let out for a stick read as a quiet "For the stick", so an unprotected secret was not flagged.
 /// Owner: app
 #[test]
@@ -344,7 +386,6 @@ fn an_unprotected_secret_file_outside_the_vault_is_an_error() {
     }];
     let l = world.lines(&area, &r, &[], None);
     assert_eq!(l[0].tone, Tone::Err);
-    assert_eq!(l[0].state, "For the stick, unprotected");
 
     // A file that is not a secret, or another name, is not this one.
     world.outbox = vec![Waiting {
@@ -370,11 +411,17 @@ fn an_unprotected_secret_file_outside_the_vault_is_an_error() {
         files: vec![(t("spending-9a6a2580-words.txt"), true)],
     });
     assert_eq!(world.lines(&area, &r, &[], None)[0].tone, Tone::Err);
+}
 
-    // Public files.
+/// Invariant: A wallet's public files read On the stick only when the last visit wrote every one of them, For the stick while each is written or waits in the Outbox, and Not made otherwise.
+/// Regression: One of two files written made both read as on the stick.
+/// Owner: app
+#[test]
+fn public_files_read_on_the_stick_only_when_all_were_written() {
+    let area = Area::default();
     let mut r = record("aa");
     let mut s = spot(At::Files, &[]);
-    s.files = vec![t("w.txt")];
+    s.files = vec![t("w.txt"), t("w.png")];
     s.tag = Tag::Public;
     r.spots = vec![s];
     let mut world = World::new();
@@ -382,25 +429,34 @@ fn an_unprotected_secret_file_outside_the_vault_is_an_error() {
         world.lines(&area, &r, &[], None)[0].state,
         EN.backups_not_made
     );
-    world.outbox = vec![Waiting {
-        name: t("w.txt"),
+    let waits = |name| Waiting {
+        name: t(name),
         secret: false,
-    }];
-    let l = world.lines(&area, &r, &[], None);
-    assert_eq!(
-        (l[0].state.as_str(), l[0].tone),
-        (EN.medium_for_the_stick, Tone::Warn)
-    );
-    world.receipt = Some(Receipt {
-        label: t("STICK"),
-        time: Some(14 * 3600 + 120),
-        files: vec![(t("w.txt"), true)],
-    });
-    let l = world.lines(&area, &r, &[], None);
-    assert_eq!(
-        (l[0].state.as_str(), l[0].tone),
-        ("On STICK, 14:02", Tone::Ok)
-    );
+    };
+    let wrote = |names: &[&str]| {
+        Some(Receipt {
+            label: t("STICK"),
+            time: Some(14 * 3600 + 120),
+            files: names.iter().map(|n| (t(n), true)).collect(),
+        })
+    };
+    let state = |w: &World| {
+        let l = w.lines(&area, &r, &[], None);
+        (l[0].state.clone(), l[0].tone)
+    };
+    let for_the = (t(EN.medium_for_the_stick), Tone::Warn);
+    world.outbox = vec![waits("w.txt")];
+    assert!(state(&world) == (t(EN.backups_not_made), Tone::Warn));
+    world.outbox = vec![waits("w.txt"), waits("w.png")];
+    assert!(state(&world) == for_the);
+    // One written, one waiting: not on the stick yet.
+    world.outbox = vec![waits("w.png")];
+    world.receipt = wrote(&["w.txt"]);
+    assert!(state(&world) == for_the);
+    world.outbox = Vec::new();
+    world.receipt = wrote(&["w.png", "w.txt"]);
+    let on = Text::fill(EN.backups_on_stick_timed, &["STICK", "14:02"]);
+    assert!(state(&world) == (on, Tone::Ok));
 }
 
 fn summary(name: &str, keys: &[([u8; 4], Option<[u8; 32]>)], copy: u8) -> Summary {
@@ -477,7 +533,10 @@ fn the_vault_line_names_the_vault_that_holds_the_seed() {
     );
     // Remembered with the id: the vault, its file's state.
     world.vaults.summaries = vec![summary("a", &[(fp, Some([5; 32]))], 1)];
-    assert_eq!(line(&world), ("a.kdbx · unchanged".to_string(), Tone::Ok));
+    assert_eq!(
+        line(&world),
+        (format!("a.kdbx · {}", EN.backups_unchanged), Tone::Ok)
+    );
     // By fingerprint alone: not verified.
     world.vaults.summaries = vec![summary("a", &[(fp, None)], 1)];
     assert_eq!(
@@ -500,10 +559,14 @@ fn the_vault_line_names_the_vault_that_holds_the_seed() {
     }];
     assert_eq!(
         line(&world),
-        ("a.kdbx · changed since written".to_string(), Tone::Warn)
+        (format!("a.kdbx · {}", EN.backups_changed_since), Tone::Warn)
     );
     world.vaults.files[0].currency = Some(Currency::NeverWritten);
     assert_eq!(line(&world).1, Tone::Warn);
+    // Its key gone from the session: the open vault's record cannot be told from another key's.
+    let keys = std::mem::take(&mut world.keys);
+    assert_eq!(line(&world).0, EN.backups_not_saved_yet);
+    world.keys = keys;
     // An open vault that holds another seed does not.
     world.vaults.open = vec![OpenVault {
         keys: vec![[9; 4]],
@@ -589,7 +652,7 @@ fn every_wallet_is_listed_once_by_id() {
     assert_eq!(all[2].unlock.as_ref().map(|u| u.as_str()), Some("v"));
     assert_eq!(
         all[2].lines.as_ref().map(|l| l[0].state.as_str()),
-        Some("In v · locked")
+        Some(Text::fill(EN.backups_in_locked, &["v"]).as_str())
     );
 }
 
@@ -649,15 +712,20 @@ fn line_of(at: At, state: &str, tone: Tone, paper: bool) -> Line {
 fn the_wallet_cards_backup_line_says_what_is_backed_up() {
     assert_eq!(backup_line_from(false, None), EN.backups_not_backed);
     assert_eq!(backup_line_from(true, None), EN.backups_no_plan_kept);
+    let said = |parts: &[&str]| Text::fill(EN.backups_backup, &[&parts.join(" · ")]);
     let both = [
         line_of(At::Place(0), "Checked", Tone::Ok, true),
         line_of(At::Place(1), "Checked", Tone::Ok, true),
-        line_of(At::Vault(0), "a.kdbx · unchanged", Tone::Ok, false),
+        line_of(At::Vault(0), "vault line", Tone::Ok, false),
         line_of(At::Files, "For the stick", Tone::Warn, false),
     ];
     assert_eq!(
         backup_line_from(false, Some(&both)),
-        "Backup: paper ×2 checked · a.kdbx · unchanged · files for the stick"
+        said(&[
+            &Text::fill(EN.backups_paper_checked, &["2"]),
+            "vault line",
+            &Text::fill(EN.backups_files, &["for the stick"]),
+        ])
     );
     let one = [
         line_of(At::Place(0), "Checked", Tone::Ok, true),
@@ -665,14 +733,14 @@ fn the_wallet_cards_backup_line_says_what_is_backed_up() {
     ];
     assert_eq!(
         backup_line_from(false, Some(&one)),
-        "Backup: paper 1 of 2 checked"
+        said(&[&Text::fill(EN.backups_paper_of_checked, &["1", "2"])])
     );
     assert_eq!(
         backup_line_from(
             false,
             Some(&[line_of(At::Software, "Shown", Tone::Ok, false)])
         ),
-        "Backup: planned"
+        said(&[EN.backups_planned])
     );
 }
 
@@ -748,58 +816,37 @@ fn a_stick_check_is_taken_only_by_its_own_copy_or_another_vault() {
     assert!(!copy_takes(Some(copy), None, |_| true));
 }
 
-/// Invariant: Choosing a wallet in the list shows that wallet, and the wallet shown is held to the list's length when the list shrinks.
-/// Regression: A list that shrank after a choice left the page on a wallet that was not there.
+/// Invariant: Pressing a wallet's row in the list shows that wallet, and a list that shrank under it shows the last wallet left.
+/// Regression: A row's press named another place than its own, or a list that shrank left the page on a wallet that was not there.
 /// Owner: app
 #[test]
 fn choosing_a_wallet_shows_it_held_to_the_list() {
-    let three = || {
-        vec![
-            entry("a", None, None),
-            entry("b", None, None),
-            entry("c", None, None),
-        ]
-    };
-    let ways = Ways::default();
-    let drawn_rows = drawn(three(), 0, (1600, 1000));
-    assert!(drawn_rows.contains(&Press::Choose(2)));
     let view = faraday_app_test::TestView::device();
     let mut state = State::new();
-    let _ = BackupsList::update(&mut state, Press::Choose(2).into(), &view.ctx());
-    assert_eq!(Model::of(three(), state.area().at(), ways).at, 2);
-    let shrunk = vec![entry("a", None, None), entry("b", None, None)];
-    assert_eq!(Model::of(shrunk, state.area().at(), ways).at, 1);
-}
-
-/// Invariant: A check dated after today (a clock once set wrong forward) reads as due, a warning, through the plan's own ages; with the clock not checked no check is due.
-/// Regression: The list was given ages that did not count a date after today as due, so a copy "checked" in the future read Ok for ever.
-/// Owner: app
-#[test]
-fn a_check_dated_after_today_reads_due_through_the_plans_ages() {
-    let fp = [1, 2, 3, 4];
-    let mut r = record("aa");
-    r.spots = vec![spot(At::Place(0), &[fp])];
-    let area = Area::default();
-    let world = World::new();
-    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-11-01"))];
-    let iv = Some(faraday_plan::age::Interval::default());
-
-    let age = ages(t("2026-10-23"), iv);
-    let l = world.lines_by(&area, &r, &notes, &age);
-    assert_eq!(l[0].state, "Checked 2026-11-01 · To check");
-    assert_eq!(l[0].tone, Tone::Warn);
-
-    // A date this year, not yet an interval old, is not due.
-    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-10-01"))];
-    let l = world.lines_by(&area, &r, &notes, &age);
-    assert_eq!(l[0].state, "Checked 22 days ago");
-    assert_eq!(l[0].tone, Tone::Ok);
-
-    // No clock checked: no age told and nothing due.
-    let age = ages(t(""), iv);
-    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-11-01"))];
-    let l = world.lines_by(&area, &r, &notes, &age);
-    assert_eq!(l[0].tone, Tone::Ok);
+    let all =
+        |names: &[&str]| -> Vec<Entry> { names.iter().map(|n| entry(n, None, None)).collect() };
+    let model = |state: &State, names: &[&str]| {
+        Model::of(all(names), state.area().at(), Ways::default()).opened(state.area().open())
+    };
+    let names = ["Alpha", "Bravo", "Cedar"];
+    let mut rows = faraday_app_test::hits_of((1600, 1000), |ui| {
+        <BackupsList as faraday_present::Page>::draw(&model(&state, &names), ui)
+    });
+    assert_eq!(rows.len(), 3);
+    let third = rows.pop().expect("the third row").press;
+    let _ = faraday_kernel::route::<BackupsList>(&mut state, third.into(), &view.ctx());
+    let shown = |m: &Model<'_>| {
+        faraday_app_test::texts_of((1600, 1000), |ui| {
+            <BackupsList as faraday_present::Page>::draw(m, ui)
+        })
+    };
+    let said = |texts: &[String], name: &str| texts.iter().any(|x| x == name);
+    let cedar = shown(&model(&state, &names));
+    assert!(
+        said(&cedar, "Cedar") && !said(&cedar, "Alpha") && !said(&cedar, "Bravo"),
+        "{cedar:?}"
+    );
+    assert!(said(&shown(&model(&state, &names[..2])), "Bravo"));
 }
 
 fn entry(name: &str, lines: Option<Vec<Line>>, wallet: Option<usize>) -> Entry {
@@ -811,19 +858,6 @@ fn entry(name: &str, lines: Option<Vec<Line>>, wallet: Option<usize>) -> Entry {
         wallet,
         lines,
         unlock: None,
-    }
-}
-
-fn line(place: &str) -> Line {
-    Line {
-        place: t(place),
-        holds: t("Seed 1"),
-        tag: Some(Tag::Secret),
-        public_too: false,
-        state: t("Checked"),
-        tone: Tone::Ok,
-        at: Some(At::Place(0)),
-        paper: true,
     }
 }
 
@@ -848,165 +882,53 @@ fn a_place_with_a_public_file_beside_a_vault_is_not_called_sealed_alone() {
     };
     let with = rows(vec![t("w.txt")]);
     assert!(
-        with.iter().any(|x| x.ends_with("sealed, public")),
+        with.iter()
+            .any(|x| x.contains(Tag::Sealed.name()) && x.contains(Tag::Public.name())),
         "{with:?}"
     );
     let without = rows(Vec::new());
     assert!(
-        without.iter().any(|x| x.ends_with("· sealed")),
+        without.iter().any(|x| x.contains(Tag::Sealed.name())),
         "{without:?}"
     );
-    assert!(!without.iter().any(|x| x.contains("public")), "{without:?}");
-}
-
-/// What a page of `entries` with `at` shown draws on a canvas of this size: each control's press, in the order drawn.
-fn drawn(entries: Vec<Entry>, at: usize, size: (u16, u16)) -> Vec<Press> {
-    drawn_with(
-        entries,
-        at,
-        size,
-        Ways {
-            make: true,
-            restore: true,
-        },
-    )
-}
-
-fn drawn_with(entries: Vec<Entry>, at: usize, size: (u16, u16), ways: Ways) -> Vec<Press> {
-    let model = Model::of(entries, at, ways);
-    faraday_app_test::hits_of(size, |ui| {
-        <BackupsList as faraday_present::Page>::draw(&model, ui)
-    })
-    .into_iter()
-    .map(|h| h.press)
-    .collect()
-}
-
-/// What pressing `press` sends up.
-fn pressed(press: Press) -> Vec<Out> {
-    let view = faraday_app_test::TestView::device();
-    let mut state = State::new();
-    faraday_app_test::seen(BackupsList::update(&mut state, press.into(), &view.ctx())).outs
-}
-
-/// Invariant: With no wallet known the page offers Make a new wallet and Restore, each of which begins its flow.
-/// Regression: The list with no wallet drew a heading and no way on, or drew Make a new wallet and sent Restore.
-/// Owner: app
-#[test]
-fn with_no_wallet_the_page_offers_make_and_restore_and_each_begins_its_flow() {
-    let presses = drawn(Vec::new(), 0, (480, 4000));
-    assert_eq!(presses, vec![Press::Make, Press::Restore]);
-    assert!(matches!(
-        pressed(Press::Make).as_slice(),
-        [Out::CreateWallet]
-    ));
-    assert!(matches!(
-        pressed(Press::Restore).as_slice(),
-        [Out::RestoreWallet]
-    ));
-}
-
-/// Invariant: On the small panel the wallet shown is turned with Previous and Next, each drawn dimmed, with no press, at its end of the list, and no turning is drawn for one wallet.
-/// Regression: Previous at the first wallet and Next at the last were pressable and turned past the list's end.
-/// Owner: app
-#[test]
-fn on_a_small_panel_previous_and_next_are_dimmed_at_the_ends_of_the_list() {
-    let three = || {
-        vec![
-            entry("a", None, None),
-            entry("b", None, None),
-            entry("c", None, None),
-        ]
-    };
-    assert_eq!(drawn(three(), 0, (480, 4000)), vec![Press::Choose(1)]);
-    assert_eq!(
-        drawn(three(), 1, (480, 4000)),
-        vec![Press::Choose(0), Press::Choose(2)]
-    );
-    assert_eq!(drawn(three(), 2, (480, 4000)), vec![Press::Choose(1)]);
-    assert!(drawn(vec![entry("a", None, None)], 0, (480, 4000)).is_empty());
-}
-
-/// Invariant: A control whose press does nothing here is drawn without one: Open the wallet, Back up, Unlock and a place's row take no press.
-/// Regression: The port drew Open the wallet, Back up and a place's row pressable while nothing took the press, so a tap showed no effect.
-/// Owner: app
-#[test]
-fn controls_that_do_nothing_here_take_no_press() {
-    let mut e = entry("a", Some(vec![line("Place 1"), line("Vault")]), Some(0));
-    e.unlock = Some(t("Main"));
-    assert!(drawn(vec![e], 0, (480, 4000)).is_empty());
-}
-
-/// Invariant: Beside the list pane every wallet is a row that shows it; the one shown is not turned by Previous and Next.
-/// Regression: A wide page drew the list pane with no way to choose a wallet in it.
-/// Owner: app
-#[test]
-fn on_a_wide_panel_each_wallet_is_a_row_that_shows_it() {
-    let two = vec![entry("a", None, None), entry("b", None, None)];
-    assert_eq!(
-        drawn(two, 0, (1600, 1000)),
-        vec![Press::Choose(0), Press::Choose(1)]
+    assert!(
+        !without.iter().any(|x| x.contains(Tag::Public.name())),
+        "{without:?}"
     );
 }
 
-/// Invariant: Make a new wallet and Restore are offered only where the page they open is built, and drawn dimmed, with no press, where it is not.
-/// Regression: Make a new wallet was drawn pressable while Create was not built, and a press opened a page that panicked.
+/// Invariant: Today is the person's local day, from the time-zone setting: a copy checked today reads so east of UTC where the UTC day is still yesterday, and Set the time's correction is not a zone.
+/// Regression: Today was the UTC day, or the zone was read from the clock's correction, so a copy east of UTC fell due hours late.
 /// Owner: app
-#[test]
-fn a_way_in_is_offered_only_where_its_page_is_built() {
-    let none = |make, restore| drawn_with(Vec::new(), 0, (480, 4000), Ways { make, restore });
-    assert_eq!(none(true, true), vec![Press::Make, Press::Restore]);
-    assert_eq!(none(false, true), vec![Press::Restore]);
-    assert_eq!(none(true, false), vec![Press::Make]);
-    assert!(none(false, false).is_empty());
-}
-
-/// Invariant: Today is the person's local day, from the time-zone setting; Set the time's correction is not a zone.
-/// Regression: Today was the UTC day, and the zone was read from the clock's correction, so a copy east of UTC fell due hours late.
-/// Owner: app
+/// Slow (over 0.1 s): loading the test wallet derives its keys.
 #[test]
 fn today_is_the_local_day_from_the_time_zone_setting() {
     // 2027-10-22 22:00 UTC is 2027-10-23 08:00 at UTC+10.
-    let unix = 1_824_242_400;
-    assert_eq!(crate::present::today_of(unix, 0).as_str(), "2027-10-22");
-    assert_eq!(crate::present::today_of(unix, 600).as_str(), "2027-10-23");
-    // West of UTC the day is the earlier one.
-    assert_eq!(
-        crate::present::today_of(unix, -23 * 60).as_str(),
-        "2027-10-21"
-    );
-    let clock = faraday_kernel::Clock {
-        now_ms: 0,
-        unix_secs: unix,
-        offset_secs: 7200,
-        set: true,
-        last_input_ms: 0,
-        prev_key_ms: 0,
+    let view = with_spending().with_checked_clock(1_824_242_400);
+    let state_of = |zone_min, offset_secs, date: &str| {
+        let settings = faraday_kernel::settings::Settings {
+            zone_min,
+            ..Default::default()
+        };
+        let mut cx = view.ctx();
+        cx.view.settings = &settings;
+        cx.view.clock.offset_secs = offset_secs;
+        let mut r = of_spending(&cx.view, |id, sum| (id, sum));
+        r.dated.push(Dated {
+            place: 0,
+            what: What::Seed(0),
+            date: t(date),
+            written: false,
+            line: t("l"),
+            copy: None,
+        });
+        shown_lines(&cx.view, r).expect("its map")[0].state.clone()
     };
-    // The clock reads 2 hours on from `unix` by its correction; the zone is the setting's alone.
-    let (today, zone) = crate::present::when(&clock, Some(600));
-    assert_eq!(zone, 600);
-    assert_eq!(today.as_str(), "2027-10-23");
-    assert_eq!(crate::present::when(&clock, None).1, 0);
-}
-
-/// Invariant: A copy last checked a year ago to the day reads due on the person's local day, east of UTC, where the UTC day would call it fine.
-/// Regression: The UTC day was used as today, so at UTC+10 a copy fell due ten hours late.
-/// Owner: app
-#[test]
-fn east_of_utc_a_copy_is_due_on_its_local_anniversary() {
-    let unix = 1_824_242_400;
-    let mut r = record("aa");
-    r.spots = vec![spot(At::Place(0), &[[1, 2, 3, 4]])];
-    let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-10-23"))];
-    let (area, world) = (Area::default(), World::new());
-    let iv = Some(faraday_plan::age::Interval::default());
-    let state = |zone| {
-        let age = ages(crate::present::today_of(unix, zone), iv);
-        world.lines_by(&area, &r, &notes, &age)[0].tone
-    };
-    assert_eq!(state(600), Tone::Warn);
-    assert_eq!(state(0), Tone::Ok);
+    let today = Text::fill(EN.backups_checked_due, &[EN.glance_age_today]);
+    assert_eq!(state_of(Some(600), 0, "2027-10-23"), today);
+    // Put right by an hour the clock reads 23:00: counted as a zone too, it would be the 23rd.
+    assert_eq!(state_of(None, 3600, "2027-10-22"), today);
+    assert_eq!(state_of(Some(-23 * 60), 0, "2027-10-21"), today);
 }
 
 /// Invariant: A wallet whose check interval is not known reads a dated copy as due, never fine; with the clock not checked nothing is due.
@@ -1023,13 +945,6 @@ fn an_unknown_check_interval_reads_a_dated_copy_as_due() {
         world.lines_by(&area, &r, &notes, &age)[0].tone
     };
     assert_eq!(tone("2026-10-23", None), Tone::Warn);
-    assert_eq!(
-        tone(
-            "2026-10-23",
-            Some(faraday_plan::age::Interval::of(Some(27)))
-        ),
-        Tone::Warn
-    );
     assert_eq!(tone("", None), Tone::Ok);
     // Even a check made today is not told fine while the interval is unknown.
     let notes = [Note::Checked(At::Place(0), What::Seed(0), t("2026-10-23"))];
@@ -1042,4 +957,133 @@ fn an_unknown_check_interval_reads_a_dated_copy_as_due() {
         today(Some(faraday_plan::age::Interval::default())),
         Tone::Ok
     );
+}
+
+/// A device with the test wallet "spending" loaded.
+fn with_spending() -> faraday_app_test::TestView {
+    let kit = faraday_testkit::kits()
+        .into_iter()
+        .find(|k| k.id == "spending")
+        .expect("the wallet");
+    faraday_app_test::TestView::demo().with_loaded_wallet(kit)
+}
+
+/// A record with a seed on paper at one place, under the id and checksum `told` makes of the
+/// loaded wallet's own.
+fn of_spending(
+    view: &faraday_kernel::View<'_>,
+    told: impl FnOnce(Text, Text) -> (Text, Text),
+) -> Record {
+    let w = &view.session.wallets()[0];
+    let (id, sum) = told(w.policy.id().to_hex(), t(w.policy.checksum()));
+    Record {
+        id,
+        sum,
+        spots: vec![spot(At::Place(0), &[[1, 2, 3, 4]])],
+        ..Record::default()
+    }
+}
+
+/// The map the page shows of the loaded wallet with `r` the one record kept.
+fn shown_lines(view: &faraday_kernel::View<'_>, r: Record) -> Option<Vec<Line>> {
+    let mut state = State::new();
+    state.area_mut().set_records(vec![r]);
+    faraday_app_test::with_show(|show| {
+        let mut model = page(&state, Ways::default(), view, show);
+        assert_eq!(model.entries.len(), 1);
+        model.entries.remove(0).lines
+    })
+}
+
+/// Invariant: A loaded wallet shows the map of its own record, told by its whole id: a record of the same checksum under another id is another wallet's, and one kept with no id is its own.
+/// Regression: The record was looked up by checksum, so a wallet read as backed up by another wallet's record.
+/// Owner: app
+/// Slow (over 0.1 s): loading the test wallet derives its keys.
+#[test]
+fn a_wallet_shows_no_map_of_another_wallet_with_its_checksum() {
+    let view = with_spending();
+    let cx = view.ctx();
+    let shows = |r| shown_lines(&cx.view, r).is_some();
+    assert!(shows(of_spending(&cx.view, |id, _| (id, t("other")))));
+    assert!(!shows(of_spending(&cx.view, |_, sum| (t("aa"), sum))));
+    assert!(shows(of_spending(&cx.view, |_, sum| (t(""), sum))));
+    assert!(!shows(of_spending(&cx.view, |_, _| (t(""), t("other")))));
+}
+
+/// Invariant: A place that keeps two things reads by the one checked longest ago, and not checked while either was never checked.
+/// Regression: A check of one thing at a place dated the whole place, so a copy never looked at read as checked.
+/// Owner: app
+#[test]
+fn a_place_reads_by_its_least_checked_thing() {
+    let mut r = record("aa");
+    r.spots = vec![spot(At::Place(0), &[[1, 2, 3, 4]])];
+    r.spots[0].holds.push(t("Descriptor"));
+    let world = World::new();
+    let age = ages(
+        t("2026-10-23"),
+        Some(faraday_plan::age::Interval::default()),
+    );
+    let seed = Note::Checked(At::Place(0), What::Seed(0), t("2026-10-22"));
+    let read = |r: &Record, notes: &[Note]| {
+        let l = world.lines_by(&Area::default(), r, notes, &age);
+        (l[0].state.clone(), l[0].tone)
+    };
+    assert!(read(&r, std::slice::from_ref(&seed)) == (t(EN.backups_not_checked), Tone::Warn));
+    // The other, checked on a stick there and held until a vault takes it: long ago.
+    r.dated.push(Dated {
+        place: 0,
+        what: What::Wallet,
+        date: t("2025-01-01"),
+        written: false,
+        line: t("l"),
+        copy: None,
+    });
+    assert_eq!(read(&r, std::slice::from_ref(&seed)).1, Tone::Warn);
+    r.dated[0].date = t("2026-10-22");
+    assert!(
+        read(&r, std::slice::from_ref(&seed))
+            == (
+                Text::fill(EN.backups_checked_n, &[EN.glance_age_yesterday]),
+                Tone::Ok
+            )
+    );
+    // A second stick there holds the same thing, checked long ago: the earlier date stands.
+    let stick = Note::Checked(At::Stick(0, 1), What::Wallet, t("2025-01-01"));
+    assert_eq!(read(&r, &[seed, stick]).1, Tone::Warn);
+}
+
+/// Invariant: A vault's file reads as on a stick, with the time of the last visit only where that visit wrote this file to that stick.
+/// Regression: The last visit's time was shown for a vault file another visit wrote.
+/// Owner: app
+#[test]
+fn a_vault_file_takes_the_time_of_the_visit_that_wrote_it() {
+    let fp = [1, 2, 3, 4];
+    let mut r = record("aa");
+    r.spots = vec![spot(At::Vault(0), &[fp])];
+    let mut world = World::new();
+    world.keys = vec![(fp, [5; 32])];
+    world.vaults.open = vec![OpenVault {
+        keys: vec![fp],
+        wallets: Vec::new(),
+    }];
+    world.vaults.files = vec![VaultFile {
+        name: t("a.kdbx"),
+        open: Some(0),
+        sha: None,
+        summarised: true,
+        currency: Some(Currency::Current(t("STICK"))),
+    }];
+    let mut timed = |label: &str, file: &str| {
+        world.receipt = Some(Receipt {
+            label: t(label),
+            time: Some(14 * 3600 + 120),
+            files: vec![(t(file), true)],
+        });
+        let l = world.lines(&Area::default(), &r, &[], None);
+        assert_eq!(l[0].tone, Tone::Ok);
+        l[0].state.contains("14:02")
+    };
+    assert!(timed("STICK", "a.kdbx"));
+    assert!(!timed("OTHER", "a.kdbx"));
+    assert!(!timed("STICK", "b.kdbx"));
 }

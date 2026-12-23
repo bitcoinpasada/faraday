@@ -13,7 +13,7 @@ use crate::record::{CopyRead, Dated, KefMark, Record, Spot};
 pub type Held = (Text, usize, What, Text, CopyRead);
 
 /// Holds no secret (fingerprints, master ids, file hashes, names), so it is `Public`; a lock
-/// rebuilds it from the kept lines alone ([`Area::after_lock`]).
+/// rebuilds it from the kept lines alone (the feature's `start`).
 #[derive(Default, Public)]
 pub struct Area {
     at: usize,
@@ -338,17 +338,5 @@ impl Area {
                     .collect()
             })
             .unwrap_or_default()
-    }
-
-    /// What a lock carries on: the records as they are kept, and nothing of the RAM-only parts.
-    pub fn after_lock(&self) -> Area {
-        let records = crate::kept::decode(&crate::kept::encode(&self.records));
-        Area {
-            at: 0,
-            open: false,
-            records,
-            older: Vec::new(),
-            undated: Vec::new(),
-        }
     }
 }
