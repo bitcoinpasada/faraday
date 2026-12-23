@@ -155,3 +155,21 @@ fn strings_asked_to_make_more_wait_for_the_threshold_and_go_on() {
     let did = send(&mut s, Msg::Press(Press::Recover), &view);
     assert_eq!((did.keys, did.more), (1, None));
 }
+
+/// Invariant: A string an open vault keeps of the set makes the key with one typed; with Make the rest on it does not count, and the strings typed go on once they alone reach the threshold.
+/// Regression: The vault's string loaded the key at the first share typed, which closes the form, so the rest of the set was never made.
+/// Owner: app
+#[test]
+fn an_open_vaults_string_does_not_end_the_wait_for_the_rest() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(crate::tests::Shelf::of_codex32(SHARE_C)));
+    let mut s = form(&view);
+    assert_eq!(typed(&mut s, SHARE_A, &view).keys, 1, "the vault's counts");
+    let mut s = form(&view);
+    send(&mut s, Msg::Making(More::Rest, 3), &view);
+    assert_eq!(typed(&mut s, SHARE_A, &view), Did::default());
+    let strings = vec![SHARE_A.to_owned(), SECRET.to_owned()];
+    let did = typed(&mut s, SECRET, &view);
+    assert_eq!((did.keys, did.more), (0, Some((true, 3, strings, None))));
+}
