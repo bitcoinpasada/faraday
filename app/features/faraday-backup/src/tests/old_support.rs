@@ -24,6 +24,7 @@ pub(super) fn split_again(cx: &Ctx<'_>, splits: &[[[u8; 4]; 2]]) -> Run {
         let made = Own::PartsMade {
             seed: 0,
             parts: parts.to_vec(),
+            kept: Ok(()),
         };
         assert!(tell(&mut state, cx, made).notes.is_empty());
     }

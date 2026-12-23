@@ -868,6 +868,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-board",
  "faraday-boot",
  "faraday-codec",
  "faraday-crypto",
@@ -914,6 +915,7 @@ dependencies = [
  "faraday-text",
  "faraday-vault",
  "faraday-vault-contents",
+ "faraday-vault-list",
  "faraday-vault-unlock",
  "faraday-vaults",
  "faraday-wallets-area",
@@ -3390,6 +3392,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-app-test",
  "faraday-bip",
+ "faraday-board",
  "faraday-crypto",
  "faraday-intake",
  "faraday-kernel",

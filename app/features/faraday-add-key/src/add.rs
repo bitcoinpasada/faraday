@@ -140,7 +140,12 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Replace => {
             let ready = match state.clash.take() {
-                Some(clash) => state.parts.put_in_place(clash, cx),
+                Some(clash) => {
+                    let index = clash.index();
+                    let ready = state.parts.put_in_place(clash, cx);
+                    let stays = crate::wanted::stays(state, index);
+                    stays && (ready || state.wanted_string().is_some())
+                }
                 None => false,
             };
             if ready {
@@ -459,6 +464,13 @@ fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
     let form = state.form();
     let took = state.parts.take(form, state.ways.field().secret(), cx);
     state.already = matches!(took, Ok(Took::Already));
+    // The one string a backup's round asks for goes to the session as it comes in.
+    if matches!(took, Ok(Took::In | Took::Whole)) && state.wanted_string().is_some() {
+        clear_line(state, cx);
+        state.problem = None;
+        let last = state.parts.codex32().last().map(|s| s.share_index());
+        return last.is_some_and(|index| crate::wanted::stays(state, index));
+    }
     match took {
         Ok(took) => {
             clear_line(state, cx);
@@ -548,6 +560,9 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let form = state.form();
     if matches!(form, Form::Words | Form::Electrum) {
         return add_words(state, cx);
+    }
+    if state.wanted_string().is_some() {
+        return crate::wanted::give(state, cx);
     }
     if let Some(refusal) = blocked(state, &cx.view, true) {
         return Effects::none().note(refusal);

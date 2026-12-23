@@ -269,6 +269,7 @@ fn after_old_sets(old: u8) -> (Held, Run, Own) {
     let made = Own::PartsMade {
         seed: 0,
         parts: FRESH.to_vec(),
+        kept: Ok(()),
     };
     (held, state, made)
 }
@@ -284,7 +285,7 @@ fn a_saved_plan_with_room_takes_new_parts() {
     let (held, mut state, made) = after_old_sets(3);
     let view = TestView::device();
     let cx = on(&view, &held);
-    assert!(refused(&mut state, &cx, || Own::MakeParts { seed: 0 }).is_none());
+    assert!(refused(&mut state, &cx, || Own::MakeParts { seed: 0, parts: 2 }).is_none());
     assert!(tell(&mut state, &cx, made).notes.is_empty());
     let answers = state.inner().answers();
     assert_eq!(answers.old_sets(0).count(), 4);
@@ -301,7 +302,7 @@ fn a_saved_plan_at_four_old_sets_refuses_new_parts() {
     let cx = on(&view, &held);
     let before = state.inner().answers().clone();
     assert!(matches!(
-        refused(&mut state, &cx, || Own::MakeParts { seed: 0 }),
+        refused(&mut state, &cx, || Own::MakeParts { seed: 0, parts: 2 }),
         Some(Refusal::NoMoreOldParts)
     ));
     assert_eq!(tell(&mut state, &cx, made).notes.len(), 1);

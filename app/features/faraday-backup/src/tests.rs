@@ -42,6 +42,7 @@ mod old_share_destroyed;
 #[cfg(test)]
 mod old_support;
 mod paper_only_words_alone;
+mod plan_of_the_flow;
 mod plans_differ;
 // The quick paper backup's tests press the container's Continue: each file is a test file of its
 // own to the layer lints, as the crate's `#[cfg(test)]` modules are.
@@ -66,6 +67,7 @@ mod quick_support;
 #[cfg(test)]
 mod quick_wrote_refused;
 mod release_on_paper;
+mod split_parts;
 mod vault_bars;
 
 /// What the session holds: its keys and its wallets, which `TestView` leaves empty.
@@ -412,29 +414,6 @@ fn the_backup_ends_only_when_every_item_is_done() {
     }
     let outs = go_on(&mut state, &cx).outs;
     assert!(matches!(outs.as_slice(), [Out::Finished(From::Wallet)]));
-}
-
-/// Invariant: A key with no set of Seed XOR parts takes its first set into the plan, and the Seed XOR item is done only when every part of the set was typed back.
-/// Regression: The item read as done after the first part, leaving the other parts unchecked.
-/// Owner: app
-#[test]
-fn the_seed_xor_item_is_done_when_every_part_is_typed_back() {
-    let view = TestView::device();
-    let held = held("Spending", true, 0);
-    let cx = on(&view, &held);
-    let mut state = begun_run(&cx);
-    let made = Own::PartsMade {
-        seed: 0,
-        parts: vec![[1, 1, 1, 1], [2, 2, 2, 2]],
-    };
-    let _ = tell(&mut state, &cx, made);
-    let _ = go_on(&mut state, &cx);
-    assert!(items(state.inner()).contains(&Item::Parts(0)));
-    for part in [0, 1] {
-        assert!(!is_done(&state, Item::Parts(0)));
-        let _ = tell(&mut state, &cx, Own::PartChecked { seed: 0, part });
-    }
-    assert!(is_done(&state, Item::Parts(0)));
 }
 
 /// Invariant: A plan that keeps a seed nowhere is not made into a checklist.

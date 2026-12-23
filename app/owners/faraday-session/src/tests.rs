@@ -5420,12 +5420,17 @@ fn no_passphrase_key_and_no_kept_check_joins_after_the_self_test_fails() {
 
 /// A codex32 set of `seed`, split 2 of 3: its strings.
 fn codex_set(seed: &[u8], random: u8) -> Vec<String> {
+    named_set(seed, random, 7)
+}
+
+/// [`codex_set`], its identifier made of the byte `name`.
+fn named_set(seed: &[u8], random: u8, name: u8) -> Vec<String> {
     let c = faraday_app_test::test_compute();
     let mut owner = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     owner.add_seed(c, seed, "").expect("a key");
     let need = faraday_bip::codex32::symbols_for(seed.len());
     let mut bytes = vec![random; need + 4];
-    bytes[need..].fill(7);
+    bytes[need..].fill(name);
     owner
         .codex32_shares(0, 2, 3, &bytes, faraday_keys::Reveal::PaperForm)
         .expect("shares")
@@ -8764,9 +8769,15 @@ mod set_records {
             parts: vec![[3; 4], [4; 4]],
         };
         assert_eq!(
-            record(&mut state, &cx, 3, fp, SetMade::Xor(other)),
+            record(&mut state, &cx, 3, fp, SetMade::Xor(other.clone())),
             Err(RecordRefusal::Kept)
         );
+        // Make new parts replaces the set, as the person asked for it by name.
+        assert_eq!(
+            record(&mut state, &cx, 9, fp, SetMade::XorAgain(other.clone())),
+            Ok(())
+        );
+        assert_eq!(state.keys().all().next().unwrap().xor, Some(other));
         assert_eq!(
             record(
                 &mut state,

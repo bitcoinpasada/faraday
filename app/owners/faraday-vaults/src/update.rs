@@ -225,6 +225,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::CreateLeft => {
                 let alone = core::mem::take(&mut state.alone);
+                if let Some(told) = crate::flow_create::left(state) {
+                    return told.then(ended()).out(Out::UnlockLeft);
+                }
                 Effects::none().then(ended()).out(Out::VaultsBack(alone))
             }
             Msg::List(m) => {
@@ -232,6 +235,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 if matches!(
                     m,
                     faraday_vault_list::Msg::CreateThen(_)
+                        | faraday_vault_list::Msg::CreateNamed(_)
                         | faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create)
                 ) {
                     state.alone = false;
@@ -283,7 +287,15 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::Made(made) => {
                 state.alone = false;
-                made_vault(state, *made, cx)
+                match crate::flow_create::made(state, &made) {
+                    Some(told) => {
+                        let fx = made_vault(state, *made, cx);
+                        // Its one unlock goes back to the flow's page, opened or left.
+                        state.unlock_back = true;
+                        told.and(fx)
+                    }
+                    None => made_vault(state, *made, cx),
+                }
             }
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::SetupCode(ticket, text, into) => {
@@ -412,6 +424,10 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             // A tile waiting for a vault to open is not wanted once the pages are left.
             state.tile = None;
         }
+        let create = matches!(notice, Notice::Left)
+            .then(|| crate::flow_create::left(state))
+            .flatten()
+            .unwrap_or_else(Effects::none);
         // The nonce history follows the setting as it is read at each change of the choices.
         let before = state.nonces.generation();
         if matches!(
@@ -495,7 +511,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         };
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
-        setting
+        create
+            .and(setting)
             .and(read)
             .and(closed)
             .and(list)
@@ -888,6 +905,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.
         AnyChange::Vaults(Change::FlowUnlock(ask)) => crate::flow_unlock::asked(state, id, ask, cx),
+        AnyChange::Vaults(Change::FlowCreate(ask)) => crate::flow_create::asked(state, id, ask, cx),
         // A backup flow's Make: the key made, into every vault given or into none.
         AnyChange::Vaults(Change::PutEvery(every)) => {
             let (answer, told) = crate::put_every::put_every(state, every, cx);

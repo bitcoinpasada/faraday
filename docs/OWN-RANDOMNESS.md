@@ -1,7 +1,7 @@
 # Your own randomness, and the kernel's at boot
 
 **Kind:** Spec
-**Open:** main's text, not yet checked against next's features except §8.1's rows 8 to 10 and §8.2's row as the Secure Boot keys sheet draws it: the row stands above that sheet's two holds (rows 9 and 10) and at no other press of §8.1 yet, and the status line beside a press is not built; the small panel's ⋮ offers Add randomness on the steps that draw, except on the codex32 shares sheet (row 3), which has no ⋮, and for KeePass export and the Seed XOR split (rows 6 and 11), which are not built; the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** main's text, not yet checked against next's features except §8.1's rows 8 to 11 and §8.2's row as the Secure Boot keys sheet and Back up draw it: the row stands above that sheet's two holds (rows 9 and 10) and above the Seed XOR split's buttons (row 11), and at no other press of §8.1 yet, and the status line beside a press is not built; the small panel's ⋮ offers Add randomness on the steps that draw, except on the codex32 shares sheet (row 3), which has no ⋮, for the Seed XOR split (row 11), and for KeePass export (row 6), which is not built; the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Two things. (a) A person may add randomness of their own, camera noise,
 dice rolls, coin flips or cards on every shell and pointer moves and
@@ -533,7 +533,7 @@ Built from the code at fa72a199: every caller of `Faraday::fresh`,
 | 8 | A backup flow of Secure Boot keys, its Make step: **Make the keys** | 64 bytes drawn as "secure boot": the keys' seed, then the blinding's | PK, KEK and db, their GUIDs, the enrolment files' blinding | `faraday-secure-boot` `update.rs` (`make_keys`), `make.rs` |
 | 9 | Vaults, a Secure Boot record: **Enrolment files** | `fresh("secure boot enrolment")` | the signing's blinding | `faraday-secure-boot` `update.rs` (`enrol`) |
 | 10 | Vaults, a Secure Boot record, an image picked: **Hold to sign** | `fresh("secure boot signing")` | the signing's blinding | `faraday-secure-boot` `update.rs` (`judged`) |
-| 11 | A wallet's paper backup: **Seed XOR, 2 parts** or **3 parts** | `fresh_bytes("seed xor")` | the random parts | `wallet_backup.rs` (`paper_xor`) |
+| 11 | A wallet's paper backup: **Seed XOR, 2 parts** or **3 parts** | `fresh_bytes("seed xor")` | the random parts | `faraday-backup` `split.rs` (`parts_ask`) |
 | 12 | A codex32 set's **Rotate the set**: **Make the new set** | `fresh_bytes("codex32 rotation")` | the new set's random shares | `backups/mod.rs` (`c32_make_new`) |
 | 13 | Spend, the Sign step: **Sign here**, when the PSBT opens a MuSig2 round | `sign_seed` | the round's secret nonces | `lib.rs` (`sign_here`) |
 | 14 | Spend, and a split wallet's Files: **Collect** a co-signer's PSBT | nothing | Collect draws nothing and signs nothing; a MuSig2 round's nonce is drawn only by **Sign here** (row 13) | - |

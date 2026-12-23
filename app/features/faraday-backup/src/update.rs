@@ -3,9 +3,7 @@ use faraday_kernel::{
     Back, CancelOffer, Carried, Ctx, Ending, FlowFx, Notice, Onward, Public, Reach, ScanFor,
     StepFlow, Steps, View, Width,
 };
-use faraday_plan::sets;
-use faraday_plan::xor::Xor;
-use faraday_plan::{Answers, Item};
+use faraday_plan::Item;
 
 use crate::checklist::Title;
 use crate::codex32::{C32Onward, SetAction};
@@ -61,6 +59,12 @@ pub enum Refusal {
     /// The key has a set of Seed XOR parts and the plan has no old set it could keep, or no
     /// room for another: new parts are not made until some old parts are destroyed.
     NoMoreOldParts,
+    /// The key has no words, so no Seed XOR parts are made of it.
+    NoWordsToSplit,
+    /// The key's words are of another list than the English, which alone restores Seed XOR parts.
+    PartsEnglishOnly,
+    /// The system gave no randomness for the parts.
+    NoRandomness,
     /// The flow is past its lock: paper and files stay as made.
     FilesAfterLock,
     /// Practice makes no string of a set and no Seed XOR parts: it is an online computer.
@@ -396,6 +400,11 @@ impl StepFlow for BackUp {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let before = self.answers().clone();
+        // Past the lock the plan is the flow's: any other message that changes it sends the change
+        // there.
+        let theirs = self.past_lock()
+            && !Self::begins(&m)
+            && !matches!(m, Own::PlanNow(_) | Own::PastLock(_));
         // A save already out when the message came (not one the message itself sent).
         let waiting = self.save_waiting();
         // A copy matched and known by its place is dated in the plan's notes.
@@ -407,6 +416,9 @@ impl StepFlow for BackUp {
         let fx = fx.and(self.release_on_paper(cx));
         // A codex32 string on show is only the one at hand.
         self.codex_mut().settle();
+        if theirs && self.begun() && *self.answers() != before {
+            return fx.and(self.plan_to_flow(before, cx));
+        }
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
         // the edits that followed; so is a change while that first save waits for its answer,
         // held and sent once the answer comes, so that its edits are not taken as saved with it.
@@ -506,12 +518,13 @@ impl StepFlow for BackUp {
             Own::Next(item) => self.next_refusal(*item),
             // New Seed XOR parts are fresh randomness, which Practice does not make (DEMO §4).
             Own::MakeParts { .. } if view.mode.practice => Some(Refusal::Practice),
-            Own::MakeParts { seed } => self.parts_refusal(*seed),
+            Own::MakeParts { seed, .. } => self.parts_refusal(*seed, view),
             // A press the board takes and does nothing with changes nothing; the lines the lock
             // gives come with the press (`note`), after what a press lets go.
             Own::Board(_)
             | Own::PastLock(_)
             | Own::MarksKept { .. }
+            | Own::PlanNow(_)
             | Own::Rename(_)
             | Own::OldDestroyed(_)
             | Own::OldKept(_)
@@ -522,6 +535,10 @@ impl StepFlow for BackUp {
             // An answer (the split's result) is never refused (03 section 2.2): `parts_made`
             // drops one that no longer applies and says so.
             Own::PartsMade { .. }
+            | Own::PartsDrawn { .. }
+            | Own::PartsAway
+            | Own::PartCheck(_)
+            | Own::AddRandomness
             | Own::FilesListed { .. }
             | Own::StringsMade { .. }
             | Own::OpenString(_)
@@ -552,7 +569,6 @@ impl StepFlow for BackUp {
             | Own::AddPassphrase
             | Own::Dated(_)
             | Own::StringsKept(_)
-            | Own::PartChecked { .. }
             | Own::Kef(_)
             | Own::CopyShow
             | Own::CopySeedQr
@@ -609,8 +625,17 @@ impl BackUp {
                 let _ = self.next(item);
                 FlowFx::<BackUp>::none()
             }
-            // The split's job comes with the Seed XOR card: the press is only screened here.
-            Own::MakeParts { .. } => FlowFx::<BackUp>::none(),
+            Own::MakeParts { seed, parts } => self.parts_ask(seed, parts, cx),
+            Own::PartsDrawn { ticket, got } => self.parts_drawn(ticket, got, cx),
+            Own::PartsAway => {
+                self.parts_away();
+                FlowFx::<BackUp>::none()
+            }
+            Own::PartCheck(j) => {
+                self.part_check(j, &cx.view);
+                FlowFx::<BackUp>::none()
+            }
+            Own::AddRandomness => FlowFx::<BackUp>::none().out(Out::AddRandomness),
             // A vault found to keep the plan for the other key order refuses from now on.
             Own::PlanSaved(done) => {
                 let was = self.sending_ends();
@@ -707,12 +732,12 @@ impl BackUp {
                 self.marks_kept(wallet, &marks, cx);
                 FlowFx::<BackUp>::none()
             }
+            Own::PlanNow(now) => {
+                self.plan_now(*now, cx);
+                FlowFx::<BackUp>::none()
+            }
             // An answer with no backup begun (one that ended) has nothing to mark.
-            Own::Shown
-            | Own::ShowDescriptor
-            | Own::Copied { .. }
-            | Own::Phrased { .. }
-            | Own::PartChecked { .. }
+            Own::Shown | Own::ShowDescriptor | Own::Copied { .. } | Own::Phrased { .. }
                 if !self.begun() =>
             {
                 FlowFx::<BackUp>::none()
@@ -762,15 +787,7 @@ impl BackUp {
                 self.remark();
                 FlowFx::<BackUp>::none()
             }
-            Own::PartChecked { seed, part } => {
-                let marks = self.marks_mut();
-                if !marks.parts.contains(&(seed, part)) {
-                    marks.parts.push((seed, part));
-                }
-                self.remark();
-                FlowFx::<BackUp>::none()
-            }
-            Own::PartsMade { seed, parts } => self.parts_made(seed, parts, cx),
+            Own::PartsMade { seed, parts, kept } => self.parts_made(seed, parts, kept, cx),
             Own::StringsMade { seed, strings } => {
                 self.c32_made(seed, strings);
                 self.strings_kept(seed)
@@ -839,7 +856,11 @@ impl BackUp {
             }
             // The seed, passphrase or SeedQR shows only once the device check has answered the
             // press's own ask.
-            Own::CopyShow => self.copy_show(self.open_copy().map(crate::copy::Shows::Text)),
+            Own::CopyShow => {
+                let of = self.open_copy();
+                let of = of.filter(|of| !matches!(of, crate::copy::Of::Part(..)));
+                self.copy_show(of.map(crate::copy::Shows::Text))
+            }
             Own::CopySeedQr => self.copy_show(match self.open_copy() {
                 Some(crate::copy::Of::Words(i))
                     if self.copy_seedqr(crate::copy::Of::Words(i), &cx.view) =>
@@ -959,6 +980,11 @@ impl BackUp {
         let Some(mapped) = self.mapped() else {
             return Some(Refusal::NoWallet);
         };
+        // A backup past its lock keeps its plan until its writes are done (`docs/BACKUP-FLOW.md`
+        // §15.8), whatever the board was changed to.
+        if self.past_lock() {
+            return Some(Refusal::PastLock);
+        }
         // A vault keeps the plan for the other key order: the plan made now would be lost.
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
@@ -1010,9 +1036,13 @@ impl BackUp {
     /// The plan put in the open vaults, as Make the checklist keeps it (`main`'s `plan_save`): the
     /// vault owner writes it where a vault keeps it, else into the current one. Nothing where the
     /// wallet is gone. This backup is begun outside a wallet's flow, which has no vaults of its
-    /// own to write or to leave out, so nothing is deleted.
+    /// own to write or to leave out, so nothing is deleted. Nothing either for a backup past its
+    /// lock, whose plan is the wallet's flow's.
     pub(crate) fn plan_fx(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         use faraday_kernel::vaults::{Plan, PlanChange};
+        if self.past_lock() {
+            return FlowFx::<BackUp>::none();
+        }
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return FlowFx::<BackUp>::none();
         };
@@ -1124,64 +1154,5 @@ impl BackUp {
         };
         self.set_open(after.filter(|&k| self.reachable(k)));
         Ok(())
-    }
-
-    /// Why seed `seed` is not split again (`main`'s rule): its key already has a set, and the
-    /// plan, read at Begin, cannot keep that set as one more old set (four a seed). A key with no
-    /// set takes its first; a set whose parts the plan does not place leaves nothing to keep.
-    fn parts_refusal(&self, seed: usize) -> Option<Refusal> {
-        if self.parts_of(seed) == 0 {
-            return None;
-        }
-        let mut trial = self.answers().clone();
-        let room = trial
-            .xor(seed)
-            .cloned()
-            .and_then(|cur| trial.make_new_parts(self.shape(), seed, cur));
-        room.is_none().then_some(Refusal::NoMoreOldParts)
-    }
-
-    /// Seed `seed` was split into `parts`: the first set of a key joins the plan. An answer that
-    /// no longer applies (the key has a set by now) is dropped, and the person is told.
-    fn parts_made(&mut self, seed: usize, parts: Vec<[u8; 4]>, cx: &Ctx<'_>) -> FlowFx<BackUp> {
-        if self.wallet().is_none() {
-            // The backup ended while the parts were being made: nothing to join them to.
-            return FlowFx::<BackUp>::none();
-        }
-        if self.parts_refusal(seed).is_some() {
-            return FlowFx::<BackUp>::none().note(Refusal::NoMoreOldParts);
-        }
-        let new = Xor { seed, parts };
-        let mut answers: Answers = self.answers().clone();
-        let mut replaced = None;
-        if self.parts_of(seed) > 0 {
-            // Make new parts: the old set's placed parts stay as kept old parts.
-            replaced = answers.xor(seed).cloned();
-            if answers
-                .make_new_parts(self.shape(), seed, new.clone())
-                .is_none()
-            {
-                return FlowFx::<BackUp>::none().note(Refusal::NoMoreOldParts);
-            }
-        }
-        // A note on a part of the set replaced follows the part to its kept old place when the
-        // plan is saved.
-        if let Some(old) = replaced {
-            self.note_replaced(seed, old);
-        }
-        let (mut xor, slip39) = self.set_facts(&cx.view);
-        if let Some(slot) = xor.get_mut(seed) {
-            *slot = Some(faraday_vault::xor::XorFacts {
-                parts: new.parts.clone(),
-            });
-        }
-        sets::sync_placed(&mut answers, self.shape(), &xor, &slip39);
-        // The seed's checked parts were of the set before, and its old parts' answers too.
-        self.marks_mut().parts.retain(|&(s, _)| s != seed);
-        self.old_answered_mut()
-            .retain(|o| !matches!(o, crate::Old::Part(s, _) if *s == seed));
-        self.set_part_count(seed, new.parts.len());
-        self.set_answers(answers, cx);
-        FlowFx::<BackUp>::none()
     }
 }

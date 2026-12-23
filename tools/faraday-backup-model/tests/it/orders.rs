@@ -1,11 +1,12 @@
 //! Orders of steps that reviews found: each by presses, held against the six rules and what the
 //! person would see. The drawn runs reach them too, but seldom.
 
+use faraday_backup::board::{BoardPress, Chip, Thing, Zone};
 use faraday_plan::Item;
 
 use crate::model::{Model, Setup};
 use crate::read::Kept;
-use crate::steps::Step;
+use crate::steps::{Past, Step};
 use crate::truth::{Come, Had, Stored, Wallet};
 
 /// The next thing the backup asks for, done as a careful person does it: strings typed from their
@@ -20,6 +21,7 @@ fn begun(wallet: Wallet, home: Vec<Had>, office: Vec<Had>, come: [Come; 3]) -> M
         had: [home, office],
         come,
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -149,6 +151,7 @@ fn a_key_that_goes_and_comes_back_is_asked_of_the_plan() {
         had: [Vec::new(), Vec::new()],
         come: [Come::Whole; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     for step in [
@@ -244,6 +247,7 @@ fn a_stick_left_in_is_read_again() {
         had: [Vec::new(), Vec::new()],
         come: [Come::Whole; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -280,6 +284,7 @@ fn an_extension_beside_its_seed_is_named() {
         ],
         come: [Come::Absent; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -328,7 +333,7 @@ fn what_was_typed_goes_with_the_key() {
     assert_eq!(faults(&model), []);
 }
 
-/// Invariant: A vault the plan puts a string in is done only while it is open; and once the key is loaded from another set of the same name past the lock it is not, locked or open, until the string of that set is in it.
+/// Invariant: A vault the plan puts a string in is done only while it is open; past the lock, its key loaded from another set of the same name, no checklist is made that could read it done.
 /// Regression: Done was carried over the lock as a mark, so a vault nobody had opened read done beside papers typed back from the other set, which do not go with its string.
 /// Owner: app
 #[test]
@@ -342,17 +347,8 @@ fn a_vault_with_a_string_is_done_only_while_it_is_open() {
     model.step(Step::LockOne(at as u32));
     assert_eq!(done(&mut model, vault), Some(false));
     until(&mut model, 12, |m| m.look().flow.is_some());
-    model.items = true;
     model.step(Step::Other(768));
-    assert!(home(&mut model).is_none());
-    assert_eq!(done(&mut model, vault), Some(false), "locked");
-    for n in 0..4 {
-        if home(&mut model).is_none() {
-            model.step(Step::Unlock(n));
-        }
-    }
-    assert_eq!(done(&mut model, vault), Some(false), "open");
-    until(&mut model, 8, |m| done(m, vault) == Some(true));
+    assert!(model.other_past);
     assert_eq!(faults(&model), []);
 }
 
@@ -367,6 +363,7 @@ fn a_wordless_key_removed_is_still_the_vaults() {
         had: [vec![Had::Bare(0), Had::Wallet], Vec::new()],
         come: [Come::Absent; 3],
         lost: false,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     for step in [
@@ -395,6 +392,7 @@ fn a_string_whose_paper_is_lost_is_moved_from_the_other_vault() {
         had: [Vec::new(), vec![Had::Plan(Stored::StringD), Had::String(2)]],
         come: [Come::Without(2), Come::Whole, Come::Whole],
         lost: true,
+        past: Past::default(),
     };
     let mut model = Model::start(&setup);
     model.step(Step::Begin);
@@ -411,4 +409,262 @@ fn a_string_whose_paper_is_lost_is_moved_from_the_other_vault() {
         "{:?}",
         faults(&model)
     );
+}
+
+/// Invariant: A vault locked by itself past the lock without the seed the plan puts in it is filled again by the round's Copy the key, locked and written, and the backup reaches its end.
+/// Regression: Its stick was refused, and what put the seed back was a checklist that is closed past the lock.
+/// Owner: app
+#[test]
+fn a_vault_that_lost_its_seed_past_the_lock_is_filled_by_the_round() {
+    let setup = Setup {
+        wallet: Wallet::Words,
+        held: false,
+        had: [Vec::new(), Vec::new()],
+        come: [Come::Whole; 3],
+        lost: false,
+        past: Past::default(),
+    };
+    let mut model = Model::start(&setup);
+    model.step(Step::Begin);
+    model.step(Step::Ready(0));
+    until(&mut model, 14, |m| m.look().flow.is_some());
+    let seed = |m: &mut Model| {
+        m.look().open.iter().enumerate().find_map(|(v, o)| {
+            let key = o.holds.iter().position(|k| matches!(k, Kept::Key { .. }))?;
+            Some((v as u32, o.places[key] as u32))
+        })
+    };
+    for n in 0..4 {
+        if seed(&mut model).is_none() {
+            model.step(Step::Unlock(n));
+        }
+    }
+    let (v, at) = seed(&mut model).expect("the vault with the seed");
+    model.step(Step::Delete(v, at));
+    model.step(Step::LockOne(v));
+    let step = model.look().flow.expect("the flow").step;
+    assert_eq!(step, faraday_backup_flow::Step::Vaults);
+    until(&mut model, 8, |m| m.filled);
+    model.finish();
+    assert!(
+        model.finished && model.faults.is_empty(),
+        "{:?}",
+        faults(&model)
+    );
+}
+
+/// Back up of `wallet` by the ready plan `ready` (0 one vault, 1 two), with `more` pressed on the
+/// board, taken to its flow past the lock, where the person has no key loaded and unlocks the vaults
+/// asked for alone.
+fn past_the_lock(wallet: Wallet, ready: u32, more: &[BoardPress]) -> Model {
+    let setup = Setup {
+        wallet,
+        held: false,
+        had: [Vec::new(), Vec::new()],
+        come: [Come::Whole; 3],
+        lost: false,
+        past: Past {
+            sparing: true,
+            ..Past::default()
+        },
+    };
+    let mut model = Model::start(&setup);
+    model.step(Step::Begin);
+    model.step(Step::Ready(ready));
+    for &p in more {
+        model.step(Step::Press(p));
+    }
+    until(&mut model, 24, |m| m.look().flow.is_some());
+    model.step(Step::RemoveAll);
+    model.trace = Some(Vec::new());
+    model
+}
+
+/// Vault `v` of a ready plan, on the one stick of its place.
+fn vault(v: usize) -> Zone {
+    Zone::Vault(v, 0, v)
+}
+
+/// The passphrase put with the seed in the first vault.
+fn passphrase_in_the_first() -> [BoardPress; 2] {
+    let chip = Chip::List(Thing::Pass(0));
+    [BoardPress::Menu(chip), BoardPress::MenuTo(vault(0))]
+}
+
+/// Whether each of the two vaults holds the seed's words, and the passphrase in any record.
+fn words_and_passphrase(model: &Model) -> [(bool, bool); 2] {
+    ["home.kdbx", "office.kdbx"].map(|name| {
+        let holds = model.holds(name);
+        let words = holds.iter().any(|k| matches!(k, Kept::Key { .. }));
+        let with = |k: &Kept| matches!(k, Kept::Key { pass: Some(_), .. } | Kept::Pass(_));
+        (words, holds.iter().any(with))
+    })
+}
+
+/// The round goes on with no key loaded until its vaults are filled, and the backup to its end.
+fn filled_without_a_key(model: &mut Model) -> [(bool, bool); 2] {
+    until(model, 6, |m| m.filled);
+    let asked = !model.look().keys.is_empty();
+    assert!(!asked, "a key was asked for: {:?}", model.trace);
+    let holds = words_and_passphrase(model);
+    model.finish();
+    let clean = model.finished && model.faults.is_empty();
+    assert!(clean, "{:?}", faults(model));
+    holds
+}
+
+/// Invariant: A passphrase moved past the lock from the vault of its seed to the other leaves the first with the words alone, with no key loaded, and the backup reaches its end.
+/// Regression: The passphrase stayed beside its words, nothing said so, and the vault was sealed and written with both.
+/// Owner: app
+#[test]
+fn a_passphrase_moved_past_the_lock_leaves_its_seeds_vault() {
+    let mut more = passphrase_in_the_first().to_vec();
+    more.push(BoardPress::Off(vault(1), Thing::Seed(0)));
+    let mut model = past_the_lock(Wallet::Passphrase, 1, &more);
+    model.step(Step::MoveVault(1, 0));
+    let holds = filled_without_a_key(&mut model);
+    assert_eq!(holds, [(true, false), (false, true)]);
+}
+
+/// Invariant: A passphrase taken off the one vault past the lock, its paper checked before it, leaves the words alone there.
+/// Regression: The passphrase stayed in the vault, unnamed, though the plan drew it on paper alone.
+/// Owner: app
+#[test]
+fn a_passphrase_on_paper_leaves_its_vault_past_the_lock() {
+    let mut model = past_the_lock(Wallet::Passphrase, 0, &passphrase_in_the_first());
+    model.step(Step::OffVault(1));
+    let holds = filled_without_a_key(&mut model);
+    assert_eq!(holds[0], (true, false));
+}
+
+/// The places the plan on the board keeps the first seed's passphrase on paper at, of how many.
+fn passphrase_papers(model: &mut Model) -> (Vec<usize>, usize) {
+    let answers = model.look().said.answers;
+    let map = answers.map.as_deref().unwrap_or_default();
+    let on = |s: &&faraday_plan::Spot| {
+        let mut holds = s.holds.iter();
+        holds.any(|(w, _)| *w == faraday_plan::What::Passphrase(0))
+    };
+    let place = |s: &faraday_plan::Spot| match s.at {
+        faraday_plan::At::Place(p) => Some(p),
+        _ => None,
+    };
+    let at = map.iter().filter(on).filter_map(place).collect();
+    (at, map.iter().filter_map(place).count())
+}
+
+/// What the plan does with the paper of a passphrase whose key leaves the session before the lock.
+/// The board puts a passphrase on paper only while its key is here.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Paper {
+    /// Nothing: it stays the one typed back.
+    Stays,
+    /// Typed back, it is taken off once the key has gone; the key comes back for it to be put at
+    /// another place, and goes again.
+    Moves,
+    /// It is new, the passphrase in the vault alone before, and the key goes before it is typed back.
+    New,
+}
+
+/// A backup that puts the seed with its passphrase in one vault, and whose key is taken out of the
+/// session before Lock and write, `paper` with it. Past the lock the passphrase is taken off the
+/// vault, and the round goes on, its vault unlocked on the flow's card, which loads no key, until it
+/// is filled, stopped or three steps on.
+fn passphrase_off_its_vault(paper: Paper) -> Model {
+    let setup = Setup {
+        wallet: Wallet::Passphrase,
+        held: false,
+        had: [Vec::new(), Vec::new()],
+        come: [Come::Whole; 3],
+        lost: false,
+        past: Past {
+            sparing: true,
+            ..Past::default()
+        },
+    };
+    let mut model = Model::start(&setup);
+    let pass = Thing::Pass(0);
+    let press = |m: &mut Model, all: &[BoardPress]| {
+        for &p in all {
+            m.step(Step::Press(p));
+        }
+    };
+    model.step(Step::Begin);
+    model.step(Step::Ready(0));
+    press(&mut model, &passphrase_in_the_first());
+    let (at, places) = passphrase_papers(&mut model);
+    let on = Zone::Paper(at[0]);
+    if paper == Paper::New {
+        press(&mut model, &[BoardPress::Off(on, pass)]);
+    }
+    until(&mut model, 8, |m| done(m, Item::Vault(0)) == Some(true));
+    let item = Item::Passphrase(0);
+    let listed = (paper != Paper::New).then_some(true);
+    assert_eq!(done(&mut model, item), listed);
+    if paper == Paper::Moves {
+        model.step(Step::Remove(0));
+        model.step(Step::Change);
+        press(&mut model, &[BoardPress::Off(on, pass)]);
+        model.step(Step::Load(0));
+    }
+    if paper != Paper::Stays {
+        model.step(Step::Change);
+        assert!(passphrase_papers(&mut model).0.is_empty(), "{paper:?}");
+        let to = (0..places).find(|&p| p != at[0]).unwrap_or(at[0]);
+        let to = BoardPress::MenuTo(Zone::Paper(to));
+        press(&mut model, &[BoardPress::Menu(Chip::List(pass)), to]);
+        assert_eq!(passphrase_papers(&mut model).0.len(), 1, "{paper:?}");
+    }
+    model.step(Step::Remove(0));
+    assert!(model.look().keys.is_empty() && done(&mut model, item).is_none());
+    until(&mut model, 24, |m| m.look().flow.is_some());
+    assert_eq!(words_and_passphrase(&model)[0], (true, true));
+    model.trace = Some(Vec::new());
+    model.step(Step::OffVault(1));
+    for _ in 0..3 {
+        let stopped = |m: &mut Model| m.look().flow.is_some_and(|f| f.stopped.is_some());
+        if !model.filled && !stopped(&mut model) {
+            model.step(NEXT);
+        }
+    }
+    model
+}
+
+/// Invariant: A passphrase typed back from its paper before the lock leaves its vault past it though its key was taken out of the session between: the paper is as it was.
+/// Regression: The rule that watches for a last copy read the papers off the checklist at the lock, which lists no item of a key that is not here.
+/// Owner: app
+#[test]
+fn a_checked_paper_counts_though_its_key_has_gone() {
+    let mut model = passphrase_off_its_vault(Paper::Stays);
+    assert_eq!(filled_without_a_key(&mut model)[0], (true, false));
+}
+
+/// Invariant: A passphrase whose paper the plan put at a new place, its key gone before anybody checked it there, stays in its vault past the lock, unlocked on the flow's card.
+/// Regression: The paper of a key that had gone still counted as typed back after the plan had taken it off and put it at another place, and the passphrase left its last vault.
+/// Owner: app
+#[test]
+fn a_paper_not_checked_as_it_is_lets_no_passphrase_go() {
+    let mut went = Vec::new();
+    for paper in [Paper::Moves, Paper::New] {
+        let model = passphrase_off_its_vault(paper);
+        if model.filled || !words_and_passphrase(&model)[0].1 || !model.faults.is_empty() {
+            went.push((paper, faults(&model)));
+        }
+    }
+    assert_eq!(went, []);
+}
+
+/// Invariant: A seed taken off one vault past the lock while the other that has it is locked: the round asks for the other vault too, and the seed leaves the first.
+/// Regression: The round asked for the first vault alone, and its copy stopped at the seed, which only the person could take out.
+/// Owner: app
+#[test]
+fn a_seed_taken_off_a_vault_waits_for_the_other_that_has_it() {
+    // Without the description the first vault takes nothing the other has.
+    let bare = BoardPress::Off(vault(0), Thing::Whole);
+    let mut model = past_the_lock(Wallet::Words, 1, &[bare]);
+    model.step(Step::Press(BoardPress::Off(vault(0), Thing::Seed(0))));
+    model.step(NEXT);
+    assert_eq!(model.look().open.len(), 2, "both vaults are asked for");
+    let holds = filled_without_a_key(&mut model);
+    assert_eq!(holds.map(|h| h.0), [false, true]);
 }
