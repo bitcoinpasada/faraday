@@ -348,6 +348,7 @@ pub(crate) fn wallet_made() -> BackupFlow {
     }
     f.public = vec![t("a.asc")];
     let mut w = WalletPart::blank();
+    w.public = vec![(t("a.asc"), [4; 32])];
     w.checksum = Some(t("qwer1234"));
     w.id = Some(WalletId::from_hex(&"ab".repeat(32)).expect("hex").to_hex());
     w.same = Some(t(&"cd".repeat(16)));

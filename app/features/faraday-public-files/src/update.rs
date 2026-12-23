@@ -122,7 +122,8 @@ impl Feature for PublicFiles {
                 Effects::none()
             }
             Msg::Press(Press::Make(PublicFile::SpDescriptor)) => sp_descriptor(state, cx),
-            Msg::Press(Press::Make(what)) => make(state, what, cx),
+            Msg::Press(Press::Make(what)) => make(state, what, None, cx),
+            Msg::AsPlanned(what, omit) => make(state, what, Some(omit), cx),
             Msg::OfKey(id, fp, KeyOut::File) => of_key_file(id, fp, cx),
             Msg::OfKey(id, fp, KeyOut::Code) => of_key_code(state, id, fp, cx),
             Msg::Press(Press::Key(row)) => key_file(state, row, cx),
@@ -132,14 +133,16 @@ impl Feature for PublicFiles {
                 if !state.take(ticket) || opened(state, &cx.view).is_none() {
                     return Effects::none();
                 }
+                let wallet = state.open();
                 if state.quiet() {
                     state.set_open(None, Vec::new());
                 }
                 match coded {
                     Coded::Show(code) => Effects::none().out(Out::PublicCode(code)),
-                    Coded::Picture(name, png) => {
-                        put_one(Effects::none(), Admitted::Picture, name, png)
-                    }
+                    Coded::Picture(name, png) => match wallet {
+                        Some(id) => put_one(Effects::none(), id, Admitted::Picture, name, png),
+                        None => Effects::none(),
+                    },
                     Coded::Said(said) => Effects::none().note(Toast::Said(said)),
                     Coded::Nothing => Effects::none().note(Toast::NoneMade),
                 }
@@ -154,7 +157,10 @@ impl Feature for PublicFiles {
                 if files.is_empty() {
                     return Effects::none().note(Toast::NoneMade);
                 }
-                put(files)
+                match state.open() {
+                    Some(id) => put(files, id),
+                    None => Effects::none(),
+                }
             }
             Msg::Checklist(order) => list(state, &order, cx),
             Msg::Listed(id, item, files, toast) => {
@@ -166,7 +172,7 @@ impl Feature for PublicFiles {
                     return Effects::none();
                 }
                 let names = files.names();
-                let fx = put(files).out(Out::Listed {
+                let fx = put(files, id).out(Out::Listed {
                     wallet: id,
                     item,
                     names,
@@ -175,6 +181,11 @@ impl Feature for PublicFiles {
                     Some(said) => fx.note(Toast::Said(said)),
                     None => fx,
                 }
+            }
+            Msg::Went(wallet, name, file) => {
+                let said = Toast::Waits(name.clone(), cx.view.facts.medium);
+                let fx = Effects::none().note(said);
+                fx.out(Out::Went { wallet, name, file })
             }
             Msg::Put(name, true) => Effects::none().note(Toast::Waits(name, cx.view.facts.medium)),
             // A sheet's PDF the Outbox would not make (its text held a secret, or made no PDF).
@@ -343,16 +354,17 @@ fn show(state: &mut State, row: CodeRow, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// code does not hold them; another row's is its one code.
 fn png(state: &mut State, row: CodeRow, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match row {
-        CodeRow::File(PublicFile::Descriptor) => make(state, PublicFile::DescriptorQr, cx),
-        CodeRow::File(PublicFile::SpecterDiy) => make(state, PublicFile::SpecterDiyQr, cx),
+        CodeRow::File(PublicFile::Descriptor) => make(state, PublicFile::DescriptorQr, None, cx),
+        CodeRow::File(PublicFile::SpecterDiy) => make(state, PublicFile::SpecterDiyQr, None, cx),
         _ => coded(state, row, true, cx),
     }
 }
 
-/// Each made file put in the Outbox, a namesake replaced; its answer comes back as `Msg::Put`.
+/// Each file made for `wallet` put in the Outbox, a namesake replaced; its answer comes back as
+/// `Msg::Went`, or `Msg::Put` where it was not put.
 ///
 /// A text's picture goes as a public code's, and the pictures of one text's parts together.
-fn put(ready: Ready) -> Effects<Msg, Out> {
+fn put(ready: Ready, wallet: WalletId) -> Effects<Msg, Out> {
     let files = ready.files.into_iter().map(|(name, bytes)| {
         (
             faraday_present::wallet_files::sheet_admit(&name),
@@ -366,7 +378,7 @@ fn put(ready: Ready) -> Effects<Msg, Out> {
         .map(|(name, bytes)| (Admitted::AccountKey, name, bytes));
     let mut fx = Effects::none();
     for (what, name, bytes) in files {
-        fx = put_one(fx, what, Text::of(&name), Bytes::new(bytes));
+        fx = put_one(fx, wallet, what, Text::of(&name), Bytes::new(bytes));
     }
     for mut codes in ready.pictures {
         if codes.len() > 1 {
@@ -375,24 +387,33 @@ fn put(ready: Ready) -> Effects<Msg, Out> {
                 Msg::Put(name, done.is_ok())
             });
         } else if let Some((name, png)) = codes.pop() {
-            fx = put_one(fx, Admitted::Picture, name, png);
+            fx = put_one(fx, wallet, Admitted::Picture, name, png);
         }
     }
     for (what, name, bytes) in keys {
-        fx = put_one(fx, what, Text::of(&name), Bytes::new(bytes));
+        fx = put_one(fx, wallet, what, Text::of(&name), Bytes::new(bytes));
     }
     fx
 }
 
-fn put_one(fx: Effects<Msg, Out>, what: Admitted, name: Text, bytes: Bytes) -> Effects<Msg, Out> {
+fn put_one(
+    fx: Effects<Msg, Out>,
+    wallet: WalletId,
+    what: Admitted,
+    name: Text,
+    bytes: Bytes,
+) -> Effects<Msg, Out> {
     fx.change(
         PutOutbox {
             name: name.clone(),
             bytes,
             admit: Admit::Public(what),
         },
-        name,
-        |name, done| Msg::Put(name, done.is_ok()),
+        (wallet, name),
+        |(wallet, name), done| match done {
+            Ok(file) => Msg::Went(wallet, name, file),
+            Err(_) => Msg::Put(name, false),
+        },
     )
 }
 
@@ -423,8 +444,14 @@ fn list(state: &mut State, order: &Order, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 }
 
 /// A press on a kind: the wallet's owned public inputs go to the worker. A kind the wallet is not
-/// offered, a sheet with no wallet, or one making already is not started.
-fn make(state: &mut State, what: PublicFile, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+/// offered, a sheet with no wallet, or one making already is not started. `omit` is how many keys a
+/// backup past its lock leaves off each split sheet; without one, the wallet's usual number.
+fn make(
+    state: &mut State,
+    what: PublicFile,
+    omit: Option<usize>,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
     let Some(w) = state.open().and_then(|id| cx.view.session.wallet(id)) else {
         return Effects::none();
     };
@@ -434,7 +461,7 @@ fn make(state: &mut State, what: PublicFile, cx: &Ctx<'_>) -> Effects<Msg, Out> 
     let work = Work {
         ticket: state.begin(),
         what,
-        inputs: inputs_of(w, None, cx),
+        inputs: inputs_of(w, omit, cx),
     };
     Effects::none().job(Job::new(MAKE, work, run))
 }
