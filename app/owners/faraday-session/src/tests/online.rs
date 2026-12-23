@@ -8,7 +8,8 @@ use super::*;
 
 /// What the runtime tells the session once a vault opened, and the job it began run to its end.
 fn vault_opened(state: &mut State, cx: &Ctx<'_>) -> usize {
-    let told = Changed::Vaults(faraday_kernel::vaults::Changed::Nonces);
+    let vault = cx.view.vaults.open().ids().next().expect("a vault is open");
+    let told = Changed::Vaults(faraday_kernel::vaults::Changed::Opened(vault));
     let fx = seen(Session::notice(state, &Notice::Shared(&told), cx));
     let jobs = fx.jobs.len();
     for job in fx.jobs {

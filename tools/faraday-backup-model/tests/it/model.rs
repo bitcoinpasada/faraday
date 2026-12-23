@@ -162,6 +162,8 @@ pub struct Model {
     others: Vec<(Fingerprint, usize)>,
     /// Those of them held as a vault was locked: each waits by itself from then on.
     waits: Vec<Fingerprint>,
+    /// The step under way opened a vault and locked it, which no look after a step shows.
+    locked_behind: bool,
     /// The newest file of each vault, by name.
     newest: BTreeMap<Id, String>,
     /// Every file a vault was sealed to before its newest.
@@ -283,6 +285,7 @@ impl Model {
             marks: Vec::new(),
             others: Vec::new(),
             waits: Vec::new(),
+            locked_behind: false,
             newest: BTreeMap::new(),
             older: Vec::new(),
             numbers: BTreeMap::new(),
@@ -654,7 +657,9 @@ impl Model {
                 .extend(after.keys.iter().filter(new).map(|k| (k.fp, seed)));
         }
         let stays = |id: Id| after.open.iter().any(|o| o.id == id);
-        let locked = matches!(step, Step::Behind(_)) || before.open.iter().any(|o| !stays(o.id));
+        // A vault opened and locked within the step is in neither look.
+        let behind = core::mem::take(&mut self.locked_behind);
+        let locked = behind || before.open.iter().any(|o| !stays(o.id));
         if locked && !taken {
             let held = before.keys.iter().filter(|k| k.held).map(|k| k.fp);
             let others = held.filter(|fp| self.others.iter().any(|(o, _)| o == fp));
@@ -1228,6 +1233,8 @@ impl Model {
                 let at = look.open.iter().position(|o| !open.contains(&o.id));
                 if let Some(at) = at {
                     self.apply(Step::LockOne(at as u32), &look);
+                    let now = self.m.look();
+                    self.locked_behind = !now.open.iter().any(|o| o.id == look.open[at].id);
                 }
             }
             Step::LockOne(n) => {

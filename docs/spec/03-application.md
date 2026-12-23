@@ -1048,7 +1048,7 @@ pub mod session {
     pub enum WaitingItem { Psbt(WalletId), Held(KeyId) }   // a PSBT to sign; a key held for its backup
     pub enum Changed { KeyCame(KeyId), KeyGone(KeyId), WalletCame(WalletId), WalletGone(WalletId),
                        FileCame(FileId), FileGone(FileId), Renamed, Held(KeyId), HeldReleased(KeyId),
-                       Network(Network) }
+                       HeldByFlow(KeyId), Network(Network) }
 }
 pub mod vaults {
     pub trait Read {
