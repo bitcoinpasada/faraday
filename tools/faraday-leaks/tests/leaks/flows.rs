@@ -206,7 +206,7 @@ fn fresh(run: &Run, before: &[String]) -> Vec<String> {
         .collect()
 }
 
-fn lines(run: &Run) -> Vec<String> {
+pub(super) fn lines(run: &Run) -> Vec<String> {
     faraday_app_test::ink_texts(run.runtime.seen().ink)
 }
 
@@ -523,15 +523,17 @@ fn convert_paper_words() {
     harness::nothing_live("the paper words after a lock");
 }
 
-type Contents = faraday_vault_contents::Press;
+pub(super) type Contents = faraday_vault_contents::Press;
 
-fn contents(is: impl Fn(&Contents) -> bool) -> impl Fn(&faraday_device_product::Press) -> bool {
+pub(super) fn contents(
+    is: impl Fn(&Contents) -> bool,
+) -> impl Fn(&faraday_device_product::Press) -> bool {
     move |p| matches!(p, faraday_device_product::Press::Vaults(faraday_vaults::Press::Contents(c)) if is(c))
 }
 
 /// The test vault opened from Vaults and unlocked by its passphrase, nothing loaded, its contents on
 /// screen.
-fn unlocked(run: &mut Run) {
+pub(super) fn unlocked(run: &mut Run) {
     use faraday_device_product::Press as P;
     run.touch_where(|p| {
         matches!(
@@ -642,6 +644,28 @@ fn vault_key_words_eye() {
     harness::nothing_live("the vault key's words after a lock");
 }
 
+/// The modules of the SeedQR of `digits`, packed as a page's `QrMatrix` keeps them.
+pub(super) fn code_bits(digits: &str) -> Vec<u8> {
+    let c = faraday_app_test::test_compute();
+    let Ok(words) = faraday_keys::words::from_seedqr_digits(
+        digits.as_bytes(),
+        faraday_bip::bip39::Language::English,
+    ) else {
+        panic!("the test key's SeedQR digits")
+    };
+    let Ok(code) = faraday_codec::seedqr::encode_seedqr(c, &words) else {
+        panic!("the test key's SeedQR")
+    };
+    let n = code.size();
+    let mut bits = vec![0u8; (n * n).div_ceil(8)];
+    for i in 0..n * n {
+        if code.module(i % n, i / n) {
+            bits[i >> 3] |= 1 << (i & 7);
+        }
+    }
+    bits
+}
+
 /// Invariant: The SeedQR of a key held in a vault, shown behind Show SeedQR once the device check clears, is not live in any block after a lock.
 /// Regression: The code or its digits were kept by the page after the lock.
 /// Owner: app
@@ -670,25 +694,7 @@ fn vault_key_seedqr() {
     // The test vault's key is "bacon" 24 times, word 138 of the English list: its SeedQR digits,
     // and the code made of them, packed as the page's `QrMatrix` keeps its modules.
     let digits = "0138".repeat(24);
-    let c = faraday_app_test::test_compute();
-    let Ok(words) = faraday_keys::words::from_seedqr_digits(
-        digits.as_bytes(),
-        faraday_bip::bip39::Language::English,
-    ) else {
-        panic!("the test key's SeedQR digits")
-    };
-    let Ok(code) = faraday_codec::seedqr::encode_seedqr(c, &words) else {
-        panic!("the test key's SeedQR")
-    };
-    let n = code.size();
-    let mut bits = vec![0u8; (n * n).div_ceil(8)];
-    for i in 0..n * n {
-        if code.module(i % n, i / n) {
-            bits[i >> 3] |= 1 << (i & 7);
-        }
-    }
-    drop(code);
-    drop(words);
+    let bits = code_bits(&digits);
     harness::watch(&[digits.as_bytes(), &bits]);
     drop(bits);
     drop(digits);
@@ -1009,7 +1015,7 @@ fn open_krux(run: &mut Run, n: u8) {
 
 /// The product on Files with what the kit's one stick holds brought in by the stick visit's Copy,
 /// the stick then pulled. With `tick`, that file alone, ticked by the person, as a secret must be.
-fn copied_in(kit: &std::path::Path, tick: Option<&str>) -> Run {
+pub(super) fn copied_in(kit: &std::path::Path, tick: Option<&str>) -> Run {
     let mut run = Run::tall_with_sticks(kit);
     let rail = |p: &faraday_device_product::Press| {
         *p == faraday_device_product::Press::App(faraday_device_product::AppPress::Open(

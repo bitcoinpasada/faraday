@@ -593,6 +593,16 @@ impl Root for Device {
         ]
     }
 
+    /// Any press puts the menu of the bar it was made in away first (06 S17). The app's own presses
+    /// do it themselves; an owner's (a vault page's Cancel, a row of the ⋮) go past the app.
+    fn before_press(&self, tops: &Tops<'_, Self>, to: &Addr<Self>) -> Option<Addr<Self>> {
+        if matches!(to, Addr::App(Msg::Press(_))) {
+            return None;
+        }
+        let menu = tops.app()?.frame().menu()?;
+        Some(Addr::App(Msg::Away(menu)))
+    }
+
     /// The device has no window.
     fn close_asked(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
         None

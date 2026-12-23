@@ -279,6 +279,11 @@ pub trait Root: Sized + 'static {
     fn keeps_pressed(&self, _tops: &Tops<'_, Self>) -> bool {
         false
     }
+    /// A control of the last frame was pressed, and its message `to` is about to be sent: a message
+    /// that goes before it (the bar's menu put away, 06 S17). Default `None`.
+    fn before_press(&self, _tops: &Tops<'_, Self>, _to: &Addr<Self>) -> Option<Addr<Self>> {
+        None
+    }
     /// The window's close button, as a message (desktop roots), told the top states as the keys are.
     fn close_asked(&self, tops: &Tops<'_, Self>) -> Option<Addr<Self>>;
     /// Present then draw (04 §1, V5): the app's frame and the page its navigation shows,

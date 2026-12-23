@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the tests written before the testing standard (F360) are not yet judged by it (§1.5); many crates' tests are not yet one binary (`tools/test-binaries.unmoved`), and three files still skip by hand (`tools/test-skips.unmoved`); §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19), and those of the features that hold a secret and have none (§6.2, TS18). The test support, the kinds, the lints, and the sweep and skip helpers are built.
+**Open:** nine tests written before the testing standard (F360) are not yet judged by it (§1.5): two of the device product's `backup_lock_write.rs`, five of `backup_vault_lacks.rs` and two of `backup_vaults_unlock.rs`; §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), and the leak flow of the one reveal `lint-leak-reveals` lists as having none, which nothing asks yet (§6.2, TS19). The test support, the kinds, the lints, and the sweep and skip helpers are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -691,7 +691,7 @@ idle or ended.
   and the leak crate's `flows` match over the device composite's features has no wildcard arm, so
   a new feature does not compile there until it has one or a line saying it holds no secret.
   Held by the compiler, over `faraday_device::frame::Child` in `tests/leaks/areas.rs`, which
-  carries `main`'s. **Open:** the features that match names as holding a secret no flow walks yet.
+  carries `main`'s.
 - **Rule TS19.** The path the impact rule `keys.new-reveal` names is the leak crate's
   `tests/leaks/reveals.rs`; section 09 gives the crate's directory. The file matches
   `faraday_keys::Reveal` (and its `Part`) with no wildcard and names each arm's flows.
@@ -871,9 +871,7 @@ holds for all of them.
 - **Rule TS26.** A test never reads private state, never uses the code under test as its own
   oracle, and never states a geometry, a token, a wording, a library's behaviour or `main`'s
   (TS4, TS7, TS11 to TS14). Composite and product tests do not re-test a child's rule (TS2). Held
-  by review and the header; no lint reads the body of a test. **Open:** about four hundred
-  tests of the survey's count state one of these, and are to be removed or changed when the
-  area is next worked.
+  by review and the header; no lint reads the body of a test.
 - **Rule TS27.** A cross-check whose outside tool is missing fails and does not skip, under the
   one rule of §9.2 (`FARADAY_JUDGES_REQUIRED`), and every outside-reader test of a vault or a header is in
   the cross-check's run. A request and an answer of the oracle have a schema, not a string table

@@ -1342,10 +1342,10 @@ impl Adapters for Fixtures { /* 02 §10's tour-root column */ }
 pub enum Scripted { Touch(Point), Key(Key), Text(Text), Stick(StickId, bool), Wait(u64) }
 ```
 
-`faraday-leaks` has no library code; its tests are `tests/leaks/flows.rs` (the exhaustive match
+`faraday-leaks` has no library code; its tests are `tests/leaks/areas.rs` (the exhaustive match
 over `faraday_device::Child`, TS18) and `tests/leaks/reveals.rs` (TS19: the path the impact rule
-`keys.new-reveal` names, `tools/faraday-leaks/tests/leaks/reveals.rs`), each its own binary with
-the leak allocator.
+`keys.new-reveal` names, `tools/faraday-leaks/tests/leaks/reveals.rs`), in one binary with the
+leak allocator.
 
 **The copied-tests list** (07 §4.1) is `tools/test-headers.copied`. Its first list is every Rust
 file of the copied crates that holds a test, at its path on `next`, made by
