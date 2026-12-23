@@ -2,6 +2,8 @@
 //! product draws and the fixture's stick and camera: pressed with a stick in it waits under the
 //! one Pull sheet, and the camera comes on once the stick is out (`docs/SCANNING.md` §1, F357
 //! point 2).
+//!
+//! Each test makes a wallet or a set by its presses, so each takes over a second.
 
 use faraday_backup::Press as B;
 use faraday_backup::board::{BoardPress, Ready, Thing, Zone};

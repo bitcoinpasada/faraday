@@ -1,5 +1,7 @@
 //! Back up this key in a key's details, as a person does it: the key's copy made and typed back,
 //! and Settings' Remove every key, which asks first only until then.
+//!
+//! Each test makes a wallet and types its words back, so each takes over a second.
 
 #![cfg(test)]
 

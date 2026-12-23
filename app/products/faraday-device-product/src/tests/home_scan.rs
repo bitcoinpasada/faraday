@@ -14,7 +14,7 @@ use super::{AppPress, Press, Run, session_press};
 /// each word's index on the list as four digits; and as a CompactSeedQR: its 128 bits of
 /// entropy. Both worked out from the BIP-39 word list outside Faraday.
 pub(super) const SEEDQR: &str = "101209810791018202801228107708041164059800370419";
-const COMPACT_16: &str = "7e8f558b8b62313321ab24918958129a";
+pub(super) const COMPACT_16: &str = "7e8f558b8b62313321ab24918958129a";
 
 /// A 24-word seed no one has published, as a CompactSeedQR: 256 bits of entropy chosen for the
 /// test ("dentist wear blur ... planet review").

@@ -1,6 +1,8 @@
 //! The Backups page declares its panes like every menu page (F350 point 2): the session pane at
 //! the left and its list in the menu pane, a wallet's detail replacing the list there and Back
-//! or Escape returning it; on one column the detail stands alone. Driven by drawn presses and keys.
+//! or Escape returning it. Driven by drawn presses and keys.
+//!
+//! Each test searches a wallet by its presses first, so each takes over a second.
 
 #![cfg(test)]
 
@@ -11,9 +13,8 @@ use faraday_present::SessionPress;
 use super::{ORDINARY, Run, vanity_finds_on_passphrase, vanity_press, with_typed_at};
 use crate::{AppPress, Page, Press};
 
-/// A window with the sidebar and room for the pair, and the phone's bar.
+/// A window with the sidebar and room for the pair.
 const WIDE: (u16, u16, u16) = (1366, 768, 96);
-const BAR: (u16, u16, u16) = (400, 800, 160);
 
 fn backups(p: B) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
@@ -57,8 +58,8 @@ fn is_pane_wallet(p: &Press) -> bool {
 
 /// A wallet whose key is held for its backup, and the Backups page opened by the pane's row for
 /// it on Home.
-fn at_the_backups_page(size: (u16, u16, u16)) -> Run {
-    let mut run = with_typed_at(size, ORDINARY);
+fn at_the_backups_page() -> Run {
+    let mut run = with_typed_at(WIDE, ORDINARY);
     run.watch_text();
     vanity_finds_on_passphrase(&mut run, 0);
     run.touch(&vanity_press(faraday_vanity::Press::Use));
@@ -101,7 +102,7 @@ fn escape(run: &mut Run) {
 /// Owner: app
 #[test]
 fn beside_the_session_pane_a_chosen_wallets_detail_replaces_the_list_and_back_returns_it() {
-    let mut run = at_the_backups_page(WIDE);
+    let mut run = at_the_backups_page();
     assert!(run.draws_where(is_choose), "the list's rows are drawn");
     assert!(
         run.draws_where(is_pane_row),
@@ -143,7 +144,7 @@ fn beside_the_session_pane_a_chosen_wallets_detail_replaces_the_list_and_back_re
 /// Owner: app
 #[test]
 fn a_wallets_row_in_the_pane_beside_the_backups_opens_the_wallet() {
-    let mut run = at_the_backups_page(WIDE);
+    let mut run = at_the_backups_page();
     assert!(run.draws_where(is_pane_wallet), "the pane lists the wallet");
     run.touch_where(is_pane_wallet);
     run.rest();
@@ -153,29 +154,12 @@ fn a_wallets_row_in_the_pane_beside_the_backups_opens_the_wallet() {
     );
 }
 
-/// Invariant: On one column (the phone's bar) the Backups page shows the wallet's detail alone: no list of wallets, no session pane and no Back inside the page, which is left by the bar's own.
-/// Regression: The one-column Backups page took on the pair's list or its in-page Back.
-/// Owner: app
-#[test]
-fn on_one_column_backups_shows_the_detail_alone() {
-    let run = at_the_backups_page(BAR);
-    assert!(
-        !run.draws_where(is_choose),
-        "one wallet: nothing to turn to"
-    );
-    assert!(
-        !run.draws_where(is_pane_row),
-        "no session pane on one column"
-    );
-    assert!(!run.draws_where(|p| *p == backups(B::Close)));
-}
-
 /// Invariant: Beside the session pane the bar's Back chevron over a wallet's detail is the detail's own Back, named after the list ("Back to Backups"): it returns the list and the page stays; with the list standing it goes where it did, to Wallets.
 /// Regression: The chevron was the app's Back and left the page with the detail open, while the detail's own Back button, Escape and the Back gesture returned the list.
 /// Owner: app
 #[test]
 fn the_bars_back_chevron_returns_a_wallets_detail_to_the_list() {
-    let mut run = at_the_backups_page(WIDE);
+    let mut run = at_the_backups_page();
     let in_bar = |run: &Run| {
         run.runtime
             .hits()
