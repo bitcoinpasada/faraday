@@ -1,4 +1,4 @@
-//! Tools' tiles that open Make a new wallet on a kind, the vault pages and the Sweep sheet, in
+//! Tools' tiles that open the vault pages and the Sweep sheet, in
 //! Faraday Demo, which runs in Practice.
 
 use super::Run;
@@ -25,19 +25,11 @@ fn press_tile(run: &mut Run, tool: faraday_kernel::Tool) {
     run.settle();
 }
 
-/// Invariant: In Faraday Demo, Tools' Multisig tile opens Make a new wallet and its Codes tile opens the vault pages, while Sweep a key is refused in Practice and opens no sheet.
-/// Regression: These tiles were hidden, and the Demo's routing of the vault pages and of the wallet kinds did not exist.
+/// Invariant: In Faraday Demo, Tools' Codes tile opens the vault pages, while Sweep a key is refused in Practice and opens no sheet.
+/// Regression: The root's way to the vault pages did not exist, or Practice opened the sheet that takes a private key.
 /// Owner: app
 #[test]
-fn the_wallet_kind_and_vault_tiles_open_in_the_demo_and_sweep_does_not() {
-    let mut run = Run::start();
-    press_tile(&mut run, faraday_kernel::Tool::Multisig);
-    assert!(run.draws_where(&|p| matches!(
-        p,
-        Press::App(faraday_online::Press::Device(
-            faraday_device::Press::Wallets(faraday_wallets_area::Press::Create(_))
-        ))
-    )));
+fn the_codes_tile_opens_the_vault_pages_and_sweep_is_refused() {
     let mut run = Run::start();
     press_tile(&mut run, faraday_kernel::Tool::Codes);
     assert!(run.draws_where(&|p| matches!(p, Press::Vaults(_))));

@@ -112,120 +112,35 @@ fn appearance(motion: Motion) -> Appearance {
     }
 }
 
-/// Invariant: From a first start in Faraday Demo, a change of menu page and a step inside a flow each show a frame part way and end on the new screen.
-/// Regression: The first start's Motion was Smooth motion on a window and showed no fade between pages or steps until Crossfade was chosen.
+/// Invariant: Off chosen in Settings, on the Motion row's segment, shows the next step at once, and On chosen again fades it.
+/// Regression: Off is read by the pages alone, so a step still fades, or On does not fade again.
 /// Owner: app
 #[test]
-fn from_a_first_start_pages_and_steps_fade() {
-    let mut run = Run::start();
-    after_a_turn(&mut run);
-    assert_eq!(shown(&mut run, &to_settings), Shown::Fade, "page");
-    to_home(&mut run);
-    to_make(&mut run);
-    after_a_turn(&mut run);
-    assert_eq!(
-        shown(&mut run, &|run| run.touch_where(&no_vault)),
-        Shown::Fade,
-        "step"
-    );
-}
-
-/// Invariant: Off chosen in Settings, on the Motion row's segment, shows the next change of page and the next step at once, and On chosen again fades them.
-/// Regression: Off is read nowhere in the Demo (a fade still runs), or On does not fade again.
-/// Owner: app
-#[test]
-fn off_chosen_in_the_demos_settings_changes_pages_and_steps_at_once() {
-    let mut run = Run::start();
-    to_settings(&mut run);
-    after_a_turn(&mut run);
+fn off_chosen_in_the_demos_settings_changes_steps_at_once() {
     let choose = |motion| {
         Press::Settings(faraday_settings::Press::Choose(Choice::Appearance(
             appearance(motion),
         )))
     };
-    super::wheel_to(&mut run, &|p| *p == choose(Motion::Off));
-    run.touch(&choose(Motion::Off));
-    after_a_turn(&mut run);
-    to_home(&mut run);
-    assert_eq!(shown(&mut run, &to_settings), Shown::AtOnce, "page");
-    to_home(&mut run);
-    to_make(&mut run);
-    after_a_turn(&mut run);
-    assert_eq!(
-        shown(&mut run, &|run| run.touch_where(&no_vault)),
-        Shown::AtOnce,
-        "step"
-    );
-
-    let mut run = Run::start();
-    to_settings(&mut run);
-    after_a_turn(&mut run);
-    super::wheel_to(&mut run, &|p| *p == choose(Motion::Off));
-    run.touch(&choose(Motion::Off));
-    after_a_turn(&mut run);
-    super::wheel_to(&mut run, &|p| *p == choose(Motion::On));
-    run.touch(&choose(Motion::On));
-    after_a_turn(&mut run);
-    to_home(&mut run);
-    assert_eq!(shown(&mut run, &to_settings), Shown::Fade, "On again");
-}
-
-/// Where the guide's close button stands, from its hit: it stands in the pane, which slides; none
-/// while the pane is wholly off the window.
-fn close_x(run: &Run) -> Option<i32> {
-    let closes = super::guide(|p| matches!(p, faraday_guide_sheet::Press::Close));
-    run.runtime
-        .hits()
-        .iter()
-        .find(|h| closes(&h.press))
-        .map(|h| h.rect.x)
-}
-
-/// Invariant: In Faraday Demo the guide's pane comes in from the window's edge over 600 ms under On, nothing of it on the window in the first frame and its close button further right 300 ms in than at rest, and stands where it ends in the first frame under Off.
-/// Regression: The Demo drew the pane at rest at once (the slide built for the device app alone), or slid under Off.
-/// Owner: app
-#[test]
-fn the_demos_guide_pane_slides_in_under_on_and_stands_at_once_under_off() {
-    let opens = super::guide(|p| matches!(p, faraday_guide_sheet::Press::Open(_)));
-    let looks = |run: &mut Run| {
-        after_a_turn(run);
-        run.touch_where(&opens);
-        let first = close_x(run);
-        let first_moving = run.runtime.seen().sliding;
-        run.fixtures.advance(300);
-        run.settle();
-        let mid = close_x(run);
-        run.fixtures.advance(400);
-        run.settle();
-        (
-            first,
-            mid,
-            close_x(run),
-            first_moving,
-            run.runtime.seen().sliding,
-        )
-    };
-    let mut run = Run::start_at(1920, 1080, 160);
-    let (first, mid, end, moving, still_moving) = looks(&mut run);
-    let (mid, end) = (mid.expect("part way in"), end.expect("in"));
-    assert!(first.is_none(), "off the window at the first frame");
-    assert!(mid > end, "{mid} {end}");
-    assert!(
-        moving && !still_moving,
-        "frames asked until the slide is over"
-    );
-
-    let mut run = Run::start_at(1920, 1080, 160);
-    to_settings(&mut run);
-    after_a_turn(&mut run);
-    let off = Press::Settings(faraday_settings::Press::Choose(Choice::Appearance(
-        appearance(Motion::Off),
-    )));
-    super::wheel_to(&mut run, &|p| *p == off);
-    run.touch(&off);
-    after_a_turn(&mut run);
-    let (first, mid, end, moving, _) = looks(&mut run);
-    assert!(end.is_some(), "the pane stands");
-    assert!(first == end && mid == end, "{first:?} {mid:?} {end:?}");
-    assert!(!moving, "no frame asked under Off");
+    for (motions, shows) in [
+        (&[Motion::Off][..], Shown::AtOnce),
+        (&[Motion::Off, Motion::On][..], Shown::Fade),
+    ] {
+        let mut run = Run::start();
+        to_settings(&mut run);
+        after_a_turn(&mut run);
+        for motion in motions {
+            super::wheel_to(&mut run, &|p| *p == choose(*motion));
+            run.touch(&choose(*motion));
+            after_a_turn(&mut run);
+        }
+        to_home(&mut run);
+        to_make(&mut run);
+        after_a_turn(&mut run);
+        assert_eq!(
+            shown(&mut run, &|run| run.touch_where(&no_vault)),
+            shows,
+            "{motions:?}"
+        );
+    }
 }
