@@ -128,6 +128,60 @@ fn type_shares_by_hand_opens_add_a_key_and_closes_the_worksheet() {
     assert!(!state.codex_shares.open());
 }
 
+/// Invariant: Make codex32 shares and Make SLIP-39 shares pressed in Tools while the worksheet holds a typed character open New key's page with the ask up and the character in; Keep going leaves it in, and Discard drops it and opens what was pressed.
+/// Regression: The tile began a fresh worksheet over the one half filled, or opened New key's page and not the shares pressed (`main`'s `keygen_open_on`).
+/// Owner: app
+#[test]
+fn a_tools_tile_asks_before_the_worksheet_loses_its_characters() {
+    use faraday_codex_shares::Press as Sheet;
+    let view = TestView::device();
+    let cx = view.ctx();
+    let send = |state: &mut crate::State, msg: Msg| {
+        let mut opened = false;
+        let mut waiting = vec![msg];
+        while let Some(msg) = waiting.pop() {
+            let fx = seen(Keys::update(state, msg, &cx));
+            opened |= fx.outs.iter().any(|o| matches!(o, Out::Open(Page::KeyGen)));
+            waiting.extend(fx.thens);
+        }
+        opened
+    };
+    let press = |p: Sheet| Msg::CodexShares(p.into());
+    let tiles: [fn() -> Msg; 2] = [|| Msg::NewCodex32, || Msg::NewShares];
+    for tile in tiles {
+        let mut state = Keys::start(&mut Carried::empty(), &cx).0;
+        send(&mut state, Msg::NewCodex32);
+        send(&mut state, press(Sheet::Next));
+        for c in "cash".chars() {
+            send(
+                &mut state,
+                Msg::CodexShares(faraday_codex_shares::Msg::Key(Key::Char(c))),
+            );
+        }
+        for p in [Sheet::Next, Sheet::Way(1), Sheet::Next] {
+            send(&mut state, press(p));
+        }
+        send(
+            &mut state,
+            Msg::CodexShares(faraday_codex_shares::Msg::Key(Key::Char('q'))),
+        );
+        assert!(send(&mut state, tile()), "New key's page opens");
+        assert!(state.codex_shares.asking() && state.codex_shares.make().entered_any());
+        send(&mut state, press(Sheet::Keep));
+        assert!(!state.codex_shares.asking() && state.codex_shares.make().entered_any());
+        send(&mut state, tile());
+        assert!(
+            send(&mut state, press(Sheet::Discard)),
+            "what was pressed opens"
+        );
+        assert!(
+            !state.codex_shares.make().entered_any(),
+            "the character is gone"
+        );
+        assert_eq!(state.codex_shares.open(), matches!(tile(), Msg::NewCodex32));
+    }
+}
+
 /// The labels of the sources the Add randomness page draws as chosen, and whether it draws Add.
 fn randomness_drawn(state: &crate::State, view: &TestView) -> (Vec<String>, bool) {
     view.showing(|view, show| {

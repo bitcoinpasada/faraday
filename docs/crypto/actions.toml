@@ -4051,14 +4051,11 @@ libraries = []
 adds = "Each value is one byte of a 32-byte fresh answer taken from the last to the first; a byte among the 256 mod faces highest is skipped so no face is likelier; a new answer is asked for when one is used up."
 
 [action.checked]
-vectors = [
-  "roller",
-]
+vectors = []
 tests = [
-  "app/parts/faraday-dice/src/tests.rs::the_roller_lands_the_known_answers",
-  "app/parts/faraday-dice/src/tests.rs::a_character_click_makes_ten_faces_and_marks_them",
+  "app/features/faraday-randomness/src/roll_tests.rs::a_rolled_face_skips_the_bytes_that_would_favour_one",
 ]
-not_crosschecked = "Faraday's own specification of the dice roller; no other implementation exists to check against. It is held by the frozen vectors and the Rust tests that read them."
+not_crosschecked = "Faraday's own specification of the dice roller; no other implementation exists to check against. It is held by its Rust test."
 fuzz_none = "Takes 32-byte answers from the session; no text is parsed."
 
 [action.secrets]
@@ -4073,7 +4070,7 @@ lines = [
 ]
 
 [[action.own]]
-text = "The roller is an exception to Faraday's randomness never making a codex32 seed; it is testnet-only."
+text = "The roller's values are this computer's randomness in place of dice; it is testnet-only."
 kind = "Neutral"
 decision = "F96"
 
@@ -10463,9 +10460,6 @@ by = "the authors of BIP 174, BIP 370 and BIP 371 (bitcoin/bips)"
 [vector.release-sums]
 source = "outside"
 by = "GnuPG 2.4.9, run by the folder's `make.sh`; `faraday-0.1.7/` holds Faraday 0.1.7's published sums"
-
-[vector.roller]
-source = "own"
 
 [vector.electrum]
 source = "outside"

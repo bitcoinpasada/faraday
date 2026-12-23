@@ -1,14 +1,12 @@
-//! The computer's dice as they are drawn (`main`'s `fresh/roller/screen.rs` and
-//! `five_screen.rs`; `docs/DESIGN.md` §4.3): pips on a rounded square, tumbling while a click
-//! rolls. Drawing reads the roller; it works nothing out. A host (Faraday Demo's strip, the
-//! codex32 worksheet) calls these where its own layout stands them.
+//! The computer's die as it is drawn (`main`'s `fresh/roller/screen.rs`; `docs/DESIGN.md` §4.3):
+//! pips on a rounded square, tumbling while a click rolls. Drawing reads the roller; it works
+//! nothing out. A host (Faraday Demo's strip) calls this where its own layout stands it.
 
 use faraday_organisms::{
-    Pressed, ROLLER_BOUNCE, ROLLER_DIE, ROLLER_DIE_RADIUS, ROLLER_FIVE_GAP, ROLLER_PAIR_DIE,
-    ROLLER_PIP, ROLLER_PIP_OFFSET, ROLLER_SWAY, Role, Ui,
+    Pressed, ROLLER_BOUNCE, ROLLER_DIE, ROLLER_DIE_RADIUS, ROLLER_PIP, ROLLER_PIP_OFFSET,
+    ROLLER_SWAY, Role, Ui,
 };
 
-use faraday_dice::FiveRoller;
 use faraday_dice::Roller;
 
 /// Where the pips of each face stand, in steps of the pip offset from the die's centre.
@@ -85,21 +83,4 @@ pub fn die_alone<A: Pressed>(ui: &mut Ui<'_, A>, (x, y): (f32, f32), r: &Roller)
         r.shown(),
         r.rolling(),
     );
-}
-
-/// The five dice of the five-dice roller side by side from (`x`, `y`), each tumbling where the
-/// roller tumbles it. Takes [`ROW_H`]'s worth of height for the pair die's size.
-pub fn five_dice<A: Pressed>(ui: &mut Ui<'_, A>, (x, y): (f32, f32), r: &FiveRoller, dice: usize) {
-    let (lift, sway) = tumble(r.progress());
-    for i in 0..dice {
-        let tumbling = r.tumbling(i);
-        let (l, s) = if tumbling { (lift, sway) } else { (0.0, 0.0) };
-        let at = x + i as f32 * (ROLLER_PAIR_DIE + ROLLER_FIVE_GAP);
-        die(
-            ui,
-            (at + s, y + ROLLER_BOUNCE - l, ROLLER_PAIR_DIE),
-            r.shown(i),
-            tumbling,
-        );
-    }
 }

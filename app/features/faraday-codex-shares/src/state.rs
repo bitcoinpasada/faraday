@@ -7,6 +7,16 @@ use faraday_kernel::{AtLock, Gate, Holds, NoStick};
 use crate::make::Make;
 use crate::types::{Begin, Card};
 
+/// What the worksheet is put away for, once the person says its entries may go.
+#[derive(faraday_kernel::Public, Copy, PartialEq, Eq)]
+pub enum Leaves {
+    /// Its Cancel: New key's flow is over.
+    Cancel,
+    /// Back from its first card, to New key's Start, or New key asked for another way, which the
+    /// parent opens.
+    Back,
+}
+
 /// The feature's state: the flow, never `Clone` or `Debug`.
 pub struct State {
     make: Make,
@@ -16,6 +26,8 @@ pub struct State {
     open: bool,
     /// How many times the worksheet was begun: each begin opens at the top of its page.
     round: u32,
+    /// The ask before entries are lost is up, and what they would go for.
+    asks: Option<Leaves>,
 }
 
 impl State {
@@ -25,6 +37,7 @@ impl State {
             reveal: Reveal::new(0),
             open: false,
             round: 0,
+            asks: None,
         }
     }
 
@@ -39,6 +52,48 @@ impl State {
     /// over to Add a key's codex32 form. What it held goes (a page left keeps it, A13).
     pub fn discard(&mut self) {
         self.reset();
+    }
+
+    /// Whether the worksheet holds entries its key is not loaded from yet, which putting it away
+    /// would lose (`main`'s `keygen_holds_entries`).
+    #[must_use]
+    pub fn holds_entries(&self) -> bool {
+        self.open && self.make.entered_any() && !self.make.locked()
+    }
+
+    /// Whether the ask before the entries are lost is up.
+    #[must_use]
+    pub fn asking(&self) -> bool {
+        self.asks.is_some()
+    }
+
+    /// The ask is of a Cancel that goes back to Make a new wallet, whose slot the worksheet is for.
+    pub(crate) fn cancels_to_wallet(&self) -> bool {
+        self.asks == Some(Leaves::Cancel) && self.make.for_wallet()
+    }
+
+    /// The ask is put away unanswered, the entries kept.
+    pub fn keep(&mut self) {
+        self.asks = None;
+    }
+
+    /// Puts the worksheet away for `leaves`: at once where nothing is entered, else the ask comes
+    /// up. Whether it went.
+    pub(crate) fn leave(&mut self, leaves: Leaves) -> bool {
+        if self.holds_entries() {
+            self.asks = Some(leaves);
+            return false;
+        }
+        self.reset();
+        true
+    }
+
+    /// The person's Discard: what the worksheet held goes. What it was put away for, none where
+    /// nothing was asked.
+    pub(crate) fn sure(&mut self) -> Option<Leaves> {
+        let leaves = self.asks.take()?;
+        self.reset();
+        Some(leaves)
     }
 
     /// Which begin of the worksheet this is.
@@ -56,7 +111,7 @@ impl State {
     /// Whether the worksheet is up on its identifier, whose box takes its keys by its own route.
     #[must_use]
     pub fn identifying(&self) -> bool {
-        self.open && self.make.identifying()
+        self.open && !self.asking() && self.make.identifying()
     }
 
     /// Whether the dice column stands: the worksheet is up and the key is made by dice, so the
@@ -132,6 +187,7 @@ impl State {
     /// A fresh flow begun as `begin` says; what was held is dropped, and wipes.
     pub(crate) fn begin(&mut self, begin: Begin) {
         self.reveal.forget();
+        self.asks = None;
         self.make = Make::new(begin);
         self.open = true;
         self.round = self.round.wrapping_add(1);
@@ -140,6 +196,7 @@ impl State {
     /// The flow replaced by `make`.
     pub(crate) fn put(&mut self, make: Make) {
         self.reveal.forget();
+        self.asks = None;
         self.make = make;
         self.open = true;
         self.round = self.round.wrapping_add(1);

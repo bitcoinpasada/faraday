@@ -691,22 +691,30 @@ fn set_strings(c: &Convert) -> Vec<String> {
         .collect()
 }
 
-/// Invariant: A codex32 split made on Settings by its steppers and Make carries the shares needed and made chosen, and never the identifier of another set on the device: a draw that lands on a held key's set's identifier makes another.
-/// Regression: `finish` passes the split an empty list of identifiers taken, so a draw that lands on another held set's identifier makes a second set of that header, whose shares combine with the first's into another seed with no error.
+/// Invariant: A codex32 split made on Settings by its steppers and Make carries the shares needed and made chosen, and never the identifier of another set on the device: a draw that lands on a held key's set's identifier, or on one the parent lends (Add a key's strings', the backup in progress's), makes another.
+/// Regression: `finish` passes the split an empty list of identifiers taken, so a draw that lands on another held set's identifier makes a second set of that header, whose shares combine with the first's into another seed with no error; or what the parent lends is not read (main d3498f6d9)
 /// Owner: app
 #[test]
 fn a_split_made_on_settings_never_takes_a_held_sets_identifier() {
-    // The source is the `cash` key; the `name` key is another key on the device.
-    let v = TestView::device()
-        .with_selftest_passed()
-        .with_codex32_key(&CASH)
-        .with_codex32_key(&[NAME_A, NAME_C]);
-    let mut c = made(&v, 0, Target::Codex32);
+    // The source is the `cash` key; `name` is another key's set on the device, or lent.
+    let device = || {
+        TestView::device()
+            .with_selftest_passed()
+            .with_codex32_key(&CASH)
+    };
+    split_draws_past_name(&device().with_codex32_key(&[NAME_A, NAME_C]), Vec::new());
+    split_draws_past_name(&device(), vec![*b"name"]);
+}
+
+/// A 2-of-3 split of key 0 made on Settings whose draw lands on `name`, with `others` lent.
+fn split_draws_past_name(v: &TestView, others: Vec<[u8; 4]>) {
+    let mut c = made(v, 0, Target::Codex32);
+    let _ = StepFlow::own(&mut c, Own::Others(others), &v.ctx());
     assert!(c.at == Step::Settings && c.codex32_settings());
-    assert!(step(&mut c, &v, Press::K(1)));
-    assert!(step(&mut c, &v, Press::N(1)));
+    assert!(step(&mut c, v, Press::K(1)));
+    assert!(step(&mut c, v, Press::N(1)));
     assert_eq!((c.k, c.n), (2, 3));
-    let mut ask = forward(&mut c, &v);
+    let mut ask = forward(&mut c, v);
     assert_eq!(ask.changes.len(), 1);
     // The identifier is drawn from the four bytes after the random share's symbols, five bits
     // each: these draw `name`, the other key's set's identifier.

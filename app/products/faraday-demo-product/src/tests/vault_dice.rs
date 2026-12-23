@@ -41,8 +41,20 @@ fn press(run: &mut Run, p: Press) {
 
 /// Make a new vault's Generate with dice open, and the computer's roller run to make a word.
 fn rolled_a_word() -> Run {
+    let mut run = dice_open((1024, 600, 170));
+    for act in [Act::Per(PerClick::Five), Act::Roll] {
+        press(&mut run, create(CreatePress::Pad(Pad::Roller(act))));
+    }
+    for _ in 0..20 {
+        run.rest();
+    }
+    run
+}
+
+/// Make a new vault's Generate with dice open, at this size.
+fn dice_open((w, h, dpi): (u16, u16, u16)) -> Run {
     let mut fixtures = faraday_fixture_adapters::Fixtures::demo(std::path::Path::new(""));
-    fixtures.display_of(1024, 600, 170);
+    fixtures.display_of(w, h, dpi);
     fixtures.randomness([7; 32]);
     let mut run = Run::start_fixtures(fixtures);
     run.touch(&Press::App(faraday_online::Press::Open(
@@ -54,12 +66,6 @@ fn rolled_a_word() -> Run {
         Press::Vaults(faraday_vaults::Press::List(List::Create)),
     );
     press(&mut run, create(CreatePress::Dice(0)));
-    for act in [Act::Per(PerClick::Five), Act::Roll] {
-        press(&mut run, create(CreatePress::Pad(Pad::Roller(act))));
-    }
-    for _ in 0..20 {
-        run.rest();
-    }
     run
 }
 
@@ -120,4 +126,46 @@ fn a_rolled_word_opens_the_word_list_at_the_word() {
         "the EFF long list, a word marked: {:?}",
         run.texts_now()
     );
+}
+
+/// Invariant: Number, pressed among the computer's rolls per click, shows the digits then typed, on a window with a keyboard and at the size of the Pi's panel by the keyboard on screen; Roll makes that many rolls, seven of them one word and two dice of the next.
+/// Regression: The number typed was drawn nowhere, so a person could not see how many dice a click would roll.
+/// Owner: app
+#[test]
+fn the_number_of_rolls_typed_is_shown_and_rolled() {
+    use faraday_port::event::{Input, Key, KeyBy};
+    for size in [(1024, 600, 170), (480, 640, 286)] {
+        let mut run = dice_open(size);
+        press(&mut run, create(CreatePress::Pad(Pad::Roller(Act::Count))));
+        if size.0 == 480 {
+            let seven = |p: &Press| {
+                matches!(p, Press::Vaults(faraday_vaults::Press::List(List::Flow(
+                    faraday_present::FlowPress::Own(CreatePress::Pad(Pad::Key(t)))
+                ))) if t.by == KeyBy::Screen && t.key == Key::Char('7'))
+            };
+            if !run.draws_where(&seven) {
+                run.touch(&Press::App(faraday_online::Press::Keyboard));
+                run.rest();
+            }
+            run.touch_where(&seven);
+        } else {
+            run.input(Input::Key(Key::Char('7')));
+        }
+        run.rest();
+        assert!(
+            run.texts_now().iter().any(|t| t == "7"),
+            "the number at {size:?}: {:?}",
+            run.texts_now()
+        );
+        press(&mut run, create(CreatePress::Pad(Pad::Roller(Act::Roll))));
+        for _ in 0..20 {
+            run.rest();
+        }
+        let next = faraday_strings::fill(EN.vault_dice_for_the_next_word, &["2", "5"]);
+        assert!(
+            run.texts_now().iter().any(|t| t.contains(&next)),
+            "seven rolls at {size:?}: {:?}",
+            run.texts_now()
+        );
+    }
 }
