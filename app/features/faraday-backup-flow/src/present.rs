@@ -104,6 +104,25 @@ pub(crate) fn kind_name(s: &Strings, kind: Kind) -> &'static str {
     }
 }
 
+impl BackupFlow {
+    /// What the flow in progress under Wallets (`wallet`) or under Tools backs up, for its row in
+    /// the session pane: the one shown, else the first beside it. A named wallet by its name, any
+    /// other key by its kind. None where there is none, or where it sets up the vaults of a wallet
+    /// whose keys are not made yet, which is a part of making that wallet.
+    #[must_use]
+    pub fn row_name(&self, wallet: bool, s: &Strings) -> Option<Text> {
+        use faraday_kernel::StepFlow;
+        let its = |f: &&BackupFlow| f.begun() && f.kind.is_wallet() == wallet;
+        let mut all = core::iter::once(self).chain(self.beside.iter());
+        let f = all.find(its).filter(|f| !f.setup)?;
+        let name = f.wallet.as_ref().map(|w| &w.name);
+        Some(match name.filter(|n| wallet && !n.is_empty()) {
+            Some(n) => Text::fill(s.sidebar_flow_backup_wallet, &[n.as_str()]),
+            None => Text::of(kind_name(s, f.kind)),
+        })
+    }
+}
+
 fn button<'s>(
     label: Shown<'s>,
     style: Style,
@@ -1274,7 +1293,7 @@ impl BackupFlow {
                         false,
                     )]));
                 }
-                (None, Some(f)) => blocks.push(Block::Heading(Shown::made(Text::fill(
+                (None, Some(f)) => blocks.push(Block::Working(Shown::made(Text::fill(
                     s.backup_flow_writing,
                     &[&f.name],
                 )))),

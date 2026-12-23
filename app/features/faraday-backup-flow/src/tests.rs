@@ -43,6 +43,7 @@ mod read_only_stick;
 mod release_after_every_stick;
 mod resume_the_keys_flow;
 mod round_copy;
+mod row_name;
 mod sealed_vaults;
 mod second_copy_is_held;
 mod stick_fixture;
@@ -53,6 +54,7 @@ mod vault_on_no_stick;
 mod wallet_heading;
 mod which_stick_is_in;
 mod write_a_stick;
+mod writing_line;
 mod written_stick_keeps_its_vaults;
 mod written_time_is_checked;
 
