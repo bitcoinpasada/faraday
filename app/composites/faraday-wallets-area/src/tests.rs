@@ -598,12 +598,12 @@ fn a_scan_restore_asked_for_reaches_restore() {
 
 /// The path Explore draws in its box, and whether it names a key at all.
 fn explore_facts(view: &TestView, state: &crate::State) -> usize {
-    view.showing(
-        |v, s| match crate::present::body(state, crate::Page::Explore, v, s) {
+    view.showing(|v, s| {
+        match crate::present::body(state, crate::Page::Explore, Default::default, v, s) {
             crate::Body::Explore(m) => m.items.len(),
             _ => panic!("Explore is the page"),
-        },
-    )
+        }
+    })
 }
 
 /// Invariant: The device check's answer to Explore's eye goes back to Explore, which then shows the key asked for.

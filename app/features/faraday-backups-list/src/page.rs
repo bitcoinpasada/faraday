@@ -1,10 +1,10 @@
 //! The Backups page (`main`'s `backups/screen.rs`): the wallets in a list pane with the one
 //! chosen beside it, or on a small panel the one chosen with Previous and Next.
 //!
-//! A control is drawn only where its press does something. Open the wallet, Back up, Unlock and a
-//! place's row take no press here (their pages and flows are not reachable from this feature), so
-//! they are drawn dimmed, with no press (the spec's Open line says so).
+//! A control is drawn only where its press does something: a place's row takes a press only on a
+//! loaded wallet, and a way in whose page is not built is drawn dimmed.
 
+use faraday_kernel::WalletId;
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, Offered, Paint, Role, RowModel, Shown, Style, Ui,
@@ -50,7 +50,8 @@ fn button<'s>(label: Shown<'s>, style: Style, press: Press) -> ButtonModel<'s, P
 }
 
 /// One place of a map: where, what it holds and its tag, and what was seen of it.
-fn place_row(l: &Line) -> RowModel<'_, Press> {
+/// Its press, on a loaded wallet, opens it.
+fn place_row(l: &Line, wallet: Option<WalletId>) -> RowModel<'_, Press> {
     let holds = match l.tag {
         Some(t) if !l.holds.is_empty() && l.public_too => text!(
             "{} · {}, {}",
@@ -65,7 +66,10 @@ fn place_row(l: &Line) -> RowModel<'_, Press> {
         headline: Shown::plain(&l.place),
         supporting: Shown::made(holds),
         trailing: Some((Shown::plain(&l.state), tone(l.tone))),
-        offered: Offered::No,
+        offered: match (wallet, l.at) {
+            (Some(w), Some(at)) => Offered::Yes(Press::Place(w, at)),
+            _ => Offered::No,
+        },
         chosen: false,
         whole: false,
         chevron: false,
@@ -74,11 +78,12 @@ fn place_row(l: &Line) -> RowModel<'_, Press> {
 
 /// The wallet shown: its name and shape, its places or that it has no plan, and its buttons.
 fn detail<'a>(
+    model: &'a Model<'_>,
     e: &'a Entry,
-    w: &'a Words,
     turn: Option<(usize, usize)>,
     back: bool,
 ) -> Content<'a, Press> {
+    let w = &model.words;
     let mut blocks = Vec::new();
     // Beside the session pane the detail stands in the list's place: its way back is here.
     if back {
@@ -97,7 +102,9 @@ fn detail<'a>(
         });
     }
     match &e.lines {
-        Some(lines) => blocks.push(Block::Rows(lines.iter().map(place_row).collect())),
+        Some(lines) => blocks.push(Block::Rows(
+            lines.iter().map(|l| place_row(l, model.wallet)).collect(),
+        )),
         // What is not backed up is a warning (`main` drew it in the warning role).
         None => blocks.push(Block::Caution(CautionModel {
             text: Shown::plain(w.no_plan),
@@ -105,12 +112,29 @@ fn detail<'a>(
         })),
     }
     let mut buttons = Vec::new();
-    if e.wallet.is_some() {
-        buttons.push(dimmed(Shown::plain(w.open_wallet), Style::Outlined));
-        buttons.push(dimmed(Shown::plain(w.back_up), Style::Outlined));
+    if let Some(id) = model.wallet {
+        let back_up = if model.part_way {
+            w.carry_on
+        } else {
+            w.back_up
+        };
+        buttons.push(button(
+            Shown::plain(w.open_wallet),
+            Style::Outlined,
+            Press::Open(id),
+        ));
+        buttons.push(button(
+            Shown::plain(back_up),
+            Style::Outlined,
+            Press::BackUp(id),
+        ));
     }
-    if let Some(label) = &w.unlock {
-        buttons.push(dimmed(Shown::plain(label), Style::Filled));
+    if let (Some(label), Some((file, name))) = (&w.unlock, &model.unlock) {
+        buttons.push(button(
+            Shown::plain(label),
+            Style::Filled,
+            Press::Unlock(*file, name.clone()),
+        ));
     }
     if !buttons.is_empty() {
         blocks.push(Block::Buttons(buttons));
@@ -200,12 +224,12 @@ impl faraday_present::Page for BackupsList {
             )
         });
         let tile = if model.open {
-            detail(e, &model.words, None, true)
+            detail(model, e, None, true)
         } else {
             list(&model.entries, model.at)
         };
         let turn = (model.entries.len() > 1).then_some((model.entries.len(), model.at));
-        let one = detail(e, &model.words, turn, false);
+        let one = detail(model, e, turn, false);
         draw_beside_by(
             &model.panes,
             model.session.as_ref(),

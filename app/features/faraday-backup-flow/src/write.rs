@@ -4,11 +4,13 @@
 //! write for **Overwrite** (a hold) or **Save beside** (a tap), and going back writes no more of
 //! that stick's files (F203).
 
+use faraday_bip::keys::Fingerprint;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    FileKind, FileView, Release, RemoveFile, TakeFile, ToFiles, WaitingItem,
+    FileKind, FileView, HoldToFlow, Release, ReleaseAway, RemoveFile, TakeFile, ToFiles,
+    WaitingItem,
 };
-use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, Public, Underway, View};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, KeyId, Public, Underway, View};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{self, OnTaken, Sha256, StickId, StickInfo, Written as Answered};
@@ -897,19 +899,59 @@ impl BackupFlow {
         if self.live.reading.as_ref().is_some_and(|r| r.boot) {
             self.live.reading = None;
         }
-        self.release_written(cx)
+        FlowFx::<BackupFlow>::none()
     }
 
-    /// Every stick written: the session releases each key held for this backup (the wallet's
-    /// held fingerprints), and none before the last stick, so a backup written in part leaves
-    /// every key held (all or none). A key another wallet's backup here still keeps waits for that
-    /// one's last stick (`BackupFlow::keeps`; this flow, written, keeps none).
-    pub(crate) fn release_written(&self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+    /// The hold of each of the wallet's keys the session holds moves to this flow, before the lock
+    /// seals the vaults that keep them: a vault of the backup says the backup is done, and the keys
+    /// sign nothing until the last stick is written (`main`'s `wallet_hold_move`). At the lock of a
+    /// round too, for the vault it added: a key released already is among them, whose old mark that
+    /// vault may keep. The lock follows the session's answer.
+    pub(crate) fn holds_to_flow(&self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let session = cx.view.session;
+        let ours = |id: &KeyId| {
+            session.key(*id).is_some_and(|k| {
+                let fp = text!("{}", k.fingerprint);
+                self.wallet.as_ref().is_some_and(|w| w.held.contains(&fp))
+            })
+        };
+        let keys = session.key_ids().into_iter().filter(ours).collect();
+        FlowFx::<BackupFlow>::none()
+            .change(HoldToFlow(keys), (), |(), ()| FlowMsg::Own(Own::HoldsTaken))
+    }
+
+    /// The backups here, this one and those beside it, whose every stick is written.
+    pub(crate) fn all_done(&self) -> Vec<Option<Text>> {
+        core::iter::once(self)
+            .chain(&self.beside)
+            .filter(|f| f.all_written())
+            .map(|f| f.subject.as_ref().map(|s| s.id.clone()))
+            .collect()
+    }
+
+    /// The releases of each backup here that is written now and was not among `before`
+    /// ([`BackupFlow::all_done`]): its last stick was written, or a change of its plan took the
+    /// last one that was not.
+    pub(crate) fn release_done(&self, before: &[Option<Text>], cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        core::iter::once(self)
+            .chain(&self.beside)
+            .filter(|f| !before.contains(&f.subject.as_ref().map(|s| s.id.clone())))
+            .fold(FlowFx::<BackupFlow>::none(), |fx, f| {
+                fx.and(self.release_written(f, cx))
+            })
+    }
+
+    /// Every stick of `done`, this flow or one beside it, written: the session releases each key
+    /// held for that backup (the wallet's held fingerprints), in the session or not, and none
+    /// before the last stick, so a backup written in part leaves every key held (all or none). A
+    /// key another wallet's backup here still keeps waits for that one's last stick
+    /// (`BackupFlow::keeps`; `done`, written, keeps none).
+    pub(crate) fn release_written(&self, done: &BackupFlow, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let mut fx = FlowFx::<BackupFlow>::none();
-        if !self.all_written() {
+        if !done.all_written() {
             return fx;
         }
-        let Some(part) = &self.wallet else {
+        let Some(part) = &done.wallet else {
             return fx;
         };
         let session = cx.view.session;
@@ -924,7 +966,16 @@ impl BackupFlow {
                 fx = fx.change(Release(*id), (), |(), ()| FlowMsg::Own(Own::Released));
             }
         }
-        fx
+        let away: Vec<Fingerprint> = part
+            .held
+            .iter()
+            .filter_map(|h| faraday_crypto::hex::decode_exact::<4>(h).map(Fingerprint))
+            .filter(|fp| session.keys().find(*fp).is_none() && !self.keeps(*fp))
+            .collect();
+        if away.is_empty() {
+            return fx;
+        }
+        fx.change(ReleaseAway(away), (), |(), ()| FlowMsg::Own(Own::Released))
     }
 
     /// The file `name` a stick is written from: in the Outbox, or in Files, where a backup that is done

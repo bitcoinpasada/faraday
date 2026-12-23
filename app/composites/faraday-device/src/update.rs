@@ -1159,6 +1159,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         ))),
         W::VaultSeeds(wallet) => Route::Up(Out::Top(Top::VaultSeeds(wallet))),
         // Back to Make a new wallet's Keys by itself once the vault is open, or its Unlock left.
+        W::Vaults => Route::Up(Out::Vaults),
         W::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
             file,
             name,

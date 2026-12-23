@@ -24,7 +24,7 @@ fn own(p: BackUp) -> Press {
     back_up(FlowPress::Own(p))
 }
 
-fn forward(run: &mut Run) {
+pub(super) fn forward(run: &mut Run) {
     let forward = back_up_continue();
     run.scroll_to(&forward);
     run.touch(&forward);
@@ -40,7 +40,14 @@ pub(super) fn at_write_to_sticks() -> Run {
 
 /// [`at_write_to_sticks`], saved into the vault file `vault`.
 pub(super) fn at_write_to_sticks_with(vault: Vec<u8>) -> Run {
-    let mut run = at_save_into(vec![("test.kdbx", vault)], Ready::PaperAndVault);
+    write_to_sticks_from(at_save_into(
+        vec![("test.kdbx", vault)],
+        Ready::PaperAndVault,
+    ))
+}
+
+/// From the vault item's Save into to Write to sticks open, every item before it done.
+pub(super) fn write_to_sticks_from(mut run: Run) -> Run {
     // Save into; on to the envelopes; the envelopes ready.
     for _ in 0..3 {
         forward(&mut run);
@@ -62,11 +69,12 @@ pub(super) fn open(run: &mut Run, item: Item) {
 /// Back up's checklist for the ready plan `ready`, the first of the vault files `vaults` open, on
 /// the first vault's Save into: the templates printed and the words typed back.
 pub(super) fn at_save_into(vaults: Vec<(&str, Vec<u8>)>, ready: Ready) -> Run {
-    let mut run = at_the_plan_from(super::with_vaults_given(
-        vaults,
-        (1366, 768, 96),
-        Some([7; 32]),
-    ));
+    let run = super::with_vaults_given(vaults, (1366, 768, 96), Some([7; 32]));
+    save_into_from(at_the_plan_from(run), ORDINARY, ready)
+}
+
+/// [`at_save_into`] from Back up's plan on `run`, for the key of `words`.
+pub(super) fn save_into_from(mut run: Run, words: &str, ready: Ready) -> Run {
     run.watch_text();
     let plan = own(BackUp::Board(Box::new(BoardPress::Plan(ready))));
     run.scroll_to(&plan);
@@ -87,7 +95,7 @@ pub(super) fn at_save_into(vaults: Vec<(&str, Vec<u8>)>, ready: Ready) -> Run {
     run.rest();
     forward(&mut run);
     forward(&mut run);
-    run.typed(ORDINARY);
+    run.typed(words);
     run.input(Input::Key(Key::Enter));
     run.rest();
     forward(&mut run);

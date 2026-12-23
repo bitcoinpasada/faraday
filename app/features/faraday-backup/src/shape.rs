@@ -69,7 +69,11 @@ fn seed_alone_gives(policy: &WalletPolicy, network: Network) -> bool {
 
 /// What wallet `w`'s plan is for: its quorum, its seeds and whether its description splits.
 pub(crate) fn shape_of(view: &View<'_>, w: &WalletView) -> Shape {
-    let policy = &w.policy;
+    shape_of_policy(view, &w.policy)
+}
+
+/// [`shape_of`] for a wallet that need not be loaded: one an open vault describes.
+pub(crate) fn shape_of_policy(view: &View<'_>, policy: &WalletPolicy) -> Shape {
     let fps = seed_fingerprints(policy);
     let seeds: Vec<Seed> = fps
         .iter()

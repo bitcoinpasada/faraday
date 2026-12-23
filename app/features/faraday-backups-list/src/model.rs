@@ -1,3 +1,4 @@
+use faraday_kernel::{FileId, WalletId};
 use faraday_organisms::session_pane::SessionPaneModel;
 use faraday_present::SessionPress;
 use faraday_strings::EN;
@@ -16,6 +17,12 @@ pub struct Model<'s> {
     pub words: Words,
     /// Which of the page's ways in have their child built.
     pub ways: crate::Ways,
+    /// The wallet shown, where it is loaded: what Open the wallet, Back up and a place act on.
+    pub wallet: Option<WalletId>,
+    /// Its backup was left part way: Back up reads Continue.
+    pub part_way: bool,
+    /// The locked vault that holds the wallet shown: its file, where Files has one, and its name.
+    pub unlock: Option<(Option<FileId>, Text)>,
     /// Whether the wallet's detail stands in the menu pane in place of the list.
     pub open: bool,
     /// The panes the page declares (`docs/HUB-LAYOUT.md` §1).
@@ -31,6 +38,8 @@ pub struct Words {
     pub no_wallet: &'static str,
     pub open_wallet: &'static str,
     pub back_up: &'static str,
+    /// Back up's label for a backup left part way.
+    pub carry_on: &'static str,
     pub make: &'static str,
     pub restore: &'static str,
     /// Back from a wallet's detail to the list.
@@ -57,6 +66,7 @@ impl Model<'_> {
             no_wallet: EN.backups_no_wallet,
             open_wallet: EN.backups_open_wallet,
             back_up: EN.backups_back_up,
+            carry_on: EN.backup_flow_continue,
             make: EN.start_make_a_new_wallet,
             restore: EN.start_restore_an_existing,
             back: EN.tip_back,
@@ -81,6 +91,9 @@ impl Model<'_> {
             at,
             words,
             ways,
+            wallet: None,
+            part_way: false,
+            unlock: None,
             open: false,
             panes: Panes {
                 left: Left::Session(Mode::Page),

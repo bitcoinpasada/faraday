@@ -1,4 +1,4 @@
-//! A run of the model: a device, what the person has, the steps, and the six rules asked after
+//! A run of the model: a device, what the person has, the steps, and the seven rules asked after
 //! each of them.
 //!
 //! 1. Nothing says saved, done, sealed or written unless that vault or stick holds every secret the
@@ -15,12 +15,18 @@
 //! 6. Where the backup says it is done, or is locked to be written, its plan keeps each secret of
 //!    every key that was here since that backup was begun: the words or enough strings, and the
 //!    passphrase. Of a key that never came nothing says that it has a passphrase.
+//! 7. A vault a Lock and write sealed says of no key of the wallet that its backup is pending, and
+//!    one any other lock sealed says it of every key held for a backup no flow has taken. The first
+//!    not while a key of the same words with another passphrase is here that was held as a vault was
+//!    locked: it waits by itself from then on, and the record holds it too (`main`'s `held_sweep`
+//!    and `other_passphrase_made_here`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use faraday_backup::board::{BoardPress, BoardView, Chip, Ready, Thing, Verb, Zone};
 use faraday_backup::{KeepPress, Own};
 use faraday_backup_flow::{Problem, Step as FlowStep};
+use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::FlowMsg;
 use faraday_kernel::feature::VaultAsk;
@@ -33,7 +39,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 use faraday_wallets_area::{Msg as AreaMsg, Page};
 
-use crate::look::Look;
+use crate::look::{self, Look};
 use crate::machine::Machine;
 use crate::plan::{Plan, Want};
 use crate::read::{self, Kept};
@@ -149,6 +155,15 @@ pub struct Model {
     m: Machine,
     /// What each vault now closed holds in its newest file, by its identifier.
     closed: BTreeMap<Id, Vec<Kept>>,
+    /// The words of each key in the vault files the last lock wrote, and whether the file says its
+    /// backup is pending.
+    marks: Vec<(String, bool)>,
+    /// The keys loaded with another passphrase of a seed's words, and which seed's.
+    others: Vec<(Fingerprint, usize)>,
+    /// Those of them held as a vault was locked: each waits by itself from then on.
+    waits: Vec<Fingerprint>,
+    /// The step under way opened a vault and locked it, which no look after a step shows.
+    locked_behind: bool,
     /// The newest file of each vault, by name.
     newest: BTreeMap<Id, String>,
     /// Every file a vault was sealed to before its newest.
@@ -267,6 +282,10 @@ impl Model {
             truth,
             m,
             closed: BTreeMap::new(),
+            marks: Vec::new(),
+            others: Vec::new(),
+            waits: Vec::new(),
+            locked_behind: false,
             newest: BTreeMap::new(),
             older: Vec::new(),
             numbers: BTreeMap::new(),
@@ -366,6 +385,7 @@ impl Model {
         if let Some((id, holds)) = self.file(bytes) {
             self.fresh.push(faraday_crypto::sha256(bytes));
             self.closed.insert(id, holds);
+            self.marks.extend(read::marks(bytes));
             self.newest.insert(id, name.to_string());
             if self.older.last().is_none_or(|o| o.1 != bytes) {
                 self.older.push((id, bytes.to_vec()));
@@ -417,6 +437,7 @@ impl Model {
 
     /// The process after a lock, and what its vaults were sealed with.
     fn new_process(&mut self) {
+        self.marks.clear();
         for (name, bytes) in self.m.carried() {
             if name.ends_with(".kdbx") {
                 self.sealed(&name, &bytes);
@@ -464,11 +485,13 @@ impl Model {
             }
             self.new_process();
             after_lock = true;
+            self.marked(&before, accepted);
             if accepted {
                 self.locked(&before.said.answers);
             }
         }
         let after = self.m.look();
+        self.other_waits(step, &before, &after, after_lock && accepted);
         self.order_of(&after);
         self.meet(&after);
         self.vaults_of(&after);
@@ -620,6 +643,61 @@ impl Model {
             match holds.cloned() {
                 Some(holds) => self.claim("Lock and write sealed", &plan, v, &holds),
                 None => self.fault(1, "Lock and write took a plan with no vault for one".into()),
+            }
+        }
+    }
+
+    /// Which keys with another passphrase came with `step`, and which of them wait by themselves: held
+    /// as a vault was locked, by itself or with all of them, but for a Lock and write (`taken`).
+    fn other_waits(&mut self, step: Step, before: &Look, after: &Look, taken: bool) {
+        if let Step::LoadOther(n) = step {
+            let seed = n as usize % self.truth.seeds.len();
+            let new = |k: &&look::Key| !before.keys.iter().any(|b| b.fp == k.fp);
+            self.others
+                .extend(after.keys.iter().filter(new).map(|k| (k.fp, seed)));
+        }
+        let stays = |id: Id| after.open.iter().any(|o| o.id == id);
+        // A vault opened and locked within the step is in neither look.
+        let behind = core::mem::take(&mut self.locked_behind);
+        let locked = behind || before.open.iter().any(|o| !stays(o.id));
+        if locked && !taken {
+            let held = before.keys.iter().filter(|k| k.held).map(|k| k.fp);
+            let others = held.filter(|fp| self.others.iter().any(|(o, _)| o == fp));
+            self.waits.extend(others);
+        }
+    }
+
+    /// Rule 7 of the files the lock wrote: `taken`, it was a Lock and write.
+    fn marked(&mut self, before: &Look, taken: bool) {
+        for i in 0..self.truth.seeds.len() {
+            let (fp, words) = (self.truth.seeds[i].fp, self.truth.seeds[i].words.clone());
+            if !before.keys.iter().any(|k| k.fp == fp && k.held) {
+                continue;
+            }
+            let name = faraday_keys::fp_text(fp);
+            let flow = before.flow.as_ref();
+            let kept = flow.is_some_and(|f| f.held.contains(&name));
+            let says: Vec<bool> = self
+                .marks
+                .iter()
+                .filter(|(w, _)| *w == words)
+                .map(|(_, pending)| *pending)
+                .collect();
+            let other_waits = before
+                .keys
+                .iter()
+                .any(|k| k.held && self.waits.contains(&k.fp) && self.others.contains(&(k.fp, i)));
+            if taken && says.contains(&true) && !other_waits {
+                self.fault(
+                    7,
+                    "Lock and write sealed a key as waiting for its backup".into(),
+                );
+            }
+            if !taken && !kept && says.contains(&false) {
+                self.fault(
+                    7,
+                    "a lock sealed a key that waits and did not say so".into(),
+                );
             }
         }
     }
@@ -1155,6 +1233,8 @@ impl Model {
                 let at = look.open.iter().position(|o| !open.contains(&o.id));
                 if let Some(at) = at {
                     self.apply(Step::LockOne(at as u32), &look);
+                    let now = self.m.look();
+                    self.locked_behind = !now.open.iter().any(|o| o.id == look.open[at].id);
                 }
             }
             Step::LockOne(n) => {

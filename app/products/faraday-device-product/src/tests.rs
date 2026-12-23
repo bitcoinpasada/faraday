@@ -61,6 +61,7 @@ mod backup_sticks_read_back;
 mod backup_vault_keeps;
 mod backup_vault_lacks;
 mod backup_vault_save;
+mod backups_from_vault;
 mod backups_pair;
 mod bar_marks;
 mod bar_menus;
@@ -282,11 +283,13 @@ mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
 mod vault_head;
+mod vault_hold;
 #[cfg(test)]
 mod vault_loads;
 mod vault_memory;
 mod vault_moved_rekey;
 mod vault_older;
+mod vault_online_mark;
 mod vault_rekey;
 mod vault_row_load;
 mod vault_save_panel;
@@ -1645,7 +1648,11 @@ fn with_the_vault_loaded() -> Run {
 }
 
 fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
-    let mut run = at_vaults_at(size);
+    all_loaded(at_vaults_at(size))
+}
+
+/// The one vault on Vaults' list unlocked, and everything its Load sheet offers loaded.
+fn all_loaded(mut run: Run) -> Run {
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(|p| {
