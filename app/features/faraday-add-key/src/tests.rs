@@ -1411,14 +1411,14 @@ fn not_kept(s: &State) -> Option<NotKept> {
 fn the_one_string_a_backup_asks_for_is_sent_alone() {
     use faraday_kernel::session::{StringTaken, WantedString};
     let view = TestView::device().with_selftest_passed();
-    let typed = |s: &mut State, text: &str| {
-        type_text(s, text);
-        Msg::Press(Press::Part)
-    };
-    let scanned =
-        |_: &mut State, text: &str| Msg::PartOf(Form::Codex32.code(), SecretText::of(text));
-    let ways: [&dyn Fn(&mut State, &str) -> Msg; 2] = [&typed, &scanned];
-    for way in ways {
+    for scanned in [false, true] {
+        let way = |s: &mut State, text: &str| {
+            if scanned {
+                return Msg::PartOf(Form::Codex32.code(), SecretText::of(text));
+            }
+            type_text(s, text);
+            Msg::Press(Press::Part)
+        };
         let mut s = State::new();
         let begun = crate::Begin::for_string(WantedString {
             key: faraday_bip::keys::Fingerprint([1, 2, 3, 4]),
