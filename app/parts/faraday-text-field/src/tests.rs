@@ -169,7 +169,7 @@ fn a_number_field_takes_digits_only() {
 }
 
 /// Invariant: A capped field that would take less than was typed keeps its original text and its caret, whether the characters go in at the end or inside it; a text over the cap is not filled in.
-/// Regression: An edit inside a field at its cap drops the end of the text it pushed past the cap, so what is kept is a shortened text the person never typed.
+/// Regression: An edit inside a field at its cap drops the end of the text it pushed past the cap, so what is kept is a shortened text the person never typed (main 8e682d57c).
 /// Owner: app
 #[test]
 fn a_capped_field_that_takes_less_keeps_the_original() {

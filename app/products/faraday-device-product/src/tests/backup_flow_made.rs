@@ -71,7 +71,7 @@ fn ready(kept: KeptFlow, vaults: usize) -> Run {
 }
 
 /// Waits for `is` while the jobs run on their threads.
-fn until(run: &mut Run, what: &str, is: impl Fn(&Run) -> bool) {
+pub(super) fn until(run: &mut Run, what: &str, is: impl Fn(&Run) -> bool) {
     for _ in 0..6_000 {
         run.rest();
         if is(run) {
@@ -98,8 +98,13 @@ fn being_made(kept: KeptFlow) -> Run {
     run
 }
 
+/// From here on a finished job's answer waits, until [`the_answer_comes`].
+pub(super) fn answers_are_held() {
+    HELD.set(true);
+}
+
 /// The keys come, or what a lock or a Cancel left of them.
-fn the_answer_comes() {
+pub(super) fn the_answer_comes() {
     HELD.set(false);
 }
 

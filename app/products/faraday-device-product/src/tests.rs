@@ -3840,7 +3840,12 @@ fn back_closes_a_keys_details_and_an_offer_opens_its_tool() {
 /// The test vault unlocked with one record added by the contents page's own Add, so it holds a
 /// change a seal would write.
 fn with_a_vault_change() -> Run {
-    let mut run = at_vaults();
+    changing_the_vault(at_vaults())
+}
+
+/// [`with_a_vault_change`] of a `run` that stands at the vaults list, its answers come or still on
+/// their way.
+fn changing_the_vault(mut run: Run) -> Run {
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(|p| {
@@ -3851,11 +3856,16 @@ fn with_a_vault_change() -> Run {
             ))
         )
     });
+    run.watch_text();
+    backup_flow_made::until(&mut run, "the vault is unlocked", |run| {
+        run.draws_where(contents(|c| {
+            matches!(c, Contents::LoadNotNow | Contents::Kind(2))
+        }))
+    });
     if run.draws_where(contents(|c| matches!(c, Contents::LoadNotNow))) {
         run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
     }
     run.rest();
-    run.watch_text();
     run.touch_where(contents(|c| matches!(c, Contents::Kind(2))));
     run.rest();
     run.touch_where(contents(|c| matches!(c, Contents::Add)));

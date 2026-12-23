@@ -1666,6 +1666,41 @@ fn a_wallet_added_before_its_key_goes_when_the_key_shows_it_forged() {
     assert_eq!(empty.wallets().len(), 1);
 }
 
+/// Invariant: A wallet whose check passed stays checked across a lock: added again it reads checked, and one never checked does not. The lock carries its id alone, never its descriptor or a key of it.
+/// Regression: Every lock forgot which wallets were checked, so Spend from a backup asked for the check again on a wallet checked minutes before; or the lock carried the descriptor to know it by.
+/// Owner: app
+/// Holds: main `memory/mod.rs` (`checked-wallets`).
+#[test]
+fn a_wallet_checked_stays_checked_across_a_lock() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let own = own_wallet(&state);
+    let descriptor = own.to_descriptor_checksummed();
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, own)).is_ok());
+    let id = state.wallets()[0].id;
+    assert!(!state.wallets()[0].checked);
+    let mark = Change::MarkChecked(session::MarkChecked(id));
+    let _ = give(&mut state, &cx, 3, mark);
+
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    state.at_lock();
+    assert!(state.wallets().is_empty());
+    let mut next = start(&mut carried, &view.ctx()).0;
+    add_words(&mut next, &cx, 1);
+    let again = read(descriptor.as_str());
+    assert!(wallet_answer(add_wallet(&mut next, &cx, 2, again)).is_ok());
+    assert!(next.wallets()[0].checked);
+
+    let mut fresh = started(&view);
+    add_words(&mut fresh, &cx, 1);
+    let never = read(descriptor.as_str());
+    assert!(wallet_answer(add_wallet(&mut fresh, &cx, 2, never)).is_ok());
+    assert!(!fresh.wallets()[0].checked);
+}
+
 /// Invariant: After a lock the session holds no wallet, no wallet waiting for its sheet and no file; what crosses is the Outbox and the Inbox files that cannot hold a secret, moved.
 /// Regression: A lock leaves the wallets or a queued sheet in the state, or carries an Inbox file that may hold a secret.
 /// Owner: app

@@ -379,6 +379,45 @@ fn a_held_press_on_the_start_up_lists_x_leaves_it() {
     assert!(super::boot_list_drawn(&run), "{:?}", run.texts());
 }
 
+/// Invariant: In the process after an idle lock, a held mouse used while the Locked sheet shows gets its New input sheet on top, its targets let it in, and the Locked sheet is then back.
+/// Regression: The held device's sheet came up under the lock notice, so with no trusted pointer nothing could answer either until the power went (main 353f52397).
+/// Owner: app
+#[test]
+fn a_held_pointer_used_under_the_lock_notice_is_let_in_over_it() {
+    let mut run = super::key_typed_on(Run::start_random(WIDE.0, WIDE.1, WIDE.2), super::ORDINARY);
+    for _ in 0..90 {
+        if run.fixtures.kept().is_some() {
+            break;
+        }
+        run.fixtures.advance(60_000);
+        run.settle();
+    }
+    let mut run = super::lock_truth::after_the_lock_at(&run, Some(RANDOM), WIDE);
+    run.rest();
+    let notice = |run: &Run| run.texts().iter().any(|t| t == EN.locked_locked);
+    assert!(notice(&run), "the notice is up: {:?}", run.texts());
+    alone(&mut run);
+    device_fact(
+        &mut run,
+        F::NewInput {
+            id: InputId(7),
+            name: faraday_text::Text::of("Held"),
+            keyboard: false,
+            pointer: true,
+            touch: false,
+        },
+    );
+    device_fact(&mut run, F::Used { id: InputId(7) });
+    run.rest();
+    assert!(
+        press_targets(&mut run, 7) > 0,
+        "its targets are drawn on top"
+    );
+    assert_eq!(run.decided(7), Some(true));
+    assert_eq!(run.sheets(), 1);
+    assert!(notice(&run), "the notice is back: {:?}", run.texts());
+}
+
 /// Invariant: Under the Lock sheet a held device's presses count for nothing; once the Lock sheet goes, a press beside counts.
 /// Regression: A held press under another sheet was counted against the device, which could not see its target.
 /// Owner: app

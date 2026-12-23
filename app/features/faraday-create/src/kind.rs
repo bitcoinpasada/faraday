@@ -5,7 +5,7 @@
 use faraday_bip::keys::{MultisigScriptType, Network, ScriptType};
 use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_forms::Form;
-use faraday_kernel::Public;
+use faraday_kernel::{CarryValue, Public};
 use faraday_keys::Spec;
 use faraday_text::{Text, text};
 
@@ -20,7 +20,7 @@ pub const LEAST_KEYS: usize = 2;
 pub const MOST_ACCOUNT: u32 = u32::MAX >> 1;
 
 /// The kinds a wallet can be made as.
-#[derive(Public, Copy, PartialEq, Eq, Default)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq, Default)]
 pub enum NewKind {
     /// `wpkh`, BIP-84.
     #[default]

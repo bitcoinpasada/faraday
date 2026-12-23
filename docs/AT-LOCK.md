@@ -1,7 +1,7 @@
 # What holds a secret: one rule for clean, the idle lock and Lock
 
 **Kind:** Spec
-**Open:** the carry entries spec 05 §7.4 names as not ported (the plan's seal lines the vault summaries feed, the checked wallets; the summaries carry each vault's highest seal count seen); the idle lock's guard that holds off the power-off while a flow screen is up; the Secure Boot reminder and the BIOS key row of the Power sheet.
+**Open:** the carry entries spec 05 §7.4 names as not ported (the plan's seal lines the vault summaries feed; the summaries carry each vault's highest seal count seen); the idle lock's guard that holds off the power-off while a flow screen is up; the Secure Boot reminder and the BIOS key row of the Power sheet.
 
 Every feature's state says, field by field, what it holds and what a lock does with it. The
 runtime reads that one statement for every answer that depends on a secret being held, and a

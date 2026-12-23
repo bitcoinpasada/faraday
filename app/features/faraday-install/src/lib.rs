@@ -13,7 +13,6 @@ pub mod state;
 mod update;
 
 use faraday_kernel::{Carried, CarryName, CarryValue, JobKind, Public};
-use faraday_port::bytes::Bytes;
 use faraday_port::values::Anchor;
 
 pub use model::Model;
@@ -42,18 +41,8 @@ pub const CARRY: &[CarryName] = &[ASKED];
 pub const ASKED: CarryName = CarryName::new("install.asked", true, false);
 
 /// What the entry holds: nothing but that it is there.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub struct Asked;
-
-impl CarryValue for Asked {
-    fn encode(&self) -> Bytes {
-        Bytes::new(vec![1])
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        (bytes == [1]).then_some(Asked)
-    }
-}
 
 /// `--uninstall`: the first build opens on Installed with Uninstall asked once.
 pub fn ask_uninstall(carried: &mut Carried) {
