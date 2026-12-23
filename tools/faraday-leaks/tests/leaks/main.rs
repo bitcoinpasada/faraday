@@ -10,4 +10,6 @@ static LEAK: Leak = Leak::new();
 mod areas;
 mod flows;
 mod harness;
+mod made;
 mod reveals;
+mod typed;

@@ -449,9 +449,12 @@ comes up by itself while it is open (the Lock sheet, IdleWarn, NewInput, Devices
   holds the menu, every press the app routes puts it away first: Back (the menu's Close, a press
   beside it, Escape, the app's Back) puts it away and does nothing more (§4.3), and a row's press
   puts it away and then does what the row says, as `main`'s `nav_menu` closes its sheet before it
-  acts. A change of the shown page puts it away too. A lock builds the frame again without it.
+  acts. A press that goes to an owner and past the app (a vault page's Cancel, a row of the menu
+  there) puts it away first too: the root's `before_press` sends the menu's `Away` ahead of it. A
+  change of the shown page puts it away too. A lock builds the frame again without it.
   Held by update tests of the product crate (a row reaches its page or sheet with the menu gone;
-  Back puts away the menu and does not leave the page).
+  Back puts away the menu and does not leave the page) and, for an owner's press, by a test of each
+  product (Cancel in the menu on Make a new vault asks in the menu's place).
 - **Rule S18.** The device app's menu has these rows, in this order, each only where its case
   holds; the frame presents them into `More::first` and `More::last` (section 04 §12.5) and the
   tools into `TopBarModel::tools`. Held by update tests of the product crate over the frame's
@@ -767,7 +770,7 @@ scripted `Input` and, while the device check watches, scripted device facts. It 
 | S14 | each stream fact to one feature | an exhaustive `match`; routing tests of the product crate |
 | S15 | each root carries its abilities | A17; the adapters' tests |
 | S16 | tours and journeys build product crates' models | S5; `lint-layers` |
-| S17 | the ⋮ menu is the lowest frame sheet; a press puts it away first | update tests of the product crate |
+| S17 | the ⋮ menu is the lowest frame sheet; a press puts it away first | update tests of the product crate; `Root::before_press` and a test of each product |
 | S18 | the device app's menu rows, by case | update tests of the product crate over the frame's model |
 
 ## Questions for later sections
