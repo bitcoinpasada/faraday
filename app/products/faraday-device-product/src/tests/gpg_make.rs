@@ -1,5 +1,8 @@
 //! A GPG key made new from a vault's contents: the press begins the backup flow, which decides
 //! first where the key is kept (docs/BACKUP-FLOW.md).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_backup_flow::Entry;
 use faraday_port::event::Input;

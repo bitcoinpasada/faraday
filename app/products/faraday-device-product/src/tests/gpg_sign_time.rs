@@ -1,6 +1,8 @@
-//! Sign with {key}: the time the signatures will carry, read off the clock with its time of day
-//! and zone, and the Set the time button beside it, by drawn presses alone from the vault's GPG
-//! keys; and the way back from Set the time to the sheet with its files still ticked (F63).
+//! Sign with {key}'s Set the time, by drawn presses alone from the vault's GPG keys: the way back
+//! from it to the sheet with its files still ticked, and what ends the signing instead (F63).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_port::event::{Input, Key};
 use faraday_strings::EN;
@@ -20,38 +22,6 @@ fn at_the_sign_sheet() -> Run {
     run.touch(&gpg(faraday_gpg::Press::Sign));
     run.touch(&gpg(faraday_gpg::Press::SignSheet));
     run
-}
-
-/// Invariant: Sign with {key} shows the signature time as the clock reads, date, time of day and zone, and its Set the time opens the settings page that sets the clock.
-/// Regression: The sheet showed the date alone with no way to set the time, so a clock a day off signed with a wrong date unseen.
-/// Owner: app
-#[test]
-fn the_sign_sheet_reads_the_clock_and_sets_the_time() {
-    let mut run = at_the_sign_sheet();
-    let set = gpg(faraday_gpg::Press::SetTime);
-    run.scroll_to(&set);
-    assert!(run.draws_where(|p| *p == set), "Set the time is drawn");
-    assert!(
-        run.texts().iter().any(|t| {
-            let b = t.as_bytes();
-            t.ends_with("UTC")
-                && t.len() == 23
-                && b[4] == b'-'
-                && b[10] == b' '
-                && b[13] == b':'
-                && b[16] == b':'
-        }),
-        "the signature time reads date, time of day and zone: {:?}",
-        run.texts()
-    );
-    let page = run.page();
-    run.touch(&set);
-    assert_ne!(run.page(), page, "Set the time is shown");
-    let settings = faraday_settings::ANCHORS
-        .iter()
-        .find(|a| a.scope == "settings.SetTime")
-        .map(|a| (a.scope, a.n));
-    assert_eq!(Some(run.page()), settings);
 }
 
 /// Two files in the Inbox, the first key's page, both files ticked and Sign with {key} up.

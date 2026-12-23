@@ -29,7 +29,7 @@ default-filter = '''not (
       | test(/::(a_slip39_set_typed_share_by_share_gives_the_share_at_a_number)$/)
       | test(/::(a_wide_worksheet_is_reached_by_dragging)$/)
       | test(/::(back_and_cancel_on_the_codex32_cards_return_to_the_keys_card|larger_is_kept_across_a_lock)$/)
-      | test(/::(lightnings_source_step_is_a_pick_of_the_loaded_keys|reviews_table_shows_and_hides_by_touch)$/)
+      | test(/::(reviews_table_shows_and_hides_by_touch)$/)
       | test(/::(set_the_time_from_the_sign_sheet_comes_back_to_it_with_the_files_ticked)$/)
       | test(/::(show_the_descriptor_opens_the_wallets_code)$/)
       | test(/::(the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad)$/)

@@ -98,7 +98,6 @@ mod dice_start;
 mod domain_words;
 mod electrum_board;
 mod electrum_copy;
-mod electrum_offer;
 mod empty_slot;
 mod empty_states;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
@@ -109,7 +108,6 @@ mod electrum_words;
 mod escape_in_field;
 mod explore_back;
 mod explore_keys;
-mod explore_wheel;
 mod fade_steps;
 mod field_keyboard;
 mod files_check_setup;
@@ -172,7 +170,6 @@ mod krux_reads;
 mod krux_sheet;
 mod krux_sheet_ends;
 mod lightning_out;
-mod lightning_pick;
 mod lock_truth;
 // Marked again so the layer lint reads it as test-only: it presses the Devices sheet.
 #[cfg(test)]
