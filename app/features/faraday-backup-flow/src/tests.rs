@@ -13,6 +13,7 @@ use crate::kind::Kind;
 use crate::plan::{Plan, Target, VaultPlan, stick_target, target_stick};
 use crate::seed_names::{seed_stick_file_of, seed_stick_name};
 
+mod another_vault;
 mod boot_part_stick;
 mod checked_stick_sheet;
 mod gpg_restore;
