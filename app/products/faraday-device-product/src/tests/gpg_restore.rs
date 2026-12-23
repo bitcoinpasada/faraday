@@ -289,7 +289,8 @@ fn done_leads_to_the_restored_keys_page() {
     super::backup_key_sticks::at_done(&run, &["one", "two"], |run| {
         let vault = EN.backup_flow_vault_n.replace("{}", "1");
         let label = EN.backup_flow_unlock_vault.replace("{}", &vault);
-        assert!(drawn(run, &label), "{:?}", run.texts());
+        let lines = run.page_lines();
+        assert!(lines.contains(&label), "{lines:?}");
         run.bring_where(is_own(|b| matches!(b, B::UnlockDone(0))));
         run.rest();
         run.typed(faraday_testkit::VAULT_PASSPHRASE);
