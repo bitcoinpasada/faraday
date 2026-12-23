@@ -11,7 +11,7 @@ use faraday_kernel::session::{Follow, Followed, ReadFile};
 use faraday_kernel::{CarryName, CarryValue, Ctx, FileId, FlowFx, FlowMsg, Losses, Public, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_present::confirm::given_checksum;
-use faraday_text::{Text, text};
+use faraday_text::Text;
 
 use crate::config::Unread;
 use crate::state::Described;
@@ -21,11 +21,9 @@ use crate::{NotRead, Out, Own, Restore, Step};
 /// What a move carries of Restore: put only in the build that answered `Moves`.
 pub const WALLET: CarryName = CarryName::new("restore.wallet", false, true);
 
-/// The first line of the entry: what it is and its version.
-const VERSION: &str = "wallet\t1";
-
 /// A whole description of another network, as a move carries it: public values only.
-#[derive(Public, PartialEq, Eq)]
+#[derive(Public, CarryValue, PartialEq, Eq)]
+#[carry(check = sound)]
 pub struct Kept {
     /// The wallet's descriptor with its checksum: public keys and their origins.
     pub(crate) descriptor: Text,
@@ -35,50 +33,10 @@ pub struct Kept {
     pub(crate) given: Option<Text>,
 }
 
-/// A field the entry can hold: no tab and no line break.
-fn field(t: &str) -> Option<&str> {
-    (!t.is_empty() && !t.contains(['\t', '\n', '\r'])).then_some(t)
-}
-
-impl CarryValue for Kept {
-    fn encode(&self) -> Bytes {
-        let mut out = Text::of(VERSION);
-        // A descriptor that would not read back is not written: the entry then does not read.
-        out.push_str(&text!(
-            "\ndescriptor\t{}",
-            field(&self.descriptor).unwrap_or("")
-        ));
-        // A name that would not read back is left out; the session names the wallet then.
-        if let Some(name) = self.name.as_deref().and_then(field) {
-            out.push_str(&text!("\nname\t{name}"));
-        }
-        if let Some(given) = self.given.as_deref().and_then(field) {
-            out.push_str(&text!("\ngiven\t{given}"));
-        }
-        out.push_str("\n");
-        Bytes::new(out.as_bytes().to_vec())
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        let text = core::str::from_utf8(bytes).ok()?;
-        let mut lines = text.lines();
-        if lines.next()? != VERSION {
-            return None;
-        }
-        let (mut descriptor, mut name, mut given) = (None, None, None);
-        for line in lines {
-            match line.split_once('\t')? {
-                ("descriptor", d) if descriptor.is_none() => descriptor = Some(Text::of(field(d)?)),
-                ("name", n) if name.is_none() => name = Some(Text::of(field(n)?)),
-                ("given", g) if given.is_none() => given = Some(Text::of(field(g)?)),
-                _ => return None,
-            }
-        }
-        Some(Kept {
-            descriptor: descriptor?,
-            name,
-            given,
-        })
+impl Kept {
+    /// An entry with no descriptor names no wallet.
+    fn sound(self) -> Option<Kept> {
+        (!self.descriptor.is_empty()).then_some(self)
     }
 }
 

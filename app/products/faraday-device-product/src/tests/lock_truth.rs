@@ -116,7 +116,7 @@ fn lock_asks_first_for_a_vaults_unsaved_change() {
 }
 
 /// Invariant: An idle lock over a vault's change with no randomness to seal it loses the change, and the next process's Locked sheet says so.
-/// Regression: The Locked sheet said nothing after a lock that lost a vault's changes, so the person believed them saved.
+/// Regression: The Locked sheet said nothing after a lock that lost a vault's changes, so the person believed them saved (main 2b550d917).
 /// Owner: app
 /// Holds: main `vaults().unsaved` on the Locked sheet.
 #[test]

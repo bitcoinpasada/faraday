@@ -4,21 +4,10 @@
 //! look).
 
 use faraday_kernel::{CarryName, CarryValue, Public};
-use faraday_port::bytes::Bytes;
 
 /// "boot_import.looked": not `any_mode`, as `main` kept nothing at a lock that changes the mode.
 pub const LOOKED: CarryName = CarryName::new("boot_import.looked", false, false);
 
 /// The boot stick was looked at. Written only where it was.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub struct Looked;
-
-impl CarryValue for Looked {
-    fn encode(&self) -> Bytes {
-        Bytes::new(vec![1])
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        (bytes == [1]).then_some(Looked)
-    }
-}

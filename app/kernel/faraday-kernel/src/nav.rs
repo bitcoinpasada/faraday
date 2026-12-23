@@ -187,14 +187,15 @@ impl<P: Copy + Eq + Public> Nav<P> {
 /// The frame sheets by kind (06 §4.4); the stack's order is `Ord`.
 #[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FrameSheet {
-    /// The Lock sheet.
-    Lock,
     /// The sheet that asks before a lock.
     LockAsk,
     /// The warning that the idle lock is near.
     IdleWarn,
     /// The sheet that takes a new input device.
     NewInput,
+    /// What the process after a lock tells. A held device used while it shows is answered over it,
+    /// and it comes back once the device is let in or kept out.
+    Lock,
     /// The devices sheet.
     Devices,
     /// The power sheet.

@@ -117,6 +117,8 @@ enum Msg {
     Lock(Lock),
     /// A hide on its own, as the device sends it when a screen capture may be near (`Top::Hide`).
     Hide,
+    /// Whether a hide of real risk stands, as the device check and the idle warning say.
+    Hiding(bool),
     End(End),
     /// A carry that holds an only copy, as the session puts (§7.6).
     Hold1,
@@ -552,6 +554,7 @@ impl<P: Place> Feature for Probe<P> {
             Msg::Unsay(k) => Effects::none().drop_notes(Fingerprint([k, 0, 0, 0])),
             Msg::Lock(lock) => Effects::none().out(Top::Lock(lock)),
             Msg::Hide => Effects::none().out(Top::Hide),
+            Msg::Hiding(on) => Effects::none().out(Top::Hiding(on)),
             Msg::Move(mode) => Effects::none().out(Top::ModeMove(mode)),
             Msg::MoveBehindCascade(mode) => {
                 let mut fx = Effects::none();
@@ -1141,6 +1144,27 @@ fn a_scope_that_is_locking_gets_only_what_serves_the_lock() {
     assert_eq!(take_log(), Vec::<String>::new());
     runtime.event(Event::Answer(outside[0], Answer::Memory(Some(2))));
     assert_eq!(take_log(), ["outside:Mem(4, Some(2))"]);
+}
+
+/// Invariant: From the moment a Lock is asked, while its seal still runs, a hide stands, so what a page draws with no eye to close (the rolls and words of a key being made) is off the screen; where the lock stops the hide falls again with no press, unless the app still asks for one.
+/// Regression: During a seal a Lock left on screen the secrets a page has no eye for, which stayed drawn until the seal ended (main 6305debeb).
+/// Owner: runtime
+#[test]
+fn a_hide_stands_from_the_lock_asked_until_it_is_over_or_stops() {
+    let mut runtime = started(Device::new());
+    assert!(!runtime.facts.facts.hiding);
+    locking(&mut runtime);
+    assert!(runtime.facts.facts.hiding, "the seal runs");
+    answer_close(&mut runtime, vaults::Closed::Stopped);
+    assert_eq!(runtime.phase(), Phase::Running);
+    assert!(!runtime.facts.facts.hiding, "the lock stopped");
+
+    send(&mut runtime, Addr::App(Msg::Hiding(true)));
+    locking(&mut runtime);
+    answer_close(&mut runtime, vaults::Closed::Stopped);
+    assert!(runtime.facts.facts.hiding, "the app still asks for it");
+    send(&mut runtime, Addr::App(Msg::Hiding(false)));
+    assert!(!runtime.facts.facts.hiding);
 }
 
 /// Invariant: While the scope is locking, the session's answers to its entropy asks are still delivered, so the pool the seals draw from keeps refilling.

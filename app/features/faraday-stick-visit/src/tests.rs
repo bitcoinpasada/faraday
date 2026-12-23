@@ -820,17 +820,28 @@ fn a_kept_write_that_does_not_read_back_whole_is_given_up() {
     };
     let kept = good.encode();
     assert!(WriteWait::decode(kept.expose()) == Some(good));
-    let line = |hash: &str, name: &str| format!("\n\n{hash} {name}");
-    let hash = "ab".repeat(32);
-    for bad in [
-        format!("{}{}", "id:s", line(&hash, "new\nline")),
-        format!("{}{}", "id:s", line(&hash[..60], "short.txt")),
-        format!("{}{}", "id:s", line(&hash, "")),
-        format!("{}{}", "id:s", line(&"zz".repeat(32), "x.txt")),
-        format!("{}{}", "id:s", line(&hash, "tab\there")),
-        String::from("id:s\n"),
+    let wait = |stick: &str, names: &[&str], hashes: usize| WriteWait {
+        stick: Some(Text::of(stick)),
+        label: Text::default(),
+        spend: false,
+        names: names.iter().map(|n| Text::of(n)).collect(),
+        hashes: vec![[7; 32]; hashes],
+    };
+    assert!(WriteWait::decode(wait("id:s", &["x.txt"], 1).encode().expose()).is_some());
+    for (stick, names, hashes) in [
+        ("id:s", &["new\nline"][..], 1),
+        ("id:s", &["tab\there"][..], 1),
+        ("id\ns", &["x.txt"][..], 1),
+        ("id:s", &[""][..], 1),
+        ("id:s", &["x.txt"][..], 0),
+        ("id:s", &["x.txt"][..], 2),
+        ("id:s", &[][..], 0),
     ] {
-        assert!(WriteWait::decode(bad.as_bytes()).is_none(), "{bad:?}");
+        let bad = wait(stick, names, hashes).encode();
+        assert!(
+            WriteWait::decode(bad.expose()).is_none(),
+            "{stick:?} {names:?} {hashes}"
+        );
     }
     let split = WriteWait {
         stick: None,

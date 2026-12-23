@@ -149,9 +149,10 @@ impl Feature for Session {
         }
     }
 
-    /// The held keys' entry alone: the files go with `FilesOwner::carry_with_files`.
+    /// The held keys' and the checked wallets' entries: the files go with `FilesOwner::carry_with_files`.
     fn carry(state: &mut State, into: &mut Carried) {
         state.store.carry(into);
+        state.wallets.carry(into);
     }
 }
 
@@ -168,6 +169,7 @@ impl FilesOwner for Session {
         state.store.set_stick(stick_in_the_way(cx.view.facts));
         state.store.set_self_test(self_test_passed(cx));
         state.store.restore(carried);
+        state.wallets.restore(carried);
         if cx.view.mode.practice {
             state.store.practice(cx.view.mode.samples);
         }

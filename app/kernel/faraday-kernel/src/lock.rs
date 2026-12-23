@@ -8,7 +8,7 @@ use faraday_text::Text;
 use crate::message::Public;
 use crate::shared::{Backups, HeldFiles};
 
-pub use faraday_kernel_derive::AtLock;
+pub use faraday_kernel_derive::{AtLock, CarryValue};
 
 /// What a state does at a lock.
 pub trait AtLock {
@@ -296,18 +296,8 @@ impl CarriedFiles {
 pub const MOVED: CarryName = CarryName::new("runtime.moved", false, true);
 
 /// What the runtime's moved entry holds: nothing but that it is there.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub struct Moved;
-
-impl CarryValue for Moved {
-    fn encode(&self) -> Bytes {
-        Bytes::new(vec![1])
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        (bytes == [1]).then_some(Moved)
-    }
-}
 
 /// One named entry: the encoding of a `Public` value, with the flags of its name.
 struct Entry {
@@ -342,7 +332,8 @@ impl PartialEq for CarryName {
     }
 }
 
-/// A carried value: Public, so no secret crosses a lock in an entry.
+/// A carried value: Public, so no secret crosses a lock in an entry. Written by its derive (05 R28);
+/// by hand only where a record that does not read whole must still give what it can.
 pub trait CarryValue: Public + Sized {
     /// The value as bytes.
     fn encode(&self) -> Bytes;

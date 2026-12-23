@@ -374,6 +374,16 @@ impl<R: Root> Runtime<R> {
         );
     }
 
+    /// `Facts::hiding`, worked out: a hide stands while the app says so (`Top::Hiding`), and from
+    /// the first step of a lock or an end until it is over or stops, however long a seal runs.
+    pub(crate) fn hiding(&mut self) {
+        let on = self.facts.hide_asked || matches!(self.phase, Phase::Locking | Phase::Ending);
+        if self.facts.facts.hiding != on {
+            self.facts.facts.hiding = on;
+            self.frame.want();
+        }
+    }
+
     /// `Fx::Out`: handled as 05 §1.1 says.
     pub(crate) fn top(&mut self, from: Part, top: Top) {
         match top {
@@ -388,10 +398,8 @@ impl<R: Root> Runtime<R> {
             Top::Hiding(on) => {
                 // The screens that read `Facts::hiding` draw again at the change, so what a
                 // hide took off comes back with no press once it ends.
-                if self.facts.facts.hiding != on {
-                    self.facts.facts.hiding = on;
-                    self.frame.want();
-                }
+                self.facts.hide_asked = on;
+                self.hiding();
             }
             Top::Shared(changed) => self.notify(Pending::Shared(Arc::new(changed))),
             Top::Lock(lock) => {
