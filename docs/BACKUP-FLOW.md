@@ -1315,7 +1315,8 @@ filled, sealed and written (§10.2), in a round of the flow
 - What the plan took out of a vault goes from it only where the copy
   sees it held elsewhere: in another open vault, with a key loaded, in
   what the copy puts into another vault, or, for a passphrase, on the
-  paper it was checked on before the lock. A seed's words and its
+  paper it was typed back from before the lock (a paper nobody checked is
+  no place). A seed's words and its
   passphrase may be held in two places. So a passphrase moved to another
   vault, or taken off a vault while it is on paper too, leaves its seed's
   vault with the words alone. What nothing else is seen to hold stops the

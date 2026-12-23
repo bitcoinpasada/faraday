@@ -69,8 +69,15 @@ fn answer(
 #[test]
 fn a_wallets_copy_fills_the_round_and_goes_on_to_the_lock() {
     let (mut f, view) = at_the_copy();
+    let part = f.wallet.as_mut().expect("a wallet's flow");
+    part.marks.phrased = vec![1];
     let (change, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
     let ask = copy_of(change);
+    assert_eq!(
+        ask.phrased,
+        [1],
+        "the passphrase checked on paper before the lock"
+    );
     assert_eq!(ask.vaults.len(), 1);
     assert!(ask.vaults[0].added && ask.vaults[0].id == [9; 32]);
     let first = Name::key("9a6a2580", false).to_text();

@@ -370,19 +370,26 @@ fn coming(copy: &Copy<'_>, r: &Rules) -> Vec<Comes> {
         .collect()
 }
 
-/// A codex32 string the plan puts in the vault of `r`, where the vault holds another under its name:
-/// which of the two the plan means the person says (`docs/CODEX32.md` §9.5), so the copy stops.
+/// A codex32 string the plan puts in the vault of `r` and it does not hold, where no open vault of
+/// the plan has it for certain and one holds another under its name than the key loaded: which of
+/// the two the plan means the person says (`docs/CODEX32.md` §9.5), so the copy stops.
 fn no_other_string(state: &State, copy: &Copy<'_>, r: &Rules) -> Result<(), CopyStop> {
     let held = vault_holds(copy.reads(r.vault));
-    let another =
-        |n: &&Need| matches!(n.part, Part::String(..)) && !n.is_there(&held) && n.is_another(&held);
-    match r.needs.iter().find(another) {
-        Some(need) => Err(CopyStop::Another(
-            state.open.label_of(r.vault).unwrap_or_default(),
-            need.part,
-        )),
-        None => Ok(()),
+    let strings = r.needs.iter();
+    let strings = strings.filter(|n| matches!(n.part, Part::String(..)) && !n.is_there(&held));
+    for need in strings {
+        let mut all: Vec<_> = named(copy, need).collect();
+        if all.iter().any(|(.., h)| h.known == Known::Plans) {
+            // The vault's own beside another: only its own is asked about.
+            all.retain(|(v, ..)| *v == r.vault);
+        }
+        let another = all.iter().find(|(.., h)| h.known == Known::Another);
+        if let Some((v, ..)) = another {
+            let label = state.open.label_of(*v).unwrap_or_default();
+            return Err(CopyStop::Another(label, need.part));
+        }
     }
+    Ok(())
 }
 
 /// What goes from the vault of `r`, added to `gone`, by the rule a save into it goes by
@@ -523,7 +530,7 @@ fn stands(
             || keys
                 .all()
                 .any(|k| k.fingerprint == name && k.has_passphrase)
-            || on_paper(copy.map, s)
+            || on_paper(copy, s)
     };
     let name = |s: usize| copy.names(s).map(|(name, _)| name);
     match &h.name {
@@ -546,12 +553,12 @@ fn stands(
     }
 }
 
-/// Whether the plan `m` keeps the passphrase of seed `s` on paper: no paper is made after the lock,
-/// so it was there, checked, at Lock and write.
-fn on_paper(m: &Mapped, s: usize) -> bool {
-    m.map.iter().any(|spot| {
-        matches!(spot.at, At::Place(_)) && spot.holds.iter().any(|(w, _)| *w == What::Passphrase(s))
-    })
+/// Whether the passphrase of seed `s` is on paper: where the plan keeps it so and it was typed back
+/// from there before the lock, after which no paper is made. One nobody checked is no place.
+fn on_paper(copy: &Copy<'_>, s: usize) -> bool {
+    let mut places = copy.map.map.iter().filter(|x| matches!(x.at, At::Place(_)));
+    copy.ask.phrased.contains(&s)
+        && places.any(|x| x.holds.iter().any(|(w, _)| *w == What::Passphrase(s)))
 }
 
 /// Whether what comes into another vault, `x`, holds the secret of record `r`.

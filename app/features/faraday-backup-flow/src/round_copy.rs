@@ -90,6 +90,7 @@ impl BackupFlow {
             answers: part.answers()?,
             base: part.base.clone(),
             before: part.before.clone(),
+            phrased: part.marks.phrased.clone(),
             asked: self.live.keeps.answers(),
             descriptions: self
                 .live

@@ -33,6 +33,9 @@ pub struct WalletCopy {
     /// What each vault held before this flow first put anything in it, by the vault's identifier:
     /// never taken out. A vault not named here is read before the copy writes.
     pub before: Vec<([u8; 32], Vec<Text>)>,
+    /// The seeds whose passphrase on paper was typed back and matched before the lock: such a paper
+    /// is a place that holds it.
+    pub phrased: Vec<usize>,
     /// The seeds the person was asked about, each with the fields they left out of its record
     /// (`KEY_CODEX32`, `KEY_CHILD`); one asked about and kept whole has none.
     pub asked: Vec<(Fingerprint, Vec<u8>)>,
@@ -85,8 +88,8 @@ pub enum CopyStop {
     NotHere(Part),
     /// This codex32 string is in an open vault and cannot be told from an older set's of its name.
     Unread(Part, Unread),
-    /// The added vault of this name holds another codex32 string under the name of this one, which
-    /// the plan puts there: which of them the plan means is the person's to say.
+    /// The vault of this name holds another codex32 string than the key loaded under the name of this
+    /// one, which the plan puts in an added vault: which of them the plan means is the person's to say.
     Another(Text, Part),
     /// The added vault of this name holds this, which this backup put there and the plan no longer
     /// does, and nothing else here holds it.

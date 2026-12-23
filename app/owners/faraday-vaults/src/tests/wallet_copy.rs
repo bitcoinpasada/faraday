@@ -161,6 +161,7 @@ impl Round {
             answers,
             base,
             before: Vec::new(),
+            phrased: Vec::new(),
             asked: Vec::new(),
             descriptions: Vec::new(),
         };
@@ -204,6 +205,7 @@ impl Round {
             answers: self.ask.answers.clone(),
             base: self.ask.base.clone(),
             before: self.ask.before.clone(),
+            phrased: self.ask.phrased.clone(),
             asked: self.ask.asked.clone(),
             descriptions: self.ask.descriptions.clone(),
         };
@@ -955,7 +957,7 @@ fn a_passphrase_moved_to_another_vault_leaves_its_words_alone() {
     assert_eq!(round.count(round.added[0], kind::PASSPHRASE), 1);
 }
 
-/// Invariant: a passphrase taken off the one vault that has it leaves its words alone there where the plan has it on paper too; where no paper has it, the copy stops, names it and changes nothing.
+/// Invariant: a passphrase taken off the one vault that has it leaves its words alone there where it was typed back from its paper before the lock; where no paper has it, or one nobody checked, the copy stops, names it and changes nothing.
 /// Regression: the vault kept the passphrase beside its words, unnamed, though the plan drew it as words alone.
 /// Owner: app
 #[test]
@@ -965,8 +967,12 @@ fn a_passphrase_taken_off_its_vault_is_on_paper_or_named() {
     let first = [What::Seed(0), What::Seed(1), What::Wallet];
     round.planned(&[&first, &[What::Seed(0)]], &[]);
     let label = round.state.open.label_of(round.holder).expect("open");
-    round.stops(&view.ctx(), &CopyStop::Stays(label, Stays::WithWords(1)));
+    let stays = CopyStop::Stays(label, Stays::WithWords(1));
+    round.stops(&view.ctx(), &stays);
+    // A paper nobody typed it back from is no place.
     round.planned(&[&first, &[What::Seed(0)]], &[What::Passphrase(1)]);
+    round.stops(&view.ctx(), &stays);
+    round.ask.phrased = vec![1];
     assert!(round.copy(&view.ctx()).is_ok());
     assert_eq!(round.first_vaults_keys(), (2, 0));
 }
@@ -1051,6 +1057,27 @@ fn a_string_is_never_replaced_by_the_copy() {
     );
     round.held_nothing_before(0);
     let label = round.state.open.label_of(round.added[0]).expect("open");
+    round.stops(&cx, &CopyStop::Another(label, part));
+}
+
+/// Invariant: where the key loaded holds another codex32 string than an open vault of the plan under the name the plan asks for, the copy stops, names that vault and changes nothing.
+/// Regression: the key was loaded from the papers of an older set of that name, and the copy put the old string into the added vault as the plan's, though the plan's own was in the vault it moved from.
+/// Owner: app
+#[test]
+fn a_string_of_an_older_set_is_not_copied_for_the_plans() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&SET);
+    let cx = view.ctx();
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let mut round = Round::new(&view, &[0], false);
+    let part = round.takes_string_c(fp);
+    let string = Record::new(kind::CODEX32_SHARE)
+        .with(field::CODEX32_STRING, another_string_c().as_bytes())
+        .with(field::CODEX32_KEY, &fp.0);
+    let holder = round.holder;
+    round.state.open.store.insert(holder, string).expect("room");
+    let label = round.state.open.label_of(holder).expect("open");
     round.stops(&cx, &CopyStop::Another(label, part));
 }
 
