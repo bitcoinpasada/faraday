@@ -10,12 +10,15 @@
 use faraday_backup::Press as BackUp;
 use faraday_backup::board::{BoardPress, Chip, Ready, Thing, Verb, Zone};
 use faraday_create::Press as Create;
+use faraday_files_area::FilesPress;
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_pass_field::{Press as PassPress, Which};
 use faraday_plan::Item;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::{Carry, StickId};
 use faraday_present::FlowPress;
+use faraday_stick_visit::Press as Visit;
 use faraday_strings::EN;
 use faraday_text::Text;
 
@@ -23,7 +26,11 @@ use super::backup_flow_way_in::{backup_flow_page, drawn, kept_by};
 use super::backup_vault_save::at_the_plan_from;
 use super::create_codex32::HAND_MADE;
 use super::electrum_words::SEGWIT;
-use super::{Contents, ORDINARY, Run, back_up, back_up_continue, contents, create_flow, has};
+use super::stick_visit_routes::{kit, open_files, plug};
+use super::{
+    Contents, ORDINARY, Run, back_up, back_up_continue, contents, create_flow, files_press,
+    files_press_visit, has,
+};
 use crate::Press;
 
 const WIDE: (u16, u16, u16) = (1366, 768, 96);
@@ -707,10 +714,87 @@ fn a_krux_code_is_beside_the_vault_on_its_stick() {
     a_krux_code_is_on_its_stick(true);
 }
 
-/// The seed's Krux code put as a file on the vault's stick (`beside`) or on one of its own, made and
-/// checked in its item, and every stick written.
+/// The seed's Krux code put as a file on the vault's stick (`beside`) or on one of its own, and every
+/// stick written.
 fn a_krux_code_is_on_its_stick(beside: bool) {
-    let mut run = at_the_plan_with_a_passphrase();
+    let mut run = at_the_sticks_with_a_krux_code(at_the_plan(), beside);
+    forward(&mut run);
+    assert!(run.fixtures.kept().is_some(), "{:?}", run.texts());
+    let names: &[&str] = if beside {
+        &["stick"]
+    } else {
+        &["stick", "stick2"]
+    };
+    the_krux_code_is_on_a_stick(&run, names, "krux-v20-62663435.kef");
+}
+
+/// Invariant: A Krux code whose files were deleted while another code of the same key is in Files goes in the Outbox again at Lock and write under free names, and its stick is written with those files, which open to the seed.
+/// Regression: The stick was handed the names the code's files were asked for and not those they were given: past the lock the older code of that name was found in their place, the stick was refused at every try, and only Cancel of the whole backup was left.
+/// Owner: app
+#[test]
+fn a_krux_code_put_in_again_beside_an_older_one_is_on_its_stick() {
+    let vault = faraday_testkit::empty_vault("Home", 0x31).unwrap_or_default();
+    let older = faraday_testkit::krux_code(&[1; 16], "older", b"BF459B98").expect("a code");
+    // Copied into Files from a stick in this session, which is then pulled: a lock drops it there.
+    let kit = kit("krux-older", &[("krux-v20-62663435.kef", older)]);
+    let mut fixtures = Fixtures::device(&kit.0);
+    fixtures.display_of(WIDE.0, WIDE.1, WIDE.2);
+    fixtures.randomness([7; 32]);
+    fixtures.carrying(Carry {
+        inbox: Vec::new(),
+        outbox: vec![(Text::of("test.kdbx"), Bytes::new(vault))],
+        kept: Vec::new(),
+    });
+    let mut run = Run::start_with(fixtures, WIDE.0, WIDE.1);
+    open_files(&mut run);
+    run.touch_where(files_press_visit(|v| matches!(v, Visit::Copy(_))));
+    run.rest();
+    plug(&mut run, false);
+    run.rest();
+    let mut run = at_the_sticks_with_a_krux_code(at_the_plan_from(run), false);
+    open_files(&mut run);
+    for _ in 0..2 {
+        delete_a_second_copy(&mut run);
+    }
+    super::backup_vault_lacks::back_at_back_up(&mut run);
+    assert!(drawn(&run, EN.backup_flow_lock_and_write));
+    forward(&mut run);
+    run.rest();
+    assert!(run.fixtures.kept().is_some(), "{:?}", run.texts());
+    the_krux_code_is_on_a_stick(&run, &["stick", "stick2"], "krux-v20-62663435-2.kef");
+}
+
+/// Files' first file named as a second one of its name (`-2`) deleted, from its menu.
+fn delete_a_second_copy(run: &mut Run) {
+    let second = |run: &Run| run.texts().iter().filter(|t| t.contains("-2.")).count();
+    let listed = second(run);
+    assert!(listed > 0, "a second copy: {:?}", run.texts());
+    for menu in super::files_delete::menus(run) {
+        run.touch(&menu);
+        run.rest();
+        if second(run) > listed {
+            run.touch_where(files_press(|f| matches!(f, FilesPress::Remove(_))));
+            run.rest();
+            let hold = files_press(|f| matches!(f, FilesPress::DeleteHold));
+            let hits = run.runtime.hits().iter();
+            let hold = hits.map(|h| h.press.clone()).find(|p| hold(p));
+            if let Some(hold) = hold {
+                run.hold(&hold);
+                run.rest();
+            }
+            assert!(second(run) < listed, "it is gone: {:?}", run.texts());
+            return;
+        }
+        run.touch_where(files_press(|f| matches!(f, FilesPress::Close)));
+        run.rest();
+    }
+    panic!("no menu is of a second copy: {:?}", run.texts());
+}
+
+/// From the plan of `run`: the seed's Krux code put as a file on the vault's stick (`beside`) or on
+/// one of its own, made and checked in its item, and the checklist at Write to sticks.
+fn at_the_sticks_with_a_krux_code(run: Run, beside: bool) -> Run {
+    let mut run = with_a_passphrase(run);
     run.watch_text();
     board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
     board(&mut run, BoardPress::Customize);
@@ -750,20 +834,20 @@ fn a_krux_code_is_on_its_stick(beside: bool) {
     }
     let at_the_sticks = drawn(&run, EN.backup_flow_lock_and_write);
     assert!(at_the_sticks, "Write to sticks: {:?}", run.texts());
-    forward(&mut run);
-    assert!(run.fixtures.kept().is_some(), "{:?}", run.texts());
-    let names: &[&str] = if beside {
-        &["stick"]
-    } else {
-        &["stick", "stick2"]
-    };
-    let (_kit, next) = sticks_put_in(&run, names);
+    run
+}
+
+/// Every stick of `names` put in and written after `run`'s lock: the code's `file` and its picture
+/// are on one, beside the vault where there is one stick, and open to the seed's words.
+fn the_krux_code_is_on_a_stick(run: &Run, names: &[&str], file: &str) {
+    let beside = names.len() == 1;
+    let (_kit, next) = sticks_put_in(run, names);
     let sticks = files_on(&next);
     let mut held: Vec<usize> = sticks.iter().map(Vec::len).collect();
     held.sort_unstable();
     let want: &[usize] = if beside { &[3] } else { &[1, 2] };
     assert_eq!(held, want, "{:?}", next.texts());
-    let codes = |s: &&Vec<OnIt>| s.iter().any(|(n, _)| n.ends_with(".kef"));
+    let codes = |s: &&Vec<OnIt>| s.iter().any(|(n, _)| n.as_str() == file);
     let stick = sticks.iter().find(codes).expect("the code's file");
     let vault = |(n, _): &OnIt| n.ends_with(".kdbx");
     assert_eq!(stick.iter().any(vault), beside);

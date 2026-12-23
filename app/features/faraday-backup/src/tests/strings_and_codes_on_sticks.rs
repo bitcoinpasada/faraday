@@ -2,7 +2,7 @@
 //! (`docs/BACKUP-FLOW.md` §17.12 item 6).
 
 use faraday_app_test::{changed, nth_ticket, test_compute};
-use faraday_kernel::session::{self, Admit, Change, Done, PutOutboxPairBeside};
+use faraday_kernel::session::{self, Admit, Change, Done, Placed, PlacedPair, PutOutboxPairBeside};
 use faraday_kernel::{AnyChange, FileId, StepFlow as _};
 use faraday_plan::codex32::C32;
 use faraday_plan::{Answers, Item, KeyForm, Medium, Piece, What, Writing};
@@ -125,7 +125,7 @@ fn a_string_that_is_not_here_stops_lock_and_write() {
     assert!(asked(&state).is_none());
 }
 
-/// Invariant: A Krux code on a place's stick is the one its item made, picture and file: handed over by the names the Outbox has them under; put there again where neither is; and a file of another code under its name stops the lock and is not replaced. Its picture is to read back as its file.
+/// Invariant: A Krux code on a place's stick is the one its item made, picture and file: handed over by the names the Outbox has them under; put there again where neither is, and handed over by the names it gives them then; and a file of another code under its name stops the lock and is not replaced. Its picture is to read back as its file.
 /// Regression: Nothing gave the code's files to a stick, so the plan could not be locked at all; or the newest file of the name went to the stick, whatever it was.
 /// Owner: app
 #[test]
@@ -182,9 +182,16 @@ fn a_krux_code_is_the_one_its_item_made() {
     let again = png.map(|(name, bytes)| (name, sha(bytes.expose())));
     assert_eq!(again, Some((Text::of(own[0]), shas[0])));
     assert_eq!((file.0.as_str(), sha(file.1.expose())), (own[1], shas[1]));
-    let answer = Own::StickFilesPut(nth_ticket(1), Ok([1, 2].map(FileId::minted).to_vec()));
+    // The Outbox gives them other names, beside a file of the name in Files.
+    let given = ["code-3.png", "code-3.kef"];
+    let [png, file] = [(1, given[0]), (2, given[1])].map(|(n, name)| Placed {
+        file: FileId::minted(n),
+        name: Text::of(name),
+    });
+    let png = Some(png);
+    let answer = Own::StickPairPut(nth_ticket(1), Ok(PlacedPair { png, file }));
     let handover = handed(tell(&mut state, &on(&view, &held), answer));
-    assert!(is(&handover, own));
+    assert!(is(&handover, given));
 
     // Both are there, under the names the Outbox gave them beside others.
     held.put_out_as(&[

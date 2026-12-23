@@ -110,6 +110,11 @@ pub enum Own {
         faraday_kernel::Ticket,
         Result<Vec<faraday_kernel::FileId>, ()>,
     ),
+    /// The same of a Krux code's picture and file, with the names they were given there.
+    StickPairPut(
+        faraday_kernel::Ticket,
+        Result<faraday_kernel::session::PlacedPair, ()>,
+    ),
     /// A file put for a Lock and write that was stopped left the Outbox.
     StickFileGone,
     /// A press on the sheet that asks what the seeds' records keep before Save into.

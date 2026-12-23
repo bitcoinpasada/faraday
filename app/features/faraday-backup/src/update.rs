@@ -570,6 +570,7 @@ impl StepFlow for BackUp {
             | Own::VaultSaved(_)
             | Own::LockAnswered(_)
             | Own::StickFilesPut(..)
+            | Own::StickPairPut(..)
             | Own::StickFileGone
             | Own::AddPassphrase
             | Own::Dated(_)
@@ -664,6 +665,7 @@ impl BackUp {
             Own::VaultSaved(done) => self.vault_saved(done, cx),
             Own::LockAnswered(done) => self.lock_answered(done, cx),
             Own::StickFilesPut(ask, done) => self.stick_files_put(ask, done),
+            Own::StickPairPut(ask, done) => self.stick_pair_put(ask, done),
             Own::StickFileGone => FlowFx::<BackUp>::none(),
             Own::Keep(p) => self.keep_press(p, cx),
             Own::Plain(p) => self.plain_press(p, cx),

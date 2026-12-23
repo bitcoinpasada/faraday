@@ -705,9 +705,10 @@ and matched. A write made on the stick visit page does not count
   holds in this session; one that is not here stops **Lock and write**, by
   its share and its set, before any hold is asked. A Krux code is no
   secret and asks nothing: its stick takes the two files its item made,
-  found in the Outbox by their SHA-256 and put there again where neither
-  name is taken; another file under one of the names stops the lock and is
-  not replaced. On an older plan's stick of files nothing makes either, and
+  found in the Outbox by their SHA-256, or put there again where it has
+  neither, and handed over by the names they have there: beside another
+  file of the name in Files they are given the next free one. Another file
+  under one of the names in the Outbox stops the lock and is not replaced. On an older plan's stick of files nothing makes either, and
   Make the checklist refuses it by name. Past the lock the flow
   asks again: a stick owed a file, one whose file is gone, one whose seed's
   file is no longer marked a secret and one with nothing to write are
@@ -794,10 +795,10 @@ and matched. A write made on the stick visit page does not count
   (owner, 2026-10-14), short of a secret file. Where the plan's map puts
   them on a stick that also keeps a vault copy (a board edit), the flow writes them there, with no warning and
   nothing blocked. A secret file never shares their stick, so a plan
-  accepted at the lock can be written: the stick is chosen as above,
-  and **Lock and write** refuses a plan that would still put a secret
-  file on it, before anything is sealed or made, naming the file and
-  the stick (`backup_flow_public_secret`). The backup's Learn page
+  accepted at the lock can be written: where the stick chosen as above
+  keeps a secret file, the public files get a stick of their own
+  (`plan_of`). A stick that would still take both is refused at the write,
+  naming the file and the stick (`backup_flow_public_secret`). The backup's Learn page
   states, as a fact, that a stick of public files is read on the online
   computer that runs the software or prints the sheets, and that
   whatever else is on that stick goes there with it (§14 item 6).

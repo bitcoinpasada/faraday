@@ -22,8 +22,8 @@ use crate::{BackUp, Handover, Out, Own, Refusal};
 pub(crate) struct Putting {
     /// What the flow is handed then.
     handover: Box<Handover>,
-    /// What each ask is of the plan, as the plan names it.
-    labels: Vec<Text>,
+    /// What each ask is of the plan, and as the plan names it.
+    asked: Vec<(What, Text)>,
     /// The files put that were not in the Outbox before.
     put: Vec<FileId>,
     /// The files the Outbox held before.
@@ -155,7 +155,7 @@ impl BackUp {
         if made.is_empty() {
             return Ok(fx.out(Out::LockAndWrite(handover)));
         }
-        let (mut labels, mut asks) = (Vec::new(), Vec::new());
+        let (mut asked, mut asks) = (Vec::new(), Vec::new());
         for (what, made) in made {
             let label = self.file_label(what);
             let OnStick {
@@ -173,7 +173,7 @@ impl BackUp {
                         reads,
                     });
                     asks.push(Ask::One(put));
-                    labels.push(label);
+                    asked.push((what, label));
                     continue;
                 }
                 Made::Krux(files, put) => {
@@ -186,7 +186,7 @@ impl BackUp {
                     handover.stick_files.extend(files);
                     if let Some(put) = put {
                         asks.push(Ask::Pair(put));
-                        labels.push(label);
+                        asked.push((what, label));
                     }
                     continue;
                 }
@@ -214,7 +214,7 @@ impl BackUp {
                 asks.push(Ask::One(PutOutbox { name, bytes, admit }));
             }
             asks.extend(picture(pictures));
-            labels.resize(asks.len(), label);
+            asked.resize(asks.len(), (what, label));
         }
         // Every file is there already.
         if asks.is_empty() {
@@ -223,7 +223,7 @@ impl BackUp {
         let outbox = cx.view.session.outbox().iter();
         let puts = self.putting_begins(Putting {
             handover,
-            labels,
+            asked,
             put: Vec::new(),
             before: outbox.map(|f| f.id).collect(),
             refused: None,
@@ -237,11 +237,7 @@ impl BackUp {
                     FlowMsg::Own(Own::StickFilesPut(ask, done))
                 }),
                 Ask::Pair(put) => fx.change(put, ticket, |ask, done| {
-                    let files = |put: PlacedPair| {
-                        let png = put.png.map(|png| png.file);
-                        png.into_iter().chain([put.file.file]).collect()
-                    };
-                    FlowMsg::Own(Own::StickFilesPut(ask, done.map(files).map_err(|_| ())))
+                    FlowMsg::Own(Own::StickPairPut(ask, done.map_err(|_| ())))
                 }),
                 Ask::Parts(put) => fx.change(put, ticket, |ask, done| {
                     FlowMsg::Own(Own::StickFilesPut(ask, done.map_err(|_| ())))
@@ -259,6 +255,35 @@ impl BackUp {
         ask: Ticket,
         done: Result<Vec<FileId>, ()>,
     ) -> FlowFx<BackUp> {
+        self.stick_put(ask, done, Vec::new())
+    }
+
+    /// The same of a Krux code's pair, which is handed over by the names it was given there: beside
+    /// another code of its name, in the Outbox or in Files, they are not those asked for.
+    pub(crate) fn stick_pair_put(
+        &mut self,
+        ask: Ticket,
+        done: Result<PlacedPair, ()>,
+    ) -> FlowFx<BackUp> {
+        let placed = done.map(|put| put.png.into_iter().chain([put.file]));
+        let (files, names) = match placed {
+            Ok(placed) => {
+                let (files, names) = placed.map(|at| (at.file, at.name)).unzip();
+                (Ok(files), names)
+            }
+            Err(()) => (Err(()), Vec::new()),
+        };
+        self.stick_put(ask, files, names)
+    }
+
+    /// The answer to one ask: `names` where the Outbox chose them, in the order the files are handed
+    /// over in.
+    fn stick_put(
+        &mut self,
+        ask: Ticket,
+        done: Result<Vec<FileId>, ()>,
+        names: Vec<Text>,
+    ) -> FlowFx<BackUp> {
         let mut fx = FlowFx::<BackUp>::none();
         let Some((at, mut putting)) = self.put_answered(ask) else {
             return fx;
@@ -267,9 +292,14 @@ impl BackUp {
             Ok(files) => {
                 let new = files.into_iter().filter(|f| !putting.before.contains(f));
                 putting.put.extend(new);
+                let of = putting.asked.get(at).map(|(what, _)| *what);
+                let made = putting.handover.stick_files.iter_mut();
+                for (file, name) in made.filter(|f| Some(f.what) == of).zip(names) {
+                    file.name = name;
+                }
             }
             Err(()) if putting.refused.is_none() => {
-                putting.refused = putting.labels.get(at).cloned();
+                putting.refused = putting.asked.get(at).map(|(_, label)| label.clone());
             }
             Err(()) => {}
         }
