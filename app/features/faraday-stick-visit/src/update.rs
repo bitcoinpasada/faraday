@@ -52,6 +52,11 @@ impl Feature for StickVisit {
             Msg::Press(press) => press_of(state, press, cx),
             Msg::Visit(origin) => {
                 state.for_key = origin == Origin::AddKey;
+                // A page's Bring in names the first stick listed (`stick_way::bring_in`): that one
+                // is shown, not another shown before.
+                if origin == Origin::Elsewhere && state.shown != 0 {
+                    crate::ticks::show(state, cx, 0);
+                }
                 Effects::none().out(Out::Asked)
             }
             Msg::OutRenamed { from, to } => {

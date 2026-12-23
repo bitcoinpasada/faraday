@@ -122,8 +122,6 @@ fn visit_out(out: faraday_stick_visit::Out) -> Route<Msg, Out> {
         // A file In Faraday's ⋮ on the visit's card opens the file's own menu, Files'.
         V::FileMenu(id) => Route::To(Msg::Press(Press::Files(FilesPress::Menu(id)))),
         V::FileFirst(id) => Route::To(Msg::First(id)),
-        // quiet: no press: the visit asks no scan.
-        V::Scan(_) => Route::Drop,
         V::Show => Route::Up(Out::Show),
         V::LockFirst => Route::Up(Out::LockFirst),
         V::Asked => Route::Up(Out::Asked),
@@ -399,9 +397,9 @@ impl Feature for Files {
                 to,
                 done,
             } => {
-                let told = done.is_ok().then(|| {
-                    Msg::StickVisit(faraday_stick_visit::Msg::OutRenamed { from, to })
-                });
+                let told = done
+                    .is_ok()
+                    .then(|| Msg::StickVisit(faraday_stick_visit::Msg::OutRenamed { from, to }));
                 renamed(state, ticket, done);
                 told.map_or_else(Effects::none, |msg| Effects::none().then(msg))
             }
@@ -419,28 +417,6 @@ impl Feature for Files {
                     state.menus.restores = Some(id);
                 }
                 Effects::none()
-            }
-            Msg::Arrive(name, bytes) => {
-                let asked = name.clone();
-                Effects::none().change(
-                    PutInbox {
-                        name,
-                        bytes,
-                        scanned: false,
-                    },
-                    asked,
-                    |asked, done| {
-                        Msg::Arrived(
-                            done.map(|arrived| {
-                                (arrived.how == Arrival::Renamed).then_some((asked, arrived.name))
-                            })
-                            .map_err(|r| r.file_text().unwrap_or_else(rename::no_such_file)),
-                        )
-                    },
-                )
-            }
-            Msg::Arrived(Ok(Some((asked, kept)))) => {
-                Effects::none().note(Refusal::KeptAs(asked, kept))
             }
             Msg::Brought(brought) => state.loader.brought(brought),
             Msg::AfterPull(names) => state.loader.after_pull(&names, &cx.view),
@@ -586,8 +562,7 @@ impl Feature for Files {
             Msg::Left => {
                 Self::notice(state, &Notice::Left, cx).and(Self::notice(state, &Notice::Hide, cx))
             }
-            Msg::Arrived(Ok(None)) | Msg::Removed(Ok(())) => Effects::none(),
-            Msg::Arrived(Err(why)) => Effects::none().note(Refusal::NotKept(why)),
+            Msg::Removed(Ok(())) => Effects::none(),
             Msg::Removed(Err(why)) => Effects::none().note(Refusal::NotRemoved(why)),
         }
     }
@@ -783,7 +758,6 @@ impl Feature for Files {
             | Msg::Read(..)
             | Msg::AsWritten(..)
             | Msg::GpgRead(..)
-            | Msg::Arrive(..)
             | Msg::Brought(_)
             | Msg::AfterPull(_)
             | Msg::VisitPulled { .. }
@@ -813,7 +787,6 @@ impl Feature for Files {
             | Msg::PotentialWorked(..)
             | Msg::PotentialKey(..)
             | Msg::PotentialWallet(..)
-            | Msg::Arrived(_)
             | Msg::Removed(_)
             | Msg::Left => None,
             Msg::LoadKey(id) => match held(view, *id) {

@@ -1,4 +1,4 @@
-use faraday_kernel::{FileId, Message, Public, ScanFor, Ticket};
+use faraday_kernel::{FileId, Message, Public, Ticket};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, Typed};
@@ -224,8 +224,6 @@ impl From<Press> for Msg {
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
-    /// Ask for a scan.
-    Scan(ScanFor),
     /// Files opens on the stick's visit.
     Show,
     /// Files opens on the visit a page's button asked for: the parent goes back to that page,

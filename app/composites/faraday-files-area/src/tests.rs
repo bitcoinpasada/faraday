@@ -223,7 +223,9 @@ fn a_rename_is_told_to_the_stick_visit() {
         let mut state = start(&view);
         open_rename(&mut state, &view, outbox(&view)[0]);
         type_in(&mut state, &view, "1");
-        let asked = send(&mut state, &view, Msg::Key(Key::Enter)).changes.remove(0);
+        let asked = send(&mut state, &view, Msg::Key(Key::Enter))
+            .changes
+            .remove(0);
         let _ = send(&mut state, &view, Msg::Key(Key::Escape));
         let after = send(&mut state, &view, done(asked, Done::Session(answer)));
         after.thens.into_iter().find_map(|m| match m {
@@ -592,9 +594,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
         .into_iter()
         .filter_map(|o| match o {
             Out::Open(offer) => Some(offer),
-            Out::Scan(_)
-            | Out::Reveal(_)
-            | Out::Show
+            Out::Show
             | Out::KeyLoaded
             | Out::WalletMade(_)
             | Out::Home
@@ -852,7 +852,7 @@ fn the_key_file_of_a_sealing_vault_is_not_removed() {
     assert_eq!(removals(fx), vec![other]);
 }
 
-/// Invariant: A file that comes in outside a stick visit is put in the Inbox by asking the session once under its name and bytes, and the session's refusal is said in its words.
+/// Invariant: A file a scan brings in is put in the Inbox by asking the session once under its name and bytes, and the session's refusal is said in its words.
 /// Regression: Nothing sent `PutInbox`, so a file a scan or another feature made never reached Files.
 /// Owner: app
 #[test]
@@ -863,7 +863,7 @@ fn a_file_that_comes_in_is_put_in_the_inbox() {
     let mut fx = send(
         &mut state,
         &view,
-        Msg::Arrive(faraday_text::Text::of("note.txt"), bytes),
+        Msg::TakeScanned(faraday_text::Text::of("note.txt"), bytes),
     );
     assert_eq!(fx.changes.len(), 1);
     let (any, _) = changed(fx.changes.remove(0));
@@ -875,7 +875,10 @@ fn a_file_that_comes_in_is_put_in_the_inbox() {
     let fx = send(
         &mut state,
         &view,
-        Msg::Arrived(Err(faraday_text::Text::of("no"))),
+        Msg::ScannedPut(
+            faraday_text::Text::of("note.txt"),
+            Err(faraday_text::Text::of("no")),
+        ),
     );
     assert_eq!(fx.notes.len(), 1);
 }
@@ -895,7 +898,7 @@ fn a_file_kept_under_another_name_is_told() {
         let mut fx = send(
             &mut state,
             &view,
-            Msg::Arrive(faraday_text::Text::of(name), bytes),
+            Msg::TakeScanned(faraday_text::Text::of(name), bytes),
         );
         let ok = Done::Session(session::Done::PutInbox(Ok(Arrived {
             file: id,

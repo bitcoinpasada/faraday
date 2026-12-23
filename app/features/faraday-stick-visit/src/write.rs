@@ -357,7 +357,10 @@ pub(crate) fn took(state: &mut State, send: Send, bytes: Option<Bytes>, cx: &Ctx
 fn this_sessions(state: &State, cx: &Ctx<'_>, sha: &Sha256) -> bool {
     cx.view.vaults.made_or_unlocked(&sha.0)
         || state.receipt.as_ref().is_some_and(|r| {
-            !r.by_flow && r.files.iter().any(|f| f.sha.as_ref() == Some(sha) && f.failed.is_none())
+            !r.by_flow
+                && r.files
+                    .iter()
+                    .any(|f| f.sha.as_ref() == Some(sha) && f.failed.is_none())
         })
 }
 
@@ -520,7 +523,13 @@ pub(crate) fn wrote(state: &mut State, sent: &Sent, how: Wrote, cx: &Ctx<'_>) ->
             Effects::none()
         }
         Wrote::Failed(why) => {
-            crate::receipt::add(state, ask, flight.kept_sha(), (flight.by_flow, Some(why)), cx);
+            crate::receipt::add(
+                state,
+                ask,
+                flight.kept_sha(),
+                (flight.by_flow, Some(why)),
+                cx,
+            );
             state.log.push(Logged::NotWritten(ask.name.clone(), why));
             Effects::none()
         }

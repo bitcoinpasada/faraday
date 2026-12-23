@@ -263,9 +263,7 @@ impl StepFlow for BackupFlow {
             // and a stick checked for **This is {stick}** or its hold; else a stick is waited for.
             Step::Write if self.step == Step::Write && self.all_written() => Onward::Ready,
             Step::Write if self.step != Step::Write => Onward::Hidden,
-            Step::Write
-                if self.overwritable().is_some() || self.awaiting().is_some() =>
-            {
+            Step::Write if self.overwritable().is_some() || self.awaiting().is_some() => {
                 Onward::Ready
             }
             // The Vaults card of the step itself goes on once every vault the plan uses is open;

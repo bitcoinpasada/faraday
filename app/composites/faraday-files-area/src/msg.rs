@@ -1,4 +1,4 @@
-use faraday_kernel::{FileId, Gate, KeyId, Message, Public, ScanFor, Ticket};
+use faraday_kernel::{FileId, KeyId, Message, Public, Ticket};
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
@@ -82,10 +82,6 @@ pub enum Msg {
     /// The GPG file whose menu opened, read: its menu offers the restore of its key where Faraday
     /// restores it.
     GpgRead(FileId, Result<Bytes, ()>),
-    /// A file came in outside a stick visit (a scan, a file another feature made): the Inbox is
-    /// asked to hold it. Withheld: the file may be a seed.
-    #[withheld]
-    Arrive(Text, Bytes),
     /// Home's Scan, or an open of a Krux code, read a wallet description: it is loaded as a wallet
     /// (its confirmation sheet first where the session asks for one) and landed on.
     Described(Text, ReadBy),
@@ -125,10 +121,6 @@ pub enum Msg {
     TakePublicKey(Text, Bytes),
     /// The session answered that public key: the file, or why not in the words a screen shows.
     PublicKeyPut(Text, Result<faraday_kernel::shared::session::Arrived, Text>),
-    /// The session answered an arrival: the name it came with and the name it was kept under
-    /// when the Inbox had a different file under its own, nothing when it came as it was, or why
-    /// not, in words, when the session did not take it.
-    Arrived(Result<Option<(Text, Text)>, Text>),
     /// What the boot import brought: its files go into the Inbox and its wallets and keys load.
     #[withheld]
     Brought(faraday_boot_import::Brought),
@@ -248,10 +240,6 @@ impl From<Press> for Msg {
 /// What the composite tells its parent.
 #[derive(Message)]
 pub enum Out {
-    /// Asks for a scan for the given purpose.
-    Scan(ScanFor),
-    /// Asks for a reveal behind the given gate.
-    Reveal(Gate),
     /// A file's menu opens another feature's page for the file: the parent routes it to the
     /// feature that answers.
     Open(Offer),

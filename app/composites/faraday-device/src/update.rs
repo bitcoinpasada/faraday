@@ -1705,8 +1705,6 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             from,
             ticks,
         })),
-        F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
-        F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
         // A file's offer opens the feature that takes the file; an offer of a feature not built
         // here is drawn neither in a file's menu nor on the Found panel (`Offer::routed`), so none
         // is dropped by this arm but a stale one.

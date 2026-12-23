@@ -603,3 +603,31 @@ fn a_free_name_goes_by_its_own_stick() {
     let first = state.names.front().expect("asked about `b`");
     assert_eq!((&first.stick, &first.beside), (&id("b"), &offered[0]));
 }
+
+/// Invariant: A page's Bring in opens Files on the stick it names, the first listed, with that stick's own ticks, though the other was shown before.
+/// Regression: With two sticks in, Bring in from the first opened Files on the other, whose files Import then brought in.
+/// Owner: app
+#[test]
+fn bring_in_opens_on_the_stick_it_names() {
+    let sticks = vec![
+        stick("a", false, &[("a.psbt", 4)]),
+        stick("b", false, &[("b.psbt", 4)]),
+    ];
+    let view = TestView::device().with_sticks(sticks);
+    let mut state = State::new(None);
+    let _ = facts(&mut state, &view);
+    show(&mut state, &view, 1);
+    let _ = run(&mut state, &view, Msg::Visit(crate::Origin::Elsewhere));
+    let read = press_on(&mut state, &view, Press::Copy);
+    let of: Vec<String> = read
+        .asks
+        .into_iter()
+        .map(|ask| match asked(ask).0 {
+            PortAsk::Storage(StorageAsk::Read { stick, name }) => {
+                format!("{} {}", stick.0.as_str(), name.as_str())
+            }
+            _ => panic!("a read of a stick's file"),
+        })
+        .collect();
+    assert_eq!(of, ["a a.psbt"]);
+}
