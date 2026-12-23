@@ -10,13 +10,12 @@ use crate::kind::{Kind, Step};
 use crate::make::Entry;
 use crate::{BackupFlow, Own, Refusal};
 
-/// A flow of `kind` at its Make card with no vault to unlock first, typing going to the name.
+/// A flow of `kind` at its Make card with its vault unlocked, typing going to the name.
 fn at_make(kind: Kind) -> BackupFlow {
     let mut f = BackupFlow::new(kind);
-    for on in &mut f.plan.places {
-        on.clear();
-    }
-    f.sync_slots();
+    let (_, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    f.plan.vaults[0].salt = Some([1; 32]);
+    f.live.opened = vec![([1; 32], id)];
     f.step = Step::Make;
     f.live.entry = Some(Entry::Name);
     f

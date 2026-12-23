@@ -15,6 +15,7 @@ use crate::seed_names::{seed_stick_file_of, seed_stick_name};
 
 mod boot_part_stick;
 mod checked_stick_sheet;
+mod fewest_sticks;
 mod gpg_restore;
 mod has_the_first_copy;
 mod layout_counts;

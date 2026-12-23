@@ -6,7 +6,7 @@
 //!
 //! These are pure edits of a [`Plan`], refused as `edit.rs` refuses: a wallet's places are its
 //! map's, a written stick keeps its vaults, and the made key is never left in no vault it was
-//! made in.
+//! made in or on fewer sticks than its kind needs.
 
 use crate::edit::{Declined, Edit, Rules};
 use crate::plan::{Plan, VaultPlan};
@@ -76,7 +76,7 @@ fn check(plan: &Plan, rules: &Rules<'_>, p: Option<usize>) -> Result<(), Decline
 }
 
 /// `after` is taken where every written stick holds what it held and the made key stays in a
-/// vault it was made in.
+/// vault it was made in and on the fewest sticks its kind needs.
 fn keep_key(plan: &mut Plan, rules: &Rules<'_>, mut after: Plan) -> Result<Edit, Declined> {
     // A written stick keeps what it holds: a count's new layout does not move it either.
     let kept = (0..plan.places.len()).all(|p| {
@@ -92,6 +92,12 @@ fn keep_key(plan: &mut Plan, rules: &Rules<'_>, mut after: Plan) -> Result<Edit,
             .any(|v| rules.made_in.contains(v))
     {
         return Err(Declined::KeyLost);
+    }
+    // Nor does it leave a made key fewer sticks than its kind needs: the copies written so far
+    // would read as every copy there is (`docs/BACKUP-FLOW.md` §13).
+    let sticks = after.stick_places().len();
+    if rules.made && sticks < rules.kind.min_places() && sticks < plan.stick_places().len() {
+        return Err(Declined::AtMinimum);
     }
     together_follows(&mut after);
     let before = plan.used_vaults();
