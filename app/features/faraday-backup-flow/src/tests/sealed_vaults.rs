@@ -18,9 +18,9 @@ use crate::tests::plan_after_lock::{
 use crate::{BackupFlow, Own};
 
 /// The vault owner with `open` open, after a lock that sealed `sealed`.
-struct Owner {
-    open: OpenVaults,
-    sealed: Vec<SealedCopy>,
+pub(super) struct Owner {
+    pub(super) open: OpenVaults,
+    pub(super) sealed: Vec<SealedCopy>,
 }
 
 impl vaults::Read for Owner {

@@ -1329,9 +1329,10 @@ filled, sealed and written (§10.2), in a round of the flow
   changes there (`Own::Plan`), and shows one once the flow has taken it.
   With the wallet's keys in another order the plan's seeds are numbered
   otherwise, and Back up's board refuses every change. **Copy the key** is built for a
-  GPG key's and Secure Boot keys' round (their record is copied from an
-  open vault the key was made in into the round's vaults, every one or
-  none: `vaults::PutEvery` with `EveryKey::From`) and for a wallet's
+  GPG key's and Secure Boot keys' round (their record is copied from any
+  open vault of the plan that holds it into the open ones that do not,
+  every one or none: `vaults::PutEvery` with `EveryKey::From`; with it in
+  each already the flow goes on to its lock) and for a wallet's
   (`vaults::WalletCopy`: seeds, the description and the plan, shares,
   passphrases kept alone and codex32 strings, `round_copy.rs`). Where it
   stops for what no open vault holds, the card names it with **Add the
