@@ -352,11 +352,17 @@ impl Default for OptionsForm {
 }
 
 impl OptionsForm {
-    /// The options as Make seals them.
+    /// The options as Make seals them: the count and the label are what their fields hold now, so a
+    /// label wiped from its field is no code's id.
     #[must_use]
     pub fn options(&self) -> Options {
+        let id = match &self.chosen.id {
+            IdChoice::Label(_) => IdChoice::Label(Text::of(self.label.secret().as_str())),
+            id => clone_id(id),
+        };
         Options {
             count: self.rounds.count(),
+            id,
             ..clone_options(&self.chosen)
         }
     }
@@ -404,7 +410,7 @@ impl OptionsForm {
                 }
             }
             OptionPress::Size(want) => {
-                let found = sizes(&self.chosen, plain)
+                let found = sizes(&self.options(), plain)
                     .into_iter()
                     .find(|(s, _)| *s == usize::from(want));
                 if let Some((_, options)) = found {
@@ -483,7 +489,7 @@ impl OptionsForm {
         view: &View<'_>,
         s: &'static Strings,
     ) -> Vec<Block<'s, A>> {
-        let o = &self.chosen;
+        let o = &self.options();
         let press = wires.press;
         let now = side(o, plain);
         let choice = |label: &'static str, p: OptionPress, on: bool| ButtonModel {

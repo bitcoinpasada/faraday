@@ -26,6 +26,7 @@ mod files_on_sticks;
 mod handover;
 mod held_in_part;
 #[cfg(test)]
+mod kef_options;
 mod kef_paper;
 mod lock_over_other_order;
 mod marks_kept;
