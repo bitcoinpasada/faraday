@@ -693,10 +693,13 @@ and matched. A write made on the stick visit page does not count
   codex32 string, a Krux code, the description, a share, the software's
   own file) is not made on next yet (§17.12 item 6): Make the checklist and
   **Lock and write** refuse it, naming the file. Past the lock the flow
-  asks again: a stick owed a file, one whose file has left the Outbox and
-  one with nothing to write are refused with the reason and never read
-  written, in a line kept over a lock either, and no key is let go while
-  the plan is owed a file.
+  asks again: a stick owed a file, one whose file is gone, one whose seed's
+  file is no longer marked a secret and one with nothing to write are
+  refused with the reason and never read written, in a line kept over a
+  lock either, and no key is let go while the plan is owed a file. At Done
+  every file written moves from the Outbox to Files, the vaults with them:
+  the next lock drops a seed's file there, and a copy deleted off its stick
+  is written again from there.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and
   the item and Lock and write with it, for an open vault that holds a seed
   or a passphrase only another vault of the plan is to hold ("Home holds
@@ -1282,6 +1285,9 @@ filled, sealed and written (§10.2), in a round of the flow
   back, and a vault filled by hand and locked again counts the same.
 - Then the flow goes on to its lock and writes those vaults' sticks
   again. A lock during the round resumes on its Vaults card (§9).
+- The public files go to the stick the changed plan names for them, and
+  what each stick is owed is worked out of that plan again: a stick given
+  other files than it had is written again.
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
   person's marks. Not what was checked or skipped of a seed's codex32 strings, which stands

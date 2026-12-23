@@ -360,7 +360,7 @@ impl StepFlow for BackupFlow {
                 self.live.enter();
                 self.live.ignored.clear();
                 self.open_card(Step::Done);
-                Ok(fx)
+                Ok(fx.and(self.written_to_files(&cx.view)))
             }
             Step::Write
                 if self

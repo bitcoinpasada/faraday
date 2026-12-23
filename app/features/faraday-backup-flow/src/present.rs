@@ -1090,6 +1090,7 @@ impl BackupFlow {
             Problem::Owes(Some(file)) => Text::fill(s.backup_flow_owes, &[file, &asked]),
             Problem::Owes(None) => Text::fill(s.backup_flow_owes_public, &[&asked]),
             Problem::FileGone(n) => Text::fill(s.backup_flow_file_gone, &[n]),
+            Problem::Replaced(n) => Text::fill(s.backup_flow_replaced, &[n]),
             Problem::Nothing => Text::fill(s.backup_flow_nothing, &[&asked]),
             Problem::NoReadBack(n) => Text::fill(s.backup_flow_no_read_back, &[n, label]),
             Problem::NameTaken(n) => Text::fill(s.backup_flow_name_taken, &[n]),
@@ -1127,9 +1128,12 @@ impl BackupFlow {
             ))));
             match self.sends(k, view) {
                 // No stick helps: said before one is put in, as after.
-                Err(p @ (Problem::Owes(_) | Problem::FileGone(_) | Problem::Nothing))
-                    if self.live.problem.is_none() && self.live.reading.is_none() =>
-                {
+                Err(
+                    p @ (Problem::Owes(_)
+                    | Problem::FileGone(_)
+                    | Problem::Replaced(_)
+                    | Problem::Nothing),
+                ) if self.live.problem.is_none() && self.live.reading.is_none() => {
                     blocks.push(lost(self.problem_line(s, medium, &p, "")));
                 }
                 Err(_) => {}

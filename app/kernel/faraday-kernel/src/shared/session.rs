@@ -1970,6 +1970,10 @@ pub struct RenameFile {
     pub name: Text,
 }
 
+/// Moves a file of the Outbox to Files, over a file of its name there: a backup that is done wrote it
+/// to every stick of its plan. It keeps its id and its secret mark, so a lock drops a secret one.
+pub struct ToFiles(pub FileId);
+
 /// Marks a file as written out.
 pub struct MarkWritten {
     /// The file written out.
@@ -2303,6 +2307,8 @@ pub enum Change {
     RenameFile(RenameFile),
     /// Marks a file as written.
     MarkWritten(MarkWritten),
+    /// Moves a written file to Files.
+    ToFiles(ToFiles),
     /// Holds a key.
     Hold(Hold),
     /// Releases a key.
@@ -2423,6 +2429,8 @@ pub enum Done {
     RenameFile(Result<(), Refusal>),
     /// The file was marked written or refused.
     MarkWritten(Result<(), Refusal>),
+    /// The answer to [`Change::ToFiles`].
+    ToFiles(Result<(), Refusal>),
     /// The key was held.
     Hold(()),
     /// The key was released.
@@ -2497,6 +2505,7 @@ change!(Session, ReadTimestamp => Result<Bytes, Refusal>, Err(Refusal::Unfinishe
 change!(Session, HeldIsDigest => HeldDigest, HeldDigest::Gone);
 change!(Session, RemoveFile => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::Unfinished));
+change!(Session, ToFiles => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, Hold => (), ());
 change!(Session, Release => (), ());

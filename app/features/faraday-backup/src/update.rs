@@ -54,6 +54,10 @@ pub enum Refusal {
     /// The plan keeps this file on a stick and Faraday does not write it there yet: the file as the
     /// plan names it.
     FileNotWritten(faraday_text::Text),
+    /// A stick of the plan carries nothing.
+    EmptyStick,
+    /// The plan keeps this file of a seed on the stick of files and the seed's key is not loaded.
+    FileNeedsKey(faraday_text::Text),
     /// The key has a set of Seed XOR parts and the plan has no old set it could keep, or no
     /// room for another: new parts are not made until some old parts are destroyed.
     NoMoreOldParts,

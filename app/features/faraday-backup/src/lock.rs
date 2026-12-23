@@ -11,7 +11,7 @@ use faraday_kernel::vaults::{
     vault_others, wallet_same,
 };
 use faraday_kernel::{Ctx, FlowFx, Public, View};
-use faraday_plan::{Answers, At, Item, Shape, What, holds_at};
+use faraday_plan::{Answers, At, Item, Shape, Spot, What, holds_at};
 use faraday_text::Text;
 
 use crate::files::FILE_ITEMS;
@@ -250,19 +250,27 @@ impl BackUp {
     }
 
     /// The first file the plan keeps on a stick that is not written there: one no item of the
-    /// checklist makes for its stick, or the words of a seed that is not loaded. Asked at Make the
+    /// checklist makes for its stick, or the words of a seed that is not loaded; else a stick that
+    /// carries nothing. Asked of the plan as it is handed over, at Make the
     /// checklist and at Lock and write, so that nobody stands past the lock with a stick that cannot
     /// be written.
     pub(crate) fn file_not_written(&self) -> Option<Refusal> {
-        let (shape, mapped) = (self.shape(), self.mapped()?);
+        // The plan as it is handed over: a key removed since still counts there.
+        let mapped = self.kept_mapped()?;
         let away = |w: &What| {
-            let seed = w.words_file_seed().and_then(|i| shape.seeds.get(i));
+            let seed = w.words_file_seed().and_then(|i| self.shape().seeds.get(i));
             seed.is_some_and(|s| !s.here)
         };
-        let unmade = mapped.files_not_made().map(|(_, w)| w).next();
-        unmade
-            .or_else(|| holds_at(&mapped.map, At::Files).into_iter().find(away))
-            .map(|w| Refusal::FileNotWritten(w.label(shape, "")))
+        let label = |w: What| w.label(self.kept_shape(), "");
+        if let Some((_, w)) = mapped.files_not_made().next() {
+            return Some(Refusal::FileNotWritten(label(w)));
+        }
+        if let Some(w) = holds_at(&mapped.map, At::Files).into_iter().find(away) {
+            return Some(Refusal::FileNeedsKey(label(w)));
+        }
+        let empty = |s: &Spot| matches!(s.at, At::Stick(..) | At::Files) && s.holds.is_empty();
+        let empty = mapped.map.iter().any(empty);
+        empty.then_some(Refusal::EmptyStick)
     }
 
     /// Why Lock and write is not offered: a vault keeps the plan for the other key order, the

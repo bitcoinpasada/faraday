@@ -2,8 +2,10 @@
 //! is emptied by zeroing, is no longer counted as written: the backup leaves Done for its Write
 //! card (`main`'s `flow_copy_gone`; BACKUP-FLOW §9, "A stick's first copy deleted").
 //!
-//! The flow's own writes are not built yet, so the written backup comes from the carry, as the
-//! lock after its writes would leave it.
+//! The written backup comes from the carry, as the lock after its writes leaves it, so that the
+//! stick can hold one plain file of it; the flow's own writes are `backup_key_sticks`'.
+//!
+//! Each test starts the whole app, so each takes over a second.
 
 use std::path::{Path, PathBuf};
 
@@ -70,6 +72,12 @@ fn drawn(run: &Run, line: &str) -> bool {
     run.texts().iter().any(|t| t.contains(line))
 }
 
+/// Whether the backup's file is on the stick now.
+fn copy_there(run: &Run) -> bool {
+    let stick = faraday_port::storage::StickId(faraday_text::Text::of("stick"));
+    run.fixtures.on_stick(&stick, COPY).is_some()
+}
+
 fn zeroing(p: faraday_zeroing::Press) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Files(
         faraday_files_area::Press::Zeroing(p),
@@ -116,6 +124,7 @@ fn deleting_a_copy_takes_the_backup_off_done() {
     run.touch(&zeroing(faraday_zeroing::Press::Cancel));
     run.rest();
     assert!(backup_is_done(&mut run), "Cancel leaves it done");
+    assert!(copy_there(&run), "Cancel deletes nothing");
 
     delete_sheet(&mut run);
     run.touch(&zeroing(faraday_zeroing::Press::Pick(0)));
@@ -126,6 +135,7 @@ fn deleting_a_copy_takes_the_backup_off_done() {
         "the note says a copy went: {:?}",
         run.texts()
     );
+    assert!(!copy_there(&run), "the file is off the stick");
     assert!(!backup_is_done(&mut run), "no longer done");
     assert!(drawn(&run, EN.medium_write_the_sticks), "on its Write card");
 }
@@ -142,6 +152,7 @@ fn emptying_the_stick_takes_the_backup_off_done() {
     run.touch(&zeroing(faraday_zeroing::Press::Whole));
     run.hold(&zeroing(faraday_zeroing::Press::Held));
     run.rest();
+    assert!(!copy_there(&run), "the stick is empty");
     assert!(!backup_is_done(&mut run), "no longer done");
     assert!(drawn(&run, EN.medium_write_the_sticks), "on its Write card");
 }

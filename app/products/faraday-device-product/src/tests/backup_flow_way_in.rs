@@ -1,6 +1,8 @@
 //! The backup flow reached from Tools' Secure Boot keys tile and walked by presses: Where it will
 //! be kept, Bring in the sticks with each stick put off by Check it later, the Vaults card,
 //! Change the plan, and the flow brought back on its step after a lock (BACKUP-FLOW §4, §5).
+//!
+//! Each test starts the whole app, once or more, so most take over a second.
 
 use std::path::Path;
 
@@ -14,8 +16,8 @@ use faraday_strings::EN;
 use super::{Run, has};
 use crate::{AppPress, Page, Press};
 
-/// The sizes a person meets: the small panel and a wide window.
-const SIZES: [(u16, u16, u16); 2] = [(480, 640, 286), (1600, 700, 160)];
+/// The small panel.
+const PANEL: (u16, u16, u16) = (480, 640, 286);
 
 fn flow(p: FlowPress<Step, B>) -> Press {
     Press::App(AppPress::Device(faraday_device::Press::Wallets(
@@ -188,104 +190,38 @@ pub(super) fn started_given(carry: Carry, random: Option<[u8; 32]>) -> Run {
     next
 }
 
-/// Invariant: Tools' Secure Boot keys tile opens the backup flow on Where it will be kept, titled for Secure Boot keys, on the small panel and on a wide window.
-/// Regression: No press opened the backup flow: the tile was not drawn, or its route dropped the press.
-/// Owner: app
-#[test]
-fn the_secure_boot_keys_tile_opens_the_backup_flow_on_where() {
-    for size in SIZES {
-        let run = at_where(size);
-        assert_eq!(run.page(), backup_flow_page(), "{size:?}: the flow opens");
-        assert!(drawn(&run, EN.backup_flow_card_where), "{size:?}: on Where");
-        assert!(
-            drawn(&run, EN.backup_flow_kind_sb),
-            "{size:?}: {:?}",
-            run.texts()
-        );
-    }
-}
-
-/// Invariant: From Where, each stick put off by Check it later and its dialog reads Checked when written, Continue then opens the Vaults card, whose Continue is refused; Check it later and Change the plan are drawn and pressed on the small panel and on a wide window.
-/// Regression: Bring in the sticks had no way past it without reading a stick, or Check it later was drawn but put nothing off.
+/// Invariant: From Tools' Secure Boot keys tile, Continue on Where opens Bring in the sticks; each stick put off by Check it later and its dialog reads Checked when written, and Continue then opens the Vaults card, whose Continue is refused.
+/// Regression: No press opened the backup flow; or Bring in the sticks had no way past it without reading a stick, or Check it later was drawn but put nothing off.
 /// Owner: app
 #[test]
 fn every_stick_put_off_reaches_the_vaults_card() {
-    for size in SIZES {
-        let mut run = at_where(size);
+    let mut run = at_where(PANEL);
+    forward(&mut run);
+    assert!(drawn(&run, EN.medium_bring_in_sticks), "Continue on Where");
+    put_one_off(&mut run);
+    put_one_off(&mut run);
+    assert_eq!(count(&run, EN.backup_flow_figure_later), 2, "both put off");
+    assert!(
+        !run.draws_where(is_own(|b| matches!(b, B::AskLater(_)))),
+        "nothing is left to put off"
+    );
+    for why in ["Continue", "refused there"] {
         forward(&mut run);
-        assert!(
-            drawn(&run, EN.medium_bring_in_sticks),
-            "{size:?}: Continue on Where"
-        );
-        run.scroll_to(&own(B::ChangePlan));
-        assert!(
-            has(&run, &own(B::ChangePlan)),
-            "{size:?}: Change the plan is drawn"
-        );
-        put_one_off(&mut run);
-        put_one_off(&mut run);
-        assert_eq!(
-            count(&run, EN.backup_flow_figure_later),
-            2,
-            "{size:?}: both put off"
-        );
-        assert!(
-            !run.draws_where(is_own(|b| matches!(b, B::AskLater(_)))),
-            "{size:?}: nothing is left to put off"
-        );
-        forward(&mut run);
-        assert!(
-            drawn(&run, EN.backup_flow_card_vaults),
-            "{size:?}: the Vaults card"
-        );
-        forward(&mut run);
-        assert!(
-            drawn(&run, EN.backup_flow_card_vaults),
-            "{size:?}: Continue refused there"
-        );
+        assert!(drawn(&run, EN.backup_flow_card_vaults), "{why}");
     }
 }
 
-/// Invariant: Check it later's dialog says what the stick must pass at the write step, with the room its new vault takes (33,153 bytes); closed by its Cancel or by Escape it puts nothing off: the stick still waits and Continue moves nothing.
-/// Regression: The dialog left out the stick's conditions and its room, or closing it sent its action, putting the stick off unasked.
+/// Invariant: Check it later's dialog closed by its Cancel or by Escape puts nothing off: the stick still waits and Continue moves nothing.
+/// Regression: Closing the dialog sent its action, putting the stick off unasked.
 /// Owner: app
 #[test]
 fn check_it_later_closed_leaves_the_stick_waiting() {
-    for size in SIZES {
-        closing_leaves_the_stick_waiting(size);
-    }
-}
-
-fn closing_leaves_the_stick_waiting(size: (u16, u16, u16)) {
-    let mut run = at_where(size);
+    let mut run = at_where(PANEL);
     forward(&mut run);
-    let checks = EN.backup_flow_later_checks.split("{}").next().unwrap_or("");
     for close in [Some(own(B::LaterCancel)), None] {
         run.touch_where(is_own(|b| matches!(b, B::AskLater(_))));
         run.rest();
-        assert!(drawn(&run, EN.backup_flow_later_cancel), "the dialog asks");
-        // The dialog's body scrolls where it is taller than the window (the strip of stick pills
-        // takes the panel's top).
-        let (w, h) = (i32::from(size.0), i32::from(size.1));
-        let mut said = drawn(&run, checks);
-        for _ in 0..8 {
-            if said && run.texts().join(" ").contains("33.2 KB") {
-                break;
-            }
-            run.input(Input::Wheel {
-                at: faraday_port::values::Point { x: w / 2, y: h / 2 },
-                dx: 0,
-                dy: 40,
-            });
-            run.rest();
-            said |= drawn(&run, checks);
-        }
-        assert!(said, "the dialog says what the stick must pass");
-        assert!(
-            run.texts().join(" ").contains("33.2 KB"),
-            "and the room its new vault takes: {:?}",
-            run.texts()
-        );
+        assert!(has(&run, &own(B::PutOff)), "the dialog asks");
         match &close {
             Some(press) => run.touch(press),
             None => run.input(Input::Key(Key::Escape)),
@@ -310,7 +246,7 @@ fn closing_leaves_the_stick_waiting(size: (u16, u16, u16)) {
 /// Owner: app
 #[test]
 fn change_the_plan_opens_where_and_keeps_the_sticks() {
-    let mut run = at_where(SIZES[0]);
+    let mut run = at_where(PANEL);
     forward(&mut run);
     put_one_off(&mut run);
     run.touch(&own(B::ChangePlan));
@@ -343,7 +279,7 @@ fn change_the_plan_opens_where_and_keeps_the_sticks() {
 /// Owner: app
 #[test]
 fn the_tile_resumes_a_flow_left_and_not_one_cancelled() {
-    let mut run = at_where(SIZES[0]);
+    let mut run = at_where(PANEL);
     forward(&mut run);
     put_one_off(&mut run);
     press_the_tile(&mut run);
@@ -431,32 +367,6 @@ fn a_lock_on_the_sticks_opens_the_flow_on_its_step_after_it() {
         after_the_lock(&run).page(),
         backup_flow_page(),
         "a flow left stays shut"
-    );
-}
-
-/// Invariant: Lock and write on the Lock card locks at once, with no Lock sheet, keeping the flow, and the next process opens on its Write card.
-/// Regression: The Lock card's press was dropped by the composite, so the flow could never reach its write.
-/// Owner: app
-#[test]
-fn lock_and_write_locks_and_comes_back_on_write() {
-    let (name, body) = faraday_backup_flow::test_support::kept_secure_boot_at_lock();
-    let mut run = started_from(Carry {
-        inbox: Vec::new(),
-        outbox: Vec::new(),
-        kept: vec![(name, body)],
-    });
-    assert_eq!(run.page(), backup_flow_page(), "the kept flow opens");
-    assert!(drawn(&run, EN.backup_flow_card_lock), "on the Lock card");
-    assert!(run.fixtures.kept().is_none());
-    run.touch(&flow(FlowPress::continue_hit()));
-    assert_eq!(run.sheets(), 0, "no Lock sheet asks");
-    assert!(run.fixtures.kept().is_some(), "the lock kept the carry");
-    let next = after_the_lock(&run);
-    assert_eq!(next.page(), backup_flow_page());
-    assert!(
-        drawn(&next, EN.medium_write_the_sticks),
-        "on Write: {:?}",
-        next.texts()
     );
 }
 

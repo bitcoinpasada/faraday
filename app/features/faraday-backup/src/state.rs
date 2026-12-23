@@ -814,11 +814,21 @@ impl BackUp {
                 .and_then(|&fp| kept_key(view, fp))
                 .is_some_and(|k| !k.kef_offered())
         };
-        for spot in answers.map.iter_mut().flatten() {
+        let Some(mut map) = answers.map.clone() else {
+            return;
+        };
+        let holds = |m: &[faraday_plan::Spot]| m.iter().map(|s| s.holds.len()).sum::<usize>();
+        let before = holds(&map);
+        for spot in &mut map {
             spot.holds.retain(|(w, _)| match w {
                 What::Written(c) if c.form == faraday_forms::Form::Krux => !refused(c.seed),
                 _ => true,
             });
+        }
+        if holds(&map) != before {
+            // A stick left with nothing on it is no stick of the plan, as after any edit.
+            map.retain(|s| s.at != faraday_plan::At::Files || !s.holds.is_empty());
+            answers.set_map(map);
         }
     }
 

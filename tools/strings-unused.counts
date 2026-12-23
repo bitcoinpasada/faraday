@@ -3,10 +3,10 @@
 # A count only falls; a raise is a commit that says why.
 address_check 1
 backups 2
-bip85 15
+bip85 14
 boot_import 1
 codex32 66
-common 174
+common 173
 compact 63
 compare 0
 create 0

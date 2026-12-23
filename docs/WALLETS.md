@@ -838,8 +838,9 @@ next stick, and the receipt names the vault file each stick got.
 
 Under the list, **Change the plan** goes back to the questions; it is
 the one way out of an item not done. Items the new plan still has stay
-done, but for sheets and public files made for other answers, which are
-to make again; what a vault holds that the new plan drops stays on the map as
+done, but for sheets and public files made for other answers, under the
+wallet's old name or before another of its keys was loaded, which are to
+make again; what a vault holds that the new plan drops stays on the map as
 what it is ("vault.kdbx holds seed 9A6A2580"). With every item done,
 "Backup done", then the plan's three checks as a strip, each value
 large in its colour, the wallet's chart of the plan (wallet first),
@@ -1693,7 +1694,8 @@ with its backup finished.
   says why under it on the map panel.
 - **Changing the plan part way.** **Change the plan** stays under every
   item, the one way out of a forced one. Items the new plan still has stay
-  done, but for sheets and public files made for other answers; work done that it drops stays on the map as what it is until the
+  done, but for sheets and public files made for other answers, under the
+  wallet's old name or before another of its keys was loaded; work done that it drops stays on the map as what it is until the
   copy is destroyed; a plan that keeps no copy of a key made here is not
   made into a checklist ("Seed {fp} is kept nowhere"); the hold follows the
   plan now chosen.
