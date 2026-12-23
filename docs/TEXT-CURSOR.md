@@ -85,6 +85,14 @@ A field has the whole of this only when it is (a) a `typing_target`,
   it moves with it. Only an address field is drawn so: a descriptor, an
   xpub, a message or words keep their own fields, and a secret is never
   grouped.
+- **A line copied from paper.** A paperkey's line being typed
+  (`Block::WrappedField`, drawn by `Ui::wrapped_field`, which shares the
+  address field's drawing) stands as it was typed, in the mono face, and
+  wraps at its spaces onto the rows it needs, so all of it can be held
+  against the paper. No space is added: digits typed with none break
+  where the row ends. The space a row breaks at ends that row and counts
+  as the character it is. The page keeps the field above the on-screen
+  keyboard as it grows.
 - **Fields that take typing unpressed.** A field that takes typing as
   soon as it is shown (a find, a path, an index, a prefix, a message, a
   string, a grid of words) is pressed with `Action::TypeHere`

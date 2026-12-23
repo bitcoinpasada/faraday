@@ -131,7 +131,7 @@ impl Around {
             let blocks = f.inner().card(&cx.view, show).0;
             let checked = blocks.iter().filter(|b| matches!(b, Block::Good(_)));
             let checked = checked.count();
-            let takes = blocks.iter().any(|b| matches!(b, Block::Field(_)));
+            let takes = blocks.iter().any(|b| matches!(b, Block::WrappedField(_)));
             takes.then_some(checked)
         })
     }
