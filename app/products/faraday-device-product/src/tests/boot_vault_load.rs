@@ -3,11 +3,12 @@
 
 use faraday_port::event::{Input, Key};
 use faraday_present::Pressed as _;
+use faraday_runtime::Workers;
 use faraday_strings::EN;
 use faraday_vault_unlock::Press as Unlock;
 
-use super::backup_flow_made::{answers_are_held, the_answer_comes};
-use super::inbox_loader::{drawn, imported_at, kit, pulled};
+use super::backup_flow_made::{answers_are_held, the_answer_comes, until};
+use super::inbox_loader::{drawn, imported_on, kit, pulled};
 use super::{Contents, Run, contents};
 use crate::Press;
 
@@ -48,10 +49,17 @@ fn unlock(run: &mut Run) {
 
 /// The boot import of `files`, its stick pulled: the first vault's field is up.
 fn asked(tag: &str, files: &[(&str, &[u8])]) -> Run {
+    asked_on(Workers::Inline, tag, files)
+}
+
+/// [`asked`], its jobs run as `workers` says.
+fn asked_on(workers: Workers, tag: &str, files: &[(&str, &[u8])]) -> Run {
     let kit = kit(tag, files);
-    let mut run = imported_at(&kit, (1280, 1600, 160));
+    let mut run = imported_on(workers, &kit, (1280, 1600, 160));
     pulled(&mut run);
-    assert!(field(&run) && !load(&run), "{:?}", run.texts());
+    until(&mut run, "the first vault's field", |run| {
+        field(run) && !load(run)
+    });
     run
 }
 
@@ -120,7 +128,7 @@ fn an_imported_vault_with_nothing_to_ask_brings_the_next() {
     assert!(on_wallets(&run), "{:?}", run.texts());
 }
 
-/// Invariant: An imported vault that is an older copy of one an open vault's plan records asks Open this copy? over the page the import is on, the import's field gone meanwhile: Keep locked and Escape bring that vault's own field back, and Open goes on as any unlock at the import does.
+/// Invariant: An imported vault that is an older copy of one an open vault's plan records asks Open this copy? over the page the import is on, the import's field gone meanwhile: Keep locked and Escape bring that vault's own field back, and Open goes on as any unlock at the import does, here to the import's end, the copy's one wallet being of another network.
 /// Regression: The question was drawn on the Vaults page alone, and the import stood at Opening the vault with nothing to press but Cancel.
 /// Owner: app
 #[test]
@@ -148,14 +156,15 @@ fn an_older_copy_at_the_import_is_asked_about_there() {
         run.rest();
         assert!(!run.draws_where(question(Unlock::OlderOpen)));
         assert!(field(&run) && drawn(&run, "b.kdbx"), "{:?}", run.texts());
+        assert!(!drawn(&run, "Savings copy"), "{:?}", run.texts());
     }
     unlock(&mut run);
     run.touch_where(question(Unlock::OlderOpen));
     run.settle();
     run.rest();
     assert!(!run.draws_where(question(Unlock::OlderOpen)));
-    assert!(!field(&run), "{:?}", run.texts());
-    assert!(load(&run) || on_wallets(&run), "{:?}", run.texts());
+    assert!(!field(&run) && !load(&run), "{:?}", run.texts());
+    assert!(drawn(&run, "Savings copy"), "it is open: {:?}", run.texts());
 }
 
 /// Invariant: Cancel while an imported vault is being opened stops it: the next vault's field is up, and when the work that ran ends nothing of the vault opens, no Load sheet comes over that field and no key or wallet loads; the next vault then unlocks as any does.
@@ -168,7 +177,8 @@ fn cancel_while_an_imported_vault_opens_opens_nothing_of_it() {
         let vault = faraday_testkit::wallet_vault(words, super::restore_load_wallet::DESCRIPTION)
             .expect("a vault");
         let next = faraday_testkit::key_vault(super::ORDINARY).expect("a vault");
-        let mut run = asked(
+        let mut run = asked_on(
+            Workers::Threads,
             tag,
             &[("a.kdbx", vault.as_slice()), ("b.kdbx", next.as_slice())],
         );
@@ -179,17 +189,26 @@ fn cancel_while_an_imported_vault_opens_opens_nothing_of_it() {
         run.rest();
         assert!(field(&run) && drawn(&run, "b.kdbx"), "{:?}", run.texts());
         the_answer_comes();
-        run.settle();
         run.rest();
         assert!(field(&run) && !load(&run), "{tag}: {:?}", run.texts());
         assert!(!drawn(&run, EN.working_vault_open));
-        assert!(!drawn(&run, "Kept"), "{tag}: no wallet: {:?}", run.texts());
+        // Vaults are opened one after the other: with the next one open, the work Cancel stopped
+        // is over too.
         unlock(&mut run);
-        assert!(load(&run) && !field(&run), "{tag}: {:?}", run.texts());
+        until(&mut run, "the next vault's sheet", |run| {
+            load(run) && !field(run)
+        });
+        assert!(!drawn(&run, "Kept"), "{tag}: no wallet: {:?}", run.texts());
         run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
         run.rest();
         assert!(
             !field(&run) && !on_wallets(&run),
+            "{tag}: {:?}",
+            run.texts()
+        );
+        let open = |name| drawn(&run, name);
+        assert!(
+            open("Key vault") && !open("Wallet vault"),
             "{tag}: {:?}",
             run.texts()
         );
