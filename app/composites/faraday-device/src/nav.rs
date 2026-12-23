@@ -682,7 +682,6 @@ fn stick_pills<'s, R: Pressed>(
     view: &View<'s>,
     s: &'static faraday_strings::Strings,
 ) -> Option<PillsModel<'s, R>> {
-    use faraday_port::values::Medium;
     use faraday_stick_visit::{PillsFor, Wanted};
     use faraday_templates::screen::StripPill;
     if !view.facts.abilities.names_sticks
@@ -707,24 +706,11 @@ fn stick_pills<'s, R: Pressed>(
         asks_out: false,
         lit: &lit,
     });
-    let card = matches!(view.facts.medium, Medium::SdCard);
+    let words = faraday_kernel::medium::Words::of(s, view.facts.medium);
     let pills = all
         .iter()
         .map(|p| {
-            let name = if p.n == 1 {
-                Text::of(if card {
-                    s.backup_flow_pill_boot_card
-                } else {
-                    s.stick_pill_boot
-                })
-            } else {
-                let word = if card {
-                    s.backup_flow_pill_card_or_stick
-                } else {
-                    s.backup_flow_pill_stick
-                };
-                Text::fill(s.backup_flow_pill, &[word, &p.n.to_string()])
-            };
+            let name = words.pill_name(p.n);
             let state = if p.inserted {
                 s.stick_pill_inserted
             } else {

@@ -48,6 +48,7 @@ mod take_off_keeps_the_key;
 mod two_sticks_in;
 mod use_the_boot_stick;
 mod vault_on_no_stick;
+mod which_stick_is_in;
 mod write_a_stick;
 mod written_stick_keeps_its_vaults;
 mod written_time_is_checked;

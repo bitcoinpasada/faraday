@@ -131,16 +131,7 @@ impl BackupFlow {
     /// What the stick of `t` is called, in the medium's noun.
     fn target_name(&self, s: &Strings, medium: Medium, t: &Target) -> Text {
         let m = Words::of(s, medium).noun();
-        let vaults = |t: &Target| match t {
-            Target::Place(p) => self
-                .plan
-                .places
-                .get(*p)
-                .map(|vs| vault_names(s, vs))
-                .unwrap_or_default(),
-            Target::PlaceVault(_, v) | Target::Another(_, Some(v), _) => vault_name(s, *v),
-            _ => Text::new(),
-        };
+        let vaults = |t: &Target| self.target_vaults(s, t);
         match t {
             t if t.vault_stick() && self.setup => {
                 Text::fill(s.backup_flow_stick_for_vault, &[m, &vaults(t)])
@@ -154,6 +145,35 @@ impl BackupFlow {
             Target::PlaceFiles(p) | Target::Another(p, None, _) => {
                 Text::fill(s.backup_flow_place_files, &[&place_name(s, *p)])
             }
+            _ => Text::new(),
+        }
+    }
+
+    /// What the stick of `t` is for, after its pill's name: "Vault 2 (Place 2)", "Files".
+    fn target_what(&self, s: &Strings, medium: Medium, t: &Target) -> Text {
+        let vaults = self.target_vaults(s, t);
+        match t {
+            t if t.vault_stick() && self.setup => vaults,
+            t if t.vault_stick() => {
+                let place = t.place().map(|p| place_name(s, p)).unwrap_or_default();
+                Text::formatted(format_args!("{} ({})", vaults.as_str(), place.as_str()))
+            }
+            Target::Files => Text::of(s.backup_flow_for_files),
+            Target::Public => Text::of(s.backup_flow_for_public),
+            _ => self.target_name(s, medium, t),
+        }
+    }
+
+    /// The names of the vaults on the stick of `t`.
+    fn target_vaults(&self, s: &Strings, t: &Target) -> Text {
+        match t {
+            Target::Place(p) => self
+                .plan
+                .places
+                .get(*p)
+                .map(|vs| vault_names(s, vs))
+                .unwrap_or_default(),
+            Target::PlaceVault(_, v) | Target::Another(_, Some(v), _) => vault_name(s, *v),
             _ => Text::new(),
         }
     }
@@ -1061,7 +1081,8 @@ impl BackupFlow {
     /// read or write found, and a row for each stick with what was written to it.
     fn write_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         let medium = view.facts.medium;
-        let m = Words::of(s, medium).noun();
+        let words = Words::of(s, medium);
+        let m = words.noun();
         let mut blocks = Vec::new();
         let slot = self
             .write_slot()
@@ -1069,11 +1090,21 @@ impl BackupFlow {
         if let Some(k) = slot
             && let Some(at) = self.slots.get(k)
         {
-            let name = self.target_name(s, medium, &at.target);
-            blocks.push(Block::Heading(Shown::made(Text::fill(
-                s.backup_flow_insert,
-                &[&name],
-            ))));
+            // On a device by its pill's name first, "Insert Stick 3: Vault 2 (Place 2)".
+            let insert = match self.pill_of(k, view) {
+                Some(n) => Text::fill(
+                    s.backup_flow_insert_n,
+                    &[
+                        &words.pill_name(n),
+                        &self.target_what(s, medium, &at.target),
+                    ],
+                ),
+                None => Text::fill(
+                    s.backup_flow_insert,
+                    &[&self.target_name(s, medium, &at.target)],
+                ),
+            };
+            blocks.push(Block::Heading(Shown::made(insert)));
             match self.sends(k, view) {
                 // No stick helps: said before one is put in, as after.
                 Err(
@@ -1108,6 +1139,18 @@ impl BackupFlow {
             .or(self.live.problem.as_ref());
         if let Some(p) = problem {
             blocks.push(lost(self.problem_line(s, medium, p, &label)));
+            // Which of the backup's sticks it is, if any.
+            if let Some(is) = self.refused_as(view) {
+                let numbered = is.and_then(|k| self.pill_of(k, view));
+                let which = match numbered {
+                    Some(n) => Some(words.pill_line(s.backup_flow_this_is_n, n)),
+                    None if view.facts.abilities.names_sticks => {
+                        Some(Text::fill(s.backup_flow_not_ours, &[words.nouns()]))
+                    }
+                    None => None,
+                };
+                blocks.extend(which.map(|w| Block::Heading(Shown::made(w))));
+            }
             if reading.is_some_and(|r| r.problem.is_some()) {
                 blocks.push(Block::Buttons(vec![button(
                     Shown::made(Text::fill(s.backup_flow_use_another, &[m])),
@@ -1116,6 +1159,14 @@ impl BackupFlow {
                     false,
                 )]));
             }
+        }
+        // A stick not yet settled that reads as another of them: said above its hold.
+        let like = self
+            .reads_as_other(view)
+            .and_then(|k| self.pill_of(k, view));
+        if let Some(n) = like {
+            let line = words.pill_line(s.backup_flow_reads_as, n);
+            blocks.push(Block::Heading(Shown::made(line)));
         }
         if let Some(w) = &self.live.writing {
             match (&w.taken, w.queue.first()) {
