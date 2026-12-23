@@ -10,7 +10,7 @@ use std::path::Path;
 
 use faraday_backup_flow::test_support::kept_gpg_restore_at_vaults;
 use faraday_backup_flow::{Press as B, Step};
-use faraday_fixture_adapters::Fixtures;
+use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_port::event::{Input, Key};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
@@ -339,4 +339,79 @@ fn a_restores_first_line_waits_for_a_press_to_raise_the_keyboard() {
     run.input(Input::Key(Key::Enter));
     run.rest();
     assert!(run.draws_where(&osk), "up for line 2: {:?}", run.texts());
+}
+
+/// The rows line 1 stands on while it is typed, top first, `typed` being what it holds: each row's
+/// text, its left edge, and its top and bottom. They stand under the line's label.
+fn typed_rows(run: &Run, typed: &str) -> Vec<(String, i32, (i32, i32))> {
+    let at = |text: &str| faraday_app_test::ink_text_rect(run.runtime.seen().ink, text);
+    let label = EN.gpg_restore_line.replace("{}", "1");
+    let (_, under, _, _) = at(&label).expect("the line's label is drawn");
+    run.texts()
+        .into_iter()
+        .filter(|t| t.len() >= 6 && typed.contains(t.as_str()))
+        .map(|t| {
+            let (x, y, _, h) = at(&t).expect("the row is drawn");
+            (t, x, (y, y + h))
+        })
+        .filter(|(_, _, (top, _))| *top > under)
+        .collect()
+}
+
+/// Invariant: On the Pi's panel with its keyboard up, a paperkey's line being typed shows every character typed, wrapped at its spaces, all of it above the keyboard; one typed on the screen's keys, with no spaces, does too. A press on its second row puts the caret there, and Up moves it a row.
+/// Regression: The line stayed on one row and its start ran out of view, so 22 bytes could not be compared with the paper before they were handed in.
+/// Owner: app
+#[test]
+fn a_paperkeys_line_being_typed_wraps_above_the_keyboard() {
+    let osk = is_own(|b| matches!(b, B::LineKey(t) if t.by == faraday_port::event::KeyBy::Screen));
+    let (cert, paperkey) = faraday_testkit::gpg_to_restore().expect("the key to restore");
+    // One digit short, so that the line does not end by itself.
+    let whole = paperkey.lines().next().expect("line 1").trim();
+    let spaced = whole[..whole.len() - 1].to_owned();
+    let digits = spaced
+        .split_once(':')
+        .expect("its number")
+        .1
+        .replace(' ', "");
+    for typed in [digits, spaced.clone()] {
+        let mut run = typing_back(&cert, 1);
+        run.bring_where(is_own(|b| matches!(b, B::Line | B::LineAt(_))));
+        run.typed(&typed);
+        run.rest();
+        let rows = typed_rows(&run, &typed);
+        assert!(rows.len() >= 2, "it wraps: {:?}", run.texts());
+        let shown: String = rows.iter().map(|r| r.0.as_str()).collect();
+        assert_eq!(shown, typed, "every character is shown");
+        let hits = run.runtime.hits().iter();
+        let keyboard = hits.filter(|h| osk(&h.press)).map(|h| h.rect.y).min();
+        let keyboard = keyboard.expect("the keyboard is up");
+        for (row, _, (_, foot)) in &rows {
+            assert!(*foot <= keyboard, "{row} ends at {foot}, under {keyboard}");
+        }
+        if typed != spaced {
+            continue;
+        }
+        assert!(rows[0].0.ends_with(' '), "broken at a space: {rows:?}");
+        // Before the second row's first digit, then a row up: the same place of the first row.
+        let (second, (_, x, (top, foot))) = (rows[0].0.len(), rows[1].clone());
+        run.fixtures
+            .input(&[Scripted::Touch(faraday_port::values::Point {
+                x: x - 6,
+                y: (top + foot) / 2,
+            })]);
+        run.settle();
+        run.input(Input::Key(Key::Char('A')));
+        run.rest();
+        let mut now = typed;
+        now.insert(second, 'A');
+        let shown = |run: &Run, now: &str| -> String {
+            typed_rows(run, now).into_iter().map(|r| r.0).collect()
+        };
+        assert_eq!(shown(&run, &now), now);
+        run.input(Input::Key(Key::Up));
+        run.input(Input::Key(Key::Char('B')));
+        run.rest();
+        now.insert(1, 'B');
+        assert_eq!(shown(&run, &now), now);
+    }
 }

@@ -497,6 +497,12 @@ pub(crate) fn key_vault(words: &str) -> Result<Vec<u8>, Text> {
     )
 }
 
+/// [`key_vault`] labelled "Online", its record saying it was written on an online computer.
+pub(crate) fn online_key_vault(words: &str) -> Result<Vec<u8>, Text> {
+    let record = key_record(words)?.with(field::KEY_FLAGS, &[records::MADE_ONLINE]);
+    kdbx_vault("Online", VAULT_PASSPHRASE, 0x44, vec![record])
+}
+
 /// The key record of `words`, with no label.
 fn key_record(words: &str) -> Result<Record, Text> {
     let words = Text::of(words);

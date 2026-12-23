@@ -651,6 +651,7 @@ impl Feature for Wallets {
                 session::Changed::Held(_)
                 | session::Changed::Renamed
                 | session::Changed::HeldReleased(_)
+                | session::Changed::HeldByFlow(_)
                 | session::Changed::FileCame(_)
                 | session::Changed::FileGone(_)
                 | session::Changed::Network(_) => {}

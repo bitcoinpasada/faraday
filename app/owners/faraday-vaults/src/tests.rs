@@ -23,6 +23,7 @@ mod let_go;
 mod memory_free;
 mod moved_first;
 mod names_written;
+mod pending;
 mod plan_seals;
 mod put_every;
 mod remembered;
@@ -160,15 +161,12 @@ pub(crate) fn reopened(
     name: &str,
     file: u32,
 ) -> faraday_vault_unlock::Opened {
+    // One of its own for each new entry: two entries with the same one do not read.
+    let uuids: [u8; 16 * 64] = core::array::from_fn(|at| (at / 16) as u8 + 1);
     let sealed = state
         .open
         .store
-        .seal_job(
-            id,
-            &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
-            &[0; 16 * 64],
-            None,
-        )
+        .seal_job(id, &[9; faraday_keys::vault::SEAL_RANDOM_LEN], &uuids, None)
         .map(|job| job.run(faraday_app_test::test_compute()))
         .and_then(|s| s.into_file().ok())
         .unwrap_or_else(|| unreachable!());

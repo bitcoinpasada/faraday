@@ -729,6 +729,7 @@ impl BackupFlow {
             self.step = Step::Sticks;
         } else if self.made {
             self.made_plan_changed(true);
+            self.end_empty_round();
         } else if self
             .slots
             .iter()

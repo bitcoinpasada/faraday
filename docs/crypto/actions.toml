@@ -8323,6 +8323,7 @@ screens = [
   "faraday-backup-flow",
   "faraday-session",
   "faraday-vault-seal",
+  "faraday-vaults",
 ]
 functions = [
   "core/faraday-vault/src/file.rs::open",
@@ -8808,6 +8809,7 @@ screens = [
   "faraday-vault-unlock",
   "faraday-vault-contents",
   "faraday-vault-seal",
+  "faraday-vaults",
 ]
 functions = [
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::insert",

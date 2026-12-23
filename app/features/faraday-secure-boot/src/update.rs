@@ -117,6 +117,7 @@ impl Feature for SecureBoot {
                     | session::Changed::Held(_)
                     | session::Changed::Renamed
                     | session::Changed::HeldReleased(_)
+                    | session::Changed::HeldByFlow(_)
                     | session::Changed::Network(_),
                 )
                 | Changed::Settings(_),
