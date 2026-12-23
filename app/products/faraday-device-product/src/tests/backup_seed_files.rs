@@ -333,7 +333,24 @@ fn with_the_picture_made_again(carry: Carry) -> Carry {
     kept_by(&next)
 }
 
-/// Invariant: Another file under a public file's name after Lock and write is written to no stick; the picture made again on the wallet's Public files, once its vault is unlocked, is the plan's own, byte for byte, and is written after the next lock.
+/// The hash the backup flow keeps of the plan's file `name`, of these `bytes`, made another one: the
+/// file made again is then other bytes than the plan's, as another version of Faraday may make it.
+fn as_another_was_handed_over(carry: &mut Carry, name: &str, bytes: &[u8]) {
+    let hex = |sha: [u8; 32]| sha.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let line = |sha| format!("wpub\t{name}\t{}\n", hex(sha));
+    let (was, now) = (line(faraday_crypto::sha256(bytes)), line([7; 32]));
+    let says = |b: &faraday_port::bytes::Bytes| {
+        let mut parts = b.expose().windows(was.len());
+        parts.position(|w| w == was.as_bytes())
+    };
+    let kept = carry.kept.iter_mut().find_map(|(_, b)| Some((says(b)?, b)));
+    let (at, record) = kept.expect("the flow keeps the file's hash");
+    let mut text = record.expose().clone();
+    text[at..at + now.len()].copy_from_slice(now.as_bytes());
+    *record = faraday_port::bytes::Bytes::new(text);
+}
+
+/// Invariant: Another file under a public file's name after Lock and write is written to no stick; the picture made again on the wallet's Public files, once its vault is unlocked, is the plan's own from then on, whatever its bytes were at Lock and write, and is written after the next lock.
 /// Regression: The name alone was asked, so any file under it was written as the plan's and the backup read done; refused with no way to make the plan's file again, the backup could not be finished.
 /// Owner: app
 #[test]
@@ -341,13 +358,17 @@ fn a_public_file_replaced_after_the_lock_is_made_again() {
     const PICTURE: &str = "spending-descriptor.png";
     let run = locked_with_the_files();
     let sticks = ["stick", "stick2", "stick3"];
-    for again in [false, true] {
+    for (other_handed, again) in [(false, false), (false, true), (true, false), (true, true)] {
         let mut carry = kept_by(&run);
         let picture = carry.outbox.iter_mut().find(|(n, _)| n.as_str() == PICTURE);
         let picture = picture.expect("the picture waits for the stick");
-        let plans = picture.1.expose().clone();
-        // The same picture still, with a byte after it.
-        picture.1 = faraday_port::bytes::Bytes::new([&plans[..], &[0]].concat());
+        let made = picture.1.expose().clone();
+        if other_handed {
+            as_another_was_handed_over(&mut carry, PICTURE, &made);
+        } else {
+            // The same picture still, with a byte after it.
+            picture.1 = faraday_port::bytes::Bytes::new([&made[..], &[0]].concat());
+        }
         if again {
             carry = with_the_picture_made_again(carry);
         }
@@ -358,7 +379,11 @@ fn a_public_file_replaced_after_the_lock_is_made_again() {
             .filter(|(_, n, _)| n.as_str() == PICTURE)
             .map(|(id, n, _)| next.fixtures.on_stick(id, n.as_str()))
             .collect();
-        let want = again.then_some(Some(&plans[..]));
-        assert!(on.iter().copied().eq(want), "{again}: {:?}", next.texts());
+        let want = again.then_some(Some(&made[..]));
+        assert!(
+            on.iter().copied().eq(want),
+            "{other_handed} {again}: {:?}",
+            next.texts()
+        );
     }
 }
