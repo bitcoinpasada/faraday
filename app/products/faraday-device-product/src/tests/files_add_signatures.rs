@@ -50,5 +50,5 @@ fn a_copy_in_files_gives_its_signature_to_the_open_spend() {
     assert_eq!(run.page(), spend, "the same spend is shown");
     to_files(&mut run);
     assert!(under(&run, "1"), "the copy's signature: {:?}", run.texts());
-    assert_eq!(offered(&run), copy, "the spend is still of its own file");
+    assert!(offered(&run) == copy, "the spend is still of its own file");
 }
