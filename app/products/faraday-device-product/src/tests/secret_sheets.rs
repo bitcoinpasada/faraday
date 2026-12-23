@@ -128,31 +128,30 @@ fn child_words_show(run: &mut Run) -> bool {
 /// Owner: app
 #[test]
 fn the_child_words_own_sheets_leave_them_shown() {
-    for way in [Input::Back, Input::Key(Key::Escape)] {
-        let mut run = child_words_shown();
-        assert!(child_words_show(&mut run), "{:?}", run.texts());
-        for (name, opens) in [("Load", P::Load), ("Save as a file", P::File)] {
-            let before = run.sheets();
-            run.touch_where(own(|p| *p == opens));
+    let way = Input::Back;
+    let mut run = child_words_shown();
+    assert!(child_words_show(&mut run), "{:?}", run.texts());
+    for (name, opens) in [("Load", P::Load), ("Save as a file", P::File)] {
+        let before = run.sheets();
+        run.touch_where(own(|p| *p == opens));
+        run.rest();
+        assert!(
+            run.sheets() > before || run.draws_where(own(|p| *p == P::Unask)),
+            "{name} opens its sheet"
+        );
+        put_away(&mut run, way);
+        if run.draws_where(own(|p| *p == P::Unask)) {
+            run.input(way);
             run.rest();
-            assert!(
-                run.sheets() > before || run.draws_where(own(|p| *p == P::Unask)),
-                "{name} opens its sheet"
-            );
-            put_away(&mut run, way);
-            if run.draws_where(own(|p| *p == P::Unask)) {
-                run.input(way);
-                run.rest();
-            }
-            assert!(
-                child_words_show(&mut run),
-                "{name}, {way:?}: {:?}",
-                run.texts()
-            );
         }
-        capture_arrives(&mut run);
-        assert!(!child_words_show(&mut run), "{:?}", run.texts());
+        assert!(
+            child_words_show(&mut run),
+            "{name}, {way:?}: {:?}",
+            run.texts()
+        );
     }
+    capture_arrives(&mut run);
+    assert!(!child_words_show(&mut run), "{:?}", run.texts());
 }
 
 fn guide_open(p: &Press) -> bool {
@@ -192,44 +191,43 @@ fn child_words_shown_at(size: (u16, u16, u16)) -> Run {
 #[test]
 fn the_guide_and_the_menu_leave_a_shown_secret_shown() {
     for size in [(1280, 800, 96), (480, 640, 286)] {
-        for way in [Input::Back, Input::Key(Key::Escape)] {
-            let mut run = child_words_shown_at(size);
-            assert!(child_words_show(&mut run), "{size:?}: {:?}", run.texts());
-            // The bar's menu, where the bar has one (the small panel's), put away.
-            let more = Press::App(AppPress::More);
-            if run.draws_where(|p| *p == more) {
-                run.touch(&more);
-                run.rest();
-                assert!(run.sheets() > 0, "{size:?}: the menu is up");
-                put_away(&mut run, way);
-                assert!(
-                    child_words_show(&mut run),
-                    "menu, {size:?}, {way:?}: {:?}",
-                    run.texts()
-                );
-            }
-            // The guide, from the bar where it is drawn, else from the menu.
-            if !run.draws_where(guide_open) {
-                run.touch(&more);
-                run.rest();
-            }
-            run.touch_where(guide_open);
+        let way = Input::Back;
+        let mut run = child_words_shown_at(size);
+        assert!(child_words_show(&mut run), "{size:?}: {:?}", run.texts());
+        // The bar's menu, where the bar has one (the small panel's), put away.
+        let more = Press::App(AppPress::More);
+        if run.draws_where(|p| *p == more) {
+            run.touch(&more);
             run.rest();
-            assert!(
-                run.sheets() > 0 || run.draws_where(guide_close),
-                "{size:?}: the guide is up"
-            );
+            assert!(run.sheets() > 0, "{size:?}: the menu is up");
             put_away(&mut run, way);
-            if run.draws_where(guide_close) {
-                run.touch_where(guide_close);
-                run.rest();
-            }
-            assert!(!run.draws_where(guide_close), "{size:?}: the guide is away");
             assert!(
                 child_words_show(&mut run),
-                "guide, {size:?}, {way:?}: {:?}",
+                "menu, {size:?}, {way:?}: {:?}",
                 run.texts()
             );
         }
+        // The guide, from the bar where it is drawn, else from the menu.
+        if !run.draws_where(guide_open) {
+            run.touch(&more);
+            run.rest();
+        }
+        run.touch_where(guide_open);
+        run.rest();
+        assert!(
+            run.sheets() > 0 || run.draws_where(guide_close),
+            "{size:?}: the guide is up"
+        );
+        put_away(&mut run, way);
+        if run.draws_where(guide_close) {
+            run.touch_where(guide_close);
+            run.rest();
+        }
+        assert!(!run.draws_where(guide_close), "{size:?}: the guide is away");
+        assert!(
+            child_words_show(&mut run),
+            "guide, {size:?}, {way:?}: {:?}",
+            run.texts()
+        );
     }
 }

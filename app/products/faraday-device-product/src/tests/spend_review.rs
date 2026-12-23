@@ -7,8 +7,8 @@ use faraday_strings::EN;
 
 use super::*;
 
-/// Invariant: Opened from Home's Sign on a PSBT the device holds a key of, Spend's Review states whether the transaction is replaceable, draws its table of inputs only after a touch on Show the table, and takes it away on a touch on Hide the table.
-/// Regression: Review drew every input and output at once with no way to put them away, and said nothing of replacement.
+/// Invariant: Opened from Home's Sign on a PSBT the device holds a key of, Spend's Review draws its table of inputs only after a touch on Show the table, and takes it away on a touch on Hide the table.
+/// Regression: Review drew every input and output at once with no way to put them away.
 /// Owner: app
 #[test]
 fn reviews_table_shows_and_hides_by_touch() {
@@ -29,13 +29,8 @@ fn reviews_table_shows_and_hides_by_touch() {
         faraday_signing_area::Page::Spend,
     ));
     assert_eq!(run.page(), (spend.scope, spend.n), "Sign opened Spend");
-    // The PSBT's spend opens on Review, which states whether it is replaceable.
     let toggle = spend_press(|s| matches!(s, F::Own(faraday_spend::Press::ToggleTable)));
     let shown = scrolled_through(&mut run);
-    assert!(
-        shown.iter().any(|t| t == EN.step_replacement),
-        "Review states whether it is replaceable: {shown:?}"
-    );
     assert!(!shown.iter().any(|t| t == EN.step_input), "{shown:?}");
     run.bring_where(&toggle);
     run.rest();

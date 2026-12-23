@@ -54,7 +54,7 @@ pub use field::{KeyFn, KeyKind, Place, PublicField, Typing};
 pub use flow_way::FlowWay;
 pub use focus::step as focus_step;
 pub use focus::typing_field;
-pub use frame_out::{BringAt, Close, FocusAt, FrameOut, Keyed, Laid};
+pub use frame_out::{BringAt, Close, FocusAt, FrameOut, Keyed, Laid, Step};
 pub use hits::{Hit, Plain, PressMark, Ring, Shape, Unpressed, hit_at};
 pub use icon_button::{TipAnchor, TipKind};
 pub use keeps::{KeptFrost, KeptRows, MadeFrost, MadeRows};

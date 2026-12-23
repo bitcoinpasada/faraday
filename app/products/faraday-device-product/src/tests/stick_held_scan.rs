@@ -50,15 +50,35 @@ fn a_stick_put_in_under_the_idle_warning_over_a_scan_is_held_back() {
     assert_eq!(run.sheets(), scanning + 1, "the idle warning came up");
     assert!(run.fixtures.camera_running(), "the scan still runs");
     let page = run.page();
+    // Its Lock: the warning has none, and its Keep working is the sheet's Not now by press.
+    let lock_sheet = |run: &Run| {
+        run.draws_where(|p| {
+            matches!(
+                p,
+                Press::App(AppPress::Device(faraday_device::Press::Power(
+                    faraday_power::Press::Lock | faraday_power::Press::LockWithoutSealing
+                )))
+            )
+        })
+    };
     plug(&mut run, true);
     assert_eq!(run.page(), page, "the stick did not take the page");
-    assert_eq!(
-        run.sheets(),
-        scanning + 1,
-        "no Lock sheet over the warning: the camera runs"
-    );
+    assert_eq!(run.sheets(), scanning + 1, "the warning stands");
+    assert!(!lock_sheet(&run), "no Lock sheet: the camera runs");
     assert!(
         run.fixtures.camera_running(),
         "the camera was not turned off"
+    );
+    // The warning put away, then the scan: the stick asks for the lock now.
+    run.input(faraday_port::event::Input::Back);
+    run.rest();
+    assert!(run.fixtures.camera_running() && !lock_sheet(&run));
+    run.input(faraday_port::event::Input::Back);
+    run.rest();
+    assert!(!run.fixtures.camera_running(), "the scan is over");
+    assert!(
+        lock_sheet(&run),
+        "the stick is taken: {} sheets",
+        run.sheets()
     );
 }

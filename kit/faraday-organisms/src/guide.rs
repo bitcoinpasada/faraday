@@ -176,6 +176,7 @@ pub(crate) fn find_field<A: Pressed>(
                         band: None,
                         keys: route.keys.clone(),
                         reach: None,
+                        caret: None,
                     });
                 }
                 if route.focused {

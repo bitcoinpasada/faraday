@@ -1411,3 +1411,8 @@ held = "read: adapters/faraday-storage/src/memory.rs, `cgroup_free_mib` and `ava
 [[fix]]
 commit = "74cd78c7d"
 held = "read: adapters/faraday-scanner/src/lib.rs, `Scanner::stop` and `look_until`: `halt.store` before the thread is joined, and `image.set_stop` handing the reader that flag"
+
+# At 480 wide with a stick in, Select all and the summary sat ahead of the file rows.
+[[fix]]
+commit = "f8df51208"
+held = "read: app/composites/faraday-files-area/src/present.rs, the In Faraday rows: `summary_last` (a stick in on a compact window) keeps the summary's section back and adds it after the file rows"

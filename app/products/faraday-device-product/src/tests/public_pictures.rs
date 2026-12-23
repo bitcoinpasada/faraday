@@ -302,37 +302,6 @@ fn a_loaded_keys_files_and_codes_leave_by_their_rows() {
     assert!(account.starts_with("ur:crypto-account/"), "{account}");
 }
 
-/// Invariant: Show as QR beside the descriptor, the multisig config, BIP 129's record and Specter DIY's command opens the code's sheet, titled by what it is, over the Public files sheet, which Done brings back; the files few people need are not on the sheet until More options is pressed.
-/// Regression: The sheet offered files alone, so a wallet app that scans could take none of them but the descriptor from the wallet's card, and every kind stood in one long list.
-/// Owner: app
-#[test]
-fn each_code_shows_over_the_sheet_and_more_options_opens_the_rest() {
-    let wallet = savings();
-    let stick = kit("codes", &[("savings.txt", wallet.as_bytes())]);
-    let mut run = imported_at(&stick, WIDE);
-    run.hold(&files_press(faraday_files_area::FilesPress::WalletHold));
-    pulled(&mut run);
-    run.watch_text();
-    open_sheet(&mut run);
-    for (what, title) in [
-        (K::Descriptor, EN.code_view_wallet_descriptor),
-        (K::MultisigConfig, EN.code_view_multisig),
-        (K::Bsms, EN.code_view_bsms_descriptor),
-    ] {
-        let title = faraday_strings::fill(title, &["Savings"]);
-        shown(&mut run, CodeRow::File(what), &title);
-        done(&mut run);
-    }
-    run.scroll_where(sheet(Sheet::More));
-    assert!(!run.draws_where(make(K::Electrum)));
-    touch(&mut run, &Sheet::More);
-    run.scroll_where(make(K::Electrum));
-    assert!(run.draws_where(make(K::Electrum)), "{:?}", run.texts());
-    assert!(!run.draws_where(sheet(Sheet::More)));
-    let title = faraday_strings::fill(EN.code_view_specter_diy, &["Savings"]);
-    shown(&mut run, CodeRow::File(K::SpecterDiy), &title);
-}
-
 /// Invariant: A silent payments wallet's sp() descriptor, under More options, opens the Secret out sheet and is in the Outbox only once the person holds there, with the key's origin; with no key loaded that gives the wallet, the press names the key to load and nothing leaves.
 /// Regression: The descriptor carries the scan key, so as a public file it would leave with no word of what it gives away; the sheet did not offer it at all.
 /// Owner: app

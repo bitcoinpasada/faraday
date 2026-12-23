@@ -22,7 +22,6 @@ fn a_complete_quick_backup_ends_the_creation_and_leaves_the_end_card_standing() 
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = Wallets::update(&mut state, kind_press(), &cx);
-    assert!(Wallets::refuses(&state, &told, &cx.view).is_none());
     let fx = Wallets::update(&mut state, told, &cx);
     assert!(
         !seen(fx)

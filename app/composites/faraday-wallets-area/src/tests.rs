@@ -1,11 +1,11 @@
-//! What the wallets area does with a child that is not built.
+//! What the wallets area routes between its children: which child an ask, an answer, a note and a
+//! carried entry go to.
 
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_bip::keys::Network;
 use faraday_bip::policy::WalletPolicy;
 use faraday_kernel::session::{self, WalletSource, WalletView};
-use faraday_kernel::shared::{Changed, session as shared_session};
-use faraday_kernel::{AtLock, Carried, Edits, Feature, FlowMsg, Gate, Notice, WalletId};
+use faraday_kernel::{AtLock, Carried, Edits, Feature, FlowMsg, Gate, WalletId};
 use faraday_keys::Keys;
 use faraday_port::event::Key;
 use faraday_text::Text;
@@ -14,40 +14,11 @@ use faraday_text::secret::SecretText;
 use crate::{Ask, Asker, Msg, State, Wallets, over};
 
 mod back_up_key;
+mod crossings;
 mod marks_route;
 mod quick_complete;
 mod spend_part;
 mod ticks_wait;
-
-/// Invariant: Continue reaching Spend from a backup while nothing of it is open or brought in asks nothing of the parent or the session.
-/// Regression: the composite routed every message to its child, and a message to the spend backup panicked in its stub update.
-/// Owner: app
-#[test]
-fn a_stray_continue_of_the_spend_tab_asks_nothing() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let fx = Wallets::update(&mut state, Msg::SpendBackup(FlowMsg::Forward), &cx);
-    let fx = seen(fx);
-    assert!(fx.outs.is_empty() && fx.changes.is_empty());
-}
-
-/// Invariant: A notice to the wallets area reaches only the children that are built, so a hide, a leave or a change of what the session holds does not reach a stub's `todo!()`.
-/// Regression: the composite broadcast every notice to all its children, and the first notice the device sent to the area panicked.
-/// Owner: app
-#[test]
-fn a_notice_reaches_no_child_that_is_not_built() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    for notice in [Notice::Left, Notice::Hide, Notice::LockStopped] {
-        assert!(
-            seen(Wallets::notice(&mut state, &notice, &cx))
-                .order
-                .is_empty()
-        );
-    }
-}
 
 /// What the session holds for these tests: a testnet key and the first wallet of the test kit.
 struct Held {
@@ -144,116 +115,6 @@ fn the_tabs_cancel_gives_up_the_begun_spend_after_its_question() {
     ));
 }
 
-/// Invariant: A message for Back up reaches it and changes what the person sees: once a wallet's backup is begun the checklist can be made, where before there was no wallet to make it for.
-/// Regression: Back up was listed as not built, so the composite answered every message for it with nothing and its screen never left the plan.
-/// Owner: app
-#[test]
-fn a_message_for_back_up_reaches_it_and_changes_what_is_drawn() {
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_some());
-    let _ = Wallets::update(&mut state, begin(), &cx);
-    assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_none());
-}
-
-/// Invariant: A lock wipes a backup under way held by the wallets area: nothing is held after it and the plan has no wallet to go on with.
-/// Regression: The area kept its Back up child past the lock, so a backup begun before it was still there, with its wallet, after the unlock.
-/// Owner: app
-#[test]
-fn a_lock_wipes_a_backup_the_wallets_area_holds() {
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    assert!(!state.holds().any());
-    let _ = Wallets::update(&mut state, begin(), &cx);
-    assert!(state.holds().session);
-    state.at_lock();
-    assert!(Wallets::refuses(&state, &checklist(), &cx.view).is_some());
-}
-
-/// Invariant: A message for Restore reaches it: No to its Vault question opens Kind, and a kind pressed moves the flow to its next step.
-/// Regression: The composite leaves Restore marked as not built, so a press on its page is dropped and the page stays on its first question.
-/// Owner: app
-#[test]
-fn a_message_reaches_restore() {
-    use faraday_kernel::StepFlow;
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    assert_eq!(state.restore.inner().at(), faraday_restore::Step::Vault);
-    let _ = Wallets::update(
-        &mut state,
-        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Vault(
-            faraday_present::vault_first::VaultPress::No,
-        ))),
-        &cx,
-    );
-    assert_eq!(state.restore.inner().at(), faraday_restore::Step::Kind);
-    let _ = Wallets::update(
-        &mut state,
-        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Kind(0))),
-        &cx,
-    );
-    assert_eq!(
-        state.restore.inner().at(),
-        faraday_restore::Step::Description
-    );
-}
-
-/// Invariant: A lock wipes what Restore has in hand: the Vault answer, the kind chosen and the step it is on, so it opens again on its Vault question.
-/// Regression: The composite's lock does not reach Restore, so the next person finds the last wallet's kind and seeds taken on its page.
-/// Owner: app
-#[test]
-fn a_lock_wipes_restore() {
-    use faraday_kernel::{AtLock, StepFlow};
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let _ = Wallets::update(
-        &mut state,
-        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Vault(
-            faraday_present::vault_first::VaultPress::No,
-        ))),
-        &cx,
-    );
-    let _ = Wallets::update(
-        &mut state,
-        Msg::Restore(FlowMsg::Own(faraday_restore::Own::Kind(0))),
-        &cx,
-    );
-    assert!(state.restore.inner().begun());
-    state.at_lock();
-    assert!(!state.restore.inner().begun());
-    assert_eq!(state.restore.inner().at(), faraday_restore::Step::Vault);
-}
-
-/// Invariant: A message for the backup flow reaches it: Continue on the Where card moves it to Bring in the sticks.
-/// Regression: The flow's line was not marked built, so its messages were dropped and its page never left the Where card.
-/// Owner: app
-#[test]
-fn a_message_reaches_the_backup_flow() {
-    use faraday_kernel::StepFlow;
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    assert_eq!(
-        state.backup_flow.inner().at(),
-        faraday_backup_flow::Step::Where
-    );
-    let _ = Wallets::update(&mut state, Msg::BackupFlow(FlowMsg::Forward), &cx);
-    assert_eq!(
-        state.backup_flow.inner().at(),
-        faraday_backup_flow::Step::Sticks
-    );
-}
-
 /// Invariant: A lock keeps the backup flow's plan and puts it back on the card it resumes at, the carry taken before the wipe, as the kernel does it. What the flow holds for a read or a write is wiped by the flow's own test.
 /// Regression: The composite's carry did not reach the flow, so a lock in the middle of a backup sent the next unlock back to a new plan at Where.
 /// Owner: app
@@ -288,7 +149,7 @@ fn sheets(view: &TestView, state: &crate::State) -> usize {
 const WIF: &str = "KwDiBf89QgGbjEhKnhXJuH7LrciVrZi3qYjgd9M7rFU73sVHnoWn";
 
 /// Invariant: A message to the seeds reaches the seeds and the sheet it opens is drawn over the page.
-/// Regression: The seeds' line was not marked built, so its messages were dropped and no seed sheet ever came up.
+/// Regression: The area's sheets leave the seeds' out, so no seed sheet ever comes up.
 /// Owner: app
 #[test]
 fn a_message_to_the_seeds_brings_up_their_sheet() {
@@ -302,49 +163,6 @@ fn a_message_to_the_seeds_brings_up_their_sheet() {
         &cx,
     );
     assert_eq!(sheets(&view, &state), 1);
-}
-
-/// Invariant: A lock takes the Sweep sheet and the private key in it down, so nothing of the key is drawn or held after it.
-/// Regression: The area's lock did not reach the seeds' sheet, so the swept key stayed held and drawn after a lock.
-/// Owner: app
-#[test]
-fn a_lock_takes_the_sweep_sheet_down() {
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let _ = Wallets::update(
-        &mut state,
-        Msg::Seeds(faraday_seeds::Msg::SweepKey(SecretText::of(WIF))),
-        &cx,
-    );
-    assert!(state.holds().typed);
-    state.at_lock();
-    assert!(!state.holds().typed);
-    assert_eq!(sheets(&view, &state), 0);
-}
-
-/// Invariant: A press on the backup board reaches Back up through the area and opens the board for changes, and a lock leaves nothing of the board the area holds.
-/// Regression: The area passed Back up's messages on without its board's presses, so the board drawn in the area took no press, and its held chip and plan stayed past a lock.
-/// Owner: app
-#[test]
-fn a_press_on_the_board_reaches_back_up_and_a_lock_wipes_the_board() {
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let _ = Wallets::update(&mut state, begin(), &cx);
-    let opened = |state: &crate::State| state.backup.inner().view().is_some_and(|v| v.custom);
-    assert!(!opened(&state));
-    let customize = Msg::Backup(FlowMsg::Own(faraday_backup::Own::Board(
-        faraday_backup::board::BoardPress::Customize,
-    )));
-    assert!(Wallets::refuses(&state, &customize, &cx.view).is_none());
-    let _ = Wallets::update(&mut state, customize, &cx);
-    assert!(opened(&state));
-    state.at_lock();
-    assert!(state.backup.inner().view().is_none());
 }
 
 /// BIP 93's vector 2: the seed of a 2 of n set `NAME`, and its share `a`.
@@ -397,39 +215,6 @@ fn index_a() -> usize {
     faraday_plan::codex32::index_of(b'a').expect("an index")
 }
 
-/// Invariant: A string typed on the codex32 item of the backup the wallets area holds is wiped by the area's lock, and nothing of it is held after.
-/// Regression: The item's strings were held outside what the backup's lock wipes, so a string typed back on the codex32 card was still held after a lock.
-/// Owner: app
-#[test]
-fn a_lock_wipes_the_strings_typed_on_the_codex32_item_the_area_holds() {
-    use faraday_backup::Own;
-    let view = TestView::device();
-    let held = with_codex_set();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Mainnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    for m in [
-        begin(),
-        checklist(),
-        own(Own::Open(faraday_plan::Item::Templates)),
-        own(Own::Next(faraday_plan::Item::Templates)),
-        own(Own::OpenString(index_a())),
-    ] {
-        let _ = Wallets::update(&mut state, m, &cx);
-    }
-    let typed = |state: &State| state.holds().typed;
-    let before = typed(&state);
-    for ch in SHARE_A.chars().skip(3).take(5) {
-        let key = own(Own::StringKey(faraday_port::event::Key::Char(ch)));
-        assert!(Wallets::refuses(&state, &key, &cx.view).is_none());
-        let _ = Wallets::update(&mut state, key, &cx);
-    }
-    assert!(!before && typed(&state));
-    state.at_lock();
-    assert!(!state.holds().any());
-}
-
 fn create(press: faraday_create::Press) -> Msg {
     Msg::Create(FlowMsg::Own(faraday_create::Own::from(press)))
 }
@@ -447,38 +232,7 @@ fn kind_press() -> Msg {
     ))
 }
 
-/// Invariant: A message for Make a new wallet reaches it and changes what the person can do: once a kind is chosen the quorum can be stepped, where before there was no kind to step it for.
-/// Regression: Make a new wallet was listed as not built, so the composite answered every message for it with nothing and the Kind card never moved on.
-/// Owner: app
-#[test]
-fn a_message_for_make_a_new_wallet_reaches_it_and_changes_what_is_offered() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let quorum = || create(faraday_create::Press::N(1));
-    assert!(Wallets::refuses(&state, &quorum(), &cx.view).is_some());
-    let _ = Wallets::update(&mut state, vault_no(), &cx);
-    let _ = Wallets::update(&mut state, kind_press(), &cx);
-    assert!(Wallets::refuses(&state, &quorum(), &cx.view).is_none());
-}
-
-/// Invariant: A lock wipes the wallet being made that the wallets area holds: the kind chosen is gone after it and the quorum has no kind to step.
-/// Regression: The area kept its Make a new wallet child past the lock, so a creation begun before it, with the keys chosen, was still there after the unlock.
-/// Owner: app
-#[test]
-fn a_lock_wipes_the_wallet_being_made() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let quorum = create(faraday_create::Press::N(1));
-    let _ = Wallets::update(&mut state, vault_no(), &cx);
-    let _ = Wallets::update(&mut state, kind_press(), &cx);
-    assert!(Wallets::refuses(&state, &quorum, &cx.view).is_none());
-    state.at_lock();
-    assert!(Wallets::refuses(&state, &quorum, &cx.view).is_some());
-}
-
-/// Invariant: A wallet Make a new wallet has checked begins Back up on it, and a Back up that finishes is told to Make a new wallet, whose creation ends with it; any other end of Back up leaves as it is.
+/// Invariant: A wallet Make a new wallet has checked begins Back up on it, and a Back up that finishes is told to Make a new wallet, whose creation ends with it; a Back up begun elsewhere finishes as it is.
 /// Regression: The composite dropped the check, or never told Make a new wallet that Back up finished, so a Lock asked about keys kept nowhere for good or stopped asking once Back up began.
 /// Owner: app
 #[test]
@@ -516,7 +270,7 @@ fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() 
             .iter()
             .any(|o| matches!(o, Out::Leave(Ending::Finished)))
     );
-    // A Back up begun from a wallet or a vault, and any other end, goes up as it is: a creation
+    // A Back up begun from a wallet or a vault goes up as it is: a creation
     // that stands is not told, so its Lock question stays.
     for from in [faraday_backup::From::Wallet, faraday_backup::From::Vault] {
         assert!(matches!(
@@ -524,148 +278,7 @@ fn a_checked_wallet_begins_its_backup_and_a_finished_backup_ends_the_creation() 
             Route::Up(Out::Leave(Ending::Finished))
         ));
     }
-    assert!(matches!(
-        crate::update::backup_out(faraday_backup::Out::Leave(Ending::Left)),
-        Route::Up(_)
-    ));
 }
-/// The session's notice that the wallet of `spending` came: the Wallets child works out its keys.
-fn came(state: &mut crate::State, cx: &faraday_kernel::Ctx<'_>) {
-    let changed = Changed::Session(shared_session::Changed::WalletCame(WalletId::minted(0)));
-    let _ = Wallets::notice(state, &Notice::Shared(&changed), cx);
-}
-
-fn rename() -> Msg {
-    Msg::Wallets(faraday_wallets::Msg::Press(faraday_wallets::Press::Rename(
-        WalletId::minted(0),
-    )))
-}
-
-fn typed(key: Key) -> Msg {
-    Msg::Wallets(faraday_wallets::Msg::Key(key))
-}
-
-/// Invariant: A message for Wallets reaches it and changes what the person sees: a press to rename a wallet held opens its name for typing, a name typed and Enter ask the session to keep it, and a press for a wallet that is not held is refused.
-/// Regression: Wallets was listed as not built, so a press to rename a wallet was answered with nothing and the name could not be typed.
-/// Owner: app
-#[test]
-fn a_message_for_wallets_reaches_it_and_changes_what_is_drawn() {
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    came(&mut state, &cx);
-    let not_held = Msg::Wallets(faraday_wallets::Msg::Press(faraday_wallets::Press::Rename(
-        WalletId::minted(7),
-    )));
-    assert!(Wallets::refuses(&state, &not_held, &cx.view).is_some());
-    assert!(Wallets::refuses(&state, &rename(), &cx.view).is_none());
-    assert!(!state.holds().any());
-    let _ = Wallets::update(&mut state, rename(), &cx);
-    assert!(state.holds().session);
-    let _ = Wallets::update(&mut state, typed(Key::Char('x')), &cx);
-    let fx = seen(Wallets::update(&mut state, typed(Key::Enter), &cx));
-    assert_eq!(fx.changes.len(), 1);
-    assert!(!state.holds().any());
-}
-
-/// Invariant: A lock wipes what the Wallets child holds: a passphrase typed into a chart's field is held as typed before the lock and nothing is held after it, and the field is closed.
-/// Regression: The area kept its Wallets child past the lock, so a passphrase typed to be checked was still there after the unlock.
-/// Owner: app
-#[test]
-fn a_lock_wipes_the_passphrase_the_wallets_child_holds() {
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    came(&mut state, &cx);
-    let open = Msg::Wallets(faraday_wallets::Msg::Press(faraday_wallets::Press::Chart {
-        wallet: WalletId::minted(0),
-        field: faraday_wallets::Field::Passphrase {
-            key: [1, 2, 3, 4],
-            things: Vec::new(),
-        },
-    }));
-    let _ = Wallets::update(&mut state, open, &cx);
-    let _ = Wallets::update(&mut state, typed(Key::Char('x')), &cx);
-    assert!(state.holds().typed);
-    state.at_lock();
-    assert!(!state.holds().any());
-    // The field is closed: a key now is a name's, and there is none to take it.
-    let fx = seen(Wallets::update(&mut state, typed(Key::Enter), &cx));
-    assert!(fx.changes.is_empty() && fx.outs.is_empty());
-}
-
-/// Invariant: Each way in of Wallets start opens its own page: Make a new wallet, Restore and Spend from a backup.
-/// Regression: Spend from a backup opened a page whose `present` is not built, so the next frame ended the app; Make a new wallet's way in stayed closed or reached a stub.
-/// Owner: app
-#[test]
-fn a_press_on_a_way_in_opens_its_page() {
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let press = |p| Msg::Wallets(faraday_wallets::Msg::Press(p));
-    for (p, page) in [
-        (
-            faraday_wallets::Press::SpendBackup,
-            crate::Page::SpendBackup,
-        ),
-        (faraday_wallets::Press::Make, crate::Page::Create),
-        (faraday_wallets::Press::Restore, crate::Page::Restore),
-    ] {
-        let fx = seen(Wallets::update(&mut state, press(p), &cx));
-        assert!(matches!(fx.outs.as_slice(), [crate::Out::Open(open)] if *open == page));
-    }
-}
-
-/// Invariant: Move the money for a wallet the session no longer holds asks nothing of the parent or the session.
-/// Regression: The message to the unbuilt child reached its stub, which panics.
-/// Owner: app
-#[test]
-fn move_the_money_of_a_wallet_that_is_gone_asks_nothing() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let fx = Wallets::update(
-        &mut state,
-        Msg::SpendBackup(FlowMsg::Own(faraday_spend_backup::Own::Begin {
-            from: WalletId::minted(4),
-        })),
-        &cx,
-    );
-    let fx = seen(fx);
-    assert!(fx.outs.is_empty() && fx.changes.is_empty());
-}
-
-/// Invariant: A press on the Backups page opens the page it names: Make a new wallet opens Create and Restore opens Restore, both built.
-/// Regression: Make a new wallet opened Create while it was not built, and the next frame panicked in its stub.
-/// Owner: app
-#[test]
-fn a_press_on_the_backups_page_opens_the_page_it_names() {
-    use crate::{Out, Page, Press};
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let press = |p| Msg::from(Press::BackupsList(p));
-    let fx = Wallets::update(&mut state, press(faraday_backups_list::Press::Make), &cx);
-    assert!(matches!(
-        seen(fx).outs.as_slice(),
-        [Out::Open(Page::Create)]
-    ));
-    let fx = Wallets::update(&mut state, press(faraday_backups_list::Press::Restore), &cx);
-    assert!(matches!(
-        seen(fx).outs.as_slice(),
-        [Out::Open(Page::Restore)]
-    ));
-}
-
 /// Invariant: A lock keeps the Backups list's records through the composite and nothing else it held: the wallet shown is the first again.
 /// Regression: The composite's carry did not reach the list, so a lock lost every wallet's record of what was backed up where.
 /// Owner: app
@@ -852,28 +465,6 @@ fn a_scans_text_reaches_the_item_that_asked_and_no_other() {
     }
 }
 
-/// Invariant: A change the chart makes to a wallet's notes reaches the vault owner as one change, rather than being dropped on the way up.
-/// Regression: The area dropped the chart's notes, so a holder's name or a checked date typed on the chart was lost at once and no vault ever kept it.
-/// Owner: app
-#[test]
-fn a_note_the_chart_makes_goes_to_the_vault_owner() {
-    use faraday_kernel::Route;
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let out = crate::update::wallets_out(faraday_wallets::Out::Notes(
-        WalletId::minted(0),
-        faraday_wallets::NoteChange::Holder([1, 2, 3, 4], Text::of("Alice")),
-    ));
-    let Route::To(msg) = out else {
-        panic!("the note is routed to the area")
-    };
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    assert_eq!(seen(Wallets::update(&mut state, msg, &cx)).changes.len(), 1);
-}
-
 /// Invariant: A note the chart makes that no open vault could keep, because the plan kept there has the wallet's keys in the other order, is said to the person, as is any plan refusal; it is not dropped quietly.
 /// Regression: A chart press on a plan kept only for the other key order did nothing visible (main c8ec28109).
 /// Owner: app
@@ -902,91 +493,6 @@ fn a_note_a_vault_refuses_for_the_other_key_order_is_said() {
     );
     let said = seen(Wallets::update(&mut state, answer, &cx));
     assert_eq!(said.notes.len(), 1, "the refusal is said");
-}
-
-/// Invariant: A message for Silent payments reaches it: a loaded key pressed moves the flow to its Address card.
-/// Regression: The composite left Silent marked as not built, so a press on its page was dropped and the page stayed on the Key card.
-/// Owner: app
-#[test]
-fn a_message_reaches_silent_payments() {
-    use faraday_kernel::StepFlow;
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    assert_eq!(state.silent.inner().at(), faraday_silent::Step::Key);
-    let fingerprint = cx
-        .view
-        .session
-        .keys()
-        .info(0)
-        .map(|k| k.fingerprint)
-        .expect("a key");
-    let press = Msg::Silent(FlowMsg::Own(faraday_silent::Own::Press(
-        faraday_silent::Press::Key(fingerprint),
-    )));
-    let _ = Wallets::update(&mut state, press, &cx);
-    assert_eq!(state.silent.inner().at(), faraday_silent::Step::Address);
-}
-
-/// Invariant: The wallets area holds no secret for Silent payments after it shows an address: a lock has nothing of the flow to wipe, and the area reports none held.
-/// Regression: The flow kept the receiver of the key on its page, which holds the scan private key, in the area's state.
-/// Owner: app
-#[test]
-fn silent_payments_holds_no_secret_in_the_wallets_area() {
-    let view = TestView::device();
-    let held = spending();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    cx.view.mode.network = Network::Testnet;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let fingerprint = cx
-        .view
-        .session
-        .keys()
-        .info(0)
-        .map(|k| k.fingerprint)
-        .expect("a key");
-    let press = Msg::Silent(FlowMsg::Own(faraday_silent::Own::Press(
-        faraday_silent::Press::Key(fingerprint),
-    )));
-    let _ = Wallets::update(&mut state, press, &cx);
-    // The page is reached first: with Silent switched off the press is dropped and nothing is
-    // held either way, so the claim would pass over a page that was never opened.
-    use faraday_kernel::StepFlow;
-    assert_eq!(state.silent.inner().at(), faraday_silent::Step::Address);
-    assert!(!state.holds().any());
-}
-
-/// Invariant: A lock carries the backups in progress through the wallets area, and a carried backup that does not read is named once in a notice the area passes on.
-/// Regression: The area throws away what its backup flow's start tells, so a backup dropped at a lock goes unsaid, or it starts the flow without what the last build carried.
-/// Owner: app
-#[test]
-fn a_carried_backup_that_does_not_read_is_named_once_by_the_area() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let mut carried = Carried::empty();
-    Wallets::carry(&mut state, &mut carried);
-    let body = "version\t3\nflow\tgpg\t0\t0\t0\t\t\t1\nplan\tzz\t\t0\t0\tp\n";
-    let mut bad = Carried::from_carry(
-        faraday_port::storage::Carry {
-            inbox: Vec::new(),
-            outbox: Vec::new(),
-            kept: vec![(
-                Text::of("backup_flow.kept"),
-                faraday_port::bytes::Bytes::new(body.as_bytes().to_vec()),
-            )],
-        },
-        false,
-    )
-    .0;
-    let (_, fx) = Wallets::start(&mut bad, &cx);
-    assert_eq!(seen(fx).notes.len(), 1);
-    let (_, fx) = Wallets::start(&mut carried, &cx);
-    assert!(seen(fx).notes.is_empty());
 }
 
 /// A kept body of a wallet's backup in progress that came from Make a new wallet or Restore with this kind number.
@@ -1025,44 +531,6 @@ fn every_kind_number_make_a_new_wallet_writes_is_read_by_the_backup_flow() {
     }
 }
 
-/// Invariant: A message for the Bitcoin Core wallet import reaches it: a wallet file pressed in Files is the file the flow has chosen.
-/// Regression: The composite left the import marked as not built, so a press on its page was dropped and no file was ever chosen.
-/// Owner: app
-#[test]
-fn a_message_reaches_the_core_wallet_import() {
-    let view =
-        TestView::device().with_inbox_file("plain-wallet.dat", session::FileKind::CoreWallet);
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    assert!(!state.core_import.inner().file_chosen());
-    let file = cx.view.session.inbox()[0].id;
-    let press = Msg::CoreImport(FlowMsg::Own(faraday_core_import::Own::Press(
-        faraday_core_import::Press::File(file),
-    )));
-    let _ = Wallets::update(&mut state, press, &cx);
-    assert!(state.core_import.inner().file_chosen());
-}
-
-/// Invariant: The wallets area holds nothing of the Bitcoin Core wallet import after a lock: the file chosen is gone and the area reports none held.
-/// Regression: The area's lock did not reach the import's state, so the chosen file stayed.
-/// Owner: app
-#[test]
-fn a_lock_empties_the_core_wallet_import_in_the_wallets_area() {
-    let view =
-        TestView::device().with_inbox_file("plain-wallet.dat", session::FileKind::CoreWallet);
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let file = cx.view.session.inbox()[0].id;
-    let press = Msg::CoreImport(FlowMsg::Own(faraday_core_import::Own::Press(
-        faraday_core_import::Press::File(file),
-    )));
-    let _ = Wallets::update(&mut state, press, &cx);
-    assert!(state.holds().any());
-    state.at_lock();
-    assert!(!state.holds().any());
-    assert!(!state.core_import.inner().file_chosen());
-}
-
 /// What Check an address's Address card draws in the field and under it, for `state`.
 fn check_field(view: &TestView, state: &crate::State) -> (String, bool) {
     use faraday_organisms::content::Block;
@@ -1085,17 +553,14 @@ fn check(m: faraday_addresses::CheckOwn) -> Msg {
     Msg::Check(faraday_kernel::FlowMsg::Own(m))
 }
 
-/// Invariant: A message for Check an address reaches it, and a scan it asked for opens it on the scanned text, checked at once.
-/// Regression: The area left Check an address marked as not built, so a pasted address was dropped and a scan's answer went to no one.
+/// Invariant: The text a scan Check an address asked for reads goes to Check an address, checked at once.
+/// Regression: The area gave the answer to another child or to none, so a scanned address was never checked.
 /// Owner: app
 #[test]
-fn a_message_and_a_scan_reach_check_an_address() {
+fn a_scan_check_an_address_asked_for_reaches_it() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let paste = |text: &str| check(faraday_addresses::CheckOwn::Pasted(SecretText::of(text)));
-    let _ = Wallets::update(&mut state, paste("hello"), &cx);
-    assert_eq!(check_field(&view, &state), ("hello".to_owned(), true));
     let ask = Msg::Asked(Ask::Scan(Asker::Check, faraday_kernel::ScanFor::Address));
     let _ = Wallets::update(&mut state, ask, &cx);
     let _ = Wallets::update(&mut state, Msg::Scanned(SecretText::of("scanned")), &cx);
@@ -1131,22 +596,6 @@ fn a_scan_restore_asked_for_reaches_restore() {
     );
 }
 
-/// Invariant: A lock empties the field of Check an address the area holds, so a mistyped secret is not drawn or held after it.
-/// Regression: The area's lock did not reach Check an address, so the text typed stayed in its field.
-/// Owner: app
-#[test]
-fn a_lock_wipes_check_an_addresss_field() {
-    let view = TestView::device();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let paste = check(faraday_addresses::CheckOwn::Pasted(SecretText::of("hello")));
-    let _ = Wallets::update(&mut state, paste, &cx);
-    assert!(state.holds().typed);
-    state.at_lock();
-    assert!(!state.holds().typed);
-    assert_eq!(check_field(&view, &state).0, "");
-}
-
 /// The path Explore draws in its box, and whether it names a key at all.
 fn explore_facts(view: &TestView, state: &crate::State) -> usize {
     view.showing(
@@ -1157,11 +606,11 @@ fn explore_facts(view: &TestView, state: &crate::State) -> usize {
     )
 }
 
-/// Invariant: A press on Explore reaches it through the area and a path is worked out for the key loaded, so the page draws more than its head; a lock leaves the page with no key on show.
-/// Regression: The area left Explore marked as not built, so every press on it was dropped and the page stayed empty.
+/// Invariant: The device check's answer to Explore's eye goes back to Explore, which then shows the key asked for.
+/// Regression: The answer to Explore's ask was given to no child, so the private key never showed.
 /// Owner: app
 #[test]
-fn a_message_reaches_explore() {
+fn the_device_checks_answer_to_explores_eye_goes_back_to_explore() {
     let view = TestView::device()
         .with_selftest_passed()
         .with_key(faraday_testkit::TestSeed {
@@ -1170,14 +619,7 @@ fn a_message_reaches_explore() {
         });
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let before = explore_facts(&view, &state);
-    let open = Msg::Addresses(faraday_addresses::Msg::Press(
-        faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Page(
-            faraday_addresses::Tab::Path,
-        )),
-    ));
-    let _ = Wallets::update(&mut state, open, &cx);
-    assert!(explore_facts(&view, &state) > before);
+    let _ = Wallets::update(&mut state, Msg::Show(crate::Page::Explore), &cx);
     let eye = Msg::Addresses(faraday_addresses::Msg::Press(
         faraday_addresses::Press::Explore(faraday_addresses::ExplorePress::Eye(
             faraday_addresses::Eye::Xprv,
@@ -1187,13 +629,12 @@ fn a_message_reaches_explore() {
     let [crate::Out::Reveal(gate)] = outs.as_slice() else {
         panic!("the eye asks the device check: {outs:?}");
     };
+    assert!(!state.holds().typed);
     let _ = settle(&mut state, Msg::Cleared(*gate), &cx);
     assert!(state.holds().typed);
-    state.at_lock();
-    assert!(!state.holds().typed);
 }
 
-/// Invariant: Opening Explore through the area works its reading out for the key loaded, so the page draws more than its head; opening any other page starts nothing and Explore, opened with no key, still draws.
+/// Invariant: Opening Explore through the area works its reading out for the key loaded, so the page draws more than its head.
 /// Regression: Nothing sent Explore its first message when the page opened, so it drew only its head until a press.
 /// Owner: app
 #[test]
@@ -1207,16 +648,8 @@ fn opening_explore_works_its_reading_out() {
     let cx = view.ctx();
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let before = explore_facts(&view, &state);
-    let _ = Wallets::update(&mut state, Msg::Show(crate::Page::Wallets), &cx);
-    assert_eq!(explore_facts(&view, &state), before);
     let _ = Wallets::update(&mut state, Msg::Show(crate::Page::Explore), &cx);
     assert!(explore_facts(&view, &state) > before);
-    // With no key loaded Explore still draws what it has.
-    let bare = TestView::device().with_selftest_passed();
-    let cx = bare.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    let _ = Wallets::update(&mut state, Msg::Show(crate::Page::Explore), &cx);
-    assert!(explore_facts(&bare, &state) > 0);
 }
 
 /// Invariant: A find's Open the wallet in Check an address, pressed through the area, opens that wallet's page in the area.
@@ -1316,7 +749,7 @@ fn sweep_scan_asked(state: &mut State, cx: &faraday_kernel::Ctx<'_>) -> Vec<crat
     )
 }
 
-/// Invariant: A private key the Sweep sheet's scan answers is swept: it reaches the sheet, which holds it until a lock takes it down; an answer for a scan another page asked for never reaches the sheet.
+/// Invariant: A private key the Sweep sheet's scan answers is swept: it reaches the sheet, which holds it; an answer for a scan another page asked for never reaches the sheet.
 /// Regression: The area dropped every scan answer for the seeds' sheet, so a scanned WIF was never swept, or it fed the sheet the text another page's scan read.
 /// Owner: app
 #[test]
@@ -1332,8 +765,6 @@ fn a_sweep_scans_wif_reaches_the_sheet_and_another_asks_answer_does_not() {
     assert!(!state.holds().typed);
     let _ = settle(&mut state, Msg::Scanned(SecretText::of(WIF)), &cx);
     assert!(state.holds().typed);
-    state.at_lock();
-    assert!(!state.holds().typed);
     // The newest ask is another page's: its answer is not the sheet's.
     let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
     let _ = sweep_scan_asked(&mut state, &cx);
@@ -1496,37 +927,6 @@ fn a_cancelled_sweep_scan_ends_the_sheets_wait() {
     assert!(!state.holds().typed, "the late key is not taken");
 }
 
-/// Invariant: A scanned private key the Sweep sheet refuses leaves the sheet as it was: it stays open, with what was typed in it and no key.
-/// Regression: The area sent the Sweep scan's answer as Home's scan, so a refused key closed the sheet the person was on.
-/// Owner: app
-#[test]
-fn a_refused_scanned_key_leaves_the_sweep_sheet_as_it_was() {
-    use faraday_bip::bitcoin::base58;
-    let view = TestView::device().with_selftest_passed();
-    let cx = view.ctx();
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
-    to_seeds(
-        &mut state,
-        faraday_seeds::Msg::Press(faraday_seeds::Press::SweepOpen),
-        &cx,
-    );
-    for c in "abc".chars() {
-        to_seeds(&mut state, faraday_seeds::Msg::Key(Key::Char(c)), &cx);
-    }
-    to_seeds(
-        &mut state,
-        faraday_seeds::Msg::Press(faraday_seeds::Press::SweepScan),
-        &cx,
-    );
-    let mut data = vec![0xef];
-    data.extend_from_slice(&[1; 32]);
-    data.push(1);
-    let test_key = base58::encode_check(&data);
-    let _ = settle(&mut state, Msg::Scanned(SecretText::of(&test_key)), &cx);
-    let sheet = state.seeds.sweep().sheet();
-    assert!(sheet.is_some_and(|s| !s.has_key() && s.typed_count() == 3 && s.typing()));
-}
-
 /// Every message `msg` sends on, run through the area as the runtime runs them: what the area
 /// told its parent.
 fn sent(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) -> Vec<crate::Out> {
@@ -1540,11 +940,11 @@ fn sent(state: &mut State, msg: Msg, cx: &faraday_kernel::Ctx<'_>) -> Vec<crate:
     outs
 }
 
-/// Invariant: The wallets area gives Back up's copy item the device check's answer to its own ask, which shows the seed, and the bytes of a scanned code that is no text, so a Compact SeedQR of the seed matches Scan my copy and is not asked again, where another seed's is.
-/// Regression: The area handed Back up only the codex32 item's answer, or dropped every code that is no text for every child but the seeds, so a drawn Compact SeedQR could never match.
+/// Invariant: The wallets area gives Back up's copy item the bytes of a scanned code that is no text, so a Compact SeedQR of the seed matches Scan my copy and is not asked again, where another seed's is.
+/// Regression: The area dropped every code that is no text for every child but the seeds, so a drawn Compact SeedQR could never match.
 /// Owner: app
 #[test]
-fn back_ups_copy_item_takes_its_answer_and_a_scanned_compact_seedqr() {
+fn back_ups_copy_item_takes_a_scanned_compact_seedqr() {
     use faraday_backup::Own;
     use faraday_backup::board::{BoardPress, Thing, Zone};
     let camera = faraday_port::camera::CameraInfo {
@@ -1571,17 +971,6 @@ fn back_ups_copy_item_takes_its_answer_and_a_scanned_compact_seedqr() {
     ] {
         let _ = sent(&mut state, m, &cx);
     }
-    // Show the seed: the device check's answer reaches the copy item, which shows it.
-    let outs = sent(&mut state, own(Own::CopyShow), &cx);
-    let [crate::Out::Reveal(gate)] = outs.as_slice() else {
-        panic!("Show the seed asks the device check: {}", outs.len());
-    };
-    assert!(!state.holds().typed);
-    let _ = sent(&mut state, Msg::Cleared(*gate), &cx);
-    assert!(state.holds().typed, "the answer shows the seed");
-    let _ = sent(&mut state, own(Own::CopyShow), &cx);
-    assert!(!state.holds().typed, "Hide the seed puts it away");
-
     // Scan my copy, read as a code that is no text.
     let scan = |state: &mut State, hex: &str| {
         let outs = sent(state, own(Own::CopyScan), &cx);
