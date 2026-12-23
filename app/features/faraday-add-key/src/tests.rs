@@ -1383,3 +1383,20 @@ fn a_key_added_empties_the_form_and_goes_to_its_slot() {
         }
     }
 }
+
+/// Invariant: A code read on another page comes in only where nothing typed is lost: a share beside the parts of its own form, never over a line half typed, and a seed or another form's share only where nothing is held.
+/// Regression: Parts typed or read were given up without a word for a code a scan brought.
+/// Owner: app
+#[test]
+fn a_code_from_elsewhere_comes_in_only_beside_what_is_held() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = State::new();
+    assert_eq!(s.room_for(None), Ok(()));
+    choose(&mut s, Form::Codex32, &view);
+    type_text(&mut s, SHARE_A);
+    assert_eq!(s.room_for(Some(Form::Codex32)), Err(crate::NoRoom::Typed));
+    let _ = press(&mut s, Press::Part, &view);
+    assert_eq!(s.room_for(Some(Form::Codex32)), Ok(()));
+    assert_eq!(s.room_for(Some(Form::Slip39)), Err(crate::NoRoom::Typed));
+    assert_eq!(s.room_for(None), Err(crate::NoRoom::Typed));
+}

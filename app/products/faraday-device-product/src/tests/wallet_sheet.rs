@@ -1,6 +1,9 @@
 //! The wallet confirmation sheet of Make a new wallet on the small panel: a wallet of three keys
 //! the session holds back stands on its sheet taller than the panel, and the wheel takes the
 //! sheet's body up to its hold.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_create::{NewKind, Press as C};
 use faraday_present::Pressed as _;

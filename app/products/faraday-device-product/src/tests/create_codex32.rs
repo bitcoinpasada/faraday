@@ -3,6 +3,9 @@
 //! by typed characters or by the dice's pad, Lock in fills the slot and makes the wallet, and
 //! Done lands on its Check with the set named. Back and Cancel return to the Keys card with the
 //! slot empty. The typed set is BIP 93's second vector, share D typed back as the device made it.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_codex_shares::Press as S;
 use faraday_create::{NewKind, Press as C};

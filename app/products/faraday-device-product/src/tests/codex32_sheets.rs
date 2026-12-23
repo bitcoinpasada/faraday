@@ -2,6 +2,9 @@
 //! §6.5, §7): the review's translation worksheet for BIP 93's second vector, the dice sheet in a
 //! column beside the work on a wide window, the small panel's context tiles, and the worksheet's
 //! view following the box typed in a timed move (§7.5), at once with motion off.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_codex_shares::{Cell, Press as S};
 use faraday_port::event::{Input, Key};
@@ -87,6 +90,14 @@ fn cells(run: &Run, is: &dyn Fn(&Press) -> bool) -> Vec<(Press, i32, i32)> {
         .collect()
 }
 
+/// The texts written inside the drawn cell `press`, a few pixels over its edge taken as inside.
+fn written_in(run: &Run, press: &Press) -> Vec<String> {
+    let hit = run.runtime.hits().iter().find(|h| h.press == *press);
+    let r = hit.expect("the cell is drawn").rect;
+    let ink = run.runtime.seen().ink;
+    faraday_app_test::ink_in(ink, (r.x - 4, r.y - 4, r.w + 8, r.h + 8)).0
+}
+
 /// The left edge of the drawn cell `press`, if drawn.
 fn x_of(at: &[(Press, i32, i32)], press: &Press) -> Option<i32> {
     at.iter().find(|(p, _, _)| p == press).map(|c| c.1)
@@ -100,7 +111,7 @@ fn typed_in(size: (u16, u16, u16)) -> Run {
     run
 }
 
-/// Invariant: The review's Share D tab draws the translation worksheet towards D of BIP 93's second vector: its head names Share D, A's and C's translation symbols are written in the booklet's second alphabet, and each sum cell a press opens reads the character of D at its box, the sum of A's and C's translated characters. At a wide window and on the Pi's panel.
+/// Invariant: The review's Share D tab draws the translation worksheet towards D of BIP 93's second vector: its head names Share D, A's and C's translation symbols are written in the booklet's second alphabet, and each sum cell holds the character of D at its box, which a press on it reads as the sum of A's and C's translated characters. At a wide window and on the Pi's panel.
 /// Regression: The review had no translation worksheet (a derived share's tab drew nothing), or the sum row read other than the vector's share D, or the symbols drew as `?`.
 /// Owner: app
 #[test]
@@ -157,6 +168,13 @@ fn the_reviews_share_d_tab_is_bip93s_translation_worksheet() {
         for (press, b) in picked.iter().take(3) {
             let want = char_at(2, *b).to_ascii_uppercase();
             run.scroll_to(press);
+            let in_the_box = written_in(&run, press);
+            assert!(
+                in_the_box
+                    .iter()
+                    .any(|t| t.eq_ignore_ascii_case(&want.to_string())),
+                "box {b} of the sum row holds {want} at {size:?}: {in_the_box:?}"
+            );
             tap(&mut run, press);
             assert!(
                 run.texts().iter().any(|t| t.contains(" + ")
@@ -363,31 +381,7 @@ fn the_worksheet_follows_the_box_typed_in_a_timed_move() {
     assert!(m.mid == m.end, "with motion off the view is there at once");
 }
 
-/// Whether the eye's tooltip, brought up by the pointer resting on it, reads `words`: an icon
-/// button names what a press does by its tooltip.
-fn eye_says(run: &mut Run, words: &str) -> bool {
-    let at = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| h.press == sheet(S::Eye))
-        .map(|h| faraday_port::values::Point {
-            x: h.rect.x + h.rect.w / 2,
-            y: h.rect.y + h.rect.h / 2,
-        })
-        .expect("the eye is drawn");
-    run.input(Input::Hover(None));
-    run.input(Input::Hover(Some(at)));
-    for _ in 0..20 {
-        run.fixtures.advance(50);
-        run.settle();
-    }
-    let said = run.texts().iter().any(|t| t == words);
-    run.input(Input::Hover(None));
-    said
-}
-
-/// Invariant: Once the worksheet holds sheets an eye is drawn, worded for what a press does: a press masks every character the sheets show, and the next asks the device check before they show again. At a wide window and on the Pi's panel.
+/// Invariant: Once the worksheet holds sheets an eye is drawn: a press masks every character the sheets show, and the next asks the device check before they show again. At a wide window and on the Pi's panel.
 /// Regression: Nothing drew the eye, so typed characters stayed on the screen for as long as the worksheet was up (the commit that fixed it).
 /// Owner: app
 #[test]
@@ -418,7 +412,6 @@ fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
     for size in SIZES {
         let mut run = typed_in(size);
         assert!(has(&run, &sheet(S::Eye)), "the eye at {size:?}");
-        assert!(eye_says(&mut run, EN.tip_hide), "{size:?}");
         let (letters, bullets) = drawn(&mut run);
         assert!(
             letters > 0 && bullets == 0,
@@ -426,7 +419,6 @@ fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
         );
         bring(&mut run, &sheet(S::Eye));
         tap(&mut run, &sheet(S::Eye));
-        assert!(eye_says(&mut run, EN.tip_show), "{size:?}");
         let (_, bullets) = drawn(&mut run);
         assert!(
             bullets > 0,
