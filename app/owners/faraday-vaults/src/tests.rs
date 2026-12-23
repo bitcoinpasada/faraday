@@ -1601,7 +1601,7 @@ fn a_date_is_not_kept_in_a_copy_that_is_not_the_current_one() {
     let mut state = start(&view);
     let id = kept_open(&mut state, "a.kdbx");
     let (policy, shape) = plan_wallet();
-    let mut give = |state: &mut State, change: PlanChange| {
+    let give = |state: &mut State, change: PlanChange| {
         let fx = seen(Vaults::update(
             state,
             Msg::Given(

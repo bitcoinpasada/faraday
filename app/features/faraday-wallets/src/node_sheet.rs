@@ -57,10 +57,7 @@ fn opens<'s>(
     detail: &'static str,
     offered: Offered<Press>,
 ) -> RowModel<'s, Press> {
-    RowModel {
-        chevron: true,
-        ..RowModel::pick(label, Shown::plain(detail), offered)
-    }
+    RowModel::opens(label, Shown::plain(detail), offered)
 }
 
 /// A key node's lines: when its holder last said its backup was checked, and, for a key held here
@@ -442,7 +439,10 @@ fn pass_check<'s>(
             text: Shown::made(Text::fill(s.glance_sheet_matches, &[&fp.to_string()])), // public text: a key's fingerprint
             size: CautionSize::Body,
         })),
-        Some(false) => body.push(Block::Refused(Shown::plain(s.glance_sheet_mismatch))),
+        Some(false) => body.push(Block::Lost(CautionModel {
+            text: Shown::plain(s.glance_sheet_mismatch),
+            size: CautionSize::Body,
+        })),
         None => {}
     }
     let typed = !pass.is_empty() && !checking;

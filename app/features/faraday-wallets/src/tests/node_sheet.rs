@@ -14,8 +14,8 @@ use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
 use super::{
-    came, check_asked, id, key, on_the_card, press, savings_policy, savings_with, seed_fp, send,
-    shelf_of, typed, words,
+    came, check_asked, id, key, on_the_card, press, savings_policy, savings_with, send, shelf_of,
+    typed, words,
 };
 use crate::node_sheet::{Parts, parts};
 use crate::{Act, Field, Msg, NoteChange, Out, Press, State};
@@ -228,7 +228,6 @@ fn a_check_from_the_key_shows_its_result_and_dates_nothing() {
         assert!(send(&mut state, &cx, answer).outs.is_empty());
         assert_eq!(state.chart_pass().and_then(|p| p.1), Some(shown));
     }
-    let _ = seed_fp(&view, 0);
 }
 
 /// Two of the three keys' words and two sheets of the wallet's file, at two places.
