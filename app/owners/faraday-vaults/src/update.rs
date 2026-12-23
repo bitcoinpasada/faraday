@@ -121,6 +121,12 @@ fn import_offered(state: &mut State) -> Effects<Msg, Out> {
     }
 }
 
+/// The ticket of the import's live ask, where it is for `file`.
+fn import_asks(state: &State, file: faraday_kernel::FileId) -> Option<faraday_kernel::Ticket> {
+    let (ticket, asked) = state.import_ask.filter(|_| state.import_live.live())?;
+    (asked == file).then_some(ticket)
+}
+
 /// The import's ask is answered and over; one a lock ended says nothing.
 fn import_answered(
     state: &mut State,
@@ -300,6 +306,19 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     cx,
                 )
             }
+            Msg::UnlockStopped(ticket) => match state.import_ask {
+                Some((asked, file)) if asked == ticket && state.import_live.live() => {
+                    state.import_ask = None;
+                    state.import_offers = None;
+                    state.import_live.forget();
+                    Vaults::update(
+                        state,
+                        Msg::Unlock(faraday_vault_unlock::Msg::Stop(file)),
+                        cx,
+                    )
+                }
+                Some(_) | None => Effects::none(),
+            },
             Msg::ImportNotOpened(file, why) => {
                 match state.import_ask.filter(|_| state.import_live.live()) {
                     Some((ticket, asked)) if asked == file => {
@@ -1540,9 +1559,15 @@ fn kept(
             )
             .and(crate::seals::tell(state, cx));
             // A backup flow's unlock ends on the flow's card, where the question is not drawn:
-            // the copy stays locked, as Keep locked leaves it, and the flow is told.
+            // the copy stays locked, as Keep locked leaves it, and the flow is told. The import's
+            // is asked over the page it is on, and the import waits for the answer.
             if crate::flow_unlock::asks(state, from) {
                 fx.and(older_at_lock(state, cx))
+            } else if let Some(ticket) = import_asks(state, from) {
+                fx.out(Out::UnlockAnswered(
+                    ticket,
+                    faraday_kernel::feature::UnlockAnswer::Asks,
+                ))
             } else {
                 fx
             }
@@ -1687,9 +1712,7 @@ fn opened_vault(
     // flow's unlock ends on the flow's card, with nothing offered over it: the vault has its tab,
     // so View contents shows it. So does one that goes back to the page that asked for the vault.
     // The import's stays on the page the import is on, with what the vault holds offered over it.
-    let imported = state
-        .import_ask
-        .filter(|(_, asked)| *asked == from && state.import_live.live());
+    let imported = import_asks(state, from);
     let fx = if back || crate::flow_unlock::asks(state, from) {
         fx.and(keep_tab(state, cx))
     } else if imported.is_some() {
@@ -1720,11 +1743,11 @@ fn opened_vault(
         imported,
         offered.filter(|v| state.contents.load_sheet_of(*v)),
     ) {
-        (Some((ticket, _)), Some(vault)) => {
+        (Some(ticket), Some(vault)) => {
             state.import_offers = Some(vault);
             fx.out(Out::UnlockAnswered(
                 ticket,
-                faraday_kernel::feature::UnlockAnswer::Offers,
+                faraday_kernel::feature::UnlockAnswer::Asks,
             ))
         }
         (Some(_), None) => fx.and(import_answered(

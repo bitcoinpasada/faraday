@@ -12,6 +12,7 @@ use crate::{Body, Files, FilesPress, Msg, Offer, Out, Over, Page, Press, State, 
 
 mod add_signatures;
 mod add_to_vault;
+mod after_import;
 mod for_key;
 mod gpg_restore_offer;
 mod make_wallet;

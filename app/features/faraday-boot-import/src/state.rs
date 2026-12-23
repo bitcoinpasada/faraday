@@ -159,9 +159,9 @@ pub(crate) struct Import {
     /// The vault offered was handed to the vault owner and not answered yet.
     #[lock(session)]
     pub(crate) trying: bool,
-    /// The vault offered is open and its Load sheet is up, so its field is not.
+    /// The vault owner asks something of the vault offered over this page, so its field is not up.
     #[lock(session)]
-    pub(crate) loading: bool,
+    pub(crate) asking: bool,
     /// Why the vault offered stayed locked, said under its field; gone with the next try.
     #[lock(public)]
     pub(crate) error: Option<crate::Declined>,
@@ -193,7 +193,7 @@ impl Import {
             skip: Vec::new(),
             unlocking: None,
             trying: false,
-            loading: false,
+            asking: false,
             error: None,
         };
         for (name, size) in own_files(boot) {
@@ -398,11 +398,11 @@ impl State {
         self.import.as_ref()?.unlocking.as_ref()?.first()
     }
 
-    /// The vault whose passphrase the sheet asks for: the one offered, but while its Load sheet
-    /// is up.
+    /// The vault whose passphrase the sheet asks for: the one offered, but while the vault owner
+    /// asks something of it.
     pub(crate) fn asked_for(&self) -> Option<&Text> {
-        let loading = self.import.as_ref().is_some_and(|i| i.loading);
-        self.offered().filter(|_| !loading)
+        let asking = self.import.as_ref().is_some_and(|i| i.asking);
+        self.offered().filter(|_| !asking)
     }
 
     /// Whether the passphrase step is the one drawn: a vault's is asked for and no picture's code

@@ -1780,6 +1780,7 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             unlock.vault,
             unlock.passphrase,
         ))),
+        F::UnlockStop(ticket) => Route::Up(Out::Top(Top::UnlockStopped(ticket))),
         // A file deleted from a stick, or a stick emptied, is told to the backup flow: a slot
         // that wrote it is no longer written, and a backup at Done goes back to its Write.
         F::Deleted {

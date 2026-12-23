@@ -111,6 +111,9 @@ pub trait Root: Sized + 'static {
     /// message that gives it the ask. Default `None`: the passphrase is dropped, and wiped.
     fn unlock_asked(&self, ticket: Ticket, file: FileId, name: feature::UnlockName,
                     passphrase: feature::UnlockText) -> Option<Addr<Self>> { None }
+    /// The import's Cancel of that unlock (`Top::UnlockStopped`): the message that stops it.
+    /// Default `None`: nothing is stopped.
+    fn unlock_stopped(&self, ticket: Ticket) -> Option<Addr<Self>> { None }
     /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
     /// the Files area by the ticket. Default `None`: the answer is dropped.
     fn unlock_answered(&self, ticket: Ticket, answer: feature::UnlockAnswer) -> Option<Addr<Self>> { None }
@@ -303,9 +306,13 @@ pub enum Top {
     /// passphrase is a secret.
     #[withheld]
     UnlockAsked(Ticket, FileId, UnlockName, UnlockText),
+    /// The import's Cancel while that unlock runs: `Root::unlock_stopped`'s message to the vault
+    /// owner, which opens nothing of it.
+    UnlockStopped(Ticket),
     /// How that unlock ended (opened, wrong passphrase, or another refusal in words): the Files
     /// area takes it through `Root::unlock_answered`'s message, only for the ticket it has out.
-    /// `Offers` comes before `Opened` where the vault's Load sheet is up, with the same ticket.
+    /// `Asks` comes first, with the same ticket, where the vault owner asks the person something
+    /// over that page (**Open this copy?**, the Load sheet).
     UnlockAnswered(Ticket, UnlockAnswer),
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys): the file, its
     /// name and the ask, a small enum the vault owner matches once. `Root::vault_file`'s messages

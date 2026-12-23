@@ -106,6 +106,7 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
         B::Ended => Route::Drop,
         B::Landed => Route::To(Msg::ImportLanded),
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
+        B::Stop => Route::To(Msg::UnlockStop),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
     }
@@ -463,6 +464,7 @@ impl Feature for Files {
                 }
             }
             Msg::Unlock(unlock) => state.loader.unlock(unlock),
+            Msg::UnlockStop => state.loader.unlock_stop(),
             Msg::UnlockAnswered(ticket, answer) => state.loader.answered(ticket, answer),
             Msg::Put(asked, kind, answer) => state.loader.put(asked, kind, answer, &cx.view),
             Msg::Fetched(ticket, answer) => state.loader.fetched(ticket, answer, cx),
@@ -788,6 +790,7 @@ impl Feature for Files {
             | Msg::ImportListed
             | Msg::ImportLanded
             | Msg::Unlock(_)
+            | Msg::UnlockStop
             | Msg::UnlockAnswered(..)
             | Msg::Put(..)
             | Msg::Fetched(..)

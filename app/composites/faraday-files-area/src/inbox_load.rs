@@ -122,7 +122,7 @@ pub(crate) struct Loader {
     unlock_ask: Waiting,
     /// The file that ask is for (not secret; with the ticket forgotten at a lock, it answers nothing).
     #[lock(public)]
-    unlock_file: Option<FileId>,
+    unlock_file: Option<(Ticket, FileId)>,
 }
 
 /// Add a key's visit, while the keys its pull let load are read and added (`main`'s
@@ -466,8 +466,19 @@ impl Loader {
         unlock.vault = came.kept.clone();
         // A second ask makes the first stale: its answer is dropped.
         let ticket = self.unlock_ask.begin();
-        self.unlock_file = Some(file);
+        self.unlock_file = Some((ticket, file));
         Effects::none().out(Out::Unlock(ticket, file, unlock))
+    }
+
+    /// The import's Cancel of the unlock under way: the vault owner is told to stop it, and its
+    /// answer, should one be on its way, is no longer waited for.
+    pub(crate) fn unlock_stop(&mut self) -> Effects<Msg, Out> {
+        match self.unlock_file.take() {
+            Some((ticket, _)) if self.unlock_ask.take(ticket) => {
+                Effects::none().out(Out::UnlockStop(ticket))
+            }
+            Some(_) | None => Effects::none(),
+        }
     }
 
     /// The vault owner answered the unlock asked with this ticket: the import is told, by the name
@@ -477,11 +488,11 @@ impl Loader {
         if !self.unlock_ask.awaits(ticket) {
             return Effects::none();
         }
-        let Some(file) = self.unlock_file else {
+        let Some((_, file)) = self.unlock_file else {
             return Effects::none();
         };
-        // The vault's Load sheet is up: the ask stays out for the `Opened` that follows.
-        if !matches!(answer, UnlockAnswer::Offers) {
+        // The vault owner asks the person something: the ask stays out for the answer that follows.
+        if !matches!(answer, UnlockAnswer::Asks) {
             self.unlock_ask.forget();
             self.unlock_file = None;
         }
@@ -491,7 +502,7 @@ impl Loader {
         let name = came.asked.clone();
         let told = match answer {
             UnlockAnswer::Opened => faraday_boot_import::Msg::Unlocked(name),
-            UnlockAnswer::Offers => faraday_boot_import::Msg::Offers(name),
+            UnlockAnswer::Asks => faraday_boot_import::Msg::Asks(name),
             UnlockAnswer::Wrong => {
                 faraday_boot_import::Msg::NotUnlocked(name, faraday_boot_import::Declined::Wrong)
             }

@@ -514,6 +514,10 @@ impl<R: Root> Runtime<R> {
                 let told = self.root.unlock_asked(ticket, file, name, passphrase);
                 self.tell(told);
             }
+            Top::UnlockStopped(ticket) => {
+                let told = self.root.unlock_stopped(ticket);
+                self.tell(told);
+            }
             Top::UnlockAnswered(ticket, answer) => {
                 let told = self.root.unlock_answered(ticket, answer);
                 self.tell(told);

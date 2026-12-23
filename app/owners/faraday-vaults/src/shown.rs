@@ -70,7 +70,7 @@ pub fn to_the_frame(state: Option<&State>, here: bool) -> (usize, Option<Typing>
     (
         state.map_or(0, crate::flows_in_progress),
         state
-            .filter(|s| here || s.contents.seeds_asked())
+            .filter(|s| here || crate::seeds_asked(s))
             .map(|s| Up::of(s).typing()),
         state.is_some_and(|s| here && s.alone && s.list.inner().creating()),
         state.is_some_and(|s| here && draws_at_press(s)),

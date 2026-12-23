@@ -117,7 +117,7 @@ impl Feature for BootImport {
                     fx
                 }
             }
-            Msg::Offers(name) => offers(state, &name),
+            Msg::Asks(name) => asks(state, &name),
             Msg::NotUnlocked(name, why) => not_unlocked(state, &name, why),
             Msg::Memory(reading, free) => memory(state, &reading, free, cx),
             Msg::Dropped(stick, name) => dropped(state, &stick, &name, cx),
@@ -194,7 +194,7 @@ impl Feature for BootImport {
             | Msg::Dropped(..)
             | Msg::Reopen
             | Msg::Unlocked(_)
-            | Msg::Offers(_)
+            | Msg::Asks(_)
             | Msg::NotUnlocked(..) => None,
         }
     }
@@ -393,10 +393,16 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Submit => submit(state),
         Press::Cancel => {
             clear_pass(state, cx);
-            match state.asked_for().cloned() {
-                Some(name) => unlocked(state, &name),
-                None => Effects::none(),
-            }
+            let Some(name) = state.asked_for().cloned() else {
+                return Effects::none();
+            };
+            // An unlock under way is stopped: the vault skipped opens nothing later.
+            let fx = if state.trying() {
+                Effects::none().out(Out::Stop)
+            } else {
+                Effects::none()
+            };
+            fx.and(unlocked(state, &name))
         }
         Press::Pass(press) => {
             let _ = pass::update(&mut state.pass, pass::Msg::Press(press), cx);
@@ -778,24 +784,24 @@ fn not_unlocked(state: &mut State, name: &Text, why: Declined) -> Fx {
         return Effects::none();
     }
     if let Some(import) = state.import.as_mut()
-        && import.trying
+        && (import.trying || import.asking)
     {
         import.trying = false;
+        import.asking = false;
         import.error = Some(why);
     }
     Effects::none()
 }
 
-/// The vault offered is open and its Load sheet is up: its field is done with, and the next
-/// vault's waits.
-fn offers(state: &mut State, name: &Text) -> Fx {
+/// The vault owner asks something of the vault offered: its field goes, and the next vault's waits.
+fn asks(state: &mut State, name: &Text) -> Fx {
     if state.offered() != Some(name) {
         return Effects::none();
     }
     if let Some(import) = state.import.as_mut() {
         import.trying = false;
         import.error = None;
-        import.loading = true;
+        import.asking = true;
     }
     Effects::none()
 }
@@ -811,7 +817,7 @@ fn unlocked(state: &mut State, name: &Text) -> Fx {
     {
         names.remove(0);
         import.trying = false;
-        import.loading = false;
+        import.asking = false;
         import.error = None;
         if names.is_empty() {
             state.import = None;

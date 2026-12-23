@@ -132,6 +132,8 @@ pub enum Msg {
     /// asked (`Out::Unlock`).
     #[withheld]
     Unlock(faraday_boot_import::Unlock),
+    /// The import's Cancel while that unlock runs.
+    UnlockStop,
     /// The vault owner's answer to the unlock asked with this ticket (`Top::UnlockAnswered`): the
     /// import is told, by the name it read the file as. Dropped for any other ticket.
     UnlockAnswered(Ticket, faraday_kernel::feature::UnlockAnswer),
@@ -303,6 +305,8 @@ pub enum Out {
     /// the vault owner with the ticket, and the answer comes back as `Msg::UnlockAnswered`.
     #[withheld]
     Unlock(Ticket, FileId, faraday_boot_import::Unlock),
+    /// That unlock is given up while it runs: the vault owner stops it.
+    UnlockStop(Ticket),
     /// The Lock card's or the Write out sheet's Lock, and a spend's Lock and write once its write
     /// is kept: the parent asks the lock.
     Lock,
