@@ -126,6 +126,9 @@ pub enum Own {
         /// The marks the flow carried.
         marks: Box<crate::Returned>,
     },
+    /// The plan of the wallet's backup past its lock, as its flow keeps it: begun on that wallet,
+    /// Back up's board shows and changes that plan (`docs/BACKUP-FLOW.md` §15.8). Boxed: it is large.
+    PlanNow(Box<crate::PlanNow>),
     /// Seed `seed` was split again into Seed XOR parts with these master fingerprints, in the
     /// order of the parts: they are the seed's set now, and its old set is kept where the plan
     /// can keep it.
@@ -283,6 +286,10 @@ pub enum QuickPress {
     Receive,
     /// The end card's **Show wallet QR**: the wallet's code.
     WalletQr,
+    /// The end card's **Lock**: it asks first, as the bar's does.
+    Lock,
+    /// The end card's **Power off**, **Quit** in the online app: the Power sheet.
+    PowerOff,
 }
 
 /// What the open Krux code item takes (`crate::kef`).
@@ -381,6 +388,10 @@ pub enum Out {
     /// Add a passphrase to this key: Create opens on its Keys card with the key in its slot and
     /// the passphrase's fields open.
     AddPassphrase(faraday_bip::keys::Fingerprint),
+    /// The quick paper backup's end card asks the lock.
+    LockAsk,
+    /// The quick paper backup's end card asks for the Power sheet.
+    PowerOff,
     /// Show a public value as a code: the wallet's descriptor, on its code sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// The sheets' or the public files' **Make it** and **Make them**: Public files makes the
@@ -405,6 +416,14 @@ pub enum Out {
     /// Write to sticks' **Lock and write**: the checklist, for the wallet's backup flow, which
     /// asks the lock (boxed: the shape and the answers are large).
     LockAndWrite(Box<crate::Handover>),
+    /// The plan changed on Back up's board, or on a card, while the wallet's backup is past its
+    /// lock: the change is the flow's to take, and its answer is `Own::PlanNow`.
+    PlanChanged {
+        /// The wallet's descriptor checksum.
+        checksum: faraday_text::Text,
+        /// The plan's answers as the change leaves them. Boxed: they are large.
+        to: Box<faraday_plan::Answers>,
+    },
     /// Back up was begun on a wallet: the wallet's backup flow answers with the marks it carried
     /// where it is past its lock (`Own::MarksKept`).
     Begun {
@@ -412,6 +431,8 @@ pub enum Out {
         wallet: WalletId,
         /// The wallet's descriptor checksum, which the flow knows the wallet by.
         checksum: faraday_text::Text,
+        /// What tells the wallet in any order of its keys (`faraday_kernel::vaults::wallet_same`).
+        same: faraday_text::Text,
     },
 }
 

@@ -637,7 +637,7 @@ fn waiting_rows<'s>(
             Icon::Lock,
             Shown::made(Text::fill(s.backup_flow_home_lead, &[name.as_str()])),
             Shown::plain(s.home_card_backup_not_finished),
-            Press::Key(id),
+            Press::FinishBackup(id),
         )));
     }
     rows.extend(psbt_rows(state, show));

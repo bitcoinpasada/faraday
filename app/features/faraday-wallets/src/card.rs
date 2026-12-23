@@ -91,7 +91,7 @@ fn offers<'s>(
     w: &WalletView,
     built: Ways,
     (ready, loaded): (Ready, &[Fingerprint]),
-    waits: bool,
+    (waits, part_way): (bool, bool),
     s: &'s Strings,
 ) -> Vec<OfferModel<'s, Press>> {
     let wallet = w.id;
@@ -141,7 +141,13 @@ fn offers<'s>(
         list.push(row(Act::AddKey, s.wallets_add_a_key, Icon::Keys));
     }
     if built.backup {
-        list.push(row(Act::BackUp, s.wallets_back_up, Icon::Shield));
+        // A backup left part way is offered as such.
+        let label = if part_way {
+            s.backup_flow_continue
+        } else {
+            s.wallets_back_up
+        };
+        list.push(row(Act::BackUp, label, Icon::Shield));
     }
     if built.check_address {
         list.push(row(
@@ -224,7 +230,13 @@ fn card<'s>(
         lines,
         offers: Some((
             Shown::plain(s.wallets_what_you_can_do),
-            offers(w, built, (ready, loaded), waits, s),
+            offers(
+                w,
+                built,
+                (ready, loaded),
+                (waits, view.facts.backups.part_way(w)),
+                s,
+            ),
         )),
         signatures: Some(Signatures {
             needed: need_n,

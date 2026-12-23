@@ -35,3 +35,31 @@ fn make_a_backup_plan_opens_the_board_for_good() {
     assert_ne!(title(&state), Some(EN.quick_write_title));
     assert_eq!(state.inner().at(), crate::Step::Plan);
 }
+
+/// Invariant: A quick paper backup made the board's opens again as it was left, its changed plan and then its checklist, when Back up is pressed on the wallet.
+/// Regression: Back up on the wallet began the plan anew, so the choices made on the board were lost.
+/// Owner: app
+#[test]
+fn the_board_opens_again_as_it_was_left() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let (mut state, _) = begun_quick(&cx, From::Create);
+    let _ = press_drawn(&mut state, &cx, false, quick(QuickPress::Plan));
+    let before = state.inner().answers().clone();
+    let software = crate::Press::Board(Box::new(crate::board::BoardPress::Software));
+    let _ = press_drawn(
+        &mut state,
+        &cx,
+        false,
+        faraday_present::FlowPress::Own(software),
+    );
+    let changed = state.inner().answers().clone();
+    assert!(changed != before, "the press changed the plan");
+    let _ = begin(&mut state, &cx, From::Wallet);
+    assert!(*state.inner().answers() == changed, "the plan as left");
+    let _ = press_drawn(&mut state, &cx, false, super::Pressing::continue_hit());
+    assert_eq!(state.inner().stage(), Stage::Checklist);
+    let _ = begin(&mut state, &cx, From::Wallet);
+    assert_eq!(state.inner().stage(), Stage::Checklist);
+}

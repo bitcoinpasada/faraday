@@ -894,10 +894,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::Guide => Route::To(Msg::GuideHome),
         // Tips: the guide at its Tips page, where the guide opens for any place.
         H::Tips => Route::To(Msg::GuideTips),
-        // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
-        // opened by the Back up flow, which is not built here.
+        // The lead's press is Files' Sign offer: Spend opens on the file.
         H::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
-        H::FinishBackup(_) => Route::Up(Out::Open(Page::WALLETS)),
+        H::FinishBackup(key) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::FinishKey(key))),
         H::Place(place) => match place {
             faraday_home::Place::Wallets => Route::Up(Out::Open(Page::WALLETS)),
             faraday_home::Place::Check => Route::Up(Out::Open(Page::CHECK)),
@@ -1037,6 +1036,8 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::SpendTook(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SpendCame(
             added.fingerprint,
         ))),
+        // Add a key's string for a backup's round goes back to its card.
+        K::StringKept => Route::To(Msg::Wallets(faraday_wallets_area::Msg::StringKept)),
         // A seed Add a key's own Scan read: the seed sheet, over its page.
         K::EntrySeed(code) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::EntrySeed(code))),
         // Add a key, opened by a share read on a slot's Scan of Make a new wallet, loaded the key
@@ -1150,6 +1151,11 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // The wallet card's Set the time: the card is shown again once it is left (F63's way).
         W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        W::TypeString(string) => Route::To(Msg::Keys(faraday_keys_area::Msg::TypeString(string))),
+        W::AddKey(form) => Route::To(Msg::Keys(form.map_or(
+            faraday_keys_area::Msg::AddKeyForTool,
+            faraday_keys_area::Msg::AddKeyOn,
+        ))),
         W::VaultSeeds(wallet) => Route::Up(Out::Top(Top::VaultSeeds(wallet))),
         // Back to Make a new wallet's Keys by itself once the vault is open, or its Unlock left.
         W::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
@@ -1196,6 +1202,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
                 wants: slot.wants,
                 wallet: None,
                 back: faraday_add_key::Back::Restore,
+                string: None,
             };
             Route::To(Msg::Keys(match slot.file {
                 Some(file) => faraday_keys_area::Msg::ForSlotFile(begun, file),
@@ -1388,6 +1395,9 @@ fn session_pressed(
         // Back up this key: the wallets area picks the wallet whose backup keeps its seed.
         S::BackUpKey(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::BackUpKey(id)))
+        }
+        S::FinishBackup(id) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::FinishKey(id)))
         }
         // Show xpub QR and Xpub file: the account key of the wallet the key's offers name.
         S::ShowXpub(fp) | S::XpubFile(fp) => {

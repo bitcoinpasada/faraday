@@ -2140,6 +2140,72 @@ pub enum StringsKept {
     Differs,
 }
 
+/// The one codex32 string a backup's round after its lock takes for a vault and does not find: what
+/// tells it, from the plan the flow keeps (`main`'s `plan::codex32::Wanted`). Public facts.
+#[derive(Public, PartialEq, Eq)]
+pub struct WantedString {
+    /// The master fingerprint of the key it is of.
+    pub key: Fingerprint,
+    /// How many strings rebuild the seed.
+    pub threshold: u8,
+    /// The set's identifier, four characters in lower case.
+    pub identifier: Text,
+    /// Each string's length in characters.
+    pub length: u8,
+    /// How many strings of the set exist whose index is not known.
+    pub unknown: u8,
+    /// The share indices of the plan's strings, each a character in lower case.
+    pub indices: Vec<u8>,
+    /// The share index of the one wanted.
+    pub index: u8,
+}
+
+impl WantedString {
+    /// The set, as a key keeps it.
+    #[must_use]
+    pub fn set(&self) -> faraday_vault::codex32::SetFacts {
+        let made = faraday_vault::codex32::State::Made;
+        faraday_vault::codex32::SetFacts {
+            threshold: self.threshold,
+            identifier: <[u8; 4]>::try_from(self.identifier.as_bytes()).unwrap_or_default(),
+            length: self.length,
+            unknown: self.unknown,
+            strings: self.indices.iter().map(|&i| (i, made)).collect(),
+        }
+    }
+
+    /// The share's letter, as shown.
+    #[must_use]
+    pub fn letter(&self) -> Text {
+        Text::from_char(char::from(self.index.to_ascii_uppercase())) // public text: a string's letter
+    }
+}
+
+/// Keep with a held key the one codex32 string typed from its copy for a backup's round after the
+/// lock (`docs/CODEX32.md` §9.5; `main`'s `c32_round_take`): proved to be of the key with those typed
+/// after it, the strings the key keeps and the open vaults', and kept only then. The plan's set
+/// becomes what the key says of its set where it knew none or another. One not kept changes nothing.
+pub struct TakeString {
+    /// The string asked for.
+    pub wanted: WantedString,
+    /// The string typed, then those of its set typed after it to prove it, moved in.
+    pub strings: Vec<SecretText>,
+}
+
+/// What became of the string of a [`TakeString`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StringTaken {
+    /// The key keeps it.
+    Kept,
+    /// It is of another seed.
+    OtherSeed,
+    /// It cannot be told: too few strings of the set are here, or the key keeps another in its
+    /// place.
+    Unproved,
+    /// The key is not here.
+    NoKey,
+}
+
 /// Why a [`RecordSet`] recorded nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordRefusal {
@@ -2271,6 +2337,8 @@ pub enum Change {
     RecordSet(RecordSet),
     /// Keeps strings of a key's codex32 set with the key.
     KeepStrings(KeepStrings),
+    /// Keep the one string a backup's round asks for with its key.
+    TakeString(TakeString),
     /// Reads a Lightning node from an aezeed or an `hsm_secret` file.
     ReadNode(ReadNode),
 }
@@ -2391,6 +2459,8 @@ pub enum Done {
     RecordSet(Result<(), RecordRefusal>),
     /// How a [`KeepStrings`] ended.
     KeepStrings(StringsKept),
+    /// How a [`TakeString`] ended.
+    TakeString(StringTaken),
     /// The node read, or why none was.
     ReadNode(Result<faraday_keys::lightning::Node, NodeRefusal>),
 }
@@ -2453,6 +2523,7 @@ change!(Session, ForgetSet => (), ());
 change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
 change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));
 change!(Session, KeepStrings => StringsKept, StringsKept::Nothing);
+change!(Session, TakeString => StringTaken, StringTaken::Unproved);
 change!(Session, ReadNode => Result<faraday_keys::lightning::Node, NodeRefusal>, Err(NodeRefusal::Stopped));
 
 /// Read a Lightning node key from an LND aezeed or a Core Lightning `hsm_secret` file in Files,
