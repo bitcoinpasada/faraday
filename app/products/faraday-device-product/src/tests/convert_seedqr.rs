@@ -2,6 +2,9 @@
 //! a key, Convert's SeedQR row, Save as a file through the Secret out sheet into the Outbox, and
 //! Check my copy read back by the fixture's camera, a QR code held before it drawn into its frame
 //! and read by the scanner's own pass.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_codec::qr::{Ecc, Payload};
 use faraday_convert::{Press as C, Target};

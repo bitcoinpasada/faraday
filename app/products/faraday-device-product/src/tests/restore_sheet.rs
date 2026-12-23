@@ -1,5 +1,8 @@
 //! Restore's wallet confirmation sheet, run whole by drawn presses: a wallet of several keys comes in
 //! only through the sheet that shows them (`docs/WALLETS.md` §3.5; F254, F286).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_files_area::{FilesPress, Offer};
 use faraday_restore::Press as R;

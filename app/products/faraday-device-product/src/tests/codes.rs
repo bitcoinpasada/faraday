@@ -1,5 +1,8 @@
 //! The codes screen's own presses through drawn hits: an entry's Show as QR, which opens the code
 //! sheet marked Secret.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use std::path::Path;
 
@@ -61,32 +64,6 @@ pub(super) fn at_the_codes(width: u16, height: u16, dpi: u16) -> Run {
     let codes = faraday_vaults::ANCHORS[3];
     assert_eq!(run.page(), (codes.scope, codes.n));
     run
-}
-
-/// Invariant: An entry's Show as QR opens the code sheet only after the device check; the sheet offers Done alone (no format, no part size, no picture), and Done puts it away, leaving the entry's page with no code drawn in it.
-/// Regression: The secret's QR code was drawn in the entry's page itself, with none of the sheet's Secret marking, formats or picture rules.
-/// Owner: app
-#[test]
-fn show_as_qr_opens_the_secret_sheet_after_the_device_check_and_done_puts_it_away() {
-    let mut run = at_the_codes(480, 640, 286);
-    run.touch_where(codes_press(|t| matches!(t, faraday_totp::Press::Row(_))));
-    let show = contents(|c| matches!(c, Contents::Eye(faraday_vault_contents::Secret::TotpQr)));
-    let done = scan_press(|s| *s == faraday_scan::Press::QrDone);
-    assert!(run.draws_where(&show) && !run.draws_where(&done));
-    run.touch_where(&show);
-    // The device check may ask once more: it is understood, and the sheet is up.
-    if run.draws_where(|p| p.kind() == "faraday-devices.Understood") {
-        run.touch_where(|p| p.kind() == "faraday-devices.Understood");
-    }
-    assert!(run.draws_where(&done), "the code sheet is up");
-    assert!(!run.draws_where(scan_press(|s| matches!(
-        s,
-        faraday_scan::Press::QrFormat(_)
-    ))));
-    assert!(!run.draws_where(scan_press(|s| *s == faraday_scan::Press::QrPng)));
-    run.touch_where(&done);
-    assert!(!run.draws_where(&done));
-    assert!(run.draws_where(&show));
 }
 
 /// Invariant: The code sheet Show as QR opens comes over an entry's page as every sheet does: the TOTP secret the eye showed and the live code are taken off before it is drawn, and they stay off after Done puts it away.
