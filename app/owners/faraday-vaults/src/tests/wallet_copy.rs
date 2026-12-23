@@ -1084,6 +1084,42 @@ fn a_string_of_an_older_set_is_not_copied_for_the_plans() {
     round.stops(&cx, &CopyStop::Another(label, part));
 }
 
+/// Invariant: where the key loaded says that the codex32 string this backup put in a vault of the plan is another, the copy stops and names that vault, though the vault to be filled holds one like the key's; a string of that name the vault held before the backup stops nothing.
+/// Regression: the key was loaded from older papers and the vault to be filled had kept an old set's string, so that one counted as the plan's: the copy went through and the backup was written with a string that does not go with the others.
+/// Owner: app
+#[test]
+fn a_key_of_older_papers_is_told_by_the_string_the_backup_put_there() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_codex32_key(&SET);
+    let cx = view.ctx();
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let string = |text: &str| {
+        Record::new(kind::CODEX32_SHARE)
+            .with(field::CODEX32_STRING, text.to_lowercase().as_bytes())
+            .with(field::CODEX32_KEY, &fp.0)
+    };
+    for before in [false, true] {
+        let mut round = Round::new(&view, &[0], false);
+        let part = round.takes_string_c(fp);
+        let holder = round.holder;
+        let store = &mut round.state.open.store;
+        store
+            .insert(holder, string(&another_string_c()))
+            .expect("room");
+        round.holds(0, string(SET[1]));
+        let named = Name::string(&fp_text(fp), 2, *b"name", b'c').to_text();
+        let names = if before { vec![named] } else { Vec::new() };
+        round.ask.before.push((round.ask.vaults[0].id, names));
+        if before {
+            assert!(round.copy(&cx).is_ok());
+        } else {
+            let label = round.state.open.label_of(holder).expect("open");
+            round.stops(&cx, &CopyStop::Another(label, part));
+        }
+    }
+}
+
 /// Invariant: a codex32 string an added vault takes comes from the key loaded where no open vault has it.
 /// Regression: only the vaults were read, so the string was said not to be here though its key held it.
 /// Owner: app

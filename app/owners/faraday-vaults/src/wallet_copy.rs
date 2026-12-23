@@ -370,11 +370,39 @@ fn coming(copy: &Copy<'_>, r: &Rules) -> Vec<Comes> {
         .collect()
 }
 
-/// A codex32 string the plan puts in the vault of `r` and it does not hold, where no open vault of
-/// the plan has it for certain and one holds another under its name than the key loaded: which of
-/// the two the plan means the person says (`docs/CODEX32.md` §9.5), so the copy stops.
+/// Whether this backup put what is called `name` in open vault `v`: the vault did not hold it before.
+/// Not where nobody noted what it held.
+fn put_there(state: &State, copy: &Copy<'_>, v: VaultId, name: &Name) -> bool {
+    let id = state.open.store.vault_id(v);
+    let before = copy.ask.before.iter().find(|(salt, _)| Some(*salt) == id);
+    before.is_some_and(|(_, names)| !names.contains(&name.to_text()))
+}
+
+/// A codex32 string of the vault of `r`, one the plan puts there or in another of its vaults, of
+/// which an open vault holds another than the key loaded: which of the two the plan means the person
+/// says (`docs/CODEX32.md` §9.5), so the copy stops. Where this backup put that other there itself,
+/// the key is of the wrong papers; where not, only a string the vault lacks and no vault of the plan
+/// has for certain is in question.
 fn no_other_string(state: &State, copy: &Copy<'_>, r: &Rules) -> Result<(), CopyStop> {
     let held = vault_holds(copy.reads(r.vault));
+    let stop = |v: VaultId, part| {
+        let label = state.open.label_of(v).unwrap_or_default();
+        Err(CopyStop::Another(label, part))
+    };
+    let own = r
+        .needs
+        .iter()
+        .filter(|n| matches!(n.part, Part::String(..)));
+    let own = own.filter_map(|n| Some((n.part, n.is.as_ref()?)));
+    let others = r.bars.strings.iter().map(|(part, name)| (*part, name));
+    for (part, name) in own.chain(others) {
+        let of = |(v, _, h): &(VaultId, usize, &KnownRecord)| {
+            h.known == Known::Another && put_there(state, copy, *v, name)
+        };
+        if let Some((v, ..)) = called(copy, name).find(of) {
+            return stop(v, part);
+        }
+    }
     let strings = r.needs.iter();
     let strings = strings.filter(|n| matches!(n.part, Part::String(..)) && !n.is_there(&held));
     for need in strings {
@@ -385,8 +413,7 @@ fn no_other_string(state: &State, copy: &Copy<'_>, r: &Rules) -> Result<(), Copy
         }
         let another = all.iter().find(|(.., h)| h.known == Known::Another);
         if let Some((v, ..)) = another {
-            let label = state.open.label_of(*v).unwrap_or_default();
-            return Err(CopyStop::Another(label, need.part));
+            return stop(*v, need.part);
         }
     }
     Ok(())
@@ -638,9 +665,17 @@ fn named<'a>(
     copy: &'a Copy<'_>,
     need: &'a Need,
 ) -> impl Iterator<Item = (VaultId, usize, &'a KnownRecord)> {
+    need.is.iter().flat_map(|name| called(copy, name))
+}
+
+/// Where the open vaults of the plan hold a record called `name`.
+fn called<'a>(
+    copy: &'a Copy<'_>,
+    name: &'a Name,
+) -> impl Iterator<Item = (VaultId, usize, &'a KnownRecord)> {
     copy.reads.iter().flat_map(move |(v, reads)| {
         let held = reads.iter().filter_map(|r| Some((r.at, r.held.as_ref()?)));
-        held.filter(|(_, h)| need.is.as_ref() == Some(&h.name))
+        held.filter(|(_, h)| h.name == *name)
             .map(move |(at, h)| (*v, at, h))
     })
 }

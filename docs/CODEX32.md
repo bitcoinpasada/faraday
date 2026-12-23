@@ -1754,7 +1754,10 @@ with others while the key's own are left out (`Keys::keep_codex32`). The plan's 
 a person whose one copy of it is there. Another is not: Save into asks
 before it replaces it, once the plan's string is here, and the flow's
 **Copy the key**, which asks nothing, stops on it with both left as they
-are: "Home holds another share A of name than the key loaded". Where it can be
+are: "Home holds another share A of name than the key loaded". A string
+this backup put in a vault is the plan's: a key loaded that says it is
+another is of other papers, and the copy stops there too, whatever the
+vault to be filled holds. Where it can be
 neither compared nor proved it is not known, the item is not done with it
 there, and its save says so and what to do: load the key, or type the
 string in the item. What was found of a record holds for that record while
