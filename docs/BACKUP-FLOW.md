@@ -1292,10 +1292,14 @@ filled, sealed and written (§10.2), in a round of the flow
   a digest of each share of the description a vault keeps, and nothing
   of its text: a plan that splits it another way after the lock drops
   them, and a vault that takes such a share is not sealed for the backup
-  until the copy tells them again. **Open:** on
-  next the flow takes such a change (`faraday-backup-flow`'s
-  `wallet_edit.rs`: `Own::Plan`, with the refusals below), and no board
-  sends one yet. **Copy the key** is built for a
+  until the copy tells them again. The change is made on the flow's plan
+  card, or on Back up's board where the wallet is loaded again
+  (`faraday-backup-flow`'s `wallet_edit.rs`, with the refusals below).
+  Back up shows the plan the flow keeps and no other: it is told it when
+  begun on the wallet and at each change (`Out::PlanNow`), sends its own
+  changes there (`Own::Plan`), and shows one once the flow has taken it.
+  With the wallet's keys in another order the plan's seeds are numbered
+  otherwise, and Back up's board refuses every change. **Copy the key** is built for a
   GPG key's and Secure Boot keys' round (their record is copied from an
   open vault the key was made in into the round's vaults, every one or
   none: `vaults::PutEvery` with `EveryKey::From`) and for a wallet's
@@ -1303,8 +1307,10 @@ filled, sealed and written (§10.2), in a round of the flow
   passphrases kept alone and codex32 strings, `round_copy.rs`). Where it
   stops for what no open vault holds, the card names it with **Add the
   key from its copy** or **Type share D from its copy**, each of which
-  opens Add a key; the string typed there comes with its key, and is not
-  yet taken alone and checked in place, as on `main`.
+  opens Add a key; the string is taken alone where its key is loaded
+  (`docs/CODEX32.md` §9.5), and otherwise comes with the key its set
+  makes. The description comes from an open vault, a wallet file in Files
+  or the wallet loaded.
 - What the copy of a wallet does (`faraday-vaults` `wallet_copy.rs`): a
   passphrase seed kept apart, loaded here with its passphrase and held by
   no vault, has its words alone saved to the vault added. A vault that

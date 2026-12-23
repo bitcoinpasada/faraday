@@ -1301,6 +1301,10 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         ))),
         // Back up begun on a wallet, from any of its ways in: Make a new wallet and the wallet's
         // backup flow hear it.
+        // Past its lock the plan is the flow's, which takes the change or says why not.
+        B::PlanChanged { checksum, to } => Route::To(Msg::BackupFlow(
+            faraday_kernel::FlowMsg::Own(faraday_backup_flow::Own::Plan { checksum, to }),
+        )),
         B::Begun {
             wallet,
             checksum,
@@ -1389,6 +1393,14 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
         B::TypeString(string) => Route::Up(Out::TypeString(string)),
         // Secure Boot keys are the Secure Boot feature's to make, which the keys area holds.
         B::MakeSecureBoot { by, owner } => Route::Up(Out::MakeSecureBoot { by, owner }),
+        // A backup past its lock: Back up shows the plan its flow keeps.
+        B::PlanNow(now) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::PlanNow(Box::new(faraday_backup::PlanNow {
+                checksum: now.checksum,
+                shape: now.shape,
+                answers: now.answers,
+            })),
+        ))),
         // The wallet's flow is past its lock: Back up keeps the marks it carried.
         B::MarksKept { wallet, marks } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::MarksKept {

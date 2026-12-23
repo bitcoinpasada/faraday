@@ -137,9 +137,15 @@ pub enum Own {
     /// Back up's **Lock and write**: the wallet's checklist, handed over for the lock
     /// (`docs/BACKUP-FLOW.md` §10.2). Boxed: the shape and the answers are large.
     Wallet(Box<crate::Handed>),
-    /// The wallet's plan changed after its lock, on the board that shows it: the answers as the
-    /// change leaves them (`docs/BACKUP-FLOW.md` §15.8).
-    Plan(Box<faraday_plan::Answers>),
+    /// A wallet's plan changed after its lock on Back up's board: the wallet by its description's
+    /// checksum, and the answers as the change leaves them (`docs/BACKUP-FLOW.md` §15.8). Its flow,
+    /// this one or one beside it, takes the change or says why not.
+    Plan {
+        /// The wallet's descriptor checksum.
+        checksum: Text,
+        /// The plan's answers. Boxed: they are large.
+        to: Box<faraday_plan::Answers>,
+    },
     /// A press on the board of a wallet's plan card, after its lock.
     Board(Box<BoardPress>),
     /// Back up begun on a wallet: where this wallet's flow is past its lock, the marks it carried
@@ -346,6 +352,9 @@ pub enum Out {
         /// The owner as typed.
         owner: Text,
     },
+    /// The plan of a wallet's backup past its lock, as its flow keeps it: after `MarksKept`, and
+    /// after each change of it, so that Back up's board shows and changes that plan and no older one.
+    PlanNow(Box<crate::PlanNow>),
     /// The answer to `Own::BackUpBegun`: the wallet's flow is past its lock, and this is what the
     /// person marked done on its checklist before the lock (`docs/BACKUP-FLOW.md` §10.2).
     /// Boxed: the marks are many lists.

@@ -2165,10 +2165,7 @@ impl WantedString {
     /// The share's letter, as shown.
     #[must_use]
     pub fn letter(&self) -> Text {
-        Text::formatted(format_args!(
-            "{}",
-            char::from(self.index.to_ascii_uppercase())
-        ))
+        Text::from_char(char::from(self.index.to_ascii_uppercase())) // public text: a string's letter
     }
 }
 

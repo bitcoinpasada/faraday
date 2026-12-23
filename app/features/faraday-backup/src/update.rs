@@ -386,6 +386,11 @@ impl StepFlow for BackUp {
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         let before = self.answers().clone();
+        // Past the lock the plan is the flow's: any other message that changes it sends the change
+        // there.
+        let theirs = self.past_lock()
+            && !Self::begins(&m)
+            && !matches!(m, Own::PlanNow(_) | Own::PastLock(_));
         // A save already out when the message came (not one the message itself sent).
         let waiting = self.save_waiting();
         // A copy matched and known by its place is dated in the plan's notes.
@@ -397,6 +402,9 @@ impl StepFlow for BackUp {
         let fx = fx.and(self.release_on_paper(cx));
         // A codex32 string on show is only the one at hand.
         self.codex_mut().settle();
+        if theirs && self.begun() && *self.answers() != before {
+            return fx.and(self.plan_to_flow(before, cx));
+        }
         // What changes the plan after Make the checklist saved it is saved too, as `main` saved
         // the edits that followed; so is a change while that first save waits for its answer,
         // held and sent once the answer comes, so that its edits are not taken as saved with it.
@@ -500,6 +508,7 @@ impl StepFlow for BackUp {
             Own::Board(_)
             | Own::PastLock(_)
             | Own::MarksKept { .. }
+            | Own::PlanNow(_)
             | Own::Rename(_)
             | Own::OldDestroyed(_)
             | Own::OldKept(_)
@@ -693,6 +702,10 @@ impl BackUp {
             // The flow's answer to `Out::Begun`: taken only for the backup begun on that wallet.
             Own::MarksKept { wallet, marks } => {
                 self.marks_kept(wallet, &marks, cx);
+                FlowFx::<BackUp>::none()
+            }
+            Own::PlanNow(now) => {
+                self.plan_now(*now, cx);
                 FlowFx::<BackUp>::none()
             }
             // An answer with no backup begun (one that ended) has nothing to mark.

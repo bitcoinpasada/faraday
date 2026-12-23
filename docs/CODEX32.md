@@ -570,17 +570,22 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   string a vault takes that is not here, and its Make card says "Share D
   of name is not here" with **Type share D from its copy**: Add a key
   opens on its codex32 form ("Type share D of name"), with its checks and
-  correction, and takes that string only. A string of another set ("…
+  correction, and takes that string only. (Where the string's key is not
+  loaded the card says **Add the key from its copy** instead, and the set
+  typed there loads the key with its strings.) A string of another set ("…
   is not of set name"), another share of the set ("Share C · id name · 2
   needed is not share D of name"), or, where `k` strings of the set are
   here to rebuild it (the key's and the open vaults'), of another seed
   ("Share D of name is of another seed than fab6868a"), is refused and
   nothing is kept or written (`OpenVaults::codex32_of_seed`). A string an
   open vault keeps at an index the key's facts mark destroyed (or of
-  another length) neither proves nor is kept. Once kept,
-  the copy goes on (`Faraday::c32_round_take`,
-  `app/features/faraday-backups-list`; tested in
-  `faraday/faraday-core/tests/all/codex32_round.rs`). At every unlock the share records
+  another length) neither proves nor is kept. Where fewer than `k` strings
+  of the set are here ("Share D of name cannot be checked against the key
+  with the strings here") the string stays in the form and another share of
+  the set typed after it proves it. A key that knew no set, as one loaded
+  from its words, takes the plan's set with its first string proved. Once
+  kept, the copy goes on (`session::TakeString`, `app/features/faraday-add-key`'s
+  `wanted.rs`, the flow's `round_copy.rs`). At every unlock the share records
   of all open vaults are gathered (`OpenVaults::gather_codex32`,
   `core/faraday-keys/src/vault/`): a key held keeps its strings; a key
   not held loads once `k` strings of one set are in and the seed they

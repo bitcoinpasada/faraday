@@ -166,6 +166,9 @@ pub struct BackUp {
     /// writes the backup (`Own::PastLock`); a backup begun here is not.
     #[lock(session)]
     past_lock: Lost<bool>,
+    /// The plan shown is that flow's (`Own::PlanNow`), and a change of it goes there.
+    #[lock(session)]
+    flow_plan: Lost<bool>,
     /// The edits the board made to the map since the plan was last saved, in order: the notes on
     /// the map follow them when it is saved.
     #[lock(session)]
@@ -303,6 +306,7 @@ impl BackUp {
             naming: Lost::new(|| None),
             saved: Lost::new(|| false),
             past_lock: Lost::new(|| false),
+            flow_plan: Lost::new(|| false),
             edits: Lost::new(Vec::new),
             replaced: Lost::new(Vec::new),
             replaced_sent: Lost::new(|| 0),
@@ -548,6 +552,24 @@ impl BackUp {
 
     pub(crate) fn set_past_lock(&mut self, past: bool) {
         self.past_lock.put(past);
+    }
+
+    /// Whether the plan shown is the one of the wallet's flow past its lock.
+    pub(crate) fn flow_plan(&self) -> bool {
+        *self.flow_plan
+    }
+
+    pub(crate) fn set_flow_plan(&mut self, its: bool) {
+        self.flow_plan.put(its);
+    }
+
+    /// What the wallet's flow past its lock knows of each seed is known here, and then what is here
+    /// now.
+    pub(crate) fn take_shape(&mut self, shape: Shape, view: &View<'_>) {
+        self.kept.set(shape.clone());
+        self.shape.set(shape);
+        // The wallet is loaded: its flow was found by it.
+        let _ = self.read_shape(view);
     }
 
     /// The board as it is drawn, once the backup is begun.

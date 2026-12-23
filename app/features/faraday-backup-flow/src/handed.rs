@@ -17,6 +17,17 @@ use crate::plan::{Plan, PublicOn, Target, VaultPlan, stick_target};
 use crate::wallet::{SeedKept, ShapeKept, WalletPart, sealed_marks};
 use crate::wallet_edit::has_pieces;
 
+/// The plan of a wallet's backup past its lock, as its flow keeps it (`Out::PlanNow`): public
+/// values only.
+pub struct PlanNow {
+    /// The wallet's descriptor checksum.
+    pub checksum: Text,
+    /// What the plan is for: each seed with whether it was here and has a passphrase.
+    pub shape: Shape,
+    /// The plan's answers.
+    pub answers: Answers,
+}
+
 /// The wallet's checklist as Back up hands it over at its Lock and write.
 pub struct Handed {
     /// What the plan is for.
@@ -297,6 +308,30 @@ impl BackupFlow {
         } else {
             Marked::default()
         })
+    }
+
+    /// The backup past its lock, this one or one beside it, of the wallet whose description has this
+    /// checksum: its seeds are numbered as the plan numbers them, and not in another order.
+    pub(crate) fn flow_past_lock(&mut self, checksum: &str) -> Option<&mut BackupFlow> {
+        let its = |f: &BackupFlow| {
+            let part = f.wallet.as_ref();
+            let same = part.and_then(|w| w.checksum.as_ref()).map(Text::as_str) == Some(checksum);
+            same && f.kind.is_wallet() && f.past_lock()
+        };
+        if its(self) {
+            return Some(self);
+        }
+        self.beside.iter_mut().find(|f| its(f))
+    }
+
+    /// The wallet's plan as it is now, told to Back up.
+    pub(crate) fn plan_now(&self, checksum: &Text) -> Option<crate::Out> {
+        let part = self.wallet.as_ref()?;
+        Some(crate::Out::PlanNow(Box::new(PlanNow {
+            checksum: checksum.clone(),
+            shape: part.shape.shape(),
+            answers: part.answers()?,
+        })))
     }
 
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in

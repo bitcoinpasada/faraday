@@ -565,16 +565,21 @@ impl BackupFlow {
         if matches!(m, Own::StringKept) {
             return self.string_kept();
         }
-        if let Own::Plan(to) = m {
+        if let Own::Plan { checksum, to } = m {
             let was = self.step;
-            return match self.wallet_plan(&to, cx.compute) {
-                Ok(()) => {
+            let taken = self.flow_past_lock(&checksum).map(|flow| {
+                flow.wallet_plan(&to, cx.compute)
+                    .map(|()| flow.plan_now(&checksum))
+            });
+            return match taken {
+                Some(Ok(now)) => {
                     if self.step != was {
                         self.open_card(self.step);
                     }
-                    fx
+                    now.into_iter().fold(fx, |fx, out| fx.out(out))
                 }
-                Err(why) => fx.note(Said::Stays(why)),
+                Some(Err(why)) => fx.note(Said::Stays(why)),
+                None => fx,
             };
         }
         // Back up begun on a wallet: the marks this wallet's flow carried across its lock go back
@@ -585,13 +590,16 @@ impl BackupFlow {
             same,
         } = m
         {
-            return match self.carried_marks(&checksum, &same) {
-                Some(marks) => fx.out(Out::MarksKept {
-                    wallet,
-                    marks: Box::new(marks),
-                }),
-                None => fx,
+            let Some(marks) = self.carried_marks(&checksum, &same) else {
+                return fx;
             };
+            let fx = fx.out(Out::MarksKept {
+                wallet,
+                marks: Box::new(marks),
+            });
+            let now = self.flow_past_lock(&checksum);
+            let now = now.and_then(|flow| flow.plan_now(&checksum));
+            return now.into_iter().fold(fx, |fx, out| fx.out(out));
         }
         // A way in always shows the page; under a write it changes nothing.
         if let Own::Begin(kind) = m {
@@ -708,7 +716,7 @@ impl BackupFlow {
             Own::Begin(_)
             | Own::Resume(..)
             | Own::Wallet(_)
-            | Own::Plan(_)
+            | Own::Plan { .. }
             | Own::BackUpBegun { .. }
             | Own::FromCopy
             | Own::StringKept
@@ -834,7 +842,7 @@ fn gated(m: &Own) -> Gated {
         | Own::PaperkeyScanned(_)
         | Own::ShowVault(_)
         | Own::Wallet(_)
-        | Own::Plan(_)
+        | Own::Plan { .. }
         | Own::BackUpBegun { .. }
         | Own::Deleted { .. }
         | Own::Emptied { .. }

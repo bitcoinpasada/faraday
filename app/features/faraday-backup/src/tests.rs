@@ -39,6 +39,7 @@ mod old_share_destroyed;
 #[cfg(test)]
 mod old_support;
 mod paper_only_words_alone;
+mod plan_of_the_flow;
 mod plans_differ;
 // The quick paper backup's tests press the container's Continue: each file is a test file of its
 // own to the layer lints, as the crate's `#[cfg(test)]` modules are.

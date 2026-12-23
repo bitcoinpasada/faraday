@@ -1,0 +1,99 @@
+//! Back up's board on a wallet whose backup is past its lock: it shows the plan the wallet's flow
+//! keeps, and a change of it is the flow's to take (`docs/BACKUP-FLOW.md` §15.8).
+
+use faraday_app_test::{TestView, seen, with_show};
+use faraday_kernel::{Ctx, Line, StepFlow, WalletId, Worded};
+use faraday_strings::EN;
+use faraday_text::Text;
+
+use crate::board::BoardPress;
+use crate::tests::{begun, held, on};
+use crate::{BackUp, Out, Own, PlanNow, Returned};
+
+fn checksum(cx: &Ctx<'_>) -> Text {
+    let wallet = cx.view.session.wallet(WalletId::minted(0));
+    Text::of(wallet.expect("the wallet").policy.checksum())
+}
+
+/// Back up begun on the wallet, told by its flow that it is past its lock.
+fn past_its_lock(cx: &Ctx<'_>) -> BackUp {
+    let mut flow = begun(cx);
+    let marks = Box::new(Returned::default());
+    let wallet = WalletId::minted(0);
+    let _ = seen(flow.own(Own::MarksKept { wallet, marks }, cx));
+    flow
+}
+
+/// The flow's plan: Back up's own with one more vault, and a passphrase known of its first seed.
+fn its_plan(flow: &BackUp, checksum: Text) -> PlanNow {
+    let mut shape = flow.shape().clone();
+    shape.seeds[0].passphrase = true;
+    let mut answers = flow.answers().clone();
+    answers.custom = true;
+    answers.vaults.push(vec![true; shape.seeds.len()]);
+    PlanNow {
+        checksum,
+        shape,
+        answers,
+    }
+}
+
+/// The answers a press on **+ vault** sends to the flow, and what is said.
+fn add_vault(flow: &mut BackUp, cx: &Ctx<'_>) -> (Option<faraday_plan::Answers>, Vec<String>) {
+    let fx = seen(flow.own(Own::Board(BoardPress::AddVault), cx));
+    let sent = fx.outs.into_iter().find_map(|o| match o {
+        Out::PlanChanged { checksum: c, to } if c == checksum(cx) => Some(*to),
+        _ => None,
+    });
+    let line = |words: Line| match words {
+        Line::Fixed(t) => t.to_owned(),
+        Line::Filled(t) => t.as_str().to_owned(),
+    };
+    let said = fx.notes.iter().map(|n| with_show(|s| line(n.words(s))));
+    (sent, said.collect())
+}
+
+/// Invariant: Past its lock Back up's board shows the plan the flow keeps, with what the flow knows of a seed whose key is not here; a change of it is sent to the flow, and the board shows it only once the flow has it.
+/// Regression: The board showed the plan a vault had or the defaults, and a change made there went nowhere, so the vault the person added was never made.
+/// Owner: app
+#[test]
+fn a_change_past_the_lock_is_the_flows_to_take() {
+    let view = TestView::device();
+    let held = held("Spending", false, 0);
+    let cx = on(&view, &held);
+    let mut flow = past_its_lock(&cx);
+    let its = its_plan(&flow, checksum(&cx));
+    let kept = its.answers.clone();
+    let _ = seen(flow.own(Own::PlanNow(Box::new(its)), &cx));
+    assert!(*flow.answers() == kept && flow.shape().seeds[0].passphrase);
+    let (sent, said) = add_vault(&mut flow, &cx);
+    let sent = sent.expect("the change goes to the flow");
+    assert_eq!(sent.vaults.len(), kept.vaults.len() + 1);
+    assert!(said.is_empty() && *flow.answers() == kept);
+    let now = PlanNow {
+        checksum: checksum(&cx),
+        shape: flow.kept_shape().clone(),
+        answers: sent.clone(),
+    };
+    let _ = seen(flow.own(Own::PlanNow(Box::new(now)), &cx));
+    assert!(*flow.answers() == sent);
+}
+
+/// Invariant: Where the flow gave no plan, as the wallet is loaded with its keys in another order, a change on the board is refused in words and goes nowhere; a plan of another wallet is not taken.
+/// Regression: The answers went to the flow as they stood, whose seeds are numbered the other way, so a vault would have taken another seed than the board showed.
+/// Owner: app
+#[test]
+fn a_plan_in_another_order_of_the_keys_is_not_changed_here() {
+    let view = TestView::device();
+    let held = held("Savings", true, 0);
+    let cx = on(&view, &held);
+    let mut flow = past_its_lock(&cx);
+    let _ = flow.own(Own::Board(BoardPress::Customize), &cx);
+    let its = its_plan(&flow, Text::of("zxcv5678"));
+    let kept = flow.answers().clone();
+    let _ = seen(flow.own(Own::PlanNow(Box::new(its)), &cx));
+    assert!(*flow.answers() == kept);
+    let (sent, said) = add_vault(&mut flow, &cx);
+    assert!(sent.is_none() && *flow.answers() == kept);
+    assert_eq!(said, [EN.plan_store_other_key_order]);
+}

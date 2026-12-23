@@ -94,6 +94,7 @@ impl BackupFlow {
             return none;
         };
         let was = self.step;
+        let before = self.wallet.as_ref().map(|w| w.answers.clone());
         let mut host = PlanHost {
             flow: self,
             shape,
@@ -113,10 +114,15 @@ impl BackupFlow {
             self.leave_board();
             self.live.open = Some(self.step);
         }
-        match refused {
-            Some(why) => none.note(Said::Stays(why)),
-            None => none,
+        if let Some(why) = refused {
+            return none.note(Said::Stays(why));
         }
+        // Back up's board, open on the same wallet, shows the plan as it is now.
+        let part = self.wallet.as_ref();
+        let changed = part.filter(|w| Some(&w.answers) != before.as_ref());
+        let checksum = changed.and_then(|w| w.checksum.clone());
+        let now = checksum.and_then(|c| self.plan_now(&c));
+        now.into_iter().fold(none, |fx, out| fx.out(out))
     }
 
     /// The board is left: its empty sticks, its menu and what it asked go; they hold nothing.

@@ -1194,6 +1194,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
                 wants: slot.wants,
                 wallet: None,
                 back: faraday_add_key::Back::Restore,
+                string: None,
             };
             Route::To(Msg::Keys(match slot.file {
                 Some(file) => faraday_keys_area::Msg::ForSlotFile(begun, file),

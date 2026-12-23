@@ -13,7 +13,7 @@ use faraday_text::Text;
 
 use crate::kind::Step;
 use crate::make::MakeWhy;
-use crate::tests::plan_after_lock::{answers, past_the_lock, vault_holding};
+use crate::tests::plan_after_lock::{answers, past_the_lock, plan_of, vault_holding};
 use crate::{BackupFlow, KeepPress, Own};
 
 type Reply = ChangeReply<FlowMsg<Step, Own>>;
@@ -28,7 +28,7 @@ fn at_the_copy() -> (BackupFlow, TestView) {
         .with_inbox_file("wallet.txt", FileKind::Wallet);
     let holds = vec![What::Seed(0), What::Seed(1), What::Wallet];
     let to = answers(vault_holding(holds));
-    let _ = f.own(Own::Plan(Box::new(to)), &view.ctx());
+    let _ = f.own(plan_of(to), &view.ctx());
     f.live.opened.push(([9; 32], id));
     assert_eq!(f.step, Step::Vaults);
     assert!(f.forward(&view.ctx()).is_ok(), "every vault is open");
@@ -183,7 +183,13 @@ fn what_the_copy_lacks_is_typed_back_from_its_copy() {
 #[test]
 fn a_string_of_a_key_loaded_is_asked_for_alone_and_the_copy_goes_on() {
     let (mut f, view) = at_the_copy();
-    let key = view.ctx().view.session.keys().info(0).map(|k| k.fingerprint);
+    let key = view
+        .ctx()
+        .view
+        .session
+        .keys()
+        .info(0)
+        .map(|k| k.fingerprint);
     let key = key.expect("a key");
     let part = f.wallet.as_mut().expect("a wallet's flow");
     part.shape.seeds[0].name = faraday_keys::fp_text(key);

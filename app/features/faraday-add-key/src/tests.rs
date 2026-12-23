@@ -1381,7 +1381,8 @@ fn the_one_string_a_backup_asks_for_is_sent_alone() {
         type_text(s, text);
         Msg::Press(Press::Part)
     };
-    let scanned = |_: &mut State, text: &str| Msg::PartOf(Form::Codex32.code(), SecretText::of(text));
+    let scanned =
+        |_: &mut State, text: &str| Msg::PartOf(Form::Codex32.code(), SecretText::of(text));
     let ways: [&dyn Fn(&mut State, &str) -> Msg; 2] = [&typed, &scanned];
     for way in ways {
         let mut s = State::new();

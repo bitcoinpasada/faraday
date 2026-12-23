@@ -11,7 +11,7 @@ use faraday_text::Text;
 
 use crate::kind::{Kind, Step};
 use crate::sticks::Written;
-use crate::{BackupFlow, Handed, HandedVault, Marked, Own, Said, Stays};
+use crate::{BackupFlow, Handed, HandedVault, Marked, Out, Own, Said, Stays};
 
 pub(super) const SEEDS: [&str; 2] = ["b2e35a7d", "9a6a2580"];
 
@@ -120,6 +120,14 @@ fn a_backup_past_its_lock_takes_no_second_one() {
     assert!(f.wallet.as_ref().map(|w| w.answers.clone()) == plan);
 }
 
+/// Back up's change of the wallet's plan to `to`.
+pub(super) fn plan_of(to: Answers) -> Own {
+    Own::Plan {
+        checksum: Text::of("qwer1234"),
+        to: Box::new(to),
+    }
+}
+
 /// The stick of Vault 1 written.
 pub(super) fn written(mut f: BackupFlow) -> BackupFlow {
     f.slots[0].written = Some(Written {
@@ -142,7 +150,7 @@ fn line(words: impl FnOnce(&Show<'_>) -> Line) -> String {
 /// The board's change to `map`, and what the flow says of it.
 fn change(f: &mut BackupFlow, map: Vec<Holds>) -> Vec<String> {
     let view = TestView::device();
-    let fx = seen(f.own(Own::Plan(Box::new(answers(map))), &view.ctx()));
+    let fx = seen(f.own(plan_of(answers(map)), &view.ctx()));
     fx.notes.iter().map(|n| line(|s| n.words(s))).collect()
 }
 
@@ -297,7 +305,7 @@ fn the_split_stays_while_a_share_is_on_paper() {
     let mut to = answers(map);
     to.omit += 1;
     let view = TestView::device();
-    let fx = seen(f.own(Own::Plan(Box::new(to)), &view.ctx()));
+    let fx = seen(f.own(plan_of(to), &view.ctx()));
     let said: Vec<_> = fx.notes.iter().map(|n| line(|s| n.words(s))).collect();
     assert_eq!(said, vec![line(|s| Said::Stays(Stays::Files).words(s))]);
 }
@@ -313,4 +321,36 @@ fn the_plan_does_not_change_under_a_write() {
     let map = vault_holding(vec![What::Seed(0), What::Seed(1), What::Wallet]);
     let _ = change(&mut f, map);
     assert_eq!(f.wallet.as_ref().map(|w| w.answers.clone()), kept);
+}
+
+/// Invariant: A change of a wallet's plan reaches that wallet's flow though another wallet's is on show, whose plan stays as it was, and is answered with the plan as it is now; for a wallet no flow is past its lock with, nothing happens.
+/// Regression: The change was taken by the flow on show, whichever wallet it was of, and Back up went on showing the plan from before.
+/// Owner: app
+#[test]
+fn a_change_goes_to_the_flow_of_its_wallet() {
+    let mut f = past_the_lock(|h| {
+        h.checksum = Text::of("zxcv5678");
+        h.same = Text::of("cd");
+    });
+    f.beside.push(written(past_the_lock(|_| ())));
+    let shown = f.wallet.as_ref().map(|w| w.answers.clone());
+    let to = answers(vault_holding(vec![
+        What::Seed(0),
+        What::Seed(1),
+        What::Wallet,
+    ]));
+    let view = TestView::device();
+    let outs = seen(f.own(plan_of(to.clone()), &view.ctx())).outs;
+    assert!(matches!(
+        outs.as_slice(),
+        [Out::PlanNow(now)] if now.answers == to && now.checksum.as_str() == "qwer1234"
+    ));
+    assert!(f.wallet.as_ref().map(|w| w.answers.clone()) == shown && f.step == Step::Write);
+    assert_eq!(f.beside[0].step, Step::Vaults);
+    let other = Own::Plan {
+        checksum: Text::of("aaaa1111"),
+        to: Box::new(to),
+    };
+    let fx = seen(f.own(other, &view.ctx()));
+    assert!(fx.outs.is_empty() && fx.notes.is_empty());
 }

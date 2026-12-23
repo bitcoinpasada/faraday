@@ -10,7 +10,7 @@ use faraday_kernel::vaults::{
     BackupLock, BackupRefusal, BackupRefused, LockRefused, LockVault, read_vault, vault_holds,
     vault_others, wallet_same,
 };
-use faraday_kernel::{Ctx, FlowFx, Public};
+use faraday_kernel::{Ctx, FlowFx, Public, View};
 use faraday_plan::{Answers, Item, Shape};
 use faraday_text::Text;
 
@@ -112,6 +112,17 @@ pub struct Returned {
     pub files: Vec<Item>,
 }
 
+/// The plan of a wallet's backup past its lock, as its flow keeps it (`Own::PlanNow`): public
+/// values only.
+pub struct PlanNow {
+    /// The wallet's descriptor checksum.
+    pub checksum: Text,
+    /// What the plan is for: each seed with whether it was here and has a passphrase.
+    pub shape: Shape,
+    /// The plan's answers.
+    pub answers: Answers,
+}
+
 /// Each of `from` not in `into` yet, put after what `into` holds.
 fn joined<T: PartialEq + Copy>(into: &mut Vec<T>, from: &[T]) {
     for &x in from {
@@ -174,6 +185,40 @@ impl BackUp {
         if let Some(crate::From::Key(fp)) = self.begun_from() {
             self.open_seed(fp);
         }
+    }
+
+    /// Costs what `set_answers` costs. The plan of the wallet's backup past its lock becomes the
+    /// one shown, with what the flow knows of each seed whose key is not here. One of another
+    /// wallet, or of this one with its keys in another order, is not this plan.
+    pub(crate) fn plan_now(&mut self, now: PlanNow, cx: &Ctx<'_>) {
+        if !self.past_lock() || self.checksum(&cx.view).as_ref() != Some(&now.checksum) {
+            return;
+        }
+        self.take_shape(now.shape, &cx.view);
+        self.set_flow_plan(true);
+        self.set_answers(now.answers, cx);
+        self.board_refresh(cx);
+    }
+
+    /// Costs what `set_answers` costs. The plan of a backup past its lock was changed here from
+    /// `before`: it is the flow's to change, so the change is sent to it and the plan stays as it was
+    /// until the flow says what it is now. With the wallet's keys in another order the flow's plan
+    /// numbers its seeds otherwise, and nothing is sent.
+    pub(crate) fn plan_to_flow(&mut self, before: Answers, cx: &Ctx<'_>) -> FlowFx<BackUp> {
+        let none = FlowFx::<BackUp>::none();
+        let to = Box::new(self.answers().clone());
+        self.set_answers(before, cx);
+        self.board_refresh(cx);
+        match self.checksum(&cx.view).filter(|_| self.flow_plan()) {
+            Some(checksum) => none.out(Out::PlanChanged { checksum, to }),
+            None => none.note(Refusal::OtherKeyOrder),
+        }
+    }
+
+    /// The checksum of the wallet's description, as the flow knows it by.
+    fn checksum(&self, view: &View<'_>) -> Option<Text> {
+        let wallet = view.session.wallet(self.wallet()?)?;
+        Some(Text::of(wallet.policy.checksum()))
     }
 
     /// The marks the wallet's backup flow carried across its lock, kept beside the ones made
