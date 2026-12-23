@@ -99,7 +99,7 @@ fn a_string_checked_is_told_of_and_never_goes_in() {
     send(&mut s, Msg::Press(Press::Check(Check::Toggle)), &view);
     assert_eq!(send(&mut s, Msg::Key(Key::Enter), &view), Did::default());
     typed(&mut s, SHARE_A, &view);
-    AddKey::notice(&mut s, &Notice::Left, &view.ctx());
+    let _ = AddKey::notice(&mut s, &Notice::Left, &view.ctx());
     assert!(!s.checking.on() && found(&s).is_none() && s.line().is_empty());
     assert_eq!(send(&mut s, Msg::Key(Key::Enter), &view).keys, 1);
 }
@@ -209,10 +209,7 @@ fn enter_and_add_key_wait_while_the_rest_is_asked_for() {
         let mut s = form(view);
         send(&mut s, Msg::Making(More::Rest, 3), view);
         typed(&mut s, string, view);
-        for msg in [
-            || Msg::Key(Key::Enter),
-            || Msg::Press(Press::Recover),
-        ] {
+        for msg in [|| Msg::Key(Key::Enter), || Msg::Press(Press::Recover)] {
             assert_eq!(send(&mut s, msg(), view), Did::default());
         }
         assert_eq!(s.parts().count(Form::Codex32), 1);
@@ -255,6 +252,10 @@ fn a_refused_rounds_marks_go_with_its_strings() {
 }
 
 /// A string with the header of share A, of another secret.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test makes its own string; nothing here is a person's key"
+)]
 fn other_a() -> String {
     use faraday_bip::codex32::Codex32;
     let secret = Codex32::from_seed(2, *b"name", &[0x5a; 16]).expect("a secret");

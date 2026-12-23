@@ -338,7 +338,11 @@ fn make_the_rest_of_another_set_asks_before_the_one_begun_goes() {
                 .position(|t| t == EN.codex32_identifier)
                 .and_then(|n| page.get(n + 1));
             let typed = if discard { "name" } else { "hand" };
-            assert_eq!(set.map(String::as_str), Some(typed), "at {size:?}: {page:?}");
+            assert_eq!(
+                set.map(String::as_str),
+                Some(typed),
+                "at {size:?}: {page:?}"
+            );
         }
     }
 }

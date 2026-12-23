@@ -474,6 +474,10 @@ fn a_corrected_strings_mark_goes_with_the_key_kept() {
 }
 
 /// A string with the header of share A of the set of [`STRINGS`], of another secret.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test makes its own string; nothing here is a person's key"
+)]
 fn other_a() -> String {
     use faraday_bip::codex32::Codex32;
     let secret = Codex32::from_seed(2, *b"name", &[0x5a; 16]).expect("a secret");

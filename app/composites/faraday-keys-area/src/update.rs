@@ -418,8 +418,7 @@ impl Feature for Keys {
             // it, since Add a key is left for that page by the press that raised it.
             Msg::PageLeft(Page::Entry) => {
                 state.asked.left();
-                tell(state, &Notice::Left, cx, true)
-                    .and(Self::notice(state, &Notice::Hide, cx))
+                tell(state, &Notice::Left, cx, true).and(Self::notice(state, &Notice::Hide, cx))
             }
             Msg::PageLeft(page) => {
                 // The worksheet's ask goes with its page, and what it was asked for with it.
