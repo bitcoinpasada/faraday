@@ -530,6 +530,36 @@ fn the_grids_words_and_pills_are_drawn_secret() {
     assert!(d.exposed.is_empty(), "cells drawn plain: {:?}", d.exposed);
 }
 
+/// Invariant: The Seed card with an empty box among its words does not go on, and says which box is empty.
+/// Regression: The words left were read as the seed, or the card stayed with nothing said.
+/// Owner: app
+#[test]
+fn an_empty_box_among_the_words_is_said_on_the_seed_card() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = begun(&view, false);
+    assert!(tap(&mut s, &view, EN.entry_type_the_words));
+    type_in(&mut s, ABOUT, &view);
+    type_in(&mut s, " ", &view);
+    let own = |s: &mut State, own: Own| {
+        let _ = seen(<SeedChecks as Feature>::update(
+            s,
+            Msg::Own(own),
+            &view.ctx(),
+        ));
+    };
+    // The end of the fifth word, `abandon` as the ten beside it.
+    own(&mut s, Own::Press(crate::Press::WordsAt(5 * 8 - 1)));
+    for _ in 0.."abandon".len() {
+        let by = KeyBy::Hardware;
+        let key = Key::Backspace;
+        own(&mut s, Own::Key(Field::Words, Typed { key, by }));
+    }
+    assert!(tap(&mut s, &view, EN.seed_check_continue));
+    let empty = faraday_text::Text::fill(EN.forms_word_box_empty, &["5"]);
+    assert_eq!(drawn(&s, &view).refused, [empty.as_str().to_owned()]);
+    assert!(s.flow().is_some_and(|f| f.open == step::SEED));
+}
+
 /// Invariant: After the words of a seed are taken by their pills, read and Another seed is pressed, the next seed's words are offered as pills too.
 /// Regression: Another seed kept the caret or the words of the one before, so the second seed could not be typed by touch.
 /// Owner: app

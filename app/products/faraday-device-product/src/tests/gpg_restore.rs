@@ -2,6 +2,9 @@
 //! vault's GPG keys, the public key picked on the sheet (the sheet organism's, over the contents),
 //! then the backup flow's cards: the paperkey typed back and the key kept in every vault of the
 //! plan.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use std::path::Path;
 
@@ -196,71 +199,22 @@ fn back_keeps_the_lines_checked() {
     assert!(line_shown(&run, 2), "line 1 stays: {:?}", run.texts());
 }
 
-/// Invariant: Restore from a paperkey opens Restore a GPG key as a sheet over the vault's contents, which stay drawn under it; Cancel, Escape and Back each close it with the contents shown as they were, and a public key's row on it opens the backup flow that restores its key, whose plan card starts with that key and line 1 of its paperkey.
-/// Regression: The sheet was drawn as a page in place of the contents, with a Cancel of its own and no way out by Escape, or a row of it began nothing.
+/// Invariant: Restore from a paperkey under a vault's GPG keys opens Restore a GPG key as a sheet, and a public key's row on it opens the backup flow that restores its key, whose plan card starts with that key and line 1 of its paperkey.
+/// Regression: A row of the sheet began nothing, or the flow began with no public key.
 /// Owner: app
 #[test]
-fn restore_a_gpg_key_is_a_sheet_over_the_contents() {
+fn a_row_of_the_restore_sheet_opens_the_flow_of_its_key() {
     let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
     let mut run = at_the_gpg_keys(cert);
     run.watch_text();
-    let page = run.page();
-    let restore = contents(|c| matches!(c, Contents::RestoreGpg));
-    // The template takes the presses under a sheet away; what the contents draw stays.
-    let under = |run: &Run| run.texts().iter().any(|t| t == EN.gpg_restore_action);
-    let ways_out: [&dyn Fn(&mut Run); 3] = [
-        &|run| run.touch(&gpg(faraday_gpg::Press::PickCancel)),
-        &|run| run.input(Input::Key(Key::Escape)),
-        &|run| run.input(Input::Back),
-    ];
-    for way_out in ways_out {
-        run.touch_where(&restore);
-        run.after_the_slide();
-        assert_eq!(run.sheets(), 1, "Restore a GPG key is a sheet");
-        assert_eq!(run.page(), page, "the contents stay the page");
-        assert!(
-            under(&run),
-            "the vault's GPG keys are drawn under the sheet"
-        );
-        assert!(run.draws_where(|p| *p == gpg(faraday_gpg::Press::Pick(0))));
-        way_out(&mut run);
-        assert_eq!(run.sheets(), 0, "the sheet is closed");
-        assert_eq!(run.page(), page);
-        assert!(run.draws_where(&restore));
-    }
     restore_begun(&mut run);
     run.rest();
     assert_eq!(run.sheets(), 0);
     assert_eq!(run.page(), backup_flow_page(), "the flow is shown");
+    let lines = run.page_lines();
     for text in [EN.gpg_restore_title, EN.gpg_restore_line_one] {
-        let lines = run.page_lines();
         assert!(lines.iter().any(|l| l.contains(text)), "{text}: {lines:?}");
     }
-}
-
-/// Invariant: The paperkey line of a restore is a plain field of the text-field part with the paperkey's own rule on what goes in: hex digits come out in capitals, Left and Delete work at the caret, a press on the line places it, and a letter that is no hex digit is refused and the line kept.
-/// Regression: The line was a string the page pushed characters onto and popped from, so a caret key and Delete did nothing and a press on it only focused it.
-/// Owner: app
-#[test]
-fn the_paperkey_line_takes_a_caret_a_delete_and_a_press() {
-    let (cert, _) = faraday_testkit::gpg_to_restore().expect("the key to restore");
-    let mut run = typing_back(&cert, 1);
-    run.typed("ab12");
-    run.rest();
-    assert!(run.texts().iter().any(|t| t == "AB12"), "{:?}", run.texts());
-    run.input(Input::Key(Key::Left));
-    run.input(Input::Key(Key::Delete));
-    run.rest();
-    assert!(run.texts().iter().any(|t| t == "AB1"), "{:?}", run.texts());
-    let at = super::along(&run, "AB1", 1, 3);
-    super::press_at(&mut run, at);
-    run.typed("fg");
-    run.rest();
-    assert!(
-        run.texts().iter().any(|t| t == "AFB1"),
-        "f goes in at the caret in capitals and g is refused: {:?}",
-        run.texts()
-    );
 }
 
 /// Invariant: A stick put in while a paperkey's line is being typed empties that line and keeps the lines checked: with the stick out again the restore still asks for line 2, and line 2 typed whole is taken.

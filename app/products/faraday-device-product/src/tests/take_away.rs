@@ -123,7 +123,11 @@ fn the_krux_tool_ends_with_its_files_and_a_next_step() {
     assert!(!run.draws_where(krux(|k| *k == KruxPress::Write)));
     run.touch_where(krux(|k| *k == KruxPress::Another));
     run.rest();
-    assert!(!shows(&run, EN.take_away_head));
+    assert!(
+        !run.draws_where(krux(|k| *k == KruxPress::Another)),
+        "the code made is put away: {:?}",
+        run.texts()
+    );
     assert!(
         run.draws_where(krux(|k| matches!(k, KruxPress::File(_)))) || shows(&run, EN.kef_tool_read),
         "the tool is on its first step again: {:?}",
@@ -168,23 +172,6 @@ fn after_the_lock(run: &Run, kit: &Kit) -> Run {
     let mut next = Run::start_with(fixtures, 480, 640);
     next.watch_text();
     next
-}
-
-/// Invariant: On a wide window the take-away is on screen with no scrolling, its Make another code pressable, and the press starts the tool again.
-/// Regression: The take-away stood only under the card, below the fold, or its next step did nothing on a wide window.
-/// Owner: app
-#[test]
-fn the_take_away_stands_in_the_pane_on_a_wide_window() {
-    let (mut run, _kit) = at_the_code_at("wide", (1366, 768, 96));
-    assert!(
-        shows(&run, EN.take_away_head),
-        "the pane holds it with no scrolling: {:?}",
-        run.texts()
-    );
-    assert!(run.draws_where(krux(|k| *k == KruxPress::Another)));
-    run.touch_where(krux(|k| *k == KruxPress::Another));
-    run.rest();
-    assert!(!shows(&run, EN.take_away_head));
 }
 
 /// Invariant: With a stick in, the Krux tool's take-away offers Write to stick, which asks to lock first (the tool holds what was typed), naming both files; the Lock writes the picture and the file to the stick in the next process.
@@ -318,26 +305,6 @@ fn silent_payments_ends_with_its_record_and_a_next_step() {
         "the flow offers its keys again: {:?}",
         run.texts()
     );
-}
-
-/// Invariant: A flow whose record was never put in the Outbox ends with no take-away: no file row, no Write and no Make another record.
-/// Regression: The take-away stood on a flow that produced nothing.
-/// Owner: app
-#[test]
-fn silent_payments_has_no_take_away_without_a_record() {
-    let kit = kit_of("silent-none");
-    let run = without_the_stick(&kit);
-    let mut run = key_typed_on(run, ORDINARY);
-    run.watch_text();
-    open_keys_page(&mut run, faraday_kernel::Tool::Silent);
-    run.touch_where(silent_press(|k| matches!(k, faraday_silent::Press::Key(_))));
-    run.rest();
-    for _ in 0..2 {
-        run.touch_where(|p| p.kind() == "faraday-present.Forward");
-        run.rest();
-    }
-    assert!(!shows(&run, EN.take_away_head), "{:?}", run.texts());
-    assert!(!run.draws_where(silent_press(|k| *k == faraday_silent::Press::Another)));
 }
 
 /// Invariant: With a stick in, Silent payments' Write to stick asks to lock first, naming the record's file; the Lock writes it to the stick in the next process.

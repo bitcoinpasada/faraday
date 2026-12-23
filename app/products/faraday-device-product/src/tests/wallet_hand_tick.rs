@@ -1,5 +1,8 @@
 //! A key's tick on a wallet's card, pressed as drawn, kept by the vault the wallet came from
 //! across a lock, and its untick kept too (03 §7, `main`'s `vault_toggle_tick`).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_strings::EN;
 

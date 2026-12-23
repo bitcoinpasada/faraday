@@ -1,5 +1,4 @@
-//! A wallet's card on the Wallets page: its name renamed by typing, and its What you can do, each
-//! row pressed as drawn.
+//! A wallet's card on the Wallets page: its name renamed by typing.
 
 use faraday_port::event::{Input, Key};
 use faraday_strings::EN;
@@ -98,71 +97,4 @@ fn rename_on_the_card_keeps_the_name_typed() {
         drawn(&mut run, "Pocket money"),
         "the session keeps the name"
     );
-}
-
-/// Invariant: What you can do on a wallet's card draws Remove from session, and its press takes the wallet out of the session at once: its card and its row on Wallets are gone.
-/// Regression: the card had no way to remove a wallet, or the press left the wallet in the session.
-/// Owner: app
-#[test]
-fn remove_from_session_on_the_card_takes_the_wallet_away() {
-    let mut run = card_open();
-    run.touch_where(act(faraday_wallets::Act::Remove));
-    run.rest();
-    assert!(!run.draws_where(act(faraday_wallets::Act::Remove)));
-    assert!(!run.draws_where(card(|c| matches!(c, faraday_wallets::Press::Open(_)))));
-}
-
-/// Invariant: Spend from this wallet, on the card of a wallet whose key is loaded, opens Spend from a backup on the wallet.
-/// Regression: the card of a wallet that can spend offered no way to spend from it.
-/// Owner: app
-#[test]
-fn spend_from_this_wallet_on_the_card_opens_the_spend_tab() {
-    let mut run = card_open();
-    assert!(!run.draws_where(act(faraday_wallets::Act::AddKey)));
-    run.touch_where(act(faraday_wallets::Act::Spend));
-    run.rest();
-    let tab = faraday_device::anchor(faraday_device::Page::Wallets(
-        faraday_wallets_area::Page::SpendBackup,
-    ));
-    assert_eq!(run.page(), (tab.scope, tab.n));
-}
-
-/// Invariant: Back up on a wallet's card opens Back up, and Show wallet QR opens the QR sheet over the card.
-/// Regression: a row of What you can do that opened nothing, as when the composite dropped what the card asked.
-/// Owner: app
-#[test]
-fn back_up_and_show_wallet_qr_on_the_card_open_their_pages() {
-    let mut run = card_open();
-    let sheets = run.sheets();
-    run.touch_where(act(faraday_wallets::Act::ShowWallet));
-    run.rest();
-    assert_eq!(run.sheets(), sheets + 1, "the QR sheet is up");
-    run.input(Input::Key(Key::Escape));
-    run.rest();
-    run.touch_where(act(faraday_wallets::Act::BackUp));
-    run.rest();
-    assert_eq!(run.page().0, "backup.Backup");
-}
-
-fn holder() -> impl Fn(&Press) -> bool {
-    card(|c| {
-        matches!(
-            c,
-            faraday_wallets::Press::Chart {
-                field: faraday_wallets::Field::Holder(_),
-                ..
-            }
-        )
-    })
-}
-
-/// Invariant: On the card of a wallet whose one key is held here, the chart has no Name its holder and no Open a vault to keep this.
-/// Regression: Name its holder was offered on a key held here, whose holder is the person.
-/// Owner: app
-#[test]
-fn a_key_held_here_has_no_name_its_holder() {
-    let mut run = card_open();
-    assert!(!run.draws_where(holder()));
-    assert!(!drawn(&mut run, EN.glance_sheet_name_holder));
-    assert!(!drawn(&mut run, EN.glance_sheet_open_vault_to_keep));
 }

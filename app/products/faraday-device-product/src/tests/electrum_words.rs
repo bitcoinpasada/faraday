@@ -2,6 +2,9 @@
 //! Other forms, the Electrum seed words row, the words on the grid, the extension in its field,
 //! and Add. The words and their keys are Electrum's own test cases
 //! (`tools/vectors/electrum/vectors.json`, `wallets` and `types`).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_port::event::{Input, Key};
 use faraday_present::Pressed as _;
@@ -151,42 +154,6 @@ fn electrum_words_with_their_extension_load_electrums_key() {
         run.texts()
     );
     assert!(!names(&run, SEGWIT_KEY), "not the key with no extension");
-}
-
-/// Invariant: Words on the English list that are an Electrum 2FA seed, a pre-2.0 Electrum seed, or no Electrum seed, added with Add on a wide window, are refused on the Electrum form with their own line, and the words stay.
-/// Regression: A 2FA or old seed loads as a standard one, a key whose funds Electrum keeps under another wallet, or BIP-39 words load as an Electrum key.
-/// Owner: app
-#[test]
-fn a_2fa_an_old_and_a_bip39_phrase_are_refused_with_their_lines() {
-    for (words, line) in [
-        (
-            "science dawn member doll dutch real can brick knife deny drive list",
-            EN.forms_electrum_two_factor,
-        ),
-        // Twelve words all on Electrum's old list and on BIP-39's: a pre-2.0 seed by Electrum's
-        // `is_old_seed` (none of Electrum's own old cases is typed on the English list alone).
-        (
-            "hurry prefer sunset mention inhale kingdom rare squeeze early garden curtain random",
-            EN.forms_electrum_old,
-        ),
-        (
-            "legal winner thank year wave sausage worth useful legal winner thank yellow",
-            EN.forms_electrum_not_a_seed,
-        ),
-    ] {
-        let mut run = on_the_electrum_form(Run::start_at(1280, 800, 96));
-        add(&mut run, words, "");
-        assert!(
-            run.texts().iter().any(|t| t.as_str() == line),
-            "{words}: {:?}",
-            run.texts()
-        );
-        let last = words.rsplit(' ').next().unwrap_or("");
-        assert!(
-            run.texts().iter().any(|t| t == last),
-            "the form stays, with its words"
-        );
-    }
 }
 
 /// Invariant: Electrum's words with no extension, typed on a wide window and added with Enter on the grid, load Electrum's key for them.

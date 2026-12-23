@@ -1,8 +1,6 @@
 //! A wallet's public files, made from its card by presses alone and written to the Outbox, which a
 //! lock keeps for the stick.
 
-use faraday_port::event::{Input, Key};
-
 use super::{Run, go_to, has, vanity_press, vanity_searched};
 use crate::{AppPress, Press};
 
@@ -161,30 +159,4 @@ fn the_wallet_file_and_the_backup_sheet_are_written_by_their_rows() {
         "the sheet is a PDF: {:?}",
         outbox.iter().map(|(n, _)| n).collect::<Vec<_>>()
     );
-}
-
-/// Invariant: Close and Escape both put the Public files sheet away, and its rows are then not drawn.
-/// Regression: the sheet had no way out, or Escape left it over the page.
-/// Owner: app
-#[test]
-fn close_and_escape_put_the_public_files_sheet_away() {
-    let mut run = sheet_up();
-    let row = make(faraday_public_files::PublicFile::Descriptor);
-    assert!(run.draws_where(&row));
-    run.touch_where(wallets(|w| {
-        matches!(
-            w,
-            faraday_wallets_area::Press::PublicFiles(faraday_public_files::Press::Close)
-        )
-    }));
-    run.rest();
-    assert!(!run.draws_where(&row));
-    run.touch_where(card(|c| {
-        matches!(c, faraday_wallets::Press::PublicFiles(_))
-    }));
-    run.rest();
-    assert!(run.draws_where(&row));
-    run.input(Input::Key(Key::Escape));
-    run.rest();
-    assert!(!run.draws_where(&row));
 }

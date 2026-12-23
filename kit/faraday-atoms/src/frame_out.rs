@@ -197,6 +197,23 @@ impl<R> FocusAt<R> {
     }
 }
 
+/// A move of a field's caret from where it is, as a key asks for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Step {
+    /// One character back.
+    Left,
+    /// One character on.
+    Right,
+    /// The text's start.
+    Home,
+    /// The text's end.
+    End,
+    /// The line above.
+    Up,
+    /// The line below.
+    Down,
+}
+
 impl<R: Pressed> FrameOut<R> {
     /// The top layer this frame drew: the highest layer of any control or scroll region, 0 for
     /// the page. A sheet none of whose controls is on screen (the dice sheet's tracks over a
@@ -224,6 +241,40 @@ impl<R: Pressed> FrameOut<R> {
         self.place_with(press, at, false, true)
     }
 
+    /// The press that moves the caret of the field pressed with `press` by `step`, from where this frame drew it; `grow` (Shift held) runs the selection from where
+    /// it was. `None` where the field's owner keeps no caret, no caret is drawn in it, or Up is
+    /// pressed on its first line or Down on its last.
+    pub fn step_at(&self, press: &R, step: Step, grow: bool) -> Option<R> {
+        let lines: Vec<_> = self.placing.iter().filter(|f| f.action == *press).collect();
+        let (row, caret) = lines
+            .iter()
+            .enumerate()
+            .find_map(|(n, f)| f.caret.map(|c| (n, c)))?;
+        let line = lines[row];
+        let here = line.first + caret;
+        let to = match step {
+            Step::Left => here.saturating_sub(1),
+            Step::Right => here + 1,
+            Step::Home => 0,
+            // The field holds it to its text's end.
+            Step::End => usize::MAX,
+            Step::Up | Step::Down => {
+                let x = *line.edges.get(caret)?;
+                let next = if step == Step::Up {
+                    row.checked_sub(1)?
+                } else {
+                    row + 1
+                };
+                lines.get(next)?.index_at(x)
+            }
+        };
+        line.keys.place(crate::field::Place {
+            to,
+            double: false,
+            drag: grow,
+        })
+    }
+
     fn place_with(&self, press: &R, (x, y): (i32, i32), double: bool, drag: bool) -> Option<R> {
         let line = self
             .placing
@@ -246,5 +297,50 @@ impl<R: Pressed> FrameOut<R> {
             double,
             drag,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Step;
+    use crate::field::{FieldAt, KeyFn};
+    use crate::ui::testing::{P, at_rest, canvas};
+    use crate::{MotionStore, Theme, Ui};
+
+    /// Invariant: Up and Down take the caret of a field to the character nearest its column on the line above or below, a line's first character being of that line; on the first line and the last there is no such place, and with Shift the press grows the selection.
+    /// Regression: Up on the first line jumps to the text's start instead of being left to the page to scroll, or a caret at a line's start is taken for the end of the line before.
+    /// Owner: kit
+    #[test]
+    fn a_caret_key_steps_from_where_the_caret_was_drawn() {
+        // Two lines of three characters, the caret before character `at`.
+        let out = |at: usize| {
+            let mut c = canvas(160);
+            let mut store = MotionStore::new();
+            let pointer = at_rest(None);
+            let mut ui: Ui<'_, P> =
+                Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+            for first in [0, 3] {
+                ui.fields.push(FieldAt {
+                    action: P(1),
+                    first,
+                    edges: vec![0, 10, 20, 30],
+                    band: Some((first as i32 * 10, first as i32 * 10 + 30)),
+                    keys: KeyFn::root(crate::Typing::Private)
+                        .placed(|p| P(p.to.min(50) as u8 + if p.drag { 100 } else { 0 })),
+                    reach: None,
+                    caret: (at / 3 == first / 3).then(|| at - first),
+                });
+            }
+            ui.finish()
+        };
+        let step = |at, by, grow| out(at).step_at(&P(1), by, grow);
+        assert_eq!(step(4, Step::Up, false), Some(P(1)));
+        assert_eq!(step(3, Step::Up, false), Some(P(0)));
+        assert_eq!(step(1, Step::Down, true), Some(P(104)));
+        assert_eq!(step(1, Step::Up, false), None);
+        assert_eq!(step(4, Step::Down, false), None);
+        assert_eq!(step(3, Step::Left, true), Some(P(102)));
+        assert_eq!(step(4, Step::End, true), Some(P(150)));
+        assert_eq!(out(1).step_at(&P(2), Step::Down, false), None);
     }
 }

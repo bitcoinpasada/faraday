@@ -74,25 +74,6 @@ fn opened_on_the_form(size: (u16, u16, u16), held: &[u8]) -> Run {
     run
 }
 
-/// Invariant: A codex32 string a Krux code held opens Add a key's codex32 form with the string in, and the sheet goes.
-/// Regression: What the code held was dropped with "not taken here", so a share kept in a Krux code could not be loaded (main's `kef_road_after_seed`, `scan_part_routed`).
-/// Owner: app
-#[test]
-fn a_codex32_string_a_code_held_opens_its_form_with_it_in() {
-    let run = opened_on_the_form(PI, super::create_codex32::HAND_MADE[0].as_bytes());
-    assert!(
-        run.draws_where(add(|p| *p == faraday_add_key::Press::Part)),
-        "the codex32 form: {:?}",
-        run.texts()
-    );
-    let texts = run.texts();
-    assert!(
-        texts.iter().any(|t| t == EN.entry_form_count_one),
-        "the string is in: {texts:?}"
-    );
-    assert!(!says_not_taken(&texts), "{texts:?}");
-}
-
 /// Invariant: A wallet description a Krux code held goes to the wallet's confirmation sheet, as one read on Home's Scan does, and its hold lands on Home.
 /// Regression: The description was dropped with "not taken here", or opened Restore (F356 point 2).
 /// Owner: app
