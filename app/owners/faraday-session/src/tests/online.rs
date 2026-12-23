@@ -1,6 +1,6 @@
 //! The mark "made on an online computer" of an open vault's record, on a key the session has.
 
-use faraday_app_test::{test_compute, work};
+use faraday_app_test::work;
 use faraday_vault::records::{MADE_ONLINE, field};
 
 use super::vault_key_source::{place, vault_with, view_with};
@@ -72,16 +72,15 @@ fn a_vaults_online_mark_reaches_the_keys_already_here() {
 /// Owner: app
 #[test]
 fn a_seed_of_a_vaults_online_words_is_marked_by_a_job() {
-    let c = test_compute();
-    let english = faraday_bip::bip39::Language::English;
-    let seed = faraday_keys::words::parse(c, english, WORDS)
-        .ok()
-        .and_then(|m| m.to_seed(c, b"").ok())
-        .unwrap_or_else(|| panic!("the words make a seed"));
+    // The BIP-39 seed of `WORDS` with no passphrase, worked out by Python's `hashlib.pbkdf2_hmac`.
+    let seed = hex(
+        "5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc1\
+         9a5ac40b389cd370d086206dec8aa6c43daea6690f20ad3d8d48b2d2ce9e38e4",
+    );
     let open = online_vault();
     let mut state = started(&open);
     let _ = vault_opened(&mut state, &open.ctx());
-    let key = KeyInput::Seed(faraday_crypto::Secret::new(seed.expose().to_vec()));
+    let key = KeyInput::Seed(faraday_crypto::Secret::new(seed));
     assert_eq!(add(&mut state, &open.ctx(), 1, key, None), 1);
     assert_eq!(marks(&state), [true]);
     assert_eq!(vault_opened(&mut state, &open.ctx()), 0, "once");
