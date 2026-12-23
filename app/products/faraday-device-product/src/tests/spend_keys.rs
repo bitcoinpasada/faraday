@@ -35,7 +35,7 @@ pub(super) fn on_to(run: &mut Run, wanted: &impl Fn(&Press) -> bool) {
 }
 
 /// Settings' Remove every key held to its end: no key is left, and the wallets stay.
-fn keys_removed(run: &mut Run) {
+pub(super) fn keys_removed(run: &mut Run) {
     go_to(run, faraday_device::Page::Home, faraday_home::Place::Files);
     // The wide display's bar has Settings; the small panel's Home has its tile.
     let bar = Press::App(AppPress::Open(crate::Page::Settings(

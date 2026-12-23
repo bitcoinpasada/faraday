@@ -506,3 +506,53 @@ fn a_late_answer_is_never_taken_for_a_later_press() {
         assert!(nothing(send(&mut state, &TestView::device().ctx(), gone)));
     }
 }
+
+/// Invariant: Split sheets made again on the sheet of a wallet whose backup is past its lock are the backup's own, byte for byte, as many keys left off each as its plan says; the sheet's own Make leaves off its usual number.
+/// Regression: They were made with the usual number under the same names, so the backup's stick took shares the plan did not ask for, or none that could be made again.
+/// Owner: app
+#[test]
+fn split_sheets_made_again_are_the_plans() {
+    let c = test_compute();
+    let mut keys = faraday_keys::Keys::on(Network::Testnet, true);
+    let xpubs: Vec<_> = (0..3)
+        .map(|n| {
+            let s = faraday_testkit::test_seeds()[n];
+            assert!(keys.add_words(c, s.words, s.name, None).is_ok());
+            let account = keys.multisig_account(
+                c,
+                n,
+                faraday_bip::keys::MultisigScriptType::NativeSegwit,
+                0,
+                true,
+            );
+            let a = account.expect("the key").expect("its account");
+            let fp = faraday_keys::fp_text(a.fingerprint);
+            format!("[{}/87h/1h/0h]{}/<0;1>/*", fp.as_str(), a.xpub)
+        })
+        .collect();
+    let descriptor = format!("wsh(sortedmulti(3,{}))", xpubs.join(","));
+    let view = TestView::device_on(Network::Testnet).with_loaded_wallet(kit(Some(descriptor)));
+    let cx = view.ctx();
+    let (mut state, wallet) = sheet(&cx);
+    let mut files = |msg| match answer(&mut state, &cx, msg) {
+        Msg::Made(ticket, ready, _) => {
+            assert!(state.take(ticket));
+            ready.files
+        }
+        Msg::Listed(_, _, ready, _) => ready.files,
+        _ => panic!("files"),
+    };
+    let what = PublicFile::SplitShares;
+    let again = files(Msg::AsPlanned(what, 1));
+    let usual = files(Msg::Press(Press::Make(what)));
+    let plans = files(Msg::Checklist(Order {
+        wallet,
+        item: Item::Sheets,
+        split: true,
+        software: [false; 5],
+        form: [false, true],
+        omit: 1,
+    }));
+    assert!(!plans.is_empty() && again == plans);
+    assert!(usual != plans);
+}

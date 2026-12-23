@@ -12,7 +12,7 @@ use super::{
     answered, facts, press_on, put_answered, read_answered, run, stick, tick, tick_out,
     write_answered,
 };
-use crate::{Msg, Press, State, StickVisit};
+use crate::{Msg, Out, Press, State, StickVisit};
 
 /// The notice lines the stick's card draws.
 fn notices(state: &State, view: &TestView) -> Vec<String> {
@@ -112,7 +112,7 @@ fn a_secret_the_visit_copies_in_is_named_in_the_sticks_notice() {
     }
 }
 
-/// Invariant: The notice of the secret files left on a stick follows the stick: a secret renamed there is named by its new name, one deleted or written over by a file that is no secret leaves the notice, and another stick's file of the same name changes nothing.
+/// Invariant: The notice of the secret files left on a stick follows the stick: a secret renamed there is named by its new name, one deleted or written over by a file that is no secret leaves the notice, and another stick's file of the same name changes nothing; its button asks for the Delete sheet with the secrets it names.
 /// Regression: The notice named a file that was gone, or went while the secret was still on the stick.
 /// Owner: app
 #[test]
@@ -147,6 +147,19 @@ fn the_notice_follows_what_becomes_of_the_sticks_secrets() {
     let _ = run(&mut state, &view, deleted("b"));
     let drawn = notices(&state, &view);
     assert!(drawn[0].contains("seed.txt") && drawn[0].contains("words.txt"));
+    // Its button opens the Delete sheet with the secrets it names ticked, on that stick alone.
+    let mut asked = run(
+        &mut state,
+        &view,
+        Msg::Press(Press::DeleteUnprotected(id("a"))),
+    );
+    let Out::DeleteFiles(on, names) = asked.outs.remove(0) else {
+        panic!("the Delete sheet is asked for");
+    };
+    assert_eq!(on, id("a"));
+    assert_eq!(names, ["seed.txt", "words.txt"].map(Text::of));
+    let other = Msg::Press(Press::DeleteUnprotected(id("b")));
+    assert!(run(&mut state, &view, other).outs.is_empty());
     let _ = run(&mut state, &view, renamed("a"));
     let _ = run(&mut state, &view, deleted("a"));
     assert!(names_only(&notices(&state, &view), "new.txt", "words.txt"));

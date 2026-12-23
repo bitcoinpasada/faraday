@@ -215,8 +215,8 @@ macro_rules! words_vm_names {
     backup_flow_owes_public: "This plan keeps the public files on {}, and they were not made. Nothing was written",
     /// Problem in the backup flow: a file the stick is to carry left Files. `{}`: its name.
     backup_flow_file_gone: "{} is no longer in Files. Nothing was written",
-    /// Problem in the backup flow: the file of this name in Files is no seed's file, which the backup
-    /// was handed at Lock and write. `{}`: its name.
+    /// Problem in the backup flow: the file of this name in Files is not the one the backup was
+    /// handed at Lock and write. `{}`: its name.
     backup_flow_replaced: "{} in Files is not the file this backup made. Nothing was written",
     /// Problem in the backup flow: there is no file to write to the stick. `{}`: the stick.
     backup_flow_nothing: "There is nothing to write to {}. Nothing was counted",

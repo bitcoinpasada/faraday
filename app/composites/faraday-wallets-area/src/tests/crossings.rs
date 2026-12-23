@@ -312,7 +312,7 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
             before: vec![Text::of("before")],
             others: vec![Text::of("other")],
         }],
-        public: vec![Text::of("savings-backup.pdf")],
+        public: vec![(Text::of("savings-backup.pdf"), [5; 32])],
         seed_files: vec![Text::of("seed-words.txt")],
         printed: true,
         shown: false,
@@ -345,7 +345,7 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
     assert_eq!((vault.number, vault.id), (1, [7; 32]));
     assert_eq!(vault.file.as_str(), "v.fvault");
     assert!(vault.before == [Text::of("before")] && vault.others == [Text::of("other")]);
-    assert!(to.public == [Text::of("savings-backup.pdf")]);
+    assert!(to.public == [(Text::of("savings-backup.pdf"), [5; 32])]);
     assert!(to.seed_files == [Text::of("seed-words.txt")]);
     let marks = faraday_backup_flow::Marked {
         printed: true,
@@ -359,4 +359,87 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
         files: vec![faraday_plan::Item::Sheets],
     };
     assert!(to.marks == marks);
+}
+
+/// Invariant: Make on a wallet's Public files goes on as the press it is before the wallet's Lock and write and for a wallet with no backup, and past it as the plan's: with as many keys left off as its answers say.
+/// Regression: Public files knew nothing of the backup, so shares made again past the lock were not the plan's.
+/// Owner: app
+#[test]
+fn make_past_the_lock_is_the_plans() {
+    use faraday_plan::{At, Spot, Tag, What};
+    use faraday_public_files::{Msg as Files, Press, PublicFile};
+    let held = super::ticks_wait::savings(true);
+    let view = TestView::device_on(Network::Testnet);
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let wallet = &held.wallets[0];
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let _ = Wallets::update(&mut state, Msg::PublicFiles(Files::Open(wallet.id)), &cx);
+    let press = || Files::Press(Press::Make(PublicFile::SplitShares));
+    let plans = |state: &State| match crate::update::as_planned(state, press(), &cx) {
+        Files::AsPlanned(PublicFile::SplitShares, omit) => Some(omit),
+        Files::Press(Press::Make(PublicFile::SplitShares)) => None,
+        _ => panic!("the press, or the plan's"),
+    };
+    assert_eq!(plans(&state), None);
+    let seed = |name| faraday_plan::Seed {
+        name: Text::of(name),
+        here: true,
+        shares: false,
+        passphrase: false,
+        electrum: false,
+    };
+    let shape = faraday_plan::Shape {
+        m: 2,
+        paths: Vec::new(),
+        keys: 3,
+        seeds: ["9a6a2580", "b2e35a7d"].map(seed).into(),
+        splits: true,
+        vaults: 0,
+        seed_alone_fails: true,
+        text_files: false,
+        silent: false,
+        said: false,
+    };
+    let mut answers = faraday_plan::Answers::defaults(&shape);
+    answers.omit = 0;
+    let holds = |at, what: Vec<What>| Spot {
+        at,
+        holds: what.into_iter().map(|w| (w, Tag::Sealed)).collect(),
+    };
+    answers.map = Some(vec![
+        holds(At::Place(0), Vec::new()),
+        holds(At::Stick(0, 0), vec![What::VaultStick(0)]),
+        holds(At::Place(1), vec![What::words(1)]),
+        holds(At::Vault(0), vec![What::Seed(0), What::Wallet]),
+    ]);
+    let handed = faraday_backup_flow::Handed {
+        shape,
+        answers,
+        checksum: Text::of(wallet.policy.checksum()),
+        id: wallet.policy.id(),
+        same: Text::of(&"ab".repeat(16)),
+        name: wallet.name.clone(),
+        held: Vec::new(),
+        base: vec![Text::of("9a6a2580"), Text::of("b2e35a7d")],
+        shares: Vec::new(),
+        opens: vec![faraday_backup_flow::HandedVault {
+            number: 0,
+            id: [9; 32],
+            file: Text::of("home.kdbx"),
+            before: Vec::new(),
+            others: Vec::new(),
+        }],
+        public: Vec::new(),
+        seed_files: Vec::new(),
+        marks: faraday_backup_flow::Marked::default(),
+    };
+    let own = faraday_backup_flow::Own::Wallet(Box::new(handed));
+    let _ = Wallets::update(&mut state, Msg::BackupFlow(FlowMsg::Own(own)), &cx);
+    assert_eq!(plans(&state), None);
+    let mut carried = Carried::empty();
+    Wallets::carry(&mut state, &mut carried);
+    let mut state = Wallets::start(&mut carried, &cx).0;
+    let _ = Wallets::update(&mut state, Msg::PublicFiles(Files::Open(wallet.id)), &cx);
+    assert_eq!(plans(&state), Some(0));
 }

@@ -65,8 +65,6 @@ pub enum InvoicePress {
     Clear,
     /// The clipboard's text into the field.
     Paste,
-    /// A text file in Files into the field.
-    File(faraday_kernel::FileId),
 }
 
 impl From<InvoicePress> for InvoiceOwn {
@@ -77,7 +75,6 @@ impl From<InvoicePress> for InvoiceOwn {
             InvoicePress::FieldKey(t) => InvoiceOwn::Field(faraday_text_field::Msg::Key(t.key)),
             InvoicePress::Clear => InvoiceOwn::Clear,
             InvoicePress::Paste => InvoiceOwn::Paste,
-            InvoicePress::File(id) => InvoiceOwn::File(id),
         }
     }
 }

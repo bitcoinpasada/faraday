@@ -21,10 +21,32 @@ pub(crate) enum Need {
     MakeVault,
     /// A vault tile with a vault locked: it leads into unlocking it.
     UnlockVault,
+    /// A key's tile whose backup flow is in progress: it leads back into it.
+    Continue,
+}
+
+/// Which keys' backup flows are in progress with no key made yet (`main`'s `flows.resumable`),
+/// given by the parent: their tiles say Continue.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub struct Waits {
+    /// A GPG key's.
+    pub gpg: bool,
+    /// Secure Boot keys'.
+    pub secure_boot: bool,
+}
+
+impl Waits {
+    /// Whether the flow behind this tile is one of them.
+    fn of(self, tool: Tool) -> bool {
+        (tool == Tool::GpgKey && self.gpg) || (tool == Tool::SecureBoot && self.secure_boot)
+    }
 }
 
 /// What the tile needs first, if anything.
-pub(crate) fn need(tool: Tool, view: &View<'_>) -> Option<Need> {
+pub(crate) fn need(tool: Tool, waits: Waits, view: &View<'_>) -> Option<Need> {
+    if waits.of(tool) {
+        return Some(Need::Continue);
+    }
     if tool == Tool::BackUpWallet && view.session.wallets().is_empty() {
         return Some(Need::NoWallet);
     }

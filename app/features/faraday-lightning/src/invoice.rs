@@ -7,13 +7,11 @@
 //! words the refusals.
 
 use faraday_codec::{bolt11, bolt12};
-use faraday_kernel::session::ReadFile;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FileId, FlowFx, FlowMsg, Message, Onward,
-    Public, ScanFor, StepFlow, Steps, Ticket, View, Waiting,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, Message, Onward, Public,
+    ScanFor, StepFlow, Steps, Ticket, View, Waiting,
 };
 use faraday_port::ask::{Clipboard, Failure};
-use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -86,11 +84,6 @@ pub enum InvoiceOwn {
     /// The clipboard's answer to the ask under this ticket. Withheld, as the text typed is.
     #[withheld]
     Clipboard(Ticket, Result<SecretText, Failure>),
-    /// A text file in Files into the field, decoded at once.
-    File(FileId),
-    /// The file's bytes, answered to the ask under this ticket. Withheld.
-    #[withheld]
-    Filed(Ticket, Result<Bytes, faraday_keys::Refusal>),
 }
 
 /// Why a press is refused: nothing of Decode's is (Decode with an empty field reads nothing, as in
@@ -321,21 +314,6 @@ impl StepFlow for InvoiceFlow {
                     self.decode();
                 }
             }
-            InvoiceOwn::File(id) => {
-                let ticket = self.asked.begin();
-                return FlowFx::<InvoiceFlow>::none().change(ReadFile(id), ticket, |t, done| {
-                    FlowMsg::Own(InvoiceOwn::Filed(t, done))
-                });
-            }
-            // A file's text, as `main` read it: each stray byte a stand-in, white space around
-            // it dropped. A file gone fills nothing.
-            InvoiceOwn::Filed(ticket, done) => {
-                if let (true, Ok(bytes)) = (self.asked.take(ticket), done) {
-                    let text = faraday_text::Text::from_utf8_lossy(bytes.expose());
-                    self.fill(text.trim(), cx);
-                    self.decode();
-                }
-            }
         }
         FlowFx::<InvoiceFlow>::none()
     }
@@ -353,9 +331,7 @@ impl StepFlow for InvoiceFlow {
             | InvoiceOwn::Clear
             | InvoiceOwn::Scan
             | InvoiceOwn::Paste
-            | InvoiceOwn::Clipboard(..)
-            | InvoiceOwn::File(_)
-            | InvoiceOwn::Filed(..) => None,
+            | InvoiceOwn::Clipboard(..) => None,
         }
     }
 

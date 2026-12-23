@@ -158,7 +158,12 @@ fn the_public_files_are_handed_over_by_name() {
     let (mut held, view) = savings();
     let mut state = files_listed(&mut held, &view);
     let handed = lock_and_write(&mut state, Ok(()), &on(&view, &held)).expect("handed over");
-    assert!(handed.public == MADE.map(Text::of) && handed.seed_files.is_empty());
+    let public: Vec<_> = MADE
+        .iter()
+        .zip(1..)
+        .map(|(n, k)| (Text::of(n), [k; 32]))
+        .collect();
+    assert!(handed.public == public && handed.seed_files.is_empty());
     held.put_out(&[(1, MADE[0])]);
     let cx = on(&view, &held);
     let late = tell(&mut state, &cx, Own::LockAnswered(Ok(())));

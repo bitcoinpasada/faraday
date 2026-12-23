@@ -254,6 +254,15 @@ impl Own {
         self.pk.key(code, ms).then(|| self.flush()).flatten()
     }
 
+    /// The pointer over Pointer and keys' area at `(x, y)`, the frame's pixels, at `ms`: the batch
+    /// to add once it holds 64.
+    pub(crate) fn pointer_moved(&mut self, (x, y): (u16, u16), ms: u64) -> Option<Batch> {
+        if !self.takes_pointer_keys() {
+            return None;
+        }
+        self.pk.pointer(x, y, ms).then(|| self.flush()).flatten()
+    }
+
     /// A press. Returns the batch to add to the session, when the press makes one: Add with
     /// entries in, a camera frame taken, or Pointer and keys left with events held.
     pub(crate) fn act(&mut self, a: Act) -> Option<Batch> {
