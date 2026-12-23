@@ -2,8 +2,10 @@
 //! from any open vault of the plan that holds the key, into the open ones that do not.
 
 use faraday_app_test::{TestView, seen};
+use faraday_crypto::Zeroizing;
 use faraday_kernel::{Carried, Onward, StepFlow};
-use faraday_keys::vault::{VaultId, gpg_facts, gpg_field, sb_field};
+use faraday_keys::gpg;
+use faraday_keys::vault::{VaultId, sb_field};
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Carry;
 use faraday_testkit::open_vault_of;
@@ -16,36 +18,24 @@ use crate::make::{MakeWhy, hex};
 use crate::tests::sealed_vaults::Owner;
 use crate::{BackupFlow, Own, Refusal};
 
-/// A record of `of`: a GPG key's, or Secure Boot keys'.
-fn record(of: Kind) -> Record {
-    let at = 1_780_000_000u32.to_le_bytes();
-    match of {
-        Kind::Gpg => Record::new(kind::GPG)
-            .with(gpg_field::PRIMARY, &[0x31; 32])
-            .with(gpg_field::CREATED, &at)
-            .with(gpg_field::SUBKEY, &[0x32; 32])
-            .with(gpg_field::SUBKEY_CREATED, &at)
-            .with(gpg_field::USER_ID, b"Test"),
-        Kind::SecureBoot | Kind::Wallet => {
-            Record::new(kind::SECURE_BOOT).with(sb_field::OWNER, &[0x0c; 16])
-        }
-    }
-}
-
 /// One vault open, holding the key of `of` where `held`: the view, the vault, its identifier and
 /// what the key is known by.
 fn vault(of: Kind, held: bool) -> (TestView, VaultId, [u8; 32], Vec<u8>) {
-    let (open, id) = open_vault_of(vec![record(of)]).expect("a vault");
+    let (mut open, id) = open_vault_of(Vec::new()).expect("a vault");
     let known = if of == Kind::Gpg {
-        let facts = open.records(id).get(0).and_then(gpg_facts);
-        facts.expect("its facts").fingerprint.to_vec()
+        let (primary, subkey) = (Zeroizing::new([0x31; 32]), Zeroizing::new([0x42; 32]));
+        let made = gpg::create(&primary, &subkey, 1_700_000_000, Text::of("Test"), 0);
+        if held {
+            assert!(open.insert(id, &made.key).is_some());
+        }
+        made.facts.fingerprint.to_vec()
     } else {
-        vec![0x0c; 16]
-    };
-    let (open, id) = if held {
-        (open, id)
-    } else {
-        open_vault_of(Vec::new()).expect("a vault")
+        let owner = [0x0c; 16];
+        if held {
+            let keys = Record::new(kind::SECURE_BOOT).with(sb_field::OWNER, &owner);
+            assert!(open.insert(id, keys).is_some());
+        }
+        owner.to_vec()
     };
     let salt = open.vault_id(id).expect("its identifier");
     let owner = Owner {
