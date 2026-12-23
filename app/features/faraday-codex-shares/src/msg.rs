@@ -6,8 +6,8 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
-use crate::correct::Mark;
 use crate::types::{Begin, Cell, Given};
+use faraday_kernel::session::Mark;
 
 /// A message to the codex32 worksheet flow.
 #[derive(Message)]
@@ -40,6 +40,8 @@ pub enum Msg {
         strings: Vec<Codex32>,
         /// The strongest mark the strings carry.
         mark: Option<Mark>,
+        /// The strings in all Make the rest starts on, 0 for one more than the threshold.
+        rest_n: u8,
         /// How the flow begins.
         begin: Begin,
     },
@@ -76,8 +78,8 @@ pub enum Out {
     /// Load a published sample.
     Sample(SampleAsk),
     /// The Entropy card went on with shares made by hand: Add a key's codex32 form, Make the
-    /// rest on, takes over.
-    ByHand,
+    /// rest on with the Scheme card's strings in all, takes over.
+    ByHand(u8),
     /// Done on the loaded key's Made card: the flow is over, and New key's with it.
     Done,
     /// Lock in loaded the key a set made here makes: its plain facts, for the wallet the flow

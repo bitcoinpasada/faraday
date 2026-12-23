@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the sheet it begins on in `app/owners/faraday-gpg` and the flow in `app/features/faraday-backup-flow`; the public key and the paperkey scanned as codes, and the paperkey shown as a code
-**Open:** of §4.2 and §4.5, the flow's chip, Done's way to the key's page, the wrap after 11 bytes, and a small panel's step opening with the keyboard down are not built
+**Open:** of §4.5, the line being typed does not wrap: it stays one line in its field and runs on past its edge
 
 A person whose GPG key's vault is lost, but who wrote down its paperkey,
 brings the key back into a vault and signs with it again (F169). The
@@ -212,7 +212,7 @@ seven:
    (DESIGN §4.11, Fact), and "Revoked on {date}" where the certificate
    carries a revocation by the key; then **Line 1 of its paperkey**,
    the 22 bytes that line must read (`00 04` and the fingerprint) as a
-   code box (§4.3), so the person can tell at a glance that the paper
+   code box, 11 bytes to a line where they do not fit on one (§4.3), so the person can tell at a glance that the paper
    in hand is this key's. A certificate refused (§4.4) shows the reason
    as an error line; the flow opens only on a
    certificate that reads.
@@ -228,8 +228,9 @@ seven:
    vault, and "{n} signatures by other keys are not kept" where §4.3
    set any aside. A key already in an open vault is refused here:
    "{vault} already holds this key", with the vault's button; nothing is saved.
-5. **Lock**, 6. **Write the sticks**, 7. **Done**: Make's. Done leads to
-   the key's page.
+5. **Lock**, 6. **Write the sticks**, 7. **Done**: Make's. Its
+   **Unlock {vault}** leads to the key's page (`docs/BACKUP-FLOW.md`
+   §4.7).
 
 On the small panel each step is a page, "Step 4 of 7", as Make's are.
 

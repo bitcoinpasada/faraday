@@ -8,6 +8,7 @@ publish = false
 [dependencies]
 faraday-kernel = { path = "../../kernel/faraday-kernel" }
 faraday-port = { path = "../../../core/faraday-port" }
+faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-bip = { path = "../../../core/faraday-bip" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-forms = { path = "../../../core/faraday-forms" }
@@ -18,6 +19,8 @@ faraday-text-field = { path = "../faraday-text-field" }
 faraday-word-grid = { path = "../faraday-word-grid" }
 
 [dev-dependencies]
+# The leak allocator for the in-crate wipe test of a private secret type (07 §6.2).
+faraday-leak-scan = { path = "../../../tools/faraday-leak-scan" }
 faraday-app-test = { path = "../../../tools/faraday-app-test" }
 
 [lints]

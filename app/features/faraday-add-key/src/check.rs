@@ -8,9 +8,12 @@
 //! sees what was typed (`main`'s fix 8ee16fe78).
 
 use faraday_bip::bip39::Mnemonic;
+use faraday_bip::codex32::Codex32;
 use faraday_forms::Form;
 use faraday_kernel::Ctx;
+use faraday_keys::Refusal;
 use faraday_keys::identity::{self, Material};
+use faraday_text::Text;
 
 use crate::state::{Back, Problem, State};
 
@@ -65,6 +68,15 @@ fn applies(state: &State) -> bool {
         | Back::CreateSlot(_)
         | Back::Other => false,
     }
+}
+
+/// Costs the seed the strings carry and its fingerprint. Why Practice takes no set these codex32
+/// strings are of: it is not a published one.
+pub(crate) fn practice(strings: &[Codex32], cx: &Ctx<'_>) -> Option<Refusal> {
+    let keys = cx.view.session.keys();
+    let seed = faraday_keys::operations::codex32_seed(strings).ok()?;
+    let fp = identity::fingerprint(cx.compute, Material::Seed(&seed), "", keys.network())?;
+    (!keys.is_public(fp)).then(|| Refusal::NotAllowed(Text::formatted(format_args!("{fp}"))))
 }
 
 /// The words typed, with the passphrase typed beside them.

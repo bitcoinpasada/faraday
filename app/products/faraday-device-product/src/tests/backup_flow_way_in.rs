@@ -107,11 +107,23 @@ fn forward(run: &mut Run) {
 }
 
 /// Check it later under the figures, then its dialog's Check it later.
-fn put_one_off(run: &mut Run) {
+pub(super) fn put_one_off(run: &mut Run) {
     run.touch_where(is_own(|b| matches!(b, B::AskLater(_))));
     run.rest();
     run.touch(&own(B::PutOff));
     run.rest();
+}
+
+/// Back from Make a new vault, which opened by itself, to the flow: past the form's name card, which
+/// comes before the passphrase it opens on.
+pub(super) fn back_to_the_flow(run: &mut Run) {
+    for _ in 0..2 {
+        if run.page() != backup_flow_page() {
+            run.input(Input::Back);
+            run.rest();
+        }
+    }
+    assert_eq!(run.page(), backup_flow_page(), "Back from the form");
 }
 
 /// The Lock of the ⋮ menu, or of the power button's on a wide window; the Lock sheet's Lock where
@@ -190,7 +202,7 @@ pub(super) fn started_given(carry: Carry, random: Option<[u8; 32]>) -> Run {
     next
 }
 
-/// Invariant: From Tools' Secure Boot keys tile, Continue on Where opens Bring in the sticks; each stick put off by Check it later and its dialog reads Checked when written, and Continue then opens the Vaults card, whose Continue is refused.
+/// Invariant: From Tools' Secure Boot keys tile, Continue on Where opens Bring in the sticks; each stick put off by Check it later and its dialog reads Checked when written; Continue then goes on to the vaults and opens Make a new vault for the first by itself, Back from it is the Vaults card, whose Continue is refused.
 /// Regression: No press opened the backup flow; or Bring in the sticks had no way past it without reading a stick, or Check it later was drawn but put nothing off.
 /// Owner: app
 #[test]
@@ -205,10 +217,12 @@ fn every_stick_put_off_reaches_the_vaults_card() {
         !run.draws_where(is_own(|b| matches!(b, B::AskLater(_)))),
         "nothing is left to put off"
     );
-    for why in ["Continue", "refused there"] {
-        forward(&mut run);
-        assert!(drawn(&run, EN.backup_flow_card_vaults), "{why}");
-    }
+    forward(&mut run);
+    assert_ne!(run.page(), backup_flow_page(), "Make a new vault");
+    back_to_the_flow(&mut run);
+    assert!(drawn(&run, EN.backup_flow_card_vaults));
+    forward(&mut run);
+    assert!(drawn(&run, EN.backup_flow_card_vaults), "refused there");
 }
 
 /// Invariant: Check it later's dialog closed by its Cancel or by Escape puts nothing off: the stick still waits and Continue moves nothing.
@@ -264,6 +278,7 @@ fn change_the_plan_opens_where_and_keeps_the_sticks() {
     assert_eq!(count(&run, EN.backup_flow_figure_later), 1, "still put off");
     put_one_off(&mut run);
     forward(&mut run);
+    back_to_the_flow(&mut run);
     run.touch(&own(B::ChangePlan));
     run.rest();
     assert!(

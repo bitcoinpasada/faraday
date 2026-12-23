@@ -261,3 +261,95 @@ fn a_restored_key_waits_for_no_backup() {
     assert!(f.inner().gpg_backups().is_empty());
     assert!(f.inner().cancel() == CancelOffer::NotOffered);
 }
+
+/// Invariant: A restored key a vault refuses keeps the paperkey's lines: the flow stays at its Make card, and Restore the key asks the write again with nothing typed again.
+/// Regression: A refused key took the lines with it, so a person whose vault was full typed every line of the paperkey again.
+/// Owner: app
+#[test]
+fn a_restored_key_a_vault_refuses_keeps_its_lines() {
+    let around = Around::new();
+    let mut f = around.typed(usize::MAX);
+    for _ in 0..2 {
+        let mut fx = around.send(&mut f, FlowMsg::Forward);
+        let (asked, reply) = changed(fx.changes.remove(0));
+        assert!(matches!(asked, AnyChange::Vaults(VaultChange::PutEvery(_))));
+        let refused = vaults::PutEveryRefused {
+            vault: faraday_text::Text::of("Vault file"),
+            why: vaults::PutRefusal::NoRoom,
+        };
+        let _ = around.send(
+            &mut f,
+            reply(Done::Vaults(VaultDone::PutEvery(Err(refused)))).0,
+        );
+        assert_eq!(f.inner().at(), Step::Make);
+        assert!(f.holds().typed, "the lines stay");
+    }
+}
+
+/// Invariant: Of two public keys pressed one after the other in Files, the second alone begins its restore, whichever file is read first; a file gone by then begins nothing and shows nothing.
+/// Regression: A late answer to an earlier press put another key's restore on the screen, or a file that was gone opened the flow with no key.
+/// Owner: app
+#[test]
+fn a_late_or_missing_public_key_begins_no_restore() {
+    let around = Around::new();
+    let (first, _) = the_key();
+    let (second, _) = faraday_testkit::gpg_held_to_restore().expect("the other key");
+    let print = |cert: &[u8]| {
+        let from = faraday_paperkey::RestoreFrom::read(cert);
+        Some(
+            from.unwrap_or_else(|_| panic!("a key to restore"))
+                .fingerprint,
+        )
+    };
+    let shown = |f: &Run| f.inner().restore.as_ref().map(|r| r.fingerprint);
+    let mut f = around.started(&mut Carried::empty());
+    let ask = |f: &mut Run, file| {
+        let mut fx = around.own(f, Own::Restore(FileId::minted(file)));
+        changed(fx.changes.remove(0)).1
+    };
+    let read = |bytes| Done::Session(SessionDone::ReadFile(Ok(Bytes::new(bytes))));
+    let early = ask(&mut f, 7);
+    let late = ask(&mut f, 8);
+    let fx = around.send(&mut f, early(read(first)).0);
+    assert!(fx.outs.is_empty() && shown(&f).is_none());
+    let fx = around.send(&mut f, late(read(second.clone())).0);
+    assert_eq!(fx.outs.len(), 1, "the flow is shown");
+    assert_eq!(shown(&f), print(&second));
+
+    let mut f = around.started(&mut Carried::empty());
+    let gone = ask(&mut f, 7);
+    let none = Done::Session(SessionDone::ReadFile(Err(
+        faraday_keys::Refusal::NoSuchFile,
+    )));
+    let fx = around.send(&mut f, gone(none).0);
+    assert!(fx.outs.is_empty() && shown(&f).is_none());
+}
+
+/// Invariant: A restore says which key it is for by the last eight digits of its fingerprint, over every card, once the key is made too; a flow that makes a key says none.
+/// Regression: The cards named no key, so two restores under way read the same.
+/// Owner: app
+#[test]
+fn a_restore_is_named_by_its_fingerprints_last_digits() {
+    let around = Around::new();
+    let chip = |f: &Run| {
+        with_show(|show| {
+            let cx = around.view.ctx();
+            let chip = f.inner().chip(&cx.view, show)?;
+            assert!(chip.press.is_none());
+            match chip.label {
+                faraday_kernel::Line::Filled(t) => Some(t.as_str().to_owned()),
+                faraday_kernel::Line::Fixed(t) => Some(t.to_owned()),
+            }
+        })
+    };
+    let mut f = around.typed(usize::MAX);
+    let from = faraday_paperkey::RestoreFrom::read(&the_key().0);
+    let print = from.unwrap_or_else(|_| panic!("a key")).fingerprint_text();
+    let digits: String = print.as_str().split(' ').collect();
+    let last = digits[digits.len() - 8..].to_owned();
+    assert_eq!(chip(&f), Some(last.clone()));
+    restore(&around, &mut f);
+    assert_eq!(chip(&f), Some(last));
+    let _ = around.own(&mut f, Own::Begin(Kind::Gpg));
+    assert_eq!(chip(&f), None);
+}

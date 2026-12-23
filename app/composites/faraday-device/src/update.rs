@@ -238,7 +238,14 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             // A press on a row: its details or its page open, and the mark has been seen.
             state.marked.forget();
             if let faraday_present::SessionPress::Resume(going) = press {
-                return Effects::none().out(Out::Open(state.resume_page(going)));
+                let page = state.resume_page(going);
+                // Two backups left stand on the one page: the row's own is brought to it.
+                if page == crate::Page::Wallets(faraday_wallets_area::Page::BackupFlow) {
+                    let wallet = going != faraday_kernel::session::Going::Keys;
+                    let left = faraday_wallets_area::Msg::resume_left(wallet);
+                    return Effects::none().then(Msg::Wallets(left));
+                }
+                return Effects::none().out(Out::Open(page));
             }
             if let faraday_present::SessionPress::FileDo(id) = press {
                 return file_do(&state.files, id, &cx.view);
@@ -1969,6 +1976,7 @@ fn secure_boot_made(
         Err(R::TimeAsked) => Err(Not::TimeAsked),
         Err(R::Clock) => Err(Not::Clock),
         Err(R::NoRandomness) => Err(Not::NoRandomness),
+        Err(R::PullFirst) => Err(Not::PullFirst),
         Err(R::Stopped) => Err(Not::Stopped),
         Err(R::Failed(_)) => Err(Not::Failed),
     }

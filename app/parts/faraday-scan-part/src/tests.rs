@@ -843,7 +843,7 @@ fn a_ur_is_public_only_as_one_account_key() {
     assert!(!public(&parts.next_part()), "a part");
 }
 
-/// Invariant: A PGP public key and a detached signature, as GnuPG armours them, are codes Faraday shows as public; a public key whose user ID is a seed's words is not.
+/// Invariant: A PGP public key and a detached signature, as GnuPG armours them, are codes Faraday shows as public; a private key block, a block with text after it and a public key whose user ID is a seed's words are not.
 /// Regression: The Outbox refused the picture of a GPG key's or a signature's own code, so Save picture wrote nothing.
 /// Owner: app
 #[test]
@@ -866,7 +866,12 @@ fn a_pgp_public_key_and_a_signature_are_public_codes() {
         );
         faraday_pgp::armor(faraday_pgp::Armor::PublicKey, &made.certificate)
     };
-    assert!(public(named("Ann <ann@example.org>").as_bytes()));
+    let own = named("Ann <ann@example.org>");
+    assert!(public(own.as_bytes()));
+    let private = own.replace("PUBLIC KEY", "PRIVATE KEY");
+    assert!(!public(private.as_bytes()), "a private key block");
+    let more = format!("{}\nA line after the block.\n", own.as_str());
+    assert!(!public(more.as_bytes()), "text after the block");
     assert!(!public(named(WORDS).as_bytes()), "a seed as the user ID");
 }
 

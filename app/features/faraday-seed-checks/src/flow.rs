@@ -7,11 +7,14 @@
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::{Fingerprint, ScriptType};
 use faraday_forms::Form;
+use faraday_kernel::session::Mark;
 use faraday_kernel::{AtLock, Holds, KeyId, Public, Waiting, Wiped};
 use faraday_keys::Keys;
 use faraday_pass_field as pass;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
+use faraday_ways_in::check::Checking;
+use faraday_ways_in::correct::{Correction, Step as Fix};
 use faraday_ways_in::{self as ways, Clash, PartProblem, Parts};
 
 use crate::account::Account;
@@ -90,6 +93,8 @@ pub(crate) struct Facts {
     pub(crate) words: Option<usize>,
     /// The session's key this is, taken as loaded; `None` where the check holds a key of its own.
     pub(crate) loaded: Option<KeyId>,
+    /// What the key carries where a string of it came by a correction (`docs/CODEX32.md` §8.4).
+    pub(crate) mark: Option<Mark>,
 }
 
 /// Why a card does not go on.
@@ -162,6 +167,10 @@ pub struct Flow {
     pub(crate) parts: Wiped<Parts>,
     /// A codex32 string at an index already in, waiting for its answer.
     pub(crate) clash: Option<Clash>,
+    /// The codex32 form's error correction, off when the form opens (`docs/CODEX32.md` §8.4).
+    pub(crate) correction: Correction,
+    /// The codex32 form's Check a string (`docs/CODEX32.md` §8.3).
+    pub(crate) string_check: Checking,
     /// The SLIP-39 shares in are taken and wait for their passphrase.
     pub(crate) shares: bool,
     /// A scan was asked for and its answer is waited for: one answer is taken, once.
@@ -243,6 +252,8 @@ impl Flow {
             typing: false,
             parts: Parts::held(),
             clash: None,
+            correction: Correction::new(),
+            string_check: Checking::new(),
             shares: false,
             scanning: false,
             words: SecretText::new(),
@@ -293,6 +304,9 @@ impl Flow {
     pub(crate) fn drop_waiting(&mut self) {
         self.parts.clear();
         self.clash = None;
+        self.correction = Correction::new();
+        self.string_check = Checking::new();
+        self.ways.take_unreadable(false);
         self.shares = false;
         AtLock::at_lock(self.ways.field_mut());
     }
@@ -300,6 +314,28 @@ impl Flow {
     /// The Seed card shows a form whose parts are typed one at a time.
     pub(crate) fn takes_parts(&self) -> bool {
         self.typing && faraday_ways_in::Parts::takes(self.ways.form())
+    }
+
+    /// Whether the form typed one part at a time is codex32's, which corrects a string and checks
+    /// one.
+    pub(crate) fn takes_strings(&self) -> bool {
+        self.takes_parts() && self.ways.form() == Form::Codex32
+    }
+
+    /// Whether a correction is shown that Continue, and a keyboard's Enter, takes a step on: never
+    /// the step that takes boxes no one read, which its own button does alone.
+    pub(crate) fn correction_goes_on(&self) -> bool {
+        match self.correction.step() {
+            Some(Fix::Caution | Fix::Repairs) => true,
+            // The last page's ways on are its own buttons: how the string came to be wrong.
+            Some(Fix::Pairs) => self.correction.page().is_some_and(|(at, of)| at + 1 < of),
+            _ => false,
+        }
+    }
+
+    /// What the seed read carries where a string of it came by a correction.
+    pub(crate) fn mark(&self) -> Option<Mark> {
+        self.facts.and_then(|x| x.mark)
     }
 
     /// Whether the Seed card shows the Krux code form: its two ways to a code, and nothing typed.
@@ -446,6 +482,8 @@ impl AtLock for Flow {
                 || AtLock::holds(&self.ways).typed
                 || self.parts.holds_any()
                 || self.clash.is_some()
+                || self.correction.is_open()
+                || self.string_check.sheet().is_some()
                 || self.compare.as_ref().is_some_and(|c| !c.field.is_empty()),
             session: false,
             asks_first: faraday_kernel::Losses::NONE,
@@ -463,6 +501,8 @@ impl AtLock for Flow {
     fn stick_arrived(&mut self) {
         AtLock::stick_arrived(&mut self.pass);
         AtLock::stick_arrived(&mut self.ways);
+        AtLock::stick_arrived(&mut self.correction);
+        AtLock::stick_arrived(&mut self.string_check);
     }
 
     fn at_lock(&mut self) {

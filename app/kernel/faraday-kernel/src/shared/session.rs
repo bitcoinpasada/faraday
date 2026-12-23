@@ -125,6 +125,11 @@ pub trait Read {
     fn own_counts(&self) -> OwnCounts {
         OwnCounts::default()
     }
+    /// What the key of `fp` carries where a codex32 string it was loaded from went in by a
+    /// correction (`docs/CODEX32.md` §8.4), for as long as the session lasts.
+    fn key_mark(&self, _fp: Fingerprint) -> Option<Mark> {
+        None
+    }
     /// Counts every change to what the session holds; a memo's key (04, V13).
     fn edits(&self) -> Edits;
 }
@@ -136,6 +141,19 @@ pub struct HoldOf {
     pub made_here: bool,
     /// A copy of it was written since the app started, and neither the session nor a flow holds it.
     pub copied: bool,
+}
+
+/// What a codex32 string, or the key it made, carries once it went in by a correction
+/// (`docs/CODEX32.md` §8.4). It never goes: a fingerprint matched later beside it does not remove
+/// it. The stronger is the greater.
+#[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mark {
+    /// The paper was right, the typing wrong: the changed boxes were typed again from the paper
+    /// and matched ("Share entry corrected").
+    Corrected,
+    /// The paper itself was repaired, or its unreadable boxes filled from the checksum: nothing
+    /// read them ("Share repairs unchecked").
+    Repaired,
 }
 
 /// What the session shows of a key: public data only.
@@ -983,6 +1001,29 @@ pub enum KeyInput {
     /// The key of a codex32 set made here, taken from its finished work set: a wiping type,
     /// moved in.
     Codex32(faraday_keys::CodexKey),
+    /// Such a key, of codex32 strings one of which went in by a correction: what the key carries
+    /// from then on, taken in with it so that it is never in the session without it.
+    Corrected(Box<KeyInput>, Mark),
+}
+
+impl KeyInput {
+    /// What the key carries where a string of it was corrected.
+    #[must_use]
+    pub fn mark(&self) -> Option<Mark> {
+        match self {
+            KeyInput::Corrected(_, mark) => Some(*mark),
+            _ => None,
+        }
+    }
+
+    /// The key with what its strings carry, if anything.
+    #[must_use]
+    pub fn marked(self, mark: Option<Mark>) -> KeyInput {
+        match mark {
+            Some(mark) => KeyInput::Corrected(Box::new(self), mark),
+            None => self,
+        }
+    }
 }
 
 /// Why a `Draw` gives no bytes.
@@ -1147,7 +1188,12 @@ pub struct AddChild {
 /// Keep this key for a check: the check a flow's store gave up, moved in whole (the key and what
 /// it was read from; never `Clone`, not `Debug`, wiped as it drops). `main`'s `Keys::check_keep`
 /// and `check_keep_codex32`.
-pub struct KeepCheck(pub faraday_keys::TakenCheck);
+pub struct KeepCheck {
+    /// The check taken of the key.
+    pub taken: faraday_keys::TakenCheck,
+    /// What the key carries where a string of it came by a correction (`docs/CODEX32.md` §8.4).
+    pub mark: Option<Mark>,
+}
 
 /// `KeepCheck`'s refusal: `main`'s refusal, and the check moved back whole where it was not kept,
 /// for the flow to hold again. A session that is moving (the lock that follows wipes all) and a

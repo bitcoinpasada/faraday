@@ -132,6 +132,11 @@ pub(crate) fn opened_of(name: &str, vault: u8, file: u32) -> faraday_vault_unloc
     opened_at(name, vault, file, LEAST)
 }
 
+/// The vault file `bytes` opened with `passphrase`, as Unlock's job hands it over.
+pub(crate) fn stretched(bytes: Vec<u8>, passphrase: &str) -> faraday_keys::job::Stretched {
+    StretchJob::open(bytes, SecretText::of(passphrase)).run(faraday_app_test::test_compute())
+}
+
 /// [`opened_of`] with the file sealed at `cost`.
 pub(crate) fn opened_at(
     name: &str,

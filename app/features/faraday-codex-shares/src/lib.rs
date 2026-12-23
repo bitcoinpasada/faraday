@@ -11,8 +11,6 @@ static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
 
 mod body;
 mod cell_view;
-pub mod correct;
-pub mod correct_screen;
 mod dice_view;
 mod make;
 mod model;
@@ -35,7 +33,6 @@ use faraday_port::values::Anchor;
 pub use make::{Made, Make};
 pub use model::Model;
 pub use msg::{Locked, Msg, Out, Press};
-pub use present::correction_words;
 pub use state::{Leaves, State};
 pub use types::*;
 pub use update::Refusal;

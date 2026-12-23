@@ -1737,7 +1737,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::PaperForm"), p("GF(32) multiplication, the checksum's residue and the alphabet's lookup are written without a branch or a table index on a symbol's value, as the code documents; the code states no other timing."), p("The work set's rows and strings are lent only for a paper form; the strings and the seed are wiped on drop.")],
         limits: &[p("A worksheet refuses a length that is not codex32's and a symbol outside the bech32 alphabet."), p("A scheme takes any threshold up to 9 and up to 31 strings."), p("The set is not made before every character is in.")],
         own_calls: &[p("A further share is derived only from exactly k strings at an index not in use. Conservative, F90.")],
-        screens: &["faraday-keygen", "faraday-backup", "faraday-codex-shares", "faraday-session"],
+        screens: &["faraday-keygen", "faraday-add-key", "faraday-backup", "faraday-codex-shares", "faraday-seed-checks", "faraday-session"],
         from_step: &[],
     },
     Block {
@@ -1753,7 +1753,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("GF(32) multiplication, the checksum's residue and the alphabet's lookup are written without a branch or a table index on a symbol's value, as the code documents; the code states no other timing."), p("The strings are fixed arrays wiped on drop.")],
         limits: &[p("ms1 and, where a string of the set is in, the threshold and identifier boxes are never changed."), p("Insertions, deletions and swapped boxes are not searched for."), p("A character outside the bech32 alphabet other than ? is refused, not read as unreadable."), p("More than 8 unreadable boxes that are not one run are refused.")],
         own_calls: &[p("Correction is opt-in, off whenever the form opens, proposes only where the correction is unique, and is never applied: the person types the changed boxes again. Conservative, F94."), p("A character outside the bech32 alphabet is not read as an erasure, and more than 8 erasures not in one run are refused; BIP 93 makes the first optional, and python-codex32 accepts both. Conservative, F155.")],
-        screens: &["faraday-add-key", "faraday-backups-list"],
+        screens: &["faraday-add-key", "faraday-backups-list", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {

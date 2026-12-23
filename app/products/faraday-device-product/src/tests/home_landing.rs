@@ -216,7 +216,7 @@ fn a_psbt_scanned_on_home_is_filed_and_its_waiting_row_marked() {
 }
 
 /// Invariant: A GPG public key read on Home's Scan is filed under its user ID's name and the last eight digits of its fingerprint, Home is shown and says it is in Files, and its menu there offers Restore from its paperkey, which opens its restore.
-/// Regression: Home's Scan named the key on its line and kept nothing, or filed every key under one name, where two keys clash (main a9e168e4d); then it landed on Home with nothing said of the key.
+/// Regression: Home's Scan landed on Home with nothing said of the key; and it named the key on its line and kept nothing, or filed every key under one name, where two keys clash (main a9e168e4d)
 /// Owner: app
 #[test]
 fn a_gpg_key_scanned_on_home_is_filed_under_its_own_name() {

@@ -68,6 +68,12 @@ where
         None
     }
 
+    /// What Back does where it stays on the open step, in place of the step before's name: none
+    /// where it goes back.
+    fn back_says(&self) -> Option<&'static str> {
+        None
+    }
+
     /// One line of Your choices: never a secret (`Answer: Public`).
     fn choice(&self, a: &Self::Answer, show: &Show<'_>) -> ChoiceLine;
 
@@ -168,6 +174,17 @@ where
         _view: &View<'_>,
         _show: &Show<'_>,
     ) -> Vec<(&'static str, <Self as ShowFlow>::Press)> {
+        Vec::new()
+    }
+
+    /// The ways on whose label carries a value ("Unlock {vault}"), before those of
+    /// [`ShowFlow::ways_on`] and drawn as they are.
+    fn ways_named(
+        &self,
+        _at: Self::Step,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Vec<(Text, <Self as ShowFlow>::Press)> {
         Vec::new()
     }
 
@@ -924,15 +941,15 @@ where
         }) | (u32::from(inner.face(at)) << 16),
     };
     let mut card = inner.card(view, show);
-    let ways = inner.ways_on(at, view, show);
+    let named = inner.ways_named(at, view, show).into_iter();
+    let fixed = inner.ways_on(at, view, show).into_iter();
+    let ways: Vec<_> = named
+        .map(|(label, press)| (Shown::made(label), press))
+        .chain(fixed.map(|(label, press)| (Shown::plain(label), press)))
+        .map(|(label, press)| ButtonModel::new(label, Style::Tonal, own(press)))
+        .collect();
     if !ways.is_empty() {
-        card.0.push(Block::Buttons(
-            ways.into_iter()
-                .map(|(label, press)| {
-                    ButtonModel::new(Shown::plain(label), Style::Tonal, own(press))
-                })
-                .collect(),
-        ));
+        card.0.push(Block::Buttons(ways));
     }
     let mut model = FlowModel::new(
         heading,
@@ -945,7 +962,9 @@ where
     );
     // The bar's way back is named after the step before (FLOW-CONTAINER §2); the first step's
     // leaves the flow, named as the page's own.
-    if let Some(before) = inner.before(at, &steps.list) {
+    if let Some(words) = inner.back_says() {
+        model = model.with_before(Shown::plain(words), Shown::plain(words));
+    } else if let Some(before) = inner.before(at, &steps.list) {
         let link = crate::way_back(shown(inner.title(before, show)), (), show);
         model = model.with_before(link.name, link.phrase);
     }

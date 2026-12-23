@@ -20,6 +20,12 @@ mod mode_sheet;
 // Marked again so the layer lint reads it as test-only: it presses Convert's ways in.
 #[cfg(test)]
 mod convert_practice;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod codex32_correct;
+// Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
+#[cfg(test)]
+mod codex32_make_the_rest;
 mod create_codex32;
 // Marked again so the layer lint reads it as test-only: it presses Add a key's ways in.
 #[cfg(test)]
