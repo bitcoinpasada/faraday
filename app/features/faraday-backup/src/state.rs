@@ -391,6 +391,11 @@ impl BackUp {
         self.boarded.set(true);
     }
 
+    /// Whether the quick paper backup under way was made the board's.
+    pub(crate) fn boarded(&self) -> bool {
+        *self.boarded
+    }
+
     /// A vault keeps the wallet's plan for the other key order, which it does not read.
     pub(crate) fn other_order(&self) -> bool {
         *self.other_order
@@ -530,6 +535,11 @@ impl BackUp {
         let kept = crate::plan::kept(cx.compute, &cx.view, &w.policy, &self.shape);
         self.other_order.set(kept.other_order);
         self.plans_differ.set(kept.differ);
+    }
+
+    /// Whether Back up is open on wallet `id`.
+    pub fn is_on(&self, id: WalletId) -> bool {
+        self.wallet() == Some(id)
     }
 
     pub(crate) fn wallet(&self) -> Option<WalletId> {

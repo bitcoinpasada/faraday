@@ -16,6 +16,14 @@ use crate::{Entry, Kind, Step};
 /// What a flow's `update` takes: the runner's messages and the flow's own.
 pub type Msg = FlowMsg<Step, Own>;
 
+/// Whether `msg`, sent with a stick in, waits under the Pull sheet until it is out (F357 point 2):
+/// **Make {vault}**, pressed or sent by the flow once the last stick is bound (`main`'s "Pull the
+/// stick to create the vault").
+#[must_use]
+pub fn waits_for_the_stick(msg: &Msg) -> bool {
+    matches!(msg, FlowMsg::Own(Own::Create(_)))
+}
+
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
@@ -44,6 +52,10 @@ pub enum Own {
     /// this kind known by these bytes (a GPG fingerprint, a Secure Boot owner GUID) is shown on
     /// its step, and its page opens. Nothing where no flow here made it.
     Resume(Kind, Vec<u8>),
+    /// **Continue the backup of {key}** on Home or in the session pane: the wallet's flow that
+    /// keeps the key of this fingerprint held is shown on its step, and its page opens. Nothing
+    /// where none does.
+    ResumeHeld(faraday_bip::keys::Fingerprint),
     /// **Resume** on the session pane's row of a backup left: the wallet's (true) or the key's from
     /// Tools (false) is shown on its step, and its page opens.
     ShowLeft(bool),

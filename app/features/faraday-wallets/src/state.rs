@@ -143,6 +143,27 @@ impl State {
         for h in &mut self.cards.held {
             h.backup = read(&h.policy);
         }
+        // A sheet on a thing the plan no longer keeps goes with it.
+        let gone = self.chart.as_ref().is_some_and(|c| {
+            let kept = |at, what: Option<_>| {
+                self.backup(c.wallet)
+                    .and_then(|b| b.spot(at))
+                    .is_some_and(|s| what.is_none_or(|w| s.things.iter().any(|t| t.what == w)))
+            };
+            match &c.field {
+                Field::Node(at) => !kept(*at, None),
+                Field::Line(at, what) => !kept(*at, Some(*what)),
+                Field::Marked(at, what) => !kept(*at, *what),
+                Field::VaultName(v) => !kept(faraday_plan::At::Vault(*v), None),
+                Field::Key(fp) => self
+                    .backup(c.wallet)
+                    .is_none_or(|b| b.seed_here(*fp).is_none()),
+                Field::Holder(_) | Field::Passphrase { .. } => false,
+            }
+        });
+        if gone {
+            self.chart_close();
+        }
     }
 
     /// Wallet `id`'s backup as an open vault's plan keeps it; `None` where none does or the
@@ -365,6 +386,7 @@ impl State {
         }
         self.checks_begun = ticket;
         open.checking = Some(ticket);
+        open.matched = None;
         Some((ticket, open.pass.take()))
     }
 
@@ -386,21 +408,32 @@ impl State {
     pub(crate) fn chart_check_end(
         &mut self,
         ticket: u32,
+        matched: Option<bool>,
     ) -> Option<(WalletId, [u8; 4], Vec<crate::chart::Thing>)> {
         let open = self.chart.as_mut()?;
         if open.checking != Some(ticket) {
             return None;
         }
         open.checking = None;
+        open.matched = matched;
         match &open.field {
             Field::Passphrase { key, things } => Some((open.wallet, *key, things.clone())),
-            Field::Holder(_) | Field::VaultName(_) => None,
+            Field::Holder(_)
+            | Field::VaultName(_)
+            | Field::Node(_)
+            | Field::Line(..)
+            | Field::Marked(..) => None,
         }
     }
 
     /// The chart's open field and its wallet.
     pub(crate) fn chart(&self) -> Option<(WalletId, &Field)> {
         self.chart.as_ref().map(|c| (c.wallet, &c.field))
+    }
+
+    /// The chart's open passphrase field and what its last check found.
+    pub(crate) fn chart_pass(&self) -> Option<(&faraday_pass_field::State, Option<bool>)> {
+        self.chart.as_ref().map(|c| (&c.pass, c.matched))
     }
 
     /// The name typed into the chart's open name field, for a holder or a vault.

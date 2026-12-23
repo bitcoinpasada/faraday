@@ -831,6 +831,15 @@ pub enum NoteEdit {
         /// The date of the check.
         date: Text,
     },
+    /// A key's holder said its backup was checked, on this date.
+    KeyChecked([u8; 4], Text),
+    /// Things of the map lost or exposed, over the mark each had.
+    Marked {
+        /// The things marked.
+        things: Vec<(faraday_plan::At, faraday_plan::What)>,
+        /// How.
+        mark: faraday_plan::Mark,
+    },
     /// The holder's name of a key; empty takes it away.
     Holder([u8; 4], Text),
     /// The plan's vault's name; empty takes it away.
@@ -1027,6 +1036,9 @@ pub enum PlanRefusal {
     Unwritable,
     /// A vault keeps the wallet's plan for the other key order: nothing is written over it.
     OtherOrder,
+    /// A date asked of a copy of the vault that is not the current one: it would live only there,
+    /// so nothing is written (`docs/BACKUP-FLOW.md` §18.3).
+    NotCurrent,
     /// The record does not fit: the one kept stays.
     NoRoom,
     /// Memory is short for the count that says whether it fits, or for the seal where that needs

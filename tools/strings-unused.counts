@@ -5,15 +5,15 @@ address_check 1
 backups 2
 bip85 14
 boot_import 1
-codex32 47
-common 173
+codex32 44
+common 171
 compact 63
 compare 0
 create 0
 decode 5
 explore 7
 forms 19
-glance 122
+glance 79
 gpg 5
 invoice 3
 keygen 81
@@ -25,7 +25,7 @@ plan 2
 psbt_refusal 16
 samples 1
 scan 4
-screens_backup 72
+screens_backup 64
 screens_create 13
 screens_entry 21
 screens_files 80

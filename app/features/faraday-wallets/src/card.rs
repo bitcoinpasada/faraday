@@ -91,7 +91,7 @@ fn offers<'s>(
     w: &WalletView,
     built: Ways,
     (ready, loaded): (Ready, &[Fingerprint]),
-    waits: bool,
+    (waits, part_way): (bool, bool),
     s: &'s Strings,
 ) -> Vec<OfferModel<'s, Press>> {
     let wallet = w.id;
@@ -141,7 +141,13 @@ fn offers<'s>(
         list.push(row(Act::AddKey, s.wallets_add_a_key, Icon::Keys));
     }
     if built.backup {
-        list.push(row(Act::BackUp, s.wallets_back_up, Icon::Shield));
+        // A backup left part way is offered as such.
+        let label = if part_way {
+            s.backup_flow_continue
+        } else {
+            s.wallets_back_up
+        };
+        list.push(row(Act::BackUp, label, Icon::Shield));
     }
     if built.check_address {
         list.push(row(
@@ -224,7 +230,13 @@ fn card<'s>(
         lines,
         offers: Some((
             Shown::plain(s.wallets_what_you_can_do),
-            offers(w, built, (ready, loaded), waits, s),
+            offers(
+                w,
+                built,
+                (ready, loaded),
+                (waits, view.facts.backups.part_way(w)),
+                s,
+            ),
         )),
         signatures: Some(Signatures {
             needed: need_n,
@@ -409,7 +421,43 @@ fn chart<'s>(
                     Offered::No
                 });
                 lines.push(name);
+                if keep {
+                    let mut check =
+                        LineModel::label(Shown::plain(s.glance_sheet_mark_checked), Role::Primary);
+                    check.press = Some(gate(
+                        state,
+                        view,
+                        Press::KeyChecked {
+                            wallet: w.id,
+                            key: f.0,
+                        },
+                    ));
+                    lines.push(check);
+                }
             }
+            if let Some(f) = fp {
+                lines.extend(crate::node_sheet::key_lines(state, view, w, f, s));
+            }
+            // A key here whose seed the plan backs up opens its sheet. One held here is never
+            // ticked, so its node has no other press.
+            let press = fp
+                .filter(|f| {
+                    tick.is_none()
+                        && state
+                            .backup(w.id)
+                            .is_some_and(|b| b.seed_here(f.0).is_some())
+                })
+                .map(|f| {
+                    let field = crate::Field::Key(f.0);
+                    gate(
+                        state,
+                        view,
+                        Press::Chart {
+                            wallet: w.id,
+                            field,
+                        },
+                    )
+                });
             NodeModel {
                 title: Shown::made(Text::fill(
                     s.glance_key_fingerprint,
@@ -418,7 +466,7 @@ fn chart<'s>(
                 tag: None,
                 lines,
                 button: None,
-                press: None,
+                press,
                 tick,
             }
         })
@@ -439,7 +487,7 @@ fn chart<'s>(
 
 /// The interval wallet `id`'s places are checked within: 12 months, or the margin of its
 /// shortest relative wait where that is shorter (`docs/BACKUP-FLOW.md` §18.3).
-fn interval(state: &State, id: WalletId) -> Interval {
+pub(crate) fn interval(state: &State, id: WalletId) -> Interval {
     state
         .waits(id)
         .map_or_else(|| Interval::of(None), |w| w.interval())
@@ -449,7 +497,7 @@ fn interval(state: &State, id: WalletId) -> Interval {
 /// place (a vault, the files, the software and a seed on its own device are never checked here)
 /// or a place that keeps nothing to check. A part or share of a set is never marked checked
 /// (F276), so it counts for no age.
-fn age_of(spot: &Spot, today: &str, iv: Interval) -> Option<NodeAge> {
+pub(crate) fn age_of(spot: &Spot, today: &str, iv: Interval) -> Option<NodeAge> {
     if !matches!(spot.at, At::Place(_) | At::Stick(..)) {
         return None;
     }
@@ -464,7 +512,7 @@ fn age_of(spot: &Spot, today: &str, iv: Interval) -> Option<NodeAge> {
 
 /// The name a node of the backup row goes by: the place's or the vault's name the plan keeps,
 /// else its number.
-fn spot_name(b: &Backup, at: At, medium_cap: &str, s: &Strings) -> Text {
+pub(crate) fn spot_name(b: &Backup, at: At, medium_cap: &str, s: &Strings) -> Text {
     match at {
         At::Place(p) | At::Stick(p, _) => b.place_name(p).map_or_else(
             || Text::fill(s.glance_place, &[&faraday_text::text!("{}", p + 1)]),
@@ -574,7 +622,16 @@ fn backup_row<'s>(
                 )),
                 lines,
                 button: None,
-                press: None,
+                press: (spot.at != At::Away).then(|| {
+                    gate(
+                        state,
+                        view,
+                        Press::Chart {
+                            wallet: w.id,
+                            field: crate::Field::Node(spot.at),
+                        },
+                    )
+                }),
                 tick: None,
             }
         })

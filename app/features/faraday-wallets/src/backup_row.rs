@@ -16,7 +16,8 @@ use faraday_kernel::View;
 use faraday_kernel::session::WaitingItem;
 use faraday_plan::kept::{Described, answers_in_order, note_in_order, reads_for};
 use faraday_plan::{
-    AloneKind, Answers, At, Mapped, Mark, Note, Seed, Shape, Tag, What, alone_on, is_part,
+    AloneKind, Answers, At, Follows, Item, Mapped, Mark, Note, Seed, Shape, Tag, What, alone_on,
+    checklist_on, follows_on, is_part,
 };
 use faraday_strings::EN;
 use faraday_text::{Text, text};
@@ -70,15 +71,41 @@ pub(crate) struct Backup {
     pub(crate) places: Vec<Text>,
     /// The name the plan's notes keep for each vault.
     pub(crate) vaults: Vec<(usize, Text)>,
+    /// The date each key's holder last said its backup was checked; empty with no date.
+    pub(crate) keys: Vec<([u8; 4], Text)>,
+    /// What follows from all that is marked lost or exposed; `None` while nothing is.
+    pub(crate) follows: Option<Follows>,
+    /// What the plan's checklist asks for: a way to an item is offered only where it is on it.
+    pub(crate) items: Vec<Item>,
 }
 
 impl Backup {
+    /// The place among the plan's seeds of the key with this fingerprint, where the key is here.
+    pub(crate) fn seed_here(&self, fp: [u8; 4]) -> Option<usize> {
+        let i = self.seeds.iter().position(|f| f.0 == fp)?;
+        self.shape.seeds.get(i)?.here.then_some(i)
+    }
+
     /// The name of place `p`: the one the plan keeps, else none.
     pub(crate) fn place_name(&self, p: usize) -> Option<&str> {
         self.places
             .get(p)
             .map(|n| n.trim())
             .filter(|n| !n.is_empty())
+    }
+
+    /// The node at `at`.
+    pub(crate) fn spot(&self, at: At) -> Option<&Spot> {
+        self.spots.iter().find(|s| s.at == at)
+    }
+
+    /// The last date the holder of key `fp` said its backup was checked.
+    pub(crate) fn key_checked(&self, fp: [u8; 4]) -> Option<&Text> {
+        self.keys
+            .iter()
+            .rev()
+            .find(|(f, _)| *f == fp)
+            .map(|(_, d)| d)
     }
 
     /// The name of vault `v`: the one the plan's notes keep, else none.
@@ -293,12 +320,31 @@ fn mapped(
             _ => None,
         })
         .collect();
+    let keys = notes
+        .iter()
+        .filter_map(|n| match n {
+            Note::KeyChecked(fp, d) => Some((*fp, d.clone())),
+            _ => None,
+        })
+        .collect();
+    let marks: Vec<(At, What, Mark)> = notes
+        .iter()
+        .filter_map(|n| match n {
+            Note::Marked(at, w, m) => Some((*at, *w, *m)),
+            _ => None,
+        })
+        .collect();
+    let follows = (!marks.is_empty()).then(|| follows_on(&shape, a, &m, &marks));
+    let items = checklist_on(&shape, a, &m);
     Backup {
+        items,
         shape,
         seeds,
         spots,
         places,
         vaults,
+        keys,
+        follows,
     }
 }
 

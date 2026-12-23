@@ -108,6 +108,12 @@ fn a_cosigner_carried_across_a_move_opens_make_a_new_wallet() {
 /// Make a new wallet on Check of the two-key wallet it has just added.
 fn wallet_made(cx: &Ctx<'_>, held: &super::Held) -> State {
     let mut state = Wallets::start(&mut Carried::empty(), cx).0;
+    make_wallet(&mut state, cx, held);
+    state
+}
+
+/// The two-key wallet made on `state`, whose Make a new wallet asks its first question.
+fn make_wallet(state: &mut State, cx: &Ctx<'_>, held: &super::Held) {
     let kind = faraday_create::Press::Kind(faraday_create::NewKind::Multi.index());
     for m in [
         vault_no(),
@@ -115,17 +121,38 @@ fn wallet_made(cx: &Ctx<'_>, held: &super::Held) -> State {
         create(faraday_create::Press::N(-1)),
         Msg::Create(FlowMsg::Forward),
     ] {
-        let _ = settle(&mut state, m, cx);
+        let _ = settle(state, m, cx);
     }
     for slot in [0, 1] {
         let key = held.keys.info(usize::from(slot)).map(|k| k.fingerprint);
         let here = faraday_create::Press::SlotHere(slot, key.expect("a key"));
-        let _ = settle(&mut state, create(here), cx);
+        let _ = settle(state, create(here), cx);
     }
-    answering(&mut state, Msg::Create(FlowMsg::Forward), cx, || {
+    answering(state, Msg::Create(FlowMsg::Forward), cx, || {
         session::Done::AddWallet(Ok(WalletId::minted(0)))
     });
-    state
+}
+
+/// Invariant: Move the money on a wallet's chart opens Make a new wallet, and the wallet made there offers to move the first one's money, which opens Spend from a backup on it.
+/// Regression: Nothing told Make a new wallet whose money moves, so the wallet made to move it to never offered the move.
+/// Owner: app
+#[test]
+fn the_charts_move_of_the_money_ends_at_the_new_wallets_own() {
+    let held = spending();
+    let view = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+    let from = WalletId::minted(0);
+    let Route::To(begin) = wallets_out(faraday_wallets::Out::MoveMoney(from)) else {
+        panic!("the area begins it");
+    };
+    let outs = settle(&mut state, begin, &cx);
+    assert!(matches!(outs.as_slice(), [Out::Open(Page::Create)]));
+    make_wallet(&mut state, &cx, &held);
+    let moves = create(faraday_create::Press::MoveMoney);
+    assert!(Wallets::refuses(&state, &moves, &cx.view).is_none());
+    assert!(!settle(&mut state, moves, &cx).is_empty());
 }
 
 /// Invariant: Once Back up is begun on the wallet just made, from the wallet's page, from Make a new wallet's Check or from Restore's end card, Make a new wallet offers to take it back no more.

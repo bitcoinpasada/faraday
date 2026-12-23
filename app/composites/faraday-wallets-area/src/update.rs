@@ -46,6 +46,8 @@ pub enum Refusal {
 pub enum Told {
     /// I moved every coin's date was kept in the open vaults (`docs/BACKUP-FLOW.md` §18.4).
     CoinsMoved,
+    /// Mark checked's date was kept (`docs/BACKUP-FLOW.md` §18.3).
+    Checked,
 }
 
 /// What a child that is built does; a child that is not built does nothing.
@@ -139,19 +141,23 @@ impl Feature for Wallets {
             Msg::TickKey { wallet, key } => Effects::none().then(Msg::Wallets(
                 faraday_wallets::Msg::Press(faraday_wallets::Press::Tick { wallet, key }),
             )),
-            Msg::Notes(wallet, change) => notes(state, wallet, change, cx),
+            Msg::Notes(wallet, change) => crate::notes::notes(state, wallet, change, cx),
             // A note no vault kept is said, a vault that refused it as well: the chart offers a
             // holder's name only with a vault open, so it is not dropped quietly.
             Msg::Noted(_, Err(why)) => Effects::none().note(Refusal::PlanNotSaved(why)),
-            // The coins' date kept: said, as a check's is not.
-            Msg::Noted(true, Ok(())) => Effects::none().note(Told::CoinsMoved),
-            Msg::Noted(false, Ok(())) => Effects::none(),
+            Msg::Noted(noting, Ok(())) => crate::notes::noted(state, noting, cx),
             Msg::CreateFrom(id) if built::CREATE => Effects::none()
                 .then(Msg::Create(faraday_kernel::FlowMsg::Own(
                     faraday_create::Own::From(id),
                 )))
                 .out(Out::Open(Page::Create)),
             Msg::CreateFrom(_) => Effects::none(),
+            Msg::MoveMoneyFrom(id) if built::CREATE => Effects::none()
+                .then(Msg::Create(faraday_kernel::FlowMsg::Own(
+                    faraday_create::Own::MoveFrom(id),
+                )))
+                .out(Out::Open(Page::Create)),
+            Msg::MoveMoneyFrom(_) => Effects::none(),
             Msg::CreateOn(kind) if built::CREATE => Effects::none()
                 .then(Msg::Create(faraday_kernel::FlowMsg::Own(
                     faraday_create::Own::OpenOn(kind),
@@ -320,6 +326,18 @@ impl Feature for Wallets {
                     ))),
                     // quiet: the key or its wallets left since the details were drawn.
                     None => Effects::none(),
+                }
+            }
+            Msg::FinishKey(key) => {
+                let fp = cx.view.session.key(key).map(|k| k.fingerprint);
+                if let Some(fp) = fp.filter(|&f| state.backup_flow.inner().shows_held(f)) {
+                    Effects::none().then(Msg::BackupFlow(FlowMsg::Own(
+                        faraday_backup_flow::Own::ResumeHeld(fp),
+                    )))
+                } else if crate::flows::wallet_for_key(key, &cx.view).is_some() {
+                    Effects::none().then(Msg::BackUpKey(key))
+                } else {
+                    Effects::none().out(Out::Open(Page::WalletsStart))
                 }
             }
             Msg::Released => Effects::none(),
@@ -585,6 +603,7 @@ impl Feature for Wallets {
             | Msg::Notes(..)
             | Msg::Noted(..)
             | Msg::CreateFrom(_)
+            | Msg::MoveMoneyFrom(_)
             | Msg::CreateOn(_)
             | Msg::SpendFrom(_)
             | Msg::SpendSeed(_)
@@ -609,6 +628,7 @@ impl Feature for Wallets {
             | Msg::SlotPart(..)
             | Msg::Checked(_)
             | Msg::BackUpKey(_)
+            | Msg::FinishKey(_)
             | Msg::Released
             | Msg::BackedUp
             | Msg::Press(_)
@@ -729,45 +749,6 @@ fn shown(state: &mut State, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Effects::none()
         }
     }
-}
-
-/// The chart's change to a wallet's notes, asked of the vault owner, which writes it into each
-/// open vault that keeps the wallet's plan. Nothing where the wallet is gone.
-fn notes(
-    state: &State,
-    wallet: faraday_kernel::WalletId,
-    change: faraday_wallets::NoteChange,
-    cx: &Ctx<'_>,
-) -> Effects<Msg, Out> {
-    use faraday_kernel::vaults::{NoteEdit, Plan, PlanChange, PlanNotes};
-    use faraday_wallets::NoteChange as N;
-    let Some(w) = cx.view.session.wallet(wallet) else {
-        return Effects::none();
-    };
-    let edit = match change {
-        N::Check { things, date } => NoteEdit::Check { things, date },
-        N::Holder(fp, name) => NoteEdit::Holder(fp, name),
-        N::VaultName(v, name) => NoteEdit::VaultName(v, name),
-        N::Moved(date) => NoteEdit::Moved(date),
-    };
-    let moved = matches!(edit, NoteEdit::Moved(_));
-    // The plan the chart shows, for a wallet no open vault keeps one of: its Backups record's.
-    let id = w.policy.id().to_hex();
-    let plan = state
-        .backups_list
-        .area()
-        .records()
-        .iter()
-        .find(|r| *r.id == *id)
-        .filter(|r| !r.answers.is_empty())
-        .and_then(|r| faraday_backup::recorded_plan(&cx.view, wallet, &r.answers))
-        .map(Box::new);
-    let change = PlanChange::Notes(Box::new(PlanNotes {
-        policy: w.policy.clone(),
-        edit,
-        plan,
-    }));
-    Effects::none().change(Plan(Box::new(change)), moved, Msg::Noted)
 }
 
 /// The device check's answer, given to the child that asked; a child that does not show a secret
@@ -951,6 +932,7 @@ pub(crate) fn wallets_out(out: faraday_wallets::Out) -> Route<Msg, Out> {
         // quiet: a stale press of Back up where it is not built, which is not drawn.
         W::BackUp(_) | W::FinishBackup(_) => Route::Drop,
         W::NewFrom(wallet) => Route::To(Msg::CreateFrom(wallet)),
+        W::MoveMoney(wallet) => Route::To(Msg::MoveMoneyFrom(wallet)),
         W::SpendFrom(wallet) if built::SPEND_BACKUP => Route::To(Msg::SpendFrom(wallet)),
         W::SpendFrom(_) => Route::Up(Out::Go(faraday_kernel::Tool::Sign)),
         W::Code(of, text) => Route::Up(Out::Code(of, text)),
@@ -1311,6 +1293,8 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
         B::Code(of, text) => Route::Up(Out::Code(of, text)),
+        B::LockAsk => Route::Up(Out::LockAsk),
+        B::PowerOff => Route::Up(Out::PowerOff),
         // The checklist's Make it and Make them: Public files makes the item's files.
         B::MakeFiles {
             wallet,

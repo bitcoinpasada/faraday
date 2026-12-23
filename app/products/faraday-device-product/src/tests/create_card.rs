@@ -345,4 +345,5 @@ fn a_single_keys_words_are_rolled_on_the_cards_dice_pad() {
         text.contains(s.wallet_done_back_up_now),
         "Check opens on Back up now: {text}"
     );
+    assert!(text.contains(s.wallet_done_not_made), "{text}");
 }

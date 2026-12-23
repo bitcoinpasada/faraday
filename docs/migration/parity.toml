@@ -654,6 +654,36 @@ held = "gone: a wording fix of one string; next's spend_backup_lock_faraday (cor
 commit = "2c1b52674"
 held = "gone: next keeps the backup's marks in the session, never in a record read back, and past the lock Paper takes nothing (faraday-backup board `takes` and `movable`), so a code is put on Paper only before the lock, where Back up's set_answers makes a code moved onto Paper with a camera listed to check again (tests/kef_paper.rs, main 8e4ad5d5a)"
 
+# The backup board's item chips were one row too short, so their dots and x were hard to press.
+[[fix]]
+commit = "8ec2a9ff1"
+held = "read: kit/faraday-organisms/src/board.rs, `chip_size` and `marks`: a chip's row is `TOUCH.max(..)` tall whatever it holds, and its dots and its x each take a press the whole of that row's height"
+
+# The board's chips set Whole, a vault and the software in the body type, unlike Material's chips and the fingerprints beside them.
+[[fix]]
+commit = "95a1e38cd"
+held = "read: kit/faraday-organisms/src/board.rs, `chip` and `vault_box`: every chip's name is drawn by the one `text_fit_as` in LABEL_L, whatever the thing is, and a vault's head in LABEL_L too"
+
+# On windows wider than 1600 dp, opening the board's card made Back up and a wallet's backup flow jump.
+[[fix]]
+commit = "0b669e128"
+held = "gone: a flow on next draws one step at a time, so no card stands beside the board to be moved by it, and a flow with one wide step stands every step's card at the same left edge (kit/faraday-templates/src/flow.rs `wide`: `MARGIN_WIDE`, and panes.rs `at_edge`). The wallet's backup flow holds no board and stands in the reading column on every step"
+
+# Three places decided what to show by reading displayed English text: the backup chart's spot colour, the wallet card's source tag, and Family's route.
+[[fix]]
+commit = "523ad2e6e"
+held = "compiler: what a place gives alone carries its `AloneKind` beside its line (faraday-plan's `Alone`), which the board's tone is matched from, and a wallet carries a `WalletSource` (faraday-kernel), which Spend from a backup's route is matched from; the kit's models take words already made and give none back"
+
+# A place card on the backup board, and a wallet-card chart spot, said "Nothing" where the finder can neither see the balance nor spend.
+[[fix]]
+commit = "6bc0f5bcf"
+held = "read: core/faraday-plan/src/lib.rs, `Alone::parts` and `Alone::balance_tag`: the state that gives neither reads `plan_nothing`, whose words are Cannot see balance; a place's tags on the board are made from it alone (faraday-board's `facts`)"
+
+# On the wide layout a stepper's long label ("How many strings of ... are there?") ran under the - and + buttons, so part of it could not be read or pressed.
+[[fix]]
+commit = "7f4a3fa23"
+held = "read: kit/faraday-atoms/src/stepper.rs, `Ui::stepper`, which draws every stepper: on the wide layout the buttons start at the larger of the usual column and the label's own width and a gap, and on a small panel the label is fitted to the room before them"
+
 # A word grid showed a caret in every empty cell after the one being typed into.
 [[fix]]
 commit = "1761268bd"
@@ -1412,11 +1442,6 @@ held = "read: adapters/faraday-storage/src/memory.rs, `cgroup_free_mib` and `ava
 commit = "74cd78c7d"
 held = "read: adapters/faraday-scanner/src/lib.rs, `Scanner::stop` and `look_until`: `halt.store` before the thread is joined, and `image.set_stop` handing the reader that flag"
 
-# At 480 wide with a stick in, Select all and the summary sat ahead of the file rows.
-[[fix]]
-commit = "f8df51208"
-held = "read: app/composites/faraday-files-area/src/present.rs, the In Faraday rows: `summary_last` (a stick in on a compact window) keeps the summary's section back and adds it after the file rows"
-
 # Secrets on show were hidden by separate code paths, so some stayed on after a Lock or the idle warning.
 [[fix]]
 commit = "bfa09c241"
@@ -1442,35 +1467,30 @@ held = "gone: a key, a wallet and a file are named by a handle that a removal ne
 commit = "f537c3ffa"
 held = "gone: the Lock sheet's way out is Cancel alone (faraday-power's `present`), which puts the sheet away and wipes nothing"
 
-# The backup board's item chips were one row too short, so their dots and x were hard to press.
+# At 480 wide with a stick in, Select all and the summary sat ahead of the file rows.
 [[fix]]
-commit = "8ec2a9ff1"
-held = "read: kit/faraday-organisms/src/board.rs, `chip_size` and `marks`: a chip's row is `TOUCH.max(..)` tall whatever it holds, and its dots and its x each take a press the whole of that row's height"
+commit = "f8df51208"
+held = "read: app/composites/faraday-files-area/src/present.rs, the In Faraday rows: `summary_last` (a stick in on a compact window) keeps the summary's section back and adds it after the file rows"
 
-# The board's chips set Whole, a vault and the software in the body type, unlike Material's chips and the fingerprints beside them.
+# A tick press on a chart sheet closed it on a one-column layout.
 [[fix]]
-commit = "95a1e38cd"
-held = "read: kit/faraday-organisms/src/board.rs, `chip` and `vault_box`: every chip's name is drawn by the one `text_fit_as` in LABEL_L, whatever the thing is, and a vault's head in LABEL_L too"
+commit = "278d951d8"
+held = "gone: the chart's ticks are on the wallet's card (faraday-wallets' card.rs), not on a sheet, so a tick has no sheet to close"
 
-# On windows wider than 1600 dp, opening the board's card made Back up and a wallet's backup flow jump.
+# A chart change or passphrase check pressed while the wallet's seeds loaded from a vault was dropped.
 [[fix]]
-commit = "0b669e128"
-held = "gone: a flow on next draws one step at a time, so no card stands beside the board to be moved by it, and a flow with one wide step stands every step's card at the same left edge (kit/faraday-templates/src/flow.rs `wide`: `MARGIN_WIDE`, and panes.rs `at_edge`). The wallet's backup flow holds no board and stands in the reading column on every step"
+commit = "2eeaa102a"
+held = "gone: a chart's change is asked of the vault owner and a passphrase check of the session, and neither loads a seed first (faraday-wallets-area's notes.rs, faraday-wallets' update.rs), so no load answers over it"
 
-# Three places decided what to show by reading displayed English text: the backup chart's spot colour, the wallet card's source tag, and Family's route.
+# Escape on a chart's sheet while the wallet's seeds loaded only closed the sheet, and the seeds joined the session.
 [[fix]]
-commit = "523ad2e6e"
-held = "compiler: what a place gives alone carries its `AloneKind` beside its line (faraday-plan's `Alone`), which the board's tone is matched from, and a wallet carries a `WalletSource` (faraday-kernel), which Spend from a backup's route is matched from; the kit's models take words already made and give none back"
+commit = "f1a755273"
+held = "gone: no sheet of the chart loads a wallet's seeds; Load from a vault is a press of the card, asked of the vaults on its own"
 
-# A place card on the backup board, and a wallet-card chart spot, said "Nothing" where the finder can neither see the balance nor spend.
+# Putting the keyboard away, or pressing the holder's field, closed the Chart sheet.
 [[fix]]
-commit = "6bc0f5bcf"
-held = "read: core/faraday-plan/src/lib.rs, `Alone::parts` and `Alone::balance_tag`: the state that gives neither reads `plan_nothing`, whose words are Cannot see balance; a place's tags on the board are made from it alone (faraday-board's `facts`)"
-
-# On the wide layout a stepper's long label ("How many strings of ... are there?") ran under the - and + buttons, so part of it could not be read or pressed.
-[[fix]]
-commit = "7f4a3fa23"
-held = "read: kit/faraday-atoms/src/stepper.rs, `Ui::stepper`, which draws every stepper: on the wide layout the buttons start at the larger of the usual column and the label's own width and a gap, and on a small panel the label is fitted to the room before them"
+commit = "f36ccb21d"
+held = "read: app/features/faraday-wallets/src/update.rs, `step`: a press on the name's field (`Press::ChartField`) changes nothing, the passphrase field's presses go to the field, and only Save, Cancel and Escape or an action of the sheet close it"
 
 # Backups' place rows were 28 units tall, below the touch target.
 [[fix]]

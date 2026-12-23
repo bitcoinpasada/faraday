@@ -15,6 +15,7 @@ mod boot_part_stick;
 mod checked_stick_sheet;
 mod fewest_sticks;
 mod files_on_sticks;
+mod first_vault_by_itself;
 mod gpg_key_made;
 mod gpg_restore;
 mod has_the_first_copy;

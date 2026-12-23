@@ -30,6 +30,14 @@ impl Old {
         }
     }
 
+    /// It leaves the plan `a` wherever it is kept.
+    pub(crate) fn leave(self, a: &mut Answers) {
+        match self {
+            Old::Part(i, fp) => a.destroy_kept(i, fp),
+            Old::Share(i, id, g, m) => a.destroy_kept_slip39(i, id, g, m),
+        }
+    }
+
     /// The kept old part or share `w` is, where it is one.
     fn of(w: What) -> Option<Old> {
         match w {
@@ -80,10 +88,7 @@ impl BackUp {
             return;
         }
         let mut a = self.answers().clone();
-        match old {
-            Old::Part(i, fp) => a.destroy_kept(i, fp),
-            Old::Share(i, id, g, m) => a.destroy_kept_slip39(i, id, g, m),
-        }
+        old.leave(&mut a);
         for p in places {
             self.note_edit(Edit::Drop(At::Place(p), old.what()));
         }

@@ -580,16 +580,35 @@ impl Restore {
         blocks
     }
 
-    /// The Done card: the wallet's name; its ways on are the template's (`ShowFlow::ways_on`).
+    /// The Done card: the wallet restored, by its name, what it was restored from and, where no
+    /// open vault keeps its plan, that its backup is not recorded here; its ways on are the template's (`ShowFlow::ways_on`).
     fn done_card<'s>(&'s self, view: &View<'s>, s: &'static Strings) -> Vec<Block<'s, Pressed>> {
         let Some(made) = self.made.as_ref() else {
             return vec![Block::Heading(Shown::plain(s.restore_make_the_wallet))];
         };
         let mut blocks = Vec::new();
         if let Some(w) = view.session.wallet(made.wallet) {
+            let name = faraday_present::pick::wallet_name(w, s);
+            blocks.push(Block::Good(CautionModel {
+                text: Shown::made(Text::fill(s.wallet_done_restored, &[name.as_str()])),
+                size: CautionSize::Body,
+            }));
+        }
+        blocks.push(Block::Fact {
+            label: Shown::plain(s.wallet_done_restored_from),
+            value: Shown::plain(if self.described.is_some() {
+                s.wallet_done_from_description
+            } else {
+                s.wallet_done_from_seeds
+            }),
+            mono: false,
+        });
+        // Its paper backup exists: only the app's record of it is missing, unless an open vault
+        // keeps the wallet's plan.
+        if view.vaults.kept_plan(made.wallet).is_none() {
             blocks.push(Block::Fact {
-                label: Shown::plain(s.restore_sources_wallet),
-                value: Shown::made(faraday_present::pick::wallet_name(w, s)),
+                label: Shown::plain(s.create_backup),
+                value: Shown::plain(s.wallet_done_not_recorded),
                 mono: false,
             });
         }

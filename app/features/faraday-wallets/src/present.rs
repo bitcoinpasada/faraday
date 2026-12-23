@@ -180,7 +180,7 @@ fn loose<'s>(state: &State, view: &View<'s>, s: &'s Strings) -> Vec<Face<'s, Pre
 }
 
 /// The offered press: the one gate decides (04 V11).
-fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
+pub(crate) fn gate(state: &State, view: &View<'_>, press: Press) -> Offered<Press> {
     offer::<Press, Wallets>(state, &Msg::Press(press.clone()), press, view)
 }
 

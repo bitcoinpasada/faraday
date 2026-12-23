@@ -115,6 +115,47 @@ pub fn recorded_plan(
     })
 }
 
+/// Costs a parse of each plan record of each open vault. The plan the open vaults keep for wallet
+/// `id` without the kept old part or share `old` the chart's I destroyed it names, in the form a
+/// save takes: each vault's names stay, and its notes on the part go (F285, `main`'s
+/// `chart_destroyed`). `None` where no open vault keeps a plan that reads, or it keeps no such
+/// part.
+pub fn without_old(
+    view: &View<'_>,
+    c: &Compute,
+    id: faraday_kernel::WalletId,
+    old: crate::Old,
+) -> Option<faraday_kernel::vaults::PlanSave> {
+    let wallet = view.session.wallet(id)?;
+    let mut shape = crate::shape::shape_of(view, wallet);
+    let stored = kept(c, view, &wallet.policy, &shape);
+    with_passphrases(&mut shape, &stored.pass);
+    let mut answers = stored.answers?;
+    let edits: Vec<faraday_plan::Edit> = crate::old::kept(&answers)
+        .into_iter()
+        .filter(|(o, _)| *o == old)
+        .map(|(_, p)| faraday_plan::Edit::Drop(faraday_plan::At::Place(p), old.what()))
+        .collect();
+    if edits.is_empty() {
+        return None;
+    }
+    old.leave(&mut answers);
+    Some(faraday_kernel::vaults::PlanSave {
+        wallet_text: String::from(&*wallet.policy.to_descriptor_checksummed()),
+        policy: wallet.policy.clone(),
+        held: Vec::new(),
+        shape,
+        medium: String::from(medium_cap(view.facts.medium)),
+        answers,
+        names: Vec::new(),
+        notes: None,
+        edits,
+        replaced: Vec::new(),
+        flow: Vec::new(),
+        left_out: Vec::new(),
+    })
+}
+
 /// The medium's name with a capital, as a plan keeps it for a place's name: public text.
 pub(crate) fn medium_cap(medium: faraday_port::values::Medium) -> &'static str {
     Words::of(&faraday_strings::EN, medium).cap()

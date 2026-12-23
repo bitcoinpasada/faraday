@@ -1280,7 +1280,7 @@ fn plan_change(
     match change {
         PlanChange::Save(save) => save_plan(state, &save, &ids, &keeps(state, &save.policy), cx),
         PlanChange::Notes(n) => {
-            let targets = keeps(state, &n.policy);
+            let mut targets = keeps(state, &n.policy);
             if targets.is_empty() {
                 // The plan the chart shows is saved with the note into the current vault.
                 let Some(mut save) = n.plan else {
@@ -1288,6 +1288,18 @@ fn plan_change(
                 };
                 save.notes = Some(plan::notes_of(&n.edit));
                 return save_plan(state, &save, &ids, &[], cx);
+            }
+            // A date is kept only in a current copy of a vault (`main`'s `chart_copy_not_current`).
+            if matches!(
+                n.edit,
+                vaults::NoteEdit::Check { .. }
+                    | vaults::NoteEdit::KeyChecked(..)
+                    | vaults::NoteEdit::Moved(_)
+            ) {
+                targets.retain(|&v| state.open.warned(v).is_none());
+                if targets.is_empty() {
+                    return Err(PlanRefusal::NotCurrent);
+                }
             }
             let mut made = Vec::new();
             for v in targets {

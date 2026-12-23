@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Losses, Notice,
-    Onward, Public, Reach, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Losses,
+    Notice, Onward, Public, Reach, StepFlow, Steps, View, Width,
 };
 
 use faraday_kernel::shared::Changed;
@@ -340,7 +340,11 @@ impl StepFlow for BackupFlow {
                 self.step = self.next_after(Step::Sticks);
                 self.live.enter();
                 self.open_card(self.step);
-                Ok(fx)
+                // Sent as the press is, so that it waits for the stick as the press does.
+                Ok(match self.first_to_make(&cx.view) {
+                    Some(v) => fx.then(FlowMsg::Own(Own::Create(v))),
+                    None => fx,
+                })
             }
             // **Lock and write**: the lock is asked of the session; the step does not change
             // here, the carry moves it on to Write (`reset_for_lock`).
@@ -619,6 +623,12 @@ impl BackupFlow {
             }
             return fx.out(Out::Open);
         }
+        if let Own::ResumeHeld(fingerprint) = &m {
+            if self.live.writing.is_none() && !self.resume_held(*fingerprint) {
+                return fx;
+            }
+            return fx.out(Out::Open);
+        }
         if let Own::ShowLeft(wallet) = m {
             // A write under way stays on show.
             if self.live.writing.is_none() {
@@ -725,6 +735,7 @@ impl BackupFlow {
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
+            | Own::ResumeHeld(_)
             | Own::ShowLeft(_)
             | Own::Wallet(_)
             | Own::Plan { .. }
@@ -878,6 +889,7 @@ fn gated(m: &Own) -> Gated {
         | Own::UseAnother
         | Own::Begin(_)
         | Own::Resume(..)
+        | Own::ResumeHeld(_)
         | Own::ShowLeft(_)
         | Own::Restore(_)
         | Own::RestoreRead(..)
