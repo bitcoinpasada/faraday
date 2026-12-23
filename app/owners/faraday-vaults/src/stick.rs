@@ -21,7 +21,7 @@ pub(crate) fn is_in(view: &View<'_>) -> bool {
 }
 
 /// Whether `msg` needs every stick out.
-pub(crate) fn waits(state: &State, msg: &Msg, view: &View<'_>) -> bool {
+pub(crate) fn waits(state: &State, msg: &Msg) -> bool {
     match msg {
         Msg::List(m) => faraday_vault_list::waits_for_the_stick(&state.list, m),
         Msg::Unlock(m) => faraday_vault_unlock::waits_for_the_stick(&state.unlock, m),

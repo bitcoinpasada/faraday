@@ -136,7 +136,7 @@ fn covered(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let stick = crate::stick::is_in(&cx.view);
-    if stick && crate::stick::waits(state, &msg, &cx.view) {
+    if stick && crate::stick::waits(state, &msg) {
         return crate::stick::hold(state, msg);
     }
     {

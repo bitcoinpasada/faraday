@@ -64,8 +64,7 @@ pub enum Out {
     /// **Sign with {key}**'s "Set the time": the settings owner's page, and back to the sheet
     /// with its files still ticked when it is done (F63).
     SetTimeAndBack,
-    /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
-    /// this ask is out.
+    /// The camera is asked for a public key's code: one read is filed in the Inbox.
     Scan(ScanFor),
     /// A revocation certificate, made or kept, offered to the Secret out sheet: moved, never
     /// copied. Withheld: whoever has it can revoke the key.
