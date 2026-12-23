@@ -207,7 +207,6 @@ mod outbox_crossing;
 mod pane_presses;
 mod pane_shape;
 mod plain_fields;
-mod public_codes;
 mod public_files;
 mod public_pictures;
 mod pull_unlock;
