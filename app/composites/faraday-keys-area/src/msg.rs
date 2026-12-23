@@ -61,10 +61,28 @@ pub enum Msg {
     Codex32ForWallet,
     /// Tools' SLIP-39 shares tile: New key opens on Make SLIP-39 shares.
     NewShares,
-    /// The worksheet begun for Make a new wallet went on with shares made by hand: it closes,
-    /// and Add a key opens on its codex32 form for the slot, its key going back as
-    /// `Out::SlotTyped`.
-    Codex32ByHand,
+    /// The worksheet went on with shares made by hand: it closes, and Add a key opens on its
+    /// codex32 form, Make the rest on with the Scheme card's strings in all. Begun for Make a new
+    /// wallet's slot, its key goes back as [`Msg::SlotHeld`]'s does.
+    Codex32ByHand {
+        /// The worksheet was begun for a wallet's slot.
+        slot: bool,
+        /// The strings in all.
+        n: u8,
+    },
+    /// Add a key's codex32 strings make more of their set: the worksheet opens on them, over New
+    /// key's page. Withheld: the strings are secrets.
+    #[withheld]
+    Codex32Given {
+        /// What they make.
+        kind: faraday_add_key::More,
+        /// The strings in all chosen before, 0 for none.
+        rest_n: u8,
+        /// The strings.
+        strings: Vec<faraday_bip::codex32::Codex32>,
+        /// The strongest mark they carry.
+        mark: Option<faraday_kernel::session::Mark>,
+    },
     /// New key opened for Make a new wallet's single key chose a way of adding a key already
     /// held: the worksheet begun for the slot closes, and Add a key opens for the slot on the
     /// form of this code, or on its Scan where none is given; its key goes back as

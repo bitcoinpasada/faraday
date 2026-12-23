@@ -11,6 +11,8 @@ mod check;
 mod correct_tests;
 mod electrum;
 mod model;
+#[cfg(test)]
+mod more_tests;
 mod msg;
 mod page;
 mod present;
@@ -27,7 +29,7 @@ use faraday_port::values::Anchor;
 pub use model::Model;
 pub use msg::{Added, Msg, Out, Press};
 pub use present::Said;
-pub use state::{Back, Begin, NoRoom, State};
+pub use state::{Back, Begin, More, NoRoom, State};
 pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
@@ -44,6 +46,12 @@ pub(crate) const SCROLL: Anchor = Anchor {
     n: 1,
 };
 
+/// The view of the worksheet of a string checked, which keeps where it was panned to.
+pub(crate) const CHECKED: Anchor = Anchor {
+    scope: "add_key.Entry",
+    n: 2,
+};
+
 /// The anchors of this feature's scopes.
 pub const ANCHORS: &[Anchor] = &[
     Anchor {
@@ -51,4 +59,5 @@ pub const ANCHORS: &[Anchor] = &[
         n: 0,
     },
     SCROLL,
+    CHECKED,
 ];

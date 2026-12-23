@@ -12,6 +12,7 @@ use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::xprv::{HexSeedRefusal, XprvFacts};
 use faraday_pass_field as pass;
 use faraday_text::secret::SecretText;
+use faraday_ways_in::check::Checking;
 use faraday_ways_in::correct::{Correction, Step};
 use faraday_ways_in::{self as ways, Clash, PartProblem, Parts};
 
@@ -127,6 +128,16 @@ impl Begin {
     }
 }
 
+/// What the codex32 form's strings make in place of loading the key (`docs/CODEX32.md` §8.1,
+/// §8.2), once `k` of them are typed.
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum More {
+    /// **Make the rest**: every string of the set not typed.
+    Rest,
+    /// **Add a share**: one more string, at an index asked for.
+    Share,
+}
+
 /// The last refusal, as a typed value; `present` words it (A30).
 pub(crate) enum Problem {
     /// Restore's slot does not take the key.
@@ -201,6 +212,16 @@ pub struct State {
     /// time the form opens, and the marks of the strings in that came by it.
     #[lock(typed)]
     pub(crate) correction: Correction,
+    /// **Check a string** on the codex32 form (`docs/CODEX32.md` §8.3): off when the form opens.
+    #[lock(typed)]
+    pub(crate) checking: Checking,
+    /// Make the rest or Add a share is pressed: the strings go to the worksheet, not into a key.
+    #[lock(session)]
+    pub(crate) making: Option<More>,
+    /// The strings in all Make the rest starts on, where Make codex32 shares' Scheme card chose it
+    /// for shares made by hand (`docs/CODEX32.md` §5.3); 0 where none was.
+    #[lock(session)]
+    pub(crate) rest_n: u8,
     /// The last string typed was in already, the same.
     #[lock(session)]
     pub(crate) already: bool,
@@ -262,6 +283,9 @@ impl State {
             parts: Parts::held(),
             clash: None,
             correction: Correction::new(),
+            checking: Checking::new(),
+            making: None,
+            rest_n: 0,
             already: false,
             problem: None,
             refused: false,
@@ -337,6 +361,13 @@ impl State {
     #[must_use]
     pub fn for_create(&self) -> bool {
         matches!(self.begun.back, Back::Create | Back::CreateSlot(_))
+    }
+
+    /// Whether Add a key was begun for the slot of a single key backed up as codex32 shares, which
+    /// takes a key made on the worksheet too.
+    #[must_use]
+    pub fn for_codex32_slot(&self) -> bool {
+        self.begun.back == Back::Create
     }
 
     /// Whether Add a key was begun for Child seeds: the key it adds is picked there.
@@ -436,6 +467,23 @@ impl State {
     /// Whether this form offers to correct a codex32 string: the codex32 form alone.
     pub(crate) fn corrects(&self) -> bool {
         self.form() == Form::Codex32
+    }
+
+    /// Whether the form offers to make more of the set the strings in are of.
+    pub(crate) fn offers_more(&self) -> bool {
+        self.corrects() && !self.checking.on() && self.parts.offers_more()
+    }
+
+    /// What the strings in make now in place of the key: pressed, and `k` of them typed.
+    pub(crate) fn makes(&self) -> Option<More> {
+        self.making
+            .filter(|_| self.corrects() && self.parts.makes_more())
+    }
+
+    /// Whether strings that make the key go on now. While more of the set is to be made they wait
+    /// for `k` typed: what the open vaults keep makes up a key's strings, not a worksheet's.
+    pub(crate) fn goes_on(&self) -> bool {
+        self.making.is_none() || !self.parts.offers_more() || self.parts.makes_more()
     }
 
     /// A field of the page has the keys by its own route: the line, the passphrase, or the grid
@@ -572,4 +620,4 @@ pub(crate) struct Sample {
 /// What a line on the xprv form says of itself (`faraday_keys::xprv::facts`).
 pub(crate) struct XprvRead(pub(crate) XprvFacts);
 
-plain_at_lock!(Problem, XprvRead, Sample);
+plain_at_lock!(Problem, XprvRead, Sample, More);

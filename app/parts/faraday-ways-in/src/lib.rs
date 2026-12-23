@@ -17,6 +17,7 @@
 #[global_allocator]
 static LEAK: faraday_leak_scan::Leak = faraday_leak_scan::Leak::new();
 
+pub mod check;
 pub mod correct;
 #[cfg(test)]
 mod correct_tests;

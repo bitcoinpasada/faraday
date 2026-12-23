@@ -9,7 +9,7 @@ use faraday_present::Pressed;
 use faraday_text::secret::SecretText;
 use faraday_ways_in as ways;
 
-use crate::state::Begin;
+use crate::state::{Begin, More};
 
 #[derive(Message)]
 /// What the feature's page sends.
@@ -65,6 +65,10 @@ pub enum Msg {
     /// on the Seed XOR form.
     #[withheld]
     SeedCode(Bytes),
+    /// Make the rest or Add a share is on, with the strings in all chosen before (0 for none): the
+    /// worksheet's shares made by hand are typed here, or its entries were let go for the strings
+    /// in, which go on at once.
+    Making(More, u8),
     /// The clipboard's answer to Paste words: the words are a secret, so the variant is withheld.
     #[withheld]
     Pasted(Ticket, Result<SecretText, Failure>),
@@ -135,6 +139,19 @@ pub enum Out {
     Added(Added),
     /// As [`Out::Added`], for the key slot (from 0) of Make a new wallet Add a key was begun for.
     AddedFor(u8, Added),
+    /// The `k` codex32 strings typed make more of their set in place of the key: the worksheet
+    /// opens on them. The strings are secrets.
+    #[withheld]
+    More {
+        /// What they make.
+        kind: More,
+        /// The strings in all chosen before, 0 for none.
+        rest_n: u8,
+        /// The strings.
+        strings: Vec<faraday_bip::codex32::Codex32>,
+        /// The strongest mark they carry (`docs/CODEX32.md` §8.4).
+        mark: Option<faraday_kernel::session::Mark>,
+    },
     /// **Import a key file**: the visit of the stick that is in, from this page.
     Stick,
     /// The Krux code form's way to a code: the parent opens the code's sheet over this page. The
@@ -193,6 +210,10 @@ pub enum Press {
     /// The correction of a codex32 string whose checksum fails (`docs/CODEX32.md` §8.4): the tick
     /// Suggest corrections, and what stands in place of the line while a correction is proposed.
     Correct(ways::correct::Press),
+    /// **Check a string** on the codex32 form, and its worksheet (`docs/CODEX32.md` §8.3).
+    Check(ways::check::Press),
+    /// **Make the rest** or **Add a share** on the codex32 form, pressed again to load the key.
+    More(More),
     /// The re-entry's field pressed: the changed boxes have the keys.
     Retype,
     /// Keep the codex32 string held at the index typed.

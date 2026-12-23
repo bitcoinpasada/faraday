@@ -66,6 +66,7 @@ impl Feature for Feat {
                 Some(form) => crate::add::part_of(state, form, &text, cx),
                 None => Effects::none(),
             },
+            Msg::Making(kind, n) => crate::add::making(state, kind, n, cx),
             Msg::SeedCode(code) => crate::add::seed_code(state, code, cx),
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
@@ -102,6 +103,10 @@ impl Feature for Feat {
             // A correction is of one visit: the tick is off when the form opens again, and what was
             // typed stays with the marks of the strings in.
             state.correction.leave();
+            // So is a check, and the string checked goes on leaving.
+            crate::add::adding_again(state, cx);
+            state.making = None;
+            state.rest_n = 0;
             state.ways.take_unreadable(false);
         }
         // Left for the spend it was begun for with a key refused or with nothing typed: a refused
@@ -169,6 +174,8 @@ impl Feature for Feat {
                 | Press::Scan
                 | Press::Stick
                 | Press::Correct(_)
+                | Press::Check(_)
+                | Press::More(_)
                 | Press::Retype
                 | Press::Keep
                 | Press::Replace
@@ -190,6 +197,7 @@ impl Feature for Feat {
             | Msg::Begin(_)
             | Msg::Pasted(..)
             | Msg::Form(_)
+            | Msg::Making(..)
             | Msg::FormKept(_)
             | Msg::Brought(_)
             | Msg::File(_)

@@ -6,6 +6,7 @@
 //! nothing out (A30).
 
 use faraday_bip::codex32::{CORRECTION_BOUND, Refusal as Decoded};
+use faraday_forms::Form;
 use faraday_kernel::session::Mark;
 use faraday_organisms::chart::LineModel;
 use faraday_organisms::content::Block;
@@ -35,6 +36,17 @@ fn warning<'s, A>(text: &'static str) -> Block<'s, A> {
         text: Shown::plain(text),
         size: CautionSize::Body,
     })
+}
+
+/// The keyboard of a form's line: the codex32 form's own, with `?` while corrections are
+/// suggested, else the one for any text.
+#[must_use]
+pub fn line_kind(c: &Correction, form: Form) -> KeyKind {
+    match form {
+        Form::Codex32 if c.takes_unreadable() => KeyKind::Codex32Unreadable,
+        Form::Codex32 => KeyKind::Codex32,
+        _ => KeyKind::Text,
+    }
 }
 
 /// The tick's row: **Suggest corrections**, ticked or not.

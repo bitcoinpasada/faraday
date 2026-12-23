@@ -79,7 +79,9 @@ impl Feature for Keys {
             Msg::KeyGen(FlowMsg::CancelSure) if built::KEYGEN && state.reopens.is_some() => {
                 let out = match state.reopens.take() {
                     Some(Reopens::Shares) => keygen_shares_out,
-                    Some(Reopens::Codex32Slot | Reopens::Codex32) | None => keygen_reopen_out,
+                    Some(Reopens::Codex32Slot | Reopens::Codex32 | Reopens::Given(..)) | None => {
+                        keygen_reopen_out
+                    }
                 };
                 route::<KeyGen>(&mut state.keygen, FlowMsg::CancelSure, cx).lift(Msg::KeyGen, out)
             }
@@ -113,6 +115,10 @@ impl Feature for Keys {
                 let again = match state.reopens.take() {
                     Some(Reopens::Shares) => Msg::NewShares,
                     Some(Reopens::Codex32) => Msg::NewCodex32,
+                    // Add a key still holds the strings: they are handed over again.
+                    Some(Reopens::Given(kind, n)) => {
+                        Msg::AddKey(faraday_add_key::Msg::Making(kind, n))
+                    }
                     Some(Reopens::Codex32Slot) | None => Msg::Codex32ForWallet,
                 };
                 route::<CodexShares>(&mut state.codex_shares, m, cx)
@@ -582,11 +588,56 @@ impl Feature for Keys {
                 let from = faraday_kernel::KruxFrom::Code(code);
                 scanned_key(state, Msg::OpenKrux(crate::KruxFor::AddKey, from), cx)
             }
-            Msg::Codex32ByHand => Self::update(
-                state,
-                Msg::SlotHeld(Some(faraday_forms::Form::Codex32.code())),
-                cx,
-            ),
+            Msg::Codex32ByHand { slot, n } => {
+                let code = faraday_forms::Form::Codex32.code();
+                let open = if slot {
+                    Msg::SlotHeld(Some(code))
+                } else {
+                    Msg::OpenAddKey(code)
+                };
+                let fx = Self::update(state, open, cx);
+                let rest = faraday_add_key::Msg::Making(faraday_add_key::More::Rest, n);
+                // quiet: no string is in yet, so nothing goes on.
+                let _ = route::<AddKey>(&mut state.add_key, rest, cx);
+                fx
+            }
+            // The worksheet holds entries: it asks before they go, over New key's page, and its
+            // Discard takes the strings from Add a key again.
+            Msg::Codex32Given { kind, rest_n, .. }
+                if built::CODEX_SHARES && state.codex_shares.holds_entries() =>
+            {
+                state.reopens = Some(Reopens::Given(kind, rest_n));
+                state.codex_shares.keep();
+                route::<CodexShares>(&mut state.codex_shares, Sheet::Leave, cx)
+                    .lift(Msg::CodexShares, codex_shares_out)
+                    .out(Out::Open(Page::KeyGen))
+            }
+            Msg::Codex32Given {
+                kind,
+                rest_n,
+                strings,
+                mark,
+            } => when(built::KEYGEN && built::CODEX_SHARES, || {
+                // Begun for Make a new wallet, what the worksheet loads goes back to its slot.
+                let begin = faraday_codex_shares::Begin {
+                    for_wallet: state.add_key.for_codex32_slot(),
+                    ..codex_begin(state, cx)
+                };
+                let kind = match kind {
+                    faraday_add_key::More::Rest => faraday_codex_shares::Given::Rest,
+                    faraday_add_key::More::Share => faraday_codex_shares::Given::Add,
+                };
+                let given = Sheet::Given {
+                    kind,
+                    strings,
+                    mark,
+                    rest_n,
+                    begin,
+                };
+                route::<CodexShares>(&mut state.codex_shares, given, cx)
+                    .lift(Msg::CodexShares, codex_shares_out)
+                    .out(Out::Open(Page::KeyGen))
+            }),
             Msg::SlotHeld(form) => when(built::ADD_KEY, || {
                 // The worksheet begun for the slot is closed: what it held is dropped.
                 if built::CODEX_SHARES {
@@ -819,7 +870,8 @@ impl Feature for Keys {
             | Msg::OpenCodex32
             | Msg::Codex32ForWallet
             | Msg::NewShares
-            | Msg::Codex32ByHand
+            | Msg::Codex32ByHand { .. }
+            | Msg::Codex32Given { .. }
             | Msg::SlotHeld(_)
             | Msg::ForSpend { .. }
             | Msg::Dropped
@@ -1107,9 +1159,7 @@ fn codex_shares_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
         faraday_codex_shares::Out::Sample(sample) => Route::Up(Out::Sample(sample)),
         // Shares made by hand are typed whole on Add a key's codex32 form: the worksheet closes
         // and that form opens (`main`'s New key took the same step).
-        faraday_codex_shares::Out::ByHand => {
-            Route::To(Msg::OpenAddKey(faraday_forms::Form::Codex32.code()))
-        }
+        faraday_codex_shares::Out::ByHand(n) => Route::To(Msg::Codex32ByHand { slot: false, n }),
         // Done on the loaded key ends New key's flow too.
         faraday_codex_shares::Out::Done => Route::Up(Out::Leave(faraday_kernel::Ending::Finished)),
         // quiet: Cancel leaves New key on its Start card, and the key Lock in loaded is New
@@ -1137,7 +1187,7 @@ fn wallet_codex_out(out: faraday_codex_shares::Out) -> Route<Msg, Out> {
     match out {
         faraday_codex_shares::Out::Locked(made) => Route::Up(Out::Codex32Made(made)),
         // Shares made by hand are typed on Add a key's codex32 form, begun for the slot.
-        faraday_codex_shares::Out::ByHand => Route::To(Msg::Codex32ByHand),
+        faraday_codex_shares::Out::ByHand(n) => Route::To(Msg::Codex32ByHand { slot: true, n }),
         faraday_codex_shares::Out::Cancelled => {
             Route::Up(Out::Leave(faraday_kernel::Ending::Cancelled))
         }
@@ -1153,6 +1203,17 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::AddKey, gate))),
         A::Checked(key) => Route::Up(Out::Checked(key)),
         A::Stick => Route::Up(Out::Stick),
+        A::More {
+            kind,
+            rest_n,
+            strings,
+            mark,
+        } => Route::To(Msg::Codex32Given {
+            kind,
+            rest_n,
+            strings,
+            mark,
+        }),
         A::Krux(from) => Route::To(Msg::OpenKrux(crate::KruxFor::AddKey, from)),
         A::Unlock(file, name) => Route::Up(Out::Unlock(file, name)),
         A::Vaults => Route::Up(Out::Vaults),

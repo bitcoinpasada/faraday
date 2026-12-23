@@ -18,7 +18,9 @@
 //! Every secret here is held by a wiping type and nothing is `Clone` or `Debug`: the work set,
 //! the rolls, the strings made and typed in, the QR code, the string typed back.
 
-use faraday_bip::codex32::{Codex32, INDEX_ORDER, Length, MAX_SHARES, MAX_THRESHOLD, Scheme};
+use faraday_bip::codex32::{
+    Codex32, INDEX_ORDER, Length, MAX_SHARES, MAX_THRESHOLD, Scheme, symbol_char,
+};
 use faraday_codec::qr::QrMatrix;
 use faraday_crypto::work::Compute;
 use faraday_crypto::{Zeroize, Zeroizing};
@@ -31,7 +33,7 @@ use faraday_text::secret::SecretText;
 use crate::msg::Press;
 use crate::types::{
     Begin, CARDS, Card, Cell, DIE_SIZES, DiceChoice, DieRow, Given, Note, PANEL_MAX, SPLITS, Split,
-    Tab, Taken, WAYS, Way, char_of, step, symbol_of,
+    Tab, Taken, WAYS, Way, step, symbol_of,
 };
 use faraday_kernel::session::Mark;
 
@@ -444,7 +446,7 @@ impl Make {
     pub fn identifier(&self) -> Text {
         self.id[..usize::from(self.id_len)]
             .iter()
-            .map(|&v| char_of(v))
+            .map(|&v| char::from(symbol_char(v & 31)))
             .collect()
     }
 

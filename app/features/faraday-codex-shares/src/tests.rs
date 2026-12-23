@@ -603,10 +603,10 @@ fn entropy_by_hand_hands_over_once() {
     let way = s.make().way();
     assert_eq!(way, Way::Shares);
     let first = send(&mut s, Msg::Press(Press::Next), &view);
-    assert!(first.outs.iter().any(|o| matches!(o, Out::ByHand)));
+    assert!(first.outs.iter().any(|o| matches!(o, Out::ByHand(3))));
     assert!(s.make().by_hand() && s.make().work().is_none());
     let again = send(&mut s, Msg::Press(Press::Next), &view);
-    assert!(!again.outs.iter().any(|o| matches!(o, Out::ByHand)));
+    assert!(!again.outs.iter().any(|o| matches!(o, Out::ByHand(3))));
 }
 
 /// Locks the flow in on `view`: Lock in sends the session's `AddKey`, its answer carries the key

@@ -200,6 +200,24 @@ impl Parts {
         }
     }
 
+    /// Whether the codex32 strings in are of a split set, which **Make the rest** and **Add a
+    /// share** make more strings of (`docs/CODEX32.md` §8.1, §8.2).
+    #[must_use]
+    pub fn offers_more(&self) -> bool {
+        self.codex32.first().is_some_and(|c| c.threshold() >= 2)
+    }
+
+    /// Whether enough of a split set is typed to make more of it: `k` strings, the secret counting
+    /// as one and those the open vaults keep not at all.
+    #[must_use]
+    pub fn makes_more(&self) -> bool {
+        self.offers_more()
+            && self
+                .codex32
+                .first()
+                .is_some_and(|c| self.codex32.len() >= usize::from(c.threshold()))
+    }
+
     /// The threshold the strings in call for: the first string's `k`.
     #[must_use]
     pub fn threshold(&self, form: Form) -> Option<u8> {

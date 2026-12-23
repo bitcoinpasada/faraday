@@ -68,7 +68,8 @@ impl Feature for CodexShares {
                 {
                     Some(key) => Effects::none().change(
                         AddKey {
-                            key: KeyInput::Codex32(key),
+                            // The key says what the strings typed in carry (`docs/CODEX32.md` §8.4).
+                            key: KeyInput::Codex32(key).marked(state.make().mark()),
                             passphrase: None,
                         },
                         0u8,
@@ -154,9 +155,14 @@ impl Feature for CodexShares {
                 kind,
                 strings,
                 mark,
+                rest_n,
                 begin,
             } => {
-                state.put(Make::given(kind, strings, mark, begin));
+                let mut make = Make::given(kind, strings, mark, begin);
+                if rest_n > 0 {
+                    make.rest_of(rest_n);
+                }
+                state.put(make);
                 Effects::none()
             }
             // The sample asked for by Use a sample: kept, and put in where the entry still
@@ -304,7 +310,7 @@ fn worksheet<'a>(state: &'a mut State, cx: &Ctx<'_>) -> Option<&'a mut Make> {
 /// The Entropy card's Continue on shares made by hand hands over to Add a key, once.
 fn handed(state: &State, was: bool) -> Fx {
     if state.make().by_hand() && !was {
-        Effects::none().out(Out::ByHand)
+        Effects::none().out(Out::ByHand(state.make().k_n().1))
     } else {
         Effects::none()
     }

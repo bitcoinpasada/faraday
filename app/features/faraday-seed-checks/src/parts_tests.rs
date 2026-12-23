@@ -358,3 +358,61 @@ fn a_scan_answered_after_the_seed_card_is_left_is_dropped() {
     late(&mut s);
     assert_eq!((open(&s), parts(&s)), (step::SEED, 2));
 }
+
+/// Invariant: On the Seed card a codex32 string with a wrong box, typed with Suggest corrections on, goes in once the box is typed again from the paper, Continue only stepping the correction on; Back gives the string back as typed and stays on the card.
+/// Regression: The card refused the string with no correction, as only Add a key had one, or Back left the check.
+/// Owner: app
+#[test]
+fn a_string_with_a_wrong_box_is_corrected_on_the_seed_card() {
+    use faraday_ways_in::correct::{Press as Fix, Step as At};
+    let v = view();
+    let mut s = on_form(&v, Form::Codex32);
+    press(&mut s, Press::Correct(Fix::Tick), &v);
+    let paper = char::from(STRINGS[0].as_bytes()[19]);
+    let mut wrong = STRINGS[0].to_owned();
+    wrong.replace_range(19..=19, if paper == 'q' { "p" } else { "q" });
+    line(&mut s, &wrong, &v);
+    let at = |s: &State| s.flow().and_then(|f| f.correction.step());
+    let typed = |s: &State| {
+        s.flow()
+            .map(|f| f.ways.field().secret().as_str().to_owned())
+    };
+    assert_eq!((at(&s), parts(&s)), (Some(At::Pairs), 0));
+    send(&mut s, FlowMsg::Forward, &v);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 0));
+    send(&mut s, FlowMsg::Back, &v);
+    assert_eq!((open(&s), at(&s)), (step::SEED, None));
+    assert_eq!(typed(&s).as_deref(), Some(wrong.as_str()));
+    key(&mut s, Field::Line, Key::Enter, &v);
+    press(&mut s, Press::Correct(Fix::Mistyped), &v);
+    key(&mut s, Field::Line, Key::Char(paper), &v);
+    assert_eq!((at(&s), parts(&s)), (None, 1));
+    line(&mut s, STRINGS[1], &v);
+    assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+}
+
+/// Invariant: Check a string on the Seed card tells of the string and puts nothing in, and going back to adding drops it.
+/// Regression: The string checked went in, and the check read the key of a string the person only meant to look at.
+/// Owner: app
+#[test]
+fn a_string_checked_on_the_seed_card_does_not_go_in() {
+    use faraday_ways_in::check::Press as Check;
+    let v = view();
+    let mut s = on_form(&v, Form::Codex32);
+    line(&mut s, STRINGS[0], &v);
+    press(&mut s, Press::Check(Check::Toggle), &v);
+    line(&mut s, STRINGS[1], &v);
+    let found = |s: &State| {
+        s.flow()
+            .and_then(|f| f.string_check.found())
+            .and_then(|f| f.of_the_set)
+    };
+    assert_eq!(
+        (found(&s), parts(&s), open(&s)),
+        (Some(true), 1, step::SEED)
+    );
+    press(&mut s, Press::Check(Check::Toggle), &v);
+    assert_eq!((found(&s), read_key(&s)), (None, None));
+    line(&mut s, STRINGS[1], &v);
+    assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+}

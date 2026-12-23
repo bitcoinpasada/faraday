@@ -339,7 +339,8 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   `tools/crosscheck/area_codex32_correct.py`) over that corpus and random
   damage up to and past the bound.
 - **§8.4's screens** (C7), `app/parts/faraday-ways-in` (`correct.rs`):
-  `Correction`, which Add a key's codex32 form holds, fresh with the tick off each
+  `Correction`, which Add a key's codex32 form and the Seed card of My seed
+  makes my wallet hold, fresh with the tick off each
   time the form opens. Its `offer` makes the one decode, with a string of
   the set already in as `held`; a refusal is its own line (no correction
   within the bound, too many unreadable boxes, boxes 4 to 8 fixed by the
@@ -369,8 +370,10 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   re-entry the first Escape leaves the field and the second is **Check
   the boxes**. The keyboard on screen is the codex32 one, with `?` while
   the tick is on and without it in the re-entry; it has the `1` of `ms1`,
-  which `main`'s lacked, so no whole string could be typed there. Tested in
-  `app/features/faraday-add-key/src/correct_tests.rs`, the wallet's chart
+  which `main`'s lacked, so no whole string could be typed there. The Seed card
+  loads no key, so it notes no mark. Tested in
+  `app/features/faraday-add-key/src/correct_tests.rs`,
+  `app/features/faraday-seed-checks/src/parts_tests.rs`, the wallet's chart
   in `app/features/faraday-wallets/src/tests.rs` and, by presses, in the
   device's and Faraday Demo's `codex32_correct.rs`.
 - **Make codex32 shares** (C5, §6, §7), the feature
@@ -455,15 +458,20 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   correction of §8.4 (C7): the tick above the field, the panel in its
   place, "Repaired, not checked" under a repaired string, and the key's
   mark kept by fingerprint on the session (`Session::key_marks`). Tested
-  in `faraday/faraday-core/tests/all/codex32_forms.rs`. Once a string of
+  in `app/features/faraday-add-key/src/correct_tests.rs` and
+  `more_tests.rs`. Once a string of
   a split set is in, the form offers **Make the rest** (§8.1 step 2) and
   **Add a share** (§8.2); pressed before the last of the k strings, the
   k strings then open Make codex32 shares on them in place of loading the
-  key (`Codex32Make::given`, `forms::C32Press`). The form is reached from
+  key (`Make::given`, `faraday-add-key`'s `More`). The form is reached from
   Add a key, from New key's Start card (Type codex32 strings), from Tools'
   codex32 tile, and from Make codex32 shares' Entropy card, whose **Type
   shares made by hand** (§6.3, §5.3) goes on to the form with Make the
-  rest pressed and the strings in all the Scheme card's. New key's Start
+  rest pressed and the strings in all the Scheme card's. With either
+  pressed the strings wait for k typed: neither the secret alone nor what
+  an open vault keeps then loads the key, since a key loaded closes the
+  form with its strings, and the rest could no longer be made from them.
+  New key's Start
   card then reads "Add a key you have · Type codex32 strings". Its first card is the
   strings it is made from and, for Make the rest, how many strings in all
   (one more than k, at least), for Add a share the index, the next unused

@@ -18,13 +18,14 @@ use faraday_organisms::{Tab as TabItem, TabKind, TabsModel};
 use faraday_port::event::Key;
 use faraday_port::values::Anchor;
 use faraday_present::reveal::{dots, or_masked};
+use faraday_present::worksheet::char_of;
 use faraday_strings::EN;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use crate::Press;
 use crate::make::Make;
-use crate::types::{Cell, Tab, Way, char_of};
+use crate::types::{Cell, Tab, Way};
 
 /// The checksum worksheet's view on the entry, which keeps its scroll.
 pub(crate) const SHEET: Anchor = Anchor {
@@ -163,22 +164,21 @@ pub(crate) fn worksheet<'s>(
     let Some(sh) = work.worksheet(share, Reveal::PaperForm) else {
         return;
     };
-    let paper = Paper {
-        chars: sh.chars(),
-        len: sh.checksum_len(),
-        steps: sh.steps(),
-        last_data: sh.last_data_box(),
-        hrp: sh.hrp_row(),
-        target: sh.target(),
-        sum_box: Box::new(move |j| sh.sum_box(j)),
-        width: Box::new(move |j| sh.step_width(j)),
-        symbol: Box::new(move |b| sh.symbol(b)),
-        sum: Box::new(move |j, i| sh.sum_cell(j, i)),
-        lookup: Box::new(move |j, i| sh.lookup_cell(j, i)),
-    };
     out.push(Block::Heading(Shown::made(head)));
     out.push(Block::Part(Organism::Worksheet(WorksheetModel {
-        paper,
+        paper: Paper {
+            chars: sh.chars(),
+            len: sh.checksum_len(),
+            steps: sh.steps(),
+            last_data: sh.last_data_box(),
+            hrp: sh.hrp_row(),
+            target: sh.target(),
+            sum_box: Box::new(move |j| sh.sum_box(j)),
+            width: Box::new(move |j| sh.step_width(j)),
+            symbol: Box::new(move |b| sh.symbol(b)),
+            sum: Box::new(move |j, i| sh.sum_cell(j, i)),
+            lookup: Box::new(move |j, i| sh.lookup_cell(j, i)),
+        },
         region,
         char_of,
         fit: None,

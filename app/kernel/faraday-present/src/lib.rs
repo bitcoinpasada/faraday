@@ -10,6 +10,7 @@ pub mod account;
 pub mod aids;
 pub mod backup_row;
 pub mod board;
+pub mod check_string;
 pub mod confirm;
 pub mod correction;
 pub mod descriptor_row;
@@ -50,6 +51,7 @@ pub mod vault_put;
 pub mod vault_words;
 pub mod wallet_files;
 mod words;
+pub mod worksheet;
 
 /// The kit's press bound and its derive, for a feature's `msg` module, which names no kit crate
 /// (01 §5).
