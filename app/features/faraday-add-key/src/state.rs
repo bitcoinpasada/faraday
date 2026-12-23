@@ -62,6 +62,8 @@ pub struct Begin {
     pub wallet: Option<WalletId>,
     /// Where the key goes.
     pub back: Back,
+    /// The one codex32 string a backup's round asks for: the codex32 form takes it alone.
+    pub string: Option<faraday_kernel::session::WantedString>,
 }
 
 impl Begin {
@@ -74,6 +76,18 @@ impl Begin {
             wants: ways::Wants::Any,
             wallet: None,
             back: Back::Nowhere,
+            string: None,
+        }
+    }
+
+    /// A backup's round after its lock asks for one codex32 string of a key loaded
+    /// (`docs/BACKUP-FLOW.md` §15.8): typed on the codex32 form, it brings the person back to it.
+    #[must_use]
+    pub fn for_string(string: faraday_kernel::session::WantedString) -> Begin {
+        Begin {
+            back: Back::Other,
+            string: Some(string),
+            ..Begin::add_a_key()
         }
     }
 
@@ -93,6 +107,7 @@ impl Begin {
             wants: ways::Wants::Any,
             wallet: None,
             back: Back::SignerCheck,
+            string: None,
         }
     }
 
@@ -107,6 +122,7 @@ impl Begin {
             wants: ways::Wants::wallet(policy),
             wallet: Some(wallet),
             back: Back::Spend,
+            string: None,
         }
     }
 
@@ -163,6 +179,8 @@ pub(crate) enum Problem {
     Part(PartProblem),
     /// A hex seed that is not one.
     Hex(HexSeedRefusal),
+    /// It is not the string a backup's round asked for, or was not kept.
+    Unwanted(crate::wanted::Unwanted),
     /// The session refused the key.
     Keys(KeysRefusal),
     /// The passphrase field refused the key just typed.

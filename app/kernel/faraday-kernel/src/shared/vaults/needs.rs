@@ -49,6 +49,15 @@ impl Need {
         self.named(held).any(|h| h.known == Known::Plans)
     }
 
+    /// Whether a vault that holds `held` holds this as far as can be told with no key loaded: a lone
+    /// passphrase is named by its key's fingerprint, which is of that passphrase. A codex32 string
+    /// of its name may be an older set's.
+    #[must_use]
+    pub fn is_there(&self, held: &[KnownRecord]) -> bool {
+        let by_name = matches!(self.part, Part::Passphrase(_));
+        self.is_held(held) || (by_name && self.unknown(held) == Some(Unread::NoKey))
+    }
+
     /// The records of `held` called as this is, whatever is known of them.
     fn named<'a>(&'a self, held: &'a [KnownRecord]) -> impl Iterator<Item = &'a KnownRecord> {
         let names = |h: &&KnownRecord| {

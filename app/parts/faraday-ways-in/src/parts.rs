@@ -111,6 +111,12 @@ impl Clash {
         &self.string
     }
 
+    /// The share index both strings are at.
+    #[must_use]
+    pub fn index(&self) -> u8 {
+        self.string.share_index()
+    }
+
     /// The index both strings are at, upper case.
     #[must_use]
     pub fn letter(&self) -> char {
@@ -227,6 +233,11 @@ impl Parts {
             Form::Xor => Some(faraday_entropy::MIN_XOR_PARTS as u8),
             Form::Words | Form::Krux | Form::Xprv | Form::HexSeed | Form::Electrum => None,
         }
+    }
+
+    /// The codex32 string at share index `index` is forgotten.
+    pub fn forget_codex32(&mut self, index: u8) {
+        self.codex32.retain(|s| s.share_index() != index);
     }
 
     /// The identifier of the set the codex32 strings in are of (all of one set), lower case: a

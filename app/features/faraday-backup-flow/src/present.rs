@@ -1,8 +1,8 @@
 use faraday_kernel::feature::UnlockAnswer;
 use faraday_kernel::medium::Words;
-use faraday_kernel::vaults::Need;
+use faraday_kernel::vaults::{CopyStop, Need, Part, Unread};
 use faraday_kernel::{Line, Refused, Show, View, Worded};
-use faraday_organisms::content::{Block, Content};
+use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{
     ButtonModel, CautionModel, CautionSize, KeyFn, Offered, PublicField, RowModel, Shown,
     StepperModel, Style, Typing,
@@ -10,6 +10,7 @@ use faraday_organisms::{
 use faraday_paperkey::Fault;
 use faraday_pass_field::Which;
 use faraday_port::values::Medium;
+use faraday_present::board;
 use faraday_present::paperkey::{Presses, fault_text, head_blocks, line_blocks};
 use faraday_present::{ChoiceLine, FlowPress, Question, ShowFlow, pass_model_keyed, refused};
 use faraday_strings::Strings;
@@ -21,9 +22,11 @@ use crate::kind::Kind;
 use crate::live::Purpose;
 use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
+use crate::round_copy::FromCopy;
 use crate::sticks::{Lack, Problem};
-use crate::{Answer, BackupFlow, Press, Refusal, Said, Step};
+use crate::{Answer, BackupFlow, KeepPress, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
+use faraday_present::vault_put::string_letter;
 
 type P = FlowPress<Step, Press>;
 
@@ -68,6 +71,8 @@ impl Worded for Said {
                     Stays::KeyWaits => Line::Fixed(s.backup_flow_held_stays),
                     Stays::WasThere(v) => of(s.backup_flow_held_before, v),
                     Stays::OtherWallet(v) => of(s.backup_flow_other_wallet_key, v),
+                    Stays::Nowhere => Line::Fixed(s.backup_flow_nowhere_stays),
+                    Stays::Done => Line::Fixed(s.backup_flow_done_stays),
                 }
             }
             Said::Certificate(medium) => Line::Filled(Text::fill(
@@ -158,91 +163,26 @@ impl BackupFlow {
         }
     }
 
-    /// The Where card: a key's is the Sticks and vaults card; a wallet's, each place with what it
-    /// keeps (its places are its map's, which Back up's questions change), the vaults in use and
-    /// Continue.
-    fn where_card<'s>(&self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
+    /// The Where card: a key's is the Sticks and vaults card; a wallet's is the backup board over
+    /// the plan the flow keeps (`docs/BACKUP-FLOW.md` §15.8).
+    fn where_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         if !self.kind.is_wallet() {
             return self.layout_card(view, s);
         }
-        let m = Words::of(s, view.facts.medium).noun();
-        let min = self.kind.min_places();
-        let sticks = self.plan.stick_places().len();
-        let mut blocks = Vec::new();
-        for (p, vs) in self.plan.places.iter().enumerate() {
-            let keeps = if vs.is_empty() {
-                Text::new()
-            } else {
-                Text::joined(
-                    &[
-                        Text::fill(s.backup_flow_place_keeps, &[m]),
-                        vault_names(s, vs),
-                    ],
-                    " ",
-                )
-            };
-            blocks.push(Block::Fact {
-                label: Shown::made(place_name(s, p)),
-                value: Shown::made(keeps),
-                mono: false,
-            });
-            let written = self
-                .slots_at(p)
-                .iter()
-                .any(|&k| self.slots.get(k).is_some_and(|k| k.written.is_some()));
-            let mut buttons = Vec::new();
-            if written && sticks > min {
-                buttons.push(button(
-                    Shown::plain(s.backup_flow_destroyed),
-                    Style::Tonal,
-                    edit_offer(
-                        Press::Destroyed(p),
-                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p)),
-                    ),
-                    false,
-                ));
-            }
-            blocks.push(Block::Buttons(buttons));
-        }
-        for v in self.plan.used_vaults() {
-            let Some(vp) = self.plan.vaults.get(v) else {
-                continue;
-            };
-            let name = vault_name(s, v);
-            let places: Vec<Text> = self
-                .plan
-                .places_of(v)
-                .iter()
-                .map(|&p| place_name(s, p))
-                .collect();
-            let line = Text::fill(
-                if vp.existing {
-                    s.backup_flow_vault_existing
-                } else {
-                    s.backup_flow_vault_new
-                },
-                &[&name],
-            );
-            blocks.push(Block::Fact {
-                label: Shown::made(line),
-                value: Shown::made(Text::joined(&places, ", ")),
-                mono: false,
-            });
-            // The other choice, while no file is chosen or known for the vault.
-            if !vp.found() {
-                blocks.push(Block::Buttons(vec![button(
-                    Shown::plain(if vp.existing {
-                        s.backup_flow_new_vault
-                    } else {
-                        s.backup_flow_existing_vault
-                    }),
-                    Style::Tonal,
-                    Offered::Yes(own(Press::VaultExisting(v))),
-                    false,
-                )]));
-            }
-        }
-        blocks
+        // The board, as the plan stands: what it takes after the lock, and what it says stays, is
+        // the flow's own answer to each press.
+        let Some(board) = self.live.board.view.as_ref() else {
+            return Vec::new();
+        };
+        vec![Block::Part(Organism::Board(board::model(
+            board,
+            &self.live.board.state,
+            None,
+            &board::Presses {
+                board: |p| own(Press::Board(Box::new(p))),
+                passphrase: None,
+            },
+        )))]
     }
 
     /// A press that changes the plan: live, or refused while the key that goes into it is made
@@ -591,14 +531,15 @@ impl BackupFlow {
         blocks
     }
 
-    /// **Change the plan**, under every card but Where, which is the plan; none while a write is
+    /// **Change the plan**, under every card but Where, which is the plan, and Done; none while a write is
     /// under way, where pulling the stick is the way to stop.
     fn with_change_plan<'s>(
         &self,
         mut blocks: Vec<Block<'s, P>>,
         s: &Strings,
     ) -> Vec<Block<'s, P>> {
-        if self.shown() != Step::Where && self.live.writing.is_none() {
+        let plan_open = matches!(self.shown(), Step::Where | Step::Done);
+        if !plan_open && self.live.writing.is_none() {
             blocks.push(Block::Buttons(vec![button(
                 Shown::plain(s.backup_flow_change_plan),
                 Style::Outlined,
@@ -610,13 +551,17 @@ impl BackupFlow {
     }
 
     /// The vaults the key goes in (BACKUP-FLOW §4.3), each on its own row: where it is kept, or
-    /// that it is unlocked. At the step an existing vault not open offers the vault files to try
+    /// that it is unlocked. At the step a new vault of the plan offers **Make {vault}**; an existing
+    /// vault, or one made here, that is not open offers the vault files to try
     /// it with, then **Open {file}**, its passphrase and **Unlock {file}**, and **I do not have
     /// its passphrase**; why its last unlock left it locked shows under it.
     fn vaults_card<'s>(&'s self, view: &View<'s>, s: &Strings) -> Vec<Block<'s, P>> {
         let files = crate::vaults_step::vault_files(view);
         let mut blocks: Vec<Block<'s, P>> = Vec::new();
-        for v in self.plan.used_vaults() {
+        // In the round, those it needs alone: another may be put away at its place.
+        let mut needed = self.needed_vaults();
+        needed.sort_unstable();
+        for v in needed {
             let value = if self.vault_open(v) {
                 Text::of(s.backup_flow_unlocked)
             } else if self.live.unlocking == Some(v) {
@@ -637,12 +582,42 @@ impl BackupFlow {
                 value: Shown::made(value),
                 mono: false,
             });
-            let existing = self.plan.vaults.get(v).is_some_and(|vp| vp.existing);
-            if self.step != Step::Vaults
-                || !existing
-                || self.vault_open(v)
-                || self.live.unlocking == Some(v)
+            if self.step == Step::Vaults
+                && let Some((_, lack)) = self
+                    .wallet
+                    .as_ref()
+                    .and_then(|w| w.lacks.iter().find(|(u, _)| *u == v))
             {
+                let why = Problem::NotWhole(v, Some(lack.clone()));
+                let line = self.problem_line(s, view.facts.medium, &why, "");
+                blocks.push(Block::Lost(CautionModel {
+                    text: Shown::made(line),
+                    size: CautionSize::Body,
+                }));
+            }
+            if self.step != Step::Vaults || self.vault_open(v) || self.live.unlocking == Some(v) {
+                continue;
+            }
+            // A new vault has no file to try: it is made first, and unlocked from its file after.
+            let made = self
+                .plan
+                .vaults
+                .get(v)
+                .is_some_and(|p| p.existing || p.found());
+            if !made {
+                blocks.push(Block::Buttons(vec![button(
+                    Shown::made(Text::fill(
+                        s.backup_flow_create_vault,
+                        &[vault_name(s, v).as_str()],
+                    )),
+                    Style::Tonal,
+                    if self.can_create(v) {
+                        Offered::Yes(own(Press::Create(v)))
+                    } else {
+                        Offered::No
+                    },
+                    false,
+                )]));
                 continue;
             }
             blocks.extend(self.vault_row(v, &files, view, s));
@@ -845,7 +820,23 @@ impl BackupFlow {
             blocks.push(self.entry_field(Entry::Name, s.vaults_owner_name));
         }
         blocks.extend(self.make_why_line(s));
+        blocks.extend(self.typed_back_button(view, s));
         blocks
+    }
+
+    /// The way to type back what the last copy stopped for: the key, or one codex32 string by its
+    /// letter.
+    fn typed_back_button<'s>(&self, view: &View<'_>, s: &Strings) -> Option<Block<'s, P>> {
+        let label = match self.typed_back(view)? {
+            FromCopy::String(w) => Text::fill(s.c32_round_type, &[&w.letter()]),
+            FromCopy::Key(_) => Text::of(s.backup_flow_add_from_copy),
+        };
+        Some(Block::Buttons(vec![button(
+            Shown::made(label),
+            Style::Tonal,
+            Offered::Yes(own(Press::FromCopy)),
+            false,
+        )]))
     }
 
     /// Why the last make or copy wrote nothing.
@@ -860,8 +851,66 @@ impl BackupFlow {
                 r.why,
                 Some(&r.vault).filter(|n| !n.is_empty()),
             ),
+            MakeWhy::Copy(stop) => self.copy_stop_words(s, stop),
         });
         why.map(lost)
+    }
+
+    /// Why a wallet's **Copy the key** changed no vault.
+    fn copy_stop_words(&self, s: &Strings, stop: &CopyStop) -> Text {
+        let seed = |i: usize| {
+            let part = self.wallet.as_ref();
+            let seed = part.and_then(|w| w.shape.seeds.get(i));
+            seed.map(|x| x.name.clone()).unwrap_or_default()
+        };
+        let set = |i, j| self.wanted(i, j).map(|w| w.identifier).unwrap_or_default();
+        match stop {
+            // Seeds to ask about open the sheet that asks (`keep_line`).
+            CopyStop::Locked(_) | CopyStop::Asks(_) => Text::of(s.backup_flow_unlock_first),
+            CopyStop::NotHere(Part::String(i, j)) => {
+                Text::fill(s.c32_round_not_here, &[&string_letter(*j), &set(*i, *j)])
+            }
+            CopyStop::NotHere(part) => {
+                Text::fill(s.backup_flow_on_paper_only, &[&self.named_part(s, *part)])
+            }
+            CopyStop::Unread(Part::String(i, j), Unread::FewStrings) => {
+                Text::fill(s.c32_round_unproved, &[&string_letter(*j), &set(*i, *j)])
+            }
+            CopyStop::Unread(Part::String(i, _), Unread::NoKey) => {
+                Text::fill(s.c32_round_no_key, &[&seed(*i)])
+            }
+            CopyStop::Unread(part, _) => {
+                Text::fill(s.backup_flow_on_paper_only, &[&self.named_part(s, *part)])
+            }
+            CopyStop::Taken(vault, _) => Text::fill(s.backup_flow_set_up_holds_other, &[vault]),
+            CopyStop::Another(vault, Part::String(i, j)) => Text::fill(
+                s.backup_flow_another_string,
+                &[vault, &string_letter(*j), &set(*i, *j)],
+            ),
+            CopyStop::Another(vault, part) => {
+                Text::fill(s.backup_flow_stays, &[&self.named_part(s, *part), vault])
+            }
+            CopyStop::Stays(vault, what) => {
+                let part = self.stays_part(what);
+                let what = part.map(|p| self.named_part(s, p)).unwrap_or_default();
+                Text::fill(s.backup_flow_stays, &[&what, vault])
+            }
+            CopyStop::OtherWallet(v) => {
+                Text::fill(s.backup_flow_other_wallet_key, &[&Text::num(*v as u64 + 1)])
+            }
+            CopyStop::OtherOrder(vault) => Text::fill(
+                s.vault_fault_wallet_why,
+                &[vault, s.backup_flow_copy_plan_kept],
+            ),
+            CopyStop::OnPaper(i) => Text::fill(s.backup_flow_on_paper_only, &[&seed(*i)]),
+            CopyStop::NoDescription => Text::of(s.backup_flow_no_description),
+            CopyStop::NoPlan(vault) => Text::fill(s.backup_flow_no_plan, &[vault]),
+            CopyStop::Vault(vault, why) => faraday_present::vault_put::put_words(
+                s,
+                *why,
+                Some(vault).filter(|n| !n.is_empty()),
+            ),
+        }
     }
 
     /// A restore's Make card (`docs/GPG-PAPERKEY.md` §4.2): the paperkey's lines checked and the
@@ -986,6 +1035,16 @@ impl BackupFlow {
         faraday_present::vault_put::part_words(s, need, &|i| seed(i).unwrap_or_default(), keys)
     }
 
+    /// The same for a thing told by its number alone.
+    fn named_part(&self, s: &Strings, part: Part) -> Text {
+        let need = Need {
+            part,
+            is: None,
+            more: None,
+        };
+        self.part_name(s, &need)
+    }
+
     /// What a stick refused, or a write stopped, says: `label` is the stick's.
     fn problem_line(&self, s: &Strings, medium: Medium, p: &Problem, label: &str) -> Text {
         let m = Words::of(s, medium).noun();
@@ -1001,15 +1060,8 @@ impl BackupFlow {
             ),
             Problem::NoVault(v) => Text::fill(s.backup_flow_no_vault, &[&vault_name(s, *v)]),
             Problem::NotWhole(v, Some(Lack::Holds(part))) => {
-                let held = Need {
-                    part: *part,
-                    is: None,
-                    more: None,
-                };
-                Text::fill(
-                    s.backup_flow_sealed_with,
-                    &[&vault_name(s, *v), &self.part_name(s, &held)],
-                )
+                let held = self.named_part(s, *part);
+                Text::fill(s.backup_flow_sealed_with, &[&vault_name(s, *v), &held])
             }
             Problem::NotWhole(v, Some(Lack::Need(need))) => Text::fill(
                 s.backup_flow_sealed_without,
@@ -1202,8 +1254,8 @@ impl ShowFlow for BackupFlow {
             Step::Where | Step::Vaults | Step::Write => s.backup_flow_continue_make,
             Step::Sticks if !view.facts.clean => s.backup_flow_lock_then_sticks,
             Step::Sticks => s.backup_flow_continue_make,
-            Step::Make if self.kind.is_wallet() => s.backup_flow_make_the_keys,
             Step::Make if self.adding => s.backup_flow_copy_key,
+            Step::Make if self.kind.is_wallet() => s.backup_flow_make_the_keys,
             Step::Make if self.restore.is_some() => s.gpg_restore_button,
             Step::Make => s.backup_flow_make_the_key,
             Step::Lock => s.backup_flow_lock_and_write,
@@ -1332,6 +1384,22 @@ impl ShowFlow for BackupFlow {
             body: Content(stick_sheet(b, s)),
             close: Press::SheetClose,
             opening: u32::try_from(k).unwrap_or(u32::MAX),
+        })
+    }
+
+    /// What the records of the seeds a wallet's copy writes keep, asked before it writes any.
+    fn keep_line(
+        &self,
+        _view: &View<'_>,
+        show: &Show<'_>,
+    ) -> Option<faraday_present::KeepLine<'_, Press>> {
+        let asks = &self.live.keeping;
+        (!asks.is_empty()).then(|| faraday_present::KeepLine {
+            asks,
+            into: vault_names(show.strings(), &self.round_vaults()),
+            tick: |i, n| Press::Keep(KeepPress::Tick(i, n)),
+            save: Press::Keep(KeepPress::Save),
+            cancel: Press::Keep(KeepPress::Cancel),
         })
     }
 

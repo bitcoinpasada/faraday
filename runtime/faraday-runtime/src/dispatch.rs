@@ -564,6 +564,10 @@ impl<R: Root> Runtime<R> {
                 let told = self.root.unlock_left();
                 self.tell(told);
             }
+            Top::VaultsAndBack => {
+                let told = self.root.vaults_and_back();
+                self.tell(told);
+            }
             Top::VaultSeeds(wallet) => {
                 let told = self.root.vault_seeds(wallet);
                 self.tell(told);

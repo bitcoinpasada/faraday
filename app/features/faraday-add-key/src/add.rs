@@ -173,14 +173,14 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         Press::Replace => {
             let ready = match state.clash.take() {
                 Some(clash) => {
-                    if let Some(mark) = clash.mark() {
-                        state.correction.note(clash.string(), mark);
-                    }
-                    state.parts.put_in_place(clash, cx)
+                    let (index, mark) = (clash.index(), clash.mark());
+                    let whole = state.parts.put_in_place(clash, cx);
+                    kept(state, index, mark)
+                        && (state.wanted_string().is_some() || whole && state.goes_on())
                 }
                 None => false,
             };
-            if ready && state.goes_on() {
+            if ready {
                 recover(state, cx)
             } else {
                 Effects::none()
@@ -570,6 +570,13 @@ fn settle(
     cx: &Ctx<'_>,
 ) -> bool {
     state.already = matches!(took, Ok(Took::Already));
+    // The one string a backup's round asks for goes to the session as it comes in.
+    if matches!(took, Ok(Took::In | Took::Whole)) && state.wanted_string().is_some() {
+        clear_line(state, cx);
+        state.problem = None;
+        let last = state.parts.codex32().last().map(|s| s.share_index());
+        return last.is_some_and(|index| kept(state, index, mark));
+    }
     match took {
         Ok(took) => {
             clear_line(state, cx);
@@ -590,6 +597,21 @@ fn settle(
             false
         }
     }
+}
+
+/// The string just in at share index `index` stays, and only then is `mark` noted of it, where it
+/// came by a correction. One a backup's round does not ask for is out again, and leaves no mark.
+fn kept(state: &mut State, index: u8, mark: Option<Mark>) -> bool {
+    if !crate::wanted::stays(state, index) {
+        return false;
+    }
+    let mut strings = state.parts.codex32().iter();
+    if let Some(mark) = mark
+        && let Some(string) = strings.find(|s| s.share_index() == index)
+    {
+        state.correction.note(string, mark);
+    }
+    true
 }
 
 /// The words of `idx`, as the list's own words, separated by spaces.
@@ -664,6 +686,9 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let form = state.form();
     if matches!(form, Form::Words | Form::Electrum) {
         return add_words(state, cx);
+    }
+    if state.wanted_string().is_some() {
+        return crate::wanted::give(state, cx);
     }
     if let Some(refusal) = blocked(state, &cx.view, true) {
         return Effects::none().note(refusal);

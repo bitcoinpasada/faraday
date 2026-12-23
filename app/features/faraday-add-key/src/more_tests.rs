@@ -173,3 +173,25 @@ fn an_open_vaults_string_does_not_end_the_wait_for_the_rest() {
     let did = typed(&mut s, SECRET, &view);
     assert_eq!((did.keys, did.more), (0, Some((true, 3, strings, None))));
 }
+
+/// Invariant: In a backup's round, which asks for one string, a string that came by a correction and is not the one asked for goes out again and leaves no mark; the one asked for, corrected, stays with its mark and is given to the session.
+/// Regression: The mark was noted before the string was refused, so a string typed later was drawn as corrected; or the round's string lost its mark.
+/// Owner: app
+#[test]
+fn a_corrected_string_the_round_does_not_ask_for_leaves_no_mark() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = crate::tests::for_string_c(&view);
+    send(&mut s, Msg::Press(Press::Correct(Fix::Tick)), &view);
+    let corrected = |s: &mut State, text: &str| {
+        let (wrong, paper) = mistyped(text);
+        typed(s, &wrong, &view);
+        send(s, Msg::Press(Press::Correct(Fix::Mistyped)), &view);
+        send(s, Msg::Key(Key::Char(paper)), &view)
+    };
+    assert_eq!(corrected(&mut s, SHARE_A), Did::default());
+    assert_eq!(s.parts().count(Form::Codex32), 0);
+    assert_eq!(s.correction.key_mark(), None);
+    assert_eq!(corrected(&mut s, SHARE_C).keys, 1, "given to the session");
+    assert_eq!(s.parts().count(Form::Codex32), 1);
+    assert_eq!(s.correction.key_mark(), Some(Mark::Corrected));
+}

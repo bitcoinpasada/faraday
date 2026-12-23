@@ -924,7 +924,7 @@ where
         shown(inner.title(at, show)),
         card,
         gate(FlowMsg::Back, FlowPress::Back),
-        reach::<F>(at),
+        reach(inner, at),
         step,
         words,
     );
@@ -1288,8 +1288,8 @@ fn shown<'s>(line: Line) -> Shown<'s> {
 }
 
 /// The flow's reach, with the open step's width, as the template's.
-fn reach<F: StepFlow>(at: F::Step) -> flow::Reach {
-    match F::REACH {
+fn reach<F: StepFlow>(inner: &F, at: F::Step) -> flow::Reach {
+    match inner.reach() {
         Reach::Column => flow::Reach::Column,
         Reach::Wide(f) => flow::Reach::Wide(width(f(at))),
     }
