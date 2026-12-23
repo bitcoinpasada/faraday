@@ -354,9 +354,13 @@ impl BackupFlow {
             .count()
     }
 
-    /// Every stick the plan gives the key is written.
+    /// Every stick the plan gives the key is written, and a wallet's plan keeps no file on a stick
+    /// that the flow does not have.
     pub(crate) fn all_written(&self) -> bool {
-        self.made && !self.slots.is_empty() && self.slots.iter().all(|s| s.written.is_some())
+        self.made
+            && !self.slots.is_empty()
+            && self.slots.iter().all(|s| s.written.is_some())
+            && !self.owes_files()
     }
 
     /// The key is made and waiting for its writes: signing waits. A GPG key restored from its

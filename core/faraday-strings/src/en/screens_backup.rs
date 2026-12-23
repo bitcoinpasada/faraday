@@ -499,6 +499,9 @@ macro_rules! words_screens_backup {
     backup_item_not_done: "This item is not done yet",
     /// Refusal of Done on the checklist while items are left.
     backup_items_left: "Items are left on the checklist",
+    /// Refusal of the checklist and of Lock and write: the plan keeps a file on a stick that is not
+    /// written there yet. `{}`: the file as the plan names it.
+    backup_file_not_written: "{} cannot be written to a stick yet; keep it on paper or in a vault",
     /// Refusal of the checklist: a vault of the plan holds no seed.
     backup_vault_holds_nothing: "A vault of the plan holds no seed",
     /// Toast of a vault item's Save into that stopped. `{}`: the vault's name, why.

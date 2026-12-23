@@ -488,7 +488,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .rename(cx.compute, rename.wallet, &rename.name)
             {
                 state.changed();
-                answer(id, session::Done::RenameWallet(Ok(())))
+                answer(id, session::Done::RenameWallet(Ok(()))).out(said(session::Changed::Renamed))
             } else {
                 answer(
                     id,
@@ -762,10 +762,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         Change::RenameFile(rename) => {
             let renamed = state.files.rename(cx.compute, rename.file, &rename.name);
-            if renamed.is_ok() {
+            let went = renamed.is_ok();
+            let fx = answer(id, session::Done::RenameFile(renamed));
+            if went {
                 state.changed();
+                return fx.out(said(session::Changed::Renamed));
             }
-            answer(id, session::Done::RenameFile(renamed))
+            fx
         }
         Change::MarkWritten(written) => {
             let marked = state.files.mark_written(written.file, &written.sha);

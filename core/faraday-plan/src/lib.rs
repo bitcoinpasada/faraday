@@ -718,6 +718,17 @@ impl Answers {
 }
 
 impl Mapped {
+    /// The files the plan keeps on a stick that no item of the checklist makes for it, each with its
+    /// stick: every file at a place's stick, and what the stick of files keeps beside the seeds'
+    /// words (the seed files item) and the description (the public files item).
+    pub fn files_not_made(&self) -> impl Iterator<Item = (At, What)> + '_ {
+        self.map
+            .iter()
+            .filter(|s| matches!(s.at, At::Stick(..) | At::Files))
+            .flat_map(|s| s.holds.iter().map(|(w, _)| (s.at, *w)))
+            .filter(|(at, w)| is_file(*w) && !(*at == At::Files && w.words_file_seed().is_some()))
+    }
+
     /// [`Answers::seeds_as_files`] on this map.
     pub fn seeds_as_files(&self) -> Vec<usize> {
         let mut out: Vec<usize> = holds_in(&self.map, At::Files)
