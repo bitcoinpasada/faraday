@@ -764,6 +764,18 @@ impl MakeWallet {
             return vec![Block::Heading(Shown::plain(s.create_make_the_wallet))];
         };
         let mut blocks = Vec::new();
+        // Checked, the card is the wallet's end card (`main`'s `wallet_done`): it is made, and its
+        // backup is not, which Back up now at the foot leads to.
+        if let Some(w) = view.session.wallet(made.wallet).filter(|_| made.checked) {
+            blocks.push(Block::Good(CautionModel {
+                text: Shown::made(Text::fill(s.wallet_done_made, &[w.name.as_str()])),
+                size: CautionSize::Body,
+            }));
+            blocks.push(Block::Warned {
+                label: Shown::plain(s.create_backup),
+                value: Shown::plain(s.wallet_done_not_made),
+            });
+        }
         if let Some(w) = view.session.wallet(made.wallet) {
             blocks.push(Block::Fact {
                 label: Shown::plain(s.create_wallets),
