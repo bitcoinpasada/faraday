@@ -18,7 +18,7 @@ enum Press {
     Field,
 }
 
-fn route_of(state: &State) -> (KeyKind, Option<u64>, bool) {
+fn route_of(state: &State) -> (KeyKind, Option<u64>) {
     let count = |n: u8| Offered::Yes(Press::Count(n));
     let blocks = word_grid(
         &Read::of(state),
@@ -36,27 +36,26 @@ fn route_of(state: &State) -> (KeyKind, Option<u64>, bool) {
     );
     for b in &blocks {
         if let Block::Words(WordGridModel::Cells { keys, .. }) = b {
-            return (keys.kind(), keys.live_keys(), keys.places());
+            return (keys.kind(), keys.live_keys());
         }
     }
     panic!("the grid draws its cells");
 }
 
-/// Invariant: A list typed on a keyboard of its own raises that keyboard through the route, with a kana that starts no word dimmed; the BIP-39 letters are dimmed by what the typed ones can become, and a press on a cell places the caret.
+/// Invariant: A list typed on a keyboard of its own raises that keyboard through the route, with a kana that starts no word dimmed; the BIP-39 letters are dimmed by what the typed ones can become.
 /// Regression: The route named only text or BIP-39 words, so Japanese was typed on the Latin letters and no key was ever dimmed.
 /// Owner: app
 #[test]
 fn the_route_names_the_lists_keyboard_and_its_live_keys() {
     let view = TestView::device();
-    let mut s = State::new(false);
-    let (kind, live, places) = route_of(&s);
+    let mut s = State::new();
+    let (kind, live) = route_of(&s);
     assert_eq!(kind, KeyKind::Words);
-    assert!(places);
     assert!(live.is_some_and(|m| m & key_bit(KeyboardKind::Bip39, 'q') != 0));
     for c in "zo".chars() {
         let _ = seen(update(&mut s, Msg::Key(Key::Char(c), false), &view.ctx()));
     }
-    let (_, live, _) = route_of(&s);
+    let (_, live) = route_of(&s);
     let live = live.unwrap_or(0);
     assert!(live & key_bit(KeyboardKind::Bip39, 'o') != 0);
     assert_eq!(live & key_bit(KeyboardKind::Bip39, 'a'), 0);
@@ -66,7 +65,7 @@ fn the_route_names_the_lists_keyboard_and_its_live_keys() {
         Msg::Press(GridPress::Language(6)),
         &view.ctx(),
     ));
-    let (kind, live, _) = route_of(&s);
+    let (kind, live) = route_of(&s);
     assert_eq!(kind, KeyKind::Kana);
     let live = live.unwrap_or(0);
     let (a, n) = (
@@ -76,6 +75,17 @@ fn the_route_names_the_lists_keyboard_and_its_live_keys() {
     assert!(a != 0 && n != 0, "both are keys of the kana keyboard");
     assert!(live & a != 0, "the first kana of a word is live");
     assert_eq!(live & n, 0, "no word starts with ん");
+}
+
+/// The entry on the Japanese list, typed on a keyboard of its own.
+fn japanese(view: &TestView) -> State {
+    let mut s = State::new();
+    let _ = seen(update(
+        &mut s,
+        Msg::Press(GridPress::Language(6)),
+        &view.ctx(),
+    ));
+    s
 }
 
 /// The words the grid's cells draw, in order, and the cell the caret stands in.
@@ -110,20 +120,31 @@ fn cells_of(state: &State) -> (Vec<String>, Option<usize>) {
 #[test]
 fn a_lists_own_keyboard_draws_the_keys_typed_in_their_cell() {
     let view = TestView::device();
-    let mut s = State::new(true);
-    for c in "zoozoneze".chars() {
+    let mut s = japanese(&view);
+    // Two words, each taken once its last kana is typed, and the start of others.
+    for c in "あいさつあいこくしんあい".chars() {
         let _ = seen(update(&mut s, Msg::Key(Key::Char(c), false), &view.ctx()));
     }
     assert_eq!(
         cells_of(&s),
-        (["zoo", "zone", "ze"].map(String::from).to_vec(), Some(2))
+        (
+            ["あいさつ", "あいこくしん", "あい"]
+                .map(String::from)
+                .to_vec(),
+            Some(2)
+        )
     );
     // A press at the end of the first word's cell opens it.
     let first = faraday_word_grid::STRIDE - 1;
     let _ = seen(update(&mut s, Msg::Place(first), &view.ctx()));
     assert_eq!(
         cells_of(&s),
-        (["zoo", "zone", "ze"].map(String::from).to_vec(), Some(0))
+        (
+            ["あいさつ", "あいこくしん", "あい"]
+                .map(String::from)
+                .to_vec(),
+            Some(0)
+        )
     );
 }
 
@@ -134,32 +155,32 @@ fn a_lists_own_keyboard_draws_the_keys_typed_in_their_cell() {
 fn an_entry_made_to_hide_draws_no_letters_of_a_taken_word() {
     let view = TestView::device();
     // Two cells, the first with something in it and none of its word, the second as typed.
-    let hidden = |state: &State, caret: usize| {
+    let hidden = |state: &State, begun: &str, caret: usize| {
         let (cells, at) = cells_of(state);
         assert_eq!(at, Some(caret));
         assert_eq!(cells.len(), 2, "{cells:?}");
         assert!(!cells[0].is_empty(), "the taken word keeps its cell");
-        assert!(!cells[0].contains(['z', 'o']), "{cells:?}");
-        assert_eq!(cells[1], "ze");
+        assert!(!cells[0].contains(begun), "{cells:?}");
+        assert_eq!(cells[1], begun);
     };
-    let mut keyed = State::new(true).hidden_once_taken();
-    for c in "zooze".chars() {
+    let mut keyed = japanese(&view).hidden_once_taken();
+    for c in "あいさつあい".chars() {
         let _ = seen(update(
             &mut keyed,
             Msg::Key(Key::Char(c), false),
             &view.ctx(),
         ));
     }
-    hidden(&keyed, 1);
+    hidden(&keyed, "あい", 1);
     let _ = seen(update(&mut keyed, Msg::Place(0), &view.ctx()));
-    hidden(&keyed, 0);
-    let mut typed = State::new(false).hidden_once_taken();
-    for c in "zoo ze".chars() {
+    hidden(&keyed, "あい", 0);
+    let mut typed = State::new().hidden_once_taken();
+    for c in "zoo z".chars() {
         let _ = seen(update(
             &mut typed,
             Msg::Key(Key::Char(c), false),
             &view.ctx(),
         ));
     }
-    hidden(&typed, 1);
+    hidden(&typed, "z", 1);
 }

@@ -161,13 +161,13 @@ fn unlock_up(state: &mut State, typed: &str, view: &TestView) {
     }
 }
 
-/// Invariant: A code for the open vault never lands under another page: where a page over the vault's contents holds what a person typed or began (another vault's Unlock, Make a new vault, an entry's form) the code is refused, that page is as it was and nothing is put in the vault; an Unlock with nothing typed gives way to it.
+/// Invariant: A code for the open vault never lands under another page: where a page over the vault's contents holds what a person typed or began (another vault's Unlock, Make a new vault, an entry's form, Make a key) the code is refused, that page is as it was and nothing is put in the vault; an Unlock with nothing typed gives way to it.
 /// Regression: Vaults showed Unlock for the other vault, the filled form unseen under it, and unlocking that vault dropped the code; or a half-typed entry was wiped by the code's own form.
 /// Owner: app
 #[test]
 fn a_code_is_refused_where_a_page_in_use_stands_over_the_vault() {
     let view = view();
-    let over: [fn(&mut State, &TestView); 3] = [
+    let over: [fn(&mut State, &TestView); 4] = [
         |s, v| unlock_up(s, "abc", v),
         |s, v| {
             let create = faraday_vault_list::Press::Create;
@@ -176,6 +176,11 @@ fn a_code_is_refused_where_a_page_in_use_stands_over_the_vault() {
         |s, v| {
             let into = SetupInto::Open(s.open.each()[0].id);
             assert!(offered(s, SETUP, into, v), "the first code's form");
+        },
+        |s, v| {
+            let make = faraday_gpg::Msg::Make(vec![(s.open.each()[0].id, Text::of("a"))]);
+            drive(s, Msg::Gpg(make), v);
+            assert!(s.gpg.in_use(), "Make a key's form is up");
         },
     ];
     for (n, up) in over.into_iter().enumerate() {
@@ -253,4 +258,49 @@ fn entries_that_do_not_all_fit_are_not_added_in_part() {
     assert!(titles(&state).is_empty());
     assert!(offered(&mut state, one, SetupInto::Open(id), &view));
     assert_eq!(titles(&state), ["Mail"]);
+}
+
+/// Invariant: A vault open to read only, and one a lock is sealing, takes neither a setup code nor entries: the card is answered no and nothing is put in.
+/// Regression: The code was taken and only then refused, and it was gone.
+/// Owner: app
+#[test]
+fn a_vault_that_cannot_be_written_takes_no_code() {
+    let view = view();
+    // A vault a later Faraday made opens to read only.
+    let mut state = start(&view);
+    let file = faraday_testkit::newer_format_vault("abc").expect("the file seals");
+    let mut opened = opened_of("a.kdbx", 7, 77);
+    opened.stretched = faraday_keys::job::StretchJob::open(file, SecretText::of("abc"))
+        .run(faraday_app_test::test_compute());
+    drive(&mut state, Msg::Opened(Box::new(opened)), &view);
+    let read_only = state.open.each()[0].id;
+    assert!(state.open.store.read_only(read_only).is_some());
+    let before = state.open.store.records(read_only).len();
+    for text in [SETUP, TWO] {
+        let into = SetupInto::Open(read_only);
+        assert!(!offered(&mut state, text, into, &view));
+    }
+    assert!(!state.contents.form_is_up());
+    assert_eq!(state.open.store.records(read_only).len(), before);
+
+    let view = view
+        .with_seeded()
+        .with_answers(faraday_kernel::session::ANSWER_POOL);
+    let (mut state, id) = one_open(&view);
+    state.open.edited(id);
+    let close = faraday_kernel::vaults::Change::Close(faraday_kernel::vaults::Close {
+        seal: true,
+        idle: false,
+    });
+    let given = faraday_kernel::ChangeId {
+        generation: 0,
+        n: 1,
+    };
+    let close = Msg::Given(given, faraday_kernel::AnyChange::Vaults(close));
+    let _ = seen(Vaults::update(&mut state, close, &view.ctx()));
+    assert!(state.seal.sealing());
+    for text in [SETUP, TWO] {
+        assert!(!offered(&mut state, text, SetupInto::Open(id), &view));
+    }
+    assert!(titles(&state).is_empty() && !state.contents.form_is_up());
 }

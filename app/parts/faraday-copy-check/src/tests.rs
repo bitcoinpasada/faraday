@@ -80,7 +80,7 @@ fn a_scanned_copy_matches_only_the_key_it_was_asked_for() {
 fn what_is_typed_back_is_gone_after_a_lock() {
     let v = TestView::device();
     for (mut check, text) in [
-        (WordCheck::words(12, false), "abandon zoo "),
+        (WordCheck::words(12), "abandon zoo "),
         (WordCheck::passphrase(), "hunter"),
     ] {
         typed(&mut check, text, &v);
@@ -98,7 +98,7 @@ fn what_is_typed_back_is_gone_after_a_lock() {
 #[test]
 fn a_word_that_differs_keeps_the_words_before_it() {
     let v = TestView::device();
-    let mut c = WordCheck::words(12, false);
+    let mut c = WordCheck::words(12);
     typed(&mut c, "abandon ability zoo able ", &v);
     c.wrong(3, Text::of("line"), &v.ctx());
     typed(&mut c, "about ", &v);

@@ -55,10 +55,16 @@ pub(crate) fn held(key_seed: [u8; 16]) -> Held {
 
 /// The key of `key_seed` with the set `facts`, and its wallet.
 pub(crate) fn held_with(key_seed: [u8; 16], facts: SetFacts) -> Held {
+    held_keeping(key_seed, facts, &[])
+}
+
+/// As [`held_with`], the session keeping `strings` of the set with the key.
+fn held_keeping(key_seed: [u8; 16], facts: SetFacts, strings: &[&str]) -> Held {
     let c = test_compute();
     let mut keys = Keys::on(Network::Mainnet, true);
     let fp = keys.add_seed(c, &key_seed, "Vector").expect("a key");
     assert!(keys.set_codex32(0, Some(facts)));
+    assert_eq!(keys.keep_codex32(c, 0, strings), strings.len());
     let path = "m/84'/0'/0'";
     let derivation: faraday_bip::bitcoin::bip32::DerivationPath = path.parse().expect("a path");
     let xpub = keys.xpub_at(c, 0, &derivation).expect("an xpub");
@@ -264,9 +270,9 @@ fn strings_that_rebuild_another_key_check_nothing() {
 #[test]
 fn a_share_is_never_proved_by_the_secret() {
     let secret = "ms12names6xqguzttxkeqnjsjzv4jv3nz5k3kwgsphuh6evw";
-    let proof = crate::prove(2, &[secret], &[SHARE_A], |_| Some(true));
+    let proof = crate::prove(2, 0, &[secret], &[SHARE_A], |_| Some(true));
     assert!(proof.proved.is_empty() && !proof.failed);
-    let proof = crate::prove(2, &[], &[SHARE_A, SHARE_C], |_| Some(true));
+    let proof = crate::prove(2, 0, &[], &[SHARE_A, SHARE_C], |_| Some(true));
     assert_eq!(proof.proved, vec![0, 1]);
 }
 
@@ -700,6 +706,47 @@ fn a_share_is_made_at_the_index_asked_from_the_strings_typed_in() {
     assert_eq!(*set_of(&flow), SetStep::None);
     assert_eq!(flow.open_codex(), Some(0));
     assert!(flow.c32_form(0).is_some_and(|f| f.indices.contains(&d)));
+}
+
+/// Invariant: Strings of an older set of the same name, which rebuild the key between them, make no share beside the strings the key has: the card says so and the step stays.
+/// Regression: The new share was of the older set, so it goes with none of the strings in use.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a mint: an older set of the test's own seed"
+)]
+fn strings_of_an_older_set_make_no_share() {
+    use faraday_bip::codex32::symbols_for;
+    let secret = Codex32::from_seed(2, *b"name", &SEED).expect("a secret");
+    let older = secret.split(2, 5, &vec![9; symbols_for(16)]);
+    let older: Vec<String> = older
+        .expect("a split")
+        .iter()
+        .map(|s| s.encode().as_str().to_lowercase())
+        .collect();
+    let two: Vec<&str> = older
+        .iter()
+        .filter(|s| matches!(s.as_bytes()[8], b'd' | b'e'))
+        .map(String::as_str)
+        .collect();
+    let view = vault_view();
+    let facts = SetFacts {
+        threshold: 2,
+        identifier: *b"name",
+        length: 48,
+        unknown: 0,
+        strings: b"acde".map(|x| (x, State::Made)).into(),
+    };
+    let held = held_keeping(SEED, facts, &[SHARE_A, SHARE_C]);
+    let cx = on(&view, &held);
+    let mut flow = on_codex(&cx);
+    let _ = flow.own(Own::SetAdd, &cx);
+    type_set(&mut flow, &cx, &two);
+    let _ = flow.own(Own::SetMake, &cx);
+    assert!(matches!(set_of(&flow), SetStep::Typing(_)));
+    let note = flow.codex().item(0).and_then(|s| s.note().cloned());
+    assert_eq!(note, Some(Note::NotThisSeed));
 }
 
 /// Invariant: Strings that do not rebuild this key make no share: the card says so and the step stays.

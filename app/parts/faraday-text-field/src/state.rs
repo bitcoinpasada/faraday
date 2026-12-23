@@ -6,7 +6,6 @@ use faraday_kernel::{AtLock, Holds, Public};
 use faraday_text::secret::SecretText;
 
 use crate::edit::Edit;
-use crate::lines::Line;
 use crate::rules::{Refused, Rules};
 use crate::window::Window;
 
@@ -42,9 +41,6 @@ pub struct State {
     pub(crate) edit: Edit,
     /// What is in view, worked out when the text or the caret changes.
     pub(crate) window: Window,
-    pub(crate) shift: bool,
-    /// Where the last frame drew each line of the field's characters.
-    pub(crate) lines: Vec<Line>,
     pub(crate) last: Last,
 }
 
@@ -57,8 +53,6 @@ impl State {
             text: SecretText::new(),
             edit: Edit::default(),
             window: Window::default(),
-            shift: false,
-            lines: Vec::new(),
             last: Last::Nothing,
         }
     }
@@ -100,18 +94,11 @@ impl State {
         self.edit
     }
 
-    /// Whether Shift is held.
-    pub fn shift(&self) -> bool {
-        self.shift
-    }
-
     /// Wipes the text and puts the caret at the end.
     pub(crate) fn clear(&mut self) {
         self.text.clear();
         self.edit = Edit::default();
         self.window = Window::default();
-        self.shift = false;
-        self.lines.clear();
         self.last = Last::Nothing;
     }
 }

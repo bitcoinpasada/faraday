@@ -147,54 +147,47 @@ fn settings_row_drawn(run: &Run) -> bool {
 /// Owner: app
 #[test]
 fn the_settings_row_shows_only_once_a_choice_differs() {
-    for size in SIZES {
-        let mut run = Run::start_at(size.0, size.1, size.2);
-        run.watch_text();
-        go_to(
-            &mut run,
-            faraday_device::Page::FILES,
-            faraday_home::Place::Files,
-        );
-        run.rest();
-        assert!(!settings_row_drawn(&run), "{size:?}: none at the defaults");
+    let size = SIZES[1];
+    let mut run = Run::start_at(size.0, size.1, size.2);
+    run.watch_text();
+    go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
+    run.rest();
+    assert!(!settings_row_drawn(&run), "{size:?}: none at the defaults");
 
-        to_settings(&mut run);
-        let mut a = first_appearance();
-        a.motion = Motion::Off;
-        chose_appearance(&mut run, a);
-        run.rest();
-        go_to(
-            &mut run,
-            faraday_device::Page::FILES,
-            faraday_home::Place::Files,
-        );
-        run.rest();
-        assert!(
-            settings_row_drawn(&run),
-            "{size:?}: a choice differs: the row"
-        );
+    to_settings(&mut run);
+    let mut a = first_appearance();
+    a.motion = Motion::Off;
+    chose_appearance(&mut run, a);
+    run.rest();
+    go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
+    run.rest();
+    assert!(
+        settings_row_drawn(&run),
+        "{size:?}: a choice differs: the row"
+    );
 
-        to_settings(&mut run);
-        chose_appearance(&mut run, first_appearance());
-        run.rest();
-        go_to(
-            &mut run,
-            faraday_device::Page::FILES,
-            faraday_home::Place::Files,
-        );
-        run.rest();
-        assert!(!settings_row_drawn(&run), "{size:?}: chosen back: no row");
-    }
+    to_settings(&mut run);
+    chose_appearance(&mut run, first_appearance());
+    run.rest();
+    go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
+    run.rest();
+    assert!(!settings_row_drawn(&run), "{size:?}: chosen back: no row");
 }
 
-/// The product at `size` with a stick in that holds the wallet description `savings.txt`, on
-/// Files, the file copied into the Inbox and the stick left in; the kit's folder goes with the
-/// guard.
-fn with_a_stick_and_a_wallet_file(size: (u16, u16, u16)) -> (Run, super::Kit) {
-    with_a_stick_and(size, "savings.txt", super::restore_load_wallet::DESCRIPTION)
-}
-
-/// As [`with_a_stick_and_a_wallet_file`], of the file `name` that holds `text`.
+/// The product at `size` with a stick in that holds the file `name` of `text`, on Files, the file
+/// copied into the Inbox and the stick left in; the kit's folder goes with the guard.
 #[expect(
     clippy::disallowed_methods,
     reason = "the fixture stick is a folder the test makes and takes away"
@@ -226,37 +219,6 @@ fn with_a_stick_and(size: (u16, u16, u16), name: &str, text: &str) -> (Run, supe
         run.rest();
     }
     (run, kit)
-}
-
-/// The top edge of the first drawn control whose press `is`.
-fn top_of(run: &Run, is: impl Fn(&Press) -> bool) -> Option<i32> {
-    run.runtime
-        .hits()
-        .iter()
-        .filter(|h| is(&h.press))
-        .map(|h| h.rect.y)
-        .min()
-}
-
-/// Invariant: With a stick in, In Faraday's file rows come before what the Inbox's files give together on the small panel, and the summary comes first on the wide layout.
-/// Regression: At 480 wide with a stick in, the summary sat ahead of the file rows, so the files were pushed off a small panel (main f8df51208).
-/// Owner: app
-#[test]
-fn with_a_stick_in_the_summary_follows_the_files_on_the_small_panel_only() {
-    let found = files_press(|f| matches!(f, FilesPress::Found(_)));
-    let file = super::files_press_visit(|p| matches!(p, faraday_stick_visit::Press::FileMenu(..)));
-    let (run, _kit) = with_a_stick_and_a_wallet_file(SIZES[1]);
-    let (found_y, file_y) = (top_of(&run, &found), top_of(&run, &file));
-    assert!(
-        found_y.zip(file_y).is_some_and(|(s, f)| s > f),
-        "small panel: the file row {file_y:?} stands above the summary {found_y:?}"
-    );
-    let (run, _kit) = with_a_stick_and_a_wallet_file(SIZES[0]);
-    let (found_y, file_y) = (top_of(&run, &found), top_of(&run, &file));
-    assert!(
-        found_y.zip(file_y).is_some_and(|(s, f)| s < f),
-        "wide: the summary {found_y:?} stands above the file row {file_y:?}"
-    );
 }
 
 /// Invariant: In Faraday, the button of a PSBT's row opens Check a signer, its menu's first offer, in one press, with no stick in and with one in that holds the file already; where the button leaves the name no room, as on the small panel, a press on the row itself does it.

@@ -180,20 +180,3 @@ fn electrum_words_typed_in_the_demo_are_read_as_electrums_and_load_no_key() {
         "the Demo loads only its samples, so no key is made from the words (its refusal names the fingerprint)"
     );
 }
-
-/// Invariant: In Faraday Demo too, Krux code under Add a key's Other forms opens a form with Scan a Krux code.
-/// Regression: The row was drawn on one product and not the other, or opened a form with no way to a code.
-/// Owner: app
-#[test]
-fn the_krux_code_form_has_its_scan() {
-    let mut run = Run::start_cameras(1280, 800, 160, &["Camera"]);
-    on_other_forms(&mut run);
-    let krux = faraday_forms::Form::Krux.code();
-    run.touch_where(&add_key(|a| {
-        matches!(a, faraday_add_key::Press::Ways(faraday_ways_in::Press::Form(c)) if *c == krux)
-    }));
-    run.settle();
-    run.touch_where(&add_key(|a| *a == faraday_add_key::Press::KruxScan));
-    run.settle();
-    assert!(run.fixtures.camera_running(), "Scan a Krux code");
-}

@@ -54,6 +54,9 @@ pub(crate) enum Found {
     Matches,
     /// The copy differs, as the line says.
     Differs(Text),
+    /// The words typed are not a copy to compare yet, as the line says: a box is empty, or its
+    /// word is on no list. It goes with the next key or press.
+    Refused(Text),
 }
 
 /// What a copy item shows through the reveal part, each behind its own device check: seed `i`'s
@@ -337,15 +340,15 @@ impl Copy {
     /// Opens the typed check of `of`, for a seed of `count` words, an Electrum key's where
     /// `electrum` (its words on the English list, its extension in the pass field's Electrum
     /// kind): the seed is hidden first.
-    pub(crate) fn open_check(&mut self, of: Of, count: usize, on_keys: bool, electrum: bool) {
+    pub(crate) fn open_check(&mut self, of: Of, count: usize, electrum: bool) {
         self.reveal.forget();
         self.shown = None;
         self.qr = None;
         self.found = None;
         self.which = None;
         let check = match (of, electrum) {
-            (Of::Words(_), false) => WordCheck::words(count, on_keys),
-            (Of::Words(_), true) => WordCheck::electrum_words(count, on_keys),
+            (Of::Words(_), false) => WordCheck::words(count),
+            (Of::Words(_), true) => WordCheck::electrum_words(count),
             (Of::Passphrase(_), false) => WordCheck::passphrase(),
             (Of::Passphrase(_), true) => WordCheck::electrum_extension(),
         };
@@ -374,10 +377,10 @@ impl Copy {
     }
 
     /// Clear: what is typed is wiped and the check starts again.
-    pub(crate) fn clear(&mut self, on_keys: bool) {
+    pub(crate) fn clear(&mut self) {
         if let Some((of, check)) = self.check.take() {
             let count = check.count();
-            self.open_check(of, count, on_keys, self.electrum);
+            self.open_check(of, count, self.electrum);
         }
     }
 
@@ -405,6 +408,9 @@ impl Copy {
         let Some(place) = place else {
             return false;
         };
+        if matches!(self.found, Some(Found::Refused(_))) {
+            self.found = None;
+        }
         let keys = cx.view.session.keys();
         let electrum = self.electrum;
         let Some(check) = self.check_mut(of) else {
@@ -415,15 +421,20 @@ impl Copy {
                 if check.taken() < check.count() {
                     return false;
                 }
+                let Some(grid) = check.grid_mut() else {
+                    return false;
+                };
+                let typed = match grid.take_indices() {
+                    Ok(typed) => typed,
+                    // Said, with every word kept: the box named is put right and compared again.
+                    Err(fault) => {
+                        self.found = Some(Found::Refused(faraday_present::word_fault(fault)));
+                        return false;
+                    }
+                };
                 let read = if electrum {
-                    faraday_copy_check::electrum_words_match(keys, place, check)
+                    faraday_copy_check::electrum_words_match(keys, place, &typed)
                 } else {
-                    let Some(grid) = check.grid_mut() else {
-                        return false;
-                    };
-                    let Ok(typed) = grid.take_indices() else {
-                        return false;
-                    };
                     keys.words_match(cx.compute, place, typed.as_slice())
                 };
                 match read {
@@ -531,7 +542,7 @@ impl crate::BackUp {
         if self.copy().check(of).is_none() {
             let count = self.copy_words(of, &cx.view);
             let electrum = self.copy_electrum(of, &cx.view);
-            self.copy_mut().open_check(of, count, false, electrum);
+            self.copy_mut().open_check(of, count, electrum);
             return;
         }
         let place = self.copy_place(of, &cx.view);
@@ -654,7 +665,7 @@ impl crate::BackUp {
                 }
                 self.copy_settle(of, &cx.view, faraday_plan::What::seed_qr(i));
             }
-            Found::Differs(_) => {
+            Found::Differs(_) | Found::Refused(_) => {
                 let marks = self.marks_mut();
                 match marks.misses.iter_mut().find(|(s, _)| *s == i) {
                     Some((_, n)) => *n = n.saturating_add(1),

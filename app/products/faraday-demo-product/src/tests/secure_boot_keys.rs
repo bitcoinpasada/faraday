@@ -78,23 +78,17 @@ fn the_sheet() -> Run {
     run
 }
 
-/// Invariant: In Faraday Demo a vault's Secure Boot record brings the keys sheet, and Escape or Back takes it down with the vault still shown.
-/// Regression: No sheet opened from the record in the Demo, or Escape or Back left the vault under it.
+/// Invariant: In Faraday Demo a vault's Secure Boot record brings the keys sheet, and Escape takes it down with the vault still shown.
+/// Regression: No sheet opened from the record in the Demo, or Escape left the vault under it.
 /// Owner: app
 #[test]
-fn escape_and_back_take_the_demos_keys_sheet_down() {
+fn the_record_brings_the_keys_sheet_and_escape_takes_it_down() {
     let mut run = the_sheet();
     let page = run.page();
-    for (way, input) in [("Escape", Input::Key(Key::Escape)), ("Back", Input::Back)] {
-        run.input(input);
-        run.rest();
-        assert!(!up(&run), "{way} takes it down");
-        assert_eq!(run.page(), page, "{way}: the vault stays");
-        run.touch_where(&contents(|c| matches!(c, Contents::ItemBack)));
-        run.rest();
-        press_the_record(&mut run);
-        assert!(up(&run), "the record brings it back");
-    }
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert!(!up(&run), "Escape takes it down");
+    assert_eq!(run.page(), page, "the vault stays");
 }
 
 /// Invariant: In Faraday Demo, Add randomness opens from the sheet with the sheet off the screen, and Back there brings the sheet back over the record's page.

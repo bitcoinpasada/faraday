@@ -3,8 +3,9 @@
 //! owner's `present`, and `AtLock` for `State`.
 //!
 //! The field holds its text in `SecretText` alone: never `Clone`, never printed, wiped by a clear,
-//! a lock and a drop. The owner drives it with `Msg`: a key, a pointer press, Shift, the lines the
-//! last frame drew. Which field typing goes to is the owner's call (`main`'s `typing_target`), and
+//! a lock and a drop. The owner drives it with `Msg`: a key, a pointer press. Shift with a caret key, and
+//! Up and Down, come as the press that puts the caret there: the runtime knows where the last
+//! frame drew the characters (`FrameOut::step_at`). Which field typing goes to is the owner's call (`main`'s `typing_target`), and
 //! so are the screen's own keys: Enter, Escape and a paste come back as [`Last`].
 
 #![cfg_attr(
@@ -13,7 +14,6 @@
 )]
 
 mod edit;
-mod lines;
 mod plain;
 mod read;
 mod rules;
@@ -25,7 +25,6 @@ pub mod visible;
 mod window;
 
 pub use edit::Edit;
-pub use lines::Line;
 pub use plain::Plain;
 pub use read::Read;
 pub use rules::{Chars, Refused, Rules};

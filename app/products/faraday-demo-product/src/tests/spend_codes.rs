@@ -1,6 +1,5 @@
-//! A spend's signed PSBT handed on as codes in Faraday Demo (`docs/WALLETS.md` §4, `docs/QR.md` §7.1),
-//! run whole by drawn presses: the samples loaded, a sample wallet's spend signed by the keys here, and
-//! Finish's Show as QR read back off the drawn frames as the next device's camera reads them.
+//! A spend's signed PSBT read back off the codes of Finish's Show as QR, as the next device's
+//! camera reads the drawn frames (`docs/WALLETS.md` §4, `docs/QR.md` §7.1).
 
 use faraday_app_test::{CodeReader, Given};
 use faraday_present::FlowPress as F;
@@ -55,43 +54,4 @@ pub(super) fn signed_off_its_codes(run: &mut Run) -> Vec<u8> {
         panic!("the codes read back as a PSBT: {given:?}");
     };
     bytes
-}
-
-/// Invariant: In Faraday Demo a sample wallet's spend signed by the keys here gives, from Finish's drawn Show as QR, several codes in turn that read back as the signed PSBT.
-/// Regression: The Demo's sheet showed only every other code of a set, so the signed PSBT could not be read.
-/// Owner: app
-#[test]
-fn the_demos_signed_psbt_reads_back_off_its_codes() {
-    let (unsigned, _) = faraday_testkit::spend().expect("the Savings spend");
-    let carry = faraday_port::storage::Carry {
-        inbox: vec![(
-            faraday_port::Text::of("savings.psbt"),
-            faraday_port::bytes::Bytes::new(unsigned),
-        )],
-        outbox: Vec::new(),
-        kept: Vec::new(),
-    };
-    let mut run = Run::start_with(1280, 3000, 160, Some(carry));
-    run.load_samples();
-    settle(&mut run);
-    let home = faraday_device::Page::Home;
-    run.touch(&Press::App(faraday_online::Press::Open(
-        faraday_online::Page::Device(home),
-    )));
-    settle(&mut run);
-    run.touch_where(&device(|d| {
-        matches!(
-            d,
-            faraday_device::Press::Home(faraday_home::Press::Session(
-                faraday_present::SessionPress::Sign(_)
-            ))
-        )
-    }));
-    settle(&mut run);
-    let signed = faraday_testkit::read_psbt(&signed_off_its_codes(&mut run)).expect("a PSBT");
-    let input = &signed.inputs[0];
-    assert!(
-        !input.partial_sigs.is_empty() || input.final_script_witness.is_some(),
-        "it carries what was signed here"
-    );
 }

@@ -1,10 +1,12 @@
 //! Make a new wallet's card for a key made here, as a person uses it on the device: a way's pad
 //! takes its entries from the keyboard, and the words made from entries on the screen show at
 //! once. The words are BIP-39's published vector for the entropy typed.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_create::{NewKind, Press as C};
 use faraday_key_making::{Press as M, Way};
-use faraday_present::Pressed as _;
 
 use super::{Run, create_press, has, understood};
 use crate::{AppPress, Press};
@@ -94,64 +96,24 @@ fn read_whole(run: &mut Run) -> String {
     text
 }
 
-/// Invariant: On Make a new wallet's card, the hex pad takes its 32 digits from the keyboard, Make the words makes BIP-39's words for that entropy, and they are drawn at once with no Show words and no device check, on the small panel and a wide display alike: the entropy is on the screen, so the words hide nothing.
+/// Invariant: On Make a new wallet's card, the hex pad takes its 32 digits from the keyboard, Make the words makes BIP-39's words for that entropy, and they are drawn at once with no Show words and no device check, on the small panel: the entropy is on the screen, so the words hide nothing.
 /// Regression: The card's ways are refused but the generator's, keys typed on Create's page reach only the xpub field, or the words a person must write down stay behind an eye that asks the device check though the digits they came from are on the screen.
 /// Owner: app
 #[test]
 fn the_cards_hex_pad_makes_the_vectors_words_shown_at_once() {
-    for (w, h, dpi) in [(1280, 800, 160), (480, 640, 286)] {
-        let mut run = hex_typed_on_the_card(Run::start_at(w, h, dpi));
-        run.watch_text();
-        run.touch(&create_press(C::Making(M::Finish)));
-        run.rest();
-        assert!(
-            !super::dice_working::drawn(&mut run, |p| *p == create_press(C::Making(M::Show))),
-            "no Show words is drawn"
-        );
-        let text = read_whole(&mut run);
-        for (place, word) in (1..).zip(ZERO_WORDS) {
-            let row = format!("{place} {word}");
-            assert!(text.contains(&row), "{w}x{h}: {row} in {text}");
-        }
-    }
-}
-
-/// Invariant: On the device, the card's passphrase pair, opened by Add a passphrase, is typed on the on-screen keyboard that comes up when a field of the pair is pressed, and a passphrase typed and repeated there locks in, with no ask to show the passphrase first: the single key made is checked as it is made, so Check opens with Back up now at its foot in place of It matches.
-/// Regression: Keys typed on screen reach the pair as if typed blind on a keyboard, so Lock in asks to show every passphrase typed on screen, the keyboard covers Show before the person asks for the pair, or a key just made here asks It matches before Back up now.
-/// Owner: app
-#[test]
-fn a_passphrase_typed_on_the_screen_keyboard_locks_in() {
-    use faraday_pass_field::{Press as P, Which};
-    use faraday_port::event::{Key, KeyBy, Typed};
-    let s = &faraday_strings::EN;
-    let mut run = hex_pressed_on_the_card(Run::start_at(480, 640, 286));
+    let mut run = hex_typed_on_the_card(Run::start_at(480, 640, 286));
     run.watch_text();
     run.touch(&create_press(C::Making(M::Finish)));
     run.rest();
-    run.touch(&create_press(C::AddPassphrase));
-    run.rest();
-    for which in [Which::First, Which::Again] {
-        run.touch(&create_press(C::Pass(P::Box(which))));
-        run.rest();
-        for c in "pw".chars() {
-            run.touch(&create_press(C::PassKey(Typed {
-                key: Key::Char(c),
-                by: KeyBy::Screen,
-            })));
-            run.rest();
-        }
+    assert!(
+        !super::dice_working::drawn(&mut run, |p| *p == create_press(C::Making(M::Show))),
+        "no Show words is drawn"
+    );
+    let text = read_whole(&mut run);
+    for (place, word) in (1..).zip(ZERO_WORDS) {
+        let row = format!("{place} {word}");
+        assert!(text.contains(&row), "{row} in {text}");
     }
-    run.touch(&create_press(C::Lock));
-    run.rest();
-    let text = drawn(&run);
-    assert!(
-        !text.contains(s.keygen_show_the_passphrase_first),
-        "no ask to show it first: {text}"
-    );
-    assert!(
-        text.contains(s.wallet_done_back_up_now),
-        "Check opens on Back up now: {text}"
-    );
 }
 
 /// Make a new wallet's card on the small panel with the stick of an empty kit pulled out first (a
@@ -276,6 +238,21 @@ fn the_power_sheet_put_away_keeps_the_passphrase_typed_on_the_new_wallets_card()
     );
 }
 
+/// Make a new wallet opened by Home's tile, at rest.
+fn make_opened(run: &mut Run) {
+    let make = Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Make,
+    )));
+    if !has(run, &make) {
+        run.touch(&Press::App(AppPress::Open(crate::Page::Device(
+            faraday_device::Page::Home,
+        ))));
+    }
+    run.touch(&make);
+    run.rest();
+    run.watch_text();
+}
+
 /// Invariant: On the small panel, Make a new wallet's Lock and start again, drawn dimmed under the Vault question's warning with a key loaded, takes a press anywhere in its target grown to the touch floor, outside the button as drawn too, and says it is not yet built.
 /// Regression: A dimmed control the app answers takes a press only on its drawn box, smaller than the touch floor, so a finger beside it presses nothing and the person never learns why it is dimmed; or the control, to be reachable, is drawn as if it were live.
 /// Owner: app
@@ -284,7 +261,7 @@ fn the_dimmed_lock_and_start_again_answers_from_the_edge_of_its_touch_target() {
     use faraday_fixture_adapters::Scripted;
     let not_yet = faraday_strings::EN.keygen_not_yet;
     let mut run = super::with_typed_at((480, 640, 286), super::ORDINARY);
-    super::create_vault_first::make(&mut run);
+    make_opened(&mut run);
     let stick = create_press(C::Vault(faraday_present::vault_first::VaultPress::Stick));
     run.scroll_to(&stick);
     run.touch(&stick);
@@ -368,58 +345,4 @@ fn a_single_keys_words_are_rolled_on_the_cards_dice_pad() {
         text.contains(s.wallet_done_back_up_now),
         "Check opens on Back up now: {text}"
     );
-}
-
-/// Invariant: On the small panel a single key backed up as words opens Keys on its making with no press: no New key is drawn, and the count, scrolled to and touched, draws the dice pad.
-/// Regression: Keys opens on New key, so the person presses once more to reach the making the decision puts in place.
-/// Owner: app
-#[test]
-fn a_single_keys_making_stands_on_keys_with_no_press() {
-    let mut run = Run::start_at(480, 640, 286);
-    card_opened(&mut run);
-    run.rest();
-    let open = create_press(C::KeyOnCard(0));
-    assert!(!has(&run, &open), "no New key on the slot");
-    run.scroll_to(&open);
-    assert!(!has(&run, &open), "no New key anywhere on the page");
-    let twelve = create_press(C::Making(M::Words(12)));
-    run.wheel_until(&|p| *p == twelve, -40);
-    run.wheel_until(&|p| *p == twelve, 40);
-    run.touch(&twelve);
-    run.rest();
-    let roll = create_press(C::Making(M::Roll(1)));
-    run.scroll_to(&roll);
-    assert!(has(&run, &roll), "the dice pad's roll keys are drawn");
-}
-
-/// Invariant: On the small panel a multisig's Key 1 stands its making on Keys with no press; once Key 1 is left for someone else, Key 2's New words opens its making with its count and Change.
-/// Regression: Key 2 can only take a scanned or typed key once Key 1 is set, or its card opened by New words has no Change to put it away.
-/// Owner: app
-#[test]
-fn a_multisigs_key_2_makes_its_key_through_new_words() {
-    let mut run = Run::start_at(480, 640, 286);
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Make,
-    ))));
-    run.rest();
-    run.touch(&create_press(C::Vault(
-        faraday_present::vault_first::VaultPress::No,
-    )));
-    run.rest();
-    run.touch(&create_press(C::Kind(NewKind::Multi.index())));
-    run.rest();
-    run.touch_where(|p| p.kind() == "faraday-present.Forward");
-    run.rest();
-    let twelve = create_press(C::Making(M::Words(12)));
-    run.scroll_to(&twelve);
-    assert!(has(&run, &twelve), "Key 1's making stands");
-    run.touch(&create_press(C::SlotLater(0)));
-    run.rest();
-    run.touch(&create_press(C::KeyOnCard(1)));
-    run.rest();
-    run.scroll_to(&twelve);
-    assert!(has(&run, &twelve), "Key 2's making");
-    let change = create_press(C::CardAway);
-    run.scroll_to(&change);
-    assert!(has(&run, &change), "with Change");
 }

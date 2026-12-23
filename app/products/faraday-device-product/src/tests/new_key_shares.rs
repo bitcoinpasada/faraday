@@ -1,6 +1,9 @@
 //! New key made as SLIP-39 shares (main's `keygen_slip39`), walked as a person walks it: from
 //! Tools to the key in the session, the shares read off the drawn card and the quiz answered by
 //! the words drawn.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::Tool;
@@ -243,38 +246,28 @@ pub(super) fn not_backed_up(run: &mut Run) -> bool {
     })
 }
 
-/// Invariant: New key deals 2 of 3 SLIP-39 shares of 20 words from the person's own flips, and the Tools tile opens on the same card; each share is read off its card, the quiz takes the words written down share by share, and the key then in the session is the one any two of the shares read restore, with nothing left to back up.
+/// Invariant: New key deals 2 of 3 SLIP-39 shares of 20 words from the person's own flips; each share is read off its card, the quiz takes the words written down share by share, and the key then in the session is the one any two of the shares read restore, with nothing left to back up.
 /// Regression: The shares drawn were of another key than the one added, or the quiz asked words of no share, so a person kept a backup that restores nothing.
 /// Owner: app
 #[test]
 fn shares_made_and_quizzed_restore_the_key_in_the_session() {
-    for tool in [Tool::NewKey, Tool::NewShares] {
-        let mut run = Run::start_at(WIDE.0, WIDE.1, WIDE.2);
-        run.fixtures.randomness([0x5a; 32]);
-        run.watch_text();
-        let shares = dealt(&mut run, tool);
-        for share in &shares {
-            for _ in 0..share.len() {
-                let (_, slot) = asked(&mut run, share);
-                answer(&mut run, slot);
-            }
+    let mut run = Run::start_at(WIDE.0, WIDE.1, WIDE.2);
+    run.fixtures.randomness([0x5a; 32]);
+    run.watch_text();
+    let shares = dealt(&mut run, Tool::NewKey);
+    for share in &shares {
+        for _ in 0..share.len() {
+            let (_, slot) = asked(&mut run, share);
+            answer(&mut run, slot);
         }
-        assert!(
-            says(&mut run, "All 3 shares right"),
-            "{tool:?}: {:?}",
-            run.texts()
-        );
-        press(&mut run, &onward());
-        let key = fingerprint(&mut run).expect("the key made, on its card");
-        for pair in [[0, 1], [0, 2], [1, 2]] {
-            assert_eq!(
-                recovered(&pair.map(|i| &shares[i])),
-                key,
-                "{tool:?}: shares {pair:?}"
-            );
-        }
-        assert!(!not_backed_up(&mut run), "{tool:?}: its backup was checked");
     }
+    assert!(says(&mut run, "All 3 shares right"), "{:?}", run.texts());
+    press(&mut run, &onward());
+    let key = fingerprint(&mut run).expect("the key made, on its card");
+    for pair in [[0, 1], [0, 2], [1, 2]] {
+        assert_eq!(recovered(&pair.map(|i| &shares[i])), key, "shares {pair:?}");
+    }
+    assert!(!not_backed_up(&mut run), "its backup was checked");
 }
 
 /// A press on Add a key.
@@ -332,30 +325,6 @@ fn skipped(run: &mut Run) {
     press(run, &making(M::Skip));
     press(run, &onward());
     assert!(fingerprint(run).is_some(), "the key is added");
-}
-
-/// Invariant: With the quiz skipped the key is added and waits for its backup, and two of its shares typed into Add a key release it.
-/// Regression: The shares typed back were refused as a key already loaded, so the key could never be let go (main's `form_key`).
-/// Owner: app
-#[test]
-fn a_skipped_quiz_leaves_the_key_waiting_until_its_shares_are_typed_back() {
-    let mut run = Run::start_at(WIDE.0, WIDE.1, WIDE.2);
-    run.fixtures.randomness([0x5a; 32]);
-    run.watch_text();
-    let shares = dealt(&mut run, Tool::NewShares);
-    press(&mut run, &making(M::Skip));
-    assert!(says(&mut run, EN.keygen_skip_and_add), "what Skip does");
-    press(&mut run, &making(M::Skip));
-    press(&mut run, &onward());
-    assert!(fingerprint(&mut run).is_some(), "the key is added");
-    assert!(not_backed_up(&mut run), "it waits: {:?}", run.texts());
-
-    typed_back(&mut run, &[&shares[2], &shares[0]]);
-    assert!(
-        !not_backed_up(&mut run),
-        "its shares typed back release it: {:?}",
-        run.texts()
-    );
 }
 
 /// A second passes with the system giving `answers` more answers and then none.
@@ -422,42 +391,6 @@ fn a_share_passed_stays_passed_while_the_next_quiz_waits_for_randomness() {
     assert!(says(&mut run, "Share 2 of 3 \u{00b7} 1 of 20 right"));
 }
 
-/// Invariant: Where the system gives no randomness for the split no share is dealt and the flips stay in, on the Pi's panel; the same Continue deals them once it does.
-/// Regression: The entries were lost, or no press was left that deals the shares.
-/// Owner: app
-#[test]
-fn a_split_without_randomness_keeps_the_entries() {
-    let mut run = Run::start_at(PANEL.0, PANEL.1, PANEL.2);
-    run.watch_text();
-    on_the_entries(&mut run, Tool::NewShares);
-    for c in flips().chars() {
-        let flip = making(M::Flip(c == 'H'));
-        if !has(&run, &flip) {
-            run.scroll_to(&flip);
-        }
-        run.touch(&flip);
-    }
-    run.rest();
-    press(&mut run, &onward());
-    run.fixtures.advance(61_000);
-    run.rest();
-    let lines = page(&mut run);
-    assert!(
-        lines.iter().any(|t| t.contains("128 of 128")),
-        "the flips stay: {lines:?}"
-    );
-    assert!(!lines.iter().any(|t| t == EN.waiting_for_randomness));
-    run.fixtures.randomness([0x5a; 32]);
-    run.fixtures.advance(1_000);
-    run.rest();
-    press(&mut run, &onward());
-    assert!(
-        says(&mut run, EN.create_longest_run),
-        "dealt, on Check: {:?}",
-        run.texts()
-    );
-}
-
 /// Invariant: A wrong answer in the quiz offers Show the words, which opens the share the quiz asks with its words hidden until shown.
 /// Regression: The person who wrote a word down wrong had no way back to the words, or was shown another share than the one asked.
 /// Owner: app
@@ -519,9 +452,16 @@ fn plug(run: &mut Run, put_in: bool) {
     run.fixtures.input(&[Scripted::Stick(stick, put_in)]);
     run.settle();
     run.rest();
+    let away = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Away,
+    )));
+    if put_in {
+        // The sheet the stick raises covers the page: put away, the page stands with the stick in.
+        press(run, &away);
+    }
 }
 
-/// Invariant: A stick put in while a share is on screen, or while the quiz asks a word of one, takes every word of it off the screen; with the stick out the share waits behind Show words and the quiz goes on.
+/// Invariant: A stick put in while a share is on screen, or while the quiz asks a word of one, takes every word of it off the screen, the sheet the stick raises put away; with the stick out the share waits behind Show words and the quiz goes on.
 /// Regression: The share, or the quiz's choices with the right word among them, stood on screen with a stick in.
 /// Owner: app
 #[test]

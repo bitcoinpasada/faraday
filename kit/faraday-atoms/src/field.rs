@@ -504,6 +504,12 @@ pub struct FieldAt<A> {
     pub band: Option<(i32, i32)>,
     /// How a key typed in it becomes a press; set by the field part that drew it.
     pub keys: KeyFn<A>,
+    /// The pixel columns of the box it stands in, left and right, for a grid of them: a press in
+    /// the box is the box's, whatever edge is nearer.
+    pub reach: Option<(i32, i32)>,
+    /// Which of the edges the caret is at, on the line it is on in the field typing goes to; kept
+    /// where a selection hides it.
+    pub caret: Option<usize>,
 }
 
 impl<A> FieldAt<A> {
@@ -664,6 +670,8 @@ impl<A: Pressed> Ui<'_, A> {
             edges,
             band: None,
             keys: KeyFn::root(crate::Typing::Private),
+            reach: None,
+            caret: focused.then(|| caret - from),
         });
         edge[to] - edge[from]
     }

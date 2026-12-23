@@ -327,8 +327,8 @@ fn sent(s: &mut State, view: &TestView, p: Press) -> (AnyChange, ChangeReply<Msg
 
 /// The same flow begun again as Check a multisig setup.
 fn begin_again(s: &mut State, view: &TestView) {
-    let (for_check, on_keys) = (true, false);
-    send(s, Msg::Own(Own::Begin { for_check, on_keys }), view);
+    let for_check = true;
+    send(s, Msg::Own(Own::Begin { for_check }), view);
 }
 
 /// Invariant: A setup file asked for before the check was cancelled and begun again is never read as the file asked for since.

@@ -301,6 +301,11 @@ impl Strings {
         self.block = 0;
     }
 
+    /// The string open was typed whole and is not the one the key here has in its place.
+    pub(crate) fn not_the_keys(&mut self) {
+        self.found = Some(Found::Differs(Differs::NotTheKeys));
+    }
+
     /// Keeps a string typed back that held, once.
     pub(crate) fn hold(&mut self, whole: SecretText) {
         if !self.held.iter().any(|h| h.as_str() == whole.as_str()) {

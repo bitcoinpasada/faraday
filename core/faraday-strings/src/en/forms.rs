@@ -148,6 +148,8 @@ macro_rules! words_forms {
     forms_chinese_traditional: "Chinese (Traditional)",
     /// Text in `typed_mnemonic`. `{}`: `k + 1`, `language_name(lang)`.
     forms_word_not_in_list: "Word {} is not on the {} list",
+    /// Text in `word_fault`: a box of the word grid with no word, and a word after it. `{}`: its number.
+    forms_word_box_empty: "Box {} is empty",
         }
     };
 }
