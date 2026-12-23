@@ -1,10 +1,9 @@
-use faraday_kernel::session::NoRandomness;
-use faraday_kernel::vaults::{GpgBackup, GpgRefusal, PutRefusal};
+use faraday_kernel::vaults::{GpgBackup, GpgRefusal};
 use faraday_kernel::{FileId, Gate, Message, Public, ScanFor, SecretOut, Ticket};
 use faraday_keys::vault::VaultId;
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
-use faraday_port::event::{Key, Typed};
+use faraday_port::event::Typed;
 use faraday_present::Pressed;
 
 /// The messages of the GPG page.
@@ -18,31 +17,13 @@ pub enum Msg {
     /// The device check's answer to the paperkey's eye (06 §7), for the page's reveal part, which
     /// opens only on the answer to its own ask.
     Revealed(faraday_kernel::reveal::Answer),
-    /// A key typed while a paperkey line takes typing.
-    #[withheld]
-    Key(Key),
-    /// A public key's file was chosen to restore from, with the name each open vault shows.
-    /// Withheld: it begins a restore, whose lines are secret.
-    #[withheld]
-    Begin(Vec<u8>, Vec<(VaultId, Text)>),
-    /// A public key's file of Files was chosen to restore from, with the name each open vault
-    /// shows: the file is read through its handle and the restore begins from it. Withheld as
-    /// `Begin` is.
-    #[withheld]
-    Choose(FileId, Vec<(VaultId, Text)>),
-    /// The chosen public key's file was read, for the ticket that asked.
-    #[withheld]
-    Chosen(Ticket, Vec<(VaultId, Text)>, Result<Bytes, ()>),
-    /// **Restore from a paperkey**: the sheet of Files' public keys to restore from, with the
-    /// name each open vault shows (`docs/GPG-PAPERKEY.md` §4.1).
-    Sheet(Vec<(VaultId, Text)>),
+    /// **Restore from a paperkey**: the sheet of Files' public keys to restore from
+    /// (`docs/GPG-PAPERKEY.md` §4.1).
+    Sheet,
     /// A file of Files was read for the sheet's list, for the ticket that asked. Withheld as
     /// `Listed` is.
     #[withheld]
     Peeked(Ticket, FileId, Result<Bytes, ()>),
-    /// The vault owner answered the save of the key restored, for the ticket that asked: the
-    /// lines are wiped once it is kept, and stay when it is not.
-    Kept(Ticket, Result<(), PutRefusal>),
     /// The vault owner answered an edit of the key's record.
     Edited(Which, Result<(), GpgRefusal>),
     /// The Outbox answered the key's public file offered to it: in, and the person is told it
@@ -51,9 +32,6 @@ pub enum Msg {
     /// The app's backup flow's GPG keys and how far each one's backup is written, told by the
     /// root whenever it changes.
     Backups(Vec<GpgBackup>),
-    /// A paperkey code was scanned: its lines are taken at once in place of those typed.
-    #[withheld]
-    Code(faraday_kernel::feature::ScanText),
     /// A file of the Inbox was read for the signing page's list, for the ticket that asked.
     #[withheld]
     Listed(Ticket, FileId, Result<Bytes, ()>),
@@ -67,15 +45,6 @@ pub enum Msg {
     /// Set the time is done and the page that asked for it is shown again (F63): the files
     /// whose read the trip dropped are asked for again.
     TimeBack,
-    /// **Make a key**: its form comes up empty, with the name each open vault shows (F32). Refused
-    /// in Practice and the Demo, and with a stick in the way.
-    Make(Vec<(VaultId, Text)>),
-    /// The session's randomness for the key being made, for the ticket that asked: the two seeds.
-    /// Withheld: they are the key.
-    #[withheld]
-    Drew(Ticket, Result<Bytes, NoRandomness>),
-    /// The vault owner answered the save of the key made, for the ticket that asked.
-    Stored(Ticket, Result<(), PutRefusal>),
 }
 
 impl From<Press> for Msg {
@@ -95,8 +64,7 @@ pub enum Out {
     /// **Sign with {key}**'s "Set the time": the settings owner's page, and back to the sheet
     /// with its files still ticked when it is done (F63).
     SetTimeAndBack,
-    /// The camera is asked for a paperkey's code; the answer is `Msg::Code`, taken only while
-    /// this ask is out.
+    /// The camera is asked for a public key's code: one read is filed in the Inbox.
     Scan(ScanFor),
     /// A revocation certificate, made or kept, offered to the Secret out sheet: moved, never
     /// copied. Withheld: whoever has it can revoke the key.
@@ -107,7 +75,7 @@ pub enum Out {
     Backup([u8; 20]),
     /// The public key chosen on the sheet, by its file: the backup flow that restores its key.
     Restore(FileId),
-    /// The public key of the key shown, as a code: the app's code sheet.
+    /// The public key of the key shown, or a signature it made, as a code: the app's code sheet.
     PublicCode(Box<faraday_kernel::PublicCode>),
     /// The key's page is put away: its parent shows the item's page again.
     Back,
@@ -159,20 +127,12 @@ pub enum Press {
     SignHold,
     /// **Set the time** on **Sign with {key}**: the settings owner's page, as the clock reads.
     SetTime,
-    /// The paperkey line typed so far ends here.
-    Next,
-    /// Line `n` of the paperkey and those after it are typed again.
-    Again(u32),
-    /// Restore the key from the lines checked.
-    Restore,
     /// The public key listed at this place on the sheet: the restore begins from it.
     Pick(u32),
     /// **Scan the public key** on that sheet: the camera reads one, which is filed in Files.
     ScanPublic,
     /// Cancel on the sheet of public keys.
     PickCancel,
-    /// The camera reads the paperkey's code.
-    Scan,
     /// The new term, in years (0: never), for Renew.
     Term(u32),
     /// Renew the key for the term chosen.
@@ -194,31 +154,6 @@ pub enum Press {
     RevocationCancel,
     /// A key typed in the revocation's description, by the field's own route.
     Key(Typed),
-    /// The paperkey line's box: the field's own press, which keeps typing on it.
-    Line,
-    /// A key typed in the paperkey line, by the field's own route.
-    LineKey(Typed),
-    /// A press on the paperkey line's words: the caret goes where it landed (the text-field
-    /// part's own press).
-    LineAt(faraday_text_field::Press),
-    /// **Make a key**'s name field: typing goes to it.
-    Name,
-    /// A key typed in **Make a key**'s name, by the field's own route.
-    NameKey(Typed),
-    /// A press on the name's words: the caret goes where it landed.
-    NameAt(faraday_text_field::Press),
-    /// **Make a key**'s email field: typing goes to it.
-    Email,
-    /// A key typed in **Make a key**'s email, by the field's own route.
-    EmailKey(Typed),
-    /// A press on the email's words: the caret goes where it landed.
-    EmailAt(faraday_text_field::Press),
-    /// **Make a key**'s term, in years (0: never).
-    MakeTerm(u32),
-    /// **Make the key**: the session's randomness is drawn and the key made of it.
-    MakeKey,
-    /// Cancel on **Make a key**: the form goes, and a draw asked is dropped.
-    MakeCancel,
     /// **Export public key**: the key's public key goes to the Outbox as `{name}-{fp8}.asc`.
     ExportPublic,
     /// **Show as QR** for the key's public key: the app's code sheet shows it.
@@ -226,7 +161,7 @@ pub enum Press {
     /// **Continue the backup**, or **Back up first** in place of Renew and Sign: the backup flow
     /// that made the key is shown where it stands.
     Backup,
-    /// **Show as QR** for the signature written at this place in the last signing: its code is
-    /// shown on the page, or put away.
+    /// **Show as QR** for the signature written at this place in the last signing: the app's code
+    /// sheet shows it.
     SignatureCode(u32),
 }

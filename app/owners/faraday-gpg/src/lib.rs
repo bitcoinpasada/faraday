@@ -1,4 +1,5 @@
-//! A shared owner (feature): GPG keys, paperkey restore, Make a key and a signature's code.
+//! A shared owner (feature): GPG keys, the sheet a restore from a paperkey begins on and a
+//! signature's code.
 //! Section 09 §4.4 and §4.5: the feature's shape, `impl shared::Owner` where it is a top state,
 //! its `Press`; the vaults and the settings re-export the kernel's `Page`.
 
@@ -8,7 +9,6 @@
 )]
 
 mod code;
-mod make;
 mod model;
 mod msg;
 mod page;
@@ -25,13 +25,12 @@ mod update;
 use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
-pub use faraday_paperkey::Fault;
 pub use model::Model;
 pub use msg::{Msg, Out, Press, Which};
 pub use present::{RESTORE_SHEET, sheet};
 pub use rules::{DEFAULT_YEARS, SKEW, TEXT_MAX, Unusable, YEAR, small_text};
 pub use state::State;
-pub use update::{Refusal, waits_for_the_stick};
+pub use update::Refusal;
 
 /// The feature: `Feature`, `Present` and `faraday_present::Page`.
 pub struct Gpg;
