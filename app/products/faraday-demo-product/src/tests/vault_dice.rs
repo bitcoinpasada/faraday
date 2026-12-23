@@ -19,7 +19,7 @@ fn create(p: CreatePress) -> Press {
 
 /// Presses `p`: the wheel turned over the card, which Your choices stands beside, until the
 /// control stands clear of the page's foot.
-fn press(run: &mut Run, p: Press) {
+pub(super) fn press(run: &mut Run, p: Press) {
     let wheel = |run: &mut Run| {
         run.input(faraday_port::event::Input::Wheel {
             at: faraday_port::values::Point { x: 300, y: 320 },
