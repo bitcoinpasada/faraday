@@ -2956,8 +2956,8 @@ owner's `vaults::Read::kept_plan`); not yet built: the small panel's
 **Spend paths** row opening the group as its own page (the card shows the
 group in place on every size), the chart's wallet node sheet (not drawn
 on next), the wallet sheet PDF's block and the split sheets' line (the
-sheet file's lines are `Waits::sheet_lines`, which no sheet writer calls
-yet), and the Starter's blank block.
+text sheet file has its lines, `Waits::sheet_lines`), and the Starter's
+blank block.
 
 ### 18.5 Days, blocks and the margin
 
