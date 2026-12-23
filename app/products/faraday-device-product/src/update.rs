@@ -960,6 +960,31 @@ mod tests {
         assert!(!left(&run(&mut state, Msg::Press(AppPress::Forward))));
     }
 
+    /// Invariant: The Devices sheet's Power off puts the Power dialog in the Devices sheet's place, and nothing ends before the dialog is answered.
+    /// Regression: The Power dialog came up under the Devices sheet, which stayed on top and left Power off pressing nothing.
+    /// Owner: app
+    /// Holds: main `state.rs:2532` (`PowerAsk` replaces the Devices sheet).
+    #[test]
+    fn the_devices_sheets_power_off_replaces_it_with_the_power_dialog() {
+        let view = on_a_monitor().with_outbox_file();
+        let mut state = started(&view);
+        send(
+            &mut state,
+            devices(faraday_devices::Msg::Usb(vec![kvm()])),
+            &view,
+        );
+        assert!(state.frame().sheets().contains(&FrameSheet::Devices));
+        let mut waiting = vec![devices(faraday_devices::Press::PowerOff.into())];
+        let mut tops = Vec::new();
+        while let Some(msg) = waiting.pop() {
+            let fx = seen(route::<App>(&mut state, msg, &view.ctx()));
+            tops.extend(fx.outs);
+            waiting.extend(fx.thens);
+        }
+        assert_eq!(state.frame().sheets(), [FrameSheet::Power]);
+        assert!(!tops.iter().any(|o| matches!(o, Top::End(_))));
+    }
+
     /// Invariant: The press that waited under the Devices sheet is dropped when the Lock sheet comes up over it, and the sheet does not come back when the Lock sheet is put away.
     /// Regression: A press made before the lock was asked was answered by Check again after Away, and the notice never reached the device check.
     /// Owner: app

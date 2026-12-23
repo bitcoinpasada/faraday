@@ -6,7 +6,7 @@ use faraday_home::{Place, Press as H};
 use faraday_port::event::Input;
 use faraday_strings::EN;
 
-use super::{AppPress, Press, Run, Scripted, home_press};
+use super::{Press, Run, Scripted, home_press};
 
 /// The Pi's panel, and a phone's: the two windows whose Home floats Scan.
 const WINDOWS: [(u16, u16, u16); 2] = [(480, 640, 286), (1080, 2400, 420)];

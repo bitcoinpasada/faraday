@@ -101,10 +101,7 @@ fn tab_onto_a_bar_button_names_it_after_the_delay_and_escape_puts_it_away() {
             break;
         }
     }
-    assert!(
-        named,
-        "a button of the bar names itself under Tab"
-    );
+    assert!(named, "a button of the bar names itself under Tab");
     run.input(Input::Key(Key::Escape));
     run.rest();
     assert_eq!(tips_drawn(&run), before, "Escape puts it away");

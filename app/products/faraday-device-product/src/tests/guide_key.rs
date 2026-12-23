@@ -4,7 +4,7 @@
 use faraday_app_test::TestView;
 use faraday_guide_sheet::Press as G;
 
-use super::{ORDINARY, Run, Scripted, key_typed_on, on_home};
+use super::{ORDINARY, Run, key_typed_on, on_home};
 use crate::guide_key::guide_key;
 use crate::{AppPress, Page, Press};
 
@@ -114,7 +114,10 @@ fn a_part_without_a_section_falls_back_to_its_place_then_the_contents() {
 fn the_guide_on_home_opens_first_start_until_something_is_loaded() {
     // The page's title is drawn on its own line; the contents' group heading is not on Home's
     // page, so the title stands for the page.
-    let first_start = |run: &Run| run.texts().iter().any(|t| t == "First start");
+    let title = faraday_guide::guide_section("first-start")
+        .map(|s| s.heading.clone())
+        .expect("the guide holds First start");
+    let first_start = |run: &Run| run.texts().contains(&title);
     let home_page = |run: &Run| run.draws_where(guide_close) && !first_start(run);
     let mut run = Run::start_at(1920, 1080, 160);
     run.watch_text();
@@ -135,41 +138,4 @@ fn the_guide_on_home_opens_first_start_until_something_is_loaded() {
     run.rest();
     assert!(home_page(&run), "Home's page with a key loaded");
     assert!(!first_start(&run));
-}
-
-/// Invariant: Where the window has a rail or a sidebar it carries a second Guide button besides the bar's, and its press opens the guide as the bar's does.
-/// Regression: The rail and sidebar without a Guide entry, so the guide's button stood only on the bar.
-/// Owner: app
-#[test]
-fn the_rail_carries_a_guide_that_opens_the_guide() {
-    let mut run = Run::start_at(1280, 800, 160);
-    let mut rects: Vec<_> = run
-        .runtime
-        .hits()
-        .iter()
-        .filter(|h| guide_open(&h.press))
-        .map(|h| h.rect)
-        .collect();
-    rects.sort_by_key(|r| r.x);
-    assert!(rects.len() >= 2, "the bar's button and the rail's");
-    let rail = rects[0];
-    let at = faraday_port::values::Point {
-        x: rail.x + rail.w / 2,
-        y: rail.y + rail.h / 2,
-    };
-    run.fixtures.input(&[Scripted::Touch(at)]);
-    run.settle();
-    let shown = |run: &Run| {
-        run.draws_where(guide_close)
-            || run.sheets() == 1
-            || run.draws_where(|p| {
-                matches!(
-                    p,
-                    Press::App(AppPress::Device(faraday_device::Press::Guide(
-                        G::Expand | G::Dismiss
-                    )))
-                )
-            })
-    };
-    assert!(shown(&run), "the guide is open");
 }

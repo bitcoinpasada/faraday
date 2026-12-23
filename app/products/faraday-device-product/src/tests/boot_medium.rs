@@ -40,30 +40,30 @@ fn files_says_when_the_stick_faraday_started_from_is_not_known() {
     // The Pi's panel over both its tabs, and a wide screen, which has no tabs.
     let (small, wide) = ((480, 640, 286), (1366, 768, 96));
     for ((w, h, dpi), stick) in [(small, true), (small, false), (wide, true)] {
-            let mut run = Run::start_at(w, h, dpi);
-            run.watch_text();
-            on_files(&mut run, stick);
-            assert!(
-                !says(&run, two) && !says(&run, lost),
-                "{w}x{h}: neither at first"
-            );
-            told(&mut run, BootMedium::Two);
-            assert!(
-                says(&run, two),
-                "{w}x{h}, stick tab {stick}: {:?}",
-                run.texts()
-            );
-            told(&mut run, BootMedium::NotFound);
-            assert!(
-                says(&run, lost) && !says(&run, two),
-                "{w}x{h}, stick tab {stick}: {:?}",
-                run.texts()
-            );
-            told(&mut run, BootMedium::Known);
-            assert!(
-                !says(&run, two) && !says(&run, lost),
-                "{w}x{h}, stick tab {stick}: {:?}",
-                run.texts()
-            );
+        let mut run = Run::start_at(w, h, dpi);
+        run.watch_text();
+        on_files(&mut run, stick);
+        assert!(
+            !says(&run, two) && !says(&run, lost),
+            "{w}x{h}: neither at first"
+        );
+        told(&mut run, BootMedium::Two);
+        assert!(
+            says(&run, two),
+            "{w}x{h}, stick tab {stick}: {:?}",
+            run.texts()
+        );
+        told(&mut run, BootMedium::NotFound);
+        assert!(
+            says(&run, lost) && !says(&run, two),
+            "{w}x{h}, stick tab {stick}: {:?}",
+            run.texts()
+        );
+        told(&mut run, BootMedium::Known);
+        assert!(
+            !says(&run, two) && !says(&run, lost),
+            "{w}x{h}, stick tab {stick}: {:?}",
+            run.texts()
+        );
     }
 }

@@ -3,11 +3,11 @@
 //! Power off; F304), the mode pill and its sheet (`docs/MODES.md` §3), and the tag that says the
 //! idle lock is held (`docs/LAYOUT.md` §3).
 
-use faraday_port::event::{Input, Key};
+use faraday_port::event::Input;
 use faraday_strings::EN;
 
 use super::lock_truth::after_the_lock_at;
-use super::{AppPress, Press, Run, create_press, has, settings_page, settings_row};
+use super::{AppPress, Press, Run, create_press, has, settings_row};
 
 /// The rail's window, the sidebar's and the phone's bar.
 const RAIL: (u16, u16, u16) = (1024, 600, 170);

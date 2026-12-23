@@ -7,11 +7,10 @@ use faraday_fixture_adapters::Fixtures;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_port::storage::Carry;
-use faraday_present::Pressed as _;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::{AppPress, Contents, Press, Run, contents, go_to, key, open_the_vault};
+use super::{Run, go_to, key};
 
 fn typed(run: &mut Run, text: &str) {
     for c in text.chars() {
@@ -93,15 +92,4 @@ fn files_name_the_medium_the_device_boots_from() {
         }
         assert!(refused, "{card}: {:?}", run.texts());
     }
-}
-
-/// The product on Home, in the Tools catalog, with `find` typed into its search.
-fn find_typed(find: &str) -> Run {
-    let mut run = Run::start();
-    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
-        faraday_home::Press::Place(faraday_home::Place::Tools),
-    ))));
-    typed(&mut run, find);
-    run.rest();
-    run
 }

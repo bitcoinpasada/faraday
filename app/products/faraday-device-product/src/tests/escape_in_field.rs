@@ -2,26 +2,10 @@
 //! words typed stay, the keys go nowhere until the field is pressed again, and the next Escape is
 //! the page's way back. Run whole by drawn presses and keys.
 
-use faraday_convert::Press as C;
 use faraday_port::event::{Input, Key};
-use faraday_present::FlowPress;
 
+use super::Run;
 use super::create_card::{drawn, zebrapass_shown_on_the_card};
-use super::{Run, open_keys_page};
-use crate::{AppPress, Press};
-
-fn on_card(p: C) -> Press {
-    Press::App(AppPress::Device(faraday_device::Press::Keys(
-        faraday_keys_area::Press::Convert(FlowPress::Own(p)),
-    )))
-}
-
-fn press(run: &mut Run, p: C) {
-    let press = on_card(p);
-    run.scroll_to(&press);
-    run.touch(&press);
-    run.rest();
-}
 
 fn escape(run: &mut Run) {
     run.input(Input::Key(Key::Escape));

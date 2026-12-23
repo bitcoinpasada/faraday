@@ -126,6 +126,36 @@ fn a_description_confirmed_over_another_page_lands_on_its_marked_row() {
     assert_eq!(marked(&run), vec![EN.wallet_default_name.to_string()]);
 }
 
+/// Invariant: A press on the marked key's row opens its details and the mark is gone.
+/// Regression: The mark stood until a lock, so a row was marked Just scanned long after it had been seen.
+/// Owner: app
+#[test]
+fn a_press_on_the_marked_row_clears_its_mark() {
+    use faraday_present::SessionPress as S;
+    let (code, title, plain, _) = seeds()[0].clone();
+    let mut run = seed_sheet_up(PANE[0], &code, title);
+    run.touch_where(seed_sheet(|s| *s == faraday_seeds::Press::Plain));
+    run.rest();
+    assert_eq!(marked(&run), vec![fp(plain)]);
+    let row = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| matches!(session_press(&h.press), Some(S::Key(_))))
+        .map(|h| h.press.clone())
+        .expect("the key's row is drawn");
+    run.touch(&row);
+    run.rest();
+    assert!(
+        run.runtime
+            .hits()
+            .iter()
+            .any(|h| matches!(session_press(&h.press), Some(S::Use(..)))),
+        "the key's details are open"
+    );
+    assert!(marked(&run).is_empty(), "the press cleared the mark");
+}
+
 /// The wallet rows Home's pane draws: each opens its wallet.
 fn wallet_rows(run: &Run) -> usize {
     use faraday_present::SessionPress as S;

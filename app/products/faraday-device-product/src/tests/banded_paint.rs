@@ -3,32 +3,6 @@
 
 use super::{Input, Press, Run, settings_row};
 
-/// Both runs do `what`, then the clock moves on a tenth of a second at a time past a change of
-/// page; every frame between is the same in both.
-fn both(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {
-    for run in runs.iter_mut() {
-        what(run);
-    }
-    assert!(
-        runs[0].last() == runs[1].last(),
-        "{step}: the frame as the press left it"
-    );
-    let mut most = [0, 0];
-    for tick in 0..8 {
-        for (run, most) in runs.iter_mut().zip(most.iter_mut()) {
-            run.fixtures.advance(100);
-            run.settle();
-            *most = (*most).max(run.runtime.seen().canvas.bands);
-        }
-        assert!(
-            runs[0].last() == runs[1].last(),
-            "{step}: the frame {tick} tenths of a second on"
-        );
-    }
-    assert_eq!(most[0], 1, "{step}: one band where one is asked for");
-    assert!(most[1] > 1, "{step}: the blends ran in bands: {most:?}");
-}
-
 /// Both runs do `what`, then the clock moves on a tenth of a second at a time; every frame
 /// between is the same in both, and the second's ran in bands.
 fn same(runs: &mut [Run; 2], what: &dyn Fn(&mut Run), step: &str) {

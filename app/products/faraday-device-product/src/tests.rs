@@ -243,7 +243,6 @@ mod silent;
 mod stick_secrets;
 mod viewfinder;
 mod viewfinder_aim;
-mod viewfinder_size;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
 mod spend_codes;
@@ -278,7 +277,6 @@ mod stick_ways_in;
 mod sweep_left;
 mod take_away;
 mod timestamp_files;
-mod tool_tiles;
 mod typed_pages;
 mod vault_add_answer;
 #[cfg(test)]

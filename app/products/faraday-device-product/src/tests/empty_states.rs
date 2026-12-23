@@ -1,7 +1,7 @@
 //! The empty states of lists, run whole by drawn presses (`docs/DESIGN.md` §4.14): the line says
 //! what is not there and the ways under it are pressable.
 
-use faraday_decode::{DecodePress, SignerPress};
+use faraday_decode::DecodePress;
 use faraday_port::event::Input;
 use faraday_present::FlowPress;
 use faraday_strings::EN;

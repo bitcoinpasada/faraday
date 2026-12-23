@@ -23,10 +23,7 @@ fn spellings() -> [(&'static str, Vec<u8>); 2] {
     let raw = faraday_bip::base64::decode(text)
         .expect("the vector is base64")
         .to_vec();
-    [
-        ("wrapped base64", wrapped.into_bytes()),
-        ("binary", raw),
-    ]
+    [("wrapped base64", wrapped.into_bytes()), ("binary", raw)]
 }
 
 /// Home's Sign lead on the small panel.

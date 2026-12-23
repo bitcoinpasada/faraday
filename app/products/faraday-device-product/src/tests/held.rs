@@ -355,7 +355,8 @@ fn a_held_press_on_another_devices_controls_counts_for_neither() {
     );
     device_fact(&mut run, F::Used { id: InputId(9) });
     run.rest();
-    let first = |run: &Run| run.texts().iter().any(|t| t.starts_with("Target 1 of"));
+    let step = fill(EN.new_input_target_step, &["1", ""]);
+    let first = |run: &Run| run.texts().iter().any(|t| t.starts_with(step.trim_end()));
     assert!(first(&run), "{:?}", run.texts());
     let ignore = run
         .centre_of(|p| *p == faraday_devices::Press::Ignore(8))
@@ -436,7 +437,8 @@ fn on_the_small_panel_a_quiet_enter_lets_a_lone_pointer_in() {
 /// Owner: app
 #[test]
 fn tab_then_enter_at_once_lets_no_new_pointer_or_touchscreen_in() {
-    for ((pointer, touch), press) in [((true, false), Key::Enter), ((false, true), Key::Char(' '))] {
+    for ((pointer, touch), press) in [((true, false), Key::Enter), ((false, true), Key::Char(' '))]
+    {
         let mut run = Run::start_random(480, 640, 286);
         device_fact(
             &mut run,
@@ -466,6 +468,25 @@ fn tab_then_enter_at_once_lets_no_new_pointer_or_touchscreen_in() {
         // Tab is on Ignore this device, so Enter or Space keeps it out; never let in.
         assert_ne!(run.decided(7), Some(true), "{case:?}");
     }
+}
+
+/// The idle warning's Keep working, as drawn.
+fn keep_working() -> Press {
+    Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Away,
+    )))
+}
+
+/// Time passes, a minute at a time, until the idle warning stands over the `under` sheets.
+fn warned_over(run: &mut Run, under: usize) {
+    for _ in 0..90 {
+        if run.sheets() > under {
+            break;
+        }
+        run.fixtures.advance(60_000);
+        run.settle();
+    }
+    assert_eq!(run.sheets(), under + 1, "the idle warning came up");
 }
 
 /// Invariant: On the small panel a key the frame takes over a lone pointer's sheet (Down scrolls it, Escape does nothing to it) restarts the Enter line's wait: an Enter at once after either does nothing, and a quiet one lets the pointer in.

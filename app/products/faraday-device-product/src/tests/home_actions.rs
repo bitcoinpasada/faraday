@@ -17,14 +17,6 @@ fn search() -> Press {
     )))
 }
 
-/// Whether the press is one of the session pane's rows.
-fn session_row(p: &Press) -> bool {
-    matches!(
-        p,
-        Press::App(AppPress::Device(faraday_device::Press::Home(H::Session(_))))
-    )
-}
-
 /// Invariant: A press on New wallet and on Restore in the menu pane opens that flow, with Home's session pane left as it was.
 /// Regression: The moved pills sent their press to nothing, or New wallet began Restore.
 /// Owner: app
@@ -39,7 +31,10 @@ fn new_wallet_and_restore_open_their_flows_from_the_menu_pane() {
     let home = restoring.page();
     restoring.touch(&home_press(H::Restore));
     assert_ne!(restoring.page(), home, "Restore opens its flow");
-    assert!(!in_make_a_wallet(&mut restoring), "Restore is not New wallet");
+    assert!(
+        !in_make_a_wallet(&mut restoring),
+        "Restore is not New wallet"
+    );
 }
 
 /// Invariant: Tips opens the guide at its Tips page, over Home, which stays the page shown; the guide's page holds the Tips sections.

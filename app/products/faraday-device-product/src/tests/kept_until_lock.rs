@@ -10,8 +10,7 @@ use faraday_vault_contents::Press as Contents;
 
 use super::silent::{at_the_address_in, own};
 use super::{
-    ORDINARY, Run, at_the_keys_page, at_vaults, contents, open_the_vault, with_the_vault,
-    with_typed_at,
+    ORDINARY, Run, at_the_keys_page, contents, open_the_vault, with_the_vault, with_typed_at,
 };
 use crate::{AppPress, Page, Press};
 

@@ -2,9 +2,6 @@
 //! a change of menu page and a step inside a flow fade, and under Off each is there at once.
 //! A settings file written under the old styles still reads as On or Off.
 
-use std::path::Path;
-
-use faraday_fixture_adapters::Fixtures;
 use faraday_kernel::settings::Motion;
 use faraday_port::event::Input;
 
@@ -51,17 +48,6 @@ fn shown_at(run: &mut Run, what: &dyn Fn(&mut Run), ms: u64) -> Shown {
         assert_eq!(first, end, "the first frame is the end state");
         Shown::AtOnce
     }
-}
-
-/// The device on the small panel, the picture going to an external screen or not, with a kit's
-/// boot stick when there is one.
-fn started(external: bool, kit: Option<&Kit>) -> Run {
-    let mut fixtures = Fixtures::device(kit.map_or(Path::new(""), |k| k.0.as_path()));
-    fixtures.display_of(480, 640, 286);
-    if external {
-        fixtures.external_screen();
-    }
-    Run::start_with(fixtures, 480, 640)
 }
 
 /// A kit folder whose boot stick carries a settings file with `lines`.
