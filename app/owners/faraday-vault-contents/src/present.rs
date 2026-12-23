@@ -4,8 +4,8 @@ use faraday_keys::vault::{OpenVaults, RecordView, VaultId};
 use faraday_organisms::content::{Block, ButtonRow, Content, EmptyModel};
 use faraday_organisms::nav::BackLink;
 use faraday_organisms::{
-    ActionRowModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Offered, QrModel,
-    RevealForm, RowModel, Shown, Style,
+    ActionRowModel, ButtonModel, CautionModel, CautionSize, HoldModel, HoldTone, Icon, Offered,
+    QrModel, RevealForm, RowModel, Shown, Style,
 };
 use faraday_present::{Present, offer, pass_model_keyed, way_back as way_back_to};
 use faraday_strings::Strings;
@@ -379,8 +379,9 @@ fn list<'s>(
 }
 
 /// What adds to the vault, where it may be changed: a button for each kind that holds nothing
-/// yet in an empty vault, and Add for the kind shown. A key or a wallet put up the panel of what
-/// the session can save; a GPG key and Secure Boot keys are made by their flows.
+/// yet in an empty vault, else Add for the kind shown and one for each other kind (`main`'s
+/// `add_rows`). A key or a wallet put up the panel of what the session can save; a GPG key and
+/// Secure Boot keys are made by their flows.
 fn add_rows<'s>(
     state: &State,
     view: &View<'s>,
@@ -436,6 +437,22 @@ fn add_rows<'s>(
         )]));
     }
     save_panel(state, view, s, blocks);
+    let short = |k: usize| match k {
+        0 => s.vault_bitcoin_key,
+        1 => s.vault_wallet,
+        2 => s.vault_entry,
+        3 => s.vault_note,
+        4 => s.vault_gpg_key,
+        _ => s.vault_secure_boot,
+    };
+    let others = (0..kinds::KINDS.len())
+        .filter(|other| *other != k)
+        .map(|other| {
+            let press = Press::AddKind(other);
+            button(state, view, short(other), Style::Outlined, press).icon(Icon::Add)
+        })
+        .collect();
+    blocks.push(Block::Wrapped(others));
 }
 
 /// The panel Save a key or Save a wallet puts up (`main`'s `save_panel`): the session's keys or

@@ -136,7 +136,7 @@ fn covered(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let stick = crate::stick::is_in(&cx.view);
-    if stick && crate::stick::waits(state, &msg, &cx.view) {
+    if stick && crate::stick::waits(state, &msg) {
         return crate::stick::hold(state, msg);
     }
     {
@@ -159,7 +159,6 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                         Msg::Dice(faraday_randomness::Msg::Key(key))
                     }
                     Up::NewVault | Up::List => Msg::List(faraday_vault_list::Msg::Key(key)),
-                    Up::GpgRestore => Msg::Gpg(faraday_gpg::Msg::Key(key)),
                     Up::Codes => Msg::Totp(faraday_totp::Msg::Key(key)),
                     Up::Contents => Msg::Contents(faraday_vault_contents::Msg::Key(key)),
                 };
@@ -190,10 +189,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                     // A stick came while the camera read: the code goes into no form.
                     Some(Asker::Totp) if stick => Effects::none(),
                     Some(Asker::Totp) => scanned_setup(state, text, cx),
-                    Some(Asker::Gpg) => {
-                        Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Code(text)), cx)
+                    Some(Asker::Gpg | Asker::Contents | Asker::ContentsPart) | None => {
+                        Effects::none()
                     }
-                    Some(Asker::Contents | Asker::ContentsPart) | None => Effects::none(),
                 }
             }
             Msg::Cleared(gate) => match state.gates.answer(gate) {
@@ -353,15 +351,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 let cx = reading(cx, &reader);
                 route::<Totp>(&mut state.totp, m, &cx).lift(Msg::Totp, totp_out)
             }
-            Msg::RestoreGpg => {
-                let names = state
-                    .open
-                    .each()
-                    .iter()
-                    .map(|o| (o.id, o.file.clone()))
-                    .collect();
-                Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Sheet(names)), cx)
-            }
+            Msg::RestoreGpg => Vaults::update(state, Msg::Gpg(faraday_gpg::Msg::Sheet), cx),
             Msg::OpenGpg(id, record) => open_gpg(state, id, record, cx),
             Msg::Tool(tool) => open_tool(state, tool, cx),
             Msg::Codes => {

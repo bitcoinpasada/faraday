@@ -843,6 +843,33 @@ fn a_ur_is_public_only_as_one_account_key() {
     assert!(!public(&parts.next_part()), "a part");
 }
 
+/// Invariant: A PGP public key and a detached signature, as GnuPG armours them, are codes Faraday shows as public; a public key whose user ID is a seed's words is not.
+/// Regression: The Outbox refused the picture of a GPG key's or a signature's own code, so Save picture wrote nothing.
+/// Owner: app
+#[test]
+fn a_pgp_public_key_and_a_signature_are_public_codes() {
+    use faraday_crypto::Zeroizing;
+    let public = |bytes: &[u8]| crate::public_code(test_compute(), bytes);
+    assert!(public(include_bytes!(
+        "../../../../tools/vectors/paperkey/gpg-default.asc"
+    )));
+    assert!(public(include_bytes!(
+        "../../../../tools/vectors/release-sums/SHA256SUMS.asc"
+    )));
+    let named = |user: &str| {
+        let made = faraday_keys::gpg::create(
+            &Zeroizing::new([0x11; 32]),
+            &Zeroizing::new([0x22; 32]),
+            1_700_000_000,
+            Text::of(user),
+            0,
+        );
+        faraday_pgp::armor(faraday_pgp::Armor::PublicKey, &made.certificate)
+    };
+    assert!(public(named("Ann <ann@example.org>").as_bytes()));
+    assert!(!public(named(WORDS).as_bytes()), "a seed as the user ID");
+}
+
 /// Invariant: A code is public when it is an address or a payment request whose checksum holds and that says nothing secret beside it, in either kind of address: a key or a seed's words after their first letters, in a label, in a parameter no reader knows or over two parameters, is none.
 /// Regression: `bitcoin:` or `sp1` before a key made the code public, so its picture went to the Outbox with no hold.
 /// Owner: app

@@ -215,8 +215,8 @@ fn a_psbt_scanned_on_home_is_filed_and_its_waiting_row_marked() {
     assert_ne!(run.page(), home_page(), "Sign leaves Home for Spend");
 }
 
-/// Invariant: A GPG public key read on Home's Scan is filed under its user ID's name and the last eight digits of its fingerprint, and Home is shown.
-/// Regression: Home's Scan named the key on its line and kept nothing, or filed every key under one name, where two keys clash (main a9e168e4d).
+/// Invariant: A GPG public key read on Home's Scan is filed under its user ID's name and the last eight digits of its fingerprint, Home is shown and says it is in Files, and its menu there offers Restore from its paperkey, which opens its restore.
+/// Regression: Home's Scan named the key on its line and kept nothing, or filed every key under one name, where two keys clash (main a9e168e4d); then it landed on Home with nothing said of the key.
 /// Owner: app
 #[test]
 fn a_gpg_key_scanned_on_home_is_filed_under_its_own_name() {
@@ -232,6 +232,11 @@ fn a_gpg_key_scanned_on_home_is_filed_under_its_own_name() {
     run.rest();
     assert!(!run.fixtures.camera_running(), "the read ended the scan");
     assert_eq!(run.page(), home_page(), "Home");
+    assert!(
+        run.texts().iter().any(|t| t.contains(&named)),
+        "Home says where the key is: {:?}",
+        run.texts()
+    );
     super::go_to(
         &mut run,
         faraday_device::Page::FILES,
@@ -243,6 +248,25 @@ fn a_gpg_key_scanned_on_home_is_filed_under_its_own_name() {
         "the key is in Files as {named}: {:?}",
         run.texts()
     );
+    let files = |is: fn(&faraday_files_area::FilesPress) -> bool| {
+        move |p: &Press| {
+            matches!(p, Press::App(AppPress::Device(faraday_device::Press::Files(
+                faraday_files_area::Press::Files(f),
+            ))) if is(f))
+        }
+    };
+    run.touch_where(files(|f| {
+        matches!(f, faraday_files_area::FilesPress::Menu(_))
+    }));
+    run.rest();
+    run.touch_where(files(|f| {
+        matches!(
+            f,
+            faraday_files_area::FilesPress::Offer(faraday_files_area::Offer::RestoreGpg(_))
+        )
+    }));
+    run.rest();
+    assert_eq!(run.page(), super::backup_flow_way_in::backup_flow_page());
 }
 
 /// The wallet's row on Home: the line under its name says "Signatures n of m" while a spend of it

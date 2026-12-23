@@ -553,14 +553,16 @@ fn passphrase_papers(model: &mut Model) -> (Vec<usize>, usize) {
     (at, map.iter().filter_map(place).count())
 }
 
-/// What the plan does with the paper of a passphrase once its key was taken out of the session.
+/// What the plan does with the paper of a passphrase whose key leaves the session before the lock.
+/// The board puts a passphrase on paper only while its key is here.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Paper {
     /// Nothing: it stays the one typed back.
     Stays,
-    /// It moves to another place.
+    /// Typed back, it is taken off once the key has gone; the key comes back for it to be put at
+    /// another place, and goes again.
     Moves,
-    /// It is new: the passphrase was in the vault alone.
+    /// It is new, the passphrase in the vault alone before, and the key goes before it is typed back.
     New,
 }
 
@@ -599,30 +601,22 @@ fn passphrase_off_its_vault(paper: Paper) -> Model {
     let item = Item::Passphrase(0);
     let listed = (paper != Paper::New).then_some(true);
     assert_eq!(done(&mut model, item), listed);
-    model.step(Step::Remove(0));
-    assert!(model.look().keys.is_empty() && done(&mut model, item).is_none());
+    if paper == Paper::Moves {
+        model.step(Step::Remove(0));
+        model.step(Step::Change);
+        press(&mut model, &[BoardPress::Off(on, pass)]);
+        model.step(Step::Load(0));
+    }
     if paper != Paper::Stays {
         model.step(Step::Change);
-        let was = passphrase_papers(&mut model).0;
-        // The first place whose paper takes it, or a new one after the last.
-        for p in 0..=places {
-            if passphrase_papers(&mut model).0 != was {
-                break;
-            }
-            if paper == Paper::Moves {
-                let verb = BoardPress::MenuVerb(faraday_backup::board::Verb::Move);
-                press(
-                    &mut model,
-                    &[BoardPress::Menu(Chip::Placed(on, pass)), verb],
-                );
-            } else {
-                press(&mut model, &[BoardPress::Menu(Chip::List(pass))]);
-            }
-            press(&mut model, &[BoardPress::MenuTo(Zone::Paper(p))]);
-        }
-        let now = passphrase_papers(&mut model).0;
-        assert!(now.len() == 1 && now != was, "{paper:?}: {was:?} {now:?}");
+        assert!(passphrase_papers(&mut model).0.is_empty(), "{paper:?}");
+        let to = (0..places).find(|&p| p != at[0]).unwrap_or(at[0]);
+        let to = BoardPress::MenuTo(Zone::Paper(to));
+        press(&mut model, &[BoardPress::Menu(Chip::List(pass)), to]);
+        assert_eq!(passphrase_papers(&mut model).0.len(), 1, "{paper:?}");
     }
+    model.step(Step::Remove(0));
+    assert!(model.look().keys.is_empty() && done(&mut model, item).is_none());
     until(&mut model, 24, |m| m.look().flow.is_some());
     assert_eq!(words_and_passphrase(&model)[0], (true, true));
     model.trace = Some(Vec::new());
@@ -645,8 +639,8 @@ fn a_checked_paper_counts_though_its_key_has_gone() {
     assert_eq!(filled_without_a_key(&mut model)[0], (true, false));
 }
 
-/// Invariant: A passphrase whose paper the plan moved or added once its key had gone, so that nobody checked it there, stays in its vault past the lock, unlocked on the flow's card.
-/// Regression: The paper of a key that had gone still counted as typed back after the plan had moved it, and the passphrase left its last vault.
+/// Invariant: A passphrase whose paper the plan put at a new place, its key gone before anybody checked it there, stays in its vault past the lock, unlocked on the flow's card.
+/// Regression: The paper of a key that had gone still counted as typed back after the plan had taken it off and put it at another place, and the passphrase left its last vault.
 /// Owner: app
 #[test]
 fn a_paper_not_checked_as_it_is_lets_no_passphrase_go() {
