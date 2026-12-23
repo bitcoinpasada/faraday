@@ -1,12 +1,11 @@
 //! What the tab keeps over a lock (`main`'s `spend_backup_kept`): where the person stood, and the
 //! files that came in by their names, since a lock mints every file and wallet anew. Nothing
-//! secret: a seed comes back from its vault, or not at all. The entry is lines of tab-separated
-//! fields; one that does not read whole is none.
+//! secret: a seed comes back from its vault, or not at all. An entry that does not read whole is
+//! none.
 
 use faraday_kernel::session::WalletView;
 use faraday_kernel::{Carried, CarryName, CarryValue, Ctx, FileId, FlowFx, Public, WalletId};
-use faraday_port::bytes::Bytes;
-use faraday_text::{Text, text};
+use faraday_text::Text;
 
 use crate::{Came, Open, Out, Page, Route, SpendBackup};
 
@@ -14,11 +13,8 @@ use crate::{Came, Open, Out, Page, Route, SpendBackup};
 /// mode.
 pub const KEPT: CarryName = CarryName::new("spend_backup.kept", false, false);
 
-/// The first line of the entry: what it is and its version.
-const VERSION: &str = "spend-backup\t1";
-
 /// What a lock keeps of the tab: public values only.
-#[derive(Public, PartialEq, Eq)]
+#[derive(Public, CarryValue, PartialEq, Eq)]
 pub(crate) struct Kept {
     /// The tab was on screen, or the person was typing words for it: it shows again.
     pub(crate) active: bool,
@@ -30,88 +26,6 @@ pub(crate) struct Kept {
     pub(crate) from_card: bool,
     /// The names of the files that came in, newest last.
     pub(crate) came: Vec<Text>,
-}
-
-/// A field the entry can hold: no tab and no line break.
-fn field(t: &str) -> Option<&str> {
-    (!t.is_empty() && !t.contains(['\t', '\n', '\r'])).then_some(t)
-}
-
-fn route_word(r: Route) -> &'static str {
-    match r {
-        Route::Vault => "vault",
-        Route::Words => "words",
-        Route::Paper => "paper",
-    }
-}
-
-fn page(code: &str) -> Option<Page> {
-    Page::kept(code.parse().ok()?)
-}
-
-impl CarryValue for Kept {
-    fn encode(&self) -> Bytes {
-        let mut out = Text::of(VERSION);
-        if self.active {
-            out.push_str("\nactive\t1");
-        }
-        if let Some(r) = self.route {
-            out.push_str(&text!("\nroute\t{}", route_word(r)));
-        }
-        match self.open {
-            Some(Open::Page(p)) => out.push_str(&text!("\nopen\t{}", p.code())),
-            Some(Open::Spend) => out.push_str("\nopen\tspend"),
-            None => {}
-        }
-        for p in &self.closed {
-            out.push_str(&text!("\nclosed\t{}", p.code()));
-        }
-        if let Some(w) = self.wallet.as_deref().and_then(field) {
-            out.push_str(&text!("\nwallet\t{w}"));
-        }
-        if self.from_card {
-            out.push_str("\ncard\t1");
-        }
-        // A name that would not read back is left out: its file stays in Files.
-        for name in self.came.iter().filter_map(|n| field(n)) {
-            out.push_str(&text!("\ncame\t{name}"));
-        }
-        out.push_str("\n");
-        Bytes::new(out.as_bytes().to_vec())
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        let text = core::str::from_utf8(bytes).ok()?;
-        let mut lines = text.lines();
-        if lines.next()? != VERSION {
-            return None;
-        }
-        let mut kept = Kept {
-            active: false,
-            route: None,
-            open: None,
-            closed: Vec::new(),
-            wallet: None,
-            from_card: false,
-            came: Vec::new(),
-        };
-        for line in lines {
-            match line.split_once('\t')? {
-                ("active", "1") => kept.active = true,
-                ("route", "vault") => kept.route = Some(Route::Vault),
-                ("route", "words") => kept.route = Some(Route::Words),
-                ("route", "paper") => kept.route = Some(Route::Paper),
-                ("open", "spend") => kept.open = Some(Open::Spend),
-                ("open", p) => kept.open = Some(Open::Page(page(p)?)),
-                ("closed", p) => kept.closed.push(page(p)?),
-                ("wallet", w) => kept.wallet = Some(Text::of(field(w)?)),
-                ("card", "1") => kept.from_card = true,
-                ("came", name) => kept.came.push(Text::of(field(name)?)),
-                _ => return None,
-            }
-        }
-        Some(kept)
-    }
 }
 
 /// What a lock keeps that the state does not hold otherwise: all of it public.

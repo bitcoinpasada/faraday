@@ -9,7 +9,7 @@ use faraday_bip::bitcoin::hashes::{Hash, sha256};
 use faraday_keys::vault::VaultId;
 
 use super::Before;
-use crate::lock::{AtLock, Holds};
+use crate::lock::{AtLock, CarryValue, Holds};
 use crate::message::Public;
 
 /// The most transactions the memory holds waiting for a seal (`main`'s `MAX`).
@@ -17,7 +17,7 @@ pub const AMOUNTS_CAP: usize = 1000;
 
 /// One signed transaction: the SHA-256 of its unsigned form and the amount each input stated, in
 /// satoshis. Not secret.
-#[derive(Public, PartialEq, Eq)]
+#[derive(Public, CarryValue, PartialEq, Eq)]
 pub struct SignedAmounts {
     /// The transaction's hash.
     pub tx: [u8; 32],

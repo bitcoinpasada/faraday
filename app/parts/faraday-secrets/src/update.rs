@@ -216,8 +216,11 @@ pub(crate) fn key_record(
     let view = cx.view.session.key(key).filter(|k| k.fingerprint == fp)?;
     let keys = cx.view.session.keys();
     let at = keys.position(fp)?;
-    let flags =
-        faraday_kernel::session::key_record_flags(view.held, view.made_online, cx.view.mode);
+    let flags = faraday_kernel::session::key_record_flags(
+        cx.view.session.hold_is_stored(key),
+        view.made_online,
+        cx.view.mode,
+    );
     keys.key_record(
         cx.compute,
         at,

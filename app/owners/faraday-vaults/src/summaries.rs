@@ -3,7 +3,6 @@
 //! back from a secret. The kept-state encoding and the seal counts are the seal's.
 
 use faraday_kernel::{CarryName, CarryValue, Public};
-use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 
 /// What the vault owner carries across a lock (05 §7.4, "vault summaries"): each vault's file,
@@ -12,7 +11,7 @@ use faraday_text::Text;
 pub const SUMMARIES: CarryName = CarryName::new("vaults.summaries", false, true);
 
 /// What is remembered of one vault.
-#[derive(Public, PartialEq, Eq)]
+#[derive(Public, CarryValue, PartialEq, Eq)]
 pub struct Summary {
     /// The file it was last seen in.
     pub file: Text,
@@ -67,7 +66,7 @@ pub fn hex_id(id: &[u8; 16]) -> [u8; 32] {
 }
 
 /// The vaults remembered.
-#[derive(Default, Public)]
+#[derive(Default, Public, CarryValue)]
 pub struct Summaries(pub(crate) Vec<Summary>);
 
 impl Summaries {
@@ -200,111 +199,5 @@ impl Summaries {
     /// The vaults remembered.
     pub fn all(&self) -> &[Summary] {
         &self.0
-    }
-}
-
-pub(crate) fn put_text(out: &mut Vec<u8>, text: &str) {
-    out.extend_from_slice(&(text.len() as u32).to_le_bytes());
-    out.extend_from_slice(text.as_bytes());
-}
-
-fn take<'a>(bytes: &mut &'a [u8], n: usize) -> Option<&'a [u8]> {
-    let (head, rest) = bytes.split_at_checked(n)?;
-    *bytes = rest;
-    Some(head)
-}
-
-fn take_u32(bytes: &mut &[u8]) -> Option<usize> {
-    let n = take(bytes, 4)?;
-    Some(u32::from_le_bytes(n.try_into().ok()?) as usize)
-}
-
-pub(crate) fn take_text(bytes: &mut &[u8]) -> Option<Text> {
-    let n = take_u32(bytes)?;
-    Some(Text::of(core::str::from_utf8(take(bytes, n)?).ok()?))
-}
-
-pub(crate) fn take_hash(bytes: &mut &[u8]) -> Option<[u8; 32]> {
-    take(bytes, 32)?.try_into().ok()
-}
-
-impl CarryValue for Summaries {
-    /// Per summary: the id (32 bytes), the file and the name (each its length in four bytes, then
-    /// its bytes), the entry count in four bytes, then the copies and the parent pairs (each a
-    /// count in four bytes, then 32 bytes a copy and 64 a pair), then the count seen: a 0, or a 1,
-    /// the count in eight bytes and the file's SHA-256, then the wallets' ids (a count in four
-    /// bytes, then each as the name is).
-    fn encode(&self) -> Bytes {
-        let mut out = Vec::new();
-        for s in &self.0 {
-            out.extend_from_slice(&s.id);
-            put_text(&mut out, s.file.as_str());
-            put_text(&mut out, s.name.as_str());
-            out.extend_from_slice(&(s.entries.min(u32::MAX as usize) as u32).to_le_bytes());
-            out.extend_from_slice(&(s.copies.len() as u32).to_le_bytes());
-            for c in &s.copies {
-                out.extend_from_slice(c);
-            }
-            out.extend_from_slice(&(s.parents.len() as u32).to_le_bytes());
-            for (child, parent) in &s.parents {
-                out.extend_from_slice(child);
-                out.extend_from_slice(parent);
-            }
-            match s.seen {
-                Some((count, digest)) => {
-                    out.push(1);
-                    out.extend_from_slice(&count.to_le_bytes());
-                    out.extend_from_slice(&digest);
-                }
-                None => out.push(0),
-            }
-            out.extend_from_slice(&(s.wallets.len() as u32).to_le_bytes());
-            for w in &s.wallets {
-                put_text(&mut out, w.as_str());
-            }
-        }
-        Bytes::new(out)
-    }
-
-    fn decode(mut bytes: &[u8]) -> Option<Self> {
-        let bytes = &mut bytes;
-        let mut all = Vec::new();
-        while !bytes.is_empty() {
-            let id = take_hash(bytes)?;
-            let file = take_text(bytes)?;
-            let name = take_text(bytes)?;
-            let entries = take_u32(bytes)?;
-            let mut copies = Vec::new();
-            for _ in 0..take_u32(bytes)? {
-                copies.push(take_hash(bytes)?);
-            }
-            let mut parents = Vec::new();
-            for _ in 0..take_u32(bytes)? {
-                parents.push((take_hash(bytes)?, take_hash(bytes)?));
-            }
-            let seen = match take(bytes, 1)? {
-                [0] => None,
-                [1] => {
-                    let count = u64::from_le_bytes(take(bytes, 8)?.try_into().ok()?);
-                    Some((count, take_hash(bytes)?))
-                }
-                _ => return None,
-            };
-            let mut wallets = Vec::new();
-            for _ in 0..take_u32(bytes)? {
-                wallets.push(take_text(bytes)?);
-            }
-            all.push(Summary {
-                file,
-                id,
-                name,
-                entries,
-                copies,
-                parents,
-                seen,
-                wallets,
-            });
-        }
-        Some(Summaries(all))
     }
 }

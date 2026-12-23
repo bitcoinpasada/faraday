@@ -271,16 +271,6 @@ fn cosigner(f: &mut MakeWallet, c: &Ctx<'_>, text: &Text) {
     assert!(after.changes.is_empty());
 }
 
-/// Invariant: A kind's number in a flow kept across a lock reads back as the same kind.
-/// Regression: MuSig2 is given its place in the list as its number, so a flow kept before a kind was added resumes as another kind.
-/// Owner: app
-#[test]
-fn a_kept_kinds_number_reads_back_as_the_same_kind() {
-    for kind in NewKind::ALL {
-        assert_eq!(NewKind::from_code(kind.code()), Some(kind));
-    }
-}
-
 /// Invariant: A multisig has 2 to 15 keys with a slot for each, and m stays from 1 to n, as the person steps them and as a kind change carries them; a single key has one slot and no quorum.
 /// Regression: The stepper runs m past n or n below 2 or above 15, or a kind change keeps the slots of a multisig under a single key, so a wallet is made of a quorum no descriptor holds.
 /// Owner: app

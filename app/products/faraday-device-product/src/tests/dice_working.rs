@@ -33,7 +33,11 @@ fn making(m: M) -> Press {
 
 /// New key opened on a display of `size`, twelve words and `way` pressed: on Entries.
 pub(super) fn new_key_way(size: (u16, u16, u16), way: Way) -> Run {
-    let mut run = Run::start_at(size.0, size.1, size.2);
+    rolling(Run::start_at(size.0, size.1, size.2), way)
+}
+
+/// New key opened from Home on `run`, twelve words made by `way`.
+pub(super) fn rolling(mut run: Run, way: Way) -> Run {
     open_keys_page(&mut run, faraday_kernel::Tool::NewKey);
     for press in [
         FlowPress::Own(P::Start(0)),

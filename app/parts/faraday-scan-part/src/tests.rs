@@ -205,6 +205,23 @@ fn a_bbqr_transfer_is_put_together_and_refuses_what_does_not_belong() {
     assert_eq!(whole(last).bytes(), long.as_bytes());
 }
 
+/// Invariant: A transfer read in part counts as a secret on its way for as long as its parts are kept, camera or none, since what it is cannot be told yet; a lock drops them.
+/// Regression: The parts kept after the camera closed counted as nothing held, so the process read clean and a stick was handed out over them (main a12df9536).
+/// Owner: app
+#[test]
+fn a_transfer_read_in_part_is_held_as_a_secret() {
+    use faraday_kernel::AtLock;
+    let mut s = State::new();
+    assert!(!s.holds().typed);
+    let parts = bbqr_parts(&"the quick brown fox ".repeat(20), 120);
+    let _ = feed(&mut s, ScanFor::Any, &parts[0]);
+    assert!(s.holds().typed);
+    s.hide();
+    assert!(s.holds().typed, "a hide keeps the parts");
+    s.at_lock();
+    assert!(!s.holds().any());
+}
+
 /// Invariant: Specter's numbered parts are put together in whatever order they come and read as written, white space at a cut included.
 /// Regression: A numbered transfer is trimmed part by part, and loses the space at a cut (main 3c1f1d940).
 /// Owner: app

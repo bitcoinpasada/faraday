@@ -179,12 +179,12 @@ fn a_carried_description_reopens_restore_on_its_slots() {
         "{:?}",
         slot_asked(&flow, &tv)
     );
-    // A torn entry: the descriptor could not be written, so nothing comes back.
+    // An entry with no descriptor names no wallet, so nothing comes back.
     let mut torn = Carried::empty();
     torn.put(
         WALLET,
         &Kept {
-            descriptor: Text::of("wpkh(\tx)"),
+            descriptor: Text::new(),
             name: None,
             given: None,
         },

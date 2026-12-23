@@ -2,11 +2,11 @@
 //! `Route`, `page`, `Open`, `Came`).
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::{FileId, Public};
+use faraday_kernel::{CarryValue, FileId, Public};
 
 /// How the wallet was opened, set from what came in: a vault unlocked here, a description, or
 /// seeds alone.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub enum Route {
     /// A vault unlocked here.
     Vault,
@@ -19,7 +19,7 @@ pub enum Route {
 /// The tab's own pages, in order; the spend's steps go between Bring and Away. The numbers are
 /// `main`'s `page` constants, which its kept state names (3 was Open the wallet, which is one
 /// card with Holding now).
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub enum Page {
     /// How to spend bitcoin: the map.
     Map,
@@ -97,7 +97,7 @@ impl Page {
 }
 
 /// The card open: one of the tab's pages, or whichever of the spend's steps the spend has open.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub enum Open {
     /// A page of the tab.
     Page(Page),

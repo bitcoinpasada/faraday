@@ -131,11 +131,11 @@ fn a_tab_left_is_not_shown_after_a_lock() {
     assert!(!shown(&mut flow));
 }
 
-/// Invariant: A file whose name holds a tab or a line break is left out of what a lock keeps, and the rest of the tab is kept.
+/// Invariant: A file whose name holds a tab or a line break is kept over a lock under that very name, and the rest of the tab with it.
 /// Regression: The name's own break ends its line, so nothing of the entry reads back and the tab is forgotten, or its rest is read as another line of the tab.
 /// Owner: app
 #[test]
-fn a_name_that_would_not_read_back_is_left_out() {
+fn a_name_with_a_break_is_kept_as_it_is() {
     let kept = Kept {
         active: true,
         route: Some(crate::Route::Paper),
@@ -148,10 +148,5 @@ fn a_name_that_would_not_read_back_is_left_out() {
             .to_vec(),
     };
     let read = Kept::decode(kept.encode().expose()).expect("the entry reads");
-    assert_eq!(read.came, ["mine.txt", "two words.txt"].map(Text::of));
-    let same = Kept {
-        came: read.came.clone(),
-        ..kept
-    };
-    assert!(read == same);
+    assert!(read == kept);
 }
