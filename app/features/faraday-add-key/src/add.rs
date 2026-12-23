@@ -534,11 +534,14 @@ fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
 }
 
 /// **Check it** (`docs/CODEX32.md` §8.3): what the line's string is, and its worksheet. The string
-/// stays in the line; nothing goes among the strings in.
+/// stays in the line; nothing goes among the strings in. Costs a checksum worksheet of one string
+/// and a parse of each codex32 string the open vaults keep.
 fn checked(state: &mut State, mark: Option<Mark>, cx: &Ctx<'_>) {
     state.already = false;
     let line = state.ways.field().secret();
-    let done = state.checking.check(line, state.parts.codex32(), mark, cx);
+    let sheet = faraday_keys::StringCheck::of(cx.compute, line.trim());
+    let set = state.parts.codex32();
+    let done = state.checking.check(line, set, mark, sheet, cx);
     state.problem = done.err().map(Problem::Part);
 }
 

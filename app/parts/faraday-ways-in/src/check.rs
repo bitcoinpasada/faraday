@@ -162,8 +162,9 @@ impl Checking {
         self.forget();
     }
 
-    /// Costs a checksum worksheet of one string and a parse of each codex32 string the open vaults
-    /// keep. `line` checked against the strings in, `set`, `mark` where a correction gave it.
+    /// Costs a parse of each codex32 string the open vaults keep. `line` checked against the strings
+    /// in, `set`, `mark` where a correction gave it; `sheet` is its worksheet, which the form works
+    /// out.
     ///
     /// # Errors
     /// The line is no codex32 string, whatever its checksum.
@@ -172,6 +173,7 @@ impl Checking {
         line: &str,
         set: &[Codex32],
         mark: Option<Mark>,
+        sheet: Option<StringCheck>,
         cx: &Ctx<'_>,
     ) -> Result<(), PartProblem> {
         self.forget();
@@ -203,7 +205,7 @@ impl Checking {
         };
         self.checked = Checked::Of {
             found,
-            sheet: StringCheck::of(cx.compute, given).map(Box::new),
+            sheet: sheet.map(Box::new),
             whole: false,
         };
         Ok(())
