@@ -1,71 +1,21 @@
 //! The key store, the handles over it and the keys held for their backup.
 
 use faraday_bip::codex32::Codex32;
-use faraday_bip::keys::Network;
+use faraday_bip::keys::{Fingerprint, Network};
 use faraday_bip::slip39::Share;
 use faraday_crypto::work::Compute;
 use faraday_kernel::PracticeSamples;
 use faraday_kernel::session::{KeyInput, KeyView, WaitingItem};
-use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, Holds, KeyId, Public};
+use faraday_kernel::{AtLock, Carried, KeyId};
 use faraday_keys::{Keys, Refusal, codex32_seed, slip39_seed};
-use faraday_port::bytes::Bytes;
 use faraday_text::{Text, secret::SecretText};
 use faraday_vault::codex32::SetFacts;
 
-/// The keys held for their backup, as one lock leaves them to the next scope: each key's identity
-/// (a hash of public values, never a secret), one line of hex apiece after a version line. What
-/// of `main`'s `backup-gate` is ported: the keys the session holds for their backup (keygen sends
-/// `Hold`) stay held across a lock and its restart, whatever becomes of `backup_flow.kept`, so
-/// that signing waits for them when they are typed in again. Not ported: the backup flows'
-/// subjects (a GPG fingerprint, a Secure Boot owner field, a wallet checksum) are not session
-/// keys and stay in `backup_flow.kept`, and the wallet flows' held lists wait for the wallet
-/// flow's port. A mode change keeps nothing, as on `main`.
-#[derive(Public, Default)]
-pub(crate) struct HeldKeys(pub(crate) Vec<[u8; 32]>);
+use crate::holds::Holds;
 
-/// The entry's first line: its version. Not a hold (it is not 64 hex digits), so a reader of
-/// another version still reads the holds.
-const VERSION: &str = "held-keys 1";
-/// The most holds one entry carries: far beyond the keys a session holds.
-const MAX_HELD: usize = 1024;
-
-pub(crate) const HELD_KEYS: CarryName = CarryName::new("session.held-keys", true, false);
-
-impl CarryValue for HeldKeys {
-    fn encode(&self) -> Bytes {
-        let mut out = String::from(VERSION); // public text: the held keys' ids
-        out.push('\n');
-        for id in self.0.iter().take(MAX_HELD) {
-            out.push_str(faraday_crypto::hex::encode_string(id).as_str());
-            out.push('\n');
-        }
-        Bytes::new(out.into_bytes())
-    }
-
-    /// Line by line, as `main` read its gate: a line that is not 64 hex digits (a bad byte, the
-    /// version line of another version) costs only itself, and every other hold is kept. An
-    /// entry of an unknown version is therefore read, not dropped, because dropping it would
-    /// release every hold it carries. The first `MAX_HELD` distinct identities are kept.
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        let mut seen = std::collections::HashSet::new();
-        let mut ids = Vec::new();
-        for line in bytes.split(|b| *b == b'\n') {
-            if ids.len() >= MAX_HELD {
-                break;
-            }
-            let Some(id) = core::str::from_utf8(line)
-                .ok()
-                .and_then(faraday_crypto::hex::decode_exact::<32>)
-            else {
-                continue;
-            };
-            if seen.insert(id) {
-                ids.push(id);
-            }
-        }
-        Some(HeldKeys(ids))
-    }
-}
+/// The keys here, and each open vault with its count of edits: what the holds the vaults ask for
+/// were worked out from.
+type ReadAt = (Vec<KeyId>, Vec<(faraday_keys::vault::VaultId, u64)>);
 
 /// A handle and the key it stands for: all 32 bytes of what tells the key from another, so a
 /// handle never reaches another key, and never an index that a removal moves.
@@ -75,18 +25,17 @@ struct Slot {
 }
 
 /// The keys the session holds. A key made in the session is held until its backup is done:
-/// `held` is what `main`'s `held_keys_now` worked out, by the handle and never by a secret.
+/// `holds` is what `main`'s `held_keys_now` worked out, by the key's identity and never by a secret.
 pub(crate) struct Store {
     keys: Keys,
     slots: Vec<Slot>,
     /// The next handle's number; never goes back within a build of the scope.
     next: u32,
     /// The keys held for their backup, by the key's identity and not by its handle: removing a
-    /// key does not release it, and the key typed in again is held again. A lock carries the holds
-    /// to the next scope (`HeldKeys`); only `release` ends one, and nothing sends `Release` yet
-    /// (the backup write is not built), so a hold lasts until power-off or a lock that changes
-    /// the mode.
-    held: Vec<faraday_keys::KeyId>,
+    /// key does not release it, and the key typed in again is held again.
+    holds: Holds,
+    /// The keys and the open vaults `holds` was last worked out from.
+    read_at: Option<ReadAt>,
     /// What waits in the session: the held keys that are here, in the order they were added.
     waiting: Vec<WaitingItem>,
 }
@@ -99,7 +48,8 @@ impl Store {
             keys: Keys::on(network, false),
             slots: Vec::new(),
             next: 0,
-            held: Vec::new(),
+            holds: Holds::default(),
+            read_at: None,
             waiting: Vec::new(),
         }
     }
@@ -140,42 +90,88 @@ impl Store {
     pub(crate) fn held_fingerprints(&self) -> Vec<faraday_bip::keys::Fingerprint> {
         self.slots
             .iter()
-            .filter(|s| self.held.contains(&s.record))
+            .filter(|s| self.holds.is_held(s.record))
             .filter_map(|s| self.keys.info(self.keys.place_of(s.record)?))
             .map(|info| info.fingerprint)
             .collect()
     }
 
-    /// What a lock leaves the next scope of the holds: every key held, here or not.
-    pub(crate) fn carry(&self, into: &mut Carried) {
-        if !self.held.is_empty() {
-            into.put(
-                HELD_KEYS,
-                &HeldKeys(self.held.iter().map(|id| id.0).collect()),
-            );
-        }
+    /// What a lock leaves the next scope of the holds: every key held, here or not, and which
+    /// keys have a copy.
+    pub(crate) fn carry(&mut self, into: &mut Carried) {
+        self.holds.carry(into);
     }
 
     /// The holds the last scope left: a key typed in again with one of these identities is held
     /// again.
     pub(crate) fn restore(&mut self, carried: &mut Carried) {
-        let Some(kept) = carried.take::<HeldKeys>(HELD_KEYS) else {
-            return;
-        };
-        let mut seen: std::collections::HashSet<faraday_keys::KeyId> =
-            self.held.iter().copied().collect();
-        for id in kept.0 {
-            let id = faraday_keys::KeyId(id);
-            if seen.insert(id) {
-                self.held.push(id);
-            }
-        }
+        self.holds.restore(carried);
         self.sync();
     }
 
     /// Whether any key is held.
     pub(crate) fn any_held(&self) -> bool {
-        !self.held.is_empty()
+        self.holds.any()
+    }
+
+    /// Whether key `id` is held and a copy of it in a vault should say so: not while a backup
+    /// flow keeps the hold.
+    pub(crate) fn hold_is_stored(&self, id: KeyId) -> bool {
+        self.record_of(id).is_some_and(|k| self.holds.is_stored(k))
+    }
+
+    /// What is known of the backup of the key with this identity, here or not.
+    pub(crate) fn hold_of(&self, key: faraday_keys::KeyId) -> faraday_kernel::session::HoldOf {
+        faraday_kernel::session::HoldOf {
+            made_here: self.holds.is_made_here(key),
+            copied: self.holds.is_copied(key),
+        }
+    }
+
+    /// Costs what `Holds::read` costs when the keys here or an open vault changed, else a
+    /// comparison. The holds the open vaults' records ask for, worked out again: the keys here
+    /// that begin to be held by it, and those that end. What a vault that closed held stays held.
+    pub(crate) fn read_vaults(
+        &mut self,
+        c: &Compute,
+        vaults: &faraday_keys::vault::OpenVaults,
+    ) -> (Vec<KeyId>, Vec<KeyId>) {
+        let at: ReadAt = (
+            self.slots.iter().map(|s| s.id).collect(),
+            vaults.ids().map(|v| (v, vaults.version(v))).collect(),
+        );
+        if self.read_at.as_ref() == Some(&at) {
+            return (Vec::new(), Vec::new());
+        }
+        let before = self.held_here();
+        let closed = self
+            .read_at
+            .as_ref()
+            .is_some_and(|(_, was)| was.iter().any(|(v, _)| !at.1.iter().any(|(n, _)| n == v)));
+        if closed {
+            self.holds.fold();
+        }
+        self.holds.read(c, &self.keys, vaults);
+        self.read_at = Some(at);
+        self.sync();
+        let after = self.held_here();
+        let not_in =
+            |of: &[KeyId], all: &[KeyId]| of.iter().copied().filter(|k| !all.contains(k)).collect();
+        (not_in(&after, &before), not_in(&before, &after))
+    }
+
+    /// The keys here that are held.
+    fn held_here(&self) -> Vec<KeyId> {
+        self.slots
+            .iter()
+            .filter(|s| self.holds.is_held(s.record))
+            .map(|s| s.id)
+            .collect()
+    }
+
+    /// The identity of key `id`.
+    fn record_of(&self, id: KeyId) -> Option<faraday_keys::KeyId> {
+        self.slots.iter().find(|s| s.id == id).map(|s| s.record)
     }
 
     /// `waiting` worked out again from the slots and the holds.
@@ -183,7 +179,7 @@ impl Store {
         self.waiting = self
             .slots
             .iter()
-            .filter(|s| self.held.contains(&s.record))
+            .filter(|s| self.holds.is_held(s.record))
             .map(|s| WaitingItem::Held(s.id))
             .collect();
     }
@@ -504,26 +500,57 @@ impl Store {
     /// Key `id` is held for its backup, if it is here and not held already. Whether it began to
     /// be held now.
     pub(crate) fn hold(&mut self, id: KeyId) -> bool {
-        let Some(record) = self.slots.iter().find(|s| s.id == id).map(|s| s.record) else {
+        let Some(record) = self.record_of(id) else {
             return false;
         };
-        let new = !self.held.contains(&record);
-        if new {
-            self.held.push(record);
-        }
+        let new = !self.holds.is_held(record);
+        self.holds.hold(record);
         self.sync();
         new
     }
 
-    /// Key `id`'s backup is done: it is not held any more. Whether it was.
-    pub(crate) fn release(&mut self, id: KeyId) -> bool {
-        let Some(record) = self.slots.iter().find(|s| s.id == id).map(|s| s.record) else {
+    /// The hold of key `id` is a backup flow's from here, until it releases it. Whether the vaults
+    /// are to say no more that it waits: it was held, or its copy is written.
+    pub(crate) fn hold_to_flow(&mut self, id: KeyId) -> bool {
+        let Some((record, fingerprint)) = self
+            .record_of(id)
+            .and_then(|r| Some((r, self.keys.all().find(|k| k.id == r)?.fingerprint)))
+        else {
             return false;
         };
-        let before = self.held.len();
-        self.held.retain(|h| *h != record);
+        self.holds.keep_by_flow(record, fingerprint);
         self.sync();
-        self.held.len() != before
+        self.is_held(id)
+    }
+
+    /// The backup that kept the keys of `fingerprints` is written: those holds end, the keys not
+    /// here among them.
+    pub(crate) fn release_away(&mut self, fingerprints: &[Fingerprint]) {
+        let _ = fingerprints;
+        self.sync();
+    }
+
+    /// Costs what `Keys::with_same_words` costs. Key `id`'s backup is done: it is not held any
+    /// more, nor is the key of its words alone, which the same copy covers; another passphrase of
+    /// them is. The keys here that were held and are not.
+    pub(crate) fn release(&mut self, c: &Compute, id: KeyId) -> Vec<KeyId> {
+        let Some(record) = self.record_of(id) else {
+            return Vec::new();
+        };
+        let bare: Vec<faraday_keys::KeyId> = self
+            .keys
+            .place_of(record)
+            .map(|at| self.keys.with_same_words(c, at))
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|at| self.keys.info(at))
+            .filter(|info| !info.has_passphrase && info.id != record)
+            .map(|info| info.id)
+            .collect();
+        let before = self.held_here();
+        self.holds.release(record, &bare);
+        self.sync();
+        before.into_iter().filter(|k| !self.is_held(*k)).collect()
     }
 }
 
@@ -586,8 +613,8 @@ impl AtLock for Store {
     // No passphrase field.
     fn stick_arrived(&mut self) {}
 
-    fn holds(&self) -> Holds {
-        Holds {
+    fn holds(&self) -> faraday_kernel::Holds {
+        faraday_kernel::Holds {
             kept: self.keys.holds_secret(),
             typed: false,
             session: self.any_held(),
@@ -604,7 +631,8 @@ impl AtLock for Store {
     fn at_lock(&mut self) {
         self.keys.clear();
         self.slots.clear();
-        self.held.clear();
+        self.holds = Holds::default();
+        self.read_at = None;
         self.waiting.clear();
     }
 }

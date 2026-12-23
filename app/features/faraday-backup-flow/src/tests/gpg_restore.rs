@@ -8,7 +8,7 @@ use faraday_kernel::session::Done as SessionDone;
 use faraday_kernel::shared::AnyChange;
 use faraday_kernel::vaults::{self, Change as VaultChange, Done as VaultDone};
 use faraday_kernel::{
-    AtLock, Carried, Done, Feature, FileId, Flow, FlowMsg, Notice, StepFlow, route,
+    AtLock, CancelOffer, Carried, Done, Feature, FileId, Flow, FlowMsg, Notice, StepFlow, route,
 };
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_organisms::content::Block;
@@ -250,7 +250,7 @@ fn restore(around: &Around, f: &mut Run) {
     let _ = around.send(f, reply(Done::Vaults(VaultDone::PutEvery(Ok(())))).0);
 }
 
-/// Invariant: A key restored from its paperkey waits for no backup, so it signs at once, and Cancel asks nothing first.
+/// Invariant: A key restored from its paperkey waits for no backup, so it signs at once; its flow, as any whose key is made, offers no Cancel.
 /// Regression: A key restored was refused its signing until its sticks were written, as a key just made is.
 /// Owner: app
 #[test]
@@ -259,6 +259,5 @@ fn a_restored_key_waits_for_no_backup() {
     let mut f = around.typed(usize::MAX);
     restore(&around, &mut f);
     assert!(f.inner().gpg_backups().is_empty());
-    let fx = around.send(&mut f, FlowMsg::Cancel);
-    assert_eq!(fx.outs.len(), 1, "the flow is left at once");
+    assert!(f.inner().cancel() == CancelOffer::NotOffered);
 }

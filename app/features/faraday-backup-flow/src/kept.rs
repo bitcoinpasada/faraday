@@ -332,6 +332,9 @@ pub(crate) fn decode(bytes: &[u8], sealed: &[SealedFile], c: &Compute) -> (Vec<B
         .filter_map(|mut f| {
             // Before what is missing is repaired: a made key at Write needs each vault's sealing.
             f.sealed(sealed, c);
+            if f.kind.is_wallet() {
+                f.end_empty_round();
+            }
             if !f.valid() {
                 return None;
             }

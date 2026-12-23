@@ -395,6 +395,12 @@ pub fn empty_vault(label: &str, id: u8) -> Result<Vec<u8>, KitError> {
     Ok(vault::empty_vault(label, id)?)
 }
 
+/// A vault labelled "Online" under the test passphrase holding the key of `words`, its record saying
+/// it was written on an online computer.
+pub fn online_key_vault(words: &str) -> Result<Vec<u8>, KitError> {
+    Ok(vault::online_key_vault(words)?)
+}
+
 /// A vault labelled `label` under the test passphrase, its identifier made of `id`, that holds codex32
 /// string `string` of the key of fingerprint `key`.
 pub fn string_vault(label: &str, id: u8, string: &str, key: [u8; 4]) -> Result<Vec<u8>, KitError> {

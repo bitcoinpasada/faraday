@@ -61,6 +61,7 @@ The jobs on next, by kind (`JobKind`, "<feature>.<job>", a constant of the crate
 | A vault's entries loaded, a KeePass export written and checked | `vault-contents.load`, `vault-contents.export`, `vault-contents.export-check` | heavy |
 | A slow kind of a wallet's files for a vault's Save to a stick (a multisig config, whose making rebuilds the wallet) | `vault-contents.stick-files` | light |
 | A seed's words stretched from a vault record into a master key | `session.vault_key` | heavy |
+| The keys an open vault's records written on an online computer stand for, where their words alone do not say | `session.made_online` | light |
 | The fingerprints of an open vault's key records | `vaults.keys_read` | light, quiet |
 | A key worked out from words and a passphrase | `seeds.work`, `files.with_passphrase`, `session.with_passphrase`, `session.pass_check` | light |
 | An aezeed's passphrase stretched (scrypt) | `session.aezeed` | light |
