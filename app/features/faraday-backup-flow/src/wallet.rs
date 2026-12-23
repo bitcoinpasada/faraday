@@ -136,7 +136,8 @@ pub struct WalletPart {
     pub(crate) name: Text,
     /// The fingerprints, as text, of the keys that spend nothing until the last stick is written.
     pub(crate) held: Vec<Text>,
-    /// What each vault of the plan was sealed with, by vault, as [`sealed_marks`] tells it.
+    /// What each vault of the plan was last sealed whole with, by vault, as [`sealed_marks`] tells it;
+    /// and, while it is one to fill, what each plan since put in it.
     pub(crate) sealed: Vec<(usize, Vec<usize>)>,
     /// What each vault held before this flow first put anything in it, by the vault's salt.
     pub(crate) before: Vec<([u8; 32], Vec<Text>)>,

@@ -172,12 +172,16 @@ impl BackupFlow {
             (self.plan, self.slots) = kept;
             return Err(why);
         }
-        // As Make the checklist asks before the lock, and not of a held key alone.
-        let nowhere = |m: &Mapped, s| faraday_plan::kept_nowhere_on(&shape, m, &[s]).is_some();
+        // As Make the checklist asks before the lock, and not of a held key alone: of a seed whose key
+        // was not here at the lock too.
+        let mut all = shape.clone();
+        all.seeds.iter_mut().for_each(|x| x.here = true);
+        let nowhere = |m: &Mapped, s| faraday_plan::kept_nowhere_on(&all, m, &[s]).is_some();
         if (0..shape.seeds.len()).any(|s| nowhere(&now, s) && !nowhere(&was, s)) {
             (self.plan, self.slots) = kept;
             return Err(Stays::Nowhere);
         }
+        self.put_by((&shape, &from, &was));
         // What stopped the last copy, and what a vault was last sealed without, are of the plan
         // before.
         self.live.make_why = None;
@@ -327,6 +331,31 @@ impl BackupFlow {
                     .iter()
                     .any(|n| !self.public.contains(n) && n.contains(&*name))
         })
+    }
+
+    /// The plan `was` is about to change: what it put in a vault that is still to fill may be there
+    /// by the person's hand, beside what the vault was last sealed with, though no lock found it
+    /// whole. Kept with that, it is looked for when the vault is sealed (`still_holds`).
+    fn put_by(&mut self, (shape, a, was): (&Shape, &Answers, &Mapped)) {
+        let filling = self.plan.used_vaults().into_iter();
+        let filling: Vec<usize> = filling.filter(|v| !self.made_in.contains(v)).collect();
+        let Some(part) = self.wallet.as_mut() else {
+            return;
+        };
+        for v in filling {
+            let at = part.sealed.iter().position(|(u, _)| *u == v);
+            let at = at.unwrap_or_else(|| {
+                part.sealed.push((v, Vec::new()));
+                part.sealed.len() - 1
+            });
+            let marks = &mut part.sealed[at].1;
+            let more = sealed_marks(was, shape, a, v);
+            for mark in more {
+                if !marks.contains(&mark) {
+                    marks.push(mark);
+                }
+            }
+        }
     }
 
     /// Each vault the key was made in whose contents in the plan are not what it was sealed with is

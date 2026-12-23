@@ -356,3 +356,26 @@ fn a_vault_locked_with_what_the_plan_took_out_is_not_written() {
     assert_eq!((f.step, f.adding), (Step::Vaults, true));
     assert_eq!(refused(&f), Some((0, Some(Part::Seed(1)))));
 }
+
+/// Invariant: What a plan put in a vault and a later one took out is looked for when the vault is locked, though no lock ever found the vault whole with it, after another lock too: the stick is refused and names it.
+/// Regression: The person put the thing in by hand, the plan was changed back before the vault was whole, and the vault then counted as the plan's: its stick was written with what the plan keeps elsewhere.
+/// Owner: app
+#[test]
+fn what_an_earlier_plan_put_in_by_hand_is_not_written() {
+    let one = at_lock();
+    let two = vault_holding(vec![What::Seed(0), What::Seed(1), What::Wallet]);
+    let mut f = written(after_a_lock_of(
+        past_the_lock(|_| ()),
+        Some(file_of(&one, &[0])),
+    ));
+    assert!(change(&mut f, two).is_empty());
+    // Put in by hand, the vault without the plan as it is now: not whole.
+    let mut f = after_a_lock_of(f, Some(file_of(&one, &[0, 1])));
+    assert_eq!(f.step, Step::Vaults);
+    assert!(change(&mut f, one.clone()).is_empty());
+    let f = after_a_lock_of(f, Some(file_of(&one, &[0, 1])));
+    assert_eq!((f.step, f.adding), (Step::Vaults, true));
+    assert_eq!(refused(&f), Some((0, Some(Part::Seed(1)))));
+    let f = after_a_lock_of(f, Some(file_of(&one, &[0])));
+    assert_eq!((f.step, f.adding), (Step::Write, false));
+}
