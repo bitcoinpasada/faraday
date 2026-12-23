@@ -502,16 +502,16 @@ fn string_a_for_the_vault(given: Run) -> Run {
     board(&mut run, BoardPress::Chip(Chip::List(Thing::Vault(0))));
     board(&mut run, BoardPress::Zone(Zone::NewStick(0)));
     move_into_the_vault(&mut run, 0, Thing::String(0, 29));
-    for place in 0..2 {
+    for place in 0..3 {
         board(&mut run, BoardPress::Off(Zone::Paper(place), Thing::Whole));
     }
     forward(&mut run);
     open(&mut run, Item::Templates);
     forward(&mut run);
     open(&mut run, Item::Codex32(0));
-    // Share C alone on paper proves nothing by itself: its check is skipped.
+    // Shares C and D are on paper: their checks are skipped, D's page following C's.
     press(&mut run, &own(BackUp::OpenString(24)));
-    for _ in 0..2 {
+    for _ in 0..4 {
         let skip = own(BackUp::StringSkip);
         if has(&run, &skip) {
             press(&mut run, &skip);

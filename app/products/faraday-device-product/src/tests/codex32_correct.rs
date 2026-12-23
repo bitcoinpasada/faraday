@@ -273,7 +273,11 @@ fn strings_typed_are_checked_and_make_the_rest_of_their_set() {
         enter(&mut run, &wrong);
         run.bring_where(entry(|p| *p == A::Correct(Fix::Mistyped)));
         run.rest();
-        run.input(Input::Key(Key::Char(paper)));
+        if panel {
+            run.touch_where(on_screen(Key::Char(paper)));
+        } else {
+            run.input(Input::Key(Key::Char(paper)));
+        }
         run.rest();
         rest_made(&mut run);
         run.touch(&sheet(faraday_codex_shares::Press::Next));

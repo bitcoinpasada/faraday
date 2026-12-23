@@ -99,8 +99,9 @@ fn scan_my_copy_of_a_seedqr_waits_for_the_stick_to_be_out() {
     waits_for_the_stick(&mut run, &B::CopyScan, |_| ());
 }
 
-/// The shares A and C of a set, by index: the bech32 values of `a` and `c`.
-const SHARES: [usize; 2] = [29, 24];
+/// The shares A, C and D of a set, by index: the bech32 values of `a`, `c` and `d`. The first two
+/// are typed and the third made from them.
+const SHARES: [usize; 3] = [29, 24, 13];
 
 /// The codex32 item's string `a`, a share of a rotated set and so one made here, open to be typed
 /// back, with the test vault open.
