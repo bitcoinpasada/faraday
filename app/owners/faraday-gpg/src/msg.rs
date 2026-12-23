@@ -107,7 +107,7 @@ pub enum Out {
     Backup([u8; 20]),
     /// The public key chosen on the sheet, by its file: the backup flow that restores its key.
     Restore(FileId),
-    /// The public key of the key shown, as a code: the app's code sheet.
+    /// The public key of the key shown, or a signature it made, as a code: the app's code sheet.
     PublicCode(Box<faraday_kernel::PublicCode>),
     /// The key's page is put away: its parent shows the item's page again.
     Back,
@@ -226,7 +226,7 @@ pub enum Press {
     /// **Continue the backup**, or **Back up first** in place of Renew and Sign: the backup flow
     /// that made the key is shown where it stands.
     Backup,
-    /// **Show as QR** for the signature written at this place in the last signing: its code is
-    /// shown on the page, or put away.
+    /// **Show as QR** for the signature written at this place in the last signing: the app's code
+    /// sheet shows it.
     SignatureCode(u32),
 }

@@ -1,4 +1,3 @@
-use faraday_codec::qr::{Ecc, Payload, encode};
 use faraday_crypto::Zeroizing;
 use faraday_kernel::session::{Admit, Draw, NoRandomness, PublicFile, PutOutbox};
 use faraday_kernel::shared::session::ReadFile;
@@ -583,10 +582,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Some(backup) => Effects::none().out(Out::Backup(backup.fingerprint)),
             None => Effects::none(),
         },
-        Press::SignatureCode(k) => {
-            signature_code(state, k as usize, cx);
-            Effects::none()
-        }
+        Press::SignatureCode(k) => signature_code(state, k as usize, &cx.view),
     }
 }
 
@@ -911,28 +907,17 @@ fn stored(
     }
 }
 
-/// Costs a QR encoding. **Show as QR** for the signature at place `k` of the last signing: its
-/// armoured text as one code on the page, or the code put away where it is the one shown.
-fn signature_code(state: &mut State, k: usize, cx: &Ctx<'_>) {
-    let Some(page) = state.sign.as_mut() else {
-        return;
-    };
-    if page.code.as_ref().is_some_and(|(at, _)| *at == k) {
-        page.code = None;
-        return;
+/// **Show as QR** for the signature at place `k` of the last signing: its armoured text on the
+/// app's code sheet (`code.rs`).
+fn signature_code(state: &State, k: usize, view: &View<'_>) -> Effects<Msg, Out> {
+    let written = state.sign.as_ref().and_then(|p| p.written.get(k));
+    let facts = shown_key(state, view).and_then(|(_, _, r)| gpg_facts(r));
+    match (written, facts) {
+        (Some(w), Some(facts)) => {
+            Effects::none().out(Out::PublicCode(Box::new(crate::code::signature(&facts, w))))
+        }
+        _ => Effects::none(),
     }
-    page.code = page
-        .written
-        .get(k)
-        .and_then(|w| {
-            encode(
-                cx.compute,
-                Payload::Bytes(w.armored.as_str().as_bytes()),
-                Ecc::Low,
-            )
-            .ok()
-        })
-        .map(|code| (k, code));
 }
 
 /// The record shown and what it says of itself, as the open vaults hold it now.
@@ -1283,9 +1268,8 @@ fn sign_hold(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         return Effects::none();
     };
     page.sheet = false;
-    // The signatures of the signing before, and the code of one, go: this signing's replace them.
+    // The signatures of the signing before go: this signing's replace them.
     page.written.clear();
-    page.code = None;
     let ticked = std::mem::take(&mut page.ticks);
     let mut run = Run {
         ticket,

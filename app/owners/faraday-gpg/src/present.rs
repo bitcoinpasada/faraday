@@ -4,7 +4,7 @@ use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
     ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, KeyFn,
-    Offered, PublicField, QrModel, RevealForm, RowModel, Shown, Style, Typing,
+    Offered, PublicField, RevealForm, RowModel, Shown, Style, Typing,
 };
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;
@@ -430,13 +430,12 @@ pub fn sheet<'s>(
     let mut body = Vec::new();
     let none = sheet.rows.iter().all(|r| r.refused.is_some());
     if none {
-        // The kit has no empty state yet: the line stands as a fact with no value.
         if sheet.pending.is_empty() {
-            body.push(Block::Fact {
-                label: Shown::plain(s.gpg_restore_none),
-                value: Shown::plain(""),
-                mono: false,
-            });
+            // Scan the public key, at the foot, is the way on.
+            body.push(Block::Empty(EmptyModel {
+                line: Shown::plain(s.gpg_restore_none),
+                ways: Vec::new(),
+            }));
         }
     }
     if !sheet.rows.is_empty() {
@@ -625,23 +624,16 @@ fn sign_blocks<'s>(
     )]));
 }
 
-/// The signatures the last signing put in the Outbox, each with **Show as QR**, and the code of the
-/// one shown: the armoured signature as one code, what it signs and by whom (`docs/QR.md` §4).
+/// The signatures the last signing put in the Outbox, each with **Show as QR** (`docs/QR.md` §4).
 fn written_blocks<'s>(
     state: &'s State,
     view: &View<'s>,
     s: &'static Strings,
     blocks: &mut Vec<Block<'s, Press>>,
 ) {
-    let Some(page) = state.sign.as_ref().filter(|p| !p.written.is_empty()) else {
+    let Some(page) = state.sign.as_ref() else {
         return;
     };
-    let by = state
-        .shown
-        .and_then(|(v, r)| view.vaults.open().records(v).get(r))
-        .and_then(gpg_facts)
-        .and_then(|f| f.user_ids.first().cloned())
-        .unwrap_or_default();
     for (k, w) in page.written.iter().enumerate() {
         let asc = Text::fill("{}.asc", &[w.file.as_str()]);
         blocks.push(Block::Fact {
@@ -649,27 +641,13 @@ fn written_blocks<'s>(
             value: Shown::plain(""),
             mono: false,
         });
-        let code = page.code.as_ref().filter(|(at, _)| *at == k);
-        let mut qr = button(
+        blocks.push(Block::Buttons(vec![button(
             state,
             view,
             s.show_as_qr,
             Style::Tonal,
             Press::SignatureCode(k as u32),
-        );
-        qr.chosen = code.is_some();
-        blocks.push(Block::Buttons(vec![qr]));
-        if let Some((_, code)) = code {
-            blocks.push(Block::Code(QrModel {
-                code,
-                caption: Shown::made(Text::fill(s.gpg_signs, &[w.file.as_str()])),
-            }));
-            blocks.push(Block::Fact {
-                label: Shown::made(Text::fill(s.gpg_signer_line, &[by.as_str()])),
-                value: Shown::plain(""),
-                mono: false,
-            });
-        }
+        )]));
     }
 }
 

@@ -1,32 +1,20 @@
-//! A signature's code: **Show as QR** on the signing page shows a signature the Outbox took as one
-//! code of its armoured text (`docs/QR.md` §4).
+//! A signature's code: **Show as QR** on the signing page shows a signature the Outbox took on
+//! the app's code sheet (`docs/QR.md` §4).
 
-use faraday_app_test::{seen, test_compute};
-use faraday_codec::qr::{Ecc, Payload, encode};
+use faraday_app_test::seen;
 use faraday_kernel::shared::{AnyChange, Done, session};
 use faraday_kernel::{AtLock, route};
-use faraday_organisms::content::Block;
-use faraday_present::Present;
+use faraday_port::Text;
+use faraday_strings::EN;
 
 use super::{DAY, THEN, cx_at, hold_signing, read_all, signing};
-use crate::{Gpg, Press, State};
+use crate::{Gpg, Out, Press};
 
-/// Whether the page draws a code.
-fn draws_a_code(h: &super::Held, state: &State) -> bool {
-    h.view.showing(|view, show| {
-        <Gpg as Present>::present(state, view, show)
-            .0
-            .0
-            .iter()
-            .any(|b| matches!(b, Block::Code(_)))
-    })
-}
-
-/// Invariant: a signature the Outbox took is offered as one code whose modules are those of its armoured bytes, shown and put away by Show as QR, none for a place no signature holds, and gone with the page at a lock.
+/// Invariant: Show as QR for a signature the Outbox took asks the app's code sheet for its armoured text, with its picture's name and what it signs; none before the Outbox takes it, for a place no signature holds, or after a lock.
 /// Regression: nothing made a code of a signature, though a GPG signature is shown as one code (`docs/QR.md` §4).
 /// Owner: app
 #[test]
-fn a_signature_written_shows_as_one_code_of_its_armoured_text() {
+fn a_signature_written_goes_to_the_code_sheet_as_its_armoured_text() {
     let ticked: &[u8] = b"hello\n";
     let (h, mut state) = signing(&["a.txt"], &[]);
     let fx = hold_signing(&mut state, &h, &[ticked]);
@@ -47,47 +35,21 @@ fn a_signature_written_shows_as_one_code_of_its_armoured_text() {
     ))))
     .0;
     drop(seen(route::<Gpg>(&mut state, msg, &cx)));
-    assert!(!draws_a_code(&h, &state));
-    drop(route::<Gpg>(
-        &mut state,
-        Press::SignatureCode(0).into(),
-        &cx,
-    ));
-    let want = encode(test_compute(), Payload::Bytes(&armored), Ecc::Low)
-        .expect("a signature fits one code");
-    {
-        let page = state.sign.as_ref().expect("the signing page");
-        let (at, code) = page.code.as_ref().expect("the code is shown");
-        assert_eq!(*at, 0);
-        assert_eq!(code.size(), want.size());
-        assert!(
-            (0..want.size())
-                .all(|y| (0..want.size()).all(|x| code.module(x, y) == want.module(x, y))),
-            "the code is the signature's armoured bytes"
-        );
-    }
-    assert!(draws_a_code(&h, &state));
-    // A second press puts it away; a place no signature holds shows none.
-    drop(route::<Gpg>(
-        &mut state,
-        Press::SignatureCode(0).into(),
-        &cx,
-    ));
-    assert!(state.sign.as_ref().is_some_and(|p| p.code.is_none()));
-    drop(route::<Gpg>(
-        &mut state,
-        Press::SignatureCode(3).into(),
-        &cx,
-    ));
-    assert!(state.sign.as_ref().is_some_and(|p| p.code.is_none()));
-    // Shown again, then a lock: the page and its code go.
-    drop(route::<Gpg>(
-        &mut state,
-        Press::SignatureCode(0).into(),
-        &cx,
-    ));
-    assert!(draws_a_code(&h, &state));
+    let shown = |state: &mut crate::State, k: u32| {
+        let mut fx = route::<Gpg>(state, Press::SignatureCode(k).into(), &cx);
+        let out = fx.outs.pop();
+        drop(seen(fx));
+        out
+    };
+    let Some(Out::PublicCode(code)) = shown(&mut state, 0) else {
+        panic!("the app's code sheet is asked")
+    };
+    assert_eq!(code.text.as_str().as_bytes(), armored);
+    assert_eq!(code.name.as_str(), "a.txt.asc.png");
+    let signs = Text::fill(EN.gpg_signs, &[&Text::of("a.txt")]);
+    assert_eq!(code.lines.first(), Some(&signs));
+    // A place no signature holds shows none, nor does any after a lock.
+    assert!(shown(&mut state, 3).is_none());
     state.at_lock();
-    assert!(state.sign.is_none());
-    assert!(!draws_a_code(&h, &state));
+    assert!(shown(&mut state, 0).is_none());
 }
