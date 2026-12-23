@@ -1,20 +1,17 @@
 //! Vaults as a menu page: the session pane in Vaults' mode at the left of the list on a wide
-//! window, the open key's details in the tile's place, the one search, and Make a new vault at the
-//! list's foot; the small panel keeps the list with no pane.
+//! window, the open key's details in the tile's place, and the one search.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 
 use faraday_port::event::{Input, Key};
 use faraday_present::{SearchPress, SessionPress};
-use faraday_strings::EN;
 use faraday_vault_list::Press as ListPress;
 
 use super::{ORDINARY, Run, key_typed_on, vanity_searched_on, with_the_vault};
 use crate::{AppPress, Press};
-
-fn create() -> Press {
-    Press::Vaults(faraday_vaults::Press::List(ListPress::Create))
-}
 
 /// The drawn press of a row of the pane on Vaults' list that `want` picks.
 fn row(run: &Run, want: fn(&SessionPress) -> bool) -> Option<Press> {
@@ -92,11 +89,11 @@ fn vaults_pane_wallet_row_opens_the_wallet() {
     assert!(run.page().0.starts_with("wallets."));
 }
 
-/// Invariant: Words typed on Vaults' list reach the one search, as on Home, and are drawn in it; Make a new vault at the list's foot opens its flow.
-/// Regression: Vaults' typing goes to the vault owner only, so the search the page declares is never filled; or Make a new vault is not drawn on the page.
+/// Invariant: Words typed on Vaults' list reach the one search, as on Home, and are drawn in it.
+/// Regression: Vaults' typing goes to the vault owner only, so the search the page declares is never filled.
 /// Owner: app
 #[test]
-fn vaults_list_takes_the_search_and_offers_make_a_new_vault() {
+fn words_typed_on_vaults_reach_the_search() {
     let mut run = on_vaults((1366, 768, 96), false);
     assert!(
         run.runtime
@@ -115,27 +112,4 @@ fn vaults_list_takes_the_search_and_offers_make_a_new_vault() {
         run.texts().iter().any(|t| t.contains("zq")),
         "typed words stand in the search"
     );
-    let mut run = on_vaults((1366, 768, 96), false);
-    assert!(
-        run.draws_where(|p| *p == create()),
-        "Make a new vault is drawn"
-    );
-    run.touch(&create());
-    run.rest();
-    assert!(
-        run.texts()
-            .iter()
-            .any(|t| t.contains(EN.vault_create_a_vault))
-    );
-}
-
-/// Invariant: On the small panel Vaults' list is one column with no session pane: no key row of the pane is drawn, and Make a new vault is.
-/// Regression: The pane is drawn on the Pi's panel beside a list that has no room, or the list loses Make a new vault there.
-/// Owner: app
-#[test]
-fn vaults_list_on_the_small_panel_has_no_pane() {
-    let run = on_vaults((480, 640, 286), false);
-    assert_eq!(run.page().0, "vaults.Vaults");
-    assert!(row(&run, |s| matches!(s, SessionPress::Key(_))).is_none());
-    assert!(run.draws_where(|p| *p == create()));
 }

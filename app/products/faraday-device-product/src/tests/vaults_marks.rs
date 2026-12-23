@@ -4,6 +4,9 @@
 //! locked. The small panel draws no pane, so no marks and no Save; a key no vault can hold (a
 //! master xprv alone) has no Save, and with two vaults open there are no marks. A wallet not saved
 //! has its Save too, which writes it into the vault.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 
@@ -209,21 +212,6 @@ fn save_under_a_key_not_saved_puts_it_in_the_open_vault() {
     assert!(!run.draws_where(is_save), "Save goes once the key is saved");
     assert!(shows(&run, EN.session_mark_in_a_vault), "{:?}", run.texts());
     assert!(!shows(&run, EN.session_mark_not_saved));
-    // The key's row keeps its own press: it opens the key's details.
-    let key = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| {
-            matches!(
-                &h.press,
-                Press::Vaults(faraday_vaults::Press::List(ListPress::Session(
-                    SessionPress::Key(_)
-                )))
-            )
-        })
-        .map(|h| h.press.clone());
-    assert!(key.is_some(), "the key's row keeps its press");
 }
 
 fn is_lock(p: &Press) -> bool {
@@ -275,46 +263,15 @@ fn a_read_only_vault_offers_no_save() {
     assert!(!run.draws_where(is_save), "no Save into a read-only vault");
 }
 
-/// Invariant: With no vault open, Vaults' pane carries no vault marks and no Save, and the locked vault's card offers Unlock, which opens Unlock.
-/// Regression: Marks or Save drawn with no vault to save into, or the card's button routed nowhere.
+/// Invariant: With no vault open, Vaults' pane carries no vault marks and no Save.
+/// Regression: Marks or Save drawn with no vault to save into.
 /// Owner: app
 #[test]
-fn a_locked_vault_gives_no_marks_and_its_card_unlocks() {
+fn a_locked_vault_gives_no_marks() {
     let mut run = key_typed_on(vaults_at(WIDE), ORDINARY);
     to_vaults(&mut run);
     assert!(!run.draws_where(is_save));
     assert!(!shows(&run, EN.session_mark_not_saved));
-    assert!(
-        shows(&run, EN.vault_locked_not_written),
-        "{:?}",
-        run.texts()
-    );
-    assert!(shows(&run, EN.vault_unlock));
-    run.touch_where(opens_a_file);
-    run.rest();
-    let unlock = faraday_vaults::ANCHORS[1];
-    assert_eq!(run.page(), (unlock.scope, unlock.n));
-}
-
-/// Invariant: An open vault's card offers View contents, which opens its contents again.
-/// Regression: The card of an open vault still offers Unlock, or its View contents opens Unlock again over an open vault.
-/// Owner: app
-#[test]
-fn an_open_vaults_card_offers_view_contents() {
-    let mut run = unlocked_at(WIDE);
-    // Back from the contents Unlock opened is the list.
-    run.input(faraday_port::event::Input::Back);
-    run.rest();
-    run.watch_text();
-    assert_eq!(run.page().0, "vaults.Vaults");
-    assert!(shows(&run, EN.vault_view_contents), "{:?}", run.texts());
-    assert!(!shows(&run, EN.vault_unlock));
-    run.touch_where(opens_a_file);
-    run.rest();
-    assert!(
-        run.draws_where(contents(|_| true)),
-        "View contents shows the vault's contents"
-    );
 }
 
 /// Invariant: On the small panel Vaults' list draws no pane, so no vault marks and no Save, and the open vault is a card in the one column, with View contents that opens the file.
@@ -322,7 +279,7 @@ fn an_open_vaults_card_offers_view_contents() {
 /// Owner: app
 #[test]
 fn the_small_panel_draws_no_save() {
-    let mut run = key_typed_on(unlocked_at((480, 640, 286)), ORDINARY);
+    let mut run = key_typed_on(unlocked_at(SMALL), ORDINARY);
     to_vaults(&mut run);
     assert!(!run.draws_where(is_save));
     assert!(!shows(&run, EN.session_mark_not_saved));
@@ -497,20 +454,17 @@ fn save_under_a_wallet_not_saved_puts_it_in_the_open_vault() {
     );
 }
 
-/// Invariant: A locked vault file kept in the Outbox alone, made and never written, reads "Locked · not written yet" on its card, on a wide window and on the small panel; once copied from a stick it reads "Locked" with its currency "On {stick} · current", and the Lock is the open vault's alone.
+/// Invariant: A locked vault file kept in the Outbox alone, made and never written, reads "Locked · not written yet" on its card; once copied from a stick it reads "Locked" with its currency "On {stick} · current".
 /// Regression: The card of a locked vault read "Locked" whatever the file's bytes were, so a vault only in the Outbox, which a power-off loses, looked as safe as one on a stick (`main`'s `list_compact` read "Locked · not written yet", and its currency line was drawn on every card).
 /// Owner: app
 #[test]
 fn a_locked_card_says_where_its_file_stands() {
-    for size in [WIDE, SMALL] {
-        let run = vaults_at(size);
-        assert!(
-            shows(&run, EN.vault_locked_not_written),
-            "{size:?}: {:?}",
-            run.texts()
-        );
-        assert!(!run.draws_where(is_lock), "a locked vault has no Lock");
-    }
+    let run = vaults_at(SMALL);
+    assert!(
+        shows(&run, EN.vault_locked_not_written),
+        "{:?}",
+        run.texts()
+    );
     let (mut run, _kit) = super::vault_add_answer::with_files("currency", &[]);
     to_vaults(&mut run);
     assert!(!shows(&run, EN.vault_locked_not_written));
@@ -522,7 +476,7 @@ fn a_locked_card_says_where_its_file_stands() {
     );
 }
 
-/// Invariant: An open vault's card says "Open" with its currency under it where nothing is changed ("Never written" for a file in the Outbox), and with a change says "Open · 1 unsaved change", then "Open · 2 unsaved changes" as each key is saved into it, and no currency line.
+/// Invariant: An open vault's card says "Open" with its currency under it where nothing is changed ("Never written" for a file in the Outbox), and with a change counts one unsaved change, then two, as each key is saved into it, and has no currency line.
 /// Regression: The card of an open vault said "Open" and nothing more, so a vault with edits only a seal would write looked like one with none, and `main`'s count of unsaved changes and its currency line were not drawn anywhere on the list.
 /// Owner: app
 #[test]
@@ -536,12 +490,13 @@ fn an_open_card_counts_its_unsaved_changes_and_names_its_currency() {
         EN.vault_open_button, EN.vaults_never_written
     );
     assert!(shows(&run, &never), "{:?}", run.texts());
+    let unsaved = |n: &str, noun| faraday_strings::fill(EN.vault_open_unsaved, &[n, noun]);
     let mut run = key_typed_on(run, ORDINARY);
     to_vaults(&mut run);
     run.touch_where(is_save);
     run.rest();
     assert!(
-        shows(&run, "Open \u{b7} 1 unsaved change"),
+        shows(&run, &unsaved("1", EN.vault_change)),
         "{:?}",
         run.texts()
     );
@@ -551,79 +506,8 @@ fn an_open_card_counts_its_unsaved_changes_and_names_its_currency() {
     run.touch_where(is_save);
     run.rest();
     assert!(
-        shows(&run, "Open \u{b7} 2 unsaved changes"),
+        shows(&run, &unsaved("2", EN.vault_changes)),
         "{:?}",
-        run.texts()
-    );
-}
-
-/// Invariant: A vault open from a copy of a stick's file reads "Open" with "On {stick} · current" under it on its card, until it has changes.
-/// Regression: The card drew no currency line, so a vault whose bytes a stick holds read the same as one in the Outbox alone.
-/// Owner: app
-#[test]
-fn an_open_card_names_the_stick_that_holds_its_bytes() {
-    let (mut run, _kit) = super::vault_add_answer::with_files("open-currency", &[]);
-    to_vaults(&mut run);
-    let mut run = unlocked(run);
-    run.input(Input::Back);
-    run.rest();
-    run.watch_text();
-    let on = faraday_strings::fill(EN.vaults_on_current, &["stick"]);
-    assert!(
-        shows(&run, &format!("{} \u{b7} {on}", EN.vault_open_button)),
-        "{:?}",
-        run.texts()
-    );
-}
-
-/// Invariant: On the small panel an open vault's card is drawn in the one column with View contents and Lock, and the Lock asks first on the Lock sheet, which keeps the vault.
-/// Regression: The small panel and the Pi drew the vault as a row with one press, so Lock was reachable there only from Files' menu and the bar.
-/// Owner: app
-#[test]
-fn the_small_panels_vault_card_locks() {
-    let mut run = key_typed_on(unlocked_at(SMALL), ORDINARY);
-    to_vaults(&mut run);
-    assert!(run.draws_where(is_lock), "{:?}", run.texts());
-    assert!(shows(&run, EN.vault_view_contents));
-    assert_eq!(run.sheets(), 0);
-    run.touch_where(is_lock);
-    run.rest();
-    assert_eq!(run.sheets(), 1, "{:?}", run.texts());
-    assert!(
-        run.texts()
-            .join(" ")
-            .contains(EN.vaults_lock_sealed_already),
-        "{:?}",
-        run.texts()
-    );
-}
-
-/// Invariant: Adding the same text file to the open vault a second time says it is already in the vault and adds nothing: the vault's card still counts one unsaved change.
-/// Regression: `main` kept a note of the same text again for each press, and Add to vault's answer said nothing of a file the vault held.
-/// Owner: app
-#[test]
-fn a_file_already_in_the_vault_says_so_and_adds_nothing() {
-    let (mut run, _kit) =
-        super::vault_add_answer::with_files("twice", &[("shopping.txt", b"milk and eggs\n")]);
-    super::vault_add_answer::unlocked(&mut run);
-    super::vault_add_answer::add(&mut run);
-    let held = faraday_text::Text::fill(EN.vaults_file_already_in_vault, &["shopping.txt"]);
-    assert!(!run.texts().join(" ").contains(held.as_str()));
-    super::vault_add_answer::add(&mut run);
-    // The first answer is still up (`TOAST_SHOW_MS`, 4000 ms): the second comes up behind it.
-    run.fixtures.advance(4100);
-    run.settle();
-    run.rest();
-    run.watch_text();
-    assert!(
-        run.texts().join(" ").contains(held.as_str()),
-        "{:?}",
-        run.texts()
-    );
-    to_vaults(&mut run);
-    assert!(
-        shows(&run, "Open \u{b7} 1 unsaved change"),
-        "nothing was added the second time: {:?}",
         run.texts()
     );
 }

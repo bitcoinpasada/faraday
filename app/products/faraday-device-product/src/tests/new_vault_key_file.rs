@@ -2,6 +2,9 @@
 //! warning and the two ways; Make a key file names the file Create will write, the vault's own
 //! free name; Choose a file lists the files of Files that are not vaults; Remove key file, Cancel,
 //! Escape and Back leave the form as a person expects.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press.
 
 #![cfg(test)]
 

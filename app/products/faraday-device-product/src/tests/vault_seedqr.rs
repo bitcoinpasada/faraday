@@ -1,5 +1,8 @@
 //! A key record's Show SeedQR on the vault's contents: the code is drawn by the kit's reveal only
 //! once the device check is understood, and it goes when the page leaves the record.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 
