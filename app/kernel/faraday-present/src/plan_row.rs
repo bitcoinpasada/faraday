@@ -1,13 +1,14 @@
 //! The backup row of a wallet's chart (`docs/BACKUP-FLOW.md` §18.3, `main`'s `glance`
 //! `backup_nodes`): the places of a plan's map with what each keeps, as the wallet's card draws
-//! them; their ages and presses are the caller's.
+//! them with their ages and presses, and as the quick paper backup's end card draws them with none.
 
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_board::codex32::place_lines;
 use faraday_board::parts::old_part_number;
 use faraday_crypto::work::Compute;
-use faraday_organisms::chart::{LineLook, LineModel, NodeModel, Source};
+use faraday_kernel::session::WalletView;
+use faraday_organisms::chart::{ChartModel, Direction, LineLook, LineModel, NodeModel, Source};
 use faraday_organisms::{Offered, Role, Shown};
 use faraday_plan::{
     AloneKind, Answers, At, Follows, Mapped, Mark, Note, Shape, Tag, What, alone_on, follows_on,
@@ -380,4 +381,70 @@ pub fn sources(
         held += 1;
     }
     sources
+}
+
+/// The chart of a wallet just backed up, with no press on it: the wallet, its keys and the backup
+/// `b` (`main`'s `draw_with` on the end card). The wallet's own page has the one that takes presses.
+#[must_use]
+pub fn chart<'s, A>(
+    b: &Backup,
+    w: &WalletView,
+    loaded: &[Fingerprint],
+    medium_cap: &str,
+    s: &'s Strings,
+) -> ChartModel<'s, A> {
+    let node = |title: Text, lines| NodeModel {
+        title: Shown::made(title),
+        tag: None,
+        lines,
+        button: None,
+        press: None,
+        tick: None,
+    };
+    let wallet = node(
+        w.name.clone(),
+        vec![LineModel::body(
+            Shown::made(Text::of(&format!("#{}", w.policy.checksum()))), // public text: a wallet policy's checksum
+            Role::OnSurfaceVariant,
+        )],
+    );
+    let policy_keys = w.policy.keys();
+    let keys: Vec<_> = policy_keys
+        .iter()
+        .enumerate()
+        .map(|(i, key)| {
+            let fp = key.fingerprint();
+            let here = fp.is_some_and(|f| loaded.contains(&f));
+            let yours = if policy_keys.len() == 1 {
+                s.mscheck_yours_single
+            } else {
+                s.mscheck_yours
+            };
+            let lines = here
+                .then(|| LineModel::label(Shown::plain(yours), Role::Ok))
+                .into_iter()
+                .collect();
+            let fp = fp.map_or_else(Text::new, |f| text!("{f}"));
+            node(
+                Text::fill(s.glance_key_fingerprint, &[&text!("{}", i + 1), &fp]),
+                lines,
+            )
+        })
+        .collect();
+    let spots = drawn(b, &w.policy, loaded);
+    let mut all = vec![Source {
+        from: (0, 0),
+        to: (0..keys.len()).map(|k| (1, k)).collect(),
+        look: LineLook::WALLET,
+    }];
+    all.extend(sources(b, &spots, &w.policy, loaded));
+    ChartModel {
+        direction: Direction::WalletFirst,
+        rows: [
+            vec![wallet],
+            keys,
+            nodes(b, &spots, medium_cap, s, |_| (None, None)),
+        ],
+        sources: all,
+    }
 }

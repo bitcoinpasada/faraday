@@ -113,3 +113,26 @@ fn the_end_card_says_the_plans_checks_and_ends_the_visit() {
     assert!(texts.iter().any(|t| t == EN.settings_quit), "{texts:?}");
     assert!(!texts.iter().any(|t| t == EN.nav_power_off));
 }
+
+/// Invariant: The end card draws the wallet's chart at both sizes: the wallet with its key, held here, and Place 1, where the seed is kept.
+/// Regression: The backup ended with no picture of where the seed is kept, which `main`'s end card draws.
+/// Owner: app
+#[test]
+fn the_end_card_draws_where_the_seed_is_kept() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let (mut state, _) = begun_quick(&cx, From::Create);
+    written(&mut state, &cx);
+    let _ = typed_back(&mut state, &cx);
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    for compact in [false, true] {
+        let (texts, _) = drawn(&state, &cx, compact);
+        for want in [
+            Text::fill(EN.glance_place, &["1"]).as_str(),
+            EN.mscheck_yours_single,
+        ] {
+            assert!(texts.iter().any(|t| t == want), "{want}: {texts:?}");
+        }
+    }
+}

@@ -42,6 +42,8 @@ pub(crate) struct Quick {
     pub(crate) receive: Option<Text>,
     /// The plan's three checks, worked out as the checklist completes, for the end card's strip.
     pub(crate) check: Option<faraday_plan::Check>,
+    /// The plan's places, worked out as the checklist completes, for the end card's chart.
+    pub(crate) chart: Option<faraday_present::plan_row::Backup>,
     /// The checklist's completion was told (`Out::Complete`).
     pub(crate) told: bool,
     /// The wallet's name, as the end card's title names it.
@@ -81,6 +83,7 @@ impl BackUp {
             sheet: false,
             receive: None,
             check: None,
+            chart: None,
             told: false,
             name,
         }));
@@ -372,9 +375,11 @@ impl BackUp {
         let check = self
             .mapped()
             .map(|m| m.check(cx.compute, self.shape(), self.answers()));
+        let chart = self.chart_now(cx.compute);
         if let Some(q) = self.quick_mut() {
             q.receive = receive;
             q.check = check;
+            q.chart = Some(chart);
             q.told = true;
         }
         match self.begun_from() {

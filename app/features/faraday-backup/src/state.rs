@@ -1,4 +1,5 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_crypto::work::Compute;
 use faraday_kernel::{AtLock, Ctx, Flow, HoldDone, Holds, Ticket, View, WaitingSet, WalletId};
 use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
 use faraday_present::FlowPress;
@@ -693,6 +694,17 @@ impl BackUp {
     /// What the plan is for, each seed whose key was here in this backup counted as here.
     pub(crate) fn kept_shape(&self) -> &Shape {
         &self.kept
+    }
+
+    /// Costs a map of the plan. The plan's places as the wallet's chart shows them.
+    pub(crate) fn chart_now(&self, c: &Compute) -> faraday_present::plan_row::Backup {
+        faraday_present::plan_row::mapped(
+            c,
+            (self.shape().clone(), (*self.fps).clone()),
+            self.answers(),
+            Vec::new(),
+            &[],
+        )
     }
 
     pub(crate) fn mapped(&self) -> Option<&Mapped> {

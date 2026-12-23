@@ -3302,7 +3302,8 @@ the board); Make a copy (Show the SeedQR, Krux code, Blank template and
 its sheet, Make a backup plan, **I wrote them down** refused until the
 seed was shown), Check my copy (Show the seed goes back to Make a copy),
 the Krux code card (no **Not on Paper** on the short path), the end card
-(the plan's three checks, the passphrase recommendation, the first
+(the plan's three checks, the passphrase recommendation, the wallet's
+chart with no press on it, the first
 receive address and its code, Show wallet QR, Lock, Power off or Quit
 online, Change the plan, Open the wallet); Templates and Envelopes recorded at the match;
 Paper only keeps the words alone; the backup tells `Out::Complete` once
@@ -3312,7 +3313,7 @@ Begin again reopens the screen left (Check my copy once the copy was
 shown); **Make a backup plan** opens the board from then on, as it was
 left; **Continue the backup** on Home, in the session pane, on the key's
 details and on the wallet's card opens the backup that keeps the key.
-**Open:** the wallet's chart on the end card.
+**Open:** a Krux code made here is not read back after a lock.
 
 ### 19.1 Which wallets take it
 
