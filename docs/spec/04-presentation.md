@@ -1721,7 +1721,10 @@ A key goes, in order:
    menu: its rows.
 3. A character, Backspace, Delete, Left, Right, Home, End, Up and Down in a field of several
    lines, Enter where the field has one action, Tab where the field takes it now (a word
-   finished), select all, paste: the `keys` of the field typing goes to.
+   finished), select all, paste: the `keys` of the field typing goes to. Up and Down, and with
+   Shift held each key that moves the caret, are the press that puts the caret there
+   (`FrameOut::step_at`, as a press or a drag in the field is `KeyFn::placed`'s): only the frame
+   knows where it drew the characters.
 4. Tab and Shift+Tab: the focus moves along `reach` (§7.1), on from the ring's control or from
    the field drawn focused (a passphrase's eye, then its repeat box); a control drawn twice with
    one press (the eye of both boxes) is in the walk once.

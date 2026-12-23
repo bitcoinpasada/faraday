@@ -80,3 +80,35 @@ fn a_typed_address_is_grouped_wrapped_and_pressed_by_typed_characters() {
         1
     );
 }
+
+/// Invariant: In a field of several lines Up and Down move the caret a line, so the next character goes in on that line, and with Shift held they select what they pass.
+/// Regression: The field was never told where its lines were drawn, so Up and Down did nothing and an address was corrected a character at a time from its end.
+/// Owner: app
+#[test]
+fn up_and_down_move_the_caret_a_line_in_a_wrapped_address() {
+    let mut run = check_an_address();
+    for _ in 0..48 {
+        run.input(Input::Key(Key::Char('a')));
+    }
+    run.rest();
+    let lines = rows(&run).len();
+    assert!(lines >= 2, "the address wraps: {:?}", rows(&run));
+    let line_of_z = |run: &Run| rows(run).iter().position(|r| r.contains('z'));
+    run.input(Input::Key(Key::Up));
+    run.input(Input::Key(Key::Char('z')));
+    run.rest();
+    assert_eq!(line_of_z(&run), Some(lines - 2), "{:?}", rows(&run));
+    run.input(Input::Key(Key::Backspace));
+    run.input(Input::Key(Key::Down));
+    run.input(Input::Key(Key::Char('z')));
+    run.rest();
+    assert_eq!(line_of_z(&run), Some(lines - 1), "{:?}", rows(&run));
+    // From after the z, up a line with Shift: all between is selected, and one key takes it out.
+    run.input(Input::Shift { held: true });
+    run.input(Input::Key(Key::Up));
+    run.input(Input::Shift { held: false });
+    run.input(Input::Key(Key::Backspace));
+    run.rest();
+    let left: usize = rows(&run).iter().map(|r| r.replace(' ', "").len()).sum();
+    assert!(left < 48 && line_of_z(&run).is_none(), "{:?}", rows(&run));
+}
