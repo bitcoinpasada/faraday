@@ -84,28 +84,20 @@ pub fn copy_indices(bytes: &[u8]) -> Option<Numbers> {
 /// Compares the words typed in `words` with key `i`'s Electrum words, by
 /// `Keys::electrum_words_match` (which puts both through Electrum's normalisation, so capitals
 /// match): they match, or the first word that differs, counting from one. `None` where key `i` is
-/// not an Electrum key. Nothing typed, or a word not on the list, is a copy whose first word
-/// differs.
+/// not an Electrum key. A grid that refuses its words has none to compare: its owner says why.
 #[must_use]
 pub fn electrum_words_match(
     keys: &Keys,
     i: usize,
-    words: &mut WordCheck,
+    words: &grid::Indices,
 ) -> Option<faraday_keys::CopyCheck> {
-    let typed = words
-        .grid_mut()
-        .and_then(|g| g.take_indices().ok())
-        .map(|idx| {
-            let mut typed = SecretText::new();
-            for (k, w) in idx.as_slice().iter().enumerate() {
-                if k > 0 {
-                    typed.push(' ');
-                }
-                typed.push_str(Language::English.word(*w));
-            }
-            typed
-        })
-        .unwrap_or_default();
+    let mut typed = SecretText::new();
+    for (k, w) in words.as_slice().iter().enumerate() {
+        if k > 0 {
+            typed.push(' ');
+        }
+        typed.push_str(Language::English.word(*w));
+    }
     keys.electrum_words_match(i, typed.as_str())
 }
 
@@ -141,26 +133,23 @@ pub struct WordCheck {
 }
 
 impl WordCheck {
-    /// A check of the words with nothing typed, for a seed of `count` words; on an on-screen
-    /// keyboard when `on_keys`.
+    /// A check of the words with nothing typed, for a seed of `count` words.
     #[must_use]
-    pub fn words(count: usize, on_keys: bool) -> WordCheck {
+    pub fn words(count: usize) -> WordCheck {
         WordCheck {
-            into: Into::Words(grid::State::new(on_keys).hidden_once_taken()),
+            into: Into::Words(grid::State::new().hidden_once_taken()),
             error: None,
             count,
         }
     }
 
     /// A check of an Electrum key's `count` words, 12 or 13 of the English list, with nothing
-    /// typed (`docs/KEY-FORMS.md` §8.4); on an on-screen keyboard when `on_keys`. The words are
-    /// compared by [`electrum_words_match`].
+    /// typed (`docs/KEY-FORMS.md` §8.4). The words are compared by [`electrum_words_match`].
     #[must_use]
-    pub fn electrum_words(count: usize, on_keys: bool) -> WordCheck {
+    pub fn electrum_words(count: usize) -> WordCheck {
         WordCheck {
             into: Into::Words(
-                grid::State::english_only(on_keys, &faraday_bip::electrum::WORD_COUNTS)
-                    .hidden_once_taken(),
+                grid::State::english_only(&faraday_bip::electrum::WORD_COUNTS).hidden_once_taken(),
             ),
             error: None,
             count,
@@ -250,14 +239,7 @@ impl WordCheck {
     #[must_use]
     pub fn taken(&self) -> usize {
         match &self.into {
-            Into::Words(g) => {
-                let t = g.typed();
-                match g.keys() {
-                    Some(w) => w.committed(),
-                    None if t.ends_with(' ') => g.filled(),
-                    None => g.filled().saturating_sub(1),
-                }
-            }
+            Into::Words(g) => g.taken(),
             Into::Passphrase(_) => 0,
         }
     }

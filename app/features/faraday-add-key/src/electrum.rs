@@ -6,7 +6,6 @@ use faraday_bip::bip39::Language;
 use faraday_bip::electrum;
 use faraday_kernel::session::KeyInput;
 use faraday_kernel::{Ctx, Effects};
-use faraday_word_grid as grid;
 
 use crate::add::{joined, send};
 use crate::state::{Problem, State};
@@ -26,8 +25,8 @@ pub(crate) fn add(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     let idx = match state.ways.grid_mut().take_indices() {
         Ok(idx) => idx,
-        Err(grid::Fault::NotInList { at, language }) => {
-            state.problem = Some(Problem::NotInList { at, language });
+        Err(fault) => {
+            state.problem = Some(Problem::from(fault));
             return Effects::none();
         }
     };

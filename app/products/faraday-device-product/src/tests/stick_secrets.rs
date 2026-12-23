@@ -482,6 +482,9 @@ fn add_a_keys_words_and_passphrase_take_no_typing_with_a_stick_in() {
             "{size:?}: the passphrase takes no key"
         );
         plug(&mut run, false);
+        // The words' grid again: the page stands at the passphrase, further down.
+        run.bring_where(add_key(|a| matches!(a, faraday_add_key::Press::Field)));
+        run.rest();
         let out = page_texts(&run);
         keyboard(&mut run, "g");
         assert_ne!(

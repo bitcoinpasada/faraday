@@ -17,7 +17,7 @@ kit/faraday-molecules/src/pads.rs 21
 kit/faraday-molecules/src/pass.rs 10
 kit/faraday-molecules/src/qr.rs 5
 kit/faraday-molecules/src/time_zone.rs 7
-kit/faraday-molecules/src/words.rs 30
+kit/faraday-molecules/src/words.rs 29
 kit/faraday-organisms-online/src/strip.rs 1
 kit/faraday-organisms/src/content.rs 1
 kit/faraday-organisms/src/guide.rs 22

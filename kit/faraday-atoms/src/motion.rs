@@ -104,6 +104,14 @@ impl MotionStore {
         true
     }
 
+    /// How far the region `id` still has to glide, in units; 0 at rest.
+    pub fn glide_left(&self, id: &ComponentId) -> f32 {
+        self.glides
+            .iter()
+            .find(|(k, _)| k == id)
+            .map_or(0.0, |(_, left)| *left)
+    }
+
     /// A wheel notch or an arrow key asks the region `id` to move by `by` units (down is
     /// positive) within `0..=max`: it glides there, each frame closing the share of what is left
     /// that `GLIDE_TAU_MS` gives, and a notch before the last has ended adds to it; it ends where
@@ -114,11 +122,7 @@ impl MotionStore {
             return self.scroll_region(id, by, max, now_ms);
         }
         let (offset, velocity, stretch, _) = self.region_of(&id);
-        let left = self
-            .glides
-            .iter()
-            .find(|(k, _)| *k == id)
-            .map_or(0.0, |(_, l)| *l);
+        let left = self.glide_left(&id);
         let target = (offset + left + by).clamp(0.0, max.max(0.0));
         let left = target - offset;
         self.glides.retain(|(k, _)| *k != id);

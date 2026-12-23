@@ -234,6 +234,7 @@ mod secret_text_forms;
 #[cfg(test)]
 mod secure_boot_keys;
 mod secure_boot_reminder;
+mod seed_by_touch;
 mod seed_compare;
 mod seed_forms;
 mod signer_check;
@@ -4345,7 +4346,7 @@ fn add_a_key_types_its_words_on_the_drawn_keyboard() {
         })
     };
     assert!(
-        shows(&run, "12 words"),
+        shows(&run, "24 words"),
         "the grid's counts are drawn: {:?}",
         run.texts()
     );
