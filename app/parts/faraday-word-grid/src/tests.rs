@@ -27,12 +27,24 @@ fn keys(state: &mut State, text: &str) {
 }
 
 fn english() -> State {
-    State::new(false)
+    State::new()
+}
+
+/// `words` taken on the entry of a list with a keyboard of its own. Its rules are the same for
+/// every list; English is one whose keys and words can be read here.
+fn keyed(words: &[u16]) -> State {
+    let mut w = WordEntry::new(Language::English, 24);
+    for &i in words {
+        w.put(i);
+    }
+    let mut s = State::new();
+    s.keys = Some(Box::new(w));
+    s
 }
 
 /// The entry on a list's own keyboard.
 fn on_keyboard(lang: Language) -> State {
-    let mut s = State::new(true);
+    let mut s = State::new();
     let at = LANGUAGES.iter().position(|&l| l == lang);
     send(&mut s, Msg::Press(Press::Language(at.unwrap_or(0) as u8)));
     s
@@ -102,12 +114,140 @@ fn a_whole_word_is_taken_at_once() {
     assert_eq!(s.typed(), "zoo ");
 }
 
+/// Invariant: On a Latin list a candidate pressed is taken whole in place of the letters typed, `act` as well as the words that start with it, and the next word begins with none offered.
+/// Regression: A press on a pill did nothing on a list typed as text, or a second one put in the first word of the list.
+/// Owner: app
+#[test]
+fn a_candidate_pressed_is_the_word_taken_on_a_latin_list() {
+    let mut s = english();
+    keys(&mut s, "zoo act");
+    let offered = s.candidates();
+    assert_eq!(offered.first(), Some(&index("act")));
+    assert!(offered.contains(&index("action")));
+    send(&mut s, Msg::Pick(0));
+    send(&mut s, Msg::Pick(0));
+    keys(&mut s, "act");
+    let nth = s.candidates().iter().position(|&w| w == index("action"));
+    send(&mut s, Msg::Pick(nth.unwrap_or(usize::MAX) as u8));
+    let words = ["zoo", "act", "action"].map(index);
+    assert_eq!(given(&mut s), Ok(words.to_vec()));
+}
+
+/// Invariant: With the caret in an earlier word of a Latin list the candidates are that word's, and one pressed takes its place alone, the caret back at the end; where taken words are hidden, none are offered for one.
+/// Regression: The candidates stayed the last word's while an earlier one was corrected, so a press changed another word than the one shown; or a hidden word's candidates spelled it out.
+/// Owner: app
+#[test]
+fn a_candidate_takes_the_place_of_the_word_the_caret_is_in() {
+    let corrected = |mut s: State| {
+        keys(&mut s, "zoo actor ab");
+        // The end of `actor`, and its last letters taken back.
+        send(&mut s, Msg::Place(9));
+        key(&mut s, Key::Backspace);
+        key(&mut s, Key::Backspace);
+        s
+    };
+    let mut s = corrected(english());
+    let nth = s.candidates().iter().position(|&w| w == index("action"));
+    send(&mut s, Msg::Pick(nth.unwrap_or(usize::MAX) as u8));
+    assert_eq!(s.typed(), "zoo action ab");
+    keys(&mut s, "andon");
+    let words = ["zoo", "action", "abandon"].map(index);
+    assert_eq!(given(&mut s), Ok(words.to_vec()));
+
+    let hidden = corrected(english().hidden_once_taken());
+    assert!(hidden.candidates().is_empty());
+}
+
+/// Invariant: A word of a Latin list erased letter by letter keeps its box, empty, and while a word stands after it the words are refused by that box; a word typed there goes in between the two beside it.
+/// Regression: The empty box was passed over, so words taken out of their places were taken in another order with nothing said.
+/// Owner: app
+#[test]
+fn an_empty_box_with_a_word_after_it_is_refused_by_its_place() {
+    let mut s = english();
+    keys(&mut s, "zoo act add ");
+    send(&mut s, Msg::Place(7));
+    for _ in 0..5 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(given(&mut s), Err(Fault::Empty { at: 2 }));
+    keys(&mut s, "ab");
+    send(&mut s, Msg::Pick(0));
+    let words = ["zoo", "abandon", "add"].map(index);
+    assert_eq!(given(&mut s), Ok(words.to_vec()));
+    // Emptied with none after it, a box is no word left out.
+    send(&mut s, Msg::Place(15));
+    for _ in 0..3 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(given(&mut s), Ok(words[..2].to_vec()));
+}
+
+/// Invariant: Backspace at a word's first letter leaves the word before it alone, however often it is pressed; an empty place before it is closed.
+/// Regression: The word was glued to the one before it, every word after it moved up a box, and the letters keyboard has no Space to part the two.
+/// Owner: app
+#[test]
+fn backspace_at_a_words_first_letter_never_reaches_the_word_before() {
+    let mut s = english();
+    keys(&mut s, "zoo abandon act ");
+    send(&mut s, Msg::Place(8));
+    for _ in 0..9 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(s.typed(), "zoo don act ");
+    send(&mut s, Msg::Place(7));
+    for _ in 0..9 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(s.typed(), "zoo  act ");
+    send(&mut s, Msg::Place(5));
+    for _ in 0..9 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(given(&mut s), Ok(["zoo", "act"].map(index).to_vec()));
+}
+
+/// Invariant: With a real keyboard a Space at a word's end goes on to the next word and makes no box between them; a second one, at that word's first letter, opens a box before it for a word left out.
+/// Regression: The Space that ends a word corrected in the middle left an empty box after it, so an ordinary correction was refused at Add.
+/// Owner: app
+#[test]
+fn a_space_goes_on_to_the_next_word_and_a_second_makes_room() {
+    let mut s = english();
+    keys(&mut s, "zoo act ");
+    send(&mut s, Msg::Place(3));
+    keys(&mut s, " ");
+    assert_eq!((s.typed(), s.at()), ("zoo act ", Some(4)));
+    keys(&mut s, " add");
+    let words = ["zoo", "add", "act"].map(index);
+    assert_eq!(given(&mut s), Ok(words.to_vec()));
+}
+
+/// Invariant: Every word of the Latin lists that others start with is among the candidates offered once it is typed whole.
+/// Regression: The candidates are cut before the word itself, so it could be taken by no press.
+/// Owner: app
+#[test]
+fn a_word_typed_whole_is_always_offered() {
+    for (at, lang) in LANGUAGES.into_iter().enumerate() {
+        if crate::on_screen(lang) {
+            continue;
+        }
+        let mut s = State::new();
+        send(&mut s, Msg::Press(Press::Language(at as u8)));
+        for i in 0..2048 {
+            let typed: String = lang
+                .typed(i)
+                .map_or_else(String::new, |t| t.as_chars().iter().collect());
+            s.typed = SecretText::of(&typed);
+            assert!(s.candidates().contains(&i), "{typed} of {lang:?}");
+        }
+    }
+}
+
 /// Invariant: On the list's own keyboard a key that continues no word is ignored, and a key that does is live before it is pressed.
 /// Regression: Any key is taken, so the person types a prefix no word has and the strip is empty with no way to see why.
 /// Owner: app
 #[test]
 fn a_key_that_continues_no_word_is_ignored() {
-    let mut s = State::new(true);
+    let mut s = keyed(&[]);
     keys(&mut s, "q");
     let live = entry(&s).live();
     assert!(!live.contains('w'), "no English word starts with qw");
@@ -121,7 +261,7 @@ fn a_key_that_continues_no_word_is_ignored() {
 /// Owner: app
 #[test]
 fn backspace_on_an_empty_field_reopens_the_word_before() {
-    let mut s = State::new(true);
+    let mut s = keyed(&[]);
     keys(&mut s, "aband");
     send(&mut s, Msg::Pick(0));
     assert_eq!(s.filled(), 1);
@@ -135,7 +275,7 @@ fn backspace_on_an_empty_field_reopens_the_word_before() {
 /// Owner: app
 #[test]
 fn a_caret_key_past_the_edge_reopens_the_earlier_word() {
-    let mut s = State::new(true);
+    let mut s = keyed(&[]);
     keys(&mut s, "abandonzooze");
     let words = [index("abandon"), index("zoo")];
     let mut open = |go: &[Key], word: &str, before: usize| {
@@ -160,10 +300,10 @@ fn a_caret_key_past_the_edge_reopens_the_earlier_word() {
 /// Owner: app
 #[test]
 fn a_lock_leaves_no_word() {
-    for on_keys in [false, true] {
-        let mut s = State::new(on_keys);
+    for own_keys in [false, true] {
+        let mut s = if own_keys { keyed(&[]) } else { english() };
         keys(&mut s, "abandon ability z");
-        if on_keys {
+        if own_keys {
             // The first opened again: the second and the letter after it are held aside.
             key(&mut s, Key::Home);
         }
@@ -200,7 +340,7 @@ fn a_change_of_list_keeps_only_what_its_keyboard_can_type() {
     assert_eq!((s.language(), s.typed()), (Language::Spanish, "no"));
     send(&mut s, Msg::Press(Press::Language(6)));
     assert_eq!((s.language(), s.filled()), (Language::Japanese, 0));
-    let mut only = State::english_only(false, &[12, 13]);
+    let mut only = State::english_only(&[12, 13]);
     send(&mut only, Msg::Press(Press::Language(1)));
     send(&mut only, Msg::Put(1, vec![0; 12]));
     assert_eq!((only.language(), only.typed()), (Language::English, ""));
@@ -237,8 +377,7 @@ fn a_word_not_finished_is_no_end_of_the_words() {
             Some(Fault::NotInList { at, language: 0 })
         );
     };
-    let mut s = State::new(true);
-    send(&mut s, Msg::Put(0, twelve.clone()));
+    let mut s = keyed(&twelve);
     keys(&mut s, "z");
     refused(&mut s, 13);
     key(&mut s, Key::Backspace);
@@ -246,8 +385,7 @@ fn a_word_not_finished_is_no_end_of_the_words() {
 
     // Twenty-four, the thirteenth opened again: changed, then with every letter taken back.
     let all: Vec<u16> = twelve.iter().chain(&twelve).copied().collect();
-    let mut s = State::new(true);
-    send(&mut s, Msg::Put(0, all.clone()));
+    let mut s = keyed(&all);
     let end_of_the_thirteenth = 13 * crate::STRIDE - 1;
     send(&mut s, Msg::Place(end_of_the_thirteenth));
     for _ in 0..5 {
@@ -259,7 +397,7 @@ fn a_word_not_finished_is_no_end_of_the_words() {
     for _ in 0..3 {
         key(&mut s, Key::Backspace);
     }
-    refused(&mut s, 13);
+    assert_eq!(given(&mut s), Err(Fault::Empty { at: 13 }));
     // Typed whole again, the words after it stand as they were.
     keys(&mut s, "abandon ");
     assert_eq!(given(&mut s), Ok(all));
@@ -277,14 +415,14 @@ fn a_word_opened_and_left_is_taken_as_it_was() {
     // The list's first character, one of several read alike.
     let twelve: Vec<u16> = [vec![0; 11], vec![3]].concat();
     for at in 0..12 {
-        let mut s = State::new(true);
+        let mut s = State::new();
         send(&mut s, Msg::Put(8, twelve.clone()));
         send(&mut s, Msg::Place(at * crate::STRIDE));
         assert!(entry(&s).is_open());
         assert_eq!(given(&mut s), Ok(twelve.clone()));
     }
     // Its tone taken back and Add pressed: refused, and once it is chosen again all are there.
-    let mut s = State::new(true);
+    let mut s = State::new();
     send(&mut s, Msg::Put(8, twelve.clone()));
     send(&mut s, Msg::Place(5 * crate::STRIDE - 1));
     let tone = entry(&s).prefix().last().copied().unwrap_or(' ');
@@ -301,8 +439,7 @@ fn a_word_opened_and_left_is_taken_as_it_was() {
     // Eleven words and the twelfth begun, the third looked at: one Add takes both.
     let [zoo, abandon, zone] = ["zoo", "abandon", "zone"].map(index);
     let begun = |letters: &str| {
-        let mut s = State::new(true);
-        send(&mut s, Msg::Put(0, vec![zoo; 11]));
+        let mut s = keyed(&[zoo; 11]);
         keys(&mut s, letters);
         send(&mut s, Msg::Place(2 * crate::STRIDE));
         s
@@ -380,7 +517,7 @@ fn only_the_letters_that_continue_a_word_are_live() {
 /// Owner: app
 #[test]
 fn a_taken_word_opened_again_keeps_the_words_after_it() {
-    let mut s = State::new(true);
+    let mut s = keyed(&[]);
     keys(&mut s, "zoozonezero");
     let [zoo, zone, zero] = ["zoo", "zone", "zero"].map(index);
     assert_eq!(taken(&s), [zoo, zone, zero]);
@@ -404,8 +541,8 @@ fn a_taken_word_opened_again_keeps_the_words_after_it() {
 #[test]
 fn the_grid_takes_no_word_with_a_stick_in() {
     let stick = TestView::device().with_stick_attached();
-    for on_keys in [false, true] {
-        let mut state = State::new(on_keys);
+    for own_keys in [false, true] {
+        let mut state = if own_keys { keyed(&[]) } else { english() };
         keys(&mut state, "zoo abo");
         let shown = |s: &State| {
             let typing = s.keys().map(|w| w.prefix_text().to_owned());
@@ -440,8 +577,7 @@ fn the_last_word_is_never_changed_to_fit_the_checksum() {
         left.next().is_some_and(|&i| i != act) && left.next().is_none()
     });
     for end in [Some(Key::Char(' ')), Some(Key::Tab), None] {
-        let mut s = State::new(true);
-        send(&mut s, Msg::Put(0, first.clone()));
+        let mut s = keyed(&first);
         keys(&mut s, "act");
         assert_eq!(taken(&s).len(), 23, "actor and more start so");
         if let Some(end) = end {
@@ -453,8 +589,7 @@ fn the_last_word_is_never_changed_to_fit_the_checksum() {
     // Letters several words start with, one of which fits.
     let ab = |i: &&u16| Language::English.word(**i).starts_with("ab");
     let (first, _) = before_a_last_word(|fits| fits.iter().filter(ab).count() == 1);
-    let mut begun = State::new(true);
-    send(&mut begun, Msg::Put(0, first));
+    let mut begun = keyed(&first);
     keys(&mut begun, "ab");
     assert_eq!(entry(&begun).candidates().count(), 1);
 
@@ -511,8 +646,7 @@ fn before_a_last_word(good: impl Fn(&[u16]) -> bool) -> (Vec<u16>, Vec<u16>) {
 #[test]
 fn the_last_place_offers_the_words_that_fit() {
     let (first, fits) = before_a_last_word(|_| true);
-    let mut s = State::new(true);
-    send(&mut s, Msg::Put(0, first.clone()));
+    let mut s = keyed(&first);
     let start = |i: u16| Language::English.word(i).chars().next().unwrap_or(' ');
     let one = start(fits[0]);
     keys(&mut s, &one.to_string());
@@ -526,8 +660,7 @@ fn the_last_place_offers_the_words_that_fit() {
     keys(&mut s, &none.to_string());
     assert!(entry(&s).candidates().count() > 1);
     // One word fewer: the next is not the last, and nothing is held back.
-    let mut s = State::new(true);
-    send(&mut s, Msg::Put(0, first[1..].to_vec()));
+    let mut s = keyed(&first[1..]);
     keys(&mut s, "ab");
     assert_eq!(
         entry(&s).candidates().collect::<Vec<_>>(),
@@ -540,9 +673,8 @@ fn the_last_place_offers_the_words_that_fit() {
 /// Owner: app
 #[test]
 fn a_word_past_the_most_an_entry_holds_is_refused() {
-    let mut s = State::new(true);
     let full = vec![index("zoo"); ENTRY_WORDS];
-    send(&mut s, Msg::Put(0, full.clone()));
+    let mut s = keyed(&full);
     keys(&mut s, "zone zero");
     assert_eq!(taken(&s), full);
     let at = ENTRY_WORDS as u16 + 1;
@@ -554,8 +686,8 @@ fn a_word_past_the_most_an_entry_holds_is_refused() {
 /// Owner: app
 #[test]
 fn words_put_in_as_text_are_taken_only_as_written() {
-    for on_keys in [false, true] {
-        let mut s = State::new(on_keys);
+    for own_keys in [false, true] {
+        let mut s = if own_keys { keyed(&[]) } else { english() };
         send(&mut s, Msg::Fill(SecretText::of("zoo act abandon")));
         assert_eq!(
             given(&mut s),
@@ -563,7 +695,7 @@ fn words_put_in_as_text_are_taken_only_as_written() {
         );
     }
     for wrong in ["zoo abandox act", "zoo aband act", "zoo act 7"] {
-        let mut s = State::new(true);
+        let mut s = keyed(&[]);
         send(&mut s, Msg::Fill(SecretText::of(wrong)));
         assert!(s.is_empty(), "{wrong}");
     }
@@ -575,13 +707,13 @@ fn words_put_in_as_text_are_taken_only_as_written() {
 #[test]
 fn pasted_words_stand_as_if_typed() {
     let words: Vec<u16> = (0..15).map(|i| 2047 - i * 100).collect();
-    for on_keys in [false, true] {
+    for own_keys in [false, true] {
         for (at, lang) in [
             (0, Language::English),
             (2, Language::French),
             (7, Language::Korean),
         ] {
-            let mut s = State::new(on_keys);
+            let mut s = if own_keys { keyed(&[]) } else { english() };
             keys(&mut s, "zoo z");
             send(&mut s, Msg::Put(at, words.clone()));
             assert_eq!((s.language(), s.chosen(), s.filled()), (lang, 15, 15));

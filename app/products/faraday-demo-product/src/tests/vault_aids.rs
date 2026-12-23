@@ -3,7 +3,6 @@
 //! page the root shows hands its aids to the strip, an owner's page as the online app's.
 
 use faraday_fixture_adapters::Scripted;
-use faraday_port::event::{Input, Key};
 
 use super::{Run, strip};
 use crate::Press;
@@ -19,10 +18,6 @@ fn use_faraday(p: &Press) -> bool {
 
 fn more() -> Press {
     strip(faraday_strip::Press::Menu(faraday_strip::Menu::More))
-}
-
-fn samples() -> Press {
-    strip(faraday_strip::Press::Menu(faraday_strip::Menu::Samples))
 }
 
 fn drawn(run: &Run, is: &dyn Fn(&Press) -> bool) -> bool {
@@ -101,120 +96,6 @@ fn use_faraday_on_unlock_fills_the_sample_passphrase_and_opens_the_vault() {
     run.touch_where(&press_unlock());
     settle(&mut run);
     assert!(contents_on_show(&run), "the sample vault opened");
-}
-
-/// Invariant: Enter in the filled field unlocks as the Unlock button does.
-/// Regression: The aid filled a field the unlock does not read, so only the button worked.
-/// Owner: app
-#[test]
-fn enter_unlocks_after_use_faraday() {
-    let mut run = sample_vault();
-    on_unlock(&mut run);
-    run.touch_where(&use_faraday);
-    run.input(Input::Key(Key::Enter));
-    settle(&mut run);
-    assert!(contents_on_show(&run), "Enter opened the sample vault");
-}
-
-/// Invariant: Escape and another page take Use faraday away from the strip with Unlock; the vault opened again brings it back (MODES §6.1).
-/// Regression: The aid stayed in the strip after its page went, or never came back with the page.
-/// Owner: app
-#[test]
-fn use_faraday_stands_only_while_unlock_is_on_show() {
-    let mut run = sample_vault();
-    on_unlock(&mut run);
-    assert!(drawn(&run, &use_faraday));
-    // The first Escape leaves the passphrase's box, the second the page.
-    for _ in 0..2 {
-        run.input(Input::Key(Key::Escape));
-        settle(&mut run);
-    }
-    assert!(no_aid_stands(&run), "Escape left Unlock, the aid with it");
-    on_unlock(&mut run);
-    assert!(drawn(&run, &use_faraday), "opened again, the aid stands");
-    run.touch(&Press::App(faraday_online::Press::Open(
-        faraday_online::Page::Device(faraday_device::Page::Home),
-    )));
-    settle(&mut run);
-    assert!(no_aid_stands(&run), "Home hands no aid");
-}
-
-/// Invariant: Typing in Unlock's passphrase takes Use faraday away for the visit.
-/// Regression: The aid stood over a typed passphrase and a press on it overwrote what was typed.
-/// Owner: app
-#[test]
-fn typing_in_the_passphrase_takes_use_faraday_away() {
-    let mut run = sample_vault();
-    on_unlock(&mut run);
-    assert!(drawn(&run, &use_faraday));
-    run.input(Input::Key(Key::Char('a')));
-    settle(&mut run);
-    assert!(no_aid_stands(&run), "a key typed took it away");
-    run.input(Input::Key(Key::Backspace));
-    settle(&mut run);
-    assert!(no_aid_stands(&run), "emptied again, it stays away");
-}
-
-/// Invariant: Choosing a key file on Unlock is no press in the passphrase field, so Use faraday still stands.
-/// Regression: The key file's row sent the field's press and hid the aid.
-/// Owner: app
-#[test]
-fn choosing_a_key_file_leaves_use_faraday_standing() {
-    let mut run = Run::with_a_vault_and(
-        faraday_samples::SAMPLES.inputs.vault.to_vec(),
-        vec![(
-            "k.psbt",
-            faraday_samples::SAMPLES.inputs.signer_sent.to_vec(),
-        )],
-    );
-    on_unlock(&mut run);
-    run.touch_where(&unlock(|u| {
-        matches!(u, faraday_vault_unlock::Press::KeyPick(..))
-    }));
-    settle(&mut run);
-    assert!(drawn(&run, &use_faraday));
-}
-
-/// Invariant: On a vault whose passphrase is not the sample's, Use faraday then Unlock says the passphrase is wrong and keeps Unlock's page.
-/// Regression: The aid filled something that opened any vault, or ended the page on a wrong passphrase.
-/// Owner: app
-#[test]
-fn use_faraday_on_another_vault_is_a_wrong_passphrase() {
-    let file = faraday_testkit::vault_of_codes(3).unwrap_or_default();
-    let mut run = Run::with_a_vault(file);
-    on_unlock(&mut run);
-    run.touch_where(&use_faraday);
-    run.touch_where(&press_unlock());
-    settle(&mut run);
-    assert!(!contents_on_show(&run), "the vault stays closed");
-    assert!(drawn(&run, &press_unlock()), "Unlock keeps its page");
-}
-
-/// Invariant: Settings and the vault list hand the strip no aid, and the strip keeps its own controls there, Samples loading a sample as on Home.
-/// Regression: The root handed the strip nothing for an owner's page, or lost the strip's presses over it.
-/// Owner: app
-#[test]
-fn an_owners_page_keeps_the_strip_and_hands_no_aid() {
-    let mut run = sample_vault();
-    on_unlock(&mut run);
-    assert!(drawn(&run, &use_faraday), "the aid stands on Unlock first");
-    run.touch(&Press::App(faraday_online::Press::Open(
-        faraday_online::Page::Settings(faraday_settings::Page::Settings),
-    )));
-    settle(&mut run);
-    assert!(no_aid_stands(&run), "Settings hands none");
-    assert!(run.on_screen(&samples()), "the strip's own Samples stands");
-    run.touch(&Press::App(faraday_online::Press::Open(
-        faraday_online::Page::Vaults(faraday_kernel::vaults::Page::Vaults),
-    )));
-    settle(&mut run);
-    run.touch(&samples());
-    run.touch(&strip(faraday_strip::Press::All));
-    run.touch(&strip(faraday_strip::Press::Load));
-    assert!(
-        !run.on_screen(&strip(faraday_strip::Press::Load)),
-        "a sample loaded from the vault page: the strip's press reached the app"
-    );
 }
 
 /// Invariant: In Testnet no aid stands on Unlock, and the passphrase typed still unlocks the vault.

@@ -40,10 +40,7 @@ impl Msg {
     #[must_use]
     pub fn begin(for_check: bool) -> Msg {
         Msg::SeedChecks(faraday_seed_checks::Msg::Own(
-            faraday_seed_checks::Own::Begin {
-                for_check,
-                on_keys: false,
-            },
+            faraday_seed_checks::Own::Begin { for_check },
         ))
     }
 

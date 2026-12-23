@@ -31,6 +31,12 @@ pub struct Said {
     pub replaces: bool,
     /// What each vault of the plan holds beside the plan, as its item names it.
     pub stays: Vec<(usize, Vec<faraday_kernel::vaults::Part>)>,
+    /// The codex32 strings that read checked and not skipped, by their seed and their place.
+    pub checked: Vec<(usize, usize)>,
+    /// The string open in a codex32 item was typed whole and holds.
+    pub holds: bool,
+    /// The codex32 strings each seed's item lists, by seed.
+    pub listed: Vec<Vec<usize>>,
     /// The strings a vault waits for, by their seed and their place in its set: each is to be typed.
     pub to_type: Vec<(usize, usize)>,
     /// The open vaults keep copies of the plan that differ.
@@ -59,6 +65,18 @@ pub fn said(state: &State, view: &View<'_>) -> Said {
         replaces: b.replacing().is_some(),
         stays: (0..b.vaults_planned())
             .map(|v| (v, b.staying_needs(v).iter().map(|n| n.part).collect()))
+            .collect(),
+        checked: {
+            let m = b.marks();
+            let all = m.strings.iter().filter(|x| !m.skipped.contains(x));
+            all.copied().collect()
+        },
+        holds: b
+            .open_codex()
+            .and_then(|i| b.codex().item(i))
+            .is_some_and(|st| matches!(st.found(), Some(crate::codex32::Found::Holds(_)))),
+        listed: (0..b.shape().seeds.len())
+            .map(|i| b.paper_of(i).to_vec())
             .collect(),
         to_type: b.strings_to_type(view),
         differ: b.plans_differ(),

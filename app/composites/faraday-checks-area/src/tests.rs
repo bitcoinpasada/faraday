@@ -176,10 +176,7 @@ fn seed(msg: faraday_seed_checks::Msg) -> Msg {
 
 fn begin(for_check: bool) -> Msg {
     seed(faraday_seed_checks::Msg::Own(
-        faraday_seed_checks::Own::Begin {
-            for_check,
-            on_keys: false,
-        },
+        faraday_seed_checks::Own::Begin { for_check },
     ))
 }
 

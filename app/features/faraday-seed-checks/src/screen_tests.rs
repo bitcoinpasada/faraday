@@ -91,9 +91,7 @@ pub(crate) fn drawn(state: &State, view: &TestView) -> Drawn {
                         .iter()
                         .map(|w| (w.number.as_str().to_owned(), w.word.as_str().to_owned())),
                 ),
-                Block::Words(WordGridModel::Cells {
-                    cells, candidates, ..
-                }) => {
+                Block::Words(WordGridModel::Cells { cells, pills, .. }) => {
                     d.cells.extend(
                         cells
                             .iter()
@@ -114,19 +112,14 @@ pub(crate) fn drawn(state: &State, view: &TestView) -> Drawn {
                             .map(|c| c.word.as_str().to_owned()),
                     );
                     d.caret = cells.iter().position(|c| c.caret.is_some());
-                    if !candidates.as_str().is_empty() {
-                        d.headings.push(candidates.as_str().to_owned());
-                    }
-                }
-                Block::Words(WordGridModel::Pills { words, .. }) => {
                     d.exposed.extend(
-                        words
+                        pills
                             .iter()
                             .filter(|p| !p.word.is_secret())
                             .map(|p| p.word.as_str().to_owned()),
                     );
                     d.controls.extend(
-                        words
+                        pills
                             .iter()
                             .map(|p| (p.word.as_str().to_owned(), Offered::Yes(p.press.clone()))),
                     );
@@ -234,10 +227,7 @@ pub(crate) fn begun(view: &TestView, for_check: bool) -> State {
     let mut s = blank(view);
     let _ = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::Own(Own::Begin {
-            for_check,
-            on_keys: false,
-        }),
+        Msg::Own(Own::Begin { for_check }),
         &view.ctx(),
     ));
     s
@@ -447,7 +437,7 @@ fn a_scan_answer_is_read_once_and_only_when_asked() {
     assert_eq!(s.flow().map(|f| f.open), Some(step::SEED));
 }
 
-/// Invariant: Words typed on the computer's keys land in the grid's numbered cells in their places, the caret stands in the cell of the word being typed, a word the list does not hold is drawn in the wrong tone, and the words the typing can become are a line under the grid.
+/// Invariant: Words typed on the computer's keys land in the grid's numbered cells in their places, the caret stands in the cell of the word being typed, a word the list does not hold is drawn in the wrong tone, and the words the typing can become are offered as pills.
 /// Regression: The Seed card draws no cell or draws a word in the wrong place, so a person cannot see which place they are in or that a word is misspelt.
 /// Owner: app
 #[test]
@@ -465,7 +455,7 @@ fn a_word_typed_lands_in_its_cell() {
         ]
     );
     assert_eq!(d.caret, Some(1));
-    assert!(d.headings.iter().any(|h| h.contains("abandon")));
+    assert!(d.controls.iter().any(|(label, _)| label == "abandon"));
     type_in(&mut s, "ndon zzzz ", &view);
     let d = drawn(&s, &view);
     assert_eq!(d.cells.len(), 3);
@@ -500,16 +490,13 @@ fn the_results_codes_are_shown_by_a_press_and_dropped_with_the_account() {
     assert!(drawn(&s, &view).codes.is_empty());
 }
 
-/// Starts the flow on the word keyboard and takes `ABOUT` through the candidate pills, each word
+/// Starts the flow and takes `ABOUT` through the candidate pills, each word
 /// by its first letters.
 fn keyed_taken(view: &TestView) -> State {
     let mut s = blank(view);
     let _ = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::Own(Own::Begin {
-            for_check: false,
-            on_keys: true,
-        }),
+        Msg::Own(Own::Begin { for_check: false }),
         &view.ctx(),
     ));
     assert!(tap(&mut s, view, EN.entry_type_the_words));
@@ -520,19 +507,16 @@ fn keyed_taken(view: &TestView) -> State {
     s
 }
 
-/// Invariant: On the word keyboard the seed words taken in the cells and the candidate pills are drawn marked secret, so a kept copy of the frame is refused.
-/// Regression: The keyed grid drew the words as plain text, so the frame under a sheet or a page turn kept eleven seed words unmarked.
+/// Invariant: The seed words taken in the cells and the candidate pills are drawn marked secret, so a kept copy of the frame is refused.
+/// Regression: The grid drew the words as plain text, so the frame under a sheet or a page turn kept eleven seed words unmarked.
 /// Owner: app
 #[test]
-fn the_keyed_grids_words_and_pills_are_drawn_secret() {
+fn the_grids_words_and_pills_are_drawn_secret() {
     let view = TestView::device().with_selftest_passed();
     let mut s = blank(&view);
     let _ = seen(<SeedChecks as Feature>::update(
         &mut s,
-        Msg::Own(Own::Begin {
-            for_check: false,
-            on_keys: true,
-        }),
+        Msg::Own(Own::Begin { for_check: false }),
         &view.ctx(),
     ));
     assert!(tap(&mut s, &view, EN.entry_type_the_words));
@@ -546,11 +530,11 @@ fn the_keyed_grids_words_and_pills_are_drawn_secret() {
     assert!(d.exposed.is_empty(), "cells drawn plain: {:?}", d.exposed);
 }
 
-/// Invariant: A person who began on the word keyboard still has it for the next seed: after the words are taken, read and Another seed is pressed, candidates are offered as pills.
-/// Regression: Taking the words rebuilt the grid on the computer's keys, so the second seed could not be typed on the word keyboard.
+/// Invariant: After the words of a seed are taken by their pills, read and Another seed is pressed, the next seed's words are offered as pills too.
+/// Regression: Another seed kept the caret or the words of the one before, so the second seed could not be typed by touch.
 /// Owner: app
 #[test]
-fn the_word_keyboard_is_kept_for_the_next_seed() {
+fn the_next_seed_is_typed_by_its_pills_too() {
     let view = TestView::device().with_selftest_passed();
     let mut s = keyed_taken(&view);
     assert!(tap(&mut s, &view, EN.seed_check_continue));

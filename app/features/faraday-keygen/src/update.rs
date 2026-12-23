@@ -217,7 +217,6 @@ impl KeyGen {
                 | Making::Skip
                 | Making::SkipNot => self.at == Step::Quiz,
             },
-            M::Typed(_) => self.at == Step::Enter,
             // New key asks no passphrase.
             M::Pass(_) => false,
             M::Drawn(_) => self.at == Step::Enter,

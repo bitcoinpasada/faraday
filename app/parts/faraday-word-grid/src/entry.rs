@@ -1,5 +1,5 @@
-//! A list's words typed on its own on-screen keyboard: kana, jamo, pinyin and 注音, and the Latin
-//! keyboard on a small panel (`main`'s `word_entry::WordEntry`). The keys a word allows, the words
+//! A list's words typed on its own on-screen keyboard: kana, jamo, pinyin and 注音
+//! (`main`'s `word_entry::WordEntry`). The keys a word allows, the words
 //! a prefix can still become, the readings of the two Chinese lists and their tones, and BIP-39's
 //! last-word filter.
 //!

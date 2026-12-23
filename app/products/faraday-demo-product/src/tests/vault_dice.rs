@@ -8,6 +8,9 @@ use faraday_vault_list::{CreatePress, Press as List};
 use super::Run;
 use crate::Press;
 
+/// A window with a rail and a keyboard.
+const WIDE: (u16, u16, u16) = (1024, 600, 170);
+
 fn create(p: CreatePress) -> Press {
     Press::Vaults(faraday_vaults::Press::List(List::Flow(
         faraday_present::FlowPress::Own(p),
@@ -39,20 +42,8 @@ fn press(run: &mut Run, p: Press) {
     run.rest();
 }
 
-/// Make a new vault's Generate with dice open, and the computer's roller run to make a word.
-fn rolled_a_word() -> Run {
-    let mut run = dice_open((1024, 600, 170));
-    for act in [Act::Per(PerClick::Five), Act::Roll] {
-        press(&mut run, create(CreatePress::Pad(Pad::Roller(act))));
-    }
-    for _ in 0..20 {
-        run.rest();
-    }
-    run
-}
-
-/// Make a new vault's Generate with dice open, at this size.
-fn dice_open((w, h, dpi): (u16, u16, u16)) -> Run {
+/// Make a new vault's Generate with dice open at this size, on a computer that rolls them.
+fn at_the_dice((w, h, dpi): (u16, u16, u16)) -> Run {
     let mut fixtures = faraday_fixture_adapters::Fixtures::demo(std::path::Path::new(""));
     fixtures.display_of(w, h, dpi);
     fixtures.randomness([7; 32]);
@@ -76,25 +67,25 @@ fn dice_open((w, h, dpi): (u16, u16, u16)) -> Run {
     run
 }
 
-/// Invariant: In Faraday Demo's Practice the computer rolls the dice of Generate with dice: five a click make a word, and Use fills the public passphrase in place of it, whose strength is not said.
-/// Regression: The Demo offered no roller on Make a new vault, or put the rolled words in a vault of the public passphrase.
-/// Owner: app
-#[test]
-fn the_computers_dice_make_a_word_and_the_public_passphrase_stands_in() {
-    let mut run = rolled_a_word();
-    assert!(
-        !run.texts_now().iter().any(|t| t == EN.vault_no_word_yet),
-        "a word is rolled: {:?}",
-        run.texts_now()
-    );
-    press(&mut run, create(CreatePress::Pad(Pad::Use)));
-    let texts = run.texts_now();
-    assert!(
-        !texts
-            .iter()
-            .any(|t| t.contains("bits from dice") || t == EN.vault_no_passphrase),
-        "the public passphrase: {texts:?}"
-    );
+fn roller(run: &mut Run, act: Act) {
+    press(run, create(CreatePress::Pad(Pad::Roller(act))));
+}
+
+/// The roller's clicks and their tumbles run to their end.
+fn rolled(run: &mut Run) {
+    for _ in 0..20 {
+        run.rest();
+    }
+}
+
+/// The computer's roller run to make a word, five dice a click.
+fn rolled_a_word() -> Run {
+    let mut run = at_the_dice(WIDE);
+    for act in [Act::Per(PerClick::Five), Act::Roll] {
+        roller(&mut run, act);
+    }
+    rolled(&mut run);
+    run
 }
 
 /// Invariant: A word the dice made is a pill, and a press on it opens the word list over Make a new vault on the EFF list the dice read, at that word.
@@ -126,12 +117,33 @@ fn a_rolled_word_opens_the_word_list_at_the_word() {
     run.touch_where(&is_word);
     run.rest();
     assert!(sheet_up(&run), "the word list is up");
+    // The end of "7776 words · word n of m marked".
+    let marked = EN.wordlist_words_word.rsplit("{}").next().expect("a line");
     assert!(
         run.texts_now()
             .iter()
-            .any(|t| t.starts_with("7776 words") && t.contains("marked")),
+            .any(|t| t.starts_with("7776 ") && t.ends_with(marked)),
         "the EFF long list, a word marked: {:?}",
         run.texts_now()
+    );
+}
+
+/// Invariant: On Make a new vault, keys typed after the roller's number of rolls is pressed are that number: Roll then makes that many.
+/// Regression: The root hands the vault area no typed key, so Roll makes one roll whatever was typed.
+/// Owner: app
+#[test]
+fn the_rollers_number_of_rolls_is_typed() {
+    let mut run = at_the_dice(WIDE);
+    roller(&mut run, Act::Count);
+    run.input(faraday_port::event::Input::Key(
+        faraday_port::event::Key::Char('5'),
+    ));
+    roller(&mut run, Act::Roll);
+    rolled(&mut run);
+    let texts = run.texts_now();
+    assert!(
+        !texts.iter().any(|t| t == EN.vault_no_word_yet),
+        "five rolls made a word: {texts:?}"
     );
 }
 
@@ -142,7 +154,7 @@ fn a_rolled_word_opens_the_word_list_at_the_word() {
 fn the_number_of_rolls_typed_is_shown_and_rolled() {
     use faraday_port::event::{Input, Key, KeyBy};
     for size in [(1024, 600, 170), (480, 640, 286)] {
-        let mut run = dice_open(size);
+        let mut run = at_the_dice(size);
         press(&mut run, create(CreatePress::Pad(Pad::Roller(Act::Count))));
         if size.0 == 480 {
             let seven = |p: &Press| {

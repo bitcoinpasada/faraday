@@ -979,7 +979,6 @@ fn for_a_slot() -> Msg {
             },
             wallet: None,
             back: faraday_add_key::Back::Restore,
-            on_keys: false,
         },
         None,
     )

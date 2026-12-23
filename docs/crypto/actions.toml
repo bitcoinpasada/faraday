@@ -7465,6 +7465,7 @@ functions = [
   "core/faraday-keys/src/codex32.rs::Keys::codex32_derive",
   "core/faraday-keys/src/codex32.rs::Keys::codex32_new_set",
   "core/faraday-keys/src/codex32.rs::Keys::codex32_rebuilds",
+  "core/faraday-keys/src/session.rs::Keys::codex32_rebuilds_with_own",
   "core/faraday-keys/src/operations.rs::Keys::codex32_shares",
 ]
 code = [

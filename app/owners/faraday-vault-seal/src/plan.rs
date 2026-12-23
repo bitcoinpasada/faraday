@@ -263,10 +263,12 @@ pub fn build(store: &OpenVaults, c: &Compute, id: VaultId, src: &PlanSource<'_>)
     for n in &notes {
         record.push(field::PLAN_NOTE, n.as_bytes());
     }
-    let unchanged = store
-        .records(id)
-        .iter()
-        .any(|(i, r)| ours.contains(&i) && r.same_fields(&record));
+    // Two copies in one vault (one moved in beside its own) are one again after a save.
+    let unchanged = ours.len() == 1
+        && store
+            .records(id)
+            .iter()
+            .any(|(i, r)| ours.contains(&i) && r.same_fields(&record));
     if unchanged {
         return None;
     }

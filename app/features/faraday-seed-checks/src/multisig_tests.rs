@@ -152,7 +152,7 @@ fn a_tick_goes_to_the_same_key_of_the_wallet_and_to_none_once_it_is_out() {
     };
     let with = TestView::device().with_loaded_wallet(reversed);
     let without = TestView::device().with_loaded_wallet(other);
-    let mut f = Flow::new(Keys::on(Network::Mainnet, true), true, false);
+    let mut f = Flow::new(Keys::on(Network::Mainnet, true), true);
     f.begun = true;
     crate::update::setup_text(&mut f, &setup(&a, &b), Text::of("setup"), &with.ctx());
     let tick = |f: &mut Flow, v: &TestView| {

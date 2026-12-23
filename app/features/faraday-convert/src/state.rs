@@ -203,7 +203,7 @@ impl Convert {
             vault_keys: Vec::new(),
             loading: Waiting::default(),
             entry: None,
-            ways: faraday_ways_in::State::new(false),
+            ways: faraday_ways_in::State::new(),
             pass: pass_box(),
             pass_focus: false,
             pasting: Waiting::default(),

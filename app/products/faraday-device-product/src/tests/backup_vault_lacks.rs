@@ -243,10 +243,17 @@ fn a_written_backup_not_done_takes_no_new_lock_and_write() {
     next.rest();
     the_card_past_the_flow(&mut next);
     begin_back_up(&mut next);
+    // The vault's item is done by what the vault holds, never by a mark over the lock: Save into is
+    // pressed again, and the backup goes on to Write to sticks.
     let row = own(BackUp::Open(Item::Sticks));
-    next.scroll_to(&row);
-    next.touch(&row);
-    next.rest();
+    assert!(!super::has(&next, &row), "the vault is saved into first");
+    open(&mut next, Item::Vault(0));
+    for _ in 0..4 {
+        if next.shows_text(EN.backup_flow_lock_and_write) {
+            break;
+        }
+        forward(&mut next);
+    }
     assert!(refused_with(&mut next, EN.backup_flow_past_lock));
     assert!(next.fixtures.kept().is_none(), "not locked");
 }

@@ -77,7 +77,6 @@ pub(crate) fn opened(v: &TestView) -> State {
         &mut s,
         Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
-            on_keys: false,
         }),
         v,
     );
@@ -192,10 +191,7 @@ fn a_stick_in_the_way_refuses_the_secret_entries() {
         .with_selftest_passed()
         .with_stick_attached();
     let mut s = opened(&none);
-    let file = Msg::Own(Own::OpenFile {
-        words: None,
-        on_keys: false,
-    });
+    let file = Msg::Own(Own::OpenFile { words: None });
     assert!(<SeedChecks as Feature>::refuses(&s, &file, &none.ctx().view).is_none());
     assert!(matches!(
         <SeedChecks as Feature>::refuses(&s, &file, &stick.ctx().view),
@@ -385,14 +381,7 @@ fn a_step_back_drops_the_later_cards_and_rereads_the_key() {
     assert!(s.flow().unwrap().facts.is_some());
 
     let mut fresh = blank(&v);
-    send(
-        &mut fresh,
-        Msg::Own(Own::Begin {
-            for_check: false,
-            on_keys: false,
-        }),
-        &v,
-    );
+    send(&mut fresh, Msg::Own(Own::Begin { for_check: false }), &v);
     send(&mut fresh, FlowMsg::Open(Step::Account), &v);
     assert_eq!(
         open(&fresh),
@@ -593,7 +582,6 @@ fn a_late_answer_to_keep_is_dropped() {
         &mut s,
         Msg::Own(Own::OpenFile {
             words: Some(SecretText::of(ABOUT)),
-            on_keys: false,
         }),
         &v,
     );

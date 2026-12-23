@@ -281,15 +281,11 @@ impl MakeWallet {
         match self.card.as_ref() {
             Some(c) if !c.adding && MakeWallet::card_takes(msg) => match msg {
                 // The card is placed whatever the step but drawn only at Keys: what a person
-                // presses or types on it is taken there alone. The generator's answer is not a
+                // presses on it is taken there alone. The generator's answer is not a
                 // press and lands wherever the flow is.
-                M::Press(_) | M::Typed(_) | M::Pass(_) if self.at != Step::Keys => {
-                    Some(Refusal::NotOffered)
-                }
+                M::Press(_) | M::Pass(_) if self.at != Step::Keys => Some(Refusal::NotOffered),
                 // Nor on a card whose slot is not the slot drawn.
-                M::Press(_) | M::Typed(_) | M::Pass(_)
-                    if self.pick_slot() != Some(usize::from(c.slot)) =>
-                {
+                M::Press(_) | M::Pass(_) if self.pick_slot() != Some(usize::from(c.slot)) => {
                     Some(Refusal::NotOffered)
                 }
                 // The card offers 12 and 24 words (F282); a count is chosen before anything else.
@@ -297,7 +293,7 @@ impl MakeWallet {
                 // The count stands once the words are made: Make again keeps it.
                 M::Press(P::Words(_)) if c.making.made() => Some(Refusal::NotOffered),
                 M::Press(P::Words(_)) => None,
-                M::Press(_) | M::Typed(_) if !c.length => Some(Refusal::NotOffered),
+                M::Press(_) if !c.length => Some(Refusal::NotOffered),
                 // The ways are drawn once Other ways is pressed; the way is chosen before the
                 // words are made.
                 M::Press(P::Way(i)) => match Way::at(*i) {
