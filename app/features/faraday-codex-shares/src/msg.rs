@@ -6,7 +6,7 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_present::Pressed;
 
-use crate::correct::Mark;
+use faraday_kernel::session::Mark;
 use crate::types::{Begin, Cell, Given};
 
 /// A message to the codex32 worksheet flow.

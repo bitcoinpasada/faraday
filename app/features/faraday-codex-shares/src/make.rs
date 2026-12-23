@@ -28,7 +28,7 @@ use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::correct::Mark;
+use faraday_kernel::session::Mark;
 use crate::msg::Press;
 use crate::types::{
     Begin, CARDS, Card, Cell, DIE_SIZES, DiceChoice, DieRow, Given, Note, PANEL_MAX, SPLITS, Split,

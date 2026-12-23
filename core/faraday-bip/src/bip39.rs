@@ -241,26 +241,7 @@ impl Language {
     /// with no early exit, so the time does not follow the word's place in
     /// the list.
     pub fn find_in(self, word: &str) -> Option<u16> {
-        use unicode_normalization::UnicodeNormalization;
-        // The word in NFKD and lower case; one longer than any listed
-        // word is on no list.
-        let mut buf = Secret::new([0u8; wordlists::MAX_NFKD_BYTES]);
-        let mut len = 0usize;
-        let mut long = false;
-        for ch in word.nfkd().flat_map(char::to_lowercase) {
-            let mut utf8 = [0u8; 4];
-            let n = ch.encode_utf8(&mut utf8).len();
-            match buf.expose_mut().get_mut(len..len + n) {
-                Some(at) => {
-                    at.copy_from_slice(&utf8[..n]);
-                    len += n;
-                }
-                None => long = true,
-            }
-        }
-        if long || len == 0 {
-            return None;
-        }
+        let (buf, len) = nfkd_lower_bytes(word)?;
         let nfkd = &buf.expose()[..len];
         let exact = Padded::new(nfkd)?;
         let plain = core::str::from_utf8(nfkd).ok().and_then(fold_bytes);
@@ -706,6 +687,57 @@ pub fn nfkd_lower(word: &str) -> impl Iterator<Item = char> + '_ {
     word.nfkd().flat_map(char::to_lowercase)
 }
 
+/// [`nfkd_lower`]'s characters as UTF-8, wiped on drop, and their count of bytes. `None` for no
+/// character, and for a word longer than any listed one, which is on no list.
+fn nfkd_lower_bytes(word: &str) -> Option<(Secret<[u8; wordlists::MAX_NFKD_BYTES]>, usize)> {
+    let mut buf = Secret::new([0u8; wordlists::MAX_NFKD_BYTES]);
+    let mut len = 0usize;
+    for ch in nfkd_lower(word) {
+        let mut utf8 = [0u8; 4];
+        let n = ch.encode_utf8(&mut utf8).len();
+        buf.expose_mut()
+            .get_mut(len..len + n)?
+            .copy_from_slice(&utf8[..n]);
+        len += n;
+    }
+    (len > 0).then_some((buf, len))
+}
+
+/// The index of `word`'s bytes in the English list, which is sorted.
+///
+/// Costs a binary search: its time follows the word, so it is for searching a text the device was
+/// given, never for a seed's own words ([`Language::index_of`]).
+fn english_in_text(word: &[u8]) -> Option<u16> {
+    let words = Language::English.words_nfkd();
+    let at = words.binary_search_by(|w| w.as_bytes().cmp(word)).ok()?;
+    u16::try_from(at).ok()
+}
+
+/// What [`Language::find_in`] answers for a word of the English list, the same for every word: in
+/// NFKD, in any case and without its accents, so a ligature (`ﬁ`) and full-width letters are read.
+///
+/// Costs a binary search, and an NFKD normalization of a word that is not ASCII: its time follows
+/// the word. It is for looking through a text for a seed, where every word of a long file is
+/// asked; a seed that is being read in is looked up in constant time ([`Language::find_in`]).
+pub fn find_english_in_text(word: &str) -> Option<u16> {
+    if word.is_ascii() {
+        // NFKD leaves ASCII as it is, and the list's words are letters alone.
+        let mut low = [0u8; ENGLISH_MAX];
+        let low = low.get_mut(..word.len())?;
+        low.copy_from_slice(word.as_bytes());
+        low.make_ascii_lowercase();
+        return english_in_text(low);
+    }
+    let (buf, len) = nfkd_lower_bytes(word)?;
+    let (plain, n) = core::str::from_utf8(&buf.expose()[..len])
+        .ok()
+        .and_then(fold_bytes)?;
+    english_in_text(&plain.expose()[..n])
+}
+
+/// The most letters of a word of the English list.
+const ENGLISH_MAX: usize = 8;
+
 /// [`fold`]'s result as ASCII bytes, wiped on drop, and their count.
 fn fold_bytes(word: &str) -> Option<(Secret<[u8; MAX_TYPED]>, usize)> {
     let mut typed = Typed::new();
@@ -826,8 +858,40 @@ impl Mnemonic {
     /// ideographic space U+3000). Reports the position of the first word
     /// not found in `lang`'s list, so a typo can be pointed at.
     pub fn parse(c: &Compute, lang: Language, sentence: &str) -> Result<Self, Error> {
-        use unicode_normalization::UnicodeNormalization;
         c.count(Work::WordsParse);
+        Self::parse_by(lang, sentence, |word| lang.index_of_nfkd(word))
+    }
+
+    /// Whether [`parse`](Self::parse) reads `sentence` as a mnemonic of `lang`, for looking through
+    /// a text for a seed: the same sentence read in the same way, each word looked up by `find`,
+    /// which answers for a word in NFKD what the list does.
+    ///
+    /// Costs an NFKD normalization of the sentence, a `find` per word up to the first on no list
+    /// and a SHA-256 where every word is on it.
+    pub fn is_one_in_text(
+        c: &Compute,
+        lang: Language,
+        sentence: &str,
+        find: impl Fn(&[u8]) -> Option<u16>,
+    ) -> bool {
+        c.count(Work::WordsParse);
+        Self::parse_by(lang, sentence, find).is_ok()
+    }
+
+    /// Costs what [`is_one_in_text`](Self::is_one_in_text) costs, by a binary search for each word.
+    /// Whether [`parse`](Self::parse) reads `sentence` as an English mnemonic.
+    pub fn is_english_in_text(c: &Compute, sentence: &str) -> bool {
+        Self::is_one_in_text(c, Language::English, sentence, english_in_text)
+    }
+
+    /// Costs an NFKD normalization of the sentence, a `find` per word and a SHA-256: [`parse`](Self::parse), each word
+    /// looked up by `find`.
+    fn parse_by(
+        lang: Language,
+        sentence: &str,
+        find: impl Fn(&[u8]) -> Option<u16>,
+    ) -> Result<Self, Error> {
+        use unicode_normalization::UnicodeNormalization;
         let mut indices = Secret::new([0u16; MAX_WORDS]);
         // The word being read, in NFKD; a word longer than any listed
         // one is unknown (`long`), whatever follows.
@@ -855,7 +919,7 @@ impl Mnemonic {
                 return Err(Error::InvalidWordCount);
             }
             let idx = (!long)
-                .then(|| lang.index_of_nfkd(&word.expose()[..len]))
+                .then(|| find(&word.expose()[..len]))
                 .flatten()
                 .ok_or(Error::UnknownWord {
                     position: count as u8,

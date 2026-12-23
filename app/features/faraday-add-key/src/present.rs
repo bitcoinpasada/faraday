@@ -250,7 +250,15 @@ impl Present for AddKey {
             return Model(Content(blocks), None, Fills::default());
         }
         if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
-            blocks.extend(faraday_present::parts_in(&state.parts, form));
+            blocks.extend(faraday_present::parts_in_marked(&state.parts, form, |s| {
+                state.correction.mark_of(s)
+            }));
+        }
+        if state.corrects() {
+            blocks.push(faraday_present::correction::tick(
+                &state.correction,
+                Press::Correct,
+            ));
         }
         if state.typed() {
             let words = if matches!(form, Form::Words | Form::Electrum) {
@@ -278,7 +286,20 @@ impl Present for AddKey {
         if let Some(p) = &state.problem {
             blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
         }
-        if state.ways.types_in_field() {
+        // What the correction shows stands in place of the line.
+        let correcting = state.correction.is_open();
+        if correcting {
+            let keys = faraday_organisms::KeyFn::new(
+                faraday_organisms::Typing::Private,
+                Press::Line,
+            );
+            blocks.extend(faraday_present::correction::blocks(
+                &state.correction,
+                Press::Correct,
+                (keys, gate(state, view, Press::Retype)),
+            ));
+        }
+        if state.ways.types_in_field() && !correcting {
             blocks.push(Block::Field(line_field(state, view)));
             blocks.extend(faraday_present::never_real_seed(view.mode.online));
         }
@@ -362,17 +383,18 @@ impl Present for AddKey {
         ];
         // A share is added on the share forms only; a key's line has Add key alone.
         if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
-            row.insert(
-                0,
-                button(
-                    state,
-                    view,
-                    s.entry_form_add_share,
-                    Style::Tonal,
-                    Press::Part,
-                    false,
-                ),
+            let mut part = button(
+                state,
+                view,
+                s.entry_form_add_share,
+                Style::Tonal,
+                Press::Part,
+                false,
             );
+            if correcting {
+                part.offered = Offered::No;
+            }
+            row.insert(0, part);
         }
         blocks.push(Block::Buttons(row));
         blocks.push(faraday_present::stick_way::key_file(

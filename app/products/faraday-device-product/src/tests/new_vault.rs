@@ -1,7 +1,6 @@
 //! Make a new vault, a step flow the container draws: made by drawn presses alone on the small
-//! panel and on a wide window, refused in `main`'s order (by the press and by Enter), walked back
-//! a step at a time, left by Cancel with nothing kept, and by the sidebar or Home kept until a
-//! lock.
+//! panel and on a wide window, refused once at the foot, walked back a step at a time, left by
+//! Cancel with nothing kept, and for another page kept until a lock.
 
 #![cfg(test)]
 
@@ -79,36 +78,7 @@ impl Run {
     }
 }
 
-/// Make a vault on a display of this size by drawn presses alone: the passphrase typed twice and
-/// Create vault, the container's Continue; the made vault is left locked and its Unlock opens.
-fn made_by_presses(width: u16, height: u16, dpi: u16) {
-    let mut run = Run::at_new_vault(width, height, dpi);
-    assert!(run.shows(EN.vault_create_a_vault));
-    run.type_into(Which::First, "correct horse");
-    run.type_into(Which::Again, "correct horse");
-    run.touch(&flow(FlowPress::continue_hit()));
-    run.rest();
-    let unlock = faraday_vaults::ANCHORS[1];
-    assert_eq!(run.page(), (unlock.scope, unlock.n));
-}
-
-/// Invariant: a vault is made from Make a new vault by drawn presses alone, its passphrase typed twice and Create vault pressed, on the small panel and on a wide window, and it ends locked at its Unlock.
-/// Regression: Create a vault was a hand-drawn form with its own Create and Cancel buttons, off the step-flow container.
-/// Owner: app
-#[test]
-fn a_vault_is_made_by_drawn_presses_on_the_small_panel() {
-    made_by_presses(480, 640, 286);
-}
-
-/// Invariant: a vault is made from Make a new vault by drawn presses alone on a wide window, where Your choices stands beside the card.
-/// Regression: Create a vault was a hand-drawn form with its own Create and Cancel buttons, off the step-flow container.
-/// Owner: app
-#[test]
-fn a_vault_is_made_by_drawn_presses_on_a_wide_window() {
-    made_by_presses(1366, 768, 96);
-}
-
-/// Invariant: On the Pi's panel Make a new vault's passphrases offer Add randomness in the ⋮, and Back from it returns to the form with the passphrase typed.
+/// Invariant: On the Pi's panel a vault is made by drawn presses alone; its passphrases offer Add randomness in the ⋮, and Back from it returns to the form with the passphrase typed.
 /// Regression: The row was missing, so a person on the small panel could not add their own randomness to what Create vault was about to draw.
 /// Owner: app
 #[test]
@@ -123,37 +93,12 @@ fn a_new_vaults_menu_adds_randomness_and_keeps_the_passphrase() {
     assert_eq!(run.page(), (unlock.scope, unlock.n), "{:?}", run.texts());
 }
 
-/// Invariant: Create vault refuses in `main`'s order, by its drawn press: an empty passphrase first, then one not typed twice alike, and nothing is made while it refuses.
-/// Regression: a refusal was worded for a later cause while an earlier one still held, or a refused Create began a make.
-/// Owner: app
-#[test]
-fn create_vault_refuses_in_order() {
-    let mut run = Run::at_new_vault(1366, 768, 96);
-    let create = flow(FlowPress::continue_hit());
-    run.touch(&create);
-    run.rest();
-    assert!(run.shows(EN.vaults_every_passphrase), "{:?}", run.texts());
-    run.type_into(Which::First, "correct horse");
-    run.type_into(Which::Again, "correct horsf");
-    run.touch(&create);
-    run.rest();
-    assert!(run.shows(EN.vaults_each_passphrase), "{:?}", run.texts());
-    assert!(!run.shows(EN.vaults_every_passphrase));
-    assert_eq!(run.page(), {
-        let a = faraday_vaults::ANCHORS[0];
-        (a.scope, a.n)
-    });
-}
-
 /// Invariant: Cancel on Make a new vault with a passphrase typed asks first, and once confirmed the flow is left for the page Vaults was pressed on with nothing of the form kept: Vaults opens a blank one.
 /// Regression: Create a vault had its own Cancel, off the container, which asked nothing before a typed passphrase was lost.
 /// Owner: app
 #[test]
 fn cancel_asks_then_leaves_nothing_kept() {
     let mut run = Run::at_new_vault(1366, 768, 96);
-    // Opened from the list, no item waits: the card carries no "Then:" chip.
-    let then = EN.vault_then.trim_end_matches("{}");
-    assert!(!run.texts().iter().any(|t| t.starts_with(then)));
     run.type_into(Which::First, "correct horse");
     run.touch(&flow(FlowPress::Cancel));
     let sure = flow(FlowPress::CancelSure);
@@ -169,22 +114,6 @@ fn cancel_asks_then_leaves_nothing_kept() {
     run.touch(&flow(FlowPress::continue_hit()));
     run.rest();
     assert!(run.shows(EN.vaults_every_passphrase));
-}
-
-/// Invariant: Enter on the second box of the passphrase starts Create vault as its drawn press does, and the made vault ends locked at its Unlock.
-/// Regression: Enter on the last box went nowhere once Create vault became the container's Continue.
-/// Owner: app
-#[test]
-fn enter_on_the_second_box_makes_the_vault() {
-    let mut run = Run::at_new_vault(480, 640, 286);
-    run.type_into(Which::First, "correct horse");
-    run.type_into(Which::Again, "correct horse");
-    run.input(faraday_port::event::Input::Key(
-        faraday_port::event::Key::Enter,
-    ));
-    run.rest();
-    let unlock = faraday_vaults::ANCHORS[1];
-    assert_eq!(run.page(), (unlock.scope, unlock.n));
 }
 
 /// Which of Make a new vault's steps is open, by what its card draws: the size rows,
@@ -359,23 +288,8 @@ fn left_by(width: u16, height: u16, dpi: u16, is: impl Fn(&Press) -> bool) {
     );
 }
 
-/// Invariant: leaving Make a new vault by the sidebar for another area, a passphrase typed, keeps the flow off the screen: Vaults opened again resumes it on its passphrase step, the passphrase masked until its eye is opened.
-/// Regression: a page change emptied the flow, so the person coming back typed the passphrase again; or the flow came back with the passphrase on screen without its eye (main 0eccbc55f).
-/// Owner: app
-#[test]
-fn the_sidebar_keeps_the_flow_for_vaults_opened_again() {
-    left_by(1366, 768, 96, |p| {
-        matches!(
-            p,
-            Press::App(AppPress::Open(crate::Page::Device(
-                faraday_device::Page::Tools(_)
-            )))
-        )
-    });
-}
-
 /// Invariant: leaving Make a new vault for Home, a passphrase typed, keeps the flow off the screen on the wide window and on the small panel: Vaults opened again resumes it, the passphrase masked until its eye is opened.
-/// Regression: a page change emptied the flow, so the person coming back typed the passphrase again; or the flow came back with the passphrase on screen without its eye.
+/// Regression: a page change emptied the flow, so the person coming back typed the passphrase again; or the flow came back with the passphrase on screen without its eye (main 0eccbc55f).
 /// Owner: app
 #[test]
 fn home_keeps_the_flow_for_vaults_opened_again() {

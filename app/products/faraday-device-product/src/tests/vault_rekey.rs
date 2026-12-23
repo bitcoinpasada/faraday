@@ -2,6 +2,9 @@
 //! vault at once and its Unlock takes the new passphrase alone (F301); the dialog's refusals,
 //! Cancel and Escape; a seal that cannot be made leaves the vault open and its file as it was;
 //! a memory step this computer could not unlock with is refused, one it could is the next seal's.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 
@@ -177,7 +180,7 @@ fn after_a_new_passphrase_one_copy_is_left_and_only_the_new_passphrase_opens_it(
     let mut run = opened(Some([7; 32]));
     changed(&mut run, false);
     let copies = listed_vaults(&mut run);
-    assert_eq!(copies.len(), 1, "the earlier copy was replaced");
+    assert_eq!(copies.len(), 1, "one row for the vault");
     run.touch(&copies[0]);
     assert_eq!(run.page(), unlock_page());
     run.typed("test vault");
@@ -195,6 +198,10 @@ fn after_a_new_passphrase_one_copy_is_left_and_only_the_new_passphrase_opens_it(
         run.touch_where(contents(|c| matches!(c, Contents::LoadNotNow)));
     }
     assert_eq!(run.page(), contents_page(), "the new passphrase opens it");
+    // The list has one row for a vault however many files hold it: what a lock keeps says how many.
+    super::lock_truth::idle_for(&mut run, 31);
+    let kept = run.fixtures.kept().expect("the idle lock kept the files");
+    assert_eq!(kept.outbox.len(), 1, "the earlier copy was replaced");
 }
 
 /// Invariant: after Change passphrase, Enter as well as Save, the new passphrase typed once at Unlock opens the vault again.
@@ -249,7 +256,7 @@ fn change_passphrase_refuses_empty_and_differing_and_cancel_leaves_the_vault_ope
     assert_eq!(run.page(), contents_page());
 }
 
-/// Invariant: a new passphrase whose seal cannot be made (the session's randomness not come) leaves the vault open and whole with the reason said: nothing is closed and it takes a change again.
+/// Invariant: a new passphrase whose seal cannot be made (the session's randomness not come) leaves the vault open and whole with the reason said: nothing is closed, it takes a change again, and the one vault file is the one it was opened from, byte for byte.
 /// Regression: Change passphrase closed the vault before its seal was written, losing it, or wrote part of a file over the one it was opened from.
 /// Owner: app
 #[test]
@@ -261,6 +268,12 @@ fn a_seal_that_cannot_be_made_leaves_the_vault_open_and_its_file_as_it_was() {
     // Nothing was closed or taken: the vault's items are listed and it takes a change again.
     assert!(run.draws_where(contents(|c| matches!(c, Contents::Kind(_)))));
     assert!(run.draws_where(contents(|c| matches!(c, Contents::ChangePassphrase))));
+    // What a lock keeps is Files as it stands: the idle lock has no randomness to seal with either.
+    super::lock_truth::idle_for(&mut run, 31);
+    let kept = run.fixtures.kept().expect("the idle lock kept the files");
+    let files: Vec<&Vec<u8>> = kept.outbox.iter().map(|(_, b)| b.expose()).collect();
+    let given = faraday_testkit::test_vault().unwrap_or_default();
+    assert!(files == [&given], "the file it was opened from, alone");
 }
 
 /// Invariant: Memory refuses at the press a step this computer could not unlock with, the dialog staying up with why; a step it could is taken for the next seal and said so.

@@ -12,6 +12,7 @@ use faraday_keys::Refusal as KeysRefusal;
 use faraday_keys::xprv::{HexSeedRefusal, XprvFacts};
 use faraday_pass_field as pass;
 use faraday_text::secret::SecretText;
+use faraday_ways_in::correct::{Correction, Step};
 use faraday_ways_in::{self as ways, Clash, PartProblem, Parts};
 
 /// Where the key goes once it is added, as far as Add a key itself acts on it (`main`'s `back`).
@@ -196,6 +197,10 @@ pub struct State {
     pub(crate) parts: Wiped<Parts>,
     #[lock(typed)]
     pub(crate) clash: Option<Clash>,
+    /// The codex32 form's error correction (`docs/CODEX32.md` §8.4), fresh with the tick off each
+    /// time the form opens, and the marks of the strings in that came by it.
+    #[lock(typed)]
+    pub(crate) correction: Correction,
     /// The last string typed was in already, the same.
     #[lock(session)]
     pub(crate) already: bool,
@@ -256,6 +261,7 @@ impl State {
             xprv: None,
             parts: Parts::held(),
             clash: None,
+            correction: Correction::new(),
             already: false,
             problem: None,
             refused: false,
@@ -421,7 +427,15 @@ impl State {
     /// to take it (the field was left by Escape, 04 §12.6.7) is not the line's to take.
     #[must_use]
     pub fn line_has_the_keys(&self) -> bool {
-        self.ways.types_in_field() && !self.on_passphrase
+        // A correction stands in the line's place: only its re-entry is typed in.
+        self.ways.types_in_field()
+            && !self.on_passphrase
+            && (!self.correction.is_open() || self.correction.step() == Some(Step::Retype))
+    }
+
+    /// Whether this form offers to correct a codex32 string: the codex32 form alone.
+    pub(crate) fn corrects(&self) -> bool {
+        self.form() == Form::Codex32
     }
 
     /// A field of the page has the keys by its own route: the line, the passphrase, or the grid

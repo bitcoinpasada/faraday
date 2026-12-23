@@ -74,6 +74,15 @@ impl State {
         self.last
     }
 
+    /// Another set of rules from the next key on; the text stays as it is. A secret field stays
+    /// secret.
+    pub fn set_rules(&mut self, rules: Rules) {
+        self.rules = Rules {
+            secret: self.rules.secret || rules.secret,
+            ..rules
+        };
+    }
+
     /// The text, for the call that takes it.
     pub fn secret(&self) -> &SecretText {
         &self.text

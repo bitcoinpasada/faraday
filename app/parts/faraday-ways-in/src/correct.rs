@@ -3,8 +3,8 @@
 //! a corrected string and its key carry (`main`'s `codex32_correct/mod.rs`).
 //!
 //! [`Correction`] is the whole of it, held by the form a codex32 string is typed on (Add a
-//! key's codex32 form, Check a string): the form owns one, fresh (the tick off) whenever it
-//! opens, and calls it through the interface below. It holds no key and loads nothing: the
+//! key's codex32 form): the form owns one, fresh (the tick off) whenever it opens, and calls it
+//! through the interface below. It holds no key and loads nothing: the
 //! decoder (`faraday_bip::codex32::correct`) proposes, a person confirms, and what the form is
 //! handed back ([`Taken`]) goes in through `Codex32::parse` like any string typed.
 //!
@@ -23,17 +23,20 @@
 //!    **Unreadable on the paper**, offered only where every changed box was marked `?`: a
 //!    caution ([`Step::FromChecksum`]), then the proposal as it is, marked [`Mark::Repaired`].
 //!
-//! Every string held (the proposal, its text, the boxes typed again) wipes on drop and nothing
-//! here is `Clone` or `Debug`. A typed character reaches the correction only as a `Key`, which
-//! the feature's message withholds.
+//! Every string held (the proposal, its text, the boxes typed again, the lines drawn of them)
+//! wipes on drop and nothing here is `Clone` or `Debug`. A typed character reaches the correction
+//! only as a `Key`, which the form's message withholds. `faraday-present`'s `correction` draws it.
 
 use faraday_bip::codex32::{
     Codex32, Codex32Ascii, Edit, MAX_EDITS, MAX_STRING_LEN, Proposal, Refusal as Decoded,
-    UNREADABLE, correct,
+    correct,
 };
 use faraday_crypto::Zeroize;
 use faraday_crypto::work::Compute;
+use faraday_kernel::session::Mark;
+use faraday_kernel::{AtLock, Holds, Public};
 use faraday_port::event::Key;
+use faraday_text::secret::SecretText;
 
 /// The pairs on one page of a proposal (§8.4: "four to a page").
 pub const PAIRS_PER_PAGE: usize = 4;
@@ -42,19 +45,6 @@ pub const PAIRS_PER_PAGE: usize = 4;
 const RUN: usize = 13;
 /// The longest the long checksum of a 127-character string fills.
 const RUN_LONG: usize = 15;
-
-/// What a string, or the key it made, carries once it went in by a
-/// correction (§8.4). It never goes: a fingerprint matched later beside
-/// it does not remove it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Mark {
-    /// The paper was right, the typing wrong: the changed boxes were
-    /// typed again from the paper and matched ("Share entry corrected").
-    Corrected,
-    /// The paper itself was repaired, or its unreadable boxes filled from
-    /// the checksum: nothing read them ("Share repairs unchecked").
-    Repaired,
-}
 
 /// Where a shown proposal is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +64,7 @@ pub enum Step {
 }
 
 /// A press on the correction's screens.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, faraday_present::Pressed)]
+#[derive(Public, Copy, PartialEq, Eq)]
 pub enum Press {
     /// The tick, **Suggest corrections**.
     Tick,
@@ -208,11 +198,84 @@ struct Shown {
     retyped: Retyped,
     /// The last re-entry did not match the proposal.
     differs: bool,
+    /// What the screen shows of it, made as it changes and borrowed by a frame.
+    lines: Lines,
+}
+
+/// What a box that waits to be typed again shows.
+const WAITS: char = '\u{b7}';
+
+/// The characters of the string a frame draws: secrets, each a line of its own.
+#[derive(Default)]
+struct Lines {
+    /// Each pair of the proposal, "q → p", first box first.
+    pairs: Vec<SecretText>,
+    /// The string's boxes in groups of four, as the re-entry shows them.
+    groups: Vec<SecretText>,
+    /// The boxes typed again alone.
+    typed: SecretText,
 }
 
 impl Shown {
     fn pages(&self) -> usize {
         self.proposal.edits().len().div_ceil(PAIRS_PER_PAGE).max(1)
+    }
+
+    /// Box `n` (from 1) as the re-entry shows it.
+    fn box_at(&self, n: usize) -> Option<BoxShown> {
+        let ch = *self.text.as_str().as_bytes().get(n.checked_sub(1)?)?;
+        let edits = self.proposal.edits();
+        match edits.iter().position(|e| e.position() == n) {
+            None => Some(BoxShown::Locked(ch)),
+            Some(i) if self.retyped.chars[i] != 0 => Some(BoxShown::Typed {
+                ch: self.retyped.chars[i],
+                next: i == self.retyped.at,
+            }),
+            Some(i) => Some(BoxShown::Open {
+                next: i == self.retyped.at,
+            }),
+        }
+    }
+
+    /// The pairs' lines, once: a proposal does not change.
+    fn draw_pairs(&mut self) {
+        self.lines.pairs = self
+            .proposal
+            .edits()
+            .iter()
+            .map(|e| {
+                let mut line = SecretText::new();
+                line.push(char::from(e.was()));
+                line.push_str(" \u{2192} ");
+                line.push(char::from(e.now()));
+                line
+            })
+            .collect();
+    }
+
+    /// The re-entry's lines, after a box changed.
+    fn draw_boxes(&mut self) {
+        let len = self.text.as_str().len();
+        self.lines.groups = (1..=len)
+            .step_by(4)
+            .map(|from| {
+                let mut line = SecretText::new();
+                for n in from..(from + 4).min(len + 1) {
+                    line.push(match self.box_at(n) {
+                        Some(BoxShown::Locked(ch) | BoxShown::Typed { ch, .. }) => char::from(ch),
+                        _ => WAITS,
+                    });
+                }
+                line
+            })
+            .collect();
+        let total = self.proposal.edits().len().min(MAX_EDITS);
+        self.lines.typed = SecretText::new();
+        for &ch in &self.retyped.chars[..total] {
+            self.lines
+                .typed
+                .push(if ch == 0 { WAITS } else { char::from(ch) });
+        }
     }
 }
 
@@ -269,7 +332,8 @@ impl Correction {
     /// Whether a box may be typed as unreadable, `?`: with the tick on,
     /// and not while changed boxes are typed again from the paper. With
     /// the tick off `?` is not on the keyboard.
-    pub(crate) fn takes_unreadable(&self) -> bool {
+    #[must_use]
+    pub fn takes_unreadable(&self) -> bool {
         self.on && self.step() != Some(Step::Retype)
     }
 
@@ -379,19 +443,29 @@ impl Correction {
     /// character, open, or typed again. `None` past the string's end or
     /// with no proposal up. A lookup.
     pub fn box_at(&self, n: usize) -> Option<BoxShown> {
-        let s = self.shown()?;
-        let ch = *s.text.as_str().as_bytes().get(n.checked_sub(1)?)?;
-        let edits = s.proposal.edits();
-        match edits.iter().position(|e| e.position() == n) {
-            None => Some(BoxShown::Locked(ch)),
-            Some(i) if s.retyped.chars[i] != 0 => Some(BoxShown::Typed {
-                ch: s.retyped.chars[i],
-                next: i == s.retyped.at,
-            }),
-            Some(i) => Some(BoxShown::Open {
-                next: i == s.retyped.at,
-            }),
-        }
+        self.shown()?.box_at(n)
+    }
+
+    /// The characters of each pair on the page on show, "q → p", in the order of
+    /// [`Correction::page_edits`].
+    pub fn page_lines(&self) -> &[SecretText] {
+        let Some(s) = self.shown() else {
+            return &[];
+        };
+        let all = &s.lines.pairs;
+        let from = (s.page * PAIRS_PER_PAGE).min(all.len());
+        &all[from..(from + PAIRS_PER_PAGE).min(all.len())]
+    }
+
+    /// The string's boxes in groups of four, as the re-entry shows them: a character where a box
+    /// is locked or typed again, a dot where it waits.
+    pub fn group_lines(&self) -> &[SecretText] {
+        self.shown().map_or(&[], |s| &s.lines.groups)
+    }
+
+    /// The boxes typed again alone, a dot for each that waits.
+    pub fn typed_line(&self) -> Option<&str> {
+        self.shown().map(|s| s.lines.typed.as_str())
     }
 
     /// The mark of a string noted in, by its identifier and share index.
@@ -410,6 +484,18 @@ impl Correction {
     }
 
     // ---- What the form does ----
+
+    /// The page was left: the tick goes off and what is shown closes. The marks of the strings in
+    /// stay, for as long as the strings do.
+    pub fn leave(&mut self) {
+        self.on = false;
+        self.stage = Stage::Closed;
+    }
+
+    /// What is shown closes, the tick as it is: what was typed is forgotten.
+    pub fn close(&mut self) {
+        self.stage = Stage::Closed;
+    }
 
     /// The tick pressed. Turned off, whatever is shown closes and the
     /// entry stays as typed.
@@ -444,7 +530,7 @@ impl Correction {
                 } else {
                     Step::Pairs
                 };
-                Stage::Shown(Box::new(Shown {
+                let mut shown = Shown {
                     proposal,
                     text,
                     step,
@@ -453,7 +539,11 @@ impl Correction {
                     mark: Mark::Corrected,
                     retyped: Retyped::default(),
                     differs: false,
-                }))
+                    lines: Lines::default(),
+                };
+                shown.draw_pairs();
+                shown.draw_boxes();
+                Stage::Shown(Box::new(shown))
             }
             Err(r) => Stage::Refused(r, text.len()),
         };
@@ -546,6 +636,14 @@ impl Correction {
         if k == Key::Escape {
             return self.press(Press::CheckBoxes);
         }
+        let out = self.key_in(k);
+        if let Some(s) = self.shown_mut().filter(|s| s.step == Step::Retype) {
+            s.draw_boxes();
+        }
+        out
+    }
+
+    fn key_in(&mut self, k: Key) -> Outcome {
         let Some(s) = self.shown_mut() else {
             return Outcome::Stay;
         };
@@ -650,32 +748,22 @@ impl Correction {
     }
 }
 
-/// The marks of keys loaded from corrected strings, by fingerprint: what
-/// a session keeps so that the line stays beside the key's fingerprint
-/// wherever it is shown or compared (§8.4). A mark is never taken away;
-/// a stronger one replaces a weaker.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
-pub struct KeyMarks(Vec<([u8; 4], Mark)>);
-
-impl KeyMarks {
-    /// Key `fp` loaded from strings carrying `mark`.
-    pub fn note(&mut self, fp: [u8; 4], mark: Mark) {
-        match self.0.iter_mut().find(|(f, _)| *f == fp) {
-            Some((_, m)) => *m = (*m).max(mark),
-            None => self.0.push((fp, mark)),
-        }
+/// A proposal is of a string typed and not yet in: a secret on its way.
+impl AtLock for Correction {
+    /// The string typed goes with a stick, and so does what was proposed for it.
+    fn stick_arrived(&mut self) {
+        self.close();
     }
 
-    /// The mark key `fp` carries, if any. A lookup.
-    pub fn of(&self, fp: [u8; 4]) -> Option<Mark> {
-        self.0.iter().find(|(f, _)| *f == fp).map(|&(_, m)| m)
+    fn holds(&self) -> Holds {
+        Holds::secret(self.shown().is_some())
     }
-}
 
-/// Whether `ch` may be typed into a codex32 string with the tick as it
-/// is: `?` only while [`Correction::takes_unreadable`].
-pub fn typable(c: &Correction, ch: char) -> bool {
-    ch == char::from(UNREADABLE) && c.takes_unreadable()
+    fn hide(&mut self) {}
+
+    fn at_lock(&mut self) {
+        *self = Correction::new();
+    }
 }
 
 #[cfg(test)]

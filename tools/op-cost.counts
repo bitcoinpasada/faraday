@@ -8,7 +8,9 @@ mnemonic-to-seed 36178948
 seed-xor-combine 31739573
 psbt-read 988287
 psbt-sign 59944909
-text-file-words-1mib 132170791
+text-file-words-1mib 121435598
+text-beside-key-64kib 114150025
+picture-remark-64kib 113070290
 qr-in-png-limit 4175346902
 draw-cards-1366x768 259934965
 draw-cards-banded-1366x768 296602813

@@ -425,6 +425,50 @@ fn only_the_last_paste_goes_in() {
     assert_eq!(state.text().secret().as_str(), "second");
 }
 
+/// `text` in UTF-16 with its mark, the low byte first.
+fn utf16(text: &str) -> Vec<u8> {
+    let units = text.encode_utf16().flat_map(u16::to_le_bytes);
+    [0xFF, 0xFE].into_iter().chain(units).collect()
+}
+
+/// Files whose bytes are a seed's in another form than plain text: behind a few odd bytes, of even
+/// length and odd, behind a mark it does not follow, among other words, and in UTF-16.
+fn seeds_in_other_forms() -> [Vec<u8>; 5] {
+    let odd = [0x00, 0xFF, 0x01, 0x20];
+    let seed = SEED.as_bytes();
+    [
+        [&odd[..], seed].concat(),
+        [&odd[..], seed, b"\n"].concat(),
+        [&[0xFF, 0xFE][..], seed].concat(),
+        [&odd[..], b"my old seed: ", seed].concat(),
+        utf16(SEED),
+    ]
+}
+
+/// Invariant: A received file that is a seed's text behind odd bytes or in UTF-16 waits for the hold, and one sent is marked as a secret; a UTF-16 note with a rule drawn in it is saved and shown as any file is.
+/// Regression: Transfer asked only of the bytes as they are, so a seed behind the bytes 00 FF 01 20 went to Downloads with no hold.
+/// Owner: app
+#[test]
+fn a_seed_in_another_text_form_waits_for_the_hold() {
+    let view = TestView::demo();
+    let note = utf16("Watch only.\r\n════════════════════════════════════════\r\nBought in 2024.");
+    let files = seeds_in_other_forms().map(|f| (f, true)).into_iter();
+    for (bytes, secret) in files.chain([(note, false)]) {
+        let mut state = started(&view);
+        let r = run(&mut state, whole(&bytes, &view), &view);
+        assert_eq!(
+            (state.holding(), r.asks.is_empty()),
+            (secret, secret),
+            "{bytes:x?}"
+        );
+        let mut state = started(&view);
+        let mut r = drop_file(&mut state, "note.txt", bytes.len(), &view);
+        let msg = read_as(&mut r, &bytes);
+        let r = run(&mut state, msg, &view);
+        assert_eq!(shown(&r), Some(("note.txt", secret)), "{bytes:x?}");
+    }
+}
+
 /// Invariant: A received file whose code says nothing of a secret waits for the hold all the same when what is in it is one: a Bitcoin Core wallet file.
 /// Regression: Only the code's own kind was asked, so a wallet file with its private keys was saved unasked.
 /// Owner: app

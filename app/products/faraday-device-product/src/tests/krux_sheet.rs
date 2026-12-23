@@ -82,7 +82,7 @@ pub(super) fn scanned_on_the_form(run: &mut Run) {
     run.rest();
 }
 
-/// Invariant: Back over a Krux code's passphrase sheet puts the sheet away and the page that asked stays.
+/// Invariant: Back over a Krux code's passphrase sheet puts the sheet away and the form that asked stays.
 /// Regression: Back went past the sheet to the page before, or left the sheet up with its code held.
 /// Owner: app
 #[test]
@@ -114,6 +114,10 @@ fn back_over_a_krux_codes_sheet_leaves_the_page_that_asked() {
     run.rest();
     assert!(!run.draws_where(&passphrase), "the sheet is away");
     assert_eq!(run.page(), page, "the page that asked stays");
+    assert!(
+        run.draws_where(add(|p| *p == Add::KruxScan)),
+        "on the form that asked"
+    );
 }
 
 /// Presses the Seed card's way in of that name.
