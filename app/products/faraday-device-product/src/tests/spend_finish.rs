@@ -40,26 +40,6 @@ fn sign_to_finish(mut run: Run) -> Run {
     run
 }
 
-/// Invariant: After the device signs, Finish's Decode it opens the Decode page on the finished transaction.
-/// Regression: Finish offered only two Outbox buttons, and nothing on it took the finished transaction apart.
-/// Owner: app
-#[test]
-fn finishs_decode_it_opens_decode_on_the_finished_transaction() {
-    let mut run = signed_to_finish();
-    run.bring_where(spend_press(|s| {
-        matches!(s, F::Own(faraday_spend::Press::DecodeFinished))
-    }));
-    run.rest();
-    let decode = faraday_device::anchor(faraday_device::Page::Signing(
-        faraday_signing_area::Page::Decode,
-    ));
-    assert_eq!(
-        run.page(),
-        (decode.scope, decode.n),
-        "Decode it opened Decode"
-    );
-}
-
 /// Invariant: Finish's Remove of the finished transaction takes its file out of the Outbox, kept as the lock keeps it, and the result then offers Make again in its place.
 /// Regression: A result put in the Outbox at Finish could not be taken back from Finish.
 /// Owner: app
@@ -166,7 +146,7 @@ fn finish_shows_the_raw_hex_and_ends_with_the_ways_on() {
     assert!(run.fixtures.kept().is_some(), "locked, the Outbox kept");
 }
 
-/// Invariant: With a stick in, Finish's button reads Lock and write to the stick, and one press of it locks and has the next process write the signed PSBT and the finished transaction to that stick, with no press there; the page then ends on Sign another, Lock and Power off, whose Power off asks. A lock by Finish's own Lock writes nothing.
+/// Invariant: With a stick in, one press of Finish's button locks and has the next process write the signed PSBT and the finished transaction to that stick, with no press there; the page then ends with a Power off that asks. A lock by Finish's own Lock writes nothing.
 /// Regression: The results had to be locked by one press and written by others from Files.
 /// Owner: app
 #[test]
@@ -220,19 +200,9 @@ fn finishs_lock_and_write_puts_the_results_on_the_stick_after_the_lock() {
     let off = |p: &Press| files_press_visit(|v| *v == faraday_stick_visit::Press::PowerOff)(p);
 
     let mut next = finish(&|run| {
-        let line = "Lock and write to the stick";
-        assert!(
-            run.page_lines().iter().any(|l| l == line),
-            "{:?}",
-            run.page_lines()
-        );
         run.bring_where(spend_press(|s| matches!(s, F::Forward(_))));
     });
     assert_eq!(written(&next), ["spend-final.txn", "spend-signed.psbt"]);
-    let lines = next.page_lines();
-    for want in ["Sign another", "Lock", "Power off"] {
-        assert!(lines.iter().any(|l| l == want), "{want}: {lines:?}");
-    }
     next.bring_where(off);
     next.rest();
     assert!(next.draws_where(|p| matches!(

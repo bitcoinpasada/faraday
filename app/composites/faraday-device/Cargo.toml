@@ -51,6 +51,7 @@ faraday-seeds = { path = "../../features/faraday-seeds" }
 faraday-keygen = { path = "../../features/faraday-keygen" }
 faraday-lightning = { path = "../../features/faraday-lightning" }
 faraday-key-making = { path = "../../parts/faraday-key-making" }
+faraday-randomness = { path = "../../features/faraday-randomness" }
 faraday-spend = { path = "../../features/faraday-spend" }
 faraday-testkit = { path = "../../../tools/faraday-testkit" }
 faraday-keys = { path = "../../../core/faraday-keys" }

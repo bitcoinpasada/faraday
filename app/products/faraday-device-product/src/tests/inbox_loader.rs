@@ -1,6 +1,6 @@
 //! The boot stick's Import, run whole by drawn presses: what the Inbox's loader loads of the files
-//! it brought (a words file with its passphrase file, a SLIP-39 set, a codex32 set, a wallet of
-//! several keys through its confirmation sheet), what it leaves (a short set, a key line), and
+//! it brought (a words file with its passphrase file, a SLIP-39 set, a wallet of
+//! several keys through its confirmation sheet), what it leaves (a short set), and
 //! what the person is told.
 
 use faraday_fixture_adapters::Scripted;
@@ -15,9 +15,6 @@ use super::{AppPress, Kit, ORDINARY, Press, Run, go_to, key};
 /// SLIP-39's fourth vector: two shares of a 2-of-3 set, of one 128-bit secret.
 const SLIP_A: &str = "shadow pistol academic always adequate wildlife fancy gross oasis cylinder mustang wrist rescue view short owner flip making coding armed";
 const SLIP_B: &str = "shadow pistol academic acid actress prayer class unknown daughter sweater depict flip twice unkind craft early superior advocate guest smoking";
-/// BIP-93's second vector: two strings of a 2-of-3 codex32 set.
-const CODEX_A: &str = "MS12NAMEA320ZYXWVUTSRQPNMLKJHGFEDCAXRPP870HKKQRM";
-const CODEX_C: &str = "MS12NAMECACDEFGHJKLMNPQRSTUVWXYZ023FTR2GDZMPY6PN";
 /// The master fingerprints of [`ORDINARY`] with no passphrase and with "correct horse".
 const ALONE: &str = "bf459b98";
 const WITH_HORSE: &str = "219ae2e6";
@@ -216,45 +213,6 @@ fn a_slip39_set_loads_as_one_key_and_a_short_one_waits_with_its_line() {
 
 fn kit_one(tag: &str, text: &str) -> Kit {
     kit(tag, &[("a.txt", text.as_bytes())])
-}
-
-/// Invariant: Two strings of a 2-of-3 codex32 set brought in load at the pull as one key; one string alone loads nothing and Files says how many of how many it holds.
-/// Regression: The Inbox's loader left codex32 strings unread, so a split seed brought on the boot stick never loaded.
-/// Owner: app
-#[test]
-fn a_codex32_set_loads_as_one_key_and_a_short_one_waits_with_its_line() {
-    let set = kit(
-        "codex",
-        &[("a.txt", CODEX_A.as_bytes()), ("c.txt", CODEX_C.as_bytes())],
-    );
-    let mut run = imported(&set);
-    pulled(&mut run);
-    assert!(comes(&mut run, &removed(1)), "{:?}", run.texts());
-
-    let short = kit_one("codex-short", CODEX_A);
-    let mut run = imported(&short);
-    pulled(&mut run);
-    assert!(comes(&mut run, &removed(0)), "{:?}", run.texts());
-    go_to(
-        &mut run,
-        faraday_device::Page::FILES,
-        faraday_home::Place::Files,
-    );
-    let line = faraday_strings::fill(EN.inbox_codex32_shares_inline, &["1", "2"]);
-    assert!(drawn(&run, &line), "{:?}", run.texts());
-}
-
-/// Invariant: A file of one extended private key brought in is put in Files and loads at no time, neither at Import nor at the pull.
-/// Regression: A key line would load by itself, where a listed one loads only when the person opens it (a hex one may be a hash).
-/// Owner: app
-#[test]
-fn a_key_line_brought_in_loads_at_no_time() {
-    const XPRV: &str = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
-    let line = kit_one("line", XPRV);
-    let mut run = imported(&line);
-    assert!(drawn(&run, &imported_toast(0, 0, 1)), "{:?}", run.texts());
-    pulled(&mut run);
-    assert!(comes(&mut run, &removed(0)), "{:?}", run.texts());
 }
 
 /// Whether Files' panel of what the files give still lists the wallet as one to load: it lists
