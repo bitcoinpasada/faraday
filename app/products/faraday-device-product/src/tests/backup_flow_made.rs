@@ -453,6 +453,36 @@ fn no_vault_holds_a_key(run: &Run) {
     assert_eq!(keys, vec![0; keys.len()]);
 }
 
+/// Whether the flow on the screen offers Cancel, on its bar or in the ⋮ menu.
+pub(super) fn cancel_offered(run: &mut Run) -> bool {
+    let cancel = |p: &Press| *p == flow(FlowPress::Cancel);
+    if run.draws_where(cancel) {
+        return true;
+    }
+    let more = Press::App(AppPress::More);
+    if !run.draws_where(|p| *p == more) {
+        return false;
+    }
+    run.touch(&more);
+    run.rest();
+    let offered = run.draws_where(cancel);
+    run.input(Input::Back);
+    run.rest();
+    offered
+}
+
+/// Invariant: A backup flow offers Cancel until its key is made, and none from then on: it ends only by finishing.
+/// Regression: Cancel was offered for a made key and took the flow away, so nothing was left to write its sticks or to release it, and its vaults said the backup was done.
+/// Owner: app
+#[test]
+fn a_flow_whose_key_is_made_offers_no_cancel() {
+    let mut run = ready(kept_secure_boot_in, 2);
+    assert!(cancel_offered(&mut run), "{:?}", run.texts());
+    forward(&mut run);
+    assert!(at_lock(&run), "{:?}", run.texts());
+    assert!(!cancel_offered(&mut run), "{:?}", run.texts());
+}
+
 /// Invariant: Cancel while the keys are being made ends the flow: the keys that come after go into no vault and no enrolment file waits in the Outbox.
 /// Regression: The answer of a making given up was taken by the flow begun after it, whose count of tickets started again from nothing.
 /// Owner: app
