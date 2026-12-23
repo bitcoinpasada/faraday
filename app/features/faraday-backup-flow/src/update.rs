@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Losses, Notice,
-    Onward, Public, Reach, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Losses,
+    Notice, Onward, Public, Reach, StepFlow, Steps, View, Width,
 };
 
 use faraday_kernel::shared::Changed;
@@ -340,7 +340,11 @@ impl StepFlow for BackupFlow {
                 self.step = self.next_after(Step::Sticks);
                 self.live.enter();
                 self.open_card(self.step);
-                Ok(fx)
+                // Sent as the press is, so that it waits for the stick as the press does.
+                Ok(match self.first_to_make(&cx.view) {
+                    Some(v) => fx.then(FlowMsg::Own(Own::Create(v))),
+                    None => fx,
+                })
             }
             // **Lock and write**: the lock is asked of the session; the step does not change
             // here, the carry moves it on to Write (`reset_for_lock`).

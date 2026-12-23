@@ -65,7 +65,7 @@ fn a_wrong_file_for_a_vault_not_known_yet_offers_the_ways_on() {
 }
 
 /// A stick named at Bring in the sticks.
-fn bound(label: &str) -> Bound {
+pub(super) fn bound(label: &str) -> Bound {
     Bound {
         label: Text::of(label),
         make: StickMake::default(),
