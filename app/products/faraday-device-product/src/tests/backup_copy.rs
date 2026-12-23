@@ -7,7 +7,7 @@ use faraday_port::event::Input;
 use faraday_present::FlowPress;
 use faraday_strings::EN;
 
-use super::{Run, back_up, back_up_continue, back_ups_plan_at, has, understood};
+use super::{ORDINARY, Run, back_up, back_up_continue, back_ups_plan_at, has, understood};
 use crate::{AppPress, Press};
 
 /// The last word of the key the wallet is made from, drawn just above Show the seed.
@@ -158,5 +158,90 @@ fn show_the_seedqr_takes_the_shown_words_off_the_screen() {
         !run.texts().iter().any(|t| t == LAST),
         "the words are off the screen: {:?}",
         run.texts()
+    );
+}
+
+/// Invariant: Check my copy ends by a press on the last word's pill: the copy typed back is compared at once and found to match.
+/// Regression: The pill took the word and nothing compared the copy, so on a screen with no Space or Enter the check never ended.
+/// Owner: app
+#[test]
+fn the_last_words_pill_ends_check_my_copy() {
+    let mut run = on_the_copy();
+    run.watch_text();
+    let check = back_up_continue();
+    run.scroll_to(&check);
+    run.touch(&check);
+    run.rest();
+    // All of the last word but its end, which is typed by its pill.
+    let short = ORDINARY
+        .strip_suffix("ial")
+        .expect("the last word is crucial");
+    for c in short.chars() {
+        run.input(Input::Key(faraday_port::event::Key::Char(c)));
+    }
+    run.rest();
+    let matches = |run: &mut Run| {
+        run.page_lines()
+            .iter()
+            .any(|t| EN.copy_check_your_copy.starts_with(t.as_str()))
+    };
+    assert!(!matches(&mut run), "not compared before the last word");
+    let pill = back_up(FlowPress::Own(faraday_backup::Press::CopyPick(0)));
+    run.bring_where(|p| *p == pill);
+    run.rest();
+    assert!(matches(&mut run), "{:?}", run.page_lines());
+}
+
+/// Invariant: Check my copy with a box emptied and its word typed at the end says that the box is empty and keeps the words; the word typed in its box and the one at the end erased, the copy matches.
+/// Regression: The check stopped with nothing said, so a person whose copy is right could not tell why it did not end.
+/// Owner: app
+#[test]
+fn an_empty_box_of_the_copy_is_said() {
+    use faraday_port::event::Key;
+    let mut run = on_the_copy();
+    run.watch_text();
+    let check = back_up_continue();
+    run.scroll_to(&check);
+    run.touch(&check);
+    run.rest();
+    let keys = |run: &mut Run, text: &str| {
+        for c in text.chars() {
+            run.input(Input::Key(Key::Char(c)));
+        }
+        run.rest();
+    };
+    let press = |run: &mut Run, key: Key, times: usize| {
+        for _ in 0..times {
+            run.input(Input::Key(key));
+        }
+        run.rest();
+    };
+    let (first, last) = ("leader", "crucial");
+    keys(
+        &mut run,
+        ORDINARY.strip_suffix(last).expect("the last word"),
+    );
+    // The first word erased from its end, and typed after the eleventh.
+    press(&mut run, Key::Home, 1);
+    press(&mut run, Key::Right, first.len());
+    press(&mut run, Key::Backspace, first.len());
+    press(&mut run, Key::End, 1);
+    keys(&mut run, last);
+    keys(&mut run, first);
+    let empty = faraday_strings::fill(EN.forms_word_box_empty, &["1"]);
+    let lines = run.page_lines();
+    assert!(lines.contains(&empty), "{lines:?}");
+    // The word at the end goes, with the Space after it, and is typed in its box.
+    press(&mut run, Key::Backspace, first.len() + 1);
+    press(&mut run, Key::Home, 1);
+    keys(&mut run, first);
+    press(&mut run, Key::Char(' '), 1);
+    let lines = run.page_lines();
+    assert!(!lines.contains(&empty), "{lines:?}");
+    assert!(
+        lines
+            .iter()
+            .any(|t| EN.copy_check_your_copy.starts_with(t.as_str())),
+        "{lines:?}"
     );
 }

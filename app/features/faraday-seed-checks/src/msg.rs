@@ -39,21 +39,16 @@ pub enum Own {
     /// withheld.
     #[withheld]
     Key(Field, Typed),
-    /// Open the flow: My seed makes my wallet, or its Check a multisig setup form; `on_keys` when
-    /// the words are typed on an on-screen keyboard.
+    /// Open the flow: My seed makes my wallet, or its Check a multisig setup form.
     Begin {
         /// Whether the flow opens on the multisig setup form.
         for_check: bool,
-        /// Whether the words are typed on an on-screen keyboard.
-        on_keys: bool,
     },
     /// Open the flow on the words of a Files file (`None` when the file holds no BIP-39 seed).
     #[withheld]
     OpenFile {
         /// The words of the file, if it holds a seed.
         words: Option<SecretText>,
-        /// Whether the words are typed on an on-screen keyboard.
-        on_keys: bool,
     },
     /// Files' Check a backup, on a file of seed words or one share: its bytes are asked for, and
     /// the flow opens on them.

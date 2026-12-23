@@ -68,6 +68,7 @@ impl Worded for Refusal {
             Refusal::Practice => Line::Fixed(EN.practice_refused),
             Refusal::SetNeedsVault => Line::Fixed(EN.c32_set_needs_vault),
             Refusal::OtherKeyOrder => Line::Fixed(EN.plan_store_other_key_order),
+            Refusal::StringDiffers => Line::Fixed(EN.c32_not_the_keys),
             Refusal::PlansDiffer => Line::Fixed(EN.backup_plans_differ),
             Refusal::UnlockFirst => Line::Fixed(EN.backup_flow_unlock_first),
             Refusal::PastLock => Line::Fixed(EN.backup_flow_past_lock),
@@ -648,7 +649,9 @@ impl crate::BackUp {
             } else {
                 EN.copy_check_passphrase_matches
             }))),
-            Some(Found::Differs(line)) => blocks.push(Block::Refused(Shown::plain(line))),
+            Some(Found::Differs(line) | Found::Refused(line)) => {
+                blocks.push(Block::Refused(Shown::plain(line)))
+            }
             None => {}
         }
         blocks.extend(self.copy_after(of, view));

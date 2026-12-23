@@ -26,8 +26,6 @@ pub const CARD_COUNTS: [u8; 2] = [12, 24];
 pub enum Note {
     /// A die has six faces: another number was typed.
     DieHasSix,
-    /// Every entry needed is in.
-    NoMoreNeeded,
     /// The card was drawn already.
     CardAlreadyDrawn,
     /// Done pressed with entries still to come: how many are in and how many are needed.
@@ -965,38 +963,6 @@ impl State {
     /// Whether a press lands in the flip accumulator: Coins, or Dice in its Flip mode.
     fn flip_active(&self) -> bool {
         matches!(self.source(), Source::Coins) || self.by_die()
-    }
-
-    /// Whether the box takes `c`: a die's face for dice or for flips read from a die, H, T, 1
-    /// or 0 for coin flips.
-    pub fn typable(&self, c: char) -> bool {
-        match self.source() {
-            Source::Dice => ('1'..='6').contains(&c),
-            Source::Coins => matches!(c, '0' | '1' | 'h' | 'H' | 't' | 'T'),
-            Source::Hex => c.is_ascii_hexdigit(),
-            Source::Cards | Source::Device | Source::SeedXor | Source::Camera | Source::Mix => {
-                false
-            }
-        }
-    }
-
-    /// A character typed into the box, taken at once as the entry it names. One the source does
-    /// not take is left out.
-    pub fn type_char(&mut self, c: char) {
-        if !self.typable(c) {
-            return;
-        }
-        let (have, need) = self.progress();
-        if have >= need {
-            self.note = Some(Note::NoMoreNeeded);
-            return;
-        }
-        match (self.source(), c) {
-            (Source::Dice, _) => self.roll(c as u8 - b'0'),
-            (Source::Hex, _) => self.hex_digit(c),
-            (_, '1' | 'h' | 'H') => self.flip(true),
-            _ => self.flip(false),
-        }
     }
 
     /// A card's rank, then its suit, makes a draw.
