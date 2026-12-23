@@ -514,6 +514,15 @@ impl Msg {
         ))
     }
 
+    /// Resume on the row of a backup left on its own: the wallet's, or with `wallet` false the
+    /// key's from Tools, is shown on its step, and its page opens.
+    #[must_use]
+    pub fn resume_left(wallet: bool) -> Msg {
+        Msg::BackupFlow(faraday_kernel::FlowMsg::Own(
+            faraday_backup_flow::Own::ShowLeft(wallet),
+        ))
+    }
+
     /// A public key of Files was chosen to restore its GPG key from its paperkey: the backup flow
     /// that restores it is shown, its unfinished one or a new one, and opens its page.
     #[must_use]

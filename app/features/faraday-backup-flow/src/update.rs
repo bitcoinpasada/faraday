@@ -619,6 +619,13 @@ impl BackupFlow {
             }
             return fx.out(Out::Open);
         }
+        if let Own::ShowLeft(wallet) = m {
+            // A write under way stays on show.
+            if self.live.writing.is_none() {
+                self.show_left(wallet);
+            }
+            return fx.out(Out::Open);
+        }
         // A copy gone from its stick is a fact, not a press: taken whatever the step and under a
         // write, here and in the flows beside, with one note where a written slot is undone.
         let gone = match &m {
@@ -709,6 +716,7 @@ impl BackupFlow {
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
+            | Own::ShowLeft(_)
             | Own::Wallet(_)
             | Own::Plan { .. }
             | Own::BackUpBegun { .. }
@@ -861,6 +869,7 @@ fn gated(m: &Own) -> Gated {
         | Own::UseAnother
         | Own::Begin(_)
         | Own::Resume(..)
+        | Own::ShowLeft(_)
         | Own::Restore(_)
         | Own::RestoreRead(..)
         | Own::Line(_)
