@@ -367,7 +367,7 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
         out.push_str(&text!("wsealed\t{v}\t{}\n", &*list(&seeds)));
     }
     for (v, marks) in &w.put {
-        let marks: Vec<Text> = marks.iter().map(|&s| Text::num(s as u64)).collect();
+        let marks: Vec<Text> = marks.iter().map(|s| text!("{s}")).collect();
         out.push_str(&text!("wput\t{v}\t{}\n", &*list(&marks)));
     }
     if w.pieces {
@@ -537,7 +537,7 @@ pub(crate) fn read_line(
             Ok(v) => {
                 let marks = marks.split(',').filter_map(|x| x.parse().ok()).collect();
                 let part = part(wallet);
-                let of = if *kind == "wput" {
+                let of = if kind == "wput" {
                     &mut part.put
                 } else {
                     &mut part.sealed
