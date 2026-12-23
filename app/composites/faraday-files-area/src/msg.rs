@@ -135,6 +135,8 @@ pub enum Msg {
     /// The vault owner's answer to the unlock asked with this ticket (`Top::UnlockAnswered`): the
     /// import is told, by the name it read the file as. Dropped for any other ticket.
     UnlockAnswered(Ticket, faraday_kernel::feature::UnlockAnswer),
+    /// The import's last vault is open and what it holds was loaded or left.
+    ImportLanded,
     /// Keys may load: the seeds of these files, by the names Import read them as.
     AfterPull(Vec<Text>),
     /// The visit's last stick went, with the Inbox files its Import and load brought: they load,
@@ -249,10 +251,11 @@ pub enum Out {
     /// Restore a GPG key's Scan the public key was filed: the parent opens its restore, or the
     /// sheet again where Faraday does not restore it.
     PublicKeyFiled(FileId),
-    /// A wallet was made of a seed or an account key: the wallets page has it open when it is next
+    /// A wallet was made of a seed or an account key, or came with the boot import: the wallets page has it open when it is next
     /// shown.
     WalletMade(faraday_kernel::WalletId),
-    /// A file's Load loaded its key: the parent shows the wallets.
+    /// A file's Load loaded its key, or the boot import ended with wallets loaded: the parent shows
+    /// the wallets.
     KeyLoaded,
     /// A stick came in and the visit is what Files shows: the parent shows the Files page.
     Show,

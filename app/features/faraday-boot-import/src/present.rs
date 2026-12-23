@@ -295,7 +295,7 @@ impl Present for BootImport {
                 sheet: None,
             };
         };
-        if let Some(vault) = state.offered() {
+        if let Some(vault) = state.asked_for() {
             let size = import
                 .files
                 .iter()

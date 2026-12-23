@@ -474,18 +474,24 @@ impl Loader {
     /// it read the file as. An answer of any other ticket (an ask since replaced, or ended by a
     /// lock) is dropped.
     pub(crate) fn answered(&mut self, ticket: Ticket, answer: UnlockAnswer) -> Effects<Msg, Out> {
-        if !self.unlock_ask.take(ticket) {
+        if !self.unlock_ask.awaits(ticket) {
             return Effects::none();
         }
-        let Some(file) = self.unlock_file.take() else {
+        let Some(file) = self.unlock_file else {
             return Effects::none();
         };
+        // The vault's Load sheet is up: the ask stays out for the `Opened` that follows.
+        if !matches!(answer, UnlockAnswer::Offers) {
+            self.unlock_ask.forget();
+            self.unlock_file = None;
+        }
         let Some(came) = self.held.iter().find(|h| h.file == file) else {
             return Effects::none();
         };
         let name = came.asked.clone();
         let told = match answer {
             UnlockAnswer::Opened => faraday_boot_import::Msg::Unlocked(name),
+            UnlockAnswer::Offers => faraday_boot_import::Msg::Offers(name),
             UnlockAnswer::Wrong => {
                 faraday_boot_import::Msg::NotUnlocked(name, faraday_boot_import::Declined::Wrong)
             }

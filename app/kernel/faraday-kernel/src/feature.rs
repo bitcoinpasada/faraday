@@ -134,6 +134,9 @@ pub use faraday_text::Text as UnlockName;
 pub enum UnlockAnswer {
     /// The vault is open.
     Opened,
+    /// The vault is open and what it holds is offered to load, over the page shown: `Opened`
+    /// follows once that sheet is gone. Only the import is told it.
+    Offers,
     /// The passphrase is wrong: the vault stays locked.
     Wrong,
     /// The try ended with nothing to say of the vault: another unlock was under way, the page

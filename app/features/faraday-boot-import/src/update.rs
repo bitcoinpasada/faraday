@@ -73,7 +73,7 @@ fn go_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
 
 /// Whether the vault offered may be unlocked: a vault waits and keys may load.
 fn submit_refusal(state: &State, view: &View<'_>) -> Option<Refusal> {
-    if state.offered().is_none() {
+    if state.asked_for().is_none() {
         return Some(Refusal::NoVault);
     }
     if !matches!(view.facts.selftest, SelfTest::Passed) {
@@ -108,7 +108,16 @@ impl Feature for BootImport {
             Msg::Key(key) => typed(state, key, cx),
             Msg::Read(reading, answer) => read(state, &reading, answer, cx),
             Msg::Codes(reading, answer) => codes(state, &reading, answer, cx),
-            Msg::Unlocked(name) => unlocked(state, &name),
+            Msg::Unlocked(name) => {
+                let was = state.open();
+                let fx = unlocked(state, &name);
+                if was && !state.open() {
+                    fx.out(Out::Landed)
+                } else {
+                    fx
+                }
+            }
+            Msg::Offers(name) => offers(state, &name),
             Msg::NotUnlocked(name, why) => not_unlocked(state, &name, why),
             Msg::Memory(reading, free) => memory(state, &reading, free, cx),
             Msg::Dropped(stick, name) => dropped(state, &stick, &name, cx),
@@ -185,6 +194,7 @@ impl Feature for BootImport {
             | Msg::Dropped(..)
             | Msg::Reopen
             | Msg::Unlocked(_)
+            | Msg::Offers(_)
             | Msg::NotUnlocked(..) => None,
         }
     }
@@ -383,7 +393,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Fx {
         Press::Submit => submit(state),
         Press::Cancel => {
             clear_pass(state, cx);
-            match state.offered().cloned() {
+            match state.asked_for().cloned() {
                 Some(name) => unlocked(state, &name),
                 None => Effects::none(),
             }
@@ -725,7 +735,7 @@ fn finish(state: &mut State, cx: &Ctx<'_>) -> Fx {
 
 /// The vault offered is unlocked with the passphrase typed.
 fn submit(state: &mut State) -> Fx {
-    let Some(vault) = state.offered().cloned() else {
+    let Some(vault) = state.asked_for().cloned() else {
         return Effects::none();
     };
     let Some(import) = state.import.as_mut() else {
@@ -776,6 +786,20 @@ fn not_unlocked(state: &mut State, name: &Text, why: Declined) -> Fx {
     Effects::none()
 }
 
+/// The vault offered is open and its Load sheet is up: its field is done with, and the next
+/// vault's waits.
+fn offers(state: &mut State, name: &Text) -> Fx {
+    if state.offered() != Some(name) {
+        return Effects::none();
+    }
+    if let Some(import) = state.import.as_mut() {
+        import.trying = false;
+        import.error = None;
+        import.loading = true;
+    }
+    Effects::none()
+}
+
 /// The vault was unlocked: it is no longer offered.
 fn unlocked(state: &mut State, name: &Text) -> Fx {
     if state.offered() != Some(name) {
@@ -787,6 +811,7 @@ fn unlocked(state: &mut State, name: &Text) -> Fx {
     {
         names.remove(0);
         import.trying = false;
+        import.loading = false;
         import.error = None;
         if names.is_empty() {
             state.import = None;

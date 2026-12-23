@@ -104,6 +104,7 @@ fn boot_out(out: faraday_boot_import::Out) -> Route<Msg, Out> {
         B::Listed => Route::To(Msg::ImportListed),
         B::Later => Route::Up(Out::Home),
         B::Ended => Route::Drop,
+        B::Landed => Route::To(Msg::ImportLanded),
         B::Unlock(unlock) => Route::To(Msg::Unlock(unlock)),
         B::Brought(brought) => Route::To(Msg::Brought(brought)),
         B::LoadAfterPull(names) => Route::To(Msg::AfterPull(names)),
@@ -431,7 +432,12 @@ impl Feature for Files {
                 state.menus.spend = open;
                 Effects::none()
             }
-            Msg::Brought(brought) => state.loader.brought(brought),
+            Msg::Brought(brought) => {
+                let held = cx.view.session.wallets().iter().map(|w| w.id);
+                state.wallets_before = (!brought.vaults.is_empty()).then(|| held.collect());
+                state.loader.brought(brought)
+            }
+            Msg::ImportLanded => landed(state, cx),
             Msg::AfterPull(names) => state.loader.after_pull(&names, &cx.view),
             Msg::VisitPulled { load, for_key } => {
                 let for_key = for_key.then(|| std::mem::take(&mut state.key_for));
@@ -780,6 +786,7 @@ impl Feature for Files {
             | Msg::VisitLoad(_)
             | Msg::First(_)
             | Msg::ImportListed
+            | Msg::ImportLanded
             | Msg::Unlock(_)
             | Msg::UnlockAnswered(..)
             | Msg::Put(..)
@@ -1010,6 +1017,33 @@ fn read(
         Err(words) => d.why = Some(words),
     }
     Effects::none()
+}
+
+/// The import is over with its last vault open: the wallets page comes up on the first wallet it
+/// loaded that a key held signs for, else the first it loaded (`main`'s `unlock_landed`). With none
+/// loaded, or a wallet's own sheet up, the page stays.
+fn landed(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Some(before) = state.wallets_before.take() else {
+        return Effects::none();
+    };
+    if state.loader.sheet().is_some() {
+        return Effects::none();
+    }
+    let session = cx.view.session;
+    let signs = |w: &&faraday_kernel::shared::session::WalletView| {
+        let mut prints = w.policy.keys().iter().filter_map(|k| k.fingerprint());
+        prints.any(|f| session.keys().position_of(f.0).is_some())
+    };
+    let loaded = || {
+        let all = session.wallets().iter();
+        all.filter(|w| !before.contains(&w.id))
+    };
+    match loaded().find(signs).or_else(|| loaded().next()) {
+        Some(wallet) => Effects::none()
+            .out(Out::WalletMade(wallet.id))
+            .out(Out::KeyLoaded),
+        None => Effects::none(),
+    }
 }
 
 /// A key while the Rename popup is up: its characters go into the name, Enter renames, Escape

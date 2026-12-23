@@ -105,7 +105,34 @@ fn settle(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     };
     fx.and(covered(state, cx))
         .and(unlock_left(state))
+        .and(import_offered(state))
         .and(crate::room::ask(state))
+}
+
+/// The Load sheet of the vault the import opened is gone, however it went: the import is told the
+/// vault is open, and goes on to its next.
+fn import_offered(state: &mut State) -> Effects<Msg, Out> {
+    match state.import_offers {
+        Some(vault) if !state.contents.load_sheet_of(vault) => {
+            state.import_offers = None;
+            import_answered(state, faraday_kernel::feature::UnlockAnswer::Opened)
+        }
+        Some(_) | None => Effects::none(),
+    }
+}
+
+/// The import's ask is answered and over; one a lock ended says nothing.
+fn import_answered(
+    state: &mut State,
+    answer: faraday_kernel::feature::UnlockAnswer,
+) -> Effects<Msg, Out> {
+    match state.import_ask.take().filter(|_| state.import_live.live()) {
+        Some((ticket, _)) => {
+            state.import_live.forget();
+            Effects::none().out(Out::UnlockAnswered(ticket, answer))
+        }
+        None => Effects::none(),
+    }
 }
 
 /// Unlock, asked for by a page that waits for the vault (`unlock_back`), ended with the vault
@@ -254,6 +281,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             Msg::UnlockAsked(ticket, file, name, passphrase) => {
                 // A second ask replaces the first: the answer of the first is never sent.
                 state.import_ask = Some((ticket, file));
+                state.import_offers = None;
                 let _ = state.import_live.begin();
                 Vaults::update(
                     state,
@@ -1658,8 +1686,15 @@ fn opened_vault(
     // The vault kept is shown: Unlock ends in its contents (`mod.rs:1212`). A backup
     // flow's unlock ends on the flow's card, with nothing offered over it: the vault has its tab,
     // so View contents shows it. So does one that goes back to the page that asked for the vault.
+    // The import's stays on the page the import is on, with what the vault holds offered over it.
+    let imported = state
+        .import_ask
+        .filter(|(_, asked)| *asked == from && state.import_live.live());
     let fx = if back || crate::flow_unlock::asks(state, from) {
         fx.and(keep_tab(state, cx))
+    } else if imported.is_some() {
+        let fx = fx.and(keep_tab(state, cx));
+        fx.and(offer_imported(state, cx))
     } else {
         fx.and(show_contents(state, cx))
     };
@@ -1678,17 +1713,25 @@ fn opened_vault(
         Some(tool) => fx.and(tile_opens(state, tool, cx)),
         None => fx,
     };
-    // The import asked for this file: it is told the vault is open.
-    let fx = match state.import_ask.filter(|_| state.import_live.live()) {
-        Some((ticket, asked)) if asked == from => {
-            state.import_ask = None;
-            state.import_live.forget();
+    // The import asked for this file: it is told the vault is open, and first that its Load sheet
+    // is up, where it is, so its next vault waits for it (`main`'s `import_unlocked`).
+    let offered = state.open.each().last().map(|o| o.id);
+    let fx = match (
+        imported,
+        offered.filter(|v| state.contents.load_sheet_of(*v)),
+    ) {
+        (Some((ticket, _)), Some(vault)) => {
+            state.import_offers = Some(vault);
             fx.out(Out::UnlockAnswered(
                 ticket,
-                faraday_kernel::feature::UnlockAnswer::Opened,
+                faraday_kernel::feature::UnlockAnswer::Offers,
             ))
         }
-        Some(_) | None => fx,
+        (Some(_), None) => fx.and(import_answered(
+            state,
+            faraday_kernel::feature::UnlockAnswer::Opened,
+        )),
+        (None, _) => fx,
     };
     // A backup flow asked for this file: it is told which vault is open.
     let fx = fx.and(crate::flow_unlock::opened(state, from));
@@ -1778,6 +1821,18 @@ fn keep_tab(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Contents(faraday_vault_contents::Msg::OpenAside(id, name)),
         cx,
     )
+}
+
+/// What the vault open last holds is offered to load, over the page the import is on.
+fn offer_imported(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    match state.open.each().last().map(|o| o.id) {
+        Some(id) => Vaults::update(
+            state,
+            Msg::Contents(faraday_vault_contents::Msg::OfferImported(id)),
+            cx,
+        ),
+        None => Effects::none(),
+    }
 }
 
 /// The vault open last has its tab and its page up.

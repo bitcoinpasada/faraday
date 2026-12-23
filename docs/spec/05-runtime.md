@@ -305,6 +305,7 @@ pub enum Top {
     UnlockAsked(Ticket, FileId, UnlockName, UnlockText),
     /// How that unlock ended (opened, wrong passphrase, or another refusal in words): the Files
     /// area takes it through `Root::unlock_answered`'s message, only for the ticket it has out.
+    /// `Offers` comes before `Opened` where the vault's Load sheet is up, with the same ticket.
     UnlockAnswered(Ticket, UnlockAnswer),
     /// A vault file's line in Files (Unlock, View contents, Load wallet with keys): the file, its
     /// name and the ask, a small enum the vault owner matches once. `Root::vault_file`'s messages

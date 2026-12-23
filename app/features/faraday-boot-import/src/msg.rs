@@ -33,6 +33,9 @@ pub enum Msg {
     Codes(Reading, Result<Codes, Failure>),
     /// The vault the import offered was unlocked: the next is offered.
     Unlocked(Text),
+    /// That vault is open and what it holds is offered to load: nothing of the import is shown
+    /// until `Unlocked` says the offer is over.
+    Offers(Text),
     /// The vault owner left the vault of this name locked: the page says why under its field, and
     /// the vault is offered again.
     NotUnlocked(Text, Declined),
@@ -158,6 +161,8 @@ pub enum Out {
     LoadAfterPull(Vec<Text>),
     /// The import is over: nothing waits.
     Ended,
+    /// The import ended with its last vault open: the wallets it loaded are gone to.
+    Landed,
 }
 
 /// What a press on this feature's page sends.

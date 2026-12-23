@@ -683,7 +683,7 @@ impl BackupFlow {
                     Words::of(s, view.facts.medium).noun(),
                     s,
                 )),
-                UnlockAnswer::Opened | UnlockAnswer::Ended => None,
+                UnlockAnswer::Opened | UnlockAnswer::Offers | UnlockAnswer::Ended => None,
             },
             (_, Some((w, file))) if *w == v => Some(Text::fill(
                 s.backup_flow_not_this_vault,
