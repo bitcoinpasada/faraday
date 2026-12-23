@@ -1,4 +1,5 @@
-//! The application kernel's derive crate: `Message`, `Public` and `AtLock` (03 §1, §2.3, §3).
+//! The application kernel's derive crate: `Message`, `Public`, `AtLock` and `CarryValue` (03 §1, §2.3,
+//! §3; 05 §7.3).
 //!
 //! The derives read the item's name, generics and where clause from the token stream (the
 //! workspace takes no outside dependency, so there is no `syn`) and write impls from the fields
@@ -20,6 +21,8 @@ use proc_macro::{Delimiter, TokenStream, TokenTree};
 struct Field {
     name: Option<String>,
     lock: Option<String>,
+    /// Its `#[carry(..)]` mark.
+    carry: Option<String>,
     /// The field's type as written.
     ty: String,
 }
@@ -34,6 +37,8 @@ enum Shape {
 struct Variant {
     name: String,
     withheld: bool,
+    /// A `carry` mark on the variant itself, which says nothing the derive knows.
+    carry: Option<String>,
     shape: Shape,
 }
 
@@ -50,6 +55,28 @@ struct Item {
     args: String,
     wher: String,
     body: Body,
+    /// The item's own `#[carry(..)]` mark.
+    carry: Option<String>,
+}
+
+/// The impls a derive wrote. A derive whose text is no Rust, or whose item it could not read, fails
+/// the build at the item and never writes nothing (05 R28).
+fn written(derive: &str, item: &Item, code: &str) -> TokenStream {
+    let failed = |why: &str| {
+        format!(
+            "compile_error!(\"{derive} on `{}`: {why} (05 R28)\");",
+            item.name
+        )
+        .parse()
+        .unwrap_or_default()
+    };
+    if item.name.is_empty() {
+        return failed("the derive reads structs and enums alone");
+    }
+    match code.parse::<TokenStream>() {
+        Ok(out) if !out.is_empty() => out,
+        _ => failed("the derive could not write its impl"),
+    }
 }
 
 /// The text of an attribute group's inside, such as `lock(kept)`, without spaces.
@@ -147,12 +174,31 @@ fn pieces(body: TokenStream) -> Vec<Piece> {
     out
 }
 
-fn lock_mark(attrs: &[String]) -> Option<String> {
+/// What the attribute that opens with `name` (`lock(`, `carry(`) says, if there is one.
+fn mark(attrs: &[String], name: &str) -> Option<String> {
     attrs.iter().find_map(|a| {
-        a.strip_prefix("lock(")
+        a.strip_prefix(name)
             .and_then(|r| r.strip_suffix(')'))
             .map(String::from)
     })
+}
+
+/// What the `carry` attribute among `attrs` says inside its brackets. One in another form (a bare
+/// `carry`, `carry = ".."`) or a second one is given back as it is written, which no reader of the
+/// mark knows, so the derive refuses it.
+fn carry_mark(attrs: &[String]) -> Option<String> {
+    let mut all = attrs.iter().filter(|a| {
+        a.strip_prefix("carry")
+            .is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == ':'))
+    });
+    let first = all.next()?;
+    if let Some(second) = all.next() {
+        return Some(format!("{first} {second}"));
+    }
+    let inside = first
+        .strip_prefix("carry(")
+        .and_then(|r| r.strip_suffix(')'));
+    Some(inside.unwrap_or(first).to_string())
 }
 
 /// The type of a field from the tokens after its attributes: past the name and its `:` in a
@@ -191,7 +237,8 @@ fn fields(body: TokenStream, named: bool) -> Vec<Field> {
         };
         out.push(Field {
             name,
-            lock: lock_mark(&piece.attrs),
+            lock: mark(&piece.attrs, "lock("),
+            carry: carry_mark(&piece.attrs),
             ty: field_type(&piece.toks, named),
         });
     }
@@ -212,6 +259,7 @@ fn variants(body: TokenStream) -> Vec<Variant> {
         .filter_map(|p| {
             Some(Variant {
                 withheld: p.attrs.iter().any(|a| a == "withheld"),
+                carry: carry_mark(&p.attrs),
                 name: p.name?,
                 shape: shape_of(p.group),
             })
@@ -332,7 +380,13 @@ fn parse(input: TokenStream) -> Item {
     let mut it = input.into_iter().peekable();
     let mut name = String::new();
     let mut is_enum = false;
+    let mut outer: Vec<String> = Vec::new();
     while let Some(t) = it.next() {
+        if let TokenTree::Group(g) = &t
+            && g.delimiter() == Delimiter::Bracket
+        {
+            outer.push(attr_text(g));
+        }
         if let TokenTree::Ident(i) = &t {
             let s = i.to_string();
             if s == "struct" || s == "enum" {
@@ -433,6 +487,7 @@ fn parse(input: TokenStream) -> Item {
         args: args.join(", "),
         wher: wher.trim().trim_end_matches(',').to_string(),
         body,
+        carry: carry_mark(&outer),
     }
 }
 
@@ -525,7 +580,7 @@ pub fn message(input: TokenStream) -> TokenStream {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{ {shown} }}
         }}"
     );
-    code.parse().unwrap_or_default()
+    written("Message", &item, &code)
 }
 
 /// A pattern that matches the variant whatever it holds.
@@ -585,7 +640,7 @@ pub fn public(input: TokenStream) -> TokenStream {
             fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {{ {shown} }}
         }}"
     );
-    code.parse().unwrap_or_default()
+    written("Public", &item, &code)
 }
 
 /// `#[derive(AtLock)]`: `holds`, `hide` and `at_lock` from each field's `#[lock(..)]` mark
@@ -624,7 +679,7 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
         }
     }
     if !errors.is_empty() {
-        return errors.parse().unwrap_or_default();
+        return written("AtLock", &item, &errors);
     }
     let mut holds = String::from(
         "let mut h = ::faraday_kernel::Holds { kept: false, typed: false, session: false, asks_first: ::faraday_kernel::Losses::NONE, holds_idle_off: false };",
@@ -671,5 +726,184 @@ pub fn at_lock(input: TokenStream) -> TokenStream {
             fn lost_by_move(&self) -> ::faraday_kernel::Losses {{ {moved} l }}
         }}"
     );
-    code.parse().unwrap_or_default()
+    written("AtLock", &item, &code)
+}
+
+/// The writes of a shape's fields, bound `f0`, `f1`..; a skipped field is not written.
+fn carry_puts(shape: &Shape) -> String {
+    let (Shape::Tuple(fs) | Shape::Named(fs)) = shape else {
+        return String::new();
+    };
+    fs.iter()
+        .enumerate()
+        .map(|(n, f)| match f.carry {
+            Some(_) => format!("let _ = f{n};"),
+            None => format!("::faraday_kernel::CarryField::put(f{n}, out);"),
+        })
+        .collect()
+}
+
+/// `path` built from what is read, field by field in the order declared.
+fn carry_takes(path: &str, shape: &Shape) -> String {
+    let (Shape::Tuple(fs) | Shape::Named(fs)) = shape else {
+        return path.to_string();
+    };
+    let reads: String = fs
+        .iter()
+        .enumerate()
+        .map(|(n, f)| match f.carry {
+            Some(_) => format!("let f{n}: {} = ::core::default::Default::default();", f.ty),
+            None => format!(
+                "let f{n} = <{} as ::faraday_kernel::CarryField>::take(bytes)?;",
+                f.ty
+            ),
+        })
+        .collect();
+    format!("{{ {reads} {} }}", rebuild(path, shape, &|b| b.to_string()))
+}
+
+/// `#[derive(CarryValue)]`: a record a lock carries, and the `CarryField` that lets one stand
+/// inside another (05 §7.3, R28). The fields are written in the order they are declared, an enum's
+/// variant as its place in one byte first, and a struct with no field as one byte. A field marked
+/// `#[carry(skip)]` is not carried and comes back as its default. `#[carry(check = name)]` on the
+/// item names its own `fn name(self) -> Option<Self>`, which a record read must pass.
+#[proc_macro_derive(CarryValue, attributes(carry))]
+pub fn carry_value(input: TokenStream) -> TokenStream {
+    let item = parse(input);
+    let mut errors = String::new();
+    let mut refuse = |why: &str| {
+        errors.push_str(&format!(
+            "compile_error!(\"CarryValue on `{}`: {why} (05 R28)\");",
+            item.name
+        ));
+    };
+    let check = match item.carry.as_deref() {
+        None => String::new(),
+        Some(said) => match said.strip_prefix("check=") {
+            Some(name) => format!(".and_then(Self::{name})"),
+            None => {
+                refuse("the item's mark is `carry(check = name)`");
+                String::new()
+            }
+        },
+    };
+    let shapes: Vec<&Shape> = match &item.body {
+        Body::Struct(shape) => vec![shape],
+        Body::Enum(vs) => vs.iter().map(|v| &v.shape).collect(),
+    };
+    for shape in &shapes {
+        if let Shape::Tuple(fs) | Shape::Named(fs) = shape
+            && fs
+                .iter()
+                .any(|f| f.carry.as_deref().is_some_and(|c| c != "skip"))
+        {
+            refuse("a field's mark is `carry(skip)`");
+        }
+    }
+    if let Body::Enum(vs) = &item.body
+        && vs.iter().any(|v| v.carry.is_some())
+    {
+        refuse("a variant takes no `carry` mark");
+    }
+    let (put, take) = match &item.body {
+        Body::Struct(Shape::Unit) => (
+            String::from("out.push(1);"),
+            String::from(
+                "match <u8 as ::faraday_kernel::CarryField>::take(bytes)? { 1 => ::core::option::Option::Some(Self), _ => ::core::option::Option::None }",
+            ),
+        ),
+        Body::Struct(shape) => (
+            match_self(&item, true, &|_, _, shape| carry_puts(shape)),
+            format!(
+                "::core::option::Option::Some({})",
+                carry_takes("Self", shape)
+            ),
+        ),
+        Body::Enum(vs) => {
+            if vs.is_empty() || vs.len() > 256 {
+                refuse("an enum has from 1 to 256 variants");
+            }
+            let tag = |name: &str| vs.iter().position(|v| v.name == name).unwrap_or_default();
+            let arms: String = vs
+                .iter()
+                .enumerate()
+                .map(|(n, v)| {
+                    let path = format!("Self::{}", v.name);
+                    format!(
+                        "{n} => ::core::option::Option::Some({}),",
+                        carry_takes(&path, &v.shape)
+                    )
+                })
+                .collect();
+            (
+                match_self(&item, true, &|_, name, shape| {
+                    format!("out.push({}); {}", tag(name), carry_puts(shape))
+                }),
+                format!(
+                    "match <u8 as ::faraday_kernel::CarryField>::take(bytes)? {{ {arms} _ => ::core::option::Option::None }}"
+                ),
+            )
+        }
+    };
+    if !errors.is_empty() {
+        return written("CarryValue", &item, &errors);
+    }
+    let field = item.header("::faraday_kernel::CarryField", "");
+    let value = item.header("::faraday_kernel::CarryValue", "");
+    let code = format!(
+        "{field} {{
+            fn put(&self, out: &mut ::std::vec::Vec<u8>) {{ {put} }}
+            fn take(bytes: &mut &[u8]) -> ::core::option::Option<Self> {{
+                let read: ::core::option::Option<Self> = {{ {take} }};
+                read{check}
+            }}
+        }}
+        {value} {{
+            fn encode(&self) -> ::faraday_kernel::__private::Bytes {{
+                let mut out = ::std::vec::Vec::new();
+                ::faraday_kernel::CarryField::put(self, &mut out);
+                ::faraday_kernel::__private::Bytes::new(out)
+            }}
+            fn decode(bytes: &[u8]) -> ::core::option::Option<Self> {{
+                let mut left = bytes;
+                let read = <Self as ::faraday_kernel::CarryField>::take(&mut left)?;
+                left.is_empty().then_some(read)
+            }}
+        }}"
+    );
+    written("CarryValue", &item, &code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::carry_mark;
+
+    fn read(attrs: &[&str]) -> Option<String> {
+        carry_mark(&attrs.iter().map(|a| (*a).to_string()).collect::<Vec<_>>())
+    }
+
+    /// Invariant: A `carry` mark is read in its own form alone; in any other, or given twice, it is none the derive knows, never no mark at all.
+    /// Regression: `#[carry]` or `#[carry = "skip"]` was passed over in silence and the field it stands on was written across the lock.
+    /// Owner: app
+    #[test]
+    fn a_carry_mark_in_another_form_is_not_passed_over() {
+        assert_eq!(read(&["carry(skip)"]).as_deref(), Some("skip"));
+        assert_eq!(
+            read(&["carry(check=sound)"]).as_deref(),
+            Some("check=sound")
+        );
+        assert_eq!(read(&["lock(public)", "carrying"]), None);
+        for wrong in [
+            &["carry"][..],
+            &["carry=\"skip\""],
+            &["carry[skip]"],
+            &["carry(skip)", "carry(skip)"],
+        ] {
+            let said = read(wrong);
+            assert!(
+                said.is_some_and(|s| s != "skip" && !s.starts_with("check=")),
+                "{wrong:?}"
+            );
+        }
+    }
 }

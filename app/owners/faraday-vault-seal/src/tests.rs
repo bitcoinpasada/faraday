@@ -304,6 +304,58 @@ fn a_refused_put_lets_a_lock_go_on_and_keeps_a_vault_the_card_locked() {
     }
 }
 
+/// Invariant: a Lock pressed while one vault is sealed alone waits for that seal and is answered when it ends: it goes on where the file is put; where the put is refused, a Lock stops with the vault open and its changes, and a Lock without saving that named the vault lets it go and locks.
+/// Regression: the Lock was lost with the seal, or the Lock without saving stopped at the vault its sheet had named (main 320ab235d).
+/// Owner: app
+#[test]
+fn a_lock_pressed_while_one_vault_is_sealed_is_done_when_the_seal_ends() {
+    let view = TestView::device().with_seeded();
+    let cx = view.ctx();
+    for (put, saving) in [(true, true), (false, true), (false, false)] {
+        let mut store = OpenVaults::default();
+        let mut target = open(&mut store, &made_file(7), true);
+        let mut state = State::new(Outcomes::default());
+        assert!(run::begin_one(&mut state, &mut store, target.clone(), &cx).is_some());
+        let Next::Job(work) = run::drawn(&mut state, &mut store, Ok(fresh()), &cx) else {
+            unreachable!("a job");
+        };
+        target.named = !saving;
+        let begun = run::begin_lock(
+            &mut state,
+            &mut store,
+            vec![target.clone()],
+            saving,
+            false,
+            close(),
+            &cx,
+        );
+        assert!(matches!(begun, Next::Nothing), "the seal ends first");
+        let done = crate::msg::Done {
+            sealed: work.job.run(test_compute()),
+            id: work.id,
+            name: work.name,
+        };
+        let _ = run::sealed(&mut state, &mut store, done, &cx);
+        let taken = put.then(|| Text::of("a.kdbx"));
+        let next = run::put(&mut state, &mut store, taken, &cx);
+        let how = &state.outcomes()[0].how;
+        match (put, saving) {
+            (true, _) => {
+                assert!(matches!(next, Next::Finish(id) if id == close()));
+                assert!(matches!(how, How::Sealed { .. }));
+            }
+            (false, true) => {
+                assert!(matches!(next, Next::Stop(id, _) if id == close()));
+                assert!(store.rekeyed(target.id));
+            }
+            (false, false) => {
+                assert!(matches!(next, Next::Finish(id) if id == close()));
+                assert_eq!(*how, How::Lost(Why::Failed));
+            }
+        }
+    }
+}
+
 /// Invariant: what a lock did with each vault is carried and read back once in the next build; an entry that does not read (a count of 0, a cut name) is dropped, never half read.
 /// Regression: the Locked sheet told nothing of a vault whose changes a lock lost.
 /// Owner: app
@@ -367,10 +419,20 @@ fn what_the_lock_did_is_carried_once() {
     let good = next.last().encode();
     let bytes = good.expose();
     assert!(Outcomes::decode(&bytes[..bytes.len() - 1]).is_none());
-    let mut zero = bytes.clone();
-    let count_at = 4 + "a.kdbx".len() + 1;
-    zero[count_at..count_at + 8].fill(0);
-    assert!(Outcomes::decode(&zero).is_none());
+    let sealed = |count| {
+        Outcomes(vec![crate::Outcome {
+            id: None,
+            name: Text::of("a.kdbx"),
+            how: How::Sealed {
+                count,
+                digest: [7; 32],
+                step_dropped: false,
+            },
+            kept: None,
+        }])
+    };
+    assert!(Outcomes::decode(sealed(1).encode().expose()).is_some());
+    assert!(Outcomes::decode(sealed(0).encode().expose()).is_none());
 }
 
 /// Invariant: an edit taken back leaves a vault unchanged: a key file made and unmade is closed unwritten, with no draw and no new file.

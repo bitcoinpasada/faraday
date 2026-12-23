@@ -61,3 +61,31 @@ fn the_counts_lay_the_vaults_out_by_the_first_rule() {
     }
     assert_eq!(f.step, Step::Where);
 }
+
+/// Invariant: A count changed after the person placed a vault leaves every vault where it was put: a new vault goes on its own stick by the first rule beside what that stick holds, a new stick holds a copy of the last vault, and lowering takes away only the last.
+/// Regression: Each press of a count laid every vault out again, so the sticks the person had chosen were lost.
+/// Owner: app
+#[test]
+fn a_count_keeps_the_layout_the_person_made() {
+    let v = TestView::device();
+    let cx = v.ctx();
+    let mut f = BackupFlow::new(Kind::Gpg);
+    for m in [
+        Own::Sticks(true),
+        Own::Vaults(true),
+        // Vault 1 on the last stick, in place of Vault 2.
+        Own::Chip(0, Some(0)),
+        Own::PutOn(2, true),
+        Own::TakeOff(2, 1),
+    ] {
+        let _ = f.own(m, &cx);
+    }
+    assert_eq!(f.plan.places, vec![vec![0], vec![1], vec![0]]);
+    let _ = f.own(Own::Vaults(true), &cx);
+    assert_eq!(f.plan.places, vec![vec![0], vec![1], vec![0, 2]]);
+    let _ = f.own(Own::Sticks(true), &cx);
+    assert_eq!(f.plan.places, vec![vec![0], vec![1], vec![0, 2], vec![2]]);
+    let _ = f.own(Own::Sticks(false), &cx);
+    let _ = f.own(Own::Vaults(false), &cx);
+    assert_eq!(f.plan.places, vec![vec![0], vec![1], vec![0]]);
+}

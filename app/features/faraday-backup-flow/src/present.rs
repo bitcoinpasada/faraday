@@ -197,7 +197,7 @@ impl BackupFlow {
                     Style::Tonal,
                     edit_offer(
                         Press::Destroyed(p),
-                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
+                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p)),
                     ),
                     false,
                 ));
@@ -270,6 +270,11 @@ impl BackupFlow {
             Ok(()) => self.plan_press(press),
             Err(edit::Declined::KeyLost) => {
                 Offered::Refused(own(press), refused(&Refusal::KeyLost))
+            }
+            // Once the key is made; before, a count at one stick is at its end.
+            Err(edit::Declined::AtMinimum) if self.made => {
+                let fewest = Refusal::AtLeast(self.kind.min_places());
+                Offered::Refused(own(press), refused(&fewest))
             }
             Err(_) => Offered::No,
         };
@@ -409,7 +414,7 @@ impl BackupFlow {
                     Style::Tonal,
                     edit_offer(
                         Press::Destroyed(p),
-                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
+                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p)),
                     ),
                     false,
                 ));
@@ -1020,6 +1025,8 @@ impl BackupFlow {
     /// What a stick refused, or a write stopped, says: `label` is the stick's.
     fn problem_line(&self, s: &Strings, medium: Medium, p: &Problem, label: &str) -> Text {
         let m = Words::of(s, medium).noun();
+        let asked = self.write_slot().and_then(|k| self.slots.get(k));
+        let asked = asked.map_or_else(Text::new, |at| self.target_name(s, medium, &at.target));
         match p {
             Problem::Boot => Text::fill(s.backup_flow_boot_part, &[m]),
             Problem::NotFat => Text::fill(s.backup_flow_not_fat, &[m, m]),
@@ -1064,6 +1071,10 @@ impl BackupFlow {
                 &[m, &self.target_name(s, medium, t)],
             ),
             Problem::NotChecked => Text::fill(s.backup_flow_not_checked, &[label]),
+            Problem::Owes(Some(file)) => Text::fill(s.backup_flow_owes, &[file, &asked]),
+            Problem::Owes(None) => Text::fill(s.backup_flow_owes_public, &[&asked]),
+            Problem::FileGone(n) => Text::fill(s.backup_flow_file_gone, &[n]),
+            Problem::Nothing => Text::fill(s.backup_flow_nothing, &[&asked]),
             Problem::NoReadBack(n) => Text::fill(s.backup_flow_no_read_back, &[n, label]),
             Problem::NameTaken(n) => Text::fill(s.backup_flow_name_taken, &[n]),
             Problem::Pulled => Text::of(s.backup_flow_pulled),
@@ -1098,8 +1109,15 @@ impl BackupFlow {
                 s.backup_flow_insert,
                 &[&name],
             ))));
-            if let Ok(sends) = self.sends(k, view) {
-                blocks.push(Block::Rows(
+            match self.sends(k, view) {
+                // No stick helps: said before one is put in, as after.
+                Err(p @ (Problem::Owes(_) | Problem::FileGone(_) | Problem::Nothing))
+                    if self.live.problem.is_none() && self.live.reading.is_none() =>
+                {
+                    blocks.push(lost(self.problem_line(s, medium, &p, "")));
+                }
+                Err(_) => {}
+                Ok(sends) => blocks.push(Block::Rows(
                     sends
                         .iter()
                         .map(|f| {
@@ -1109,7 +1127,7 @@ impl BackupFlow {
                             )
                         })
                         .collect(),
-                ));
+                )),
             }
         }
         let reading = self.live.reading.as_ref();

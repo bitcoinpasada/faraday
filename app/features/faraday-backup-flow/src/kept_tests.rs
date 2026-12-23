@@ -1,5 +1,5 @@
-//! Backing up a key: what a flow keeps across a lock and what a receipt keeps of a write. Both
-//! are read back from a stick or from the carry, so every malformed input is refused.
+//! Backing up a key: what a flow keeps across a lock. It is read back from the carry, so every
+//! malformed input is refused.
 
 use faraday_app_test::{TestView, seen};
 use faraday_bip::policy::WalletId;
@@ -15,8 +15,8 @@ use crate::flow_tests::{reading, writing};
 use crate::holds::{HOLDS, Holds};
 use crate::kept::{self, KEPT, Kept};
 use crate::kind::{Kind, Step};
-use crate::receipt::{Receipt, ReceiptFile};
-use crate::sticks::{Bound, Confirm, Pick, Sealed, Subject, Written};
+use crate::plan::{PublicOn, Target, VaultPlan};
+use crate::sticks::{Bound, Confirm, Pick, Sealed, Slot, Subject, VaultRead, Written};
 use crate::wallet::{Again, ReadBack, SeedKept, WalletPart};
 
 fn t(s: &str) -> Text {
@@ -82,6 +82,57 @@ fn made() -> BackupFlow {
     f
 }
 
+/// [`made`] with every field a kept flow has set to something other than its default.
+fn every_field() -> BackupFlow {
+    let mut f = made();
+    f.public = vec![t("pub.asc")];
+    f.plan.places = vec![vec![0, 1], vec![0]];
+    f.plan.vaults.push(VaultPlan {
+        existing: true,
+        file: None,
+        salt: None,
+        len: 9000,
+        from: Some((1, t("found.kdbx"))),
+        trying: Some(t("tried.kdbx")),
+    });
+    f.plan.vaults[0].len = 33_153;
+    f.plan.together = vec![0];
+    f.plan.joined = vec![(1, 0, 1)];
+    f.plan.place_files = vec![1, 1];
+    f.plan.files = true;
+    f.plan.public = true;
+    f.plan.public_at = 1;
+    f.plan.public_on = PublicOn::Own;
+    f.plan.public_stick = Some(Target::PlaceFiles(1));
+    // The second place's stick was put off for the boot stick, and is not read yet.
+    f.slots[1].bound = None;
+    f.slots[1].boot = true;
+    f.slots[1].later = true;
+    if let Some(b) = f.slots[0].bound.as_mut() {
+        b.vaults = vec![VaultRead {
+            name: t("vault.fvault"),
+            len: 12,
+            sha: [3; 32],
+        }];
+        b.picks.push((1, Pick::New));
+    }
+    for target in [
+        Target::PlaceFiles(1),
+        Target::Another(1, None, 1),
+        Target::Files,
+        Target::Public,
+    ] {
+        f.slots.push(Slot::new(target));
+    }
+    f.sealing.push(Sealed {
+        vault: 1,
+        name: t("found.kdbx"),
+        len: 9000,
+        sha: [8; 32],
+    });
+    f
+}
+
 fn text_of(flows: &[&BackupFlow]) -> String {
     kept::encode(flows).as_str().to_owned()
 }
@@ -99,12 +150,12 @@ fn read(body: &str) -> (Vec<BackupFlow>, usize) {
     decode(body.as_bytes())
 }
 
-/// Invariant: A flow read back from the kept state is the flow that was kept: its step, plan, made key, sealed copies and, for each stick, what was read and what was written.
+/// Invariant: A flow read back from the kept state is the flow that was kept: its step, every field of its plan, the made key, its public files, the sealed copies and, for each stick, what was read, what was written and whether the boot stick is to take it.
 /// Regression: A line of the flow is left out of the encoding or read into the wrong field, so a lock loses a stick's written files and the key is written twice or not at all.
 /// Owner: app
 #[test]
 fn a_flow_reads_back_as_it_was_kept() {
-    let f = made();
+    let f = every_field();
     let (flows, dropped) = read(&text_of(&[&f]));
     assert_eq!(dropped, 0);
     let [g] = &flows[..] else { panic!("one flow") };
@@ -114,49 +165,9 @@ fn a_flow_reads_back_as_it_was_kept() {
     assert_eq!(g.subject, f.subject);
     assert_eq!(g.sealing, f.sealing);
     assert_eq!(g.made_in, f.made_in);
+    assert_eq!(g.public, f.public);
     assert!(g.made && g.on_screen);
     assert_eq!(g.live.open, Some(Step::Write));
-}
-
-/// Invariant: A state of another version, or one with no version line, is dropped whole and counted as one drop; an empty state drops nothing.
-/// Regression: A flow kept by another version is read with this version's lines, so a stick's written files are taken for another field's.
-/// Owner: app
-#[test]
-fn another_version_drops_every_flow() {
-    let body = text_of(&[&made()]);
-    let other = body.replacen("version\t3", "version\t2", 1);
-    assert_eq!(read(&other).1, 1);
-    assert!(read(&other).0.is_empty());
-    let none = body.replacen("version\t3\n", "", 1);
-    assert_eq!(read(&none).1, 1);
-    let (flows, dropped) = read("");
-    assert_eq!((flows.len(), dropped), (0, 0));
-    for bytes in [other.as_bytes(), &[0xff, 0xfe][..]] {
-        let kept = <Kept as faraday_kernel::CarryValue>::decode(bytes).expect("an entry is taken");
-        let (flow, dropped) = flow_of(&kept);
-        assert!(flow.is_none());
-        assert_eq!(dropped, 1);
-    }
-}
-
-/// Invariant: A line that does not read spoils only its own flow; the flows around it are kept.
-/// Regression: One bad line drops every flow kept, or is skipped and leaves a flow half read.
-/// Owner: app
-#[test]
-fn a_bad_line_spoils_only_its_flow() {
-    let a = made();
-    let b = key();
-    let mut body = text_of(&[&a]);
-    let second = text_of(&[&b]).replacen("version\t3\n", "", 1);
-    body.push_str(&second);
-    let spoiled = format!("{body}wfile\t0\tname\tnot-hex\n");
-    // The bad line is the last, so the second flow is the one spoiled.
-    let (flows, dropped) = read(&spoiled);
-    assert_eq!((flows.len(), dropped), (1, 1));
-    assert_eq!(flows[0].step, Step::Write);
-    let unknown = body.replacen("plan\t", "nonsense\t", 1);
-    let (flows, dropped) = read(&unknown);
-    assert_eq!((flows.len(), dropped), (1, 1));
 }
 
 /// Invariant: The limits hold: a place past 10000, a stick past 20000, a vault past the most a plan may hold, and a joined place past 10000 are refused; the last one inside the limit reads.
@@ -299,12 +310,15 @@ fn a_made_key_is_repaired_not_dropped() {
     assert_eq!(flows[0].step, Step::Write);
 }
 
-/// Invariant: Whatever bytes come off a stick, reading them never panics: every prefix of a kept state, every line cut short and bytes that are not text read as a flow or are dropped.
+/// Invariant: Whatever bytes come off a stick, reading them never panics: every prefix of a kept state with a key's flow and a wallet's, every line cut short and bytes that are not text read as a flow or are dropped.
 /// Regression: A truncated state indexes past a line's fields or a place's list and the device stops.
 /// Owner: app
 #[test]
 fn no_malformed_state_panics() {
-    let body = text_of(&[&made()]);
+    let view = TestView::device();
+    let c = view.ctx().compute;
+    let decode = |bytes: &[u8]| kept::decode(bytes, &[], c);
+    let body = text_of(&[&every_field(), &wallet_made()]);
     for end in 0..body.len() {
         let _ = decode(&body.as_bytes()[..end]);
     }
@@ -328,6 +342,11 @@ pub(crate) fn wallet_made() -> BackupFlow {
     let mut f = made();
     f.kind = Kind::Wallet;
     f.setup = true;
+    // The first stick holds its vault and the public file.
+    if let Some(on) = f.slots[0].written.as_mut() {
+        on.files.push((t("vault.fvault"), [3; 32]));
+    }
+    f.public = vec![t("a.asc")];
     let mut w = WalletPart::blank();
     w.checksum = Some(t("qwer1234"));
     w.id = Some(WalletId::from_hex(&"ab".repeat(32)).expect("hex").to_hex());
@@ -344,6 +363,9 @@ pub(crate) fn wallet_made() -> BackupFlow {
     w.shape.splits = true;
     w.shape.vaults = 2;
     w.shape.seed_alone_fails = true;
+    w.shape.text_files = true;
+    w.shape.silent = true;
+    w.shares = vec![Some(t("0011223344556677")), None];
     w.shape.seeds = vec![
         SeedKept {
             name: t("0a1b2c3d"),
@@ -357,7 +379,7 @@ pub(crate) fn wallet_made() -> BackupFlow {
             here: false,
             passphrase: true,
             shares: true,
-            electrum: false,
+            electrum: true,
         },
     ];
     w.readback = vec![
@@ -380,7 +402,7 @@ pub(crate) fn wallet_made() -> BackupFlow {
     // The checklist's marks Back up handed over at its Lock and write.
     w.marks = crate::Marked {
         printed: true,
-        shown: false,
+        shown: true,
         envelopes: true,
         typed: vec![0],
         scanned: vec![0],
@@ -420,6 +442,7 @@ fn a_wallet_backup_made_and_unwritten_is_carried_and_finished_after_the_lock() {
         (&want.id, &want.name, &want.held)
     );
     assert_eq!((&w.base, &w.sealed), (&want.base, &want.sealed));
+    assert_eq!((&w.same, &w.shares), (&want.same, &want.shares));
     assert_eq!((&w.before, &w.others), (&want.before, &want.others));
     assert!(w.shape == want.shape);
     assert!(w.pieces && w.readback == want.readback && w.again == want.again);
@@ -482,6 +505,8 @@ fn an_electrum_seeds_plan_is_its_own_words_after_the_lock() {
             base: Vec::new(),
             shares: Vec::new(),
             opens: Vec::new(),
+            public: Vec::new(),
+            seed_files: Vec::new(),
             marks: crate::Marked::default(),
         },
         faraday_app_test::test_compute(),
@@ -542,12 +567,12 @@ fn every_backup_in_progress_is_carried_across_a_lock() {
     assert_eq!(h.expect("reads").beside.len(), 1);
 }
 
-fn carry_of(body: &str) -> Carried {
+fn carry_of(body: impl AsRef<[u8]>) -> Carried {
     Carried::from_carry(
         Carry {
             inbox: Vec::new(),
             outbox: Vec::new(),
-            kept: vec![(t(KEPT_NAME), Bytes::new(body.as_bytes().to_vec()))],
+            kept: vec![(t(KEPT_NAME), Bytes::new(body.as_ref().to_vec()))],
         },
         false,
     )
@@ -556,35 +581,39 @@ fn carry_of(body: &str) -> Carried {
 
 const KEPT_NAME: &str = "backup_flow.kept";
 
-/// Invariant: A kept backup that cannot be read is dropped alone, the others are kept, and the person is told once ("a kept backup did not read and was dropped"), however many were dropped.
+/// Invariant: A kept backup with a line that cannot be read, or one no version wrote, is dropped alone, the others before and after it are kept, and the person is told once ("a kept backup did not read and was dropped"), however many were dropped.
 /// Regression: One bad flow takes the good ones with it, or each dropped flow raises its own notice, or none does and a backup is gone unsaid.
 /// Owner: app
 #[test]
 fn a_backup_that_cannot_be_carried_is_named_in_one_notice() {
     let bad = "flow\tgpg\t0\t0\t0\t\t\t0\nplan\tnot a number\t\t0\t0\tp\n";
+    let unknown = "flow\tsb\t0\t0\t0\t\t\t0\nnonsense\t1\n";
     let good = text_of(&[&made(), &wallet_made()]);
+    let second = good.rfind("flow\t").expect("the wallet's flow");
+    let (first, rest) = good.split_at(second);
     let v = TestView::device();
     let cx = v.ctx();
-    let (f, fx) = <BackupFlow as StepFlow>::start(&mut carry_of(&format!("{good}{bad}{bad}")), &cx);
+    let (f, fx) =
+        <BackupFlow as StepFlow>::start(&mut carry_of(format!("{first}{bad}{rest}{unknown}")), &cx);
     assert_eq!((f.beside.len(), f.step), (1, Step::Write));
+    assert!(f.beside[0].kind.is_wallet(), "the flow after the bad one");
     assert_eq!(seen(fx).notes.len(), 1);
     let (_, fx) = <BackupFlow as StepFlow>::start(&mut carry_of(&good), &cx);
     assert!(seen(fx).notes.is_empty());
 }
 
-/// Invariant: An entry that cannot be read (another version, or not text) starts the flow as if there were none, says once that a kept backup was dropped (as `main` did), and leaves no entry to a later start (R22); nothing carried, or an empty entry, says nothing.
+/// Invariant: An entry that cannot be read (another version, no version, or not text) starts the flow as if there were none, says once that a kept backup was dropped (as `main` did), and leaves no entry to a later start (R22); nothing carried, or an empty entry, says nothing.
 /// Regression: A state of another version is half read into a flow that is not the person's, or is dropped unsaid, or a start with nothing carried is told a backup was dropped.
 /// Owner: app
 #[test]
 fn an_entry_that_cannot_be_read_starts_a_fresh_flow() {
     let v = TestView::device();
     let cx = v.ctx();
+    let kept = text_of(&[&made()]);
     for body in [
-        &format!(
-            "version\t2\nflow\tgpg\t{}\t1\t0\tab12\tAlice\t1\n",
-            Step::Make.n()
-        ),
-        "\u{1}",
+        kept.replacen("version\t3", "version\t2", 1).into_bytes(),
+        kept.replacen("version\t3\n", "", 1).into_bytes(),
+        vec![0xff, 0xfe],
     ] {
         let mut carried = carry_of(body);
         let (f, fx) = <BackupFlow as StepFlow>::start(&mut carried, &cx);
@@ -653,7 +682,7 @@ fn a_wallet_flow_is_read_only_with_a_wallet_part_that_reads() {
     assert_eq!(
         read(&format!("{good}restore\t00\n")).1,
         1,
-        "a restore line spoils its flow"
+        "a public key to restore that is no certificate"
     );
 }
 
@@ -694,13 +723,15 @@ fn the_holds_outlive_a_flow_entry_that_does_not_read() {
     assert_eq!(holds.0.len(), 2);
 }
 
-/// Invariant: A hold line that does not read (a byte that is not text, a field short) costs only that hold: every other hold of the entry is kept.
+/// Invariant: A hold line that does not read (a field short, no key named) costs only that hold, and a byte that is not text none: every other hold of the entry is kept.
 /// Regression: One bad byte drops the whole holds entry, so every key that waited for its backup is released.
 /// Owner: app
 #[test]
 fn a_hold_line_that_is_not_text_costs_only_itself() {
     let mut body = b"gpg\taa\tone\t\t\n".to_vec();
     body.extend_from_slice(b"gpg\tbb\tbad\xff\t\t\n");
+    body.extend_from_slice(b"gpg\tdd\tshort\n");
+    body.extend_from_slice(b"gpg\t\tno id\t\t\n");
     body.extend_from_slice(b"gpg\tcc\ttwo\t\t\n");
     let mut carried = Carried::from_carry(
         Carry {
@@ -713,7 +744,7 @@ fn a_hold_line_that_is_not_text_costs_only_itself() {
     .0;
     let holds: Holds = carried.take(HOLDS).expect("the entry reads");
     let ids: Vec<&str> = holds.0.iter().map(|h| h.id.as_str()).collect();
-    assert!(ids.contains(&"aa") && ids.contains(&"cc"), "{ids:?}");
+    assert_eq!(ids, vec!["aa", "bb", "cc"]);
 }
 
 /// Invariant: A hold a flow that reads is the key of is not carried beside it, and a key whose copies are all written is carried no more.
@@ -772,74 +803,6 @@ fn a_lock_carries_the_flow_at_its_resume_card() {
     assert!(!body.contains("a.kdbx"));
     f.at_lock();
     assert!(!f.holds().typed && !f.holds().session);
-}
-
-/// Invariant: A lock that changes the mode carries no flow, as `main` kept nothing there.
-/// Regression: The flow's entry is marked for every mode and a made key's flow crosses Practice to real and back.
-/// Owner: app
-#[test]
-fn a_lock_that_changes_the_mode_carries_no_flow() {
-    let mut f = made();
-    let mut carried = Carried::empty();
-    StepFlow::carry(&mut f, &mut carried);
-    carried.keep_any_mode();
-    let none: Option<Kept> = carried.take(KEPT);
-    assert!(none.is_none());
-}
-
-fn receipt() -> Receipt {
-    Receipt {
-        label: t("STICK A"),
-        stick: t("AB12-CD34"),
-        time: Some(1000),
-        by_flow: true,
-        files: vec![
-            ReceiptFile {
-                name: t("a.asc"),
-                hash: [1; 32],
-                verified: true,
-                failure: None,
-            },
-            ReceiptFile {
-                name: t("b.asc"),
-                hash: [2; 32],
-                verified: false,
-                failure: Some(t("no room")),
-            },
-        ],
-    }
-}
-
-/// Invariant: A receipt reads back as it was kept, a field with a tab or line break in it cannot spill into another line, and a file is held only when written and matched under that name and those bytes.
-/// Regression: A file that failed its read-back counts as written, so the flow skips writing it again and the stick lacks it.
-/// Owner: app
-#[test]
-fn a_receipt_reads_back_and_holds_only_what_matched() {
-    let r = receipt();
-    assert_eq!(Receipt::decode(&r.encode()), Some(r.clone()));
-    assert!(r.holds("a.asc", &[1; 32]));
-    assert!(!r.holds("a.asc", &[2; 32]));
-    assert!(!r.holds("b.asc", &[2; 32]));
-    assert!(r.wrote("a.asc") && !r.wrote("b.asc") && !r.wrote("c.asc"));
-    let mut odd = receipt();
-    odd.label = t("A\tB\nC");
-    let back = Receipt::decode(&odd.encode()).expect("reads");
-    assert_eq!(back.label.as_str(), "A B C");
-    assert_eq!(back.files.len(), 2);
-}
-
-/// Invariant: Bytes that are no receipt read as none, and a file line that does not read is left out without losing the receipt.
-/// Regression: A damaged receipt panics, or a file line before the receipt line makes one.
-/// Owner: app
-#[test]
-fn a_damaged_receipt_reads_as_none_or_without_the_file() {
-    assert_eq!(Receipt::decode(b""), None);
-    assert_eq!(Receipt::decode(&[0xff, 0x00]), None);
-    let file = format!("file\tx\t{}\t1\t\n", "00".repeat(32));
-    assert_eq!(Receipt::decode(file.as_bytes()), None);
-    let body = format!("receipt\tL\t\tid\t0\nfile\tx\tzz\t1\t\n{file}");
-    let r = Receipt::decode(body.as_bytes()).expect("reads");
-    assert_eq!((r.time, r.files.len()), (None, 1));
 }
 
 /// Invariant: A made flow that is not done names the files it keeps for its writes (its vaults as sealed, its public files, each stick's other files), the flow shown and the ones beside it, and a flow not made or done names none; a lock still wipes the flow.
@@ -911,7 +874,7 @@ fn a_backup_under_way_is_what_a_move_would_lose() {
             outbox: Vec::new(),
             kept: vec![(
                 t("backup_flow.holds"),
-                Bytes::new(b"gpg\taa\tone\t\t\n".to_vec()),
+                Bytes::new(b"w\taa\tone\t0a1b2c3d\t\n".to_vec()),
             )],
         },
         false,

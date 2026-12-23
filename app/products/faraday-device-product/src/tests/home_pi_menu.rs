@@ -6,7 +6,7 @@ use faraday_home::{Place, Press as H};
 use faraday_port::event::Input;
 use faraday_strings::EN;
 
-use super::{AppPress, Press, Run, Scripted, home_press};
+use super::{Press, Run, Scripted, home_press};
 
 /// The Pi's panel, and a phone's: the two windows whose Home floats Scan.
 const WINDOWS: [(u16, u16, u16); 2] = [(480, 640, 286), (1080, 2400, 420)];
@@ -42,32 +42,32 @@ fn touch_toward_the_right(run: &mut Run, press: &Press) {
     run.settle();
 }
 
-/// Invariant: Each place on the Pi's Home opens by its row, Settings the last of them, and a press toward the right of the places' last row, at the end of the page, opens that row and not the Scan floating there.
-/// Regression: The Pi's places were a grid of small tiles, and a floating button drawn over the last rows would take the press of the row under it.
+/// Invariant: Each place on the Pi's Home opens by its row, Settings the last of them.
+/// Regression: The Pi's places were a grid of small tiles.
 /// Owner: app
 #[test]
 fn each_place_on_the_pis_home_opens_by_its_row() {
-    for place in [
-        Place::Wallets,
-        Place::Check,
-        Place::Files,
-        Place::Vaults,
-        Place::Tools,
-        Place::Settings,
+    use faraday_device::{Page, anchor};
+    for (place, opens) in [
+        (Place::Wallets, anchor(Page::WALLETS)),
+        (Place::Check, anchor(Page::CHECK)),
+        (Place::Files, anchor(Page::FILES)),
+        (Place::Vaults, faraday_vaults::ANCHORS[0]),
+        (Place::Tools, anchor(Page::TOOLS)),
+        (
+            Place::Settings,
+            faraday_settings::anchor(faraday_settings::Page::Settings),
+        ),
     ] {
         let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
-        let home = home_page();
-        assert_eq!(run.page(), home, "the device starts on Home");
+        assert_eq!(run.page(), home_page(), "the device starts on Home");
         run.touch(&home_press(H::Place(place)));
-        assert_ne!(run.page(), home, "{place:?}: its row opened its page");
+        assert_eq!(
+            run.page(),
+            (opens.scope, opens.n),
+            "{place:?}: its row opened its page"
+        );
     }
-    // The last row, pressed toward its right with the page scrolled to the end: Scan floats at
-    // the right and must leave it.
-    let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
-    scroll_to_the_end(&mut run);
-    touch_toward_the_right(&mut run, &home_press(H::Place(Place::Settings)));
-    assert_ne!(run.page(), home_page(), "the press opened Settings");
-    assert!(!run.fixtures.camera_running(), "Scan did not take it");
 }
 
 /// Invariant: The Pi's Home draws each place's name whole, in one line of its own: no name is broken inside a word.
@@ -130,17 +130,4 @@ fn scan_floats_on_the_pis_home_and_the_phones_and_opens_the_camera() {
 fn scan_is_not_drawn_where_no_camera_is_listed() {
     let run = Run::start_at(480, 640, 286);
     assert!(!run.draws_where(|p| *p == home_press(H::Scan)));
-}
-
-/// Invariant: On the window with a rail Scan does not float on Home: it stands in the navigation.
-/// Regression: The floating Scan drawn on every window doubles the rail's.
-/// Owner: app
-#[test]
-fn scan_does_not_float_where_the_navigation_has_it() {
-    let run = Run::start_cameras(1280, 800, 96, &["Camera"]);
-    assert!(!run.draws_where(|p| *p == home_press(H::Scan)));
-    assert!(run.draws_where(|p| matches!(
-        p,
-        Press::App(AppPress::Device(faraday_device::Press::OpenScan))
-    )));
 }

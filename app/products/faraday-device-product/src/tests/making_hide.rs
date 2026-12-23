@@ -3,17 +3,29 @@
 //! and the words made are off the screen, and they come back with no press once the check lets
 //! the device through or the person returns. Make a new wallet's Keys card and New key's
 //! Entries step draw the same making.
+//!
+//! A test here takes over a second in a debug build: it starts the whole app for each way to make
+//! a key and each window, and walks it press by press.
 
+use std::path::Path;
+
+use faraday_fixture_adapters::Fixtures;
 use faraday_key_making::Way;
+use faraday_port::bytes::Bytes;
 use faraday_port::event::{Input, Key};
+use faraday_port::storage::Carry;
+use faraday_runtime::Workers;
 use faraday_strings::EN;
+use faraday_text::Text;
 
 use faraday_create::Press as C;
 use faraday_key_making::Press as M;
 use faraday_present::FlowPress;
 
+use super::backup_flow_made::{answers_are_held, the_answer_comes, until};
 use super::create_dice_working::card_way;
-use super::dice_working::{SIZES, new_key_way};
+use super::dice_working::{SIZES, new_key_way, rolling};
+use super::lock_truth::press_lock;
 use super::{KeysPress, Run, create_press, held_capture};
 use crate::{AppPress, Press};
 
@@ -205,6 +217,51 @@ fn made() -> Vec<(&'static str, Run)> {
         }
     }
     out
+}
+
+/// Invariant: From the press on Lock, while a changed vault is still being sealed, the entry just made, the word being made, the word and Words so far are off the screen of New key's Entries; the lock then goes through.
+/// Regression: During a seal a Lock left on the screen the secrets of a page that has no eye to close, until the seal ended (main 6305debeb).
+/// Owner: app
+#[test]
+fn a_lock_takes_the_making_off_the_screen_while_its_seal_runs() {
+    let mut fixtures = Fixtures::device(Path::new(""));
+    fixtures.display_of(480, 640, 286);
+    fixtures.randomness([7; 32]);
+    let file = Bytes::new(faraday_testkit::test_vault().unwrap_or_default());
+    fixtures.carrying(Carry {
+        inbox: Vec::new(),
+        outbox: vec![(Text::of("test.kdbx"), file)],
+        kept: Vec::new(),
+    });
+    let mut run = Run::start_on(Workers::Threads, fixtures, 480, 640);
+    run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
+        faraday_home::Press::Place(faraday_home::Place::Vaults),
+    ))));
+    let mut run = rolling(super::changing_the_vault(run), Way::DiceWords);
+    run.typed(ROLLS);
+    run.rest();
+    assert!(bring_into_view(&mut run, "abandon"), "{:?}", run.texts());
+
+    answers_are_held();
+    press_lock(&mut run);
+    let lock = Press::App(AppPress::Device(faraday_device::Press::Power(
+        faraday_power::Press::Lock,
+    )));
+    if run.draws_where(|p| *p == lock) {
+        run.touch(&lock);
+        run.rest();
+    }
+    assert!(run.fixtures.kept().is_none(), "the seal still runs");
+    let now = seen(&mut run);
+    assert!(
+        !now.last && !now.strip && !now.word && !now.so_far,
+        "nothing of the entries is drawn: {:?}",
+        run.texts()
+    );
+    the_answer_comes();
+    until(&mut run, "the lock goes through", |run| {
+        run.fixtures.kept().is_some()
+    });
 }
 
 /// Invariant: The words made from entries on the screen are off the screen while a device that can capture it is held, on Make a new wallet's Keys card and on New key's Key step, and are drawn again with no press once it is let through; the page, shorter without them, may then stand a little above their end.

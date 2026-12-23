@@ -1,7 +1,7 @@
 # The runtime: the queue, the memo, the workers, the lock and the restart
 
 **Kind:** Spec
-**Open:** what this section's own **Open:** lines name: New key's Make on a system that gives no randomness (§1), the hand-written carry codecs (§7.3), and in §7.4 the checked wallets' carry entry, the Make a new wallet and Restore vault wait entry and what the vaults' seal at a lock still lacks. The runtime is built.
+**Open:** what this section's own **Open:** lines name: New key's Make on a system that gives no randomness (§1), the hand-written lists of tops (§7.3), and in §7.4 the Make a new wallet and Restore vault wait entry and what the vaults' seal at a lock still lacks. The runtime is built.
 
 This section gives the runtime (section 01, R1 to R5): the crate that owns the model, takes every
 event, dispatches every effect, runs the worker pool, keeps the memo and the last frame, and
@@ -219,7 +219,8 @@ pub enum Top {
     /// A hide of real risk begins or ends: the device check holds a device that can capture the
     /// screen (a sheet over the page is not one), or the idle warning's mask stands until the
     /// person returns. The device composite sends it when the answer changes; the runtime keeps
-    /// it as `Facts::hiding`, draws again at the change and clears it at a lock.
+    /// it as `Facts::hiding`, which it also sets itself while a lock or an end runs, and draws
+    /// again at the change.
     Hiding(bool),
     /// What an owner holds came, went or changed; broadcast as `Notice::Shared`.
     Shared(shared::Changed),
@@ -454,7 +455,9 @@ children (A21).
   broadcasts it, by its `Out`.
 - `Top::Hiding(on)` sets `Facts::hiding`: what a screen draws from entries on the screen (a key's
   making) reads it, draws none of it while it is set and draws it again with no press when it
-  falls (`docs/DESIGN.md` §4.3). It is not a notice: nothing is wiped.
+  falls (`docs/DESIGN.md` §4.3). It is not a notice: nothing is wiped. The runtime sets it from
+  the first step of a lock or an end too, however long a seal runs, and where the lock stops it is
+  the app's last word again.
 - `Notice::Hide` follows `Top::Hide` and the start of a lock. After each top state's `notice`, the
   runtime calls its `AtLock::hide` (section 03 §2.4).
 - `Notice::LockStopped` follows a `Close` answered as stopped (§7.2 step 3), to every top state.
@@ -1041,8 +1044,13 @@ pub trait FilesOwner: Feature {
   read by the kernel's codec; a feature does not write its own byte layout for a carried record. The
   runtime does not name its top states one by one in five places: the list of tops is declared
   once (a derive over the root's `Tops`), and a derive crate that parses tokens by hand fails the
-  build when its expansion would give no impl, not silently. **Open:** 23 hand-written `impl CarryValue` (each an `encode` and `decode`) stand in the apps, and no derive writes them (`faraday-kernel-derive` derives `Message`, `Public` and `AtLock` only); the five hand-written lists of tops and the derive crates' silent
-  expansions are not changed.
+  build when its expansion would give no impl, not silently. Built: `#[derive(CarryValue)]`
+  (`faraday-kernel-derive`) writes a record from its fields through the kernel's `CarryField`; a
+  record reads whole or not at all, and one with a rule of its own names it (`#[carry(check = ..)]`).
+  Written by hand are the records that must give what they can of an entry that does not read whole,
+  since to drop it would release a key (`session.held-keys`, `backup_flow.holds`), and the backup flow's and the backups list's own. A derive
+  that cannot write its impl fails the build at the item. **Open:** the five hand-written lists of
+  tops, and the backup flow's and the backups list's records on the derive.
 
 ### 7.4 What each feature carries
 
@@ -1055,6 +1063,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 | Inbox files | the session | the files of kinds that cannot hold a secret; the others are dropped at the lock (inventory `features/files-inbox.md`); a sheet (`faraday-sheet 1`) and a PDF are carried whatever their text, as `main` carries them; a picture is kept when its codes, read as a scan for a file reads them, are at least one file and all of them of kinds that cannot hold a secret (`main`'s `picture_holds`: a wallet, a wallet's share, an account key, a PSBT, a transaction, a signed message or a PGP key, in one code or in parts the picture holds all of; an on-chain address or a payment request beside them adds nothing), and no code the search found was left unread (`main` passed over such a code); a picture of an address, a payment request, a silent payments address, a Lightning node's id or a Krux code alone, and one over 8 megapixels, is dropped. The search does not see a code none of whose three corner squares shows, a symbol other than a QR code, a later frame of an animated PNG or words written beside a code. What is kept is told from the bytes when the picture is put, and its SHA-256 is carried beside the Inbox as the `session.public-pictures` entry, so the next process keeps it without reading its codes again | the session |
 | Outbox files and their secret marks | the session | every file waiting to go to a stick, each let in held or as a public file said by kind (R21a), vaults sealed at this lock among them; a plain secret the person held to take away (F129) stays, its mark carried beside the Outbox as the `session.secret-out` entry, the SHA-256 of each such file and never its name, so a reused name does not keep it; it crosses every later lock until it is written to a stick (inventory `features/lock.md`) | the session |
 | held keys, `first`, `session.held-keys` | the session | the identities (a hash of public values) of the keys the session holds for their backup (keygen's `Hold`), a version line then one line of hex each, at most 1024, kept whether the key is here or not; a line that is not 64 hex digits is dropped alone, and an unknown version is read, not dropped (dropping would release the holds). Built: this part of `main`'s `backup-gate` (`features/lock.md`, "Held keys"). Not here: the backup flows' subjects (GPG, Secure Boot, wallet) and the wallet flows' held lists are the backup flow's own entry (`backup_flow.holds`, next row). Not `any_mode`: `main` kept nothing at a lock that changes the mode | the session: a key typed in again with a carried identity is held again, and a lock carries the hold again until `Release` |
+| checked wallets, `session.checked-wallets` | the session | the id of each wallet whose check passed since power-on (a hash of its descriptor, in hex), never the descriptor; an id that does not read is dropped | the session: a wallet added again with one of these ids reads checked |
 | vault summaries | the vault owner | seal counts, what was sealed or failed, a memory step not raised (`features/vault-seal.md`) | the vault owner; the lock feature's Locked sheet reads them through `vaults::Read` |
 | vault files on sticks, `vaults.on_stick` | the vault owner | the SHA-256 of each vault file the stick visit wrote to or read from a stick, with that stick's label, newest last, at most 256 (`main`'s receipt and `vault-from`) | the vault owner, which reads each open vault's standing from it (`vaults::Read::standings`) |
 | settings, `any_mode` | the settings owner | the person's choices, the clock's offset and whether it was checked (`features/settings-time.md`) | the settings owner |
@@ -1078,7 +1087,7 @@ through `StepFlow::carry`, which the kernel's blanket impl forwards (03 §9.1).
 **Built:** the vault owner's seal at a lock (`faraday-vault-seal`, driven by `faraday-vaults` for the runtime's `Close`): every changed open vault is sealed one at a time on the heavy lane (`Job::seal`) from one session `Draw`, the file goes to the Outbox over the copy the vault was opened from (`PutOutboxOver`, the copy told by its SHA-256, replaced in the same change and only after the seal's file read back whole) and over nothing else, any other file of its name keeping it and the seal going under the first name free in the Outbox and the Inbox, the vault closes when the Outbox has it, `Close` is answered when the last is met, and what became of each vault (sealed with its count and digest, closed unwritten, lost and why) is carried as `vault-seal.sealed`; a lock the person asked for stops at a vault it cannot seal (no seed, a short or refused draw, a full or unwritable vault, memory, a refused put) with it open, and the Lock sheet names a vault past the ceiling and the seals waiting for randomness; an idle lock lets such a vault go, or stops for memory after sealing again without a new memory step.
 **Built since:** the `vault-summaries` entry carries each vault's highest seal count seen with its file's SHA-256, raised at every unlock and every seal, and an unlock of an older copy asks **Open this copy?** (09, `faraday-vault-unlock`); the passphrase and memory dialogs and the lock of one vault after them (09, `faraday-vault-contents`). The plan's `PLAN_ANSWERS` and `seals` lines are written and read (`faraday-vault-seal`, `plan.rs`; `faraday_plan::text::with_seals`). **Open:** the memory check before a seal (`seal_refusal`: the job's own refusal stands in); a seal of a copy opened from the Inbox, which goes beside the stick's copy in the Outbox and leaves the write-back to replace it; the five-minute limit on a seal (the runtime's bound); the vault card's Lock (the list draws files, not open vaults); the working line while a seal runs.
 
-**Open:** `main`'s checked-wallets entry (`memory/mod.rs:419-430`, key `checked-wallets`: the wallets whose check passed, which stay checked across a lock). A wallet's identity that is the same across builds exists: `WalletView::policy.id()` is the content-derived `WalletId` (`faraday-bip`, `to_hex`/`from_hex`), the value `main` carries, and the session already sets `WalletView::checked`. What is missing is the session putting the ids of its checked wallets in its `carry` and marking them again after its `start`, or when a wallet is added. The wallet's descriptor is not carried: its xpubs would cross a lock that wipes the wallet, which `main` keeps only as a hash.
+**Built:** `session.checked-wallets`: the ids of the wallets whose check passed (`faraday_bip`'s `WalletId`, a hash of the whole descriptor, in hex), so a wallet added again after a lock reads checked, as `main`'s did. The descriptor is not carried: its xpubs would cross a lock that wipes the wallet. Not `any_mode`.
 
 **Open:** the `create.vault_wait` entry and the resume it asks for (F351): Make a new wallet and Restore both ask the Vault question (`faraday_present::vault_first`) and draw Lock and start again refused (`VaultWhy::NotBuilt`, which answers "Not yet"), and neither carries the entry or resumes after the lock. `main` has no such lock (it has no Vault question), so F351 alone asks for it.
 

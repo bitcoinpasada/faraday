@@ -26,6 +26,8 @@ pub(crate) struct Kept {
     /// The window's own display, as the adapter sent it. `facts.display` is the display the app
     /// is laid out in: this one, or the size a preview of another is shown at.
     pub(crate) window: Display,
+    /// The app's last word on `Top::Hiding`; `facts.hiding` is it, or a lock or an end under way.
+    pub(crate) hide_asked: bool,
     /// The clean marker's latch (R14): stays set across a rebuild.
     pub(crate) tainted: bool,
     /// The last value of the marker worked out (and sent as `Order::Clean`).
@@ -110,6 +112,7 @@ impl Kept {
                     boot_entry: None,
                 },
             },
+            hide_asked: false,
             tainted: false,
             clean: true,
             clean_sent: false,

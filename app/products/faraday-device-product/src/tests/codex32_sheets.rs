@@ -28,7 +28,7 @@ const SHARES: [&str; 3] = [
 /// The booklet's second alphabet less its empty corner `×`: how a translation symbol is written.
 const SYMBOLS: &str = "ℵαβΓΔεηΘΛμΞΠρΣΦΨΩ@#%¢¥€¤⊕†‡§¶♦♥";
 
-fn tap(run: &mut Run, press: &Press) {
+pub(super) fn tap(run: &mut Run, press: &Press) {
     run.touch(press);
     run.rest();
 }
@@ -104,7 +104,7 @@ fn x_of(at: &[(Press, i32, i32)], press: &Press) -> Option<i32> {
 }
 
 /// Shares A and C typed in on the Enter card, opened by the typed way.
-fn typed_in(size: (u16, u16, u16)) -> Run {
+pub(super) fn typed_in(size: (u16, u16, u16)) -> Run {
     let mut run = on_the_way_from(on_keys(size), "name", 1);
     typing(&mut run, &SHARES[0][9..35]);
     typing(&mut run, &SHARES[1][9..35]);

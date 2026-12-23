@@ -4,8 +4,7 @@
 //! if it were all of it.
 
 use faraday_kernel::{CarryName, CarryValue, Public};
-use faraday_port::bytes::Bytes;
-use faraday_text::{Text, text};
+use faraday_text::Text;
 
 use crate::draft::{Draft, Source};
 use crate::kind::{LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind};
@@ -14,11 +13,9 @@ use crate::steps::Step;
 /// What a move carries of Make a new wallet: put only in the build that answered `Moves`.
 pub const COSIGNER: CarryName = CarryName::new("create.cosigner", false, true);
 
-/// The first line of the entry: what it is and its version.
-const VERSION: &str = "cosigner\t1";
-
 /// A multisig's draft when its cosigner's key moved the session: public values only.
-#[derive(Public, PartialEq, Eq)]
+#[derive(Public, CarryValue, PartialEq, Eq)]
+#[carry(check = sound)]
 pub(crate) struct Offered {
     kind: NewKind,
     m: usize,
@@ -61,6 +58,28 @@ impl Offered {
         }
     }
 
+    /// The rules a multisig's draft keeps while its keys are picked, the only time a cosigner's key
+    /// is taken: an entry past one of them is none.
+    fn sound(self) -> Option<Offered> {
+        let n_fits = (LEAST_KEYS..=MOST_KEYS).contains(&self.n) && self.slots.len() == self.n;
+        let m_fits = (1..=self.n).contains(&self.m) && (!self.kind.all_sign() || self.m == self.n);
+        let no_key = |s: &Source| match s {
+            Source::Here(_) => true,
+            Source::Cosigner(key) => key.is_empty(),
+            Source::Empty | Source::Later => false,
+        };
+        let fits = self.kind.multi()
+            && n_fits
+            && m_fits
+            && self.account <= MOST_ACCOUNT
+            && (!self.bip87 || self.kind.has_bip87())
+            && usize::from(self.slot) < self.n
+            && matches!(self.at, Step::Quorum | Step::Keys)
+            && !self.key.is_empty()
+            && !self.slots.iter().any(no_key);
+        fits.then_some(self)
+    }
+
     /// The draft this entry is: the kind chosen, its quorum, account, path and slots.
     pub(crate) fn draft(&self) -> Draft {
         let mut draft = Draft::new();
@@ -85,113 +104,74 @@ impl Offered {
     }
 }
 
-/// A step's letter in the entry.
-fn step_code(step: Step) -> &'static str {
-    match step {
-        Step::Vault => "vault",
-        Step::Kind => "kind",
-        Step::Quorum => "quorum",
-        Step::BackupForm => "backup",
-        Step::Keys => "keys",
-        Step::Check => "check",
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::{Offered, Source, Step, Text};
+    use crate::kind::{MOST_ACCOUNT, NewKind};
+    use faraday_kernel::CarryValue;
 
-fn step_of(code: &str) -> Option<Step> {
-    Some(match code {
-        "quorum" => Step::Quorum,
-        "keys" => Step::Keys,
-        // A cosigner's key is taken only while a multisig's keys are picked.
-        _ => return None,
-    })
-}
-
-/// A key as a field: none with a tab or a line break, which no account key has.
-fn field(key: &str) -> Option<&str> {
-    (!key.is_empty() && !key.contains(['\t', '\n', '\r'])).then_some(key)
-}
-
-fn flag(s: &str) -> Option<bool> {
-    match s {
-        "0" => Some(false),
-        "1" => Some(true),
-        _ => None,
-    }
-}
-
-impl CarryValue for Offered {
-    fn encode(&self) -> Bytes {
-        let mut out = Text::of(VERSION);
-        out.push_str(&text!("\nkind\t{}", self.kind.code()));
-        out.push_str(&text!("\nquorum\t{}\t{}", self.m, self.n));
-        out.push_str(&text!(
-            "\naccount\t{}\t{}",
-            self.account,
-            u8::from(self.bip87)
-        ));
-        out.push_str(&text!("\nstep\t{}", step_code(self.at)));
-        // A key that would not read back is not written: the entry then does not read, and the
-        // person offers the key again.
-        out.push_str(&text!(
-            "\nasked\t{}\t{}",
-            self.slot,
-            field(&self.key).unwrap_or("")
-        ));
-        for slot in &self.slots {
-            match slot {
-                Source::Cosigner(k) => {
-                    out.push_str(&text!("\nslot\tkey\t{}", field(k).unwrap_or("")));
-                }
-                Source::Later => out.push_str("\nslot\tlater"),
-                Source::Empty | Source::Here(_) => out.push_str("\nslot\tnone"),
-            }
-        }
-        out.push_str("\n");
-        Bytes::new(out.as_bytes().to_vec())
+    /// A 2-of-3 whose first slot is a cosigner's and whose second asked, each part changed by
+    /// `change` before it is written.
+    fn carried(change: impl FnOnce(&mut Offered)) -> bool {
+        let mut offered = Offered {
+            kind: NewKind::Multi,
+            m: 2,
+            n: 3,
+            account: 0,
+            bip87: false,
+            slots: vec![
+                Source::Cosigner(Text::of("k")),
+                Source::Empty,
+                Source::Later,
+            ],
+            at: Step::Keys,
+            slot: 1,
+            key: Text::of("offered"),
+        };
+        change(&mut offered);
+        Offered::decode(offered.encode().expose()).is_some()
     }
 
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        let text = core::str::from_utf8(bytes).ok()?;
-        let mut lines = text.lines();
-        if lines.next()? != VERSION {
-            return None;
-        }
-        let (mut kind, mut quorum, mut account, mut at, mut asked) = (None, None, None, None, None);
-        let mut slots = Vec::new();
-        for line in lines {
-            let f: Vec<&str> = line.split('\t').collect();
-            match f[..] {
-                ["kind", code] => kind = NewKind::from_code(code.parse().ok()?),
-                ["quorum", m, n] => quorum = Some((m.parse().ok()?, n.parse().ok()?)),
-                ["account", a, b] => account = Some((a.parse().ok()?, flag(b)?)),
-                ["step", s] => at = step_of(s),
-                ["asked", slot, key] => asked = Some((slot.parse().ok()?, Text::of(field(key)?))),
-                ["slot", "none"] => slots.push(Source::Empty),
-                ["slot", "later"] => slots.push(Source::Later),
-                ["slot", "key", key] => slots.push(Source::Cosigner(Text::of(field(key)?))),
-                _ => return None,
-            }
-        }
-        let (kind, (m, n), (account, bip87), at, (slot, key)) =
-            (kind?, quorum?, account?, at?, asked?);
-        let n_fits = (LEAST_KEYS..=MOST_KEYS).contains(&n) && slots.len() == n;
-        let m_fits = (1..=n).contains(&m) && (!kind.all_sign() || m == n);
-        let fits = kind.multi()
-            && n_fits
-            && m_fits
-            && account <= MOST_ACCOUNT
-            && (!bip87 || kind.has_bip87())
-            && usize::from(slot) < n;
-        fits.then_some(Offered {
-            kind,
-            m,
-            n,
-            account,
-            bip87,
-            slots,
-            at,
-            slot,
-            key,
-        })
+    /// Invariant: A cosigner offered before a move comes back only as a draft the person could have made: its quorum, slots, account, path, step and keys each within what the steps allow.
+    /// Regression: A rule was dropped from the check of the carried draft, and a wallet of a quorum or a slot no step offers was shown as the person's work.
+    /// Owner: app
+    #[test]
+    fn a_carried_draft_no_step_could_make_is_none() {
+        assert!(carried(|_| ()));
+        assert!(carried(|o| o.at = Step::Quorum));
+        assert!(carried(|o| (o.kind, o.m) = (NewKind::MuSig, 3)));
+        assert!(carried(|o| o.bip87 = true));
+        assert!(!carried(|o| o.kind = NewKind::NativeSegwit), "a single key");
+        assert!(!carried(|o| o.m = 0) && !carried(|o| o.m = 4), "m");
+        assert!(
+            !carried(|o| o.kind = NewKind::MuSig),
+            "MuSig2 signs with all"
+        );
+        assert!(!carried(|o| o.n = 2), "a slot for each key");
+        assert!(
+            !carried(|o| {
+                o.n = 16;
+                o.slots = (0..16).map(|_| Source::Empty).collect();
+            }),
+            "more keys than a wallet takes"
+        );
+        assert!(!carried(|o| o.account = MOST_ACCOUNT + 1), "the account");
+        assert!(
+            !carried(|o| (o.kind, o.m, o.bip87) = (NewKind::MuSig, 3, true)),
+            "a path the kind has not"
+        );
+        assert!(!carried(|o| o.slot = 3), "the slot that asked");
+        assert!(!carried(|o| o.at = Step::Kind), "a step that takes no key");
+        assert!(!carried(|o| o.key = Text::new()), "no key offered");
+        assert!(
+            !carried(|o| o.slots[0] = Source::Cosigner(Text::new())),
+            "a cosigner with no key"
+        );
+        assert!(
+            !carried(|o| {
+                o.slots[0] = Source::Here(faraday_bip::keys::Fingerprint([1; 4]));
+            }),
+            "a key held here, which a move lets go"
+        );
     }
 }

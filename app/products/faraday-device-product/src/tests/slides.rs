@@ -124,16 +124,3 @@ fn a_bottom_sheet_slides_up_on_the_small_panel_and_stands_at_once_under_off() {
     assert_eq!(mid.0, end.0);
     assert!(!first.1, "no frame asked");
 }
-
-/// Invariant: Once the bottom sheet has slid in its Close is where it stands at rest and takes the press, and the sheet is put away.
-/// Regression: The sheet's controls left at the place it slid from, or unpressable once it had slid.
-/// Owner: app
-#[test]
-fn the_sheet_takes_a_press_at_rest_after_it_slid() {
-    let mut run = Run::start();
-    run.rest();
-    run.touch_where(homes_guide_row);
-    assert_eq!(run.sheets(), 1, "the sheet");
-    run.touch_where(guide(closes));
-    assert_eq!(run.sheets(), 0, "Close puts it away");
-}

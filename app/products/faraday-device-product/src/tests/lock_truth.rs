@@ -1,6 +1,9 @@
 //! What a lock tells the person, run whole: the Lock sheet asks first for a vault's unsaved
 //! changes, the Locked sheet of the next process says what the lock lost, and the idle power-off
 //! waits while a step flow is on screen (05 §1.1, the idle power-off; §7.4, the Locked sheet's carry).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use std::path::Path;
 
@@ -79,7 +82,7 @@ pub(super) fn after_the_lock_at(
 }
 
 /// Lets `minutes` pass without input, a second first so the idle count has begun.
-fn idle_for(run: &mut Run, minutes: u64) {
+pub(super) fn idle_for(run: &mut Run, minutes: u64) {
     run.fixtures.advance(1_000);
     run.settle();
     run.fixtures.advance(minutes * MINUTE);
@@ -116,7 +119,7 @@ fn lock_asks_first_for_a_vaults_unsaved_change() {
 }
 
 /// Invariant: An idle lock over a vault's change with no randomness to seal it loses the change, and the next process's Locked sheet says so.
-/// Regression: The Locked sheet said nothing after a lock that lost a vault's changes, so the person believed them saved.
+/// Regression: The Locked sheet said nothing after a lock that lost a vault's changes, so the person believed them saved (main 2b550d917).
 /// Owner: app
 /// Holds: main `vaults().unsaved` on the Locked sheet.
 #[test]

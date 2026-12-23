@@ -17,7 +17,7 @@ fn t(s: &str) -> Text {
 
 /// A single-key wallet whose plan keeps the wallet's description and the files in `files` on the
 /// stick of files, handed over at Lock and write.
-fn handed(files: Vec<(What, Tag)>) -> Handed {
+pub(super) fn handed(files: Vec<(What, Tag)>) -> Handed {
     let shape = Shape {
         m: 1,
         paths: Vec::new(),
@@ -54,6 +54,8 @@ fn handed(files: Vec<(What, Tag)>) -> Handed {
         base: Vec::new(),
         shares: Vec::new(),
         opens: Vec::new(),
+        public: Vec::new(),
+        seed_files: Vec::new(),
         marks: Marked::default(),
     }
 }

@@ -1666,6 +1666,94 @@ fn a_wallet_added_before_its_key_goes_when_the_key_shows_it_forged() {
     assert_eq!(empty.wallets().len(), 1);
 }
 
+/// A wallet of the checksum `6kjg6089`, of public test keys (`main`'s `WALLET_ID_FIRST`).
+const FIRST: &str = concat!(
+    "wsh(sortedmulti(2,[9a6a2580/48h/1h/0h/2h]tpubDFZk17LmJpm9HZWfxoggu7yC1KeUm26JA2gCHnCXdo9oV",
+    "PnpGZb9ErVXmiRiDMBgTiQ9oNdC3TDE4PvVy7eMvubhZqkcrPyCkiZvzWBVqrr/<0;1>/*,[5d388376/48h/1h/0h",
+    "/2h]tpubDFcsPThm5auRC835VVQsJ4U3cwqobwd2NUsMBHh7ngRtyRVFtKcWrWMUK5jQ6nFmUVfC5aLckrGaPSkRkx",
+    "DYZL2Qxf3weKxbYb4uSvdc5fb/<0;1>/*,[cf2e083d/48h/1h/0h/2h]tpubDFUzvqxLm1V5MSw6HUgSCEWVUVfzF",
+    "UtPD9hbnCg1uWKdUX9PqYpBqLvcBgDCWfDWZKUMQeczGQyccANPFYyK9nhTcszQGCZrKXDzVacHUzh/<0;1>/*))#6",
+    "kjg6089",
+);
+
+/// Another wallet of [`FIRST`]'s checksum: threshold 1, another origin.
+const TWIN: &str = concat!(
+    "wsh(sortedmulti(1,[9a6a2580/48h/1h/0h/2h]tpubDFZk17LmJpm9HZWfxoggu7yC1KeUm26JA2gCHnCXdo9oV",
+    "PnpGZb9ErVXmiRiDMBgTiQ9oNdC3TDE4PvVy7eMvubhZqkcrPyCkiZvzWBVqrr/<0;1>/*,[5d388376/48h/1h/0h",
+    "/2h]tpubDFcsPThm5auRC835VVQsJ4U3cwqobwd2NUsMBHh7ngRtyRVFtKcWrWMUK5jQ6nFmUVfC5aLckrGaPSkRkx",
+    "DYZL2Qxf3weKxbYb4uSvdc5fb/<0;1>/*,[05764152/48h/1h/107727000h/2h]tpubDFUzvqxLm1V5MSw6HUgSC",
+    "EWVUVfzFUtPD9hbnCg1uWKdUX9PqYpBqLvcBgDCWfDWZKUMQeczGQyccANPFYyK9nhTcszQGCZrKXDzVacHUzh/<0;",
+    "1>/*))#6kjg6089",
+);
+
+/// Invariant: A wallet whose check passed stays checked across a lock: added again it reads checked, and one never checked does not. The lock carries its id alone, never its descriptor or a key of it.
+/// Regression: Every lock forgot which wallets were checked, so Spend from a backup asked for the check again on a wallet checked minutes before; or the lock carried the descriptor to know it by.
+/// Owner: app
+/// Holds: main `memory/mod.rs` (`checked-wallets`).
+#[test]
+fn a_wallet_checked_stays_checked_across_a_lock() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    add_words(&mut state, &cx, 1);
+    let own = own_wallet(&state);
+    let descriptor = own.to_descriptor_checksummed();
+    assert!(wallet_answer(add_wallet(&mut state, &cx, 2, own)).is_ok());
+    let id = state.wallets()[0].id;
+    assert!(!state.wallets()[0].checked);
+    let mark = Change::MarkChecked(session::MarkChecked(id));
+    let _ = give(&mut state, &cx, 3, mark);
+
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    state.at_lock();
+    assert!(state.wallets().is_empty());
+    let mut next = start(&mut carried, &view.ctx()).0;
+    add_words(&mut next, &cx, 1);
+    let again = read(descriptor.as_str());
+    assert!(wallet_answer(add_wallet(&mut next, &cx, 2, again)).is_ok());
+    assert!(next.wallets()[0].checked);
+
+    let mut fresh = started(&view);
+    add_words(&mut fresh, &cx, 1);
+    let never = read(descriptor.as_str());
+    assert!(wallet_answer(add_wallet(&mut fresh, &cx, 2, never)).is_ok());
+    assert!(!fresh.wallets()[0].checked);
+}
+
+/// Invariant: The mark a lock carries is the checked wallet's own: another wallet of the same 8-character checksum, added after the lock to the same session, is not checked.
+/// Regression: Every wallet added after a lock read as checked once any one was, or the mark was known by the checksum and a wallet with another threshold took it.
+/// Owner: app
+/// Holds: main `tests/all/wallet_id.rs` (`a_lock_keeps_the_two_wallets_apart`).
+#[test]
+fn a_lock_keeps_the_checked_wallet_and_its_twin_apart() {
+    let view = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let cx = view.ctx();
+    let add = |state: &mut State, n: u32, text: &str| {
+        let asked = wallet_answer(add_wallet(state, &cx, n, read(text)));
+        let Err(AddRefusal::Unconfirmed(sheet)) = asked else {
+            panic!("the sheet that shows the keys is asked first");
+        };
+        let confirm = Change::ConfirmWallet(session::ConfirmWallet(sheet));
+        match only_done(give(state, &cx, n + 1, confirm)) {
+            session::Done::ConfirmWallet(Ok(wallet)) => wallet,
+            _ => panic!("the wallet is not added"),
+        }
+    };
+    let mut state = started(&view);
+    let first = add(&mut state, 1, FIRST);
+    let mark = Change::MarkChecked(session::MarkChecked(first));
+    let _ = give(&mut state, &cx, 3, mark);
+
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    state.at_lock();
+    let mut next = start(&mut carried, &view.ctx()).0;
+    let (twin, first) = (add(&mut next, 4, TWIN), add(&mut next, 6, FIRST));
+    let checked = |id| next.wallet(id).is_some_and(|w| w.checked);
+    assert!(checked(first) && !checked(twin));
+}
+
 /// Invariant: After a lock the session holds no wallet, no wallet waiting for its sheet and no file; what crosses is the Outbox and the Inbox files that cannot hold a secret, moved.
 /// Regression: A lock leaves the wallets or a queued sheet in the state, or carries an Inbox file that may hold a secret.
 /// Owner: app
@@ -7007,6 +7095,77 @@ fn only_a_single_key_account_file_is_found_as_a_potential_wallet() {
     assert!(xpubs[0].files.contains(&single.file));
     assert!(!xpubs[0].files.contains(&cosigner.file));
     assert_eq!(xpubs[0].path.as_str(), "m/84h/0h/0h");
+}
+
+/// Invariant: A seed's words as plain text behind a few odd bytes, or behind a UTF-16 mark they do not follow, are marked secret in the Inbox and do not cross a lock; a wallet's descriptor and a note that are UTF-16 are not marked, with a rule or a row of kana in it as long as a seed's words, and neither is a plain note behind a mark.
+/// Regression: One zero byte made the file UTF-16 text and nothing else, so its seed was read as other characters and the file stood in the Inbox as a public one.
+/// Owner: app
+#[test]
+fn a_plain_seed_behind_odd_bytes_is_marked_and_a_real_utf16_file_is_not() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let phrase = PHRASE.as_bytes();
+    let descriptor = &faraday_testkit::kits()[0].descriptor;
+    let utf16 = |text: &str| -> Vec<u8> {
+        let units = text.encode_utf16().flat_map(u16::to_le_bytes);
+        [0xFF, 0xFE].into_iter().chain(units).collect()
+    };
+    let utf16_be = |text: &str| -> Vec<u8> {
+        let units = text.encode_utf16().flat_map(u16::to_be_bytes);
+        [0xFE, 0xFF].into_iter().chain(units).collect()
+    };
+    // Two printable ASCII bytes to a character: `═` is 50 25, and あ to ほ 30 and a letter.
+    let rule = "Watch only.\r\n════════════════════════════════════════\r\nBought in 2024.\r\n";
+    let kana = "あのときはたしかにここにおいたはずなのですがどこにもない。";
+    let files: [(&str, Vec<u8>, bool); 12] = [
+        (
+            "odd.txt",
+            [&[0x00, 0xFF, 0x01, 0x20], phrase].concat(),
+            true,
+        ),
+        ("mark-le.txt", [&[0xFF, 0xFE], phrase].concat(), true),
+        ("mark-be.txt", [&[0xFE, 0xFF], phrase].concat(), true),
+        (
+            "among.txt",
+            [&[0x00, 0xFF, 0x01, 0x20][..], b"my old seed: ", phrase].concat(),
+            true,
+        ),
+        ("seed-16.txt", utf16(PHRASE), true),
+        ("wallet-16.txt", utf16(descriptor), false),
+        (
+            "note-16.txt",
+            utf16("Watch only, the key is in the safe.\r\n"),
+            false,
+        ),
+        ("rule-le.txt", utf16(rule), false),
+        ("rule-be.txt", utf16_be(rule), false),
+        ("kana-le.txt", utf16(kana), false),
+        ("kana-be.txt", utf16_be(kana), false),
+        (
+            "plain-note.txt",
+            [&[0xFF, 0xFE][..], b"Watch only, the key is in the safe."].concat(),
+            false,
+        ),
+    ];
+    let mut put = Vec::new();
+    for (ticket, (name, body, secret)) in (1..).zip(&files) {
+        put.push((
+            arrive(&mut state, &cx, ticket, name, body).file,
+            name,
+            *secret,
+        ));
+    }
+    for (file, name, secret) in put {
+        let row = state.inbox().iter().find(|f| f.id == file);
+        assert_eq!(row.map(|f| f.secret), Some(secret), "{name}");
+    }
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    for (name, _) in carried.take_files(FileBox::Inbox) {
+        let secret = files.iter().any(|f| f.0 == name.as_str() && f.2);
+        assert!(!secret, "{} crossed the lock", name.as_str());
+    }
 }
 
 /// Invariant: An arrival that reads as a secret by more than its kind (seed words with one stray non-UTF-8 byte, or bytes that are no text and of no kind known) is marked secret in the Inbox and does not cross a lock, while a public file beside it does.

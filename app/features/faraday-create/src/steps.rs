@@ -5,14 +5,14 @@
 //! Backup form (a single key), Keys and Check. `main`'s other card numbers (Where, Sticks, Vaults,
 //! How many) are never reached: no kind makes `into_vaults()` true.
 
-use faraday_kernel::{Public, WalletId};
+use faraday_kernel::{CarryValue, Public, WalletId};
 
 use crate::kind::NewKind;
 use faraday_forms::Form;
 use faraday_present::vault_first::VaultAnswer;
 
 /// The flow's steps, in order.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub enum Step {
     /// Use a vault you already have on a stick? Asked first, loaded keys or not (F351 point 10).
     Vault,

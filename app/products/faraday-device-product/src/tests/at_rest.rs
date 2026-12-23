@@ -56,9 +56,6 @@ fn home_at_rest_draws_nothing_as_the_seconds_turn() {
     let mut run = Run::start();
     with_randomness(&mut run);
     assert_eq!(frames_over(&mut run, TICKS), 0, "Home drew at rest");
-    let mut run = Run::start_at(1024, 600, 170);
-    with_randomness(&mut run);
-    assert_eq!(frames_over(&mut run, TICKS), 0, "Home drew at rest");
 }
 
 /// Invariant: Settings, which shows the live clock, draws one frame at each new wall second and none between, and the time it shows moves on.

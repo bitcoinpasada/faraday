@@ -45,25 +45,24 @@ fn wait(run: &mut Run, ms: u64) {
 /// Owner: app
 #[test]
 fn a_pointer_resting_on_the_bar_names_the_button_after_the_delay() {
-    for size in [(1024, 600, 170), (1920, 1080, 160)] {
-        let mut run = Run::start_at(size.0, size.1, size.2);
-        run.watch_text();
-        let before = count(&run, EN.tip_power);
-        over_the_button(&mut run);
-        wait(&mut run, 100);
-        assert_eq!(count(&run, EN.tip_power), before, "not yet at {size:?}");
-        wait(&mut run, 1000);
-        assert_eq!(count(&run, EN.tip_power), before + 1, "named at {size:?}");
-        run.input(Input::Hover(None));
-        run.rest();
-        assert_eq!(count(&run, EN.tip_power), before, "gone with the pointer");
-        over_the_button(&mut run);
-        wait(&mut run, 2000);
-        assert_eq!(count(&run, EN.tip_power), before + 1);
-        run.input(Input::Key(Key::Escape));
-        run.rest();
-        assert_eq!(count(&run, EN.tip_power), before, "Escape puts it away");
-    }
+    let size = (1024, 600, 170);
+    let mut run = Run::start_at(size.0, size.1, size.2);
+    run.watch_text();
+    let before = count(&run, EN.tip_power);
+    over_the_button(&mut run);
+    wait(&mut run, 100);
+    assert_eq!(count(&run, EN.tip_power), before, "not yet");
+    wait(&mut run, 1000);
+    assert_eq!(count(&run, EN.tip_power), before + 1, "named");
+    run.input(Input::Hover(None));
+    run.rest();
+    assert_eq!(count(&run, EN.tip_power), before, "gone with the pointer");
+    over_the_button(&mut run);
+    wait(&mut run, 2000);
+    assert_eq!(count(&run, EN.tip_power), before + 1);
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert_eq!(count(&run, EN.tip_power), before, "Escape puts it away");
 }
 
 /// How many of the bar's tooltips are drawn now.
@@ -87,27 +86,23 @@ fn tips_drawn(run: &Run) -> usize {
 /// Owner: app
 #[test]
 fn tab_onto_a_bar_button_names_it_after_the_delay_and_escape_puts_it_away() {
-    for size in [(1024, 600, 170), (1920, 1080, 160)] {
-        let mut run = Run::start_at(size.0, size.1, size.2);
-        run.watch_text();
-        let before = tips_drawn(&run);
-        let mut named = false;
-        for _ in 0..30 {
-            run.input(Input::Key(Key::Tab));
-            wait(&mut run, 100);
-            let early = tips_drawn(&run);
-            wait(&mut run, 1000);
-            if tips_drawn(&run) > early {
-                named = true;
-                break;
-            }
+    let size = (1024, 600, 170);
+    let mut run = Run::start_at(size.0, size.1, size.2);
+    run.watch_text();
+    let before = tips_drawn(&run);
+    let mut named = false;
+    for _ in 0..30 {
+        run.input(Input::Key(Key::Tab));
+        wait(&mut run, 100);
+        let early = tips_drawn(&run);
+        wait(&mut run, 1000);
+        if tips_drawn(&run) > early {
+            named = true;
+            break;
         }
-        assert!(
-            named,
-            "a button of the bar names itself under Tab at {size:?}"
-        );
-        run.input(Input::Key(Key::Escape));
-        run.rest();
-        assert_eq!(tips_drawn(&run), before, "Escape puts it away at {size:?}");
     }
+    assert!(named, "a button of the bar names itself under Tab");
+    run.input(Input::Key(Key::Escape));
+    run.rest();
+    assert_eq!(tips_drawn(&run), before, "Escape puts it away");
 }

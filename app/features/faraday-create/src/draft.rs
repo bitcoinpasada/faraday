@@ -4,7 +4,7 @@
 
 use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
-use faraday_kernel::{Public, WalletId};
+use faraday_kernel::{CarryValue, Public, WalletId};
 use faraday_text::Text;
 
 use crate::keyfile::at_kind;
@@ -12,7 +12,7 @@ use crate::kind::{LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind};
 use crate::steps::Step;
 
 /// Where a slot's key comes from.
-#[derive(Public, PartialEq, Eq, Default)]
+#[derive(Public, CarryValue, PartialEq, Eq, Default)]
 pub enum Source {
     /// Not chosen yet.
     #[default]

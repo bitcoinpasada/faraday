@@ -176,6 +176,7 @@ impl BackupFlow {
             }
         }
         self.live.reading = None;
+        self.owe(&shape, to, &now);
         self.unseal_changed(&shape, to, &now);
         self.made_plan_changed(false);
         Ok(())

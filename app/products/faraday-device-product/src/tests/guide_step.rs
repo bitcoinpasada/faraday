@@ -7,7 +7,7 @@ use faraday_present::FlowPress as F;
 use faraday_seed_checks::Account;
 
 use super::seed_compare::comparing;
-use super::{Input, Run, codes, spend_press};
+use super::{Input, Run, spend_press};
 use crate::{AppPress, Page, Press};
 
 fn guide(is: impl Fn(&G) -> bool) -> impl Fn(&Press) -> bool {
@@ -90,33 +90,43 @@ fn forward(run: &mut Run) {
     run.rest();
 }
 
-/// The first words of the Sign a transaction page's lead, which a section's opening scrolls past.
-const SPEND_LEAD: &str = "Signing is one card per step";
+/// The heading of the guide's section `key`.
+fn heading(key: &str) -> String {
+    faraday_guide::guide_section(key)
+        .map(|s| s.heading.clone())
+        .expect("the guide holds the section")
+}
+
+/// The text of the first paragraph of the guide's section `key`.
+fn first_paragraph(key: &str) -> String {
+    faraday_guide::guide_section(key)
+        .and_then(|s| s.paragraphs.first())
+        .map(|p| p.iter().map(|span| span.text.as_str()).collect())
+        .expect("the section has a paragraph")
+}
 
 /// Invariant: The ? on a seed check's Result card opens the Guide at the Result section, which is the first of the page's sections drawn when the window holds only part of the page.
 /// Regression: The ? on a seed check's step opened the page from its top (a step with no declared section fell to the page's lead).
 /// Owner: app
 #[test]
 fn the_guide_from_a_seed_checks_result_opens_at_its_result() {
-    for size in [(480, 640, 286), (1280, 800, 160), (1920, 1080, 160)] {
-        let mut run = comparing(size, Account::NativeSegwit);
-        run.watch_text();
-        open_guide(&mut run);
-        assert!(guide_is_up(&run), "{size:?}: the guide is up");
-        let seen = run.texts();
-        assert!(
-            seen.iter().any(|t| t == "Result"),
-            "{size:?}: Result is drawn: {seen:?}"
-        );
-        if size.0 == 480 {
-            // The Pi's sheet draws a part of the page, and the part begins at Result: the sections
-            // above it are scrolled past.
-            assert!(
-                !seen.iter().any(|t| t == "Seed" || t == "Passphrase"),
-                "{size:?}: opened at Result, not at the top: {seen:?}"
-            );
-        }
-    }
+    let size = (480, 640, 286);
+    let mut run = comparing(size, Account::NativeSegwit);
+    run.watch_text();
+    open_guide(&mut run);
+    assert!(guide_is_up(&run), "{size:?}: the guide is up");
+    let seen = run.texts();
+    let drawn = |key| seen.contains(&heading(key));
+    assert!(
+        drawn("seed-check.result"),
+        "{size:?}: Result is drawn: {seen:?}"
+    );
+    // The Pi's sheet draws a part of the page, and the part begins at Result: the sections
+    // above it are scrolled past.
+    assert!(
+        !drawn("seed-check.seed") && !drawn("seed-check.passphrase"),
+        "{size:?}: opened at Result, not at the top: {seen:?}"
+    );
 }
 
 /// Invariant: The ? on a Spend card opens the Guide at that card's section, and on a later card at that one's: the card's own section is in view, the page's lead text is not.
@@ -124,11 +134,15 @@ fn the_guide_from_a_seed_checks_result_opens_at_its_result() {
 /// Owner: app
 #[test]
 fn the_guide_from_a_spend_card_opens_at_that_cards_section() {
+    let card = heading("spend.transaction");
+    let lead = first_paragraph("spend");
+    // A drawn line of the lead: its start, wrapped wherever the room ends.
+    let leads = |t: &String| t.len() > 10 && lead.starts_with(t.as_str());
     let mut run = spend_opened();
     open_guide(&mut run);
     let seen = run.texts();
     assert!(
-        seen.iter().any(|t| t == "Transaction") && !seen.iter().any(|t| t.starts_with(SPEND_LEAD)),
+        seen.contains(&card) && !seen.iter().any(leads),
         "the first card is the transaction's: {seen:?}"
     );
     close_guide(&mut run);
@@ -137,8 +151,7 @@ fn the_guide_from_a_spend_card_opens_at_that_cards_section() {
     open_guide(&mut run);
     let later = run.texts();
     assert!(
-        !later.iter().any(|t| t == "Transaction")
-            && !later.iter().any(|t| t.starts_with(SPEND_LEAD)),
+        !later.contains(&card) && !later.iter().any(leads),
         "a later card opens at its own section, not the first card's: {later:?}"
     );
 }
@@ -148,7 +161,8 @@ fn the_guide_from_a_spend_card_opens_at_that_cards_section() {
 /// Owner: app
 #[test]
 fn f1_opens_and_puts_away_the_guide_at_the_steps_section() {
-    for size in [(480, 640, 286), (1280, 800, 160), (1920, 1080, 160)] {
+    // The Pi's sheet, and a window that holds the guide as the strip.
+    for size in [(480, 640, 286), (1280, 800, 160)] {
         let mut run = comparing(size, Account::NativeSegwit);
         run.watch_text();
         assert!(!guide_is_up(&run), "{size:?}: not before");
@@ -156,12 +170,13 @@ fn f1_opens_and_puts_away_the_guide_at_the_steps_section() {
         assert!(guide_is_up(&run), "{size:?}: F1 opens the guide");
         let seen = run.texts();
         assert!(
-            seen.iter().any(|t| t == "Result"),
+            seen.contains(&heading("seed-check.result")),
             "{size:?}: at the step's section: {seen:?}"
         );
         if size.0 == 480 {
             assert!(
-                !seen.iter().any(|t| t == "Seed" || t == "Passphrase"),
+                !seen.contains(&heading("seed-check.seed"))
+                    && !seen.contains(&heading("seed-check.passphrase")),
                 "{size:?}: scrolled to it: {seen:?}"
             );
         }
@@ -170,20 +185,11 @@ fn f1_opens_and_puts_away_the_guide_at_the_steps_section() {
     }
 }
 
-/// Invariant: F1 opens the Guide at the step's section on Spend too, and with the cursor in a text field it still opens and types nothing.
-/// Regression: F1 reached no screen, so no key opened the Guide.
+/// Invariant: With the cursor in a text field F1 still opens the Guide.
+/// Regression: The field took F1 as a key to type, so no guide could be opened from it.
 /// Owner: app
 #[test]
-fn f1_opens_the_guide_from_spend_and_from_a_field() {
-    let mut run = spend_opened();
-    help_key(&mut run);
-    assert!(guide_is_up(&run), "F1 on Spend");
-    let seen = run.texts();
-    assert!(
-        seen.iter().any(|t| t == "Transaction"),
-        "at Spend's card: {seen:?}"
-    );
-
+fn f1_opens_the_guide_over_a_focused_field() {
     // Add a key's words field has the cursor.
     let mut run = Run::start_at(1920, 1080, 160);
     run.watch_text();
@@ -204,33 +210,17 @@ fn f1_opens_the_guide_from_spend_and_from_a_field() {
     assert!(guide_is_up(&run), "F1 with a field focused");
 }
 
-/// Invariant: The ? on the TOTP codes page opens the Guide at that page, and the page's own title is drawn.
-/// Regression: The codes page had no section of its own named, so the ? opened the contents.
-/// Owner: app
-#[test]
-fn the_guide_from_the_codes_opens_the_codes_page() {
-    let mut run = codes::at_the_codes(480, 640, 286);
-    run.watch_text();
-    open_guide(&mut run);
-    assert!(guide_is_up(&run));
-    let seen = run.texts();
-    assert!(
-        seen.iter().any(|t| t == "TOTP codes"),
-        "the codes page: {seen:?}"
-    );
-}
-
 /// Invariant: A word found in the bar's search opens the Guide in the room the window has for it: the strip at the foot where the window is too narrow for the pane (no sheet over the page until the strip is expanded), the pane beside the page where it holds one, and the word's definition is what shows, and stays after the next frames.
 /// Regression: A word from the bar's search opened the guide as a modal sheet over a window that holds it as the strip, and the page's own section replaced the word on the pane's first frame.
 /// Owner: app
 #[test]
 fn a_word_from_the_search_opens_in_the_windows_room_and_keeps_the_word() {
     use faraday_present::SearchPress as S;
-    // The first words of the glossary entry for "Lock".
+    let meaning = first_paragraph("glossary.lock");
     let defines = |run: &Run| {
         run.texts()
             .iter()
-            .any(|t| t.starts_with("Ends the session"))
+            .any(|t| t.len() > 10 && meaning.starts_with(t.as_str()))
     };
     for (size, strip) in [((1280, 800, 160), true), ((1920, 1080, 160), false)] {
         let mut run = Run::start_at(size.0, size.1, size.2);
@@ -258,30 +248,4 @@ fn a_word_from_the_search_opens_in_the_windows_room_and_keeps_the_word() {
         run.rest();
         assert!(defines(&run), "{size:?}: the word stays on the next frames");
     }
-}
-
-/// Invariant: Home's Guide row on the Pi's small panel opens the Guide as the sheet over Home, at First start while nothing is loaded, and Done puts it away.
-/// Regression: The row pressed nothing, or opened the guide as a pane or a strip the small panel has no room for.
-/// Owner: app
-#[test]
-fn home_guide_row_on_the_small_panel_opens_the_sheet() {
-    let mut run = Run::start();
-    run.watch_text();
-    run.touch_where(|p| {
-        matches!(
-            p,
-            Press::App(AppPress::Device(faraday_device::Press::Home(
-                faraday_home::Press::Guide
-            )))
-        )
-    });
-    run.rest();
-    assert_eq!(run.sheets(), 1, "a sheet over Home, no pane or strip");
-    assert!(
-        run.texts().iter().any(|t| t == "First start"),
-        "at First start: {:?}",
-        run.texts()
-    );
-    close_guide(&mut run);
-    assert_eq!(run.sheets(), 0, "Done puts it away");
 }

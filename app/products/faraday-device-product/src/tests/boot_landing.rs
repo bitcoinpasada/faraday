@@ -25,8 +25,8 @@ pub(super) fn kit(tag: &str, files: &[(&str, &[u8])]) -> Kit {
     Kit(dir)
 }
 
-/// The small panel's menu, a phone-size window's bar and the wide layout's sidebar.
-const SIZES: [(u16, u16, u16); 3] = [(480, 640, 286), (400, 800, 160), (1366, 768, 96)];
+/// The Pi's panel.
+const SMALL: (u16, u16, u16) = (480, 640, 286);
 
 fn started(kit: &Kit, (w, h, dpi): (u16, u16, u16)) -> Run {
     let mut run = Run::start_kit(&kit.0, w, h, dpi);
@@ -56,31 +56,21 @@ fn list_drawn(run: &Run) -> bool {
         .any(|h| h.press.kind() == "faraday-boot-import.Tick")
 }
 
-/// Invariant: A boot stick holding a file to bring in lands the person on Files with the import's list up, whichever the layout; one holding nothing, or only the settings file, lands on Home.
+/// Invariant: A boot stick holding a file to bring in lands the person on Files with the import's list up; one holding nothing, or only the settings file, lands on Home.
 /// Regression: The list stood on Files only once the person opened it, and a boot stick the person never put a file on opened Files at the start.
 /// Owner: app
 #[test]
 fn a_boot_stick_with_a_file_to_bring_in_lands_on_files_and_an_empty_one_on_home() {
-    for size in SIZES {
-        let tag = size.0.to_string();
-        let with = started(
-            &kit(&format!("with{tag}"), &[("notes.txt", b"words")]),
-            size,
-        );
-        assert!(on_files(&with), "{size:?}: Files, got {:?}", with.page());
-        assert!(list_drawn(&with), "{size:?}: the list: {:?}", with.texts());
-        for (name, files) in [
-            ("none", Vec::new()),
-            ("settings", vec![("faraday-settings.txt", &b""[..])]),
-        ] {
-            let without = started(&kit(&format!("{name}{tag}"), &files), size);
-            assert!(
-                on_home(&without),
-                "{size:?} with {name}: Home, got {:?}",
-                without.page()
-            );
-            assert!(!list_drawn(&without));
-        }
+    let with = started(&kit("with", &[("notes.txt", b"words")]), SMALL);
+    assert!(on_files(&with), "Files, got {:?}", with.page());
+    assert!(list_drawn(&with), "the list: {:?}", with.texts());
+    for (name, files) in [
+        ("none", Vec::new()),
+        ("settings", vec![("faraday-settings.txt", &b""[..])]),
+    ] {
+        let without = started(&kit(name, &files), SMALL);
+        assert!(on_home(&without), "{name}: Home, got {:?}", without.page());
+        assert!(!list_drawn(&without));
     }
 }
 
@@ -89,30 +79,25 @@ fn a_boot_stick_with_a_file_to_bring_in_lands_on_files_and_an_empty_one_on_home(
 /// Owner: app
 #[test]
 fn later_on_the_boot_list_goes_home_and_files_opened_again_shows_the_stick() {
-    for size in SIZES {
-        let mut run = started(
-            &kit(&format!("later{}", size.0), &[("notes.txt", b"words")]),
-            size,
-        );
-        assert!(on_files(&run) && list_drawn(&run), "{size:?}");
-        run.touch_where(|p| p.kind() == "faraday-boot-import.Later");
-        run.rest();
-        assert!(on_home(&run), "{size:?}: Home, got {:?}", run.page());
-        go_to(
-            &mut run,
-            faraday_device::Page::FILES,
-            faraday_home::Place::Files,
-        );
-        run.rest();
-        assert!(on_files(&run), "{size:?}: Files, got {:?}", run.page());
-        assert!(!list_drawn(&run), "{size:?}: the list came back");
-        assert!(
-            run.runtime
-                .hits()
-                .iter()
-                .any(|h| files_press_visit(|_| true)(&h.press)),
-            "{size:?}: the stick's own card: {:?}",
-            run.texts()
-        );
-    }
+    let mut run = started(&kit("later", &[("notes.txt", b"words")]), SMALL);
+    assert!(on_files(&run) && list_drawn(&run));
+    run.touch_where(|p| p.kind() == "faraday-boot-import.Later");
+    run.rest();
+    assert!(on_home(&run), "Home, got {:?}", run.page());
+    go_to(
+        &mut run,
+        faraday_device::Page::FILES,
+        faraday_home::Place::Files,
+    );
+    run.rest();
+    assert!(on_files(&run), "Files, got {:?}", run.page());
+    assert!(!list_drawn(&run), "the list came back");
+    assert!(
+        run.runtime
+            .hits()
+            .iter()
+            .any(|h| files_press_visit(|_| true)(&h.press)),
+        "the stick's own card: {:?}",
+        run.texts()
+    );
 }

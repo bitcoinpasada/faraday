@@ -455,6 +455,13 @@ pub(crate) type Fx = faraday_app_test::Seen<FlowMsg<crate::SignStep, SignOwn>, c
 
 /// A flow on the Signature card whose signature came back, with the effects that answer gave.
 pub(crate) fn at_the_signature(cx: &Ctx<'_>) -> (SignFlow, Fx) {
+    let (mut flow, signed) = asked_to_sign(cx);
+    let put = seen(flow.own(signed, cx));
+    (flow, put)
+}
+
+/// The signing of Spending's address 0 asked for, with the session's answer to it not yet given.
+pub(crate) fn asked_to_sign(cx: &Ctx<'_>) -> (SignFlow, SignOwn) {
     let mut flow = ready(cx, SPENDING, "Hello World");
     let _ = flow.forward(cx);
     let _ = flow.own(SignOwn::Format(Format::Bip322), cx);
@@ -464,8 +471,7 @@ pub(crate) fn at_the_signature(cx: &Ctx<'_>) -> (SignFlow, Fx) {
         SPENDING_0,
         Standard::Bip322,
     ))));
-    let put = seen(flow.own(own_of(msg), cx));
-    (flow, put)
+    (flow, own_of(msg))
 }
 
 /// Gives the session's answer to the put: the file stands in the Outbox as `name`.

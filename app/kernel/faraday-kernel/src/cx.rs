@@ -173,8 +173,9 @@ pub struct Facts {
     pub flow_shown: bool,
     /// A hide of real risk stands (`Top::Hiding`): the device check holds a device that can
     /// capture the screen, or the idle warning has put the secrets away and the person has not
-    /// returned. What a key's entries make is not drawn while it is set, and is drawn again with
-    /// no press once it falls. A sheet over the page does not set it. Cleared at a lock.
+    /// returned; or a lock or an end is under way, its seal running. What a key's entries make is
+    /// not drawn while it is set, and is drawn again with no press once it falls. A sheet over the
+    /// page does not set it.
     pub hiding: bool,
     /// The Starter's system facts, latest of each.
     pub system: SystemFacts,

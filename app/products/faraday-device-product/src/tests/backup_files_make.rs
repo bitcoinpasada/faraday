@@ -11,6 +11,7 @@ use faraday_present::FlowPress;
 use faraday_strings::EN;
 
 use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
+use super::backup_sticks_read_back::{sticks_put_in, written_names};
 use super::backup_vault_save::at_the_plan_from;
 use super::{ORDINARY, Run, back_up, back_up_continue};
 use crate::Press;
@@ -81,8 +82,8 @@ pub(super) fn kept_names(run: &Run) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Invariant: The wallet sheet's item offers Make it; its press (Enter) puts the wallet's sheet in the Outbox and the item is done, so the plan goes on to Write to sticks, whose Lock and write locks and opens the wallet's backup flow with the sheet kept for the stick.
-/// Regression: The wallet sheet had no Make, so a plan that held it never reached Lock and write (the backup's text was not built).
+/// Invariant: The wallet sheet's item offers Make it; its press (Enter) puts the wallet's sheet in the Outbox and the item is done, so the plan goes on to Write to sticks, whose Lock and write locks and opens the wallet's backup flow with the sheet kept for the stick, and the sticks written hold it once.
+/// Regression: The wallet sheet had no Make, so a plan that held it never reached Lock and write (the backup's text was not built); then the sheet was kept for a stick that was never given it.
 /// Owner: app
 #[test]
 fn make_it_puts_the_wallet_sheet_out_and_the_plan_reaches_lock_and_write() {
@@ -125,4 +126,12 @@ fn make_it_puts_the_wallet_sheet_out_and_the_plan_reaches_lock_and_write() {
     );
     let next = after_the_lock(&run);
     assert_eq!(next.page(), backup_flow_page(), "the backup flow opens");
+    // The sticks written: the sheet is on one of them, once.
+    let (_kit, next) = sticks_put_in(&run, &["stick", "stick2"]);
+    let sticks = written_names(&next);
+    let sheets = sticks
+        .iter()
+        .flatten()
+        .filter(|n| n.ends_with("-backup.pdf"));
+    assert_eq!(sheets.count(), 1, "{sticks:?} {:?}", next.texts());
 }

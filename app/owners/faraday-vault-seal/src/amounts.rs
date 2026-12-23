@@ -10,7 +10,6 @@ use faraday_crypto::work::Compute;
 use faraday_kernel::vaults::SignedAmounts;
 use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_keys::vault::{OpenVaults, VaultId};
-use faraday_port::bytes::Bytes;
 use faraday_vault::Record;
 use faraday_vault::records::{field, kind};
 
@@ -21,41 +20,8 @@ use crate::nonces::make_room;
 pub const WAITING: CarryName = CarryName::new("vault-seal.signed-amounts", false, true);
 
 /// The transactions that wait for a seal at a lock, oldest first. Not secret.
-#[derive(Public, Default, PartialEq, Eq)]
+#[derive(Public, CarryValue, Default, PartialEq, Eq)]
 pub struct Waiting(pub Vec<SignedAmounts>);
-
-impl CarryValue for Waiting {
-    /// Per transaction: its hash (32 bytes), the number of amounts (four bytes) and each amount in
-    /// eight bytes, little-endian.
-    fn encode(&self) -> Bytes {
-        let mut out = Vec::new();
-        for e in &self.0 {
-            out.extend_from_slice(&e.tx);
-            out.extend_from_slice(&(e.amounts.len() as u32).to_le_bytes());
-            for a in &e.amounts {
-                out.extend_from_slice(&a.to_le_bytes());
-            }
-        }
-        Bytes::new(out)
-    }
-
-    fn decode(mut bytes: &[u8]) -> Option<Self> {
-        let mut all = Vec::new();
-        while !bytes.is_empty() {
-            let (tx, rest) = bytes.split_first_chunk::<32>()?;
-            let (n, mut rest) = rest.split_first_chunk::<4>()?;
-            let mut amounts = Vec::new();
-            for _ in 0..u32::from_le_bytes(*n) {
-                let (a, r) = rest.split_first_chunk::<8>()?;
-                amounts.push(u64::from_le_bytes(*a));
-                rest = r;
-            }
-            all.push(SignedAmounts { tx: *tx, amounts });
-            bytes = rest;
-        }
-        Some(Waiting(all))
-    }
-}
 
 /// The title a vault gives the custom value of transaction `tx`'s record: its key
 /// `faraday.signed.<tx in hex>`, cut to the vault's 64 characters.

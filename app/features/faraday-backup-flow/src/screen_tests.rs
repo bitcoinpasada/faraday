@@ -1,7 +1,7 @@
 //! Backing up a key: what each card draws, and that every control drawn does what it says.
 
 use faraday_app_test::{TestView, seen, with_show};
-use faraday_kernel::{Onward, StepFlow, View};
+use faraday_kernel::{StepFlow, View};
 use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
 use faraday_present::{FlowPress, ShowFlow};
@@ -84,53 +84,9 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 assert_eq!(f.live.chip, Some((v, on)), "a chip drawn live did nothing");
                 continue;
             }
-            let name = match &p {
-                Press::AddPlace => "add".to_string(),
-                Press::RemovePlace(a) => format!("remove{a}"),
-                Press::Destroyed(a) => format!("destroyed{a}"),
-                Press::PlaceVault(a, b) => format!("placevault{a},{b}"),
-                Press::AlsoVault(a, b) => format!("also{a},{b}"),
-                Press::Together(a) => format!("together{a}"),
-                Press::PublicAt(a) => format!("public{a}"),
-                Press::Want(a) => format!("want{a}"),
-                Press::VaultExisting(a) => format!("existing{a}"),
-                Press::Vaults(more) => format!("vaults{more}"),
-                Press::Sticks(more) => format!("sticks{more}"),
-                Press::PutOn(a, copy) => format!("puton{a},{copy}"),
-                Press::TakeOff(a, b) => format!("takeoff{a},{b}"),
-                Press::Chip(..) => "chip".to_string(),
-                // Not drawn on Where: the sticks' and the other cards' presses.
-                Press::AskLater(_)
-                | Press::PutOff
-                | Press::LaterCancel
-                | Press::SheetClose
-                | Press::ChangePlan
-                | Press::UseAnother
-                | Press::UseBoot(_)
-                | Press::SaveBeside
-                | Press::UseFile(..)
-                | Press::Open(_)
-                | Press::Pass(_)
-                | Press::Unlock(_)
-                | Press::NoPassphrase(_)
-                | Press::BesideIt(_)
-                | Press::AnotherStick(_)
-                | Press::PassKey(_)
-                | Press::Entry(_)
-                | Press::EntryAt(..)
-                | Press::EntryKey(_)
-                | Press::Term(_)
-                | Press::Line
-                | Press::LineAt(_)
-                | Press::LineKey(_)
-                | Press::NextLine
-                | Press::LineAgain(_)
-                | Press::ScanPaperkey
-                | Press::ShowVault(_) => "not of Where".to_string(),
-            };
             assert!(
                 f.plan != before,
-                "a press drawn live did nothing: {name} at {n}"
+                "a press drawn live did nothing: {p:?} at {n}"
             );
         }
     }
@@ -281,65 +237,45 @@ fn the_sticks_card_in_a_session_not_clean_offers_only_the_lock() {
     assert_eq!(f.step, Step::Sticks);
 }
 
-/// Invariant: Once the key is made, a Where press that would leave it in no vault it was made in is drawn refused, and every press drawn live changes the plan.
-/// Regression: Take off, Destroyed and a count drawn live while the flow declines them, so a tap did nothing.
+/// Invariant: Once the key is made, a count of the Where card that would take away its only vault is drawn refused, and every press drawn live changes the plan or chooses a chip.
+/// Regression: The count, or Destroyed, is drawn live while the flow declines it, so a tap does nothing.
 /// Owner: app
 #[test]
 fn a_made_key_keeps_the_where_presses_that_would_lose_it_refused() {
     let v = TestView::device();
     let cx = v.ctx();
-    let mut f = flow(Step::Where, 3);
-    f.plan.places = vec![vec![0], vec![1], vec![1]];
-    f.plan.vaults.push(Default::default());
-    f.sync_slots();
-    f.made = true;
-    f.made_in = vec![0];
-    let all = offers(&f, &cx.view);
-    let mut lost = Vec::new();
-    for o in all {
-        match o {
-            Offered::Refused(FlowPress::Own(p), _) => lost.push(p),
-            Offered::Yes(FlowPress::Own(p)) => {
-                let mut g = flow(Step::Where, 3);
-                g.plan = f.plan.clone();
-                g.sync_slots();
-                g.made = true;
-                g.made_in = vec![0];
-                let before = g.plan.clone();
-                let chip = matches!(p, Press::Chip(..));
-                let _ = g.own(Own::from(p), &cx);
-                assert!(
-                    g.plan != before || (chip && g.live.chip.is_some()),
-                    "a press drawn live did nothing"
-                );
-            }
-            _ => {}
-        }
-    }
-    // Vault 0, the key's only vault, chosen on its stick: taking it off is refused; moving it is
-    // not. Vault 1 on Stick 3 is also on Stick 4: taking it off is live.
-    let lost_with = |chip: (usize, Option<usize>)| {
-        let mut g = flow(Step::Where, 3);
-        g.plan = f.plan.clone();
-        g.sync_slots();
-        g.made = true;
-        g.made_in = vec![0];
-        g.live.chip = Some(chip);
-        offers(&g, &cx.view)
-            .into_iter()
-            .filter_map(|o| match o {
-                Offered::Refused(FlowPress::Own(p), _) => Some(p),
-                _ => None,
-            })
-            .collect::<Vec<Press>>()
+    // Vault 2 alone holds the key: Vaults − would take it out of the plan.
+    let made = || {
+        let mut f = flow(Step::Where, 3);
+        f.plan.places = vec![vec![0], vec![1], vec![1]];
+        f.plan.vaults.push(Default::default());
+        f.sync_slots();
+        f.made = true;
+        f.made_in = vec![1];
+        f
     };
-    assert!(lost_with((0, Some(0))).contains(&Press::TakeOff(0, 0)));
-    assert!(!lost_with((0, Some(0))).contains(&Press::PutOn(1, false)));
-    assert!(!lost_with((1, Some(1))).contains(&Press::TakeOff(1, 1)));
-    assert!(
-        lost.is_empty(),
-        "nothing of the card as laid out loses the key"
-    );
+    let mut fewer = None;
+    with_show(|show| {
+        for b in made().card(&cx.view, show).0 {
+            if let Block::Stepper(s) = b {
+                fewer.get_or_insert(s.minus);
+            }
+        }
+    });
+    assert!(matches!(
+        fewer,
+        Some(Offered::Refused(FlowPress::Own(Press::Vaults(false)), _))
+    ));
+    for p in own_presses(&made(), &cx.view) {
+        let mut g = made();
+        let before = g.plan.clone();
+        let chip = matches!(p, Press::Chip(..));
+        let _ = g.own(Own::from(p.clone()), &cx);
+        assert!(
+            g.plan != before || (chip && g.live.chip.is_some()),
+            "a press drawn live did nothing: {p:?}"
+        );
+    }
 }
 
 /// Invariant: The Vaults and Make cards draw their Continue refused, as the flow refuses it, until every vault the plan uses is open, and the Write card until the writing moves the flow on.
@@ -363,43 +299,6 @@ fn the_cards_that_wait_for_another_feature_draw_continue_refused() {
         }
         assert_eq!(f.step, step, "Continue moved nothing");
     }
-}
-
-/// Invariant: In Practice the Make card of a GPG key or of Secure Boot keys draws its Make dimmed with Practice's refusal and a press on it makes nothing; a wallet's Make is not Practice's to refuse.
-/// Regression: Practice refused the Secure Boot keys tile instead of Make (DEMO §4), or Make was refused only as waiting, so Practice would make the key once Make is wired.
-/// Owner: app
-#[test]
-fn practice_refuses_make_for_a_gpg_key_and_secure_boot_keys() {
-    let v = TestView::demo();
-    let cx = v.ctx();
-    for kind in [Kind::Gpg, Kind::SecureBoot] {
-        let mut f = flow(Step::Make, 2);
-        f.kind = kind;
-        assert!(matches!(
-            offers(&f, &cx.view).last(),
-            Some(Offered::Refused(FlowPress::Forward(_), _))
-        ));
-        assert!(matches!(
-            f.onward(&cx.view),
-            Onward::Refused(Refusal::Practice)
-        ));
-        assert!(matches!(f.forward(&cx), Err(Refusal::Practice)), "{kind:?}");
-        assert_eq!(f.step, Step::Make, "nothing made");
-        assert!(f.subject.is_none(), "no key");
-    }
-    let mut f = flow(Step::Make, 2);
-    f.kind = Kind::Wallet;
-    assert!(!matches!(
-        f.onward(&cx.view),
-        Onward::Refused(Refusal::Practice)
-    ));
-    assert!(!matches!(f.forward(&cx), Err(Refusal::Practice)));
-    // Outside Practice the Make card is not refused for Practice.
-    let device = TestView::device();
-    let dcx = device.ctx();
-    let mut f = flow(Step::Make, 2);
-    f.kind = Kind::SecureBoot;
-    assert!(!matches!(f.forward(&dcx), Err(Refusal::Practice)));
 }
 
 /// Invariant: A vault of the plan with no file chosen draws the other choice, **An existing vault** or **A new vault**, and a press on it makes the vault the other and back; a vault with a file chosen or known draws no such press and takes none.

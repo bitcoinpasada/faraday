@@ -1416,3 +1416,28 @@ held = "read: adapters/faraday-scanner/src/lib.rs, `Scanner::stop` and `look_unt
 [[fix]]
 commit = "f8df51208"
 held = "read: app/composites/faraday-files-area/src/present.rs, the In Faraday rows: `summary_last` (a stick in on a compact window) keeps the summary's section back and adds it after the file rows"
+
+# Secrets on show were hidden by separate code paths, so some stayed on after a Lock or the idle warning.
+[[fix]]
+commit = "bfa09c241"
+held = "compiler: `AtLock::hide` has no default and the AtLock derive forwards it to every marked field, so a Lock (`hide_scope`), the idle warning (`Top::Hide`) and a step change take off what is on show through the one call; with the device check's `Reveal`, which a hide shuts"
+
+# The idle warning did not keep a checklist's Seed XOR parts hidden; a codex32 string stayed open under what was typed back.
+[[fix]]
+commit = "b0d3dd319"
+held = "compiler: a Seed XOR part and a codex32 string made here are lent to the drawing only while their `Reveal` is open (faraday-convert's `held`, faraday-backup's `Codex::shown`), which `AtLock::hide` shuts whatever is typed; the parts stay held, so a press shows the same set again. What is typed back of a string is masked by the hide too: the tests of device-product's typed_back_hide.rs"
+
+# Only scripted presses ran the clean-up after a press; after a tap, a key or the mouse's buttons a left screen kept what it held.
+[[fix]]
+commit = "92d3e097b"
+held = "gone: there is no clean-up after a press; a tap, a key and the mouse's buttons each become one message through `route`, and a page left is told by `Notice::Left` and `Notice::Hide` however it was left. No threshold round is kept in a vault"
+
+# A removal on the published-words sheet did not set the wallet list changed.
+[[fix]]
+commit = "82bd3b685"
+held = "gone: a key, a wallet and a file are named by a handle that a removal never moves, so no tick or row drawn before one stands on its neighbour, and the sheet's waiting words are read from the session at each frame"
+
+# The Lock sheet offered Back to the vault with no vault open.
+[[fix]]
+commit = "f537c3ffa"
+held = "gone: the Lock sheet's way out is Cancel alone (faraday-power's `present`), which puts the sheet away and wipes nothing"

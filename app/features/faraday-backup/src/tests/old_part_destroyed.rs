@@ -4,8 +4,8 @@
 use faraday_app_test::TestView;
 use faraday_plan::{At, Edit, What};
 
-use super::old_support::{OLD_A, OLD_B, destroyed, part_row, places_of, route, split_again};
-use super::{drawn, held, on, press_drawn};
+use super::old_support::{OLD_A, OLD_B, destroyed, part_row, places_of, split_again};
+use super::{drawn, held, on, press_drawn, tell};
 use crate::tests_plan::saves;
 use crate::{Old, Own};
 
@@ -29,7 +29,7 @@ fn a_destroyed_old_part_leaves_the_plan_and_its_notes_go_with_the_next_save() {
     assert_eq!(places_of(&state, Old::Part(0, OLD_B)).len(), 1);
     assert!(!drawn(&state, &cx, false).0.contains(&part_row(1, at[0])));
     // Its answer comes: the change goes after it, with the part's drop.
-    let sent = saves(route(&mut state, &cx, Own::PlanSaved(Ok(()))).changes);
+    let sent = saves(tell(&mut state, &cx, Own::PlanSaved(Ok(()))).changes);
     assert_eq!(sent.len(), 1);
     assert!(
         sent[0]

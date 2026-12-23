@@ -120,18 +120,34 @@ pub(crate) fn writing(held: Vec<(Text, Bytes)>) -> Writing {
     }
 }
 
-/// Invariant: The flow ended by the person empties the codex32 string offered to be typed in place, in the flow and in the flows beside it, and leaves a write under way and the files it needs held.
-/// Regression: The wish outlived the flow's ending, or the ending dropped the plain files a write under way still needs.
+/// A vault's passphrase field with a passphrase being typed in it.
+fn typed() -> faraday_pass_field::State {
+    use faraday_pass_field::{Kind, Msg, State, Where};
+    let mut st = State::new(Kind::Vault, Where::Unlock);
+    let v = TestView::device();
+    for c in "secret".chars() {
+        let by = faraday_port::event::KeyBy::Hardware;
+        let key = Msg::Key(faraday_port::event::Key::Char(c), by.into());
+        let _ = faraday_pass_field::update(&mut st, key, &v.ctx());
+    }
+    assert!(!st.is_empty());
+    st
+}
+
+/// Invariant: The flow ended by the person wipes the vault's passphrase being typed and the codex32 string offered to be typed in place, the string in the flows beside it too, and leaves a write under way and the files it needs held.
+/// Regression: The passphrase or the string outlived the flow's ending, or the ending dropped the plain files a write under way still needs.
 /// Owner: app
 #[test]
-fn a_flow_ended_empties_the_wish_and_keeps_a_write_under_way() {
+fn a_flow_ended_wipes_what_was_typed_and_keeps_a_write_under_way() {
     let mut f = places(2);
+    f.live.pass = Some(typed());
     f.live.wish = Some(Bytes::new(b"ms10".to_vec()));
     f.live.writing = Some(writing(vec![(t("x.txt"), Bytes::new(vec![9]))]));
     let mut beside = places(2);
     beside.live.wish = Some(Bytes::new(b"ms10".to_vec()));
     f.beside.push(beside);
     StepFlow::discard(&mut f);
+    assert!(f.live.pass.is_none());
     assert!(f.live.wish.is_none() && f.beside[0].live.wish.is_none());
     assert!(
         f.live.writing.is_some(),
@@ -139,22 +155,24 @@ fn a_flow_ended_empties_the_wish_and_keeps_a_write_under_way() {
     );
 }
 
-/// Invariant: A lock leaves the flow holding none of the vault files read off a stick, the plain files waiting to be written or the codex32 wish; the lock is told they are there before it.
-/// Regression: `Live` is cloned or kept across a lock with a read file still in it, or one of the three secrets is left out of what the lock wipes or reports.
+/// Invariant: A lock leaves the flow holding none of the vault files read off a stick, the plain files waiting to be written, a vault's passphrase being typed or the codex32 wish; the lock is told they are there before it.
+/// Regression: `Live` is cloned or kept across a lock with a read file still in it, or one of the four secrets is left out of what the lock wipes or reports.
 /// Owner: app
 #[test]
-fn a_lock_leaves_no_file_read_no_file_waiting_and_no_wish() {
-    for set in 0..3 {
+fn a_lock_leaves_no_file_read_or_waiting_and_nothing_typed() {
+    for set in 0..4 {
         let mut f = places(2);
         match set {
             0 => f.live.reading = Some(reading(0, "A", &[], Some(1))),
             1 => f.live.writing = Some(writing(vec![(t("x.txt"), Bytes::new(vec![9]))])),
+            2 => f.live.pass = Some(typed()),
             _ => f.live.wish = Some(Bytes::new(b"ms10".to_vec())),
         }
         assert!(f.holds().typed, "held secret {set} is reported");
         f.at_lock();
         assert!(!f.holds().typed && !f.holds().session);
-        assert!(f.live.reading.is_none() && f.live.writing.is_none() && f.live.wish.is_none());
+        assert!(f.live.reading.is_none() && f.live.writing.is_none());
+        assert!(f.live.pass.is_none() && f.live.wish.is_none());
     }
     // A write under way with nothing held is lost too, but is not a secret.
     let mut f = places(2);
@@ -218,7 +236,7 @@ fn a_card_the_plan_skips_is_not_a_step() {
     assert_eq!(setup.slots.len(), 2);
 }
 
-/// Invariant: Taking a place out takes its stick, moves the later places' sticks up, hands the public files to the first stick left and lets go of a stick read for it; a vault left in no place is told to the session by its salt and the picks follow the renumbering.
+/// Invariant: I destroyed this copy takes its place and stick out, moves the later places' sticks up, hands the public files to the first stick left and lets go of a stick read for it; a vault left in no place is told to the session by its salt and the picks follow the renumbering.
 /// Regression: A removed place's public files are lost, a later stick keeps pointing at the old place, a dropped vault stays open, or a pick names the wrong vault.
 /// Owner: app
 #[test]
@@ -229,7 +247,9 @@ fn removing_a_place_keeps_the_sticks_and_the_files_that_stay() {
     f.slots[1].files = vec![t("pub.asc")];
     f.slots[2].bound = Some(bound("C"));
     f.live.reading = Some(reading(1, "B", &[], None));
-    let dropped = f.remove_place(1, false).expect("two places stay");
+    assert_eq!(f.remove_place(1), Err(Declined::WrongState), "not written");
+    f.slots[1].written = Some(written("B", &[]));
+    let dropped = f.remove_place(1).expect("two places stay");
     assert!(dropped.vaults.is_empty());
     assert_eq!(f.slots.len(), 2);
     assert_eq!(f.slots[1].target, Target::Place(1));
@@ -240,9 +260,6 @@ fn removing_a_place_keeps_the_sticks_and_the_files_that_stay() {
     assert_eq!(f.slots[0].files, vec![t("pub.asc")], "to the first stick");
     assert_eq!(f.plan.public_at, 0);
     assert!(f.live.reading.is_none());
-    // A written stick leaves only as destroyed.
-    f.slots[0].written = Some(written("A", &[]));
-    assert_eq!(f.remove_place(0, false), Err(Declined::WrongState));
     // A vault no place keeps any more is told by its salt, and the vault after it moves up.
     let mut f = key();
     f.plan.vaults = vec![VaultPlan::default(); 2];
@@ -254,7 +271,8 @@ fn removing_a_place_keeps_the_sticks_and_the_files_that_stay() {
         picks: vec![(1, Pick::New)],
         ..bound("C")
     });
-    let dropped = f.remove_place(0, false).expect("two places stay");
+    f.slots[0].written = Some(written("A", &[]));
+    let dropped = f.remove_place(0).expect("two places stay");
     assert_eq!(dropped.vaults.len(), 1);
     assert_eq!(dropped.vaults[0].1.salt, Some([5; 32]));
     assert_eq!(f.plan.places, vec![vec![0], vec![0]]);
@@ -408,17 +426,15 @@ fn a_stick_the_flow_wrote_is_refused_for_another_place() {
     );
 }
 
-/// Invariant: A file on a stick is the flow's own only under a name it writes there or a numbered copy of it (`stem-N` with the same extension).
+/// Invariant: A file on a stick is the flow's own only under a name it writes there or a numbered copy of it (`stem-N`), with an extension or with none.
 /// Regression: A file that only starts with the same letters is taken for the flow's own and renamed or removed.
 /// Owner: app
 #[test]
 fn a_file_is_the_flows_own_only_by_its_name_or_a_numbered_copy() {
     let files = [t("seed.txt"), t("vault")];
-    assert!(crate::figures::own_name(&files, "seed.txt"));
-    assert!(crate::figures::own_name(&files, "seed-2.txt"));
+    assert!(crate::figures::own_name(&files, "vault"));
     assert!(crate::figures::own_name(&files, "vault-3"));
     assert!(!crate::figures::own_name(&files, "seeds.txt"));
-    assert!(!crate::figures::own_name(&files, "seed-2.png"));
     assert!(!crate::figures::own_name(&files, "vault-3.txt"));
     assert!(!crate::figures::own_name(&files, "seed"));
 }
@@ -451,28 +467,24 @@ fn nothing_of_the_plan_changes_under_a_write() {
     assert!(f.running());
     let v = TestView::device();
     let cx = v.ctx();
-    let _ = f.own(crate::Own::RemovePlace(2), &cx);
+    let _ = f.own(crate::Own::Sticks(false), &cx);
     assert_eq!(f.plan.places.len(), 3);
-    let _ = f.own(crate::Own::AddPlace, &cx);
+    let _ = f.own(crate::Own::Sticks(true), &cx);
     assert_eq!(f.plan.places.len(), 3);
     f.step = Step::Sticks;
     let _ = f.own(crate::Own::Want(1), &cx);
     assert_eq!(f.live.want, Some(1));
     f.live.writing = None;
-    let _ = f.own(crate::Own::RemovePlace(2), &cx);
+    let _ = f.own(crate::Own::Sticks(false), &cx);
     assert_eq!(f.plan.places.len(), 2);
 }
 
-/// Invariant: Continue on the Where card goes on only with the fewest places the kind needs, and from Where it goes to Bring in the sticks; a key made and then given another vault goes back to the round that puts it in.
-/// Regression: A key flow with one place goes on and the key is made with one copy, or a vault added after the key is made is skipped at the write.
+/// Invariant: A key made and then given another vault goes back to the round that puts it in, at Bring in the sticks where that vault is on a stick not read yet, else at Vaults.
+/// Regression: A vault added after the key is made is skipped at the write.
 /// Owner: app
 #[test]
-fn continue_needs_the_fewest_places_and_a_made_key_gets_its_new_vault() {
-    let mut f = places(1);
-    assert!(!f.continue_plan() && f.step == Step::Where);
-    f.add_place().expect("a key flow adds a place");
-    assert!(f.continue_plan());
-    assert_eq!(f.step, Step::Sticks);
+fn a_made_key_gets_its_new_vault() {
+    let mut f = places(2);
     // The key is made in vault 0; place 1 now keeps a new vault 1.
     f.made = true;
     f.made_in = vec![0];
@@ -510,7 +522,8 @@ fn each_stick_carries_the_vaults_the_plan_gives_it() {
         ),
         (0, 1, 0)
     );
-    f.together(0).expect("two vaults at the place");
+    f.plan.together = vec![0];
+    f.sync_slots();
     assert_eq!(f.slots.len(), 2);
     assert_eq!(f.vaults_of(0), vec![0, 1]);
 }
@@ -659,7 +672,7 @@ fn listed(label: &str, serial: Option<u32>) -> faraday_port::storage::StickInfo 
     }
 }
 
-/// Invariant: The stick pills read the flow on screen: it uses as many sticks as it has places, asks for the first one not yet brought in at Bring in the sticks, lights a pill once a stick in reads as the one brought in for it, and asks for none once it is done.
+/// Invariant: The stick pills read the flow on screen: it uses as many sticks as it has places, asks for the first one not yet brought in at Bring in the sticks, lights a pill once a stick in reads as the one brought in for it and as no other, and asks for none once it is done.
 /// Regression: Nothing told the pills which sticks the flow waits for, so a device drew none.
 /// Owner: app
 #[test]
@@ -689,6 +702,9 @@ fn the_flow_tells_the_pills_which_sticks_it_waits_for_and_which_are_in() {
         Some(3),
         "the next waits"
     );
+    // Two sticks that read alike: which one is in cannot be told, so no pill is lit.
+    f.slots[1].bound = Some(bound("ONE"));
+    assert!(f.sticks_in(&[listed("ONE", Some(7))]).is_empty());
     f.step = Step::Done;
     assert_eq!(f.sticks_wanted(), None);
 }

@@ -18,24 +18,12 @@ pub type Msg = FlowMsg<Step, Own>;
 /// The flow's own messages (presses on a step's card, answers).
 #[derive(Message)]
 pub enum Own {
-    /// Another place on the Where card, keeping the first vault in use.
-    AddPlace,
-    /// Place `p` taken out before its write.
-    RemovePlace(usize),
     /// Place `p` taken out after its write, as "I destroyed this copy".
     Destroyed(usize),
-    /// Place `p` keeps only vault `v`'s stick.
-    PlaceVault(usize, usize),
-    /// Place `p` also keeps, or stops keeping, the stick of vault `v`.
-    AlsoVault(usize, usize),
-    /// **One stick for both** at place `p`.
-    Together(usize),
     /// The stick of place `p` carries the key's public files.
     PublicAt(usize),
     /// Vault `v` is an existing one, or a new one.
     VaultExisting(usize),
-    /// Continue on the Where card.
-    Continue,
     /// The figure of slot `s` pressed: the next stick is for it, or its sheet opens.
     Want(usize),
     /// **Check it later** pressed on slot `s`.
@@ -331,18 +319,8 @@ impl core::convert::From<Ending> for Out {
 /// What a press on one of the flow's own controls sends: only the controls a card draws.
 #[derive(Clone, Debug, PartialEq, Pressed)]
 pub enum Press {
-    /// **Add a place**.
-    AddPlace,
-    /// **Remove** on place `p`.
-    RemovePlace(usize),
     /// **I destroyed this copy** on place `p`.
     Destroyed(usize),
-    /// Vault `v` on place `p`'s row of vaults.
-    PlaceVault(usize, usize),
-    /// **Also** vault `v` on place `p`.
-    AlsoVault(usize, usize),
-    /// **One stick for both** on place `p`.
-    Together(usize),
     /// **Public files here** on place `p`.
     PublicAt(usize),
     /// **An existing vault** or **A new vault** on vault `v`'s line.
@@ -418,12 +396,7 @@ pub enum Press {
 impl core::convert::From<Press> for Own {
     fn from(press: Press) -> Own {
         match press {
-            Press::AddPlace => Own::AddPlace,
-            Press::RemovePlace(p) => Own::RemovePlace(p),
             Press::Destroyed(p) => Own::Destroyed(p),
-            Press::PlaceVault(p, v) => Own::PlaceVault(p, v),
-            Press::AlsoVault(p, v) => Own::AlsoVault(p, v),
-            Press::Together(p) => Own::Together(p),
             Press::PublicAt(p) => Own::PublicAt(p),
             Press::VaultExisting(v) => Own::VaultExisting(v),
             Press::Want(s) => Own::Want(s),

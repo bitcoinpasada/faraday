@@ -683,6 +683,20 @@ and matched. A write made on the stick visit page does not count
   each key that was here in this backup, loaded now or not: at Make the
   checklist, at Lock and write and before a checklist ends, with the same
   words, as a key may come or go in between.
+- **A file on a stick is written there, or the plan stops before the
+  lock.** The sheets, the public files and the seeds' files of an older
+  plan's stick of files are handed over by name, as the plan asks for
+  them at that moment (`files_out`: made for these answers, this wallet's
+  name and the keys loaded, and in the Outbox unchanged), and each goes to
+  the one stick the plan names for it and to no other. A file the plan
+  keeps on a stick at a place (a seed's words, SeedQR or passphrase, a
+  codex32 string, a Krux code, the description, a share, the software's
+  own file) is not made on next yet (§17.12 item 6): Make the checklist and
+  **Lock and write** refuse it, naming the file. Past the lock the flow
+  asks again: a stick owed a file, one whose file has left the Outbox and
+  one with nothing to write are refused with the reason and never read
+  written, in a line kept over a lock either, and no key is let go while
+  the plan is owed a file.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and
   the item and Lock and write with it, for an open vault that holds a seed
   or a passphrase only another vault of the plan is to hold ("Home holds
@@ -2956,8 +2970,8 @@ owner's `vaults::Read::kept_plan`); not yet built: the small panel's
 **Spend paths** row opening the group as its own page (the card shows the
 group in place on every size), the chart's wallet node sheet (not drawn
 on next), the wallet sheet PDF's block and the split sheets' line (the
-sheet file's lines are `Waits::sheet_lines`, which no sheet writer calls
-yet), and the Starter's blank block.
+text sheet file has its lines, `Waits::sheet_lines`), and the Starter's
+blank block.
 
 ### 18.5 Days, blocks and the margin
 

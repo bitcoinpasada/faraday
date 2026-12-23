@@ -5,7 +5,7 @@
 use faraday_bip::keys::{MultisigScriptType, Network, ScriptType};
 use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_forms::Form;
-use faraday_kernel::Public;
+use faraday_kernel::{CarryValue, Public};
 use faraday_keys::Spec;
 use faraday_text::{Text, text};
 
@@ -20,7 +20,7 @@ pub const LEAST_KEYS: usize = 2;
 pub const MOST_ACCOUNT: u32 = u32::MAX >> 1;
 
 /// The kinds a wallet can be made as.
-#[derive(Public, Copy, PartialEq, Eq, Default)]
+#[derive(Public, CarryValue, Copy, PartialEq, Eq, Default)]
 pub enum NewKind {
     /// `wpkh`, BIP-84.
     #[default]
@@ -122,16 +122,6 @@ impl NewKind {
         match self {
             NewKind::MuSig => 9,
             k => k.index(),
-        }
-    }
-
-    /// The kind a kept number names ([`NewKind::code`]).
-    #[must_use]
-    pub fn from_code(code: u8) -> Option<NewKind> {
-        match code {
-            0..=7 => NewKind::at(code),
-            9 => Some(NewKind::MuSig),
-            _ => None,
         }
     }
 

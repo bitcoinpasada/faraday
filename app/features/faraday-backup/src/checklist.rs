@@ -5,6 +5,8 @@ use faraday_kernel::Public;
 use faraday_plan::{Answers, Item, Mapped, Shape};
 use faraday_text::Text;
 
+use crate::files::{FilesFor, MadeFiles};
+
 /// What a title says, without its words: the words are `present`'s.
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum Kind {
@@ -103,8 +105,11 @@ pub(crate) struct Marks {
     pub(crate) skipped: Vec<(usize, usize)>,
     /// The seeds whose Krux code was checked (and its drawn copy scanned, where it is on Paper).
     pub(crate) kef: Vec<usize>,
-    /// The files the sheets' and the public files' Make put in the Outbox, by item.
-    pub(crate) files: Vec<(Item, Vec<Text>)>,
+    /// The files the sheets' and the public files' Make put in the Outbox, by item, with what
+    /// they were made for.
+    pub(crate) files: Vec<MadeFiles>,
+    /// What the sheets' or the public files' Make last asked for, until its files are listed.
+    pub(crate) asked: Option<(Item, FilesFor)>,
     /// The items whose files are each in the Outbox now.
     pub(crate) out: Vec<Item>,
     /// The items whose files the wallet's backup flow wrote to sticks past the lock, as it
@@ -159,8 +164,8 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
         Item::KefCode(i) => marks.kef.contains(&i),
         // Never by a mark: only what the vault holds, or was seen to (`BackUp::is_whole`).
         Item::Vault(v) => vaults.get(v) == Some(&true),
-        // Every file the item's Make put in the Outbox is there, or was written past the lock
-        // (`main`'s rule).
+        // Every file the plan asks of the item is in the Outbox (`BackUp::files_out`), or was
+        // written past the lock.
         Item::Sheets | Item::PublicFiles | Item::SeedFiles => {
             marks.out.contains(&item) || marks.written.contains(&item)
         }

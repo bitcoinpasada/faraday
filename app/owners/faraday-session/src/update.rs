@@ -149,9 +149,10 @@ impl Feature for Session {
         }
     }
 
-    /// The held keys' entry alone: the files go with `FilesOwner::carry_with_files`.
+    /// The held keys' and the checked wallets' entries: the files go with `FilesOwner::carry_with_files`.
     fn carry(state: &mut State, into: &mut Carried) {
         state.store.carry(into);
+        state.wallets.carry(into);
     }
 }
 
@@ -168,6 +169,7 @@ impl FilesOwner for Session {
         state.store.set_stick(stick_in_the_way(cx.view.facts));
         state.store.set_self_test(self_test_passed(cx));
         state.store.restore(carried);
+        state.wallets.restore(carried);
         if cx.view.mode.practice {
             state.store.practice(cx.view.mode.samples);
         }
@@ -486,7 +488,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 .rename(cx.compute, rename.wallet, &rename.name)
             {
                 state.changed();
-                answer(id, session::Done::RenameWallet(Ok(())))
+                answer(id, session::Done::RenameWallet(Ok(()))).out(said(session::Changed::Renamed))
             } else {
                 answer(
                     id,
@@ -760,10 +762,13 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         Change::RenameFile(rename) => {
             let renamed = state.files.rename(cx.compute, rename.file, &rename.name);
-            if renamed.is_ok() {
+            let went = renamed.is_ok();
+            let fx = answer(id, session::Done::RenameFile(renamed));
+            if went {
                 state.changed();
+                return fx.out(said(session::Changed::Renamed));
             }
-            answer(id, session::Done::RenameFile(renamed))
+            fx
         }
         Change::MarkWritten(written) => {
             let marked = state.files.mark_written(written.file, &written.sha);

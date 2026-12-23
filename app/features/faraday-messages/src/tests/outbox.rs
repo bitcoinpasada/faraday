@@ -11,8 +11,8 @@ use faraday_port::bytes::Bytes;
 use faraday_text::secret::SecretText;
 
 use crate::sign::{SignedFile, SignedFiles};
-use crate::tests::{OF_SPENDING, SPENDING, Session, session, wallet, with_cx};
-use crate::tests_sign::{at_the_signature, placed};
+use crate::tests::{NESTED, OF_SPENDING, SPENDING, Session, session, wallet, with_cx};
+use crate::tests_sign::{asked_to_sign, at_the_signature, placed};
 use crate::{
     CheckFlow, CheckOwn, CheckRefusal, CheckStep, Outcome, SignFlow, SignOwn, SignRefusal,
 };
@@ -96,6 +96,73 @@ fn a_signed_file_is_held_while_its_key_waits_for_its_backup() {
     });
 }
 
+/// Invariant: The wallet a message was signed with leaving the session takes the signature with it, its code and its Write, and asks for the address again with the message kept; another wallet leaving changes nothing. The file made keeps its signer: it is held back once that key waits.
+/// Regression: The signature of a removed wallet stayed on show, with no wallet left to find its key by, so it was still offered as a code once the key waited for its backup (main 0cd3b1eb5, 00fdb9dd2).
+/// Owner: app
+#[test]
+fn a_removed_wallet_takes_its_signature_and_its_file_keeps_its_signer() {
+    let mut flow = signed_file(&with_file(false));
+    let gone = |flow: &mut SignFlow, n: u32, s: &Session| {
+        with_cx(s, |cx| {
+            let change = Changed::Session(kernel_session::Changed::WalletGone(wallet(n)));
+            let _ = flow.notice(&faraday_kernel::Notice::Shared(&change), cx);
+        });
+    };
+    gone(&mut flow, NESTED, &with_file(false));
+    assert!(flow.signature().is_some());
+
+    let mut without = with_file(false);
+    without.wallets.retain(|w| w.id != wallet(SPENDING));
+    gone(&mut flow, SPENDING, &without);
+    assert!(flow.signature().is_none());
+    assert_eq!(flow.at(), crate::SignStep::Address);
+    assert!(!flow.message().is_empty());
+    with_cx(&without, |cx| {
+        assert_eq!(
+            flow.refuses(&SignOwn::Sign, &cx.view),
+            Some(SignRefusal::NoneChosen)
+        );
+        assert!(seen(flow.own(SignOwn::Qr, cx)).outs.is_empty(), "no code");
+    });
+
+    with_cx(&with_file(true), |cx| keys_changed(&mut flow, cx));
+    assert!(held(&flow).holds(FILE), "the file is held by its signer");
+}
+
+/// Invariant: A signed message's file that reaches the Outbox after its wallet left is still noted with the key that signed it, so it is held once that key is seen waiting; the signature stays gone.
+/// Regression: The put's answer came to a signature no longer live and was dropped, so the file stood in the Outbox with no signer and went to a stick while its key waited for its backup (main 00fdb9dd2).
+/// Owner: app
+#[test]
+fn a_file_placed_after_its_wallet_left_keeps_its_signer() {
+    let (mut flow, mut put) = with_cx(&session(&[OF_SPENDING], false), at_the_signature);
+    let mut without = with_file(false);
+    without.wallets.retain(|w| w.id != wallet(SPENDING));
+    with_cx(&without, |cx| {
+        let gone = Changed::Session(kernel_session::Changed::WalletGone(wallet(SPENDING)));
+        let _ = flow.notice(&faraday_kernel::Notice::Shared(&gone), cx);
+        placed(&mut flow, cx, &mut put, FILE);
+    });
+    assert!(flow.signature().is_none());
+    with_cx(&with_file(true), |cx| keys_changed(&mut flow, cx));
+    assert!(held(&flow).holds(FILE));
+}
+
+/// Invariant: A signature that comes once its wallet has left the session, the flow not yet told, is put in the Outbox under the key it was asked of, so the file is held once that key is seen waiting.
+/// Regression: The signer was read when the signature came, no wallet named it, and the file was noted under no key and held for none.
+/// Owner: app
+#[test]
+fn a_signature_that_comes_after_its_wallet_left_keeps_its_signer() {
+    let (mut flow, signed) = with_cx(&session(&[OF_SPENDING], false), asked_to_sign);
+    let mut without = with_file(false);
+    without.wallets.retain(|w| w.id != wallet(SPENDING));
+    with_cx(&without, |cx| {
+        let mut put = seen(flow.own(signed, cx));
+        placed(&mut flow, cx, &mut put, FILE);
+    });
+    with_cx(&with_file(true), |cx| keys_changed(&mut flow, cx));
+    assert!(held(&flow).holds(FILE));
+}
+
 /// Invariant: A signed file no longer in the Outbox is forgotten, and a flow begun anew keeps the signed files noted.
 /// Regression: A file written and let go is still held under its name, so a later file of that name is held back; or Another drops a hold.
 /// Owner: app
@@ -127,8 +194,12 @@ fn a_lock_carries_the_signed_files_and_their_holds() {
     });
     assert!(held(&next).holds(FILE));
     let entry = SignedFiles(vec![SignedFile::noted(FILE, [1, 2, 3, 4], true)]);
-    assert_eq!(SignedFiles::decode(entry.encode().expose()), Some(entry));
-    assert_eq!(SignedFiles::decode(&[5, 0, b'a']), None);
+    let written = entry.encode();
+    let written = written.expose();
+    assert_eq!(SignedFiles::decode(written), Some(entry));
+    for cut in 0..written.len() {
+        assert_eq!(SignedFiles::decode(&written[..cut]), None, "cut at {cut}");
+    }
 }
 
 /// Spending's change address 3, at its key's full path, as Check an address hands it.

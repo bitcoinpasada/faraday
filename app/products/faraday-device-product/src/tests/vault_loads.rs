@@ -1,6 +1,9 @@
 //! What an open vault says it could not read and what it loads, by drawn presses: an unreadable
 //! item's reason, a vault of one wallet loading at its unlock, and the ways out of a record's
 //! page to the wallet or key it loaded.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, some for each
+//! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 #![cfg(test)]
 

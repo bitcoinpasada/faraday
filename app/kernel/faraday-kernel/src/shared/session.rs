@@ -893,6 +893,8 @@ pub enum Changed {
     FileCame(FileId),
     /// A file left the Inbox or Outbox.
     FileGone(FileId),
+    /// A file or a wallet was given another name.
+    Renamed,
     /// A key began to be held for its backup.
     Held(KeyId),
     /// A held key was released.

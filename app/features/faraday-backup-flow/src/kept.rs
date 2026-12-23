@@ -3,8 +3,7 @@
 //! by tabs; this file reads what comes off a stick, so every malformed input is refused or spoils
 //! its flow, and none panics.
 //!
-//! The wallet part's lines are `wallet.rs`'s. Not here: the restore file's lines of a GPG key
-//! restored from its paperkey; a `restore` line spoils its flow.
+//! The wallet part's lines are `wallet.rs`'s.
 
 use faraday_crypto::work::Compute;
 use faraday_kernel::{CarryName, CarryValue, Public};
@@ -60,6 +59,7 @@ impl Kept {
             return (None, 1);
         }
         let (mut flows, dropped) = decode(self.body.as_bytes(), sealed, c);
+        flows.iter_mut().for_each(|f| f.files_owed(c));
         let at = flows.iter().position(|f| f.on_screen).unwrap_or(0);
         if at >= flows.len() {
             return (None, dropped);
@@ -131,14 +131,6 @@ fn has_version(body: &str) -> bool {
         .next()
         .map(|l| l.split('\t').collect::<Vec<_>>())
         == Some(vec!["version", VERSION])
-}
-
-/// The numbers of `list` split by commas; `None` when one does not read. An empty list is none.
-fn numbers(list: &str) -> Option<Vec<usize>> {
-    list.split(',')
-        .filter(|x| !x.is_empty())
-        .map(|x| x.parse().ok())
-        .collect()
 }
 
 fn joined(list: &[usize]) -> Text {
@@ -693,7 +685,9 @@ impl BackupFlow {
                 self.adding = true;
             }
         }
-        if self.step == Step::Done && !self.slots.is_empty() && !self.all_written() {
+        self.unwritten();
+        let written = self.slots.iter().all(|s| s.written.is_some());
+        if self.step == Step::Done && !self.slots.is_empty() && !written {
             if !self.made {
                 return false;
             }

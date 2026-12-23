@@ -130,16 +130,6 @@ pub fn place_line(
     Some(line)
 }
 
-/// The most exposed of two tags: Secret over Sealed over Public.
-pub fn worse(a: Tag, b: Tag) -> Tag {
-    let rank = |t: Tag| match t {
-        Tag::Public | Tag::PublicText => 0,
-        Tag::Sealed => 1,
-        Tag::Secret => 2,
-    };
-    if rank(b) > rank(a) { b } else { a }
-}
-
 impl Record {
     /// The master id the record keeps for seed `fp`.
     pub(crate) fn id_of(&self, fp: [u8; 4]) -> Option<[u8; 32]> {
@@ -164,7 +154,7 @@ impl Record {
 
     /// Each of the `things` at place `p` as the chart reads it: the date kept for it (empty: no
     /// date) from the vault's notes and the checks held this power-on, `None` for one never
-    /// checked. The earliest date of a thing stands; an empty one stands over a date.
+    /// checked. The earliest date of a thing stands, over one with no date.
     pub(crate) fn place_checks(
         &self,
         notes: &[Note],
