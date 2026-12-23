@@ -11,6 +11,7 @@ use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
 use super::{check_field, create, settle, spending, vault_no};
+use crate::update::{create_out, restore_out, wallets_out};
 use crate::{Ask, Asker, Msg, Out, Page, State, Wallets};
 
 /// The `n`th key of the test kit's Savings wallet: a testnet multisig account key with its origin.
@@ -104,16 +105,9 @@ fn a_cosigner_carried_across_a_move_opens_make_a_new_wallet() {
     ));
 }
 
-/// Invariant: Once Back up is begun on the wallet just made, from anywhere, Make a new wallet offers to take it back no more.
-/// Regression: The area told only Back up's own flow that it was begun, so Change stayed offered and took back a wallet whose keys were already written down.
-/// Owner: app
-#[test]
-fn back_up_begun_on_the_wallet_made_takes_its_change_away() {
-    let held = spending();
-    let view = TestView::device_on(Network::Testnet).with_selftest_passed();
-    let mut cx = view.ctx();
-    cx.view.session = &held;
-    let mut state = Wallets::start(&mut Carried::empty(), &cx).0;
+/// Make a new wallet on Check of the two-key wallet it has just added.
+fn wallet_made(cx: &Ctx<'_>, held: &super::Held) -> State {
+    let mut state = Wallets::start(&mut Carried::empty(), cx).0;
     let kind = faraday_create::Press::Kind(faraday_create::NewKind::Multi.index());
     for m in [
         vault_no(),
@@ -121,24 +115,43 @@ fn back_up_begun_on_the_wallet_made_takes_its_change_away() {
         create(faraday_create::Press::N(-1)),
         Msg::Create(FlowMsg::Forward),
     ] {
-        let _ = settle(&mut state, m, &cx);
+        let _ = settle(&mut state, m, cx);
     }
     for slot in [0, 1] {
         let key = held.keys.info(usize::from(slot)).map(|k| k.fingerprint);
         let here = faraday_create::Press::SlotHere(slot, key.expect("a key"));
-        let _ = settle(&mut state, create(here), &cx);
+        let _ = settle(&mut state, create(here), cx);
     }
-    answering(&mut state, Msg::Create(FlowMsg::Forward), &cx, || {
+    answering(&mut state, Msg::Create(FlowMsg::Forward), cx, || {
         session::Done::AddWallet(Ok(WalletId::minted(0)))
     });
-    let change = create(faraday_create::Press::TakeBack);
-    assert!(Wallets::refuses(&state, &change, &cx.view).is_none());
-    let begun = Msg::BackUpBegun {
-        wallet: WalletId::minted(0),
-        checksum: Text::of("qwer1234"),
-    };
-    let _ = settle(&mut state, begun, &cx);
-    assert!(Wallets::refuses(&state, &change, &cx.view).is_some());
+    state
+}
+
+/// Invariant: Once Back up is begun on the wallet just made, from the wallet's page, from Make a new wallet's Check or from Restore's end card, Make a new wallet offers to take it back no more.
+/// Regression: Make a new wallet heard only of a Back up begun from its own Check, so Change stayed offered and took back a wallet whose keys were already written down.
+/// Owner: app
+#[test]
+fn back_up_begun_on_the_wallet_made_takes_its_change_away() {
+    let held = spending();
+    let view = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let mut cx = view.ctx();
+    cx.view.session = &held;
+    let wallet = WalletId::minted(0);
+    for begin in [
+        wallets_out(faraday_wallets::Out::BackUp(wallet)),
+        create_out(faraday_create::Out::Checked { wallet }),
+        restore_out(faraday_restore::Out::BackUp(wallet)),
+    ] {
+        let Route::To(begin) = begin else {
+            panic!("Back up begins");
+        };
+        let mut state = wallet_made(&cx, &held);
+        let change = create(faraday_create::Press::TakeBack);
+        assert!(Wallets::refuses(&state, &change, &cx.view).is_none());
+        let _ = settle(&mut state, begin, &cx);
+        assert!(Wallets::refuses(&state, &change, &cx.view).is_some());
+    }
 }
 
 /// Invariant: The device check's answer to Show on Make a new wallet's card goes back to Make a new wallet, which then shows the words.
@@ -307,9 +320,6 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
         phrased: vec![3],
         kef: vec![4],
         parts: vec![(5, 6)],
-        strings: vec![(7, 8)],
-        skipped: vec![(9, 10)],
-        vaults: vec![11],
         files: vec![faraday_plan::Item::Sheets],
     };
     let out = faraday_backup::Out::LockAndWrite(Box::new(given));
@@ -342,9 +352,6 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
         phrased: vec![3],
         kef: vec![4],
         parts: vec![(5, 6)],
-        strings: vec![(7, 8)],
-        skipped: vec![(9, 10)],
-        vaults: vec![11],
         files: vec![faraday_plan::Item::Sheets],
     };
     assert!(to.marks == marks);
