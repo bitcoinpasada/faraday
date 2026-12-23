@@ -66,6 +66,7 @@ impl Feature for Vaults {
     fn carry(state: &mut State, into: &mut Carried) {
         <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
         signed::carry(state, into);
+        state.pending_marks.carry(into);
         // The copies seen of each vault go across a lock, as `main` kept them for the power-on.
         if !state.summaries.all().is_empty() {
             into.put(crate::summaries::SUMMARIES, &state.summaries);
@@ -225,6 +226,9 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::CreateLeft => {
                 let alone = core::mem::take(&mut state.alone);
+                if let Some(told) = crate::flow_create::left(state) {
+                    return told.then(ended()).out(Out::UnlockLeft);
+                }
                 Effects::none().then(ended()).out(Out::VaultsBack(alone))
             }
             Msg::List(m) => {
@@ -232,6 +236,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 if matches!(
                     m,
                     faraday_vault_list::Msg::CreateThen(_)
+                        | faraday_vault_list::Msg::CreateNamed(_)
                         | faraday_vault_list::Msg::Press(faraday_vault_list::Press::Create)
                 ) {
                     state.alone = false;
@@ -283,7 +288,15 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
             Msg::Made(made) => {
                 state.alone = false;
-                made_vault(state, *made, cx)
+                match crate::flow_create::made(state, &made) {
+                    Some(told) => {
+                        let fx = made_vault(state, *made, cx);
+                        // Its one unlock goes back to the flow's page, opened or left.
+                        state.unlock_back = true;
+                        told.and(fx)
+                    }
+                    None => made_vault(state, *made, cx),
+                }
             }
             Msg::OpenFile(file, name) => open_file(state, file, name, cx),
             Msg::SetupCode(ticket, text, into) => {
@@ -404,6 +417,7 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     {
+        let unmarked = crate::pending::follow(state, notice, cx);
         // The pages are left: the camera ask of the GPG page ends, and its late answer is dropped.
         if matches!(notice, Notice::Left) {
             state.unlock_back = false;
@@ -412,6 +426,10 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
             // A tile waiting for a vault to open is not wanted once the pages are left.
             state.tile = None;
         }
+        let create = matches!(notice, Notice::Left)
+            .then(|| crate::flow_create::left(state))
+            .flatten()
+            .unwrap_or_else(Effects::none);
         // The nonce history follows the setting as it is read at each change of the choices.
         let before = state.nonces.generation();
         if matches!(
@@ -495,7 +513,9 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         };
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
-        setting
+        unmarked
+            .and(create)
+            .and(setting)
             .and(read)
             .and(closed)
             .and(list)
@@ -696,6 +716,10 @@ fn record_seals(state: &mut State) {
         };
         let (vault, parent) = (o.vault_id, o.digest.replace(digest));
         state.summaries.sealed(&vault, parent, digest, count);
+        state.pending_marks.sealed(id, digest);
+        if let Some(id) = id {
+            crate::contents::remember(state, id);
+        }
     }
 }
 
@@ -826,6 +850,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
                 history::seal(state, cx.compute);
                 signed::seal(state, cx.compute);
             }
+            for vault in state.open.store.ids().collect::<Vec<_>>() {
+                crate::pending::before_seal(state, vault, cx);
+            }
             // The seals wait for randomness: every changed vault may be let go where its seal
             // cannot be made (`main`'s `seal_waits`).
             let waits = {
@@ -888,6 +915,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         }
         // A backup flow's Unlock {vault}: the file named unlocked, answered when it ends.
         AnyChange::Vaults(Change::FlowUnlock(ask)) => crate::flow_unlock::asked(state, id, ask, cx),
+        AnyChange::Vaults(Change::FlowCreate(ask)) => crate::flow_create::asked(state, id, ask, cx),
         // A backup flow's Make: the key made, into every vault given or into none.
         AnyChange::Vaults(Change::PutEvery(every)) => {
             let (answer, told) = crate::put_every::put_every(state, every, cx);
@@ -1009,6 +1037,7 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
     take_back_lost_keys(state, cx);
     history::seal_one(state, cx.compute, id);
     signed::seal_one(state, cx.compute, id);
+    crate::pending::before_seal(state, id, cx);
     let o = state.open.each().iter().find(|o| o.id == id)?;
     let target = faraday_vault_seal::Target {
         id,
@@ -1455,6 +1484,8 @@ fn made_vault(
         parents: Vec::new(),
         seen: None,
         wallets: Vec::new(),
+        contents: Default::default(),
+        contents_file: None,
     });
     let open = faraday_vault_unlock::Open {
         file: made.file,
@@ -1622,11 +1653,15 @@ fn opened_vault(
         history::opened(state, cx.view.settings.nonce_history, id);
         signed::opened(state, cx.view.settings.seal_amounts, id);
         crate::seals::remember(state, cx.compute, id);
+        crate::pending::opened(state, id, cx);
     }
     let mut fx = history::told(state, before);
     // What the vault keeps is read before the owners that follow vaults are told.
     if !state.seal.sealing() {
         state.open.warm_kept(cx.compute, cx.view.session);
+        if let Some(id) = state.open.each().last().map(|o| o.id) {
+            crate::contents::remember(state, id);
+        }
         fx = fx.and(keys_read::start(state, cx));
     }
     // The vault is open: told to every owner that follows vaults (03 §7).
@@ -1743,6 +1778,8 @@ pub(crate) fn keep(
         parents: Vec::new(),
         seen: sha.map(|d| (count, d)),
         wallets: Vec::new(),
+        contents: Default::default(),
+        contents_file: None,
     });
     // The plans of the vaults open, and its own, may record a copy sealed more often.
     if crate::seals::unlocked(state, &vault, count, asks) {

@@ -123,22 +123,28 @@ pub(super) fn the_card_from_the_vault(run: &mut Run) {
     run.watch_text();
 }
 
-/// The texts the page draws from where it stands to its foot, the wheel turned a step at a time,
-/// and whether a control whose press `is` was drawn on the way; the page is then wheeled back to
-/// its head.
+/// The texts the page draws from its top to its foot, and whether a control whose press `is` was
+/// drawn on the way; the page is then wheeled back to its top. The pointer rests on the bar's Home
+/// meanwhile, so that each frame is drawn whole: one that only scrolls draws the strip that came
+/// into view, and a line cut by two strips is in neither.
 pub(super) fn through(run: &mut Run, is: &dyn Fn(&Press) -> bool) -> (Vec<String>, bool) {
-    let at = run.over_the_page(240, 320);
-    let mut texts = run.texts();
-    let mut drawn = has_where(run, is);
-    for _ in 0..16 {
-        run.input(Input::Wheel { at, dx: 0, dy: 40 });
-        run.rest();
+    let home = Press::App(AppPress::Open(crate::Page::Device(
+        faraday_device::Page::Home,
+    )));
+    let mut hits = run.runtime.hits().iter();
+    let bar = hits.find(|h| h.press == home).expect("the bar's Home").rect;
+    run.input(Input::Hover(Some(faraday_port::values::Point {
+        x: bar.x + bar.w / 2,
+        y: bar.y + bar.h / 2,
+    })));
+    let (mut texts, mut drawn) = (Vec::new(), false);
+    run.down_the_page(24, |run| {
         texts.extend(run.texts());
         drawn |= has_where(run, is);
-    }
-    for _ in 0..16 {
-        run.input(Input::Wheel { at, dx: 0, dy: -40 });
-    }
+        false
+    });
+    run.wheel_until(&|_| false, -40);
+    run.input(Input::Hover(None));
     run.rest();
     (texts, drawn)
 }

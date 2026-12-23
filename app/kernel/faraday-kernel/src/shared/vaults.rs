@@ -14,14 +14,16 @@ use crate::lock::{AtLock, Holds};
 use crate::message::Public;
 
 mod amounts;
+mod contents;
 mod held;
 mod needs;
 mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
+pub use contents::{KnownKey, KnownWallet, Remembered, VaultHolds};
 pub use held::{
-    Known, KnownRecord, Name, SetName, Unread, VaultRecord, read_vault, share_digest, vault_holds,
-    vault_others, wallet_same,
+    Known, KnownRecord, Name, SetName, Unread, VaultRecord, fingerprint, read_vault, share_digest,
+    vault_holds, vault_others, wallet_same,
 };
 pub use needs::{
     Barred, Bars, Gap, Need, Part, Planned, Stays, first_barred, first_missing, goes,
@@ -276,6 +278,16 @@ pub trait Read {
     /// while drawing). `None` where no open vault keeps one, and outside the vault owner.
     fn kept_plan(&self, _wallet: crate::handle::WalletId) -> Option<&KeptPlan> {
         None
+    }
+    /// What open vault `_vault` holds now, changes not sealed among it, as read when a vault or
+    /// the session changed (never worked out while drawing). `None` outside the vault owner.
+    fn contents_of(&self, _vault: VaultId) -> Option<&VaultHolds> {
+        None
+    }
+    /// The vaults seen since power-on that are not open now, with what the file of each holds.
+    /// Empty outside the vault owner.
+    fn remembered(&self) -> Vec<Remembered<'_>> {
+        Vec::new()
     }
 }
 
@@ -715,6 +727,24 @@ pub struct FlowUnlock {
     pub passphrase: faraday_text::secret::SecretText,
 }
 
+/// A backup flow's **Make {vault}** (`docs/BACKUP-FLOW.md` §4.3, §15.8): Make a new vault's form
+/// opens under this name for a vault of the plan that is not made yet; the app shows its page.
+/// Answered once: with the vault, once it is made and waits locked in the Outbox, or `None` where
+/// the form was left with none made or another ask took its place.
+pub struct FlowCreate {
+    /// The name the form starts with.
+    pub name: Text,
+}
+
+/// The vault a [`FlowCreate`] made: locked, to be unlocked once with its passphrase (F301).
+#[derive(Public, PartialEq, Eq)]
+pub struct FlowCreated {
+    /// Its identifier, as the plan knows a vault.
+    pub id: [u8; 32],
+    /// Its file in the Outbox.
+    pub file: Text,
+}
+
 /// How far the backup of a GPG key a backup flow made is written (`docs/BACKUP-FLOW.md` §8).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub struct GpgBackup {
@@ -936,6 +966,8 @@ pub enum Change {
     LetGo(LetGo),
     /// Unlocks a vault file a backup flow names.
     FlowUnlock(FlowUnlock),
+    /// Opens Make a new vault for a vault of a backup flow's plan.
+    FlowCreate(FlowCreate),
 }
 
 /// Why a `Put` went nowhere: the vault owner's own, since `faraday_keys::Refusal` words what a key
@@ -1119,6 +1151,8 @@ pub enum Done {
     LetGo(()),
     /// The vault a backup flow named was opened, or stays locked and why.
     FlowUnlock(Result<VaultId, crate::feature::UnlockAnswer>),
+    /// The vault a backup flow asked for was made, or its form was left.
+    FlowCreate(Option<FlowCreated>),
 }
 
 /// Whether `notice` says a vault was opened: what an app that keeps a page for a vault's Unlock
@@ -1199,6 +1233,7 @@ change!(
     FlowUnlock => Result<VaultId, crate::feature::UnlockAnswer>,
     Err(crate::feature::UnlockAnswer::Ended)
 );
+change!(Vaults, FlowCreate => Option<FlowCreated>, None);
 
 /// One signature that verified: the x of its key, the x of its nonce point (ECDSA's `r`,
 /// BIP-340's `R.x`; a MuSig2 partial's first public nonce) and the message it verified against

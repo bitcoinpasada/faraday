@@ -777,7 +777,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Only public keys and public text are read; nothing here holds a secret."), p("Nothing secret is held.")],
         limits: &[p("A threshold above the keys, a key repeated, a key with no origin outside a single-key template, and a miniscript that is not sane are refused."), p("A key expression's derivation must be /** or /<0;1>/*."), p("Multisig takes at most 15 keys.")],
         own_calls: &[p("Only BIP 341's H, or an extended key over H, counts as an unspendable internal key. Conservative, F132."), p("One text is written, with h for hardened. Neutral, F66."), p("A key origin's and a path's steps are read alike by every reader (`faraday_bip::origin`): BIP 380's hardened marks, `'` or `h` and never `H`, and Faraday's stricter digits, with no sign and no leading zero, each step below 2^31. Conservative."), w("no decision")],
-        screens: &["faraday-decode", "faraday-core-import", "faraday-wallets", "faraday-files-area", "faraday-restore", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-silent", "faraday-vault-contents", "faraday-seed-checks", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-messages", "faraday-public-files", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-spend", "faraday-spend-backup", "faraday-vanity", "faraday-vault-seal", "faraday-vaults", "faraday-ots-check", "faraday-transfer", "faraday-strip", "faraday-stick-visit", "faraday-starter"],
+        screens: &["faraday-decode", "faraday-core-import", "faraday-wallets", "faraday-wallets-area", "faraday-files-area", "faraday-restore", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-silent", "faraday-vault-contents", "faraday-seed-checks", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-messages", "faraday-public-files", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-spend", "faraday-spend-backup", "faraday-vanity", "faraday-vault-seal", "faraday-vaults", "faraday-ots-check", "faraday-transfer", "faraday-strip", "faraday-stick-visit", "faraday-starter"],
         from_step: &[],
     },
     Block {
@@ -1881,7 +1881,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("The header's and every block's HMAC are compared in constant time (`verify_slice`); Argon2, SHA-2 and ChaCha20 state nothing more."), p("The keys are Secret values wiped on drop; the decrypted and inflated body are Zeroizing buffers; the passphrase's NFC form is wiped on drop.")],
         limits: &[p("Refuses a file longer than the largest vault takes, and one whose version, cipher, KDF or cost is not one the reader takes, before any derivation; a file of another length is not refused."), p("Refuses a file in which any block's HMAC or the header's does not verify."), p("A wrong passphrase and a file that needs a key file as well give the same refusal."), p("KDBX 3.1, AES-KDF, Twofish and an empty passphrase are named and refused.")],
         own_calls: &[p("A file a KeePass app saved with other settings is opened and changed like any vault, and its next seal writes it in Faraday's one shape; it is held read only only for a `faraday.format` other than the one this build writes or a Meta that reads ambiguously (F190). Conservative, F190.")],
-        screens: &["faraday-vault-unlock", "faraday-vault-contents", "faraday-backup-flow", "faraday-session", "faraday-vault-seal"],
+        screens: &["faraday-vault-unlock", "faraday-vault-contents", "faraday-backup-flow", "faraday-session", "faraday-vault-seal", "faraday-vaults"],
         from_step: &[],
     },
     Block {
@@ -1961,7 +1961,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Not applicable: no secret-dependent comparison is made."), p("A copied-out record is a Held value wiped on drop; a record removed or replaced is wiped; every record of a vault is wiped when it closes.")],
         limits: &[p("A record's size counts against the file; a vault whose records no longer fit the largest size cannot be sealed."), p("A codex32 set's record holds the threshold, identifier, length and each string's state, and no string.")],
         own_calls: &[p("Faraday's own record layouts (`docs/VAULT.md` §7); the payload layouts are read by a second implementation Faraday's authors wrote from that document (`area_vault.py`) and the items by pykeepass, `keepassxc-cli` and keepass-rs. Novel, F97.")],
-        screens: &["faraday-backup-flow", "faraday-vault-list", "faraday-vault-unlock", "faraday-vault-contents", "faraday-vault-seal"],
+        screens: &["faraday-backup-flow", "faraday-vault-list", "faraday-vault-unlock", "faraday-vault-contents", "faraday-vault-seal", "faraday-vaults"],
         from_step: &[],
     },
     Block {

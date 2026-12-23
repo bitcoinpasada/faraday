@@ -214,6 +214,11 @@ impl Feature for Wallets {
                 Self::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
                     .out(Out::Open(Page::SpendBackup))
             }
+            Msg::StringKept => {
+                let own = faraday_backup_flow::Own::StringKept;
+                Self::update(state, Msg::BackupFlow(FlowMsg::Own(own)), cx)
+                    .out(Out::Open(Page::BackupFlow))
+            }
             Msg::SpendAsks(ask) => spend_asks(state, ask, cx),
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::SpendBackup) => {
@@ -271,8 +276,16 @@ impl Feature for Wallets {
                 };
                 Self::update(state, Msg::BackupFlow(FlowMsg::Own(made)), cx)
             }
-            Msg::BackUpBegun { wallet, checksum } => {
-                let begun = faraday_backup_flow::Own::BackUpBegun { wallet, checksum };
+            Msg::BackUpBegun {
+                wallet,
+                checksum,
+                same,
+            } => {
+                let begun = faraday_backup_flow::Own::BackUpBegun {
+                    wallet,
+                    checksum,
+                    same,
+                };
                 let flow = Msg::BackupFlow(faraday_kernel::FlowMsg::Own(begun));
                 let told = when(built::CREATE, || {
                     let begun = faraday_create::Own::BackUpBegun(wallet);
@@ -335,6 +348,9 @@ impl Feature for Wallets {
                 Some((who, scan)) => scanned(state, who, scan, text, cx),
                 None => Effects::none(),
             },
+            Msg::BackupPlace(wallet, at) => {
+                when(built::BACKUP, || crate::backups::place(state, wallet, at))
+            }
             // A binary code: the Sweep sheet's scan takes one (a PSBT), and Back up's Scan my
             // copy (a Compact SeedQR's entropy), and a restore's Scan the paperkey (its raw form);
             // any other child's scan takes text, so its ask is
@@ -440,6 +456,9 @@ impl Feature for Wallets {
             <faraday_backup_flow::BackupFlow as Feature>::notice(&mut state.backup_flow, notice, cx)
                 .lift(Msg::BackupFlow, backup_flow_out)
         }));
+        if built::BACKUPS_LIST {
+            crate::backups::noticed(state, notice, cx);
+        }
         fx = fx.and(when(built::BACKUPS_LIST, || {
             <faraday_backups_list::BackupsList as Feature>::notice(
                 &mut state.backups_list,
@@ -559,6 +578,7 @@ impl Feature for Wallets {
             | Msg::Backup(_)
             | Msg::BackupFlow(_)
             | Msg::BackupsList(_)
+            | Msg::BackupPlace(..)
             | Msg::SpendBackup(_)
             | Msg::Registered { .. }
             | Msg::TickKey { .. }
@@ -574,6 +594,7 @@ impl Feature for Wallets {
             | Msg::SpendWords(_)
             | Msg::SpendCode(..)
             | Msg::SpendCame(_)
+            | Msg::StringKept
             | Msg::SpendAsks(_)
             | Msg::TypeWords
             | Msg::SlotTook(_)
@@ -701,8 +722,12 @@ fn shown(state: &mut State, page: Page, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Page::Silent
         | Page::Backup
         | Page::BackupFlow
-        | Page::Backups
         | Page::SpendBackup => Effects::none(),
+        // A wallet renamed since the vaults last changed names its files anew.
+        Page::Backups => {
+            crate::backups::read(state, cx);
+            Effects::none()
+        }
     }
 }
 
@@ -1319,7 +1344,19 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         ))),
         // Back up begun on a wallet, from any of its ways in: Make a new wallet and the wallet's
         // backup flow hear it.
-        B::Begun { wallet, checksum } => Route::To(Msg::BackUpBegun { wallet, checksum }),
+        // Past its lock the plan is the flow's, which takes the change or says why not.
+        B::PlanChanged { checksum, to } => Route::To(Msg::BackupFlow(
+            faraday_kernel::FlowMsg::Own(faraday_backup_flow::Own::Plan { checksum, to }),
+        )),
+        B::Begun {
+            wallet,
+            checksum,
+            same,
+        } => Route::To(Msg::BackUpBegun {
+            wallet,
+            checksum,
+            same,
+        }),
     }
 }
 
@@ -1397,8 +1434,18 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
         B::LockAndWrite => Route::Up(Out::Lock),
         // The Make card needs the time checked this power-on: Set the time is the device's.
         B::SetTime => Route::Up(Out::SetTime),
+        B::AddKey(form) => Route::Up(Out::AddKey(form)),
+        B::TypeString(string) => Route::Up(Out::TypeString(string)),
         // Secure Boot keys are the Secure Boot feature's to make, which the keys area holds.
         B::MakeSecureBoot { by, owner } => Route::Up(Out::MakeSecureBoot { by, owner }),
+        // A backup past its lock: Back up shows the plan its flow keeps.
+        B::PlanNow(now) => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
+            faraday_backup::Own::PlanNow(Box::new(faraday_backup::PlanNow {
+                checksum: now.checksum,
+                shape: now.shape,
+                answers: now.answers,
+            })),
+        ))),
         // The wallet's flow is past its lock: Back up keeps the marks it carried.
         B::MarksKept { wallet, marks } => Route::To(Msg::Backup(faraday_kernel::FlowMsg::Own(
             faraday_backup::Own::MarksKept {
@@ -1418,6 +1465,18 @@ fn backups_list_out(out: faraday_backups_list::Out) -> Route<Msg, Out> {
         B::RestoreWallet if built::RESTORE => Route::Up(Out::Open(Page::Restore)),
         // quiet: a stale press of a way not built, which is not drawn.
         B::CreateWallet | B::RestoreWallet => Route::Drop,
+        B::OpenWallet(wallet) => Route::To(Msg::open_wallet(wallet)),
+        B::BackUp {
+            wallet,
+            part_way: true,
+        } => Route::To(Msg::finish_backup(wallet)),
+        B::BackUp {
+            wallet,
+            part_way: false,
+        } => Route::To(Msg::back_up(wallet)),
+        B::Place(wallet, at) => Route::To(Msg::BackupPlace(wallet, at)),
+        B::Unlock(file, name) => Route::Up(Out::Unlock(file, name)),
+        B::Vaults => Route::Up(Out::Vaults),
     }
 }
 

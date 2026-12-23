@@ -1,6 +1,8 @@
 //! The steps a person takes, each a press or a few that go together, with numbers that pick one of
 //! what stands when the step comes: a step left out of a run leaves the others with a meaning.
 
+use faraday_backup::board::BoardPress;
+
 /// One step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Step {
@@ -52,6 +54,22 @@ pub enum Step {
     DropVault(u32),
     /// A vault keeps the plan, or no longer.
     Keeps(u32),
+    /// A press on the board as it is named, for an exact order.
+    Press(BoardPress),
+    /// No vault keeps the plan.
+    NoPlan,
+    /// Past the lock, on the board: a passphrase, a string or a share, else a seed, moved from one
+    /// vault to another; taken off where the plan has one vault.
+    MoveVault(u32, u32),
+    /// Past the lock, on the board: a seed, a passphrase, a string or a share taken off its vault.
+    OffVault(u32),
+    /// What [`Step::MoveVault`] or [`Step::OffVault`] last did is done back.
+    MoveBack,
+    /// Past the lock each vault of the plan is made as the plan has it on its own page, and the
+    /// person locks Faraday.
+    ByHand,
+    /// **Back up this key** on a seed's key.
+    FromKey(u32),
     /// Change the plan: back to the board.
     Change,
     /// Begin Back up, again.
@@ -62,6 +80,76 @@ pub enum Step {
     StickIn(u32),
     /// The stick pulled.
     StickOut,
+}
+
+/// What a person does once past the lock, before the backup's end: drawn beside a run's other
+/// steps, whose numbers it leaves as they are.
+#[derive(Clone, Debug, Default)]
+pub struct Past {
+    /// How many presses past the lock it comes after.
+    pub after: u32,
+    /// The steps; none in a third of the runs.
+    pub steps: Vec<Step>,
+    /// No vault keeps the plan: only such a vault can be made whole on its own page.
+    pub bare: bool,
+    /// The person unlocks the vaults the round asks for and no other.
+    pub sparing: bool,
+}
+
+impl Past {
+    /// The one of the run of `seed`.
+    pub fn drawn(seed: u64) -> Past {
+        let mut d = Draw(seed ^ 0x5061_7374);
+        let (a, b) = (d.next() >> 8, d.next() >> 8);
+        let (after, some) = (d.below(3), d.below(6));
+        let sparing = d.below(2) == 0;
+        let on = |n: u32| (0..n).map(|_| Step::Next(1));
+        let mut steps = Vec::new();
+        let mut bare = false;
+        match d.below(12) {
+            0..=1 => {
+                steps.extend([Step::RemoveAll, Step::MoveVault(a, b)]);
+                steps.extend(on(6));
+            }
+            2 => {
+                steps.extend([Step::RemoveAll, Step::MoveVault(a, b)]);
+                steps.extend(on(some));
+                steps.push(Step::MoveBack);
+                steps.extend(on(6));
+            }
+            n @ 3..=4 => {
+                bare = true;
+                steps.push(if n == 3 {
+                    Step::MoveVault(a, b)
+                } else {
+                    Step::OffVault(a)
+                });
+                steps.push(Step::ByHand);
+                steps.extend(on(some));
+                steps.push(Step::MoveBack);
+            }
+            5 => steps.push(Step::FromKey(a)),
+            6 => {
+                steps.extend([Step::RemoveAll, Step::OffVault(a)]);
+                steps.extend(on(6));
+            }
+            7 => {
+                steps.extend([Step::MoveVault(a, b), Step::Unlock(b), Step::LockOne(b)]);
+                steps.extend(on(some));
+            }
+            8 => {
+                steps.extend([Step::Begin, Step::AddVault(a), Step::MoveVault(b, a)]);
+                steps.extend(on(6));
+            }
+            _ => {}
+        }
+        Past {
+            after,
+            steps,
+            bare,
+            sparing,
+        }
+    }
 }
 
 /// A generator of the same numbers for the same seed (SplitMix64).

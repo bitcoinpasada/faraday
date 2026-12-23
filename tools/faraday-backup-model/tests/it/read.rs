@@ -6,7 +6,7 @@
     reason = "the test reads a vault's secrets by itself, not through the crate it tests"
 )]
 
-use faraday_vault::records::{field, kind, words_of};
+use faraday_vault::records::{BACKUP_PENDING, field, kind, words_of};
 use faraday_vault::{Record, kdbx};
 
 /// The passphrase of every vault in the model.
@@ -59,6 +59,31 @@ fn one(r: &Record) -> Option<Kept> {
         kind::PLAN => Kept::Plan(of(field::PLAN_ANSWERS)?),
         _ => return None,
     })
+}
+
+/// Each key record of words in vault file `bytes`: the words, and whether it says the key's backup is
+/// pending. None for a file that is no vault under [`PASS`].
+pub fn marks(bytes: &[u8]) -> Vec<(String, bool)> {
+    let c = faraday_app_test::test_compute();
+    let Ok(opened) = faraday_vault::file::open(c, bytes, PASS) else {
+        return Vec::new();
+    };
+    let read = opened.read();
+    let records = read.items.iter().filter_map(|i| match &i.body {
+        kdbx::items::Body::Record(r) if r.kind == kind::KEY && words_of(r).is_some() => Some(r),
+        _ => None,
+    });
+    records
+        .filter_map(|r| match one(r)? {
+            Kept::Key {
+                words: Some(words), ..
+            } => {
+                let flags = r.field(field::KEY_FLAGS).and_then(|f| f.first());
+                Some((words, flags.is_some_and(|f| f & BACKUP_PENDING != 0)))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// What vault file `file` holds, and the vault's identifier; `None` for a file that is no vault

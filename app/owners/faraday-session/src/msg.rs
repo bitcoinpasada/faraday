@@ -74,6 +74,10 @@ pub enum Msg {
     /// A Lightning node read's job ended: the change it answers and the read, whole.
     #[withheld]
     NodeRead(ChangeId, crate::node::Found),
+    /// The job of the open vaults' records written on an online computer ended: the fingerprints of
+    /// the keys they stand for.
+    #[withheld]
+    MadeOnline(faraday_keys::job::MadeOnlineDone),
     /// A vault key's load job ended: the change it answers, the fingerprint chosen and the keys,
     /// whole.
     #[withheld]

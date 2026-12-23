@@ -9,6 +9,7 @@ mod checklist;
 mod files;
 mod kind;
 mod pictures;
+mod seed_names;
 mod sheets;
 
 pub use backing::Backing;
@@ -19,4 +20,5 @@ pub use files::{
 };
 pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use pictures::{Codes, Picture, part_line, pictures, pngs, specter_diy_parts, wallet_label};
+pub use seed_names::seed_stick_name;
 pub use sheets::{Built, vault_shares};

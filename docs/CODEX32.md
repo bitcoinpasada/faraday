@@ -563,17 +563,27 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   string a vault takes that is not here, and its Make card says "Share D
   of name is not here" with **Type share D from its copy**: Add a key
   opens on its codex32 form ("Type share D of name"), with its checks and
-  correction, and takes that string only. A string of another set ("…
+  correction, and takes that string only. (Where the string's key is not
+  loaded the card says **Add the key from its copy** instead, and the set
+  typed there loads the key with its strings.) A string of another set ("…
   is not of set name"), another share of the set ("Share C · id name · 2
   needed is not share D of name"), or, where `k` strings of the set are
   here to rebuild it (the key's and the open vaults'), of another seed
   ("Share D of name is of another seed than fab6868a"), is refused and
   nothing is kept or written (`OpenVaults::codex32_of_seed`). A string an
   open vault keeps at an index the key's facts mark destroyed (or of
-  another length) neither proves nor is kept. Once kept,
-  the copy goes on (`Faraday::c32_round_take`,
-  `app/features/faraday-backups-list`; tested in
-  `faraday/faraday-core/tests/all/codex32_round.rs`). At every unlock the share records
+  another length) neither proves nor is kept. Where fewer than `k` strings
+  of the set are here ("Share D of name cannot be checked against the key
+  with the strings here") the string stays in the form and another share of
+  the set typed after it proves it, or **Add key** gives it again once a
+  vault with the others is unlocked. Where the two typed make another seed
+  neither is kept, and what is said names both, as the second may be the
+  wrong one. A key that knew no set, as one loaded
+  from its words, takes the plan's set with its first string proved, and so
+  does one that knew another set, whose strings go only then: the proof
+  reads the plan's set alone, and a string not proved changes nothing. Once
+  kept, the copy goes on (`session::TakeString`, `app/features/faraday-add-key`'s
+  `wanted.rs`, the flow's `round_copy.rs`). At every unlock the share records
   of all open vaults are gathered (`OpenVaults::gather_codex32`,
   `core/faraday-keys/src/vault/`): a key held keeps its strings; a key
   not held loads once `k` strings of one set are in and the seed they
@@ -1723,7 +1733,8 @@ share moved in by the person stays the same way. A share the plan
 keeps in another vault goes only where the string is held elsewhere, by
 this session or by another open vault; otherwise it stays as a kept extra,
 the save names the share and that it stays, and the vault's item is done
-without it. The vault the plan keeps the string in stays not done, which
+without it (the flow's **Copy the key** stops instead and names it, as no
+item says it after the lock). The vault the plan keeps the string in stays not done, which
 asks for the string there: its save names the string it lacks, and once
 the string is placed there, the next save of the first vault takes the share
 out. It stays too, named, where the plan of another wallet in the vault
@@ -1741,7 +1752,12 @@ it is proved with the key's other strings, never with the vaults' own
 or read from a vault, take the place of one its key keeps, or prove itself
 with others while the key's own are left out (`Keys::keep_codex32`). The plan's own is held, and nothing is asked of
 a person whose one copy of it is there. Another is not: Save into asks
-before it replaces it, once the plan's string is here. Where it can be
+before it replaces it, once the plan's string is here, and the flow's
+**Copy the key**, which asks nothing, stops on it with both left as they
+are: "Home holds another share A of name than the key loaded". A string
+this backup put in a vault is the plan's: a key loaded that says it is
+another is of other papers, and the copy stops there too, whatever the
+vault to be filled holds. Where it can be
 neither compared nor proved it is not known, the item is not done with it
 there, and its save says so and what to do: load the key, or type the
 string in the item. What was found of a record holds for that record while

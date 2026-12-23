@@ -11,6 +11,7 @@ use crate::seed_names::{seed_stick_file_of, seed_stick_name};
 
 mod boot_part_stick;
 mod checked_stick_sheet;
+mod copy_key;
 mod fewest_sticks;
 mod files_on_sticks;
 mod gpg_key_made;
@@ -39,6 +40,7 @@ mod read_back_fails;
 mod read_only_stick;
 mod release_after_every_stick;
 mod resume_the_keys_flow;
+mod round_copy;
 mod sealed_vaults;
 mod second_copy_is_held;
 mod stick_fixture;

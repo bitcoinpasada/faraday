@@ -11,9 +11,11 @@ mod add_file;
 mod backup_save;
 #[cfg(test)]
 mod codes_tests;
+mod contents;
 #[cfg(test)]
 mod copies_tests;
 mod files_kept;
+mod flow_create;
 mod flow_unlock;
 mod gpg;
 #[cfg(test)]
@@ -31,6 +33,7 @@ mod model;
 mod msg;
 mod on_stick;
 mod page;
+mod pending;
 mod present;
 mod put_every;
 mod rekey;
@@ -93,6 +96,7 @@ pub const JOBS: &[JobKind] = &[keys_read::KEYS_READ];
 pub const CARRY: &[CarryName] = &[
     faraday_vault_seal::SEALED,
     faraday_vault_seal::amounts::WAITING,
+    pending::MARKED,
     summaries::SUMMARIES,
     on_stick::ON_STICK,
 ];

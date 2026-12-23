@@ -268,30 +268,21 @@ fn copy_the_key_puts_it_into_the_added_vault() {
     let _ = in_both(&run, "Test <test@example.org>");
 }
 
-/// Invariant: Copy the key, where the vault the key was made in holds no copy of it, copies nothing: the flow stays on the round's Make card and does not go on to the lock, and a lock seals no key into that vault.
-/// Regression: A copy from a vault that does not hold the key would leave the new vault empty and still move the flow on as if the key were in it.
+/// Invariant: Copy the key, where the vault the key was made in holds no copy of it and the added one does, copies it into the first too: the lock seals the one key into both vaults.
+/// Regression: The vault without the key was sealed, written to its stick and counted as the key's backup.
 /// Owner: app
 #[test]
-fn copy_the_key_from_a_vault_without_it_copies_nothing() {
+fn copy_the_key_fills_a_vault_that_lost_it() {
     let mut run = at_the_vaults_card(faraday_backup_flow::test_support::kept_gpg_round());
     unlock(&mut run, 0, 0);
     unlock(&mut run, 1, 1);
     forward(&mut run);
     forward(&mut run);
     assert!(
-        !drawn(&run, EN.backup_flow_lock_and_write),
-        "the flow does not go on to the lock: {:?}",
+        drawn(&run, EN.backup_flow_lock_and_write),
+        "the flow is at its Lock card: {:?}",
         run.texts()
     );
-    assert!(
-        drawn(&run, EN.backup_flow_copy_key),
-        "Copy the key is still offered"
-    );
     lock_now(&mut run);
-    let vaults = vaults_kept(&run);
-    let held = |v: usize| vaults[v].iter().any(|l| l.starts_with("gpg "));
-    assert!(
-        !held(0) && held(1),
-        "gpg.kdbx alone holds a key: {vaults:?}"
-    );
+    let _ = in_both(&run, "Test <test@example.org>");
 }
