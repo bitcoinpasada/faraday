@@ -575,8 +575,13 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   another length) neither proves nor is kept. Where fewer than `k` strings
   of the set are here ("Share D of name cannot be checked against the key
   with the strings here") the string stays in the form and another share of
-  the set typed after it proves it. A key that knew no set, as one loaded
-  from its words, takes the plan's set with its first string proved. Once
+  the set typed after it proves it, or **Add key** gives it again once a
+  vault with the others is unlocked. Where the two typed make another seed
+  neither is kept, and what is said names both, as the second may be the
+  wrong one. A key that knew no set, as one loaded
+  from its words, takes the plan's set with its first string proved, and so
+  does one that knew another set, whose strings go only then: the proof
+  reads the plan's set alone, and a string not proved changes nothing. Once
   kept, the copy goes on (`session::TakeString`, `app/features/faraday-add-key`'s
   `wanted.rs`, the flow's `round_copy.rs`). At every unlock the share records
   of all open vaults are gathered (`OpenVaults::gather_codex32`,
@@ -1728,7 +1733,8 @@ share moved in by the person stays the same way. A share the plan
 keeps in another vault goes only where the string is held elsewhere, by
 this session or by another open vault; otherwise it stays as a kept extra,
 the save names the share and that it stays, and the vault's item is done
-without it. The vault the plan keeps the string in stays not done, which
+without it (the flow's **Copy the key** stops instead and names it, as no
+item says it after the lock). The vault the plan keeps the string in stays not done, which
 asks for the string there: its save names the string it lacks, and once
 the string is placed there, the next save of the first vault takes the share
 out. It stays too, named, where the plan of another wallet in the vault
@@ -1746,7 +1752,9 @@ it is proved with the key's other strings, never with the vaults' own
 or read from a vault, take the place of one its key keeps, or prove itself
 with others while the key's own are left out (`Keys::keep_codex32`). The plan's own is held, and nothing is asked of
 a person whose one copy of it is there. Another is not: Save into asks
-before it replaces it, once the plan's string is here. Where it can be
+before it replaces it, once the plan's string is here, and the flow's
+**Copy the key**, which asks nothing, stops on it with both left as they
+are: "Home holds another share A of name than the key loaded". Where it can be
 neither compared nor proved it is not known, the item is not done with it
 there, and its save says so and what to do: load the key, or type the
 string in the item. What was found of a record holds for that record while

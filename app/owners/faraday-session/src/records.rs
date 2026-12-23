@@ -164,14 +164,19 @@ fn taken(
             None => {}
         }
     }
-    // Proved before the key's own facts change: a key loaded from its words knows no set, and one
-    // of another set gives it way.
-    match vaults.codex32_of_seed(c, keys, i, &strings) {
+    // Proved by the rule the strings are kept by below, before the key's own facts change: a key
+    // loaded from its words knows no set, and one of another set gives it way with its strings, which
+    // nothing would bring back.
+    let facts = gained(same, &set);
+    if !facts.is_sound() {
+        return StringTaken::Unproved;
+    }
+    match vaults.codex32_of_seed(c, keys, i, &strings, &facts) {
         Some(true) => {}
         Some(false) => return StringTaken::OtherSeed,
         None => return StringTaken::Unproved,
     }
-    if !keys.set_codex32(i, Some(gained(same, &set))) {
+    if !keys.set_codex32(i, Some(facts)) {
         return StringTaken::Unproved;
     }
     if vaults.keep_codex32(c, keys, i, &strings) {

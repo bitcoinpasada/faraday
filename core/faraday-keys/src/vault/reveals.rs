@@ -1352,7 +1352,7 @@ impl OpenVaults {
 
     /// Costs what `Keys::codex32_of_seed` costs, and a parse of each
     /// codex32 share record's string. Whether the first of `strings`, a
-    /// share whose header is that of key `i`'s codex32 set, is of key
+    /// share whose header is that of `set`, whichever set key `i` knows, is of key
     /// `i`'s seed (`docs/CODEX32.md` §9.5), with the others of them, the
     /// strings of its set this session holds for the key and those the open
     /// vaults keep: `None` where fewer than `k` are here to rebuild it.
@@ -1362,9 +1362,10 @@ impl OpenVaults {
         keys: &Keys,
         i: usize,
         strings: &[faraday_bip::codex32::Codex32],
+        set: &faraday_vault::codex32::SetFacts,
     ) -> Option<bool> {
         let (string, more) = self.codex32_beside(keys, i, strings)?;
-        keys.codex32_of_seed(c, i, string, &more)
+        keys.codex32_of_seed_in(c, i, string, &more, Some(set))
     }
 
     /// Costs what `Keys::keep_codex32` costs, and a parse of each codex32
@@ -1402,11 +1403,15 @@ impl OpenVaults {
         strings: &'s [faraday_bip::codex32::Codex32],
     ) -> Option<(&'s faraday_bip::codex32::Codex32, Vec<Text>)> {
         let (first, others) = strings.split_first()?;
-        let mut more = self.codex32_of_key(keys, i, first)?;
+        // The strings given before the vaults', so that what proves the first is tried in one order
+        // where it is asked about and where it is kept.
         let others = others
             .iter()
             .filter(|s| s.share_index() != first.share_index());
-        more.extend(others.map(|s| crate::texts::wiped(s.encode().as_str())));
+        let mut more: Vec<Text> = others
+            .map(|s| crate::texts::wiped(s.encode().as_str()))
+            .collect();
+        more.extend(self.codex32_of_key(keys, i, first)?);
         Some((first, more))
     }
 

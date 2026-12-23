@@ -10,7 +10,7 @@ use faraday_keys::vault::SecretIs;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use super::{Vaults, codex_facts, codex_set, give, started, vault_of_strings};
+use super::{Vaults, codex_facts, codex_set, give, named_set, started, vault_of_strings};
 
 /// Invariant: Strings typed back are kept with their key, though it was loaded from its seed alone and knew no set, and strings of another seed are not.
 /// Regression: Nothing gave them to the session, so a vault that was to hold one could never take it: the way on it named led nowhere.
@@ -217,4 +217,71 @@ fn a_string_not_proved_of_its_key_changes_nothing() {
             (says, false, false)
         );
     }
+}
+
+/// What becomes of the key loaded with the strings of an older set, named otherwise, when the string
+/// at C of the plan's is `typed` first, with `in_vault` in an open vault: the answer, whether the
+/// key knows the plan's set, and how many of each set's strings it keeps.
+fn taken_over_an_older_set(
+    typed: [Option<usize>; 2],
+    in_vault: &[usize],
+) -> (StringTaken, bool, [usize; 2]) {
+    let seed: Vec<u8> = (1..=16).collect();
+    let (old, now) = (codex_set(&seed, 1), named_set(&seed, 2, 9));
+    let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
+    let key = keys.add_seed(test_compute(), &seed, "").expect("a key");
+    let held: Vec<&str> = in_vault.iter().map(|&n| now[n].as_str()).collect();
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(Vaults(vault_of_strings(key.0, &held))));
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let keys = state.store.keys_mut();
+    keys.add_seed(cx.compute, &seed, "").expect("a key");
+    assert!(keys.set_codex32(0, Some(codex_facts(&old))));
+    let both = [old[0].as_str(), old[2].as_str()];
+    assert_eq!(keys.keep_codex32(cx.compute, 0, &both), 2);
+    let facts = codex_facts(&now);
+    let strings: Vec<SecretText> = typed
+        .iter()
+        .flatten()
+        .map(|&n| SecretText::of(&now[n]))
+        .collect();
+    let take = TakeString {
+        wanted: WantedString {
+            key,
+            threshold: facts.threshold,
+            identifier: Text::from_utf8_lossy(&facts.identifier),
+            length: facts.length,
+            unknown: 0,
+            indices: facts.strings.iter().map(|x| x.0).collect(),
+            index: now[1].as_bytes()[8],
+        },
+        strings,
+    };
+    let fx = give(&mut state, &cx, 1, Change::TakeString(take));
+    let Some((_, Shared::Session(Done::TakeString(taken)))) = fx.dones.first() else {
+        panic!("the change is answered")
+    };
+    let keys = state.store.keys();
+    let knows = keys.info(0).and_then(|k| k.codex32.as_ref());
+    let is_now = knows.is_some_and(|f| f.identifier == facts.identifier);
+    let count = |set: &[String]| {
+        let own =
+            |s: &&String| keys.codex32_reads_as(0, s.as_bytes()[8], s.as_bytes()) == Some(true);
+        set.iter().filter(own).count()
+    };
+    (*taken, is_now, [count(&old), count(&now)])
+}
+
+/// Invariant: A string of the plan's set is taken with its key though the key was loaded from an older set of another name, proved by an open vault's string of that set or by one typed after it; the older set gives way. With too few strings to prove it nothing changes, and the key keeps the older set's strings.
+/// Regression: Only strings of the set the key knew could prove one, so no string of the plan's set was ever taken, however many right ones were typed; and a refusal that came after the set was replaced had dropped the older one's strings.
+/// Owner: app
+#[test]
+fn a_string_of_the_plans_set_is_proved_while_its_key_knows_an_older_one() {
+    let kept = (StringTaken::Kept, true, [0, 2]);
+    assert_eq!(taken_over_an_older_set([Some(1), None], &[0]), kept);
+    assert_eq!(taken_over_an_older_set([Some(1), Some(0)], &[]), kept);
+    let nothing = (StringTaken::Unproved, false, [2, 0]);
+    assert_eq!(taken_over_an_older_set([Some(1), None], &[]), nothing);
 }
