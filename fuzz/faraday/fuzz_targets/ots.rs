@@ -22,6 +22,7 @@ const HEADER: [u8; 80] = [
 fuzz_target!(|data: &[u8]| {
     let c = Compute::unchecked();
     let _ = Header::parse(Network::Regtest, data);
+    let _ = faraday_ots::header_bytes(data, true);
     let header = Header::parse(Network::Mainnet, &HEADER).expect("the fixed header is a real one");
     if let Ok(proof) = Proof::parse(&c, data) {
         assert_eq!(Proof::parse(&c, data), Ok(proof.clone()));
