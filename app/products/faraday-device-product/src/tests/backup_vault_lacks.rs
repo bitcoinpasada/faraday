@@ -252,7 +252,13 @@ fn a_written_backup_not_done_takes_no_new_plan_and_no_new_lock() {
     next.rest();
     the_card_past_the_flow(&mut next);
     to_the_board(&mut next);
-    for press in [BoardPress::Customize, BoardPress::AddPlace] {
+    // Behind Add, the vault is to keep the plan no longer.
+    for press in [
+        BoardPress::Customize,
+        BoardPress::OpenList,
+        BoardPress::VaultKeeps(0),
+        BoardPress::CloseList,
+    ] {
         let press = own(BackUp::Board(Box::new(press)));
         next.scroll_to(&press);
         next.touch(&press);

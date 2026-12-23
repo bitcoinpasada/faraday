@@ -94,6 +94,7 @@ fn past_its_lock_a_backup_makes_no_checklist_and_no_lock() {
     assert_eq!(flow.at(), Step::Plan);
     // One whose checklist stood when the flow answered.
     let mut flow = checklist(&cx);
+    let _ = seen(flow.own(Own::PlanSaved(Ok(())), &cx));
     past(&mut flow);
     assert!(matches!(flow.lock_refusal(), Some(Refusal::PastLock)));
     assert!(seen(flow.plan_fx(&cx)).changes.is_empty());
