@@ -35,10 +35,19 @@ fn open_from(
 /// A change and a seal to the Outbox, as a lock of this one vault makes it; the SHA-256 of the
 /// file the seal wrote.
 fn sealed(state: &mut State, cx: &faraday_kernel::Ctx<'_>, id: VaultId) -> [u8; 32] {
+    sealed_with(state, cx, id, Bytes::new(vec![9; SEAL_RANDOM_LEN + 32]))
+}
+
+/// [`sealed`], the seal drawing `draw`.
+fn sealed_with(
+    state: &mut State,
+    cx: &faraday_kernel::Ctx<'_>,
+    id: VaultId,
+    draw: Bytes,
+) -> [u8; 32] {
     assert!(state.open.store.set_passphrase(id, SecretText::of("new")));
     state.open.edited(id);
     let _ = seen(crate::lock_one(state, id, cx).unwrap_or_else(|| unreachable!()));
-    let draw = Bytes::new(vec![9; SEAL_RANDOM_LEN + 32]);
     let fx = seen(Vaults::update(
         state,
         Msg::Seal(faraday_vault_seal::Msg::Drawn(Ok(draw))),
@@ -102,8 +111,8 @@ fn a_vault_made_here_makes_its_file_this_sessions() {
     assert!(state.made_or_unlocked(&[6; 32]));
 }
 
-/// Invariant: a vault sealed is a copy of itself descending from the file it was opened from: the file written names that file and itself, and goes over the vault on a stick holding either.
-/// Regression: a seal recorded nothing, so a vault sealed at a lock and copied back from Files was written beside the older copy on the stick.
+/// Invariant: a vault sealed is a copy of itself descending from the file it was opened from, and from every file before that one: the file written names them all, and goes over the vault on a stick holding any of them.
+/// Regression: a seal recorded nothing, or only the file just before it, so a vault sealed twice since the stick was written was put beside the older copy on it.
 /// Owner: app
 #[test]
 fn a_seal_makes_the_file_it_wrote_a_copy_descending_from_the_one_opened() {
@@ -115,11 +124,20 @@ fn a_seal_makes_the_file_it_wrote_a_copy_descending_from_the_one_opened() {
     let mut both = vec![OPENED_FROM, digest];
     both.sort_unstable();
     assert_eq!(state.vault_copies(&digest), both);
-    // A second seal descends from the first.
-    let again = open_from(&mut state, &cx, 8, Some([2; 32]));
-    let second = sealed(&mut state, &cx, again);
-    assert!(state.vault_copies(&second).contains(&[2; 32]));
-    assert!(!state.vault_copies(&second).contains(&OPENED_FROM));
+    // The file written is opened and sealed again: it descends from both. (The file made for the
+    // test states no seal, so the copy is asked about before it opens.)
+    let mut opened = opened_of("a.kdbx", 7, 1);
+    opened.sha = Some(digest);
+    for msg in [Msg::Opened(Box::new(opened)), Msg::OlderAnswered(true)] {
+        let _ = seen(Vaults::update(&mut state, msg, &cx));
+    }
+    let again = state.open.each().last().map(|o| o.id).expect("open again");
+    let bytes = Bytes::new(vec![5; SEAL_RANDOM_LEN + 32]);
+    let second = sealed_with(&mut state, &cx, again, bytes);
+    assert_ne!(second, digest);
+    let mut all = vec![OPENED_FROM, digest, second];
+    all.sort_unstable();
+    assert_eq!(state.vault_copies(&second), all);
 }
 
 /// Invariant: what a lock carries holds the hashes and the seal count seen of each vault, so after a lock a copy older than the earlier session's seal is asked about, and a copy of a vault the earlier session sealed is still this session's once the vault is open again, and still names the file it descends from.

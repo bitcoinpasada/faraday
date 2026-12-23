@@ -24,6 +24,16 @@ fn on_the_copy(cx: &Ctx<'_>) -> Run {
 
 /// As [`on_the_copy`], the board's `presses` pressed on the plan first.
 fn on_the_copy_with(cx: &Ctx<'_>, presses: &[BoardPress]) -> Run {
+    let mut state = plan_with(cx, presses);
+    let _ = press_drawn(&mut state, cx, false, Pressing::continue_hit());
+    let _ = press_drawn(&mut state, cx, false, own(Press::Open(Item::Templates)));
+    let _ = press_drawn(&mut state, cx, false, Pressing::continue_hit());
+    assert_eq!(state.inner().open_copy(), Some(crate::copy::Of::Words(0)));
+    state
+}
+
+/// A backup of the test wallet on its plan, the board's `presses` pressed.
+fn plan_with(cx: &Ctx<'_>, presses: &[BoardPress]) -> Run {
     use faraday_kernel::Feature;
     let (mut state, _) =
         <crate::BackUp as Feature>::start(&mut faraday_kernel::Carried::empty(), cx);
@@ -35,10 +45,6 @@ fn on_the_copy_with(cx: &Ctx<'_>, presses: &[BoardPress]) -> Run {
     for p in presses {
         let _ = press_drawn(&mut state, cx, false, board(*p));
     }
-    let _ = press_drawn(&mut state, cx, false, Pressing::continue_hit());
-    let _ = press_drawn(&mut state, cx, false, own(Press::Open(Item::Templates)));
-    let _ = press_drawn(&mut state, cx, false, Pressing::continue_hit());
-    assert_eq!(state.inner().open_copy(), Some(crate::copy::Of::Words(0)));
     state
 }
 
@@ -718,6 +724,71 @@ fn a_key_is_said_to_have_its_copy_checked_only_once_every_form_matched() {
     assert_eq!(said(&state), [false; 3], "another seed's SeedQR");
     scanned(&mut state, &cx, &seedqr_digits(WORD));
     assert_eq!(said(&state), [true, false, false]);
+}
+
+/// The seeds of `held`'s keys said to have their copy checked, in the keys' order.
+fn said_checked(state: &Run, held: &crate::tests::Held) -> Vec<bool> {
+    let mut said = faraday_kernel::shared::Backups::none();
+    AtLock::backups(state, &mut said);
+    let fps = held.keys_ref().all().map(|k| k.fingerprint);
+    fps.map(|fp| said.copied(fp)).collect()
+}
+
+/// Invariant: A key with a passphrase is said to have its copy checked only once its words and its passphrase have both been typed back right; its words alone, or a passphrase that differs, leave it unchecked.
+/// Regression: The words alone counted, so Remove every key took, unasked, a key whose passphrase was written down wrong or not at all, and the words left opened an empty wallet.
+/// Owner: app
+#[test]
+fn a_key_with_a_passphrase_is_checked_only_once_the_passphrase_is_too() {
+    let view = TestView::device();
+    let held = with_passphrase();
+    let cx = on(&view, &held);
+    let mut state = on_the_passphrase(&cx);
+    assert!(done(&state, Item::Copy(0)), "the words are checked");
+    assert_eq!(said_checked(&state, &held), [false; 2], "the words alone");
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    typed(&mut state, &cx, "copied on papers");
+    key(&mut state, &cx, Key::Enter);
+    assert_eq!(
+        said_checked(&state, &held),
+        [false; 2],
+        "another passphrase"
+    );
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    typed(&mut state, &cx, PASS);
+    key(&mut state, &cx, Key::Enter);
+    assert_eq!(said_checked(&state, &held), [true, false]);
+}
+
+/// Invariant: A key whose passphrase the plan keeps in a vault and not on paper has no line to check it on, so its words typed back leave it unchecked.
+/// Regression: A plan with no passphrase line read as one with nothing left to check, so the key went at one press with its passphrase never checked.
+/// Owner: app
+#[test]
+fn a_passphrase_with_no_line_to_check_it_on_leaves_the_key_unchecked() {
+    use crate::board::Chip;
+    let view = TestView::device();
+    let held = with_passphrase();
+    let cx = on(&view, &held);
+    let vault = Zone::Vault(0, 0, 0);
+    let mut presses = vec![
+        BoardPress::Plan(crate::board::Ready::PaperAndVault),
+        BoardPress::Customize,
+        BoardPress::Menu(Chip::List(Thing::Pass(0))),
+        BoardPress::MenuTo(vault),
+    ];
+    let planned = plan_with(&cx, &presses);
+    let (_, hits) = drawn(&planned, &cx, false);
+    let off = (0..4)
+        .map(|p| BoardPress::Off(Zone::Paper(p), Thing::Pass(0)))
+        .filter(|p| hits.contains(&board(*p)));
+    presses.extend(off);
+    let mut state = on_the_copy_with(&cx, &presses);
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    typed(&mut state, &cx, &[WORD; 24].join(" "));
+    key(&mut state, &cx, Key::Enter);
+    assert!(done(&state, Item::Copy(0)), "the words are checked");
+    let rows = state.inner().rows();
+    assert!(!rows.iter().any(|r| r.item == Item::Passphrase(0)));
+    assert_eq!(said_checked(&state, &held), [false; 2]);
 }
 
 /// Invariant: Keep the words only on a SeedQR copy's item takes the seed's SeedQR off the plan: the scan is no longer asked, and the typed words alone mark the item done.

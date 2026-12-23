@@ -26,7 +26,7 @@ use crate::Press;
 const WIDE: (u16, u16, u16) = (1366, 768, 96);
 
 /// The passphrase the wallet's key is made with, where a row has one.
-const PASS: &str = "correct horse";
+pub(super) const PASS: &str = "correct horse";
 
 fn own(p: BackUp) -> Press {
     back_up(FlowPress::Own(p))
@@ -38,7 +38,7 @@ fn press(run: &mut Run, p: &Press) {
     run.rest();
 }
 
-fn board(run: &mut Run, p: BoardPress) {
+pub(super) fn board(run: &mut Run, p: BoardPress) {
     press(run, &own(BackUp::Board(Box::new(p))));
 }
 
@@ -104,7 +104,7 @@ fn open(run: &mut Run, item: Item) {
 }
 
 /// From the plan: on to the checklist, the templates printed and the words typed back.
-fn words_on_paper_checked(run: &mut Run) {
+pub(super) fn words_on_paper_checked(run: &mut Run) {
     forward(run);
     open(run, Item::Templates);
     forward(run);

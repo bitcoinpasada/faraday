@@ -31,10 +31,9 @@ pub fn seal_waits(view: &View<'_>) -> bool {
 }
 
 /// Each session key by its name and where else it is: in the open vault that holds a record of
-/// it, with a copy by hand checked in the backup under way (`main`'s `seed_copy_checked`), or
-/// nowhere else; then each
-/// wallet: in the open vault that holds a record of its descriptor, in a file held, or nowhere
-/// else. Not sorted.
+/// it, with a copy by hand checked in the backup under way (`Backups::copied`), or nowhere else;
+/// then each wallet: in the open vault that holds a record of its descriptor, in a file held, or
+/// nowhere else. Not sorted.
 #[must_use]
 pub fn keys_and_wallets(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
     let kept = view.vaults.kept_in();
