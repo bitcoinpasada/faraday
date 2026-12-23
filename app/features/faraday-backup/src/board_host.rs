@@ -21,7 +21,12 @@ impl Host for BackUp {
     type Refused = Refusal;
 
     fn shape(&self) -> &Shape {
-        BackUp::shape(self)
+        // Past its lock the plan is the flow's, made while the keys were here.
+        if self.past_lock() {
+            self.kept_shape()
+        } else {
+            BackUp::shape(self)
+        }
     }
 
     fn answers(&self) -> &Answers {

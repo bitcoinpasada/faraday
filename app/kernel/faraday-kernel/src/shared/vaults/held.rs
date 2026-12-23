@@ -414,6 +414,12 @@ pub fn share_digest(share: &str) -> Text {
     faraday_crypto::hex::encode_string(&sha[..8])
 }
 
+/// The fingerprint a plan names a seed by, read.
+#[must_use]
+pub fn fingerprint(name: &Text) -> Option<Fingerprint> {
+    faraday_crypto::hex::decode_exact(name.get(..8)?).map(Fingerprint)
+}
+
 /// Costs a SHA-256 of the description. What tells a wallet from another whatever order its
 /// description writes its keys in, where the order says nothing (`WalletPolicy::same_text`): the
 /// `same` of the names above. The wallet's own id is of the description as written.

@@ -46,6 +46,26 @@ impl BackupFlow {
         self.public = public;
     }
 
+    /// The plan became `a`, mapped as `m`, past the lock: the public files go to the stick it names
+    /// for them now, and a stick given other files than it had is to write again.
+    pub(crate) fn files_moved(&mut self, a: &Answers, m: &Mapped) {
+        let on = self
+            .wallet_public_target()
+            .filter(|_| public_stick_on(a, m));
+        for s in &mut self.slots {
+            let mut files = s.files.clone();
+            files.retain(|n| !self.public.contains(n));
+            if on == Some(s.target) {
+                files.extend(self.public.iter().cloned());
+            }
+            let same = files.len() == s.files.len() && files.iter().all(|n| s.files.contains(n));
+            if !same {
+                s.files = files;
+                s.written = None;
+            }
+        }
+    }
+
     /// Works out what the plan `a`, mapped as `m`, keeps on a stick that this flow has no file for.
     pub(crate) fn owe(&mut self, shape: &Shape, a: &Answers, m: &Mapped) {
         let on = |at: At| {
