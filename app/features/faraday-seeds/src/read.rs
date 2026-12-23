@@ -113,6 +113,11 @@ pub struct Sheet {
     /// The passphrase that job hashes: a choice loads under it and no other, whatever the fields
     /// hold when the answer comes.
     pub(crate) job_pass: Option<SecretText>,
+    /// That job only works out the key to show ([`Sheet::with`]): a choice does not wait for it.
+    pub(crate) showing: bool,
+    /// The clock when the passphrase last changed to one typed twice alike, whose key is still to
+    /// be worked out.
+    pub(crate) typed_at: Option<u64>,
     /// The job out is the add of the key the session makes: it holds the sheet, and a press, a
     /// key, a stick or Cancel meanwhile would drop the answer with the made key loaded and not in
     /// its slot.
@@ -166,6 +171,8 @@ impl Sheet {
             code_id: o.code_id,
             job: None,
             job_pass: None,
+            showing: false,
+            typed_at: None,
             add_out: false,
             home: false,
             slot: None,
@@ -179,6 +186,8 @@ impl Sheet {
     pub(crate) fn cancel_job(&mut self) {
         self.job = None;
         self.job_pass = None;
+        self.showing = false;
+        self.typed_at = None;
         self.add_out = false;
         self.with = None;
     }
@@ -218,10 +227,10 @@ impl Sheet {
         self.problem.as_ref()
     }
 
-    /// Whether a job for this sheet is out.
+    /// Whether the job of a choice is out for this sheet.
     #[must_use]
     pub fn busy(&self) -> bool {
-        self.job.is_some()
+        self.job.is_some() && !self.showing
     }
 
     /// Whether the sheet offers Seed XOR.

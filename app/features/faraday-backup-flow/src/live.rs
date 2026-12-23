@@ -6,7 +6,7 @@
 //! a print would show them.
 
 use faraday_kernel::feature::UnlockAnswer;
-use faraday_kernel::{AtLock, Underway, Waiting, plain_at_lock};
+use faraday_kernel::{AtLock, FileId, Underway, Waiting, plain_at_lock};
 use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
@@ -198,6 +198,9 @@ pub struct Live {
     /// Sticks (by id) left alone until they are pulled.
     #[lock(session)]
     pub(crate) ignored: Vec<Text>,
+    /// The files this flow moved from the Outbox to Files at Done.
+    #[lock(public)]
+    pub(crate) moved: Vec<FileId>,
     /// A write under way.
     #[lock(session)]
     pub(crate) writing: Option<Writing>,

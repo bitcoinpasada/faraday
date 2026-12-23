@@ -14,7 +14,7 @@ use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_pass_field::{Press as PassPress, Which};
 use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
-use faraday_port::storage::StickId;
+use faraday_port::storage::{Carry, StickId};
 use faraday_present::FlowPress;
 use faraday_strings::EN;
 use faraday_text::Text;
@@ -170,17 +170,33 @@ pub(super) fn written_names(next: &Run) -> Vec<Vec<String>> {
 
 /// [`a_stick_put_in`], the empty sticks `names` put in one after another.
 pub(super) fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
+    let (kit, mut next) = with_sticks_out(kept_by(run), names);
+    put_in_after_another(&mut next, names);
+    (kit, next)
+}
+
+/// The process started from `carry`, the empty sticks `names` there and none of them put in.
+pub(super) fn with_sticks_out(carry: Carry, names: &[&str]) -> (super::Kit, Run) {
     let kit = super::Kit::with_empty_sticks(names);
     let mut fixtures = Fixtures::device(&kit.0);
     fixtures.display_of(480, 640, 286);
-    fixtures.carrying(kept_by(run));
+    fixtures.carrying(carry);
     let mut next = Run::start_with(fixtures, 480, 640);
-    let stick = |name: &str, attached| Scripted::Stick(StickId(Text::of(name)), attached);
     for name in names {
         next.fixtures.input(&[stick(name, false)]);
         next.settle();
     }
     next.watch_text();
+    (kit, next)
+}
+
+fn stick(name: &str, attached: bool) -> Scripted {
+    Scripted::Stick(StickId(Text::of(name)), attached)
+}
+
+/// The backup flow's Write card, from whatever page is up, and the sticks `names` put in one after
+/// another.
+pub(super) fn put_in_after_another(next: &mut Run, names: &[&str]) {
     // A lock from another page comes back on Home, with the backup's row there, under Unlock for the
     // vault that waits.
     if next.page() != backup_flow_page() {
@@ -189,14 +205,17 @@ pub(super) fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
             super::session_press(p) == Some(&faraday_present::SessionPress::Resume(going))
         };
         for _ in 0..4 {
-            if !next.draws_where(resume) {
+            if next.page() != backup_flow_page() && !next.draws_where(resume) {
                 next.input(Input::Back);
                 next.rest();
             }
         }
-        assert!(next.draws_where(resume), "{:?}", next.texts());
-        next.touch_where(resume);
-        next.rest();
+        // Back from a page opened over the flow is the flow itself.
+        if next.page() != backup_flow_page() {
+            assert!(next.draws_where(resume), "{:?}", next.texts());
+            next.touch_where(resume);
+            next.rest();
+        }
         assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
     }
     for (n, name) in names.iter().enumerate() {
@@ -208,15 +227,14 @@ pub(super) fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
         next.fixtures.input(&[stick(name, true)]);
         next.settle();
         next.rest();
-        if has(&next, &super::backup_flow_make::forward_press()) {
-            super::backup_flow_make::forward(&mut next);
+        if has(next, &super::backup_flow_make::forward_press()) {
+            super::backup_flow_make::forward(next);
         }
         for _ in 0..20 {
             next.settle();
             next.rest();
         }
     }
-    (kit, next)
 }
 
 /// Each vault file written to a stick of `next`, as the test kit reads it.
@@ -635,38 +653,50 @@ fn another_a() -> String {
 /// Owner: app
 #[test]
 fn a_file_no_stick_would_get_stops_the_plan() {
-    for beside in [false, true] {
-        let mut run = at_the_plan_with_a_passphrase();
-        run.watch_text();
-        board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
-        board(&mut run, BoardPress::Customize);
-        let vaults_place = (0..2).find(|&p| {
-            let vault = own(BackUp::Board(Box::new(BoardPress::Zone(Zone::Files(p, 0)))));
-            run.scroll_to(&vault);
-            has(&run, &vault)
-        });
-        let vaults_place = vaults_place.expect("the vault's stick takes files");
-        let zone = if beside {
-            Zone::Files(vaults_place, 0)
-        } else {
-            Zone::NewStick(0)
-        };
-        add(&mut run, Thing::Pass(0), zone);
-        forward(&mut run);
-        let why = EN.backup_file_not_written.replace("{}", "");
-        let lines = run.page_lines();
-        assert!(lines.iter().any(|l| l.contains(why.trim())), "{lines:?}");
-        assert!(!has(&run, &own(BackUp::Open(Item::Templates))), "{lines:?}");
-        assert!(run.fixtures.kept().is_none(), "nothing is locked");
-        // The rest of the plan stands: the file off its stick is all it takes.
-        let zones = [zone, Zone::Files(0, 0), Zone::Files(0, 1)];
-        let off = |z| own(BackUp::Board(Box::new(BoardPress::Off(z, Thing::Pass(0)))));
-        let on = zones.into_iter().find(|&z| {
-            run.scroll_to(&off(z));
-            has(&run, &off(z))
-        });
-        press(&mut run, &off(on.expect("the file is still on its stick")));
-        forward(&mut run);
-        assert!(has(&run, &own(BackUp::Open(Item::Templates))));
-    }
+    a_passphrase_file_stops_the_plan(false);
+}
+
+/// Invariant: A passphrase as a file on the stick that keeps the vault makes no checklist either, and the vault's own file does not stand for it.
+/// Regression: The stick was not empty, so it read written with the vault alone and the passphrase's file was on none.
+/// Owner: app
+#[test]
+fn a_file_beside_a_vault_that_no_stick_would_get_stops_the_plan() {
+    a_passphrase_file_stops_the_plan(true);
+}
+
+/// The passphrase put as a file on the vault's stick (`beside`) or on one of its own: Continue makes no
+/// checklist and says why, nothing is locked, and with the file off its stick the plan goes on.
+fn a_passphrase_file_stops_the_plan(beside: bool) {
+    let mut run = at_the_plan_with_a_passphrase();
+    run.watch_text();
+    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    board(&mut run, BoardPress::Customize);
+    let vaults_place = (0..2).find(|&p| {
+        let vault = own(BackUp::Board(Box::new(BoardPress::Zone(Zone::Files(p, 0)))));
+        run.scroll_to(&vault);
+        has(&run, &vault)
+    });
+    let vaults_place = vaults_place.expect("the vault's stick takes files");
+    let zone = if beside {
+        Zone::Files(vaults_place, 0)
+    } else {
+        Zone::NewStick(0)
+    };
+    add(&mut run, Thing::Pass(0), zone);
+    forward(&mut run);
+    let why = EN.backup_file_not_written.replace("{}", "");
+    let lines = run.page_lines();
+    assert!(lines.iter().any(|l| l.contains(why.trim())), "{lines:?}");
+    assert!(!has(&run, &own(BackUp::Open(Item::Templates))), "{lines:?}");
+    assert!(run.fixtures.kept().is_none(), "nothing is locked");
+    // The rest of the plan stands: the file off its stick is all it takes.
+    let zones = [zone, Zone::Files(0, 0), Zone::Files(0, 1)];
+    let off = |z| own(BackUp::Board(Box::new(BoardPress::Off(z, Thing::Pass(0)))));
+    let on = zones.into_iter().find(|&z| {
+        run.scroll_to(&off(z));
+        has(&run, &off(z))
+    });
+    press(&mut run, &off(on.expect("the file is still on its stick")));
+    forward(&mut run);
+    assert!(has(&run, &own(BackUp::Open(Item::Templates))));
 }

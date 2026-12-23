@@ -88,6 +88,7 @@ impl Feature for Wallets {
                 route::<faraday_seeds::Seeds>(&mut state.seeds, m, cx).lift(Msg::Seeds, seeds_out)
             }),
             Msg::PublicFiles(m) => {
+                let m = as_planned(state, m, cx);
                 route::<faraday_public_files::PublicFiles>(&mut state.public_files, m, cx)
                     .lift(Msg::PublicFiles, public_files_out)
             }
@@ -263,6 +264,18 @@ impl Feature for Wallets {
                 let own = faraday_create::Own::SlotKey(slot, fp);
                 Self::update(state, Msg::Create(FlowMsg::Own(own)), cx).out(Out::Open(Page::Create))
             }),
+            Msg::PublicWent { wallet, name, file } => {
+                let session = cx.view.session;
+                let (Some(w), Some(sha)) = (session.wallet(wallet), session.file_sha(file)) else {
+                    return Effects::none();
+                };
+                let made = faraday_backup_flow::Own::PublicMade {
+                    checksum: faraday_text::Text::of(w.policy.checksum()),
+                    name,
+                    sha,
+                };
+                Self::update(state, Msg::BackupFlow(FlowMsg::Own(made)), cx)
+            }
             Msg::BackUpBegun {
                 wallet,
                 checksum,
@@ -585,6 +598,7 @@ impl Feature for Wallets {
             | Msg::SlotKrux(_)
             | Msg::EntrySeed(_)
             | Msg::BackUpBegun { .. }
+            | Msg::PublicWent { .. }
             | Msg::SlotPart(..)
             | Msg::Checked(_)
             | Msg::BackUpKey(_)
@@ -1083,14 +1097,7 @@ fn seeds_out(out: faraday_seeds::Out) -> Route<Msg, Out> {
                 why,
             })
         }
-        S::Closed
-        | S::Xor(_)
-        | S::Kef(_)
-        | S::Chosen(_)
-        | S::Took(_)
-        | S::Made(_)
-        | S::Unconfirmed(_)
-        | S::Swept => Route::Drop,
+        S::Closed | S::Xor(_) | S::Kef(_) | S::Chosen(_) | S::Swept => Route::Drop,
     }
 }
 
@@ -1167,6 +1174,27 @@ fn spend_asks(
     Wallets::update(state, Msg::Seeds(faraday_seeds::Msg::Open(opening)), cx)
 }
 
+/// A press that makes a file of a wallet's Public files, whose backup is past its lock, makes it with
+/// the plan's answers; any other message goes as it is.
+pub(crate) fn as_planned(
+    state: &State,
+    m: faraday_public_files::Msg,
+    cx: &Ctx<'_>,
+) -> faraday_public_files::Msg {
+    use faraday_public_files::Msg as M;
+    let M::Press(press) = m else {
+        return m;
+    };
+    let wallet = state.public_files.open();
+    let omits = wallet
+        .and_then(|id| cx.view.session.wallet(id))
+        .and_then(|w| state.backup_flow.inner().plan_omits(w.policy.checksum()));
+    match (press.makes(), omits) {
+        (Some(what), Some(omit)) => M::AsPlanned(what, omit),
+        _ => M::Press(press),
+    }
+}
+
 /// What Public files asks of the composite.
 fn public_files_out(out: faraday_public_files::Out) -> Route<Msg, Out> {
     match out {
@@ -1182,6 +1210,10 @@ fn public_files_out(out: faraday_public_files::Out) -> Route<Msg, Out> {
                 names,
             },
         ))),
+        // A file of the wallet's was made: its backup flow past the lock is told.
+        faraday_public_files::Out::Went { wallet, name, file } => {
+            Route::To(Msg::PublicWent { wallet, name, file })
+        }
         faraday_public_files::Out::Code(of, text) => Route::Up(Out::Code(of, text)),
         faraday_public_files::Out::PublicCode(code) => Route::Up(Out::PublicCode(code)),
         faraday_public_files::Out::Secret(secret) => Route::Up(Out::Secret(secret)),

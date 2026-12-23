@@ -128,6 +128,7 @@ mod gpg_restore;
 mod gpg_scan;
 mod gpg_sign_time;
 mod guide_beside;
+mod guide_how;
 mod guide_key;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -156,6 +157,7 @@ mod key_details;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
+mod key_removed;
 #[cfg(test)]
 mod keyboard_hide;
 #[cfg(test)]

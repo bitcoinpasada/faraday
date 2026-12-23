@@ -257,6 +257,7 @@ mod tests {
         Place {
             key: Text::of(key),
             how_screen: None,
+            how_step: None,
             release: Text::default(),
             room,
         }
@@ -476,5 +477,53 @@ mod tests {
         assert_eq!(shown(&state).map(str::to_string), word);
         run(&mut state, Msg::Follow(place("wallets", WIDE)));
         assert_eq!(shown(&state), Some("wallets"));
+    }
+
+    /// Invariant: On a flow of steps the How tab offers the blocks of the steps reached, the open step's first, and none of a step still ahead; on a page with no steps it offers every block of the page, and on one with none there is no tab.
+    /// Regression: Nothing told the guide the page or its step, so no page offered the tab; or a spend's first card explained the signing that comes four cards later.
+    /// Owner: app
+    #[test]
+    fn the_how_blocks_follow_the_flows_step() {
+        let mut state = State::new();
+        run(&mut state, Msg::Follow(place("spend", SMALL)));
+        let _ = open(&mut state, &place("spend", SMALL), None);
+        assert!(!state.how_offered(), "a page that names no screen");
+        let ids =
+            |state: &State| -> Vec<&str> { state.how_blocks().iter().map(|b| b.id).collect() };
+        // Spend's own numbers: the wallet, the transaction, the check, then signing.
+        let at = |state: &mut State, step: u8| {
+            let place = Place {
+                how_screen: Some(Text::of("faraday-spend")),
+                how_step: Some((step, vec![0, 2, 1, 4, 5, 7])),
+                ..place("spend", SMALL)
+            };
+            assert!(state.follows(&place), "another step's blocks");
+            run(state, Msg::Follow(place));
+        };
+        at(&mut state, 2);
+        let early = ids(&state);
+        assert!(early.contains(&"psbt-read") && !early.contains(&"sign-ecdsa"));
+        at(&mut state, 5);
+        let signing = ids(&state);
+        assert!(signing.contains(&"psbt-read"), "a step gone by");
+        assert!(!signing.contains(&"finalize"), "a step still ahead");
+        let place_of = |id: &str| signing.iter().position(|b| *b == id);
+        assert!(
+            place_of("sign-ecdsa") < place_of("psbt-read"),
+            "the open step's first: {signing:?}"
+        );
+        // A page with no steps.
+        run(
+            &mut state,
+            Msg::Follow(Place {
+                how_screen: Some(Text::of("faraday-lightning")),
+                ..place("lightning", SMALL)
+            }),
+        );
+        assert_eq!(
+            ids(&state).len(),
+            faraday_guide::how::for_screen("faraday-lightning").len()
+        );
+        assert!(state.how_offered());
     }
 }

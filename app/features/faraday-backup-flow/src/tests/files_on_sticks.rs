@@ -4,15 +4,16 @@
 use faraday_app_test::{TestView, changed, seen};
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::session::{self, WaitingItem};
-use faraday_kernel::shared::AnyChange;
-use faraday_kernel::{Carried, StepFlow as _};
+use faraday_kernel::shared::{AnyChange, vaults};
+use faraday_kernel::{Carried, FileId, StepFlow as _};
+use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
 use faraday_strings::EN;
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
 use super::plan_after_lock::{answers, change, past_the_lock, written};
-use super::stick_fixture::{Desk, Fixture};
+use super::stick_fixture::{Desk, Fixture, sha};
 use crate::flow_tests::reading;
 use crate::kind::{Kind, Step};
 use crate::plan::{PublicOn, Target};
@@ -192,7 +193,7 @@ fn public_stick_left(public: &[&str]) -> (BackupFlow, usize, Fingerprint) {
         let mut map = plan(&[], &[]);
         map[2].1.push(What::Sheet);
         h.answers = answers(map);
-        h.public = names(public);
+        h.public = handed(public);
         h.held = vec![key];
     });
     f.sealing.push(home());
@@ -296,6 +297,13 @@ fn carried(f: &BackupFlow) -> Vec<(Target, Vec<&str>)> {
         .collect()
 }
 
+/// Public files as Back up hands them over: each one's bytes are its name, as in the view.
+fn handed(all: &[&str]) -> Vec<(Text, [u8; 32])> {
+    all.iter()
+        .map(|n| (Text::of(n), sha(n.as_bytes())))
+        .collect()
+}
+
 fn names(all: &[&str]) -> Vec<Text> {
     all.iter().map(|n| Text::of(n)).collect()
 }
@@ -341,7 +349,7 @@ fn each_file_goes_to_the_stick_the_plan_names() {
     for (map, seeds, want) in rows {
         let given = |h: &mut Handed, public: &[&str]| {
             h.answers = answers(map.clone());
-            h.public = names(public);
+            h.public = handed(public);
             h.seed_files = names(seeds);
         };
         let f = past_the_lock(|h| given(h, &[SHEET]));
@@ -389,7 +397,7 @@ fn no_file_comes_or_goes_with_a_change_past_the_lock() {
     let given = |map: &[Holds]| {
         let mut f = past_the_lock(|h| {
             h.answers = answers(map.to_vec());
-            h.public = names(&[SHEET]);
+            h.public = handed(&[SHEET]);
         });
         f.sealing.push(home());
         written(f)
@@ -415,7 +423,7 @@ fn a_change_past_the_lock_keeps_the_public_files_where_they_are() {
     let view = TestView::device().with_outbox_named(SHEET);
     let mut f = past_the_lock(|h| {
         h.answers = answers(sheet.clone());
-        h.public = names(&[SHEET]);
+        h.public = handed(&[SHEET]);
     });
     let own = [(Target::Public, vec![SHEET])];
     assert_eq!(carried(&f), own);
@@ -442,7 +450,7 @@ fn the_public_files_follow_a_plan_changed_past_the_lock() {
     map[2].1.push(What::Wallet);
     let mut f = past_the_lock(|h| {
         h.answers = answers(map.clone());
-        h.public = names(&[SHEET]);
+        h.public = handed(&[SHEET]);
     });
     f.sealing.push(home());
     assert_eq!(carried(&f), [(Target::Place(1), vec![SHEET])]);
@@ -460,6 +468,7 @@ fn seeds_stick_left() -> (BackupFlow, usize) {
         map.push((At::Files, vec![words()]));
         h.answers = answers(map);
         h.seed_files = names(&[SEED]);
+        h.held = vec!["9a6a2580".parse().expect("a fingerprint")];
     });
     f.sealing.push(home());
     f.slots[0].written = Some(on_stick(&["home.kdbx"]));
@@ -513,4 +522,102 @@ fn a_seeds_file_leaves_nothing_behind() {
         .collect();
     let want = ["home.kdbx", SEED].map(|n| Some(n.to_owned()));
     assert_eq!(moved, want);
+}
+
+/// Invariant: A seed's words file gone from the Outbox before the backup is done is not written from a secret file of its name in Files: the stick is refused with the name and the key stays held; moved to Files by the backup itself at Done, it is written again from there.
+/// Regression: Any secret file of the name in Files, an old copy that came in from a stick say, was written as the seed's, counted, and the key let go.
+/// Owner: app
+#[test]
+fn a_seeds_file_is_taken_from_files_only_where_the_backup_moved_it() {
+    let (mut f, k) = seeds_stick_left();
+    let key = "9a6a2580".parse().expect("a fingerprint");
+    let files = TestView::device()
+        .with_inbox_file(SEED, session::FileKind::Words)
+        .with_secret_file(SEED);
+    let sent = f.sends(k, &files.ctx().view);
+    assert!(matches!(sent, Err(Problem::FileGone(n)) if n.as_str() == SEED));
+    assert!(!f.all_written() && f.keeps(key));
+    // The one there now is the one the backup moved.
+    f.live.moved.push(files.ctx().view.session.inbox()[0].id);
+    assert!(f.sends(k, &files.ctx().view).is_ok());
+}
+
+/// The vault owner, who knows the Inbox's first vault for an older copy of the Outbox's.
+struct Copies(OpenVaults);
+
+impl vaults::Read for Copies {
+    fn open(&self) -> &OpenVaults {
+        &self.0
+    }
+
+    fn current(&self) -> Option<VaultId> {
+        None
+    }
+
+    fn edits(&self) -> faraday_kernel::Edits {
+        faraday_kernel::Edits::NONE
+    }
+
+    fn same_vault(&self, a: FileId, b: FileId) -> bool {
+        (a, b) == (FileId::minted(100), FileId::minted(0))
+    }
+}
+
+/// Invariant: At Done an older copy in Files of a vault the backup wrote goes, whatever its name, and another vault's file stays.
+/// Regression: The older copy stayed in Files beside the new one, to be unlocked by mistake later.
+/// Owner: app
+#[test]
+fn an_older_copy_of_a_written_vault_leaves_files() {
+    let (open, _) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+    let (mut f, k) = seeds_stick_left();
+    f.slots[k].written = Some(on_stick(&[SEED]));
+    let view = TestView::device()
+        .with_outbox_vault("home.kdbx")
+        .with_inbox_file("before.kdbx", session::FileKind::Vault)
+        .with_inbox_file("another.kdbx", session::FileKind::Vault)
+        .with_vaults(Box::new(Copies(open)));
+    let cx = view.ctx();
+    let new = cx.view.session.outbox()[0].id;
+    let old = cx.view.session.inbox()[0].id;
+    assert!(cx.view.vaults.same_vault(old, new));
+    let Ok(fx) = f.forward(&cx) else {
+        panic!("every stick is written: on to Done");
+    };
+    let mut changes = seen(fx).changes.into_iter().map(|c| changed(c).0);
+    assert!(matches!(
+        changes.next(),
+        Some(AnyChange::Session(session::Change::RemoveFile(session::RemoveFile(id)))) if id == old
+    ));
+    assert!(matches!(
+        changes.next(),
+        Some(AnyChange::Session(session::Change::ToFiles(session::ToFiles(id)))) if id == new
+    ));
+    assert!(changes.next().is_none());
+}
+
+/// Invariant: A public file put after the lock under the name of one handed over, with other bytes, is not written: the stick is refused with its name, over a later lock too, until this wallet's own Public files makes the file again; another wallet's making of one changes nothing.
+/// Regression: The name alone was asked, so another wallet's sheet, or shares with other keys left off, were written and the stick counted.
+/// Owner: app
+#[test]
+fn another_file_under_the_name_is_not_written() {
+    let (mut f, k, key) = public_stick_left(&[SHEET]);
+    let view = TestView::device().with_outbox_named(SHEET);
+    let made = |f: &mut BackupFlow, checksum: &str, sha| {
+        f.public_made(checksum, &Text::of(SHEET), sha);
+    };
+    let now = sha(SHEET.as_bytes());
+    // The plan's file is another than the one in the Outbox now.
+    made(&mut f, "qwer1234", [7; 32]);
+    for _ in 0..2 {
+        made(&mut f, "asdf5678", now);
+        let sent = f.sends(k, &view.ctx().view);
+        assert!(matches!(sent, Err(Problem::Replaced(n)) if n.as_str() == SHEET));
+        assert!(!f.all_written() && f.keeps(key));
+        f = locked_again(f);
+    }
+    made(&mut f, "qwer1234", now);
+    for _ in 0..2 {
+        assert!(f.sends(k, &view.ctx().view).is_ok());
+        f = locked_again(f);
+    }
 }

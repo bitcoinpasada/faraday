@@ -103,6 +103,19 @@ impl Spend {
         })
     }
 
+    /// The number of the step the open spend stands at, and its steps' numbers in order; none
+    /// with no spend open.
+    #[must_use]
+    pub fn step_numbers(&self) -> Option<(u8, Vec<u8>)> {
+        self.open.as_ref()?;
+        let number = |s: Step| u8::try_from(s.index()).unwrap_or(u8::MAX);
+        let steps = faraday_kernel::StepFlow::steps(self).list;
+        Some((
+            number(faraday_kernel::StepFlow::at(self)),
+            steps.into_iter().map(number).collect(),
+        ))
+    }
+
     /// The spend under way as the session's needs count it: its wallet where one is loaded and
     /// the signatures it has of those it needs (Collect's count). None with no transaction read,
     /// and none once it is complete: a spend with every signature needs nothing more.

@@ -696,10 +696,17 @@ and matched. A write made on the stick visit page does not count
   asks again: a stick owed a file, one whose file is gone, one whose seed's
   file is no longer marked a secret and one with nothing to write are
   refused with the reason and never read written, in a line kept over a
-  lock either, and no key is let go while the plan is owed a file. At Done
-  every file written moves from the Outbox to Files, the vaults with them:
+  lock either, and no key is let go while the plan is owed a file. A public
+  file or sheet goes over with its SHA-256, kept over a lock, and other
+  bytes under its name are refused too; made again on the wallet's own
+  Public files, which past the lock makes with the plan's answers (as many
+  keys left off each split sheet), it is the plan's from then on. At Done
+  every file written moves from the Outbox to Files, the vaults with them,
+  each in place of older copies of the same vault there:
   the next lock drops a seed's file there, and a copy deleted off its stick
-  is written again from there.
+  is written again from there. A seed's file is taken from Files only where
+  the backup itself moved it there: another of its name, come in from a
+  stick, is not it.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and
   the item and Lock and write with it, for an open vault that holds a seed
   or a passphrase only another vault of the plan is to hold ("Home holds

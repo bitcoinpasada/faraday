@@ -41,8 +41,9 @@ pub struct Handover {
     pub shares: Vec<Option<Text>>,
     /// The open vault each vault of the plan is.
     pub opens: Vec<HandedVault>,
-    /// The names of the wallet's sheets and public files the plan asks for, each in the Outbox.
-    pub public: Vec<Text>,
+    /// The wallet's sheets and public files the plan asks for, each in the Outbox: its name and its
+    /// SHA-256.
+    pub public: Vec<(Text, [u8; 32])>,
     /// The names of the seeds' files for the stick of files, each in the Outbox as a secret.
     pub seed_files: Vec<Text>,
     /// The blank templates are printed.
@@ -410,6 +411,11 @@ impl BackUp {
         if let Some(why) = self.lock_refusal(&cx.view) {
             return Err(why);
         }
+        let outbox = cx.view.session.outbox();
+        let sha = |name: Text| {
+            let id = outbox.iter().find(|f| f.name == name)?.id;
+            Some((name, cx.view.session.file_sha(id)?))
+        };
         let out = |i: Item| {
             let listed = self.index_of(i).and_then(|_| self.files_out(i, &cx.view));
             listed.unwrap_or_default()
@@ -440,7 +446,12 @@ impl BackUp {
                 .mapped()
                 .map_or_else(Vec::new, |m| self.share_digests(m, cx)),
             opens,
-            public: [out(Item::Sheets), out(Item::PublicFiles)].concat(),
+            public: [Item::Sheets, Item::PublicFiles]
+                .into_iter()
+                .flat_map(out)
+                .map(sha)
+                .collect::<Option<_>>()
+                .ok_or(Refusal::ItemsLeft)?,
             seed_files: out(Item::SeedFiles),
             printed: m.printed,
             shown: m.shown,

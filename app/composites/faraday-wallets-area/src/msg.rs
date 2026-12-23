@@ -142,6 +142,16 @@ pub enum Msg {
     /// code: Add a key's form opens with it in, for the slot (`Out::SlotPart`).
     #[withheld]
     SlotPart(u8, SecretText),
+    /// Public files put a file made for this wallet in the Outbox: the wallet's backup flow, past its
+    /// lock, takes it for the plan's file of the name (`docs/BACKUP-FLOW.md` §10.2).
+    PublicWent {
+        /// The wallet.
+        wallet: faraday_kernel::WalletId,
+        /// The file's name.
+        name: faraday_text::Text,
+        /// Which file of the Outbox it is.
+        file: faraday_kernel::FileId,
+    },
     /// Back up was begun on a wallet, wherever it was begun: Make a new wallet no longer takes the
     /// wallet back, and the wallet's backup flow answers with the marks it carried across its lock
     /// (`docs/BACKUP-FLOW.md` §10.2).

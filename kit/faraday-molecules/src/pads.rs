@@ -3,8 +3,8 @@
 //! keyboard's keys do.
 
 use faraday_atoms::button::Look;
-use faraday_atoms::{Pressed, Shown, Ui};
-use faraday_tokens::dims::{BODY_S, BUTTON_H, DICE_PAD_KEY_H, GAP};
+use faraday_atoms::{Pressed, Shape, Shown, Ui};
+use faraday_tokens::dims::{BODY_M, BODY_S, BUTTON_H, DICE_PAD_KEY_H, GAP, OWN_AREA, PAD, SHAPE_M};
 use faraday_tokens::palette::Role;
 
 /// One face of a pad: a key, its look and the press it sends. A face is a key, so its press is
@@ -44,6 +44,16 @@ pub enum PadModel<A> {
         suits: Vec<Face<A>>,
         /// The count of cards left in the deck.
         deck: Shown<'static>,
+    },
+    /// An area the pointer is moved over.
+    Moves {
+        /// What the area says to do.
+        label: Shown<'static>,
+        /// The area's own press, which does nothing.
+        press: A,
+        /// What a move over it sends: the place in the frame's pixels, `None` once the pointer
+        /// leaves it.
+        to: fn(Option<(u16, u16)>) -> A,
     },
 }
 
@@ -114,6 +124,18 @@ pub fn draw<A: Pressed>(m: &PadModel<A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f3
             ROW_H
         }
         PadModel::Cards { ranks, suits, deck } => cards(ui, (x, y, w), (ranks, suits), deck),
+        PadModel::Moves { label, press, to } => {
+            ui.fill(x, y, w, OWN_AREA, SHAPE_M, Role::SurfaceContainerHighest);
+            let shape = Shape::new(x, y, w, OWN_AREA, SHAPE_M);
+            ui.takes_moves(shape, Role::OnSurfaceVariant.paint(), press.clone(), *to);
+            ui.showing(label, |ui| {
+                let lw = ui.measure_as(BODY_M, label.as_str());
+                let lx = x + ((w - lw) / 2.0).max(PAD);
+                let ink = Role::OnSurfaceVariant;
+                ui.text_mid_as((lx, y, OWN_AREA), BODY_M, ink, label.as_str());
+            });
+            OWN_AREA + GAP
+        }
     })
 }
 

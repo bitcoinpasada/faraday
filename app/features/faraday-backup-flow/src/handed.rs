@@ -14,6 +14,7 @@ use faraday_text::{Text, text};
 use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::plan::{Plan, PublicOn, Target, VaultPlan, stick_target};
+use crate::sticks::Problem;
 use crate::wallet::{SeedKept, ShapeKept, WalletPart, sealed_marks};
 use crate::wallet_edit::has_pieces;
 
@@ -52,8 +53,8 @@ pub struct Handed {
     pub shares: Vec<Option<Text>>,
     /// The open vault each vault of the plan is.
     pub opens: Vec<HandedVault>,
-    /// The names of the plan's public files and sheets, each in the Outbox.
-    pub public: Vec<Text>,
+    /// The plan's public files and sheets, each in the Outbox: its name and its SHA-256.
+    pub public: Vec<(Text, [u8; 32])>,
     /// The names of the seeds' files the stick of files keeps, each in the Outbox as a secret.
     pub seed_files: Vec<Text>,
     /// What the person marked done on the checklist.
@@ -326,15 +327,17 @@ impl BackupFlow {
     /// The backup past its lock, this one or one beside it, of the wallet whose description has this
     /// checksum: its seeds are numbered as the plan numbers them, and not in another order.
     pub(crate) fn flow_past_lock(&mut self, checksum: &str) -> Option<&mut BackupFlow> {
-        let its = |f: &BackupFlow| {
-            let part = f.wallet.as_ref();
-            let same = part.and_then(|w| w.checksum.as_ref()).map(Text::as_str) == Some(checksum);
-            same && f.kind.is_wallet() && f.past_lock()
-        };
-        if its(self) {
+        if self.locked_as(checksum) {
             return Some(self);
         }
-        self.beside.iter_mut().find(|f| its(f))
+        self.beside.iter_mut().find(|f| f.locked_as(checksum))
+    }
+
+    /// Whether this is a wallet's backup past its lock, whose description has this checksum.
+    fn locked_as(&self, checksum: &str) -> bool {
+        let part = self.wallet.as_ref();
+        let same = part.and_then(|w| w.checksum.as_ref()).map(Text::as_str) == Some(checksum);
+        same && self.kind.is_wallet() && self.past_lock()
     }
 
     /// The wallet's plan as it is now, told to Back up.
@@ -345,6 +348,34 @@ impl BackupFlow {
             shape: part.shape.shape(),
             answers: part.answers()?,
         })))
+    }
+
+    /// How many keys the plan leaves off each split sheet, where the flow of the wallet with this
+    /// checksum (this one or one beside it) is past its lock: its Public files makes the plan's own
+    /// sheets again (`main`'s `public_inputs`).
+    #[must_use]
+    pub fn plan_omits(&self, checksum: &str) -> Option<usize> {
+        core::iter::once(self)
+            .chain(self.beside.iter())
+            .find(|f| f.locked_as(checksum))
+            .and_then(|f| Some(f.wallet.as_ref()?.answers()?.omit))
+    }
+
+    /// The wallet's own Public files made file `name` again, with this SHA-256, from the plan's
+    /// answers: past the lock it is the plan's file from now on, where the plan has one of the name.
+    pub(crate) fn public_made(&mut self, checksum: &str, name: &Text, sha: [u8; 32]) {
+        let flow = self.flow_past_lock(checksum);
+        let Some(flow) = flow.filter(|f| f.public.contains(name)) else {
+            return;
+        };
+        if let Some(part) = &mut flow.wallet {
+            part.public.retain(|(n, _)| n != name);
+            part.public.push((name.clone(), sha));
+        }
+        if matches!(&flow.live.problem, Some(Problem::Replaced(n) | Problem::FileGone(n)) if n == name)
+        {
+            flow.live.problem = None;
+        }
     }
 
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in
@@ -410,7 +441,8 @@ impl BackupFlow {
         self.public.clear();
         self.slots.iter_mut().for_each(|s| s.files.clear());
         self.sync_slots();
-        self.assign_files(&h.answers, &m, h.public, h.seed_files);
+        let public = h.public.iter().map(|(n, _)| n.clone()).collect();
+        self.assign_files(&h.answers, &m, public, h.seed_files);
         let used = h.answers.vaults_made(&h.shape);
         let part = self.wallet.get_or_insert_with(WalletPart::blank);
         part.shape = ShapeKept {
@@ -461,6 +493,7 @@ impl BackupFlow {
             .map(|&v| (v, sealed_marks(&m, &h.shape, &h.answers, v)))
             .collect();
         part.marks = h.marks;
+        part.public = h.public;
         self.owe(&h.shape, &h.answers, &m);
         self.subject = Some(crate::sticks::Subject {
             id: checksum,

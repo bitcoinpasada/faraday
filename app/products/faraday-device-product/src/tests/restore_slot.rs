@@ -65,12 +65,17 @@ pub(super) fn opened(run: &mut Run) {
 pub(super) fn at_the_slot(size: (u16, u16, u16)) -> Run {
     let mut run = Run::start_at(size.0, size.1, size.2);
     run.watch_text();
-    open_restore(&mut run);
+    to_the_slot(&mut run);
+    run
+}
+
+/// Restore opened, as [`at_the_slot`] has it, on a device already started.
+pub(super) fn to_the_slot(run: &mut Run) {
+    open_restore(run);
     run.touch(&restore(faraday_restore::Press::Kind(0)));
     run.rest();
     run.touch(&restore(faraday_restore::Press::Seeds));
     run.rest();
-    run
 }
 
 /// `words` typed on Add a key and its Add pressed.

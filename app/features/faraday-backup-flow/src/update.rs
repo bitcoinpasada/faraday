@@ -611,6 +611,15 @@ impl BackupFlow {
             let now = now.and_then(|flow| flow.plan_now(&checksum));
             return now.into_iter().fold(fx, |fx, out| fx.out(out));
         }
+        if let Own::PublicMade {
+            checksum,
+            name,
+            sha,
+        } = m
+        {
+            self.public_made(&checksum, &name, sha);
+            return fx;
+        }
         // A way in always shows the page; under a write it changes nothing.
         if let Own::Begin(kind) = m {
             if self.live.writing.is_none() {
@@ -719,6 +728,7 @@ impl BackupFlow {
             | Own::BackUpBegun { .. }
             | Own::FromCopy
             | Own::StringKept
+            | Own::PublicMade { .. }
             | Own::Deleted { .. }
             | Own::Emptied { .. }
             | Own::Room { .. }
@@ -865,6 +875,7 @@ fn gated(m: &Own) -> Gated {
         | Own::Wallet(_)
         | Own::Plan { .. }
         | Own::BackUpBegun { .. }
+        | Own::PublicMade { .. }
         | Own::Deleted { .. }
         | Own::Emptied { .. }
         | Own::Room { .. }

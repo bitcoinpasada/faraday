@@ -47,6 +47,9 @@ pub struct State {
     /// The page on show's name among the How blocks' screens, where it has blocks.
     #[lock(public)]
     how_screen: Option<Text>,
+    /// The step its flow stands at and the flow's steps in order.
+    #[lock(public)]
+    how_step: Option<(u8, Vec<u8>)>,
     #[lock(public)]
     release: Text,
     /// The window's room as the parent last told it.
@@ -75,6 +78,7 @@ impl State {
             find: Text::default(),
             find_focus: false,
             how_screen: None,
+            how_step: None,
             release: Text::default(),
             room: Room {
                 extra_large: false,
@@ -93,13 +97,16 @@ impl State {
     }
 
     /// Whether an open guide is to follow `place`: the window's room changed, or the pane or
-    /// the strip stands at another page than the one now on show. Closed, it follows nothing.
+    /// the strip stands at another page than the one now on show, or the page offers other How
+    /// blocks. Closed, it follows nothing.
     #[must_use]
     pub fn follows(&self, place: &Place) -> bool {
         if !self.open() {
             return false;
         }
         self.room != place.room
+            || self.how_screen != place.how_screen
+            || self.how_step != place.how_step
             || ((self.pane && place.room.place_free || self.strip)
                 && self.followed.as_str() != place.key.as_str())
     }
@@ -178,14 +185,39 @@ impl State {
         self.how_screen.as_ref().map(Text::as_str)
     }
 
-    /// The How blocks of the page on show, as `faraday_guide::how` finds them.
+    /// The How blocks of the page on show, in the manifest's order (`main`'s `how_blocks`). On a
+    /// flow of steps a block offered from a step on is left out before it, and those of the step
+    /// that is open come first.
     pub(crate) fn how_blocks(&self) -> Vec<&'static faraday_guide::Block> {
-        self.how_screen().map(how::for_screen).unwrap_or_default()
+        let Some(screen) = self.how_screen() else {
+            return Vec::new();
+        };
+        let mut blocks = how::for_screen(screen);
+        let Some((open, order)) = &self.how_step else {
+            return blocks;
+        };
+        let from = |b: &faraday_guide::Block| {
+            b.from_step
+                .iter()
+                .find(|(s, _)| *s == screen)
+                .map(|&(_, step)| step)
+        };
+        let place = |step: u8| order.iter().position(|&k| k == step);
+        let at = place(*open);
+        blocks.retain(|b| {
+            from(b).is_none_or(|step| matches!((place(step), at), (Some(f), Some(o)) if f <= o))
+        });
+        // Stable: the open step's blocks first, each group in the manifest's order.
+        blocks.sort_by_key(|b| from(b) != Some(*open));
+        blocks
     }
 
-    /// Whether the page on show has How blocks: the tab is offered then.
+    /// Whether the page on show has How blocks at its step: the tab is offered then.
     pub(crate) fn how_offered(&self) -> bool {
-        self.how_screen().is_some_and(how::offered)
+        if self.how_step.is_none() {
+            return self.how_screen().is_some_and(how::offered);
+        }
+        !self.how_blocks().is_empty()
     }
 
     /// The page on show.
@@ -206,6 +238,7 @@ impl State {
         self.room = place.room;
         self.release = place.release.clone();
         self.how_screen = place.how_screen.clone();
+        self.how_step = place.how_step.clone();
     }
 
     /// The guide opens at `key` as the sheet, from the beginning.
