@@ -214,7 +214,7 @@ pub struct Model {
     fresh: Vec<Id>,
     sealed_under: BTreeMap<Id, String>,
     /// The stick used for each stick of the plan.
-    used: BTreeMap<String, usize>,
+    used: Vec<(faraday_backup_flow::Target, usize)>,
     /// What the person still does past the lock.
     past: Past,
     /// What was done past the lock, for the count of a number of runs.
@@ -294,7 +294,7 @@ impl Model {
             checked: (BTreeSet::new(), BTreeSet::new()),
             fresh: Vec::new(),
             sealed_under: BTreeMap::new(),
-            used: BTreeMap::new(),
+            used: Vec::new(),
             past: setup.past.clone(),
             did: BTreeSet::new(),
             moved: None,
@@ -1985,8 +1985,12 @@ impl Model {
         // A stick to write again is the one it was; a new one of the plan is one not used yet.
         match flow.sticks.iter().position(Option::is_none) {
             Some(at) => {
-                let next = self.used.len() % STICKS.len();
-                let n = *self.used.entry(flow.targets[at].clone()).or_insert(next);
+                let target = flow.targets[at];
+                let known = self.used.iter().find(|u| u.0 == target).map(|u| u.1);
+                let n = known.unwrap_or(self.used.len() % STICKS.len());
+                if known.is_none() {
+                    self.used.push((target, n));
+                }
                 if self.stick != Some(n) {
                     self.put_stick(n);
                 }
