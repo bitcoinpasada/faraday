@@ -4,7 +4,7 @@
 //! parent's to route.
 
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::{FileKind, FileView, Found, WaitingItem};
+use faraday_kernel::session::{FileKind, FileView, Found, SpendOpen, WaitingItem};
 use faraday_kernel::vaults::FileIs;
 use faraday_kernel::{FileId, Public, View};
 use faraday_strings::EN;
@@ -59,6 +59,8 @@ pub enum Offer {
     MakeWallet(FileId, Fingerprint),
     /// Make a watch-only wallet of the account key of the file.
     MakeWatchOnly(FileId),
+    /// Add the PSBT's signatures to the open spend, whose transaction it is.
+    AddSignatures(FileId),
     /// Unlock the vault file: the vault owner's Unlock on it.
     Unlock(FileId),
     /// View the contents of the vault open from the file.
@@ -113,6 +115,7 @@ impl Offer {
     pub(crate) fn file(self) -> Option<FileId> {
         match self {
             Offer::Sign(f)
+            | Offer::AddSignatures(f)
             | Offer::Decode(f)
             | Offer::CheckSigner(f)
             | Offer::LoadWallet(f)
@@ -151,6 +154,7 @@ impl Offer {
     pub fn routed(self) -> bool {
         match self {
             Offer::Sign(_)
+            | Offer::AddSignatures(_)
             | Offer::Decode(_)
             | Offer::CheckSigner(_)
             | Offer::CheckAddress(_)
@@ -200,6 +204,7 @@ impl Offer {
 pub(crate) fn label(offer: Offer, shares: usize) -> Text {
     match offer {
         Offer::Sign(_) => Text::of(EN.inbox_actions_sign),
+        Offer::AddSignatures(_) => Text::of(EN.inbox_actions_add_signatures),
         Offer::Decode(_) => Text::of(EN.files_decode),
         Offer::CheckSigner(_) => Text::of(EN.catalog_check_a_signer),
         Offer::CheckSetup(_) => Text::of(EN.files_check_setup),
@@ -257,6 +262,29 @@ pub(crate) fn outbox(file: &FileView, len: Option<usize>, keys: Option<usize>) -
         list.push(Offer::CheckSetup(id));
     }
     list
+}
+
+/// Whether the Inbox's PSBT `file` is another signer's copy of the open spend, whoever signed it,
+/// and not the file that spend came from (`main`'s `items::psbt`).
+fn of_the_spend(open: Option<&SpendOpen>, file: &FileView, found: &Found) -> bool {
+    open.is_some_and(|open| open.source != file.name && found.psbts.contains(&(file.id, open.txid)))
+}
+
+/// The offers of a file with the spend `open` on Spend's page: a copy of its transaction leads
+/// with Add to signatures, in place of Sign, which would open it as a spend of its own.
+pub(crate) fn beside_spend(
+    offers: Vec<Offer>,
+    open: Option<&SpendOpen>,
+    file: &FileView,
+    found: &Found,
+) -> Vec<Offer> {
+    if !of_the_spend(open, file, found) {
+        return offers;
+    }
+    let others = offers.into_iter().filter(|o| *o != Offer::Sign(file.id));
+    core::iter::once(Offer::AddSignatures(file.id))
+        .chain(others)
+        .collect()
 }
 
 /// The offers of a file that came from the stick, likeliest first.
@@ -335,8 +363,11 @@ pub(crate) fn inbox_with(view: &View<'_>, file: &FileView, found: &Found) -> Vec
 /// with one obvious next step (`main`'s `Offer::button`). None for text, a loaded wallet's file
 /// and an open vault's, for a file whose first offer opens a feature not built here, and for a
 /// wallet file the Found panel above has a Load for.
-pub(crate) fn button(view: &View<'_>, file: &FileView) -> Option<Offer> {
-    let first = inbox(view, file).into_iter().next()?;
+pub(crate) fn button(view: &View<'_>, file: &FileView, open: Option<&SpendOpen>) -> Option<Offer> {
+    let found = view.session.found();
+    let first = beside_spend(inbox(view, file), open, file, found)
+        .into_iter()
+        .next()?;
     let has = match first {
         Offer::LoadWallet(_) => !crate::panel::loads(view, file.id),
         Offer::CheckSetup(_)

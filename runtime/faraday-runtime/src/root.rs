@@ -147,6 +147,11 @@ pub trait Root: Sized + 'static {
     ) -> Option<Addr<Self>> {
         None
     }
+    /// The person cancelled that unlock while it ran (`Top::UnlockStopped`): the message that
+    /// tells the vault owner. Default `None`: nothing is stopped.
+    fn unlock_stopped(&self, _ticket: faraday_kernel::Ticket) -> Option<Addr<Self>> {
+        None
+    }
     /// How the vault owner's unlock ended (`Top::UnlockAnswered`): the message that gives it to
     /// the Files area, by the ticket. Default `None`: the answer is dropped.
     fn unlock_answered(

@@ -101,6 +101,7 @@ fn the_tabs_cancel_gives_up_the_begun_spend_after_its_question() {
     let begun = faraday_kernel::session::SpendOpen {
         wallet: None,
         source: Text::of("pay.psbt"),
+        txid: [0; 32],
         begun: true,
         finished: false,
     };

@@ -27,13 +27,13 @@ fn standing(changed: bool) -> Standing {
 /// A write to `Stick` that wrote `name` with these bytes' hash.
 fn wrote(name: &str, sha: [u8; 32]) -> Receipt {
     Receipt {
-        ticket: 1,
+        ticket: Some(1),
         stick: StickId(Text::of("stick")),
         label: Text::of("Stick"),
         at: None,
         files: vec![Receipted {
             name: Text::of(name),
-            sha: Sha256(sha),
+            sha: Some(Sha256(sha)),
             failed: None,
         }],
         by_flow: false,

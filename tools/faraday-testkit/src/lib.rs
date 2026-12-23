@@ -276,6 +276,12 @@ pub fn registrable_with(words: &str) -> Result<Vec<u8>, KitError> {
     registrable_under(words, "")
 }
 
+/// [`registrable_with`] as the wallet's second signer (test seed 2) signs it, as PSBT bytes: one of
+/// the two signatures it needs.
+pub fn registrable_signed(words: &str) -> Result<Vec<u8>, KitError> {
+    Ok(psbts::registrable_signed(words)?.to_bytes())
+}
+
 /// [`registrable_with`], the key of `words` under `passphrase`.
 pub fn registrable_under(words: &str, passphrase: &str) -> Result<Vec<u8>, KitError> {
     Ok(psbts::registrable_with(words, passphrase)?.to_bytes())

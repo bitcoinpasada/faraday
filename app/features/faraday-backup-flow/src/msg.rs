@@ -297,8 +297,8 @@ pub enum Wrote {
     Taken {
         /// The name of the file on the stick.
         on_stick: Text,
-        /// That file's SHA-256.
-        sha: [u8; 32],
+        /// That file's SHA-256; none where it could not be read.
+        sha: Option<[u8; 32]>,
     },
     /// Not written: the stick cannot be written.
     ReadOnly,

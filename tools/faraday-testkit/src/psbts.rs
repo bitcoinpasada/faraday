@@ -211,6 +211,17 @@ pub(crate) fn registrable_psbt(kit: &TestWallet) -> Result<Psbt, Text> {
 /// test seeds 2 and 3, each at BIP-48 account 0: a wallet that holds a key a test loads from its
 /// words, under `passphrase` ("" for none), which no standard and no sample publishes.
 pub(crate) fn registrable_with(words: &str, passphrase: &str) -> Result<Psbt, Text> {
+    registrable_psbt(&shared_over(words, passphrase)?)
+}
+
+/// [`registrable_with`] as test seed 2 signs it: another signer's copy of the same transaction.
+pub(crate) fn registrable_signed(words: &str) -> Result<Psbt, Text> {
+    let kit = shared_over(words, "")?;
+    sign_by(&kit, 1, Network::Mainnet, registrable_psbt(&kit)?)
+}
+
+/// The wallet of [`registrable_with`].
+fn shared_over(words: &str, passphrase: &str) -> Result<TestWallet, Text> {
     let c = compute();
     let path = "m/48'/0'/0'/2'";
     let p: DerivationPath = path.parse().map_err(|e| text!("{e}"))?;
@@ -231,7 +242,7 @@ pub(crate) fn registrable_with(words: &str, passphrase: &str) -> Result<Psbt, Te
         key_on(1, path, Network::Mainnet)?.as_str(),
         key_on(2, path, Network::Mainnet)?.as_str()
     );
-    registrable_psbt(&TestWallet {
+    Ok(TestWallet {
         id: "shared",
         name: "Shared",
         descriptor,

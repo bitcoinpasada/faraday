@@ -39,6 +39,8 @@ pub(crate) struct Fixture {
     volume: Option<Volume<Vec<u8>>>,
     /// It takes no write.
     pub(crate) read_only: bool,
+    /// Its files cannot be read for their hash, so a taken name comes without one.
+    pub(crate) unreadable: bool,
     /// A file read back has its first byte changed.
     pub(crate) flips: bool,
     /// What the codes of its pictures read as, a picture read at a time; none once they run out.
@@ -69,6 +71,7 @@ impl Fixture {
             label,
             volume: Some(volume),
             read_only: false,
+            unreadable: false,
             flips: false,
             codes: Vec::new(),
             takes: usize::MAX,
@@ -84,6 +87,7 @@ impl Fixture {
             label,
             volume: None,
             read_only: false,
+            unreadable: false,
             flips: false,
             codes: Vec::new(),
             takes: usize::MAX,
@@ -244,7 +248,7 @@ impl Fixture {
             }
             OnTaken::Ask | OnTaken::Over(_) => Ok(Written::NameTaken {
                 on_stick: Text::of(name),
-                sha: old_sha,
+                sha: (!self.unreadable).then_some(old_sha),
             }),
         }
     }

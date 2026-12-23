@@ -678,7 +678,10 @@ impl BackupFlow {
                     Words::of(s, view.facts.medium).noun(),
                     s,
                 )),
-                UnlockAnswer::Opened | UnlockAnswer::Ended | UnlockAnswer::Another => None,
+                UnlockAnswer::Opened
+                | UnlockAnswer::Asks
+                | UnlockAnswer::Ended
+                | UnlockAnswer::Another => None,
             },
             (_, Some((w, file))) if *w == v => Some(Text::fill(
                 s.backup_flow_not_this_vault,
@@ -1259,7 +1262,11 @@ impl BackupFlow {
         if let Some(w) = &self.live.writing {
             match (&w.taken, w.queue.first()) {
                 (Some(t), _) => {
-                    blocks.push(lost(Text::of(s.vault_taken_unknown)));
+                    blocks.push(lost(Text::of(if t.sha.is_some() {
+                        s.vault_taken_unknown
+                    } else {
+                        s.vault_taken_unreadable
+                    })));
                     blocks.push(Block::Buttons(vec![button(
                         Shown::made(Text::fill(s.vault_taken_beside, &[&t.beside])),
                         Style::Outlined,
@@ -1359,7 +1366,7 @@ impl ShowFlow for BackupFlow {
         let s = show.strings();
         let medium = view.facts.medium;
         let m = Words::of(s, medium).noun();
-        if let Some(t) = self.live.writing.as_ref().and_then(|w| w.taken.as_ref()) {
+        if let Some(t) = self.overwritable() {
             return Some(Text::fill(s.vault_taken_overwrite, &[&t.on_stick]));
         }
         let hold = self.awaiting()?;
@@ -1387,12 +1394,7 @@ impl ShowFlow for BackupFlow {
     fn onward_held(&self, at: Step, _view: &View<'_>, _show: &Show<'_>) -> bool {
         at == Step::Write
             && self.step == Step::Write
-            && (self
-                .live
-                .writing
-                .as_ref()
-                .is_some_and(|w| w.taken.is_some())
-                || self.awaiting() == Some(true))
+            && (self.overwritable().is_some() || self.awaiting() == Some(true))
     }
 
     fn title(&self, s: Step, show: &Show<'_>) -> Line {
