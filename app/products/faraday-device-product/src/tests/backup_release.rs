@@ -137,12 +137,12 @@ fn key_back(kit: &Path, words: &str, carry: Carry) -> Run {
 }
 
 /// [`key_back`] on a display of `size` (width, height, dpi).
-pub(super) fn key_back_at(
-    (w, h, dpi): (u16, u16, u16),
-    kit: &Path,
-    words: &str,
-    carry: Carry,
-) -> Run {
+pub(super) fn key_back_at(size: (u16, u16, u16), kit: &Path, words: &str, carry: Carry) -> Run {
+    key_typed_on(started_over(size, kit, carry), words)
+}
+
+/// The next process, over `kit`'s stick, not in yet, with no key typed.
+pub(super) fn started_over((w, h, dpi): (u16, u16, u16), kit: &Path, carry: Carry) -> Run {
     let mut fixtures = Fixtures::device(kit);
     fixtures.display_of(w, h, dpi);
     fixtures.randomness([0x5a; 32]);
@@ -150,10 +150,10 @@ pub(super) fn key_back_at(
     let mut run = Run::start_with(fixtures, w, h);
     stick(&mut run, false);
     run.watch_text();
-    key_typed_on(run, words)
+    run
 }
 
-fn stick(run: &mut Run, put_in: bool) {
+pub(super) fn stick(run: &mut Run, put_in: bool) {
     run.fixtures
         .input(&[Scripted::Stick(StickId(Text::of("stick")), put_in)]);
     run.settle();
@@ -175,7 +175,7 @@ pub(super) fn press(run: &mut Run, p: &Press) {
 
 /// A new wallet of the key in the session, backed up on paper alone: the templates printed, the
 /// words typed back, the envelopes ready.
-fn backed_up_on_paper(run: Run, words: &str) -> Run {
+pub(super) fn backed_up_on_paper(run: Run, words: &str) -> Run {
     let own = |p: BackUp| back_up(FlowPress::Own(p));
     let mut run = making_a_wallet_on(run);
     for _ in 0..3 {
@@ -237,13 +237,9 @@ fn a_backup_written_releases_no_key_another_wallets_backup_keeps() {
             open
         });
         let mut run = key_back(&kit.0, &words, carry);
-        // Home leads with the backup to finish, which opens Wallets; the tab pressed again shows
-        // the flow left on it.
+        // Home leads with the backup to finish, which opens the flow that keeps the key, its
+        // wallet not loaded.
         run.touch_where(|p| p.kind() == "faraday-home.FinishBackup");
-        run.rest();
-        run.touch(&Press::App(AppPress::Open(crate::Page::Device(
-            faraday_device::Page::WALLETS,
-        ))));
         run.rest();
         assert_eq!(run.page(), backup_flow_page(), "{:?}", run.texts());
         stick(&mut run, true);

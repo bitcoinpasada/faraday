@@ -1,4 +1,5 @@
 use faraday_bip::keys::Fingerprint;
+use faraday_crypto::work::Compute;
 use faraday_kernel::{AtLock, Ctx, Flow, HoldDone, Holds, Ticket, View, WaitingSet, WalletId};
 use faraday_plan::{Answers, At, Edit, Item, Mapped, Shape, What, sets};
 use faraday_present::FlowPress;
@@ -391,6 +392,11 @@ impl BackUp {
         self.boarded.set(true);
     }
 
+    /// Whether the quick paper backup under way was made the board's.
+    pub(crate) fn boarded(&self) -> bool {
+        *self.boarded
+    }
+
     /// A vault keeps the wallet's plan for the other key order, which it does not read.
     pub(crate) fn other_order(&self) -> bool {
         *self.other_order
@@ -532,6 +538,11 @@ impl BackUp {
         self.plans_differ.set(kept.differ);
     }
 
+    /// Whether Back up is open on wallet `id`.
+    pub fn is_on(&self, id: WalletId) -> bool {
+        self.wallet() == Some(id)
+    }
+
     pub(crate) fn wallet(&self) -> Option<WalletId> {
         *self.wallet
     }
@@ -651,6 +662,15 @@ impl BackUp {
             .is_some_and(|k| k.kef_offered())
     }
 
+    /// The bytes of seed `i`'s words, which the code holds.
+    pub(crate) fn kef_plain(&self, i: usize, view: &View<'_>) -> usize {
+        self.fps
+            .get(i)
+            .and_then(|&fp| kept_key(view, fp))
+            .and_then(|k| k.word_count)
+            .map_or(0, |n| usize::from(n) * 4 / 3)
+    }
+
     /// The identifiers the codex32 forms of the plan in hand carry, lower case, for a set made
     /// elsewhere to take none of (`docs/CODEX32.md` §6.4.5). A lookup.
     #[must_use]
@@ -674,6 +694,17 @@ impl BackUp {
     /// What the plan is for, each seed whose key was here in this backup counted as here.
     pub(crate) fn kept_shape(&self) -> &Shape {
         &self.kept
+    }
+
+    /// Costs a map of the plan. The plan's places as the wallet's chart shows them.
+    pub(crate) fn chart_now(&self, c: &Compute) -> faraday_present::plan_row::Backup {
+        faraday_present::plan_row::mapped(
+            c,
+            (self.shape().clone(), (*self.fps).clone()),
+            self.answers(),
+            Vec::new(),
+            &[],
+        )
     }
 
     pub(crate) fn mapped(&self) -> Option<&Mapped> {

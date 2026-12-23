@@ -58,9 +58,11 @@ pub enum Msg {
     /// A change to the notes a wallet's plan keeps, from the chart, to be written by the vault
     /// owner.
     Notes(faraday_kernel::WalletId, faraday_wallets::NoteChange),
-    /// The vault owner's answer to it: whether the change was I moved every coin's date, and
-    /// what the owner answered.
-    Noted(bool, Result<(), faraday_kernel::vaults::PlanRefusal>),
+    /// The vault owner's answer to it: what the change was, and what the owner answered.
+    Noted(
+        crate::notes::Noting,
+        Result<(), faraday_kernel::vaults::PlanRefusal>,
+    ),
     /// A press on a child's page.
     Press(Press),
     /// A key typed on a page of the area: the page's feature takes it for its field.
@@ -98,6 +100,8 @@ pub enum Msg {
     SpendAsks(faraday_spend_backup::Ask),
     /// The scan sheet's Type the words: the child that asked for the scan goes on to it.
     TypeWords,
+    /// Practice's sample on the Krux code item's scan: Back up takes the code made as its copy.
+    OwnCode,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT), as its bytes: the
     /// child that asked for a scan is told, and no other.
     #[withheld]
@@ -115,6 +119,9 @@ pub enum Msg {
     /// Make a new wallet begins from this wallet, and its page opens (Restore's Another wallet
     /// from these seeds).
     CreateFrom(faraday_kernel::WalletId),
+    /// Make a new wallet begins as the one this wallet's money moves to, and its page opens (the
+    /// chart's Move the money after a mark).
+    MoveMoneyFrom(faraday_kernel::WalletId),
     /// A Tools tile of one kind of wallet: Make a new wallet opens on that kind.
     CreateOn(faraday_create::NewKind),
     /// Spend from a backup begins on this wallet, and its page opens (the wallet card's Spend from
@@ -174,6 +181,10 @@ pub enum Msg {
     Checked(faraday_kernel::KeyId),
     /// **Back up this key** on a key's details: Back up opens on the wallet picked for the key.
     BackUpKey(faraday_kernel::KeyId),
+    /// **Continue the backup of {key}** on Home or in the session pane: the wallet's backup flow
+    /// that keeps the key held past its lock, else the backup of a wallet that keeps its seed, each
+    /// as it was left; Wallets where neither is here.
+    FinishKey(faraday_kernel::KeyId),
     /// The session released such a key.
     Released,
     /// Back up's quick paper backup, begun from Make a new wallet, is complete at its match

@@ -1,4 +1,4 @@
-//! Orders of steps that reviews found: each by presses, held against the six rules and what the
+//! Orders of steps that reviews found: each by presses, held against the seven rules and what the
 //! person would see. The drawn runs reach them too, but seldom.
 
 use faraday_backup::board::{BoardPress, Chip, Thing, Zone};
@@ -409,6 +409,27 @@ fn a_string_whose_paper_is_lost_is_moved_from_the_other_vault() {
         "{:?}",
         faults(&model)
     );
+}
+
+/// Invariant: Where a key of a wallet's words with another passphrase is here too, the vaults Lock and write seals say the wallet's backup is done, and it reaches its end.
+/// Regression: That key was held by the mark on the wallet's own record alone, and still was at the seal after the mark had come off, so the record was marked again and the restored key signed nothing until its backup was written once more.
+/// Owner: app
+#[test]
+fn another_passphrase_of_the_words_leaves_no_mark_on_the_vaults() {
+    let mut model = Model::start(&Setup {
+        wallet: Wallet::Multisig,
+        held: true,
+        had: [vec![Had::Seed(0), Had::Wallet], Vec::new()],
+        come: [Come::Whole, Come::Whole, Come::Whole],
+        lost: false,
+        past: Past::default(),
+    });
+    for step in [Step::Begin, Step::Ready(0), Step::LoadOther(1)] {
+        model.step(step);
+    }
+    model.finish();
+    assert_eq!(faults(&model), []);
+    assert!(model.finished);
 }
 
 /// Invariant: A vault locked by itself past the lock without the seed the plan puts in it is filled again by the round's Copy the key, locked and written, and the backup reaches its end.
@@ -1002,4 +1023,48 @@ fn a_string_goes_from_the_vault_that_keeps_its_seed_whole() {
     );
     let left = model.left.last().expect("no last copy of a string went");
     assert!(left.whole.1 && left.in_vaults.len() < 2, "{left:?}");
+}
+
+/// Invariant: What a backup locked before its end put in a vault was there before the next one is begun: the next one's plan, a passphrase moved to another vault and back, leaves it there, and the stick is written.
+/// Regression: The model took what the first backup had saved for the second's own, and called the stick's seed one its plan took out.
+/// Owner: app
+#[test]
+fn what_an_unfinished_backup_left_was_there_before_the_next() {
+    let setup = Setup {
+        wallet: Wallet::Multisig,
+        held: false,
+        had: [vec![Had::Wallet], Vec::new()],
+        come: [Come::Without(0), Come::Seed, Come::Seed],
+        lost: false,
+        past: Past {
+            after: 1,
+            steps: vec![
+                Step::MoveVault(11_657_642, 2_611_515),
+                Step::ByHand,
+                Step::Next(1),
+                Step::MoveBack,
+            ],
+            bare: true,
+            sparing: true,
+        },
+    };
+    let steps = [
+        Step::Begin,
+        Step::Ready(1),
+        Step::Place(14_300_413, 13_869_528),
+        Step::Next(1),
+        Step::Next(2_853_710),
+        Step::Next(12_381_813),
+        Step::Next(8_534_993),
+        Step::Next(13_510_487),
+        Step::Next(3_474_413),
+        Step::Next(14_912_523),
+        Step::Lock,
+    ];
+    let model = Model::run(&setup, &steps, false);
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
 }

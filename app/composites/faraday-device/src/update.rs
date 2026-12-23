@@ -492,6 +492,15 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             ),
             _ => Effects::none(),
         },
+        // Practice's sample for a Krux code's copy: only Back up's Krux code item asks for that scan.
+        Msg::OwnCode => match state.waiting.scanned() {
+            Some(Area::Wallets) => <Device as Feature>::update(
+                state,
+                Msg::Wallets(faraday_wallets_area::Msg::OwnCode),
+                cx,
+            ),
+            _ => Effects::none(),
+        },
         // A binary code goes to the area whose scan asked for one: a PSBT to the wallets
         // area's Sweep sheet or the signing area's Decode, a CompactSeedQR to the keys area's
         // Convert and the checks area's Seed card, a block header's bytes to the tools area's
@@ -906,10 +915,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::Guide => Route::To(Msg::GuideHome),
         // Tips: the guide at its Tips page, where the guide opens for any place.
         H::Tips => Route::To(Msg::GuideTips),
-        // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
-        // opened by the Back up flow, which is not built here.
+        // The lead's press is Files' Sign offer: Spend opens on the file.
         H::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
-        H::FinishBackup(_) => Route::Up(Out::Open(Page::WALLETS)),
+        H::FinishBackup(key) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::FinishKey(key))),
         H::Place(place) => match place {
             faraday_home::Place::Wallets => Route::Up(Out::Open(Page::WALLETS)),
             faraday_home::Place::Check => Route::Up(Out::Open(Page::CHECK)),
@@ -1429,6 +1437,9 @@ fn session_pressed(
         // Back up this key: the wallets area picks the wallet whose backup keeps its seed.
         S::BackUpKey(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::BackUpKey(id)))
+        }
+        S::FinishBackup(id) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::FinishKey(id)))
         }
         // Show xpub QR and Xpub file: the account key of the wallet the key's offers name.
         S::ShowXpub(fp) | S::XpubFile(fp) => {
@@ -2015,6 +2026,7 @@ pub(crate) fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         faraday_scan::Out::Camera(on) => Route::To(Msg::Camera(crate::CameraChild::Scan, on)),
         faraday_scan::Out::Read(kind, text) => Route::To(Msg::Read(kind, text)),
         faraday_scan::Out::TypeWords => Route::To(Msg::TypeWords),
+        faraday_scan::Out::OwnCode => Route::To(Msg::OwnCode),
         faraday_scan::Out::Code(kind, code) => Route::To(Msg::ReadCode(kind, code)),
         faraday_scan::Out::Closed => Route::To(Msg::ScanClosed),
         faraday_scan::Out::Way(ticket, gone) => Route::To(Msg::ScanWay(ticket, gone)),

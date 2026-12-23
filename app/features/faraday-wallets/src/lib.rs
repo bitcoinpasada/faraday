@@ -14,6 +14,7 @@ mod keycheck;
 mod loose;
 mod model;
 mod msg;
+mod node_sheet;
 mod page;
 mod present;
 mod sheet;
@@ -26,7 +27,7 @@ mod vault_keys;
 use faraday_kernel::{CarryName, JobKind, Public};
 use faraday_port::values::Anchor;
 
-pub use chart::{Field, NoteChange};
+pub use chart::{Field, NoteChange, Say};
 pub use model::Model;
 pub use msg::{Act, Msg, Out, Press};
 pub use present::page;

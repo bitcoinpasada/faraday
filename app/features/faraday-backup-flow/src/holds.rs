@@ -136,6 +136,25 @@ impl BackupFlow {
         Holds(out)
     }
 
+    /// Whether this flow is a wallet's that waits for its writes and keeps the key of
+    /// `fingerprint` held until then.
+    pub(crate) fn holds_key(&self, fingerprint: Fingerprint) -> bool {
+        self.waiting()
+            && self
+                .wallet
+                .as_ref()
+                .is_some_and(|w| w.held.contains(&text!("{}", fingerprint)))
+    }
+
+    /// Whether a flow here, shown or beside, keeps the key of `fingerprint` held: the one
+    /// `Own::ResumeHeld` shows. A hold whose flow did not read has none to show.
+    #[must_use]
+    pub fn shows_held(&self, fingerprint: Fingerprint) -> bool {
+        core::iter::once(self)
+            .chain(self.beside.iter())
+            .any(|f| f.holds_key(fingerprint))
+    }
+
     /// Whether the backup of a wallet made here keeps the key of `fingerprint` until its last stick
     /// is written: a flow that waits for its writes, shown or beside, or a hold whose flow did not
     /// read.

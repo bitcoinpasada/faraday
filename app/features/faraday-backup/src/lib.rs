@@ -66,7 +66,7 @@ pub use model::Model;
 pub use msg::{From, KeepPress, KefMsg, Msg, Out, Own, Press, QuickPress, waits_for_the_stick};
 pub use old::Old;
 pub use plain_files::PlainPress;
-pub use plan::recorded_plan;
+pub use plan::{recorded_plan, without_old};
 pub use spots::{KeptBackup, KeptSpot, kept_backup};
 pub use state::{BackUp, State};
 pub use update::{Answer, ItemState, Refusal, Step};

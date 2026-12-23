@@ -23,6 +23,7 @@ mod let_go;
 mod memory_free;
 mod moved_first;
 mod names_written;
+mod pending;
 mod plan_seals;
 mod put_every;
 mod remembered;
@@ -160,15 +161,12 @@ pub(crate) fn reopened(
     name: &str,
     file: u32,
 ) -> faraday_vault_unlock::Opened {
+    // One of its own for each new entry: two entries with the same one do not read.
+    let uuids: [u8; 16 * 64] = core::array::from_fn(|at| (at / 16) as u8 + 1);
     let sealed = state
         .open
         .store
-        .seal_job(
-            id,
-            &[9; faraday_keys::vault::SEAL_RANDOM_LEN],
-            &[0; 16 * 64],
-            None,
-        )
+        .seal_job(id, &[9; faraday_keys::vault::SEAL_RANDOM_LEN], &uuids, None)
         .map(|job| job.run(faraday_app_test::test_compute()))
         .and_then(|s| s.into_file().ok())
         .unwrap_or_else(|| unreachable!());
@@ -1592,6 +1590,64 @@ fn a_chart_note_on_a_plan_kept_for_the_other_key_order_is_refused() {
     assert_eq!(noted, Err(PlanRefusal::OtherOrder));
     let kept = state.open.store.records(id).of(kind::PLAN).count();
     assert_eq!(kept, 1, "nothing was written");
+}
+
+/// Invariant: A date asked of the one open copy of a vault that is an older one is refused and nothing is written; a mark is kept there.
+/// Regression: Mark checked dated an older copy, so the date lived only there and the current copy still read as due.
+/// Owner: app
+#[test]
+fn a_date_is_not_kept_in_a_copy_that_is_not_the_current_one() {
+    use faraday_kernel::vaults::{NoteEdit, Plan, PlanChange, PlanNotes, PlanRefusal};
+    use faraday_plan::{At, Mark, What};
+    let view = TestView::device();
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    let (policy, shape) = plan_wallet();
+    let give = |state: &mut State, change: PlanChange| {
+        let fx = seen(Vaults::update(
+            state,
+            Msg::Given(
+                ChangeId {
+                    generation: 0,
+                    n: 1,
+                },
+                AnyChange::Vaults(Change::Plan(Plan(Box::new(change)))),
+            ),
+            &cx,
+        ));
+        match &fx.dones[0].1 {
+            Done::Vaults(vaults::Done::Plan(r)) => *r,
+            _ => unreachable!(),
+        }
+    };
+    let save = PlanChange::Save(Box::new(plan_save(&policy, &shape, vec![id])));
+    assert_eq!(give(&mut state, save), Ok(()));
+    state.open.warn_older(id);
+    let things = vec![(At::Place(0), What::Sheet)];
+    let note = |edit| {
+        PlanChange::Notes(Box::new(PlanNotes {
+            policy: policy.clone(),
+            edit,
+            plan: None,
+        }))
+    };
+    let date = Text::of("2026-01-10");
+    for edit in [
+        NoteEdit::Check {
+            things: things.clone(),
+            date: date.clone(),
+        },
+        NoteEdit::KeyChecked([1, 2, 3, 4], date.clone()),
+        NoteEdit::Moved(date.clone()),
+    ] {
+        assert_eq!(give(&mut state, note(edit)), Err(PlanRefusal::NotCurrent));
+    }
+    let mark = NoteEdit::Marked {
+        things,
+        mark: Mark::Lost,
+    };
+    assert_eq!(give(&mut state, note(mark)), Ok(()));
 }
 
 /// The names of the key files used, as the Delete sheet reads them from the composite.

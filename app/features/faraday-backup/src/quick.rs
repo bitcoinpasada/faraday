@@ -40,6 +40,10 @@ pub(crate) struct Quick {
     /// The wallet's first receive address, worked out as the checklist completes, for the end
     /// card's row.
     pub(crate) receive: Option<Text>,
+    /// The plan's three checks, worked out as the checklist completes, for the end card's strip.
+    pub(crate) check: Option<faraday_plan::Check>,
+    /// The plan's places, worked out as the checklist completes, for the end card's chart.
+    pub(crate) chart: Option<faraday_present::plan_row::Backup>,
     /// The checklist's completion was told (`Out::Complete`).
     pub(crate) told: bool,
     /// The wallet's name, as the end card's title names it.
@@ -78,6 +82,8 @@ impl BackUp {
             shown: false,
             sheet: false,
             receive: None,
+            check: None,
+            chart: None,
             told: false,
             name,
         }));
@@ -288,12 +294,16 @@ impl BackUp {
                     None => none,
                 }
             }
+            QuickPress::Lock if at == QuickAt::End => none.out(Out::LockAsk),
+            QuickPress::PowerOff if at == QuickAt::End => none.out(Out::PowerOff),
             // A control the screen shown does not draw.
             QuickPress::Kef
             | QuickPress::SeedQr
             | QuickPress::Template
             | QuickPress::Receive
-            | QuickPress::WalletQr => none,
+            | QuickPress::WalletQr
+            | QuickPress::Lock
+            | QuickPress::PowerOff => none,
         }
     }
 
@@ -310,7 +320,9 @@ impl BackUp {
             | QuickPress::Template
             | QuickPress::Close
             | QuickPress::Receive
-            | QuickPress::WalletQr => None,
+            | QuickPress::WalletQr
+            | QuickPress::Lock
+            | QuickPress::PowerOff => None,
         }
     }
 
@@ -360,8 +372,14 @@ impl BackUp {
             .and_then(|id| cx.view.session.wallet(id))
             .and_then(|w| w.policy.address_at(cx.compute, w.network, false, 0).ok())
             .map(|a| Text::of(&a.to_string())); // public text: the wallet's first receive address
+        let check = self
+            .mapped()
+            .map(|m| m.check(cx.compute, self.shape(), self.answers()));
+        let chart = self.chart_now(cx.compute);
         if let Some(q) = self.quick_mut() {
             q.receive = receive;
+            q.check = check;
+            q.chart = Some(chart);
             q.told = true;
         }
         match self.begun_from() {

@@ -15,6 +15,7 @@ use faraday_organisms::chart::{ChartModel, NodeModel, WalletCardModel};
 use faraday_organisms::content::{Block, Organism};
 use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
 use faraday_port::event::{Key, KeyBy, Typed};
+use faraday_strings::EN;
 use faraday_templates::menu_page::Body;
 use faraday_testkit::{TestWallet, kits, savings, test_seeds};
 use faraday_text::Text;
@@ -28,6 +29,7 @@ use crate::{Act, Msg, Out, Press, State, Wallets, Ways};
 
 mod backup_row;
 mod hand_tick;
+mod node_sheet;
 mod receive;
 mod vault_keys;
 
@@ -1331,7 +1333,12 @@ fn name_its_holder_is_on_keys_not_held_here_and_opens_on_the_kept_name() {
         wallet: id(),
         field: Field::Holder(fps[n]),
     };
-    assert!(holders(&open) == [(vec![], 0), (vec![holder(1)], 0), (vec![holder(2)], 0)]);
+    // With a vault open its holder's check is kept too.
+    let kept_here = |n: usize| {
+        let key = fps[n];
+        vec![holder(n), Press::KeyChecked { wallet: id(), key }]
+    };
+    assert!(holders(&open) == [(vec![], 0), (kept_here(1), 0), (kept_here(2), 0)]);
     assert!(holders(&shut) == [(vec![], 0), (vec![], 1), (vec![], 1)]);
     let cx = open.ctx();
     let mut state = came(&cx);
@@ -1423,5 +1430,47 @@ fn i_moved_every_coin_needs_a_plan_and_a_checked_clock() {
             _ => panic!("one note at most"),
         };
         assert_eq!(noted, date);
+    }
+}
+
+/// Invariant: A wallet whose backup was left part way offers Continue the backup, whose press asks for that backup as it was left; any other wallet offers Back up.
+/// Regression: The card read Back up over a backup under way, and its press began another in its place.
+/// Owner: app
+#[test]
+fn a_backup_left_part_way_is_continued_from_the_card() {
+    let view = savings_with(&[0]);
+    let part_way = savings_with(&[0]).with_backups(|b| b.add_part_way(id()));
+    for (view, label, left) in [
+        (view, EN.wallets_back_up, false),
+        (part_way, EN.backup_flow_continue, true),
+    ] {
+        let cx = view.ctx();
+        let mut state = came(&cx);
+        let said = on_the_card(&state, &cx, |card, _, _| {
+            let (_, offers) = card.offers.as_ref().expect("What you can do");
+            offers
+                .iter()
+                .find(|o| {
+                    matches!(
+                        o.press,
+                        Press::Act {
+                            act: Act::BackUp,
+                            ..
+                        }
+                    )
+                })
+                .is_some_and(|o| o.label.as_str() == label)
+        });
+        assert!(said, "{label}");
+        let back_up = Press::Act {
+            wallet: id(),
+            act: Act::BackUp,
+        };
+        let outs = press(&mut state, &cx, back_up).outs;
+        match outs.as_slice() {
+            [Out::FinishBackup(w)] if left => assert!(*w == id()),
+            [Out::BackUp(w)] if !left => assert!(*w == id()),
+            _ => panic!("{label}: another out"),
+        }
     }
 }

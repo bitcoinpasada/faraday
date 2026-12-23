@@ -1,8 +1,6 @@
 # Restore a GPG key from its paperkey
 
-**Kind:** Spec
-**Status:** Built (F169, F215): reading a paperkey and a certificate, the restore and its tests against paperkey and GnuPG in `faraday-pgp`; the restore set in `faraday-keys`; the sheet it begins on in `app/owners/faraday-gpg` and the flow in `app/features/faraday-backup-flow`; the public key and the paperkey scanned as codes, and the paperkey shown as a code
-**Open:** of §4.5, the line being typed does not wrap: it stays one line in its field and runs on past its edge
+**Kind:** Reference
 
 A person whose GPG key's vault is lost, but who wrote down its paperkey,
 brings the key back into a vault and signs with it again (F169). The
@@ -331,8 +329,9 @@ face:
   are read; line 3 at the latest);
 - the line being typed: its bytes as pairs with a space between, as on
   paper, then a wider gap and the CRC's six digits, the caret where
-  typing goes (DESIGN §4.3, Text field). Lines too wide for the window
-  wrap after 11 bytes;
+  typing goes (DESIGN §4.3, Text field). A line too wide for its field
+  wraps at a space, in the mono face, the field growing with it
+  (`docs/TEXT-CURSOR.md` §3);
 - a line checked: "Line {n} · checked" in `OK`, and nothing of its
   bytes; line 1 also shows the fingerprint it names, which is public. A
   checked line is not shown again (§6); **Type line {n} again** in its

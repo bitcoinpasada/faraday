@@ -162,6 +162,7 @@ fn qr_pressed(state: &mut State, press: &Press, cx: &Ctx<'_>) -> Option<Effects<
         | Press::WordsInstead
         | Press::Paste
         | Press::Sample(_)
+        | Press::OwnCode
         | Press::Camera(_)
         | Press::Enlarge
         | Press::PutBack
@@ -200,6 +201,7 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         | Press::WordsInstead
         | Press::Paste
         | Press::Sample(_)
+        | Press::OwnCode
         | Press::Camera(_)
         | Press::Enlarge
         | Press::PutBack
@@ -216,6 +218,14 @@ fn pressed(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     }
     if let Press::Sample(elsewhere) = press {
         return sample(state, elsewhere, &cx.view);
+    }
+    if press == Press::OwnCode {
+        if !state.own_code(&cx.view) {
+            return Effects::none();
+        }
+        let off = camera_off(state);
+        state.end();
+        return off.out(Out::OwnCode);
     }
     match press {
         Press::Camera(i) => return choose_camera(state, i, cx),
@@ -530,6 +540,7 @@ impl Feature for Scan {
             | Press::WordsInstead
             | Press::Paste
             | Press::Sample(_)
+            | Press::OwnCode
             | Press::Camera(_)
             | Press::Enlarge
             | Press::PutBack

@@ -1,5 +1,5 @@
-//! The chart's sheet: the field a holder's or a vault's name is typed into, over the Wallets page
-//! (`main`'s `Sheet::Chart`). The words and what each press does; the drawing is the kit's dialog.
+//! The chart's sheet over the Wallets page (`main`'s `Sheet::Chart`): the field a holder's or a
+//! vault's name is typed into, or what [`crate::node_sheet`] shows. The words and what each press does; the drawing is the kit's dialog.
 
 use faraday_kernel::{Show, View};
 use faraday_organisms::content::{Block, Content};
@@ -33,15 +33,29 @@ impl Sheet<'_> {
     }
 }
 
-/// The sheet of the chart's open name field: its headline, the name typed so far, Cancel and
-/// Save. None while no name field is open (a passphrase's field has no sheet yet).
-pub fn chart_sheet<'s>(state: &'s State, _view: &View<'s>, show: &Show<'s>) -> Option<Sheet<'s>> {
+/// The chart's open sheet: a name's field with what is typed so far, Cancel and Save; a node, a
+/// thing it keeps, what follows from a mark or a passphrase's check ([`crate::node_sheet`]). None
+/// while none is open.
+pub fn chart_sheet<'s>(state: &'s State, view: &View<'s>, show: &Show<'s>) -> Option<Sheet<'s>> {
     let s = show.strings();
-    let (_, field) = state.chart()?;
+    let (wallet, field) = state.chart()?;
     let headline = match field {
         Field::Holder(_) => s.glance_sheet_name_holder,
         Field::VaultName(_) => s.wallets_chart_name_vault,
-        Field::Passphrase { .. } => return None,
+        Field::Passphrase { .. } | Field::Node(_) | Field::Line(..) | Field::Marked(..) => {
+            let parts = crate::node_sheet::parts(state, view, (wallet, field), s)?;
+            return Some(Sheet(DialogModel {
+                sheet: SheetModel {
+                    head: None,
+                    body: Content(parts.body),
+                    foot: ButtonsModel::row(parts.foot),
+                    beside: None,
+                    close: Close::Press(Press::ChartCancel),
+                    scroll: SHEET_SCROLL,
+                },
+                want: 0.0,
+            }));
+        }
     };
     let typed = state.chart_name().unwrap_or("");
     let button = |label: &'static str, style: Style, press: Press| ButtonModel {
@@ -58,7 +72,7 @@ pub fn chart_sheet<'s>(state: &'s State, _view: &View<'s>, show: &Show<'s>) -> O
                 Block::Headline(Shown::plain(headline)),
                 Block::Field(FieldModel {
                     keys: KeyFn::new(
-                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Number),
+                        faraday_organisms::Typing::Public(faraday_organisms::PublicField::Name),
                         Press::ChartKey,
                     ),
                     edit: None,

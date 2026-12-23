@@ -816,7 +816,7 @@ and matched. A write made on the stick visit page does not count
 - **F6's hold at the lock**: every other item is done when **Lock and
   write** is offered; the lock clears the held flag (VAULT §7, type 2
   bit 1) in the vaults it seals, so the copies on the sticks say the
-  backup is done, and the hold moves to the flow's state. A held key is released when every stick of the plan is written and each of the seed's own planned sticks is among them, non-empty; a key the plan keeps only on paper is released when the other items are done.
+  backup is done, and the hold moves to the flow's state. A held key is released when every stick of the plan is written and each of the seed's own planned sticks is among them, non-empty, whether it is in the session then or typed in later; a key the plan keeps only on paper is released when the other items are done.
 - **The done card** loses **Write to {a stick}**: nothing the plan made
   is left For the stick. A written file has left For the stick, so the
   Outbox never holds it twice; one taken by two sticks leaves once both
@@ -1320,7 +1320,9 @@ filled, sealed and written (§10.2), in a round of the flow
   that back in and lock it again": the round's **Copy the key** puts it
   back, and a vault filled by hand and locked again counts the same.
 - Then the flow goes on to its lock and writes those vaults' sticks
-  again. A lock during the round resumes on its Vaults card (§9).
+  again. The holds move to the flow before that lock too (§10.2), so a
+  vault added with an old mark says the backup is done where its key is
+  loaded. A lock during the round resumes on its Vaults card (§9).
 - The public files go to the stick the changed plan names for them, and
   what each stick is owed is worked out of that plan again: a stick given
   other files than it had is written again.
@@ -1356,9 +1358,10 @@ filled, sealed and written (§10.2), in a round of the flow
   changes there (`Own::Plan`), and shows one once the flow has taken it.
   With the wallet's keys in another order the plan's seeds are numbered
   otherwise, and Back up's board refuses every change. **Copy the key** is built for a
-  GPG key's and Secure Boot keys' round (their record is copied from an
-  open vault the key was made in into the round's vaults, every one or
-  none: `vaults::PutEvery` with `EveryKey::From`) and for a wallet's
+  GPG key's and Secure Boot keys' round (their record is copied from any
+  open vault of the plan that holds it into the open ones that do not,
+  every one or none: `vaults::PutEvery` with `EveryKey::From`; with it in
+  each already the flow goes on to its lock) and for a wallet's
   (`vaults::WalletCopy`: seeds, the description and the plan, shares,
   passphrases kept alone and codex32 strings, `round_copy.rs`). Where it
   stops for what no open vault holds, the card names it with **Add the
@@ -3302,16 +3305,18 @@ the board); Make a copy (Show the SeedQR, Krux code, Blank template and
 its sheet, Make a backup plan, **I wrote them down** refused until the
 seed was shown), Check my copy (Show the seed goes back to Make a copy),
 the Krux code card (no **Not on Paper** on the short path), the end card
-(the first receive address and its code, Show wallet QR, Change the
-plan, Open the wallet); Templates and Envelopes recorded at the match;
+(the plan's three checks, the passphrase recommendation, the wallet's
+chart with no press on it, the first
+receive address and its code, Show wallet QR, Lock, Power off or Quit
+online, Change the plan, Open the wallet); Templates and Envelopes recorded at the match;
 Paper only keeps the words alone; the backup tells `Out::Complete` once
 at the match, and the wallets area hands Make a new wallet its
 `BackedUp` there, so the idle lock returns; leaving keeps the state and
 Begin again reopens the screen left (Check my copy once the copy was
-shown); **Make a backup plan** opens the board from then on.
-**Open:** the checks strip and the wallet chart on the end card, its
-Lock and Power off; the **Continue the backup** labels on Make a new wallet, the key's page
-and Home.
+shown); **Make a backup plan** opens the board from then on, as it was
+left; **Continue the backup** on Home, in the session pane, on the key's
+details and on the wallet's card opens the backup that keeps the key.
+**Open:** a Krux code made here is not read back after a lock.
 
 ### 19.1 Which wallets take it
 

@@ -15,6 +15,7 @@ use crate::{Ask, Asker, Msg, State, Wallets, over};
 
 mod back_up_key;
 mod crossings;
+mod destroyed;
 mod marks_route;
 mod quick_complete;
 mod spend_part;

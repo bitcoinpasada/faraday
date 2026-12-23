@@ -11,6 +11,7 @@ use faraday_kernel::{Ctx, FlowFx, FlowMsg, KeyId, ScanFor, Ticket, View};
 use faraday_plan::Item;
 use faraday_port::bytes::Bytes;
 use faraday_present::kef_code::{Check, Made, Toast};
+use faraday_present::kef_options::IdChoice;
 
 use super::{Code, Said};
 use crate::{BackUp, KefMsg, Out, Own, Refusal};
@@ -86,6 +87,9 @@ impl BackUp {
         }
         match self.kef_onward()? {
             KefOnward::Item => None,
+            KefOnward::Make if kef.options.options().problem().is_some() => {
+                Some(Refusal::KefOptions(kef.options.options().problem()?))
+            }
             KefOnward::Make if kef.pass.differ() => Some(Refusal::KefPassphrasesDiffer),
             KefOnward::Make
                 if !kef.pass.ready()
@@ -130,7 +134,8 @@ impl BackUp {
         if kef.sealing() {
             return none;
         }
-        let Some(spec) = faraday_codec::kef::spec_of(faraday_keys::kef::DEFAULT_VERSION) else {
+        let options = kef.options.options();
+        let Some(spec) = faraday_codec::kef::spec_of(options.version) else {
             kef.said = Some(Said::Refused);
             return none;
         };
@@ -139,15 +144,16 @@ impl BackUp {
         none.change(
             Draw {
                 what: "kef code",
-                n: spec.iv_len() + 4,
+                n: spec.iv_len() + options.id.random() + 4,
             },
             ticket,
             |ticket, got| lift(KefMsg::Drawn { ticket, got }),
         )
     }
 
-    /// The bytes came: the IV and the number the count's change is taken from. The code is sealed
-    /// from the seed's words inside the key store, its id their fingerprint, at Krux's defaults.
+    /// The bytes came: the IV, a random id's own and the number a public id's count change is taken
+    /// from. The code is sealed from the seed's words inside the key store, with the options
+    /// chosen; its id is their fingerprint unless another was.
     fn kef_drawn(
         &mut self,
         ticket: Ticket,
@@ -167,14 +173,19 @@ impl BackUp {
             kef.said = Some(Said::NoKey);
             return none;
         };
-        let version = faraday_keys::kef::DEFAULT_VERSION;
+        let options = kef.options.options();
+        let version = options.version;
         let iv_len = faraday_codec::kef::spec_of(version).map_or(0, |s| s.iv_len());
         let Ok(bytes) = got else {
             kef.said = Some(Said::NoRandom);
             return none;
         };
         let drawn = bytes.expose();
-        let Some((iv, number)) = drawn.split_at_checked(iv_len) else {
+        let Some((iv, rest)) = drawn.split_at_checked(iv_len) else {
+            kef.said = Some(Said::NoRandom);
+            return none;
+        };
+        let Some((fresh, number)) = rest.split_at_checked(options.id.random()) else {
             kef.said = Some(Said::NoRandom);
             return none;
         };
@@ -182,17 +193,23 @@ impl BackUp {
             kef.said = Some(Said::NoRandom);
             return none;
         };
+        let changed = faraday_keys::kef::count_with_change(options.count, number);
+        let (id, count) = match options.id {
+            IdChoice::Random(_) => (KefId::Bytes(fresh.to_vec()), options.count),
+            IdChoice::Label(l) => (KefId::Bytes(l.as_bytes().to_vec()), changed),
+            // This form offers the words' own fingerprint alone, worked out in the key store.
+            IdChoice::Fingerprint(_) | IdChoice::WordsFingerprint => {
+                (KefId::WordsFingerprint, changed)
+            }
+        };
         let ticket = kef.seal.begin();
         none.change(
             SealKef {
                 passphrase: kef.pass.job_copy(),
                 from: SealFrom::Key(key),
                 version,
-                id: KefId::WordsFingerprint,
-                count: faraday_keys::kef::count_with_change(
-                    faraday_keys::kef::DEFAULT_COUNT,
-                    number,
-                ),
+                id,
+                count,
                 iv: iv.to_vec(),
             },
             ticket,
@@ -244,7 +261,9 @@ impl BackUp {
             ),
             |e| (e.version, e.count),
         );
-        let qr = faraday_present::kef_code::picture(cx.compute, &bytes, version, false);
+        let options = kef.options.options();
+        let low = options.low && options.low_offered();
+        let qr = faraday_present::kef_code::picture(cx.compute, &bytes, version, low);
         let put = faraday_present::kef_code::pair(
             false,
             sealed.as_ref().ok(),
@@ -366,11 +385,17 @@ impl BackUp {
         let Some(i) = self.open_kef() else {
             return;
         };
-        let kef = self.kef_mut();
-        let same = kef.code(i).is_some_and(|m| {
+        let same = self.kef().code(i).is_some_and(|m| {
             faraday_codec::kef::recognize(code.trim_ascii())
                 .is_some_and(|f| f.bytes.to_vec() == m.wire())
         });
+        self.kef_copied(i, same, camera);
+    }
+
+    /// A copy was read, `same` where it is seed `i`'s code: it counts as scanned, or it is not
+    /// this code.
+    fn kef_copied(&mut self, i: usize, same: bool, camera: bool) {
+        let kef = self.kef_mut();
         if !same {
             kef.said = Some(Said::NotThisCode);
             return;
@@ -476,7 +501,13 @@ impl BackUp {
             // Only a code on Paper has a drawn copy to scan, and only with a camera listed.
             KefMsg::Scan => {
                 if self.kef_scans_first(i, &cx.view) {
-                    return none.out(Out::Scan(ScanFor::CheckCopy));
+                    return none.out(Out::Scan(ScanFor::CheckKef));
+                }
+            }
+            // Practice's sample is the code made here, so there is nothing to compare.
+            KefMsg::OwnCode => {
+                if cx.view.mode.samples.is_some() && self.kef_scans_first(i, &cx.view) {
+                    self.kef_copied(i, true, camera);
                 }
             }
             KefMsg::NotOnPaper => {
@@ -500,9 +531,28 @@ impl BackUp {
                 marks.kef.retain(|&s| s != i);
                 self.remark();
             }
+            KefMsg::Options(on) => {
+                let offered = self.kef_options_offered(i);
+                self.kef_mut().options_open = on && offered;
+            }
+            KefMsg::Option(_) | KefMsg::OptionKey(..) if !self.kef().options_open => {}
+            KefMsg::Option(p) => {
+                let plain = self.kef_plain(i, &cx.view);
+                self.kef_mut().options.press(p, plain, cx);
+            }
+            KefMsg::OptionKey(f, t) => {
+                let msg = faraday_text_field::Msg::Key(t.key);
+                self.kef_mut().options.field(f, msg, cx);
+            }
             KefMsg::Ended => {}
         }
         none
+    }
+
+    /// Whether **Options** is offered on seed `i`'s item: before its code is made, with no seal
+    /// under way.
+    pub(crate) fn kef_options_offered(&self, i: usize) -> bool {
+        self.kef().code(i).is_none() && !self.kef().sealing()
     }
 
     /// A stick arrived: the typed passphrases are wiped and the jobs dropped, as the Krux tool

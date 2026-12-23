@@ -5,6 +5,7 @@ use faraday_plan::Item;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, Typed};
 use faraday_present::Pressed;
+use faraday_present::kef_options::{OptionField, OptionPress};
 use faraday_text::secret::SecretText;
 
 use crate::board::BoardPress;
@@ -301,6 +302,10 @@ pub enum QuickPress {
     Receive,
     /// The end card's **Show wallet QR**: the wallet's code.
     WalletQr,
+    /// The end card's **Lock**: it asks first, as the bar's does.
+    Lock,
+    /// The end card's **Power off**, **Quit** in the online app: the Power sheet.
+    PowerOff,
 }
 
 /// What the open Krux code item takes (`crate::kef`).
@@ -321,10 +326,18 @@ pub enum KefMsg {
     Rows(bool),
     /// **Scan my copy**.
     Scan,
+    /// Practice's sample on that scan: the code made here counts as the copy read.
+    OwnCode,
     /// **Not on Paper**.
     NotOnPaper,
     /// **Make another**.
     Another,
+    /// **Options**: their sheet opens (`true`) or closes.
+    Options(bool),
+    /// A press on the options.
+    Option(OptionPress),
+    /// A key typed in the Rounds or Label field.
+    OptionKey(OptionField, faraday_port::event::Typed),
     /// The draw for the IV and the count's change answered.
     Drawn {
         /// The ask's ticket.
@@ -399,6 +412,10 @@ pub enum Out {
     /// Add a passphrase to this key: Create opens on its Keys card with the key in its slot and
     /// the passphrase's fields open.
     AddPassphrase(faraday_bip::keys::Fingerprint),
+    /// The quick paper backup's end card asks the lock.
+    LockAsk,
+    /// The quick paper backup's end card asks for the Power sheet.
+    PowerOff,
     /// Show a public value as a code: the wallet's descriptor, on its code sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// The sheets' or the public files' **Make it** and **Make them**: Public files makes the
@@ -555,6 +572,14 @@ pub enum Press {
     KefNotOnPaper,
     /// **Make another**.
     KefAnother,
+    /// **Options**, and their sheet's **Close**.
+    KefOptions(bool),
+    /// A press on the Krux code's options.
+    KefOption(OptionPress),
+    /// A key typed in the options' Rounds field.
+    KefRoundsKey(faraday_port::event::Typed),
+    /// A key typed in the options' Label field.
+    KefLabelKey(faraday_port::event::Typed),
     /// Show the seed (or the passphrase), and Hide.
     CopyShow,
     /// Show the SeedQR, and Hide.
@@ -639,6 +664,10 @@ impl core::convert::From<Press> for Own {
             Press::KefScan => Own::Kef(KefMsg::Scan),
             Press::KefNotOnPaper => Own::Kef(KefMsg::NotOnPaper),
             Press::KefAnother => Own::Kef(KefMsg::Another),
+            Press::KefOptions(on) => Own::Kef(KefMsg::Options(on)),
+            Press::KefOption(p) => Own::Kef(KefMsg::Option(p)),
+            Press::KefRoundsKey(t) => Own::Kef(KefMsg::OptionKey(OptionField::Rounds, t)),
+            Press::KefLabelKey(t) => Own::Kef(KefMsg::OptionKey(OptionField::Label, t)),
             Press::CopyShow => Own::CopyShow,
             Press::CopySeedQr => Own::CopySeedQr,
             // A typed key can be a secret: it becomes the withheld message.

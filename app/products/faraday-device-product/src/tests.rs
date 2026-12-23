@@ -43,6 +43,7 @@ mod backup_board;
 mod backup_copy;
 mod backup_copy_scan;
 mod backup_files_make;
+mod backup_first_vault;
 mod backup_item_bodies;
 mod backup_kef_paper;
 mod backup_key_sticks;
@@ -260,6 +261,8 @@ mod spend_keys;
 mod spend_fee_bump;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
+mod quick_backup_left;
+#[cfg(test)]
 mod spend_finish;
 mod spend_finish_backup;
 mod spend_register;
@@ -288,11 +291,13 @@ mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
 mod vault_head;
+mod vault_hold;
 #[cfg(test)]
 mod vault_loads;
 mod vault_memory;
 mod vault_moved_rekey;
 mod vault_older;
+mod vault_online_mark;
 mod vault_rekey;
 mod vault_row_load;
 mod vault_save_panel;
@@ -301,6 +306,7 @@ mod vault_stick;
 mod vaults_marks;
 mod vaults_page;
 mod wallet_card;
+mod wallet_chart_marks;
 mod wallet_chart_vault_key;
 mod wallet_hand_tick;
 mod wallet_sheet;
@@ -1651,7 +1657,11 @@ fn with_the_vault_loaded() -> Run {
 }
 
 fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
-    let mut run = at_vaults_at(size);
+    all_loaded(at_vaults_at(size))
+}
+
+/// The one vault on Vaults' list unlocked, and everything its Load sheet offers loaded.
+fn all_loaded(mut run: Run) -> Run {
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(|p| {
@@ -1662,11 +1672,7 @@ fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
             ))
         )
     });
-    for n in 0..64 {
-        if run.draws_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n))) {
-            run.touch_where(contents(|c| matches!(c, Contents::LoadTick(i) if *i == n)));
-        }
-    }
+    // Every record of the vaults given here loads at unlock, so the sheet opens with all of it ticked.
     run.touch_where(contents(|c| matches!(c, Contents::LoadTicked)));
     run.after_the_slide();
     run
@@ -2018,8 +2024,12 @@ fn making_a_wallet_on(mut run: Run) -> Run {
     if has(&run, &make) {
         run.touch(&make);
     } else {
-        // Home leads with the backup to finish, which opens Wallets: its own button.
-        run.touch_where(|p| p.kind() == "faraday-home.FinishBackup");
+        // Home leads with the backup to finish: Wallets has the button too.
+        go_to(
+            &mut run,
+            faraday_device::Page::WALLETS,
+            faraday_home::Place::Wallets,
+        );
         run.rest();
         run.touch_where(|p| p.kind() == "faraday-wallets.Make");
     }

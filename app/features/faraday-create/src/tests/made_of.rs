@@ -475,3 +475,21 @@ fn a_waiting_cosigners_line_names_the_path_its_key_is_at() {
     let someone = faraday_strings::EN.create_someone_else;
     assert_eq!(rows(&f, &tv, &s)[1], someone, "no account is named");
 }
+
+/// Invariant: A wallet begun to move another's money to keeps the kind and keys already chosen for it, and knows the wallet the money comes from.
+/// Regression: Move the money on a wallet's chart wiped a wallet half made, the words of a key just made with it.
+/// Owner: app
+#[test]
+fn a_move_of_the_money_keeps_the_wallet_being_made() {
+    let both = Session::of(&[0, 1]);
+    let held = both.wallet(7, NewKind::Multi, &[0, 1], 2, 0);
+    let (tv, s) = (view(), Session::of(&[0]).with_wallets(vec![held]));
+    let mut f = begun(&cx(&tv, &s));
+    let from = FlowMsg::Own(Own::From(WalletId::minted(7)));
+    let _ = seen(route::<MakeWallet>(&mut f, from, &cx(&tv, &s)));
+    let before = rows(&f, &tv, &s);
+    let from = FlowMsg::Own(Own::MoveFrom(WalletId::minted(7)));
+    let _ = seen(route::<MakeWallet>(&mut f, from, &cx(&tv, &s)));
+    assert_eq!(rows(&f, &tv, &s), before);
+    assert_eq!(f.inner().draft.moving, Some(WalletId::minted(7)));
+}

@@ -27,6 +27,17 @@ pub trait Read {
     fn keys(&self) -> &Keys;
     /// Fingerprint, name, held, sample, made online.
     fn key(&self, id: KeyId) -> Option<KeyView<'_>>;
+    /// Whether key `id` is held for its backup and a copy of it in a vault should say so: not
+    /// while a wallet's backup flow keeps the hold until its sticks are written, as the vaults
+    /// that backup seals are its copy.
+    fn hold_is_stored(&self, id: KeyId) -> bool {
+        self.key(id).is_some_and(|k| k.held)
+    }
+    /// What the session knows of the backup of the key with this identity, whether the key is here
+    /// or not.
+    fn hold_of(&self, _key: faraday_keys::KeyId) -> HoldOf {
+        HoldOf::default()
+    }
     /// The handles of the keys held, in the order they came: handles only, so a part can pick a
     /// loaded key and name it in a change.
     fn key_ids(&self) -> Vec<KeyId> {
@@ -123,6 +134,15 @@ pub trait Read {
     fn edits(&self) -> Edits;
 }
 
+/// What the session knows of a key's backup, by the key's identity.
+#[derive(Public, Copy, Default, PartialEq, Eq)]
+pub struct HoldOf {
+    /// Made here and waiting for its backup, no backup flow keeping the hold.
+    pub made_here: bool,
+    /// A copy of it was written since the app started, and neither the session nor a flow holds it.
+    pub copied: bool,
+}
+
 /// What a codex32 string, or the key it made, carries once it went in by a correction
 /// (`docs/CODEX32.md` §8.4). It never goes: a fingerprint matched later beside it does not remove
 /// it. The stronger is the greater.
@@ -150,7 +170,8 @@ pub struct KeyView<'a> {
     pub made_online: bool,
 }
 
-/// The marks of a session key's vault key record: its backup is pending while the key is held, and
+/// The marks of a session key's vault key record: its backup is pending while the hold is one a
+/// copy says ([`Read::hold_is_stored`]), and
 /// it was written on an online computer when the key was made online or the app runs online
 /// (`main`'s `written_online`). Every way a session key is saved into a vault marks it so.
 #[must_use]
@@ -932,6 +953,9 @@ pub enum Changed {
     Held(KeyId),
     /// A held key was released.
     HeldReleased(KeyId),
+    /// A held key's hold is a backup flow's from now, or its copy is written and the flow locks
+    /// again: the copies in the vaults do not say it waits.
+    HeldByFlow(KeyId),
     /// The network changed.
     Network(Network),
 }
@@ -2047,8 +2071,20 @@ pub struct MarkWritten {
 /// A key and its copy written.
 pub struct Hold(pub KeyId);
 
-/// Releases a held key.
+/// Releases a held key: a copy of it is written. The key of its words alone, which that copy
+/// covers, is released with it; another passphrase of them is not.
 pub struct Release(pub KeyId);
+
+/// The holds of these keys are a wallet's backup flow's until it releases them: the vaults it
+/// seals from here say the backup is done, and the keys sign nothing until the last stick is
+/// written. One of them whose copy is written already is held no more by it, and the open vaults
+/// say its backup is done too.
+pub struct HoldToFlow(pub Vec<KeyId>);
+
+/// Every stick of a wallet's backup is written: the holds a backup flow keeps ([`HoldToFlow`]) of
+/// the keys with these fingerprints end though the keys are not in the session, so that each signs
+/// when it is typed in again. A key's own hold, one no flow keeps, stays.
+pub struct ReleaseAway(pub Vec<Fingerprint>);
 
 /// Read an LND aezeed as Convert's source: the 24 words as typed (separated by spaces) and the
 /// aezeed's passphrase, both moved in and wiped as the job ends. The owner reads the words, runs
@@ -2375,6 +2411,10 @@ pub enum Change {
     Hold(Hold),
     /// Releases a key.
     Release(Release),
+    /// Moves the holds of keys to a backup flow.
+    HoldToFlow(HoldToFlow),
+    /// Releases keys a backup flow kept that are not here.
+    ReleaseAway(ReleaseAway),
     /// Decrypts an aezeed from its words and passphrase.
     ReadAezeed(ReadAezeed),
     /// Stops reading the aezeed.
@@ -2497,6 +2537,10 @@ pub enum Done {
     Hold(()),
     /// The key was released.
     Release(()),
+    /// The holds are the flow's.
+    HoldToFlow(()),
+    /// The holds the flow kept are ended.
+    ReleaseAway(()),
     /// The fingerprint of the aezeed's key, or why not.
     ReadAezeed(Result<Fingerprint, AezeedRefusal>),
     /// The aezeed read stopped.
@@ -2571,6 +2615,8 @@ change!(Session, ToFiles => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, Hold => (), ());
 change!(Session, Release => (), ());
+change!(Session, HoldToFlow => (), ());
+change!(Session, ReleaseAway => (), ());
 change!(Session, ReadAezeed => Result<Fingerprint, AezeedRefusal>, Err(AezeedRefusal::Stopped));
 change!(Session, StopAezeed => (), ());
 change!(Session, ForgetAezeed => (), ());
