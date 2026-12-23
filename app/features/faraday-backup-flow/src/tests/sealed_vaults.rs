@@ -37,6 +37,10 @@ impl vaults::Read for Owner {
     fn sealed_at_lock(&self) -> Vec<SealedCopy> {
         self.sealed.clone()
     }
+
+    fn sealed_now(&self, _id: faraday_keys::vault::VaultId) -> Option<SealedCopy> {
+        self.sealed.first().cloned()
+    }
 }
 
 /// A GPG key made in Vault 1, known by its identifier `salt`, at the Lock card.
@@ -125,7 +129,7 @@ fn refused(f: &BackupFlow) -> Option<(usize, Option<Part>)> {
     }
 }
 
-/// Invariant: A wallet's vault locked without a key the plan puts in it is written to no stick, one written before counts as not written, and it can be written again once a lock seals it whole.
+/// Invariant: A wallet's vault locked without a key the plan puts in it is written to no stick, one written before counts as not written, and the flow goes back to its Vaults card to fill it; once a lock seals it whole it is written again.
 /// Regression: The stick took the vault by its name alone and counted as written, and the held key was released with no backup holding it.
 /// Owner: app
 #[test]
@@ -144,7 +148,7 @@ fn a_wallets_vault_sealed_without_a_key_is_not_written() {
     assert_eq!(refused(&f), None);
 
     let f = after_a_lock_of(f, Some(bare));
-    assert_eq!(f.step, Step::Write);
+    assert_eq!((f.step, f.round_vaults()), (Step::Vaults, vec![0]));
     assert!(f.slots[0].written.is_none());
     assert_eq!(refused(&f), Some((0, Some(Part::Seed(0)))));
 
@@ -153,6 +157,40 @@ fn a_wallets_vault_sealed_without_a_key_is_not_written() {
     assert_eq!(refused(&f), Some((0, None)));
 
     let f = after_a_lock_of(f, Some(whole()));
+    assert_eq!((f.step, f.adding), (Step::Write, false));
+    assert_eq!(refused(&f), None);
+}
+
+/// Invariant: A wallet's vault locked by itself without a key the plan puts in it takes the flow from its writes to its Vaults card, which says what it lacks; put back by hand and locked again, the vault is written with no copy pressed.
+/// Regression: The flow stayed at its writes with every stick refused, and what filled a vault again was asked of a checklist that is closed past the lock.
+/// Owner: app
+#[test]
+fn a_vault_locked_alone_without_a_key_is_filled_again() {
+    let same = "ab".repeat(16);
+    let plan = plan_digest(&answers(at_lock()).to_text(), &SEEDS.map(Text::of));
+    let holds = |more: Option<Name>| {
+        let public = [Name::wallet(&same), Name::plan(&same, &plan)];
+        copy([9; 32], Some(public.into_iter().chain(more).collect()))
+    };
+    let seed = || Some(Name::key(SEEDS[0], false));
+    let mut f = after_a_lock_of(past_the_lock(|_| {}), Some(holds(seed())));
+    assert_eq!(f.step, Step::Write);
+
+    let mut locked_alone = |sealed| {
+        let (open, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
+        let view = TestView::device().with_vaults(Box::new(Owner {
+            open,
+            sealed: vec![sealed],
+        }));
+        let closed = Changed::Vaults(vaults::Changed::Closed(id));
+        let _ = f.notice(&Notice::Shared(&closed), &view.ctx());
+        let lack = f.wallet.as_ref().map(|w| w.lacks.len());
+        (f.step, f.adding, f.live.open, lack)
+    };
+    let vaults = (Step::Vaults, true, Some(Step::Vaults), Some(1));
+    assert_eq!(locked_alone(holds(None)), vaults);
+    let write = (Step::Write, false, Some(Step::Write), Some(0));
+    assert_eq!(locked_alone(holds(seed())), write);
     assert_eq!(refused(&f), None);
 }
 

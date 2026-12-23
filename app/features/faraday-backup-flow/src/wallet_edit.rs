@@ -185,7 +185,7 @@ impl BackupFlow {
 
     /// A round with no vault left to fill, the vault added taken off the plan again, is over: the
     /// flow is back at its writes, or at the lock where a vault of the plan is not sealed.
-    fn end_empty_round(&mut self) {
+    pub(crate) fn end_empty_round(&mut self) {
         if !self.adding || !self.round_vaults().is_empty() {
             return;
         }

@@ -14,6 +14,7 @@ use faraday_strings::EN;
 
 use super::backup_files_make::kept_names;
 use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn};
+use super::backup_vault_lacks::refused_with;
 use super::coins_moved::{on_testnet, the_card_from_the_vault, wallets};
 use super::{Run, back_up, back_up_continue, go_to, has, with_a_vault_given};
 use crate::{AppPress, Press};
@@ -51,6 +52,13 @@ fn at_the_checklist() -> Run {
 
 /// Back up begun from the wallet's card, past the board of the kept plan to its checklist.
 pub(super) fn begin_back_up(run: &mut Run) {
+    to_the_board(run);
+    // The board of the kept plan: Make the checklist.
+    forward(run);
+}
+
+/// Back up begun from the wallet's card, on the board of the kept plan.
+pub(super) fn to_the_board(run: &mut Run) {
     let back_up = wallets(|w| {
         matches!(
             w,
@@ -63,8 +71,6 @@ pub(super) fn begin_back_up(run: &mut Run) {
     run.wheel_until(&back_up, 40);
     run.touch_where(back_up);
     run.rest();
-    // The board of the kept plan: Make the checklist.
-    forward(run);
 }
 
 /// Invariant: On the device, a plan kept by a vault with the seed's words file and the public files on the stick of files lists both on Back up's checklist; the seeds' Make opens the Secret out sheet with the seed's warning, which Escape puts away with nothing made, whose Save without encryption and hold put the words file in the Outbox and mark the item done; Make them marks the public files done; the plan then reaches Write to sticks, whose Lock and write keeps both for the sticks.
@@ -220,11 +226,11 @@ pub(super) fn the_card_past_the_flow(run: &mut Run) {
     run.rest();
 }
 
-/// Invariant: After Write to sticks' Lock and write, the vault unlocked again and Back up begun on the wallet once more, the seeds' files and the public files the lock kept for the sticks read done: neither offers its Make again.
-/// Regression: The wallet's backup flow carried the person's marks across the lock but not the items done by their files, so coming back to Back up showed the public files to make again.
+/// Invariant: After Write to sticks' Lock and write, the vault unlocked again and Back up begun on the wallet once more, Make the checklist is refused, saying the backup is past its lock: no file made for the sticks is offered to be made again.
+/// Regression: The checklist was made again past the lock, and its plan saved into the open vault over the one the backup is written by.
 /// Owner: app
 #[test]
-fn the_files_items_stay_done_across_the_lock() {
+fn no_checklist_is_made_again_past_the_lock() {
     let mut run = at_the_checklist();
     let seeds = own(BackUp::Open(Item::SeedFiles));
     run.scroll_to(&seeds);
@@ -245,23 +251,7 @@ fn the_files_items_stay_done_across_the_lock() {
     forward(&mut run);
     let mut next = after_the_lock(&run);
     the_card_past_the_flow(&mut next);
-    begin_back_up(&mut next);
-    let open = own(BackUp::Open(Item::SeedFiles));
-    next.scroll_to(&open);
-    next.touch(&open);
-    next.rest();
-    assert!(
-        drawn(&next, EN.item_action_continue) && !drawn(&next, EN.item_action_make),
-        "the seeds' files are done: {:?}",
-        next.texts()
-    );
-    // Continue: on to the public files, done too.
-    forward(&mut next);
-    assert!(
-        drawn(&next, EN.item_title_the_public)
-            && drawn(&next, EN.item_action_continue)
-            && !drawn(&next, EN.item_action_make_them),
-        "the public files are done: {:?}",
-        next.texts()
-    );
+    to_the_board(&mut next);
+    assert!(refused_with(&mut next, EN.backup_flow_past_lock));
+    assert!(!has(&next, &seeds), "no checklist: {:?}", next.texts());
 }

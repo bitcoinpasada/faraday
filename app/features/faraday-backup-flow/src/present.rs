@@ -571,6 +571,19 @@ impl BackupFlow {
                 value: Shown::made(value),
                 mono: false,
             });
+            if self.step == Step::Vaults
+                && let Some((_, lack)) = self
+                    .wallet
+                    .as_ref()
+                    .and_then(|w| w.lacks.iter().find(|(u, _)| *u == v))
+            {
+                let why = Problem::NotWhole(v, Some(lack.clone()));
+                let line = self.problem_line(s, view.facts.medium, &why, "");
+                blocks.push(Block::Lost(CautionModel {
+                    text: Shown::made(line),
+                    size: CautionSize::Body,
+                }));
+            }
             if self.step != Step::Vaults || self.vault_open(v) || self.live.unlocking == Some(v) {
                 continue;
             }

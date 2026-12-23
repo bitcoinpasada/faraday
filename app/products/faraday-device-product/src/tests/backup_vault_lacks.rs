@@ -5,7 +5,7 @@
 #![cfg(test)]
 
 use faraday_backup::Press as BackUp;
-use faraday_backup::board::Ready;
+use faraday_backup::board::{BoardPress, Ready};
 use faraday_fixture_adapters::Scripted;
 use faraday_plan::Item;
 use faraday_port::event::Input;
@@ -16,7 +16,7 @@ use faraday_text::Text;
 
 use super::backup_flow_way_in::{kept_by, lock_now, started_given};
 use super::backup_lock_write::{at_save_into, at_write_to_sticks, at_write_to_sticks_with, open};
-use super::backup_seed_files::{begin_back_up, the_card_past_the_flow};
+use super::backup_seed_files::{the_card_past_the_flow, to_the_board};
 use super::backup_sticks_read_back::{a_stick_put_in, vault_files};
 use super::backup_vault_save::vault_unlocked;
 use super::vault_rekey::{changed, lead, unlock};
@@ -110,7 +110,7 @@ fn forward(run: &mut Run) {
 }
 
 /// Back up's Continue pressed, and whether it is refused with `why`, which goes by itself.
-fn refused_with(run: &mut Run, why: &'static str) -> bool {
+pub(super) fn refused_with(run: &mut Run, why: &'static str) -> bool {
     let forward = back_up_continue();
     run.scroll_to(&forward);
     run.touch(&forward);
@@ -228,11 +228,20 @@ fn one_open_vault_is_not_taken_for_two_of_the_plans() {
     assert!(run.fixtures.kept().is_some(), "locked: {:?}", run.texts());
 }
 
-/// Invariant: Back up begun again on a wallet whose sticks are written but whose backup is not Done takes no new Lock and write, and says the backup is past its lock.
-/// Regression: The new Lock and write kept every stick as written, with the vault as it was before, and the backup ended without what the person had added.
+/// The vault files `run`'s lock kept, by name.
+fn vaults_kept(run: &Run) -> Vec<(Text, Vec<u8>)> {
+    let kept = kept_by(run);
+    let all = kept.inbox.iter().chain(&kept.outbox);
+    all.filter(|(name, _)| name.as_str().ends_with(".kdbx"))
+        .map(|(name, bytes)| (name.clone(), bytes.expose().clone()))
+        .collect()
+}
+
+/// Invariant: Back up begun again on a wallet whose sticks are written but whose backup is not Done makes no checklist of a plan changed on its board, and says the backup is past its lock: nothing is locked, and the open vault keeps the plan it was written with.
+/// Regression: The checklist was made and its plan saved into the open vault, and its Lock and write kept every stick as written, with the vault as it was before.
 /// Owner: app
 #[test]
-fn a_written_backup_not_done_takes_no_new_lock_and_write() {
+fn a_written_backup_not_done_takes_no_new_plan_and_no_new_lock() {
     let mut run = at_write_with_one_seed();
     forward(&mut run);
     let (_kit, mut next) = a_stick_put_in(&run);
@@ -242,18 +251,16 @@ fn a_written_backup_not_done_takes_no_new_lock_and_write() {
     next.settle();
     next.rest();
     the_card_past_the_flow(&mut next);
-    begin_back_up(&mut next);
-    // The vault's item is done by what the vault holds, never by a mark over the lock: Save into is
-    // pressed again, and the backup goes on to Write to sticks.
-    let row = own(BackUp::Open(Item::Sticks));
-    assert!(!super::has(&next, &row), "the vault is saved into first");
-    open(&mut next, Item::Vault(0));
-    for _ in 0..4 {
-        if next.shows_text(EN.backup_flow_lock_and_write) {
-            break;
-        }
-        forward(&mut next);
+    to_the_board(&mut next);
+    for press in [BoardPress::Customize, BoardPress::AddPlace] {
+        let press = own(BackUp::Board(Box::new(press)));
+        next.scroll_to(&press);
+        next.touch(&press);
+        next.rest();
     }
     assert!(refused_with(&mut next, EN.backup_flow_past_lock));
     assert!(next.fixtures.kept().is_none(), "not locked");
+    lock_now(&mut next);
+    let same = vaults_kept(&next) == vaults_kept(&run);
+    assert!(same, "the vault is as the backup's lock sealed it");
 }

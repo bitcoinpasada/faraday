@@ -42,22 +42,31 @@ impl BackupFlow {
     /// Costs a map of the plan where it is a wallet's and one of its vaults is in `written`. The
     /// files the lock before this build sealed are the sealings of the plan's vaults that hold the
     /// key, or everything a wallet's plan puts in them: the writes use the last made. A wallet's
-    /// vault sealed without something has no sealing, an older one neither, and its sticks are to
-    /// be written again (`main`'s `flow_sealed`). It stays a vault the backup is in, unlike
-    /// `main`'s: the way on is to put back what it lacks and lock it again, which is told here.
+    /// vault sealed without something has no sealing, an older one neither, its sticks are to be
+    /// written again, and the round fills it (`main`'s `flow_sealed`). One of the round that a
+    /// person filled by hand and locked holds the same as one **Copy the key** filled.
     pub(crate) fn sealed(&mut self, written: &[SealedFile], c: &Compute) {
         if !self.made || self.step == Step::Done {
             return;
         }
+        // While a copy is under way its answer says what the vaults hold.
+        let by_hand = self.kind.is_wallet() && self.live.asked.is_none();
         for SealedFile { copy, len } in written {
             for v in self.plan.used_vaults() {
                 let salt = self.plan.vaults.get(v).and_then(|vp| vp.salt);
-                if salt.is_none() || salt != copy.vault || !self.made_in.contains(&v) {
+                let known = self.made_in.contains(&v);
+                if salt.is_none() || salt != copy.vault || !(known || by_hand) {
                     continue;
                 }
                 if let Err(lacks) = self.sealed_whole(v, copy, c) {
-                    self.sealed_bare(v, lacks);
+                    let lacked = |w: &crate::wallet::WalletPart| w.lacks.iter().any(|l| l.0 == v);
+                    if known || self.wallet.as_ref().is_some_and(lacked) {
+                        self.sealed_bare(v, lacks);
+                    }
                     continue;
+                }
+                if !known {
+                    self.filled(v);
                 }
                 if let Some(w) = self.wallet.as_mut() {
                     w.lacks.retain(|(u, _)| *u != v);
@@ -125,10 +134,25 @@ impl BackupFlow {
         Some((vault_needs(&planned, v), vault_bars(&planned, v)))
     }
 
+    /// Vault `v` of the round holds everything the plan puts there.
+    fn filled(&mut self, v: usize) {
+        self.made_in.push(v);
+        self.made_in.sort_unstable();
+        if let Some(w) = self.wallet.as_mut()
+            && let Some((_, marks)) = w.takes.iter().find(|(u, _)| *u == v)
+        {
+            let marks = marks.clone();
+            w.sealed.retain(|(u, _)| *u != v);
+            w.sealed.push((v, marks));
+        }
+    }
+
     /// Vault `v` of the plan was sealed without what the plan puts there, or with what it keeps out
     /// (`lacks`): no file of it is a copy of what the plan
-    /// puts there, and no stick of it counts as written, so nothing the backup holds is released.
+    /// puts there, and no stick of it counts as written, so nothing the backup holds is released. It
+    /// is one for the round to fill.
     fn sealed_bare(&mut self, v: usize, lacks: Option<Lack>) {
+        self.made_in.retain(|u| *u != v);
         self.sealing.retain(|s| s.vault != v);
         for k in 0..self.slots.len() {
             if self.vaults_of(k).contains(&v) {
@@ -141,7 +165,25 @@ impl BackupFlow {
         }
     }
 
-    /// Costs what `sealed` costs, per flow. Open vault `id` was closed: what its seal wrote is
+    /// Costs what `sealed` costs, and a map of the plan where the round changes. What a vault locked
+    /// by itself was sealed as; a wallet's flow then begins the round that fills it, or ends one
+    /// with no vault left to fill. Not under a write: its card says what the vault lacks, and the
+    /// next lock begins the round.
+    fn sealed_alone(&mut self, written: &[SealedFile], c: &Compute) {
+        let was = (self.step, self.made_in.clone());
+        self.sealed(written, c);
+        if !self.kind.is_wallet() || self.made_in == was.1 || self.live.writing.is_some() {
+            return;
+        }
+        self.made_plan_changed(false);
+        self.end_empty_round();
+        self.round_again(c);
+        if self.step != was.0 {
+            self.live.open = Some(self.step);
+        }
+    }
+
+    /// Costs what `sealed_alone` costs, per flow. Open vault `id` was closed: what its seal wrote is
     /// recorded, here and in the flows beside.
     pub(crate) fn closed_one(&mut self, id: VaultId, cx: &Ctx<'_>) {
         self.vault_closed(id);
@@ -149,10 +191,10 @@ impl BackupFlow {
             return;
         };
         let written = [SealedFile::of(copy, &cx.view)];
-        self.sealed(&written, cx.compute);
+        self.sealed_alone(&written, cx.compute);
         for f in &mut self.beside {
             f.vault_closed(id);
-            f.sealed(&written, cx.compute);
+            f.sealed_alone(&written, cx.compute);
         }
     }
 

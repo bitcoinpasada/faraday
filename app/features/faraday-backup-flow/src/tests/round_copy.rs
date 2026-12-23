@@ -66,7 +66,7 @@ fn answer(
 #[test]
 fn a_wallets_copy_fills_the_round_and_goes_on_to_the_lock() {
     let (mut f, view) = at_the_copy();
-    let (change, reply) = asked(f.forward(&view.ctx()).ok().expect("Copy the key goes"));
+    let (change, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
     let ask = copy_of(change);
     assert_eq!(ask.vaults.len(), 1);
     assert!(ask.vaults[0].added && ask.vaults[0].id == [9; 32]);
@@ -93,7 +93,7 @@ fn a_wallets_copy_fills_the_round_and_goes_on_to_the_lock() {
 #[test]
 fn a_copy_that_stops_may_be_pressed_again() {
     let (mut f, view) = at_the_copy();
-    let (_, reply) = asked(f.forward(&view.ctx()).ok().expect("Copy the key goes"));
+    let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
     let _ = answer(&mut f, &view, reply, Err(CopyStop::OnPaper(1)));
     assert_eq!((f.step, f.adding), (Step::Make, true));
     assert!(f.made_in.is_empty());
@@ -108,7 +108,7 @@ fn a_copy_that_stops_may_be_pressed_again() {
 #[test]
 fn a_description_kept_in_files_alone_goes_with_the_copy() {
     let (mut f, view) = at_the_copy();
-    let (_, reply) = asked(f.forward(&view.ctx()).ok().expect("Copy the key goes"));
+    let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
     let fx = answer(&mut f, &view, reply, Err(CopyStop::NoDescription));
     let (change, reply) = asked(fx);
     let read = matches!(change, AnyChange::Session(session::Change::ReadFile(_)));
@@ -140,12 +140,12 @@ fn a_seeds_set_is_asked_about_and_the_answer_goes_with_the_copy() {
         }]))
     };
     let (mut f, view) = at_the_copy();
-    let (_, reply) = asked(f.forward(&view.ctx()).ok().expect("Copy the key goes"));
+    let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
     let fx = answer(&mut f, &view, reply, asks());
     assert!(seen(fx).changes.is_empty() && f.live.keeping.len() == 1);
     let fx = f.own(Own::Keep(KeepPress::Cancel), &view.ctx());
     assert!(seen(fx).changes.is_empty() && f.live.keeping.is_empty());
-    let (change, reply) = asked(f.forward(&view.ctx()).ok().expect("it goes again"));
+    let (change, reply) = asked(f.forward(&view.ctx()).expect("it goes again"));
     assert!(copy_of(change).asked.is_empty());
     let _ = answer(&mut f, &view, reply, asks());
     let _ = f.own(Own::Keep(KeepPress::Tick(0, 0)), &view.ctx());

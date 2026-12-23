@@ -947,6 +947,11 @@ impl BackUp {
         let Some(mapped) = self.mapped() else {
             return Some(Refusal::NoWallet);
         };
+        // A backup past its lock keeps its plan until its writes are done (`docs/BACKUP-FLOW.md`
+        // §15.8), whatever the board was changed to.
+        if self.past_lock() {
+            return Some(Refusal::PastLock);
+        }
         // A vault keeps the plan for the other key order: the plan made now would be lost.
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
@@ -995,9 +1000,13 @@ impl BackUp {
     /// The plan put in the open vaults, as Make the checklist keeps it (`main`'s `plan_save`): the
     /// vault owner writes it where a vault keeps it, else into the current one. Nothing where the
     /// wallet is gone. This backup is begun outside a wallet's flow, which has no vaults of its
-    /// own to write or to leave out, so nothing is deleted.
+    /// own to write or to leave out, so nothing is deleted. Nothing either for a backup past its
+    /// lock, whose plan is the wallet's flow's.
     pub(crate) fn plan_fx(&mut self, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         use faraday_kernel::vaults::{Plan, PlanChange};
+        if self.past_lock() {
+            return FlowFx::<BackUp>::none();
+        }
         let Some(wallet) = self.wallet().and_then(|id| cx.view.session.wallet(id)) else {
             return FlowFx::<BackUp>::none();
         };

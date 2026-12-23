@@ -6,8 +6,8 @@ use faraday_app_test::{TestView, seen};
 use faraday_kernel::{StepFlow, WalletId};
 use faraday_plan::Item;
 
-use crate::tests::{checklist, held, on};
-use crate::{BackUp, Out, Own, Returned};
+use crate::tests::{begun, checklist, held, on};
+use crate::{BackUp, Out, Own, Refusal, Returned, Step};
 
 fn done(flow: &BackUp, item: Item) -> bool {
     flow.rows().iter().any(|r| r.item == item && r.done)
@@ -72,4 +72,29 @@ fn the_marks_the_flow_carried_leave_their_items_done() {
         &cx,
     ));
     assert!(done(&flow, Item::Templates));
+}
+
+/// Invariant: Past its lock a backup makes no checklist and takes no Lock and write, whatever its board was changed to, and nothing is asked of the vaults.
+/// Regression: Make the checklist was taken there and saved the changed plan into every open vault.
+/// Owner: app
+#[test]
+fn past_its_lock_a_backup_makes_no_checklist_and_no_lock() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let cx = on(&view, &held);
+    let past = |flow: &mut BackUp| {
+        let marks = Box::new(Returned::default());
+        let wallet = WalletId::minted(0);
+        let _ = seen(flow.own(Own::MarksKept { wallet, marks }, &cx));
+    };
+    let mut flow = begun(&cx);
+    past(&mut flow);
+    assert!(matches!(flow.forward(&cx), Err(Refusal::PastLock)));
+    assert!(seen(flow.own(Own::Checklist, &cx)).changes.is_empty());
+    assert_eq!(flow.at(), Step::Plan);
+    // One whose checklist stood when the flow answered.
+    let mut flow = checklist(&cx);
+    past(&mut flow);
+    assert!(matches!(flow.lock_refusal(), Some(Refusal::PastLock)));
+    assert!(seen(flow.plan_fx(&cx)).changes.is_empty());
 }

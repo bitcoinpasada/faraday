@@ -1262,23 +1262,22 @@ filled, sealed and written (§10.2), in a round of the flow
   were sealed (`vaults::SealedCopy`, the flow's `sealings.rs`). One
   sealed without something, a key deleted from the vault after Lock and
   write, is written to no stick, its sticks count as not written, so no
-  held key is released, and the stick put in says "Vault 1 was locked
-  without this: Seed b2e35a7d. Unlock it, put that back in and lock it
-  again", which is the way on.
+  held key is released, and the flow goes back to its Vaults card, which
+  says "Vault 1 was locked without this: Seed b2e35a7d. Unlock it, put
+  that back in and lock it again": the round's **Copy the key** puts it
+  back, and a vault filled by hand and locked again counts the same.
 - Then the flow goes on to its lock and writes those vaults' sticks
   again. A lock during the round resumes on its Vaults card (§9).
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
-  person's marks: Back up opened again after the lock reads them done. Not
-  what was checked or skipped of a seed's codex32 strings, which stands
+  person's marks. Not what was checked or skipped of a seed's codex32 strings, which stands
   for the strings of the key it was typed beside and goes with it
   (`docs/CODEX32.md` §9.4): they are typed again, as on `main`. Nor is
   any vault, as on `main` (`backup_vault_fits`): its item is done by what
-  it holds and never by a mark, so after a lock each is to be unlocked
-  and saved into again, which writes nothing where it lacks nothing. One
-  locked by itself before the lock counts by what it was last seen to
-  hold, but where the plan puts a string, a share or a passphrase alone
-  there it is done only while it is open.
+  it holds and never by a mark. One locked by itself before the lock
+  counts by what it was last seen to hold, but where the plan puts a
+  string, a share or a passphrase alone there it is done only while it
+  is open.
 - The plan such a change is read against is the one the flow keeps
   across the lock: the shape Lock and write handed over (each seed with
   whether it is here, has a passphrase, is kept as shares, and is
@@ -1335,7 +1334,9 @@ not. To change them the person finishes this backup's writes and runs
 **Back up** again on the wallet, a backup of its own (owner,
 2026-10-15). While a backup of the wallet is past its lock and not done,
 Back up's checklist and its Lock and write never replace that backup's
-plan. Back up begun on the wallet then is told so by the wallet's flow,
+plan: **Make the checklist** and **Lock and write** are refused with "This
+backup is past its lock; finish the writes, then Back up again", and
+nothing is saved into an open vault. Back up begun on the wallet then is told so by the wallet's flow,
 with what its checklist had marked done at Lock and write, which stays
 done (built: Back up's `Out::Begun`, the flow's `Out::MarksKept`, Back
 up's `Own::MarksKept`).

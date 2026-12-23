@@ -746,7 +746,13 @@ impl Round {
             holds: holds.iter().map(|w| (*w, Tag::Sealed)).collect(),
         };
         let first = [What::Seed(0), What::Wallet];
-        self.ask.answers.map = Some(vec![at(0, &first), at(1, holds)]);
+        // A vault no stick keeps is out of the plan.
+        let stick = |v| Spot {
+            at: At::Stick(v, 0),
+            holds: vec![(What::VaultStick(v), Tag::Sealed)],
+        };
+        let map = vec![stick(0), stick(1), at(0, &first), at(1, holds)];
+        self.ask.answers.map = Some(map);
     }
 
     fn count(&self, v: VaultId, kind: u8) -> usize {

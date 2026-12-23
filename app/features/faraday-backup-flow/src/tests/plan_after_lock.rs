@@ -6,6 +6,7 @@ use faraday_bip::policy::WalletId;
 use faraday_kernel::vaults::Name;
 use faraday_kernel::{Carried, Line, Show, StepFlow, Worded};
 use faraday_plan::{Answers, At, Seed, Shape, Spot, Tag, What};
+use faraday_strings::EN;
 use faraday_text::Text;
 
 use crate::kind::{Kind, Step};
@@ -63,7 +64,21 @@ pub(super) fn answers(map: Vec<Holds>) -> Answers {
 
 /// The flow after the lock its Lock and write asked, with what `with` changes of the handover.
 pub(super) fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
-    let mut handed = Handed {
+    let mut handed = handed();
+    with(&mut handed);
+    let view = TestView::device();
+    let mut f = BackupFlow::new(Kind::Wallet);
+    let _ = f.own(Own::Wallet(Box::new(handed)), &view.ctx());
+    let mut carried = Carried::empty();
+    f.carry(&mut carried);
+    let (f, _) = <BackupFlow as StepFlow>::start(&mut carried, &view.ctx());
+    assert_eq!(f.step, Step::Write);
+    f
+}
+
+/// What Lock and write hands over.
+fn handed() -> Handed {
+    Handed {
         shape: shape(),
         answers: answers(at_lock()),
         checksum: Text::of("qwer1234"),
@@ -81,16 +96,26 @@ pub(super) fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
             others: Vec::new(),
         }],
         marks: Marked::default(),
-    };
-    with(&mut handed);
+    }
+}
+
+/// Invariant: A second Lock and write of a wallet whose backup is past its lock asks for no lock, says so, and leaves the plan and the sticks written as they are.
+/// Regression: The new checklist took the place of the one being written, with every stick still counted as written.
+/// Owner: app
+#[test]
+fn a_backup_past_its_lock_takes_no_second_one() {
+    let mut f = written(past_the_lock(|_| {}));
+    let plan = f.wallet.as_ref().map(|w| w.answers.clone());
+    let mut other = handed();
+    other.answers = answers(vault_holding(vec![What::Seed(0), What::Seed(1)]));
     let view = TestView::device();
-    let mut f = BackupFlow::new(Kind::Wallet);
-    let _ = f.own(Own::Wallet(Box::new(handed)), &view.ctx());
-    let mut carried = Carried::empty();
-    f.carry(&mut carried);
-    let (f, _) = <BackupFlow as StepFlow>::start(&mut carried, &view.ctx());
+    let fx = seen(f.own(Own::Wallet(Box::new(other)), &view.ctx()));
+    assert!(fx.outs.is_empty());
+    let said: Vec<String> = fx.notes.iter().map(|n| line(|s| n.words(s))).collect();
+    assert_eq!(said, [EN.backup_flow_past_lock]);
     assert_eq!(f.step, Step::Write);
-    f
+    assert!(f.slots[0].written.is_some());
+    assert!(f.wallet.as_ref().map(|w| w.answers.clone()) == plan);
 }
 
 /// The stick of Vault 1 written.
