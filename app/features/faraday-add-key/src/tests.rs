@@ -1389,6 +1389,7 @@ fn a_key_added_empties_the_form_and_goes_to_its_slot() {
 enum NotKept {
     OtherSet,
     OtherShare,
+    Together,
     Said(faraday_kernel::session::StringTaken),
 }
 
@@ -1401,7 +1402,72 @@ fn not_kept(s: &State) -> Option<NotKept> {
         Unwanted::OtherSet(_) => NotKept::OtherSet,
         Unwanted::OtherShare(_) => NotKept::OtherShare,
         Unwanted::Session(taken) => NotKept::Said(*taken),
+        Unwanted::Together => NotKept::Together,
     })
+}
+
+/// Add a key opened for string C of set "name", with C typed and not proved.
+fn with_string_c(view: &TestView) -> State {
+    use faraday_kernel::session::{StringTaken, WantedString};
+    let mut s = State::new();
+    let begun = crate::Begin::for_string(WantedString {
+        key: faraday_bip::keys::Fingerprint([1, 2, 3, 4]),
+        threshold: 2,
+        identifier: faraday_text::Text::of("name"),
+        length: 48,
+        unknown: 0,
+        indices: b"ac".to_vec(),
+        index: b'c',
+    });
+    for msg in [Msg::Begin(begun), Msg::FormKept(Form::Codex32.code())] {
+        let _ = route::<AddKey>(&mut s, msg, &view.ctx());
+    }
+    let given = seen(route::<AddKey>(
+        &mut s,
+        Msg::Press(Press::Recover),
+        &view.ctx(),
+    ));
+    assert!(given.changes.is_empty(), "nothing is in to be given");
+    type_text(&mut s, SHARE_C);
+    let _ = route::<AddKey>(&mut s, Msg::Press(Press::Part), &view.ctx());
+    answered(&mut s, StringTaken::Unproved, view);
+    s
+}
+
+/// The session's answer to the strings given last.
+fn answered(s: &mut State, taken: faraday_kernel::session::StringTaken, view: &TestView) {
+    let _ = route::<AddKey>(s, Msg::StringTaken(taken), &view.ctx());
+}
+
+/// Invariant: A string that waits in the form to be proved is given again by Add key, which a vault unlocked since may prove.
+/// Regression: Add key was refused as not enough parts and typing the string again only said it was in, so nothing sent it once it could be proved.
+/// Owner: app
+#[test]
+fn a_string_that_waits_is_given_again() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = with_string_c(&view);
+    let msg = Msg::Press(Press::Recover);
+    let mut fx = seen(route::<AddKey>(&mut s, msg, &view.ctx()));
+    let (change, _) = changed(fx.changes.pop().expect("it is given again"));
+    assert!(matches!(
+        change,
+        AnyChange::Session(session::Change::TakeString(take)) if take.strings.len() == 1
+    ));
+}
+
+/// Invariant: Where the string asked for and one typed after it make another seed, the form says the two do not go together, not that the first is of another seed: the second may be the wrong one.
+/// Regression: The right string was said to be of another seed because an old one was typed beside it.
+/// Owner: app
+#[test]
+fn strings_that_do_not_go_together_are_said_together() {
+    use faraday_kernel::session::StringTaken;
+    let view = TestView::device().with_selftest_passed();
+    let mut s = with_string_c(&view);
+    type_text(&mut s, SHARE_A);
+    let _ = route::<AddKey>(&mut s, Msg::Press(Press::Part), &view.ctx());
+    answered(&mut s, StringTaken::OtherSeed, &view);
+    assert_eq!(not_kept(&s), Some(NotKept::Together));
+    assert!(!s.holds_any());
 }
 
 /// Invariant: Opened for one codex32 string of a key loaded, the form sends that string as it comes in, typed or scanned, and no other: one of another set and another share of the set are named and not kept. Where the session cannot prove it, it stays and another share of the set typed after it goes with it; kept, Add a key ends.

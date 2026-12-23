@@ -146,7 +146,8 @@ impl Feature for Feat {
                 Some(Refusal::Unchecked)
             }
             Msg::Press(Press::Add) => blocked(state, view, false),
-            Msg::Press(Press::Recover) => blocked(state, view, true),
+            // The one string a backup waits for is given again, to what proves it now.
+            Msg::Press(Press::Recover) => blocked(state, view, !state.wanted_is_in()),
             // A stick in is not refused here: the press waits for it to be pulled, as the Seed
             // card's does (F357).
             Msg::Press(Press::KruxScan | Press::KruxFile(_)) => {

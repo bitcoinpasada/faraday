@@ -23,6 +23,9 @@ pub(crate) enum Unwanted {
     OtherShare(Text),
     /// The session's answer, never that it is kept.
     Session(StringTaken),
+    /// It and those typed after it make another seed than the key's: which of them is the wrong one
+    /// nothing tells.
+    Together,
 }
 
 /// What `why` says, `wanted` being the string asked for.
@@ -35,6 +38,7 @@ pub(crate) fn words(why: &Unwanted, wanted: &WantedString, s: &Strings) -> Text 
         Unwanted::Session(StringTaken::OtherSeed) => {
             Text::fill(s.c32_round_other_seed, &[&share, id, &key()])
         }
+        Unwanted::Together => Text::fill(s.c32_round_not_together, &[&share, id, &key()]),
         Unwanted::Session(StringTaken::NoKey) => Text::fill(s.c32_round_no_key, &[&key()]),
         Unwanted::Session(StringTaken::Unproved | StringTaken::Kept) => {
             Text::fill(s.c32_round_unproved, &[&share, id])
@@ -47,6 +51,13 @@ impl State {
     pub(crate) fn wanted_string(&self) -> Option<&WantedString> {
         let wanted = self.begun.string.as_ref();
         wanted.filter(|_| self.form() == Form::Codex32)
+    }
+
+    /// The string asked for is in the form.
+    pub(crate) fn wanted_is_in(&self) -> bool {
+        let strings = self.parts.codex32();
+        let is = |w: &WantedString| strings.iter().any(|s| s.share_index() == w.index);
+        self.wanted_string().is_some_and(is)
     }
 }
 
@@ -88,10 +99,10 @@ pub(crate) fn give(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(wanted) = state.wanted_string().cloned() else {
         return Effects::none();
     };
-    let strings = state.parts.codex32();
-    if !strings.iter().any(|s| s.share_index() == wanted.index) {
+    if !state.wanted_is_in() {
         return Effects::none();
     }
+    let strings = state.parts.codex32();
     let (asked, others): (Vec<&Codex32>, Vec<&Codex32>) = strings
         .iter()
         .partition(|s| s.share_index() == wanted.index);
@@ -111,6 +122,7 @@ pub(crate) fn give(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// them; refused, they go.
 pub(crate) fn taken(state: &mut State, taken: StringTaken) -> Effects<Msg, Out> {
     state.adding = false;
+    let several = state.parts.codex32().len() > 1;
     match taken {
         StringTaken::Kept => {
             state.reset(Begin::add_a_key());
@@ -119,6 +131,11 @@ pub(crate) fn taken(state: &mut State, taken: StringTaken) -> Effects<Msg, Out> 
         StringTaken::OtherSeed | StringTaken::NoKey => state.parts.clear(),
         StringTaken::Unproved => {}
     }
-    state.problem = Some(Problem::Unwanted(Unwanted::Session(taken)));
+    let why = if several && taken == StringTaken::OtherSeed {
+        Unwanted::Together
+    } else {
+        Unwanted::Session(taken)
+    };
+    state.problem = Some(Problem::Unwanted(why));
     Effects::none()
 }
