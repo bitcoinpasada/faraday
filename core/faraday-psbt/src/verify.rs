@@ -1484,6 +1484,8 @@ pub fn input_place(
 /// (`main`'s `PsbtSeen`): public values of the transaction.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PsbtSeen {
+    /// The id of the transaction it asks signatures of, the same in every signer's copy.
+    pub txid: [u8; 32],
     /// The signatures on all its inputs, those in final fields among them.
     pub sigs: usize,
     /// It carries a signature: a partial one, a taproot one or an input finalized by a witness or
@@ -1503,6 +1505,7 @@ impl PsbtSeen {
     pub fn of(psbt: &Psbt) -> PsbtSeen {
         let (signed, unsigned_by) = signing_state(psbt.inner());
         PsbtSeen {
+            txid: bitcoin::hashes::Hash::to_byte_array(psbt.unsigned_tx().compute_txid()),
             sigs: count_signatures(psbt),
             signed,
             unsigned_by,

@@ -157,6 +157,12 @@ impl State {
         }
     }
 
+    /// Whether **Open this copy?** is asked of a vault the import unlocks: over the page the import
+    /// is on, not Unlock's own.
+    pub fn asks_over_a_page(&self) -> bool {
+        self.imported && self.older.is_some()
+    }
+
     /// The vault picked, if any.
     pub fn picked(&self) -> Option<&Pick> {
         self.pick.as_ref()

@@ -15,8 +15,8 @@ use faraday_organisms::row_details::OfferModel;
 use faraday_organisms::{
     AddressModel, ButtonModel, CautionModel, CautionSize, Icon, Offered, Role, Shown, Style,
 };
-use faraday_plan::At;
 use faraday_plan::age::{Interval, NodeAge};
+use faraday_plan::{AloneKind, At};
 use faraday_present::key_block::over_addresses;
 use faraday_present::offer;
 use faraday_strings::Strings;
@@ -440,12 +440,9 @@ fn chart<'s>(
 /// The interval wallet `id`'s places are checked within: 12 months, or the margin of its
 /// shortest relative wait where that is shorter (`docs/BACKUP-FLOW.md` §18.3).
 fn interval(state: &State, id: WalletId) -> Interval {
-    Interval::of(
-        state
-            .waits(id)
-            .and_then(|w| w.shortest.as_ref())
-            .map(|s| s.margin),
-    )
+    state
+        .waits(id)
+        .map_or_else(|| Interval::of(None), |w| w.interval())
 }
 
 /// The age of a place as its things' checks give it, on `today`; `None` for a node that is not a
@@ -497,10 +494,21 @@ fn drawn<'b>(b: &'b Backup, w: &WalletView, loaded: &[Fingerprint]) -> Vec<&'b S
         .collect()
 }
 
+/// How what a node gives alone reads (`main`'s chart): spending in the clear is a warning, a
+/// vault's seal the accent, nothing at all is good.
+fn alone_role(kind: AloneKind) -> Role {
+    match kind {
+        AloneKind::CanSpend => Role::Warning,
+        AloneKind::Nothing => Role::Ok,
+        AloneKind::Sealed | AloneKind::NeedsVault => Role::Primary,
+        AloneKind::SeesBalance => Role::OnSurfaceVariant,
+    }
+}
+
 /// The chart's backup row, from the plan an open vault keeps for the wallet
 /// (`docs/BACKUP-FLOW.md` §18.3): a node for each place with its age under its name (with the
 /// clock not checked, the date alone), a place due for a check marked To check, then what it
-/// keeps, a thing marked lost or exposed struck through; a node for each vault, the files and the
+/// keeps, a thing marked lost or exposed struck through, then what it gives whoever finds it alone; a node for each vault, the files and the
 /// software. A line runs from each key held here to each node that keeps its seed. No row where
 /// no open vault keeps the wallet's plan.
 fn backup_row<'s>(
@@ -543,16 +551,20 @@ fn backup_row<'s>(
                 ));
             }
             for t in &spot.things {
-                let mut line = LineModel::body(
-                    Shown::made(t.what.label(&b.shape, medium_cap)),
-                    Role::OnSurface,
-                );
+                let mut line =
+                    LineModel::body(Shown::made(t.label(&b.shape, medium_cap)), Role::OnSurface);
                 if let Some(m) = t.mark {
                     line.mark = Some((Shown::plain(m.label()), Role::Warning.paint()));
                     line.struck =
                         matches!(m, faraday_plan::Mark::Lost | faraday_plan::Mark::Exposed);
                 }
                 lines.push(line);
+            }
+            if let Some((text, kind)) = &spot.alone {
+                lines.push(LineModel::label(
+                    Shown::made(text.clone()),
+                    alone_role(*kind),
+                ));
             }
             NodeModel {
                 title: Shown::made(spot_name(b, spot.at, medium_cap, s)),

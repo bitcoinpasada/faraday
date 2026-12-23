@@ -12,6 +12,7 @@ mod backup_copy_gone;
 #[cfg(test)]
 mod backup_flow_made;
 mod backup_flow_make;
+mod backup_flow_no_passphrase;
 #[cfg(test)]
 mod backup_flow_way_in;
 #[cfg(test)]
@@ -19,6 +20,7 @@ mod backup_vaults_unlock;
 mod banded_paint;
 mod bip85;
 mod boot_medium;
+mod boot_vault_load;
 mod camera_holder;
 mod canvas_kept;
 mod card_ways;
@@ -48,6 +50,7 @@ mod backup_list_beside;
 mod backup_lock_write;
 mod backup_other_order;
 mod backup_pictures;
+mod backup_place_files;
 mod home_search_back;
 mod selftest_toast;
 // Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
@@ -61,6 +64,7 @@ mod backup_sticks_read_back;
 mod backup_vault_keeps;
 mod backup_vault_lacks;
 mod backup_vault_save;
+mod backups_from_vault;
 mod backups_pair;
 mod bar_marks;
 mod bar_menus;
@@ -117,6 +121,7 @@ mod explore_back;
 mod explore_keys;
 mod fade_steps;
 mod field_keyboard;
+mod files_add_signatures;
 mod files_check_setup;
 mod files_delete;
 mod files_in_faraday_rows;

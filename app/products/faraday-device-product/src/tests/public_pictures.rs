@@ -382,3 +382,33 @@ fn a_wallets_code_says_to_back_up_first_while_a_key_waits() {
     assert!(!cautioned("code-free", false), "no key of it waits");
     assert!(cautioned("code-held", true));
 }
+
+/// Invariant: What a picture is said to hold is what its codes read as, for a text of one code and for each part of a longer one, file by file.
+/// Regression: The parts were counted another way than they are drawn, so a good picture of a long descriptor never read back from its stick.
+/// Owner: app
+#[test]
+fn each_picture_holds_what_it_is_said_to() {
+    use faraday_present::wallet_files::{Codes, Picture, pngs};
+    let c = test_compute();
+    let long: String = (0..700).map(|n| format!("{n}/")).collect();
+    for (text, several) in [("wpkh(a key)".to_owned(), false), (long, true)] {
+        let codes = Codes::Text {
+            stem: "savings".into(),
+            joiner: "-part-",
+            text,
+        };
+        let picture = Picture {
+            title: "Savings".into(),
+            lines: Vec::new(),
+            codes,
+        };
+        let files = pngs(c, &picture);
+        assert_eq!(files.len() > 1, several);
+        let read = files.iter().map(|(name, png)| {
+            let codes = faraday_files::qr_in_png(c, png.expose()).expect("a picture");
+            assert_eq!(codes.len(), 1, "{name:?}");
+            codes[0].clone()
+        });
+        assert_eq!(read.collect::<Vec<_>>(), picture.codes.payloads());
+    }
+}

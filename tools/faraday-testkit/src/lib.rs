@@ -276,6 +276,12 @@ pub fn registrable_with(words: &str) -> Result<Vec<u8>, KitError> {
     registrable_under(words, "")
 }
 
+/// [`registrable_with`] as the wallet's second signer (test seed 2) signs it, as PSBT bytes: one of
+/// the two signatures it needs.
+pub fn registrable_signed(words: &str) -> Result<Vec<u8>, KitError> {
+    Ok(psbts::registrable_signed(words)?.to_bytes())
+}
+
 /// [`registrable_with`], the key of `words` under `passphrase`.
 pub fn registrable_under(words: &str, passphrase: &str) -> Result<Vec<u8>, KitError> {
     Ok(psbts::registrable_with(words, passphrase)?.to_bytes())
@@ -463,6 +469,41 @@ pub fn shares_plan_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::shares_plan_vault()?)
 }
 
+/// A vault under the test vault's passphrase holding test key 1, the Spending wallet and a backup
+/// plan kept for it: the description as text on a stick at the first of two places, and as a
+/// picture with Bitcoin Core's file on one at the second.
+pub fn place_files_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::place_files_vault()?)
+}
+
+/// A vault under the test vault's passphrase holding test key 1, the Spending wallet and a backup
+/// plan kept for it: the seed's words and the description on a stick at the first of two places, and its SeedQR
+/// as a picture on one at the second.
+pub fn place_seeds_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::place_seeds_vault()?)
+}
+
+/// A vault under the test vault's passphrase holding test key 1 with a passphrase, that
+/// key's wallet and a backup plan kept for it: the words on paper, the description on one stick and the
+/// passphrase on another. With it, the passphrase and the key's fingerprint.
+pub fn place_passphrase_vault() -> Result<(Vec<u8>, &'static str, String), KitError> {
+    let (file, fingerprint) = vault::place_passphrase_vault()?;
+    Ok((file, vault::PLACE_PASSPHRASE, fingerprint))
+}
+
+/// A vault under the test vault's passphrase holding the two codex32 shares given, the wallet of
+/// the key they make and a backup plan kept for it: the first share as text beside the description on
+/// one stick, the second as a picture on another.
+pub fn place_strings_vault() -> Result<(Vec<u8>, [&'static str; 2]), KitError> {
+    Ok((vault::place_strings_vault()?, vault::PLACE_STRINGS))
+}
+
+/// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
+/// plan kept for it: a share of the description on a stick at each of three places.
+pub fn place_shares_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::place_shares_vault()?)
+}
+
 /// Two vaults under the test vault's passphrase: one holds test key 1 and the Savings wallet with
 /// its first and last keys swapped, the other only a split backup plan kept for the wallet in its
 /// own key order.
@@ -561,6 +602,22 @@ pub fn krux_code(plaintext: &[u8], passphrase: &str, id: &[u8]) -> Result<Vec<u8
         &mut |_| true,
     )
     .map_err(|e| KitError(format!("{e:?}")))
+}
+
+/// What the Krux encrypted code `envelope` holds, opened with `passphrase`.
+///
+/// # Errors
+///
+/// When the bytes are no code, or the passphrase does not open it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own read of a code the app made"
+)]
+pub fn krux_code_opened(envelope: &[u8], passphrase: &str) -> Result<Vec<u8>, KitError> {
+    let envelope = faraday_kef::unwrap(envelope).map_err(|e| KitError(format!("{e:?}")))?;
+    faraday_kef::open(&compute(), passphrase.as_bytes(), &envelope, &mut |_| true)
+        .map(|opened| opened.plaintext.to_vec())
+        .map_err(|e| KitError(format!("{e:?}")))
 }
 
 /// The test EFI image: a minimal PE32+ EFI application for Secure Boot signing, which does

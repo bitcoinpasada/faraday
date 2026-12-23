@@ -80,9 +80,12 @@ fn outbox_file(part: Part) -> &'static [&'static str] {
 )]
 fn backup_stick(part: Part) -> &'static [&'static str] {
     match part {
-        Part::Words => &["a_vault_keys_words_let_out_to_a_file"],
-        Part::Passphrase => &[],
-        Part::SeedQr => &[],
+        Part::Words => &[
+            "a_vault_keys_words_let_out_to_a_file",
+            "backup_seed_let_out_to_its_sticks",
+        ],
+        Part::Passphrase => &["backup_passphrase_let_out_to_its_stick"],
+        Part::SeedQr => &["backup_seed_let_out_to_its_sticks"],
         Part::Password => &[],
         Part::Totp => &[],
         Part::Note => &[],
@@ -90,7 +93,7 @@ fn backup_stick(part: Part) -> &'static [&'static str] {
         Part::Revocation => &[],
         Part::ScanKey => &[],
         Part::NodeKey => &[],
-        Part::Codex32 => &[],
+        Part::Codex32 => &["backup_codex32_strings_let_out_to_their_sticks"],
         Part::KeyFile => &[],
     }
 }

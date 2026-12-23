@@ -109,10 +109,12 @@ impl Feature for Device {
 
 /// The open spend came, found its wallet, had a step done, was finished or went: told to the
 /// wallets area, whose Spend from a backup follows the spend it began and asks before it gives
-/// one up. Sent only when the answer changes.
+/// one up, and to Files, which offers another signer's copy of it. Sent only when the answer changes.
 fn spending(state: &mut State) -> Effects<Msg, Out> {
     match state.spending_changed() {
-        Some(open) => Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::spending(open))),
+        Some(open) => Effects::none()
+            .then(Msg::Files(faraday_files_area::Msg::Spending(open.clone())))
+            .then(Msg::Wallets(faraday_wallets_area::Msg::spending(open))),
         None => Effects::none(),
     }
 }
@@ -239,7 +241,10 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 return Effects::none().out(Out::Open(state.resume_page(going)));
             }
             if let faraday_present::SessionPress::FileDo(id) = press {
-                return file_do(id, &cx.view);
+                return file_do(&state.files, id, &cx.view);
+            }
+            if let faraday_present::SessionPress::FileOffer(id, n) = press {
+                return file_offer(&state.files, id, n, &cx.view);
             }
             // A copy's scan, with a stick in, waits under the Pull sheet like every camera scan.
             if crate::after_pull::waits(state, &Msg::Session(press.clone()), cx) {
@@ -1159,6 +1164,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         ))),
         W::VaultSeeds(wallet) => Route::Up(Out::Top(Top::VaultSeeds(wallet))),
         // Back to Make a new wallet's Keys by itself once the vault is open, or its Unlock left.
+        W::Vaults => Route::Up(Out::Vaults),
         W::Unlock(file, name) => Route::Up(Out::Top(Top::VaultFile(
             file,
             name,
@@ -1337,12 +1343,32 @@ fn stick_waits(state: &State, cx: &Ctx<'_>) -> faraday_power::Which {
     }
 }
 
-/// A held file's row button: the first offer of its menu, as Files' menu does it.
-fn file_do(id: faraday_kernel::FileId, view: &faraday_kernel::View<'_>) -> Effects<Msg, Out> {
+/// A held file's details offer its menu in Files: the press names the offer by its place.
+fn file_offer(
+    files: &faraday_files_area::State,
+    id: faraday_kernel::FileId,
+    n: u8,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
     let Some(file) = view.session.inbox().iter().find(|f| f.id == id) else {
         return Effects::none();
     };
-    match faraday_files_area::row_button(view, file) {
+    match faraday_files_area::menu(files, view, file).get(usize::from(n)) {
+        Some((offer, _)) => Effects::none().then(Msg::Offered(*offer)),
+        None => Effects::none(),
+    }
+}
+
+/// A held file's row button: the first offer of its menu, as Files' menu does it.
+fn file_do(
+    files: &faraday_files_area::State,
+    id: faraday_kernel::FileId,
+    view: &faraday_kernel::View<'_>,
+) -> Effects<Msg, Out> {
+    let Some(file) = view.session.inbox().iter().find(|f| f.id == id) else {
+        return Effects::none();
+    };
+    match faraday_files_area::row_button(files, view, file) {
         Some((offer, _)) => Effects::none().then(Msg::Offered(offer)),
         None => Effects::none(),
     }
@@ -1451,16 +1477,8 @@ fn session_pressed(
             faraday_wallets_area::Page::Backups,
         ))),
         S::Files => Effects::none().out(Out::Open(Page::FILES)),
-        // Resume is answered where the state is (`Msg::Session`).
-        S::Resume(_) | S::FileDo(_) => Effects::none(),
-        // A held file's details offer its menu in Files: the press names the offer by its place.
-        S::FileOffer(id, n) => match view.session.inbox().iter().find(|f| f.id == id) {
-            Some(file) => match faraday_files_area::menu(view, file).get(usize::from(n)) {
-                Some((offer, _)) => Effects::none().then(Msg::Offered(*offer)),
-                None => Effects::none(),
-            },
-            None => Effects::none(),
-        },
+        // These are answered where the state is (`Msg::Session`).
+        S::Resume(_) | S::FileDo(_) | S::FileOffer(..) => Effects::none(),
         // A held file's row opens its details, which the frame keeps like a key's.
         S::File(id) => Effects::none().out(Out::Row(faraday_kernel::session::Opened::File(id))),
         // A spend under way is carried on where it was left.
@@ -1719,8 +1737,6 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             from,
             ticks,
         })),
-        F::Scan(scan) => Route::To(Msg::AreaAsked(Area::Files, Ask::Scan(scan))),
-        F::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Files, Ask::Reveal(gate))),
         // A file's offer opens the feature that takes the file; an offer of a feature not built
         // here is drawn neither in a file's menu nor on the Found panel (`Offer::routed`), so none
         // is dropped by this arm but a stale one.
@@ -1773,6 +1789,7 @@ pub(crate) fn files_out(out: faraday_files_area::Out) -> Route<Msg, Out> {
             unlock.vault,
             unlock.passphrase,
         ))),
+        F::UnlockStop(ticket) => Route::Up(Out::Top(Top::UnlockStopped(ticket))),
         // A file deleted from a stick, or a stick emptied, is told to the backup flow: a slot
         // that wrote it is no longer written, and a backup at Done goes back to its Write.
         F::Deleted {
@@ -1823,6 +1840,10 @@ pub(crate) fn offer_route(offer: faraday_files_area::Offer) -> Option<(Option<Pa
         O::Sign(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Spend)),
             Msg::Signing(faraday_signing_area::Msg::spend_file(id)),
+        )),
+        O::AddSignatures(id) => Some((
+            Some(Page::Signing(faraday_signing_area::Page::Spend)),
+            Msg::Signing(faraday_signing_area::Msg::spend_collect(id)),
         )),
         O::Decode(id) => Some((
             Some(Page::Signing(faraday_signing_area::Page::Decode)),

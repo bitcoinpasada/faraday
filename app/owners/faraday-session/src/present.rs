@@ -817,7 +817,10 @@ fn progress_rows<'s>(
             };
             let mut r = row(
                 icon,
-                Shown::plain(name),
+                match &f.name {
+                    Some(own) => Shown::made(own.clone()),
+                    None => Shown::plain(name),
+                },
                 Shown::plain(s.home_in_progress),
                 Press::Resume(f.going),
             );

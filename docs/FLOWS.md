@@ -1668,7 +1668,9 @@ other pages, which keep the bar. No swipe brings the bar back.
    new wallet, the vaults it sets up before its keys and the Back up it ends
    in are one flow, named Make a new wallet (the name on its own screen and
    on Home: "Create a wallet" is the old name); Restore and its vault setup
-   are one flow too. The rail and the phone's bar keep the chips.
+   are one flow too. A wallet's backup flow left on its own is named by the
+   wallet ("Backup of Savings"), or "Bitcoin wallet" where it has no name; a
+   key's by its kind ("GPG key"). The rail and the phone's bar keep the chips.
 2. **A tab is lit while its flow is on screen**: a flow lights the tab it
    belongs to (a backup flow the Wallets or Tools tab it is in progress
    under); on any other screen the tab is lit as today.

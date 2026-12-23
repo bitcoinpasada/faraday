@@ -172,13 +172,14 @@ pub fn encode(all: &[Record]) -> Vec<u8> {
         for s in &r.spots {
             let copies: Vec<Text> = s.copies.iter().map(|c| hex4(*c)).collect();
             out.push_str(&text!(
-                "spot\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                "spot\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                 &*at_text(s.at),
                 s.tag.name(),
                 &*list(&s.holds),
                 &*Text::joined(&copies, ","),
                 &*list(&s.files),
-                &*list(&s.secret)
+                &*list(&s.secret),
+                u8::from(s.untold)
             ));
         }
         if r.printed || r.envelopes {
@@ -250,7 +251,7 @@ pub fn decode(bytes: &[u8]) -> Vec<Record> {
                     r.id = Text::of(id);
                 }
             }
-            ["spot", at, tag, holds, copies, files, secret] => {
+            ["spot", at, tag, holds, copies, files, secret, ref rest @ ..] if rest.len() <= 1 => {
                 let (Some(at), Some(tag), Some(r)) = (at_read(at), tag_read(tag), out.last_mut())
                 else {
                     continue;
@@ -260,6 +261,8 @@ pub fn decode(bytes: &[u8]) -> Vec<Record> {
                     holds: list(holds),
                     tag,
                     copies: copies.split(',').filter_map(read_hex4).collect(),
+                    // Not said, or not as it is written: nothing is told.
+                    untold: rest.first().and_then(|f| read_flag(f)).unwrap_or(true),
                     files: list(files),
                     secret: list(secret),
                 });

@@ -212,12 +212,12 @@ pub enum Written {
         /// The name the file was written under.
         wrote_as: Text,
     },
-    /// The name is taken by a file with this hash.
+    /// The name is taken by another file.
     NameTaken {
         /// The name of the file on the stick.
         on_stick: Text,
-        /// The file's hash.
-        sha: Sha256,
+        /// The file's hash; none where the file could not be read, or is over the read limit.
+        sha: Option<Sha256>,
     },
 }
 

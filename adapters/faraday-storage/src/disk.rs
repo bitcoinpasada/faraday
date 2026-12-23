@@ -286,14 +286,10 @@ impl Sticks for DiskSticks {
         req.wipe();
         match answer? {
             Response::Written(wrote_as) => Ok(Written::Wrote { wrote_as }),
-            Response::WriteNameTaken { on_stick, sha } => match sha {
-                Some(sha) => Ok(Written::NameTaken {
-                    on_stick,
-                    sha: Sha256(sha),
-                }),
-                // The file in the way is over the read limit or cannot be read: no hash to name.
-                None => Err(Failure::TooLarge),
-            },
+            Response::WriteNameTaken { on_stick, sha } => Ok(Written::NameTaken {
+                on_stick,
+                sha: sha.map(Sha256),
+            }),
             Response::Failed { kind, .. } => Err(failure_of(kind)),
             _ => Err(Failure::Malformed),
         }
