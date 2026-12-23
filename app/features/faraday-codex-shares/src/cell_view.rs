@@ -9,6 +9,7 @@ use faraday_organisms::sheet::{DialogModel, Head, SheetModel};
 use faraday_organisms::{BODY_M, ButtonModel, ButtonsModel, FlowText, Offered, Shown, Style};
 use faraday_port::values::Anchor;
 use faraday_strings::EN;
+use faraday_text::secret::SecretText;
 use faraday_text::{Num, Text};
 
 use crate::Press;
@@ -60,7 +61,6 @@ pub(crate) fn dialog<'s>(m: &'s Make) -> Option<DialogModel<'s, Press>> {
     let (Some(cell), Some(work)) = (m.cell(), m.work()) else {
         return None;
     };
-    let lines = working(m, work, cell);
     let button = |label: &'static str, style, press| ButtonModel {
         label: Shown::plain(label),
         style,
@@ -68,11 +68,13 @@ pub(crate) fn dialog<'s>(m: &'s Make) -> Option<DialogModel<'s, Press>> {
         chosen: false,
         icon: None,
     };
-    let body = lines
-        .into_iter()
+    // The characters, rolls and bits a cell is worked from are a share's.
+    let body = m
+        .cell_lines()
+        .iter()
         .map(|l| {
             Block::Para(FlowText {
-                runs: vec![(Shown::made(l), false)],
+                runs: vec![(faraday_present::reveal::or_masked(None, l), false)],
                 role: BODY_M,
             })
         })
@@ -141,6 +143,17 @@ fn named(row: &str, b: usize, v: Option<u8>) -> Text {
 /// The working of `cell` as lines: its inputs, each naming its own
 /// cell, and the rule (§7.4). Read from the kept worksheet: opening it
 /// computes nothing.
+/// The lines of the working open, held by the flow as long as the cell is.
+pub(crate) fn lines(m: &Make) -> Vec<SecretText> {
+    let (Some(cell), Some(work)) = (m.cell(), m.work()) else {
+        return Vec::new();
+    };
+    working(m, work, cell)
+        .iter()
+        .map(|l| SecretText::of(l))
+        .collect()
+}
+
 fn working(m: &Make, work: &WorkSet, cell: Cell) -> Vec<Text> {
     match cell {
         Cell::Given { sheet, b } => given_working(m, work, usize::from(sheet), usize::from(b)),

@@ -308,3 +308,74 @@ fn the_dice_tab_shows_each_boxs_pairs_and_character() {
     assert!(!value.is_empty());
     assert!(rows.len() > 10, "a row for every box of the share");
 }
+
+/// Invariant: The dice page draws what a die rolled, and a pair struck because its values came out equal, as secrets from the first face on; hidden by the eye, no row of the dice is a secret and none says a value.
+/// Regression: The rolls and their bits, which make a share's character, were drawn as plain text (the commit that fixed it).
+/// Owner: app
+#[test]
+fn the_rows_of_the_dice_are_drawn_as_secrets() {
+    // The rows of the dice that say something, and each struck pair: the text, and whether it is
+    // drawn as a secret.
+    fn rows(s: &State, view: &TestView) -> Vec<(String, bool)> {
+        view.showing(|view, show| {
+            let model = <CodexShares as Present>::present(s, view, show);
+            let mut all = Vec::new();
+            walk(&model.blocks.0, &mut all);
+            all.into_iter()
+                .filter_map(|b| match b {
+                    Block::Fact { label, value, .. } if label.as_str().starts_with("Die ") => {
+                        Some(value)
+                    }
+                    Block::Lost(struck) => Some(&struck.text),
+                    _ => None,
+                })
+                .filter(|t| !t.as_str().is_empty())
+                .map(|t| (t.as_str().to_owned(), t.is_secret()))
+                .collect()
+        })
+    }
+    let view = TestView::device();
+    let mut s = State::new();
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    for c in "name".chars() {
+        let _ = seen(CodexShares::update(
+            &mut s,
+            Msg::Key(Key::Char(c)),
+            &view.ctx(),
+        ));
+    }
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    assert!(tap(&mut s, &view, EN.codex32_roll_dice));
+    assert!(tap(&mut s, &view, EN.keygen_continue));
+    assert!(rows(&s, &view).is_empty(), "nothing rolled");
+    let roll = |s: &mut State, face: u8| {
+        let _ = seen(route::<CodexShares>(
+            s,
+            Msg::from(Press::Face(face)),
+            &view.ctx(),
+        ));
+    };
+    roll(&mut s, 4);
+    assert_eq!(rows(&s, &view), [("4".to_owned(), true)]);
+    // The other four dice, then die 1's second value, equal to its first: the pair is struck.
+    for face in [1, 2, 3, 5, 4] {
+        roll(&mut s, face);
+    }
+    let shown = rows(&s, &view);
+    assert_eq!(shown.len(), 5, "four dice and the struck pair: {shown:?}");
+    assert!(shown.iter().all(|(_, secret)| *secret), "{shown:?}");
+    let _ = seen(route::<CodexShares>(
+        &mut s,
+        Msg::from(Press::Eye),
+        &view.ctx(),
+    ));
+    let hidden = rows(&s, &view);
+    assert_eq!(hidden.len(), 5);
+    assert!(hidden.iter().all(|(_, secret)| !secret), "{hidden:?}");
+    assert!(
+        hidden
+            .iter()
+            .all(|(t, _)| !t.contains(['2', '3', '4', '5'])),
+        "{hidden:?}"
+    );
+}

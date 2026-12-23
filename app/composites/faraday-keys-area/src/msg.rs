@@ -84,8 +84,8 @@ pub enum Msg {
     },
     /// A page of the area was left: each built child hears `Notice::Left` (A13).
     Left,
-    /// Back from the worksheet's first card left New key's page: the person's discard, so what
-    /// the worksheet held goes.
+    /// Back from the worksheet's first card, to New key's Start: what the worksheet held goes,
+    /// once the person says so where it holds entries.
     SheetDiscard,
     /// This page of the area was left for another: as `Left`, but Add a key, whose page is Entry
     /// alone, is told only when Entry is the page left. Entry opened from another page of the
@@ -285,7 +285,7 @@ impl Msg {
         Msg::CodexShares(faraday_codex_shares::Msg::Back)
     }
 
-    /// Back from the worksheet's first card: what it held goes.
+    /// Back from the worksheet's first card: what it held goes, asked about first.
     #[must_use]
     pub fn sheet_discard() -> Msg {
         Msg::SheetDiscard

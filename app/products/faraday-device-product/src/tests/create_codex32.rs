@@ -139,7 +139,7 @@ pub(super) fn on_the_way_from(mut run: Run, id: &str, way: u8) -> Run {
 
 /// From the strings made: Sheets read, each string typed back as `back` gives it (skipped where
 /// it gives none), and Lock in.
-fn locked_in(run: &mut Run, back: &[Option<&str>; 3]) {
+pub(super) fn locked_in(run: &mut Run, back: &[Option<&str>; 3]) {
     tap(run, &sheet(S::Next));
     tap(run, &sheet(S::Next));
     for string in back {
@@ -208,7 +208,7 @@ fn the_codex32_cards_make_the_wallets_key_from_rolls_on_the_pad() {
     }
 }
 
-/// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card to New key's Start, answered Make codex32 shares and offering no other way of making the key, whose press opens the cards again and whose Back lands on the Keys card with New key offered again; Cancel part way lands there too, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
+/// Invariant: Back on the codex32 cards opened from Make a new wallet goes a card back, and from the first card to New key's Start, answered Make codex32 shares and offering no other way of making the key, whose press opens the cards again and whose Back lands on the Keys card with New key offered again; Cancel part way lands there too, asking first where characters are typed, and New key then opens the cards fresh on their first card. At a wide window and on the Pi's panel.
 /// Regression: Cancel leaves the person on a bare New key page, or Back from the first card leaves the worksheet up over the wallet's page, so the slot cannot be filled; or Back from the first card skips New key's Start, which `main` showed answered by the Backup card (main c3587d436).
 /// Owner: app
 #[test]
@@ -265,6 +265,8 @@ fn back_and_cancel_on_the_codex32_cards_return_to_the_keys_card() {
             "the Enter card's Cancel at {size:?}"
         );
         tap(&mut run, &sheet(S::Cancel));
+        // The characters typed are asked about first.
+        tap(&mut run, &sheet(S::Discard));
         assert!(!has(&run, &sheet(S::Next)), "Cancel put the cards away");
         assert!(offers_new_key(&mut run), "on the Keys card again");
         tap(&mut run, &new_key());
