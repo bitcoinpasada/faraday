@@ -235,11 +235,17 @@ pub fn word_key_at(
             return word_key(typed, lang, numbers, key);
         }
         Key::Backspace => {
-            if off > 0 {
+            let c = |i: usize| typed.chars().nth(i);
+            let gap = c(off) == Some(' ') && (off == 0 || c(off - 1) == Some(' '));
+            // An earlier word emptied keeps its place, as one open on a list's own keyboard does:
+            // the letters keyboard has no Space to make it again. Delete closes it.
+            if off > 0 && !gap {
                 splice(typed, (off - 1, off), None);
                 *at = caret_at(n - 1, off - 1);
             }
         }
+        // Where a word already starts, a Space would only leave an empty place before it.
+        Key::Char(' ') if off == 0 || typed.chars().nth(off - 1) == Some(' ') => {}
         Key::Char(c) if c.is_ascii_alphabetic() || c == ' ' => {
             splice(typed, (off, off), Some(c.to_ascii_lowercase()));
             *at = caret_at(n + 1, off + 1);

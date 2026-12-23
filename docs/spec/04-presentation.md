@@ -1736,8 +1736,7 @@ A key goes, in order:
   entry, the dice entry's number of rolls) still comes through `Root::input`, by page.
   Scan's read card declares none (`KeyFn::root()`) and needs none: its masked field shows what was
   read and takes no typing.
-  **Open:** Add a key's passphrase (`pass_model(`), whose keys come by page through `Root::input` and
-  which raises no on-screen keyboard; and the word list's search, whose sheet takes every key.
+  **Open:** the word list's search, whose sheet takes every key.
 - **Rule K20.** The on-screen keyboard is drawn by the screen template alone. On the one-column
   layouts it rises while the focus is on a field that takes typing, and on a press on a bar that
   takes typing with no field to focus; on the wide layout only from the bar's keyboard button,

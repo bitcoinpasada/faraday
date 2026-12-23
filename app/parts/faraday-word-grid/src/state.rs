@@ -186,6 +186,15 @@ impl State {
         }
     }
 
+    /// How many places before the last hold no word on a Latin list: words emptied, whose boxes
+    /// wait for another.
+    #[must_use]
+    pub(crate) fn emptied(&self) -> usize {
+        let places = self.typed.split(' ').count().saturating_sub(1);
+        let before = self.typed.split(' ').take(places);
+        before.filter(|w| w.is_empty()).count()
+    }
+
     /// Whether any word or key is held: a typed secret.
     #[must_use]
     pub fn holds_any(&self) -> bool {
@@ -371,8 +380,11 @@ impl State {
                 .all(|word| word.chars().all(|c| w.type_char(c)) && w.take_whole());
             self.keys = Some(if all { w } else { typer(lang) });
         } else {
-            self.typed.set(text);
-            self.typed.push(' ');
+            self.typed.clear();
+            for word in text.split_whitespace() {
+                self.typed.push_str(word);
+                self.typed.push(' ');
+            }
         }
         self.last = None;
         self.at = None;
@@ -410,7 +422,11 @@ impl State {
             }
             return Ok(out);
         }
-        for (k, word) in self.typed.split_whitespace().enumerate() {
+        // Counted by its box: a word emptied keeps its own.
+        for (k, word) in self.typed.split(' ').enumerate() {
+            if word.is_empty() {
+                continue;
+            }
             let Some(i) = words::typed_index(lang, word) else {
                 return Err(Fault::NotInList {
                     at: u16::try_from(k + 1).unwrap_or(u16::MAX),

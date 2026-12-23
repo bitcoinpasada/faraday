@@ -1,5 +1,5 @@
 //! The reveal part's drawing (04 §12.6.6): a feature's `Reveal` and the values it lends, mapped
-//! to the kit's masked secret, as `pass_model` maps the passphrase field. The feature names
+//! to the kit's masked secret, as `pass_model_keyed` maps the passphrase field. The feature names
 //! neither the mask nor `Shown::secret`.
 
 use faraday_kernel::reveal::Reveal;

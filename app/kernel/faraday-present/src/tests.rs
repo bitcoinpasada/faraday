@@ -904,7 +904,11 @@ fn pass_field_lines(view: &TestView) -> Vec<String> {
         v.facts.may_load_keys(),
         &v,
     );
-    let model = crate::help::pass_model(read, |_| Press::Go);
+    let model = crate::help::pass_model_keyed(
+        read,
+        |_| Press::Go,
+        faraday_organisms::KeyFn::root(faraday_organisms::Typing::Private),
+    );
     let content = Content(vec![faraday_organisms::content::Block::Pass(model)]);
     faraday_app_test::texts_of((800, 480), |ui| {
         let _ = faraday_organisms::content::draw(&content, ui, (0.0, 0.0, 640.0));

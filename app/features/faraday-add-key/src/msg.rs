@@ -191,6 +191,9 @@ pub enum Press {
     /// A key typed in the line of a form typed as text (a share, a string, a key, a seed), from
     /// the same route: private, whichever form.
     Line(Typed),
+    /// A key typed in the passphrase's boxes, from the same route; whether it was drawn or a
+    /// keyboard's goes with it.
+    PassKey(Typed),
     /// A word the keyed grid offers, by its place in the strip.
     Candidate(u8),
     /// A press on a cell of the grid, which places the caret: the characters of the words before

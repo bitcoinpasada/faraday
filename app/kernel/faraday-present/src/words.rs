@@ -77,6 +77,8 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
     let mut tab_finishes = false;
     let current;
     let layout;
+    // Where a press on a box with no word puts the caret: at the end of what is typed.
+    let end;
     // A word taken: as it is, or as bullets where the words are typed back against a copy.
     let taken = |word: &'s str| match read.masked() {
         true => Shown::plain(faraday_strings::EN.read_text_masked),
@@ -87,14 +89,15 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         // in its cell, and the words they can become are the pills. A word open for an edit stands
         // in its cell with its keys, the words held after it in theirs (`main`'s `keyed_cells`).
         layout = Layout::Keyed;
-        let end = |cell: usize| Places::End {
+        end = read.boxes() * faraday_word_grid::STRIDE;
+        let last = |cell: usize| Places::End {
             index: (cell + 1) * faraday_word_grid::STRIDE - 1,
         };
         let whole = |cell: usize, w: u16| WordCell {
             word: taken(language.word(w)),
             tone: Tone::Taken,
             caret: None,
-            places: end(cell),
+            places: last(cell),
         };
         cells.extend(
             keys.committed_indices()
@@ -127,7 +130,7 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
                 word: Shown::secret(keys.held_text()),
                 tone: Tone::Typing,
                 caret: None,
-                places: end(cells.len()),
+                places: last(cells.len()),
             });
         }
     } else {
@@ -135,6 +138,7 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         // is in the word it is in, else at the end of the one being typed.
         layout = Layout::Typed;
         let text = read.typed();
+        end = text.chars().count();
         let at = read.at();
         let mut parts = text.split(' ');
         let last = parts.next_back().unwrap_or("");
@@ -143,7 +147,19 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         let mut inside = None;
         for word in parts {
             let len = word.chars().count();
-            if len > 0 {
+            if len == 0 {
+                // A word emptied keeps its box, so the words after it keep their numbers.
+                let here = at == Some(first);
+                if here {
+                    inside = Some(cells.len());
+                }
+                cells.push(WordCell {
+                    word: Shown::plain(""),
+                    tone: Tone::Typing,
+                    caret: (here && g.focused).then_some(0),
+                    places: Places::Chars { first },
+                });
+            } else {
                 let tone = if faraday_word_grid::typed_index(language, word).is_some() {
                     Tone::Taken
                 } else {
@@ -160,6 +176,7 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
                 } else {
                     (caret.map(|a| a - first), Places::Chars { first })
                 };
+                let caret = caret.filter(|_| g.focused);
                 cells.push(WordCell {
                     word: taken(word),
                     tone,
@@ -217,6 +234,7 @@ pub fn word_grid<'s, A: faraday_organisms::Pressed>(
         boxes: read.boxes(),
         cells,
         current,
+        end,
         offered: g.field.clone(),
         never: Shown::plain(if g.online {
             faraday_strings::EN.never_real_seed

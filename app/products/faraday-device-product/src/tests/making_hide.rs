@@ -207,7 +207,7 @@ fn made() -> Vec<(&'static str, Run)> {
     out
 }
 
-/// Invariant: The words made from entries on the screen are off the screen while a device that can capture it is held, on Make a new wallet's Keys card and on New key's Key step, and come back with no press once it is let through.
+/// Invariant: The words made from entries on the screen are off the screen while a device that can capture it is held, on Make a new wallet's Keys card and on New key's Key step, and are drawn again with no press once it is let through; the page, shorter without them, may then stand a little above their end.
 /// Regression: The words were left on a screen a capture device could read, or kept off after the device was let through.
 /// Owner: app
 #[test]

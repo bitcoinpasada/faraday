@@ -503,6 +503,21 @@ fn play(
     }
 }
 
+/// Prints each size of target found under the floor, which the counts do not say.
+fn say_sizes(label: &str, shorts: &[Short]) {
+    let mut said = Vec::new();
+    for s in shorts {
+        let line = format!(
+            "{label} {} {}: {} by {}, the floor is {}",
+            s.screen, s.kind, s.target.0, s.target.1, s.floor
+        );
+        if !said.contains(&line) {
+            println!("{line}");
+            said.push(line);
+        }
+    }
+}
+
 fn ratchet(command: &Command, file: &str) -> Result<(), String> {
     let held = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
     let mut found = std::collections::BTreeMap::new();
@@ -526,15 +541,15 @@ fn ratchet(command: &Command, file: &str) -> Result<(), String> {
                 Err(e) => return Err(e),
             }
         }
+        say_sizes(label, &shorts);
         found.extend(targets::counted(label, &shorts));
     }
     // The tours that name a window, at it alone.
     for (name, size, dpi) in tours::WINDOWS {
         let shorts = play(command, Some(name), *size, *dpi, None, true)?.shorts;
-        found.extend(targets::counted(
-            &format!("window_{}x{}", size.0, size.1),
-            &shorts,
-        ));
+        let label = format!("window_{}x{}", size.0, size.1);
+        say_sizes(&label, &shorts);
+        found.extend(targets::counted(&label, &shorts));
     }
     if !skipped.is_empty() {
         println!("not walked, {}: {}", NOT_BUILT, skipped.join(" "));

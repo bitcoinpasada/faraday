@@ -158,6 +158,36 @@ fn a_candidate_takes_the_place_of_the_word_the_caret_is_in() {
     assert!(hidden.candidates().is_empty());
 }
 
+/// Invariant: A word of a Latin list erased letter by letter keeps its place, empty, however often Backspace is pressed, and a word typed there goes in between the two beside it; a word after it that is on no list is still named by its box.
+/// Regression: The empty place closed, so the next letters were added to the word before, or the refusal named the box of another word.
+/// Owner: app
+#[test]
+fn an_emptied_word_keeps_its_place() {
+    let mut s = english();
+    keys(&mut s, "zoo act zzz ");
+    send(&mut s, Msg::Place(7));
+    for _ in 0..5 {
+        key(&mut s, Key::Backspace);
+    }
+    assert_eq!(given(&mut s), Err(Fault::NotInList { at: 3, language: 0 }));
+    keys(&mut s, "ab");
+    send(&mut s, Msg::Pick(0));
+    assert_eq!(s.typed(), "zoo abandon zzz ");
+}
+
+/// Invariant: With a real keyboard a Space at a word's end, the caret there, opens a place for another word after it.
+/// Regression: The Space was dropped, so a word left out could be put in only by typing every word after it again.
+/// Owner: app
+#[test]
+fn a_space_at_a_words_end_makes_room_for_another() {
+    let mut s = english();
+    keys(&mut s, "zoo act ");
+    send(&mut s, Msg::Place(3));
+    keys(&mut s, " add");
+    let words = ["zoo", "add", "act"].map(index);
+    assert_eq!(given(&mut s), Ok(words.to_vec()));
+}
+
 /// Invariant: Every word of the Latin lists that others start with is among the candidates offered once it is typed whole.
 /// Regression: The candidates are cut before the word itself, so it could be taken by no press.
 /// Owner: app

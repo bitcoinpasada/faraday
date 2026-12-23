@@ -1132,6 +1132,8 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         }
         Press::Candidate(n) => {
             if f.types_words() && f.open == step::SEED {
+                // What was refused is not said of the words as they are now.
+                f.problem = None;
                 let _ = grid::update(f.ways.grid_mut(), grid::Msg::Pick(n), cx);
             }
         }

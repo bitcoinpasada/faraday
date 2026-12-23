@@ -4,7 +4,7 @@ use faraday_kernel::{KruxFrom, Line, Public, Refused, Show, View, Worded};
 use faraday_keys::xprv::XprvFacts;
 use faraday_organisms::content::{Block, Content, Organism};
 use faraday_organisms::{ButtonModel, Offered, Shown, Style};
-use faraday_present::{Present, offer, pass_model};
+use faraday_present::{Present, offer, pass_model_keyed};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
@@ -324,16 +324,23 @@ impl Present for AddKey {
             if !state.pair() {
                 read = read.alone();
             }
-            let mut first = pass_model(read, Press::Pass);
+            // The words or the line stand over the boxes: a press on one brings the panel's
+            // keyboard up.
+            let keys = || {
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::PassKey)
+                    .of(faraday_organisms::KeyKind::TextOnPress)
+            };
+            let mut first = pass_model_keyed(read, Press::Pass, keys());
             first.focused &= !grid_has_keys;
             blocks.push(Block::Pass(first));
             if state.pair() {
-                let mut again = pass_model(
+                let mut again = pass_model_keyed(
                     state
                         .pass
                         .read(faraday_pass_field::Which::Again, true, view)
                         .cautioned(),
                     Press::Pass,
+                    keys(),
                 );
                 again.focused &= !grid_has_keys;
                 blocks.push(Block::Pass(again));

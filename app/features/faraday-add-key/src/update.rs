@@ -168,6 +168,7 @@ impl Feature for Feat {
                 | Press::Replace
                 | Press::Words(_)
                 | Press::Line(_)
+                | Press::PassKey(_)
                 | Press::Candidate(_)
                 | Press::WordsAt(_)
                 | Press::Unlock(_)

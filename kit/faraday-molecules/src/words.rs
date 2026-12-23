@@ -4,7 +4,7 @@
 use faraday_atoms::field::FieldAt;
 use faraday_atoms::{Offered, Pressed, Shown, Ui};
 use faraday_tokens::dims::{
-    BODY_L, BODY_M, BODY_S, FIELD_EDGE, FIELD_EDGE_ACTIVE, GAP, GRID, LABEL_S, SHAPE_S, TAG_H,
+    BODY_L, BODY_M, BODY_S, FIELD_EDGE, FIELD_EDGE_ACTIVE, GAP, GRID, LABEL_S, PAD, SHAPE_S, TAG_H,
     TOUCH,
 };
 use faraday_tokens::palette::{Paint, Role};
@@ -94,6 +94,8 @@ pub enum WordGridModel<'s, A> {
         cells: Vec<WordCell<'s>>,
         /// The cell typing goes to; its edge is the focused one.
         current: usize,
+        /// Where a press on a box with no word puts the caret: the index of the text's end.
+        end: usize,
         /// What a press on a cell does: it places the caret there; none where the grid takes
         /// no press.
         offered: Offered<A>,
@@ -225,6 +227,7 @@ fn cells<A: Pressed>(
         boxes,
         cells,
         current,
+        end,
         offered,
         never,
         head,
@@ -244,7 +247,7 @@ fn cells<A: Pressed>(
     let mut cy = y;
     if compact {
         cy += typed_head(ui, (x, y, w), head, cells.get(*current), press.as_ref());
-        cy += candidates(ui, (x, cy, w), words, typing) + GAP;
+        cy += candidates(ui, (x, cy, w), words, typing) + PAD;
     }
     let grid = cy;
     for k in 0..*boxes {
@@ -279,6 +282,8 @@ fn cells<A: Pressed>(
                 cell.caret.filter(|_| !compact),
                 press.as_ref(),
             );
+        } else if let Some(a) = &press {
+            edges(ui, (cx + cut.text_x, cy, cell_h), (*end, &[0.0]), a);
         }
     }
     let rows_h = boxes.div_ceil(cut.cols) as f32 * pitch;
@@ -311,7 +316,9 @@ fn typed_head<A: Pressed>(
 ) -> f32 {
     let h = TOUCH;
     if let Some(a) = press {
-        ui.press_box(x, y, w, h, a.clone());
+        // As tall as a pill, and grown to a touch target as one is: a box of the whole row would
+        // cut the pills' targets under it.
+        ui.press_box(x, y + (h - TAG_H) / 2.0, w, TAG_H, a.clone());
     }
     let named = ui.text_mid_as((x, y, h), BODY_S, Role::OnSurfaceVariant, head.as_str());
     if let Some(cell) = cell {
@@ -508,6 +515,7 @@ mod tests {
             boxes: 12,
             cells: vec![cell("abandon", 0, None), cell("ability", 8, Some(3))],
             current: 1,
+            end: 15,
             offered: press,
             never: Shown::plain(""),
             head: Shown::plain("Word 2"),
@@ -516,8 +524,8 @@ mod tests {
         }
     }
 
-    /// Invariant: A grid of word cells takes a press over each of its cells, kept with the places between the word's characters so that the press puts the caret there, and takes none where the grid is not offered.
-    /// Regression: A press on a word cell places no caret, or lands at the cell's start whatever character was pressed, or a grid not offered still takes presses.
+    /// Invariant: A grid of word cells takes a press over each of its cells, kept with the places between the word's characters so that the press puts the caret there, a cell with no word being the end of the text, and takes none where the grid is not offered.
+    /// Regression: A press on a word cell places no caret, or lands at the cell's start whatever character was pressed, or a press on an empty cell goes to the word nearest it, or a grid not offered still takes presses.
     /// Owner: kit
     #[test]
     fn a_press_on_a_word_cell_is_kept_with_the_places_between_its_characters() {
@@ -539,12 +547,65 @@ mod tests {
         let (hits, places) = run(Offered::Yes(P(1)));
         assert_eq!(hits, 12);
         // "abandon" from the start and "ability" from the eighth place: seven characters each,
-        // so eight places, left to right.
-        assert_eq!(places.iter().map(|p| p.0).collect::<Vec<_>>(), [0, 8]);
-        for (_, edges) in &places {
+        // so eight places, left to right. Each box with no word is the end of the text.
+        let (words, empty) = places.split_at(2);
+        assert_eq!(words.iter().map(|p| p.0).collect::<Vec<_>>(), [0, 8]);
+        assert_eq!(empty.len(), 10);
+        assert!(
+            empty
+                .iter()
+                .all(|(at, edges)| *at == 15 && edges.len() == 1)
+        );
+        for (_, edges) in words {
             assert_eq!(edges.len(), 8);
             assert!(edges.windows(2).all(|w| w[0] < w[1]), "{edges:?}");
         }
         assert_eq!(run(Offered::No), (0, Vec::new()));
+    }
+
+    /// Invariant: On a small panel each pill of the word being typed takes its press on a touch target, whatever stands over and under its rows.
+    /// Regression: The row of the word above the pills and the cells below cut into them, so on the smallest panels a press beside a pill took the cell and not the word.
+    /// Owner: kit
+    #[test]
+    fn the_panels_pills_are_touch_targets_between_the_word_and_the_cells() {
+        const WORDS: [&str; 8] = [
+            "access", "accident", "account", "accuse", "achieve", "acid", "acoustic", "acquire",
+        ];
+        for scale in [0.67_f32, 1.3375] {
+            for shown in [1, 5, 8] {
+                let mut c = canvas(160);
+                let mut store = MotionStore::new();
+                let pointer = at_rest(None);
+                let mut ui: Ui<'_, P> =
+                    Ui::new(&mut c, Theme::default(), scale, &mut store, &pointer, true);
+                ui.compact = true;
+                // The small panels' touch floor (F188).
+                ui.touch = 44.0;
+                let mut model = typed(Offered::Yes(P(1)));
+                if let WordGridModel::Cells { pills, .. } = &mut model {
+                    pills.extend(WORDS.iter().take(shown).map(|w| Pill {
+                        word: Shown::plain(*w),
+                        press: P(2),
+                    }));
+                }
+                draw(&model, &mut ui, (16.0, 100.0, 327.0));
+                let floor = (ui.touch * scale).round() as i32;
+                let out = ui.finish();
+                let sizes: Vec<_> = out
+                    .hits
+                    .iter()
+                    .filter(|h| h.press == P(2))
+                    .map(|h| (h.target.w, h.target.h, h.cut))
+                    .collect();
+                assert_eq!(sizes.len(), shown);
+                // A pixel is lost where a gap is shared, as the touch-target walk allows.
+                assert!(
+                    sizes
+                        .iter()
+                        .all(|&(w, h, _)| w + 1 >= floor && h + 1 >= floor),
+                    "{shown} pills at {scale}, a floor of {floor}: {sizes:?}"
+                );
+            }
+        }
     }
 }

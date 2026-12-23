@@ -41,9 +41,11 @@ impl<'s> Read<'s> {
     #[must_use]
     pub fn boxes(&self) -> usize {
         // A word open for an edit and those held after it stand in their boxes too.
-        let aside = self
-            .keys()
-            .map_or(0, |w| w.held_indices().count() + usize::from(w.is_open()));
+        // So does the empty box of one emptied on a Latin list.
+        let aside = self.keys().map_or_else(
+            || self.state.emptied(),
+            |w| w.held_indices().count() + usize::from(w.is_open()),
+        );
         self.state.boxes(self.state.filled() + aside)
     }
 

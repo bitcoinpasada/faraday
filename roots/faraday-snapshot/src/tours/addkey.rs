@@ -26,22 +26,20 @@ pub fn run(t: &mut Tour) -> Result<(), String> {
         t.press(GRID)?;
     }
     // A word others start with, then one half typed after two whole ones.
-    typed(t, "ac", "t")?;
+    typed(t, "act")?;
     t.step("candidates")?;
-    typed(t, " zoo add a", "c")?;
+    typed(t, " zoo add ac")?;
     t.step("fourth-word")
 }
 
-/// Types `first`, lets the page glide to the word and its pills, then types `last`.
-fn typed(t: &mut Tour, first: &str, last: &str) -> Result<(), String> {
-    t.input(&[Scripted::Text(Text::of(first))]);
-    t.refresh()?;
-    // The keyboard rises, then the page glides: each takes its time.
-    for _ in 0..3 {
-        t.advance(600);
+/// Types `text` and lets the page come to rest: the keyboard rises, then the page glides to the
+/// word and its pills, each in its time. The last of it is left for the step, which wants a frame.
+fn typed(t: &mut Tour, text: &str) -> Result<(), String> {
+    t.input(&[Scripted::Text(Text::of(text))]);
+    for _ in 0..4 {
         t.refresh()?;
+        t.advance(600);
     }
-    t.input(&[Scripted::Text(Text::of(last))]);
     Ok(())
 }
 

@@ -2,7 +2,9 @@
 
 use faraday_port::event::{Key, KeyBy};
 
-use super::{Run, go_to};
+use faraday_fixture_adapters::Scripted;
+
+use super::{Run, go_to, restore_slot};
 use crate::{AppPress, Press};
 
 /// Twelve words that others on the list start with (`act`, `action`), so that none is over when its
@@ -10,6 +12,11 @@ use crate::{AppPress, Press};
 /// and secp256k1 in Python, which gives `73c5da0a` for the seed of `abandon` and `about`).
 const WORDS: &str = "act add age air all arm art bar bus can car top";
 const FINGERPRINT: &str = "397c4397";
+
+/// A passphrase and the fingerprint of the key of [`WORDS`] with it, worked out in the same way
+/// (which gives the published `b4e3f5ed` for `abandon` and `about` with `TREZOR`).
+const PASSPHRASE: &str = "abc";
+const WITH_PASSPHRASE: &str = "05e17cca";
 
 /// A press of Add a key.
 fn add_key(is: impl Fn(&faraday_add_key::Press) -> bool) -> impl Fn(&Press) -> bool {
@@ -57,13 +64,9 @@ fn at_the_grid() -> Run {
     run
 }
 
-/// Invariant: On the Pi's panel a seed of words that others start with is typed by the drawn keys alone, each word taken by a press on its candidate, which stands in sight over the keyboard, and Add gives that seed's key.
-/// Regression: The candidates of an English seed were a line of text and the letters keyboard has no Space, so `act` could only be the last word and such a seed could not be typed.
-/// Owner: app
-#[test]
-fn a_seed_of_words_others_start_with_is_typed_by_touch() {
-    let mut run = at_the_grid();
-    for word in WORDS.split(' ') {
+/// `words` typed on the drawn keys, each taken by a press on its pill.
+fn take(run: &mut Run, words: &str) {
+    for word in words.split(' ') {
         for c in word.chars() {
             run.touch_where(drawn_key(c));
             run.rest();
@@ -74,8 +77,60 @@ fn a_seed_of_words_others_start_with_is_typed_by_touch() {
         run.touch_where(&word_pill);
         run.rest();
     }
+}
+
+/// Add pressed.
+fn add(run: &mut Run) {
     run.touch_where(add_key(|p| *p == faraday_add_key::Press::Add));
     run.rest();
+}
+
+/// A press `dx` pixels right of the line `text` as it is drawn on the page, brought in sight.
+fn press_right_of(run: &mut Run, text: &str, dx: i32) {
+    for dy in [40; 30].into_iter().chain([-40; 60]) {
+        if run.texts().iter().any(|t| t == text) {
+            break;
+        }
+        run.wheel(dy);
+        run.rest();
+    }
+    let (x, y, w, h) = faraday_app_test::ink_text_rect(run.runtime.seen().ink, text)
+        .unwrap_or_else(|| panic!("{text} is not drawn: {:?}", run.texts()));
+    let at = faraday_port::values::Point {
+        x: x + w + dx,
+        y: y + h / 2,
+    };
+    run.fixtures.input(&[Scripted::Touch(at)]);
+    run.settle();
+    run.rest();
+}
+
+/// The passphrase typed in both boxes by the drawn keys, each box pressed first.
+fn type_the_passphrase(run: &mut Run) {
+    use faraday_pass_field::{Press as Pass, Which};
+    for which in [Which::First, Which::Again] {
+        run.bring_where(add_key(
+            |p| matches!(p, faraday_add_key::Press::Pass(Pass::Box(w)) if *w == which),
+        ));
+        run.rest();
+        for c in PASSPHRASE.chars() {
+            run.touch_where(add_key(|p| {
+                matches!(p, faraday_add_key::Press::PassKey(t)
+                    if t.by == KeyBy::Screen && t.key == Key::Char(c))
+            }));
+            run.rest();
+        }
+    }
+}
+
+/// Invariant: On the Pi's panel a seed of words that others start with is typed by the drawn keys alone, each word taken by a press on its candidate, which stands in sight over the keyboard, and Add gives that seed's key.
+/// Regression: The candidates of an English seed were a line of text and the letters keyboard has no Space, so `act` could only be the last word and such a seed could not be typed.
+/// Owner: app
+#[test]
+fn a_seed_of_words_others_start_with_is_typed_by_touch() {
+    let mut run = at_the_grid();
+    take(&mut run, WORDS);
+    add(&mut run);
     assert!(
         run.texts().iter().any(|t| t.contains(FINGERPRINT)),
         "the key of the words typed: {:?}",
@@ -115,4 +170,101 @@ fn a_word_typed_fast_ends_in_sight() {
     let pill = add_key(|p| *p == faraday_add_key::Press::Candidate(0));
     assert!(run.draws_where(&pill), "in sight: {:?}", run.texts());
     assert!(run.texts().iter().any(|t| t == "Word 1"));
+}
+
+/// Invariant: On the Pi's panel a word in the middle erased to nothing keeps its box, the caret and the keyboard, and another word typed and picked takes its place, the words after it as they were: Add gives that seed's key.
+/// Regression: The emptied word lost its box, so the caret went, the keyboard went down, and a seed with one wrong word could only be cleared and typed again.
+/// Owner: app
+#[test]
+fn a_wrong_word_in_the_middle_is_replaced_by_touch() {
+    let mut run = at_the_grid();
+    // `zoo` in place of the second word, `add`: no other word starts with it, so it takes itself.
+    take(&mut run, "act");
+    for c in "zoo".chars() {
+        run.touch_where(drawn_key(c));
+        run.rest();
+    }
+    take(&mut run, WORDS.strip_prefix("act add ").unwrap_or_default());
+    press_right_of(&mut run, "zoo", 2);
+    for _ in 0..4 {
+        run.touch_where(add_key(|p| {
+            matches!(p, faraday_add_key::Press::Words(t)
+                if t.by == KeyBy::Screen && t.key == Key::Backspace)
+        }));
+        run.rest();
+    }
+    assert!(
+        run.texts().iter().any(|t| t == "Word 2"),
+        "{:?}",
+        run.texts()
+    );
+    take(&mut run, "add");
+    add(&mut run);
+    assert!(
+        run.texts().iter().any(|t| t.contains(FINGERPRINT)),
+        "the key of the words as corrected: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: On the Pi's panel a press on an empty box types on at the end of the words, and changes none taken.
+/// Regression: The press went to the nearest word, so the next letters were added to a word already taken.
+/// Owner: app
+#[test]
+fn an_empty_box_pressed_types_on_at_the_end() {
+    let mut run = at_the_grid();
+    let (first, rest) = WORDS.split_at("act add age air".len());
+    take(&mut run, first);
+    // The box at the left of the next row, nearer to the fourth word than to the fifth box.
+    press_right_of(&mut run, "7", 20);
+    assert!(
+        run.texts().iter().any(|t| t == "Word 5"),
+        "{:?}",
+        run.texts()
+    );
+    take(&mut run, rest.trim());
+    add(&mut run);
+    assert!(
+        run.texts().iter().any(|t| t.contains(FINGERPRINT)),
+        "the key of the words typed: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: On the Pi's panel a seed's passphrase is typed in both boxes by the drawn keys, the keyboard up as each is pressed, and Add gives the key of the words with it.
+/// Regression: The passphrase's boxes had no route for their keys, so no keyboard came up and a seed with a passphrase could not be entered.
+/// Owner: app
+#[test]
+fn a_seeds_passphrase_is_typed_by_touch() {
+    let mut run = at_the_grid();
+    take(&mut run, WORDS);
+    type_the_passphrase(&mut run);
+    add(&mut run);
+    assert!(
+        run.texts().iter().any(|t| t.contains(WITH_PASSPHRASE)),
+        "the key with the passphrase: {:?}",
+        run.texts()
+    );
+}
+
+/// Invariant: On the Pi's panel a seed with a passphrase is entered by the drawn keys alone into Restore's open slot, which shows that key.
+/// Regression: Add a key opened for a slot raised no keyboard for the passphrase, so a wallet whose seed has one could not be restored on the device.
+/// Owner: app
+#[test]
+fn a_seed_with_a_passphrase_fills_a_restore_slot_by_touch() {
+    let mut run = restore_slot::at_the_slot((480, 640, 286));
+    let words = restore_slot::words_way();
+    run.scroll_to(&words);
+    run.touch(&words);
+    run.rest();
+    run.bring_where(add_key(|p| *p == faraday_add_key::Press::Field));
+    run.rest();
+    take(&mut run, WORDS);
+    type_the_passphrase(&mut run);
+    add(&mut run);
+    let lines = run.page_lines();
+    assert!(
+        lines.iter().any(|t| t.contains(WITH_PASSPHRASE)),
+        "the slot holds the key: {lines:?}"
+    );
 }

@@ -411,6 +411,13 @@ impl State {
         self.ways.types_in_field() && !self.on_passphrase
     }
 
+    /// A field of the page has the keys by its own route: the line, the passphrase, or the grid
+    /// once something is typed in it or it was pressed. Until then the first key starts the grid.
+    #[must_use]
+    pub fn a_field_has_the_keys(&self) -> bool {
+        self.line_has_the_keys() || self.on_passphrase || self.grid_has_caret()
+    }
+
     /// The words grid has the keys: something is typed in it or a press put the caret there.
     #[must_use]
     pub fn grid_has_caret(&self) -> bool {
