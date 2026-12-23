@@ -678,7 +678,7 @@ impl BackupFlow {
                     Words::of(s, view.facts.medium).noun(),
                     s,
                 )),
-                UnlockAnswer::Opened | UnlockAnswer::Ended => None,
+                UnlockAnswer::Opened | UnlockAnswer::Ended | UnlockAnswer::Another => None,
             },
             (_, Some((w, file))) if *w == v => Some(Text::fill(
                 s.backup_flow_not_this_vault,
@@ -745,6 +745,23 @@ impl BackupFlow {
             }
         }
         blocks.extend(lost);
+        if self.without_passphrase(v) {
+            let stick = Words::of(s, view.facts.medium).noun();
+            blocks.push(Block::Buttons(vec![
+                button(
+                    Shown::plain(s.backup_flow_new_vault_beside),
+                    Style::Outlined,
+                    offer(Press::BesideIt(v)),
+                    false,
+                ),
+                button(
+                    Shown::made(Text::fill(s.backup_flow_use_another, &[stick])),
+                    Style::Outlined,
+                    offer(Press::AnotherStick(v)),
+                    false,
+                ),
+            ]));
+        }
         blocks
     }
 

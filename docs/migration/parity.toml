@@ -412,7 +412,7 @@ held = "gone: the boot import reads its pictures through its own asks of its own
 # A vault closed in the backup flow's id binding kept the nonce history open against it
 [[fix]]
 commit = "ecf9098df"
-held = "gone: the backup flow binds no vault ids and closes no vault; every close is the vault owner's, which lets the nonce history go in the same step (faraday-vaults history.rs closed, called at each close in update.rs)"
+held = "gone: the backup flow closes no vault itself; every close is the vault owner's, which lets the nonce history go in the same step (faraday-vaults history.rs closed, called at each close in update.rs and in let_go.rs close_alone, which closes the vault a flow's unlock found to be another)"
 
 # An xprv in a Caravan file's xpub field was handed to the descriptor parser.
 [[fix]]

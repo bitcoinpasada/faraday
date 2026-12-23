@@ -142,6 +142,9 @@ pub enum UnlockAnswer {
     /// Another refusal (`main`'s `unlock_error`), as a fact: the asker words it. The vault stays
     /// locked.
     Refused(UnlockWhy),
+    /// The passphrase opened the file and it is not the vault asked for: it is closed again. Only
+    /// a backup flow asks for one vault (`vaults::FlowUnlock`).
+    Another,
 }
 
 /// Why an unlock of a vault the Files area's import brought stopped, public facts only

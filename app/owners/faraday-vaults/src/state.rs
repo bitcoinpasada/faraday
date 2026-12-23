@@ -980,9 +980,10 @@ pub struct State {
     #[lock(session)]
     pub(crate) import_live: faraday_kernel::Waiting,
     /// The unlock a backup flow's Vaults card has out (`vaults::FlowUnlock`): the change to
-    /// answer and the file asked for, until it is answered, replaced by a second ask or a lock.
+    /// answer, the file asked for and the vault it is to be, until it is answered, replaced by a
+    /// second ask or a lock.
     #[lock(public)]
-    pub(crate) flow_unlock: Option<(faraday_kernel::ChangeId, faraday_kernel::FileId)>,
+    pub(crate) flow_unlock: Option<crate::flow_unlock::Asked>,
     /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
     #[lock(session)]
     pub(crate) flow_live: faraday_kernel::Waiting,
