@@ -83,8 +83,9 @@ fn slip39() -> impl Strategy<Value = Slip39> {
         0u8..=15,
         prop::collection::vec(group(), 1..=16),
         any::<prop::sample::Index>(),
+        any::<u32>(),
     )
-        .prop_map(|(identifier, exponent, groups, at)| Slip39 {
+        .prop_map(|(identifier, exponent, groups, at, prints)| Slip39 {
             seed: 0,
             identifier,
             exponent,
@@ -95,6 +96,13 @@ fn slip39() -> impl Strategy<Value = Slip39> {
                 2 + at.index(groups.len() - 1)
             })
             .unwrap(),
+            // Any of the shares made has its fingerprint: a set none, some or all of them.
+            prints: (0u8..)
+                .zip(&groups)
+                .flat_map(|(g, grp)| grp.made.iter().map(move |&m| (g, m)))
+                .filter(|&(g, m)| prints >> ((g ^ m) % 32) & 1 == 1)
+                .map(|(g, m)| (g, m, [g, m, 0xa0, prints.to_le_bytes()[0]]))
+                .collect(),
             groups,
         })
 }
@@ -147,6 +155,7 @@ proptest! {
     fn a_slip39_group_threshold_of_one_is_for_one_group_only(set in slip39()) {
         let mut one = set.clone();
         one.groups.truncate(1);
+        one.prints.retain(|p| p.0 == 0);
         one.group_threshold = 1;
         let text = saved(|a, s| a.set_slip39(s, 0, Some(one.clone())));
         let a = read(&text).expect("the plan reads");

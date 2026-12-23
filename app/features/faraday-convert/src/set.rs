@@ -202,17 +202,20 @@ pub fn facts_of<S: AsRef<str>>(
                                 sh.group_index(),
                                 sh.member_index(),
                                 sh.member_threshold(),
+                                sh.fingerprint(),
                             )
                         })
                 })
                 .collect::<Option<Vec<_>>>()?;
             let first = heads.first()?;
             let mut groups: Vec<v39::Group> = Vec::new();
+            let mut prints: Vec<(u8, u8, [u8; 4])> = Vec::new();
             for g in 0..first.3 {
                 let of_group: Vec<_> = heads.iter().filter(|h| h.4 == g).collect();
                 let made = of_group.iter().fold(0u16, |m, h| {
                     m | 1u16.checked_shl(u32::from(h.5)).unwrap_or(0)
                 });
+                prints.extend(of_group.iter().map(|h| (g, h.5, h.7)));
                 groups.push(v39::Group {
                     threshold: of_group.first()?.6,
                     count: u8::try_from(of_group.len()).ok()?,
@@ -224,6 +227,10 @@ pub fn facts_of<S: AsRef<str>>(
                 exponent: first.1,
                 threshold: first.2,
                 groups,
+                prints: {
+                    prints.sort_unstable();
+                    prints.into_iter().map(|(_, _, p)| p).collect()
+                },
             }))
         }
         _ => None,

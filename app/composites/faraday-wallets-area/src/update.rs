@@ -1311,6 +1311,7 @@ pub(crate) fn backup_out(out: faraday_backup::Out) -> Route<Msg, Out> {
         B::Scan(scan) => Route::To(Msg::Asked(Ask::Scan(Asker::Backup, scan))),
         B::Reveal(gate) => Route::To(Msg::Asked(Ask::Reveal(Asker::Backup, gate))),
         B::Code(of, text) => Route::Up(Out::Code(of, text)),
+        B::AddRandomness => Route::Up(Out::AddRandomness),
         // The checklist's Make it and Make them: Public files makes the item's files.
         B::MakeFiles {
             wallet,

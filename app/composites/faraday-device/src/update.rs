@@ -1132,6 +1132,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
     match out {
         W::Open(page) => Route::Up(Out::Open(Page::Wallets(page))),
         W::Leave(ending) => Route::Up(Out::Leave(ending)),
+        W::AddRandomness => Route::To(Msg::AddRandomness),
         W::SpendGone(ending) => Route::To(Msg::SpendGone(ending)),
         // As Home's lead: Spend opens on the file, and Review comes before its Sign.
         W::PublicKeys => Route::Up(Out::Top(Top::RestoreGpg)),

@@ -788,3 +788,17 @@ fn a_one_of_one_matches_the_reference() {
         assert_eq!(words_of(&share), words, "{len} bytes");
     }
 }
+
+/// Invariant: A share's fingerprint is the first four bytes of the tagged SHA-256 of its word indices, the value kept with sets already made.
+/// Regression: The hash took the words another way, so every share written down before was told as another set's.
+/// Owner: domain
+#[test]
+fn a_shares_fingerprint_is_the_tagged_hash_of_its_words() {
+    // SLIP-39's first published vector; the value is Python's hashlib over the published list.
+    let share = Share::parse(
+        "duckling enlarge academic academic agency result length solution fridge kidney coal \
+         piece deal husband erode duke ajar critical decision keyboard",
+    )
+    .unwrap();
+    assert_eq!(share.fingerprint(), 0xccd5d58au32.to_be_bytes());
+}

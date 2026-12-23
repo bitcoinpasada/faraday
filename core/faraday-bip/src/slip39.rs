@@ -727,6 +727,20 @@ impl Share {
         &self.indices[..self.word_count as usize]
     }
 
+    /// Costs three short SHA-256 passes. The share's fingerprint, Faraday's own: the first four
+    /// bytes of BIP-340's tagged hash, tag "Faraday/SLIP-39 share", of the share's word indices,
+    /// each a `u16` big-endian, in order. It tells one share from another so a written copy can
+    /// be checked; it recovers no word.
+    pub fn fingerprint(&self) -> [u8; 4] {
+        let mut words = Zeroizing::new([0u8; 2 * MAX_WORDS]);
+        for (to, w) in words.chunks_exact_mut(2).zip(self.indices()) {
+            to.copy_from_slice(&w.to_be_bytes());
+        }
+        let used = &words[..2 * self.word_count()];
+        let h = crate::musig::tagged_hash(b"Faraday/SLIP-39 share", &[used]);
+        [h[0], h[1], h[2], h[3]]
+    }
+
     /// How many words the share has.
     pub fn word_count(&self) -> usize {
         self.word_count as usize

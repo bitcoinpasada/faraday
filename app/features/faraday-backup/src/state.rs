@@ -244,6 +244,9 @@ pub struct BackUp {
     /// The open copy item's seed or passphrase on show and its typed check: wiped at a lock.
     #[lock(typed)]
     copy: crate::copy::Copy,
+    /// The Seed XOR parts just made of a seed, until they are put away: wiped at a lock.
+    #[lock(typed)]
+    split: crate::split::Split,
     /// The quick paper backup under way (`docs/BACKUP-FLOW.md` §19): the screen shown and what
     /// its presses left, none on the board's way.
     #[lock(session)]
@@ -296,6 +299,7 @@ impl BackUp {
         AtLock::at_lock(&mut self.codex);
         self.kef.put_away();
         self.copy.put_away();
+        self.split.put_away();
     }
 
     pub(crate) fn new() -> BackUp {
@@ -343,6 +347,7 @@ impl BackUp {
             codex: Codex::default(),
             kef: crate::kef::Kef::default(),
             copy: crate::copy::Copy::default(),
+            split: crate::split::Split::default(),
             quick: Lost::new(|| None),
             boarded: Lost::new(|| false),
             old_answered: Lost::new(Vec::new),
@@ -722,6 +727,11 @@ impl BackUp {
             self.copy.put_away();
             self.keeping.put(None);
             self.replacing.put(None);
+            // The parts made stay while the item open is of their seed, or none is: they come of
+            // fresh randomness, and parts made again are another set.
+            if let Some(seed) = item.and_then(crate::split::seed_of) {
+                self.split.keep_of(seed);
+            }
         }
         self.kef.open(BackUp::is_kef(item));
         self.open.put(item);
@@ -1289,6 +1299,14 @@ impl BackUp {
 
     pub(crate) fn copy(&self) -> &crate::copy::Copy {
         &self.copy
+    }
+
+    pub(crate) fn split(&self) -> &crate::split::Split {
+        &self.split
+    }
+
+    pub(crate) fn split_mut(&mut self) -> &mut crate::split::Split {
+        &mut self.split
     }
 
     pub(crate) fn copy_mut(&mut self) -> &mut crate::copy::Copy {

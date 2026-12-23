@@ -672,7 +672,8 @@ pub fn read_xor_facts(bytes: &[u8]) -> Result<XorFacts, Refusal> {
 /// A seed's SLIP-39 facts as one TOML inline table, the value of its
 /// `faraday.slip39` (§7): `id`, `exponent`, `threshold` and `groups`, an
 /// array of inline tables, `threshold`, `count` and `made`, the member
-/// indices made.
+/// indices made; then `prints`, every made share's fingerprint as one
+/// run of hex, by group and member, where the set has them.
 pub fn write_slip39_facts(f: &Slip39Facts) -> Result<Zeroizing<Vec<u8>>, Refusal> {
     if !f.is_sound() {
         return Err(refuse(Why::BadSplit));
@@ -706,7 +707,15 @@ pub fn write_slip39_facts(f: &Slip39Facts) -> Result<Zeroizing<Vec<u8>>, Refusal
         }
         o.s("]}");
     }
-    o.s("]}");
+    o.s("]");
+    if !f.prints.is_empty() {
+        o.s(", prints = \"");
+        for p in &f.prints {
+            o.hex(p);
+        }
+        o.s("\"");
+    }
+    o.s("}");
     o.done("slip39")
 }
 
@@ -768,12 +777,24 @@ pub fn read_slip39_facts(bytes: &[u8]) -> Result<Slip39Facts, Refusal> {
             made: mask,
         });
     }
+    // A set without fingerprints has no such key; one that has it and
+    // names none, or half of one, is not read as a set without them.
+    let prints = match v.str("prints")? {
+        None => Vec::new(),
+        Some(s) => unhex(&s, None)
+            .filter(|h| !h.is_empty() && h.len() % 4 == 0)
+            .ok_or_else(|| v.err(Why::BadHex, "prints"))?
+            .chunks_exact(4)
+            .map(|p| [p[0], p[1], p[2], p[3]])
+            .collect(),
+    };
     v.finish()?;
     let f = Slip39Facts {
         identifier: id as u16,
         exponent: exponent as u8,
         threshold: threshold as u8,
         groups,
+        prints,
     };
     if !f.is_sound() {
         return Err(refuse(Why::BadSplit));

@@ -258,6 +258,14 @@ impl Answers {
             }
             grp.count = grp.count.max(m + 1);
         }
+        // The key's fingerprints stand; of a share it does not list, the plan's own.
+        for &(g, m, p) in &cur.prints {
+            let (at, member) = (usize::from(g), usize::from(m));
+            if key.has_member(at, member) && key.print_of(at, member).is_none() {
+                key.prints.push((g, m, p));
+            }
+        }
+        key.prints.sort_unstable();
         key
     }
 }

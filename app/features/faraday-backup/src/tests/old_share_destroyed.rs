@@ -22,6 +22,7 @@ fn set(identifier: u16) -> Slip39Facts {
             count: 3,
             made: 0b111,
         }],
+        prints: Vec::new(),
     }
 }
 

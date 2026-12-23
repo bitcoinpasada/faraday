@@ -4,7 +4,8 @@
 //! A share is named by its seed, its group and its member index in the
 //! group, each from 0. The plan keeps the set's identifier, its iteration
 //! exponent, how many groups are needed, each group's threshold and size,
-//! and which members were made; never a share.
+//! which members were made, and the fingerprint of each share it knows
+//! one of; never a share.
 
 use super::*;
 use faraday_text::{Text, text};
@@ -36,6 +37,10 @@ pub struct Slip39 {
     pub group_threshold: u8,
     /// The groups, in order.
     pub groups: Vec<Group>,
+    /// The fingerprints known of the shares made, as (group, member,
+    /// fingerprint), ascending, at most one a share. A share the key did
+    /// not list, or of a set kept before there were any, has none.
+    pub prints: Vec<(u8, u8, [u8; 4])>,
 }
 
 impl Slip39 {
@@ -55,7 +60,20 @@ impl Slip39 {
                     made: (0..g.count).filter(|&m| (g.made >> m) & 1 == 1).collect(),
                 })
                 .collect(),
+            prints: f
+                .shares()
+                .zip(&f.prints)
+                .filter_map(|((g, m), &p)| Some((u8::try_from(g).ok()?, m, p)))
+                .collect(),
         }
+    }
+
+    /// The fingerprint of member `m` of group `g`, where the set knows it.
+    pub fn print_of(&self, g: usize, m: usize) -> Option<[u8; 4]> {
+        self.prints
+            .iter()
+            .find(|&&(x, y, _)| usize::from(x) == g && usize::from(y) == m)
+            .map(|&(_, _, p)| p)
     }
 
     /// Whether member `m` of group `g` was made: only a made share exists,
@@ -117,12 +135,21 @@ impl Slip39 {
                     && g.made.iter().all(|&m| m < g.count)
                     && g.made.windows(2).all(|w| w[0] < w[1])
             })
+            && self
+                .prints
+                .windows(2)
+                .all(|w| (w[0].0, w[0].1) < (w[1].0, w[1].1))
+            && self
+                .prints
+                .iter()
+                .all(|&(g, m, _)| self.has_member(g.into(), m.into()))
     }
 
     /// The form's plan line: `slip39 {seed} {id} {exponent} {group
     /// threshold} {groups}`, a group as `{threshold}/{count}:{made}` with
     /// the members made as a comma list (`-` for none), groups joined by
-    /// `;`.
+    /// `;`. A member whose fingerprint is known is `{member}.{8 hex
+    /// digits}`; a set that knows none is written as it always was.
     pub(crate) fn to_line(&self) -> Text {
         self.line("slip39")
     }
@@ -154,6 +181,9 @@ impl Slip39 {
                     out.push(',');
                 }
                 out.push_str(&Text::num(u64::from(*m)));
+                if let Some([a, b, c, d]) = self.print_of(g, usize::from(*m)) {
+                    out.push_str(&text!(".{a:02x}{b:02x}{c:02x}{d:02x}"));
+                }
             }
         }
         out.push('\n');
@@ -169,17 +199,26 @@ impl Slip39 {
         let identifier: u16 = parts.next()?.parse().ok()?;
         let exponent: u8 = parts.next()?.parse().ok()?;
         let group_threshold: u8 = parts.next()?.parse().ok()?;
+        let mut prints = Vec::new();
         let groups = parts
             .next()?
             .split(';')
-            .map(|g| {
+            .enumerate()
+            .map(|(at, g)| {
                 let (rule, made) = g.split_once(':')?;
                 let (t, c) = rule.split_once('/')?;
                 let made: Vec<u8> = match made {
                     "-" => Vec::new(),
                     s => s
                         .split(',')
-                        .map(|m| m.parse().ok())
+                        .map(|m| {
+                            let Some((m, print)) = m.split_once('.') else {
+                                return m.parse().ok();
+                            };
+                            let m = m.parse().ok()?;
+                            prints.push((u8::try_from(at).ok()?, m, print_from(print)?));
+                            Some(m)
+                        })
                         .collect::<Option<Vec<u8>>>()?,
                 };
                 Some(Group {
@@ -195,9 +234,25 @@ impl Slip39 {
             exponent,
             group_threshold,
             groups,
+            prints,
         };
         (parts.next().is_none() && set.is_sound()).then_some(set)
     }
+}
+
+/// A fingerprint as the plan writes it: eight lower-case hex digits.
+fn print_from(s: &str) -> Option<[u8; 4]> {
+    let digit = |b: u8| match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        _ => None,
+    };
+    let s: &[u8; 8] = s.as_bytes().try_into().ok()?;
+    let mut out = [0; 4];
+    for (to, two) in out.iter_mut().zip(s.chunks_exact(2)) {
+        *to = digit(two[0])? << 4 | digit(two[1])?;
+    }
+    Some(out)
 }
 
 /// The seed, group and member of `w`, when it is a SLIP-39 share.
@@ -433,6 +488,7 @@ mod tests {
                 count,
                 made: (0..made).collect(),
             }],
+            prints: Vec::new(),
         }
     }
 
@@ -450,6 +506,7 @@ mod tests {
                     made: g.made.iter().fold(0, |b, &m| b | 1 << m),
                 })
                 .collect(),
+            prints: s.prints.iter().map(|p| p.2).collect(),
         }
     }
 
@@ -643,5 +700,50 @@ mod tests {
         // The plan's own set, or one it keeps as old, is not that case.
         assert!(!sets::keeps_own_slip39(&a, 0, &facts(&own)));
         assert!(!sets::keeps_own_slip39(&a, 0, &facts(&set(5, 2, 3, 3))));
+    }
+
+    /// Invariant: A plan's SLIP-39 line written before there were fingerprints is written back as the same line; one with fingerprints reads back with each, and a fingerprint that is not eight lower-case hex digits makes the plan unreadable.
+    /// Regression: A cut fingerprint was dropped, so a damaged plan read as one whose shares have no check.
+    /// Owner: domain
+    #[test]
+    fn a_plan_line_keeps_its_shares_fingerprints_or_none() {
+        for line in ["0 5 0 1 2/3:0,1,2", "0 5 0 1 2/3:0.deadbeef,1,2.00000001"] {
+            let set = Slip39::from_value(line, 1).expect(line);
+            assert_eq!(set.to_line(), text!("slip39 {line}\n"));
+        }
+        let set = Slip39::from_value("0 5 0 1 2/3:0.deadbeef,1,2.00000001", 1).expect("a set");
+        assert_eq!(set.print_of(0, 0), Some([0xde, 0xad, 0xbe, 0xef]));
+        assert_eq!((set.print_of(0, 1), set.print_of(1, 0)), (None, None));
+        for bad in [
+            "",
+            "dead",
+            "deadbee",
+            "deadbeef0",
+            "DEADBEEF",
+            "deadbee.",
+            "deadbeeg",
+        ] {
+            let line = text!("0 5 0 1 2/3:0.{bad},1,2");
+            assert_eq!(Slip39::from_value(&line, 1), None, "{bad:?}");
+        }
+    }
+
+    /// Invariant: A plan whose set is the key's takes the key's fingerprints, and keeps its own for a share it places that the key does not list.
+    /// Regression: A plan saved without fingerprints stayed without them, so its shares were never offered a check.
+    /// Owner: domain
+    #[test]
+    fn the_plan_takes_the_keys_fingerprints_and_keeps_its_own() {
+        let mut key = set(5, 2, 3, 2);
+        key.prints = vec![(0, 0, [1; 4]), (0, 1, [2; 4])];
+        let mut own = set(5, 2, 3, 3);
+        own.prints = vec![(0, 0, [9; 4]), (0, 2, [3; 4])];
+        let mut a = planned(own, false);
+        sets::place_pieces(&mut a, &shape(), vec![share(2)]);
+        sync_to(&mut a, &key);
+        let prints = a.slip39(0).map(|z| z.prints.clone());
+        assert_eq!(
+            prints,
+            Some(vec![(0, 0, [1; 4]), (0, 1, [2; 4]), (0, 2, [3; 4])])
+        );
     }
 }

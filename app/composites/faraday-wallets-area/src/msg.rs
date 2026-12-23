@@ -576,6 +576,8 @@ pub enum Out {
     /// The spend open on Spend's page is given up with Spend from a backup, which starts over, or
     /// ends with this ending.
     SpendGone(Option<Ending>),
+    /// Open Add randomness, from the Randomness row above a press that draws the system's.
+    AddRandomness,
     /// The key Home's Scan read is in the session (the seed sheet added it, or it was held): the
     /// parent lands on Home with its row marked.
     Landed(faraday_restore::Fingerprint),

@@ -3280,11 +3280,24 @@ kept leaves the plan as it was and marks the row for this visit only
 seed and fingerprint, or its set's identifier, group and member, so a
 press from a frame drawn before changes nothing.
 
+**Built** (`faraday-backup` `split.rs`, `split_card.rs`): the split
+into 2 or 3 parts, under the words on show on the seed's copy card, and
+**Make new parts** there for a key with a set. The set is recorded on
+the key first, and the parts are shown and the plan takes them only once
+the session has kept it. A key on another word list than the English is
+offered none, as is a press that reaches it anyway, and past the lock
+none is made. The parts stay until **Put them away** (a second press
+where one is not checked), an item of another seed or a lock; idle Hide
+and a check hide their words. **Check my copy** of a part, there or on
+the Seed XOR item, compares the words with the part while it is here,
+naming the word that differs, and else its fingerprint with the key's. On
+the wallet's chart a kept part's or share's line reads with the number
+and words given here.
+
 **Open:** a SLIP-39 share's fingerprint, its kept field and its Check my
 copy are not built. A kept part's or share's chart sheet's **I destroyed
 it** (with the open vaults written, and an open Back up's plan dropping
-it) is not built; neither is **Make new parts** on Back up's Seed XOR
-section.
+it) is not built.
 
 ## 19. The quick paper backup (owner, 2026-11-17)
 

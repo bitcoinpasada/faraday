@@ -183,6 +183,7 @@ fn every_kind() -> Vec<Item> {
                 made: 0b1,
             },
         ],
+        prints: Vec::new(),
     };
     let seed = Record::new(kind::KEY)
         .with(field::KEY, &words_payload())

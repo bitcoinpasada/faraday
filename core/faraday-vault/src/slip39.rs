@@ -13,7 +13,11 @@
 //! | 4 | 1 | how many groups: 1 to 16 |
 //! | 5 | 4 each | per group: its member threshold (1 to its count), its member count (1 to 16), then the member indices made as a `u16` little-endian mask, bit i for index i, only bits below the count |
 //!
-//! Anything else is not this layout and [`slip39_of`] gives `None`.
+//! | 5 + 4 × groups | 4 each | optional: the fingerprint of every share made ([`Slip39Facts::prints`]), by group, then by member index |
+//!
+//! The fingerprints are there for every share made or for none; a set kept
+//! before there were any has none, in the same bytes as ever. Anything else
+//! is not this layout and [`slip39_of`] gives `None`.
 
 use alloc::vec::Vec;
 
@@ -43,9 +47,24 @@ pub struct Slip39Facts {
     pub threshold: u8,
     /// The groups, in order.
     pub groups: Vec<Group>,
+    /// Each made share's fingerprint
+    /// ([`faraday_bip::slip39::Share::fingerprint`]), by group, then by
+    /// member index: one for every share made, or empty for a set kept
+    /// without them.
+    pub prints: Vec<[u8; 4]>,
 }
 
 impl Slip39Facts {
+    /// The shares made, as (group, member), in the order of
+    /// [`Slip39Facts::prints`].
+    pub fn shares(&self) -> impl Iterator<Item = (usize, u8)> + '_ {
+        self.groups.iter().enumerate().flat_map(|(g, grp)| {
+            (0..grp.count.min(MAX))
+                .filter(move |&m| grp.made >> m & 1 == 1)
+                .map(move |m| (g, m))
+        })
+    }
+
     /// Whether the layout holds it.
     pub fn is_sound(&self) -> bool {
         let n = self.groups.len();
@@ -60,6 +79,7 @@ impl Slip39Facts {
                     && (g.threshold > 1 || g.count == 1)
                     && u32::from(g.made) < 1u32 << g.count
             })
+            && (self.prints.is_empty() || self.prints.len() == self.shares().count())
     }
 }
 
@@ -79,15 +99,18 @@ pub fn payload(f: &Slip39Facts) -> Option<Vec<u8>> {
         out.push(g.count);
         out.extend_from_slice(&g.made.to_le_bytes());
     }
+    out.extend(f.prints.iter().flatten());
     Some(out)
 }
 
 /// [`payload`] read back.
 pub fn slip39_of(bytes: &[u8]) -> Option<Slip39Facts> {
-    if bytes.len() < 5 || bytes.len() != 5 + 4 * usize::from(bytes[4]) {
+    let end = 5 + 4 * usize::from(*bytes.get(4)?);
+    let (groups, prints) = (bytes.get(5..end)?, bytes.get(end..)?);
+    if prints.len() % 4 != 0 {
         return None;
     }
-    let groups = bytes[5..]
+    let groups = groups
         .chunks_exact(4)
         .map(|c| Group {
             threshold: c[0],
@@ -100,6 +123,10 @@ pub fn slip39_of(bytes: &[u8]) -> Option<Slip39Facts> {
         exponent: bytes[2],
         threshold: bytes[3],
         groups,
+        prints: prints
+            .chunks_exact(4)
+            .map(|p| [p[0], p[1], p[2], p[3]])
+            .collect(),
     };
     f.is_sound().then_some(f)
 }

@@ -27,6 +27,8 @@ mod quick_card;
 mod release;
 mod seed_files;
 mod shape;
+mod split;
+mod split_card;
 mod spots;
 mod state;
 mod stick_files;

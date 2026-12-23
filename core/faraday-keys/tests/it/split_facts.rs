@@ -49,6 +49,7 @@ fn quorum() -> Slip39Facts {
             count: 3,
             made: 0b011,
         }],
+        prints: Vec::new(),
     }
 }
 

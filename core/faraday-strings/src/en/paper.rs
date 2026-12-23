@@ -6,7 +6,7 @@ macro_rules! words_paper {
             [$($rest)*]
             $($acc)*
     // ----- paper -----
-    /// Toast in `paper_xor`.
+    /// Why a seed is not split into Seed XOR parts.
     paper_no_words_to_split: "This key has no words to split",
     /// Toast in `paper_codex32`. `{}`: `e`.
     paper_codex32: "codex32: {}",

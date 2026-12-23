@@ -102,6 +102,7 @@ fn seed_record() -> Record {
             count: 3,
             made: 0b011,
         }],
+        prints: Vec::new(),
     };
     Record::new(kind::KEY)
         .with(field::KEY, &words_payload())
