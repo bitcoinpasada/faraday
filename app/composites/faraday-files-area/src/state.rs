@@ -64,6 +64,9 @@ pub(crate) struct Menus {
     /// The waits of that sheet while none is up, their counts carried from one to the next.
     #[lock(session)]
     pub(crate) waits: crate::potential::Waits,
+    /// The spend open on Spend's page, as the device last told it (`Msg::Spending`).
+    #[lock(public)]
+    pub(crate) spend: Option<faraday_kernel::session::SpendOpen>,
     /// The rename the session has been asked and not answered.
     #[lock(session)]
     pub(crate) waiting: Waiting,
@@ -85,6 +88,7 @@ impl Menus {
             adding: None,
             potential: None,
             waits: Default::default(),
+            spend: None,
             waiting: Waiting::default(),
             reading: Waiting::default(),
         }

@@ -137,7 +137,7 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
             }
             Effects::none()
         }
-        Msg::Outbox(done, earlier) => outbox_answered(state, done.ok(), earlier),
+        Msg::Outbox(done, earlier) => outbox_answered(state, done, earlier),
         Msg::Removed(done) => removed_answered(state, done.is_ok()),
     }
 }
@@ -327,7 +327,7 @@ fn removing(ids: Vec<faraday_kernel::FileId>) -> Effects<Msg, Never> {
 /// One Outbox write answered, with the file it made.
 fn outbox_answered(
     state: &mut State,
-    made: Option<faraday_kernel::FileId>,
+    made: Result<faraday_kernel::FileId, faraday_keys::Refusal>,
     earlier: bool,
 ) -> Effects<Msg, Never> {
     removing(outbox_step(state, made, earlier))
@@ -340,7 +340,7 @@ fn outbox_answered(
 /// replaced an earlier file, as `earlier` says), the secret stays on the sheet and the refusal is said.
 pub(crate) fn outbox_step(
     state: &mut State,
-    made: Option<faraday_kernel::FileId>,
+    made: Result<faraday_kernel::FileId, faraday_keys::Refusal>,
     earlier: bool,
 ) -> Vec<faraday_kernel::FileId> {
     let Some(pending) = state.pending.as_mut() else {
@@ -348,15 +348,18 @@ pub(crate) fn outbox_step(
     };
     pending.waiting = pending.waiting.saturating_sub(1);
     match made {
-        Some(id) => {
+        Ok(id) => {
             pending.written.push(id);
             if !earlier {
                 pending.fresh.push(id);
             }
         }
-        None => {
+        Err(why) => {
+            // The first refusal is the one said: the others are of the same save.
+            if !pending.refused {
+                state.answer = Some(Answer::OutboxRefused(Box::new(why)));
+            }
             pending.refused = true;
-            state.answer = Some(Answer::OutboxRefused);
         }
     }
     if pending.waiting > 0 {

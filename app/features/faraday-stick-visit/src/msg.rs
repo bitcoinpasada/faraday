@@ -1,4 +1,4 @@
-use faraday_kernel::{FileId, Message, Public, ScanFor, Ticket};
+use faraday_kernel::{FileId, Message, Public, Ticket};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Key, Typed};
@@ -55,6 +55,13 @@ pub enum Msg {
         to: Text,
         /// Done, or why not.
         done: Result<(), Unrenamed>,
+    },
+    /// Files renamed a file For the stick: the write that takes it there says so.
+    OutRenamed {
+        /// Its name before.
+        from: Text,
+        /// Its name now.
+        to: Text,
     },
     /// The disk process answered a naming of a stick.
     Named {
@@ -202,7 +209,7 @@ pub enum Wrote {
         /// The name of the file on the stick.
         on_stick: Text,
         /// That file's SHA-256, when it could be read.
-        sha: Sha256,
+        sha: Option<Sha256>,
     },
     /// The write failed for this reason.
     Failed(crate::state::Why),
@@ -217,8 +224,9 @@ impl From<Press> for Msg {
 /// What the feature tells its parent.
 #[derive(Message)]
 pub enum Out {
-    /// Ask for a scan.
-    Scan(ScanFor),
+    /// A file was written to the stick under this name: a file the boot import lists there by it
+    /// is another now.
+    Wrote(StickId, Text),
     /// Files opens on the stick's visit.
     Show,
     /// Files opens on the visit a page's button asked for: the parent goes back to that page,

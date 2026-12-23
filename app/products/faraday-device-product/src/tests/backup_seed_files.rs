@@ -68,7 +68,7 @@ pub(super) fn begin_back_up(run: &mut Run) {
     forward(run);
 }
 
-/// Invariant: On the device, a plan kept by a vault with the seed's words file and the public files on the stick of files lists both on Back up's checklist; the seeds' Make opens the Secret out sheet with the seed's warning, which Escape puts away with nothing made, whose Save without encryption and hold put the words file in the Outbox and mark the item done; Make them marks the public files done; the plan then reaches Write to sticks, whose Lock and write keeps both for the sticks, and the sticks written hold them, never on one stick.
+/// Invariant: On the device, a plan kept by a vault with the seed's words file and the public files on the stick of files lists both on Back up's checklist; the seeds' Make opens the Secret out sheet with the seed's warning, which Escape puts away with nothing made, whose Save without encryption and hold put the words file in the Outbox, say that it waits for the stick unprotected and mark the item done; Make them marks the public files done; the plan then reaches Write to sticks, whose Lock and write keeps both for the sticks, and the sticks written hold them, never on one stick.
 /// Regression: The seeds' files had no Make and never read done, so a plan holding them never reached Lock and write.
 /// Owner: app
 #[test]
@@ -123,6 +123,12 @@ fn a_plan_with_seed_files_and_public_files_reaches_lock_and_write() {
         !drawn(&run, EN.item_action_make) && drawn(&run, EN.item_action_continue),
         "the item is done: {:?}",
         run.texts()
+    );
+    // And where the secret went is told.
+    let told = run.texts().join(" ");
+    assert!(
+        told.contains("-words.txt waits for the stick, unprotected"),
+        "{told}"
     );
     // On to the public files: Make them, then each item left settled.
     forward(&mut run);
