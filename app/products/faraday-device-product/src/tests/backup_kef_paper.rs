@@ -2,6 +2,8 @@
 //! and the fixture's stick and camera: with no camera listed Check my code ends the item; with
 //! one, Scan my copy stands where Check my code would, and pressed with a stick in it waits under
 //! the Pull sheet (`docs/KEF.md` §15.1).
+//!
+//! Each test makes a wallet and its code by its presses, so each takes over a second.
 
 use faraday_backup::Press as B;
 use faraday_backup::board::{BoardPress, Chip, Ready, Thing, Verb, Zone};

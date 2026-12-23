@@ -770,6 +770,23 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
             fx
         }
+        Change::ToFiles(written) => {
+            let moved = state.files.move_to_files(cx.compute, written.0);
+            let went = moved.is_ok();
+            let (over, moved) = match moved {
+                Ok(over) => (over, Ok(())),
+                Err(why) => (None, Err(why)),
+            };
+            let mut fx = answer(id, session::Done::ToFiles(moved));
+            if went {
+                state.changed();
+                fx = fx.out(said(session::Changed::FileCame(written.0)));
+            }
+            if let Some(over) = over {
+                fx = fx.out(said(session::Changed::FileGone(over)));
+            }
+            fx
+        }
         Change::MarkWritten(written) => {
             let marked = state.files.mark_written(written.file, &written.sha);
             let mut fx = answer(id, session::Done::MarkWritten(marked.clone()));

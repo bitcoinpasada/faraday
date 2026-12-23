@@ -6,16 +6,16 @@ use faraday_kernel::{AtLock, Holds, Keep, Plain, Public, SecretOut, Then};
 use faraday_text::Text;
 
 /// Why the last press changed nothing, for the owner to say.
-#[derive(Public, Copy, PartialEq, Eq)]
+#[derive(Public, PartialEq, Eq)]
 pub enum Answer {
     /// No vault is open to put the secret in.
     NoVaultOpen,
     /// The vault refused the record, and why (it is full, cannot be written, holds the key or has
     /// no memory for it): the sheet stays as it was, and its owner words the reason.
     VaultRefused(PutRefusal),
-    /// The session refused a file's write to the Outbox: the secret stays on the sheet, nothing
-    /// is reported as saved.
-    OutboxRefused,
+    /// The session refused a file's write to the Outbox, and why: the secret stays on the sheet,
+    /// nothing is reported as saved, and its owner words the reason.
+    OutboxRefused(Box<faraday_keys::Refusal>),
 }
 
 /// What the open vault already holds of the key waiting on the sheet: a save of what it holds is
@@ -103,8 +103,8 @@ impl State {
     }
 
     /// Why the last press changed nothing.
-    pub fn answer(&self) -> Option<Answer> {
-        self.answer
+    pub fn answer(&self) -> Option<&Answer> {
+        self.answer.as_ref()
     }
 
     /// The secret waiting, if one is.
@@ -202,8 +202,8 @@ impl<'s> Read<'s> {
     }
 
     /// Why the last press changed nothing.
-    pub fn answer(&self) -> Option<Answer> {
-        self.0.answer
+    pub fn answer(&self) -> Option<&'s Answer> {
+        self.0.answer.as_ref()
     }
 
     /// What the open vault holds of the key waiting, as [`crate::look_in_vault`] read it.

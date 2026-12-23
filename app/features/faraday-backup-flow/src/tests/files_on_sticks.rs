@@ -1,8 +1,10 @@
 //! The files a wallet's plan keeps on its sticks (`docs/BACKUP-FLOW.md` §10.2, §17.12): each stick
 //! counts as written only with every one of them, and no key is let go before.
 
-use faraday_app_test::{TestView, seen};
-use faraday_kernel::session::WaitingItem;
+use faraday_app_test::{TestView, changed, seen};
+use faraday_bip::keys::Fingerprint;
+use faraday_kernel::session::{self, WaitingItem};
+use faraday_kernel::shared::AnyChange;
 use faraday_kernel::{Carried, StepFlow as _};
 use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
 use faraday_testkit::test_seeds;
@@ -20,6 +22,9 @@ type Holds = (At, Vec<What>);
 
 /// The wallet's sheet, as Public files names it.
 const SHEET: &str = "savings-backup.pdf";
+
+/// Seed 2's words file.
+const SEED: &str = "savings-9a6a2580-words.txt";
 
 fn file(form: KeyForm, seed: usize, piece: Piece, writing: Writing) -> What {
     What::Written(faraday_plan::Written {
@@ -178,23 +183,87 @@ fn a_backup_done_on_empty_sticks_is_not_done() {
     assert_eq!(f.write_slot(), Some(0));
 }
 
-/// Invariant: A public file that does not read back from its stick leaves the stick not written and the key held; the same file is written to the next stick put in, and only then is every stick written.
-/// Regression: The files were never given to the stick, so there was nothing to try again with.
-/// Owner: app
-#[test]
-fn a_file_that_does_not_read_back_is_written_to_the_next_stick() {
+/// A backup whose one stick still to write is that of the public files `public`: the flow, that
+/// stick's slot and the key it keeps.
+fn public_stick_left(public: &[&str]) -> (BackupFlow, usize, Fingerprint) {
     let key = "b2e35a7d".parse().expect("a fingerprint");
     let mut f = past_the_lock(|h| {
         let mut map = plan(&[], &[]);
         map[2].1.push(What::Sheet);
         h.answers = answers(map);
-        h.public = names(&[SHEET]);
+        h.public = names(public);
         h.held = vec![key];
     });
     f.sealing.push(home());
     f.slots[0].written = Some(on_stick(&["home.kdbx"]));
     let k = f.slots.iter().position(|s| s.target == Target::Public);
-    let k = k.expect("the public files' stick");
+    (f, k.expect("the public files' stick"), key)
+}
+
+/// Invariant: A stick of two public files pulled while the second is being written, or too full for the second, is not written and the key stays held; the next stick put in is given both files.
+/// Regression: The stick counted with the first file alone, or the next one was given only what the first had not taken, so no stick held the backup's files.
+/// Owner: app
+#[test]
+fn a_stick_of_plain_files_stopped_half_way_counts_nothing() {
+    const SHARE: &str = "savings-share-1-of-3.pdf";
+    for pulled in [true, false] {
+        let (mut f, k, key) = public_stick_left(&[SHEET, SHARE]);
+        let outbox = || {
+            let view = TestView::device().with_outbox_named(SHEET);
+            view.with_outbox_named(SHARE)
+        };
+        let files = || [SHEET, SHARE].map(|n| (n, n.as_bytes().to_vec())).to_vec();
+        let mut stick = if pulled {
+            Fixture::fat("s1", "USB", &[])
+        } else {
+            Fixture::one_file_left("s1", "USB")
+        };
+        let view = outbox().with_sticks(vec![stick.info()]);
+        let cx = view.ctx();
+        let mut d = Desk {
+            stick,
+            outbox: files(),
+        };
+        d.notice(&mut f, &cx);
+        let fx = f.confirm_stick(&cx);
+        if pulled {
+            d.run_to_write(&mut f, fx, &cx, 2);
+        } else {
+            d.run(&mut f, fx, &cx);
+        }
+        assert!(d.stick.file(SHEET).is_some(), "the first file is on it");
+        assert!(d.stick.writes.len() > 1, "the second was tried");
+        assert_eq!(f.running(), pulled);
+        // The stick out, the files still in the Outbox.
+        let view = outbox();
+        d.notice(&mut f, &view.ctx());
+        assert_eq!(f.live.problem == Some(Problem::Pulled), pulled);
+        assert!(!f.running() && f.slots[k].written.is_none());
+        assert!(!f.all_written() && f.keeps(key));
+
+        let mut stick = Fixture::fat("s2", "USB", &[]);
+        let view = outbox().with_sticks(vec![stick.info()]);
+        let cx = view.ctx();
+        let mut d = Desk {
+            stick,
+            outbox: files(),
+        };
+        d.notice(&mut f, &cx);
+        let fx = f.confirm_stick(&cx);
+        d.run(&mut f, fx, &cx);
+        for (name, bytes) in files() {
+            assert!(d.stick.file(name) == Some(bytes), "{name}");
+        }
+        assert!(f.all_written() && !f.keeps(key));
+    }
+}
+
+/// Invariant: A public file that does not read back from its stick leaves the stick not written and the key held; the same file is written to the next stick put in, and only then is every stick written.
+/// Regression: The files were never given to the stick, so there was nothing to try again with.
+/// Owner: app
+#[test]
+fn a_file_that_does_not_read_back_is_written_to_the_next_stick() {
+    let (mut f, k, key) = public_stick_left(&[SHEET]);
     for flips in [true, false] {
         let mut stick = Fixture::fat(if flips { "s1" } else { "s2" }, "USB", &[]);
         stick.flips = flips;
@@ -204,7 +273,7 @@ fn a_file_that_does_not_read_back_is_written_to_the_next_stick() {
         let cx = view.ctx();
         let mut d = Desk {
             stick,
-            outbox: vec![(SHEET, b"%PDF".to_vec())],
+            outbox: vec![(SHEET, SHEET.as_bytes().to_vec())],
         };
         d.notice(&mut f, &cx);
         let fx = f.confirm_stick(&cx);
@@ -212,7 +281,7 @@ fn a_file_that_does_not_read_back_is_written_to_the_next_stick() {
         assert_eq!(f.slots[k].written.is_none(), flips);
         assert_eq!((f.all_written(), f.keeps(key)), (!flips, flips));
         if !flips {
-            assert_eq!(d.stick.file(SHEET).as_deref(), Some(&b"%PDF"[..]));
+            assert_eq!(d.stick.file(SHEET).as_deref(), Some(SHEET.as_bytes()));
         }
     }
 }
@@ -235,7 +304,6 @@ fn names(all: &[&str]) -> Vec<Text> {
 /// Owner: app
 #[test]
 fn each_file_goes_to_the_stick_the_plan_names() {
-    const SEED: &str = "savings-9a6a2580-words.txt";
     let sheet = |mut map: Vec<Holds>| {
         map[2].1.push(What::Sheet);
         map
@@ -310,4 +378,66 @@ fn a_stick_with_nothing_to_write_is_refused() {
     let view = TestView::device();
     let sent = f.sends(k.expect("its slot"), &view.ctx().view);
     assert!(matches!(sent, Err(Problem::Nothing)));
+}
+
+/// A backup on the stick of files alone, which carries seed 2's words, made and at Write.
+fn seeds_stick_left() -> (BackupFlow, usize) {
+    let mut f = past_the_lock(|h| {
+        let mut map = plan(&[], &[]);
+        map.push((At::Files, vec![words()]));
+        h.answers = answers(map);
+        h.seed_files = names(&[SEED]);
+    });
+    f.sealing.push(home());
+    f.slots[0].written = Some(on_stick(&["home.kdbx"]));
+    let k = f.slots.iter().position(|s| s.target == Target::Files);
+    (f, k.expect("the stick of files"))
+}
+
+/// Invariant: A seed's file goes to its stick only while the Outbox holds it as a secret; once written, what the flow keeps over a lock has no hash of it, and at Done every file the backup wrote, its vault among them, moves to Files, and no other file does.
+/// Regression: The words of a seed stayed in the Outbox after the backup was done, so every later lock carried them on, and their hash was kept beside.
+/// Owner: app
+#[test]
+fn a_seeds_file_leaves_nothing_behind() {
+    let (mut f, k) = seeds_stick_left();
+    let plain = TestView::device().with_outbox_named(SEED);
+    let refused = f.sends(k, &plain.ctx().view);
+    assert!(matches!(refused, Err(Problem::Replaced(n)) if n.as_str() == SEED));
+
+    let mut stick = Fixture::fat("s1", "USB", &[]);
+    let view = TestView::device()
+        .with_outbox_named("other.pdf")
+        .with_outbox_named("home.kdbx")
+        .with_outbox_named(SEED)
+        .with_secret_file(SEED)
+        .with_sticks(vec![stick.info()]);
+    let cx = view.ctx();
+    let mut d = Desk {
+        stick,
+        outbox: vec![(SEED, SEED.as_bytes().to_vec())],
+    };
+    d.notice(&mut f, &cx);
+    let fx = f.confirm_stick(&cx);
+    d.run(&mut f, fx, &cx);
+    assert_eq!(d.stick.file(SEED).as_deref(), Some(SEED.as_bytes()));
+    let wrote = f.slots[k].written.as_ref().map(|w| w.files.clone());
+    assert_eq!(wrote, Some(vec![(Text::of(SEED), [0; 32])]));
+    assert!(f.all_written());
+
+    let named = |id| {
+        let mut out = cx.view.session.outbox().iter();
+        out.find(|x| x.id == id).map(|x| x.name.as_str().to_owned())
+    };
+    let Ok(fx) = f.forward(&cx) else {
+        panic!("every stick is written: on to Done");
+    };
+    assert_eq!(f.step, Step::Done);
+    let moved: Vec<_> = (seen(fx).changes.into_iter().map(|c| changed(c).0))
+        .map(|c| match c {
+            AnyChange::Session(session::Change::ToFiles(session::ToFiles(id))) => named(id),
+            _ => None,
+        })
+        .collect();
+    let want = ["home.kdbx", SEED].map(|n| Some(n.to_owned()));
+    assert_eq!(moved, want);
 }
