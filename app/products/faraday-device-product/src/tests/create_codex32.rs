@@ -74,10 +74,6 @@ fn wheel_beside(run: &mut Run, size: (u16, u16, u16), press: &Press) {
     }
 }
 
-fn shows(run: &Run, want: &str) -> bool {
-    run.texts().iter().any(|t| t.contains(want))
-}
-
 fn tap(run: &mut Run, press: &Press) {
     run.touch(press);
     run.rest();
