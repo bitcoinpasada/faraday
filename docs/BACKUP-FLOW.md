@@ -1397,6 +1397,10 @@ itself put into that vault. Refused, with the plan left as it was:
   of another wallet ("Another wallet in Vault {n} uses this key; take it
   out from the vault's contents"): a hidden wallet on the same words with
   a passphrase kept apart cannot be told from the records;
+- taking a seed, or its passphrase, off the last place of the plan that
+  keeps it, whether or not its key is still held ("This is the last place
+  that keeps this seed or passphrase; move it to another vault instead"),
+  as Make the checklist refuses such a plan before the lock;
 - any change while a stick is being written.
 
 A key made here is released only when the sticks actually written hold

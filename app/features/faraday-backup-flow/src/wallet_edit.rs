@@ -28,6 +28,8 @@ pub enum Stays {
     WasThere(usize),
     /// It takes out of this vault of the plan a key another wallet there uses.
     OtherWallet(usize),
+    /// It takes a seed or its passphrase off the last place that keeps it.
+    Nowhere,
     /// The backup is finished: its plan is what was written.
     Done,
 }
@@ -169,6 +171,12 @@ impl BackupFlow {
         if let Err(why) = self.plan_kept(&kept.1, &sticks, (&shape, to, &now)) {
             (self.plan, self.slots) = kept;
             return Err(why);
+        }
+        // As Make the checklist asks before the lock, and not of a held key alone.
+        let nowhere = |m: &Mapped, s| faraday_plan::kept_nowhere_on(&shape, m, &[s]).is_some();
+        if (0..shape.seeds.len()).any(|s| nowhere(&now, s) && !nowhere(&was, s)) {
+            (self.plan, self.slots) = kept;
+            return Err(Stays::Nowhere);
         }
         // What stopped the last copy, and what a vault was last sealed without, are of the plan
         // before.

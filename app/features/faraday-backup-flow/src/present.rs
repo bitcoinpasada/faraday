@@ -71,6 +71,7 @@ impl Worded for Said {
                     Stays::KeyWaits => Line::Fixed(s.backup_flow_held_stays),
                     Stays::WasThere(v) => of(s.backup_flow_held_before, v),
                     Stays::OtherWallet(v) => of(s.backup_flow_other_wallet_key, v),
+                    Stays::Nowhere => Line::Fixed(s.backup_flow_nowhere_stays),
                     Stays::Done => Line::Fixed(s.backup_flow_done_stays),
                 }
             }

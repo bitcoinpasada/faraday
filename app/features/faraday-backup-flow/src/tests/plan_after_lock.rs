@@ -206,6 +206,19 @@ fn a_vault_whose_contents_change_is_written_again() {
     assert!(f.slots[0].written.is_none() && !f.vault_sealed(0));
 }
 
+/// Invariant: After the lock a seed is not taken off the last place that keeps it, whether or not its key is still held: the change is refused in words and the plan stays; moved to another vault it is taken.
+/// Regression: Only a key still held was asked about, so the last copy of any other could be taken off the plan and the backup ended as done with the seed nowhere.
+/// Owner: app
+#[test]
+fn the_last_copy_of_a_seed_stays_in_the_plan() {
+    let gone = || vault_holding(vec![What::Wallet]);
+    stays(past_the_lock(|_| ()), gone(), Stays::Nowhere);
+    let mut moved = gone();
+    moved.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+    moved.push((At::Vault(1), vec![What::Seed(0)]));
+    assert!(change(&mut past_the_lock(|_| ()), moved).is_empty());
+}
+
 /// Invariant: A change of what is on paper is refused after the lock.
 /// Regression: The plan said paper the person never made, or no longer said the paper they had.
 /// Owner: app

@@ -70,6 +70,9 @@ macro_rules! words_vm_names {
     /// An edit after the lock refused: the vault held this before the
     /// flow. The vault.
     backup_flow_held_before: "Vault {} held this before; take it out from the vault's contents",
+    /// An edit after the lock refused: nothing else in the plan keeps the seed or the passphrase it
+    /// takes away.
+    backup_flow_nowhere_stays: "This is the last place that keeps this seed or passphrase; move it to another vault instead",
     /// An edit of the plan refused: every stick of the backup is written.
     backup_flow_done_stays: "This backup is finished; Back up again to change its plan",
     /// An edit after the lock refused: another wallet in the vault uses
