@@ -729,7 +729,7 @@ fn a_krux_code_is_on_its_stick(beside: bool) {
 }
 
 /// Invariant: A Krux code whose files were deleted while another code of the same key is in Files goes in the Outbox again at Lock and write under free names, and its stick is written with those files, which open to the seed.
-/// Regression: The stick was handed the names the code's files were asked for and not those they were given: past the lock the older code of that name was found in their place, the stick was refused at every try, and only Cancel of the whole backup was left.
+/// Regression: The stick was handed the names the code's files were asked for and not those they were given: past the lock no file of those names was the code's, the stick was refused at every try, and only Cancel of the whole backup was left.
 /// Owner: app
 #[test]
 fn a_krux_code_put_in_again_beside_an_older_one_is_on_its_stick() {
