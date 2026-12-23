@@ -312,6 +312,8 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
             before: vec![Text::of("before")],
             others: vec![Text::of("other")],
         }],
+        public: vec![Text::of("savings-backup.pdf")],
+        seed_files: vec![Text::of("seed-words.txt")],
         printed: true,
         shown: false,
         envelopes: true,
@@ -343,6 +345,8 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
     assert_eq!((vault.number, vault.id), (1, [7; 32]));
     assert_eq!(vault.file.as_str(), "v.fvault");
     assert!(vault.before == [Text::of("before")] && vault.others == [Text::of("other")]);
+    assert!(to.public == [Text::of("savings-backup.pdf")]);
+    assert!(to.seed_files == [Text::of("seed-words.txt")]);
     let marks = faraday_backup_flow::Marked {
         printed: true,
         shown: false,

@@ -22,6 +22,7 @@ mod back_up_key;
 mod codex32_set;
 // The Krux code on Paper presses the container's Continue, as the quick paper backup's tests do.
 mod files_made;
+mod files_on_sticks;
 mod handover;
 mod held_in_part;
 #[cfg(test)]
@@ -75,6 +76,7 @@ pub(crate) struct Held {
     held_key: Option<faraday_bip::keys::Fingerprint>,
     waiting: Vec<session::WaitingItem>,
     name: Text,
+    outbox: Vec<session::FileView>,
 }
 
 impl Held {
@@ -82,6 +84,22 @@ impl Held {
     pub(crate) fn with_first_key(mut self) -> Held {
         self.held_key = self.keys.all().next().map(|k| k.fingerprint);
         self
+    }
+
+    /// The files of the Outbox, each by its number and name: the same number is the same file.
+    pub(crate) fn put_out(&mut self, files: &[(u32, &str)]) {
+        let file = |&(id, name): &(u32, &str)| session::FileView {
+            id: faraday_kernel::FileId::minted(id),
+            name: Text::of(name),
+            kind: session::FileKind::Other,
+            secret: false,
+        };
+        self.outbox = files.iter().map(file).collect();
+    }
+
+    /// The first wallet given another name.
+    pub(crate) fn rename_wallet(&mut self, name: &str) {
+        self.wallets[0].name = Text::of(name);
     }
 
     /// The session's keys.
@@ -106,6 +124,7 @@ impl Held {
             held_key: None,
             waiting: Vec::new(),
             name: Text::of("Key"),
+            outbox: Vec::new(),
         }
     }
 }
@@ -141,7 +160,7 @@ impl session::Read for Held {
         &[]
     }
     fn outbox(&self) -> &[session::FileView] {
-        &[]
+        &self.outbox
     }
     fn seeded(&self) -> bool {
         false

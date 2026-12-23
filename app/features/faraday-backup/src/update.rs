@@ -51,6 +51,13 @@ pub enum Refusal {
     KeptNowhere(faraday_text::Text),
     /// A vault of the plan holds no seed.
     EmptyVault,
+    /// The plan keeps this file on a stick and Faraday does not write it there yet: the file as the
+    /// plan names it.
+    FileNotWritten(faraday_text::Text),
+    /// A stick of the plan carries nothing.
+    EmptyStick,
+    /// The plan keeps this file of a seed on the stick of files and the seed's key is not loaded.
+    FileNeedsKey(faraday_text::Text),
     /// The key has a set of Seed XOR parts and the plan has no old set it could keep, or no
     /// room for another: new parts are not made until some old parts are destroyed.
     NoMoreOldParts,
@@ -254,6 +261,9 @@ impl StepFlow for BackUp {
                 }
                 // Write to sticks' Continue (and Enter) is Lock and write.
                 if let Some(Item::Sticks) = item {
+                    // The files the plan asks for now, looked for again: an item whose file went,
+                    // or is not the plan's any more, is to do again.
+                    self.files_reread(cx);
                     return self.lock_and_write(cx);
                 }
                 // Make it and Make them are the sheets' and the public files' Continue (and
@@ -312,7 +322,7 @@ impl StepFlow for BackUp {
                 }
                 Some(item) if self.copy_onward(item) => Onward::Ready,
                 // Lock and write waits for every other item.
-                Some(Item::Sticks) => Onward::of(self.lock_refusal()),
+                Some(Item::Sticks) => Onward::of(self.lock_refusal(view)),
                 // Make it waits for the files being made.
                 Some(item @ (Item::Sheets | Item::PublicFiles | Item::SeedFiles))
                     if !self.rows().get(n).is_some_and(|r| r.done) =>
@@ -446,7 +456,9 @@ impl StepFlow for BackUp {
                     FlowFx::<BackUp>::none().out(Out::Leave(Ending::Left))
                 }
                 // The sheets' and the public files' items are done by what is in the Outbox.
-                session::Changed::FileCame(_) | session::Changed::FileGone(_) => {
+                session::Changed::FileCame(_)
+                | session::Changed::FileGone(_)
+                | session::Changed::Renamed => {
                     self.files_reread(cx);
                     FlowFx::<BackUp>::none()
                 }
@@ -950,6 +962,9 @@ impl BackUp {
         // A vault keeps the plan for the other key order: the plan made now would be lost.
         if self.other_order() {
             return Some(Refusal::OtherKeyOrder);
+        }
+        if let Some(why) = self.file_not_written() {
+            return Some(why);
         }
         if let Some(why) = self.kept_nowhere() {
             return Some(why);

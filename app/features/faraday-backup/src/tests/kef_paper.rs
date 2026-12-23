@@ -15,8 +15,7 @@ use crate::board::menu::Verb;
 use crate::board::{BoardPress, Chip, Thing, Zone};
 use crate::tests::{Pressing, Run, drawn, held, on, press_bar, press_drawn};
 use crate::tests_kef::{
-    asked, button, camera, checking, code, kef, on_the_code, on_the_code_at, open_check, route,
-    sealing,
+    asked, button, camera, checking, code, kef, on_the_code, open_check, route, sealing,
 };
 use crate::{KefMsg, Own, Press};
 
@@ -63,22 +62,37 @@ fn with_no_camera_a_code_on_paper_is_done_once_checked() {
     assert!(texts.iter().any(|t| t.contains(EN.kef_not_scanned)));
 }
 
-/// Change the plan from the open item: the code on a new stick moves onto the first place's Paper.
-fn onto_paper(state: &mut Run, cx: &Ctx<'_>) {
-    let _ = press_bar(state, cx, Pressing::Back);
-    let _ = press_drawn(state, cx, false, Pressing::Own(Press::ChangePlan));
+/// The code moved on the board from zone `from` to `to`.
+fn moved(state: &mut Run, cx: &Ctx<'_>, from: Zone, to: Zone) {
     for p in [
-        BoardPress::Menu(Chip::Placed(Zone::NewStick(0), Thing::Kef(0))),
+        BoardPress::Menu(Chip::Placed(from, Thing::Kef(0))),
         BoardPress::MenuVerb(Verb::Move),
-        BoardPress::MenuTo(Zone::Paper(0)),
+        BoardPress::MenuTo(to),
     ] {
         let _ = press_bar(state, cx, Pressing::Own(Press::Board(Box::new(p))));
     }
+}
+
+/// Change the plan from the open item: the code on the first place's Paper moves onto a new stick
+/// alone.
+fn onto_a_stick(state: &mut Run, cx: &Ctx<'_>) {
+    let _ = press_bar(state, cx, Pressing::Back);
+    let _ = press_drawn(state, cx, false, Pressing::Own(Press::ChangePlan));
+    moved(state, cx, Zone::Paper(0), Zone::NewStick(0));
+    assert!(
+        !state.inner().kef_on_paper(0),
+        "the code is on a stick alone"
+    );
+}
+
+/// The code on the new stick moves back onto the first place's Paper, and the checklist is made.
+fn onto_paper(state: &mut Run, cx: &Ctx<'_>) {
+    moved(state, cx, Zone::Files(0, 0), Zone::Paper(0));
     let _ = press_drawn(state, cx, false, Pressing::continue_hit());
     assert!(state.inner().kef_on_paper(0), "the code is on Paper now");
 }
 
-/// Invariant: A code checked while it was kept on a stick alone, then put on Paper by Change the plan, is to check again where a camera is listed (its drawn copy is yet to be scanned), and stays done where none is.
+/// Invariant: A code checked by its passphrase alone and then kept on a stick alone, once put on Paper by Change the plan, is to check again where a camera is listed (its drawn copy is yet to be scanned), and stays done where none is.
 /// Regression: A code checked by passphrase while kept only on a stick stayed Checked once put on Paper with a camera listed, although its drawn copy was never scanned (main 8e4ad5d5a).
 /// Owner: app
 #[test]
@@ -90,12 +104,16 @@ fn a_code_put_on_paper_after_its_check_waits_for_its_scan_where_a_camera_is_list
             TestView::device()
         };
         let held = held("Spending", true, 0).with_first_key();
-        let cx = on(&view, &held);
-        let mut state = on_the_code_at(&cx, Zone::NewStick(0));
+        // Checked by its passphrase, with no camera listed yet.
+        let bare = TestView::device();
+        let cx = on(&bare, &held);
+        let mut state = on_the_code(&cx);
         made(&mut state, &cx);
         checking(&mut state, &cx, PASS);
         checked(&mut state, &cx);
-        assert!(done(&state), "checked on a stick alone");
+        assert!(done(&state), "checked by its passphrase alone");
+        onto_a_stick(&mut state, &cx);
+        let cx = on(&view, &held);
         onto_paper(&mut state, &cx);
         assert_eq!(
             done(&state),

@@ -136,7 +136,7 @@ pub(super) fn save_into(
 
 /// The envelopes made ready, then Lock and write, its question to the vaults answered `answer`:
 /// what is handed over, or how many lines say why not.
-fn lock_and_write(
+pub(super) fn lock_and_write(
     state: &mut Run,
     answer: Result<(), LockRefused>,
     cx: &Ctx<'_>,

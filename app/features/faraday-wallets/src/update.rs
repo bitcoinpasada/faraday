@@ -501,6 +501,7 @@ impl Feature for Wallets {
                     backups(state, cx);
                 }
                 session::Changed::Held(_)
+                | session::Changed::Renamed
                 | session::Changed::HeldReleased(_)
                 | session::Changed::FileCame(_)
                 | session::Changed::FileGone(_)

@@ -39,15 +39,16 @@ fn name(wallet: &str, fp: Fingerprint, end: &str) -> Text {
     ))
 }
 
-/// Whether the Outbox holds a file of seed `fp` of wallet `wallet` as a secret.
-fn out(view: &View<'_>, wallet: &str, fp: Fingerprint) -> bool {
+/// The files of seed `fp` of wallet `wallet` the Outbox holds as secrets, by name.
+fn out(view: &View<'_>, wallet: &str, fp: Fingerprint) -> Vec<Text> {
     let outbox = view.session.outbox();
-    ENDS.iter().any(|end| {
-        let n = name(wallet, fp, end);
-        outbox
-            .iter()
-            .any(|f| f.secret && f.name.as_str() == n.as_str())
-    })
+    let names = ENDS.iter().map(|end| name(wallet, fp, end));
+    names
+        .filter(|n| {
+            let mut files = outbox.iter();
+            files.any(|f| f.secret && f.name.as_str() == n.as_str())
+        })
+        .collect()
 }
 
 impl BackUp {
@@ -63,23 +64,23 @@ impl BackUp {
     }
 
     /// The wallet's name, where it is loaded.
-    fn wallet_name<'v>(&self, view: &'v View<'_>) -> Option<&'v Text> {
+    pub(crate) fn wallet_name<'v>(&self, view: &'v View<'_>) -> Option<&'v Text> {
         self.wallet()
             .and_then(|id| view.session.wallet(id))
             .map(|w| &w.name)
     }
 
-    /// Whether every seed the item asks a file of has one in the Outbox.
-    pub(crate) fn seed_files_out(&self, view: &View<'_>) -> bool {
-        let Some(wallet) = self.wallet_name(view) else {
-            return false;
-        };
+    /// The names of the files in the Outbox of the seeds the item asks a file of; none while one of
+    /// them has none.
+    pub(crate) fn seed_files_out(&self, view: &View<'_>) -> Option<Vec<Text>> {
+        let wallet = self.wallet_name(view)?;
         let seeds = self.seeds_as_files();
-        !seeds.is_empty()
-            && seeds.iter().all(|&i| {
-                self.fingerprint_of(i)
-                    .is_some_and(|fp| out(view, wallet.as_str(), fp))
-            })
+        let files = seeds.iter().map(|&i| {
+            let files = out(view, wallet.as_str(), self.fingerprint_of(i)?);
+            (!files.is_empty()).then_some(files)
+        });
+        let files = files.collect::<Option<Vec<_>>>()?;
+        (!files.is_empty()).then(|| files.into_iter().flatten().collect())
     }
 
     /// **Make** on the seeds' files: the first seed whose file is not out yet, offered to the
@@ -94,7 +95,7 @@ impl BackUp {
             .ok_or(Refusal::NoWallet)?;
         let next = self.seeds_as_files().into_iter().find(|&i| {
             self.fingerprint_of(i)
-                .is_some_and(|fp| !out(&cx.view, wallet.name.as_str(), fp))
+                .is_some_and(|fp| out(&cx.view, wallet.name.as_str(), fp).is_empty())
         });
         let Some(out) = next.and_then(|i| self.seed_out(i, cx)) else {
             return Ok(FlowFx::<BackUp>::none());

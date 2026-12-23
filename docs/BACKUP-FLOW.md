@@ -683,6 +683,23 @@ and matched. A write made on the stick visit page does not count
   each key that was here in this backup, loaded now or not: at Make the
   checklist, at Lock and write and before a checklist ends, with the same
   words, as a key may come or go in between.
+- **A file on a stick is written there, or the plan stops before the
+  lock.** The sheets, the public files and the seeds' files of an older
+  plan's stick of files are handed over by name, as the plan asks for
+  them at that moment (`files_out`: made for these answers, this wallet's
+  name and the keys loaded, and in the Outbox unchanged), and each goes to
+  the one stick the plan names for it and to no other. A file the plan
+  keeps on a stick at a place (a seed's words, SeedQR or passphrase, a
+  codex32 string, a Krux code, the description, a share, the software's
+  own file) is not made on next yet (§17.12 item 6): Make the checklist and
+  **Lock and write** refuse it, naming the file. Past the lock the flow
+  asks again: a stick owed a file, one whose file is gone, one whose seed's
+  file is no longer marked a secret and one with nothing to write are
+  refused with the reason and never read written, in a line kept over a
+  lock either, and no key is let go while the plan is owed a file. At Done
+  every file written moves from the Outbox to Files, the vaults with them:
+  the next lock drops a seed's file there, and a copy deleted off its stick
+  is written again from there.
 - **What a vault may not hold** (`vault_bars`). Save into is refused, and
   the item and Lock and write with it, for an open vault that holds a seed
   or a passphrase only another vault of the plan is to hold ("Home holds
@@ -1267,6 +1284,8 @@ filled, sealed and written (§10.2), in a round of the flow
   again", which is the way on.
 - Then the flow goes on to its lock and writes those vaults' sticks
   again. A lock during the round resumes on its Vaults card (§9).
+- The public files stay on the stick Lock and write gave them, as on
+  `main`, though such a change can move the stick the plan names for them.
 - The checklist's items done by their files (the sheets or shares, the
   public files, the seeds' files) at Lock and write are kept with the
   person's marks: Back up opened again after the lock reads them done. Not

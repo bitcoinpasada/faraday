@@ -208,6 +208,18 @@ macro_rules! words_vm_names {
     /// A file written to a stick did not read back, twice
     /// (`docs/BACKUP-FLOW.md` §17.12 item 10): the file, the stick.
     backup_flow_no_read_back: "{} did not read back from {}; try another stick",
+    /// Problem in the backup flow: the plan keeps a file on the stick that was not made. The file,
+    /// the stick.
+    backup_flow_owes: "This plan keeps {} on {}, and it was not made. Nothing was written",
+    /// The same for the wallet's public files. `{}`: the stick.
+    backup_flow_owes_public: "This plan keeps the public files on {}, and they were not made. Nothing was written",
+    /// Problem in the backup flow: a file the stick is to carry left Files. `{}`: its name.
+    backup_flow_file_gone: "{} is no longer in Files. Nothing was written",
+    /// Problem in the backup flow: the file of this name in Files is no seed's file, which the backup
+    /// was handed at Lock and write. `{}`: its name.
+    backup_flow_replaced: "{} in Files is not the file this backup made. Nothing was written",
+    /// Problem in the backup flow: there is no file to write to the stick. `{}`: the stick.
+    backup_flow_nothing: "There is nothing to write to {}. Nothing was counted",
     /// Problem in the backup flow: the name-taken sheet was answered with
     /// Cancel. `{}`: the vault's file name.
     backup_flow_name_taken: "{} was not written. Its name is taken",
