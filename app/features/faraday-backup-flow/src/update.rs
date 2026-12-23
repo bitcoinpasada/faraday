@@ -416,6 +416,7 @@ impl StepFlow for BackupFlow {
             } => return self.hashed(stick, name, bytes, sha, cx),
             Own::Wrote { stick, name, how } => return self.wrote(stick, name, how, cx),
             Own::ReadBack { stick, name, bytes } => return self.read_back(stick, name, bytes, cx),
+            Own::CodesBack { stick, name, read } => return self.codes_back(stick, name, read, cx),
             Own::BackChecked { stick, name, same } => {
                 return self.back_checked(stick, name, same, cx);
             }
@@ -580,6 +581,7 @@ impl StepFlow for BackupFlow {
             | Own::Hashed { .. }
             | Own::Wrote { .. }
             | Own::ReadBack { .. }
+            | Own::CodesBack { .. }
             | Own::BackChecked { .. }
             | Own::SaveBeside
             | Own::Released
@@ -797,6 +799,7 @@ fn gated(m: &Own) -> Gated {
         | Own::Hashed { .. }
         | Own::Wrote { .. }
         | Own::ReadBack { .. }
+        | Own::CodesBack { .. }
         | Own::BackChecked { .. }
         | Own::SaveBeside
         | Own::UseBoot(_)

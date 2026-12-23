@@ -8,7 +8,7 @@ use faraday_kernel::shared::{AnyChange, vaults};
 use faraday_kernel::{Carried, FileId, StepFlow as _};
 use faraday_keys::vault::{OpenVaults, VaultId};
 use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing, form};
-use faraday_present::wallet_files::StickFile;
+use faraday_present::wallet_files::{ReadBack, StickFile};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
@@ -28,7 +28,7 @@ const SHEET: &str = "savings-backup.pdf";
 /// Seed 2's words file.
 const SEED: &str = "savings-9a6a2580-words.txt";
 
-fn file(form: KeyForm, seed: usize, piece: Piece, writing: Writing) -> What {
+pub(super) fn file(form: KeyForm, seed: usize, piece: Piece, writing: Writing) -> What {
     What::Written(faraday_plan::Written {
         form,
         seed,
@@ -50,7 +50,7 @@ fn words() -> What {
 
 /// Seed 1 and the description in Vault 1, on a stick at Place 1 with `beside` on it; seed 2 on paper
 /// at Place 2, with a stick of `files` there where there are any.
-fn plan(beside: &[What], files: &[What]) -> Vec<Holds> {
+pub(super) fn plan(beside: &[What], files: &[What]) -> Vec<Holds> {
     let mut stick = vec![What::VaultStick(0)];
     stick.extend(beside);
     let mut map = vec![
@@ -121,7 +121,7 @@ fn a_stick_owed_a_file_is_never_written() {
 }
 
 /// Vault 1 as its lock sealed it.
-fn home() -> Sealed {
+pub(super) fn home() -> Sealed {
     Sealed {
         vault: 0,
         name: Text::of("home.kdbx"),
@@ -131,7 +131,7 @@ fn home() -> Sealed {
 }
 
 /// What a stick was written with.
-fn on_stick(files: &[&str]) -> Written {
+pub(super) fn on_stick(files: &[&str]) -> Written {
     Written {
         stick: Text::new(),
         label: Text::of("USB"),
@@ -142,7 +142,7 @@ fn on_stick(files: &[&str]) -> Written {
 }
 
 /// The flow after another lock.
-fn locked_again(mut f: BackupFlow) -> BackupFlow {
+pub(super) fn locked_again(mut f: BackupFlow) -> BackupFlow {
     let view = TestView::device();
     let mut carried = Carried::empty();
     f.carry(&mut carried);
@@ -551,11 +551,13 @@ fn another_file_under_the_name_is_not_written() {
 }
 
 const TEXT: &str = "savings-descriptor.txt";
-const PICTURE: &str = "savings-descriptor.png";
+pub(super) const PICTURE: &str = "savings-descriptor.png";
+/// What the picture's code holds.
+pub(super) const CODE: &[u8] = b"the savings' descriptor";
 
 /// The description as text beside Vault 1, and its picture on a stick of its own at Place 2, handed over
 /// as the `made` files; the stick of the vault is written.
-fn description_on_sticks(made: &[(What, &str)]) -> (BackupFlow, usize, Fingerprint) {
+pub(super) fn description_on_sticks(made: &[(What, &str)]) -> (BackupFlow, usize, Fingerprint) {
     let key = "b2e35a7d".parse().expect("a fingerprint");
     let mut f = past_the_lock(|h| {
         let on = [form::TEXT, form::QR].map(What::WalletFile);
@@ -566,6 +568,7 @@ fn description_on_sticks(made: &[(What, &str)]) -> (BackupFlow, usize, Fingerpri
                 what: *what,
                 name: Text::of(name),
                 sha: Some(sha(name.as_bytes())),
+                reads: (*name == PICTURE).then(|| ReadBack::Codes(sha(CODE))),
             })
             .collect();
         h.held = vec![key];
@@ -593,6 +596,7 @@ fn a_file_at_a_place_goes_to_its_own_stick() {
     let on: Vec<_> = f.slots.iter().map(|s| s.files.clone()).collect();
     assert_eq!(on, [names(&[TEXT]), names(&[PICTURE])]);
     let mut stick = Fixture::fat("s1", "USB", &[]);
+    stick.codes = vec![vec![CODE.to_vec()]];
     let view = TestView::device()
         .with_outbox_named(PICTURE)
         .with_sticks(vec![stick.info()]);

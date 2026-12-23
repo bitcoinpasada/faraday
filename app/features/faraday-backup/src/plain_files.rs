@@ -10,12 +10,12 @@
 
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::Fingerprint;
-use faraday_kernel::session::Consent;
+use faraday_kernel::session::{Admit, Consent, PutOutbox};
 use faraday_kernel::{Ctx, FlowFx, WalletId};
 use faraday_keys::{Part, Reveal, fp_text};
 use faraday_plan::{Answers, At, Mapped, What};
 use faraday_port::bytes::Bytes;
-use faraday_present::wallet_files::{seed_stick_name, seedqr_png};
+use faraday_present::wallet_files::{ReadBack, seed_stick_name, seedqr_png};
 use faraday_text::Text;
 
 use crate::board::BoardPress;
@@ -234,7 +234,11 @@ impl BackUp {
     /// Costs, for a SeedQR, a parse of the words, a QR encoding and a PNG; a hash of the file. The file
     /// of a seed that `what` is, with its name and what the hold held for it lets it out with (`main`'s
     /// `seed_stick_bytes`); none without that hold, or where the key has no such part.
-    pub(crate) fn plain_file(&self, what: What, cx: &Ctx<'_>) -> Option<(Text, Bytes, Consent)> {
+    pub(crate) fn plain_file(
+        &self,
+        what: What,
+        cx: &Ctx<'_>,
+    ) -> Option<(PutOutbox, Option<ReadBack>)> {
         let file = self.held_for(what)?;
         let hold = self.plain_hold(&file)?;
         let keys = cx.view.session.keys();
@@ -257,6 +261,12 @@ impl BackUp {
             }
         };
         let consent = Consent::held(cx.compute, hold, bytes.expose().as_slice());
-        Some((seed_stick_name(what, &fp)?, bytes, consent))
+        let put = PutOutbox {
+            name: seed_stick_name(what, &fp)?,
+            bytes,
+            admit: Admit::Held(consent),
+        };
+        let reads = (file.form == Form::SeedQr).then_some(ReadBack::Seed(fp));
+        Some((put, reads))
     }
 }

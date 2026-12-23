@@ -282,6 +282,7 @@ fn stick_file() -> faraday_present::wallet_files::StickFile {
         what: faraday_plan::What::WalletFile(1),
         name: Text::of("savings-descriptor.txt"),
         sha: Some([6; 32]),
+        reads: None,
     }
 }
 

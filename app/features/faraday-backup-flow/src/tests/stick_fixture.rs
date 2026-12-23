@@ -9,8 +9,9 @@ use faraday_fat::{Region, format32};
 use faraday_kernel::session::{self, FileView};
 use faraday_kernel::shared::{AnyChange, Done};
 use faraday_kernel::{Ctx, FlowFx, FlowMsg, StepFlow};
+use faraday_port::bytes::Bytes;
 use faraday_port::storage::{
-    OnTaken, Room, Sha256, StickId, StickInfo, StickMake, StorageAnswer, StorageAsk, Written,
+    Codes, OnTaken, Room, Sha256, StickId, StickInfo, StickMake, StorageAnswer, StorageAsk, Written,
 };
 use faraday_port::{Answer, Ask, Failure};
 use faraday_text::Text;
@@ -40,6 +41,8 @@ pub(crate) struct Fixture {
     pub(crate) read_only: bool,
     /// A file read back has its first byte changed.
     pub(crate) flips: bool,
+    /// What the codes of its pictures read as, a picture read at a time; none once they run out.
+    pub(crate) codes: Vec<Vec<Vec<u8>>>,
     /// How many writes it has room for.
     takes: usize,
     /// The names it was asked to write, in order.
@@ -67,6 +70,7 @@ impl Fixture {
             volume: Some(volume),
             read_only: false,
             flips: false,
+            codes: Vec::new(),
             takes: usize::MAX,
             writes: Vec::new(),
         }
@@ -81,6 +85,7 @@ impl Fixture {
             volume: None,
             read_only: false,
             flips: false,
+            codes: Vec::new(),
             takes: usize::MAX,
             writes: Vec::new(),
         }
@@ -140,6 +145,15 @@ impl Fixture {
         self.volume.as_mut()?.read(name, u32::MAX).ok()
     }
 
+    /// A file read back, its first byte changed on a stick that flips.
+    fn read(&mut self, name: &str) -> Result<Bytes, Failure> {
+        let mut bytes = self.file(name).ok_or(Failure::Gone)?;
+        if let Some(first) = bytes.first_mut().filter(|_| self.flips) {
+            *first ^= 0xff;
+        }
+        Ok(Secret::new(bytes))
+    }
+
     /// A storage ask answered as the disk process answers it.
     pub(crate) fn answer(&mut self, ask: Ask) -> Answer {
         let Ask::Storage(ask) = ask else {
@@ -153,23 +167,28 @@ impl Fixture {
                     .map_err(|_| Failure::Adapter),
                 None => Err(Failure::NotFat),
             }),
-            StorageAsk::Read { name, .. } => StorageAnswer::Read(match self.file(&name) {
-                Some(mut b) => {
-                    if self.flips && !b.is_empty() {
-                        b[0] ^= 0xff;
-                    }
-                    Ok(Secret::new(b))
-                }
-                None => Err(Failure::Gone),
-            }),
+            StorageAsk::Read { name, .. } => StorageAnswer::Read(self.read(&name)),
+            StorageAsk::ReadCodes { name, .. } => {
+                let codes = (!self.codes.is_empty()).then(|| self.codes.remove(0));
+                StorageAnswer::Codes(self.read(&name).map(|picture| Codes {
+                    picture,
+                    codes: codes.into_iter().flatten().map(Secret::new).collect(),
+                }))
+            }
             StorageAsk::Write {
                 name,
                 bytes,
                 copies,
                 on_taken,
+                replace,
                 ..
             } => {
                 self.writes.push((name.as_str().to_string(), on_taken));
+                // A file that is no vault goes over whatever has its name where it is to replace.
+                let copies = match (replace && on_taken == OnTaken::Beside, self.file(&name)) {
+                    (true, Some(there)) => vec![Sha256(sha(&there))],
+                    _ => copies,
+                };
                 StorageAnswer::Written(self.write(&name, bytes.expose(), &copies, on_taken))
             }
             _ => panic!("the flow asked the stick for something else"),

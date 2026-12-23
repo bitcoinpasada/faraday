@@ -23,4 +23,4 @@ pub use kind::{CodeRow, MORE, OFFERED, PublicFile, offers};
 pub use pictures::{Codes, Picture, part_line, pictures, pngs, specter_diy_parts, wallet_label};
 pub use seed::{seed_stick_name, seedqr_png};
 pub use sheets::{Built, vault_shares};
-pub use stick::{OnStick, StickFile, on_stick};
+pub use stick::{OnStick, ReadBack, StickFile, on_stick};

@@ -109,7 +109,6 @@ pub(crate) fn writing(held: Vec<(Text, Bytes)>) -> Writing {
         plain: Vec::new(),
         retried: Vec::new(),
         aliases: Vec::new(),
-        qr: Vec::new(),
         vaults_open: Vec::new(),
         held,
         label: t("A"),

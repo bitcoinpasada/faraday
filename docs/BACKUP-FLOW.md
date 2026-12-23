@@ -710,7 +710,14 @@ and matched. A write made on the stick visit page does not count
   file or sheet goes over with its SHA-256, kept over a lock, and other
   bytes under its name are refused too; made again on the wallet's own
   Public files, which past the lock makes with the plan's answers (as many
-  keys left off each split sheet), it is the plan's from then on. At Done
+  keys left off each split sheet), it is the plan's from then on. A
+  picture kept on a stick at a place is read back off it decoded, as
+  §17.13 item 7 has it: what each must read as (`ReadBack`: a public one's
+  SHA-256 of what its code holds, a SeedQR's key by its fingerprint) goes
+  over with the files and is kept over a lock. One that does not read is
+  written once more over itself, under the name it was written as. A
+  picture on the stick of files or of the public files is compared by its
+  bytes alone, as on main. At Done
   every file written moves from the Outbox to Files, the vaults with them,
   each in place of older copies of the same vault there:
   the next lock drops a seed's file there, and a copy deleted off its stick

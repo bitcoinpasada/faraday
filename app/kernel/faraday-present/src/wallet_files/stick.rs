@@ -4,6 +4,7 @@
 //! all, so that a plan is locked only with every file it names.
 
 use faraday_crypto::work::Compute;
+use faraday_kernel::Public;
 use faraday_plan::{What, form};
 use faraday_port::Text;
 use faraday_port::bytes::Bytes;
@@ -14,6 +15,19 @@ use super::kind::PublicFile;
 use super::pictures::{Codes, Picture, pngs};
 use super::sheets::Built;
 
+/// What a picture written to a stick must read back as (`docs/BACKUP-FLOW.md` §17.12 item 10).
+/// Nothing in it is worked out from a seed or a passphrase.
+#[derive(Public, PartialEq, Eq)]
+pub enum ReadBack {
+    /// A public picture: the SHA-256 of what its codes hold.
+    Codes([u8; 32]),
+    /// The SeedQR of the seed with this fingerprint (as text).
+    Seed(Text),
+    /// The Codex32QR at this share index (a bech32 character) of the set of the key with this
+    /// fingerprint (as text).
+    Codex32(Text, u8),
+}
+
 /// A file made for a stick at a place, as Lock and write hands it to the wallet's backup flow.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StickFile {
@@ -23,6 +37,8 @@ pub struct StickFile {
     pub name: Text,
     /// Its SHA-256, by which it is known past the lock; none for a secret, of which no hash is kept.
     pub sha: Option<[u8; 32]>,
+    /// What its codes must read back as, where it is a picture.
+    pub reads: Option<ReadBack>,
 }
 
 /// The files one thing of the plan is made as.
@@ -32,6 +48,8 @@ pub struct OnStick {
     pub texts: Vec<(Text, Bytes)>,
     /// Its picture, by name: several are the parts of one text and go out together.
     pub pictures: Vec<(Text, Bytes)>,
+    /// What the codes of each of `pictures` must read back as, in their order.
+    pub reads: Vec<ReadBack>,
 }
 
 /// Costs what `made` costs of the files `what` is, and for a picture its codes and PNGs. The files
@@ -83,15 +101,21 @@ fn texts(made: FilesMade, take: impl Fn(&str) -> bool) -> Option<OnStick> {
     let texts: Vec<_> = files.map(|(n, b)| (Text::of(&n), Bytes::new(b))).collect();
     (!texts.is_empty()).then(|| OnStick {
         texts,
-        pictures: Vec::new(),
+        ..OnStick::default()
     })
 }
 
-/// The files of picture `p`; none where its text makes no code.
+/// The files of picture `p`, with what each must read back as; none where its text makes no code.
 fn pictures(c: &Compute, p: &Picture) -> Option<OnStick> {
     let pictures = pngs(c, p);
-    (!pictures.is_empty()).then(|| OnStick {
-        texts: Vec::new(),
+    let held = p.codes.payloads();
+    if pictures.is_empty() || held.len() != pictures.len() {
+        return None;
+    }
+    let sha = |held: &Vec<u8>| ReadBack::Codes(faraday_crypto::sha256_whole(c, held));
+    Some(OnStick {
         pictures,
+        reads: held.iter().map(sha).collect(),
+        ..OnStick::default()
     })
 }

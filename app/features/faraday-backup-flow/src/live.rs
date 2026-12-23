@@ -159,10 +159,6 @@ pub struct Writing {
     /// A name a file was sent again under, with the name the flow meant it under.
     #[lock(session)]
     pub(crate) aliases: Vec<(Text, Text)>,
-    /// Pictures written whose codes are being read back: the name written as, the name meant, and
-    /// the file's SHA-256.
-    #[lock(session)]
-    pub(crate) qr: Vec<(Text, Text, [u8; 32])>,
     /// The vault files sent and not yet written.
     #[lock(session)]
     pub(crate) vaults_open: Vec<Text>,

@@ -69,7 +69,7 @@ pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_s
 pub use state::State;
 pub use sticks::{Bound, Confirm, Pick, Problem, Sealed, Slot, Subject, VaultRead, Written};
 pub use update::{Answer, Refusal};
-pub use wallet::{Again, ReadBack, SeedKept, ShapeKept, WalletPart};
+pub use wallet::{Again, SeedKept, ShapeKept, WalletPart};
 pub use wallet_edit::Stays;
 pub use write::{READ_BACK, Sending, Taken, Taking, WRITE};
 

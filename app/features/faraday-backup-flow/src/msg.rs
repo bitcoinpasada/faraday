@@ -6,7 +6,7 @@ use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Typed;
-use faraday_port::storage::StickId;
+use faraday_port::storage::{Codes, StickId};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -201,6 +201,17 @@ pub enum Own {
         name: Text,
         /// Its bytes.
         bytes: Option<Bytes>,
+    },
+    /// A picture read back off the stick after its write, with what its codes hold; `None` where it did
+    /// not read.
+    #[withheld]
+    CodesBack {
+        /// The stick's id.
+        stick: Text,
+        /// The name it was written as.
+        name: Text,
+        /// Its bytes and its codes.
+        read: Option<Codes>,
     },
     /// The read back job's answer: whether the file read back is the one written.
     BackChecked {

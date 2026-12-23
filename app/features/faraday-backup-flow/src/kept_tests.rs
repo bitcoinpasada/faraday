@@ -8,6 +8,7 @@ use faraday_plan::Answers;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::Carry;
 use faraday_port::storage::StickMake;
+use faraday_present::wallet_files::ReadBack;
 use faraday_text::Text;
 
 use crate::BackupFlow;
@@ -17,7 +18,7 @@ use crate::kept::{self, KEPT, Kept};
 use crate::kind::{Kind, Step};
 use crate::plan::{PublicOn, Target, VaultPlan};
 use crate::sticks::{Bound, Confirm, Pick, Sealed, Slot, Subject, VaultRead, Written};
-use crate::wallet::{Again, OnStick, ReadBack, SeedKept, WalletPart};
+use crate::wallet::{Again, OnStick, SeedKept, WalletPart};
 
 fn t(s: &str) -> Text {
     Text::of(s)

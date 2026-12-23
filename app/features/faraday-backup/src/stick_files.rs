@@ -8,7 +8,9 @@ use faraday_kernel::session::{Admit, PublicFile, PutOutbox, PutOutboxParts, Remo
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Ticket};
 use faraday_plan::{At, What, is_file};
 use faraday_port::bytes::Bytes;
-use faraday_present::wallet_files::{OnStick, StickFile, inputs_of, on_stick, sheet_admit};
+use faraday_present::wallet_files::{
+    OnStick, ReadBack, StickFile, inputs_of, on_stick, sheet_admit,
+};
 use faraday_text::Text;
 
 use crate::{BackUp, Handover, Out, Own, Refusal};
@@ -76,10 +78,8 @@ impl BackUp {
         let software = &self.answers().software;
         let made = whats.into_iter().map(|what| {
             let made = if what.seed_stick_file_seed().is_some() {
-                self.plain_file(what, cx).map(|(name, bytes, held)| {
-                    let admit = Admit::Held(held);
-                    Made::Secret(PutOutbox { name, bytes, admit })
-                })
+                self.plain_file(what, cx)
+                    .map(|(put, reads)| Made::Secret(put, reads))
             } else {
                 on_stick(cx.compute, &inputs, what, software).map(Made::Public)
             };
@@ -107,21 +107,30 @@ impl BackUp {
         let (mut labels, mut asks) = (Vec::new(), Vec::new());
         for (what, made) in made {
             let label = self.file_label(what);
-            let OnStick { texts, pictures } = match made {
+            let OnStick {
+                texts,
+                pictures,
+                reads,
+            } = match made {
                 Made::Public(files) => files,
-                Made::Secret(put) => {
+                Made::Secret(put, reads) => {
                     let name = put.name.clone();
                     handover.stick_files.push(StickFile {
                         what,
                         name,
                         sha: None,
+                        reads,
                     });
                     asks.push(Ask::One(put));
                     labels.push(label);
                     continue;
                 }
             };
-            for (name, bytes) in texts.iter().chain(&pictures) {
+            let reads = texts
+                .iter()
+                .map(|_| None)
+                .chain(reads.into_iter().map(Some));
+            for ((name, bytes), reads) in texts.iter().chain(&pictures).zip(reads) {
                 let sha = faraday_crypto::sha256_whole(cx.compute, bytes.expose());
                 // It would take the place of the checklist's own file of that name.
                 let mut public = handover.public.iter();
@@ -132,6 +141,7 @@ impl BackUp {
                     what,
                     name: name.clone(),
                     sha: Some(sha),
+                    reads,
                 });
             }
             for (name, bytes) in texts {
@@ -210,8 +220,9 @@ impl BackUp {
 enum Made {
     /// Public files.
     Public(OnStick),
-    /// A seed's file, with the hold that lets it out.
-    Secret(PutOutbox),
+    /// A seed's file, with the hold that lets it out, and what its code must read back as where it is a
+    /// picture.
+    Secret(PutOutbox, Option<ReadBack>),
 }
 
 /// What is asked of the Outbox at once.

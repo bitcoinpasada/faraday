@@ -9,6 +9,7 @@
 use faraday_bip::policy::WalletId;
 use faraday_kernel::Public;
 use faraday_plan::{Answers, Mapped, Seed, Shape};
+use faraday_present::wallet_files::ReadBack;
 use faraday_text::{Text, text};
 
 use crate::handed::Marked;
@@ -159,18 +160,6 @@ pub(crate) struct Owed {
     pub(crate) on: Option<Target>,
     /// The file as the plan names it; none for the public files.
     pub(crate) file: Option<Text>,
-}
-
-/// What a picture written to a stick must read back as.
-#[derive(Public, PartialEq, Eq)]
-pub enum ReadBack {
-    /// A public picture: the SHA-256 of what its codes hold.
-    Codes([u8; 32]),
-    /// The SeedQR of the seed with this fingerprint (as text).
-    Seed(Text),
-    /// The Codex32QR at this share index (a bech32 character) of the set of the key with this
-    /// fingerprint (as text).
-    Codex32(Text, u8),
 }
 
 /// The state of Make a new wallet or Restore, kept while its vaults are set up across a lock.

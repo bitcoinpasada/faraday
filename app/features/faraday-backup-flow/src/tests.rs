@@ -31,6 +31,7 @@ mod not_the_stick_read;
 mod numbered_copy_reads_as_bound;
 mod one_vault_twice;
 mod other_bytes;
+mod picture_read_back;
 mod plain_file_once_more;
 mod plan_after_lock;
 mod public_files_not_with_a_secret;

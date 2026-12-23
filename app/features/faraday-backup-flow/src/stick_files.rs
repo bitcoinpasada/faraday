@@ -53,12 +53,16 @@ impl BackupFlow {
     /// The files made for the sticks at places go to them: each stick is given those of the things the
     /// plan, mapped as `m`, keeps on it, beside its vault or alone.
     pub(crate) fn assign_stick_files(&mut self, m: &Mapped, files: Vec<StickFile>) {
+        let part = self.wallet.get_or_insert_with(WalletPart::blank);
+        let reads = files
+            .iter()
+            .filter_map(|f| Some((f.name.clone(), f.reads.clone()?)));
+        part.readback = reads.collect();
         let files = files.into_iter().map(|f| OnStick {
             what: what_code(f.what),
             name: f.name,
             sha: f.sha,
         });
-        let part = self.wallet.get_or_insert_with(WalletPart::blank);
         part.stick = files.collect();
         for s in &mut self.slots {
             let Some(at) = target_stick(&m.map, s.target) else {
