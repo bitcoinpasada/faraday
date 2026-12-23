@@ -1,29 +1,7 @@
-//! The one pane shape on a wide window: the session pane stands at one place and width, full
-//! height, on every menu page; Tools and Check never stack under it; a pane scrolled keeps its
-//! four rounded corners. Read from the picture the page drew.
+//! The ways in an empty menu pane keeps on a wide window.
 
-use faraday_port::values::Point;
-use faraday_present::SessionPress;
-
-use super::{AppPress, Press, Run, session_press};
+use super::{AppPress, Press, Run};
 use crate::Page;
-
-type Rgb = [u8; 3];
-
-fn pixel(run: &Run, (x, y): (i32, i32)) -> Rgb {
-    let i = ((y * i32::from(run.size.0) + x) * 4) as usize;
-    [run.last()[i], run.last()[i + 1], run.last()[i + 2]]
-}
-
-/// The press on a row of the session pane, on Vaults' list or on the pages `session_press` knows.
-fn on_session(p: &Press) -> Option<&SessionPress> {
-    match p {
-        Press::Vaults(faraday_vaults::Press::List(faraday_vault_list::Press::Session(s))) => {
-            Some(s)
-        }
-        other => session_press(other),
-    }
-}
 
 /// The page whose own pane is read.
 #[derive(Clone, Copy, Debug)]
@@ -41,48 +19,6 @@ impl Page_ {
         }
         run.rest();
     }
-}
-
-/// The left, right, top and bottom of the pane round the control at `probe`'s right: the colour
-/// just left of it, followed along its row both ways, and up and down its column until the pane's
-/// edge, the colour just outside its left side. The column crosses the pane's bands (the Waiting
-/// band at its foot has a fill of its own), so a band's fill is not where the pane ends.
-pub(super) fn pane_round(run: &Run, probe: Point, right_of: i32) -> (i32, i32, i32, i32) {
-    let ground = pixel(run, (probe.x, probe.y));
-    let (w, h) = (i32::from(run.size.0), i32::from(run.size.1));
-    let mut left = probe.x;
-    while left > 0 && pixel(run, (left - 1, probe.y)) == ground {
-        left -= 1;
-    }
-    let mut right = right_of;
-    while right < w - 1 && pixel(run, (right + 1, probe.y)) == ground {
-        right += 1;
-    }
-    let edge = pixel(run, (left.max(1) - 1, probe.y));
-    let (mut top, mut bottom) = (probe.y, probe.y);
-    while top > 0 && pixel(run, (probe.x, top - 1)) != edge {
-        top -= 1;
-    }
-    while bottom < h - 1 && pixel(run, (probe.x, bottom + 1)) != edge {
-        bottom += 1;
-    }
-    (left, right, top, bottom)
-}
-
-/// The session pane's rectangle (left, right, top, bottom) as drawn now, read beside its
-/// leftmost control.
-pub(super) fn session_pane(run: &Run) -> (i32, i32, i32, i32) {
-    let hits = run.runtime.hits();
-    let rows = || hits.iter().filter(|h| on_session(&h.press).is_some());
-    let first = rows()
-        .min_by_key(|h| h.rect.x)
-        .expect("the session pane draws a row");
-    let probe = Point {
-        x: first.rect.x - 2,
-        y: first.rect.y + first.rect.h / 2,
-    };
-    let right = rows().map(|h| h.rect.right()).max().expect("a row") + 2;
-    pane_round(run, probe, right)
 }
 
 /// The Wallets page's press of way `p`, as the page draws it.
