@@ -11,7 +11,6 @@ use faraday_runtime::Workers;
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use super::backup_flow_made::until;
 use super::{AppPress, Kit, ORDINARY, Press, Run, go_to, key};
 
 /// SLIP-39's fourth vector: two shares of a 2-of-3 set, of one 128-bit secret.
@@ -56,11 +55,19 @@ fn imported(kit: &Kit) -> Run {
 
 /// [`imported`] on a display of that width, height and density.
 pub(super) fn imported_at(kit: &Kit, size: (u16, u16, u16)) -> Run {
-    imported_on(Workers::Inline, kit, size)
+    let mut run = on_files(Workers::Inline, kit, size);
+    run.touch_where(go());
+    run.rest();
+    run
 }
 
-/// [`imported_at`], its jobs run as `workers` says.
-pub(super) fn imported_on(workers: Workers, kit: &Kit, (w, h, dpi): (u16, u16, u16)) -> Run {
+/// Import on the import's list.
+pub(super) fn go() -> impl Fn(&Press) -> bool {
+    import("faraday-boot-import.Go")
+}
+
+/// The product with the kit's boot stick in, on Files, its jobs run as `workers` says.
+pub(super) fn on_files(workers: Workers, kit: &Kit, (w, h, dpi): (u16, u16, u16)) -> Run {
     let mut fixtures = Fixtures::device(&kit.0);
     fixtures.display_of(w, h, dpi);
     let mut run = Run::start_on(workers, fixtures, w, h);
@@ -70,9 +77,6 @@ pub(super) fn imported_on(workers: Workers, kit: &Kit, (w, h, dpi): (u16, u16, u
         faraday_device::Page::FILES,
         faraday_home::Place::Files,
     );
-    let go = import("faraday-boot-import.Go");
-    until(&mut run, "the import's list", |run| run.draws_where(&go));
-    run.touch_where(go);
     run.rest();
     run
 }

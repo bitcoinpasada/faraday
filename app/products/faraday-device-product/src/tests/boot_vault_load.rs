@@ -8,7 +8,7 @@ use faraday_strings::EN;
 use faraday_vault_unlock::Press as Unlock;
 
 use super::backup_flow_made::{answers_are_held, the_answer_comes, until};
-use super::inbox_loader::{drawn, imported_on, kit, pulled};
+use super::inbox_loader::{drawn, go, kit, on_files, pulled};
 use super::{Contents, Run, contents};
 use crate::Press;
 
@@ -55,7 +55,10 @@ fn asked(tag: &str, files: &[(&str, &[u8])]) -> Run {
 /// [`asked`], its jobs run as `workers` says.
 fn asked_on(workers: Workers, tag: &str, files: &[(&str, &[u8])]) -> Run {
     let kit = kit(tag, files);
-    let mut run = imported_on(workers, &kit, (1280, 1600, 160));
+    let mut run = on_files(workers, &kit, (1280, 1600, 160));
+    until(&mut run, "the import's list", |run| run.draws_where(go()));
+    run.touch_where(go());
+    run.rest();
     pulled(&mut run);
     until(&mut run, "the first vault's field", |run| {
         field(run) && !load(run)
