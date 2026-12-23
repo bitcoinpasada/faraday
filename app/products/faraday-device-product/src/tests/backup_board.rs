@@ -1,4 +1,6 @@
 //! Back up's board on the small panel, from a wallet made by presses to the list behind Add.
+//!
+//! Each test makes a wallet by its presses, so each takes over a second.
 
 use faraday_backup::board::{BoardPress, Ready};
 use faraday_port::event::{Input, Key};

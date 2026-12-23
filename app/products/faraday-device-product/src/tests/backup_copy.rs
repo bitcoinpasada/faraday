@@ -1,5 +1,7 @@
 //! Back up's copy item on the small panel, from a wallet made by presses: the seed shown behind
 //! the device check, and gone once the item is left.
+//!
+//! Each test makes a wallet by its presses, so each takes over a second.
 
 use faraday_backup::board::{BoardPress, Thing, Zone};
 use faraday_plan::Item;
@@ -118,7 +120,7 @@ fn show_the_seed_draws_the_words_and_back_puts_them_away() {
     );
 }
 
-/// Invariant: On a copy that is a SeedQR as well, Show the SeedQR with the seed's words on show asks the device check, and once it lets the code through the code is on the screen and the words are off it.
+/// Invariant: On a copy that is a SeedQR as well, Show the SeedQR with the seed's words on show asks the device check, and once it lets the code through the code is on the page and the words are nowhere on it.
 /// Regression: The copy's SeedQR came up beside its words, so a camera pointed at the code read the words as well.
 /// Owner: app
 #[test]
@@ -148,16 +150,15 @@ fn show_the_seedqr_takes_the_shown_words_off_the_screen() {
         understood(&mut run);
     }
     run.rest();
-    run.scroll_to(&code);
+    // The whole page, from its top: the words stand above the code.
+    let page = run.page_lines();
     assert!(
-        run.texts().iter().any(|t| t == EN.copy_grid_next),
-        "the code is on show: {:?}",
-        run.texts()
+        page.iter().any(|t| t == EN.copy_grid_next),
+        "the code is on show: {page:?}"
     );
     assert!(
-        !run.texts().iter().any(|t| t == LAST),
-        "the words are off the screen: {:?}",
-        run.texts()
+        !page.iter().any(|t| t == LAST),
+        "the words are off the page: {page:?}"
     );
 }
 
