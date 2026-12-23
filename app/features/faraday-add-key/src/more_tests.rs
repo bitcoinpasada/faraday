@@ -253,3 +253,39 @@ fn a_refused_rounds_marks_go_with_its_strings() {
     assert_eq!(typed(&mut s, SHARE_C, &view).keys, 1);
     assert_eq!(s.correction.key_mark(), None);
 }
+
+/// A string with the header of share A, of another secret.
+fn other_a() -> String {
+    use faraday_bip::codex32::Codex32;
+    let secret = Codex32::from_seed(2, *b"name", &[0x5a; 16]).expect("a secret");
+    let share = Codex32::parse(SHARE_C).expect("share C");
+    let made = Codex32::derive_share(&[secret, share], b'a').expect("a share");
+    made.encode().as_str().to_owned()
+}
+
+/// Invariant: With Make the rest on, a string put in the place of another at its index waits as one typed does, below the threshold, and goes on with its mark once the threshold is in.
+/// Regression: Replace asked only whether the strings make the key, so with an open vault's string it loaded and the rest was never made.
+/// Owner: app
+#[test]
+fn a_string_put_in_anothers_place_waits_for_the_rest_too() {
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_vaults(Box::new(crate::tests::Shelf::of_codex32(SHARE_C)));
+    let mut s = form(&view);
+    send(&mut s, Msg::Making(More::Rest, 3), &view);
+    assert_eq!(typed(&mut s, &other_a(), &view), Did::default());
+    send(&mut s, Msg::Press(Press::Correct(Fix::Tick)), &view);
+    let (wrong, paper) = mistyped(SHARE_A);
+    typed(&mut s, &wrong, &view);
+    send(&mut s, Msg::Press(Press::Correct(Fix::Mistyped)), &view);
+    send(&mut s, Msg::Key(Key::Char(paper)), &view);
+    assert!(s.clash.is_some());
+    assert_eq!(
+        send(&mut s, Msg::Press(Press::Replace), &view),
+        Did::default()
+    );
+    let strings = vec![SHARE_A.to_owned(), SECRET.to_owned()];
+    let did = typed(&mut s, SECRET, &view);
+    let more = Some((true, 3, strings, Some(Mark::Corrected)));
+    assert_eq!((did.keys, did.more), (0, more));
+}
