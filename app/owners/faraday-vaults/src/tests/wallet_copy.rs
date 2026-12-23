@@ -999,20 +999,23 @@ fn a_seed_that_stays_for_a_locked_vault_is_named() {
     round.stops(&view.ctx(), &CopyStop::Stays(label, Stays::Record(name)));
 }
 
-/// The string at C of another set "name" of threshold 2.
-fn another_string_c() -> String {
+/// The strings of another set "name" of threshold 2, at A, C, D and E.
+fn another_set() -> Vec<String> {
     let mut keys = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     keys.add_seed(test_compute(), &[5; 16], "").expect("a key");
     let mut bytes = vec![1; faraday_bip::codex32::symbols_for(16)];
     let at = |x: u8| faraday_plan::codex32::index_of(x).and_then(|n| u8::try_from(n).ok());
     bytes.extend(b"name".iter().filter_map(|&x| at(x)));
-    let shares = keys.codex32_shares(0, 2, 3, &bytes, faraday_keys::Reveal::PaperForm);
-    let all: Vec<String> = shares
-        .expect("shares")
-        .iter()
-        .map(|s| s.as_str().to_lowercase())
-        .collect();
-    let c = all.into_iter().find(|s| s.starts_with("ms12namec"));
+    let shares = keys.codex32_shares(0, 2, 4, &bytes, faraday_keys::Reveal::PaperForm);
+    let shares = shares.expect("shares");
+    shares.iter().map(|s| s.as_str().to_lowercase()).collect()
+}
+
+/// The one of [`another_set`] at C.
+fn another_string_c() -> String {
+    let c = another_set()
+        .into_iter()
+        .find(|s| s.starts_with("ms12namec"));
     c.expect("the string at C")
 }
 
@@ -1199,21 +1202,28 @@ fn a_lone_passphrase_that_is_not_its_keys_is_not_copied() {
 }
 
 /// Invariant: a codex32 string the plan moved from one vault to another is in the second after the copy and no more in the first.
-/// Regression: the string stayed in both, so whoever opens the first has a share the plan does not show there.
+/// Regression: the string stayed in both, as nothing beside the first vault held it before the copy, so whoever opens the first has a share the plan does not show there.
 /// Owner: app
 #[test]
 fn a_string_moved_to_another_vault_leaves_the_first() {
+    // Loaded from D and E the key makes A beside them: only the two vaults ever hold C.
+    let from: Vec<&'static str> = another_set()
+        .into_iter()
+        .filter(|s| s.starts_with("ms12named") || s.starts_with("ms12namee"))
+        .map(|s| &*s.leak())
+        .collect();
     let view = TestView::device()
         .with_selftest_passed()
-        .with_codex32_key(&SET);
+        .with_codex32_key(&from);
     let cx = view.ctx();
+    assert!(!cx.view.session.keys().holds_codex32(0, b'c'));
     let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
     let mut round = Round::new(&view, &[0], false);
     let _ = round.takes_string_c(fp);
     round.ask.vaults[0].added = true;
     round.ask.before.push((round.ask.vaults[0].id, Vec::new()));
     let string = Record::new(kind::CODEX32_SHARE)
-        .with(field::CODEX32_STRING, SET[1].to_lowercase().as_bytes())
+        .with(field::CODEX32_STRING, another_string_c().as_bytes())
         .with(field::CODEX32_KEY, &fp.0);
     let holder = round.holder;
     round.state.open.store.insert(holder, string).expect("room");
