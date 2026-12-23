@@ -614,6 +614,14 @@ impl StepFlow for BackupFlow {
                 self.no_passphrase(v);
                 Ok(Dropped::default())
             }
+            Own::BesideIt(v) => {
+                self.new_beside(v);
+                Ok(Dropped::default())
+            }
+            Own::AnotherStick(v) => {
+                self.another_stick(v);
+                Ok(Dropped::default())
+            }
             Own::Unlocked(v, answer) => {
                 self.unlocked(v, answer, &cx.view);
                 Ok(Dropped::default())
@@ -797,6 +805,8 @@ fn gated(m: &Own) -> Gated {
         | Own::Open(_)
         | Own::Unlock(_)
         | Own::NoPassphrase(_)
+        | Own::BesideIt(_)
+        | Own::AnotherStick(_)
         | Own::AddPlace
         | Own::RemovePlace(_)
         | Own::Destroyed(_)

@@ -7,7 +7,7 @@ use faraday_app_test::TestView;
 use faraday_bip::keys::Fingerprint;
 use faraday_kernel::vaults::{
     BackupLock, BackupRefusal, BackupSave, Bars, Gap, LockRefused, LockVault, Name, Need, Part,
-    SaveFrom, SetName, stays, wallet_same,
+    SaveFrom, SetName, ShareText, share_digest, stays, wallet_same,
 };
 use faraday_keys::fp_text;
 use faraday_keys::vault::VaultId;
@@ -399,4 +399,91 @@ fn a_string_that_replaced_an_older_one_is_this_backups() {
     };
     let saved = asked(&mut state, yes, &cx);
     assert_eq!((saved.stopped, saved.wrote), (None, vec![name]));
+}
+
+/// Invariant: A share of the wallet's description saved into a vault takes the place of the wallet's older share of that number, whatever name it was kept under, and of no other: another number's and another wallet's stay.
+/// Regression: The old share stayed beside the new one, so whoever put the shares together had two of one number that do not fit; or another wallet's share, held nowhere else, went with it.
+/// Owner: app
+#[test]
+fn a_new_share_takes_the_place_of_its_old_one_alone() {
+    let view = TestView::device().with_selftest_passed();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let ours = plan_wallet().0.to_descriptor_checksummed();
+    let theirs = faraday_testkit::kits()[1].descriptor.clone();
+    let kept = |text: &str, number: u8, wallet: &str| {
+        Record::new(kind::WALLET_SHARE)
+            .with(field::SHARE, text.as_bytes())
+            .with(field::SHARE_WALLET_NAME, b"Old name")
+            .with(field::SHARE_NUMBER, &[number])
+            .with(field::SHARE_OF, &[3])
+            .with(field::SHARE_WALLET, wallet.as_bytes())
+    };
+    let store = &mut state.open.store;
+    for (text, number, wallet) in [
+        ("old 1", 1, &*ours),
+        ("old 2", 2, &*ours),
+        ("theirs 1", 1, &*theirs),
+    ] {
+        store.insert(id, kept(text, number, wallet)).expect("room");
+    }
+    let same = wallet_same(&plan_wallet().0);
+    let new = ShareText {
+        text: faraday_text::Text::of("new 1"),
+        number: 1,
+        of: 3,
+        name: faraday_text::Text::of("Savings"),
+        wallet: ours.clone(),
+    };
+    let is = Name::share(&same, 1, &share_digest("new 1"));
+    let parts = vec![(need(Part::Share(1), is), SaveFrom::Share(Box::new(new)))];
+    let save = save(id, parts, Bars::default(), Vec::new());
+    assert_eq!(asked(&mut state, save, &view.ctx()).stopped, None);
+    let shares = state.open.store.records(id).of(kind::WALLET_SHARE);
+    let mut left: Vec<&str> = shares
+        .filter_map(|(_, r)| r.public_text(field::SHARE))
+        .collect();
+    left.sort_unstable();
+    assert_eq!(left, ["new 1", "old 2", "theirs 1"]);
+}
+
+/// Invariant: A seed this backup put in a vault with its passphrase, which the plan now keeps apart, is there as its words alone after the next save.
+/// Regression: The record with the passphrase holds the words too, so the save found nothing lacking and the passphrase stayed in a vault the plan keeps it out of.
+/// Owner: app
+#[test]
+fn a_passphrase_now_kept_apart_leaves_the_vault() {
+    let seed = faraday_testkit::test_seeds()[0];
+    let bare = TestView::device().with_selftest_passed().with_key(seed);
+    let words = bare.ctx().view.session.keys().info(0).expect("a key");
+    let words = Name::key(&fp_text(words.fingerprint), false);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key_under(seed, "kept apart");
+    let cx = view.ctx();
+    let mut state = start(&view);
+    let id = kept_open_for_tests(&mut state, "a.kdbx", 7, 1);
+    let fp = cx.view.session.keys().info(0).expect("a key").fingerprint;
+    let whole = Name::key(&fp_text(fp), true);
+    let from = |with| SaveFrom::Key(faraday_kernel::KeyId::minted(0), fp, with);
+    let parts = vec![(need(Part::Seed(0), whole.clone()), from(true))];
+    let saved = asked(
+        &mut state,
+        save(id, parts, Bars::default(), Vec::new()),
+        &cx,
+    );
+    assert_eq!((saved.stopped, &saved.wrote), (None, &vec![whole.clone()]));
+    let apart = Need {
+        more: Some(whole),
+        ..need(Part::Seed(0), words)
+    };
+    let parts = vec![(apart, from(false))];
+    let saved = asked(
+        &mut state,
+        save(id, parts, Bars::default(), saved.wrote),
+        &cx,
+    );
+    assert_eq!(saved.stopped, None);
+    let keys = state.open.store.records(id).of(kind::KEY);
+    let passphrases: Vec<bool> = keys.map(|(_, r)| r.has(field::KEY_PASSPHRASE)).collect();
+    assert_eq!(passphrases, [false]);
 }

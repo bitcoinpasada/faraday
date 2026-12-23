@@ -85,6 +85,10 @@ pub enum Own {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row: the file tried for it is given up.
     NoPassphrase(usize),
+    /// **A new vault beside it**: vault `v` of the plan becomes a new one.
+    BesideIt(usize),
+    /// **Use another stick** for vault `v`: back to Bring in the sticks for its places.
+    AnotherStick(usize),
     /// A key typed in the passphrase field, from the route the runtime sends keys through (04
     /// §12.6.7): the character is the passphrase's, so the variant is withheld from the log.
     #[withheld]
@@ -381,6 +385,10 @@ pub enum Press {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row.
     NoPassphrase(usize),
+    /// **A new vault beside it** under vault `v`'s I do not have its passphrase.
+    BesideIt(usize),
+    /// **Use another stick** there.
+    AnotherStick(usize),
     /// A key typed in the passphrase field, by the field's own route.
     PassKey(Typed),
     /// The GPG key's name or email on the Make card.
@@ -437,6 +445,8 @@ impl core::convert::From<Press> for Own {
             Press::Pass(p) => Own::Pass(p),
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
+            Press::BesideIt(v) => Own::BesideIt(v),
+            Press::AnotherStick(v) => Own::AnotherStick(v),
             Press::PassKey(t) => Own::Key(t),
             Press::Entry(e) => Own::Entry(e, None),
             Press::EntryAt(e, p) => Own::Entry(e, Some(p)),

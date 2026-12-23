@@ -321,9 +321,14 @@ impl Open {
     /// `changes > 0` or `rekeyed`, and not read-only).
     pub fn changed(&self, id: VaultId) -> bool {
         self.store.read_only(id).is_none()
-            && (self.each.iter().any(|o| o.id == id && o.changes > 0)
-                || self.store.rekeyed(id)
-                || self.nonce_marks.contains(&id))
+            && (self.edited_itself(id) || self.nonce_marks.contains(&id))
+    }
+
+    /// Whether open vault `id` was changed itself, by an edit not taken back or a new passphrase,
+    /// memory step or key file (`main`'s `changes`). What waits for any vault's seal (signed
+    /// amounts, nonce entries) is no change of this one.
+    pub(crate) fn edited_itself(&self, id: VaultId) -> bool {
+        self.each.iter().any(|o| o.id == id && o.changes > 0) || self.store.rekeyed(id)
     }
 
     /// Each open vault holding changes a seal would write, by the name it shows: read at the end
@@ -980,9 +985,10 @@ pub struct State {
     #[lock(session)]
     pub(crate) import_live: faraday_kernel::Waiting,
     /// The unlock a backup flow's Vaults card has out (`vaults::FlowUnlock`): the change to
-    /// answer and the file asked for, until it is answered, replaced by a second ask or a lock.
+    /// answer, the file asked for and the vault it is to be, until it is answered, replaced by a
+    /// second ask or a lock.
     #[lock(public)]
-    pub(crate) flow_unlock: Option<(faraday_kernel::ChangeId, faraday_kernel::FileId)>,
+    pub(crate) flow_unlock: Option<crate::flow_unlock::Asked>,
     /// Whether that ask is still live: a lock ends it, so a late answer says nothing.
     #[lock(session)]
     pub(crate) flow_live: faraday_kernel::Waiting,

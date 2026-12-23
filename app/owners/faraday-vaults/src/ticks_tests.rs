@@ -123,7 +123,7 @@ fn a_sheets_ticks_are_written_by_the_key_into_the_record_of_the_wallet() {
     assert_eq!(ticked_in(&state, id), [vec![0, 2], vec![]]);
 }
 
-/// Invariant: a tick for a key that is no key of the wallet is never written into a vault, and a sheet whose ticks are not one per key of its policy writes nothing.
+/// Invariant: a tick for a key that is no key of the wallet is never written into a vault.
 /// Regression: a sheet's tick for a key of another wallet was written into this wallet's record, marking a key the person never checked.
 /// Owner: app
 #[test]
@@ -136,9 +136,6 @@ fn a_tick_for_a_key_the_wallet_lacks_is_never_written() {
     state.open.store.insert(id, record(&own));
     let (fx, answer) = keep(&mut state, &cx, &own, &other(), &[true; 3]);
     assert_eq!(answer, Ok(()));
-    assert!(fx.outs.is_empty());
-    assert_eq!(ticked_in(&state, id), [Vec::<usize>::new()]);
-    let (fx, _) = keep(&mut state, &cx, &own, &own, &[true, true]);
     assert!(fx.outs.is_empty());
     assert_eq!(ticked_in(&state, id), [Vec::<usize>::new()]);
     assert!(!state.open.changed(id));

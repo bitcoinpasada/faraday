@@ -713,6 +713,12 @@ pub struct FlowUnlock {
     pub name: Text,
     /// The passphrase typed.
     pub passphrase: faraday_text::secret::SecretText,
+    /// The identifier the plan knows the vault by, where it knows it: a file that opens as another
+    /// vault is closed again, and it alone (`UnlockAnswer::Another`).
+    pub known: Option<[u8; 32]>,
+    /// The identifiers of the plan's other vaults: a file that opens as one of them is closed
+    /// again too.
+    pub others: Vec<[u8; 32]>,
 }
 
 /// How far the backup of a GPG key a backup flow made is written (`docs/BACKUP-FLOW.md` §8).
