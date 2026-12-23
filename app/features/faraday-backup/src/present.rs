@@ -79,6 +79,12 @@ impl Worded for Refusal {
             Refusal::EmptyStick => Line::Fixed(EN.backup_stick_holds_nothing),
             Refusal::EmptyVault => Line::Fixed(EN.backup_vault_holds_nothing),
             Refusal::NoMoreOldParts => Line::Fixed(EN.paper_old_too_many),
+            Refusal::NoWordsToSplit => Line::Fixed(EN.paper_no_words_to_split),
+            Refusal::SetNotOnPlan => Line::Fixed(EN.paper_set_not_on_plan),
+            Refusal::SetNotRecorded => Line::Fixed(EN.paper_set_not_recorded),
+            Refusal::KeyNotLoaded => Line::Fixed(EN.message_key_not_held),
+            Refusal::PartsEnglishOnly => Line::Fixed(EN.convert_not_given),
+            Refusal::NoRandomness => Line::Fixed(EN.no_randomness),
             Refusal::FilesAfterLock => Line::Fixed(EN.backup_flow_files_after_lock),
             Refusal::Practice => Line::Fixed(EN.practice_refused),
             Refusal::SetNeedsVault => Line::Fixed(EN.c32_set_needs_vault),
@@ -447,6 +453,7 @@ impl ShowFlow for BackUp {
                     Item::Codex32(i) => blocks.extend(self.c32_blocks(i, r.item, view)),
                     Item::KefCode(i) => blocks.extend(self.kef_blocks(i, view, _show.strings())),
                     Item::Copy(_) | Item::Passphrase(_) => blocks.extend(self.copy_blocks(view)),
+                    Item::Parts(i) => blocks.extend(self.parts_blocks(i, view)),
                     Item::Templates => blocks.extend(self.templates_blocks(view)),
                     Item::Envelopes => blocks.extend(self.envelope_blocks(view)),
                     Item::ShowDescriptor => blocks.extend(self.descriptor_blocks(r.done, view)),
@@ -683,6 +690,10 @@ impl crate::BackUp {
                 ));
                 if words {
                     blocks.extend(self.seedqr_blocks(of, view));
+                    // Seed XOR is the board's (§19.3): the quick paper backup's card has none.
+                    if self.quick().is_none() {
+                        blocks.extend(self.split_blocks(of.seed(), view));
+                    }
                 }
             }
         }
@@ -812,20 +823,7 @@ impl crate::BackUp {
                 size: faraday_organisms::CautionSize::Body,
             }));
         }
-        if let Some((_, _, places)) = self.copy().which() {
-            blocks.push(Block::Heading(Shown::plain(EN.copy_check_which_copy)));
-            blocks.push(Block::Buttons(
-                places
-                    .iter()
-                    .map(|&p| {
-                        button(
-                            Shown::made(crate::board::view::place_name(p)),
-                            Press::CopyWhich(p),
-                        )
-                    })
-                    .collect(),
-            ));
-        }
+        blocks.extend(self.which_blocks());
         let done = self
             .open_row()
             .and_then(|n| self.rows().get(n))
@@ -859,6 +857,28 @@ impl crate::BackUp {
             blocks.push(Block::Buttons(row));
         }
         blocks
+    }
+
+    /// **Which copy was this?**, where the copy matched is one the plan keeps at several places.
+    pub(crate) fn which_blocks<'s>(&self) -> Vec<Block<'s, Press2>> {
+        let Some((_, _, places)) = self.copy().which() else {
+            return Vec::new();
+        };
+        vec![
+            Block::Heading(Shown::plain(EN.copy_check_which_copy)),
+            Block::Buttons(
+                places
+                    .iter()
+                    .map(|&p| {
+                        ButtonModel::new(
+                            Shown::made(crate::board::view::place_name(p)),
+                            Style::Outlined,
+                            Offered::Yes(FlowPress::Own(Press::CopyWhich(p))),
+                        )
+                    })
+                    .collect(),
+            ),
+        ]
     }
 
     /// The Templates item's body (`docs/BACKUP-FLOW.md` §10.2): the blank templates to print

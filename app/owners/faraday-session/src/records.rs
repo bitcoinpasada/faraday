@@ -206,6 +206,10 @@ fn apply(state: &mut State, change: RecordSet) -> Result<(), RecordRefusal> {
             }
             done(keys.set_xor(i, Some(facts)))
         }
+        SetMade::XorAgain(facts) => {
+            let i = held(keys, change.key.0).ok_or(RecordRefusal::NotHeld)?;
+            done(keys.replace_xor(i, facts))
+        }
         SetMade::Slip39(facts) => {
             let i = held(keys, change.key.0).ok_or(RecordRefusal::NotHeld)?;
             if keys.info(i).is_some_and(|k| k.slip39.is_some()) {

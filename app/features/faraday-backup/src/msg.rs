@@ -59,13 +59,29 @@ pub enum Own {
     Open(Item),
     /// This item is done: on to the next.
     Next(Item),
-    /// Seed `seed` is to be split again into Seed XOR parts: refused here, before anything is
-    /// drawn, where the plan cannot keep the set the key has. The split itself comes with the
-    /// Seed XOR card.
+    /// Seed `seed` is to be split into Seed XOR parts, again where its key has a set (**Make new
+    /// parts**): refused here, before anything is drawn, for a key not on the English list and
+    /// where the plan cannot keep the set the key has.
     MakeParts {
         /// The seed's place in the plan.
         seed: usize,
+        /// How many parts.
+        parts: u8,
     },
+    /// The draw the split asked for: the new parts' randomness, so withheld.
+    #[withheld]
+    PartsDrawn {
+        /// The ask's ticket.
+        ticket: Ticket,
+        /// What came.
+        got: Result<Bytes, NoRandomness>,
+    },
+    /// **Put them away**: the parts on show go, once each is checked or at a second press.
+    PartsAway,
+    /// **Check my copy of part n** of the open item's seed: the typed check opens for it.
+    PartCheck(usize),
+    /// **Add randomness**, on the row above the split's buttons.
+    AddRandomness,
     /// The descriptor was shown to the watch-only software.
     Shown,
     /// Public files put the files of the checklist's item `item` for a wallet in the Outbox under
@@ -89,13 +105,6 @@ pub enum Own {
     Phrased {
         /// The seed's place in the plan.
         seed: usize,
-    },
-    /// Seed XOR part `part` of seed `seed` was typed back right.
-    PartChecked {
-        /// The seed's place in the plan.
-        seed: usize,
-        /// The part's place in the seed's set.
-        part: usize,
     },
     /// The vault owner's answer to the plan Make the checklist put in the open vaults.
     PlanSaved(Result<(), faraday_kernel::vaults::PlanRefusal>),
@@ -145,14 +154,16 @@ pub enum Own {
     /// The plan of the wallet's backup past its lock, as its flow keeps it: begun on that wallet,
     /// Back up's board shows and changes that plan (`docs/BACKUP-FLOW.md` §15.8). Boxed: it is large.
     PlanNow(Box<crate::PlanNow>),
-    /// Seed `seed` was split again into Seed XOR parts with these master fingerprints, in the
-    /// order of the parts: they are the seed's set now, and its old set is kept where the plan
-    /// can keep it.
+    /// The session's answer to the set just made of seed `seed`: recorded, its parts, by their
+    /// master fingerprints in order, are the seed's set now, and its old set is kept where the
+    /// plan can keep it. Refused, the plan stays as it was and no part is shown.
     PartsMade {
         /// The seed's place in the plan.
         seed: usize,
         /// Each part's four-byte checksum.
         parts: Vec<[u8; 4]>,
+        /// Whether the key took the set.
+        kept: Result<(), faraday_kernel::session::RecordRefusal>,
     },
     /// Seed `seed`'s codex32 strings were made here, each with its share index (a bech32
     /// value): the item compares what is typed back with them, and a scan counts only when it
@@ -416,6 +427,8 @@ pub enum Out {
     LockAsk,
     /// The quick paper backup's end card asks for the Power sheet.
     PowerOff,
+    /// Open Add randomness, from the row above the split's buttons.
+    AddRandomness,
     /// Show a public value as a code: the wallet's descriptor, on its code sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// The sheets' or the public files' **Make it** and **Make them**: Public files makes the
@@ -499,6 +512,14 @@ pub enum Press {
     OldDestroyed(crate::Old),
     /// Still kept, on a kept old part or share.
     OldKept(crate::Old),
+    /// Split this seed into this many Seed XOR parts.
+    MakeParts(usize, u8),
+    /// Put the parts on show away.
+    PartsAway,
+    /// Check my copy of a part, by its place in the set.
+    PartCheck(usize),
+    /// Add randomness, above the split's buttons.
+    AddRandomness,
     /// Place `p`'s name is to be typed.
     Rename(usize),
     /// A press on the open name's box.
@@ -626,6 +647,10 @@ impl core::convert::From<Press> for Own {
             Press::Board(p) => Own::Board(*p),
             Press::OldDestroyed(o) => Own::OldDestroyed(o),
             Press::OldKept(o) => Own::OldKept(o),
+            Press::MakeParts(seed, parts) => Own::MakeParts { seed, parts },
+            Press::PartsAway => Own::PartsAway,
+            Press::PartCheck(j) => Own::PartCheck(j),
+            Press::AddRandomness => Own::AddRandomness,
             Press::Rename(p) => Own::Rename(p),
             Press::NameBox(p) => Own::NameField(faraday_text_field::Msg::from(p)),
             Press::NameKey(t) => Own::NameField(faraday_text_field::Msg::Key(t.key)),

@@ -162,6 +162,54 @@ fn show_the_seedqr_takes_the_shown_words_off_the_screen() {
     );
 }
 
+/// Invariant: Under the seed on show, Seed XOR, 2 parts makes the parts and shows them with where the plan keeps them; put away, the section offers Make new parts, whose set of three takes their place while the old parts are listed as kept on the checklist.
+/// Regression: No press made Seed XOR parts, or the set reached the plan and not the key, so the key was offered a first set again and its old parts were forgotten.
+/// Owner: app
+#[test]
+fn a_seed_is_split_and_split_again_from_its_copy_card() {
+    use faraday_backup::Press as B;
+    let mut run = on_the_copy();
+    super::at_rest::with_randomness(&mut run);
+    run.watch_text();
+    let press = |run: &mut Run, p: B| {
+        let p = back_up(FlowPress::Own(p));
+        run.wheel_until(&|q| *q == p, -40);
+        run.scroll_to(&p);
+        run.touch(&p);
+        run.rest();
+    };
+    press(&mut run, B::CopyShow);
+    understood(&mut run);
+    run.rest();
+    let says = |run: &mut Run, text: &str| {
+        let flat = |s: &str| s.split_whitespace().collect::<String>();
+        flat(&run.page_lines().join(" ")).contains(&flat(text))
+    };
+    let made = |n: &str| faraday_strings::fill(EN.paper_section_parts, &[n]);
+    assert!(!says(&mut run, EN.paper_make_new_parts), "no set yet");
+    press(&mut run, B::MakeParts(0, 2));
+    assert!(says(&mut run, &made("2")), "{:?}", run.page_lines());
+    assert!(!says(&mut run, EN.paper_section_not_on_plan));
+    // Not checked: the first press says so, the second puts them away.
+    press(&mut run, B::PartsAway);
+    assert!(says(&mut run, EN.keygen_quiz_skipped));
+    press(&mut run, B::PartsAway);
+    assert!(!says(&mut run, &made("2")));
+    assert!(
+        says(&mut run, EN.paper_make_new_parts),
+        "the key has the set"
+    );
+    press(&mut run, B::MakeParts(0, 3));
+    assert!(says(&mut run, &made("3")), "{:?}", run.page_lines());
+    run.input(Input::Back);
+    run.rest();
+    assert!(
+        says(&mut run, EN.paper_old_destroyed),
+        "{:?}",
+        run.page_lines()
+    );
+}
+
 /// Invariant: Check my copy ends by a press on the last word's pill: the copy typed back is compared at once and found to match.
 /// Regression: The pill took the word and nothing compared the copy, so on a screen with no Space or Enter the check never ended.
 /// Owner: app

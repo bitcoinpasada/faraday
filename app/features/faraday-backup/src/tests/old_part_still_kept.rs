@@ -16,7 +16,7 @@ fn still_kept_leaves_the_part_on_the_plan_and_says_so() {
     let view = TestView::device();
     let held = held("Spending", true, 2);
     let cx = on(&view, &held);
-    let mut state = split_again(&cx, &[[[7, 7, 7, 7], [8, 8, 8, 8]]]);
+    let mut state = split_again(&cx, 1);
     let a = Old::Part(0, OLD_A);
     let before = state.inner().answers().clone();
     let _ = press_drawn(&mut state, &cx, false, still_kept(a));

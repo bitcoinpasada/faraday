@@ -4,7 +4,7 @@
 use faraday_app_test::TestView;
 use faraday_strings::EN;
 
-use super::old_support::{OLD_A, destroyed, split_again};
+use super::old_support::{OLD_A, OLD_B, destroyed, split_again};
 use super::{drawn, held, on, press_drawn};
 use crate::Old;
 
@@ -16,8 +16,15 @@ fn the_old_parts_rebuild_the_key_only_while_one_old_set_is_whole() {
     let view = TestView::device();
     let held = held("Spending", true, 2);
     let cx = on(&view, &held);
-    let second = [[7, 7, 7, 7], [8, 8, 8, 8]];
-    let mut state = split_again(&cx, &[second, [[5, 5, 5, 5], [6, 6, 6, 6]]]);
+    let mut state = split_again(&cx, 2);
+    let first = |fp: &[u8; 4]| [OLD_A, OLD_B].contains(fp);
+    let second = crate::old::kept(state.inner().answers())
+        .into_iter()
+        .find_map(|(o, _)| match o {
+            Old::Part(0, fp) if !first(&fp) => Some(fp),
+            _ => None,
+        })
+        .expect("a part of the second old set");
     let whole = |state: &super::Run| {
         drawn(state, &cx, false)
             .0
@@ -29,7 +36,7 @@ fn the_old_parts_rebuild_the_key_only_while_one_old_set_is_whole() {
     let _ = press_drawn(&mut state, &cx, false, destroyed(Old::Part(0, OLD_A)));
     assert!(whole(&state));
     // One part of the second too: two parts are kept, one of each set, and neither set is whole.
-    let _ = press_drawn(&mut state, &cx, false, destroyed(Old::Part(0, second[1])));
+    let _ = press_drawn(&mut state, &cx, false, destroyed(Old::Part(0, second)));
     assert_eq!(crate::old::kept(state.inner().answers()).len(), 2);
     assert!(!whole(&state));
 }
