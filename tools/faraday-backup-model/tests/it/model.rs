@@ -1024,7 +1024,9 @@ impl Model {
             let holds = self.file(&bytes).map(|f| f.1).unwrap_or_default();
             let of = |c: &char| {
                 let is = |s: &&String| s.chars().nth(8) == Some(*c);
-                its.iter().filter(is).any(|s| holds.contains(&Kept::String(s.clone())))
+                its.iter()
+                    .filter(is)
+                    .any(|s| holds.contains(&Kept::String(s.clone())))
             };
             on_sticks.extend(left.iter().copied().filter(of));
         }

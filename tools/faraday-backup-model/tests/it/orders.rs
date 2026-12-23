@@ -864,7 +864,11 @@ fn a_seed_taken_off_its_vault(papers_count: bool) -> Model {
 #[test]
 fn a_seed_taken_off_its_vault_comes_back_from_its_strings() {
     let model = a_seed_taken_off_its_vault(true);
-    assert!(faults(&model).is_empty() && model.finished, "{:?}", faults(&model));
+    assert!(
+        faults(&model).is_empty() && model.finished,
+        "{:?}",
+        faults(&model)
+    );
     assert!(!model.left.is_empty(), "no last copy of the seed went");
     for left in &model.left {
         let stick = left.on_sticks.difference(&left.papers).count();
