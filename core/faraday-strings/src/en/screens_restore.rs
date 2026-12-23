@@ -153,8 +153,6 @@ macro_rules! words_screens_restore {
     restore_sources_vault: "Vault",
     /// Text in `restore_sources_compact`. `{}`: `f.name`.
     restore_sources_unlock: "Unlock {}",
-    /// Text in `restore_sources_compact`.
-    restore_sources_wallet: "Wallet",
     /// Text in `restore_sources_compact`. `{}`: `app.medium.noun()`.
     restore_sources_copy: "Copy the vault in from its {}",
         }

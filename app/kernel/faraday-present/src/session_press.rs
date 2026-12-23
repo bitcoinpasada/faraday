@@ -38,6 +38,9 @@ pub enum SessionPress {
     ElectrumWallet([u8; 4]),
     /// Back up this key, on an open key's details: the backup of a wallet that keeps its seed.
     BackUpKey(KeyId),
+    /// Waiting's **Continue the backup of {key}**: the backup that keeps this key held, on the
+    /// screen it was left at.
+    FinishBackup(KeyId),
     /// The compact box's All keys row: open Wallets, where the keys are listed.
     AllKeys,
     /// The one search's field or one of its results (it is the frame's, on every menu page).

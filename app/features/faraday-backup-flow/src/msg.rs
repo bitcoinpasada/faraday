@@ -44,6 +44,10 @@ pub enum Own {
     /// this kind known by these bytes (a GPG fingerprint, a Secure Boot owner GUID) is shown on
     /// its step, and its page opens. Nothing where no flow here made it.
     Resume(Kind, Vec<u8>),
+    /// **Continue the backup of {key}** on Home or in the session pane: the wallet's flow that
+    /// keeps the key of this fingerprint held is shown on its step, and its page opens. Nothing
+    /// where none does.
+    ResumeHeld(faraday_bip::keys::Fingerprint),
     /// A public key of Files was chosen to restore its key from its paperkey: the file is read.
     Restore(FileId),
     /// The file of the public key chosen, for the ticket that asked: its restore's flow is shown.

@@ -295,3 +295,56 @@ fn an_export_beside_pieces_is_a_cosigners_key() {
     assert_eq!(flow.inner().pieces.keys().len(), 2);
     assert!(drawn(&flow, &tv).iter().any(|(l, _)| l == "Scan it"));
 }
+
+/// Invariant: Restore's end card names the wallet restored, says it came from its seeds, and says its backup is not recorded here where no open vault keeps its plan.
+/// Regression: The card gave the wallet's name alone, so a person could not tell that Faraday knows of no backup of it.
+/// Owner: app
+#[test]
+fn the_end_card_says_what_was_restored_and_that_no_backup_is_recorded() {
+    let [a, ..] = test_seeds();
+    let tv = TestView::device()
+        .with_key(a)
+        .with_loaded_wallet(faraday_testkit::kits()[1].clone());
+    let fp = tv
+        .ctx()
+        .view
+        .session
+        .keys()
+        .all()
+        .next()
+        .expect("a key")
+        .fingerprint;
+    let mut flow = at_seeds(&tv);
+    let _ = say(&mut flow, &tv, Own::Took(fp));
+    let mut asked = forward(&mut flow, &tv);
+    let given = session::Done::AddWallet(Ok(WalletId::minted(0)));
+    let _ = reply(&mut flow, &tv, &mut asked, given);
+    let _ = say(&mut flow, &tv, Own::NothingToCompare);
+    assert_eq!(flow.inner().at, Step::Done);
+    let s = &faraday_strings::EN;
+    let says: Vec<String> = tv.showing(|view, show| {
+        faraday_present::ShowFlow::card(flow.inner(), view, show)
+            .0
+            .into_iter()
+            .filter_map(|b| match b {
+                faraday_organisms::content::Block::Good(c) => Some(c.text.as_str().to_owned()),
+                faraday_organisms::content::Block::Fact { label, value, .. } => {
+                    Some(format!("{}: {}", label.as_str(), value.as_str()))
+                }
+                _ => None,
+            })
+            .collect()
+    });
+    let name = tv.ctx().view.session.wallets()[0].name.clone();
+    assert_eq!(
+        says,
+        [
+            faraday_text::Text::fill(s.wallet_done_restored, &[name.as_str()]).to_string(),
+            format!(
+                "{}: {}",
+                s.wallet_done_restored_from, s.wallet_done_from_seeds
+            ),
+            format!("{}: {}", s.create_backup, s.wallet_done_not_recorded),
+        ]
+    );
+}

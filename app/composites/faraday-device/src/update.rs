@@ -894,10 +894,9 @@ pub(crate) fn home_out(out: faraday_home::Out) -> Route<Msg, Out> {
         H::Guide => Route::To(Msg::GuideHome),
         // Tips: the guide at its Tips page, where the guide opens for any place.
         H::Tips => Route::To(Msg::GuideTips),
-        // The lead's press is Files' Sign offer: Spend opens on the file. An unfinished backup is
-        // opened by the Back up flow, which is not built here.
+        // The lead's press is Files' Sign offer: Spend opens on the file.
         H::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
-        H::FinishBackup(_) => Route::Up(Out::Open(Page::WALLETS)),
+        H::FinishBackup(key) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::FinishKey(key))),
         H::Place(place) => match place {
             faraday_home::Place::Wallets => Route::Up(Out::Open(Page::WALLETS)),
             faraday_home::Place::Check => Route::Up(Out::Open(Page::CHECK)),
@@ -1396,6 +1395,9 @@ fn session_pressed(
         // Back up this key: the wallets area picks the wallet whose backup keeps its seed.
         S::BackUpKey(id) => {
             Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::BackUpKey(id)))
+        }
+        S::FinishBackup(id) => {
+            Effects::none().then(Msg::Wallets(faraday_wallets_area::Msg::FinishKey(id)))
         }
         // Show xpub QR and Xpub file: the account key of the wallet the key's offers name.
         S::ShowXpub(fp) | S::XpubFile(fp) => {

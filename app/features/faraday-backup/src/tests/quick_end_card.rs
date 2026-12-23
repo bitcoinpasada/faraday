@@ -85,3 +85,31 @@ fn the_end_card_shows_no_address_while_the_key_waits() {
     assert!(texts.iter().any(|t| t == EN.compact_first_receive));
     assert!(hits.contains(&quick(QuickPress::Receive)));
 }
+
+/// Invariant: The end card shows the plan's three checks, the one place read as No: a single place, and its Lock and Power off ask for the lock and the Power sheet; the online app's reads Quit.
+/// Regression: The backup ended with no word on what one lost or found place means, and no way to lock or power off from its last screen.
+/// Owner: app
+#[test]
+fn the_end_card_says_the_plans_checks_and_ends_the_visit() {
+    let view = TestView::device();
+    let held = held("Spending", true, 0);
+    let mut cx = on(&view, &held);
+    let (mut state, _) = begun_quick(&cx, From::Create);
+    written(&mut state, &cx);
+    let _ = typed_back(&mut state, &cx);
+    let _ = press_drawn(&mut state, &cx, false, Pressing::continue_hit());
+    let (texts, _) = drawn(&state, &cx, false);
+    for line in faraday_plan::CHECK_LINES {
+        assert!(texts.iter().any(|t| t == line), "{line}: {texts:?}");
+    }
+    assert!(texts.iter().any(|t| t == EN.plan_no_single_place));
+    assert!(texts.iter().any(|t| t == EN.nav_power_off));
+    let fx = press_drawn(&mut state, &cx, false, quick(QuickPress::Lock));
+    assert!(matches!(fx.outs.as_slice(), [Out::LockAsk]));
+    let fx = press_drawn(&mut state, &cx, false, quick(QuickPress::PowerOff));
+    assert!(matches!(fx.outs.as_slice(), [Out::PowerOff]));
+    cx.view.mode.online = true;
+    let (texts, _) = drawn(&state, &cx, false);
+    assert!(texts.iter().any(|t| t == EN.settings_quit), "{texts:?}");
+    assert!(!texts.iter().any(|t| t == EN.nav_power_off));
+}
