@@ -52,6 +52,10 @@ pub struct Handed {
     pub shares: Vec<Option<Text>>,
     /// The open vault each vault of the plan is.
     pub opens: Vec<HandedVault>,
+    /// The names of the plan's public files and sheets, each in the Outbox.
+    pub public: Vec<Text>,
+    /// The names of the seeds' files the stick of files keeps, each in the Outbox as a secret.
+    pub seed_files: Vec<Text>,
     /// What the person marked done on the checklist.
     pub marks: Marked,
 }
@@ -402,7 +406,11 @@ impl BackupFlow {
             }
         }
         self.plan = plan;
+        // The files of an earlier Lock and write that did not lock are not this one's.
+        self.public.clear();
+        self.slots.iter_mut().for_each(|s| s.files.clear());
         self.sync_slots();
+        self.assign_files(&h.answers, &m, h.public, h.seed_files);
         let used = h.answers.vaults_made(&h.shape);
         let part = self.wallet.get_or_insert_with(WalletPart::blank);
         part.shape = ShapeKept {
@@ -453,6 +461,7 @@ impl BackupFlow {
             .map(|&v| (v, sealed_marks(&m, &h.shape, &h.answers, v)))
             .collect();
         part.marks = h.marks;
+        self.owe(&h.shape, &h.answers, &m);
         self.subject = Some(crate::sticks::Subject {
             id: checksum,
             name: h.name,

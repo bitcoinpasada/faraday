@@ -60,11 +60,6 @@ pub(crate) fn asked(mut fx: Seen) -> (Change, impl FnOnce(Done) -> FlowMsg<Step,
 /// A paper-only plan with seed 0's Krux code on the first place's Paper, made into the
 /// checklist, and every item before the code's marked done: the code's row is the one to open.
 pub(crate) fn on_the_code(cx: &Ctx<'_>) -> Run {
-    on_the_code_at(cx, Zone::Paper(0))
-}
-
-/// As [`on_the_code`], with seed 0's Krux code put in `zone` instead of on Paper.
-pub(crate) fn on_the_code_at(cx: &Ctx<'_>, zone: Zone) -> Run {
     let (mut state, _) = <BackUp as Feature>::start(&mut Carried::empty(), cx);
     let _ = route(
         &mut state,
@@ -79,7 +74,7 @@ pub(crate) fn on_the_code_at(cx: &Ctx<'_>, zone: Zone) -> Run {
         BoardPress::Customize,
         BoardPress::Menu(Chip::List(Thing::Seed(0))),
         BoardPress::MenuVerb(Verb::Kef),
-        BoardPress::MenuTo(zone),
+        BoardPress::MenuTo(Zone::Paper(0)),
     ] {
         let _ = press_bar(&mut state, cx, Pressing::Own(Press::Board(Box::new(p))));
     }

@@ -848,7 +848,10 @@ composite is the one place the hand-over is written, and its test is one routing
   passphrase's two fields open (`faraday-create` `slot_pass.rs`).
 - **Built:** Write to sticks' foot, **Lock and write** (`faraday-backup` `lock.rs`), refused while
   any other item is to do, or a vault of the plan is not open or lacks something the plan puts there
-  (`BackupLock`, asked of the vault owner first): the checklist (the shape, the answers, the marks, the keys the session
+  (`BackupLock`, asked of the vault owner first), or the plan keeps a file on a stick that nothing
+  makes (`Refusal::FileNotWritten`, at Make the checklist too), or a sheet or public file it asks for now
+  is not in the Outbox as it was made (`files_out`; `session::Changed::Renamed` has Back up look again): the
+  checklist (the shape, the answers, the marks, the names of the files for the sticks, the keys the session
   holds of the wallet's seeds) goes to the wallet's backup flow (`faraday-backup-flow` `handed.rs`,
   through `faraday-wallets-area`), which draws its plan from the answers, stands on its Lock step
   and asks the lock at once with no Lock sheet; the carry brings it back on its Write card. A
@@ -860,9 +863,9 @@ composite is the one place the hand-over is written, and its test is one routing
   vaults' seals and the keys that wait, are not compared) or a vault keeps it for the other key order; `Release`, sent by the backup flow for each key its wallet
   part holds once every stick is written, none before (`faraday-backup-flow` `write.rs`), and by the wallets area for each key held for the backup whose seed the plan keeps on no stick (only on paper), as Back up says once every item but Write to sticks is done, none before (`faraday-backup` `release.rs`); neither releases a key another wallet's backup keeps until its own last stick is written (`BackupFlow::keeps`).
 - **Open:** Write to sticks' rows' files under each row and their ticks once written, Back up opened again on the wallet after the unlock reading the carried marks
-  (its `Own::PastLock` is not sent), and the round after the lock (BACKUP-FLOW §15.8); the sheets and
-  the public files (their writers are not wired to the checklist), so Show the descriptor is
-  reached only by a plan with no wallet sheet or public file before it; the Backups record's
+  (its `Own::PastLock` is not sent), and the round after the lock (BACKUP-FLOW §15.8); the files kept on
+  a stick at a place (BACKUP-FLOW §17.12 item 6), whose plans are refused until they are written; a sheet written
+  out on a stick visit, which leaves the Outbox and is asked for again (`main` counts it); the Backups record's
   RAM-held date for a wallet whose plan no vault keeps (`main`'s `dated_add_to`), which Back up
   does not sync.
 - **Built:** the plan kept in an open vault, read and written (`faraday-plan` `kept`, `faraday-vault-seal`
@@ -1044,7 +1047,7 @@ pub mod session {
     /// `WaitingItem`, and `waiting()` returns `&[WaitingItem]`.
     pub enum WaitingItem { Psbt(WalletId), Held(KeyId) }   // a PSBT to sign; a key held for its backup
     pub enum Changed { KeyCame(KeyId), KeyGone(KeyId), WalletCame(WalletId), WalletGone(WalletId),
-                       FileCame(FileId), FileGone(FileId), Held(KeyId), HeldReleased(KeyId),
+                       FileCame(FileId), FileGone(FileId), Renamed, Held(KeyId), HeldReleased(KeyId),
                        Network(Network) }
 }
 pub mod vaults {

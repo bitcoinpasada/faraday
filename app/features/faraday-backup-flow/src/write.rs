@@ -156,7 +156,9 @@ impl BackupFlow {
 
     /// The files the stick of `slot` takes, the vaults first: each vault as sealed, then its
     /// own files and the files its write carries last. A public file never goes with a secret
-    /// one: that is refused with the secret file's name.
+    /// one: that is refused with the secret file's name. A stick for which the plan keeps a file the
+    /// flow does not have, one whose file has left the Outbox and one with nothing to take are refused
+    /// too: none of them is ever written.
     pub(crate) fn sends(&self, slot: usize, view: &View<'_>) -> Result<Vec<Sending>, Problem> {
         let mut out = Vec::new();
         for v in self.vaults_of(slot) {
@@ -186,14 +188,16 @@ impl BackupFlow {
                 plain.push(n);
             }
         }
+        if let Some(owed) = self.owed_on(slot) {
+            return Err(Problem::Owes(owed));
+        }
         let public = plain.iter().any(|n| self.public.contains(n));
         for n in plain {
-            let secret = view
-                .session
-                .outbox()
-                .iter()
-                .any(|f| f.name == n && f.secret);
-            if public && secret {
+            let outbox = view.session.outbox();
+            let Some(file) = outbox.iter().find(|f| f.name == n) else {
+                return Err(Problem::FileGone(n));
+            };
+            if public && file.secret {
                 return Err(Problem::PublicSecret(n));
             }
             out.push(Sending {
@@ -202,6 +206,10 @@ impl BackupFlow {
                 sealed: None,
                 taking: Taking::Beside,
             });
+        }
+        // A stick with nothing to write would count as written with nothing on it.
+        if out.is_empty() {
+            return Err(Problem::Nothing);
         }
         Ok(out)
     }
@@ -812,7 +820,16 @@ impl BackupFlow {
 
     /// Every file written and read back: the stick counts, with the time only a checked clock
     /// gives, and waits to be pulled. A stick named after Bring in the sticks is bound to its slot.
+    /// A write that put nothing on the stick counts nothing.
     fn settle_written(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        if self
+            .live
+            .writing
+            .as_ref()
+            .is_some_and(|w| w.done.is_empty())
+        {
+            return self.stop(Problem::Nothing);
+        }
         let Some(w) = self.live.writing.take() else {
             return FlowFx::<BackupFlow>::none();
         };

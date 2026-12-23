@@ -312,6 +312,8 @@ fn lock_and_write_hands_the_flow_the_checklist_as_it_is() {
             before: vec![Text::of("before")],
             others: vec![Text::of("other")],
         }],
+        public: vec![Text::of("savings-backup.pdf")],
+        seed_files: vec![Text::of("seed-words.txt")],
         printed: true,
         shown: false,
         envelopes: true,

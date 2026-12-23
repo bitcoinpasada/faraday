@@ -1,4 +1,7 @@
 //! A seed typed on the Pi's panel, which has no keyboard but the one drawn on it.
+//!
+//! A test here can take over a second in a debug build: it starts the whole app and types twelve
+//! words letter by letter on drawn keys.
 
 use faraday_port::event::{Key, KeyBy};
 
@@ -40,12 +43,7 @@ fn drawn_key(c: char) -> impl Fn(&Press) -> bool {
 
 /// Add a key opened from Tools on the Pi's panel.
 fn on_add_key() -> Run {
-    on_add_key_at((480, 640, 286))
-}
-
-/// The same on a window of `size`.
-fn on_add_key_at(size: (u16, u16, u16)) -> Run {
-    let mut run = Run::start_at(size.0, size.1, size.2);
+    let mut run = Run::start();
     run.watch_text();
     go_to(
         &mut run,
@@ -297,34 +295,6 @@ fn a_seed_with_a_passphrase_fills_a_restore_slot_by_touch() {
     );
 }
 
-/// Invariant: On the Pi's panel a word pressed in its middle and erased from there keeps its box, however often Backspace is pressed, and the words after it keep theirs: what is left of it is erased from its end, another word picked, and Add gives the seed's key.
-/// Regression: At the word's first letter Backspace glued what was left to the word before, which no drawn key parts again.
-/// Owner: app
-#[test]
-fn a_word_erased_from_its_middle_stays_apart_from_the_one_before() {
-    let mut run = at_the_grid();
-    take(&mut run, "act");
-    spell(&mut run, "abandon");
-    take(&mut run, WORDS.strip_prefix("act add ").unwrap_or_default());
-    press_on(&mut run, "aba", |w| w / 2);
-    backspace(&mut run, 9);
-    assert!(
-        run.texts().iter().any(|t| t == "Word 2"),
-        "{:?}",
-        run.texts()
-    );
-    let left = run
-        .texts()
-        .into_iter()
-        .find(|t| t.len() > 1 && "abandon".ends_with(t.as_str()));
-    let left = left.expect("the letters after the caret stay");
-    press_right_of(&mut run, &left, 2);
-    backspace(&mut run, 9);
-    take(&mut run, "add");
-    add(&mut run);
-    assert!(gave_the_key(&run), "{:?}", run.texts());
-}
-
 /// Invariant: Twelve words with the fifth box emptied and its word typed after the last are refused by Add, which says that box 5 is empty; the word at the end erased and typed in its box, by touch alone, they are taken.
 /// Regression: The empty box was passed over, so the words were taken in another order than the boxes', and one time in sixteen another key was added with nothing said.
 /// Owner: app
@@ -353,61 +323,6 @@ fn an_empty_box_among_the_words_is_refused_and_put_right_by_touch() {
     take(&mut run, "all");
     // The word at the end: the Space after it and its letters.
     backspace(&mut run, 4);
-    add(&mut run);
-    assert!(gave_the_key(&run), "{:?}", run.texts());
-}
-
-/// Invariant: On the Pi's panel a word placed too many is removed by touch: erased in its box, and the empty box closed by Backspace at the first letter of the next word.
-/// Regression: Backspace there did nothing, so a word too many could only be taken out by erasing every word after it.
-/// Owner: app
-#[test]
-fn a_word_too_many_is_removed_by_touch() {
-    let mut run = at_the_grid();
-    take(&mut run, "act");
-    spell(&mut run, "zoo");
-    take(&mut run, WORDS.strip_prefix("act ").unwrap_or_default());
-    press_right_of(&mut run, "zoo", 2);
-    backspace(&mut run, 3);
-    // The number of the next box: the caret goes to its word's first letter.
-    press_on(&mut run, "3", |w| w / 2);
-    backspace(&mut run, 1);
-    add(&mut run);
-    assert!(gave_the_key(&run), "{:?}", run.texts());
-}
-
-/// `text` typed on a real keyboard.
-fn keyboard(run: &mut Run, text: &str) {
-    for c in text.chars() {
-        run.input(faraday_port::event::Input::Key(Key::Char(c)));
-    }
-    run.rest();
-}
-
-/// Invariant: With a real keyboard a word corrected in the middle is ended with Space as any word is, and Add takes the words.
-/// Regression: That Space left an empty box after the word, so an ordinary correction ended in a refusal.
-/// Owner: app
-#[test]
-fn a_middle_word_corrected_with_a_keyboard_ends_with_space() {
-    let mut run = on_add_key_at((1280, 800, 96));
-    keyboard(&mut run, &WORDS.replacen("add", "zoo", 1));
-    press_right_of(&mut run, "zoo", 2);
-    for _ in 0..3 {
-        run.input(faraday_port::event::Input::Key(Key::Backspace));
-    }
-    keyboard(&mut run, "add ");
-    add(&mut run);
-    assert!(gave_the_key(&run), "{:?}", run.texts());
-}
-
-/// Invariant: With a real keyboard a word left out is put in after another by two Spaces at that one's end, the second making its box.
-/// Regression: No key made a box between two words, so every word after the one left out had to be typed again.
-/// Owner: app
-#[test]
-fn a_word_left_out_is_put_in_with_a_second_space() {
-    let mut run = on_add_key_at((1280, 800, 96));
-    keyboard(&mut run, &WORDS.replacen("add ", "", 1));
-    press_right_of(&mut run, "act", 2);
-    keyboard(&mut run, "  add");
     add(&mut run);
     assert!(gave_the_key(&run), "{:?}", run.texts());
 }

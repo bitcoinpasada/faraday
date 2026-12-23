@@ -45,7 +45,7 @@ fn split_the_other_way(state: &mut Run, cx: &Ctx<'_>) {
     let _ = tell(state, cx, Own::Open(Item::Sheets));
 }
 
-/// Invariant: The wallet's sheets are done while the files made for the plan as it stands are in the Outbox: with the plan changed from the whole sheet to shares, or back, they are to make again, also where the change came while they were being made.
+/// Invariant: The wallet's sheets are done while the files made for the plan as it stands are in the Outbox: with the plan changed from the whole sheet to shares, they are to make again, also where the change came while they were being made; changed back, they are done.
 /// Regression: The item kept only the names of the files made, so a plan changed to shares read them done by the whole sheet, and its sticks were written without a share.
 /// Owner: app
 #[test]
@@ -69,16 +69,15 @@ fn a_sheet_made_for_another_plan_does_not_do_the_item() {
     }
     let _ = tell(&mut state, &cx, Own::Open(Item::Sheets));
     let first = made(&mut state, &cx);
-    listed(&mut state, &cx);
-    assert!(is_done(&state, Item::Sheets));
-
-    split_the_other_way(&mut state, &cx);
-    assert!(!is_done(&state, Item::Sheets), "made for the plan before");
-    assert_eq!(made(&mut state, &cx), !first);
     split_the_other_way(&mut state, &cx);
     listed(&mut state, &cx);
     assert!(
         !is_done(&state, Item::Sheets),
         "asked for by the plan before"
     );
+    split_the_other_way(&mut state, &cx);
+    assert!(is_done(&state, Item::Sheets), "the plan they were made for");
+    split_the_other_way(&mut state, &cx);
+    assert!(!is_done(&state, Item::Sheets), "made for the plan before");
+    assert_eq!(made(&mut state, &cx), !first);
 }

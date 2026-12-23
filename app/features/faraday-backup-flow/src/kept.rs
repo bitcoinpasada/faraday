@@ -59,6 +59,7 @@ impl Kept {
             return (None, 1);
         }
         let (mut flows, dropped) = decode(self.body.as_bytes(), sealed, c);
+        flows.iter_mut().for_each(|f| f.files_owed(c));
         let at = flows.iter().position(|f| f.on_screen).unwrap_or(0);
         if at >= flows.len() {
             return (None, dropped);
@@ -687,7 +688,9 @@ impl BackupFlow {
                 self.adding = true;
             }
         }
-        if self.step == Step::Done && !self.slots.is_empty() && !self.all_written() {
+        self.unwritten();
+        let written = self.slots.iter().all(|s| s.written.is_some());
+        if self.step == Step::Done && !self.slots.is_empty() && !written {
             if !self.made {
                 return false;
             }

@@ -330,11 +330,15 @@ fn an_empty_stick_is_the_boards_until_something_is_put_on_it() {
     presses(&mut state, &cx, [pick(Thing::Whole), empty]);
     assert!(keeps(&state, At::Stick(0, 0), Thing::Whole));
     assert_eq!(sticks(&state), 2);
+    // No checklist is made with a file on a stick: it comes off, and leaves the board's stick.
+    let off = BoardPress::Off(Zone::Files(0, 0), Thing::Whole);
+    presses(&mut state, &cx, [off]);
+    assert!(sticks(&state) > 0);
     let _ = go_on(&mut state, &cx);
     assert_eq!(state.inner().at(), Step::Checklist);
     let _ = tell(&mut state, &cx, Own::ChangePlan);
     let _ = press(&mut state, &cx, BoardPress::LetGo);
-    assert_eq!(sticks(&state), 1);
+    assert_eq!(sticks(&state), 0);
 }
 
 /// Invariant: A vault or a place that holds something asks before it goes, and is taken off by the Take off under its ask.

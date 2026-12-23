@@ -148,8 +148,26 @@ pub(super) fn a_stick_put_in(run: &Run) -> (super::Kit, Run) {
     sticks_put_in(run, &["stick"])
 }
 
+/// The names of the files written to each stick of `next`, a stick a line, in the order written.
+pub(super) fn written_names(next: &Run) -> Vec<Vec<String>> {
+    let mut sticks: Vec<(StickId, Vec<String>)> = Vec::new();
+    for (id, name, _) in next.fixtures.written() {
+        let on = next.fixtures.on_stick(id, name.as_str());
+        assert!(
+            on.is_some_and(|b| !b.is_empty()),
+            "{name:?} is on the stick"
+        );
+        let name = name.as_str().to_owned();
+        match sticks.iter_mut().find(|(s, _)| s == id) {
+            Some((_, names)) => names.push(name),
+            None => sticks.push((id.clone(), vec![name])),
+        }
+    }
+    sticks.into_iter().map(|(_, names)| names).collect()
+}
+
 /// [`a_stick_put_in`], the empty sticks `names` put in one after another.
-fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
+pub(super) fn sticks_put_in(run: &Run, names: &[&str]) -> (super::Kit, Run) {
     let kit = super::Kit::with_empty_sticks(names);
     let mut fixtures = Fixtures::device(&kit.0);
     fixtures.display_of(480, 640, 286);
@@ -608,4 +626,45 @@ fn another_a() -> String {
     let mut strings = made.iter().map(|s| s.encode().as_str().to_lowercase());
     let named = |s: &String| s.starts_with("ms12handa");
     strings.find(named).expect("string A")
+}
+
+/// Invariant: A plan with the passphrase as a file on a stick, on a stick of its own or beside the vault, makes no checklist: Continue is refused on the plan with the file's name, nothing is locked, and with the file taken off the plan goes on.
+/// Regression: The plan was locked, the stick was written empty and read written, and the key was let go: the passphrase was in no backup.
+/// Owner: app
+#[test]
+fn a_file_no_stick_would_get_stops_the_plan() {
+    for beside in [false, true] {
+        let mut run = at_the_plan_with_a_passphrase();
+        run.watch_text();
+        board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+        board(&mut run, BoardPress::Customize);
+        let vaults_place = (0..2).find(|&p| {
+            let vault = own(BackUp::Board(Box::new(BoardPress::Zone(Zone::Files(p, 0)))));
+            run.scroll_to(&vault);
+            has(&run, &vault)
+        });
+        let vaults_place = vaults_place.expect("the vault's stick takes files");
+        let zone = if beside {
+            Zone::Files(vaults_place, 0)
+        } else {
+            Zone::NewStick(0)
+        };
+        add(&mut run, Thing::Pass(0), zone);
+        forward(&mut run);
+        let why = EN.backup_file_not_written.replace("{}", "");
+        let lines = run.page_lines();
+        assert!(lines.iter().any(|l| l.contains(why.trim())), "{lines:?}");
+        assert!(!has(&run, &own(BackUp::Open(Item::Templates))), "{lines:?}");
+        assert!(run.fixtures.kept().is_none(), "nothing is locked");
+        // The rest of the plan stands: the file off its stick is all it takes.
+        let zones = [zone, Zone::Files(0, 0), Zone::Files(0, 1)];
+        let off = |z| own(BackUp::Board(Box::new(BoardPress::Off(z, Thing::Pass(0)))));
+        let on = zones.into_iter().find(|&z| {
+            run.scroll_to(&off(z));
+            has(&run, &off(z))
+        });
+        press(&mut run, &off(on.expect("the file is still on its stick")));
+        forward(&mut run);
+        assert!(has(&run, &own(BackUp::Open(Item::Templates))));
+    }
 }

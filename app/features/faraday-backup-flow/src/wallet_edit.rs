@@ -184,6 +184,10 @@ impl BackupFlow {
             }
         }
         self.live.reading = None;
+        // The public files go to the stick the plan names now, and what each stick is owed is worked
+        // out of it again.
+        self.files_moved(to, &now);
+        self.owe(&shape, to, &now);
         self.unseal_changed(&shape, to, &now);
         self.made_plan_changed(false);
         self.end_empty_round();

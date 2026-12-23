@@ -96,6 +96,8 @@ fn handed() -> Handed {
             before: Vec::new(),
             others: Vec::new(),
         }],
+        public: Vec::new(),
+        seed_files: Vec::new(),
         marks: Marked::default(),
     }
 }

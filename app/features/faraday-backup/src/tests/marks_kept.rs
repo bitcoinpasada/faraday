@@ -72,6 +72,6 @@ fn past_its_lock_a_backup_makes_no_checklist_and_no_lock() {
     let mut state = checklist_run(&cx);
     let _ = tell(&mut state, &cx, Own::PlanSaved(Ok(())));
     past(&mut state);
-    let why = state.inner().lock_refusal();
+    let why = state.inner().lock_refusal(&cx.view);
     assert!(matches!(why, Some(Refusal::PastLock)));
 }

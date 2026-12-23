@@ -342,6 +342,11 @@ pub(crate) fn wallet_made() -> BackupFlow {
     let mut f = made();
     f.kind = Kind::Wallet;
     f.setup = true;
+    // The first stick holds its vault and the public file.
+    if let Some(on) = f.slots[0].written.as_mut() {
+        on.files.push((t("vault.fvault"), [3; 32]));
+    }
+    f.public = vec![t("a.asc")];
     let mut w = WalletPart::blank();
     w.checksum = Some(t("qwer1234"));
     w.id = Some(WalletId::from_hex(&"ab".repeat(32)).expect("hex").to_hex());
@@ -500,6 +505,8 @@ fn an_electrum_seeds_plan_is_its_own_words_after_the_lock() {
             base: Vec::new(),
             shares: Vec::new(),
             opens: Vec::new(),
+            public: Vec::new(),
+            seed_files: Vec::new(),
             marks: crate::Marked::default(),
         },
         faraday_app_test::test_compute(),

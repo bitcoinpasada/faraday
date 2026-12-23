@@ -49,6 +49,8 @@ impl BackUp {
             && self.quick().is_none()
             && cx.view.session.wallet(wallet).is_some();
         if under_way {
+            // The wallet or a file may have been renamed since.
+            self.files_reread(cx);
             FlowFx::<BackUp>::none().out(Out::Open(Page::Backup))
         } else {
             self.begin_told(wallet, from, cx)

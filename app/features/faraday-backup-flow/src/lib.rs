@@ -32,6 +32,7 @@ mod round_copy;
 mod sealings;
 mod seed_names;
 mod state;
+mod stick_files;
 mod sticks;
 mod update;
 mod vaults_step;
