@@ -994,7 +994,9 @@ pub trait FilesOwner: Feature {
   picture). A public file is let in only when a parse of the whole file says it is what it says,
   never its header alone, and it does not read as a secret: a PSBT, a transaction, a signed
   message, a sealed file, a PGP key or signature, and a wallet's file (a wallet or a wallet's share,
-  nothing else the reader names) as the scan part's reader reads them, as is a wallet's account key
+  nothing else the reader names) as the scan part's reader reads them, or Bitcoin Core's import file of a
+  wallet, which no reader takes in, byte for byte as Faraday writes it
+  (`faraday_bip::core_import::is_import_file`), as is a wallet's account key
   or its signed key record (`PublicFile::AccountKey`: a public key, nothing else the reader names); an EFI image signed over all
   its bytes by a certificate it carries (`faraday_sb::pe::signer`); an enrolment file read whole as
   a certificate, signature lists of certificates or a signed update of them

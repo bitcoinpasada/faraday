@@ -192,7 +192,8 @@ pub(crate) const PUBLIC_PICTURES: CarryName =
 /// Whether bytes are the public file they are said to be, by a parse of the whole file and never
 /// by a header alone: a PSBT, a transaction, a signed message, a sealed file, a wallet or a share,
 /// and a PGP public key or signature, as the reader reads them (anything the reader cannot name,
-/// or names by its header alone, is none); an EFI image signed over all its bytes by a
+/// or names by its header alone, is none); Bitcoin Core's import file of a wallet, which the reader
+/// does not take in, byte for byte as Faraday writes it; an EFI image signed over all its bytes by a
 /// certificate it carries; Secure Boot's enrolment files read whole (`faraday_sb::efi`); a
 /// picture whose every code is a public one; a sheet's PDF the session made itself from its
 /// text ([`sheet_pdf`]).
@@ -208,7 +209,11 @@ fn as_said(c: &Compute, what: PublicFile, bytes: &[u8], kind: FileKind) -> bool 
         ),
         PublicFile::Picture => faraday_files::qr_in_png(c, bytes)
             .is_ok_and(|codes| !codes.is_empty() && codes.iter().all(|d| public_code(c, d))),
-        PublicFile::Wallet => matches!(kind, FileKind::Wallet | FileKind::Share),
+        PublicFile::Wallet => {
+            let import = |text| faraday_bip::core_import::is_import_file(c, text);
+            matches!(kind, FileKind::Wallet | FileKind::Share)
+                || std::str::from_utf8(bytes).is_ok_and(import)
+        }
         PublicFile::AccountKey => kind == FileKind::Key,
         PublicFile::Sheet => kind == FileKind::Pdf,
         PublicFile::Gpg => kind == FileKind::Gpg,
