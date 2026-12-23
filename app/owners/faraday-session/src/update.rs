@@ -96,6 +96,7 @@ impl Feature for Session {
                 crate::signing::message_signed(state, id, fingerprint, answered)
             }
         };
+        let fx = fx.and(vaults_read(state, cx));
         state.refresh_found(cx.compute, before);
         fx
     }
@@ -114,6 +115,8 @@ impl Feature for Session {
                 }
             }
             Notice::Facts(FactsChanged::Time) => waited(state, cx),
+            // A vault opened, edited or closed: its records say which keys wait for their backup.
+            Notice::Shared(shared::Changed::Vaults(_)) => vaults_read(state, cx),
             Notice::LockStopped => {
                 state.move_over();
                 crate::state::jobs_stopped(state)
@@ -403,13 +406,25 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             answer(id, session::Done::KeepPublished(()))
         }
         Change::Release(release) => {
-            let released = state.store.release(release.0);
             let mut fx = answer(id, session::Done::Release(()));
-            if released {
-                state.changed();
-                fx = fx.out(said(session::Changed::HeldReleased(release.0)));
+            // Changed though nothing was held: its copy is written, which the vaults read.
+            state.changed();
+            for key in state.store.release(cx.compute, release.0) {
+                fx = fx.out(said(session::Changed::HeldReleased(key)));
             }
             fx
+        }
+        Change::HoldToFlow(to) => {
+            // Told first, answered after: the vaults take their marks off before the flow goes on
+            // to its lock.
+            let mut fx = Effects::none();
+            for key in to.0 {
+                if state.store.hold_to_flow(key) {
+                    fx = fx.out(said(session::Changed::HeldByFlow(key)));
+                }
+            }
+            state.changed();
+            fx.and(answer(id, session::Done::HoldToFlow(())))
         }
         Change::AddWallet(add) => {
             let added = state.wallets.add(
@@ -788,6 +803,29 @@ pub(crate) fn forged(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     for wallet in state.wallets.drop_forged(cx.compute, &state.store) {
         state.changed();
         fx = fx.out(said(session::Changed::WalletGone(wallet)));
+    }
+    fx
+}
+
+/// Costs what `Store::read_vaults` costs, and where a key begins to be held what `forged` costs.
+/// The keys the open vaults say wait for their backup, held before anything else is handled: a
+/// vault opened or edited, or a key that came in while one is open (`main`'s `held_keys_now`).
+fn vaults_read(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let (began, ended) = state.store.read_vaults(cx.compute, cx.view.vaults.open());
+    if began.is_empty() && ended.is_empty() {
+        return Effects::none();
+    }
+    state.changed();
+    let mut fx = if began.is_empty() {
+        Effects::none()
+    } else {
+        forged(state, cx)
+    };
+    for key in began {
+        fx = fx.out(said(session::Changed::Held(key)));
+    }
+    for key in ended {
+        fx = fx.out(said(session::Changed::HeldReleased(key)));
     }
     fx
 }

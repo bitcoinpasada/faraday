@@ -277,6 +277,7 @@ mod vault_dice;
 mod vault_field_keys;
 mod vault_file_offers;
 mod vault_head;
+mod vault_hold;
 #[cfg(test)]
 mod vault_loads;
 mod vault_memory;
@@ -1640,7 +1641,11 @@ fn with_the_vault_loaded() -> Run {
 }
 
 fn with_the_vault_loaded_at(size: (u16, u16, u16)) -> Run {
-    let mut run = at_vaults_at(size);
+    all_loaded(at_vaults_at(size))
+}
+
+/// The one vault on Vaults' list unlocked, and everything its Load sheet offers loaded.
+fn all_loaded(mut run: Run) -> Run {
     open_the_vault(&mut run);
     run.typed("test vault");
     run.touch_where(|p| {

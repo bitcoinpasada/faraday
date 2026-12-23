@@ -22,6 +22,7 @@ mod let_go;
 mod memory_free;
 mod moved_first;
 mod names_written;
+mod pending;
 mod plan_seals;
 mod put_every;
 mod save_panel;

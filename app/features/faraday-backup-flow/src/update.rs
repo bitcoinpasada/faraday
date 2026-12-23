@@ -430,9 +430,17 @@ impl StepFlow for BackupFlow {
                 return fx;
             }
             return if self.take_wallet(*handed, cx.compute) {
-                fx.out(Out::LockAndWrite)
+                self.holds_to_flow(cx)
             } else {
                 fx.note(Said::PastLock)
+            };
+        }
+        // The holds are this flow's and the open vaults say so: they may be sealed.
+        if matches!(m, Own::HoldsTaken) {
+            return if self.made && self.step == Step::Lock {
+                fx.out(Out::LockAndWrite)
+            } else {
+                fx
             };
         }
         if let Own::Plan(to) = m {
@@ -573,6 +581,7 @@ impl StepFlow for BackupFlow {
             | Own::BackChecked { .. }
             | Own::SaveBeside
             | Own::Released
+            | Own::HoldsTaken
             | Own::LetGo => Ok(Dropped::default()),
             Own::Vaults(more) => self.layout_edit(|pl, r| crate::layout::vaults(pl, r, more)),
             Own::Sticks(more) => self.layout_edit(|pl, r| crate::layout::sticks(pl, r, more)),
@@ -790,6 +799,7 @@ fn gated(m: &Own) -> Gated {
         | Own::SaveBeside
         | Own::UseBoot(_)
         | Own::Released
+        | Own::HoldsTaken
         | Own::LetGo
         | Own::Pass(_)
         | Own::Key(_)

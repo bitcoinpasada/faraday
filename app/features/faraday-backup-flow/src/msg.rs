@@ -219,6 +219,8 @@ pub enum Own {
     UseBoot(usize),
     /// The session released a key held for this backup, once every stick was written.
     Released,
+    /// The session took the wallet's holds as this flow's: the lock follows.
+    HoldsTaken,
     /// The vault owner saw to the vaults taken out of the plan after the key was made.
     LetGo,
 }

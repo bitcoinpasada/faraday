@@ -191,6 +191,14 @@ impl session::Read for State {
         self.store.view(id)
     }
 
+    fn hold_is_stored(&self, id: KeyId) -> bool {
+        self.store.hold_is_stored(id)
+    }
+
+    fn hold_of(&self, key: faraday_keys::KeyId) -> session::HoldOf {
+        self.store.hold_of(key)
+    }
+
     fn key_ids(&self) -> Vec<KeyId> {
         self.store.infos().map(|(id, _)| id).collect()
     }

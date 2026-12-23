@@ -1,4 +1,4 @@
-//! A run of the model: a device, what the person has, the steps, and the six rules asked after
+//! A run of the model: a device, what the person has, the steps, and the seven rules asked after
 //! each of them.
 //!
 //! 1. Nothing says saved, done, sealed or written unless that vault or stick holds every secret the
@@ -14,6 +14,8 @@
 //! 6. Where the backup says it is done, or is locked to be written, its plan keeps each secret of
 //!    every key that was here since that backup was begun: the words or enough strings, and the
 //!    passphrase. Of a key that never came nothing says that it has a passphrase.
+//! 7. A vault a Lock and write sealed says of no key of the wallet that its backup is pending, and
+//!    one any other lock sealed says it of every key held for a backup no flow has taken.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -144,6 +146,9 @@ pub struct Model {
     m: Machine,
     /// What each vault now closed holds in its newest file, by its identifier.
     closed: BTreeMap<Id, Vec<Kept>>,
+    /// The words of each key in the vault files the last lock wrote, and whether the file says its
+    /// backup is pending.
+    marks: Vec<(String, bool)>,
     /// The newest file of each vault, by name.
     newest: BTreeMap<Id, String>,
     /// Every file a vault was sealed to before its newest.
@@ -236,6 +241,7 @@ impl Model {
             truth,
             m,
             closed: BTreeMap::new(),
+            marks: Vec::new(),
             newest: BTreeMap::new(),
             older: Vec::new(),
             numbers: BTreeMap::new(),
@@ -321,6 +327,7 @@ impl Model {
         }
         if let Some((id, holds)) = self.file(bytes) {
             self.closed.insert(id, holds);
+            self.marks.extend(read::marks(bytes));
             self.newest.insert(id, name.to_string());
             if self.older.last().is_none_or(|o| o.1 != bytes) {
                 self.older.push((id, bytes.to_vec()));
@@ -372,6 +379,7 @@ impl Model {
 
     /// The process after a lock, and what its vaults were sealed with.
     fn new_process(&mut self) {
+        self.marks.clear();
         for (name, bytes) in self.m.carried() {
             if name.ends_with(".kdbx") {
                 self.sealed(&name, &bytes);
@@ -417,6 +425,7 @@ impl Model {
             }
             self.new_process();
             after_lock = true;
+            self.marked(&before, accepted);
             if accepted {
                 self.locked(&before.said.answers);
             }
@@ -542,6 +551,37 @@ impl Model {
             match holds.cloned() {
                 Some(holds) => self.claim("Lock and write sealed", &plan, v, &holds),
                 None => self.fault(1, "Lock and write took a plan with no vault for one".into()),
+            }
+        }
+    }
+
+    /// Rule 7 of the files the lock wrote: `taken`, it was a Lock and write.
+    fn marked(&mut self, before: &Look, taken: bool) {
+        for i in 0..self.truth.seeds.len() {
+            let (fp, words) = (self.truth.seeds[i].fp, self.truth.seeds[i].words.clone());
+            if !before.keys.iter().any(|k| k.fp == fp && k.held) {
+                continue;
+            }
+            let name = faraday_keys::fp_text(fp);
+            let flow = before.flow.as_ref();
+            let kept = flow.is_some_and(|f| f.held.contains(&name));
+            let says: Vec<bool> = self
+                .marks
+                .iter()
+                .filter(|(w, _)| *w == words)
+                .map(|(_, pending)| *pending)
+                .collect();
+            if taken && says.contains(&true) {
+                self.fault(
+                    7,
+                    "Lock and write sealed a key as waiting for its backup".into(),
+                );
+            }
+            if !taken && !kept && says.contains(&false) {
+                self.fault(
+                    7,
+                    "a lock sealed a key that waits and did not say so".into(),
+                );
             }
         }
     }
