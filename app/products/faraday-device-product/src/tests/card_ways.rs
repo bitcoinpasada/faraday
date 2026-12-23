@@ -1,5 +1,8 @@
 //! The read card's ways over, run whole by drawn presses and the fixture's camera: a code read by
 //! a scanner opened for another kind lands where the card's button says (`docs/SCANNING.md` §5.3).
+//!
+//! A test here can take over a second in a debug build: it starts the whole app, one of them for
+//! each way over, and walks it press by press.
 
 use faraday_strings::EN;
 use faraday_vault_contents::Press as Contents;

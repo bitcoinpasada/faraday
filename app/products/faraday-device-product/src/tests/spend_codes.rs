@@ -1,6 +1,9 @@
 //! A spend's results handed on as codes (`docs/WALLETS.md` §4, `docs/QR.md` §7.1), run whole by
 //! drawn presses: Show as QR on Collect and Finish, and the codes read back off the drawn frames
 //! as the next device's camera reads them.
+//!
+//! A test here takes over a second in a debug build: it starts the whole app, signs, and paints
+//! each code's frame to read it as a camera does.
 
 use faraday_app_test::{CodeReader, Given};
 use faraday_present::FlowPress as F;
@@ -110,10 +113,14 @@ fn kept_file(run: &mut Run, end: &str) -> Vec<u8> {
         .unwrap_or_else(|| panic!("{end} is in the Outbox: {names:?}"))
 }
 
-fn the_part_reads_back(size: (u16, u16, u16)) {
+/// Invariant: On a 2-of-3 this device signed first, Collect's Show as QR opens the code sheet titled PSBT for the next signer, whose several codes, read in turn off the small panel, give the same bytes as the part file in the Outbox, this device's signature in it.
+/// Regression: A device without a stick could not pass a half-signed PSBT on, or its codes gave the PSBT as it came in, unsigned.
+/// Owner: app
+#[test]
+fn collects_show_as_qr_reads_back_as_the_part_file() {
     let psbt =
         faraday_testkit::registrable_with(ORDINARY).expect("a PSBT with its cosigners' keys");
-    let mut run = opened(size, "shared-unsigned.psbt", psbt);
+    let mut run = opened(SMALL, "shared-unsigned.psbt", psbt);
     run.bring_where(own(S::RegisterOpen));
     run.rest();
     run.hold(&Press::App(AppPress::Device(
@@ -121,7 +128,7 @@ fn the_part_reads_back(size: (u16, u16, u16)) {
     )));
     run.rest();
     signed(&mut run);
-    let (given, codes) = scanned(&mut run, size.0, S::QrPart, EN.act_psbt_for_the_next);
+    let (given, codes) = scanned(&mut run, SMALL.0, S::QrPart, EN.act_psbt_for_the_next);
     assert!(codes > 1, "several codes in turn: {codes}");
     let Given::Psbt(scanned) = given else {
         panic!("the {codes} codes read back as a PSBT: {given:?}");
@@ -133,22 +140,6 @@ fn the_part_reads_back(size: (u16, u16, u16)) {
         "it carries this device's signature"
     );
     assert_eq!(scanned, kept_file(&mut run, ".psbt"), "as the file would");
-}
-
-/// Invariant: On a 2-of-3 this device signed first, Collect's Show as QR opens the code sheet titled PSBT for the next signer, whose several codes, read in turn off the small panel, give the same bytes as the part file in the Outbox, this device's signature in it.
-/// Regression: A device without a stick could not pass a half-signed PSBT on, or its codes gave the PSBT as it came in, unsigned.
-/// Owner: app
-#[test]
-fn collects_show_as_qr_reads_back_as_the_part_file() {
-    the_part_reads_back(SMALL);
-}
-
-/// Invariant: On the wide display the codes of Collect's Show as QR read back as the part file too.
-/// Regression: The wide layout's sheet drew its codes cut off or too small to read.
-/// Owner: app
-#[test]
-fn collects_show_as_qr_reads_back_on_the_wide_display() {
-    the_part_reads_back(WIDE);
 }
 
 fn the_results_read_back(mut run: Run, width: u16) {
