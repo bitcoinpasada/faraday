@@ -268,6 +268,7 @@ mod sweep_left;
 mod take_away;
 mod timestamp_files;
 mod tool_tiles;
+mod typed_back_hide;
 mod typed_pages;
 mod vault_add_answer;
 #[cfg(test)]

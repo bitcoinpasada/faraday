@@ -1666,6 +1666,26 @@ fn a_wallet_added_before_its_key_goes_when_the_key_shows_it_forged() {
     assert_eq!(empty.wallets().len(), 1);
 }
 
+/// A wallet of the checksum `6kjg6089`, of public test keys (`main`'s `WALLET_ID_FIRST`).
+const FIRST: &str = concat!(
+    "wsh(sortedmulti(2,[9a6a2580/48h/1h/0h/2h]tpubDFZk17LmJpm9HZWfxoggu7yC1KeUm26JA2gCHnCXdo9oV",
+    "PnpGZb9ErVXmiRiDMBgTiQ9oNdC3TDE4PvVy7eMvubhZqkcrPyCkiZvzWBVqrr/<0;1>/*,[5d388376/48h/1h/0h",
+    "/2h]tpubDFcsPThm5auRC835VVQsJ4U3cwqobwd2NUsMBHh7ngRtyRVFtKcWrWMUK5jQ6nFmUVfC5aLckrGaPSkRkx",
+    "DYZL2Qxf3weKxbYb4uSvdc5fb/<0;1>/*,[cf2e083d/48h/1h/0h/2h]tpubDFUzvqxLm1V5MSw6HUgSCEWVUVfzF",
+    "UtPD9hbnCg1uWKdUX9PqYpBqLvcBgDCWfDWZKUMQeczGQyccANPFYyK9nhTcszQGCZrKXDzVacHUzh/<0;1>/*))#6",
+    "kjg6089",
+);
+
+/// Another wallet of [`FIRST`]'s checksum: threshold 1, another origin.
+const TWIN: &str = concat!(
+    "wsh(sortedmulti(1,[9a6a2580/48h/1h/0h/2h]tpubDFZk17LmJpm9HZWfxoggu7yC1KeUm26JA2gCHnCXdo9oV",
+    "PnpGZb9ErVXmiRiDMBgTiQ9oNdC3TDE4PvVy7eMvubhZqkcrPyCkiZvzWBVqrr/<0;1>/*,[5d388376/48h/1h/0h",
+    "/2h]tpubDFcsPThm5auRC835VVQsJ4U3cwqobwd2NUsMBHh7ngRtyRVFtKcWrWMUK5jQ6nFmUVfC5aLckrGaPSkRkx",
+    "DYZL2Qxf3weKxbYb4uSvdc5fb/<0;1>/*,[05764152/48h/1h/107727000h/2h]tpubDFUzvqxLm1V5MSw6HUgSC",
+    "EWVUVfzFUtPD9hbnCg1uWKdUX9PqYpBqLvcBgDCWfDWZKUMQeczGQyccANPFYyK9nhTcszQGCZrKXDzVacHUzh/<0;",
+    "1>/*))#6kjg6089",
+);
+
 /// Invariant: A wallet whose check passed stays checked across a lock: added again it reads checked, and one never checked does not. The lock carries its id alone, never its descriptor or a key of it.
 /// Regression: Every lock forgot which wallets were checked, so Spend from a backup asked for the check again on a wallet checked minutes before; or the lock carried the descriptor to know it by.
 /// Owner: app
@@ -1699,6 +1719,39 @@ fn a_wallet_checked_stays_checked_across_a_lock() {
     let never = read(descriptor.as_str());
     assert!(wallet_answer(add_wallet(&mut fresh, &cx, 2, never)).is_ok());
     assert!(!fresh.wallets()[0].checked);
+}
+
+/// Invariant: The mark a lock carries is the checked wallet's own: another wallet of the same 8-character checksum, added after the lock to the same session, is not checked.
+/// Regression: Every wallet added after a lock read as checked once any one was, or the mark was known by the checksum and a wallet with another threshold took it.
+/// Owner: app
+/// Holds: main `tests/all/wallet_id.rs` (`a_lock_keeps_the_two_wallets_apart`).
+#[test]
+fn a_lock_keeps_the_checked_wallet_and_its_twin_apart() {
+    let view = TestView::device_on(Network::Testnet).with_selftest_passed();
+    let cx = view.ctx();
+    let add = |state: &mut State, n: u32, text: &str| {
+        let asked = wallet_answer(add_wallet(state, &cx, n, read(text)));
+        let Err(AddRefusal::Unconfirmed(sheet)) = asked else {
+            panic!("the sheet that shows the keys is asked first");
+        };
+        let confirm = Change::ConfirmWallet(session::ConfirmWallet(sheet));
+        match only_done(give(state, &cx, n + 1, confirm)) {
+            session::Done::ConfirmWallet(Ok(wallet)) => wallet,
+            _ => panic!("the wallet is not added"),
+        }
+    };
+    let mut state = started(&view);
+    let first = add(&mut state, 1, FIRST);
+    let mark = Change::MarkChecked(session::MarkChecked(first));
+    let _ = give(&mut state, &cx, 3, mark);
+
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    state.at_lock();
+    let mut next = start(&mut carried, &view.ctx()).0;
+    let (twin, first) = (add(&mut next, 4, TWIN), add(&mut next, 6, FIRST));
+    let checked = |id| next.wallet(id).is_some_and(|w| w.checked);
+    assert!(checked(first) && !checked(twin));
 }
 
 /// Invariant: After a lock the session holds no wallet, no wallet waiting for its sheet and no file; what crosses is the Outbox and the Inbox files that cannot hold a secret, moved.

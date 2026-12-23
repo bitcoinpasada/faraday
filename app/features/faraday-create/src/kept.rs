@@ -103,3 +103,75 @@ impl Offered {
         draft
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Offered, Source, Step, Text};
+    use crate::kind::{MOST_ACCOUNT, NewKind};
+    use faraday_kernel::CarryValue;
+
+    /// A 2-of-3 whose first slot is a cosigner's and whose second asked, each part changed by
+    /// `change` before it is written.
+    fn carried(change: impl FnOnce(&mut Offered)) -> bool {
+        let mut offered = Offered {
+            kind: NewKind::Multi,
+            m: 2,
+            n: 3,
+            account: 0,
+            bip87: false,
+            slots: vec![
+                Source::Cosigner(Text::of("k")),
+                Source::Empty,
+                Source::Later,
+            ],
+            at: Step::Keys,
+            slot: 1,
+            key: Text::of("offered"),
+        };
+        change(&mut offered);
+        Offered::decode(offered.encode().expose()).is_some()
+    }
+
+    /// Invariant: A cosigner offered before a move comes back only as a draft the person could have made: its quorum, slots, account, path, step and keys each within what the steps allow.
+    /// Regression: A rule was dropped from the check of the carried draft, and a wallet of a quorum or a slot no step offers was shown as the person's work.
+    /// Owner: app
+    #[test]
+    fn a_carried_draft_no_step_could_make_is_none() {
+        assert!(carried(|_| ()));
+        assert!(carried(|o| o.at = Step::Quorum));
+        assert!(carried(|o| (o.kind, o.m) = (NewKind::MuSig, 3)));
+        assert!(carried(|o| o.bip87 = true));
+        assert!(!carried(|o| o.kind = NewKind::NativeSegwit), "a single key");
+        assert!(!carried(|o| o.m = 0) && !carried(|o| o.m = 4), "m");
+        assert!(
+            !carried(|o| o.kind = NewKind::MuSig),
+            "MuSig2 signs with all"
+        );
+        assert!(!carried(|o| o.n = 2), "a slot for each key");
+        assert!(
+            !carried(|o| {
+                o.n = 16;
+                o.slots = (0..16).map(|_| Source::Empty).collect();
+            }),
+            "more keys than a wallet takes"
+        );
+        assert!(!carried(|o| o.account = MOST_ACCOUNT + 1), "the account");
+        assert!(
+            !carried(|o| (o.kind, o.m, o.bip87) = (NewKind::MuSig, 3, true)),
+            "a path the kind has not"
+        );
+        assert!(!carried(|o| o.slot = 3), "the slot that asked");
+        assert!(!carried(|o| o.at = Step::Kind), "a step that takes no key");
+        assert!(!carried(|o| o.key = Text::new()), "no key offered");
+        assert!(
+            !carried(|o| o.slots[0] = Source::Cosigner(Text::new())),
+            "a cosigner with no key"
+        );
+        assert!(
+            !carried(|o| {
+                o.slots[0] = Source::Here(faraday_bip::keys::Fingerprint([1; 4]));
+            }),
+            "a key held here, which a move lets go"
+        );
+    }
+}
