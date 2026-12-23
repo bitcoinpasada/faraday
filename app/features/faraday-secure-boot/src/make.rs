@@ -35,6 +35,8 @@ pub enum MakeRefusal {
     Clock,
     /// The system gave none of the randomness (`no_randomness`).
     NoRandomness,
+    /// A stick was put in since the press (`backup_flow_pull_to_unlock_toast`).
+    PullFirst,
     /// A lock stopped before the keys came: the answer was dropped (05 §7.2).
     Stopped,
     /// The keys' crate refused.

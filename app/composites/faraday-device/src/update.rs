@@ -1968,6 +1968,7 @@ fn secure_boot_made(
         Err(R::TimeAsked) => Err(Not::TimeAsked),
         Err(R::Clock) => Err(Not::Clock),
         Err(R::NoRandomness) => Err(Not::NoRandomness),
+        Err(R::PullFirst) => Err(Not::PullFirst),
         Err(R::Stopped) => Err(Not::Stopped),
         Err(R::Failed(_)) => Err(Not::Failed),
     }

@@ -12,7 +12,7 @@ use faraday_text::Text;
 
 use super::make_refused::at_make;
 use crate::kind::{Kind, Step};
-use crate::{BackupFlow, MakeWhy, Own};
+use crate::{BackupFlow, KeysNotMade, MakeWhy, Out, Own};
 
 fn view() -> TestView {
     TestView::device()
@@ -129,4 +129,24 @@ fn a_stick_put_in_before_the_randomness_makes_no_key() {
     assert!(!f.made && f.step == Step::Make);
     let drew = press(&mut f);
     assert_eq!(seen(f.own(drew, &out.ctx())).jobs.len(), 1);
+}
+
+/// Invariant: Secure Boot keys not made for a stick put in since the press leave the Make card as it was, and why is said.
+/// Regression: Only the press looked for a stick, so Secure Boot keys were made with one put in after it.
+/// Owner: app
+#[test]
+fn secure_boot_keys_stopped_by_a_stick_leave_the_make_card() {
+    let out = view();
+    let mut f = at_make(Kind::SecureBoot);
+    let fx = f.forward(&out.ctx());
+    let fx = seen(fx.unwrap_or_else(|_| panic!("Make asks for the keys")));
+    let by = match fx.outs.as_slice() {
+        [Out::MakeSecureBoot { by, .. }] => *by,
+        _ => panic!("the keys are asked for"),
+    };
+    let stopped = Own::KeysMade(by, Box::new(Err(KeysNotMade::PullFirst)));
+    let fx = seen(f.own(stopped, &out.ctx()));
+    assert!(fx.changes.is_empty());
+    assert_eq!(fx.notes.len(), 1, "why is said");
+    assert!(!f.made && f.step == Step::Make && f.live.asked.is_none());
 }

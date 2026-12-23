@@ -98,6 +98,8 @@ pub enum KeysNotMade {
     Clock,
     /// The system gave none of the randomness.
     NoRandomness,
+    /// A stick was put in since the press.
+    PullFirst,
     /// A lock stopped before the keys came.
     Stopped,
     /// The keys could not be made.
@@ -392,6 +394,7 @@ impl BackupFlow {
             Err(why) => {
                 self.live.asked = None;
                 self.live.make_why = match why {
+                    KeysNotMade::PullFirst => return none.note(Said::PullFirst),
                     KeysNotMade::TimeAsked | KeysNotMade::Stopped => None,
                     KeysNotMade::Clock => Some(MakeWhy::Clock),
                     KeysNotMade::NoRandomness => Some(MakeWhy::NoRandomness),
