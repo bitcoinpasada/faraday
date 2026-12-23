@@ -893,9 +893,8 @@ fn what_no_vault_has_comes_from_the_wallet_loaded_and_the_backup() {
     let kept = round.state.open.store.records(round.added[0]);
     assert_eq!(kept.of(kind::WALLET).count(), 1);
     let plans: Vec<_> = kept.of(kind::PLAN).collect();
-    let answers = |r: &faraday_keys::vault::RecordView<'_>| {
-        Answers::from_text(&round.ask.shape, r.public_text(field::PLAN_ANSWERS)?)
-    };
     assert_eq!(plans.len(), 1);
-    assert!(answers(&plans[0].1).is_some_and(|a| a == round.ask.answers));
+    let written = plans[0].1.public_text(field::PLAN_ANSWERS);
+    let its = round.ask.answers.to_text();
+    assert!(written.is_some_and(|t| faraday_plan::text::same_plan(t, &its)));
 }

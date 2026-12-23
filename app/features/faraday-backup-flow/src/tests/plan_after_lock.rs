@@ -343,7 +343,8 @@ fn a_change_goes_to_the_flow_of_its_wallet() {
     let outs = seen(f.own(plan_of(to.clone()), &view.ctx())).outs;
     assert!(matches!(
         outs.as_slice(),
-        [Out::PlanNow(now)] if now.answers == to && now.checksum.as_str() == "qwer1234"
+        [Out::PlanNow(now)]
+            if now.answers.to_text() == to.to_text() && now.checksum.as_str() == "qwer1234"
     ));
     assert!(f.wallet.as_ref().map(|w| w.answers.clone()) == shown && f.step == Step::Write);
     assert_eq!(f.beside[0].step, Step::Vaults);

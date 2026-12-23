@@ -154,6 +154,33 @@ fn a_seeds_set_is_asked_about_and_the_answer_goes_with_the_copy() {
     assert_eq!(copy_of(change).asked, vec![(fp, vec![field])]);
 }
 
+/// Invariant: The copy that goes on by itself, its question answered or the string it lacked kept, is refused for a stick in, as its button is; pressed once the stick is out it takes the answer given.
+/// Regression: Both went to the vault owner without asking what refuses the button, so secrets were copied with a stick in.
+/// Owner: app
+#[test]
+fn a_copy_that_goes_on_by_itself_waits_for_the_stick_to_be_out() {
+    let fp = Fingerprint([0xb2, 0xe3, 0x5a, 0x7d]);
+    let field = faraday_vault::records::field::KEY_CODEX32;
+    let (mut f, view) = at_the_copy();
+    let stick_in = TestView::device()
+        .with_selftest_passed()
+        .with_stick_attached();
+    let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
+    let asks = CopyStop::Asks(vec![CopyAsk {
+        fingerprint: fp,
+        label: Text::of("Savings"),
+        fields: vec![field],
+    }]);
+    let _ = answer(&mut f, &view, reply, Err(asks));
+    let _ = f.own(Own::Keep(KeepPress::Tick(0, 0)), &view.ctx());
+    for on in [Own::Keep(KeepPress::Save), Own::StringKept] {
+        let fx = seen(f.own(on, &stick_in.ctx()));
+        assert!(fx.changes.is_empty() && fx.notes.len() == 1);
+    }
+    let (change, _) = asked(f.forward(&view.ctx()).expect("the stick is out"));
+    assert_eq!(copy_of(change).asked, vec![(fp, vec![field])]);
+}
+
 /// Where Add a key is opened from the card on which the copy stopped as `why`.
 fn typed_back(f: &mut BackupFlow, view: &TestView, why: CopyStop) -> Option<crate::Out> {
     let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));

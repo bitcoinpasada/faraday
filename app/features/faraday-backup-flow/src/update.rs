@@ -563,7 +563,7 @@ impl BackupFlow {
             };
         }
         if matches!(m, Own::StringKept) {
-            return self.string_kept();
+            return self.copy_on(cx);
         }
         if let Own::Plan { checksum, to } = m {
             let was = self.step;
@@ -789,7 +789,7 @@ impl BackupFlow {
             Own::Drew(ticket, drew) => return self.drew(ticket, drew),
             Own::Made(ticket, made) => return self.made_key(ticket, *made),
             Own::Put(ticket, put) => return self.put_answered(ticket, put, &cx.view),
-            Own::Keep(press) => return self.keep_press(press),
+            Own::Keep(press) => return self.keep_press(press, cx),
             Own::Copied(ticket, done) => return self.copied(ticket, *done, cx),
             Own::DescriptionRead(ticket, read) => return self.description_read(ticket, read),
             Own::KeysMade(ticket, made) => return self.keys_made(ticket, *made),

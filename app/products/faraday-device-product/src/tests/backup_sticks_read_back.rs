@@ -14,6 +14,7 @@ use faraday_plan::Item;
 use faraday_port::event::{Input, Key};
 use faraday_port::storage::StickId;
 use faraday_present::FlowPress;
+use faraday_strings::EN;
 use faraday_text::Text;
 
 use super::backup_flow_way_in::{backup_flow_page, kept_by};
@@ -347,35 +348,45 @@ fn a_codex32_string_is_on_the_stick() {
     assert!(stick.contains(&string), "{stick:?}");
 }
 
-/// The one string that vault tab `from` keeps under Bitcoin keys moved to the other open vault, by its
-/// own page's Move to.
-fn string_moved(run: &mut Run, from: usize) {
+/// The page of the one string that vault tab `from` keeps under Bitcoin keys, from the vaults.
+fn on_the_string(run: &mut Run, from: usize) {
     run.touch(&Press::App(crate::AppPress::Open(super::Page::Vaults(
         faraday_vaults::Page::Vaults,
     ))));
     run.rest();
-    let first = [Contents::Tab(from), Contents::Kind(0)];
-    for press in first {
-        let is = contents(move |c| *c == press);
-        run.bring_where(&is);
-        run.rest();
-        run.touch_where(is);
-        run.rest();
-    }
-    let item = contents(|c| matches!(c, Contents::Item(_)));
-    if run.draws_where(&item) {
-        run.touch_where(item);
-        run.rest();
-    }
-    for press in [Contents::MoveTo, Contents::CopyPick(0), Contents::CopyGo] {
-        let is = contents(move |c| *c == press);
-        run.bring_where(&is);
-        run.rest();
-        assert!(run.draws_where(&is), "{:?}", run.texts());
-        run.touch_where(is);
+    // The list first, where no vault's page is shown: its rows follow the files' order.
+    let tab = contents(move |c| *c == Contents::Tab(from));
+    if !run.draws_where(&tab) {
+        let mut rows: Vec<Press> = Vec::new();
+        for hit in run.runtime.hits() {
+            let row = matches!(
+                hit.press,
+                Press::Vaults(faraday_vaults::Press::List(
+                    faraday_vault_list::Press::Open(_)
+                ))
+            );
+            if row && !rows.contains(&hit.press) {
+                rows.push(hit.press.clone());
+            }
+        }
+        run.touch(&rows[from]);
         run.rest();
     }
-    super::backup_vault_lacks::back_at_back_up(run);
+    run.touch_where(&tab);
+    run.rest();
+    run.touch_where(contents(|c| *c == Contents::Kind(0)));
+    run.rest();
+    // Brought into view and pressed.
+    run.bring_where(contents(|c| matches!(c, Contents::Item(_))));
+    run.rest();
+}
+
+/// Presses of the string's page, one after another.
+fn on_its_page<const N: usize>(run: &mut Run, presses: [Contents; N]) {
+    for press in presses {
+        run.touch_where(contents(move |c| *c == press));
+        run.rest();
+    }
 }
 
 /// Invariant: A codex32 string the plan keeps in a vault, found in another open vault, is brought to it by Move to on the string's own page: the vault's item, which waited for it, is done again with nothing typed and no Save into.
@@ -394,13 +405,28 @@ fn move_to_brings_the_plans_string_to_its_vault() {
     for _ in 0..3 {
         forward(&mut run);
     }
-    let sticks = own(BackUp::Open(Item::Sticks));
-    assert!(has(&run, &sticks), "{:?}", run.texts());
+    // Write to sticks, the last item, is open or can be opened once every item before it is done.
+    let all_done = |run: &Run| {
+        has(run, &own(BackUp::Open(Item::Sticks))) || run.shows_text(EN.backup_flow_lock_and_write)
+    };
+    assert!(all_done(&run), "{:?}", run.texts());
     super::backup_vault_lacks::second_unlocked(&mut run);
-    string_moved(&mut run, 0);
-    assert!(!has(&run, &sticks), "the vault waits: {:?}", run.texts());
-    string_moved(&mut run, 1);
-    assert!(has(&run, &sticks), "it is there: {:?}", run.texts());
+    // In the other vault alone: copied there, and deleted from the plan's.
+    on_the_string(&mut run, 0);
+    on_its_page(&mut run, [Contents::CopyTo, Contents::CopyPick(0)]);
+    on_the_string(&mut run, 0);
+    let delete = Press::Vaults(faraday_vaults::Press::Contents(Contents::HoldDelete));
+    run.hold(&delete);
+    run.rest();
+    super::backup_vault_lacks::back_at_back_up(&mut run);
+    assert!(!all_done(&run), "the vault waits: {:?}", run.texts());
+    on_the_string(&mut run, 1);
+    on_its_page(
+        &mut run,
+        [Contents::MoveTo, Contents::CopyPick(0), Contents::CopyGo],
+    );
+    super::backup_vault_lacks::back_at_back_up(&mut run);
+    assert!(all_done(&run), "it is there: {:?}", run.texts());
 }
 
 /// The single key of [`HAND_MADE`] at its checklist, the vault of `given` open, string A for the

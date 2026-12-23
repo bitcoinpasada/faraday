@@ -5,7 +5,7 @@
 #![cfg(test)]
 
 use faraday_backup::Press as BackUp;
-use faraday_backup::board::BoardPress;
+use faraday_backup::board::{BoardPress, Thing, Zone};
 use faraday_fixture_adapters::Scripted;
 use faraday_port::event::Input;
 use faraday_port::storage::StickId;
@@ -51,7 +51,7 @@ fn on_the_flow(run: &mut Run) {
     assert_eq!(run.page(), backup_flow_page(), "{:?}", run.texts());
 }
 
-/// Invariant: With every stick written and the vault unlocked again, a vault told on Back up's board to keep the plan no longer sends the backup back to that vault: Copy the key fills it as the plan now is, Lock and write locks it, and its stick is written again with the seed and without the plan.
+/// Invariant: With every stick written and the vault unlocked again, the wallet's description taken out of a vault on Back up's board sends the backup back to that vault: Copy the key fills it as the plan now is, Lock and write locks it, and its stick is written again with the seed and without the description.
 /// Regression: A change made on Back up's board past the lock went nowhere, and the round had no way to its lock.
 /// Owner: app
 #[test]
@@ -63,8 +63,10 @@ fn a_vault_changed_past_the_lock_is_filled_locked_and_written_again() {
     run.rest();
     let (_kit, mut next) = a_stick_put_in(&run);
     let was = vault_files(&next).remove(0);
-    let plan = |lines: &[String]| lines.iter().any(|l| l.starts_with("plan"));
-    assert!(plan(&was), "{was:?}");
+    let description = |lines: &[String]| lines.iter().any(|l| l.starts_with("wallet "));
+    assert!(description(&was), "{was:?}");
+    // The second lock seals the vault again, which draws on the session's randomness.
+    next.fixtures.randomness([7; 32]);
     let stick = StickId(Text::of("stick"));
     next.fixtures.input(&[Scripted::Stick(stick, false)]);
     next.settle();
@@ -72,19 +74,17 @@ fn a_vault_changed_past_the_lock_is_filled_locked_and_written_again() {
     the_card_past_the_flow(&mut next);
     to_the_board(&mut next);
     board(&mut next, BoardPress::Customize);
-    for press in [
-        BoardPress::OpenList,
-        BoardPress::VaultKeeps(0),
-        BoardPress::CloseList,
-    ] {
-        assert!(board(&mut next, press), "{press:?}: {:?}", next.texts());
-    }
+    let off = BoardPress::Off(Zone::Vault(0, 0, 0), Thing::Whole);
+    assert!(board(&mut next, off), "{:?}", next.texts());
     on_the_flow(&mut next);
     // The vault is open: on to the round's copy, then to the lock.
     for line in [EN.backup_flow_copy_key, EN.backup_flow_lock_and_write] {
-        if !next.shows_text(line) {
-            next.scroll_to(&forward_press());
-            flow_forward(&mut next);
+        // The Vaults card's Continue stands before the copy's.
+        for _ in 0..3 {
+            if !next.shows_text(line) {
+                next.scroll_to(&forward_press());
+                flow_forward(&mut next);
+            }
         }
         assert!(next.shows_text(line), "{line}: {:?}", next.texts());
     }
@@ -93,7 +93,7 @@ fn a_vault_changed_past_the_lock_is_filled_locked_and_written_again() {
     let (_kit, last) = a_stick_put_in(&next);
     let files = vault_files(&last);
     assert_eq!(files.len(), 1, "{:?}", last.texts());
-    assert!(!plan(&files[0]), "{:?}", files[0]);
+    assert!(!description(&files[0]), "{:?}", files[0]);
     let seed = format!("words {ORDINARY}");
     assert!(files[0].contains(&seed), "{:?}", files[0]);
 }

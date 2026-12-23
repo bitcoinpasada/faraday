@@ -192,19 +192,22 @@ impl BackupFlow {
         })
     }
 
-    /// The string typed for the copy is kept with its key: the copy goes on, where the round still
-    /// stands at it.
-    pub(crate) fn string_kept(&mut self) -> FlowFx<BackupFlow> {
-        if self.step == Step::Make && self.adding && !self.live.wait.live() {
-            self.copy_wallet()
-        } else {
-            FlowFx::<BackupFlow>::none()
+    /// The copy goes on by itself, once what it stopped for is there or its question is answered and
+    /// where the round still stands at it: refused, in words, for what its button is refused for.
+    pub(crate) fn copy_on(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let none = FlowFx::<BackupFlow>::none();
+        if self.step != Step::Make || !self.adding || self.live.wait.live() {
+            return none;
+        }
+        match self.make(cx) {
+            Ok(fx) => fx,
+            Err(why) => none.note(why),
         }
     }
 
     /// A press on the sheet that asks what the seeds' records keep. Save asks the copy again with
     /// the answers; Cancel copies nothing.
-    pub(crate) fn keep_press(&mut self, press: KeepPress) -> FlowFx<BackupFlow> {
+    pub(crate) fn keep_press(&mut self, press: KeepPress, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let none = FlowFx::<BackupFlow>::none();
         if self.live.keeping.is_empty() {
             return none;
@@ -224,11 +227,7 @@ impl BackupFlow {
             KeepPress::Save => {
                 let asks = core::mem::take(&mut self.live.keeping);
                 self.live.keeps.answered(&asks);
-                if self.step == Step::Make && self.adding && !self.live.wait.live() {
-                    self.copy_wallet()
-                } else {
-                    none
-                }
+                self.copy_on(cx)
             }
         }
     }

@@ -1384,16 +1384,24 @@ fn a_key_added_empties_the_form_and_goes_to_its_slot() {
     }
 }
 
-/// What the last refusal says of a string that is not the one asked for.
-fn unwanted(s: &State) -> Option<String> {
-    let (problem, wanted) = (s.problem.as_ref()?, s.begun.string.as_ref()?);
-    match problem {
-        crate::state::Problem::Unwanted(why) => {
-            let words = crate::wanted::words(why, wanted, &faraday_strings::EN);
-            Some(words.as_str().to_owned())
-        }
-        _ => None,
-    }
+/// Why the last string was not kept.
+#[derive(Debug, PartialEq)]
+enum NotKept {
+    OtherSet,
+    OtherShare,
+    Said(faraday_kernel::session::StringTaken),
+}
+
+fn not_kept(s: &State) -> Option<NotKept> {
+    use crate::wanted::Unwanted;
+    let Some(crate::state::Problem::Unwanted(why)) = &s.problem else {
+        return None;
+    };
+    Some(match why {
+        Unwanted::OtherSet(_) => NotKept::OtherSet,
+        Unwanted::OtherShare(_) => NotKept::OtherShare,
+        Unwanted::Session(taken) => NotKept::Said(*taken),
+    })
 }
 
 /// Invariant: Opened for one codex32 string of a key loaded, the form sends that string as it comes in, typed or scanned, and no other: one of another set and another share of the set are named and not kept. Where the session cannot prove it, it stays and another share of the set typed after it goes with it; kept, Add a key ends.
@@ -1442,22 +1450,13 @@ fn the_one_string_a_backup_asks_for_is_sent_alone() {
         };
         let nothing = (Vec::new(), false);
         assert_eq!(put(&mut s, OTHER_SEED, StringTaken::Kept), nothing);
-        assert_eq!(
-            unwanted(&s).as_deref(),
-            Some("The secret · id test is not of set name")
-        );
+        assert_eq!(not_kept(&s), Some(NotKept::OtherSet));
         assert_eq!(put(&mut s, SHARE_A, StringTaken::Kept), nothing);
-        assert_eq!(
-            unwanted(&s).as_deref(),
-            Some("Share A · id name · 2 needed is not share C of name")
-        );
+        assert_eq!(not_kept(&s), Some(NotKept::OtherShare));
         let (c, a) = (SHARE_C.to_owned(), SHARE_A.to_owned());
         let alone = put(&mut s, SHARE_C, StringTaken::Unproved);
         assert_eq!(alone, (vec![c.clone()], false));
-        assert_eq!(
-            unwanted(&s).as_deref(),
-            Some("Share C of name cannot be checked against the key with the strings here")
-        );
+        assert_eq!(not_kept(&s), Some(NotKept::Said(StringTaken::Unproved)));
         let both = put(&mut s, SHARE_A, StringTaken::Kept);
         assert_eq!(both, (vec![c, a], true));
         assert!(!s.holds_any());

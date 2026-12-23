@@ -38,6 +38,13 @@ fn its_plan(flow: &BackUp, checksum: Text) -> PlanNow {
     }
 }
 
+/// How many vaults the plan's map has.
+fn vaults(plan: &faraday_plan::Answers) -> usize {
+    let map = plan.map.as_deref().unwrap_or_default();
+    let vault = |s: &&faraday_plan::Spot| matches!(s.at, faraday_plan::At::Vault(_));
+    map.iter().filter(vault).count()
+}
+
 /// The answers a press on the board sends to the flow, and what is said.
 fn press(
     flow: &mut BackUp,
@@ -72,7 +79,7 @@ fn a_change_past_the_lock_is_the_flows_to_take() {
     assert!(*flow.answers() == kept && flow.shape().seeds[0].passphrase);
     let (sent, said) = press(&mut flow, BoardPress::AddVault, &cx);
     let sent = sent.expect("the change goes to the flow");
-    assert_eq!(sent.vaults.len(), kept.vaults.len() + 1);
+    assert_eq!(vaults(&sent), vaults(&kept) + 1);
     assert!(said.is_empty() && *flow.answers() == kept);
     let now = PlanNow {
         checksum: checksum(&cx),
