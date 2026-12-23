@@ -796,7 +796,9 @@ impl BackupFlow {
         let asked = |r: &Reading| {
             matches!(r.problem, Some(Problem::NotWhole(..))) || r.bound && Some(r.slot) == slot
         };
-        let again = self.live.writing.is_none() && self.live.reading.as_ref().is_some_and(asked);
+        // While the round fills a vault the stick waits, with what this flow wrote to it.
+        let at_write = self.step == Step::Write && self.live.writing.is_none();
+        let again = at_write && self.live.reading.as_ref().is_some_and(asked);
         let was = again.then(|| self.live.reading.take()).flatten();
         let fx = self.sticks_at_write(cx);
         // The computer lists a stick as it was put in: what this flow wrote to it since is known here.

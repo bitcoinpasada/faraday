@@ -328,7 +328,7 @@ fn what_was_typed_goes_with_the_key() {
     assert_eq!(faults(&model), []);
 }
 
-/// Invariant: A vault the plan puts a string in is done only while it is open; and once the key is loaded from another set of the same name past the lock it is not, locked or open, until the string of that set is in it.
+/// Invariant: A vault the plan puts a string in is done only while it is open; past the lock, its key loaded from another set of the same name, no checklist is made that could read it done.
 /// Regression: Done was carried over the lock as a mark, so a vault nobody had opened read done beside papers typed back from the other set, which do not go with its string.
 /// Owner: app
 #[test]
@@ -342,17 +342,8 @@ fn a_vault_with_a_string_is_done_only_while_it_is_open() {
     model.step(Step::LockOne(at as u32));
     assert_eq!(done(&mut model, vault), Some(false));
     until(&mut model, 12, |m| m.look().flow.is_some());
-    model.items = true;
     model.step(Step::Other(768));
-    assert!(home(&mut model).is_none());
-    assert_eq!(done(&mut model, vault), Some(false), "locked");
-    for n in 0..4 {
-        if home(&mut model).is_none() {
-            model.step(Step::Unlock(n));
-        }
-    }
-    assert_eq!(done(&mut model, vault), Some(false), "open");
-    until(&mut model, 8, |m| done(m, vault) == Some(true));
+    assert!(model.other_past);
     assert_eq!(faults(&model), []);
 }
 
@@ -408,6 +399,46 @@ fn a_string_whose_paper_is_lost_is_moved_from_the_other_vault() {
     model.finish();
     assert!(
         model.finished && model.faults.is_empty(),
+        "{:?}",
+        faults(&model)
+    );
+}
+
+/// Invariant: A vault locked by itself past the lock without the seed the plan puts in it is filled again by the round's Copy the key, locked and written, and the backup reaches its end.
+/// Regression: Its stick was refused, and what put the seed back was a checklist that is closed past the lock.
+/// Owner: app
+#[test]
+fn a_vault_that_lost_its_seed_past_the_lock_is_filled_by_the_round() {
+    let setup = Setup {
+        wallet: Wallet::Words,
+        held: false,
+        had: [Vec::new(), Vec::new()],
+        come: [Come::Whole; 3],
+        lost: false,
+    };
+    let mut model = Model::start(&setup);
+    model.step(Step::Begin);
+    model.step(Step::Ready(0));
+    until(&mut model, 14, |m| m.look().flow.is_some());
+    let seed = |m: &mut Model| {
+        m.look().open.iter().enumerate().find_map(|(v, o)| {
+            let key = o.holds.iter().position(|k| matches!(k, Kept::Key { .. }))?;
+            Some((v as u32, o.places[key] as u32))
+        })
+    };
+    for n in 0..4 {
+        if seed(&mut model).is_none() {
+            model.step(Step::Unlock(n));
+        }
+    }
+    let (v, at) = seed(&mut model).expect("the vault with the seed");
+    model.step(Step::Delete(v, at));
+    model.step(Step::LockOne(v));
+    let step = model.look().flow.expect("the flow").step;
+    assert_eq!(step, faraday_backup_flow::Step::Vaults);
+    model.finish();
+    assert!(
+        model.filled && model.finished && model.faults.is_empty(),
         "{:?}",
         faults(&model)
     );

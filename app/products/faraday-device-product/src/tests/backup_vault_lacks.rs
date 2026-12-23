@@ -252,15 +252,22 @@ fn a_written_backup_not_done_takes_no_new_plan_and_no_new_lock() {
     next.rest();
     the_card_past_the_flow(&mut next);
     to_the_board(&mut next);
-    // Behind Add, the vault is to keep the plan no longer.
-    for press in [
-        BoardPress::Customize,
-        BoardPress::OpenList,
-        BoardPress::VaultKeeps(0),
-        BoardPress::CloseList,
+    // Behind Add, the vault is to keep the plan no longer. A plan customised before the lock is read
+    // back so.
+    let board = |p| own(BackUp::Board(Box::new(p)));
+    next.scroll_to(&board(BoardPress::Customize));
+    if super::has(&next, &board(BoardPress::Customize)) {
+        next.touch(&board(BoardPress::Customize));
+        next.rest();
+    }
+    for (name, press) in [
+        ("Add", BoardPress::OpenList),
+        ("the vault keeps the plan", BoardPress::VaultKeeps(0)),
+        ("the list's way out", BoardPress::CloseList),
     ] {
-        let press = own(BackUp::Board(Box::new(press)));
+        let press = board(press);
         next.scroll_to(&press);
+        assert!(super::has(&next, &press), "{name}: {:?}", next.texts());
         next.touch(&press);
         next.rest();
     }

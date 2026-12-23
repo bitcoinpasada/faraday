@@ -166,6 +166,10 @@ pub struct WalletSaid {
     pub next: Option<usize>,
     /// What is amiss with the stick that is in.
     pub amiss: Option<Problem>,
+    /// The round's copy asks what the seeds' records keep.
+    pub asks: bool,
+    /// Why the round's copy stopped.
+    pub stopped: Option<faraday_kernel::vaults::CopyStop>,
 }
 
 /// What `state`'s wallet flow says; `None` with none in progress.
@@ -193,5 +197,10 @@ pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> 
             .reading
             .as_ref()
             .map_or_else(|| f.live.problem.clone(), |r| r.problem.clone()),
+        asks: !f.live.keeping.is_empty(),
+        stopped: match &f.live.make_why {
+            Some(crate::make::MakeWhy::Copy(why)) => Some((**why).clone()),
+            _ => None,
+        },
     })
 }
