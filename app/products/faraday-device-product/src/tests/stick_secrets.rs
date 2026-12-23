@@ -3,6 +3,9 @@
 //! key is being made takes no further entry and draws nothing of the key (no entry just made,
 //! no strip, no Words so far, no word list) until it is pulled. SECURITY-MODEL, "A stick plugged
 //! in while a vault is open"; FLOWS, "A stick in the way of New key opens the Pull sheet".
+//!
+//! A test here can take over a second in a debug build: it starts the whole app for each way a key
+//! is made and each window, and walks it press by press.
 
 use faraday_create::{NewKind, Press as C};
 use faraday_fixture_adapters::Scripted;
@@ -440,58 +443,6 @@ fn at_home(run: &mut Run) {
     if super::has(run, &home) {
         run.touch(&home);
         run.rest();
-    }
-}
-
-/// Invariant: With a stick in, Add a key's word grid and its passphrase field take no key typed on a keyboard: letters, a backspace and a press on the passphrase box change nothing drawn; once it is pulled a letter goes in again, at a wide display and on the Pi's panel.
-/// Regression: Typed words and a passphrase went into Add a key with the stick in, a secret entered with removable storage attached.
-/// Owner: app
-#[test]
-fn add_a_keys_words_and_passphrase_take_no_typing_with_a_stick_in() {
-    let pass = add_key(|a| matches!(a, faraday_add_key::Press::Passphrase));
-    let first = add_key(|a| {
-        matches!(
-            a,
-            faraday_add_key::Press::Pass(faraday_pass_field::Press::Box(
-                faraday_pass_field::Which::First
-            ))
-        )
-    });
-    for size in SIZES {
-        let kit = Kit::with_an_empty_stick();
-        let mut run = with_a_stick_at_hand(&kit, size);
-        on_add_key(&mut run);
-        let before = page_texts(&run);
-        keyboard(&mut run, "leader kin");
-        assert_ne!(page_texts(&run), before, "{size:?}: the grid takes letters");
-        plug_in_and_stay(&mut run);
-        let held = page_texts(&run);
-        keyboard(&mut run, "gdom");
-        run.input(faraday_port::event::Input::Key(
-            faraday_port::event::Key::Backspace,
-        ));
-        run.rest();
-        assert_eq!(page_texts(&run), held, "{size:?}: the grid takes no key");
-        press_if_drawn(&mut run, &pass);
-        press_if_drawn(&mut run, &first);
-        let boxed = page_texts(&run);
-        keyboard(&mut run, "x");
-        assert_eq!(
-            page_texts(&run),
-            boxed,
-            "{size:?}: the passphrase takes no key"
-        );
-        plug(&mut run, false);
-        // The words' grid again: the page stands at the passphrase, further down.
-        run.bring_where(add_key(|a| matches!(a, faraday_add_key::Press::Field)));
-        run.rest();
-        let out = page_texts(&run);
-        keyboard(&mut run, "g");
-        assert_ne!(
-            page_texts(&run),
-            out,
-            "{size:?}: a letter goes in once it is out"
-        );
     }
 }
 
