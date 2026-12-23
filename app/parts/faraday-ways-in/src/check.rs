@@ -6,7 +6,7 @@
 
 use faraday_bip::codex32::{Codex32, Error};
 use faraday_kernel::session::Mark;
-use faraday_kernel::{AtLock, Ctx, Holds, Public, Wiped, plain_at_lock};
+use faraday_kernel::{AtLock, Ctx, Holds, Public, plain_at_lock};
 use faraday_keys::StringCheck;
 
 use crate::PartProblem;
@@ -54,32 +54,45 @@ pub struct Found {
 
 plain_at_lock!(Found);
 
-/// Check a string on one form: off when the form opens.
-pub struct Checking {
-    on: bool,
-    found: Option<Found>,
-    /// The worksheet of the string checked, in the verification form.
-    sheet: Wiped<Option<StringCheck>>,
-    /// Every row of the worksheet is shown, not its final row alone.
-    whole: bool,
+/// The string checked last.
+enum Checked {
+    /// None since the line changed.
+    None,
+    /// What was found of it.
+    Of {
+        found: Found,
+        /// Its worksheet, in the verification form.
+        sheet: Option<Box<StringCheck>>,
+        /// Every row of the worksheet is shown, not its final row alone.
+        whole: bool,
+    },
 }
 
 /// The worksheet is every character of the string typed.
-impl AtLock for Checking {
+impl AtLock for Checked {
+    /// The string typed goes with a stick, and so does what was found of it.
+    fn stick_arrived(&mut self) {
+        *self = Checked::None;
+    }
+
     fn holds(&self) -> Holds {
-        Holds::secret(self.sheet.is_some())
+        Holds::secret(matches!(self, Checked::Of { sheet: Some(_), .. }))
     }
 
     fn hide(&mut self) {}
 
-    /// The string typed goes with a stick, and so does what was found of it.
-    fn stick_arrived(&mut self) {
-        self.forget();
-    }
-
     fn at_lock(&mut self) {
-        *self = Checking::new();
+        *self = Checked::None;
     }
+}
+
+/// Check a string on one form: off when the form opens.
+#[derive(AtLock)]
+pub struct Checking {
+    #[lock(session)]
+    on: bool,
+    #[lock(typed)]
+    checked: Checked,
 }
 
 impl Default for Checking {
@@ -94,9 +107,7 @@ impl Checking {
     pub fn new() -> Checking {
         Checking {
             on: false,
-            found: None,
-            sheet: Wiped::new(None, |s| Holds::secret(s.is_some()), |s| *s = None),
-            whole: false,
+            checked: Checked::None,
         }
     }
 
@@ -109,13 +120,19 @@ impl Checking {
     /// What the last string checked is.
     #[must_use]
     pub fn found(&self) -> Option<&Found> {
-        self.found.as_ref()
+        match &self.checked {
+            Checked::Of { found, .. } => Some(found),
+            Checked::None => None,
+        }
     }
 
     /// The worksheet of the last string checked, and whether every row of it is shown.
     #[must_use]
     pub fn sheet(&self) -> Option<(&StringCheck, bool)> {
-        self.sheet.as_ref().map(|s| (s, self.whole))
+        match &self.checked {
+            Checked::Of { sheet, whole, .. } => sheet.as_deref().map(|s| (s, *whole)),
+            Checked::None => None,
+        }
     }
 
     /// The person's press. The form clears its line where the state changed: the string checked is
@@ -126,15 +143,17 @@ impl Checking {
                 self.on = !self.on;
                 self.forget();
             }
-            Press::Sheet => self.whole = !self.whole && self.sheet.is_some(),
+            Press::Sheet => {
+                if let Checked::Of { sheet, whole, .. } = &mut self.checked {
+                    *whole = !*whole && sheet.is_some();
+                }
+            }
         }
     }
 
     /// What was found goes, its worksheet with it: the line has changed.
     pub fn forget(&mut self) {
-        self.found = None;
-        *self.sheet = None;
-        self.whole = false;
+        self.checked = Checked::None;
     }
 
     /// Back to adding strings: the form is left.
@@ -182,8 +201,11 @@ impl Checking {
             },
             Err(error) => return Err(PartProblem::NotCodex32 { error, index }),
         };
-        self.found = Some(found);
-        *self.sheet = StringCheck::of(cx.compute, given);
+        self.checked = Checked::Of {
+            found,
+            sheet: StringCheck::of(cx.compute, given).map(Box::new),
+            whole: false,
+        };
         Ok(())
     }
 }

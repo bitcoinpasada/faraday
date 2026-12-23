@@ -142,9 +142,9 @@ fn sheet<'s, A>(check: &'s StringCheck, whole: bool, region: Anchor, out: &mut V
     })));
     if let Some(i) = sh.first_difference() {
         let at = Text::num((sh.sum_box(sh.steps()) + i) as u64);
-        out.push(Block::Refused(Shown::made(Text::fill(
-            EN.c32r_final_differs,
-            &[&at],
-        ))));
+        out.push(Block::Lost(CautionModel {
+            text: Shown::made(Text::fill(EN.c32r_final_differs, &[&at])),
+            size: CautionSize::Body,
+        }));
     }
 }
