@@ -609,6 +609,7 @@ fn out_of(fx: Fx) -> Vec<Offer> {
             | Out::SettingsText
             | Out::SettingsWritten
             | Out::Unlock(..)
+            | Out::UnlockStop(_)
             | Out::Lock
             | Out::Files
             | Out::PowerOff
