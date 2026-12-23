@@ -1,5 +1,7 @@
 //! The release of a key one backup finishes while another wallet's backup, its sticks not written,
 //! keeps the same key (`docs/BACKUP-FLOW.md` §10.2): the key waits on.
+//!
+//! Each case makes a key, locks and starts again, so each takes over a second.
 
 #![cfg(test)]
 
@@ -236,10 +238,11 @@ fn a_backup_written_releases_no_key_another_wallets_backup_keeps() {
         press(&mut run, &write);
         run.settle();
         run.rest();
+        let id = StickId(Text::of("stick"));
         assert_eq!(
-            run.fixtures.written().len(),
-            1,
-            "the vault is on the stick: {:?}",
+            run.fixtures.on_stick(&id, "qwer1234.fvault"),
+            Some(VAULT),
+            "the vault is on the stick, whole: {:?}",
             run.texts()
         );
         stick(&mut run, false);

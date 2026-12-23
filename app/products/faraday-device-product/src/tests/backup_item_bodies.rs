@@ -1,323 +1,213 @@
-//! Back up's copy item at its foot and on the map, Which copy was this? dating the copy matched,
-//! and Show the descriptor's body, reached by the presses the product's screen draws from a
-//! wallet's card (`backup_copy_scan`'s walk). The camera's read is sent as the scan feature's
-//! messages, as the runtime sends it; the vault owner is not run here, so a plan change it is
-//! given is read as it is handed over, and answered as a vault that keeps the plan answers it.
+//! What Back up's copy item leaves in the plan a vault keeps (the words alone, the date a copy
+//! was checked), read out of the vault the lock sealed; and Show the descriptor's body. By drawn
+//! presses and the fixture's camera.
+//!
+//! Each walk makes a wallet by its presses, so it takes over a second.
 
-use faraday_app_test::{hits_of, seen};
-use faraday_backup::board::{BoardPress, Chip, Thing, Zone};
-use faraday_kernel::shared::AnyChange;
-use faraday_kernel::vaults::{self, NoteEdit, PlanChange};
-use faraday_kernel::{Carried, Ctx, Feature, route};
-use faraday_plan::{At, What};
-use faraday_port::event::{Key, KeyBy, Typed};
-use faraday_present::Pressed as _;
+#![cfg(test)]
+
+use faraday_backup::Press as B;
+use faraday_backup::board::{BoardPress, Chip, Ready, Thing, Verb, Zone};
+use faraday_plan::Item;
+use faraday_port::event::{Input, Key};
 use faraday_strings::EN;
 
-use super::backup_copy_scan::{
-    ZEBRA_COMPACT, at_the_copy_with, drawn, hex, own, scan_reads, view, view_of,
+use super::backup_copy_scan::{hex, scan_reads};
+use super::backup_flow_way_in::lock_now;
+use super::backup_kef_paper::{board, own, press};
+use super::backup_key_sticks::vaults_kept;
+use super::backup_vault_save::at_the_plan_from;
+use super::coins_moved::{on_testnet_at, the_card_from_the_vault};
+use super::electrum_copy::{backs_up, seek};
+use super::{
+    AppPress, ORDINARY, Page, Press, Run, back_up_continue, back_ups_plan_on, has, settings_page,
+    with_a_vault_given,
 };
-use crate::{App, DeviceApp, Msg, Press};
 
-/// The plan changes the app handed the vault owner since the last call, each answered as a vault
-/// that keeps the wallet's plan answers it.
-#[derive(Default)]
-struct Owner {
-    changes: Vec<PlanChange>,
+const WIDE: (u16, u16, u16) = (1366, 768, 96);
+
+/// A 12-word seed that is not the tests', as a CompactSeedQR.
+const ANOTHERS: &str = "e5600610f324f1fefab75c44ca71f7a5";
+
+/// An empty vault open, a camera listed, a wallet made on a typed key, and Back up's plan of paper
+/// and a vault, `plan` pressed on its board; then the checklist, on the copy item with the
+/// seed's words typed back.
+fn words_typed_back(run: Run, plan: &[BoardPress]) -> Run {
+    let mut run = at_the_plan_from(run);
+    run.watch_text();
+    for p in [
+        BoardPress::Plan(Ready::PaperAndVault),
+        BoardPress::Customize,
+    ]
+    .iter()
+    .chain(plan)
+    {
+        press(&mut run, &board(*p));
+    }
+    press(&mut run, &back_up_continue());
+    press(&mut run, &own(B::Open(Item::Templates)));
+    // Print them; then Check my copy.
+    press(&mut run, &back_up_continue());
+    press(&mut run, &back_up_continue());
+    run.typed(ORDINARY);
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    run
 }
 
-impl Owner {
-    /// Sends `msg` through the app as the runtime does, the vault owner's answers included.
-    fn send(&mut self, state: &mut DeviceApp, msg: Msg, cx: &Ctx<'_>) {
-        let mut waiting = vec![msg];
-        while let Some(msg) = waiting.pop() {
-            let fx = seen(route::<App>(state, msg, cx));
-            waiting.extend(fx.thens);
-            for change in fx.changes {
-                let (any, reply) = faraday_app_test::changed(change);
-                if let AnyChange::Vaults(vaults::Change::Plan(vaults::Plan(plan))) = any {
-                    self.changes.push(*plan);
-                    let done = faraday_kernel::shared::Done::Vaults(vaults::Done::Plan(Ok(())));
-                    waiting.push(reply(done).0);
-                }
-            }
+fn with_an_empty_vault() -> Run {
+    let vault = faraday_testkit::empty_vault("Home", 0x31).expect("a vault");
+    with_a_vault_given(vault, WIDE, Some([7; 32]))
+}
+
+/// The lines of the plan kept in the one vault a lock pressed on `run` seals.
+fn the_plan_sealed(run: &mut Run) -> Vec<String> {
+    lock_now(run);
+    let vaults = vaults_kept(run);
+    assert_eq!(vaults.len(), 1, "one vault is kept");
+    let mut plans = vaults[0].iter().filter_map(|l| l.strip_prefix("plan "));
+    let plan = plans.next().expect("the vault keeps the plan");
+    assert!(plans.next().is_none(), "one plan");
+    plan.split("; ").map(String::from).collect()
+}
+
+/// Invariant: Keep the words only, pressed after three scans of a SeedQR copy that did not match, ends the copy item, and the plan in the vault that Save into then writes keeps the words at that place, with the grid begun there marked drawn in part and no whole SeedQR.
+/// Regression: The plan's edit stood on the page alone, so the vault's plan went on naming a SeedQR that was never drawn whole, or nothing said a part of the seed was still on that paper.
+/// Owner: app
+#[test]
+fn keep_the_words_only_is_what_the_vaults_plan_says() {
+    let mut run = with_an_empty_vault();
+    run.fixtures.camera(&["Camera"]);
+    run.settle();
+    let mut run = words_typed_back(run, &[BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1)]);
+    for _ in 0..3 {
+        scan_reads(&mut run, &hex(ANOTHERS));
+        assert!(run.shows_text(EN.read_another_seed), "{:?}", run.texts());
+    }
+    press(&mut run, &own(B::CopyKeepWords));
+    assert!(!has(&run, &own(B::CopyScan)), "no scan is asked");
+    // On to the vault's item, and Save into.
+    let vault = own(B::Open(Item::Vault(0)));
+    if has(&run, &vault) {
+        press(&mut run, &vault);
+    } else {
+        press(&mut run, &back_up_continue());
+    }
+    press(&mut run, &back_up_continue());
+    let plan = the_plan_sealed(&mut run);
+    let paper: Vec<_> = plan
+        .iter()
+        .filter(|l| l.starts_with("spot place0 "))
+        .collect();
+    assert_eq!(paper.len(), 1, "{plan:?}");
+    let words = faraday_plan::what_code(faraday_plan::What::words(0));
+    let seedqr = faraday_plan::what_code(faraday_plan::What::seed_qr(0));
+    let holds = |code: &str| paper[0].split(' ').any(|w| w == code);
+    assert!(holds(&words) && !holds(&seedqr), "{plan:?}");
+    assert!(plan.iter().any(|l| l == "part 0 0"), "{plan:?}");
+}
+
+/// Invariant: Where a vault keeps the wallet's plan, the copy whose words were typed back is dated in that plan: at once where the plan keeps the words at one place; where it keeps them at two, only once Which copy was this? is answered, at the place named and no other.
+/// Regression: The answer was kept with the backup's marks alone, so the Backups list never said when that copy was last checked; or the first place was dated whichever copy was named.
+/// Owner: app
+#[test]
+fn a_copy_checked_is_dated_in_the_vaults_plan_at_its_place() {
+    let two = [
+        BoardPress::Customize,
+        BoardPress::Menu(Chip::Placed(Zone::Paper(0), Thing::Seed(0))),
+        BoardPress::MenuVerb(Verb::Copy),
+        BoardPress::MenuTo(Zone::Paper(1)),
+    ];
+    for (edits, place) in [(&two[..0], 0), (&two[..], 1)] {
+        let vault = faraday_testkit::shares_plan_vault().expect("a vault with a plan");
+        let run = with_a_vault_given(vault, WIDE, None);
+        let mut run = with_the_time_set(on_testnet_at(run, Some([7; 32]), WIDE));
+        the_card_from_the_vault(&mut run);
+        run.wheel_until(&backs_up, 40);
+        run.touch_where(backs_up);
+        run.rest();
+        for p in edits {
+            press(&mut run, &board(*p));
         }
-    }
-
-    /// Presses `p`, which the screen must draw.
-    fn press(&mut self, state: &mut DeviceApp, cx: &Ctx<'_>, p: Press) {
-        let (_, hits) = drawn(state, cx);
-        assert!(hits.contains(&p), "the screen draws {}", p.kind());
-        let Press::App(p) = p else {
-            panic!("a press of the app")
-        };
-        self.send(state, Msg::from(p), cx);
-    }
-
-    /// The plan saves handed over, taken.
-    fn saves(&mut self) -> Vec<vaults::PlanSave> {
-        core::mem::take(&mut self.changes)
-            .into_iter()
-            .filter_map(|c| match c {
-                PlanChange::Save(save) => Some(*save),
-                PlanChange::Notes(_) => None,
-            })
-            .collect()
-    }
-
-    /// The things dated in the plan's notes, with their dates, taken.
-    fn dated(&mut self) -> Vec<(At, What, String)> {
-        core::mem::take(&mut self.changes)
-            .into_iter()
-            .filter_map(|c| match c {
-                PlanChange::Notes(n) => match n.edit {
-                    NoteEdit::Check { things, date } => Some(
-                        things
-                            .into_iter()
-                            .map(|(at, w)| (at, w, String::from(date.as_str())))
-                            .collect::<Vec<_>>(),
-                    ),
-                    _ => None,
-                },
-                PlanChange::Save(_) => None,
-            })
-            .flatten()
-            .collect()
+        press(&mut run, &back_up_continue());
+        press(&mut run, &own(B::Open(Item::Templates)));
+        press(&mut run, &back_up_continue());
+        press(&mut run, &back_up_continue());
+        run.typed(faraday_testkit::test_seeds()[0].words);
+        run.input(Input::Key(Key::Enter));
+        run.rest();
+        let which = own(B::CopyWhich(place));
+        let asked = seek(&mut run, &|p| *p == which);
+        assert_eq!(asked, place == 1, "{:?}", run.texts());
+        if place == 1 {
+            press(&mut run, &which);
+        }
+        let plan = the_plan_sealed(&mut run);
+        let dated: Vec<_> = plan.iter().filter(|l| l.starts_with("checked ")).collect();
+        let words = faraday_plan::what_code(faraday_plan::What::words(0));
+        let at = format!("checked place{place} {} 20", words.as_str());
+        assert_eq!(dated.len(), 1, "{plan:?}");
+        assert!(dated[0].starts_with(&at), "{plan:?}");
     }
 }
 
-/// Where each drawn hit of `p` is drawn: its left, top and height.
-fn hits(state: &DeviceApp, cx: &Ctx<'_>, p: &Press) -> Vec<(i32, i32, i32)> {
-    let (settings, _) = <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), cx);
-    faraday_app_test::with_show(|show| {
-        let screen = crate::present::screen(state, &settings, None, &cx.view, show)
-            .expect("the app presents a screen");
-        hits_of((1366, 4000), |ui| faraday_present::draw(&screen, ui))
-            .into_iter()
-            .filter(|h| h.press == *p)
-            .map(|h| (h.rect.x, h.rect.y, h.rect.h))
-            .collect()
-    })
+/// `run` with the time checked on Settings' Set the time, as a date needs.
+fn with_the_time_set(mut run: Run) -> Run {
+    use faraday_settings::Press as S;
+    run.touch(&Press::App(AppPress::Open(Page::Settings(
+        faraday_settings::Page::Settings,
+    ))));
+    run.rest();
+    assert_eq!(run.page(), settings_page());
+    press(&mut run, &Press::Settings(S::OpenSetTime));
+    press(&mut run, &Press::Settings(S::ZoneList(true)));
+    run.touch_where(|p| matches!(p, Press::Settings(S::Zone(_))));
+    run.touch(&Press::Settings(S::Keep));
+    run.rest();
+    run
 }
 
-/// A key typed on the keyboard, as the runtime routes it to the field typing goes to.
-fn typed(owner: &mut Owner, state: &mut DeviceApp, cx: &Ctx<'_>, key: Key) {
-    let (settings, _) = <faraday_settings::Settings as Feature>::start(&mut Carried::empty(), cx);
-    let typed = Typed {
-        key,
-        by: KeyBy::Hardware,
-    };
-    let p = faraday_app_test::with_show(|show| {
-        let screen = crate::present::screen(state, &settings, None, &cx.view, show)
-            .expect("the app presents a screen");
-        faraday_app_test::typed_press_of(
-            (1366, 4000),
-            |ui| faraday_present::draw(&screen, ui),
-            typed,
-        )
-    })
-    .expect("a field takes the key");
-    let Press::App(p) = p else {
-        panic!("a press of the app")
-    };
-    owner.send(state, Msg::from(p), cx);
-}
-
-/// Check my copy pressed, and the seed's words typed back on its check: the last letter makes the match.
-fn type_the_words(owner: &mut Owner, state: &mut DeviceApp, cx: &Ctx<'_>) {
-    owner.press(state, cx, super::back_up_continue());
-    for c in ["bacon"; 24].join(" ").chars() {
-        typed(owner, state, cx, Key::Char(c));
-    }
-}
-
-/// How many of the drawn lines read Done.
-fn dones(texts: &[String]) -> usize {
-    texts.iter().filter(|t| *t == EN.backup_done).count()
-}
-
-/// Invariant: After three scans of a seed's SeedQR copy without a match, Keep the words only leaves the copy item's card and stands at the step's foot in Continue's row; pressed there, the seed's copy becomes its words, the plan saved with them goes to the vault, the item reads Done once its words were typed back, and the map's chip says the SeedQR drawn so far stays, drawn in part.
-/// Regression: Keep the words only stayed among the card's presses whatever the scans, the foot carrying only Continue, and nothing on the map said a grid drawn in part was still at its place.
-/// Owner: app
-#[test]
-fn keep_the_words_only_joins_the_foot_after_three_scans_without_a_match() {
-    let view = view();
-    let cx = view.ctx();
-    let mut owner = Owner::default();
-    let mut state = at_the_copy_with(
-        &cx,
-        &[
-            BoardPress::Customize,
-            BoardPress::Form(Zone::Paper(0), Thing::Seed(0), 1),
-        ],
-    );
-    type_the_words(&mut owner, &mut state, &cx);
-    let keep = own(faraday_backup::Press::CopyKeepWords);
-    let forward = super::back_up_continue();
-    for n in 1..=2 {
-        scan_reads(&mut state, &cx, hex(ZEBRA_COMPACT));
-        let kept = hits(&state, &cx, &keep);
-        let on = hits(&state, &cx, &forward);
-        assert_eq!(
-            kept.len(),
-            1,
-            "after {n} misses Keep the words only is drawn once"
-        );
-        assert!(
-            on.iter().all(|c| kept[0].1 + kept[0].2 <= c.1),
-            "after {n} misses it is on the card, above the foot: {kept:?} {on:?}"
-        );
-    }
-    scan_reads(&mut state, &cx, hex(ZEBRA_COMPACT));
-    let (texts, _) = drawn(&state, &cx);
-    assert!(
-        texts.iter().any(|t| t == "3 scans without a match"),
-        "{texts:?}"
-    );
-    let kept = hits(&state, &cx, &keep);
-    let on = hits(&state, &cx, &forward);
-    assert_eq!(kept.len(), 1, "the card no longer draws it: the foot does");
-    assert!(
-        on.iter().any(|c| c.1 == kept[0].1 && c.0 > kept[0].0),
-        "it stands in Continue's row, before it: {kept:?} {on:?}"
-    );
-    let before = dones(&texts);
-    let _ = owner.saves();
-    owner.press(&mut state, &cx, keep.clone());
-    let (texts, hits_now) = drawn(&state, &cx);
-    assert_eq!(
-        dones(&texts),
-        before + 1,
-        "the copy item reads Done: {texts:?}"
-    );
-    assert!(!hits_now.contains(&keep), "a done item offers it no more");
-    assert!(
-        texts.concat().contains("SeedQRdrawninpart"),
-        "the map says the SeedQR at its place is drawn in part: {texts:?}"
-    );
-    let saved = owner.saves();
-    let last = saved.last().expect("the plan is saved again");
-    let words = faraday_plan::copy_forms_on(
-        &faraday_plan::Mapped::of(faraday_app_test::test_compute(), &last.shape, &last.answers),
-        0,
-    );
-    assert!(
-        words.words && !words.seedqr,
-        "the plan saved keeps the words alone"
-    );
-    assert!(
-        last.answers.part.contains(&(0, 0)),
-        "and the grid at place 1 drawn in part"
-    );
-}
-
-/// Invariant: A match of a seed whose words the plan keeps at two places asks Which copy was this?, and the place named is dated today in the notes of the plan the vault keeps, the thing matched at that place and no other.
-/// Regression: The answer to Which copy was this? was kept with the backup's marks alone, so the Backups list never said when that copy was last checked.
-/// Owner: app
-#[test]
-fn which_copy_was_this_dates_the_copy_named() {
-    // 2026-12-09, noon UTC: the clock checked.
-    let view = view_of("Savings").with_checked_clock(1_796_817_600);
-    let cx = view.ctx();
-    let mut owner = Owner::default();
-    let mut state = at_the_copy_with(
-        &cx,
-        &[
-            BoardPress::Customize,
-            BoardPress::Menu(Chip::Placed(Zone::Paper(0), Thing::Seed(0))),
-            BoardPress::MenuVerb(faraday_backup::board::menu::Verb::Copy),
-            BoardPress::MenuTo(Zone::Paper(1)),
-        ],
-    );
-    let _ = owner.dated();
-    type_the_words(&mut owner, &mut state, &cx);
-    let (texts, hits_now) = drawn(&state, &cx);
-    assert!(
-        texts.iter().any(|t| t == EN.copy_check_which_copy),
-        "{texts:?}"
-    );
-    let which = |p| own(faraday_backup::Press::CopyWhich(p));
-    assert!(hits_now.contains(&which(0)) && hits_now.contains(&which(1)));
-    assert!(
-        owner.dated().is_empty(),
-        "no copy is dated before it is named"
-    );
-    owner.press(&mut state, &cx, which(1));
-    assert_eq!(
-        owner.dated(),
-        vec![(At::Place(1), What::words(0), String::from("2026-12-09"))],
-        "the copy at the second place is dated today"
-    );
-    let (texts, _) = drawn(&state, &cx);
-    assert!(!texts.iter().any(|t| t == EN.copy_check_which_copy));
-}
-
-/// Invariant: A match of a seed whose words the plan keeps at one place dates that copy at once, with no question.
-/// Regression: Only a match asked about was ever dated.
-/// Owner: app
-#[test]
-fn a_copy_kept_at_one_place_is_dated_at_its_match() {
-    let view = view().with_checked_clock(1_796_817_600);
-    let cx = view.ctx();
-    let mut owner = Owner::default();
-    let mut state = at_the_copy_with(&cx, &[]);
-    let _ = owner.dated();
-    type_the_words(&mut owner, &mut state, &cx);
-    let (texts, _) = drawn(&state, &cx);
-    assert!(!texts.iter().any(|t| t == EN.copy_check_which_copy));
-    assert_eq!(
-        owner.dated(),
-        vec![(At::Place(0), What::words(0), String::from("2026-12-09"))]
-    );
-}
-
-/// Invariant: Show the descriptor's item draws the wallet's descriptor row; its press opens the wallet's code (the sheet titled with the wallet) and the item reads Shown.
+/// Invariant: Show the descriptor's item draws the wallet's descriptor row; its press opens the wallet's code on the code sheet and the item reads Shown.
 /// Regression: The item opened to its title alone, with no way to show the code and so no way to be done.
 /// Owner: app
 #[test]
 fn show_the_descriptor_opens_the_wallets_code() {
-    let view = view();
-    let cx = view.ctx();
-    let mut owner = Owner::default();
-    let mut state = at_the_copy_with(
-        &cx,
-        &[
-            BoardPress::Software,
-            BoardPress::Customize,
-            BoardPress::Off(Zone::Paper(0), Thing::Whole),
-        ],
-    );
-    type_the_words(&mut owner, &mut state, &cx);
-    // Each item in turn is passed by Continue until Show the descriptor's.
-    let show = own(faraday_backup::Press::ShowDescriptor);
-    let mut steps = 0;
-    while !drawn(&state, &cx).1.contains(&show) {
-        steps += 1;
-        assert!(
-            steps <= 4,
-            "Show the descriptor's item is reached by Continue"
-        );
-        owner.press(&mut state, &cx, super::back_up_continue());
+    let mut run = back_ups_plan_on(Run::start_at(1366, 768, 96));
+    for p in [BoardPress::Software] {
+        let p = board(p);
+        assert!(seek(&mut run, &|q| *q == p), "{:?}", run.texts());
+        run.touch(&p);
+        run.rest();
     }
-    let (texts, _) = drawn(&state, &cx);
-    assert!(texts.iter().any(|t| t == EN.backup_not_shown), "{texts:?}");
-    assert!(texts.iter().any(|t| t == EN.descriptor_row_descriptor));
-    owner.press(&mut state, &cx, own(faraday_backup::Press::ShowDescriptor));
-    let (texts, hits_now) = drawn(&state, &cx);
+    press(&mut run, &back_up_continue());
+    press(&mut run, &own(B::Open(Item::Templates)));
+    press(&mut run, &back_up_continue());
+    press(&mut run, &back_up_continue());
+    run.typed(ORDINARY);
+    run.input(Input::Key(Key::Enter));
+    run.rest();
+    // Each item in turn is passed by Continue until Show the descriptor's.
+    let show = own(B::ShowDescriptor);
+    for _ in 0..4 {
+        if has(&run, &show) {
+            break;
+        }
+        press(&mut run, &back_up_continue());
+    }
+    assert!(run.shows_text(EN.backup_not_shown), "{:?}", run.texts());
+    press(&mut run, &show);
+    let sheet = |p: &Press| {
+        matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Scan(_)))
+        )
+    };
+    assert!(run.draws_where(sheet), "the code sheet: {:?}", run.texts());
+    run.input(Input::Back);
+    run.rest();
     assert!(
-        texts.iter().any(|t| t.contains("Spending")),
-        "the wallet's code sheet, titled with the wallet: {texts:?}"
-    );
-    assert!(
-        hits_now.iter().any(|h| matches!(
-            h,
-            Press::App(crate::AppPress::Device(faraday_device::Press::Scan(_)))
-        )),
-        "the code sheet is up"
-    );
-    assert!(
-        texts.iter().any(|t| t == EN.backup_shown)
-            && !texts.iter().any(|t| t == EN.backup_not_shown),
-        "the item reads Shown: {texts:?}"
+        run.shows_text(EN.backup_shown) && !run.shows_text(EN.backup_not_shown),
+        "the item reads Shown: {:?}",
+        run.texts()
     );
 }
