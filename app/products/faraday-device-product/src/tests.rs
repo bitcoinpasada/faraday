@@ -6,9 +6,10 @@ mod add_randomness_menu;
 mod address_field;
 mod at_rest;
 mod backup_copy_gone;
-#[cfg(test)]
 mod backup_flow_made;
 mod backup_flow_make;
+#[cfg(test)]
+mod backup_flow_make_vault;
 #[cfg(test)]
 mod backup_flow_way_in;
 #[cfg(test)]

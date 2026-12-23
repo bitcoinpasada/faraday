@@ -13,7 +13,7 @@ use faraday_crypto::Zeroizing;
 use faraday_crypto::work::Compute;
 use faraday_kernel::medium::stick_in_the_way;
 use faraday_kernel::session::{Admit, Draw, FileKind, NoRandomness, PublicFile, PutOutbox};
-use faraday_kernel::vaults::{EveryKey, PutEvery, PutEveryRefused};
+use faraday_kernel::vaults::{CopyStop, EveryKey, PutEvery, PutEveryRefused};
 use faraday_kernel::{
     AtLock, Ctx, FlowFx, FlowMsg, JobKind, Public, SelfTest, Ticket, View, plain_at_lock,
 };
@@ -70,6 +70,8 @@ pub enum MakeWhy {
     Clock,
     /// The Secure Boot keys could not be made (`secureboot_error_key`).
     KeyFailed,
+    /// The vault owner copied nothing of the wallet, and why.
+    Stopped(CopyStop),
 }
 
 /// Secure Boot keys made by the Secure Boot feature for the Make card: the record every vault of
@@ -248,7 +250,7 @@ impl BackupFlow {
     }
 
     /// The vaults the round puts the key into: those the plan uses that it is not in.
-    fn round_vaults(&self) -> Vec<usize> {
+    pub(crate) fn round_vaults(&self) -> Vec<usize> {
         self.plan
             .used_vaults()
             .into_iter()
@@ -322,6 +324,9 @@ impl BackupFlow {
         }
         if let Some(refusal) = self.make_refusal(&cx.view) {
             return Err(refusal);
+        }
+        if self.adding && self.kind.is_wallet() {
+            return Ok(self.copy_wallet(cx));
         }
         if self.adding {
             return Ok(self.copy_key(cx));
@@ -634,16 +639,27 @@ impl BackupFlow {
             return;
         }
         if self.adding {
-            self.made_in.extend(asked.into);
-            self.made_in.sort_unstable();
-            self.made_in.dedup();
-            self.adding = false;
-        } else {
-            self.made = true;
-            self.made_in = asked.into;
-            self.subject = asked.subject;
-            self.live.restoring = None;
+            self.round_done(asked.into);
+            return;
         }
+        self.made = true;
+        self.made_in = asked.into;
+        self.subject = asked.subject;
+        self.live.restoring = None;
+        self.make_done();
+    }
+
+    /// The round put the key into the vaults `into`: it is over.
+    pub(crate) fn round_done(&mut self, into: Vec<usize>) {
+        self.made_in.extend(into);
+        self.made_in.sort_unstable();
+        self.made_in.dedup();
+        self.adding = false;
+        self.make_done();
+    }
+
+    /// The Make card's work is done: what was typed on it goes, and the flow goes on to the lock.
+    fn make_done(&mut self) {
         self.live.make_why = None;
         self.live.name = Entered::default();
         self.live.email = Entered::default();

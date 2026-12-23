@@ -1362,6 +1362,7 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
         // it back on its Write card (`reset_for_lock`).
         B::LockAndWrite => Route::Up(Out::Lock),
         // The Make card needs the time checked this power-on: Set the time is the device's.
+        B::AddKey => Route::Up(Out::Go(faraday_kernel::Tool::AddKey)),
         B::SetTime => Route::Up(Out::SetTime),
         // Secure Boot keys are the Secure Boot feature's to make, which the keys area holds.
         B::MakeSecureBoot { by, owner } => Route::Up(Out::MakeSecureBoot { by, owner }),

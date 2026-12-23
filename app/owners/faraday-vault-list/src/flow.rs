@@ -212,7 +212,7 @@ impl StepFlow for NewVault {
     }
 
     fn begins(m: &Own) -> bool {
-        matches!(m, Own::Begin(_))
+        matches!(m, Own::Begin(_) | Own::BeginNamed(_))
     }
 
     fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<NewVault> {

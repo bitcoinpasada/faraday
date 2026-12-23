@@ -207,6 +207,12 @@ pub struct Live {
     /// The vault whose "I do not have its passphrase" is open.
     #[lock(session)]
     pub(crate) no_pass: Option<usize>,
+    /// The seeds a wallet's Copy the key asks about, while their sheet is up.
+    #[lock(public)]
+    pub(crate) copy_asks: Vec<faraday_present::keep::KeepAsk>,
+    /// The seeds asked about already, each with the fields its record leaves out.
+    #[lock(public)]
+    pub(crate) copy_kept: Vec<(faraday_bip::keys::Fingerprint, Vec<u8>)>,
     /// The vault and the file of the last mismatch: that file is another vault.
     #[lock(session)]
     pub(crate) not_it: Option<(usize, Text)>,
@@ -230,7 +236,7 @@ pub struct Live {
     /// the plan stays open, and another may take its number.
     #[lock(public)]
     pub(crate) opened: Vec<([u8; 32], VaultId)>,
-    /// The vault being made, while its form shows.
+    /// The new vault Make a new vault is open for (`vaults::FlowCreate`).
     #[lock(session)]
     pub(crate) creating: Option<usize>,
     /// The GPG key's name, as typed on the Make card.
@@ -302,6 +308,8 @@ impl Live {
         self.open = None;
         self.problem = None;
         self.no_pass = None;
+        self.creating = None;
+        self.copy_asks.clear();
         self.not_it = None;
         self.unlocking = None;
         self.reading = None;

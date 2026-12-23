@@ -489,7 +489,8 @@ impl Loader {
             UnlockAnswer::Wrong => {
                 faraday_boot_import::Msg::NotUnlocked(name, faraday_boot_import::Declined::Wrong)
             }
-            UnlockAnswer::Ended => {
+            // The import asks for no one vault, so its file is never another.
+            UnlockAnswer::Ended | UnlockAnswer::Another => {
                 faraday_boot_import::Msg::NotUnlocked(name, faraday_boot_import::Declined::Ended)
             }
             UnlockAnswer::Refused(why) => faraday_boot_import::Msg::NotUnlocked(

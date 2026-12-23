@@ -24,7 +24,8 @@ impl Backups {
         Backups::default()
     }
 
-    /// The copy by hand of the seed of key `fp` is made and checked in the backup under way.
+    /// The copy by hand of key `fp`, its passphrase included, is made and checked in the backup
+    /// under way.
     pub fn add_copied(&mut self, fp: Fingerprint) {
         if !self.copied.contains(&fp) {
             self.copied.push(fp);
@@ -41,7 +42,8 @@ impl Backups {
         self.unwritten.push(checksum.clone());
     }
 
-    /// Whether the seed of key `fp` has a copy checked (`main`'s `seed_copy_checked`).
+    /// Whether the copy by hand of key `fp` is checked: its words and, where it has one, its
+    /// passphrase.
     #[must_use]
     pub fn copied(&self, fp: Fingerprint) -> bool {
         self.copied.contains(&fp)

@@ -113,6 +113,11 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 | Press::Pass(_)
                 | Press::Unlock(_)
                 | Press::NoPassphrase(_)
+                | Press::CreateVault(..)
+                | Press::BesideIt(_)
+                | Press::AnotherStick(_)
+                | Press::Keep(_)
+                | Press::AddFromCopy
                 | Press::PassKey(_)
                 | Press::Entry(_)
                 | Press::EntryAt(..)

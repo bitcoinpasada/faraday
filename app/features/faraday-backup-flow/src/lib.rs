@@ -36,6 +36,7 @@ mod update;
 mod vaults_step;
 mod wallet;
 mod wallet_edit;
+mod wallet_round;
 mod write;
 
 #[cfg(test)]
@@ -63,7 +64,7 @@ pub use key_backup::KeyBackup;
 pub use kind::{Kind, MIN_PLACES, Step};
 pub use make::{Entry, KeysNotMade, MAKE, MadeKeys, MakeWhy};
 pub use model::Model;
-pub use msg::{LinePress, Msg, Out, Own, Press, RoomRead, Said, Wrote};
+pub use msg::{KeepPress, LinePress, Msg, Out, Own, Press, RoomRead, Said, Wrote};
 pub use pills::SticksWanted;
 pub use plan::{Plan, PublicOn, Target, Tidied, VaultPlan, stick_target, target_stick};
 pub use receipt::{Receipt, ReceiptFile};

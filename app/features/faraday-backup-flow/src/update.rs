@@ -417,6 +417,12 @@ impl StepFlow for BackupFlow {
                 return self.back_checked(stick, name, same, cx);
             }
             Own::SaveBeside => return self.save_beside(cx),
+            Own::Keep(p) => return self.keep_press(p, cx),
+            Own::AddFromCopy if self.on_paper().is_some() => {
+                return FlowFx::<BackupFlow>::none().out(Out::AddKey);
+            }
+            Own::AddFromCopy => return FlowFx::<BackupFlow>::none(),
+            Own::CreateVault(v, name) => return self.create_vault(v, name),
             other => other,
         };
         let fx = FlowFx::<BackupFlow>::none();
@@ -580,6 +586,9 @@ impl StepFlow for BackupFlow {
             | Own::ReadBack { .. }
             | Own::BackChecked { .. }
             | Own::SaveBeside
+            | Own::CreateVault(..)
+            | Own::Keep(_)
+            | Own::AddFromCopy
             | Own::Released
             | Own::LetGo => Ok(Dropped::default()),
             Own::Vaults(more) => self.layout_edit(|pl, r| crate::layout::vaults(pl, r, more)),
@@ -612,6 +621,22 @@ impl StepFlow for BackupFlow {
             }
             Own::NoPassphrase(v) => {
                 self.no_passphrase(v);
+                Ok(Dropped::default())
+            }
+            Own::WalletCopied(ticket, done) => {
+                self.wallet_copied(ticket, done);
+                Ok(Dropped::default())
+            }
+            Own::VaultMade(v, made) => {
+                self.vault_made(v, made);
+                Ok(Dropped::default())
+            }
+            Own::BesideIt(v) => {
+                self.new_beside(v);
+                Ok(Dropped::default())
+            }
+            Own::AnotherStick(v) => {
+                self.another_stick(v);
                 Ok(Dropped::default())
             }
             Own::Unlocked(v, answer) => {
@@ -787,6 +812,8 @@ fn gated(m: &Own) -> Gated {
         | Own::Made(..)
         | Own::Put(..)
         | Own::KeysMade(..)
+        | Own::VaultMade(..)
+        | Own::WalletCopied(..)
         | Own::PublicPut(..) => Gated::Other,
         Own::Vaults(_)
         | Own::Sticks(_)
@@ -797,6 +824,11 @@ fn gated(m: &Own) -> Gated {
         | Own::Open(_)
         | Own::Unlock(_)
         | Own::NoPassphrase(_)
+        | Own::CreateVault(..)
+        | Own::Keep(_)
+        | Own::AddFromCopy
+        | Own::BesideIt(_)
+        | Own::AnotherStick(_)
         | Own::AddPlace
         | Own::RemovePlace(_)
         | Own::Destroyed(_)

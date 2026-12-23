@@ -444,6 +444,8 @@ macro_rules! words_vm_names {
     backup_flow_add_from_copy: "Add the key from its copy",
     /// Toast: a change would take a written stick off the plan.
     backup_flow_written_stays: "A stick already written stays on the plan",
+    /// Make card of a round for an added vault: the plan puts there what the copy does not write.
+    backup_flow_copy_parts: "Copy the key does not copy a wallet share, a passphrase on its own or a codex32 string",
     /// Toast: the round has no copy of the descriptor to put in.
     backup_flow_no_description: "No copy of the descriptor is here to put in",
     /// Toast: two wallets have the flow's checksum, so the round cannot tell their shares apart.
