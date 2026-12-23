@@ -1,5 +1,7 @@
 //! Spend from a backup whose backup is a vault: unlocked from the tab, what it holds loaded over
 //! it, and the tab gone on with it, by drawn presses.
+//!
+//! Each test unlocks a vault through the whole app, so each takes over a second.
 
 use faraday_port::bytes::Bytes;
 use faraday_port::event::{Input, Key};
