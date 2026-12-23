@@ -3,6 +3,7 @@
 use faraday_crypto::work::Compute;
 use faraday_kernel::Public;
 use faraday_ots::{Error, HashOp, Header, Network, Outcome, Proof};
+pub(crate) use faraday_ots::{header_bytes, unhex};
 use faraday_port::Text;
 
 use crate::state::{BlockFacts, FileGiven, Item, ResultShown, Verdict};
@@ -67,41 +68,6 @@ impl From<Error> for Why {
     fn from(e: Error) -> Why {
         Why::Proof(e)
     }
-}
-
-/// A header in a file or a code: 80 bytes as they are when `raw_ok`, or their hex. Typed text
-/// is always hex: 80 typed characters are text.
-pub(crate) fn header_bytes(bytes: &[u8], raw_ok: bool) -> Option<Vec<u8>> {
-    if raw_ok && bytes.len() == 80 {
-        return Some(bytes.to_vec());
-    }
-    unhex(std::str::from_utf8(bytes).ok()?, 80)
-}
-
-/// The bytes `text` writes in hex when there are `len` of them: pairs of `0-9a-fA-F`, with
-/// spaces or line breaks only between pairs.
-pub(crate) fn unhex(text: &str, len: usize) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(len);
-    let mut high: Option<u8> = None;
-    for b in text.bytes() {
-        if b.is_ascii_whitespace() {
-            if high.is_some() {
-                return None;
-            }
-            continue;
-        }
-        let d = (b as char).to_digit(16)? as u8;
-        match high.take() {
-            None => high = Some(d),
-            Some(h) => {
-                if out.len() == len {
-                    return None;
-                }
-                out.push(h << 4 | d);
-            }
-        }
-    }
-    (high.is_none() && out.len() == len).then_some(out)
 }
 
 /// The SHA-256 a file's text writes: exactly 64 hex characters, with whitespace around them.

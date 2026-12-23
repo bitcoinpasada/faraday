@@ -485,3 +485,44 @@ pub fn vault_others(reads: &[VaultRecord], ours: &dyn Fn(&WalletPolicy) -> bool)
     out.dedup();
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{Known, KnownRecord, Name, Unread};
+    use faraday_text::Text;
+
+    /// Invariant: What is known of a vault's record is read back as it was written, for every kind of name and everything that can be known of its secret, so what is asked of a vault after a lock is what stood before it.
+    /// Regression: A kind of name, or "not known", was written with one letter and read as another or not at all, so after a lock a vault lacking part of the plan read as holding it.
+    /// Owner: app
+    #[test]
+    fn what_is_known_of_a_record_is_read_back_after_a_lock() {
+        let names = || {
+            [
+                Name::key("73c5da0a", false),
+                Name::key("73c5da0a", true),
+                Name::passphrase("73c5da0a"),
+                Name::string("73c5da0a", 2, *b"NAME", b'A'),
+                Name::wallet("same"),
+                Name::share("same", 12, "digest"),
+                Name::plan("same", "digest"),
+            ]
+        };
+        let known = [
+            Known::Plans,
+            Known::Another,
+            Known::Unknown(Unread::NoKey),
+            Known::Unknown(Unread::FewStrings),
+        ];
+        for known in known {
+            for (i, name) in names().into_iter().enumerate() {
+                let mut record = KnownRecord::of(name, known);
+                record.loaded = i % 2 == 0;
+                record.beside = i % 2 == 1;
+                record.wallets = ["one", "*"].into_iter().take(i % 3).map(Text::of).collect();
+                let text = record.to_text();
+                let read = KnownRecord::read(&text);
+                assert!(read.is_some_and(|r| r == record), "{:?}", text.as_str());
+            }
+        }
+    }
+}

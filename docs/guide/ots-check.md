@@ -30,7 +30,7 @@ A SHA-256 given this way says nothing about the file itself. When the proof star
 
 **Key:** ots-check.header
 
-This is the 80-byte header of the block the proof names, taken from a node you trust. Choose it from Files, as a raw 80-byte file or its hex; or type the hex in **Header in hex** and press **Use**; or read it with **Scan**.
+This is the 80-byte header of the block the proof names, taken from a node you trust. Choose it from Files, as a raw 80-byte file, listed when its hash meets its own target, or its hex; or type the hex in **Header in hex** and press **Use**; or read it with **Scan**.
 
 A header is refused, with the reason in one line, if it is not 80 bytes, if its target is not valid or is easier than the network allows, or if its hash is above its own target.
 

@@ -23,7 +23,8 @@ impl Waker for NoWake {
 /// The device's runtime on a 480 by 640 display at 286 dpi, which is the small panel, run with
 /// `Workers::Inline` so every job runs on the flow's own thread (05 §9).
 pub struct Run {
-    pub runtime: Runtime<Device>,
+    /// Boxed, so that what the model holds inline is in a block the scan reads too.
+    pub runtime: Box<Runtime<Device>>,
     pub fixtures: Fixtures,
     /// Where the wheel turns: the right-hand part of the display, where a wide layout's pane is.
     pub wheel_at: Point,
@@ -98,7 +99,7 @@ impl Run {
         if let Some(carry) = carry {
             fixtures.carrying(carry);
         }
-        let runtime = Runtime::new(Device, Arc::new(NoWake), Workers::Inline);
+        let runtime = Box::new(Runtime::new(Device, Arc::new(NoWake), Workers::Inline));
         let wheel_at = Point {
             x: i32::from(width) * 3 / 4,
             y: i32::from(height) / 2,
@@ -378,6 +379,18 @@ pub fn nothing_live(what: &str) {
 /// the page still holds. A flow takes it before a reveal and compares it after.
 pub fn copies() -> usize {
     Leak::copies()
+}
+
+/// The secret is live now, `more_than` what was live before the page took it: what a flow asks
+/// while it is shown or typed, with the ink record off (a copy of its own), so that finding none
+/// after says something.
+#[track_caller]
+pub fn held_now(what: &str, more_than: usize) {
+    let now = Leak::copies();
+    assert!(
+        now > more_than,
+        "{what}: {now} copies are live while it is held, {more_than} before: the flow watches nothing"
+    );
 }
 
 /// The scan's answer after a reveal closed: no more live copies than `before` the reveal. The
