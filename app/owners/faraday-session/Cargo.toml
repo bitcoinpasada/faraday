@@ -19,6 +19,7 @@ faraday-ots = { path = "../../../core/faraday-ots" }
 faraday-entropy = { path = "../../../core/faraday-entropy" }
 faraday-psbt = { path = "../../../core/faraday-psbt" }
 faraday-intake = { path = "../../../core/faraday-intake" }
+faraday-plan = { path = "../../../core/faraday-plan" }
 faraday-paper = { path = "../../../core/faraday-paper" }
 faraday-files = { path = "../../../core/faraday-files" }
 faraday-sb = { path = "../../../core/faraday-sb" }

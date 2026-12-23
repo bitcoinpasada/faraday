@@ -31,6 +31,7 @@ mod model;
 mod msg;
 mod on_stick;
 mod page;
+mod pending;
 mod present;
 mod put_every;
 mod rekey;
@@ -93,6 +94,7 @@ pub const JOBS: &[JobKind] = &[keys_read::KEYS_READ];
 pub const CARRY: &[CarryName] = &[
     faraday_vault_seal::SEALED,
     faraday_vault_seal::amounts::WAITING,
+    pending::MARKED,
     summaries::SUMMARIES,
     on_stick::ON_STICK,
 ];

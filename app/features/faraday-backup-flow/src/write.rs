@@ -5,8 +5,8 @@
 //! that stick's files (F203).
 
 use faraday_crypto::work::Compute;
-use faraday_kernel::session::{FileView, Release, TakeFile, ToFiles, WaitingItem};
-use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, Public, Underway, View};
+use faraday_kernel::session::{FileView, HoldToFlow, Release, TakeFile, ToFiles, WaitingItem};
+use faraday_kernel::{Ctx, FlowFx, FlowMsg, Job, JobKind, KeyId, Public, Underway, View};
 use faraday_port::Failure;
 use faraday_port::bytes::Bytes;
 use faraday_port::storage::{self, OnTaken, Sha256, StickId, StickInfo, Written as Answered};
@@ -883,6 +883,31 @@ impl BackupFlow {
             self.live.reading = None;
         }
         self.release_written(cx)
+    }
+
+    /// The hold of each of the wallet's keys the session holds moves to this flow, before the lock
+    /// seals the vaults that keep them: a vault of the backup says the backup is done, and the keys
+    /// sign nothing until the last stick is written (`main`'s `wallet_hold_move`). The lock follows
+    /// the session's answer.
+    pub(crate) fn holds_to_flow(&self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let session = cx.view.session;
+        let ours = |id: &KeyId| {
+            session.key(*id).is_some_and(|k| {
+                let fp = text!("{}", k.fingerprint);
+                self.wallet.as_ref().is_some_and(|w| w.held.contains(&fp))
+            })
+        };
+        let keys = session
+            .waiting()
+            .iter()
+            .filter_map(|item| match item {
+                WaitingItem::Held(id) => Some(*id),
+                WaitingItem::Psbt(_) => None,
+            })
+            .filter(ours)
+            .collect();
+        FlowFx::<BackupFlow>::none()
+            .change(HoldToFlow(keys), (), |(), ()| FlowMsg::Own(Own::HoldsTaken))
     }
 
     /// Every stick written: the session releases each key held for this backup (the wallet's

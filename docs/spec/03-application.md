@@ -1397,7 +1397,8 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `admit` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutOutboxOver` | as `PutOutboxBeside`, and `copies`: the SHA-256 of each earlier copy it may replace | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutInbox` | the file's name and bytes (`Bytes`) | `Result<Arrived, Refusal>`: the handle, the name it has and whether it was listed, listed already or kept under another name |
-| `Hold`, `Release` | key and copy written | `()` |
+| `Hold`, `Release` | the key; `Release` says a copy of it is written, and releases the key of its words alone with it, never another passphrase of them. A key is held too while an open vault's record of its words says its backup is pending (whichever passphrase the record stores) or a plan there names it, unless its copy is written since power-on; a vault that closes leaves that hold. Every seal marks the records of the held keys' words, and `Changed::HeldReleased` takes the mark off the records the copy covers | `()` |
+| `HoldToFlow` | the keys whose hold a wallet's backup flow keeps from its Lock and write to its last stick: they sign nothing, and no vault's record says it (`Changed::HeldByFlow` takes the marks off before the answer) | `()` |
 
 ```rust
 /// A key as it comes in: each variant a wiping type, moved in (K-3).

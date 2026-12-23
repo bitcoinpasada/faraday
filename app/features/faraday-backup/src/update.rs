@@ -463,6 +463,7 @@ impl StepFlow for BackUp {
                     FlowFx::<BackUp>::none()
                 }
                 session::Changed::Held(_)
+                | session::Changed::HeldByFlow(_)
                 | session::Changed::WalletCame(_)
                 | session::Changed::WalletGone(_)
                 | session::Changed::Network(_) => FlowFx::<BackUp>::none(),

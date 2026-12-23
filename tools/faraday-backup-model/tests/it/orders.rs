@@ -1,4 +1,4 @@
-//! Orders of steps that reviews found: each by presses, held against the six rules and what the
+//! Orders of steps that reviews found: each by presses, held against the seven rules and what the
 //! person would see. The drawn runs reach them too, but seldom.
 
 use faraday_plan::Item;

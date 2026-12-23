@@ -1,8 +1,10 @@
 //! Back up's Lock and write for a wallet that has a backup here already (`docs/BACKUP-FLOW.md`
 //! §15.8).
 
-use faraday_app_test::{TestView, seen};
-use faraday_kernel::StepFlow;
+use faraday_app_test::{TestView, changed, seen};
+use faraday_kernel::session::{self, Change};
+use faraday_kernel::shared::{AnyChange, Done};
+use faraday_kernel::{FlowMsg, StepFlow};
 use faraday_plan::Tag;
 
 use super::plan_after_lock::past_the_lock;
@@ -10,11 +12,22 @@ use super::public_files_own_stick::handed;
 use crate::kind::{Kind, Step};
 use crate::{BackupFlow, Out, Own};
 
-/// Hands the wallet's checklist over again, and says whether the lock was asked.
+/// Hands the wallet's checklist over again, and says whether the lock was asked: once the session
+/// has answered that the wallet's holds are this flow's, and not before.
 fn again(f: &mut BackupFlow) -> bool {
     let v = TestView::device();
     let files: Vec<(faraday_plan::What, Tag)> = Vec::new();
-    let fx = seen(f.own(Own::Wallet(Box::new(handed(files))), &v.ctx()));
+    let mut fx = seen(f.own(Own::Wallet(Box::new(handed(files))), &v.ctx()));
+    if !fx.changes.is_empty() {
+        assert!(fx.outs.is_empty(), "no lock before the holds have moved");
+        let (change, reply) = changed(fx.changes.remove(0));
+        assert!(matches!(change, AnyChange::Session(Change::HoldToFlow(_))));
+        let (msg, _) = reply(Done::Session(session::Done::HoldToFlow(())));
+        let FlowMsg::Own(own) = msg else {
+            panic!("the flow's own message");
+        };
+        fx = seen(f.own(own, &v.ctx()));
+    }
     let locks = matches!(fx.outs.as_slice(), [Out::LockAndWrite]);
     let said = fx.notes.len() == 1;
     assert!(locks != said, "it locks, or says why it does not");

@@ -371,7 +371,12 @@ impl BackUp {
             .collect();
         let held = faraday_kernel::session::held_fingerprints(cx.view.session)
             .into_iter()
-            .filter(|fp| seeds.contains(fp))
+            .filter(|fp| {
+                // The words alone of a seed with a passphrase go with it: the same copy holds them
+                // (`main`'s `wallet_hold_move`).
+                let name = faraday_text::text!("{}", fp);
+                seeds.contains(fp) || self.bases().iter().any(|b| b.eq_ignore_ascii_case(&name))
+            })
             .collect();
         let m = self.marks();
         Ok(Handover {
