@@ -48,6 +48,12 @@ pub trait Read {
     fn file_len(&self, _id: FileId) -> Option<usize> {
         None
     }
+    /// The SHA-256 of the bytes of file `id`, worked out when it was put in the Outbox, and kept where
+    /// it moved to Files since; `None` for a vault, for a file that holds a secret, whose hash is never
+    /// kept, for any other file of Files, and for a reader that holds no files.
+    fn file_sha(&self, _id: FileId) -> Option<[u8; 32]> {
+        None
+    }
     /// What the PSBT in file `id` says: how many signatures it carries and what its first input
     /// spends, read once by the session owner when the file came in and never while drawing
     /// (`main`'s `Item::psbt()`). Of several PSBTs the one with the fewest signatures is the

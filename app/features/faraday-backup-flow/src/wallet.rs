@@ -124,6 +124,11 @@ pub struct WalletPart {
     /// What each vault was last sealed without, by the plan's number, as this start saw it: for the
     /// Write card's words alone, so not kept over the next lock.
     pub(crate) lacks: Vec<(usize, crate::sticks::Lack)>,
+    /// The SHA-256 of each public file and sheet handed over, by name: another file under the name is
+    /// not written.
+    pub(crate) public: Vec<(Text, [u8; 32])>,
+    /// The files made at Lock and write for the sticks at places, each with what of the plan it is.
+    pub(crate) stick: Vec<OnStick>,
     /// The files the plan keeps on its sticks that the flow has none to write for, as this start saw
     /// the plan; `None` until it is worked out, which counts as one owed. Not kept over the next lock.
     pub(crate) owed: Option<Vec<Owed>>,
@@ -133,6 +138,18 @@ pub struct WalletPart {
     pub(crate) readback: Vec<(Text, ReadBack)>,
     /// What the person marked done on the wallet's checklist before its Lock and write.
     pub(crate) marks: Marked,
+}
+
+/// A file made for a stick at a place.
+#[derive(Public, PartialEq, Eq)]
+pub(crate) struct OnStick {
+    /// What of the plan it is, or is a part of (`faraday_plan::what_code`).
+    pub(crate) what: Text,
+    /// Its name.
+    pub(crate) name: Text,
+    /// Its SHA-256: another file under the name is not written. None for a secret, of which nothing is
+    /// kept.
+    pub(crate) sha: Option<[u8; 32]>,
 }
 
 /// A file the plan keeps on a stick that the flow does not have.
@@ -266,6 +283,8 @@ impl WalletPart {
             base: Vec::new(),
             shares: Vec::new(),
             lacks: Vec::new(),
+            public: Vec::new(),
+            stick: Vec::new(),
             owed: None,
             again: None,
             readback: Vec::new(),
@@ -394,6 +413,18 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
             a.m,
             a.n,
             a.backup
+        ));
+    }
+    for (name, sha) in &w.public {
+        out.push_str(&text!("wpub\t{}\t{}\n", &*clean(name), &*hex(sha)));
+    }
+    for f in &w.stick {
+        let sha = f.sha.as_ref().map(|sha| hex(sha)).unwrap_or_default();
+        out.push_str(&text!(
+            "wstick\t{}\t{}\t{}\n",
+            &*clean(&f.what),
+            &*clean(&f.name),
+            &*sha
         ));
     }
     if w.marks != Marked::default() {
@@ -564,6 +595,26 @@ pub(crate) fn read_line(
             }
             None => false,
         },
+        ["wpub", name, sha] => match hex_array(sha) {
+            Some(sha) => {
+                part(wallet).public.push((Text::of(name), sha));
+                true
+            }
+            None => false,
+        },
+        ["wstick", what, name, sha] => {
+            let sha = match (sha, hex_array(sha)) {
+                ("", _) => None,
+                (_, Some(sha)) => Some(sha),
+                _ => return Some(false),
+            };
+            part(wallet).stick.push(OnStick {
+                what: Text::of(what),
+                name: Text::of(name),
+                sha,
+            });
+            true
+        }
         ["wsetup", on] => {
             part(wallet);
             *setup = on == "1";

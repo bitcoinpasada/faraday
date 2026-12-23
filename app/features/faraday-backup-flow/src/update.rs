@@ -458,6 +458,15 @@ impl StepFlow for BackupFlow {
                 None => fx,
             };
         }
+        if let Own::PublicMade {
+            checksum,
+            name,
+            sha,
+        } = m
+        {
+            self.public_made(&checksum, &name, sha);
+            return fx;
+        }
         // A way in always shows the page; under a write it changes nothing.
         if let Own::Begin(kind) = m {
             if self.live.writing.is_none() {
@@ -563,6 +572,7 @@ impl StepFlow for BackupFlow {
             | Own::Wallet(_)
             | Own::Plan(_)
             | Own::BackUpBegun { .. }
+            | Own::PublicMade { .. }
             | Own::Deleted { .. }
             | Own::Emptied { .. }
             | Own::Room { .. }
@@ -779,6 +789,7 @@ fn gated(m: &Own) -> Gated {
         | Own::Wallet(_)
         | Own::Plan(_)
         | Own::BackUpBegun { .. }
+        | Own::PublicMade { .. }
         | Own::Deleted { .. }
         | Own::Emptied { .. }
         | Own::Room { .. }

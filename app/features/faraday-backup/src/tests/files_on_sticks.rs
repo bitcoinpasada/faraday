@@ -2,22 +2,27 @@
 //! no stick stops the plan before the lock, and the others are handed over by name, as the plan
 //! asks for them at that moment.
 
-use faraday_app_test::{TestView, test_compute};
+use faraday_app_test::{TestView, changed, nth_ticket, test_compute};
 use faraday_bip::keys::Network;
-use faraday_kernel::session::Changed;
-use faraday_kernel::{KeyId, StepFlow as _, WalletId};
+use faraday_kernel::session::{self, Changed, RemoveFile};
+use faraday_kernel::{AnyChange, FileId, KeyId, StepFlow as _, WalletId};
 use faraday_keys::Keys;
-use faraday_plan::{Answers, At, Item, KeyForm, Medium, Piece, Spot, Tag, What, Writing, seeds};
+use faraday_plan::{
+    Answers, At, Item, KeyForm, Medium, Piece, Spot, Tag, What, Writing, form, seeds,
+};
 use faraday_testkit::test_seeds;
 use faraday_text::Text;
 
-use super::handover::{lock_and_write, save_into, sealed_description, with, with_a_passphrase};
+use super::handover::{
+    lock_and_write, locks, save_into, sealed_description, with, with_a_passphrase,
+};
 use super::{
-    Held, Run, begun_run, checklist_run, is_done, notice, on, refused, stopped, tell, wallet_of,
+    Held, Run, Seen, begun_run, checklist_run, is_done, notice, on, refused, stopped, tell,
+    wallet_of,
 };
 use crate::files::FilesFor;
 use crate::tests_plan::{held_of, shelf, wallets};
-use crate::{BackUp, From, Own, Refusal};
+use crate::{BackUp, From, Out, Own, Refusal};
 
 /// The plan with the key and its wallet in a vault, whose stick keeps `beside` too, and a stick of
 /// `alone` at another place.
@@ -43,7 +48,7 @@ fn plan(beside: &[What], alone: &[What]) -> Answers {
     }
 }
 
-/// Invariant: A plan that keeps a codex32 string, seed words, a passphrase or the description as a file on a stick, alone or beside a vault, makes no checklist and no Lock and write, and the line names the file; without the file it makes one.
+/// Invariant: A plan that keeps a codex32 string, seed words or a passphrase as a file on a stick, alone or beside a vault, makes no checklist and no Lock and write, and the line names the file; without the file it makes one.
 /// Regression: The plan was locked and written although nothing made such a file, so its stick was empty and the session's keys were gone.
 /// Owner: app
 #[test]
@@ -77,7 +82,7 @@ fn a_plan_with_a_file_on_a_stick_stops_before_the_lock() {
         plan(&[], &[string]),
         plan(&[], &[words]),
         plan(&[], &[What::PassphraseFile(0)]),
-        plan(&[What::WalletFile(1)], &[]),
+        plan(&[What::PassphraseFile(0)], &[]),
     ] {
         let (drawn, pressed, locks) = begun(&answers);
         let named = file(&drawn).expect("the file is named");
@@ -85,8 +90,10 @@ fn a_plan_with_a_file_on_a_stick_stops_before_the_lock() {
         assert_eq!(file(&pressed).as_ref(), Some(&named));
         assert_eq!(file(&locks).as_ref(), Some(&named));
     }
-    let (drawn, pressed, _) = begun(&plan(&[], &[]));
-    assert!(drawn.is_none() && pressed.is_none());
+    for answers in [plan(&[], &[]), description_on_sticks()] {
+        let (drawn, pressed, _) = begun(&answers);
+        assert!(drawn.is_none() && pressed.is_none());
+    }
 }
 
 /// Invariant: Sheets made with another number of keys left off, or public files made for other software or in another form, are not the plan's.
@@ -158,7 +165,12 @@ fn the_public_files_are_handed_over_by_name() {
     let (mut held, view) = savings();
     let mut state = files_listed(&mut held, &view);
     let handed = lock_and_write(&mut state, Ok(()), &on(&view, &held)).expect("handed over");
-    assert!(handed.public == MADE.map(Text::of) && handed.seed_files.is_empty());
+    let public: Vec<_> = MADE
+        .iter()
+        .zip(1..)
+        .map(|(n, k)| (Text::of(n), [k; 32]))
+        .collect();
+    assert!(handed.public == public && handed.seed_files.is_empty());
     held.put_out(&[(1, MADE[0])]);
     let cx = on(&view, &held);
     let late = tell(&mut state, &cx, Own::LockAnswered(Ok(())));
@@ -301,4 +313,130 @@ fn a_stick_left_with_nothing_leaves_the_plan() {
         .collect();
     let on = |p| (At::Stick(p, 0), vec![What::VaultStick(0)]);
     assert_eq!(sticks, [on(0), on(1)]);
+}
+
+/// The description as text beside its vault, and as a picture on a stick of its own.
+fn description_on_sticks() -> Answers {
+    let on = [form::TEXT, form::QR].map(What::WalletFile);
+    plan(&on[..1], &on[1..])
+}
+
+/// The files the backup asks into the Outbox, by name.
+fn puts(told: Seen) -> Vec<String> {
+    let put = |c| match changed(c).0 {
+        AnyChange::Session(session::Change::PutOutbox(put)) if !put.bytes.expose().is_empty() => {
+            put.name.as_str().to_owned()
+        }
+        _ => panic!("a file into the Outbox"),
+    };
+    told.changes.into_iter().map(put).collect()
+}
+
+/// The files the backup asks out of the Outbox.
+fn gone(told: Seen) -> Vec<FileId> {
+    let gone = |c| match changed(c).0 {
+        AnyChange::Session(session::Change::RemoveFile(RemoveFile(id))) => id,
+        _ => panic!("a file out of the Outbox"),
+    };
+    told.changes.into_iter().map(gone).collect()
+}
+
+/// The Outbox's answer to the `n`th file asked, from 1: it is there as file `id`, or refused.
+fn answer(n: u32, id: Option<u32>) -> Own {
+    let file = id.map(|id| vec![FileId::minted(id)]);
+    Own::StickFilesPut(nth_ticket(n), file.ok_or(()))
+}
+
+/// Invariant: Lock and write makes the files the plan keeps on sticks at places and hands the backup over, naming each with its SHA-256, only once every one is in the Outbox; pressed again meanwhile it does nothing, and where the backup is begun anew meanwhile nothing is handed over and the files go again.
+/// Regression: No such file was made, and the key was gone with the lock; and a second press counted the first one's answers for its own, so it locked with a file missing; and a backup left meanwhile left its files in the Outbox.
+/// Owner: app
+#[test]
+fn lock_and_write_waits_for_every_file_of_a_place() {
+    let held = with_a_passphrase();
+    let view = with(shelf(
+        &held.wallets_ref()[0].policy,
+        &description_on_sticks(),
+    ));
+    let cx = on(&view, &held);
+    let mut state = checklist_run(&cx);
+    let _ = save_into(&mut state, 0, None, &cx);
+    let told = locks(&mut state, Ok(()), &cx);
+    assert!(told.outs.is_empty(), "nothing is handed over yet");
+    let names = ["savings-descriptor.txt", "savings-descriptor.png"];
+    assert_eq!(puts(told), names);
+    assert!(super::go_on(&mut state, &cx).changes.is_empty());
+    let again = tell(&mut state, &cx, Own::LockAnswered(Ok(())));
+    assert!(again.changes.is_empty() && again.outs.is_empty());
+    assert!(tell(&mut state, &cx, answer(1, Some(1))).outs.is_empty());
+    let last = tell(&mut state, &cx, answer(2, Some(2)));
+    let Some(Out::LockAndWrite(handed)) = last.outs.into_iter().next() else {
+        panic!("handed over")
+    };
+    let made: Vec<_> = handed.stick_files.iter().map(|f| f.name.as_str()).collect();
+    assert_eq!(made, names);
+    let whats: Vec<_> = handed.stick_files.iter().map(|f| f.what).collect();
+    assert_eq!(whats, [form::TEXT, form::QR].map(What::WalletFile));
+    assert!(handed.stick_files.iter().all(|f| f.sha.is_some()));
+
+    // The next press's files are out when the backup is begun anew.
+    let told = locks(&mut state, Ok(()), &cx);
+    assert_eq!(told.changes.len(), 2);
+    let begin = Own::Begin {
+        wallet: WalletId::minted(0),
+        from: From::Wallet,
+    };
+    let _ = tell(&mut state, &cx, begin);
+    let first = tell(&mut state, &cx, answer(3, Some(3)));
+    assert!(first.outs.is_empty() && first.changes.is_empty());
+    let last = tell(&mut state, &cx, answer(4, Some(4)));
+    assert!(last.outs.is_empty() && last.notes.is_empty());
+    assert_eq!(gone(last), [3, 4].map(FileId::minted));
+}
+
+/// Invariant: Where the Outbox takes one file of a place and not the other, nothing is handed over, the line names the file that was not made, and the one put goes again, but not one that was there before.
+/// Regression: The plan would be locked with a file missing that nothing makes past the lock.
+/// Owner: app
+#[test]
+fn a_file_the_outbox_refuses_stops_the_lock() {
+    for there in [false, true] {
+        let mut held = with_a_passphrase();
+        let view = with(shelf(
+            &held.wallets_ref()[0].policy,
+            &description_on_sticks(),
+        ));
+        if there {
+            held.put_out(&[(1, MADE[0])]);
+        }
+        let cx = on(&view, &held);
+        let mut state = checklist_run(&cx);
+        let _ = save_into(&mut state, 0, None, &cx);
+        assert_eq!(locks(&mut state, Ok(()), &cx).changes.len(), 2);
+        let _ = tell(&mut state, &cx, answer(1, Some(1)));
+        let told = tell(&mut state, &cx, answer(2, None));
+        assert!(told.outs.is_empty() && told.notes.len() == 1);
+        let first = (!there).then(|| FileId::minted(1));
+        assert_eq!(gone(told), first.into_iter().collect::<Vec<_>>());
+    }
+}
+
+/// Invariant: A public file made for the plan's stick of files that is not what a place's stick is to hold under the same name stops the lock before any file is made.
+/// Regression: The place's file would take the other's place, and past the lock the stick of files could not be written.
+/// Owner: app
+#[test]
+fn two_files_of_one_name_stop_the_lock() {
+    let (mut held, _) = savings();
+    let mut answers = description_on_sticks();
+    let map = answers.map.as_mut().expect("a map");
+    map[2].holds = vec![(What::Wallet, Tag::Public)];
+    map[0].holds.push((What::Seed(0), Tag::Secret));
+    map.push(Spot {
+        at: At::Files,
+        holds: vec![(What::Wallet, Tag::Public)],
+    });
+    let view = with(shelf(&held.wallets_ref()[0].policy, &answers));
+    // What waits as the description has other bytes.
+    let mut state = files_listed(&mut held, &view);
+    let told = locks(&mut state, Ok(()), &on(&view, &held));
+    assert!(told.changes.is_empty() && told.outs.is_empty());
+    assert_eq!(told.notes.len(), 1);
 }

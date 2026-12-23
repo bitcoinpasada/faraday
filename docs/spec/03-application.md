@@ -848,8 +848,9 @@ composite is the one place the hand-over is written, and its test is one routing
   passphrase's two fields open (`faraday-create` `slot_pass.rs`).
 - **Built:** Write to sticks' foot, **Lock and write** (`faraday-backup` `lock.rs`), refused while
   any other item is to do, or a vault of the plan is not open or lacks something the plan puts there
-  (`BackupLock`, asked of the vault owner first), or the plan keeps a file on a stick that nothing
-  makes (`Refusal::FileNotWritten`, at Make the checklist too), or a sheet or public file it asks for now
+  (`BackupLock`, asked of the vault owner first), or the plan keeps a secret's file on a
+  stick at a place (`Refusal::FileNotWritten`, at Make the checklist too: only the description, a share and the
+  software's own file are made there, by `stick_files.rs` after the vaults' answer), or a sheet or public file it asks for now
   is not in the Outbox as it was made (`files_out`; `session::Changed::Renamed` has Back up look again): the
   checklist (the shape, the answers, the marks, the names of the files for the sticks, the keys the session
   holds of the wallet's seeds) goes to the wallet's backup flow (`faraday-backup-flow` `handed.rs`,

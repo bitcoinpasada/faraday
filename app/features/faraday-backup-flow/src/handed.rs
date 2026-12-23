@@ -14,6 +14,7 @@ use faraday_text::{Text, text};
 use crate::flow::BackupFlow;
 use crate::kind::{Kind, Step};
 use crate::plan::{Plan, PublicOn, Target, VaultPlan, stick_target};
+use crate::sticks::Problem;
 use crate::wallet::{SeedKept, ShapeKept, WalletPart, sealed_marks};
 use crate::wallet_edit::has_pieces;
 
@@ -41,10 +42,12 @@ pub struct Handed {
     pub shares: Vec<Option<Text>>,
     /// The open vault each vault of the plan is.
     pub opens: Vec<HandedVault>,
-    /// The names of the plan's public files and sheets, each in the Outbox.
-    pub public: Vec<Text>,
+    /// The plan's public files and sheets, each in the Outbox: its name and its SHA-256.
+    pub public: Vec<(Text, [u8; 32])>,
     /// The names of the seeds' files the stick of files keeps, each in the Outbox as a secret.
     pub seed_files: Vec<Text>,
+    /// The files made for the sticks at places, each in the Outbox.
+    pub stick_files: Vec<faraday_present::wallet_files::StickFile>,
     /// What the person marked done on the checklist.
     pub marks: Marked,
 }
@@ -296,6 +299,44 @@ impl BackupFlow {
             .and_then(|f| Some(f.wallet.as_ref()?.marks.clone()))
     }
 
+    /// How many keys the plan leaves off each split sheet, where the flow of the wallet with this
+    /// checksum (this one or one beside it) is past its lock: its Public files makes the plan's own
+    /// sheets again (`main`'s `public_inputs`).
+    #[must_use]
+    pub fn plan_omits(&self, checksum: &str) -> Option<usize> {
+        core::iter::once(self)
+            .chain(self.beside.iter())
+            .find(|f| f.of_wallet(checksum) && f.past_lock())
+            .and_then(|f| Some(f.wallet.as_ref()?.answers()?.omit))
+    }
+
+    /// The wallet's own Public files made file `name` again, with this SHA-256, from the plan's
+    /// answers: past the lock it is the plan's file from now on, where the plan has one of the name.
+    pub(crate) fn public_made(&mut self, checksum: &str, name: &Text, sha: [u8; 32]) {
+        let here = self.of_wallet(checksum) && self.past_lock();
+        let flow = if here {
+            Some(self)
+        } else {
+            let mut beside = self.beside.iter_mut();
+            beside.find(|f| f.of_wallet(checksum) && f.past_lock())
+        };
+        let Some(flow) = flow.filter(|f| f.public_sha(name).is_some()) else {
+            return;
+        };
+        if let Some(part) = &mut flow.wallet {
+            for (_, handed) in part.public.iter_mut().filter(|(n, _)| n == name) {
+                *handed = sha;
+            }
+            for file in part.stick.iter_mut().filter(|f| f.name == *name) {
+                file.sha = Some(sha);
+            }
+        }
+        if matches!(&flow.live.problem, Some(Problem::Replaced(n) | Problem::FileGone(n)) if n == name)
+        {
+            flow.live.problem = None;
+        }
+    }
+
     /// Costs a map of the wallet's plan. Back up's Lock and write: the wallet's flow (the one in
     /// progress, else a new one in place of one done) takes the checklist, its plan drawn from
     /// the answers and every vault of the plan holding what Save into put there, and stands
@@ -355,7 +396,9 @@ impl BackupFlow {
         self.public.clear();
         self.slots.iter_mut().for_each(|s| s.files.clear());
         self.sync_slots();
-        self.assign_files(&h.answers, &m, h.public, h.seed_files);
+        let public = h.public.iter().map(|(n, _)| n.clone()).collect();
+        self.assign_files(&h.answers, &m, public, h.seed_files);
+        self.assign_stick_files(&m, h.stick_files);
         let used = h.answers.vaults_made(&h.shape);
         let part = self.wallet.get_or_insert_with(WalletPart::blank);
         part.shape = ShapeKept {
@@ -406,6 +449,7 @@ impl BackupFlow {
             .map(|&v| (v, sealed_marks(&m, &h.shape, &h.answers, v)))
             .collect();
         part.marks = h.marks;
+        part.public = h.public;
         self.owe(&h.shape, &h.answers, &m);
         self.subject = Some(crate::sticks::Subject {
             id: checksum,

@@ -1,7 +1,10 @@
 //! The backup flow's Make card walked by presses (BACKUP-FLOW §4.4, §4.8, §15.8): a GPG key's
 //! name or email asked first, the time asked next, the key made and written into every vault of
 //! the plan; and, in the round for a vault added after the key was made, **Copy the key** from
-//! the open vault that holds it into the new one, all or none.
+//! the open vault that holds it into the new one, all or none. What a vault holds is read out of the
+//! file the lock sealed.
+//!
+//! Each test unlocks vaults and starts the whole app, so each takes over a second.
 
 #![cfg(test)]
 
@@ -14,7 +17,8 @@ use faraday_strings::EN;
 use faraday_text::Text;
 
 use super::Run;
-use super::backup_flow_way_in::{backup_flow_page, drawn, started_given};
+use super::backup_flow_way_in::{backup_flow_page, drawn, lock_now, started_given};
+use super::backup_key_sticks::vaults_kept;
 use super::secure_boot_keys::waits_in_the_outbox;
 use crate::{AppPress, Press};
 
@@ -200,8 +204,8 @@ fn make_asks_for_the_time_first() {
     );
 }
 
-/// Invariant: a GPG key made with a name, an email and the time checked goes into every vault of the plan at once: the flow goes on to its Lock card naming the key by its user ID, the Make card lists the key in Vault 1 and in Vault 2, and its public key waits in the Outbox under the key's name.
-/// Regression: Make wrote nothing: a GPG key's flow could not get past its Make card; or the public key went to no stick, so nobody could check a signature.
+/// Invariant: A GPG key made with a name, an email, a term and the time checked is sealed into every vault of the plan, the same key in each, under the user ID of that name and email and with an expiry, and its public key waits in the Outbox under the key's name.
+/// Regression: Make wrote nothing: a GPG key's flow could not get past its Make card; or the key lost its email or its term on the way to the vaults.
 /// Owner: app
 #[test]
 fn make_writes_the_key_into_every_vault_of_the_plan() {
@@ -220,26 +224,27 @@ fn make_writes_the_key_into_every_vault_of_the_plan() {
         "the flow is at its Lock card: {:?}",
         run.texts()
     );
-    assert!(
-        drawn(&run, "Make Test <make@example.org>"),
-        "the key is named by its user ID: {:?}",
-        run.texts()
-    );
-    run.input(faraday_port::event::Input::Back);
-    run.rest();
-    // The Make card comes back scrolled to where it was left (its term and Continue), though
-    // FLOW-CONTAINER says a step opened starts at its top: the motion store keeps the card's
-    // region. Scrolled back up, as a person does, until that is mended.
-    run.wheel_until(&|_| false, -40);
-    assert!(
-        drawn(&run, &in_vault(1)) && drawn(&run, &in_vault(2)),
-        "the key is in both vaults: {:?}",
-        run.texts()
-    );
     waits_in_the_outbox(&mut run, &["make-test-"]);
+    lock_now(&mut run);
+    let key = in_both(&run, "Make Test <make@example.org>");
+    assert!(key.contains(", expires "), "{key}");
 }
 
-/// Invariant: in the round for a vault added after the key was made, Copy the key copies the key from the open vault that holds it into the new vault, and the flow goes on to its Lock card with the key in both.
+/// The one GPG key of `user_id` that both vaults the lock of `run` sealed hold.
+fn in_both(run: &Run, user_id: &str) -> String {
+    let vaults = vaults_kept(run);
+    assert_eq!(vaults.len(), 2);
+    let keys = [0, 1].map(|v| {
+        let mut of = vaults[v].iter().filter(|l| l.contains(user_id));
+        let key = of.next().unwrap_or_else(|| panic!("{v}: {:?}", vaults[v]));
+        assert!(of.next().is_none(), "once in vault {v}");
+        key.clone()
+    });
+    assert_eq!(keys[0], keys[1], "the same key in both");
+    keys[0].clone()
+}
+
+/// Invariant: in the round for a vault added after the key was made, Copy the key copies the key from the open vault that holds it into the new vault, and the flow goes on to its Lock card; the lock seals the one key into both vaults.
 /// Regression: The round's Make card was drawn refused for good, so a vault added to a made key's plan could never take the key.
 /// Owner: app
 #[test]
@@ -259,16 +264,11 @@ fn copy_the_key_puts_it_into_the_added_vault() {
         "the flow is at its Lock card: {:?}",
         run.texts()
     );
-    run.input(faraday_port::event::Input::Back);
-    run.rest();
-    assert!(
-        drawn(&run, &in_vault(1)) && drawn(&run, &in_vault(2)),
-        "the key is in both vaults: {:?}",
-        run.texts()
-    );
+    lock_now(&mut run);
+    let _ = in_both(&run, "Test <test@example.org>");
 }
 
-/// Invariant: Copy the key, where the vault the key was made in holds no copy of it, copies nothing: the flow stays on the round's Make card and does not go on to the lock.
+/// Invariant: Copy the key, where the vault the key was made in holds no copy of it, copies nothing: the flow stays on the round's Make card and does not go on to the lock, and a lock seals no key into that vault.
 /// Regression: A copy from a vault that does not hold the key would leave the new vault empty and still move the flow on as if the key were in it.
 /// Owner: app
 #[test]
@@ -286,5 +286,12 @@ fn copy_the_key_from_a_vault_without_it_copies_nothing() {
     assert!(
         drawn(&run, EN.backup_flow_copy_key),
         "Copy the key is still offered"
+    );
+    lock_now(&mut run);
+    let vaults = vaults_kept(&run);
+    let held = |v: usize| vaults[v].iter().any(|l| l.starts_with("gpg "));
+    assert!(
+        !held(0) && held(1),
+        "gpg.kdbx alone holds a key: {vaults:?}"
     );
 }

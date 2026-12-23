@@ -27,6 +27,7 @@ mod release;
 mod seed_files;
 mod shape;
 mod state;
+mod stick_files;
 mod sticks_item;
 #[cfg(feature = "test-support")]
 pub mod test_support;

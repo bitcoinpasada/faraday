@@ -407,9 +407,16 @@ pub fn string_vault(label: &str, id: u8, string: &str, key: [u8; 4]) -> Result<V
 
 /// What vault file `file` under the test vault's passphrase keeps of a backup, a line for each
 /// record as the file holds it, sorted: `words` (then `+` and the passphrase or extension stored
-/// with them), `passphrase`, `string`, `share`, `wallet`, `plan`.
+/// with them, and `, a child` where the record names the key it comes from), `passphrase`, `string`,
+/// `share`, `wallet`, `plan` (its answers, then its notes), `gpg` (the fingerprint and the user IDs), `secure boot` (the
+/// certificates of PK, KEK and db).
 pub fn backup_lines(file: &[u8]) -> Result<Vec<String>, KitError> {
-    Ok(vault::backup_lines(file)?)
+    backup_lines_under(file, VAULT_PASSPHRASE)
+}
+
+/// [`backup_lines`] of a vault file under `passphrase`.
+pub fn backup_lines_under(file: &[u8], passphrase: &str) -> Result<Vec<String>, KitError> {
+    Ok(vault::backup_lines(file, passphrase)?)
 }
 
 /// A vault labelled "Wallet vault" under the test vault's passphrase holding the key of `words` and
@@ -448,6 +455,19 @@ pub fn files_plan_vault() -> Result<Vec<u8>, KitError> {
 /// read, as QR pictures, on the stick of files.
 pub fn shares_plan_vault() -> Result<Vec<u8>, KitError> {
     Ok(vault::shares_plan_vault()?)
+}
+
+/// A vault under the test vault's passphrase holding test key 1, the Spending wallet and a backup
+/// plan kept for it: the description as text on a stick at the first of two places, and as a
+/// picture with Bitcoin Core's file on one at the second.
+pub fn place_files_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::place_files_vault()?)
+}
+
+/// A vault under the test vault's passphrase holding test key 1, the Savings wallet and a backup
+/// plan kept for it: a share of the description on a stick at each of three places.
+pub fn place_shares_vault() -> Result<Vec<u8>, KitError> {
+    Ok(vault::place_shares_vault()?)
 }
 
 /// Two vaults under the test vault's passphrase: one holds test key 1 and the Savings wallet with

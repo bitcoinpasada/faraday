@@ -17,7 +17,7 @@ use crate::kept::{self, KEPT, Kept};
 use crate::kind::{Kind, Step};
 use crate::plan::{PublicOn, Target, VaultPlan};
 use crate::sticks::{Bound, Confirm, Pick, Sealed, Slot, Subject, VaultRead, Written};
-use crate::wallet::{Again, ReadBack, SeedKept, WalletPart};
+use crate::wallet::{Again, OnStick, ReadBack, SeedKept, WalletPart};
 
 fn t(s: &str) -> Text {
     Text::of(s)
@@ -348,6 +348,20 @@ pub(crate) fn wallet_made() -> BackupFlow {
     }
     f.public = vec![t("a.asc")];
     let mut w = WalletPart::blank();
+    w.public = vec![(t("a.asc"), [4; 32])];
+    w.stick = vec![
+        OnStick {
+            what: t("wallettxt"),
+            name: t("savings-descriptor.txt"),
+            sha: Some([6; 32]),
+        },
+        // A secret's: no hash of it is kept.
+        OnStick {
+            what: t("passfile0"),
+            name: t("savings-passphrase.txt"),
+            sha: None,
+        },
+    ];
     w.checksum = Some(t("qwer1234"));
     w.id = Some(WalletId::from_hex(&"ab".repeat(32)).expect("hex").to_hex());
     w.same = Some(t(&"cd".repeat(16)));
@@ -507,6 +521,7 @@ fn an_electrum_seeds_plan_is_its_own_words_after_the_lock() {
             opens: Vec::new(),
             public: Vec::new(),
             seed_files: Vec::new(),
+            stick_files: Vec::new(),
             marks: crate::Marked::default(),
         },
         faraday_app_test::test_compute(),

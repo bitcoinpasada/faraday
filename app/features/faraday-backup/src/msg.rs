@@ -104,6 +104,14 @@ pub enum Own {
     VaultSaved(faraday_kernel::vaults::BackupSaved),
     /// The vaults' answer to Lock and write.
     LockAnswered(Result<(), faraday_kernel::vaults::LockRefused>),
+    /// The Outbox's answer to files Lock and write made for a stick, by the ask: which they are, or
+    /// that they were refused.
+    StickFilesPut(
+        faraday_kernel::Ticket,
+        Result<Vec<faraday_kernel::FileId>, ()>,
+    ),
+    /// A file put for a Lock and write that was stopped left the Outbox.
+    StickFileGone,
     /// A press on the sheet that asks what the seeds' records keep before Save into.
     Keep(KeepPress),
     /// The answer to the question whether to replace the strings a vault holds under the names of

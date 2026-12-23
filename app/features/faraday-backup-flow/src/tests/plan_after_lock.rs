@@ -82,6 +82,7 @@ pub(super) fn past_the_lock(with: impl FnOnce(&mut Handed)) -> BackupFlow {
         }],
         public: Vec::new(),
         seed_files: Vec::new(),
+        stick_files: Vec::new(),
         marks: Marked::default(),
     };
     with(&mut handed);
