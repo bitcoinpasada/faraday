@@ -43,6 +43,7 @@ mod backup_copy_scan;
 mod backup_files_make;
 mod backup_item_bodies;
 mod backup_kef_paper;
+mod backup_key_sticks;
 mod backup_list_beside;
 mod backup_lock_write;
 mod backup_other_order;
@@ -125,6 +126,7 @@ mod gpg_restore;
 mod gpg_scan;
 mod gpg_sign_time;
 mod guide_beside;
+mod guide_how;
 mod guide_key;
 // Marked again so the layer lint reads it as test-only: it finds the container's Continue.
 #[cfg(test)]
@@ -153,6 +155,7 @@ mod key_details;
 mod key_flow_picks;
 #[cfg(test)]
 mod key_mix;
+mod key_removed;
 #[cfg(test)]
 mod keyboard_hide;
 #[cfg(test)]
@@ -3640,7 +3643,9 @@ fn walk_menu_page_part(
             run.touch(inside);
             run.rest();
             assert!(
-                open != seen_of(&run) || rests_on_word_list_open(press.clone(), inside),
+                open != seen_of(&run)
+                    || rests_on_word_list_open(press.clone(), inside)
+                    || is_guide_tab(inside),
                 "{size:?} {place:?}: pressing {} in what {} opened changed nothing",
                 inside.kind(),
                 press.kind()
@@ -3790,6 +3795,12 @@ fn rests_on_word_list_open(tile: Press, inside: &Press) -> bool {
         }
         _ => false,
     }
+}
+
+/// The Guide tab in the guide a page's ? opens: the guide opens on it, so it is the tab already
+/// chosen. Its other tab, How, is not exempt.
+fn is_guide_tab(press: &Press) -> bool {
+    press.kind() == "faraday-guide-sheet.TabGuide"
 }
 
 /// Whether a press is the one search's field pressed, wherever it is drawn: the bar, or a page's row

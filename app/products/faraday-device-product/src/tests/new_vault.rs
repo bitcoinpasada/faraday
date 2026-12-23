@@ -116,6 +116,23 @@ fn cancel_asks_then_leaves_nothing_kept() {
     assert!(run.shows(EN.vaults_every_passphrase));
 }
 
+/// Invariant: On the Pi's panel, where Cancel is a row of the ⋮, Cancel on Make a new vault with a passphrase typed puts the menu away and asks; the yes leaves for Home.
+/// Regression: The menu stayed up over the question, so Cancel seemed to do nothing and the passphrase stayed.
+/// Owner: app
+#[test]
+fn cancel_in_the_menu_asks_in_the_menus_place() {
+    let mut run = Run::at_new_vault(480, 640, 286);
+    run.type_into(Which::First, "correct horse");
+    super::press_cancel(&mut run, |p| *p == flow(FlowPress::Cancel));
+    run.rest();
+    let sure = flow(FlowPress::CancelSure);
+    assert!(run.draws_where(|p| *p == sure), "{:?}", run.texts());
+    run.touch(&sure);
+    run.rest();
+    let home = faraday_home::ANCHORS[0];
+    assert_eq!((run.page(), run.sheets()), ((home.scope, home.n), 0));
+}
+
 /// Which of Make a new vault's steps is open, by what its card draws: the size rows,
 /// the machines, the costs, or the passphrase's box.
 fn open_step(run: &Run) -> Option<faraday_vault_list::Step> {

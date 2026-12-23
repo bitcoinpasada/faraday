@@ -236,6 +236,10 @@ impl session::Read for State {
         self.files.len_of(id)
     }
 
+    fn file_sha(&self, id: faraday_kernel::FileId) -> Option<[u8; 32]> {
+        self.files.file_sha(id)
+    }
+
     fn psbt_seen(&self, id: faraday_kernel::FileId) -> Option<&faraday_psbt::verify::PsbtSeen> {
         self.files.psbt_seen(id)
     }

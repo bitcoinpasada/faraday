@@ -505,6 +505,29 @@ pub(crate) fn gpg_held_to_restore() -> Result<(Vec<u8>, String), Text> {
     public_and_paperkey([0x31; 32], [0x42; 32], "Test <test@example.org>")
 }
 
+/// The text of the file of the revocation certificate kept with the key [`gpg_vault`] holds.
+pub(crate) fn gpg_held_revocation() -> Result<String, Text> {
+    use faraday_keys::vault::IntoRecord;
+    use faraday_keys::{Part, Reveal};
+    let made = faraday_keys::gpg::create(
+        &faraday_crypto::Zeroizing::new([0x31; 32]),
+        &faraday_crypto::Zeroizing::new([0x42; 32]),
+        1_700_000_000,
+        Text::of("Test <test@example.org>"),
+        0,
+    );
+    let (store, id) = open_vault_of(vec![(&made.key).into_record()])?;
+    let (record, _) = store
+        .records(id)
+        .of(faraday_vault::records::kind::GPG)
+        .next()
+        .ok_or_else(|| Text::of("no record"))?;
+    let file = store
+        .gpg_revocation_file(id, record, Reveal::OutboxFile(Part::Revocation))
+        .ok_or_else(|| Text::of("no revocation kept"))?;
+    Ok(file.as_str().to_owned())
+}
+
 /// The armoured certificate and the paperkey of the key made at 1,700,000,000 of these seeds.
 fn public_and_paperkey(
     primary: [u8; 32],
@@ -552,21 +575,42 @@ pub(crate) fn empty_vault(label: &str, id: u8) -> Result<Vec<u8>, Text> {
     kdbx_vault(label, VAULT_PASSPHRASE, id, Vec::<Record>::new())
 }
 
-/// What vault file `file` under the test passphrase keeps of a backup, a line for each record as
-/// the file holds it, sorted: the secrets themselves, so that a test compares them with what a
-/// person typed and never with what Faraday says a vault holds.
-pub(crate) fn backup_lines(file: &[u8]) -> Result<Vec<String>, Text> {
-    let opened = faraday_vault::file::open(&compute(), file, VAULT_PASSPHRASE)
-        .map_err(|e| text!("{e:?}"))?;
+/// What `of` gives of each record of vault file `file` under `passphrase`, as the file holds them.
+fn of_records<T, I: IntoIterator<Item = T>>(
+    file: &[u8],
+    passphrase: &str,
+    of: impl Fn(&Record) -> I,
+) -> Result<Vec<T>, Text> {
+    let opened =
+        faraday_vault::file::open(&compute(), file, passphrase).map_err(|e| text!("{e:?}"))?;
     let read = opened.read();
     let items = read.items.iter().filter_map(|i| match &i.body {
         kdbx::items::Body::Record(r) => Some(r),
         _ => None,
     });
-    let mut lines: Vec<String> = items
-        .chain(read.custom.iter().map(|c| &c.record))
-        .filter_map(backup_line)
-        .collect();
+    let records = items.chain(read.custom.iter().map(|c| &c.record));
+    Ok(records.flat_map(of).collect())
+}
+
+/// The private keys (PK, KEK, db, PKCS #8 DER) of the Secure Boot records that vault file `file`
+/// under the test passphrase holds, as the file holds them.
+pub(crate) fn secure_boot_private(file: &[u8]) -> Result<Vec<Vec<u8>>, Text> {
+    use faraday_keys::vault::sb_field::{DB_KEY, KEK_KEY, PK_KEY};
+    of_records(file, VAULT_PASSPHRASE, |r| {
+        let keys = [PK_KEY, KEK_KEY, DB_KEY]
+            .iter()
+            .filter(|_| r.kind == kind::SECURE_BOOT);
+        let keys = keys.filter_map(|n| r.field(*n).map(<[u8]>::to_vec));
+        keys.collect::<Vec<_>>()
+    })
+}
+
+/// What vault file `file` under `passphrase` keeps of a backup, a line for each record as
+/// the file holds it, sorted: the secrets themselves, so that a test compares them with what a
+/// person typed and never with what Faraday says a vault holds.
+pub(crate) fn backup_lines(file: &[u8], passphrase: &str) -> Result<Vec<String>, Text> {
+    let mut lines = of_records(file, passphrase, backup_line)?;
+    lines.extend(gpg_lines(file, passphrase)?);
     lines.sort_unstable();
     Ok(lines)
 }
@@ -582,17 +626,75 @@ fn backup_line(r: &Record) -> Option<String> {
             });
             let words = words.unwrap_or_else(|| of(field::KEY_ELECTRUM).to_string());
             let kept = [of(field::KEY_PASSPHRASE), of(field::KEY_EXTENSION)].concat();
+            let child = if r.field(field::KEY_CHILD).is_some() {
+                ", a child"
+            } else {
+                ""
+            };
             match (words.is_empty(), kept.is_empty()) {
-                (true, _) => String::from("master seed"),
-                (false, true) => format!("words {words}"),
-                (false, false) => format!("words {words} + {kept}"),
+                (true, _) => format!("master seed{child}"),
+                (false, true) => format!("words {words}{child}"),
+                (false, false) => format!("words {words} + {kept}{child}"),
             }
         }
+        kind::SECURE_BOOT => secure_boot_line(r),
         kind::PASSPHRASE => format!("passphrase {}", of(field::PASSPHRASE)),
         kind::CODEX32_SHARE => format!("string {}", of(field::CODEX32_STRING)),
         kind::WALLET => format!("wallet {}", of(field::WALLET)),
         kind::WALLET_SHARE => format!("share {}", of(field::SHARE)),
-        kind::PLAN => format!("plan {}", of(field::PLAN_ANSWERS).replace('\n', "; ")),
+        kind::PLAN => {
+            let notes = r.fields.iter().filter(|f| f.number == field::PLAN_NOTE);
+            let notes = notes.map(|f| format!("; {}", String::from_utf8_lossy(&f.bytes)));
+            let answers = of(field::PLAN_ANSWERS).replace('\n', "; ");
+            format!("plan {answers}{}", notes.collect::<String>())
+        }
         _ => return None,
     })
+}
+
+/// The GPG keys of vault file `file` as [`backup_lines`] says them: `gpg`, the fingerprint of the key
+/// its secret seed makes, and its user IDs, then `, expires` and its seconds where it expires. A
+/// GPG key is no record of the file but an entry of its own, so the store opens it.
+fn gpg_lines(file: &[u8], passphrase: &str) -> Result<Vec<String>, Text> {
+    let mut store = OpenVaults::default();
+    let (id, _) = store
+        .unlock(&compute(), file.to_vec(), passphrase)
+        .map_err(|e| text!("{e:?}"))?;
+    let keys = store.records(id).of(kind::GPG);
+    Ok(keys
+        .map(|(_, r)| {
+            faraday_keys::vault::gpg_facts(r).map_or_else(
+                || String::from("gpg, no key"),
+                |f| {
+                    let ids: Vec<&str> = f.user_ids.iter().map(Text::as_str).collect();
+                    let key = format!("gpg {} {}", hex(&f.fingerprint), ids.join(", "));
+                    match f.expiry {
+                        0 => key,
+                        seconds => format!("{key}, expires {seconds}"),
+                    }
+                },
+            )
+        })
+        .collect())
+}
+
+/// A Secure Boot record as [`backup_lines`] says it: `secure boot`, then the certificates of PK, KEK
+/// and db in hex; one whose private key is not in the record reads `no key`.
+fn secure_boot_line(r: &Record) -> String {
+    use faraday_keys::vault::sb_field as f;
+    let pairs = [
+        (f::PK_KEY, f::PK_CERT),
+        (f::KEK_KEY, f::KEK_CERT),
+        (f::DB_KEY, f::DB_CERT),
+    ];
+    let certs = pairs.map(|(key, cert)| match (r.field(key), r.field(cert)) {
+        (Some(k), Some(c)) if !k.is_empty() => hex(c),
+        _ => String::from("no key"),
+    });
+    format!("secure boot {}", certs.join(" "))
+}
+
+/// `bytes` in lower-case hex.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

@@ -8,9 +8,8 @@ Cargo.toml): its corpus then feeds nothing.
 
 A target's sweep is `sweep("<target>", …)` of `faraday-test-support`, called in a test whose name
 starts `hostile_`, so that the run before a release can name the sweeps. Fails on a target with no
-sweep that is not on tools/fuzz-sweeps.missing, on a listed target that has one or is none, on a
-sweep that names no target and on one in a test of another name. The list only falls. Run from
-anywhere; `just lint` does. The standard library only.
+sweep, on a sweep that names no target and on one in a test of another name. Run from anywhere;
+`just lint` does. The standard library only.
 """
 import importlib.util
 import pathlib
@@ -22,7 +21,6 @@ sys.dont_write_bytecode = True
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parent
 FUZZ_DIRS = ("fuzz", "fuzz/faraday")
-SWEEPS_LIST = "tools/fuzz-sweeps.missing"
 # Where Rust tests live, and the crate whose own sweeps are of no parser.
 SOURCES = ("adapters", "app", "core", "kit", "roots", "runtime", "tools")
 SUPPORT = "tools/faraday-test-support"
@@ -83,25 +81,16 @@ def sweeps():
 
 
 def sweep_failures():
-    """The failures of the sweeps against the fuzz targets and the list of those with none."""
+    """The failures of the sweeps against the fuzz targets."""
     all_targets = set()
     for d in FUZZ_DIRS:
         if (ROOT / d / "Cargo.toml").is_file():
             all_targets |= targets(d)
-    try:
-        lines = (ROOT / SWEEPS_LIST).read_text(encoding="utf-8").splitlines()
-    except OSError:
-        lines = []
-    missing = {ln.strip() for ln in lines if ln.strip() and not ln.startswith("#")}
     found, failures = sweeps()
     for name in sorted(set(found) - all_targets):
         failures.append(f"{found[name][0]}: the sweep of `{name}` names no fuzz target")
-    for name in sorted(all_targets - set(found) - missing):
+    for name in sorted(all_targets - set(found)):
         failures.append(f"target `{name}`: its parser has no sweep (`faraday_test_support::sweep`, 07 §7.4)")
-    for name in sorted(missing & set(found)):
-        failures.append(f"{SWEEPS_LIST}: `{name}` has its sweep, so it is taken off the list")
-    for name in sorted(missing - all_targets):
-        failures.append(f"{SWEEPS_LIST}: `{name}` is no fuzz target")
     return failures
 
 

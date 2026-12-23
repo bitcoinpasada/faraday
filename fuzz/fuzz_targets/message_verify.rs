@@ -6,19 +6,20 @@
 //! signature and the rest is the message, so one corpus entry carries
 //! both. The whole input is also read as a signed-message file
 //! (`message::parse_signed`), which Files does to every text file, and a
-//! parsed one is verified against the addresses too.
+//! parsed one is verified against the addresses too, and against the one it
+//! names.
 
 #![no_main]
 
 use std::str::FromStr;
 use std::sync::OnceLock;
 
-use libfuzzer_sys::fuzz_target;
 use faraday_bip::bip39::{Language, Mnemonic};
 use faraday_bip::keys::{MasterKey, Network, ScriptType};
 use faraday_crypto::work::Compute;
 use faraday_psbt::bitcoin::Address;
 use faraday_psbt::message;
+use libfuzzer_sys::fuzz_target;
 
 /// The first receive address of each script type of the test vector key.
 fn addresses() -> &'static [Address] {
@@ -61,6 +62,9 @@ fuzz_target!(|data: &[u8]| {
     if let Some(signed) = message::parse_signed(text) {
         for address in addresses() {
             let _ = message::verify(address, &signed.message, &signed.signature);
+        }
+        if let Ok(address) = faraday_bip::address::parse(&signed.address, Network::Mainnet) {
+            let _ = message::verify(&address, &signed.message, &signed.signature);
         }
     }
     let (signature, body) = text.split_once('\n').unwrap_or((text, ""));

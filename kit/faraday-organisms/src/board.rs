@@ -21,7 +21,7 @@ use faraday_tokens::dims::{
     BOARD_PLACE_STRIPE, BOARD_PLACE_W, BOARD_STICK_EDGE, BOARD_STICK_HEAD, BOARD_STICK_PAD,
     BOARD_TAG, BOARD_VAULT_HEAD, BOARD_VAULT_PAD, BOARD_VAULT_STROKE, BOARD_ZONE_LABEL, BODY_S,
     GAP, GAP_SMALL, ICON_GLYPH_BUTTON, ICON_SMALL, LABEL_L, LABEL_M, LABEL_S, PAD, SHAPE_M,
-    SHAPE_S, SPACER, TAG_H, TOUCH,
+    SHAPE_S, SPACER, TOUCH,
 };
 use faraday_tokens::palette::{Paint, Role};
 
@@ -69,6 +69,8 @@ pub struct ChipModel<'s, A> {
     pub locked: bool,
     /// A vault's chip whose sticks stand at more than one place: the link mark.
     pub linked: bool,
+    /// Whether it is a vault's: its cross and its dots are a full touch target each.
+    pub vault: bool,
     /// The key forms the chip offers.
     pub forms: Vec<FormModel<'s, A>>,
     /// What a vault holds, said before it is taken off, the Take off button's label and its press.
@@ -317,18 +319,58 @@ fn tone(t: ChipTone) -> (Role, Role, Role, f32) {
     }
 }
 
-/// The width of one of a chip's marks: its cross or its dots, `BOARD_PAD` each side.
+/// The width of one of a chip's marks, `BOARD_PAD` each side.
 const fn mark_w() -> f32 {
     BOARD_MARK + BOARD_PAD * 2.0
 }
 
-/// How many marks a chip carries at its right.
-fn marks_of<A>(m: &ChipModel<'_, A>) -> f32 {
-    f32::from(u8::from(m.off.is_some()))
-        + f32::from(u8::from(m.menu.is_some()))
-        + f32::from(u8::from(m.tone == ChipTone::Warn))
-        + f32::from(u8::from(m.linked))
-        + f32::from(u8::from(m.locked))
+/// The width of a chip's dots, and of its cross: a vault's are a press target square each, as
+/// Material's icon buttons are; any other chip's are a mark's.
+fn side<A>(m: &ChipModel<'_, A>) -> f32 {
+    if m.vault { TOUCH } else { mark_w() }
+}
+
+/// The room at a chip's right that its dots and its cross take presses in.
+fn presses_w<A>(m: &ChipModel<'_, A>) -> f32 {
+    let n = u8::from(m.off.is_some()) + u8::from(m.menu.is_some());
+    side(m) * f32::from(n)
+}
+
+/// How far what stands left of a chip's cross may run over the empty side of the cross's part.
+fn off_slack<A>(m: &ChipModel<'_, A>) -> f32 {
+    if m.vault && m.off.is_some() {
+        (side(m) - BOARD_MARK) / 2.0 - GAP_SMALL
+    } else {
+        0.0
+    }
+}
+
+/// The room a chip's marks take at its right.
+fn marks_room<A>(m: &ChipModel<'_, A>) -> f32 {
+    let n = u8::from(m.tone == ChipTone::Warn) + u8::from(m.linked) + u8::from(m.locked);
+    presses_w(m) - off_slack(m) + mark_w() * f32::from(n)
+}
+
+/// Where a chip's forms stand under its name, wrapped at `room`: each one's offset from the first
+/// and its row, and how many rows they take.
+fn form_rows<A: Pressed>(
+    m: &ChipModel<'_, A>,
+    ui: &Ui<'_, A>,
+    room: f32,
+) -> (Vec<(f32, f32)>, f32) {
+    let mut at = Vec::new();
+    let (mut fx, mut row) = (0.0_f32, 0.0_f32);
+    for f in &m.forms {
+        let fw = ui.chip_width(f.label.as_str()).min(room);
+        if fx > 0.0 && fx + fw > room {
+            fx = 0.0;
+            row += 1.0;
+        }
+        at.push((fx, row));
+        fx += fw + GAP_SMALL;
+    }
+    let rows = if at.is_empty() { 0.0 } else { row + 1.0 };
+    (at, rows)
 }
 
 /// The room a chip's glyph takes before its name.
@@ -340,21 +382,23 @@ fn glyph_w<A>(m: &ChipModel<'_, A>) -> f32 {
     }
 }
 
-/// A chip's width for its line, its row's height, and the height with its forms.
-fn chip_size<A: Pressed>(m: &ChipModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> (f32, f32, f32) {
-    let inner = w - BOARD_PAD * 2.0 - glyph_w(m) - mark_w() * marks_of(m);
+/// The height of a chip's name and the line under it, wrapped at `inner`.
+fn text_h<A: Pressed>(m: &ChipModel<'_, A>, ui: &Ui<'_, A>, inner: f32) -> f32 {
     let sub = if m.line.as_str().is_empty() {
         0.0
     } else {
         ui.wrap_height_as(BODY_S, m.line.as_str(), inner)
     };
-    let h = TOUCH.max(PAD + ui.line_as(LABEL_L) + sub);
-    let total = if m.forms.is_empty() {
-        h
-    } else {
-        h + GAP_SMALL + TAG_H
-    };
-    (inner, h, total)
+    ui.line_as(LABEL_L) + sub
+}
+
+/// A chip's width for its line, its row's height, and the height with its forms.
+fn chip_size<A: Pressed>(m: &ChipModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> (f32, f32, f32) {
+    let inner = w - BOARD_PAD * 2.0 - glyph_w(m) - marks_room(m);
+    let h = TOUCH.max(PAD + text_h(m, ui, inner));
+    // A row of forms is a touch target tall, so each takes a full press.
+    let (_, rows) = form_rows(m, ui, w - BOARD_PAD * 2.0);
+    (inner, h, h + rows * TOUCH)
 }
 
 /// The width a chip is drawn at in a box `w` wide: as wide as its name and marks need, or the
@@ -363,11 +407,7 @@ fn chip_nat<A: Pressed>(m: &ChipModel<'_, A>, ui: &Ui<'_, A>, w: f32) -> f32 {
     if !m.line.as_str().is_empty() || !m.forms.is_empty() {
         return w;
     }
-    (BOARD_PAD * 2.0
-        + glyph_w(m)
-        + ui.measure_as(LABEL_L, m.name.as_str())
-        + mark_w() * marks_of(m))
-    .min(w)
+    (BOARD_PAD * 2.0 + glyph_w(m) + ui.measure_as(LABEL_L, m.name.as_str()) + marks_room(m)).min(w)
 }
 
 /// A chip's marks from its right edge in: its dots after a thin rule, then its ×, in `ink`,
@@ -379,8 +419,9 @@ fn marks<A: Pressed>(
     ink: Role,
 ) -> f32 {
     let mut right = x + w;
+    let side = side(m);
     if let Some(p) = &m.menu {
-        right -= mark_w();
+        right -= side;
         let rule: Paint = ink.into();
         ui.vrule(
             right,
@@ -390,31 +431,32 @@ fn marks<A: Pressed>(
         );
         ui.icon(
             right,
-            y + (h - mark_w()) / 2.0,
-            mark_w(),
+            y + (h - side) / 2.0,
+            side,
             Icon::Ellipsis,
             ICON_SMALL,
             ink,
         );
         ui.press(
-            Shape::new(right, y, mark_w(), h, SHAPE_S),
+            Shape::new(right, y, side, h, SHAPE_S),
             ink.into(),
             p.clone(),
         );
     }
     if let Some(p) = &m.off {
-        right -= mark_w();
+        right -= side;
         ui.cross(
-            (right + mark_w() / 2.0, y + h / 2.0),
+            (right + side / 2.0, y + h / 2.0),
             BOARD_MARK,
             BOARD_MARK_STROKE,
             ink,
         );
         ui.press(
-            Shape::new(right, y, mark_w(), h, SHAPE_S),
+            Shape::new(right, y, side, h, SHAPE_S),
             ink.into(),
             p.clone(),
         );
+        right += off_slack(m);
     }
     if m.tone == ChipTone::Warn {
         right -= mark_w();
@@ -468,17 +510,19 @@ fn chip<A: Pressed>(m: &ChipModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f
     ui.stroke_width((x, y, w, h), h / 2.0, edge_w, edge);
     if let Some(p) = &m.press {
         ui.press(
-            Shape::new(x, y, w - mark_w() * marks_of(m), h, h / 2.0),
+            Shape::new(x, y, w - presses_w(m), h, h / 2.0),
             ink.into(),
             p.clone(),
         );
     }
+    // The name and its line stand in the middle of the row.
+    let ty = y + (h - text_h(m, ui, inner)) / 2.0;
     // A one-line slot beside the chip's buttons: fitted down toward Standard before it is cut
     // (`docs/TEXT-SIZE.md` §3).
     if let Some(g) = m.glyph {
         ui.icon(
             x + BOARD_PAD,
-            y + PAD / 2.0 + (ui.line_as(LABEL_L) - ICON_SMALL) / 2.0,
+            ty + (ui.line_as(LABEL_L) - ICON_SMALL) / 2.0,
             ICON_SMALL,
             g,
             ICON_SMALL,
@@ -487,34 +531,29 @@ fn chip<A: Pressed>(m: &ChipModel<'_, A>, ui: &mut Ui<'_, A>, (x, y, w): (f32, f
     }
     let name_x = x + BOARD_PAD + glyph_w(m);
     ui.showing(&m.name, |ui| {
-        let at = (name_x, y + PAD / 2.0, ui.line_as(LABEL_L), inner);
+        let at = (name_x, ty, ui.line_as(LABEL_L), inner);
         ui.text_fit_as(at, LABEL_L, ink, m.name.as_str());
     });
-    line(
-        ui,
-        (name_x, y + PAD / 2.0 + ui.line_as(LABEL_L), inner),
-        ink,
-        &m.line,
-    );
+    line(ui, (name_x, ty + ui.line_as(LABEL_L), inner), ink, &m.line);
     marks(m, ui, (x, y, w, h), ink);
     if !m.forms.is_empty() {
-        let mut fx = x + BOARD_PAD;
-        let fy = y + h + GAP_SMALL;
-        for f in &m.forms {
+        let room = w - BOARD_PAD * 2.0;
+        let (at, _) = form_rows(m, ui, room);
+        for (f, (dx, row)) in m.forms.iter().zip(at) {
             let (fg, back) = if f.on {
                 (Role::OnPrimary, Role::Primary)
             } else {
                 (Role::OnSurfaceVariant, Role::SurfaceContainerHigh)
             };
-            fx += ui.showing(&f.label, |ui| {
-                ui.chip_press(
-                    fx,
-                    fy,
+            ui.showing(&f.label, |ui| {
+                ui.chip_press_in(
+                    (x + BOARD_PAD + dx, y + h + row * TOUCH),
+                    (room, TOUCH),
                     f.label.as_str(),
                     (fg.into(), back.into()),
                     Some(f.press.clone()),
                 )
-            }) + GAP_SMALL;
+            });
         }
     }
     chip_size(m, ui, w).2
@@ -735,13 +774,7 @@ fn vault_box<A: Pressed>(
     );
     if let Some(p) = &v.head.press {
         ui.press(
-            Shape::new(
-                x,
-                y,
-                w - mark_w() * marks_of(&v.head),
-                BOARD_VAULT_HEAD,
-                SHAPE_S,
-            ),
+            Shape::new(x, y, w - presses_w(&v.head), BOARD_VAULT_HEAD, SHAPE_S),
             VAULT.text.into(),
             p.clone(),
         );
@@ -1085,7 +1118,8 @@ fn band<A: Pressed>(
     (rename, remove): (Option<&A>, Option<&A>),
 ) -> (f32, f32) {
     let gx = x + BOARD_PLACE_STRIPE + BOARD_PAD;
-    ui.icon(gx, y, BOARD_HEAD, glyph, BOARD_MARK, PLACE.text);
+    let gy = y + (BOARD_HEAD - BOARD_MARK) / 2.0;
+    ui.icon(gx, gy, BOARD_MARK, glyph, BOARD_MARK, PLACE.text);
     let nx = gx + BOARD_MARK + GAP;
     let end = ui.showing(name, |ui| {
         ui.text_mid_as((nx, y, BOARD_HEAD), LABEL_L, PLACE.text, name.as_str())
@@ -1450,7 +1484,7 @@ pub fn draw<A: Pressed>(
 mod tests {
     use super::*;
     use faraday_atoms::hit_at;
-    use faraday_atoms::ui::testing::{P, at_rest, canvas};
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, canvas_sized};
     use faraday_atoms::{MotionStore, Theme};
 
     fn chip_of(off: bool) -> ChipModel<'static, P> {
@@ -1461,6 +1495,7 @@ mod tests {
             glyph: None,
             locked: false,
             linked: false,
+            vault: false,
             press: Some(P(1)),
             off: off.then_some(P(2)),
             menu: Some(P(3)),
@@ -1522,5 +1557,121 @@ mod tests {
         let zone = hits.iter().find(|h| h.press == P(9)).expect("drawn").rect;
         let at = hit_at(&hits, zone.x + 1, zone.y + zone.h - 2);
         assert_eq!(at.map(|a| a.press), Some(P(9)));
+    }
+
+    /// A place with one stick that holds the wallet's description in its three forms (presses 11
+    /// to 13) and a vault (its x 22, its dots 23), beside + stick (40).
+    fn stick_board() -> BoardModel<'static, P> {
+        let zone = |chips, p| ZoneModel {
+            label: Shown::plain("Files"),
+            chips,
+            drop: Some(P(p)),
+            takes: false,
+        };
+        let form = |label: &'static str, p| FormModel {
+            label: Shown::plain(label),
+            on: true,
+            press: P(p),
+        };
+        let mut whole = chip_of(true);
+        whole.name = Shown::plain("Whole");
+        whole.forms = vec![
+            form("Text file", 11),
+            form("QR picture", 12),
+            form("Watch-only software file", 13),
+        ];
+        let mut head = chip_of(true);
+        head.vault = true;
+        head.forms = Vec::new();
+        (head.press, head.off, head.menu) = (Some(P(21)), Some(P(22)), Some(P(23)));
+        let mut m = empty();
+        m.places = vec![PlaceModel {
+            name: Shown::plain("Place 1"),
+            rename: None,
+            field: None,
+            remove: None,
+            paper: zone(Vec::new(), 31),
+            sticks: vec![StickModel {
+                label: Shown::plain("Stick 1"),
+                remove: None,
+                vaults: vec![VaultModel {
+                    head,
+                    sealed: Shown::plain("Vault 1 · sealed"),
+                    sealed_short: Shown::plain("Vault 1"),
+                    inside: zone(Vec::new(), 32),
+                }],
+                files: zone(vec![whole], 33),
+            }],
+            add_stick: Some((Shown::plain("+ stick"), P(40))),
+            add_takes: false,
+            facts: Vec::new(),
+            asks: None,
+        }];
+        m
+    }
+
+    /// The hits of [`stick_board`] on a large window, its boxes at their narrowest, and on the
+    /// two small panels, each with its dpi and a touch target in its pixels.
+    fn stick_boards() -> Vec<(u16, i32, Vec<faraday_atoms::Hit<P>>)> {
+        [
+            (160, (1280, 800), 430.0),
+            (286, (480, 640), 236.0),
+            (143, (240, 320), 236.0),
+        ]
+        .into_iter()
+        .map(|(dpi, size, w)| {
+            let mut c = canvas_sized(dpi, size);
+            let mut store = MotionStore::new();
+            let pointer = at_rest(None);
+            let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut store, &pointer, true);
+            draw(&stick_board(), &mut ui, (16.0, 16.0, w));
+            let target = ui.px(48.0);
+            (dpi, target, ui.finish().hits)
+        })
+        .collect()
+    }
+
+    /// Whether a press anywhere in the touch target round the middle of `want`'s control takes it.
+    fn takes_a_full_press(hits: &[faraday_atoms::Hit<P>], target: i32, want: P) -> bool {
+        let r = hits.iter().find(|h| h.press == want).expect("drawn").rect;
+        let (cx, cy) = (r.x + r.w / 2, r.y + r.h / 2);
+        // Half a target, a pixel in from its edge.
+        let half = target / 2 - 1;
+        [(-half, 0), (half, 0), (0, -half), (0, half)]
+            .into_iter()
+            .all(|(dx, dy)| hit_at(hits, cx + dx, cy + dy).map(|h| h.press) == Some(want))
+    }
+
+    /// Invariant: A press anywhere on a form of a chip on a stick turns that form on or off, the last of three as the first, and never adds a stick.
+    /// Regression: The forms stood in one row past the stick's edge and under + stick, which took the press (main 36658def0).
+    /// Owner: kit
+    #[test]
+    fn each_form_of_a_chip_takes_its_own_press_inside_its_stick() {
+        for (dpi, _, hits) in stick_boards() {
+            let files = hits.iter().find(|h| h.press == P(33)).expect("drawn").rect;
+            for want in [P(11), P(12), P(13)] {
+                let r = hits.iter().find(|h| h.press == want).expect("drawn").rect;
+                for x in [r.x + 1, r.x + r.w / 2, r.x + r.w - 2] {
+                    let at = hit_at(&hits, x, r.y + r.h / 2).map(|h| h.press);
+                    assert_eq!(at, Some(want), "at {dpi} dpi");
+                    assert!(files.contains(x, r.y + r.h / 2), "{want:?} at {dpi} dpi");
+                }
+            }
+        }
+    }
+
+    /// Invariant: A vault's x and its dots on the board each take a press over a whole touch target.
+    /// Regression: Each was as wide as its mark, and a press beside the mark took the vault or the other of the two (main 438acd7fb).
+    /// Owner: kit
+    #[test]
+    fn a_vaults_x_and_dots_each_take_a_full_press() {
+        for (dpi, target, hits) in stick_boards() {
+            for want in [P(22), P(23)] {
+                assert!(
+                    takes_a_full_press(&hits, target, want),
+                    "{want:?} at {dpi} dpi"
+                );
+            }
+        }
     }
 }

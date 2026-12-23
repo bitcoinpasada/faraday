@@ -124,6 +124,9 @@ pub struct WalletPart {
     /// What each vault was last sealed without, by the plan's number, as this start saw it: for the
     /// Write card's words alone, so not kept over the next lock.
     pub(crate) lacks: Vec<(usize, crate::sticks::Lack)>,
+    /// The SHA-256 of each public file and sheet handed over, by name: another file under the name is
+    /// not written.
+    pub(crate) public: Vec<(Text, [u8; 32])>,
     /// The files the plan keeps on its sticks that the flow has none to write for, as this start saw
     /// the plan; `None` until it is worked out, which counts as one owed. Not kept over the next lock.
     pub(crate) owed: Option<Vec<Owed>>,
@@ -266,6 +269,7 @@ impl WalletPart {
             base: Vec::new(),
             shares: Vec::new(),
             lacks: Vec::new(),
+            public: Vec::new(),
             owed: None,
             again: None,
             readback: Vec::new(),
@@ -395,6 +399,9 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
             a.n,
             a.backup
         ));
+    }
+    for (name, sha) in &w.public {
+        out.push_str(&text!("wpub\t{}\t{}\n", &*clean(name), &*hex(sha)));
     }
     if w.marks != Marked::default() {
         out.push_str(&text!("wmarks\t{}\n", &*w.marks.encode()));
@@ -560,6 +567,13 @@ pub(crate) fn read_line(
         ["wmarks", ref rest @ ..] => match Marked::read(rest) {
             Some(marks) => {
                 part(wallet).marks = marks;
+                true
+            }
+            None => false,
+        },
+        ["wpub", name, sha] => match hex_array(sha) {
+            Some(sha) => {
+                part(wallet).public.push((Text::of(name), sha));
                 true
             }
             None => false,

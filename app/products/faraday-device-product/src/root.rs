@@ -282,14 +282,20 @@ impl Root for Device {
             return Vec::new();
         };
         let (key, free) = crate::guide_key::guide_spot(app, app.frame().nav().shown(), view);
-        faraday_device::frame::guide_follow(app.device(), app.frame().sheets(), view, key, free)
-            .map(|m| Addr::App(Msg::Device(m)))
-            .into_iter()
-            .chain(tops.vaults().and_then(|vaults| {
-                faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups())
-                    .map(Addr::Vaults)
-            }))
-            .collect()
+        faraday_device::frame::guide_follow(
+            app.device(),
+            app.frame().sheets(),
+            view,
+            key,
+            free,
+            faraday_settings::version_label,
+        )
+        .map(|m| Addr::App(Msg::Device(m)))
+        .into_iter()
+        .chain(tops.vaults().and_then(|vaults| {
+            faraday_vaults::Msg::gpg_backups(vaults, app.device().gpg_backups()).map(Addr::Vaults)
+        }))
+        .collect()
     }
 
     /// A mode change shows the Lock sheet, which asks first.
@@ -580,6 +586,16 @@ impl Root for Device {
             Addr::App(Msg::Open(Page::Settings(faraday_settings::Page::Settings))),
             Addr::Settings(faraday_settings::Msg::Found(part)),
         ]
+    }
+
+    /// Any press puts the menu of the bar it was made in away first (06 S17). The app's own presses
+    /// do it themselves; an owner's (a vault page's Cancel, a row of the ⋮) go past the app.
+    fn before_press(&self, tops: &Tops<'_, Self>, to: &Addr<Self>) -> Option<Addr<Self>> {
+        if matches!(to, Addr::App(Msg::Press(_))) {
+            return None;
+        }
+        let menu = tops.app()?.frame().menu()?;
+        Some(Addr::App(Msg::Away(menu)))
     }
 
     /// The device has no window.

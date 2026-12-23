@@ -2,7 +2,10 @@
 //! making (BACKUP-FLOW §4.4, §9): Lock and write comes back on Write, for the vaults that hold the
 //! key; a plan changed under the making or before it puts the key into no vault taken out of it;
 //! a stick in refuses Make; a vault that refuses the keys leaves nothing in the Outbox; and Cancel
-//! or a lock while the keys are made leaves none behind.
+//! or a lock while the keys are made leaves none behind. What is in a vault is read out of the
+//! file the lock sealed, or off the stick.
+//!
+//! Each test makes keys through the whole app, so each takes over a second.
 
 use std::cell::Cell;
 use std::path::Path;
@@ -22,7 +25,10 @@ use super::backup_flow_make::{
     at_the_vaults_card, flow, forward, in_vault, is_own, keep_the_time, own, press,
     two_vault_files, type_in, unlock,
 };
-use super::backup_flow_way_in::{after_the_lock, backup_flow_page, drawn, lock_now, started_given};
+use super::backup_flow_way_in::{backup_flow_page, drawn, lock_now, started_given};
+use super::backup_key_sticks::{
+    Stick, every_stick_written, files_ending, holds, the_key, vault_on, vault_under, vaults_kept,
+};
 use super::secure_boot_keys::{reads, to_vaults, waits_in_the_outbox};
 use super::{Contents, Run, contents, files_press, go_to, open_the_vault};
 use crate::{AppPress, Press};
@@ -113,11 +119,6 @@ fn at_lock(run: &Run) -> bool {
     drawn(run, EN.backup_flow_lock_and_write)
 }
 
-/// The flow stands at its Write card, opened by itself.
-fn at_write(run: &Run) -> bool {
-    run.page() == backup_flow_page() && drawn(run, EN.medium_write_the_sticks)
-}
-
 /// A card of Your choices pressed, as a person goes back to it.
 fn open_card(run: &mut Run, step: Step) {
     let card = flow(FlowPress::Open(step));
@@ -146,23 +147,73 @@ fn planned(run: &mut Run, n: usize) -> bool {
     reads(run, &EN.backup_flow_vault_n.replace("{}", &n.to_string()))
 }
 
-/// Invariant: After Lock and write a key's flow opens on its Write card at the next start, for a GPG key and for Secure Boot keys, in one vault and in two.
-/// Regression: The flow did not know what the lock had sealed the vaults as, so the next start took it back to Vaults to add the key again, and the backup could never be finished.
+/// Invariant: After Lock and write a key's flow opens on its Write card at the next start and writes every stick of the plan: each vault file read off its stick holds the key just made, whole and the same in every vault, for a GPG key and for Secure Boot keys, in one vault at two places and in two. The GPG key's public key is on one stick; the three enrolment files are on the last stick, of these very keys, and on no other.
+/// Regression: The flow did not know what the lock had sealed the vaults as, so the next start took it back to Vaults to add the key again; or the backup read Written with a vault sealed without the key, or with a public file on no stick.
 /// Owner: app
 #[test]
-fn after_lock_and_write_the_next_start_is_at_write() {
-    for (kept, vaults) in [(KINDS[0], 2), (KINDS[1], 1), (KINDS[1], 2)] {
-        let mut run = ready(kept, vaults);
+fn after_lock_and_write_every_stick_holds_the_key() {
+    for (kind, vaults) in [(0, 2), (1, 1), (1, 2)] {
+        let mut run = ready(KINDS[kind], vaults);
         forward(&mut run);
         assert!(at_lock(&run), "the key is made: {:?}", run.texts());
         forward(&mut run);
-        let next = after_the_lock(&run);
-        assert!(at_write(&next), "on Write: {:?}", next.texts());
+        let sticks = every_stick_written(&run, &["one", "two"]);
+        if kind == 0 {
+            the_gpg_key_is_on(&sticks);
+        } else {
+            the_secure_boot_keys_are_on(&sticks);
+        }
     }
 }
 
-/// Invariant: A vault sealed by itself after the key went in (its passphrase changed) counts as sealed with the key: Lock and write then comes back on Write though the lock had nothing to seal.
-/// Regression: Only what the lock itself sealed was known, so a vault sealed before it sent the flow back to Vaults.
+/// The GPG key named "Test owner" is in the vault of each of `sticks`, and its public key on one.
+fn the_gpg_key_is_on(sticks: &[Stick]) {
+    let keys: Vec<String> = sticks
+        .iter()
+        .map(|s| {
+            let vault = vault_on(s);
+            let made: Vec<_> = vault.iter().filter(|l| l.contains(" Test owner")).collect();
+            assert_eq!(made.len(), 1, "{vault:?}");
+            made[0].clone()
+        })
+        .collect();
+    assert_eq!(keys[0], keys[1], "one key in both vaults");
+    let public: Vec<_> = sticks
+        .iter()
+        .flat_map(|s| files_ending(s, ".asc"))
+        .collect();
+    assert_eq!(public.len(), 1, "the public key is on one stick");
+    let cert = faraday_pgp::Certificate::read(&public[0].1).expect("a public key");
+    let print: String = cert
+        .fingerprint()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let key = format!("gpg {print} Test owner");
+    assert!(keys[0].starts_with(&key), "{keys:?} is not {key}");
+}
+
+/// The same Secure Boot keys are in the vault of each of `sticks`, and their enrolment files on the
+/// last alone.
+fn the_secure_boot_keys_are_on(sticks: &[Stick]) {
+    let vaults: Vec<_> = sticks.iter().map(vault_on).collect();
+    let keys = the_key(&vaults[0], "secure boot ");
+    assert_eq!(keys, the_key(&vaults[1], "secure boot "), "the same keys");
+    assert_eq!(
+        files_ending(&sticks[0], ".auth").len(),
+        0,
+        "not before the last"
+    );
+    let certs = keys.trim_start_matches("secure boot ").split(' ');
+    for (cert, name) in certs.zip(["PK.auth", "KEK.auth", "db.auth"]) {
+        let file = files_ending(&sticks[1], name);
+        assert_eq!(file.len(), 1, "{name} is on the last stick");
+        assert!(holds(&file[0].1, cert), "{name} enrols this key");
+    }
+}
+
+/// Invariant: A vault sealed by itself after the key went in (its passphrase changed) counts as sealed with the key: after Lock and write, which has nothing to seal, both its sticks are written, each with the vault under its new passphrase and the keys in it.
+/// Regression: Only what the lock itself sealed was known, so a vault sealed before it sent the flow back to Vaults; or the sticks got the file from before the change.
 /// Owner: app
 #[test]
 fn a_vault_sealed_before_the_lock_is_written() {
@@ -176,8 +227,11 @@ fn a_vault_sealed_before_the_lock_is_written() {
     back_to_the_flow(&mut run);
     assert!(at_lock(&run), "Back to the flow: {:?}", run.texts());
     forward(&mut run);
-    let next = after_the_lock(&run);
-    assert!(at_write(&next), "on Write: {:?}", next.texts());
+    for stick in every_stick_written(&run, &["one", "two"]) {
+        // Under the new passphrase, which the old no longer opens.
+        let vault = vault_under(&stick, "a new passphrase");
+        let _ = the_key(&vault, "secure boot ");
+    }
 }
 
 /// Invariant: While the keys are being made the plan does not change: Vaults − is refused, and the keys then go into the plan's two vaults, which the plan still has.
@@ -227,6 +281,12 @@ fn a_new_vault_is_not_the_one_taken_away() {
     }
 }
 
+/// How many GPG and Secure Boot keys a sealed vault holds.
+fn keys_in(vault: &[String]) -> usize {
+    let key = |l: &&String| l.starts_with("gpg ") || l.starts_with("secure boot ");
+    vault.iter().filter(key).count()
+}
+
 /// How many keys of the contents' `kind` each of the `N` open vaults lists, in the order of their
 /// tabs; one vault open alone has no tabs.
 pub(super) fn keys_listed<const N: usize>(run: &mut Run, kind: usize) -> [usize; N] {
@@ -261,7 +321,7 @@ pub(super) fn keys_listed<const N: usize>(run: &mut Run, kind: usize) -> [usize;
     })
 }
 
-/// Invariant: A vault taken out of the plan after the key was made in it no longer lists the key, and the vault still in the plan does, for a GPG key and for Secure Boot keys; another key of the person's there stays.
+/// Invariant: A vault taken out of the plan after the key was made in it no longer lists the key, nor does its file as the next lock seals it, and the vault still in the plan does both, for a GPG key and for Secure Boot keys; another key of the person's there stays.
 /// Regression: The vault taken out kept the key until the next lock, which sealed a copy of it into that vault.
 /// Owner: app
 #[test]
@@ -276,6 +336,10 @@ fn a_vault_taken_out_after_the_key_is_made_loses_it() {
         open_card(&mut run, Step::Where);
         press(&mut run, B::Vaults(false));
         assert_eq!(keys_listed(&mut run, kind), [1, own]);
+        // And none is sealed into it.
+        lock_now(&mut run);
+        let sealed: Vec<_> = vaults_kept(&run).iter().map(|v| keys_in(v)).collect();
+        assert_eq!(sealed, [1, 1], "gpg.kdbx holds its own key alone");
     }
 }
 
@@ -377,6 +441,16 @@ fn keys_a_vault_refuses_leave_nothing_in_the_outbox() {
     for name in ["PK.auth", "KEK.auth", "db.auth"] {
         assert!(!in_files(&mut run, name), "{name}: {:?}", run.texts());
     }
+    lock_now(&mut run);
+    no_vault_holds_a_key(&run);
+}
+
+/// The lock of `run` kept the vaults, each whole, and no GPG or Secure Boot key in any.
+fn no_vault_holds_a_key(run: &Run) {
+    let vaults = vaults_kept(run);
+    assert!(!vaults[0].is_empty(), "test.kdbx holds what it held");
+    let keys: Vec<_> = vaults.iter().map(|v| keys_in(v)).collect();
+    assert_eq!(keys, vec![0; keys.len()]);
 }
 
 /// Invariant: Cancel while the keys are being made ends the flow: the keys that come after go into no vault and no enrolment file waits in the Outbox.
@@ -399,6 +473,11 @@ fn cancel_while_the_keys_are_made_leaves_none() {
     assert!(in_files(&mut run, "test.kdbx"), "Files lists the Outbox");
     assert!(!in_files(&mut run, "PK.auth"), "{:?}", run.texts());
     assert_ne!(run.page(), backup_flow_page(), "nothing brings it back");
+    lock_now(&mut run);
+    until(&mut run, "the lock", |run| run.fixtures.kept().is_some());
+    // gpg.kdbx holds a key of its own.
+    let keys: Vec<_> = vaults_kept(&run).iter().map(|v| keys_in(v)).collect();
+    assert_eq!(keys, [0, 1], "no key made after Cancel is in a vault");
 }
 
 /// Invariant: A lock while the keys are being made makes none: the next start is at the flow's Vaults card, with no enrolment file, and the keys can be made from there.
@@ -421,6 +500,8 @@ fn a_lock_while_the_keys_are_made_makes_none() {
         kept.outbox.iter().all(|(n, _)| !n.ends_with(".auth")),
         "no enrolment file"
     );
+    let keys: Vec<_> = vaults_kept(&run).iter().map(|v| keys_in(v)).collect();
+    assert_eq!(keys, [0, 1], "no key half made is in a vault");
     let copy = |files: &[(Text, Bytes)]| -> Vec<(Text, Bytes)> {
         files
             .iter()

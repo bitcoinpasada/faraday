@@ -1000,8 +1000,8 @@ pub trait FilesOwner: Feature {
   a certificate, signature lists of certificates or a signed update of them
   (`faraday_sb::efi::is_enrolment_file`); a picture whose every code, decoded, is a public one
   (`public_code`: a wallet, a split sheet of one, an account key, an address whose checksum holds, a payment
-  request to one whose label, message and other parameters hold no secret, a node id, a Krux
-  code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
+  request to one whose label, message and other parameters hold no secret, a node id, an
+  armoured PGP public key or signature, a Krux code). The pictures of one text's parts (`PutOutboxParts`) are read together: the text they join
   to is a public code's, no picture's own file reads as a secret, and all go in or none. A wallet's sheet is put as its text (`PublicFile::Sheet`): the session reads the text for
   a secret (`sheet_holds_secret`) and puts the PDF it makes from it, so a sheet's PDF holds only
   text found clean. Anything else is refused (`Refusal::SecretNotHeld`), so a secret of a format

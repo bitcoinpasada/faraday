@@ -15,8 +15,6 @@ pub(crate) enum Up {
     Unlock,
     /// Make a new vault, over the page it was begun from.
     NewVault,
-    /// A GPG key's restore, over the contents.
-    GpgRestore,
     /// The codes screen.
     Codes,
     /// An open vault's contents.
@@ -34,8 +32,6 @@ impl Up {
             Up::Unlock
         } else if state.list.inner().creating() {
             Up::NewVault
-        } else if state.gpg.is_restoring() {
-            Up::GpgRestore
         } else if state.totp.is_up() {
             Up::Codes
         } else if state.contents.is_up() {
@@ -48,10 +44,8 @@ impl Up {
     /// What a key typed on the page may be.
     pub(crate) fn typing(self) -> Typing {
         match self {
-            // A passphrase, a vault's entry, a key restored, a code's setup.
-            Up::Seeds | Up::Unlock | Up::NewVault | Up::GpgRestore | Up::Codes | Up::Contents => {
-                Typing::Private
-            }
+            // A passphrase, a vault's entry, a code's setup.
+            Up::Seeds | Up::Unlock | Up::NewVault | Up::Codes | Up::Contents => Typing::Private,
             Up::List => Typing::Public(PublicField::Search),
         }
     }

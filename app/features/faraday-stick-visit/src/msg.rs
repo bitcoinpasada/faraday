@@ -322,6 +322,9 @@ pub enum Press {
     PowerOff,
     /// **Delete files** of this stick, drawn on its card while it is usable.
     DeleteFiles(StickId),
+    /// **Delete unprotected secrets** of this stick, under the notice that names them: the Delete
+    /// sheet with those files ticked.
+    DeleteUnprotected(StickId),
     /// The ⋮ of a file In Faraday (F54): that file's menu, which the parent holds.
     FileMenu(FileId),
     /// The button of a file In Faraday, which the parent fills in ([`crate::Model::fill_buttons`]).

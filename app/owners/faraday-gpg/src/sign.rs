@@ -5,7 +5,6 @@
 //! the text stay on the page, and go with it at a lock. Each signature written stays on the page
 //! too, so that **Show as QR** shows it as one code (`docs/QR.md` §4).
 
-use faraday_codec::qr::QrMatrix;
 use faraday_kernel::session::FileView;
 use faraday_kernel::{FileId, Ticket};
 use faraday_keys::vault::VaultId;
@@ -80,9 +79,6 @@ pub(crate) struct Page {
     /// The signatures the last signing put in the Outbox, in the order they went in; the next
     /// signing replaces them.
     pub(crate) written: Vec<Written>,
-    /// The code of the signature at this place of `written`, while it is shown (F32: a
-    /// signature's code follows its file). Made in `update`, with the compute.
-    pub(crate) code: Option<(usize, QrMatrix)>,
 }
 
 impl Page {
@@ -107,7 +103,6 @@ impl Page {
             sheet: false,
             run: None,
             written: Vec::new(),
-            code: None,
         }
     }
 

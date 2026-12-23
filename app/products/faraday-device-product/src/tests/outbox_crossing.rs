@@ -54,7 +54,7 @@ fn at_the_hold() -> Run {
 
 /// The lock pressed from the bar's menu on the Pi's panel, its sealing question answered: the
 /// names of the Outbox's files it keeps, and whether the held mark is kept beside them.
-fn locked(run: &mut Run) -> (Vec<String>, bool) {
+pub(super) fn locked(run: &mut Run) -> (Vec<String>, bool) {
     run.touch(&Press::App(AppPress::More));
     run.rest();
     run.touch(&Press::App(AppPress::Lock));
@@ -183,7 +183,7 @@ fn on_the_sheet(is: impl Fn(&faraday_scan::Press) -> bool) -> impl Fn(&Press) ->
 }
 
 /// Saves the picture of the code on the sheet and puts the sheet away.
-fn save_the_picture(run: &mut Run) {
+pub(super) fn save_the_picture(run: &mut Run) {
     run.touch_where(on_the_sheet(|s| *s == faraday_scan::Press::QrPng));
     run.rest();
     run.touch_where(on_the_sheet(|s| *s == faraday_scan::Press::QrDone));
