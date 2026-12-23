@@ -617,6 +617,34 @@ fn check_a_signers_scanners_offer_practices_sample_pairs() {
     assert!(read_text(&outs).is_none(), "no sample on the device");
 }
 
+/// Invariant: Scan my copy of a Krux code hands the host strip Load sample Krux code in Practice alone, and the press ends the scan and says so to the asker, which holds the code; no other scan of a copy offers it.
+/// Regression: Practice had no way through Scan my copy without a code drawn on paper, or the device offered a sample.
+/// Owner: app
+#[test]
+fn a_krux_codes_copy_scan_offers_the_code_made_in_practice() {
+    static SET: faraday_kernel::PracticeSamples = faraday_kernel::PracticeSamples {
+        handouts: &[],
+        public: &[],
+        nodes: &[],
+        signer: None,
+        texts: &[],
+    };
+    let practice = TestView::demo().with_selftest_passed().with_samples(&SET);
+    let device = TestView::device().with_selftest_passed();
+    for (view, ask, offered) in [
+        (&practice, ScanFor::CheckKef, true),
+        (&practice, ScanFor::CheckCopy, false),
+        (&device, ScanFor::CheckKef, false),
+    ] {
+        let mut s = started(view);
+        let _ = send(&mut s, view, Msg::Ask(ask));
+        assert_eq!(aid_presses(&s, view).contains(&Press::OwnCode), offered);
+        let outs = send(&mut s, view, Msg::Press(Press::OwnCode));
+        assert_eq!(outs.iter().any(|o| matches!(o, Out::OwnCode)), offered);
+        assert_eq!(foot_presses(&s, view).is_empty(), offered);
+    }
+}
+
 /// Invariant: Pasting nothing says "Nothing to paste" once, as a note that goes with its time, and the scan's own line does not keep it.
 /// Regression: The words stay under the picture until the next code, where `main` showed them a short while.
 /// Owner: app

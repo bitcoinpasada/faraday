@@ -28,6 +28,7 @@ mod held_in_part;
 #[cfg(test)]
 mod kef_options;
 mod kef_paper;
+mod kef_sample;
 mod lock_over_other_order;
 mod marks_kept;
 #[cfg(test)]

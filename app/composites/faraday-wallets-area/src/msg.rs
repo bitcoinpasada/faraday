@@ -96,6 +96,8 @@ pub enum Msg {
     SpendAsks(faraday_spend_backup::Ask),
     /// The scan sheet's Type the words: the child that asked for the scan goes on to it.
     TypeWords,
+    /// Practice's sample on the Krux code item's scan: Back up takes the code made as its copy.
+    OwnCode,
     /// The scan feature read a whole code that is no UTF-8 (a binary PSBT), as its bytes: the
     /// child that asked for a scan is told, and no other.
     #[withheld]

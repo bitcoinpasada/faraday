@@ -189,6 +189,9 @@ pub enum Out {
     /// Type the words instead, from a scan of a seed: the scan has ended as Cancel ends it and
     /// the area that asked chooses its way of typing the words.
     TypeWords,
+    /// Practice's sample on the Krux code item's Scan my copy: the scan has ended, and the area
+    /// that asked takes the code it made as the copy read.
+    OwnCode,
     /// Cancel or Done: the scan ended with no answer, and the area that asked hears it (a
     /// sheet's own scanner stops waiting).
     Closed,
@@ -225,6 +228,9 @@ pub enum Press {
     /// Practice's Load sample PSBT on a Check a signer scanner: the scan ends with the sample as
     /// what it read; `true` is the pair signed elsewhere (`docs/MODES.md` §5.3).
     Sample(bool),
+    /// Practice's Load sample Krux code on the Krux code item's Scan my copy: the scan ends, and
+    /// the item takes the code it made as the copy read.
+    OwnCode,
     /// The camera listed `n`th is the scan's camera, where more than one is listed.
     Camera(usize),
     /// The viewfinder takes the window (the button in its corner).

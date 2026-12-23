@@ -385,11 +385,17 @@ impl BackUp {
         let Some(i) = self.open_kef() else {
             return;
         };
-        let kef = self.kef_mut();
-        let same = kef.code(i).is_some_and(|m| {
+        let same = self.kef().code(i).is_some_and(|m| {
             faraday_codec::kef::recognize(code.trim_ascii())
                 .is_some_and(|f| f.bytes.to_vec() == m.wire())
         });
+        self.kef_copied(i, same, camera);
+    }
+
+    /// A copy was read, `same` where it is seed `i`'s code: it counts as scanned, or it is not
+    /// this code.
+    fn kef_copied(&mut self, i: usize, same: bool, camera: bool) {
+        let kef = self.kef_mut();
         if !same {
             kef.said = Some(Said::NotThisCode);
             return;
@@ -495,7 +501,13 @@ impl BackUp {
             // Only a code on Paper has a drawn copy to scan, and only with a camera listed.
             KefMsg::Scan => {
                 if self.kef_scans_first(i, &cx.view) {
-                    return none.out(Out::Scan(ScanFor::CheckCopy));
+                    return none.out(Out::Scan(ScanFor::CheckKef));
+                }
+            }
+            // Practice's sample is the code made here, so there is nothing to compare.
+            KefMsg::OwnCode => {
+                if cx.view.mode.samples.is_some() && self.kef_scans_first(i, &cx.view) {
+                    self.kef_copied(i, true, camera);
                 }
             }
             KefMsg::NotOnPaper => {

@@ -311,6 +311,8 @@ pub enum KefMsg {
     Rows(bool),
     /// **Scan my copy**.
     Scan,
+    /// Practice's sample on that scan: the code made here counts as the copy read.
+    OwnCode,
     /// **Not on Paper**.
     NotOnPaper,
     /// **Make another**.

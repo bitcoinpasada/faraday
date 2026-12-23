@@ -137,7 +137,9 @@ fn scan_out(out: faraday_scan::Out) -> Route<Msg, Out> {
         S::Late => Route::To(Msg::CameraLate),
         // quiet: no press: Receive's scan reads files whole, offers no way over and no words, and
         // the page under it is there once it is closed.
-        S::Read(..) | S::Code(..) | S::TypeWords | S::Closed | S::Way(..) => Route::Drop,
+        S::Read(..) | S::Code(..) | S::TypeWords | S::OwnCode | S::Closed | S::Way(..) => {
+            Route::Drop
+        }
         // quiet: no press: Receive takes every whole code as a file, so none is asked a card for.
         S::Card(..) => Route::Drop,
     }
