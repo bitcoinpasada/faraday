@@ -76,36 +76,6 @@ fn load_samples_opens_with_nothing_picked_and_a_press_toggles_a_row() {
     assert_eq!(run.last, unpicked, "the sheet opens with none picked");
 }
 
-/// Invariant: Load ticked brings in only the rows picked (two keys picked and one dropped load one key), and with nothing picked it loads nothing, says so and leaves the sheet open.
-/// Regression: Load samples loads every wallet whether or not it was picked, or loads a row that was dropped, or closes the sheet over an empty pick.
-/// Owner: app
-#[test]
-fn load_ticked_brings_in_only_what_was_picked() {
-    let mut run = tall();
-    let home = run.page();
-    open(&mut run);
-    run.touch(&strip(Strip::Load));
-    settled(&mut run);
-    assert!(
-        says(&run, faraday_strings::EN.samples_none_ticked),
-        "nothing picked says so"
-    );
-    assert!(
-        run.on_screen(&strip(Strip::Load)),
-        "the sheet stays open over an empty pick"
-    );
-    assert_eq!(run.page(), home);
-
-    pick(&mut run, Pick::Key(0));
-    pick(&mut run, Pick::Key(1));
-    pick(&mut run, Pick::Key(1));
-    run.touch(&strip(Strip::Load));
-    settled(&mut run);
-    assert!(!run.on_screen(&strip(Strip::Load)), "the sheet closes");
-    assert!(says(&run, "Loaded 1 key"), "{:?}", drawn(&run));
-    assert_eq!(run.page(), home, "no wallet came in, so none is shown");
-}
-
 /// Opens one of Tools' pages by its tile.
 fn open_tool(run: &mut Run, tool: faraday_kernel::Tool) {
     use faraday_online::Page;

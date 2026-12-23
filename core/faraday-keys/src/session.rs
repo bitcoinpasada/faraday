@@ -1937,12 +1937,15 @@ impl Keys {
     /// Keeps each of `strings` that is proved a share of key `i`'s seed
     /// (`docs/CODEX32.md` §9.5): its threshold, identifier and length the
     /// set's, at an index not destroyed, its checksum holding, and `k`
-    /// distinct indices among it and the strings already kept or given
-    /// rebuild a seed with the key's fingerprint; every string of that
+    /// distinct indices among it, the strings already kept and those given
+    /// rebuild a seed with the key's fingerprint, none of the kept left
+    /// out while there is room: strings of an older set of the same name
+    /// rebuild it too, among themselves alone. Every string of that
     /// combination is kept. A string that cannot be proved, as when fewer
-    /// than `k` indices are here, is not kept. One at an index already
-    /// kept replaces it. The secret is never kept: it is the seed.
-    /// Returns how many of `strings` were kept.
+    /// than `k` indices are here, is not kept, and one at an index already
+    /// kept never takes its place. The secret is never kept: it is the
+    /// seed. Returns how many of `strings` are kept, those kept before
+    /// among them.
     pub fn keep_codex32(&mut self, c: &Compute, i: usize, strings: &[&str]) -> usize {
         self.keep_codex32_among(c, i, strings, &[])
     }
@@ -1991,17 +1994,25 @@ impl Keys {
             let Some(e) = self.entries.get_mut(i) else {
                 return kept;
             };
-            if !e.key.codex32.iter().any(|x| **x == **s) {
+            // What the key holds at that index stays: this string, or the one it is not.
+            let at = |t: &Text| t.as_bytes().get(8).copied();
+            if let Some(own) = e.key.codex32.iter().find(|x| at(x) == at(s)) {
+                if **own != **s {
+                    continue;
+                }
+            } else {
                 let found = {
-                    let pool: Vec<&str> = e
-                        .key
-                        .codex32
+                    // The key's own strings come first and are never left out, so that others of
+                    // one name, which rebuild the seed among themselves, prove nothing beside them.
+                    let own = e.key.codex32.iter().take(need.saturating_sub(1));
+                    let fixed: Vec<&str> = [s].into_iter().chain(own).map(|t| t.as_str()).collect();
+                    let pool: Vec<&str> = cands
                         .iter()
-                        .chain(cands.iter().filter(|x| ***x != **s))
+                        .filter(|x| ***x != **s)
                         .chain(more.iter().copied())
                         .map(|t| t.as_str())
                         .collect();
-                    crate::vault::codex32_find(c, fp, need, &[s.as_str()], &pool)
+                    crate::vault::codex32_find(c, fp, need, &fixed, &pool)
                 };
                 let Some(Some((_, texts))) = found else {
                     continue;
@@ -2046,19 +2057,60 @@ impl Keys {
         // As in `keep_codex32_among`: a string at a destroyed index, of
         // another set or of another length decides nothing.
         let facts = e.info.codex32.as_ref();
-        let pool: Vec<&str> = e
-            .key
-            .codex32
+        let pool: Vec<&str> = more
             .iter()
-            .chain(
-                more.iter()
-                    .filter(|t| facts.is_none_or(|f| of_set(f, &crate::texts::lower(t)))),
-            )
+            .filter(|t| facts.is_none_or(|f| of_set(f, &crate::texts::lower(t))))
             .map(|t| t.as_str())
             .collect();
-        let found =
-            crate::vault::codex32_find(c, e.info.fingerprint.0, need, &[typed.as_str()], &pool)?;
+        // The key's own strings are never left out for others of their name.
+        let own = self.codex32_beside(i, std::slice::from_ref(string));
+        let fixed: Vec<&str> = [typed.as_str()]
+            .into_iter()
+            .chain(own.into_iter().take(need - 1))
+            .collect();
+        let found = crate::vault::codex32_find(c, e.info.fingerprint.0, need, &fixed, &pool)?;
         Some(found.is_some())
+    }
+
+    /// The strings key `i` keeps of the set `strings` are of (identifier,
+    /// threshold and length), at indices none of them has.
+    fn codex32_beside(&self, i: usize, strings: &[faraday_bip::codex32::Codex32]) -> Vec<&str> {
+        let Some((e, first)) = self.entries.get(i).zip(strings.first()) else {
+            return Vec::new();
+        };
+        let first = crate::texts::wiped(first.encode().as_str());
+        let head = |t: &str| (t.len(), t.get(..8).map(crate::texts::lower));
+        let taken = |t: &str| {
+            let at = t.as_bytes().get(8);
+            strings.iter().any(|s| at == Some(&s.share_index()))
+        };
+        let own = e.key.codex32.iter().map(|t| t.as_str());
+        own.filter(|t| head(t) == head(first.as_str()) && !taken(t))
+            .collect()
+    }
+
+    /// Costs what [`Keys::codex32_rebuilds`] costs. Whether `strings`,
+    /// with the strings key `i` keeps of their set at other indices to
+    /// make up `k`, rebuild key `i` (`docs/CODEX32.md` §9.4): with one of
+    /// them given, whether it goes with the key's own. `None` while they
+    /// are fewer than `k` together.
+    pub fn codex32_rebuilds_with_own(
+        &self,
+        c: &Compute,
+        i: usize,
+        strings: Vec<faraday_bip::codex32::Codex32>,
+    ) -> Option<bool> {
+        let k = usize::from(strings.first()?.threshold());
+        let room = k.saturating_sub(strings.len());
+        let own: Vec<_> = self
+            .codex32_beside(i, &strings)
+            .into_iter()
+            .take(room)
+            .filter_map(|t| faraday_bip::codex32::Codex32::parse(t).ok())
+            .collect();
+        let mut all = strings;
+        all.extend(own);
+        self.codex32_rebuilds(c, i, &all)
     }
 
     /// Whether this session holds the string at share index `index` (a

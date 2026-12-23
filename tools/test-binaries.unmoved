@@ -1,4 +1,3 @@
 # The crates whose integration tests are not yet one binary (docs/spec/07-tests.md §2.6, check 9 of
 # lint-test-headers). The list only falls: a crate is taken off in the change that moves its tests into
 # tests/it/.
-faraday-demo-product

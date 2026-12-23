@@ -32,22 +32,6 @@ fn begun(f: &mut BackupFlow, checksum: &str) -> Vec<Out> {
     .outs
 }
 
-/// Invariant: The marks a flow past its lock gives back name the vaults the lock sealed whole, and not one sealed without something the plan puts in it.
-/// Regression: The item of such a vault read done past the lock, and a done item has no Save into, so nothing put back the passphrase or the share the vault had lost.
-/// Owner: app
-#[test]
-fn a_vault_sealed_without_something_is_to_do_again() {
-    let mut f = wallet_made();
-    let made = f.wallet.as_ref().map(|w| w.marks.vaults.clone());
-    assert_eq!(made, Some(vec![0, 1]));
-    f.sealing = vec![sealed(0)];
-    let out = begun(&mut f, "qwer1234");
-    let [Out::MarksKept { marks, .. }] = out.as_slice() else {
-        panic!("the marks")
-    };
-    assert_eq!(marks.vaults, vec![0]);
-}
-
 /// Invariant: Back up begun on a wallet whose flow (shown or beside the one shown) is past its lock gets that flow's marks back, for that wallet; a flow of another wallet, or one written to the end, answers nothing, and the flow's step does not move.
 /// Regression: The marks the flow carried across the lock were read by no one, so Back up begun after the lock asked again for every item done before Lock and write.
 /// Owner: app

@@ -107,6 +107,11 @@ fn practice_converts_the_sample_aezeed_and_dims_a_set() {
     assert!(drawn.contains(AEZEED_SEED), "the sample's seed: {drawn}");
 }
 
+/// The line that says how many words are in the aezeed's box.
+fn typed(count: &str) -> String {
+    faraday_strings::fill(faraday_strings::EN.lightning_an_aezeed, &[count])
+}
+
 /// LND's published aezeed, as a person would copy it: capitals, a line break and double spaces.
 const AEZEED_COPIED: &str = "Above judge emerge veteran reform crunch system all snap please\n shoulder vault  hurt city quarter cover enlist swear success suggest drink wagon enrich body\n";
 
@@ -129,7 +134,7 @@ fn the_aezeed_is_pasted_in_as_typed() {
     run.input(Input::Key(Key::Paste));
     settle(&mut run);
     assert!(
-        !texts(&run).contains("4bandon") && texts(&run).contains("0 are typed"),
+        !texts(&run).contains("4bandon") && texts(&run).contains(&typed("0")),
         "a text with a digit is not taken: {}",
         texts(&run)
     );
@@ -138,7 +143,7 @@ fn the_aezeed_is_pasted_in_as_typed() {
     settle(&mut run);
     let drawn = texts(&run);
     assert!(
-        drawn.contains("24 are typed") && drawn.contains("enrich body"),
+        drawn.contains(&typed("24")) && drawn.contains("enrich body"),
         "the words as typed: {drawn}"
     );
     run.input(Input::Key(Key::Enter));

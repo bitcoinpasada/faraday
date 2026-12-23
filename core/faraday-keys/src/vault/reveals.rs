@@ -191,8 +191,9 @@ impl OpenVaults {
     /// tell: a set made anew under the old one's identifier has strings of the same names. It is
     /// compared with the session's; a string the session does not hold is proved with the others it
     /// holds of the key's set, never with the vaults', whose old strings rebuild the same seed
-    /// among themselves. Where neither can be, it is what the last comparison of that very record
-    /// found. `None` for any other record.
+    /// among themselves. While its key is not here it is what was found of that very record while the
+    /// key last was; a key that is here and can tell nothing of it leaves nothing known, then and
+    /// after it is gone, as it may have been loaded from another set. `None` for any other record.
     pub fn secret_is(&self, c: &Compute, keys: &Keys, id: VaultId, i: usize) -> Option<SecretIs> {
         let s = self.slot(id)?;
         let r = RecordView::of(s.records.get(i)?);
@@ -212,7 +213,7 @@ impl OpenVaults {
             _ => return None,
         };
         let last = s.compared.get(i)?;
-        if found.is_some() {
+        if key.is_some() {
             last.set(found);
         }
         Some(match (last.get(), key) {

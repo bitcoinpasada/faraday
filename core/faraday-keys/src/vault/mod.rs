@@ -1124,7 +1124,8 @@ struct Slot {
     facts: Vec<OnceCell<Option<Fact>>>,
     /// Whether each record's secret was found to be the one its key has, by record place, as it was
     /// last compared or proved ([`OpenVaults::secret_is`]): what a read once the key is gone still
-    /// knows of that very record. Dropped for a record when it is changed.
+    /// knows of that very record. Dropped for a record when it is changed, or when its key is here
+    /// and can tell nothing of it.
     compared: Vec<Cell<Option<bool>>>,
     /// The plaintext the next seal takes, when it is an exact count or a
     /// bound under the ceiling (never one cut short by memory); dropped by
